@@ -49,6 +49,7 @@ TimelineScript.txt
 benchmarks/metadata/*_baseline.json
 benchmarks/reports/*.md
 benchmarks/reports/media/*
+benchmarks/**/*.tmp
 !benchmarks/inputs/.gitkeep
 !benchmarks/baseline_outputs/.gitkeep
 !benchmarks/veed_outputs/.gitkeep

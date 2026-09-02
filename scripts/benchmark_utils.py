@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import json
+import os
 import re
+import tempfile
+import uuid
 from pathlib import Path
 from statistics import mean
 from typing import Any
@@ -83,6 +86,23 @@ def resolve_manifest_input(manifest_path: Path, input_value: str) -> Path:
     if not path.is_absolute():
         path = repository_root(manifest_path) / path
     return path.resolve()
+
+
+def select_videos(
+    videos: list[dict[str, str]],
+    selected_ids: set[str] | None,
+) -> list[dict[str, str]]:
+    """Filter manifest videos and fail before doing work for unknown IDs."""
+    if not selected_ids:
+        return videos
+    known = {video["id"] for video in videos}
+    unknown = sorted(selected_ids - known)
+    if unknown:
+        raise ValueError(
+            "Unknown benchmark video id(s): "
+            f"{', '.join(unknown)}. Available ids: {', '.join(sorted(known)) or 'none'}."
+        )
+    return [video for video in videos if video["id"] in selected_ids]
 
 
 def diagnostics_to_metadata(
@@ -384,8 +404,42 @@ def render_summary(rows: list[dict[str, Any]]) -> str:
 
 
 def write_json(path: Path, payload: dict[str, Any]) -> None:
+    write_text_atomic(path, json.dumps(payload, indent=2) + "\n")
+
+
+def write_text_atomic(path: Path, content: str) -> None:
+    """Atomically replace a UTF-8 text artifact after a complete write."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    descriptor, temporary_name = tempfile.mkstemp(
+        prefix=f".{path.name}.",
+        suffix=".tmp",
+        dir=path.parent,
+    )
+    temporary_path = Path(temporary_name)
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(content)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary_path, path)
+    except BaseException:
+        temporary_path.unlink(missing_ok=True)
+        raise
+
+
+def staged_media_path(final_path: Path) -> Path:
+    """Return a unique same-directory path suitable for an in-progress media file."""
+    final_path.parent.mkdir(parents=True, exist_ok=True)
+    return final_path.with_name(
+        f".{final_path.stem}.{uuid.uuid4().hex}.tmp{final_path.suffix}"
+    )
+
+
+def commit_staged_media(staged_path: Path, final_path: Path) -> None:
+    """Atomically promote a completed media artifact to its final path."""
+    if not staged_path.is_file():
+        raise RuntimeError(f"Expected generated media was not created: {staged_path}")
+    os.replace(staged_path, final_path)
 
 
 def _average(values: list[int] | list[float]) -> float:

@@ -13,10 +13,14 @@ if __package__ in {None, ""}:
 from magic_hour_subtitles.ffmpeg import run_ffmpeg
 from scripts.benchmark_utils import (
     calculate_metrics,
+    commit_staged_media,
     load_manifest,
     render_summary,
     render_video_report,
     repository_root,
+    select_videos,
+    staged_media_path,
+    write_text_atomic,
 )
 
 
@@ -50,7 +54,7 @@ def evaluate(
     comparison_videos: bool = False,
     selected_ids: set[str] | None = None,
 ) -> int:
-    videos = load_manifest(manifest_path)
+    videos = select_videos(load_manifest(manifest_path), selected_ids)
     root = repository_root(manifest_path)
     benchmark_dir = root / "benchmarks"
     reports_dir = benchmark_dir / "reports"
@@ -58,8 +62,6 @@ def evaluate(
     summary_rows = []
 
     for video in videos:
-        if selected_ids and video["id"] not in selected_ids:
-            continue
         metadata_path = benchmark_dir / "metadata" / f"{video['id']}_baseline.json"
         if not metadata_path.is_file():
             print(
@@ -81,7 +83,7 @@ def evaluate(
             )
         report = render_video_report(video, metadata, veed_available=veed_available)
         report_path = reports_dir / f"{video['id']}.md"
-        report_path.write_text(report, encoding="utf-8")
+        write_text_atomic(report_path, report)
         summary_rows.append({
             "id": video["id"],
             "category": video["category"],
@@ -97,19 +99,25 @@ def evaluate(
                 print(f"WARNING: comparison skipped; Veed MP4 missing: {veed}")
             else:
                 comparison = reports_dir / "media" / f"{video['id']}_comparison.mp4"
-                create_comparison_video(baseline, veed, comparison)
+                staged_comparison = staged_media_path(comparison)
+                try:
+                    create_comparison_video(baseline, veed, staged_comparison)
+                    commit_staged_media(staged_comparison, comparison)
+                except Exception as exc:
+                    raise RuntimeError(
+                        f"Comparison video failed for '{video['id']}'. Existing "
+                        f"comparison output was preserved. Check FFmpeg availability "
+                        f"and both MP4 files. Cause: {exc}"
+                    ) from exc
+                finally:
+                    staged_comparison.unlink(missing_ok=True)
                 print(f"Comparison video: {comparison}")
 
-    if selected_ids:
-        known = {video["id"] for video in videos}
-        unknown = sorted(selected_ids - known)
-        if unknown:
-            raise ValueError(f"Unknown benchmark video id(s): {', '.join(unknown)}")
     if not summary_rows:
         print("No reports generated. Generate baseline metadata first.")
         return 1
     summary_path = reports_dir / "summary.md"
-    summary_path.write_text(render_summary(summary_rows), encoding="utf-8")
+    write_text_atomic(summary_path, render_summary(summary_rows))
     print(f"Summary: {summary_path}")
     return 0
 

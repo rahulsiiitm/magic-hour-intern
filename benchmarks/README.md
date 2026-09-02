@@ -4,6 +4,36 @@ This benchmark runs the current Magic Hour pipeline and compares its output with
 
 Run all commands from the repository root. Use `python` on Windows, or replace it with `python3` on systems where that is the Python command.
 
+## Recommended first-video workflow
+
+Check Python, FFmpeg, required packages, CUDA, the bundled font, benchmark directories, the manifest, and expected media files:
+
+```powershell
+python scripts/check_benchmark_environment.py
+```
+
+Warnings for unavailable CUDA, missing inputs, or missing Veed exports do not by themselves make the environment invalid. Missing required packages, FFmpeg, directories, the font, or a valid manifest do.
+
+Preview the work without loading Whisper or YOLO and without writing outputs:
+
+```powershell
+python scripts/generate_baselines.py --dry-run
+```
+
+Generate one baseline while iterating:
+
+```powershell
+python scripts/generate_baselines.py --video-id talking_head_01
+```
+
+After manually exporting the matching Veed video, generate its report and optional comparison:
+
+```powershell
+python scripts/evaluate_benchmarks.py --video-id talking_head_01 --comparison-videos
+```
+
+Benchmark artifacts are written through temporary files and promoted only after successful completion, so a failed rerun preserves the previous successful artifact.
+
 ## 1. Add raw videos
 
 Copy each raw video into `benchmarks/inputs/`.
@@ -35,6 +65,12 @@ Install the project dependencies first, then run:
 
 ```powershell
 python scripts/generate_baselines.py
+```
+
+Before a full render, verify manifest paths without loading models:
+
+```powershell
+python scripts/generate_baselines.py --dry-run
 ```
 
 This uses the project’s primary take-home configuration: dynamic captions, smart placement, and behind-subject compositing. It creates:

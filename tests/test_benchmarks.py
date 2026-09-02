@@ -1,10 +1,17 @@
 from __future__ import annotations
 
 import json
+import io
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
+from scripts.check_benchmark_environment import check_import, is_virtual_environment
+from scripts.evaluate_benchmarks import evaluate
+from scripts.generate_baselines import generate
 from scripts.benchmark_utils import (
     awkward_caption_ending,
     build_diagnostics,
@@ -12,6 +19,7 @@ from scripts.benchmark_utils import (
     load_manifest,
     render_summary,
     render_video_report,
+    select_videos,
 )
 
 
@@ -76,6 +84,15 @@ class ManifestTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Duplicate"):
                 load_manifest(path)
 
+    def test_video_id_filtering_rejects_unknown_id_before_work(self):
+        videos = [
+            {"id": "one", "input": "one.mp4", "category": "talking_head", "notes": ""},
+            {"id": "two", "input": "two.mp4", "category": "fast_speech", "notes": ""},
+        ]
+        self.assertEqual(select_videos(videos, {"two"}), [videos[1]])
+        with self.assertRaisesRegex(ValueError, "Available ids: one, two"):
+            select_videos(videos, {"missing"})
+
 
 class MetricTests(unittest.TestCase):
     def test_metric_calculations(self):
@@ -115,6 +132,115 @@ class ReportTests(unittest.TestCase):
         self.assertIn("| Timing | /10 | /10 | |", report)
         self.assertIn("## Overall Veed Gap Analysis", summary)
         self.assertIn("| sample | talking_head | 4 | 2 |", summary)
+
+
+class EnvironmentHelperTests(unittest.TestCase):
+    def test_virtual_environment_detection(self):
+        self.assertTrue(is_virtual_environment(
+            prefix="/venv", base_prefix="/python", environ={}
+        ))
+        self.assertTrue(is_virtual_environment(
+            prefix="/python", base_prefix="/python", environ={"CONDA_PREFIX": "/conda"}
+        ))
+        self.assertFalse(is_virtual_environment(
+            prefix="/python", base_prefix="/python", environ={}
+        ))
+
+    def test_import_check_reports_success_and_failure(self):
+        result, module = check_import(
+            "example", "Example", importer=lambda _name: SimpleNamespace(__version__="1.2")
+        )
+        self.assertEqual(result.level, "OK")
+        self.assertIn("1.2", result.message)
+        self.assertIsNotNone(module)
+
+        def fail(_name):
+            raise ImportError("not installed")
+
+        result, module = check_import("missing", "Missing", importer=fail)
+        self.assertEqual(result.level, "ERROR")
+        self.assertIsNone(module)
+
+
+class ScriptBehaviorTests(unittest.TestCase):
+    @staticmethod
+    def _write_manifest(root: Path, video_ids: tuple[str, ...]) -> Path:
+        benchmark_dir = root / "benchmarks"
+        (benchmark_dir / "inputs").mkdir(parents=True)
+        videos = []
+        for video_id in video_ids:
+            videos.append({
+                "id": video_id,
+                "input": f"benchmarks/inputs/{video_id}.mp4",
+                "category": "talking_head",
+                "notes": "",
+            })
+        path = benchmark_dir / "benchmark_manifest.json"
+        path.write_text(json.dumps({"videos": videos}), encoding="utf-8")
+        return path
+
+    @patch("scripts.generate_baselines.run_pipeline")
+    @patch("scripts.generate_baselines.build_config")
+    def test_dry_run_does_not_load_pipeline_and_honors_video_filter(
+        self, build_config, run_pipeline
+    ):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest = self._write_manifest(root, ("one", "two"))
+            for video_id in ("one", "two"):
+                (root / "benchmarks" / "inputs" / f"{video_id}.mp4").write_bytes(b"video")
+            output = io.StringIO()
+            with redirect_stdout(output):
+                result = generate(manifest, {"two"}, dry_run=True)
+
+        self.assertEqual(result, 0)
+        self.assertIn("[DRY RUN] two", output.getvalue())
+        self.assertNotIn("[DRY RUN] one", output.getvalue())
+        build_config.assert_not_called()
+        run_pipeline.assert_not_called()
+
+    @patch("scripts.generate_baselines.run_pipeline", side_effect=RuntimeError("boom"))
+    @patch("scripts.generate_baselines.build_config")
+    def test_failed_baseline_preserves_existing_output(self, build_config, _run_pipeline):
+        build_config.return_value = (SimpleNamespace(), SimpleNamespace())
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest = self._write_manifest(root, ("one",))
+            (root / "benchmarks" / "inputs" / "one.mp4").write_bytes(b"input")
+            output_path = root / "benchmarks" / "baseline_outputs" / "one.mp4"
+            output_path.parent.mkdir()
+            output_path.write_bytes(b"successful-output")
+
+            with self.assertRaisesRegex(RuntimeError, "Existing successful outputs were preserved"):
+                generate(manifest)
+
+            self.assertEqual(output_path.read_bytes(), b"successful-output")
+
+    @patch("scripts.evaluate_benchmarks.create_comparison_video")
+    def test_missing_veed_output_warns_without_failing(self, create_comparison):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest = self._write_manifest(root, ("one",))
+            metadata_dir = root / "benchmarks" / "metadata"
+            metadata_dir.mkdir()
+            (metadata_dir / "one_baseline.json").write_text(
+                json.dumps(_metadata()), encoding="utf-8"
+            )
+            baseline_dir = root / "benchmarks" / "baseline_outputs"
+            baseline_dir.mkdir()
+            (baseline_dir / "one.mp4").write_bytes(b"baseline")
+            output = io.StringIO()
+            with redirect_stdout(output):
+                result = evaluate(
+                    manifest, comparison_videos=True, selected_ids={"one"}
+                )
+
+            self.assertTrue((root / "benchmarks" / "reports" / "one.md").is_file())
+
+        self.assertEqual(result, 0)
+        self.assertIn("Veed output not found", output.getvalue())
+        self.assertIn("comparison skipped; Veed MP4 missing", output.getvalue())
+        create_comparison.assert_not_called()
 
 
 if __name__ == "__main__":

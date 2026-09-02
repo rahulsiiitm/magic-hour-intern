@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 if __package__ in {None, ""}:
@@ -20,9 +21,12 @@ from magic_hour_subtitles.models import (
 from magic_hour_subtitles.pipeline import run_pipeline
 from scripts.benchmark_utils import (
     diagnostics_to_metadata,
+    commit_staged_media,
     load_manifest,
     repository_root,
     resolve_manifest_input,
+    select_videos,
+    staged_media_path,
     write_json,
 )
 
@@ -65,42 +69,80 @@ def build_config(input_path: Path, output_path: Path) -> tuple[PipelineConfig, V
     ), video_info
 
 
-def generate(manifest_path: Path, selected_ids: set[str] | None = None) -> int:
-    videos = load_manifest(manifest_path)
+def generate(
+    manifest_path: Path,
+    selected_ids: set[str] | None = None,
+    *,
+    dry_run: bool = False,
+) -> int:
+    videos = select_videos(load_manifest(manifest_path), selected_ids)
     root = repository_root(manifest_path)
     output_dir = root / "benchmarks" / "baseline_outputs"
     metadata_dir = root / "benchmarks" / "metadata"
     generated = 0
 
+    missing = 0
     for video in videos:
-        if selected_ids and video["id"] not in selected_ids:
-            continue
         input_path = resolve_manifest_input(manifest_path, video["input"])
-        if not input_path.is_file():
-            print(f"WARNING: skipping {video['id']}; input video not found: {input_path}")
-            continue
         output_path = output_dir / f"{video['id']}.mp4"
         metadata_path = metadata_dir / f"{video['id']}_baseline.json"
+        if not input_path.is_file():
+            print(
+                f"WARNING: {video['id']}: input video not found: {input_path}. "
+                "Add the file or correct its manifest path."
+            )
+            missing += 1
+            continue
+        if dry_run:
+            print(f"[DRY RUN] {video['id']}")
+            print(f"  input:    {input_path}")
+            print(f"  video:    {output_path}")
+            print(f"  metadata: {metadata_path}")
+            generated += 1
+            continue
+
         print(f"Generating baseline for {video['id']}: {input_path}")
         captured: list[PipelineDiagnostics] = []
-        config, video_info = build_config(input_path, output_path)
-        run_pipeline(
-            config,
-            video_info=video_info,
-            diagnostics_callback=captured.append,
-        )
-        if not captured:
-            raise RuntimeError(f"Pipeline did not return diagnostics for {video['id']}.")
-        write_json(metadata_path, diagnostics_to_metadata(video, config, captured[0]))
+        staged_output = staged_media_path(output_path)
+        try:
+            try:
+                config, video_info = build_config(input_path, staged_output)
+            except RuntimeError as exc:
+                raise RuntimeError(
+                    f"Cannot prepare benchmark '{video['id']}'. FFmpeg may be "
+                    f"missing or unable to read the input video: {exc}"
+                ) from exc
+            run_pipeline(
+                config,
+                video_info=video_info,
+                diagnostics_callback=captured.append,
+            )
+            if not captured:
+                raise RuntimeError("Pipeline completed without benchmark diagnostics.")
+            metadata_config = replace(config, output_video=output_path)
+            metadata = diagnostics_to_metadata(
+                video, metadata_config, captured[0]
+            )
+            commit_staged_media(staged_output, output_path)
+            write_json(metadata_path, metadata)
+        except Exception as exc:
+            raise RuntimeError(
+                f"Baseline pipeline failed for '{video['id']}'. Existing successful "
+                f"outputs were preserved. Cause: {exc}"
+            ) from exc
+        finally:
+            staged_output.unlink(missing_ok=True)
         print(f"  video:    {output_path}")
         print(f"  metadata: {metadata_path}")
         generated += 1
 
-    if selected_ids:
-        known = {video["id"] for video in videos}
-        unknown = sorted(selected_ids - known)
-        if unknown:
-            raise ValueError(f"Unknown benchmark video id(s): {', '.join(unknown)}")
+    if dry_run:
+        print(
+            f"Dry run complete: {generated} video(s) would be processed; "
+            f"{missing} input file(s) missing. No models were loaded and no "
+            "benchmark artifacts were written."
+        )
+        return 0
     if generated == 0:
         print("No baselines generated. Add available input videos to the manifest.")
         return 1
@@ -111,6 +153,11 @@ def generate(manifest_path: Path, selected_ids: set[str] | None = None) -> int:
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--manifest", type=Path, default=DEFAULT_MANIFEST)
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Validate and print planned work without loading models or writing files.",
+    )
     parser.add_argument(
         "--video-id",
         action="append",
@@ -123,7 +170,11 @@ def parse_args() -> argparse.Namespace:
 def main() -> int:
     args = parse_args()
     try:
-        return generate(args.manifest.resolve(), set(args.video_ids or []) or None)
+        return generate(
+            args.manifest.resolve(),
+            set(args.video_ids or []) or None,
+            dry_run=args.dry_run,
+        )
     except (OSError, RuntimeError, ValueError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1
