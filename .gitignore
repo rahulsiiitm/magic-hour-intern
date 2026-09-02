@@ -44,3 +44,14 @@ temp/
 # Cursor
 .cursor/
 TimelineScript.txt
+
+# Benchmark inputs and generated artifacts (keep directory skeletons)
+benchmarks/metadata/*_baseline.json
+benchmarks/reports/*.md
+benchmarks/reports/media/*
+!benchmarks/inputs/.gitkeep
+!benchmarks/baseline_outputs/.gitkeep
+!benchmarks/veed_outputs/.gitkeep
+!benchmarks/metadata/.gitkeep
+!benchmarks/reports/.gitkeep
+!benchmarks/reports/media/.gitkeep

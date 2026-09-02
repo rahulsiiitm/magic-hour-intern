@@ -1,0 +1,392 @@
+"""Shared manifest, metadata, metric, and report helpers for benchmarks."""
+
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+from statistics import mean
+from typing import Any
+
+from magic_hour_subtitles.caption_chunker import (
+    AVOID_END_WORDS,
+    MAX_WORDS,
+    PORTRAIT_MAX_WORDS,
+)
+from magic_hour_subtitles.models import PipelineConfig, PipelineDiagnostics
+from magic_hour_subtitles.placement import HEAD_SAFE_THRESHOLD
+
+
+MICRO_CAPTION_SECONDS = 0.55
+LONG_CAPTION_SECONDS = 2.4
+EXTREMELY_SHORT_WORD_SECONDS = 0.08
+UNUSUALLY_LONG_GAP_SECONDS = 0.8
+MANIFEST_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
+
+
+def load_manifest(path: Path) -> list[dict[str, str]]:
+    """Load and validate a benchmark manifest."""
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError as exc:
+        raise ValueError(f"Benchmark manifest not found: {path}") from exc
+    except json.JSONDecodeError as exc:
+        raise ValueError(
+            f"Invalid JSON in benchmark manifest {path}: {exc}"
+        ) from exc
+
+    videos = payload.get("videos") if isinstance(payload, dict) else None
+    if not isinstance(videos, list):
+        raise ValueError("Benchmark manifest must contain a 'videos' array.")
+
+    validated: list[dict[str, str]] = []
+    seen: set[str] = set()
+    for index, video in enumerate(videos):
+        if not isinstance(video, dict):
+            raise ValueError(f"Manifest video #{index + 1} must be an object.")
+        video_id = video.get("id")
+        input_path = video.get("input")
+        category = video.get("category")
+        if not isinstance(video_id, str) or not MANIFEST_ID.fullmatch(video_id):
+            raise ValueError(
+                f"Manifest video #{index + 1} has an invalid 'id'. "
+                "Use letters, numbers, underscores, and hyphens only."
+            )
+        if video_id in seen:
+            raise ValueError(f"Duplicate benchmark video id: {video_id}")
+        if not isinstance(input_path, str) or not input_path.strip():
+            raise ValueError(f"Manifest video '{video_id}' needs a non-empty 'input'.")
+        if not isinstance(category, str) or not category.strip():
+            raise ValueError(
+                f"Manifest video '{video_id}' needs a non-empty 'category'."
+            )
+        notes = video.get("notes", "")
+        if not isinstance(notes, str):
+            raise ValueError(f"Manifest video '{video_id}' has non-string 'notes'.")
+        seen.add(video_id)
+        validated.append({
+            "id": video_id,
+            "input": input_path,
+            "category": category,
+            "notes": notes,
+        })
+    return validated
+
+
+def repository_root(manifest_path: Path) -> Path:
+    """Return the repository root for benchmarks/benchmark_manifest.json."""
+    return manifest_path.resolve().parent.parent
+
+
+def resolve_manifest_input(manifest_path: Path, input_value: str) -> Path:
+    path = Path(input_value)
+    if not path.is_absolute():
+        path = repository_root(manifest_path) / path
+    return path.resolve()
+
+
+def diagnostics_to_metadata(
+    video: dict[str, str],
+    config: PipelineConfig,
+    diagnostics: PipelineDiagnostics,
+) -> dict[str, Any]:
+    """Convert pipeline objects to stable, JSON-safe benchmark metadata."""
+    placements = {
+        id(item.caption_plan): item for item in diagnostics.placement_plans
+    }
+    occlusions = {
+        id(item.caption_plan): item for item in diagnostics.occlusion_decisions
+    }
+    caption_rows: list[dict[str, Any]] = []
+    previous_placement: str | None = None
+    for plan in diagnostics.caption_plans:
+        caption = plan.caption
+        placement = placements.get(id(plan))
+        occlusion = occlusions.get(id(plan))
+        selected = placement.placement.name if placement else None
+        selected_person_overlap = (
+            placement.person_overlaps.get(selected, 0.0)
+            if placement and selected else None
+        )
+        selected_foreground_overlap = (
+            placement.foreground_overlaps.get(selected, selected_person_overlap or 0.0)
+            if placement and selected else None
+        )
+        selected_head_overlap = (
+            placement.head_overlaps.get(selected, 0.0)
+            if placement and selected else None
+        )
+        changed = (
+            previous_placement is not None
+            and selected is not None
+            and selected != previous_placement
+        )
+        caption_rows.append({
+            "text": caption.text,
+            "start": caption.start,
+            "end": caption.end,
+            "duration": caption.end - caption.start,
+            "word_count": len(caption.words),
+            "words": [word.text for word in caption.words],
+            "tone": plan.tone.value,
+            "keywords": plan.keywords,
+            "emphasized_words": [word for word, _kind in plan.expressions],
+            "expressions": [
+                {"word": word, "type": kind.value}
+                for word, kind in plan.expressions
+            ],
+            "placement": selected,
+            "baseline_placement": (
+                placement.baseline_placement if placement else None
+            ),
+            "placement_moved": (
+                selected != placement.baseline_placement
+                if placement and selected else None
+            ),
+            "placement_changed_from_previous": changed,
+            "placement_reason": placement.change_reason if placement else None,
+            "person_present": placement.person_present if placement else None,
+            "person_overlap": selected_person_overlap,
+            "foreground_overlap": selected_foreground_overlap,
+            "foreground_type": placement.foreground_type if placement else None,
+            "head_overlap": selected_head_overlap,
+            "protected_head_conflict": (
+                selected_head_overlap > HEAD_SAFE_THRESHOLD
+                if selected_head_overlap is not None else None
+            ),
+            "behind_subject": occlusion.enabled if occlusion else False,
+            "behind_subject_reason": occlusion.reason if occlusion else None,
+            "caption_occlusion": occlusion.caption_occlusion if occlusion else None,
+        })
+        if selected is not None:
+            previous_placement = selected
+
+    info = diagnostics.video_info
+    return {
+        "schema_version": 1,
+        "video_id": video["id"],
+        "category": video["category"],
+        "notes": video.get("notes", ""),
+        "input_video": str(Path(config.input_video)),
+        "output_video": str(Path(config.output_video)),
+        "duration": info.duration,
+        "width": info.width,
+        "height": info.height,
+        "fps": info.fps,
+        "processing_time_seconds": diagnostics.processing_seconds,
+        "configuration": {
+            "dynamic_captions": config.dynamic_captions,
+            "smart_placement": config.smart_placement,
+            "behind_subject": config.behind_subject,
+            "language": config.language,
+            "whisper_model": config.whisper_model,
+            "style": vars(diagnostics.resolved_style),
+            "layout": vars(diagnostics.resolved_layout),
+        },
+        "words": [
+            {
+                "text": word.text,
+                "start": word.start,
+                "end": word.end,
+                "duration": word.end - word.start,
+            }
+            for word in diagnostics.words
+        ],
+        "captions": caption_rows,
+    }
+
+
+def calculate_metrics(metadata: dict[str, Any]) -> dict[str, Any]:
+    """Calculate deterministic engineering metrics from baseline metadata."""
+    words = metadata.get("words", [])
+    captions = metadata.get("captions", [])
+    counts = [int(item.get("word_count", len(item.get("words", [])))) for item in captions]
+    durations = [float(item.get("duration", item["end"] - item["start"])) for item in captions]
+    boundary_pauses = [
+        max(0.0, float(captions[index]["start"]) - float(captions[index - 1]["end"]))
+        for index in range(1, len(captions))
+    ]
+    return {
+        "word_count": len(words),
+        "caption_count": len(captions),
+        "average_words_per_caption": _average(counts),
+        "min_words_per_caption": min(counts, default=0),
+        "max_words_per_caption": max(counts, default=0),
+        "average_caption_duration": _average(durations),
+        "min_caption_duration": min(durations, default=0.0),
+        "max_caption_duration": max(durations, default=0.0),
+        "micro_caption_count": sum(value < MICRO_CAPTION_SECONDS for value in durations),
+        "long_caption_count": sum(value > LONG_CAPTION_SECONDS for value in durations),
+        "one_word_caption_count": sum(value == 1 for value in counts),
+        "average_boundary_pause": _average(boundary_pauses),
+        "placement_change_count": sum(
+            item.get("placement_changed_from_previous") is True for item in captions
+        ),
+        "placement_move_count": sum(item.get("placement_moved") is True for item in captions),
+        "behind_subject_count": sum(item.get("behind_subject") is True for item in captions),
+    }
+
+
+def awkward_caption_ending(caption: dict[str, Any]) -> bool:
+    words = caption.get("words", [])
+    if not words:
+        return False
+    normalized = re.sub(r"[^\w']", "", str(words[-1]).lower())
+    return normalized in AVOID_END_WORDS
+
+
+def build_diagnostics(metadata: dict[str, Any]) -> dict[str, list[str]]:
+    words = metadata.get("words", [])
+    captions = metadata.get("captions", [])
+    timing: list[str] = []
+    chunking: list[str] = []
+    visual: list[str] = []
+
+    for index, word in enumerate(words, start=1):
+        duration = float(word["end"]) - float(word["start"])
+        if duration <= 0:
+            timing.append(f"Word {index} `{word['text']}` has non-positive duration ({duration:.3f}s).")
+        elif duration < EXTREMELY_SHORT_WORD_SECONDS:
+            timing.append(f"Word {index} `{word['text']}` is extremely short ({duration:.3f}s).")
+        if index > 1:
+            gap = float(word["start"]) - float(words[index - 2]["end"])
+            if gap > UNUSUALLY_LONG_GAP_SECONDS:
+                timing.append(f"Gap before word {index} `{word['text']}` is unusually long ({gap:.3f}s).")
+            elif gap < -0.05:
+                timing.append(f"Word {index} `{word['text']}` overlaps the previous word by {-gap:.3f}s.")
+
+    portrait = int(metadata.get("height", 0)) > int(metadata.get("width", 0))
+    configured_limit = PORTRAIT_MAX_WORDS if portrait else MAX_WORDS
+    for index, caption in enumerate(captions, start=1):
+        duration = float(caption.get("duration", caption["end"] - caption["start"]))
+        count = int(caption.get("word_count", len(caption.get("words", []))))
+        label = f"Caption {index} `{caption.get('text', '')}`"
+        if duration <= 0:
+            timing.append(f"{label} has non-positive duration ({duration:.3f}s).")
+        elif duration < MICRO_CAPTION_SECONDS:
+            timing.append(f"{label} may flash too quickly ({duration:.3f}s).")
+        if count == 1:
+            chunking.append(f"{label} is a one-word caption.")
+        if awkward_caption_ending(caption):
+            chunking.append(f"{label} ends with an awkward function word.")
+        if count > configured_limit:
+            chunking.append(f"{label} exceeds the {configured_limit}-word limit ({count} words).")
+        if 0 < duration < MICRO_CAPTION_SECONDS:
+            chunking.append(f"{label} is shorter than {MICRO_CAPTION_SECONDS:.2f}s.")
+        if count >= 2 and duration / count < 0.10:
+            chunking.append(f"{label} has very little display time per word ({duration / count:.3f}s).")
+        if caption.get("person_overlap") is not None and caption["person_overlap"] > 0:
+            visual.append(f"{label} intersects a person ({caption['person_overlap']:.3f} overlap).")
+        if caption.get("foreground_overlap") is not None and caption["foreground_overlap"] > 0:
+            visual.append(f"{label} intersects foreground ({caption['foreground_overlap']:.3f} overlap).")
+        if caption.get("protected_head_conflict") is True:
+            visual.append(f"{label} conflicts with the protected head region.")
+        if caption.get("placement_changed_from_previous") is True:
+            visual.append(f"{label} changes placement to `{caption.get('placement')}`.")
+        if caption.get("behind_subject") is True:
+            visual.append(f"{label} uses behind-subject compositing.")
+
+    if captions and not any(item.get("placement") for item in captions):
+        visual.append("Placement metadata is unavailable for this run.")
+    return {"timing": timing, "chunking": chunking, "visual": visual}
+
+
+def render_video_report(
+    video: dict[str, str],
+    metadata: dict[str, Any],
+    *,
+    veed_available: bool,
+) -> str:
+    metrics = calculate_metrics(metadata)
+    diagnostics = build_diagnostics(metadata)
+    lines = [
+        f"# Benchmark: {video['id']}",
+        "",
+        f"- Category: `{video['category']}`",
+        f"- Notes: {video.get('notes') or 'None'}",
+        f"- Veed output available: {'Yes' if veed_available else 'No'}",
+        "",
+        "## Pipeline metrics",
+        "",
+        "| Metric | Value |",
+        "| --- | ---: |",
+    ]
+    metric_labels = [
+        ("Words", "word_count", "d"), ("Captions", "caption_count", "d"),
+        ("Average words/caption", "average_words_per_caption", ".2f"),
+        ("Min words/caption", "min_words_per_caption", "d"),
+        ("Max words/caption", "max_words_per_caption", "d"),
+        ("Average caption duration (s)", "average_caption_duration", ".3f"),
+        ("Min caption duration (s)", "min_caption_duration", ".3f"),
+        ("Max caption duration (s)", "max_caption_duration", ".3f"),
+        ("Captions shorter than 0.55s", "micro_caption_count", "d"),
+        ("Captions longer than 2.4s", "long_caption_count", "d"),
+        ("One-word captions", "one_word_caption_count", "d"),
+        ("Average pause at caption boundaries (s)", "average_boundary_pause", ".3f"),
+        ("Placement changes", "placement_change_count", "d"),
+        ("Captions moved from baseline placement", "placement_move_count", "d"),
+        ("Behind-subject events", "behind_subject_count", "d"),
+    ]
+    for label, key, spec in metric_labels:
+        lines.append(f"| {label} | {format(metrics[key], spec)} |")
+
+    for title, key in [
+        ("Timing diagnostics", "timing"),
+        ("Chunking diagnostics", "chunking"),
+        ("Visual / placement diagnostics", "visual"),
+    ]:
+        lines.extend(["", f"## {title}", ""])
+        findings = diagnostics[key]
+        lines.extend(f"- {finding}" for finding in findings)
+        if not findings:
+            lines.append("- No deterministic warnings triggered.")
+
+    lines.extend([
+        "", "## Human review against Veed", "",
+        "Scores are intentionally blank for manual review.", "",
+        "| Metric | Magic Hour | Veed | Notes |",
+        "| --- | --- | --- | --- |",
+        "| Timing | /10 | /10 | |",
+        "| Chunking | /10 | /10 | |",
+        "| Typography | /10 | /10 | |",
+        "| Animation | /10 | /10 | |",
+        "| Placement | /10 | /10 | |",
+        "| Stability | /10 | /10 | |",
+        "| Subject interaction | /10 | /10 | |",
+        "| Overall polish | /10 | /10 | |",
+        "", "### Top 3 observed gaps", "", "1. ", "2. ", "3. ",
+        "", "### Priority fixes", "", "1. ", "2. ", "3. ", "",
+    ])
+    return "\n".join(lines)
+
+
+def render_summary(rows: list[dict[str, Any]]) -> str:
+    lines = [
+        "# Benchmark summary", "",
+        "| Video | Category | Words | Captions | Avg words/caption | Micro captions | Placement changes | Veed available |",
+        "| --- | --- | ---: | ---: | ---: | ---: | ---: | --- |",
+    ]
+    for row in rows:
+        metrics = row["metrics"]
+        lines.append(
+            f"| {row['id']} | {row['category']} | {metrics['word_count']} | "
+            f"{metrics['caption_count']} | {metrics['average_words_per_caption']:.2f} | "
+            f"{metrics['micro_caption_count']} | {metrics['placement_change_count']} | "
+            f"{'Yes' if row['veed_available'] else 'No'} |"
+        )
+    lines.extend([
+        "", "## Overall Veed Gap Analysis", "",
+        "### Most common weaknesses", "",
+        "### Highest-priority engineering changes", "",
+        "### Things already comparable to Veed", "",
+    ])
+    return "\n".join(lines)
+
+
+def write_json(path: Path, payload: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+
+
+def _average(values: list[int] | list[float]) -> float:
+    return float(mean(values)) if values else 0.0
