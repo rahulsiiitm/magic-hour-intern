@@ -333,3 +333,17 @@ class PipelineConfig:
     behind_subject_mask_dilate: int = 2
     behind_subject_mask_blur: int = 5
     behind_subject_max_occlusion: float = 0.45
+
+
+@dataclass(frozen=True)
+class PipelineDiagnostics:
+    """Structured observations captured from one completed pipeline run."""
+
+    video_info: VideoInfo
+    words: tuple[Word, ...]
+    caption_plans: tuple[CaptionPlan, ...]
+    placement_plans: tuple[PlacementPlan, ...]
+    occlusion_decisions: tuple[OcclusionDecision, ...]
+    resolved_style: StyleConfig
+    resolved_layout: LayoutConfig
+    processing_seconds: float

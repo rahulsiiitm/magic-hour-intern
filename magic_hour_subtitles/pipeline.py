@@ -29,6 +29,7 @@ from .models import (
     FrameAnalysis,
     OcclusionDecision,
     PipelineConfig,
+    PipelineDiagnostics,
     PlacementPlan,
     VideoInfo,
     Word,
@@ -40,6 +41,7 @@ from .vision import VisionAnalyzer
 
 
 ProgressCallback = Callable[[str, int, int], None]
+DiagnosticsCallback = Callable[[PipelineDiagnostics], None]
 
 
 def run_pipeline(
@@ -47,6 +49,7 @@ def run_pipeline(
     *,
     video_info: VideoInfo | None = None,
     progress_callback: ProgressCallback | None = None,
+    diagnostics_callback: DiagnosticsCallback | None = None,
 ) -> Path:
     """Run the configured pipeline and return the final captioned MP4 path."""
     pipeline_started = time.perf_counter()
@@ -112,6 +115,9 @@ def run_pipeline(
     engine = LayoutEngine(video_info, resolved_style, resolved_layout)
     _notify(progress_callback, "Calculating layout", 0, 1)
     analyses: list[FrameAnalysis] = []
+    captions = []
+    plans: list[CaptionPlan] = []
+    placement_plans: list[PlacementPlan] = []
     occlusion_decisions: list[OcclusionDecision] = []
     if config.dynamic_captions or config.smart_placement or config.behind_subject:
         captions = chunk_words(words, portrait=portrait)
@@ -142,7 +148,6 @@ def run_pipeline(
                 for plan in plans
             ]
         _validate_plan_coverage(words, plans)
-        placement_plans: list[PlacementPlan] = []
         vision_summary: tuple[str, int, float] | None = None
         if (config.smart_placement or config.behind_subject) and plans:
             _notify(progress_callback, "Analyzing video frames", 0, 1)
@@ -250,6 +255,18 @@ def run_pipeline(
 
     if config.export_srt:
         _export_srt(words, output_path.with_suffix(".srt"))
+
+    if diagnostics_callback is not None:
+        diagnostics_callback(PipelineDiagnostics(
+            video_info=video_info,
+            words=tuple(words),
+            caption_plans=tuple(plans),
+            placement_plans=tuple(placement_plans),
+            occlusion_decisions=tuple(occlusion_decisions),
+            resolved_style=resolved_style,
+            resolved_layout=resolved_layout,
+            processing_seconds=time.perf_counter() - pipeline_started,
+        ))
 
     return output_path
 
