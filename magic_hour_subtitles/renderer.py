@@ -14,6 +14,7 @@ from PIL import Image, ImageDraw, ImageFont
 from .models import (
     CaptionStyle,
     ExpressionType,
+    FontRole,
     RenderedWord,
     StyleConfig,
     SubtitleState,
@@ -42,10 +43,23 @@ class SubtitleRenderer:
         self._has_highlight_size = style.highlight_size > 0
         self._scaled_fonts: dict[int, ImageFont.FreeTypeFont] = {}
 
+        if style.editorial_font_path:
+            try:
+                self.editorial_font = ImageFont.truetype(
+                    style.editorial_font_path,
+                    style.font_size,
+                )
+            except Exception:
+                self.editorial_font = self.font
+        else:
+            self.editorial_font = self.font
+        self._scaled_editorial_fonts: dict[int, ImageFont.FreeTypeFont] = {}
+
         self.font_color = _hex_to_rgba(style.font_color)
         self.highlight_color = _hex_to_rgba(style.highlight_color)
         self.outline_color = _hex_to_rgba(style.outline_color)
-        self.shadow_color = _hex_to_rgba(style.shadow_color, alpha=160)
+        shadow_alpha = 140 if style.style_v1 else 160
+        self.shadow_color = _hex_to_rgba(style.shadow_color, alpha=shadow_alpha)
 
     def render(self, state: SubtitleState) -> Image.Image:
         """Render a subtitle state to a transparent RGBA ``Image``."""
@@ -126,6 +140,9 @@ class SubtitleRenderer:
         word: RenderedWord,
         caption_style: CaptionStyle,
     ) -> tuple[int, int, int, int]:
+        if self.style.style_v1:
+            return self.font_color
+
         if word.is_current:
             color = caption_style.active_color
         elif word.expression in {
@@ -146,27 +163,43 @@ class SubtitleRenderer:
         fill: tuple[int, int, int, int],
         caption_style: CaptionStyle,
     ) -> None:
-        size = max(1, int(round(self.style.font_size * word.scale)))
-        if size not in self._scaled_fonts:
-            self._scaled_fonts[size] = ImageFont.truetype(self.style.font_path, size)
-        font = self._scaled_fonts[size]
+        if word.font_role == FontRole.EDITORIAL and self.editorial_font:
+            base_font = self.editorial_font
+            font_cache = self._scaled_editorial_fonts
+            font_path = self.style.editorial_font_path or self.style.font_path
+        else:
+            base_font = self.font
+            font_cache = self._scaled_fonts
+            font_path = self.style.font_path
 
-        normal_width = self.font.getlength(word.text)
+        size = max(1, int(round(self.style.font_size * word.scale)))
+        if size not in font_cache:
+            try:
+                font_cache[size] = ImageFont.truetype(font_path, size)
+            except Exception:
+                font_cache[size] = self.font
+        font = font_cache[size]
+
+        normal_width = base_font.getlength(word.text)
         scaled_width = font.getlength(word.text)
-        normal_total = sum(self.font.getmetrics())
+        normal_total = sum(base_font.getmetrics())
         scaled_total = sum(font.getmetrics())
         x = word.x - int((scaled_width - normal_width) / 2)
         y = word.y - (scaled_total - normal_total) // 2 + word.y_offset
-        outline_width = max(
-            0,
-            self.style.outline_width + caption_style.outline_width_delta,
-        )
-        if self.height > self.width:
-            portrait_outline_cap = max(
-                2,
-                min(5, int(round(self.style.font_size * 0.12))),
+
+        if self.style.style_v1:
+            outline_width = self.style.outline_width
+        else:
+            outline_width = max(
+                0,
+                self.style.outline_width + caption_style.outline_width_delta,
             )
-            outline_width = min(outline_width, portrait_outline_cap)
+            if self.height > self.width:
+                portrait_outline_cap = max(
+                    2,
+                    min(5, int(round(self.style.font_size * 0.12))),
+                )
+                outline_width = min(outline_width, portrait_outline_cap)
 
         if self.style.shadow_offset > 0:
             draw.text(

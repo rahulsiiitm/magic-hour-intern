@@ -27,16 +27,23 @@ from scripts.benchmark_utils import (
 DEFAULT_MANIFEST = Path(__file__).resolve().parents[1] / "benchmarks" / "benchmark_manifest.json"
 
 
-def create_comparison_video(baseline: Path, veed: Path, output: Path) -> None:
+def create_comparison_video(
+    baseline: Path,
+    veed: Path,
+    output: Path,
+    *,
+    left_label: str = "Magic Hour",
+    right_label: str = "Veed",
+) -> None:
     """Create an optional labelled side-by-side video with baseline audio only."""
     output.parent.mkdir(parents=True, exist_ok=True)
     filter_graph = (
         "[0:v]scale=-2:720,setsar=1,"
-        "drawbox=x=12:y=12:w=170:h=38:color=black@0.55:t=fill,"
-        "drawtext=text='Magic Hour':x=24:y=20:fontsize=20:fontcolor=white[left];"
+        f"drawbox=x=12:y=12:w=190:h=38:color=black@0.55:t=fill,"
+        f"drawtext=text='{left_label}':x=24:y=20:fontsize=20:fontcolor=white[left];"
         "[1:v]scale=-2:720,setsar=1,"
         "drawbox=x=12:y=12:w=90:h=38:color=black@0.55:t=fill,"
-        "drawtext=text='Veed':x=24:y=20:fontsize=20:fontcolor=white[right];"
+        f"drawtext=text='{right_label}':x=24:y=20:fontsize=20:fontcolor=white[right];"
         "[left][right]hstack=inputs=2:shortest=1[video]"
     )
     run_ffmpeg(
@@ -53,6 +60,7 @@ def evaluate(
     *,
     comparison_videos: bool = False,
     selected_ids: set[str] | None = None,
+    style_v1: bool = False,
 ) -> int:
     videos = select_videos(load_manifest(manifest_path), selected_ids)
     root = repository_root(manifest_path)
@@ -61,28 +69,34 @@ def evaluate(
     reports_dir.mkdir(parents=True, exist_ok=True)
     summary_rows = []
 
+    subfolder = "style_v1_outputs" if style_v1 else "baseline_outputs"
+    metadata_suffix = "_style_v1.json" if style_v1 else "_baseline.json"
+    report_suffix = "_style_v1.md" if style_v1 else ".md"
+    comp_suffix = "_style_v1_comparison.mp4" if style_v1 else "_comparison.mp4"
+    left_label = "Magic Hour V1" if style_v1 else "Magic Hour"
+
     for video in videos:
-        metadata_path = benchmark_dir / "metadata" / f"{video['id']}_baseline.json"
+        metadata_path = benchmark_dir / "metadata" / f"{video['id']}{metadata_suffix}"
         if not metadata_path.is_file():
             print(
-                f"WARNING: skipping {video['id']}; baseline metadata not found: "
+                f"WARNING: skipping {video['id']}; metadata not found: "
                 f"{metadata_path}"
             )
             continue
         try:
             metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
         except json.JSONDecodeError as exc:
-            raise ValueError(f"Invalid baseline metadata {metadata_path}: {exc}") from exc
-        baseline = benchmark_dir / "baseline_outputs" / f"{video['id']}.mp4"
+            raise ValueError(f"Invalid metadata {metadata_path}: {exc}") from exc
+        baseline = benchmark_dir / subfolder / f"{video['id']}.mp4"
         veed = benchmark_dir / "veed_outputs" / f"{video['id']}.mp4"
         veed_available = veed.is_file()
         if not veed_available:
             print(
                 f"WARNING: Veed output not found for {video['id']}: {veed}. "
-                "The baseline report will still be generated."
+                "The report will still be generated."
             )
         report = render_video_report(video, metadata, veed_available=veed_available)
-        report_path = reports_dir / f"{video['id']}.md"
+        report_path = reports_dir / f"{video['id']}{report_suffix}"
         write_text_atomic(report_path, report)
         summary_rows.append({
             "id": video["id"],
@@ -94,14 +108,16 @@ def evaluate(
 
         if comparison_videos:
             if not baseline.is_file():
-                print(f"WARNING: comparison skipped; baseline MP4 missing: {baseline}")
+                print(f"WARNING: comparison skipped; left MP4 missing: {baseline}")
             elif not veed_available:
                 print(f"WARNING: comparison skipped; Veed MP4 missing: {veed}")
             else:
-                comparison = reports_dir / "media" / f"{video['id']}_comparison.mp4"
+                comparison = reports_dir / "media" / f"{video['id']}{comp_suffix}"
                 staged_comparison = staged_media_path(comparison)
                 try:
-                    create_comparison_video(baseline, veed, staged_comparison)
+                    create_comparison_video(
+                        baseline, veed, staged_comparison, left_label=left_label
+                    )
                     commit_staged_media(staged_comparison, comparison)
                 except Exception as exc:
                     raise RuntimeError(
@@ -114,9 +130,10 @@ def evaluate(
                 print(f"Comparison video: {comparison}")
 
     if not summary_rows:
-        print("No reports generated. Generate baseline metadata first.")
+        print("No reports generated. Generate metadata first.")
         return 1
-    summary_path = reports_dir / "summary.md"
+    summary_filename = "summary_style_v1.md" if style_v1 else "summary.md"
+    summary_path = reports_dir / summary_filename
     write_text_atomic(summary_path, render_summary(summary_rows))
     print(f"Summary: {summary_path}")
     return 0
@@ -129,6 +146,11 @@ def parse_args() -> argparse.Namespace:
         "--comparison-videos",
         action="store_true",
         help="Also create side-by-side MP4s when both rendered outputs exist.",
+    )
+    parser.add_argument(
+        "--style-v1",
+        action="store_true",
+        help="Evaluate Magic Hour Style V1 outputs instead of baseline.",
     )
     parser.add_argument(
         "--video-id",
@@ -146,6 +168,7 @@ def main() -> int:
             args.manifest.resolve(),
             comparison_videos=args.comparison_videos,
             selected_ids=set(args.video_ids or []) or None,
+            style_v1=args.style_v1,
         )
     except (OSError, RuntimeError, ValueError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)

@@ -126,6 +126,39 @@ TONE_STYLES: dict[Tone, CaptionStyle] = {
 }
 
 
+def select_hero_emphasis_index(
+    caption: Caption,
+    ranked_keyword_indices: list[int],
+    expression_types: tuple[ExpressionType, ...],
+) -> int | None:
+    """Select the single strongest semantic emphasis candidate index in the caption.
+
+    Priority:
+      1. Contrast reveal / numeric magnitude (strong semantic anchors)
+      2. Content keyword (informative semantic noun/verb)
+      3. Tone trigger / question cue
+      4. Highest-ranked keyword index by rarity/emphasis score
+    """
+    if not caption.words:
+        return None
+
+    for expr_target in (
+        ExpressionType.CONTRAST_REVEAL,
+        ExpressionType.NUMERIC_MAGNITUDE,
+        ExpressionType.CONTENT_KEYWORD,
+        ExpressionType.TONE_TRIGGER,
+        ExpressionType.QUESTION_CUE,
+    ):
+        for index, expr in enumerate(expression_types):
+            if expr is expr_target:
+                return index
+
+    if ranked_keyword_indices:
+        return ranked_keyword_indices[0]
+
+    return None
+
+
 def analyze_captions(captions: list[Caption]) -> list[CaptionPlan]:
     """Analyze captions using transcript-wide frequencies and fixed rules."""
     frequencies = Counter(
@@ -139,14 +172,20 @@ def analyze_captions(captions: list[Caption]) -> list[CaptionPlan]:
     for caption in captions:
         tone = classify_tone(caption)
         keyword_indices = select_keyword_indices(caption, frequencies)
+        ranked_keywords = _rank_keyword_indices(
+            caption,
+            frequencies,
+        )
         expression_types = classify_expressions(
             caption,
             tone,
             keyword_indices,
-            ranked_keyword_indices=_rank_keyword_indices(
-                caption,
-                frequencies,
-            ),
+            ranked_keyword_indices=ranked_keywords,
+        )
+        hero_emphasis_index = select_hero_emphasis_index(
+            caption,
+            ranked_keywords,
+            expression_types,
         )
         plans.append(CaptionPlan(
             caption=caption,
@@ -154,6 +193,7 @@ def analyze_captions(captions: list[Caption]) -> list[CaptionPlan]:
             keyword_indices=keyword_indices,
             style=TONE_STYLES[tone],
             expression_types=expression_types,
+            hero_emphasis_index=hero_emphasis_index,
         ))
     return plans
 

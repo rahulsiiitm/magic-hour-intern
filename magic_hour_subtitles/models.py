@@ -54,6 +54,11 @@ class ExpressionType(str, Enum):
     QUESTION_CUE = "question-cue"
 
 
+class FontRole(str, Enum):
+    NORMAL = "normal"
+    EDITORIAL = "editorial"
+
+
 @dataclass(frozen=True)
 class CaptionStyle:
     """Restrained tone-specific overrides for one caption."""
@@ -66,6 +71,9 @@ class CaptionStyle:
     active_scale: float = 1.15
     combined_scale: float = 1.20
     active_y_offset_frac: float = 0.0
+    style_v1: bool = False
+    editorial_scale: float = 1.12
+    active_scale_delta: float = 0.05
 
 
 @dataclass(frozen=True)
@@ -77,6 +85,7 @@ class CaptionPlan:
     keyword_indices: tuple[int, ...]
     style: CaptionStyle
     expression_types: tuple[ExpressionType, ...] = ()
+    hero_emphasis_index: int | None = None
 
     @property
     def keywords(self) -> list[str]:
@@ -212,6 +221,7 @@ class RenderedWord:
     expression: ExpressionType = ExpressionType.NONE
     scale: float = 1.0
     y_offset: int = 0
+    font_role: FontRole = FontRole.NORMAL
 
 
 @dataclass
@@ -293,6 +303,12 @@ class StyleConfig:
     shadow_offset: int = 2
     uppercase: bool = False
     highlight_size: int = 0  # 0 = same as font_size; >0 = px size for highlighted word
+    editorial_font_path: str = ""
+    style_v1: bool = False
+    editorial_scale: float = 1.12
+    active_scale_delta: float = 0.05
+    editorial_word_limit: int = 1
+    enable_animation: bool = True
 
 
 @dataclass
@@ -333,6 +349,7 @@ class PipelineConfig:
     behind_subject_mask_dilate: int = 2
     behind_subject_mask_blur: int = 5
     behind_subject_max_occlusion: float = 0.45
+    style_v1: bool = False
 
 
 @dataclass(frozen=True)
