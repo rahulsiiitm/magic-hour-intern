@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from .display_text import format_display_text
+from .typography import FontPair
 
 
 @dataclass
@@ -86,6 +87,7 @@ class CaptionPlan:
     style: CaptionStyle
     expression_types: tuple[ExpressionType, ...] = ()
     hero_emphasis_index: int | None = None
+    confident_emphasis_index: int | None = None
 
     @property
     def keywords(self) -> list[str]:
@@ -222,6 +224,7 @@ class RenderedWord:
     scale: float = 1.0
     y_offset: int = 0
     font_role: FontRole = FontRole.NORMAL
+    opacity: float = 1.0
 
 
 @dataclass
@@ -309,6 +312,11 @@ class StyleConfig:
     active_scale_delta: float = 0.05
     editorial_word_limit: int = 1
     enable_animation: bool = True
+    style_v2: bool = False
+    shadow_blur: float = 0.0
+    shadow_alpha: int = 160
+    font_pair: str | FontPair | None = None
+    normal_scale: float = 1.0
 
 
 @dataclass
@@ -350,6 +358,7 @@ class PipelineConfig:
     behind_subject_mask_blur: int = 5
     behind_subject_max_occlusion: float = 0.45
     style_v1: bool = False
+    style_v2: bool = False
 
 
 @dataclass(frozen=True)

@@ -18,6 +18,8 @@ from magic_hour_subtitles.caption_chunker import (
 )
 from magic_hour_subtitles.models import PipelineConfig, PipelineDiagnostics
 from magic_hour_subtitles.placement import HEAD_SAFE_THRESHOLD
+from magic_hour_subtitles.styles import style_metadata
+from magic_hour_subtitles.typography import resolve_font_pair
 
 
 MICRO_CAPTION_SECONDS = 0.55
@@ -149,6 +151,13 @@ def diagnostics_to_metadata(
             "word_count": len(caption.words),
             "words": [word.text for word in caption.words],
             "tone": plan.tone.value,
+            "hero_word": (
+                caption.words[plan.confident_emphasis_index].text
+                if diagnostics.resolved_style.style_v2 and plan.confident_emphasis_index is not None
+                else (caption.words[plan.hero_emphasis_index].text
+                      if diagnostics.resolved_style.style_v1 and plan.hero_emphasis_index is not None
+                      else None)
+            ),
             "keywords": plan.keywords,
             "emphasized_words": [word for word, _kind in plan.expressions],
             "expressions": [
@@ -197,10 +206,13 @@ def diagnostics_to_metadata(
         "configuration": {
             "dynamic_captions": config.dynamic_captions,
             "smart_placement": config.smart_placement,
-            "behind_subject": config.behind_subject,
+            "behind_subject": config.behind_subject and not diagnostics.resolved_style.style_v2,
+            "segmentation_compositing": config.behind_subject and not diagnostics.resolved_style.style_v2,
             "language": config.language,
             "whisper_model": config.whisper_model,
-            "style": vars(diagnostics.resolved_style),
+            "style": style_metadata(diagnostics.resolved_style),
+            "typography": (resolve_font_pair(diagnostics.resolved_style.font_pair).to_metadata()
+                           if diagnostics.resolved_style.font_pair is not None else None),
             "layout": vars(diagnostics.resolved_layout),
         },
         "words": [

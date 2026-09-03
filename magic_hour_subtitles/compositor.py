@@ -125,7 +125,7 @@ def compose(
             output_path,
             tmp,
             video_info,
-            behind_subject=behind_subject,
+            behind_subject=behind_subject and not style.style_v2,
             frame_analyses=frame_analyses or [],
             occlusion_decisions=occlusion_decisions or [],
             mask_dilate=mask_dilate,

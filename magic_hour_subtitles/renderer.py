@@ -9,7 +9,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFont, ImageFilter
+from .styles import resolve_style_fonts
 
 from .models import (
     CaptionStyle,
@@ -33,6 +34,7 @@ class SubtitleRenderer:
     """Renders SubtitleState objects to transparent PNG images."""
 
     def __init__(self, video: VideoInfo, style: StyleConfig) -> None:
+        style = resolve_style_fonts(style)
         self.width = video.width
         self.height = video.height
         self.style = style
@@ -50,6 +52,8 @@ class SubtitleRenderer:
                     style.font_size,
                 )
             except Exception:
+                if style.font_pair is not None:
+                    raise
                 self.editorial_font = self.font
         else:
             self.editorial_font = self.font
@@ -58,7 +62,7 @@ class SubtitleRenderer:
         self.font_color = _hex_to_rgba(style.font_color)
         self.highlight_color = _hex_to_rgba(style.highlight_color)
         self.outline_color = _hex_to_rgba(style.outline_color)
-        shadow_alpha = 140 if style.style_v1 else 160
+        shadow_alpha = style.shadow_alpha if style.style_v2 else (140 if style.style_v1 else 160)
         self.shadow_color = _hex_to_rgba(style.shadow_color, alpha=shadow_alpha)
 
     def render(self, state: SubtitleState) -> Image.Image:
@@ -66,6 +70,9 @@ class SubtitleRenderer:
         img = Image.new("RGBA", (self.width, self.height), (0, 0, 0, 0))
         if not state.rendered_words:
             return img
+
+        if self.style.style_v2 and state.caption_style is not None:
+            return self._render_v2(state, img)
 
         draw = ImageDraw.Draw(img)
 
@@ -77,6 +84,51 @@ class SubtitleRenderer:
                 fill = self.highlight_color if rw.is_current else self.font_color
                 self._draw_word(draw, rw, fill)
 
+        return img
+
+    def _render_v2(self, state: SubtitleState, img: Image.Image) -> Image.Image:
+        """Baseline-anchored glyphs with a cropped, softly blurred shadow."""
+        glyphs = []
+        for word in state.rendered_words:
+            if not word.text:
+                continue
+            editorial = word.font_role is FontRole.EDITORIAL
+            cache = self._scaled_editorial_fonts if editorial else self._scaled_fonts
+            size = max(1, round(self.style.font_size * word.scale))
+            if size not in cache:
+                path = self.style.editorial_font_path if editorial else self.style.font_path
+                cache[size] = ImageFont.truetype(path or self.style.font_path, size)
+            font = cache[size]
+            box = font.getbbox(word.text, anchor="ls")
+            x = word.x - (box[0] + box[2]) / 2
+            glyphs.append((word, font, x, box))
+        if not glyphs:
+            return img
+        pad = self.style.outline_width + self.style.shadow_offset + int(self.style.shadow_blur * 3) + 2
+        left = int(min(x + box[0] for w, f, x, box in glyphs)) - pad
+        top = min(w.y + box[1] for w, f, x, box in glyphs) - pad
+        right = int(max(x + box[2] for w, f, x, box in glyphs)) + pad + 1
+        bottom = max(w.y + box[3] for w, f, x, box in glyphs) + pad + 1
+        shadow = Image.new("RGBA", (right - left, bottom - top))
+        shadow_draw = ImageDraw.Draw(shadow)
+        for word, font, x, _box in glyphs:
+            so = self.style.shadow_offset
+            color = (*self.shadow_color[:3], round(self.style.shadow_alpha * word.opacity))
+            shadow_draw.text((x - left + so, word.y - top + so), word.text,
+                             font=font, anchor="ls", fill=color,
+                             stroke_width=self.style.outline_width, stroke_fill=color)
+        shadow = shadow.filter(ImageFilter.GaussianBlur(self.style.shadow_blur))
+        img.alpha_composite(shadow, (left, top))
+        # Composite the text over its shadow, rather than replacing alpha pixels.
+        text_layer = Image.new("RGBA", shadow.size)
+        draw = ImageDraw.Draw(text_layer)
+        for word, font, x, _box in glyphs:
+            alpha = round(255 * word.opacity)
+            draw.text((x - left, word.y - top), word.text, font=font, anchor="ls",
+                      fill=(*self.font_color[:3], alpha),
+                      stroke_width=self.style.outline_width,
+                      stroke_fill=(*self.outline_color[:3], alpha))
+        img.alpha_composite(text_layer, (left, top))
         return img
 
     def render_to_file(self, state: SubtitleState, path: Path) -> Path:

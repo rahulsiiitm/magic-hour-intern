@@ -90,6 +90,29 @@ Each caption combines a tone style, active-word highlighting, selected semantic 
 
 Montserrat ExtraBold is bundled with the package. Typography scales with video dimensions; portrait video uses tighter sizing and line-count constraints, while measured wrapping aims for balanced, readable multi-line captions.
 
+V2 selects its two simultaneous fonts through a reusable typography pair:
+
+```python
+from magic_hour_subtitles.models import StyleConfig
+
+style = StyleConfig(style_v2=True, font_pair="modern_editorial")
+```
+
+`typography.py` defines immutable `FontConfig` resources, `FONT_REGISTRY`,
+`FontPair` presets, and `FONT_PAIRS`. Modern Editorial pairs Montserrat ExtraBold
+(primary, scale 1.00) with Instrument Serif Italic (highlight, scale 1.12).
+Font optical scales multiply the pair's role scales. Layout and renderer share
+the same resolver; legacy path fields remain derived compatibility values for V2.
+
+Semantic analysis selects zero or one emphasis candidate. The style maps that
+candidate to the pair's highlight font; captions without one use only the primary
+font. The renderer consumes the assigned role without making semantic decisions.
+
+Configuration can also pass an explicit `FontPair` with independently chosen
+registered primary/highlight keys. This supports future controls without adding
+presets or changing layout/rendering code. Unknown pairs/fonts, missing files,
+and invalid scales fail clearly. V1 retains its original configuration behavior.
+
 ## Example Placement Behavior
 
 ```text

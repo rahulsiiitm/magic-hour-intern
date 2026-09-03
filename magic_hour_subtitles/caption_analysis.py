@@ -159,6 +159,57 @@ def select_hero_emphasis_index(
     return None
 
 
+WEAK_EMPHASIS_WORDS = STOPWORDS | QUESTION_AUXILIARIES | {
+    "i'd", "i'm", "it's", "that's", "there's", "we're", "they're", "don't",
+    "didn't", "doesn't", "sort", "kind", "more", "most", "much", "very",
+    "just", "say", "said", "like", "really", "literally", "actually",
+    "basically", "probably", "perhaps", "maybe", "something", "anything",
+    "everything", "nothing", "someone", "anyone", "because", "although",
+    "however", "instead", "even", "still", "yet", "than", "then", "only",
+    "ever", "always", "once", "again", "also", "such", "some", "being",
+    "having", "getting", "doing", "going", "um", "uh", "okay", "well",
+    "through", "across", "around", "between", "before", "after", "during",
+    "within", "without", "into", "onto", "upon", "until", "since",
+    "towards", "among", "against", "behind", "under", "over", "out",
+    "off", "up", "down", "away", "back", "together", "another", "either",
+    "neither", "both", "each", "every", "turning", "bringing", "starting",
+    "putting", "existed", "forever",
+}
+
+
+def select_confident_emphasis_index(
+    caption: Caption, ranked: list[int], expressions: tuple[ExpressionType, ...],
+) -> int | None:
+    """Conservative semantic candidate, with no arbitrary keyword fallback.
+
+    Explicit magnitude/tone signals are strong. Long, ranked content tokens
+    are a lexical specificity heuristic, not a claim of syntactic analysis.
+    Contrast boosts its content target rather than the connecting word.
+    """
+    candidates = []
+    normalized = [normalize_word(w.text) for w in caption.words]
+    for index, token in enumerate(normalized):
+        if not token or token in WEAK_EMPHASIS_WORDS:
+            continue
+        expression = expressions[index] if index < len(expressions) else ExpressionType.NONE
+        tone_token = canonical_tone_word(token)
+        if expression is ExpressionType.NUMERIC_MAGNITUDE:
+            score = 4
+        elif tone_token in EMPHASIS_WORDS:
+            score = 3
+        elif index in ranked and len(token) >= 7 and not token.endswith("ly"):
+            score = 2
+        else:
+            continue
+        if any(t in CONTRAST_WORDS for t in normalized[max(0, index - 2):index]):
+            score += 2
+        # Keep the confidence choice local: line fitting analyzes one caption,
+        # while the final pass analyzes the transcript. Both must choose the
+        # same candidate so hybrid font measurements remain valid.
+        candidates.append((-score, -len(token), index))
+    return min(candidates)[2] if candidates else None
+
+
 def analyze_captions(captions: list[Caption]) -> list[CaptionPlan]:
     """Analyze captions using transcript-wide frequencies and fixed rules."""
     frequencies = Counter(
@@ -194,6 +245,9 @@ def analyze_captions(captions: list[Caption]) -> list[CaptionPlan]:
             style=TONE_STYLES[tone],
             expression_types=expression_types,
             hero_emphasis_index=hero_emphasis_index,
+            confident_emphasis_index=select_confident_emphasis_index(
+                caption, ranked_keywords, expression_types,
+            ),
         ))
     return plans
 

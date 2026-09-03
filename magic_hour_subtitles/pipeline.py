@@ -14,6 +14,7 @@ from .caption_chunker import (
     chunk_words,
     fit_captions_to_line_limit,
     merge_micro_captions,
+    refine_phrase_boundaries,
 )
 from .compositor import _normalise_timeline, compose
 from .display_text import format_display_text
@@ -53,6 +54,11 @@ def run_pipeline(
 ) -> Path:
     """Run the configured pipeline and return the final captioned MP4 path."""
     pipeline_started = time.perf_counter()
+    if config.style_v2 or config.style.style_v2:
+        # Resolve locally so callers and all legacy/V1 configurations stay intact.
+        config = replace(config, style_v2=True, style_v1=False,
+                         style=replace(config.style, style_v2=True, style_v1=False),
+                         dynamic_captions=True, behind_subject=False)
     input_path = Path(config.input_video)
     output_path = Path(config.output_video)
 
@@ -123,8 +129,13 @@ def run_pipeline(
     placement_plans: list[PlacementPlan] = []
     occlusion_decisions: list[OcclusionDecision] = []
     if config.dynamic_captions or config.smart_placement or config.behind_subject:
-        captions = chunk_words(words, portrait=portrait)
-        if portrait:
+        captions = chunk_words(
+            words, portrait=portrait,
+            **({"phrase_polish": True} if resolved_style.style_v2 else {}),
+        )
+        if resolved_style.style_v2:
+            captions = refine_phrase_boundaries(captions, portrait=portrait)
+        if portrait or resolved_style.style_v2:
             line_count = lambda caption: engine.dynamic_line_count(
                 analyze_captions([caption])[0]
             )
@@ -137,6 +148,7 @@ def run_pipeline(
                 captions,
                 line_count=line_count,
                 max_lines=resolved_layout.max_lines,
+                **({"max_words": 6} if resolved_style.style_v2 else {}),
             )
         _validate_caption_coverage(words, captions)
         plans = analyze_captions(captions)

@@ -30,7 +30,7 @@ from .models import (
     VideoInfo,
     Word,
 )
-from .styles import get_word_font_role
+from .styles import get_word_font_role, MAGIC_HOUR_STYLE_V2, resolve_style_fonts
 
 
 # Vertical position anchors as fractions of video height
@@ -62,9 +62,15 @@ def resolve_visual_config(
     layout: LayoutConfig,
 ) -> tuple[StyleConfig, LayoutConfig]:
     """Apply conservative portrait-only limits and Style V1 resolution without mutating input."""
-    if style.style_v1:
+    if style.style_v2:
+        from .styles import resolve_style_v2_config
+        style = resolve_style_v2_config(video, style)
+        layout = replace(layout, max_lines=min(2, max(1, layout.max_lines)))
+    elif style.style_v1:
         from .styles import resolve_style_v1_config
         style = resolve_style_v1_config(video, style)
+    else:
+        style = resolve_style_fonts(style)
 
     if not is_portrait(video):
         return style, layout
@@ -159,6 +165,7 @@ class LayoutEngine:
         style: StyleConfig,
         layout: LayoutConfig,
     ) -> None:
+        style = resolve_style_fonts(style)
         self.video = video
         self.style = style
         self.layout = layout
@@ -176,11 +183,15 @@ class LayoutEngine:
                     style.font_size,
                 )
             except Exception:
+                if style.font_pair is not None:
+                    raise
                 self.editorial_font = self.font
         else:
             self.editorial_font = self.font
         self._dynamic_editorial_fonts: dict[int, ImageFont.FreeTypeFont] = {}
         self.space_width = self.font.getlength(" ")
+        if style.style_v2:
+            self.space_width = self._dynamic_font(style.normal_scale).getlength(" ") * MAGIC_HOUR_STYLE_V2.word_spacing
 
         # Subtitle area
         self.area_width = video.width - 2 * layout.margin_x
@@ -245,7 +256,13 @@ class LayoutEngine:
                     next_start,
                 )
 
-                if self.style.style_v1:
+                if self.style.style_v2:
+                    if next_start is not None:
+                        end = min(end, next_start)
+                    states.extend(self._v2_word_states(
+                        plan, positioned, active_index, active_word.start, end,
+                    ))
+                elif self.style.style_v1:
                     duration = max(0.0, end - active_word.start)
                     # Discrete micro-states during word onset:
                     # 1.00 -> 1.035 -> 1.065 -> 1.05 settled over ~120-180ms
@@ -346,6 +363,38 @@ class LayoutEngine:
                         caption_style=plan.style,
                     ))
         return states
+
+    def _v2_word_states(
+        self, plan: CaptionPlan, positioned: list[tuple[int, RenderedWord]],
+        active_index: int, start: float, end: float,
+    ) -> list[SubtitleState]:
+        """Small monotonic onset; never reserve time beyond this word slot."""
+        duration = end - start
+        if duration <= 0:
+            return []
+        if not self.style.enable_animation or duration < 0.10:
+            steps = [(start, end, 0.0, 1.0)]
+        elif duration < 0.18:
+            steps = [(start, start + 0.05, 0.0, 0.94),
+                     (start + 0.05, end, 1.0, 1.0)]
+        else:
+            steps = [(start, start + 0.05, 0.0, 0.94),
+                     (start + 0.05, start + 0.10, 0.5, 0.98),
+                     (start + 0.10, end, 1.0, 1.0)]
+        result = []
+        for sub_start, sub_end, factor, opacity in steps:
+            rendered = []
+            for index, template in positioned:
+                active = index == active_index
+                base = (self.style.editorial_scale
+                        if template.font_role is FontRole.EDITORIAL else self.style.normal_scale)
+                rendered.append(replace(
+                    template, is_current=active,
+                    scale=base + (self.style.active_scale_delta * factor if active else 0),
+                    opacity=opacity if active else 1.0,
+                ))
+            result.append(SubtitleState(rendered, sub_start, sub_end, plan.style))
+        return result
 
     def _dynamic_state_end(
         self,
@@ -527,6 +576,9 @@ class LayoutEngine:
         normal_total = sum(self.font.getmetrics())
         reserve_total = sum(reserve_font.getmetrics())
         vertical_padding = max(0, (reserve_total - normal_total) // 2)
+        if self.style.style_v2:
+            top, _bottom, padding = self._v2_vertical_bounds(plan)
+            vertical_padding = padding - top
         positioned: list[tuple[int, RenderedWord]] = []
 
         for line_index, line in enumerate(lines):
@@ -559,11 +611,14 @@ class LayoutEngine:
                 base_font = self.editorial_font if role == FontRole.EDITORIAL else self.font
                 normal_width = base_font.getlength(text)
                 word_y = int(line_y + (baseline_y_offset if role == FontRole.EDITORIAL else 0))
+                if self.style.style_v2:
+                    word_y = int(line_y)  # Shared baseline, including scaled serif.
                 positioned.append((
                     word_index,
                     RenderedWord(
                         text=text,
-                        x=int(cursor_x + (slot_width - normal_width) / 2),
+                        x=(int(cursor_x + slot_width / 2) if self.style.style_v2
+                           else int(cursor_x + (slot_width - normal_width) / 2)),
                         y=word_y,
                         is_important=(
                             word_index in plan.keyword_indices
@@ -633,6 +688,26 @@ class LayoutEngine:
         if current_line:
             lines.append(current_line)
 
+        if self.style.style_v2 and len(lines) == 2:
+            # Keep the measured line count but balance legal phrase boundaries.
+            from .caption_chunker import AVOID_END_WORDS
+            choices = []
+            for split in range(1, len(indexed_words)):
+                if not display_tokens[split].space_before:
+                    continue
+                candidate = [indexed_words[:split], indexed_words[split:]]
+                widths = [self._dynamic_line_width(line, plan, display_tokens)
+                          for line in candidate]
+                if max(widths) > self.area_width * 0.95:
+                    continue
+                ending = indexed_words[split - 1][1].text.lower().strip(",.!?")
+                penalty = (self.style.font_size * 2 if ending in AVOID_END_WORDS else 0)
+                orphan = self.style.font_size if min(split, len(indexed_words) - split) == 1 else 0
+                choices.append((abs(widths[0] - widths[1]) + penalty + orphan, split))
+            if choices:
+                split = min(choices)[1]
+                lines = [indexed_words[:split], indexed_words[split:]]
+
         reserve_scale = max(
             (
                 self._dynamic_word_max_scale(plan, word_index)
@@ -647,6 +722,11 @@ class LayoutEngine:
         offset_room = abs(int(self.style.font_size * plan.style.active_y_offset_frac))
         line_height += offset_room
         block_height = len(lines) * line_height
+        if self.style.style_v2:
+            top, bottom, padding = self._v2_vertical_bounds(plan)
+            ink_height = bottom - top
+            line_height = ink_height + max(1, round(self.style.font_size * MAGIC_HOUR_STYLE_V2.line_gap_frac))
+            block_height = ink_height + (len(lines) - 1) * line_height + 2 * padding
         line_widths = [
             self._dynamic_line_width(
                 line,
@@ -668,6 +748,9 @@ class LayoutEngine:
         base_font = self.editorial_font if role == FontRole.EDITORIAL else self.font
         max_scale = self._dynamic_word_max_scale(plan, word_index)
         scaled_font = self._dynamic_font(max_scale, font_role=role)
+        if self.style.style_v2:
+            bbox = scaled_font.getbbox(text, anchor="ls")
+            return max(scaled_font.getlength(text), bbox[2] - bbox[0])
         return max(
             base_font.getlength(text),
             scaled_font.getlength(text),
@@ -678,14 +761,21 @@ class LayoutEngine:
         plan: CaptionPlan,
         word_index: int,
     ) -> float:
-        if self.style.style_v1:
+        if self.style.style_v1 or self.style.style_v2:
             role = get_word_font_role(plan, word_index, self.style)
             base_scale = (
                 self.style.editorial_scale
                 if role == FontRole.EDITORIAL
-                else 1.0
+                else (self.style.normal_scale if self.style.style_v2 else 1.0)
             )
-            return base_scale + self.style.active_scale_delta
+            delta = self.style.active_scale_delta
+            if self.style.style_v2:
+                word = plan.caption.words[word_index]
+                boundary = (plan.caption.words[word_index + 1].start
+                            if word_index + 1 < len(plan.caption.words) else word.end)
+                if not self.style.enable_animation or boundary - word.start < 0.10:
+                    delta = 0.0
+            return base_scale + delta
 
         expression = plan.expression_for(word_index)
         legacy_keyword = (
@@ -709,6 +799,15 @@ class LayoutEngine:
             ),
         )
 
+    def _v2_vertical_bounds(self, plan: CaptionPlan) -> tuple[int, int, int]:
+        bounds = [self._dynamic_font(self.style.normal_scale).getbbox("Ayg|", anchor="ls")]
+        for index, token in enumerate(self._dynamic_display_tokens(plan)):
+            font = self._dynamic_font(self._dynamic_word_max_scale(plan, index),
+                                      get_word_font_role(plan, index, self.style))
+            bounds.append(font.getbbox(token.text, anchor="ls"))
+        padding = self.style.outline_width + self.style.shadow_offset + int(self.style.shadow_blur * 3) + 1
+        return min(b[1] for b in bounds), max(b[3] for b in bounds), padding
+
     def _dynamic_font(
         self,
         scale: float,
@@ -723,6 +822,8 @@ class LayoutEngine:
                         size,
                     )
                 except Exception:
+                    if self.style.font_pair is not None:
+                        raise
                     return self._dynamic_font(scale, FontRole.NORMAL)
             return self._dynamic_editorial_fonts[size]
 

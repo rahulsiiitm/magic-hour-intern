@@ -39,6 +39,7 @@ def build_config(
     output_path: Path,
     *,
     style_v1: bool = False,
+    style_v2: bool = False,
 ) -> tuple[PipelineConfig, VideoInfo]:
     """Build the same primary dynamic configuration documented in README.md."""
     video_info = get_video_info(input_path)
@@ -56,6 +57,7 @@ def build_config(
         shadow_color="#000000",
         shadow_offset=2,
         style_v1=style_v1,
+        style_v2=style_v2,
     )
     layout = LayoutConfig(
         mode="karaoke",
@@ -71,8 +73,9 @@ def build_config(
         layout=layout,
         dynamic_captions=True,
         smart_placement=True,
-        behind_subject=True,
+        behind_subject=not style_v2,
         style_v1=style_v1,
+        style_v2=style_v2,
     ), video_info
 
 
@@ -82,14 +85,17 @@ def generate(
     *,
     dry_run: bool = False,
     style_v1: bool = False,
+    style_v2: bool = False,
 ) -> int:
+    if style_v1 and style_v2:
+        raise ValueError("Choose only one of --style-v1 and --style-v2.")
     videos = select_videos(load_manifest(manifest_path), selected_ids)
     root = repository_root(manifest_path)
-    subfolder = "style_v1_outputs" if style_v1 else "baseline_outputs"
+    subfolder = "style_v2_outputs" if style_v2 else ("style_v1_outputs" if style_v1 else "baseline_outputs")
     output_dir = root / "benchmarks" / subfolder
     output_dir.mkdir(parents=True, exist_ok=True)
     metadata_dir = root / "benchmarks" / "metadata"
-    metadata_suffix = "_style_v1.json" if style_v1 else "_baseline.json"
+    metadata_suffix = "_style_v2.json" if style_v2 else ("_style_v1.json" if style_v1 else "_baseline.json")
     generated = 0
 
     missing = 0
@@ -105,7 +111,7 @@ def generate(
             missing += 1
             continue
         if dry_run:
-            prefix = "[DRY RUN STYLE V1]" if style_v1 else "[DRY RUN]"
+            prefix = "[DRY RUN STYLE V2]" if style_v2 else ("[DRY RUN STYLE V1]" if style_v1 else "[DRY RUN]")
             print(f"{prefix} {video['id']}")
             print(f"  input:    {input_path}")
             print(f"  video:    {output_path}")
@@ -113,14 +119,22 @@ def generate(
             generated += 1
             continue
 
-        label = "Style V1 output" if style_v1 else "baseline"
+        label = "Style V2 output" if style_v2 else ("Style V1 output" if style_v1 else "baseline")
         print(f"Generating {label} for {video['id']}: {input_path}")
         captured: list[PipelineDiagnostics] = []
         staged_output = staged_media_path(output_path)
+        last_phase = ""
+
+        def progress(phase: str, current: int, total: int) -> None:
+            nonlocal last_phase
+            if phase != last_phase:
+                print(f"  {phase}", flush=True)
+                last_phase = phase
+
         try:
             try:
                 config, video_info = build_config(
-                    input_path, staged_output, style_v1=style_v1
+                    input_path, staged_output, style_v1=style_v1, style_v2=style_v2
                 )
             except RuntimeError as exc:
                 raise RuntimeError(
@@ -131,6 +145,7 @@ def generate(
                 config,
                 video_info=video_info,
                 diagnostics_callback=captured.append,
+                progress_callback=progress,
             )
             if not captured:
                 raise RuntimeError("Pipeline completed without benchmark diagnostics.")
@@ -173,7 +188,10 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         help="Validate and print planned work without loading models or writing files.",
     )
-    parser.add_argument(
+    styles = parser.add_mutually_exclusive_group()
+    styles.add_argument("--style-v2", action="store_true",
+                        help="Use MAGIC_HOUR_STYLE_V2 (conventional compositing).")
+    styles.add_argument(
         "--style-v1",
         action="store_true",
         help="Generate MAGIC_HOUR_STYLE_V1 outputs to benchmarks/style_v1_outputs/.",
@@ -195,6 +213,7 @@ def main() -> int:
             set(args.video_ids or []) or None,
             dry_run=args.dry_run,
             style_v1=args.style_v1,
+            style_v2=args.style_v2,
         )
     except (OSError, RuntimeError, ValueError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)

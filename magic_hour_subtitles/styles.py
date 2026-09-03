@@ -6,13 +6,13 @@ separate from transcript and semantic analysis.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
 from .models import CaptionPlan, FontRole, StyleConfig, VideoInfo
+from .typography import FONTS_DIR, FontPair, resolve_font_pair
 
 
-FONTS_DIR = Path(__file__).resolve().parent / "fonts"
 DEFAULT_NORMAL_FONT = "Montserrat-ExtraBold.ttf"
 DEFAULT_EDITORIAL_FONT = "InstrumentSerif-Italic.ttf"
 
@@ -42,6 +42,81 @@ class StyleV1Definition:
 
 
 MAGIC_HOUR_STYLE_V1 = StyleV1Definition()
+
+
+@dataclass(frozen=True)
+class StyleV2Definition:
+    """Restrained refinement; V1's definition and resolution stay unchanged."""
+
+    font_pair: str = "modern_editorial"
+    font_color: str = "#FFFFFF"
+    active_color: str = "#FFFFFF"
+    outline_color: str = "#141414"
+    shadow_color: str = "#000000"
+    editorial_word_limit: int = 1
+    font_size_ratio: float = 0.047
+    portrait_font_size_ratio: float = 0.037
+    active_scale_delta: float = 0.025
+    outline_width_frac: float = 0.028
+    shadow_offset_frac: float = 0.025
+    shadow_blur_frac: float = 0.035
+    shadow_alpha: int = 115
+    word_spacing: float = 0.92
+    line_gap_frac: float = 0.18
+
+
+MAGIC_HOUR_STYLE_V2 = StyleV2Definition()
+
+
+def resolve_style_v2_config(video: VideoInfo, base_style: StyleConfig) -> StyleConfig:
+    """Resolve V2 optical sizing and contrast without mutating caller settings."""
+    definition = MAGIC_HOUR_STYLE_V2
+    ratio = (definition.portrait_font_size_ratio
+             if video.height > video.width else definition.font_size_ratio)
+    size = max(1, round(video.height * ratio))
+    if base_style.font_size > 0:
+        size = min(size, base_style.font_size)
+    return resolve_style_fonts(replace(
+        base_style, font_size=size, style_v1=False, style_v2=True,
+        font_pair=(base_style.font_pair if base_style.font_pair is not None else definition.font_pair),
+        font_color=definition.font_color, highlight_color=definition.active_color,
+        outline_color=definition.outline_color, shadow_color=definition.shadow_color,
+        highlight_size=0, active_scale_delta=definition.active_scale_delta,
+        editorial_word_limit=definition.editorial_word_limit,
+        outline_width=max(1, min(3, round(size * definition.outline_width_frac))),
+        shadow_offset=max(1, min(3, round(size * definition.shadow_offset_frac))),
+        shadow_blur=round(size * definition.shadow_blur_frac, 2),
+        shadow_alpha=definition.shadow_alpha,
+    ))
+
+
+def resolve_style_fonts(style: StyleConfig) -> StyleConfig:
+    """Adapt a pair to font metrics consumed by layout/rendering, preserving legacy inputs.
+
+    The path fields remain compatibility outputs for existing consumers; for
+    paired typography the registry, not those fields, is the source of truth.
+    """
+    pair = style.font_pair
+    if pair is None and style.style_v2:
+        pair = MAGIC_HOUR_STYLE_V2.font_pair
+    if pair is None:
+        return style
+    typography = resolve_font_pair(pair)
+    return replace(
+        style, font_pair=pair,
+        font_path=str(typography.primary_font.path),
+        editorial_font_path=str(typography.highlight_font.path),
+        normal_scale=typography.primary_scale,
+        editorial_scale=typography.highlight_scale,
+    )
+
+
+def style_metadata(style: StyleConfig) -> dict:
+    """Keep the style payload JSON-safe for both presets and explicit pairs."""
+    values = vars(style).copy()
+    if isinstance(style.font_pair, FontPair):
+        values["font_pair"] = asdict(style.font_pair)
+    return values
 
 
 def get_bundled_font_path(font_name: str) -> Path:
@@ -104,12 +179,14 @@ def get_word_font_role(
     style: StyleConfig,
 ) -> FontRole:
     """Map a semantic caption plan candidate to a visual FontRole."""
-    if not style.style_v1:
+    if not (style.style_v1 or style.style_v2):
         return FontRole.NORMAL
 
+    candidate = (plan.confident_emphasis_index if style.style_v2
+                 else plan.hero_emphasis_index)
     if (
-        plan.hero_emphasis_index is not None
-        and word_index == plan.hero_emphasis_index
+        candidate is not None
+        and word_index == candidate
         and style.editorial_word_limit > 0
     ):
         return FontRole.EDITORIAL

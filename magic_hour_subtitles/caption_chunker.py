@@ -6,6 +6,7 @@ import re
 from collections.abc import Callable
 
 from .models import Caption, Word
+from .display_text import format_display_tokens
 
 
 TARGET_MIN_WORDS = 3
@@ -30,7 +31,9 @@ _STRONG_END = re.compile(r"[.!?;][\"')\]]*$")
 _COMMA_END = re.compile(r",[\"')\]]*$")
 
 
-def chunk_words(words: list[Word], *, portrait: bool = False) -> list[Caption]:
+def chunk_words(
+    words: list[Word], *, portrait: bool = False, phrase_polish: bool = False,
+) -> list[Caption]:
     """Group words naturally while preserving the original Word objects."""
     if not words:
         return []
@@ -45,13 +48,19 @@ def chunk_words(words: list[Word], *, portrait: bool = False) -> list[Caption]:
     target_max_duration = (
         PORTRAIT_TARGET_MAX_DURATION if portrait else TARGET_MAX_DURATION
     )
+    if phrase_polish:
+        target_max_words = 4
+        max_words = 6
 
     captions: list[Caption] = []
     pending: list[Word] = []
+    display = format_display_tokens([w.text for w in words]) if phrase_polish else []
 
     for index, word in enumerate(words):
         pending.append(word)
         next_word = words[index + 1] if index + 1 < len(words) else None
+        if phrase_polish and next_word is not None and not display[index + 1].space_before:
+            continue  # A split numeric/punctuation token belongs to this word.
         duration = pending[-1].end - pending[0].start
         pause = (
             max(0.0, next_word.start - word.end)
@@ -74,6 +83,11 @@ def chunk_words(words: list[Word], *, portrait: bool = False) -> list[Caption]:
                 target_max_words,
                 max_words,
             )
+            if phrase_polish:
+                pending_start = index + 1 - len(pending)
+                legal = [i for i in range(1, min(len(pending), max_words) + 1)
+                         if i == len(pending) or display[pending_start + i].space_before]
+                split_at = min(legal, key=lambda i: (abs(i - split_at), i)) if legal else len(pending)
             captions.append(Caption(words=list(pending[:split_at])))
             pending = pending[split_at:]
         elif (
@@ -114,6 +128,49 @@ def fit_captions_to_line_limit(
         right = Caption(words=list(caption.words[split_at:]))
         pending[0:0] = [left, right]
     return fitted
+
+
+def refine_phrase_boundaries(captions: list[Caption], *, portrait: bool) -> list[Caption]:
+    """Locally repair hanging connectors without retiming or crossing a pause."""
+    result = [Caption(list(c.words)) for c in captions]
+    weak_end = AVOID_END_WORDS | {
+        "than", "that", "because", "which", "our", "my", "your", "their",
+        "is", "was", "were", "had", "have", "would", "could", "so",
+        "this", "no", "a", "an",
+    }
+    bound_pairs = {("kind", "of"), ("sort", "of"), ("no", "matter"),
+                   ("more", "than"), ("one", "day"), ("such", "as")}
+    limit = PORTRAIT_MAX_WORDS if portrait else 6
+    for index in range(len(result) - 1):
+        left, right = result[index:index + 2]
+        if not left.words or not right.words:
+            continue
+        if _STRONG_END.search(left.words[-1].text) or right.start - left.end > PAUSE_BREAK_SECONDS:
+            continue
+        combined = left.words + right.words
+        display = format_display_tokens([w.text for w in combined])
+        original = len(left.words)
+        choices = []
+        for split in range(max(2, original - 2), min(len(combined) - 1, original + 2) + 1):
+            if not display[split].space_before:
+                continue
+            a, b = combined[:split], combined[split:]
+            if not b or max(len(a), len(b)) > limit:
+                continue
+            if max(a[-1].end - a[0].start, b[-1].end - b[0].start) > MERGED_MAX_DURATION:
+                continue
+            if _STRONG_END.search(a[-1].text):
+                continue  # Existing sentence boundaries are handled by chunk_words.
+            before = re.sub(r"[^\w']", "", a[-1].text.lower())
+            after = re.sub(r"[^\w']", "", b[0].text.lower())
+            score = 5 * (before in weak_end) + 8 * ((before, after) in bound_pairs)
+            score += 4 * (min(len(a), len(b)) == 1)
+            score += 0.3 * abs(len(a) - len(b)) + 0.4 * abs(split - original)
+            choices.append((score, split))
+        if choices:
+            split = min(choices)[1]
+            result[index:index + 2] = [Caption(combined[:split]), Caption(combined[split:])]
+    return result
 
 
 def merge_micro_captions(

@@ -119,6 +119,41 @@ python scripts/evaluate_benchmarks.py --comparison-videos
 
 The result is `benchmarks/reports/media/<video_id>_comparison.mp4`. Side-by-side generation is optional and never required for Markdown reports.
 
+## Opt-in Style V2 polish comparison
+
+```powershell
+python scripts/generate_baselines.py --style-v2
+python scripts/generate_baselines.py --style-v2 --video-id tom_holland_social_anxiety_01
+python scripts/evaluate_benchmarks.py --style-v2 --comparison-videos
+```
+
+V2 preserves baseline, Style V1, and Veed artifacts. Its paths are
+`style_v2_outputs/<id>.mp4`, `metadata/<id>_style_v2.json`, and
+`reports/media/<id>_style_v2_comparison.mp4`, relative to `benchmarks/`.
+Use `--style-v1` for the original V1 output; omitting both flags retains baseline behavior.
+
+V2 keeps smart placement, the existing sampled vision analysis, and Whisper timing.
+It disables occlusion planning and foreground mask compositing, including when
+`behind_subject=True` is passed with V2. Segmentation code remains available to
+the original pipeline; sampled occupancy masks still inform smart placement.
+
+The normal font is Montserrat ExtraBold, with at most one Instrument Serif Italic
+hero selected from a conservative semantic candidate. Weak captions have no hero.
+Both fonts use white text, a shared baseline, a proportional thin outline, and
+a blurred black shadow. The normal scale rises monotonically from 1.000 to 1.025
+over 100 ms; short words use fewer states. Caption positions never reflow.
+Grouping targets four words, with room for up to six to preserve phrases;
+local boundary repairs keep connectors with their following words.
+Visual parameters are centralized in `magic_hour_subtitles/styles.py`; V2 selects
+`font_pair="modern_editorial"` from `magic_hour_subtitles/typography.py`.
+The font registry owns file paths, license metadata, and optical scales. The pair
+owns primary/highlight font keys and their relative scales (1.00/1.12).
+Benchmark metadata includes the resolved typography in `configuration.typography`.
+
+Benchmark caveat: the excavator input already contains yellow burned-in captions.
+Those remain in every output. Veed also uses shorter caption groups and different
+placement, so comparison reports must distinguish typography from those differences.
+
 ## Complete workflow
 
 1. Put raw videos in `inputs/`.

@@ -1,0 +1,247 @@
+"""V2 visual invariants and isolation from frozen V1/legacy behavior."""
+import hashlib
+import io
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from contextlib import redirect_stdout
+from dataclasses import replace
+from pathlib import Path
+from unittest.mock import patch
+
+from magic_hour_subtitles.caption_analysis import analyze_captions, WEAK_EMPHASIS_WORDS
+from magic_hour_subtitles.caption_chunker import chunk_words, refine_phrase_boundaries
+from magic_hour_subtitles.compositor import compose
+from magic_hour_subtitles.layout import LayoutEngine, resolve_visual_config
+from magic_hour_subtitles.models import Caption, FontRole, LayoutConfig, PipelineConfig, StyleConfig, VideoInfo, Word
+from magic_hour_subtitles.pipeline import run_pipeline
+from magic_hour_subtitles.renderer import SubtitleRenderer
+from magic_hour_subtitles.styles import MAGIC_HOUR_STYLE_V1, MAGIC_HOUR_STYLE_V2, get_word_font_role
+from scripts.generate_baselines import build_config, generate
+from scripts.evaluate_benchmarks import evaluate
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def plans_for(text):
+    return analyze_captions([Caption([Word(t, i * .25, (i + 1) * .25)
+                                     for i, t in enumerate(text.split())])])
+
+
+class StyleV2Tests(unittest.TestCase):
+    def setUp(self):
+        self.video = VideoInfo(1080, 1920, 30, 10)
+        self.style, self.layout = resolve_visual_config(
+            self.video, StyleConfig(style_v2=True), LayoutConfig())
+        self.engine = LayoutEngine(self.video, self.style, self.layout)
+
+    def test_opt_in_and_v1_pixel_snapshot(self):
+        self.assertFalse(StyleConfig().style_v2)
+        self.assertFalse(self.style.style_v1)
+        self.assertEqual(MAGIC_HOUR_STYLE_V1.editorial_scale, 1.14)
+        self.assertEqual(MAGIC_HOUR_STYLE_V1.active_scale_delta, .05)
+        video = VideoInfo(640, 360, 30, 2)
+        style, layout = resolve_visual_config(video, StyleConfig(style_v1=True), LayoutConfig(margin_x=64))
+        plans = analyze_captions([Caption([Word('This', 0, .2), Word('massive', .2, .6), Word('machine', .6, 1)])])
+        states = LayoutEngine(video, style, layout).build_dynamic_states(plans)
+        digest = hashlib.sha256(b''.join(SubtitleRenderer(video, style).render(s).tobytes() for s in states)).hexdigest()
+        self.assertEqual(digest, 'd08d59099071f8f4b2844c05847558b1443151f99efac17492acfabcd40c1cb1')
+
+    def test_hero_is_optional_and_function_words_rejected(self):
+        for text in ["I'd say sort of more", "it is just like that", "literally actually something", "could you do that?"]:
+            plan = plans_for(text)[0]
+            self.assertIsNone(plan.confident_emphasis_index, text)
+            self.assertFalse(any(get_word_font_role(plan, i, self.style) is FontRole.EDITORIAL
+                                 for i in range(len(plan.caption.words))))
+        for text in sorted(WEAK_EMPHASIS_WORDS):
+            self.assertIsNone(plans_for(text)[0].confident_emphasis_index, text)
+
+    def test_strong_semantics_and_max_one_hero(self):
+        for text, expected in [("It weighs 14,000 tons", "14,000"),
+                               ("our amazing foundation", "amazing"),
+                               ("but expensive machinery", "expensive"),
+                               ("she was a photographer", "photographer")]:
+            plan = plans_for(text)[0]
+            roles = [get_word_font_role(plan, i, self.style) for i in range(len(plan.caption.words))]
+            self.assertEqual(roles.count(FontRole.EDITORIAL), 1)
+            self.assertEqual(plan.caption.words[plan.confident_emphasis_index].text, expected)
+
+    def test_hero_matches_during_local_fitting_and_transcript_analysis(self):
+        caption = plans_for('extraordinary machines')[0].caption
+        local = analyze_captions([caption])[0].confident_emphasis_index
+        transcript = analyze_captions([caption, *[plans_for('extraordinary')[0].caption for _ in range(10)]])
+        self.assertEqual(transcript[0].confident_emphasis_index, local)
+
+    def test_states_fixed_neighbors_baseline_and_rgba(self):
+        plans = plans_for('a massive wheel')
+        states = self.engine.build_dynamic_states(plans)
+        coordinates = [(w.x, w.y) for w in states[0].rendered_words]
+        renderer = SubtitleRenderer(self.video, self.style)
+        for state in states:
+            self.assertEqual([(w.x, w.y) for w in state.rendered_words], coordinates)
+            self.assertEqual(len({w.y for w in state.rendered_words}), 1)
+            for w in state.rendered_words:
+                if not w.is_current:
+                    self.assertEqual(w.opacity, 1)
+                    self.assertEqual(w.scale, self.style.editorial_scale if w.font_role is FontRole.EDITORIAL else 1)
+            image = renderer.render(state)
+            self.assertEqual(image.mode, 'RGBA')
+            self.assertEqual(image.size, (1080, 1920))
+            box = image.getbbox()
+            self.assertIsNotNone(box)
+            self.assertGreaterEqual(box[0], self.layout.margin_x - 5)
+            self.assertLessEqual(box[2], self.video.width - self.layout.margin_x + 5)
+        self.assertIn(FontRole.EDITORIAL, [w.font_role for w in states[0].rendered_words])
+
+    def test_animation_durations_boundaries_and_monotonic_onset(self):
+        words = [Word('short', 0, .05), Word('medium', .05, .18), Word('massive', .18, .60)]
+        states = self.engine.build_dynamic_states(analyze_captions([Caption(words)]))
+        for index, word in enumerate(words):
+            selected = [s for s in states if s.rendered_words[index].is_current]
+            self.assertEqual(len(selected), [1, 2, 3][index])
+            self.assertEqual(selected[0].start, word.start)
+            self.assertEqual(selected[-1].end, word.end)
+            scales = [s.rendered_words[index].scale for s in selected]
+            self.assertEqual(scales, sorted(scales))
+            for s in selected:
+                self.assertGreater(s.end, s.start)
+                self.assertLessEqual(s.end, word.end)
+        no_animation = LayoutEngine(self.video, replace(self.style, enable_animation=False), self.layout)
+        self.assertEqual(len(no_animation.build_dynamic_states(analyze_captions([Caption(words)]))), 3)
+
+    def test_overlapping_and_zero_duration_words_never_cross_boundaries(self):
+        words = [Word('zero', 0, 0), Word('same', 0, .2), Word('overlap', .1, .4)]
+        states = self.engine.build_dynamic_states(analyze_captions([Caption(words)]))
+        for s in states:
+            self.assertGreater(s.end, s.start)
+            active = next(i for i, w in enumerate(s.rendered_words) if w.is_current)
+            if active + 1 < len(words):
+                self.assertLessEqual(s.end, words[active + 1].start)
+
+    def test_portrait_responsive_stroke_shadow_and_compact_slots(self):
+        smaller, _ = resolve_visual_config(VideoInfo(360, 640, 30, 2), StyleConfig(style_v2=True), LayoutConfig())
+        self.assertLessEqual(self.style.font_size, round(1920 * .039))
+        self.assertEqual(self.layout.max_lines, 2)
+        self.assertLess(smaller.outline_width, self.style.outline_width)
+        self.assertLess(smaller.shadow_blur, self.style.shadow_blur)
+        self.assertEqual(self.style.shadow_alpha, 115)
+        plan = plans_for('massive machinery')[0]
+        index = plan.confident_emphasis_index
+        width = self.engine._dynamic_slot_width(plan.caption.words[index].text, plan, index)
+        font = self.engine._dynamic_font(1.145, FontRole.EDITORIAL)
+        box = font.getbbox(plan.caption.words[index].text, anchor='ls')
+        self.assertAlmostEqual(width, max(font.getlength(plan.caption.words[index].text), box[2] - box[0]))
+
+    def test_balanced_wrap_and_phrase_coverage(self):
+        plan = plans_for('This machine needs more energy')[0]
+        lines, *_ = self.engine._dynamic_caption_geometry(plan)
+        self.assertLessEqual(len(lines), 2)
+        self.assertTrue(all(len(line) > 1 for line in lines))
+        words = [Word(t, i*.25, (i+1)*.25) for i,t in enumerate('The machine is much bigger than most buildings in this town'.split())]
+        captions = chunk_words(words, portrait=True)
+        refined = refine_phrase_boundaries(captions, portrait=True)
+        self.assertEqual([id(w) for c in refined for w in c.words], [id(w) for w in words])
+        self.assertFalse(any(c.words[-1].text == 'than' for c in refined[:-1]))
+
+    def test_compact_grouping_is_opt_in_and_preserves_timestamps(self):
+        words = [Word(t, i*.3, (i+1)*.3) for i,t in enumerate(
+            'big machines need enormous amounts daily workers watch engines operate'.split())]
+        legacy = chunk_words(words)
+        polished = chunk_words(words, phrase_polish=True)
+        self.assertEqual(len(legacy[0].words), 6)
+        self.assertEqual(len(polished[0].words), 4)
+        self.assertEqual([w for c in polished for w in c.words], words)
+
+    def test_grouping_never_splits_joined_numeric_tokens(self):
+        for prefix in ('It weighs over', 'This engine weighs well over'):
+            words = [Word(t, i*.25, (i+1)*.25) for i,t in enumerate(
+                (prefix + ' 14 ,000 tons and is bigger than buildings.').split())]
+            captions = refine_phrase_boundaries(chunk_words(words, phrase_polish=True), portrait=True)
+            self.assertTrue(any('14,000' in c.text for c in captions))
+            self.assertFalse(any(c.text.startswith(',000') or c.text.endswith('14') for c in captions))
+            self.assertEqual([id(w) for c in captions for w in c.words], [id(w) for w in words])
+
+    def test_v2_pipeline_keeps_placement_disables_occlusion_without_mutation(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory)/'in.mp4'
+            source.write_bytes(b'video')
+            config = PipelineConfig(source, Path(directory)/'out.mp4', StyleConfig(), LayoutConfig(),
+                                    style_v2=True, smart_placement=True, behind_subject=True)
+            with patch('magic_hour_subtitles.pipeline.extract_audio'), \
+                 patch('magic_hour_subtitles.pipeline.transcribe', return_value=plans_for('massive machine')[0].caption.words), \
+                 patch('magic_hour_subtitles.pipeline.VisionAnalyzer') as vision, \
+                 patch('magic_hour_subtitles.pipeline.PlacementPlanner') as planner, \
+                 patch('magic_hour_subtitles.pipeline.OcclusionPlanner') as occlusion, \
+                 patch('magic_hour_subtitles.pipeline.compose') as compose:
+                vision.return_value.analyze.return_value = []
+                planner.return_value.plan.return_value = []
+                run_pipeline(config, video_info=self.video)
+                vision.return_value.analyze.assert_called_once()
+                planner.return_value.plan.assert_called_once()
+                occlusion.assert_not_called()
+                self.assertFalse(compose.call_args.kwargs.get('behind_subject', False))
+                self.assertTrue(compose.call_args.kwargs['style'].style_v2)
+                self.assertTrue(config.behind_subject)
+                self.assertFalse(config.style.style_v2)
+
+    def test_direct_compositor_cannot_enable_v2_foreground(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            video = VideoInfo(320, 240, 25, 1)
+            style, layout = resolve_visual_config(video, StyleConfig(style_v2=True), LayoutConfig())
+            states = LayoutEngine(video, style, layout).build_dynamic_states(plans_for('massive'))
+            with patch('magic_hour_subtitles.compositor.run_ffmpeg'), \
+                 patch('magic_hour_subtitles.compositor._compose_final') as final:
+                compose(root/'input.mp4', root/'output.mp4', states, video, style, behind_subject=True)
+                self.assertFalse(final.call_args.kwargs['behind_subject'])
+
+
+class StyleV2BenchmarkTests(unittest.TestCase):
+    def test_build_config_v2_only_disables_compositing(self):
+        with patch('scripts.generate_baselines.get_video_info', return_value=VideoInfo(1080, 1920, 30, 2)):
+            for v1, v2 in [(False, False), (True, False), (False, True)]:
+                config, _ = build_config(Path('in.mp4'), Path('out.mp4'), style_v1=v1, style_v2=v2)
+                self.assertTrue(config.smart_placement)
+                self.assertEqual(config.behind_subject, not v2)
+                self.assertEqual(config.whisper_model, 'distil-large-v3')
+
+    def test_generation_and_evaluation_paths(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            bench = root/'benchmarks'
+            (bench/'inputs').mkdir(parents=True)
+            (bench/'inputs'/'one.mp4').write_bytes(b'video')
+            manifest = bench/'benchmark_manifest.json'
+            manifest.write_text(json.dumps({'videos':[{'id':'one','input':'benchmarks/inputs/one.mp4','category':'talking_head'}]}))
+            output = io.StringIO()
+            with redirect_stdout(output):
+                self.assertEqual(generate(manifest, {'one'}, dry_run=True, style_v2=True), 0)
+            self.assertIn('style_v2_outputs', output.getvalue())
+            self.assertIn('one_style_v2.json', output.getvalue())
+            (bench/'metadata').mkdir()
+            (bench/'metadata'/'one_style_v2.json').write_text(json.dumps({'width':1080,'height':1920,'words':[],'captions':[]}))
+            for folder in ('style_v2_outputs','veed_outputs'):
+                (bench/folder).mkdir(exist_ok=True)
+                (bench/folder/'one.mp4').write_bytes(b'video')
+            with patch('scripts.evaluate_benchmarks.create_comparison_video') as comparison, \
+                 patch('scripts.evaluate_benchmarks.commit_staged_media') as commit, redirect_stdout(io.StringIO()):
+                self.assertEqual(evaluate(manifest, style_v2=True, comparison_videos=True), 0)
+                self.assertEqual(comparison.call_args.kwargs['left_label'], 'MAGIC HOUR STYLE V2')
+                self.assertEqual(commit.call_args.args[1].name, 'one_style_v2_comparison.mp4')
+            self.assertTrue((bench/'reports'/'one_style_v2.md').is_file())
+            self.assertFalse((bench/'reports'/'one_style_v1.md').exists())
+
+    def test_real_cli_accepts_v2_and_rejects_conflicting_styles(self):
+        result = subprocess.run([sys.executable, str(ROOT/'scripts/generate_baselines.py'), '--style-v2',
+                                 '--video-id', 'tom_holland_social_anxiety_01', '--dry-run'], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for script in ('generate_baselines.py','evaluate_benchmarks.py'):
+            result = subprocess.run([sys.executable, str(ROOT/'scripts'/script), '--style-v2', '--style-v1'], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 2)
+
+
+if __name__ == '__main__':
+    unittest.main()

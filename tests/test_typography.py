@@ -1,0 +1,143 @@
+"""Registry validation, pair integration, and visual compatibility."""
+import hashlib
+import json
+import tempfile
+import unittest
+from dataclasses import asdict, replace
+from pathlib import Path
+from unittest.mock import patch
+
+from magic_hour_subtitles.caption_analysis import analyze_captions
+from magic_hour_subtitles.layout import LayoutEngine, resolve_visual_config
+from magic_hour_subtitles.models import (
+    Caption, FontRole, LayoutConfig, PipelineConfig, PipelineDiagnostics,
+    StyleConfig, VideoInfo, Word,
+)
+from magic_hour_subtitles.renderer import SubtitleRenderer
+from magic_hour_subtitles.styles import MAGIC_HOUR_STYLE_V2, resolve_style_fonts
+from magic_hour_subtitles.typography import (
+    FONT_REGISTRY, FONT_PAIRS, FontPair, resolve_font_pair,
+)
+from scripts.benchmark_utils import diagnostics_to_metadata
+
+
+class TypographyTests(unittest.TestCase):
+    def test_registered_pair_resolves_both_fonts_and_licenses(self):
+        pair = resolve_font_pair('modern_editorial')
+        self.assertEqual(pair.primary_font.key, 'montserrat_extra_bold')
+        self.assertEqual(pair.highlight_font.key, 'instrument_serif_italic')
+        self.assertTrue(pair.primary_font.path.is_file())
+        self.assertTrue(pair.highlight_font.path.is_file())
+        self.assertEqual(pair.primary_font.license, 'OFL-1.1')
+        self.assertEqual(pair.highlight_font.license, 'OFL-1.1')
+        self.assertEqual((pair.primary_scale, pair.highlight_scale), (1, 1.12))
+
+    def test_unknown_pair_and_both_font_keys_report_context(self):
+        with self.assertRaisesRegex(ValueError, "Unknown font pair 'missing'"):
+            resolve_font_pair('missing')
+        for role in ('primary', 'highlight'):
+            pair = replace(FONT_PAIRS['modern_editorial'], **{role + '_font': 'missing'})
+            with self.assertRaisesRegex(ValueError, f"modern_editorial.*unknown {role} font 'missing'"):
+                resolve_font_pair(pair)
+
+    def test_missing_files_never_fall_back(self):
+        with tempfile.TemporaryDirectory() as directory:
+            for role, key in [('primary', 'montserrat_extra_bold'), ('highlight', 'instrument_serif_italic')]:
+                font = replace(FONT_REGISTRY[key], path=Path(directory)/'absent.ttf')
+                with patch.dict(FONT_REGISTRY, {key: font}):
+                    with self.assertRaisesRegex(FileNotFoundError, f'{role} font.*absent.ttf'):
+                        resolve_font_pair('modern_editorial')
+                    for consumer in (LayoutEngine, SubtitleRenderer):
+                        args = [VideoInfo(640, 360, 30, 1), StyleConfig(style_v2=True, font_size=20)]
+                        if consumer is LayoutEngine:
+                            args.append(LayoutConfig())
+                        with self.assertRaisesRegex(FileNotFoundError, 'absent.ttf'):
+                            consumer(*args)
+
+    def test_invalid_scale_and_registry_keys(self):
+        for scale in (0, -1, float('nan'), float('inf')):
+            for field in ('primary_scale', 'highlight_scale'):
+                with self.assertRaisesRegex(ValueError, 'finite and positive'):
+                    resolve_font_pair(replace(FONT_PAIRS['modern_editorial'], **{field: scale}))
+        font = replace(FONT_REGISTRY['montserrat_extra_bold'], optical_scale=0)
+        with patch.dict(FONT_REGISTRY, {'montserrat_extra_bold': font}):
+            with self.assertRaisesRegex(ValueError, 'finite and positive'):
+                resolve_font_pair('modern_editorial')
+        with patch.dict(FONT_PAIRS, {'broken': FONT_PAIRS['modern_editorial']}):
+            with self.assertRaisesRegex(ValueError, 'registry key'):
+                resolve_font_pair('broken')
+
+    def test_metadata_is_deterministic_and_json_safe(self):
+        first = resolve_font_pair('modern_editorial').to_metadata()
+        second = resolve_font_pair('modern_editorial').to_metadata()
+        self.assertEqual(json.dumps(first), json.dumps(second))
+        self.assertEqual(json.loads(json.dumps(first)), first)
+
+    def test_v2_uses_pair_as_source_of_truth(self):
+        self.assertEqual(MAGIC_HOUR_STYLE_V2.font_pair, 'modern_editorial')
+        source = StyleConfig(style_v2=True, font_path='ignored.ttf', editorial_font_path='ignored.ttf',
+                             normal_scale=3, editorial_scale=3)
+        resolved, _ = resolve_visual_config(VideoInfo(640, 360, 30, 1), source, LayoutConfig())
+        self.assertEqual(resolved.font_pair, 'modern_editorial')
+        self.assertEqual(resolved.normal_scale, 1)
+        self.assertEqual(resolved.editorial_scale, 1.12)
+        self.assertEqual(resolved.font_path, str(FONT_REGISTRY['montserrat_extra_bold'].path))
+        self.assertEqual(resolved.editorial_font_path, str(FONT_REGISTRY['instrument_serif_italic'].path))
+        self.assertEqual(source.font_path, 'ignored.ttf')
+        with self.assertRaisesRegex(ValueError, 'Unknown font pair'):
+            resolve_style_fonts(replace(source, font_pair='missing'))
+
+    def test_explicit_pair_and_optical_scales_work_in_both_consumers(self):
+        pair = FontPair('custom', 'Custom', 'instrument_serif_italic', 'montserrat_extra_bold',
+                        primary_scale=1.05, highlight_scale=1.08)
+        font = replace(FONT_REGISTRY['instrument_serif_italic'], optical_scale=1.1)
+        with patch.dict(FONT_REGISTRY, {'instrument_serif_italic': font}):
+            video = VideoInfo(640, 360, 30, 2)
+            style, layout = resolve_visual_config(video, StyleConfig(style_v2=True, font_pair=pair), LayoutConfig())
+            self.assertAlmostEqual(style.normal_scale, 1.05 * 1.1)
+            self.assertAlmostEqual(style.editorial_scale, 1.08)
+            engine, renderer = LayoutEngine(video, style, layout), SubtitleRenderer(video, style)
+            self.assertEqual(engine.font.path, str(font.path))
+            self.assertEqual(renderer.editorial_font.path, str(FONT_REGISTRY['montserrat_extra_bold'].path))
+            captions = [Caption([Word(t, i*.3, (i+1)*.3) for i,t in enumerate(text.split())])
+                        for text in ('a massive wheel', 'it is just that')]
+            for plan in analyze_captions(captions):
+                states = engine.build_dynamic_states([plan])
+                roles = [w.font_role for w in states[0].rendered_words]
+                self.assertEqual(roles.count(FontRole.EDITORIAL), int(plan.confident_emphasis_index is not None))
+                for state in states:
+                    self.assertEqual(renderer.render(state).mode, 'RGBA')
+                    for word in state.rendered_words:
+                        if not word.is_current:
+                            self.assertAlmostEqual(word.scale, 1.08 if word.font_role is FontRole.EDITORIAL else 1.155)
+
+    def test_benchmark_serializes_preset_and_explicit_pair(self):
+        video = VideoInfo(640, 360, 30, 2)
+        for pair in ('modern_editorial', replace(FONT_PAIRS['modern_editorial'], key='custom')):
+            style, layout = resolve_visual_config(video, StyleConfig(style_v2=True, font_pair=pair), LayoutConfig())
+            config = PipelineConfig('input.mp4', 'output.mp4', style, layout)
+            diagnostics = PipelineDiagnostics(video, (), (), (), (), style, layout, 1)
+            metadata = diagnostics_to_metadata({'id':'one', 'category':'talking_head'}, config, diagnostics)
+            encoded = json.dumps(metadata)
+            self.assertEqual(json.loads(encoded)['configuration']['typography'], resolve_font_pair(pair).to_metadata())
+            self.assertEqual(metadata, diagnostics_to_metadata({'id':'one', 'category':'talking_head'}, config, diagnostics))
+
+    def test_v2_pixels_and_states_match_before_pair_refactor(self):
+        expected = {
+            (640, 360): ('f31e11c62cd2dbf753fccfbba86644b32b949f8d24fb333352725f21153a7911',
+                         '1f1c9cef7b76f873174f6ea87052ac803302e588404da482ea90abd0da463550'),
+            (360, 640): ('609f476c9a8c793bad4a36251ccb51c77bee0a477c713b5bcc67f91a41a4163e',
+                         '3e6dc43ffdefa65e2194742011a12d28cf0011bab854f41b5e4e5b3dd5d235de'),
+        }
+        for (width, height), (pixels, state_hash) in expected.items():
+            video = VideoInfo(width, height, 30, 2)
+            style, layout = resolve_visual_config(video, StyleConfig(style_v2=True), LayoutConfig(margin_x=round(width*.1)))
+            plans = analyze_captions([Caption([Word(t, i*.25, (i+1)*.25) for i,t in enumerate('a massive wheel'.split())])])
+            states = LayoutEngine(video, style, layout).build_dynamic_states(plans)
+            renderer = SubtitleRenderer(video, style)
+            self.assertEqual(hashlib.sha256(b''.join(renderer.render(s).tobytes() for s in states)).hexdigest(), pixels)
+            self.assertEqual(hashlib.sha256(json.dumps([asdict(s) for s in states], sort_keys=True).encode()).hexdigest(), state_hash)
+
+
+if __name__ == '__main__':
+    unittest.main()
