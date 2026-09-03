@@ -56,3 +56,5 @@ benchmarks/**/*.tmp
 !benchmarks/metadata/.gitkeep
 !benchmarks/reports/.gitkeep
 !benchmarks/reports/media/.gitkeep
+
+benchmarks/metadata/*.json

@@ -34,7 +34,12 @@ from scripts.benchmark_utils import (
 DEFAULT_MANIFEST = Path(__file__).resolve().parents[1] / "benchmarks" / "benchmark_manifest.json"
 
 
-def build_config(input_path: Path, output_path: Path) -> tuple[PipelineConfig, VideoInfo]:
+def build_config(
+    input_path: Path,
+    output_path: Path,
+    *,
+    style_v1: bool = False,
+) -> tuple[PipelineConfig, VideoInfo]:
     """Build the same primary dynamic configuration documented in README.md."""
     video_info = get_video_info(input_path)
     package_dir = Path(__file__).resolve().parents[1] / "magic_hour_subtitles"
@@ -50,6 +55,7 @@ def build_config(input_path: Path, output_path: Path) -> tuple[PipelineConfig, V
         outline_width=5,
         shadow_color="#000000",
         shadow_offset=2,
+        style_v1=style_v1,
     )
     layout = LayoutConfig(
         mode="karaoke",
@@ -66,6 +72,7 @@ def build_config(input_path: Path, output_path: Path) -> tuple[PipelineConfig, V
         dynamic_captions=True,
         smart_placement=True,
         behind_subject=True,
+        style_v1=style_v1,
     ), video_info
 
 
@@ -74,18 +81,22 @@ def generate(
     selected_ids: set[str] | None = None,
     *,
     dry_run: bool = False,
+    style_v1: bool = False,
 ) -> int:
     videos = select_videos(load_manifest(manifest_path), selected_ids)
     root = repository_root(manifest_path)
-    output_dir = root / "benchmarks" / "baseline_outputs"
+    subfolder = "style_v1_outputs" if style_v1 else "baseline_outputs"
+    output_dir = root / "benchmarks" / subfolder
+    output_dir.mkdir(parents=True, exist_ok=True)
     metadata_dir = root / "benchmarks" / "metadata"
+    metadata_suffix = "_style_v1.json" if style_v1 else "_baseline.json"
     generated = 0
 
     missing = 0
     for video in videos:
         input_path = resolve_manifest_input(manifest_path, video["input"])
         output_path = output_dir / f"{video['id']}.mp4"
-        metadata_path = metadata_dir / f"{video['id']}_baseline.json"
+        metadata_path = metadata_dir / f"{video['id']}{metadata_suffix}"
         if not input_path.is_file():
             print(
                 f"WARNING: {video['id']}: input video not found: {input_path}. "
@@ -94,19 +105,23 @@ def generate(
             missing += 1
             continue
         if dry_run:
-            print(f"[DRY RUN] {video['id']}")
+            prefix = "[DRY RUN STYLE V1]" if style_v1 else "[DRY RUN]"
+            print(f"{prefix} {video['id']}")
             print(f"  input:    {input_path}")
             print(f"  video:    {output_path}")
             print(f"  metadata: {metadata_path}")
             generated += 1
             continue
 
-        print(f"Generating baseline for {video['id']}: {input_path}")
+        label = "Style V1 output" if style_v1 else "baseline"
+        print(f"Generating {label} for {video['id']}: {input_path}")
         captured: list[PipelineDiagnostics] = []
         staged_output = staged_media_path(output_path)
         try:
             try:
-                config, video_info = build_config(input_path, staged_output)
+                config, video_info = build_config(
+                    input_path, staged_output, style_v1=style_v1
+                )
             except RuntimeError as exc:
                 raise RuntimeError(
                     f"Cannot prepare benchmark '{video['id']}'. FFmpeg may be "
@@ -127,7 +142,7 @@ def generate(
             write_json(metadata_path, metadata)
         except Exception as exc:
             raise RuntimeError(
-                f"Baseline pipeline failed for '{video['id']}'. Existing successful "
+                f"Pipeline failed for '{video['id']}'. Existing successful "
                 f"outputs were preserved. Cause: {exc}"
             ) from exc
         finally:
@@ -144,9 +159,9 @@ def generate(
         )
         return 0
     if generated == 0:
-        print("No baselines generated. Add available input videos to the manifest.")
+        print("No outputs generated. Add available input videos to the manifest.")
         return 1
-    print(f"Generated {generated} baseline(s).")
+    print(f"Generated {generated} output(s).")
     return 0
 
 
@@ -157,6 +172,11 @@ def parse_args() -> argparse.Namespace:
         "--dry-run",
         action="store_true",
         help="Validate and print planned work without loading models or writing files.",
+    )
+    parser.add_argument(
+        "--style-v1",
+        action="store_true",
+        help="Generate MAGIC_HOUR_STYLE_V1 outputs to benchmarks/style_v1_outputs/.",
     )
     parser.add_argument(
         "--video-id",
@@ -174,6 +194,7 @@ def main() -> int:
             args.manifest.resolve(),
             set(args.video_ids or []) or None,
             dry_run=args.dry_run,
+            style_v1=args.style_v1,
         )
     except (OSError, RuntimeError, ValueError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)

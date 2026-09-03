@@ -17,6 +17,7 @@ from .models import (
     CaptionPlan,
     CaptionStyle,
     ExpressionType,
+    FontRole,
     LayoutConfig,
     Line,
     Page,
@@ -29,6 +30,7 @@ from .models import (
     VideoInfo,
     Word,
 )
+from .styles import get_word_font_role
 
 
 # Vertical position anchors as fractions of video height
@@ -59,7 +61,11 @@ def resolve_visual_config(
     style: StyleConfig,
     layout: LayoutConfig,
 ) -> tuple[StyleConfig, LayoutConfig]:
-    """Apply conservative portrait-only limits without mutating config objects."""
+    """Apply conservative portrait-only limits and Style V1 resolution without mutating input."""
+    if style.style_v1:
+        from .styles import resolve_style_v1_config
+        style = resolve_style_v1_config(video, style)
+
     if not is_portrait(video):
         return style, layout
 
@@ -163,6 +169,17 @@ class LayoutEngine:
         )
         self.highlight_font = ImageFont.truetype(style.font_path, highlight_size)
         self._dynamic_fonts: dict[int, ImageFont.FreeTypeFont] = {}
+        if style.editorial_font_path:
+            try:
+                self.editorial_font = ImageFont.truetype(
+                    style.editorial_font_path,
+                    style.font_size,
+                )
+            except Exception:
+                self.editorial_font = self.font
+        else:
+            self.editorial_font = self.font
+        self._dynamic_editorial_fonts: dict[int, ImageFont.FreeTypeFont] = {}
         self.space_width = self.font.getlength(" ")
 
         # Subtitle area
@@ -215,41 +232,6 @@ class LayoutEngine:
             words = plan.caption.words
 
             for active_index, active_word in enumerate(words):
-                rendered: list[RenderedWord] = []
-                for word_index, template in positioned:
-                    important = word_index in keywords
-                    current = word_index == active_index
-                    expression = plan.expression_for(word_index)
-                    important = important or expression is not ExpressionType.NONE
-                    scale = resolve_word_scale(
-                        plan.style,
-                        plan.tone,
-                        expression,
-                        is_active=current,
-                        legacy_keyword=(
-                            word_index in keywords
-                            and expression is ExpressionType.NONE
-                        ),
-                    )
-
-                    rendered.append(RenderedWord(
-                        text=template.text,
-                        x=template.x,
-                        y=template.y,
-                        is_current=current,
-                        is_important=important,
-                        expression=expression,
-                        scale=scale,
-                        y_offset=(
-                            int(round(
-                                self.style.font_size
-                                * plan.style.active_y_offset_frac
-                            ))
-                            if current
-                            else 0
-                        ),
-                    ))
-
                 has_next_word = active_index + 1 < len(words)
                 next_start = (
                     words[active_index + 1].start
@@ -262,12 +244,107 @@ class LayoutEngine:
                     nominal_end,
                     next_start,
                 )
-                states.append(SubtitleState(
-                    rendered_words=rendered,
-                    start=active_word.start,
-                    end=end,
-                    caption_style=plan.style,
-                ))
+
+                if self.style.style_v1:
+                    duration = max(0.0, end - active_word.start)
+                    # Discrete micro-states during word onset:
+                    # 1.00 -> 1.035 -> 1.065 -> 1.05 settled over ~120-180ms
+                    if self.style.enable_animation and duration >= 0.16:
+                        t0 = active_word.start
+                        t1 = min(end, t0 + 0.05)
+                        t2 = min(end, t0 + 0.11)
+                        steps = [
+                            (t0, t1, 0.40),
+                            (t1, t2, 1.00),
+                            (t2, end, 0.70),
+                        ]
+                    elif self.style.enable_animation and duration >= 0.09:
+                        t0 = active_word.start
+                        t1 = min(end, t0 + 0.05)
+                        steps = [
+                            (t0, t1, 1.00),
+                            (t1, end, 0.70),
+                        ]
+                    else:
+                        steps = [(active_word.start, end, 0.70)]
+
+                    for sub_start, sub_end, scale_factor in steps:
+                        if sub_end <= sub_start:
+                            continue
+                        rendered: list[RenderedWord] = []
+                        for word_index, template in positioned:
+                            current = word_index == active_index
+                            base_scale = (
+                                self.style.editorial_scale
+                                if template.font_role == FontRole.EDITORIAL
+                                else 1.0
+                            )
+                            if current:
+                                scale = base_scale + self.style.active_scale_delta * scale_factor
+                            else:
+                                scale = base_scale
+
+                            rendered.append(RenderedWord(
+                                text=template.text,
+                                x=template.x,
+                                y=template.y,
+                                is_current=current,
+                                is_important=template.is_important,
+                                expression=template.expression,
+                                scale=scale,
+                                y_offset=0,
+                                font_role=template.font_role,
+                            ))
+
+                        states.append(SubtitleState(
+                            rendered_words=rendered,
+                            start=sub_start,
+                            end=sub_end,
+                            caption_style=plan.style,
+                        ))
+                else:
+                    rendered: list[RenderedWord] = []
+                    for word_index, template in positioned:
+                        important = word_index in keywords
+                        current = word_index == active_index
+                        expression = plan.expression_for(word_index)
+                        important = important or expression is not ExpressionType.NONE
+                        scale = resolve_word_scale(
+                            plan.style,
+                            plan.tone,
+                            expression,
+                            is_active=current,
+                            legacy_keyword=(
+                                word_index in keywords
+                                and expression is ExpressionType.NONE
+                            ),
+                        )
+
+                        rendered.append(RenderedWord(
+                            text=template.text,
+                            x=template.x,
+                            y=template.y,
+                            is_current=current,
+                            is_important=important,
+                            expression=expression,
+                            scale=scale,
+                            y_offset=(
+                                int(round(
+                                    self.style.font_size
+                                    * plan.style.active_y_offset_frac
+                                ))
+                                if current
+                                else 0
+                            ),
+                            font_role=FontRole.NORMAL,
+                        ))
+
+                    states.append(SubtitleState(
+                        rendered_words=rendered,
+                        start=active_word.start,
+                        end=end,
+                        caption_style=plan.style,
+                    ))
         return states
 
     def _dynamic_state_end(
@@ -471,22 +548,30 @@ class LayoutEngine:
             cursor_x = block_left + (block_width - line_width) / 2
             line_y = block_top + line_index * line_height + vertical_padding
 
+            normal_asc, normal_desc = self.font.getmetrics()
+            ed_asc, ed_desc = self.editorial_font.getmetrics()
+            baseline_y_offset = normal_asc - ed_asc
+
             for (word_index, word), slot_width, gap in zip(line, widths, gaps):
                 cursor_x += gap
                 text = display_tokens[word_index].text
-                normal_width = self.font.getlength(text)
+                role = get_word_font_role(plan, word_index, self.style)
+                base_font = self.editorial_font if role == FontRole.EDITORIAL else self.font
+                normal_width = base_font.getlength(text)
+                word_y = int(line_y + (baseline_y_offset if role == FontRole.EDITORIAL else 0))
                 positioned.append((
                     word_index,
                     RenderedWord(
                         text=text,
                         x=int(cursor_x + (slot_width - normal_width) / 2),
-                        y=int(line_y),
+                        y=word_y,
                         is_important=(
                             word_index in plan.keyword_indices
                             or plan.expression_for(word_index)
                             is not ExpressionType.NONE
                         ),
                         expression=plan.expression_for(word_index),
+                        font_role=role,
                     ),
                 ))
                 cursor_x += slot_width
@@ -579,10 +664,13 @@ class LayoutEngine:
         plan: CaptionPlan,
         word_index: int,
     ) -> float:
+        role = get_word_font_role(plan, word_index, self.style)
+        base_font = self.editorial_font if role == FontRole.EDITORIAL else self.font
         max_scale = self._dynamic_word_max_scale(plan, word_index)
+        scaled_font = self._dynamic_font(max_scale, font_role=role)
         return max(
-            self.font.getlength(text),
-            self._dynamic_font(max_scale).getlength(text),
+            base_font.getlength(text),
+            scaled_font.getlength(text),
         )
 
     def _dynamic_word_max_scale(
@@ -590,6 +678,15 @@ class LayoutEngine:
         plan: CaptionPlan,
         word_index: int,
     ) -> float:
+        if self.style.style_v1:
+            role = get_word_font_role(plan, word_index, self.style)
+            base_scale = (
+                self.style.editorial_scale
+                if role == FontRole.EDITORIAL
+                else 1.0
+            )
+            return base_scale + self.style.active_scale_delta
+
         expression = plan.expression_for(word_index)
         legacy_keyword = (
             word_index in plan.keyword_indices
@@ -612,8 +709,23 @@ class LayoutEngine:
             ),
         )
 
-    def _dynamic_font(self, scale: float) -> ImageFont.FreeTypeFont:
+    def _dynamic_font(
+        self,
+        scale: float,
+        font_role: FontRole = FontRole.NORMAL,
+    ) -> ImageFont.FreeTypeFont:
         size = max(1, int(round(self.style.font_size * scale)))
+        if font_role == FontRole.EDITORIAL and self.style.editorial_font_path:
+            if size not in self._dynamic_editorial_fonts:
+                try:
+                    self._dynamic_editorial_fonts[size] = ImageFont.truetype(
+                        self.style.editorial_font_path,
+                        size,
+                    )
+                except Exception:
+                    return self._dynamic_font(scale, FontRole.NORMAL)
+            return self._dynamic_editorial_fonts[size]
+
         if size not in self._dynamic_fonts:
             self._dynamic_fonts[size] = ImageFont.truetype(
                 self.style.font_path,

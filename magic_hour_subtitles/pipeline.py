@@ -96,6 +96,9 @@ def run_pipeline(
         words = align_to_script(words, config.transcript_path)
         _notify(progress_callback, "Aligning to transcript", 1, 1)
 
+    if config.style_v1:
+        config.style.style_v1 = True
+
     resolved_style, resolved_layout = resolve_visual_config(
         video_info,
         config.style,
@@ -398,14 +401,22 @@ def _representative_caption_states(
     states: list,
 ) -> list:
     representatives = []
-    offset = 0
+    state_cursor = 0
     for plan in plans:
         if not plan.caption.words:
             continue
-        if offset >= len(states):
-            raise ValueError("Dynamic states do not cover every caption.")
-        representatives.append(states[offset])
-        offset += len(plan.caption.words)
+        rep = None
+        for idx in range(state_cursor, len(states)):
+            if states[idx].start >= plan.caption.start - 1e-4:
+                rep = states[idx]
+                state_cursor = idx
+                break
+        if rep is None:
+            if states:
+                rep = states[-1]
+            else:
+                raise ValueError("Dynamic states do not cover every caption.")
+        representatives.append(rep)
     return representatives
 
 
@@ -472,11 +483,11 @@ def _validate_plan_coverage(words: list[Word], plans: list[CaptionPlan]) -> None
 
 
 def _validate_state_coverage(words: list[Word], states: list) -> None:
-    assert len(states) == len(words), (
-        f"Dynamic layout lost word states: words={len(words)}, states={len(states)}"
-    )
     if words:
         assert states, "Dynamic layout produced no states for a non-empty transcript."
+        assert len(states) >= len(words), (
+            f"Dynamic layout lost word states: words={len(words)}, states={len(states)}"
+        )
         assert states[0].start == words[0].start
         assert states[-1].end >= words[-1].end, (
             "Dynamic layout truncated the final timestamp: "
