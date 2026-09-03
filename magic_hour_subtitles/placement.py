@@ -120,11 +120,13 @@ class PlacementPlanner:
         allow_occlusion: bool = False,
         occlusion_min_overlap: float = 0.08,
         occlusion_max_overlap: float = 0.30,
+        person_safe_threshold: float = PERSON_SAFE_THRESHOLD,
     ) -> None:
         self.video = video
         self.layout = layout
         self.hysteresis = hysteresis
         self.percentile = percentile
+        self.person_safe_threshold = person_safe_threshold
         # Retain the old keyword arguments for call-site compatibility only.
         # Occlusion is evaluated after placement and never selects a candidate.
 
@@ -174,7 +176,7 @@ class PlacementPlanner:
             person_present = not no_person_context
             baseline_name = "bottom-center" if portrait else "scene-aware"
             bottom_center_safe, _ = self._anchor_safety(
-                metrics["bottom-center"]
+                metrics["bottom-center"], self.person_safe_threshold
             )
             effective_hysteresis = self.hysteresis
             best_raw_name = max(qualities, key=qualities.get)
@@ -222,7 +224,7 @@ class PlacementPlanner:
                     change_reason = "initial-anchor"
             else:
                 anchor_safe, unsafe_reason = self._anchor_safety(
-                    metrics[persistent_anchor]
+                    metrics[persistent_anchor], self.person_safe_threshold
                 )
                 movement_improvement = (
                     qualities[normal_choice] - qualities[persistent_anchor]
@@ -331,12 +333,13 @@ class PlacementPlanner:
         metrics: dict[str, dict[str, float]],
         qualities: dict[str, float],
     ) -> str:
-        eligible = self._eligible_anchor_names(metrics)
+        eligible = self._eligible_anchor_names(metrics, self.person_safe_threshold)
         return max(eligible, key=lambda name: qualities[name])
 
     @staticmethod
     def _eligible_anchor_names(
         metrics: dict[str, dict[str, float]],
+        person_safe_threshold: float = PERSON_SAFE_THRESHOLD,
     ) -> list[str]:
         head_safe = [
             name
@@ -358,7 +361,7 @@ class PlacementPlanner:
         person_safe = [
             name
             for name in eligible
-            if metrics[name]["person"] <= PERSON_SAFE_THRESHOLD
+            if metrics[name]["person"] <= person_safe_threshold
         ]
         if person_safe:
             eligible = person_safe
@@ -400,14 +403,14 @@ class PlacementPlanner:
         return self._baseline_choice(
             qualities,
             normal_choice,
-            candidate_names=self._eligible_anchor_names(metrics),
+            candidate_names=self._eligible_anchor_names(metrics, self.person_safe_threshold),
         )
 
     @staticmethod
-    def _anchor_safety(metrics: dict[str, float]) -> tuple[bool, str]:
+    def _anchor_safety(metrics: dict[str, float], person_safe_threshold: float = PERSON_SAFE_THRESHOLD) -> tuple[bool, str]:
         if metrics["head"] > HEAD_SAFE_THRESHOLD:
             return False, "person-safety"
-        if metrics["person"] > PERSON_SAFE_THRESHOLD:
+        if metrics["person"] > person_safe_threshold:
             return False, "person-safety"
         if metrics["object_foreground"] > FOREGROUND_SAFE_THRESHOLD:
             return False, "foreground-safety"

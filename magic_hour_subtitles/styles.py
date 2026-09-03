@@ -68,6 +68,89 @@ class StyleV2Definition:
 MAGIC_HOUR_STYLE_V2 = StyleV2Definition()
 
 
+@dataclass(frozen=True)
+class StyleV3Definition:
+    font_pair: str = "veed_script"
+    font_size_ratio: float = 0.060
+    portrait_font_size_ratio: float = 0.043
+    primary_tracking_em: float = -0.025
+    highlight_tracking_em: float = 0.0
+    word_spacing: float = 0.90
+    line_gap_frac: float = 0.16
+    font_color: str = "#FFFFFF"
+    outline_width: int = 0
+    shadow_offset_frac: float = 0.04
+    shadow_blur_frac: float = 0.06
+    shadow_alpha: int = 155
+    normal_reveal_duration: float = 0.065
+    highlight_reveal_duration: float = 0.085
+    normal_reveal_scale: float = 0.98
+    highlight_reveal_scale: float = 0.97
+    reveal_opacity: float = 0.85
+    settled_scale: float = 1.0
+    max_highlight_words: int = 1
+    progressive_reveal: bool = True
+    reserve_final_phrase_geometry: bool = True
+    segmentation: bool = False
+    behind_subject: bool = False
+    smart_placement: bool = True
+    person_safe_threshold: float = 0.12
+    word_reveal_delay_ms: int = 130
+    white_glow_enabled: bool = True
+    white_glow_alpha: int = 55
+    white_glow_highlight_alpha: int = 75
+    white_glow_blur_ratio: float = 0.08
+    white_glow_expand_ratio: float = 0.015
+
+
+MAGIC_HOUR_STYLE_V3 = StyleV3Definition()
+
+
+def resolve_style_v3_config(
+    video: VideoInfo,
+    base_style: StyleConfig,
+    *,
+    word_reveal_delay_ms: int | None = None,
+    white_glow_enabled: bool | None = None,
+) -> StyleConfig:
+    definition = MAGIC_HOUR_STYLE_V3
+    ratio = definition.portrait_font_size_ratio if video.height > video.width else definition.font_size_ratio
+    size = max(1, round(video.height * ratio))
+    if base_style.font_size > 0:
+        size = min(size, base_style.font_size)
+    if word_reveal_delay_ms is not None:
+        delay = word_reveal_delay_ms
+    elif base_style.word_reveal_delay_ms != 0:
+        delay = base_style.word_reveal_delay_ms
+    else:
+        delay = definition.word_reveal_delay_ms
+
+    glow_enabled = (
+        white_glow_enabled
+        if white_glow_enabled is not None
+        else (base_style.white_glow_enabled or definition.white_glow_enabled)
+    )
+
+    return resolve_style_fonts(replace(
+        base_style, style_v3=True, style_v2=False, style_v1=False, font_size=size,
+        word_reveal_delay_ms=delay,
+        white_glow_enabled=glow_enabled,
+        white_glow_alpha=definition.white_glow_alpha,
+        white_glow_highlight_alpha=definition.white_glow_highlight_alpha,
+        white_glow_blur_ratio=definition.white_glow_blur_ratio,
+        white_glow_expand_ratio=definition.white_glow_expand_ratio,
+        font_pair=base_style.font_pair if base_style.font_pair is not None else definition.font_pair,
+        font_color=definition.font_color, highlight_color=definition.font_color,
+        highlight_size=0, editorial_word_limit=1, active_scale_delta=0.0,
+        primary_tracking_em=definition.primary_tracking_em,
+        highlight_tracking_em=definition.highlight_tracking_em,
+        outline_width=0, shadow_color="#000000",
+        shadow_offset=max(1, round(size * definition.shadow_offset_frac)),
+        shadow_blur=round(size * definition.shadow_blur_frac, 2),
+        shadow_alpha=definition.shadow_alpha,
+    ))
+
+
 def resolve_style_v2_config(video: VideoInfo, base_style: StyleConfig) -> StyleConfig:
     """Resolve V2 optical sizing and contrast without mutating caller settings."""
     definition = MAGIC_HOUR_STYLE_V2
@@ -97,6 +180,8 @@ def resolve_style_fonts(style: StyleConfig) -> StyleConfig:
     paired typography the registry, not those fields, is the source of truth.
     """
     pair = style.font_pair
+    if pair is None and style.style_v3:
+        pair = MAGIC_HOUR_STYLE_V3.font_pair
     if pair is None and style.style_v2:
         pair = MAGIC_HOUR_STYLE_V2.font_pair
     if pair is None:
@@ -108,6 +193,8 @@ def resolve_style_fonts(style: StyleConfig) -> StyleConfig:
         editorial_font_path=str(typography.highlight_font.path),
         normal_scale=typography.primary_scale,
         editorial_scale=typography.highlight_scale,
+        primary_baseline_shift_em=typography.primary_font.baseline_shift_em,
+        highlight_baseline_shift_em=typography.highlight_font.baseline_shift_em,
     )
 
 
@@ -179,16 +266,21 @@ def get_word_font_role(
     style: StyleConfig,
 ) -> FontRole:
     """Map a semantic caption plan candidate to a visual FontRole."""
-    if not (style.style_v1 or style.style_v2):
-        return FontRole.NORMAL
+    if not (style.style_v1 or style.style_v2 or style.style_v3):
+        return FontRole.PRIMARY
 
-    candidate = (plan.confident_emphasis_index if style.style_v2
-                 else plan.hero_emphasis_index)
+    if style.style_v3:
+        candidate = plan.v3_hero_index
+    elif style.style_v2:
+        candidate = plan.confident_emphasis_index
+    else:
+        candidate = plan.hero_emphasis_index
+
     if (
         candidate is not None
         and word_index == candidate
         and style.editorial_word_limit > 0
     ):
-        return FontRole.EDITORIAL
+        return FontRole.HIGHLIGHT
 
-    return FontRole.NORMAL
+    return FontRole.PRIMARY

@@ -29,8 +29,10 @@ from .models import (
     Tone,
     VideoInfo,
     Word,
+    WordTimingDiagnostic,
 )
-from .styles import get_word_font_role, MAGIC_HOUR_STYLE_V2, resolve_style_fonts
+from .styles import get_word_font_role, MAGIC_HOUR_STYLE_V2, MAGIC_HOUR_STYLE_V3, resolve_style_fonts
+from .typography import measure_word, shadow_padding
 
 
 # Vertical position anchors as fractions of video height
@@ -62,7 +64,11 @@ def resolve_visual_config(
     layout: LayoutConfig,
 ) -> tuple[StyleConfig, LayoutConfig]:
     """Apply conservative portrait-only limits and Style V1 resolution without mutating input."""
-    if style.style_v2:
+    if style.style_v3:
+        from .styles import resolve_style_v3_config
+        style = resolve_style_v3_config(video, style)
+        layout = replace(layout, max_lines=min(2, max(1, layout.max_lines)))
+    elif style.style_v2:
         from .styles import resolve_style_v2_config
         style = resolve_style_v2_config(video, style)
         layout = replace(layout, max_lines=min(2, max(1, layout.max_lines)))
@@ -75,7 +81,7 @@ def resolve_visual_config(
     if not is_portrait(video):
         return style, layout
 
-    font_cap = max(1, int(round(video.height * PORTRAIT_FONT_SIZE_RATIO)))
+    font_cap = (style.font_size if style.style_v3 else max(1, int(round(video.height * PORTRAIT_FONT_SIZE_RATIO))))
     resolved_font_size = min(max(1, style.font_size), font_cap)
     resolved_highlight_size = style.highlight_size
     if resolved_highlight_size > 0:
@@ -169,6 +175,7 @@ class LayoutEngine:
         self.video = video
         self.style = style
         self.layout = layout
+        self.timing_diagnostics: list[WordTimingDiagnostic] = []
 
         self.font = ImageFont.truetype(style.font_path, style.font_size)
         highlight_size = (
@@ -193,6 +200,9 @@ class LayoutEngine:
         if style.style_v2:
             self.space_width = self._dynamic_font(style.normal_scale).getlength(" ") * MAGIC_HOUR_STYLE_V2.word_spacing
 
+        if style.style_v3:
+            self.space_width = measure_word(style, " ", FontRole.PRIMARY, style.normal_scale).advance * MAGIC_HOUR_STYLE_V3.word_spacing
+
         # Subtitle area
         self.area_width = video.width - 2 * layout.margin_x
         self.area_x_start = layout.margin_x
@@ -205,6 +215,26 @@ class LayoutEngine:
     # Public API
     # ------------------------------------------------------------------
 
+    def measure_words_width(self, words: list[Word]) -> float:
+        """Pixel width of a word sequence displayed on one primary-font line.
+
+        Uses the resolved primary font and the same space_width as the layout
+        engine.  Intended for width-aware chunking -- does not account for
+        highlight-font scaling or line wrapping.
+        """
+        from .display_text import format_display_tokens as _fmt
+        if not words:
+            return 0.0
+        display = _fmt([w.text for w in words])
+        total = 0.0
+        for i, (word, token) in enumerate(zip(words, display)):
+            text = token.text if token.text else word.text
+            if not text:
+                continue
+            if i > 0 and token.space_before:
+                total += self.space_width
+            total += self.font.getlength(text)
+        return total
     def build_states(self, words: list[Word]) -> list[SubtitleState]:
         """Convert transcribed words into a list of timed SubtitleStates."""
         if not words:
@@ -241,6 +271,35 @@ class LayoutEngine:
             )
             keywords = set(plan.keyword_indices)
             words = plan.caption.words
+
+            if self.style.style_v3:
+                next_cap_start = self._next_caption_start(plans, plan_index)
+                last_word = words[-1]
+                nominal_last_end = next_cap_start if next_cap_start is not None else last_word.end
+                caption_end_bound = self._dynamic_state_end(last_word, nominal_last_end, next_cap_start)
+                caption_end_bound = min(caption_end_bound, plan.caption.end)
+                if next_cap_start is not None:
+                    caption_end_bound = min(caption_end_bound, next_cap_start)
+
+                delay = max(0.0, getattr(self.style, "word_reveal_delay_ms", 0) / 1000.0)
+                calibrated_intervals = self._v3_calibrated_intervals(words, caption_end_bound, delay)
+
+                for active_index, c_start, c_end, eff_delay, clamped in calibrated_intervals:
+                    word_states, anim_dur, anim_status = self._v3_word_states(
+                        plan, positioned, active_index, c_start, c_end,
+                    )
+                    states.extend(word_states)
+                    self.timing_diagnostics.append(WordTimingDiagnostic(
+                        word=words[active_index].text,
+                        raw_start=words[active_index].start,
+                        desired_visual_start=words[active_index].start + delay,
+                        actual_visual_start=c_start,
+                        effective_delay_ms=round(eff_delay * 1000.0, 2),
+                        delay_clamped=clamped,
+                        reveal_animation_duration=round(anim_dur, 4),
+                        animation_status=anim_status,
+                    ))
+                continue
 
             for active_index, active_word in enumerate(words):
                 has_next_word = active_index + 1 < len(words)
@@ -293,7 +352,7 @@ class LayoutEngine:
                             current = word_index == active_index
                             base_scale = (
                                 self.style.editorial_scale
-                                if template.font_role == FontRole.EDITORIAL
+                                if template.font_role == FontRole.HIGHLIGHT
                                 else 1.0
                             )
                             if current:
@@ -353,7 +412,7 @@ class LayoutEngine:
                                 if current
                                 else 0
                             ),
-                            font_role=FontRole.NORMAL,
+                            font_role=FontRole.PRIMARY,
                         ))
 
                     states.append(SubtitleState(
@@ -387,7 +446,7 @@ class LayoutEngine:
             for index, template in positioned:
                 active = index == active_index
                 base = (self.style.editorial_scale
-                        if template.font_role is FontRole.EDITORIAL else self.style.normal_scale)
+                        if template.font_role is FontRole.HIGHLIGHT else self.style.normal_scale)
                 rendered.append(replace(
                     template, is_current=active,
                     scale=base + (self.style.active_scale_delta * factor if active else 0),
@@ -395,6 +454,162 @@ class LayoutEngine:
                 ))
             result.append(SubtitleState(rendered, sub_start, sub_end, plan.style))
         return result
+
+    def _v3_calibrated_intervals(
+        self,
+        words: list[Word],
+        caption_end_bound: float,
+        delay: float,
+        min_duration: float = 0.030,
+    ) -> list[tuple[float, float, float, bool]]:
+        """Compute safe, non-inverted visual reveal intervals for words in a caption."""
+        M = len(words)
+        if M == 0:
+            return []
+        if delay <= 0:
+            intervals = []
+            for i, w in enumerate(words):
+                s = w.start
+                e = words[i + 1].start if i + 1 < M else caption_end_bound
+                if s >= caption_end_bound:
+                    continue
+                if e > caption_end_bound:
+                    e = caption_end_bound
+                if e <= s:
+                    continue
+                intervals.append((i, s, e, 0.0, False))
+            return intervals
+
+        total_avail = caption_end_bound - words[0].start
+        if total_avail <= 0:
+            return [(i, w.start, caption_end_bound, 0.0, True) for i, w in enumerate(words)]
+
+        effective_min_dur = min(min_duration, total_avail / (M + 1)) if total_avail < M * min_duration else min_duration
+
+        # Backward pass: compute safe upper bounds
+        safe_upper = [0.0] * M
+        safe_upper[-1] = caption_end_bound - effective_min_dur
+        for i in range(M - 2, -1, -1):
+            safe_upper[i] = safe_upper[i + 1] - effective_min_dur
+
+        # Forward pass: compute calibrated starts
+        calibrated_starts = [0.0] * M
+        effective_delays = [0.0] * M
+        is_clamped = [False] * M
+
+        for i in range(M):
+            raw_start = words[i].start
+            desired = raw_start + delay
+
+            if i == 0:
+                min_allowed = raw_start
+            else:
+                min_allowed = max(raw_start, calibrated_starts[i - 1] + effective_min_dur)
+
+            max_allowed = max(min_allowed, safe_upper[i])
+            actual = min(max(desired, min_allowed), max_allowed)
+            actual = max(raw_start, actual)
+
+            calibrated_starts[i] = actual
+            effective_delays[i] = actual - raw_start
+            is_clamped[i] = abs(effective_delays[i] - delay) > 1e-4
+
+        intervals = []
+        for i in range(M):
+            start = calibrated_starts[i]
+            end = calibrated_starts[i + 1] if i + 1 < M else caption_end_bound
+            if start >= caption_end_bound:
+                continue
+            if end > caption_end_bound:
+                end = caption_end_bound
+            if end <= start:
+                continue
+            intervals.append((i, start, end, effective_delays[i], is_clamped[i]))
+        return intervals
+
+    def _v3_word_states(
+        self, plan, positioned, active_index, start, end,
+    ) -> tuple[list[SubtitleState], float, str]:
+        """Reveal into final slots. Only the arriving token changes appearance."""
+        duration = end - start
+        if duration <= 0:
+            return [], 0.0, "skipped"
+        definition = MAGIC_HOUR_STYLE_V3
+        highlight = get_word_font_role(plan, active_index, self.style) is FontRole.HIGHLIGHT
+        nominal_onset = definition.highlight_reveal_duration if highlight else definition.normal_reveal_duration
+        scale = definition.highlight_reveal_scale if highlight else definition.normal_reveal_scale
+
+        if not self.style.enable_animation or duration < 0.10:
+            steps = [(start, end, 1.0, 1.0)]
+            anim_dur = 0.0
+            anim_status = "skipped"
+        elif duration < nominal_onset + 0.04:
+            anim_dur = max(0.02, min(nominal_onset, duration * 0.45))
+            steps = [
+                (start, start + anim_dur, scale, definition.reveal_opacity),
+                (start + anim_dur, end, 1.0, 1.0),
+            ]
+            anim_status = "shortened"
+        else:
+            anim_dur = nominal_onset
+            steps = [
+                (start, start + anim_dur, scale, definition.reveal_opacity),
+                (start + anim_dur, end, 1.0, 1.0),
+            ]
+            anim_status = "full"
+
+        result = []
+        for sub_start, sub_end, factor, opacity in steps:
+            visible = []
+            for index, template in positioned:
+                if index > active_index:
+                    continue
+                active = index == active_index
+                base = (self.style.editorial_scale if template.font_role is FontRole.HIGHLIGHT
+                        else self.style.normal_scale)
+                visible.append(replace(template, is_current=active,
+                                       scale=base * (factor if active else 1.0),
+                                       opacity=opacity if active else 1.0))
+            result.append(SubtitleState(visible, sub_start, sub_end, plan.style))
+        return result, anim_dur, anim_status
+
+    def get_timing_diagnostics_summary(self) -> dict:
+        """Aggregate summary of word reveal timing calibration."""
+        if not self.timing_diagnostics:
+            return {}
+        requested = getattr(self.style, "word_reveal_delay_ms", 0)
+        eff_delays = [d.effective_delay_ms for d in self.timing_diagnostics]
+        import statistics
+        mean_delay = statistics.mean(eff_delays) if eff_delays else 0.0
+        median_delay = statistics.median(eff_delays) if eff_delays else 0.0
+        clamped_count = sum(1 for d in self.timing_diagnostics if d.delay_clamped)
+        shortened_count = sum(1 for d in self.timing_diagnostics if d.animation_status == "shortened")
+        skipped_count = sum(1 for d in self.timing_diagnostics if d.animation_status == "skipped")
+        full_count = sum(1 for d in self.timing_diagnostics if d.animation_status == "full")
+        n = len(self.timing_diagnostics)
+        return {
+            "requested_delay_ms": requested,
+            "total_words": n,
+            "mean_effective_delay_ms": round(mean_delay, 2),
+            "median_effective_delay_ms": round(median_delay, 2),
+            "num_clamped": clamped_count,
+            "pct_clamped": round(clamped_count / n * 100.0, 1) if n > 0 else 0.0,
+            "num_animations_full": full_count,
+            "num_animations_shortened": shortened_count,
+            "num_animations_skipped": skipped_count,
+        }
+
+    def _v3_vertical_bounds(self, plan):
+        from math import floor, ceil
+        bounds = [measure_word(self.style, "Ayg", FontRole.PRIMARY, self.style.normal_scale).bbox]
+        for index, token in enumerate(self._dynamic_display_tokens(plan)):
+            role = get_word_font_role(plan, index, self.style)
+            base = self._dynamic_word_max_scale(plan, index)
+            # Include onset font rounding as well as the final script ink.
+            for factor in (1.0, MAGIC_HOUR_STYLE_V3.highlight_reveal_scale if role is FontRole.HIGHLIGHT
+                           else MAGIC_HOUR_STYLE_V3.normal_reveal_scale):
+                bounds.append(measure_word(self.style, token.text, role, base * factor).bbox)
+        return floor(min(b[1] for b in bounds)), ceil(max(b[3] for b in bounds)), shadow_padding(self.style)
 
     def _dynamic_state_end(
         self,
@@ -576,7 +791,10 @@ class LayoutEngine:
         normal_total = sum(self.font.getmetrics())
         reserve_total = sum(reserve_font.getmetrics())
         vertical_padding = max(0, (reserve_total - normal_total) // 2)
-        if self.style.style_v2:
+        if self.style.style_v3:
+            top, _bottom, padding = self._v3_vertical_bounds(plan)
+            vertical_padding = padding - top
+        elif self.style.style_v2:
             top, _bottom, padding = self._v2_vertical_bounds(plan)
             vertical_padding = padding - top
         positioned: list[tuple[int, RenderedWord]] = []
@@ -608,16 +826,16 @@ class LayoutEngine:
                 cursor_x += gap
                 text = display_tokens[word_index].text
                 role = get_word_font_role(plan, word_index, self.style)
-                base_font = self.editorial_font if role == FontRole.EDITORIAL else self.font
+                base_font = self.editorial_font if role == FontRole.HIGHLIGHT else self.font
                 normal_width = base_font.getlength(text)
-                word_y = int(line_y + (baseline_y_offset if role == FontRole.EDITORIAL else 0))
-                if self.style.style_v2:
-                    word_y = int(line_y)  # Shared baseline, including scaled serif.
+                word_y = int(line_y + (baseline_y_offset if role == FontRole.HIGHLIGHT else 0))
+                if self.style.style_v2 or self.style.style_v3:
+                    word_y = int(line_y)  # Typography metadata supplies optical shifts.
                 positioned.append((
                     word_index,
                     RenderedWord(
                         text=text,
-                        x=(int(cursor_x + slot_width / 2) if self.style.style_v2
+                        x=(int(cursor_x + slot_width / 2) if (self.style.style_v2 or self.style.style_v3)
                            else int(cursor_x + (slot_width - normal_width) / 2)),
                         y=word_y,
                         is_important=(
@@ -655,6 +873,10 @@ class LayoutEngine:
         float,
         int,
     ]:
+        # V3 explicitly budgets ink and shadow inside safe margins; the legacy
+        # extra 5% reserve would unnecessarily split valid two-line phrases.
+        available_width = (self.area_width - 2 * shadow_padding(self.style)
+                           if self.style.style_v3 else self.area_width * 0.95)
         indexed_words = list(enumerate(plan.caption.words))
         display_tokens = self._dynamic_display_tokens(plan)
         lines: list[list[tuple[int, Word]]] = []
@@ -675,7 +897,7 @@ class LayoutEngine:
                 else 0.0
             )
             if (
-                current_width + needed > self.area_width * 0.95
+                current_width + needed > available_width
                 and current_line
                 and display.space_before
             ):
@@ -688,7 +910,7 @@ class LayoutEngine:
         if current_line:
             lines.append(current_line)
 
-        if self.style.style_v2 and len(lines) == 2:
+        if (self.style.style_v2 or self.style.style_v3) and len(lines) == 2:
             # Keep the measured line count but balance legal phrase boundaries.
             from .caption_chunker import AVOID_END_WORDS
             choices = []
@@ -698,7 +920,7 @@ class LayoutEngine:
                 candidate = [indexed_words[:split], indexed_words[split:]]
                 widths = [self._dynamic_line_width(line, plan, display_tokens)
                           for line in candidate]
-                if max(widths) > self.area_width * 0.95:
+                if max(widths) > available_width:
                     continue
                 ending = indexed_words[split - 1][1].text.lower().strip(",.!?")
                 penalty = (self.style.font_size * 2 if ending in AVOID_END_WORDS else 0)
@@ -722,7 +944,12 @@ class LayoutEngine:
         offset_room = abs(int(self.style.font_size * plan.style.active_y_offset_frac))
         line_height += offset_room
         block_height = len(lines) * line_height
-        if self.style.style_v2:
+        if self.style.style_v3:
+            top, bottom, padding = self._v3_vertical_bounds(plan)
+            ink_height = bottom - top
+            line_height = ink_height + max(1, round(self.style.font_size * MAGIC_HOUR_STYLE_V3.line_gap_frac))
+            block_height = ink_height + (len(lines) - 1) * line_height + 2 * padding
+        elif self.style.style_v2:
             top, bottom, padding = self._v2_vertical_bounds(plan)
             ink_height = bottom - top
             line_height = ink_height + max(1, round(self.style.font_size * MAGIC_HOUR_STYLE_V2.line_gap_frac))
@@ -736,6 +963,8 @@ class LayoutEngine:
             for line in lines
         ]
         block_width = max(line_widths, default=1.0)
+        if self.style.style_v3:
+            block_width += 2 * shadow_padding(self.style)
         return lines, reserve_font, line_height, block_width, block_height
 
     def _dynamic_slot_width(
@@ -745,7 +974,9 @@ class LayoutEngine:
         word_index: int,
     ) -> float:
         role = get_word_font_role(plan, word_index, self.style)
-        base_font = self.editorial_font if role == FontRole.EDITORIAL else self.font
+        if self.style.style_v3:
+            return measure_word(self.style, text, role, self._dynamic_word_max_scale(plan, word_index)).width
+        base_font = self.editorial_font if role == FontRole.HIGHLIGHT else self.font
         max_scale = self._dynamic_word_max_scale(plan, word_index)
         scaled_font = self._dynamic_font(max_scale, font_role=role)
         if self.style.style_v2:
@@ -761,11 +992,14 @@ class LayoutEngine:
         plan: CaptionPlan,
         word_index: int,
     ) -> float:
+        if self.style.style_v3:
+            role = get_word_font_role(plan, word_index, self.style)
+            return self.style.editorial_scale if role is FontRole.HIGHLIGHT else self.style.normal_scale
         if self.style.style_v1 or self.style.style_v2:
             role = get_word_font_role(plan, word_index, self.style)
             base_scale = (
                 self.style.editorial_scale
-                if role == FontRole.EDITORIAL
+                if role == FontRole.HIGHLIGHT
                 else (self.style.normal_scale if self.style.style_v2 else 1.0)
             )
             delta = self.style.active_scale_delta
@@ -811,10 +1045,10 @@ class LayoutEngine:
     def _dynamic_font(
         self,
         scale: float,
-        font_role: FontRole = FontRole.NORMAL,
+        font_role: FontRole = FontRole.PRIMARY,
     ) -> ImageFont.FreeTypeFont:
         size = max(1, int(round(self.style.font_size * scale)))
-        if font_role == FontRole.EDITORIAL and self.style.editorial_font_path:
+        if font_role == FontRole.HIGHLIGHT and self.style.editorial_font_path:
             if size not in self._dynamic_editorial_fonts:
                 try:
                     self._dynamic_editorial_fonts[size] = ImageFont.truetype(
@@ -824,7 +1058,7 @@ class LayoutEngine:
                 except Exception:
                     if self.style.font_pair is not None:
                         raise
-                    return self._dynamic_font(scale, FontRole.NORMAL)
+                    return self._dynamic_font(scale, FontRole.PRIMARY)
             return self._dynamic_editorial_fonts[size]
 
         if size not in self._dynamic_fonts:
@@ -978,3 +1212,4 @@ class LayoutEngine:
             0,
             ((highlight_asc + highlight_desc) - (normal_asc + normal_desc)) // 2,
         )
+

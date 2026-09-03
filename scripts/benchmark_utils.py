@@ -153,7 +153,7 @@ def diagnostics_to_metadata(
             "tone": plan.tone.value,
             "hero_word": (
                 caption.words[plan.confident_emphasis_index].text
-                if diagnostics.resolved_style.style_v2 and plan.confident_emphasis_index is not None
+                if (diagnostics.resolved_style.style_v2 or diagnostics.resolved_style.style_v3) and plan.confident_emphasis_index is not None
                 else (caption.words[plan.hero_emphasis_index].text
                       if diagnostics.resolved_style.style_v1 and plan.hero_emphasis_index is not None
                       else None)
@@ -204,10 +204,10 @@ def diagnostics_to_metadata(
         "fps": info.fps,
         "processing_time_seconds": diagnostics.processing_seconds,
         "configuration": {
-            "dynamic_captions": config.dynamic_captions,
-            "smart_placement": config.smart_placement,
-            "behind_subject": config.behind_subject and not diagnostics.resolved_style.style_v2,
-            "segmentation_compositing": config.behind_subject and not diagnostics.resolved_style.style_v2,
+            "dynamic_captions": config.dynamic_captions or diagnostics.resolved_style.style_v3,
+            "smart_placement": config.smart_placement or diagnostics.resolved_style.style_v3,
+            "behind_subject": config.behind_subject and not (diagnostics.resolved_style.style_v2 or diagnostics.resolved_style.style_v3),
+            "segmentation_compositing": config.behind_subject and not (diagnostics.resolved_style.style_v2 or diagnostics.resolved_style.style_v3),
             "language": config.language,
             "whisper_model": config.whisper_model,
             "style": style_metadata(diagnostics.resolved_style),

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+import time
 from dataclasses import replace
 from pathlib import Path
 
@@ -40,6 +41,7 @@ def build_config(
     *,
     style_v1: bool = False,
     style_v2: bool = False,
+    style_v3: bool = False,
 ) -> tuple[PipelineConfig, VideoInfo]:
     """Build the same primary dynamic configuration documented in README.md."""
     video_info = get_video_info(input_path)
@@ -49,7 +51,7 @@ def build_config(
         raise FileNotFoundError(f"Bundled benchmark font not found: {font_path}")
     style = StyleConfig(
         font_path=str(font_path),
-        font_size=max(1, int(video_info.height * 0.05)),
+        font_size=0 if style_v3 else max(1, int(video_info.height * 0.05)),
         font_color="#FFFFFF",
         highlight_color="#FFD700",
         outline_color="#000000",
@@ -58,6 +60,7 @@ def build_config(
         shadow_offset=2,
         style_v1=style_v1,
         style_v2=style_v2,
+        style_v3=style_v3,
     )
     layout = LayoutConfig(
         mode="karaoke",
@@ -73,9 +76,10 @@ def build_config(
         layout=layout,
         dynamic_captions=True,
         smart_placement=True,
-        behind_subject=not style_v2,
+        behind_subject=not (style_v2 or style_v3),
         style_v1=style_v1,
         style_v2=style_v2,
+        style_v3=style_v3,
     ), video_info
 
 
@@ -86,16 +90,17 @@ def generate(
     dry_run: bool = False,
     style_v1: bool = False,
     style_v2: bool = False,
+    style_v3: bool = False,
 ) -> int:
-    if style_v1 and style_v2:
-        raise ValueError("Choose only one of --style-v1 and --style-v2.")
+    if sum((style_v1, style_v2, style_v3)) > 1:
+        raise ValueError("Choose only one of --style-v1, --style-v2 and --style-v3.")
     videos = select_videos(load_manifest(manifest_path), selected_ids)
     root = repository_root(manifest_path)
-    subfolder = "style_v2_outputs" if style_v2 else ("style_v1_outputs" if style_v1 else "baseline_outputs")
+    subfolder = "style_v3_outputs" if style_v3 else ("style_v2_outputs" if style_v2 else ("style_v1_outputs" if style_v1 else "baseline_outputs"))
     output_dir = root / "benchmarks" / subfolder
     output_dir.mkdir(parents=True, exist_ok=True)
     metadata_dir = root / "benchmarks" / "metadata"
-    metadata_suffix = "_style_v2.json" if style_v2 else ("_style_v1.json" if style_v1 else "_baseline.json")
+    metadata_suffix = "_style_v3.json" if style_v3 else ("_style_v2.json" if style_v2 else ("_style_v1.json" if style_v1 else "_baseline.json"))
     generated = 0
 
     missing = 0
@@ -111,7 +116,7 @@ def generate(
             missing += 1
             continue
         if dry_run:
-            prefix = "[DRY RUN STYLE V2]" if style_v2 else ("[DRY RUN STYLE V1]" if style_v1 else "[DRY RUN]")
+            prefix = "[DRY RUN STYLE V3]" if style_v3 else ("[DRY RUN STYLE V2]" if style_v2 else ("[DRY RUN STYLE V1]" if style_v1 else "[DRY RUN]"))
             print(f"{prefix} {video['id']}")
             print(f"  input:    {input_path}")
             print(f"  video:    {output_path}")
@@ -119,14 +124,23 @@ def generate(
             generated += 1
             continue
 
-        label = "Style V2 output" if style_v2 else ("Style V1 output" if style_v1 else "baseline")
+        label = "Style V3 output" if style_v3 else ("Style V2 output" if style_v2 else ("Style V1 output" if style_v1 else "baseline"))
         print(f"Generating {label} for {video['id']}: {input_path}")
         captured: list[PipelineDiagnostics] = []
         staged_output = staged_media_path(output_path)
         last_phase = ""
+        phase_starts: dict[str, float] = {}
+        phase_seconds: dict[str, float] = {}
+        state_count = 0
 
         def progress(phase: str, current: int, total: int) -> None:
-            nonlocal last_phase
+            nonlocal last_phase, state_count
+            if current == 0:
+                phase_starts[phase] = time.perf_counter()
+            if current == total and phase in phase_starts:
+                phase_seconds[phase] = time.perf_counter() - phase_starts[phase]
+            if phase == "Rendering subtitle frames":
+                state_count = total
             if phase != last_phase:
                 print(f"  {phase}", flush=True)
                 last_phase = phase
@@ -134,7 +148,7 @@ def generate(
         try:
             try:
                 config, video_info = build_config(
-                    input_path, staged_output, style_v1=style_v1, style_v2=style_v2
+                    input_path, staged_output, style_v1=style_v1, style_v2=style_v2, style_v3=style_v3
                 )
             except RuntimeError as exc:
                 raise RuntimeError(
@@ -153,6 +167,7 @@ def generate(
             metadata = diagnostics_to_metadata(
                 video, metadata_config, captured[0]
             )
+            metadata["performance"] = {"subtitle_states": state_count, "phase_seconds": phase_seconds}
             commit_staged_media(staged_output, output_path)
             write_json(metadata_path, metadata)
         except Exception as exc:
@@ -189,6 +204,8 @@ def parse_args() -> argparse.Namespace:
         help="Validate and print planned work without loading models or writing files.",
     )
     styles = parser.add_mutually_exclusive_group()
+    styles.add_argument("--style-v3", action="store_true",
+                        help="Use MAGIC_HOUR_STYLE_V3 (script typography and cumulative reveal).")
     styles.add_argument("--style-v2", action="store_true",
                         help="Use MAGIC_HOUR_STYLE_V2 (conventional compositing).")
     styles.add_argument(
@@ -214,6 +231,7 @@ def main() -> int:
             dry_run=args.dry_run,
             style_v1=args.style_v1,
             style_v2=args.style_v2,
+            style_v3=args.style_v3,
         )
     except (OSError, RuntimeError, ValueError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)

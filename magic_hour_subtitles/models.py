@@ -56,8 +56,11 @@ class ExpressionType(str, Enum):
 
 
 class FontRole(str, Enum):
-    NORMAL = "normal"
-    EDITORIAL = "editorial"
+    PRIMARY = "normal"
+    HIGHLIGHT = "editorial"
+    # Backward-compatible aliases and wire values for saved V1/V2 states.
+    NORMAL = PRIMARY
+    EDITORIAL = HIGHLIGHT
 
 
 @dataclass(frozen=True)
@@ -88,6 +91,9 @@ class CaptionPlan:
     expression_types: tuple[ExpressionType, ...] = ()
     hero_emphasis_index: int | None = None
     confident_emphasis_index: int | None = None
+    v3_hero_index: int | None = None
+    hero_score: float = 0.0
+    hero_reason: str = ""
 
     @property
     def keywords(self) -> list[str]:
@@ -223,7 +229,7 @@ class RenderedWord:
     expression: ExpressionType = ExpressionType.NONE
     scale: float = 1.0
     y_offset: int = 0
-    font_role: FontRole = FontRole.NORMAL
+    font_role: FontRole = FontRole.PRIMARY
     opacity: float = 1.0
 
 
@@ -317,6 +323,31 @@ class StyleConfig:
     shadow_alpha: int = 160
     font_pair: str | FontPair | None = None
     normal_scale: float = 1.0
+    primary_tracking_em: float = 0.0
+    highlight_tracking_em: float = 0.0
+    primary_baseline_shift_em: float = 0.0
+    highlight_baseline_shift_em: float = 0.0
+    style_v3: bool = False
+    word_reveal_delay_ms: int = 0
+    white_glow_enabled: bool = False
+    white_glow_alpha: int = 55
+    white_glow_highlight_alpha: int = 75
+    white_glow_blur_ratio: float = 0.08
+    white_glow_expand_ratio: float = 0.015
+
+
+@dataclass
+class WordTimingDiagnostic:
+    """Diagnostic metrics for calibrated word reveal timing."""
+
+    word: str
+    raw_start: float
+    desired_visual_start: float
+    actual_visual_start: float
+    effective_delay_ms: float
+    delay_clamped: bool
+    reveal_animation_duration: float
+    animation_status: str  # "full", "shortened", "skipped"
 
 
 @dataclass
@@ -359,6 +390,10 @@ class PipelineConfig:
     behind_subject_max_occlusion: float = 0.45
     style_v1: bool = False
     style_v2: bool = False
+    style_v3: bool = False
+    # Opt-in: use PHRASE_AWARE_CHUNKING_V2 instead of the greedy chunker.
+    # Only active when style_v3=True.  Does not affect any other pipeline.
+    phrase_aware_chunking: bool = False
 
 
 @dataclass(frozen=True)

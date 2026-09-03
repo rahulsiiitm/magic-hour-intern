@@ -62,9 +62,10 @@ def evaluate(
     selected_ids: set[str] | None = None,
     style_v1: bool = False,
     style_v2: bool = False,
+    style_v3: bool = False,
 ) -> int:
-    if style_v1 and style_v2:
-        raise ValueError("Choose only one of --style-v1 and --style-v2.")
+    if sum((style_v1, style_v2, style_v3)) > 1:
+        raise ValueError("Choose only one of --style-v1, --style-v2 and --style-v3.")
     videos = select_videos(load_manifest(manifest_path), selected_ids)
     root = repository_root(manifest_path)
     benchmark_dir = root / "benchmarks"
@@ -72,11 +73,11 @@ def evaluate(
     reports_dir.mkdir(parents=True, exist_ok=True)
     summary_rows = []
 
-    subfolder = "style_v2_outputs" if style_v2 else ("style_v1_outputs" if style_v1 else "baseline_outputs")
-    metadata_suffix = "_style_v2.json" if style_v2 else ("_style_v1.json" if style_v1 else "_baseline.json")
-    report_suffix = "_style_v2.md" if style_v2 else ("_style_v1.md" if style_v1 else ".md")
-    comp_suffix = "_style_v2_comparison.mp4" if style_v2 else ("_style_v1_comparison.mp4" if style_v1 else "_comparison.mp4")
-    left_label = "MAGIC HOUR STYLE V2" if style_v2 else ("Magic Hour V1" if style_v1 else "Magic Hour")
+    subfolder = "style_v3_outputs" if style_v3 else ("style_v2_outputs" if style_v2 else ("style_v1_outputs" if style_v1 else "baseline_outputs"))
+    metadata_suffix = "_style_v3.json" if style_v3 else ("_style_v2.json" if style_v2 else ("_style_v1.json" if style_v1 else "_baseline.json"))
+    report_suffix = "_style_v3.md" if style_v3 else ("_style_v2.md" if style_v2 else ("_style_v1.md" if style_v1 else ".md"))
+    comp_suffix = "_style_v3_comparison.mp4" if style_v3 else ("_style_v2_comparison.mp4" if style_v2 else ("_style_v1_comparison.mp4" if style_v1 else "_comparison.mp4"))
+    left_label = "MAGIC HOUR STYLE V3" if style_v3 else ("MAGIC HOUR STYLE V2" if style_v2 else ("Magic Hour V1" if style_v1 else "Magic Hour"))
 
     for video in videos:
         metadata_path = benchmark_dir / "metadata" / f"{video['id']}{metadata_suffix}"
@@ -119,7 +120,8 @@ def evaluate(
                 staged_comparison = staged_media_path(comparison)
                 try:
                     create_comparison_video(
-                        baseline, veed, staged_comparison, left_label=left_label
+                        baseline, veed, staged_comparison, left_label=left_label,
+                        **({"right_label": "VEED"} if style_v3 else {}),
                     )
                     commit_staged_media(staged_comparison, comparison)
                 except Exception as exc:
@@ -135,7 +137,7 @@ def evaluate(
     if not summary_rows:
         print("No reports generated. Generate metadata first.")
         return 1
-    summary_filename = "summary_style_v2.md" if style_v2 else ("summary_style_v1.md" if style_v1 else "summary.md")
+    summary_filename = "summary_style_v3.md" if style_v3 else ("summary_style_v2.md" if style_v2 else ("summary_style_v1.md" if style_v1 else "summary.md"))
     summary_path = reports_dir / summary_filename
     write_text_atomic(summary_path, render_summary(summary_rows))
     print(f"Summary: {summary_path}")
@@ -151,6 +153,8 @@ def parse_args() -> argparse.Namespace:
         help="Also create side-by-side MP4s when both rendered outputs exist.",
     )
     styles = parser.add_mutually_exclusive_group()
+    styles.add_argument("--style-v3", action="store_true",
+                        help="Use MAGIC_HOUR_STYLE_V3 (script typography and cumulative reveal).")
     styles.add_argument("--style-v2", action="store_true",
                         help="Use MAGIC_HOUR_STYLE_V2 (conventional compositing).")
     styles.add_argument(
@@ -176,6 +180,7 @@ def main() -> int:
             selected_ids=set(args.video_ids or []) or None,
             style_v1=args.style_v1,
             style_v2=args.style_v2,
+            style_v3=args.style_v3,
         )
     except (OSError, RuntimeError, ValueError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)

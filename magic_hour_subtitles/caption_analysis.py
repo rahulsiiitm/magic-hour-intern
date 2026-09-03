@@ -210,6 +210,156 @@ def select_confident_emphasis_index(
     return min(candidates)[2] if candidates else None
 
 
+V3_HERO_REJECT = STOPWORDS | QUESTION_AUXILIARIES | WEAK_EMPHASIS_WORDS | {
+    "a", "an", "the", "and", "or", "but", "nor", "so", "to", "of", "in", "for",
+    "with", "at", "by", "from", "as", "into", "onto", "upon", "through", "across",
+    "around", "between", "before", "after", "during", "without", "within", "under",
+    "over", "off", "up", "down", "out", "about", "i", "you", "he", "she", "it",
+    "we", "they", "me", "him", "her", "us", "them", "my", "your", "his", "our",
+    "their", "this", "that", "these", "those", "which", "who", "whom", "whose",
+    "what", "where", "how", "why", "i'd", "i'm", "i've", "i'll", "it's",
+    "that's", "there's", "we're", "they're", "you're", "don't",
+    "didn't", "doesn't", "wasn't", "weren't", "haven't", "hasn't",
+    "isn't", "aren't", "can't", "couldn't", "won't", "wouldn't",
+    "is", "am", "are", "was", "were", "be", "been", "being", "have", "has",
+    "had", "do", "does", "did", "can", "could", "will", "would", "shall",
+    "should", "may", "might", "must", "um", "uh", "like", "sort", "kind",
+    "just", "say", "said", "really", "literally", "actually", "basically",
+    "probably", "maybe", "perhaps", "well", "okay", "yeah", "yep", "nah",
+    "oh", "ah", "something", "anything", "nothing", "everything", "someone",
+    "anyone", "no one", "everyone", "some", "any", "all", "both", "each",
+    "every", "either", "neither", "too", "very", "much", "more", "most",
+    "only", "ever", "always", "once", "again", "also", "still", "yet", "then",
+    "than", "now", "here", "there", "away", "back", "one", "day", "because",
+    "although", "instead", "even", "such", "another", "having", "putting",
+    "getting", "doing", "going", "them", "see", "look", "tell", "know",
+    "think", "thought", "time", "way", "thing", "things"
+}
+
+NOUN_LY_WORDS = {"family", "assembly", "friendly", "lovely", "lonely", "early", "daily"}
+
+
+def select_v3_hero_index(
+    caption: Caption,
+    ranked_keywords: list[int],
+    expressions: tuple[ExpressionType, ...],
+    frequencies: Counter | None = None,
+) -> tuple[int | None, float, str]:
+    """Select at most one hero/highlight word for Style V3 using a two-tier policy.
+
+    Level 1: Emotional, contrast, magnitude, or explicit emphasis words.
+    Level 2: Strong content nouns/adjectives/verbs with phrase landing & rarity.
+    Target density: ~35%-55% of meaningful caption chunks.
+    """
+    if not caption.words:
+        return None, 0.0, "Empty caption"
+
+    candidates = []
+    M = len(caption.words)
+    norm_words = [normalize_word(w.text) for w in caption.words]
+
+    for idx, word in enumerate(caption.words):
+        raw_token = norm_words[idx]
+        token = raw_token.rstrip("'s")
+        if not token or token in V3_HERO_REJECT or raw_token in V3_HERO_REJECT:
+            continue
+        if len(token) < 3:
+            continue
+
+        # Reject possessive/contracted forms (e.g. dad's)
+        if raw_token.endswith("'s"):
+            continue
+
+        # Reject bound idiom parts
+        if token == "matter" and idx > 0 and norm_words[idx - 1] == "no":
+            continue
+        if token in ("kind", "sort") and idx + 1 < M and norm_words[idx + 1] == "of":
+            continue
+        if token == "of" and idx > 0 and norm_words[idx - 1] in ("kind", "sort"):
+            continue
+        if token == "than" and idx > 0 and norm_words[idx - 1] == "more":
+            continue
+
+        score = 0.0
+        reasons = []
+
+        # LEVEL 1
+        if token in EMPHASIS_WORDS:
+            score += 4.5
+            reasons.append("Level 1: Emotional/emphasis word")
+        expr = expressions[idx] if idx < len(expressions) else ExpressionType.NONE
+        if expr is ExpressionType.NUMERIC_MAGNITUDE:
+            score += 4.0
+            reasons.append("Level 1: Numeric magnitude")
+        elif expr is ExpressionType.CONTRAST_REVEAL:
+            score += 3.5
+            reasons.append("Level 1: Contrast reveal")
+
+        # LEVEL 2: Content qualities
+        # Length
+        if len(token) >= 7:
+            score += 2.0
+            reasons.append(f"length {len(token)}")
+        elif len(token) == 6:
+            score += 1.7
+            reasons.append(f"length {len(token)}")
+        elif len(token) == 5:
+            score += 1.4
+            reasons.append(f"length {len(token)}")
+        elif len(token) == 4:
+            score += 1.0
+            reasons.append(f"length {len(token)}")
+        elif len(token) == 3:
+            score += 0.5
+            reasons.append(f"length {len(token)}")
+
+        # Lexical rarity
+        if frequencies:
+            f = frequencies.get(token, 1)
+            if f <= 1:
+                score += 1.2
+                reasons.append("rare in transcript")
+            elif f == 2:
+                score += 0.8
+                reasons.append("low frequency")
+            elif f >= 4:
+                score -= 0.6
+
+        # Phrase landing (last word in caption chunk)
+        if idx == M - 1:
+            score += 1.0
+            reasons.append("phrase landing")
+
+        # Acoustic duration
+        dur = word.end - word.start
+        if dur >= 0.35:
+            score += 0.8
+            reasons.append("sustained acoustic weight")
+        elif dur >= 0.22:
+            score += 0.4
+
+        # Adverb penalty (excluding nouns/adjectives like family, friendly)
+        if token.endswith("ly") and token not in EMPHASIS_WORDS and token not in NOUN_LY_WORDS:
+            score -= 1.8
+
+        # Content morphology
+        if any(token.endswith(end) for end in ("tion", "ment", "ness", "ity", "er", "or", "ist", "ian")):
+            score += 0.6
+            reasons.append("noun morphology")
+
+        candidates.append((score, len(token), idx, word.text, reasons))
+
+    if not candidates:
+        return None, 0.0, "No candidate content words (all function/weak words)"
+
+    candidates.sort(key=lambda c: (c[0], c[1], c[2]), reverse=True)
+    best = candidates[0]
+    if best[0] >= 3.0:
+        return best[2], round(best[0], 2), "; ".join(best[4])
+    else:
+        return None, round(best[0], 2), f"Best candidate '{best[3]}' scored {best[0]:.2f} (below threshold 3.0)"
+
+
 def analyze_captions(captions: list[Caption]) -> list[CaptionPlan]:
     """Analyze captions using transcript-wide frequencies and fixed rules."""
     frequencies = Counter(
@@ -238,6 +388,12 @@ def analyze_captions(captions: list[Caption]) -> list[CaptionPlan]:
             ranked_keywords,
             expression_types,
         )
+        v3_hero_index, hero_score, hero_reason = select_v3_hero_index(
+            caption,
+            ranked_keywords,
+            expression_types,
+            frequencies,
+        )
         plans.append(CaptionPlan(
             caption=caption,
             tone=tone,
@@ -248,6 +404,9 @@ def analyze_captions(captions: list[Caption]) -> list[CaptionPlan]:
             confident_emphasis_index=select_confident_emphasis_index(
                 caption, ranked_keywords, expression_types,
             ),
+            v3_hero_index=v3_hero_index,
+            hero_score=hero_score,
+            hero_reason=hero_reason,
         ))
     return plans
 

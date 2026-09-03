@@ -11,6 +11,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 from .styles import resolve_style_fonts
+from .typography import measure_word, shadow_padding
 
 from .models import (
     CaptionStyle,
@@ -71,6 +72,9 @@ class SubtitleRenderer:
         if not state.rendered_words:
             return img
 
+        if self.style.style_v3:
+            return self._render_v3(state, img)
+
         if self.style.style_v2 and state.caption_style is not None:
             return self._render_v2(state, img)
 
@@ -86,13 +90,66 @@ class SubtitleRenderer:
 
         return img
 
+    def _render_v3(self, state: SubtitleState, img: Image.Image) -> Image.Image:
+        """Shared measured runs, whole-word script shaping, and shadow-only contrast."""
+        from math import floor, ceil
+        runs = []
+        for word in state.rendered_words:
+            if not word.text or word.opacity <= 0:
+                continue
+            run = measure_word(self.style, word.text, word.font_role, word.scale)
+            # Slot centers are fixed, including left/right script overhangs.
+            x = word.x - (min(0, run.bbox[0]) + max(run.advance, run.bbox[2])) / 2
+            runs.append((word, run, x))
+        if not runs:
+            return img
+        pad = shadow_padding(self.style)
+        left = floor(min(x + r.bbox[0] for w, r, x in runs)) - pad
+        top = floor(min(w.y + r.bbox[1] for w, r, x in runs)) - pad
+        right = ceil(max(x + r.bbox[2] for w, r, x in runs)) + pad
+        bottom = ceil(max(w.y + r.bbox[3] for w, r, x in runs)) + pad
+        shadow = Image.new("RGBA", (max(1, right - left), max(1, bottom - top)))
+        draw = ImageDraw.Draw(shadow)
+        for word, run, x in runs:
+            offset = self.style.shadow_offset
+            run.draw(draw, (x - left + offset, word.y - top + offset),
+                     (0, 0, 0, round(self.style.shadow_alpha * word.opacity)))
+        shadow = shadow.filter(ImageFilter.GaussianBlur(self.style.shadow_blur))
+
+        if getattr(self.style, "white_glow_enabled", False):
+            glow = Image.new("RGBA", shadow.size)
+            glow_draw = ImageDraw.Draw(glow)
+            for word, run, x in runs:
+                alpha = (
+                    self.style.white_glow_highlight_alpha
+                    if word.font_role is FontRole.HIGHLIGHT
+                    else self.style.white_glow_alpha
+                )
+                run.draw(
+                    glow_draw,
+                    (x - left, word.y - top),
+                    (255, 255, 255, round(alpha * word.opacity)),
+                )
+            glow_blur = max(1.0, round(self.style.font_size * self.style.white_glow_blur_ratio, 2))
+            glow = glow.filter(ImageFilter.GaussianBlur(glow_blur))
+            img.alpha_composite(glow, (left, top))
+
+        img.alpha_composite(shadow, (left, top))
+        layer = Image.new("RGBA", shadow.size)
+        draw = ImageDraw.Draw(layer)
+        for word, run, x in runs:
+            color = self.highlight_color if word.font_role is FontRole.HIGHLIGHT else self.font_color
+            run.draw(draw, (x - left, word.y - top), (*color[:3], round(255 * word.opacity)))
+        img.alpha_composite(layer, (left, top))
+        return img
+
     def _render_v2(self, state: SubtitleState, img: Image.Image) -> Image.Image:
         """Baseline-anchored glyphs with a cropped, softly blurred shadow."""
         glyphs = []
         for word in state.rendered_words:
             if not word.text:
                 continue
-            editorial = word.font_role is FontRole.EDITORIAL
+            editorial = word.font_role is FontRole.HIGHLIGHT
             cache = self._scaled_editorial_fonts if editorial else self._scaled_fonts
             size = max(1, round(self.style.font_size * word.scale))
             if size not in cache:
@@ -215,7 +272,7 @@ class SubtitleRenderer:
         fill: tuple[int, int, int, int],
         caption_style: CaptionStyle,
     ) -> None:
-        if word.font_role == FontRole.EDITORIAL and self.editorial_font:
+        if word.font_role == FontRole.HIGHLIGHT and self.editorial_font:
             base_font = self.editorial_font
             font_cache = self._scaled_editorial_fonts
             font_path = self.style.editorial_font_path or self.style.font_path

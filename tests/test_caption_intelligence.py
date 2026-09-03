@@ -535,7 +535,7 @@ class CaptionAnalysisTests(unittest.TestCase):
 
     def test_expression_rendering_uses_only_existing_font_family(self):
         font_assets = sorted(FONT_PATH.parent.glob("Montserrat-*.ttf"))
-        self.assertEqual(font_assets, [FONT_PATH])
+        self.assertIn(FONT_PATH, font_assets)  # V3 also bundles Bold; legacy still uses ExtraBold.
 
         caption = Caption(timed_words(["The", "crazy", "engine"]))
         plan = analyze_captions([caption])[0]

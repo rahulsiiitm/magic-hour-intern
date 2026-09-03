@@ -5,6 +5,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from math import isfinite
 from pathlib import Path
+from functools import lru_cache
+import unicodedata
+
+from PIL import ImageFont
 
 
 FONTS_DIR = Path(__file__).resolve().parent / "fonts"
@@ -17,6 +21,8 @@ class FontConfig:
     path: Path
     license: str | None = None
     optical_scale: float = 1.0
+    baseline_shift_em: float = 0.0
+    source: str | None = None
 
 
 @dataclass(frozen=True)
@@ -30,6 +36,22 @@ class FontPair:
 
 
 FONT_REGISTRY = {
+    "roboto_bold": FontConfig(
+        "roboto_bold", "Roboto Bold", FONTS_DIR / "Roboto-Bold.ttf",
+        "OFL-1.1", optical_scale=1.0,
+        source="https://github.com/google/fonts/tree/main/ofl/roboto",
+    ),
+    "montserrat_bold": FontConfig(
+        "montserrat_bold", "Montserrat Bold", FONTS_DIR / "Montserrat-Bold.ttf",
+        "OFL-1.1", source="https://github.com/JulietaUla/Montserrat",
+    ),
+    "allura_regular": FontConfig(
+        "allura_regular", "Allura Regular", FONTS_DIR / "Allura-Regular.ttf",
+        # optical_scale=1.20 compensates for Allura's generous ascenders/descenders.
+        # baseline_shift_em=-0.030 grounds the enlarged script word on the Roboto baseline.
+        "OFL-1.1", optical_scale=1.20, baseline_shift_em=-0.030,
+        source="https://github.com/google/fonts/tree/main/ofl/allura",
+    ),
     "montserrat_extra_bold": FontConfig(
         "montserrat_extra_bold", "Montserrat ExtraBold",
         FONTS_DIR / "Montserrat-ExtraBold.ttf", "OFL-1.1",
@@ -41,6 +63,12 @@ FONT_REGISTRY = {
 }
 
 FONT_PAIRS = {
+    "veed_script": FontPair(
+        "veed_script", "Veed Script", "roboto_bold", "allura_regular",
+        # Allura's font compensation is 1.20: 1.375 * 1.20 = 1.65 resolved.
+        # Previous: 1.25 * 1.20 = 1.50 resolved.
+        primary_scale=1.0, highlight_scale=1.375,
+    ),
     "modern_editorial": FontPair(
         "modern_editorial", "Modern Editorial",
         "montserrat_extra_bold", "instrument_serif_italic",
@@ -68,7 +96,9 @@ class ResolvedTypography:
         def font_metadata(font: FontConfig) -> dict:
             return {"key": font.key, "display_name": font.display_name,
                     "path": str(font.path), "license": font.license,
-                    "optical_scale": font.optical_scale}
+                    "optical_scale": font.optical_scale,
+                    "baseline_shift_em": font.baseline_shift_em,
+                    "source": font.source}
 
         return {
             "key": self.pair.key, "display_name": self.pair.display_name,
@@ -113,5 +143,94 @@ def resolve_font_pair(pair: str | FontPair) -> ResolvedTypography:
             raise FileNotFoundError(f"Font pair {definition.key!r}: {role} font {key!r} file not found: {font.path}")
         if any(not isfinite(value) or value <= 0 for value in (scale, font.optical_scale, scale * font.optical_scale)):
             raise ValueError(f"Font pair {definition.key!r}: {role} scales must be finite and positive.")
+        if not isfinite(font.baseline_shift_em):
+            raise ValueError(f"Font {key!r}: baseline shift must be finite.")
         fonts.append(font)
     return ResolvedTypography(definition, fonts[0], fonts[1])
+
+
+@lru_cache(maxsize=256)
+def load_font(path: str, size: int) -> ImageFont.FreeTypeFont:
+    return ImageFont.truetype(path, size)
+
+
+@dataclass(frozen=True)
+class TextRun:
+    """One measured run; drawing consumes these exact glyph origins and bounds."""
+
+    font: ImageFont.FreeTypeFont
+    glyphs: tuple[tuple[str, float], ...]
+    advance: float
+    bbox: tuple[float, float, float, float]
+    baseline_shift: float
+
+    @property
+    def width(self) -> float:
+        return max(self.advance, self.bbox[2]) - min(0.0, self.bbox[0])
+
+    def draw(self, draw, xy, fill) -> None:
+        for text, offset in self.glyphs:
+            draw.text((xy[0] + offset, xy[1] + self.baseline_shift), text,
+                      font=self.font, anchor="ls", fill=fill)
+
+
+@lru_cache(maxsize=8192)
+def measure_text(path: str, size: int, text: str, tracking_em: float = 0.0,
+                 baseline_shift_em: float = 0.0) -> TextRun:
+    """Preserve whole-run shaping at zero tracking; otherwise apply explicit advances.
+
+    Combining marks stay attached. Pair kerning is retained for the primary
+    Latin font. Script is always drawn as a complete shaped run at zero tracking.
+    No bitmap stretching is used. Bounds include optical baseline compensation.
+    """
+    font = load_font(path, size)
+    shift = size * baseline_shift_em
+    if not text:
+        return TextRun(font, (), 0.0, (0, 0, 0, 0), shift)
+    if tracking_em == 0:
+        glyphs = ((text, 0.0),)
+        advance = font.getlength(text)
+    else:
+        clusters = []
+        for char in text:
+            if unicodedata.combining(char) and clusters:
+                clusters[-1] += char
+            else:
+                clusters.append(char)
+        origins = []
+        advance = 0.0
+        for i, cluster in enumerate(clusters):
+            origins.append((cluster, advance))
+            if i + 1 < len(clusters):
+                nxt = clusters[i + 1]
+                advance += font.getlength(cluster + nxt) - font.getlength(nxt) + size * tracking_em
+            else:
+                advance += font.getlength(cluster)
+        glyphs = tuple(origins)
+    boxes = [(x + b[0], b[1] + shift, x + b[2], b[3] + shift)
+             for chunk, x in glyphs for b in [font.getbbox(chunk, anchor="ls")]]
+    bbox = (min(b[0] for b in boxes), min(b[1] for b in boxes),
+            max(b[2] for b in boxes), max(b[3] for b in boxes))
+    return TextRun(font, glyphs, advance, bbox, shift)
+
+
+def measure_word(style, text: str, role, scale: float) -> TextRun:
+    """Single role/metric adapter shared by V3 layout and rendering."""
+    # Enum wire values remain compatible with saved V1/V2 state metadata.
+    highlight = role.name == "HIGHLIGHT"
+    return measure_text(
+        style.editorial_font_path if highlight else style.font_path,
+        max(1, round(style.font_size * scale)), text,
+        style.highlight_tracking_em if highlight else style.primary_tracking_em,
+        style.highlight_baseline_shift_em if highlight else style.primary_baseline_shift_em,
+    )
+
+
+def shadow_padding(style) -> int:
+    from math import ceil
+    pad = ceil(abs(style.shadow_offset) + 3 * style.shadow_blur) + 2
+    if getattr(style, "white_glow_enabled", False):
+        glow_blur = style.font_size * getattr(style, "white_glow_blur_ratio", 0.08)
+        glow_pad = ceil(3 * glow_blur) + 2
+        pad = max(pad, glow_pad)
+    return pad

@@ -54,7 +54,11 @@ def run_pipeline(
 ) -> Path:
     """Run the configured pipeline and return the final captioned MP4 path."""
     pipeline_started = time.perf_counter()
-    if config.style_v2 or config.style.style_v2:
+    if config.style_v3 or config.style.style_v3:
+        config = replace(config, style_v3=True, style_v2=False, style_v1=False,
+                         style=replace(config.style, style_v3=True, style_v2=False, style_v1=False),
+                         dynamic_captions=True, smart_placement=True, behind_subject=False)
+    elif config.style_v2 or config.style.style_v2:
         # Resolve locally so callers and all legacy/V1 configurations stay intact.
         config = replace(config, style_v2=True, style_v1=False,
                          style=replace(config.style, style_v2=True, style_v1=False),
@@ -129,27 +133,47 @@ def run_pipeline(
     placement_plans: list[PlacementPlan] = []
     occlusion_decisions: list[OcclusionDecision] = []
     if config.dynamic_captions or config.smart_placement or config.behind_subject:
-        captions = chunk_words(
-            words, portrait=portrait,
-            **({"phrase_polish": True} if resolved_style.style_v2 else {}),
-        )
-        if resolved_style.style_v2:
-            captions = refine_phrase_boundaries(captions, portrait=portrait)
-        if portrait or resolved_style.style_v2:
+        if resolved_style.style_v3 and getattr(config, 'phrase_aware_chunking', False):
+            # PHRASE_AWARE_CHUNKING_V2: global DP optimisation.
+            from .caption_chunker_v2 import phrase_chunk_words
             line_count = lambda caption: engine.dynamic_line_count(
                 analyze_captions([caption])[0]
+            )
+            captions = phrase_chunk_words(
+                words,
+                portrait=portrait,
+                measure_width=engine.measure_words_width,
+                safe_width=float(engine.area_width),
+                line_count=line_count,
+                max_lines=resolved_layout.max_lines,
             )
             captions = fit_captions_to_line_limit(
                 captions,
                 max_lines=resolved_layout.max_lines,
                 line_count=line_count,
             )
-            captions = merge_micro_captions(
-                captions,
-                line_count=line_count,
-                max_lines=resolved_layout.max_lines,
-                **({"max_words": 6} if resolved_style.style_v2 else {}),
+        else:
+            captions = chunk_words(
+                words, portrait=portrait,
+                **({"phrase_polish": True} if (resolved_style.style_v2 or resolved_style.style_v3) else {}),
             )
+            if (resolved_style.style_v2 or resolved_style.style_v3):
+                captions = refine_phrase_boundaries(captions, portrait=portrait)
+            if portrait or resolved_style.style_v2 or resolved_style.style_v3:
+                line_count = lambda caption: engine.dynamic_line_count(
+                    analyze_captions([caption])[0]
+                )
+                captions = fit_captions_to_line_limit(
+                    captions,
+                    max_lines=resolved_layout.max_lines,
+                    line_count=line_count,
+                )
+                captions = merge_micro_captions(
+                    captions,
+                    line_count=line_count,
+                    max_lines=resolved_layout.max_lines,
+                    **({"max_words": 6} if (resolved_style.style_v2 or resolved_style.style_v3) else {}),
+                )
         _validate_caption_coverage(words, captions)
         plans = analyze_captions(captions)
         if portrait:
@@ -171,6 +195,9 @@ def run_pipeline(
                 analyzer = VisionAnalyzer(config.vision)
                 analyses = analyzer.analyze(input_path, video_info)
                 planner_kwargs = {"hysteresis": config.vision.hysteresis}
+                if resolved_style.style_v3:
+                    from .styles import MAGIC_HOUR_STYLE_V3
+                    planner_kwargs["person_safe_threshold"] = MAGIC_HOUR_STYLE_V3.person_safe_threshold
                 planner = PlacementPlanner(
                     video_info,
                     resolved_layout,
@@ -197,7 +224,10 @@ def run_pipeline(
             states = engine.build_dynamic_states(plans, placement_plans)
         else:
             states = engine.build_dynamic_states(plans)
-        _validate_state_coverage(words, states)
+        if resolved_style.style_v3:
+            _validate_state_coverage(words, states, progressive=True)
+        else:
+            _validate_state_coverage(words, states)
         if config.behind_subject and analyses and placement_plans:
             try:
                 representative_states = _representative_caption_states(
@@ -494,7 +524,18 @@ def _validate_plan_coverage(words: list[Word], plans: list[CaptionPlan]) -> None
     ], "Caption analysis changed or lost the chunked word sequence."
 
 
-def _validate_state_coverage(words: list[Word], states: list) -> None:
+def _validate_state_coverage(words: list[Word], states: list, *, progressive: bool = False) -> None:
+    if progressive:
+        # Coincident arrivals share one visible state; zero-length tail tokens
+        # cannot extend the chunk. Keep the old count invariant for older styles.
+        timed_words = [word for word in words if word.end > word.start]
+        if timed_words:
+            assert states, "Progressive layout produced no states for timed words."
+            assert len(states) >= len({word.start for word in timed_words})
+            assert states[0].start <= timed_words[0].start + 0.150
+            assert states[-1].end >= timed_words[-1].end - 0.050
+        assert all(state.end > state.start for state in states)
+        return
     if words:
         assert states, "Dynamic layout produced no states for a non-empty transcript."
         assert len(states) >= len(words), (
