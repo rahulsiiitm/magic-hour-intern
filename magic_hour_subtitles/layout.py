@@ -1441,4 +1441,3 @@ class LayoutEngine:
             0,
             ((highlight_asc + highlight_desc) - (normal_asc + normal_desc)) // 2,
         )
-
