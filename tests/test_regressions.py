@@ -8,10 +8,12 @@ from types import SimpleNamespace
 from unittest.mock import Mock, call, patch
 
 import click
+from click.testing import CliRunner
 
 from magic_hour_subtitles import ffmpeg
 from magic_hour_subtitles import transcriber
-from magic_hour_subtitles.cli import _validate_hex_color
+from magic_hour_subtitles.caption_analysis import analyze_captions
+from magic_hour_subtitles.cli import _validate_hex_color, main
 from magic_hour_subtitles.compositor import (
     _compose_final,
     _normalise_timeline,
@@ -20,6 +22,7 @@ from magic_hour_subtitles.compositor import (
 )
 from magic_hour_subtitles.layout import LayoutEngine
 from magic_hour_subtitles.models import (
+    Caption,
     LayoutConfig,
     Line,
     StyleConfig,
@@ -278,8 +281,79 @@ class LayoutTests(unittest.TestCase):
 
         self.assertLessEqual(highlighted_right, rendered[1].x)
 
+    def test_default_dynamic_captions_share_safe_bottom_center_anchor(self):
+        engine = LayoutEngine(
+            VideoInfo(width=400, height=600, fps=30.0, duration=5.0),
+            StyleConfig(font_path=str(FONT_PATH), font_size=40),
+            LayoutConfig(position="bottom-center-safe", margin_x=20, margin_y=30),
+        )
+        plans = [
+            analyze_captions([Caption([Word("first", 0.0, 0.5)])])[0],
+            analyze_captions([
+                Caption([
+                    Word("second", 0.5, 1.0),
+                    Word("caption", 1.0, 1.5),
+                    Word("stays", 1.5, 2.0),
+                ])
+            ])[0],
+        ]
+
+        origins = []
+        for plan in plans:
+            _lines, reserve_font, _line_height, width, height = (
+                engine._dynamic_caption_geometry(plan)
+            )
+            positioned = engine._position_dynamic_caption(plan)
+            word_top = min(word.y for _index, word in positioned)
+            vertical_padding = max(
+                0,
+                (sum(reserve_font.getmetrics()) - sum(engine.font.getmetrics())) // 2,
+            )
+            origins.append((
+                engine.area_x_start + (engine.area_width - width) / 2,
+                word_top - vertical_padding,
+                width,
+                height,
+            ))
+
+        for block_left, _word_top, width, _height in origins:
+            self.assertAlmostEqual(block_left + width / 2, engine.video.width / 2)
+        for _block_left, block_top, _width, height in origins:
+            self.assertAlmostEqual(block_top + height / 2, engine.anchor_y, delta=0.5)
+            self.assertLessEqual(
+                block_top + height,
+                engine.video.height - engine.layout.margin_y,
+            )
+
 
 class CliValidationTests(unittest.TestCase):
+    @patch("magic_hour_subtitles.pipeline.run_pipeline")
+    @patch("magic_hour_subtitles.ffmpeg.get_video_info")
+    @patch("magic_hour_subtitles.ffmpeg.get_ffmpeg_version", return_value="test")
+    @patch("magic_hour_subtitles.ffmpeg.get_ffmpeg_exe", return_value="ffmpeg")
+    def test_default_mode_resolves_to_fixed_bottom_center(
+        self,
+        _get_ffmpeg_exe,
+        _get_ffmpeg_version,
+        get_video_info,
+        run_pipeline,
+    ):
+        get_video_info.return_value = VideoInfo(720, 1280, 30.0, 2.0)
+        with tempfile.TemporaryDirectory() as temp_dir:
+            source = Path(temp_dir) / "input.mp4"
+            output = Path(temp_dir) / "output.mp4"
+            source.write_bytes(b"video")
+
+            result = CliRunner().invoke(
+                main,
+                [str(source), "--output", str(output)],
+            )
+
+        self.assertEqual(result.exit_code, 0, result.output)
+        config = run_pipeline.call_args.args[0]
+        self.assertEqual(config.layout.position, "bottom-center-safe")
+        self.assertFalse(config.smart_placement)
+
     def test_hex_color_validation(self):
         option = click.Option(["--font-color"])
         self.assertEqual(

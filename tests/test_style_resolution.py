@@ -41,9 +41,22 @@ class StyleResolutionTests(unittest.TestCase):
         self.assertTrue(original.behind_subject)
         self.assertFalse(resolved.behind_subject)
         self.assertTrue(resolved.dynamic_captions)
-        self.assertTrue(resolved.smart_placement)
+        self.assertFalse(resolved.smart_placement)
         self.assertTrue(resolved.style_v3)
         self.assertTrue(behavior.progressive_reveal)
+
+    def test_explicit_smart_placement_remains_enabled_for_v3(self):
+        original = PipelineConfig(
+            "input.mp4",
+            "output.mp4",
+            StyleConfig(style_v3=True),
+            LayoutConfig(),
+            smart_placement=True,
+        )
+
+        resolved, _behavior = resolve_pipeline_style(original)
+
+        self.assertTrue(resolved.smart_placement)
 
     def test_flags_round_trip_all_current_versions(self):
         for version in StyleVersion:

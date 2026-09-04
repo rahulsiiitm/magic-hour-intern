@@ -275,6 +275,130 @@ class TestOrphanAvoidance(unittest.TestCase):
                 self.fail(f"Orphan weak word: {_texts([c])}")
 
 
+class TestReadabilityStability(unittest.TestCase):
+    """Short-beat penalties should improve grouping without weakening limits."""
+
+    def test_weak_one_word_fragment_merges_when_safe(self):
+        words = _words(
+            ("Tons", 0.00, 0.18), ("of", 0.20, 0.35),
+            ("ports", 0.37, 0.62), ("are", 0.64, 0.82),
+            ("available", 0.84, 1.20),
+        )
+        captions = phrase_chunk_words(words, portrait=True)
+        self.assertEqual(_texts(captions), ["Tons of ports are available"])
+
+    def test_weak_two_word_fragment_merges_when_safe(self):
+        words = _words(
+            ("You", 0.00, 0.15), ("have", 0.16, 0.31),
+            ("the", 0.33, 0.45), ("new", 0.47, 0.65),
+            ("display", 0.67, 1.00), ("here", 1.02, 1.30),
+        )
+        captions = phrase_chunk_words(words, portrait=True)
+        self.assertNotIn("You have", _texts(captions))
+        self.assertTrue(any("You have the new" in text for text in _texts(captions)))
+
+    def test_meaningful_one_word_hero_can_remain(self):
+        words = _words(
+            ("Before.", 0.00, 0.40),
+            ("Wow!", 0.42, 0.72),
+            ("Next.", 0.74, 1.10),
+        )
+        captions = phrase_chunk_words(words)
+        self.assertIn("Wow!", _texts(captions))
+
+    def test_strong_pause_prevents_readability_merge(self):
+        words = _words(
+            ("Tons", 0.00, 0.25),
+            ("of", 0.90, 1.05), ("ports", 1.06, 1.35),
+        )
+        captions = phrase_chunk_words(words, pause_break_seconds=0.45)
+        self.assertEqual(_texts(captions)[0], "Tons")
+
+    def test_punctuation_boundary_prevents_readability_merge(self):
+        words = _words(
+            ("Tons.", 0.00, 0.25),
+            ("Of", 0.27, 0.42), ("ports", 0.43, 0.72),
+        )
+        captions = phrase_chunk_words(words)
+        self.assertEqual(_texts(captions)[0], "Tons.")
+
+    def test_line_limit_prevents_unsafe_merge(self):
+        words = [
+            _w(f"word{index}", index * 0.2, (index + 1) * 0.2)
+            for index in range(8)
+        ]
+        line_count = lambda caption: 3 if len(caption.words) > 3 else 1
+        captions = phrase_chunk_words(
+            words,
+            hard_max_words=6,
+            line_count=line_count,
+            max_lines=2,
+        )
+        self.assertTrue(all(len(caption.words) <= 3 for caption in captions))
+
+    def test_duration_preference_does_not_create_long_captions(self):
+        words = [
+            _w(f"word{index}", index * 0.3, (index + 1) * 0.3)
+            for index in range(16)
+        ]
+        captions = phrase_chunk_words(
+            words,
+            preferred_max_duration=1.2,
+            hard_max_words=8,
+        )
+        self.assertTrue(
+            all(caption.end - caption.start <= 1.2 + 1e-9 for caption in captions)
+        )
+
+    def test_word_timestamps_and_objects_remain_unchanged(self):
+        words = _words(
+            ("Tons", 0.00, 0.18), ("of", 0.20, 0.35),
+            ("ports", 0.37, 0.62), ("today", 0.64, 0.90),
+        )
+        expected = [(word.start, word.end) for word in words]
+        captions = phrase_chunk_words(words)
+        flattened = _all_words(captions)
+        self.assertEqual([(word.start, word.end) for word in flattened], expected)
+        self.assertTrue(all(actual is source for actual, source in zip(flattened, words)))
+
+    def test_semantic_landing_remains_preferred(self):
+        tokens = "so we had this amazing foundation where no matter what happens".split()
+        words = [
+            _w(token, index * 0.24, (index + 1) * 0.24)
+            for index, token in enumerate(tokens)
+        ]
+        captions = phrase_chunk_words(
+            words,
+            preferred_max_words=5,
+            hard_max_words=6,
+        )
+        self.assertTrue(any(caption.words[-1].text == "amazing" for caption in captions))
+
+    def test_short_caption_does_not_land_on_weak_preposition(self):
+        words = _words(
+            ("It's", 0.00, 0.14), ("a", 0.15, 0.23),
+            ("little", 0.24, 0.44), ("on", 0.45, 0.54),
+            ("the", 0.55, 0.64), ("heavy", 0.65, 0.82),
+            ("side,", 0.83, 1.03), ("kind", 1.04, 1.20),
+            ("of", 1.21, 1.40),
+        )
+        captions = phrase_chunk_words(words, portrait=True)
+        for caption in captions[:-1]:
+            self.assertNotIn(_norm(caption.words[-1].text), WEAK_PREPS)
+
+    def test_normalized_acronyms_remain_single_tokens(self):
+        words = _words(
+            ("the", 0.00, 0.15), ("RTX", 0.16, 0.36),
+            ("GPU", 0.37, 0.57), ("is", 0.58, 0.70),
+            ("fast", 0.71, 1.00),
+        )
+        captions = phrase_chunk_words(words)
+        flattened = _all_words(captions)
+        self.assertEqual([word.text for word in flattened], [word.text for word in words])
+        self.assertIs(flattened[1], words[1])
+        self.assertIs(flattened[2], words[2])
+
+
 class TestWidthAware(unittest.TestCase):
     """Width scorer should prefer narrower captions when safe_width is tight."""
 
