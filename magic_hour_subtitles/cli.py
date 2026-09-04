@@ -107,9 +107,12 @@ def _default_font_path() -> str:
 # -- Position -------------------------------------------------------
 @click.option(
     "--position",
-    type=click.Choice(["top", "upper", "center", "lower", "bottom"], case_sensitive=False),
+    type=click.Choice(
+        ["top", "upper", "center", "lower", "bottom", "bottom-center-safe"],
+        case_sensitive=False,
+    ),
     default=None,
-    help="Vertical position [default: lower].",
+    help="Vertical position [default: bottom-center-safe].",
 )
 @click.option("--margin-x", type=click.IntRange(min=0), default=None, help="Horizontal margin in px [default: 10% of width].")
 @click.option("--margin-y", type=click.IntRange(min=0), default=None, help="Vertical margin in px (for top/bottom anchors).")
@@ -269,7 +272,7 @@ def main(
         words_per_line=words_per_line,
         max_lines=_val(max_lines, "max_lines", 3),
         words_per_chunk=_val(words_per_chunk, "words_per_chunk", 3),
-        position=_val(position, "position", "lower"),
+        position=_val(position, "position", "bottom-center-safe"),
         margin_x=resolved_margin_x,
         margin_y=resolved_margin_y,
     )
