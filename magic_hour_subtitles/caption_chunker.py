@@ -2,9 +2,17 @@
 
 from __future__ import annotations
 
-import re
 from collections.abc import Callable
 
+from .chunking_rules import (
+    AVOID_END_WORDS,
+    BOUND_PAIRS,
+    COMMA_END_RE,
+    PAUSE_BREAK_SECONDS,
+    PREFERRED_MIN_CAPTION_DURATION,
+    STRONG_END_RE,
+    normalize_chunk_token,
+)
 from .models import Caption, Word
 from .display_text import format_display_tokens
 
@@ -14,22 +22,12 @@ TARGET_MAX_WORDS = 6
 MAX_WORDS = 8
 TARGET_MIN_DURATION = 0.8
 TARGET_MAX_DURATION = 2.4
-PAUSE_BREAK_SECONDS = 0.45
 
 PORTRAIT_TARGET_MIN_WORDS = 2
 PORTRAIT_TARGET_MAX_WORDS = 5
 PORTRAIT_MAX_WORDS = 6
 PORTRAIT_TARGET_MAX_DURATION = 2.1
-PREFERRED_MIN_CAPTION_DURATION = 0.55
 MERGED_MAX_DURATION = 2.4
-
-AVOID_END_WORDS = {
-    "the", "a", "an", "and", "or", "but", "to", "of", "in", "for", "with",
-    "his", "her", "their", "our", "my", "your", "its", "this", "that",
-}
-
-_STRONG_END = re.compile(r"[.!?;][\"')\]]*$")
-_COMMA_END = re.compile(r",[\"')\]]*$")
 
 
 def chunk_words(
@@ -69,14 +67,14 @@ def chunk_words(
             else 0.0
         )
 
-        is_strong = bool(_STRONG_END.search(word.text))
+        is_strong = bool(STRONG_END_RE.search(word.text))
         # Acoustic boundaries take precedence over avoiding short captions.
         pause_split = pause > PAUSE_BREAK_SECONDS
 
         if is_strong or pause_split:
             _emit_all(captions, pending)
         elif (
-            _COMMA_END.search(word.text)
+            COMMA_END_RE.search(word.text)
             and len(pending) >= target_min_words
             and duration >= TARGET_MIN_DURATION
         ):
@@ -143,14 +141,12 @@ def refine_phrase_boundaries(captions: list[Caption], *, portrait: bool) -> list
         "is", "was", "were", "had", "have", "would", "could", "so",
         "this", "no", "a", "an",
     }
-    bound_pairs = {("kind", "of"), ("sort", "of"), ("no", "matter"),
-                   ("more", "than"), ("one", "day"), ("such", "as")}
     limit = PORTRAIT_MAX_WORDS if portrait else 6
     for index in range(len(result) - 1):
         left, right = result[index:index + 2]
         if not left.words or not right.words:
             continue
-        if _STRONG_END.search(left.words[-1].text) or right.start - left.end > PAUSE_BREAK_SECONDS:
+        if STRONG_END_RE.search(left.words[-1].text) or right.start - left.end > PAUSE_BREAK_SECONDS:
             continue
         combined = left.words + right.words
         display = format_display_tokens([w.text for w in combined])
@@ -164,11 +160,11 @@ def refine_phrase_boundaries(captions: list[Caption], *, portrait: bool) -> list
                 continue
             if max(a[-1].end - a[0].start, b[-1].end - b[0].start) > MERGED_MAX_DURATION:
                 continue
-            if _STRONG_END.search(a[-1].text):
+            if STRONG_END_RE.search(a[-1].text):
                 continue  # Existing sentence boundaries are handled by chunk_words.
-            before = re.sub(r"[^\w']", "", a[-1].text.lower())
-            after = re.sub(r"[^\w']", "", b[0].text.lower())
-            score = 5 * (before in weak_end) + 8 * ((before, after) in bound_pairs)
+            before = normalize_chunk_token(a[-1].text)
+            after = normalize_chunk_token(b[0].text)
+            score = 5 * (before in weak_end) + 8 * ((before, after) in BOUND_PAIRS)
             score += 4 * (min(len(a), len(b)) == 1)
             score += 0.3 * abs(len(a) - len(b)) + 0.4 * abs(split - original)
             choices.append((score, split))
@@ -251,7 +247,7 @@ def _safe_micro_merge(
 ) -> bool:
     if not left.words or not right.words:
         return False
-    if _STRONG_END.search(left.words[-1].text):
+    if STRONG_END_RE.search(left.words[-1].text):
         return False
     if right.start - left.end > PAUSE_BREAK_SECONDS:
         return False
@@ -318,7 +314,7 @@ def _rebalance_trailing_single(
     trailing = captions[-1]
     boundary_pause = trailing.start - previous.end
     if (
-        _STRONG_END.search(previous.words[-1].text)
+        STRONG_END_RE.search(previous.words[-1].text)
         or boundary_pause > PAUSE_BREAK_SECONDS
     ):
         return
@@ -331,5 +327,5 @@ def _rebalance_trailing_single(
 
 
 def _avoid_end(text: str) -> bool:
-    normalized = re.sub(r"[^\w']", "", text.lower())
+    normalized = normalize_chunk_token(text)
     return normalized in AVOID_END_WORDS

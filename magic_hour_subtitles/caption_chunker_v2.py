@@ -35,21 +35,19 @@ from __future__ import annotations
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING
 
 from .models import Caption, Word
 from .display_text import format_display_tokens
-from .caption_analysis import EMPHASIS_WORDS
-from .caption_chunker import (
-    merge_micro_captions,
+from .semantic_rules import EMPHASIS_WORDS
+from .caption_chunker import merge_micro_captions
+from .chunking_rules import (
+    BOUND_PAIRS,
+    COMMA_END_RE,
     PAUSE_BREAK_SECONDS,
-    PREFERRED_MIN_CAPTION_DURATION,
-    _STRONG_END,
-    _COMMA_END,
+    STRONG_END_RE,
+    normalize_chunk_token,
+    pause_after,
 )
-
-if TYPE_CHECKING:
-    from .models import StyleConfig
 
 # ---------------------------------------------------------------------------
 # Token classification sets
@@ -81,14 +79,6 @@ _CONNECTORS = frozenset({
 })
 _WEAK_ADVERBS = frozenset({
     "really", "very", "always", "quite", "almost", "too", "also",
-})
-_BOUND_PAIRS = frozenset({
-    ("kind", "of"),
-    ("sort", "of"),
-    ("no", "matter"),
-    ("more", "than"),
-    ("one", "day"),
-    ("such", "as"),
 })
 # Expanded weak-end set: connectors and weak words should not end a caption
 _WEAK_END_WORDS = (
@@ -158,34 +148,24 @@ class ChunkDiagnostics:
 # Internal helpers
 # ---------------------------------------------------------------------------
 
-def _norm(text: str) -> str:
-    """Lowercase, strip surrounding punctuation."""
-    return re.sub(r"^[^\w']+|[^\w']+$", "", text.lower())
-
-
-def _pause_after(word: Word, next_word: Word | None) -> float:
-    if next_word is None:
-        return 0.0
-    return max(0.0, next_word.start - word.end)
-
-
 def _looks_like_noun(text: str) -> bool:
     """Rough heuristic: non-stopword of length >= 3."""
-    t = _norm(text)
+    t = normalize_chunk_token(text)
     if not t or t in _STOPWORDS:
         return False
     return len(t) >= 3
 
 
 def _looks_like_adjective(text: str) -> bool:
-    t = _norm(text)
+    t = normalize_chunk_token(text)
     if not t or t in _STOPWORDS:
         return False
     return bool(_ADJ_SUFFIXES.search(t))
 
 
 def _is_content_word(text: str) -> bool:
-    return _norm(text) not in _STOPWORDS and bool(_norm(text))
+    token = normalize_chunk_token(text)
+    return token not in _STOPWORDS and bool(token)
 
 
 # ---------------------------------------------------------------------------
@@ -226,17 +206,17 @@ def _score_chunk(
         return bd
 
     last = chunk[-1]
-    last_norm = _norm(last.text)
+    last_norm = normalize_chunk_token(last.text)
     n = len(chunk)
     duration = last.end - chunk[0].start
-    pause = _pause_after(last, next_word)
+    pause = pause_after(last, next_word)
 
     # -----------------------------------------------------------------------
     # 1. Temporal / pause score
     # -----------------------------------------------------------------------
-    if _STRONG_END.search(last.text):
+    if STRONG_END_RE.search(last.text):
         bd.pause_score += 3.0
-    elif _COMMA_END.search(last.text) and n >= preferred_min_words and duration >= preferred_min_duration:
+    elif COMMA_END_RE.search(last.text) and n >= preferred_min_words and duration >= preferred_min_duration:
         bd.pause_score += 1.5
 
     if pause >= pause_break_seconds:
@@ -267,11 +247,11 @@ def _score_chunk(
         bd.linguistic_score -= 3.0
         bd.penalties.append(f"len_{n}w")
     elif n == 2:
-        if not _STRONG_END.search(last.text) and pause < pause_break_seconds and duration < 1.2:
+        if not STRONG_END_RE.search(last.text) and pause < pause_break_seconds and duration < 1.2:
             bd.linguistic_score -= 1.5
             bd.penalties.append("len_2w")
     elif n == 1:
-        if not _STRONG_END.search(last.text) and pause < pause_break_seconds:
+        if not STRONG_END_RE.search(last.text) and pause < pause_break_seconds:
             bd.linguistic_score -= 3.0
             bd.penalties.append("len_1w")
 
@@ -318,7 +298,11 @@ def _score_chunk(
     # -----------------------------------------------------------------------
     # 6. Penalties for weak, dangling, or incomplete endings
     # -----------------------------------------------------------------------
-    is_hedge_of = (last_norm == "of" and len(chunk) >= 2 and _norm(chunk[-2].text) in {"sort", "kind"})
+    is_hedge_of = (
+        last_norm == "of"
+        and len(chunk) >= 2
+        and normalize_chunk_token(chunk[-2].text) in {"sort", "kind"}
+    )
 
     if last_norm in _DETERMINERS:
         bd.linguistic_score -= 3.0
@@ -351,10 +335,10 @@ def _score_chunk(
     # 7. Bound pair splits & syntactic coherence
     # -----------------------------------------------------------------------
     if next_word is not None:
-        next_norm = _norm(next_word.text)
+        next_norm = normalize_chunk_token(next_word.text)
 
         # Bound idioms: kind of, sort of, no matter, etc.
-        if (last_norm, next_norm) in _BOUND_PAIRS:
+        if (last_norm, next_norm) in BOUND_PAIRS:
             bd.linguistic_score -= 2.5
             bd.penalties.append(f"bound_pair_split({last_norm!r}|{next_norm!r})")
 
@@ -373,7 +357,7 @@ def _score_chunk(
             bd.penalties.append(f"det_noun_split({last_norm!r}|{next_norm!r})")
 
         # Auxiliary / modal + main verb: strong penalty
-        if last_norm in _AUXILIARIES and next_norm not in _AUXILIARIES and bool(_norm(next_word.text)):
+        if last_norm in _AUXILIARIES and next_norm not in _AUXILIARIES and bool(normalize_chunk_token(next_word.text)):
             bd.linguistic_score -= 2.0
             bd.penalties.append(f"aux_verb_split({last_norm!r}|{next_norm!r})")
 
@@ -418,8 +402,8 @@ def _split_utterances(
     for index, word in enumerate(words):
         current.append(word)
         next_word = words[index + 1] if index + 1 < len(words) else None
-        pause = _pause_after(word, next_word)
-        if _STRONG_END.search(word.text) or (next_word is not None and pause >= pause_break_seconds):
+        pause = pause_after(word, next_word)
+        if STRONG_END_RE.search(word.text) or (next_word is not None and pause >= pause_break_seconds):
             utterances.append(current)
             current = []
     if current:

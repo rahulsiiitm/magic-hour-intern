@@ -106,7 +106,7 @@ class CaptionStyle:
     active_scale: float = 1.15
     combined_scale: float = 1.20
     active_y_offset_frac: float = 0.0
-    style_v1: bool = False
+    style_v1: bool = False  # Legacy serialized no-op; version lives on StyleConfig.
     editorial_scale: float = 1.12
     active_scale_delta: float = 0.05
 
@@ -343,7 +343,11 @@ class VideoInfo:
 
 @dataclass
 class StyleConfig:
-    """All visual styling parameters for subtitle rendering."""
+    """Visual styling parameters consumed after style resolution.
+
+    The version booleans remain serialized compatibility fields. Internal code
+    resolves them through :mod:`magic_hour_subtitles.style_resolver`.
+    """
 
     font_path: str = ""
     font_size: int = 0
@@ -377,7 +381,7 @@ class StyleConfig:
     white_glow_alpha: int = 55
     white_glow_highlight_alpha: int = 75
     white_glow_blur_ratio: float = 0.08
-    white_glow_expand_ratio: float = 0.015
+    white_glow_expand_ratio: float = 0.015  # Legacy serialized no-op.
     speech_anchored_reveal: bool | None = None
     perceptual_word_offset_ms: int = 30
     caption_enter_enabled: bool | None = None
@@ -426,7 +430,11 @@ class LayoutConfig:
 
 @dataclass
 class PipelineConfig:
-    """Resolved inputs for the subtitle pipeline."""
+    """Inputs for the subtitle pipeline.
+
+    Style version booleans duplicate ``style`` only for API compatibility and
+    are normalized once when orchestration starts.
+    """
 
     input_video: str | Path
     output_video: str | Path

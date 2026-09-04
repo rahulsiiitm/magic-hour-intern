@@ -49,12 +49,11 @@ def _all_words(captions: list[Caption]) -> list[Word]:
 # ---------------------------------------------------------------------------
 
 def _tom_holland_words() -> list[Word]:
-    """Words extracted from the saved benchmark metadata JSON."""
+    """Load the tracked deterministic transcript fixture."""
     import json, pathlib
-    p = pathlib.Path(__file__).parents[1] / "benchmarks" / "metadata" / \
-        "tom_holland_social_anxiety_01_style_v3.json"
+    p = pathlib.Path(__file__).parent / "fixtures" / "tom_holland_words.json"
     data = json.loads(p.read_text(encoding="utf-8"))
-    return [Word(text=d["text"], start=d["start"], end=d["end"]) for d in data["words"]]
+    return [Word(**item) for item in data]
 
 
 # ---------------------------------------------------------------------------

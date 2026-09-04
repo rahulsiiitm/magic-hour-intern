@@ -14,7 +14,12 @@ from typing import Any
 
 @dataclass
 class Preset:
-    """A named collection of default overrides."""
+    """Platform constraints plus backward-compatible baseline style defaults.
+
+    The visual fields remain because existing CLI presets expose them. New
+    artistic styles should consume only ``resolve_platform_preset`` and resolve
+    their own typography/color values separately.
+    """
 
     name: str
     font_size_frac: float       # fraction of video height
@@ -76,32 +81,55 @@ PRESETS: dict[str, Preset] = {
 }
 
 
-def resolve_preset(
-    preset_name: str,
-    video_width: int,
-    video_height: int,
-) -> dict[str, Any]:
-    """Return a dict of resolved default values for the given preset.
-
-    Fractional sizes are converted to pixel values based on actual
-    video dimensions. The returned dict keys match CLI option names.
-    """
-    p = PRESETS.get(preset_name)
-    if p is None:
+def _get_preset(preset_name: str) -> Preset:
+    preset = PRESETS.get(preset_name)
+    if preset is None:
         raise ValueError(
             f"Unknown preset: {preset_name!r}. "
             f"Choose from: {', '.join(PRESETS)}"
         )
+    return preset
+
+
+def resolve_platform_preset(
+    preset_name: str,
+    video_width: int,
+    video_height: int,
+) -> dict[str, Any]:
+    """Resolve only platform/layout constraints for a target surface."""
+
+    p = _get_preset(preset_name)
     return {
         "font_size": int(video_height * p.font_size_frac),
         "position": p.position,
         "margin_x": int(video_width * p.margin_x_frac),
+        "max_lines": p.max_lines,
+        "mode": p.mode,
+    }
+
+
+def resolve_legacy_preset_style(preset_name: str) -> dict[str, Any]:
+    """Return the historical baseline visual defaults for CLI compatibility."""
+
+    p = _get_preset(preset_name)
+    return {
         "outline_width": p.outline_width,
         "shadow_offset": p.shadow_offset,
         "font_color": p.font_color,
         "highlight_color": p.highlight_color,
         "outline_color": p.outline_color,
         "shadow_color": p.shadow_color,
-        "max_lines": p.max_lines,
-        "mode": p.mode,
+    }
+
+
+def resolve_preset(
+    preset_name: str,
+    video_width: int,
+    video_height: int,
+) -> dict[str, Any]:
+    """Return the unchanged combined CLI preset payload."""
+
+    return {
+        **resolve_platform_preset(preset_name, video_width, video_height),
+        **resolve_legacy_preset_style(preset_name),
     }

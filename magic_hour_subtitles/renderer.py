@@ -10,6 +10,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
+from .style_resolver import resolve_style_behavior
 from .styles import resolve_style_fonts
 from .typography import measure_word, shadow_padding
 
@@ -39,6 +40,7 @@ class SubtitleRenderer:
         self.width = video.width
         self.height = video.height
         self.style = style
+        self.style_behavior = resolve_style_behavior(style)
         self.font = ImageFont.truetype(style.font_path, style.font_size)
 
         hl_size = style.highlight_size if style.highlight_size > 0 else style.font_size
@@ -63,7 +65,11 @@ class SubtitleRenderer:
         self.font_color = _hex_to_rgba(style.font_color)
         self.highlight_color = _hex_to_rgba(style.highlight_color)
         self.outline_color = _hex_to_rgba(style.outline_color)
-        shadow_alpha = style.shadow_alpha if style.style_v2 else (140 if style.style_v1 else 160)
+        shadow_alpha = (
+            style.shadow_alpha
+            if self.style_behavior.is_v2
+            else 140 if self.style_behavior.is_v1 else 160
+        )
         self.shadow_color = _hex_to_rgba(style.shadow_color, alpha=shadow_alpha)
 
     def render(self, state: SubtitleState) -> Image.Image:
@@ -72,10 +78,10 @@ class SubtitleRenderer:
         if not state.rendered_words:
             return img
 
-        if self.style.style_v3:
+        if self.style_behavior.is_v3:
             return self._render_v3(state, img)
 
-        if self.style.style_v2 and state.caption_style is not None:
+        if self.style_behavior.is_v2 and state.caption_style is not None:
             return self._render_v2(state, img)
 
         draw = ImageDraw.Draw(img)
@@ -250,7 +256,7 @@ class SubtitleRenderer:
         word: RenderedWord,
         caption_style: CaptionStyle,
     ) -> tuple[int, int, int, int]:
-        if self.style.style_v1:
+        if self.style_behavior.is_v1:
             return self.font_color
 
         if word.is_current:
@@ -297,7 +303,7 @@ class SubtitleRenderer:
         x = word.x - int((scaled_width - normal_width) / 2)
         y = word.y - (scaled_total - normal_total) // 2 + word.y_offset
 
-        if self.style.style_v1:
+        if self.style_behavior.is_v1:
             outline_width = self.style.outline_width
         else:
             outline_width = max(

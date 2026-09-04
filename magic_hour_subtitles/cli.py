@@ -182,6 +182,7 @@ def main(
     from .models import LayoutConfig, PipelineConfig, StyleConfig
     from .pipeline import run_pipeline
     from .presets import resolve_preset
+    from .style_resolver import StyleVersion, style_flags
 
     if phrase_aware_chunking and style_version != "v3":
         raise click.ClickException("--phrase-aware-chunking requires --style v3.")
@@ -223,12 +224,14 @@ def main(
             return explicit
         return defaults.get(key, fallback)
 
+    selected_style = StyleVersion(style_version)
+    selected_style_flags = style_flags(selected_style)
     resolved_font = font_path or _default_font_path()
     resolved_font_size = max(
         1,
         _val(font_size, "font_size", int(video_info.height * 0.05)),
     )
-    if style_version == "v3" and font_size is None and not preset:
+    if selected_style is StyleVersion.V3 and font_size is None and not preset:
         resolved_font_size = 0  # Use V3's responsive size instead of the baseline cap.
 
     style = StyleConfig(
@@ -242,9 +245,7 @@ def main(
         shadow_offset=_val(shadow_offset, "shadow_offset", 2),
         uppercase=uppercase,
         highlight_size=highlight_size if highlight_size is not None else 0,
-        style_v1=style_version == "v1",
-        style_v2=style_version == "v2",
-        style_v3=style_version == "v3",
+        **selected_style_flags,
     )
 
     if no_highlight:
@@ -309,10 +310,10 @@ def main(
         whisper_prompt=whisper_prompt,
         transcript_path=transcript_path,
         export_srt=export_srt,
-        dynamic_captions=dynamic_captions or style_version != "baseline",
-        style_v1=style_version == "v1",
-        style_v2=style_version == "v2",
-        style_v3=style_version == "v3",
+        dynamic_captions=(
+            dynamic_captions or selected_style is not StyleVersion.BASELINE
+        ),
+        **selected_style_flags,
         phrase_aware_chunking=phrase_aware_chunking,
         smart_placement=smart_placement,
         behind_subject=behind_subject,

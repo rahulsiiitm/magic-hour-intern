@@ -6,7 +6,14 @@ import re
 from collections import Counter
 
 from .display_text import format_display_tokens
-from .models import Caption, CaptionPlan, CaptionStyle, ExpressionType, Tone, Word
+from .models import Caption, CaptionPlan, ExpressionType, Tone, Word
+from .semantic_rules import (
+    EMPHASIS_WORDS,
+    EXCITED_WORDS,
+    SERIOUS_WORDS,
+    TONE_ALIASES,
+)
+from .styles import TONE_STYLES
 
 
 INTERROGATIVE_WORDS = {
@@ -22,32 +29,6 @@ QUESTION_AUXILIARIES = {
 QUESTION_SUBJECT_STARTERS = {
     "i", "you", "he", "she", "it", "we", "they", "this", "that",
     "these", "those", "there",
-}
-
-EXCITED_WORDS = {
-    "amazing", "incredible", "huge", "massive", "largest", "insane",
-    "crazy", "powerful", "excited",
-    "breakthrough", "everything", "fastest", "best", "love", "wow",
-    "finally", "game-changing", "gamechanging",
-}
-
-SERIOUS_WORDS = {
-    "warning", "dangerous", "failure", "fail", "critical", "serious",
-    "risk", "problem", "issue", "mistake", "never", "important",
-    "scared", "die", "dead", "death", "kill", "killing", "gun", "danger",
-    "impossible", "trapped", "void", "terrifying",
-}
-
-TONE_ALIASES = {
-    "critically": "critical",
-    "dangerous": "danger",
-    "excite": "excited",
-    "exciting": "excited",
-    "insanely": "insane",
-    "power": "powerful",
-    "powerfully": "powerful",
-    "terrified": "terrifying",
-    "terrify": "terrifying",
 }
 
 QUESTION_CUE_WORDS = {
@@ -83,48 +64,6 @@ STOPWORDS = {
     "oh", "well", "did", "all", "these", "those", "about", "there", "here",
     "really",
 }
-
-EMPHASIS_WORDS = EXCITED_WORDS | SERIOUS_WORDS
-
-TONE_STYLES: dict[Tone, CaptionStyle] = {
-    Tone.NEUTRAL: CaptionStyle(
-        font_color="#FFFFFF",
-        active_color="#FFD166",
-        keyword_color="#FFE29A",
-        keyword_scale=1.09,
-        active_scale=1.15,
-        combined_scale=1.20,
-    ),
-    Tone.EXCITED: CaptionStyle(
-        font_color="#FFFFFF",
-        active_color="#FF6B4A",
-        keyword_color="#FF8A65",
-        outline_width_delta=1,
-        keyword_scale=1.12,
-        active_scale=1.17,
-        combined_scale=1.21,
-    ),
-    Tone.SERIOUS: CaptionStyle(
-        font_color="#FFFFFF",
-        active_color="#4DD0E1",
-        keyword_color="#80DEEA",
-        outline_width_delta=2,
-        keyword_scale=1.07,
-        active_scale=1.08,
-        combined_scale=1.12,
-    ),
-    Tone.QUESTION: CaptionStyle(
-        font_color="#FFFFFF",
-        active_color="#B8FF5A",
-        keyword_color="#45E6E6",
-        outline_width_delta=1,
-        keyword_scale=1.09,
-        active_scale=1.13,
-        combined_scale=1.18,
-        active_y_offset_frac=-0.04,
-    ),
-}
-
 
 def select_hero_emphasis_index(
     caption: Caption,

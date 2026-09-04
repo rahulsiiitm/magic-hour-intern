@@ -7,8 +7,6 @@ ensuring that pause-analysis thresholds never mutate Whisper tokens or word boun
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Union
-
 import numpy as np
 
 from .models import SpeechPause, Word
@@ -27,7 +25,7 @@ def classify_pause(duration: float) -> str:
 
 
 def analyze_speech_pauses(
-    audio_source: Union[str, Path, np.ndarray, None],
+    audio_source: str | Path | np.ndarray | None,
     words: list[Word],
     *,
     min_silence_duration_ms: int = 80,
@@ -70,7 +68,7 @@ def analyze_speech_pauses(
 
 
 def _analyze_with_vad(
-    audio_source: Union[str, Path, np.ndarray, None],
+    audio_source: str | Path | np.ndarray | None,
     words: list[Word],
     min_silence_ms: int,
     speech_pad_ms: int,

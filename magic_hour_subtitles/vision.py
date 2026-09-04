@@ -205,27 +205,6 @@ def _scaled_size(width: int, height: int, long_side: int) -> tuple[int, int]:
     return max(1, int(round(width * scale))), max(1, int(round(height * scale)))
 
 
-def _combined_person_mask(
-    result,
-    width: int,
-    height: int,
-    dilation: int,
-    cv2,
-    np,
-):
-    person, _foreground, confidence, _kind = _combined_foreground_masks(
-        result,
-        width,
-        height,
-        dilation,
-        {0},
-        0.0,
-        cv2,
-        np,
-    )
-    return person, confidence
-
-
 def _combined_foreground_masks(
     result,
     width: int,

@@ -20,12 +20,14 @@ from magic_hour_subtitles.models import (
     VideoInfo,
 )
 from magic_hour_subtitles.pipeline import run_pipeline
+from magic_hour_subtitles.style_resolver import StyleVersion, style_flags
 from scripts.benchmark_utils import (
     diagnostics_to_metadata,
     commit_staged_media,
     load_manifest,
     repository_root,
     resolve_manifest_input,
+    resolve_benchmark_style_variant,
     select_videos,
     staged_media_path,
     write_json,
@@ -49,18 +51,24 @@ def build_config(
     font_path = package_dir / "fonts" / "Montserrat-ExtraBold.ttf"
     if not font_path.is_file():
         raise FileNotFoundError(f"Bundled benchmark font not found: {font_path}")
+    variant = resolve_benchmark_style_variant(
+        style_v1=style_v1, style_v2=style_v2, style_v3=style_v3,
+    )
+    flags = style_flags(variant.version)
     style = StyleConfig(
         font_path=str(font_path),
-        font_size=0 if style_v3 else max(1, int(video_info.height * 0.05)),
+        font_size=(
+            0
+            if variant.version is StyleVersion.V3
+            else max(1, int(video_info.height * 0.05))
+        ),
         font_color="#FFFFFF",
         highlight_color="#FFD700",
         outline_color="#000000",
         outline_width=5,
         shadow_color="#000000",
         shadow_offset=2,
-        style_v1=style_v1,
-        style_v2=style_v2,
-        style_v3=style_v3,
+        **flags,
     )
     layout = LayoutConfig(
         mode="karaoke",
@@ -76,10 +84,8 @@ def build_config(
         layout=layout,
         dynamic_captions=True,
         smart_placement=True,
-        behind_subject=not (style_v2 or style_v3),
-        style_v1=style_v1,
-        style_v2=style_v2,
-        style_v3=style_v3,
+        behind_subject=variant.version in {StyleVersion.BASELINE, StyleVersion.V1},
+        **flags,
     ), video_info
 
 
@@ -92,22 +98,21 @@ def generate(
     style_v2: bool = False,
     style_v3: bool = False,
 ) -> int:
-    if sum((style_v1, style_v2, style_v3)) > 1:
-        raise ValueError("Choose only one of --style-v1, --style-v2 and --style-v3.")
+    variant = resolve_benchmark_style_variant(
+        style_v1=style_v1, style_v2=style_v2, style_v3=style_v3,
+    )
     videos = select_videos(load_manifest(manifest_path), selected_ids)
     root = repository_root(manifest_path)
-    subfolder = "style_v3_outputs" if style_v3 else ("style_v2_outputs" if style_v2 else ("style_v1_outputs" if style_v1 else "baseline_outputs"))
-    output_dir = root / "benchmarks" / subfolder
+    output_dir = root / "benchmarks" / variant.output_subfolder
     output_dir.mkdir(parents=True, exist_ok=True)
     metadata_dir = root / "benchmarks" / "metadata"
-    metadata_suffix = "_style_v3.json" if style_v3 else ("_style_v2.json" if style_v2 else ("_style_v1.json" if style_v1 else "_baseline.json"))
     generated = 0
 
     missing = 0
     for video in videos:
         input_path = resolve_manifest_input(manifest_path, video["input"])
         output_path = output_dir / f"{video['id']}.mp4"
-        metadata_path = metadata_dir / f"{video['id']}{metadata_suffix}"
+        metadata_path = metadata_dir / f"{video['id']}{variant.metadata_suffix}"
         if not input_path.is_file():
             print(
                 f"WARNING: {video['id']}: input video not found: {input_path}. "
@@ -116,16 +121,14 @@ def generate(
             missing += 1
             continue
         if dry_run:
-            prefix = "[DRY RUN STYLE V3]" if style_v3 else ("[DRY RUN STYLE V2]" if style_v2 else ("[DRY RUN STYLE V1]" if style_v1 else "[DRY RUN]"))
-            print(f"{prefix} {video['id']}")
+            print(f"{variant.dry_run_label} {video['id']}")
             print(f"  input:    {input_path}")
             print(f"  video:    {output_path}")
             print(f"  metadata: {metadata_path}")
             generated += 1
             continue
 
-        label = "Style V3 output" if style_v3 else ("Style V2 output" if style_v2 else ("Style V1 output" if style_v1 else "baseline"))
-        print(f"Generating {label} for {video['id']}: {input_path}")
+        print(f"Generating {variant.generation_label} for {video['id']}: {input_path}")
         captured: list[PipelineDiagnostics] = []
         staged_output = staged_media_path(output_path)
         last_phase = ""

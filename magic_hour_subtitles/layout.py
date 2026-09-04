@@ -9,11 +9,11 @@ from __future__ import annotations
 
 from dataclasses import replace
 from math import ceil
-from pathlib import Path
 
 from PIL import ImageFont
 
 from .display_text import DisplayToken, format_display_tokens
+from .chunking_rules import AVOID_END_WORDS
 from .models import (
     CaptionPlan,
     CaptionStyle,
@@ -32,7 +32,14 @@ from .models import (
     Word,
     WordTimingDiagnostic,
 )
-from .styles import get_word_font_role, MAGIC_HOUR_STYLE_V2, MAGIC_HOUR_STYLE_V3, resolve_style_fonts
+from .style_resolver import resolve_style_behavior
+from .styles import (
+    MAGIC_HOUR_STYLE_V2,
+    MAGIC_HOUR_STYLE_V3,
+    get_word_font_role,
+    resolve_style_config,
+    resolve_style_fonts,
+)
 from .typography import measure_word, shadow_padding
 
 
@@ -64,25 +71,23 @@ def resolve_visual_config(
     style: StyleConfig,
     layout: LayoutConfig,
 ) -> tuple[StyleConfig, LayoutConfig]:
-    """Apply conservative portrait-only limits and Style V1 resolution without mutating input."""
-    if style.style_v3:
-        from .styles import resolve_style_v3_config
-        style = resolve_style_v3_config(video, style)
-        layout = replace(layout, max_lines=min(2, max(1, layout.max_lines)))
-    elif style.style_v2:
-        from .styles import resolve_style_v2_config
-        style = resolve_style_v2_config(video, style)
-        layout = replace(layout, max_lines=min(2, max(1, layout.max_lines)))
-    elif style.style_v1:
-        from .styles import resolve_style_v1_config
-        style = resolve_style_v1_config(video, style)
-    else:
-        style = resolve_style_fonts(style)
+    """Resolve style values and conservative portrait-only layout limits."""
+    behavior = resolve_style_behavior(style)
+    style = resolve_style_config(video, style)
+    if behavior.max_layout_lines is not None:
+        layout = replace(
+            layout,
+            max_lines=min(behavior.max_layout_lines, max(1, layout.max_lines)),
+        )
 
     if not is_portrait(video):
         return style, layout
 
-    font_cap = (style.font_size if style.style_v3 else max(1, int(round(video.height * PORTRAIT_FONT_SIZE_RATIO))))
+    font_cap = (
+        style.font_size
+        if behavior.progressive_reveal
+        else max(1, int(round(video.height * PORTRAIT_FONT_SIZE_RATIO)))
+    )
     resolved_font_size = min(max(1, style.font_size), font_cap)
     resolved_highlight_size = style.highlight_size
     if resolved_highlight_size > 0:
@@ -175,6 +180,7 @@ class LayoutEngine:
         style = resolve_style_fonts(style)
         self.video = video
         self.style = style
+        self.style_behavior = resolve_style_behavior(style)
         self.layout = layout
         self.timing_diagnostics: list[WordTimingDiagnostic] = []
 
@@ -198,20 +204,20 @@ class LayoutEngine:
             self.editorial_font = self.font
         self._dynamic_editorial_fonts: dict[int, ImageFont.FreeTypeFont] = {}
         self.space_width = self.font.getlength(" ")
-        if style.style_v2:
+        if self.style_behavior.is_v2:
             self.space_width = self._dynamic_font(style.normal_scale).getlength(" ") * MAGIC_HOUR_STYLE_V2.word_spacing
 
-        if style.style_v3:
+        if self.style_behavior.is_v3:
             self.space_width = measure_word(style, " ", FontRole.PRIMARY, style.normal_scale).advance * MAGIC_HOUR_STYLE_V3.word_spacing
 
         # Subtitle area
         self.area_width = video.width - 2 * layout.margin_x
-        if style.style_v3 and video.width > video.height:
+        if self.style_behavior.is_v3 and video.width > video.height:
             # Compact blocks can fit beside a speaker; full-width phrases
             # leave the placement policy no clear space to choose.
             self.area_width = min(self.area_width, round(video.width * MAGIC_HOUR_STYLE_V3.landscape_caption_width_ratio))
         self.area_x_start = layout.margin_x
-        if style.style_v3:
+        if self.style_behavior.is_v3:
             self.area_x_start = (video.width - self.area_width) // 2
 
         # Vertical anchor (center of the text block)
@@ -279,7 +285,7 @@ class LayoutEngine:
             keywords = set(plan.keyword_indices)
             words = plan.caption.words
 
-            if self.style.style_v3:
+            if self.style_behavior.is_v3:
                 next_cap_start = self._next_caption_start(plans, plan_index)
                 last_word = words[-1]
                 nominal_last_end = next_cap_start if next_cap_start is not None else last_word.end
@@ -358,13 +364,13 @@ class LayoutEngine:
                     next_start,
                 )
 
-                if self.style.style_v2:
+                if self.style_behavior.is_v2:
                     if next_start is not None:
                         end = min(end, next_start)
                     states.extend(self._v2_word_states(
                         plan, positioned, active_index, active_word.start, end,
                     ))
-                elif self.style.style_v1:
+                elif self.style_behavior.is_v1:
                     duration = max(0.0, end - active_word.start)
                     # Discrete micro-states during word onset:
                     # 1.00 -> 1.035 -> 1.065 -> 1.05 settled over ~120-180ms
@@ -464,7 +470,7 @@ class LayoutEngine:
                         end=end,
                         caption_style=plan.style,
                     ))
-        if self.style.style_v3 and states:
+        if self.style_behavior.is_v3 and states:
             # Hold only revealed text until the next aligned caption appears.
             # Leave the initial silence intact and hold the last caption to EOF.
             states = [replace(state, end=states[index + 1].start)
@@ -1020,10 +1026,10 @@ class LayoutEngine:
         normal_total = sum(self.font.getmetrics())
         reserve_total = sum(reserve_font.getmetrics())
         vertical_padding = max(0, (reserve_total - normal_total) // 2)
-        if self.style.style_v3:
+        if self.style_behavior.is_v3:
             top, _bottom, padding = self._v3_vertical_bounds(plan)
             vertical_padding = padding - top
-        elif self.style.style_v2:
+        elif self.style_behavior.is_v2:
             top, _bottom, padding = self._v2_vertical_bounds(plan)
             vertical_padding = padding - top
         positioned: list[tuple[int, RenderedWord]] = []
@@ -1058,13 +1064,13 @@ class LayoutEngine:
                 base_font = self.editorial_font if role == FontRole.HIGHLIGHT else self.font
                 normal_width = base_font.getlength(text)
                 word_y = int(line_y + (baseline_y_offset if role == FontRole.HIGHLIGHT else 0))
-                if self.style.style_v2 or self.style.style_v3:
+                if self.style_behavior.paired_geometry:
                     word_y = int(line_y)  # Typography metadata supplies optical shifts.
                 positioned.append((
                     word_index,
                     RenderedWord(
                         text=text,
-                        x=(int(cursor_x + slot_width / 2) if (self.style.style_v2 or self.style.style_v3)
+                        x=(int(cursor_x + slot_width / 2) if self.style_behavior.paired_geometry
                            else int(cursor_x + (slot_width - normal_width) / 2)),
                         y=word_y,
                         is_important=(
@@ -1104,8 +1110,11 @@ class LayoutEngine:
     ]:
         # V3 explicitly budgets ink and shadow inside safe margins; the legacy
         # extra 5% reserve would unnecessarily split valid two-line phrases.
-        available_width = (self.area_width - 2 * shadow_padding(self.style)
-                           if self.style.style_v3 else self.area_width * 0.95)
+        available_width = (
+            self.area_width - 2 * shadow_padding(self.style)
+            if self.style_behavior.is_v3
+            else self.area_width * 0.95
+        )
         indexed_words = list(enumerate(plan.caption.words))
         display_tokens = self._dynamic_display_tokens(plan)
         lines: list[list[tuple[int, Word]]] = []
@@ -1139,9 +1148,8 @@ class LayoutEngine:
         if current_line:
             lines.append(current_line)
 
-        if (self.style.style_v2 or self.style.style_v3) and len(lines) == 2:
+        if self.style_behavior.paired_geometry and len(lines) == 2:
             # Keep the measured line count but balance legal phrase boundaries.
-            from .caption_chunker import AVOID_END_WORDS
             choices = []
             for split in range(1, len(indexed_words)):
                 if not display_tokens[split].space_before:
@@ -1173,12 +1181,12 @@ class LayoutEngine:
         offset_room = abs(int(self.style.font_size * plan.style.active_y_offset_frac))
         line_height += offset_room
         block_height = len(lines) * line_height
-        if self.style.style_v3:
+        if self.style_behavior.is_v3:
             top, bottom, padding = self._v3_vertical_bounds(plan)
             ink_height = bottom - top
             line_height = ink_height + max(1, round(self.style.font_size * MAGIC_HOUR_STYLE_V3.line_gap_frac))
             block_height = ink_height + (len(lines) - 1) * line_height + 2 * padding
-        elif self.style.style_v2:
+        elif self.style_behavior.is_v2:
             top, bottom, padding = self._v2_vertical_bounds(plan)
             ink_height = bottom - top
             line_height = ink_height + max(1, round(self.style.font_size * MAGIC_HOUR_STYLE_V2.line_gap_frac))
@@ -1192,7 +1200,7 @@ class LayoutEngine:
             for line in lines
         ]
         block_width = max(line_widths, default=1.0)
-        if self.style.style_v3:
+        if self.style_behavior.is_v3:
             block_width += 2 * shadow_padding(self.style)
         return lines, reserve_font, line_height, block_width, block_height
 
@@ -1203,12 +1211,12 @@ class LayoutEngine:
         word_index: int,
     ) -> float:
         role = get_word_font_role(plan, word_index, self.style)
-        if self.style.style_v3:
+        if self.style_behavior.is_v3:
             return measure_word(self.style, text, role, self._dynamic_word_max_scale(plan, word_index)).width
         base_font = self.editorial_font if role == FontRole.HIGHLIGHT else self.font
         max_scale = self._dynamic_word_max_scale(plan, word_index)
         scaled_font = self._dynamic_font(max_scale, font_role=role)
-        if self.style.style_v2:
+        if self.style_behavior.is_v2:
             bbox = scaled_font.getbbox(text, anchor="ls")
             return max(scaled_font.getlength(text), bbox[2] - bbox[0])
         return max(
@@ -1221,18 +1229,18 @@ class LayoutEngine:
         plan: CaptionPlan,
         word_index: int,
     ) -> float:
-        if self.style.style_v3:
+        if self.style_behavior.is_v3:
             role = get_word_font_role(plan, word_index, self.style)
             return self.style.editorial_scale if role is FontRole.HIGHLIGHT else self.style.normal_scale
-        if self.style.style_v1 or self.style.style_v2:
+        if self.style_behavior.is_v1 or self.style_behavior.is_v2:
             role = get_word_font_role(plan, word_index, self.style)
             base_scale = (
                 self.style.editorial_scale
                 if role == FontRole.HIGHLIGHT
-                else (self.style.normal_scale if self.style.style_v2 else 1.0)
+                else (self.style.normal_scale if self.style_behavior.is_v2 else 1.0)
             )
             delta = self.style.active_scale_delta
-            if self.style.style_v2:
+            if self.style_behavior.is_v2:
                 word = plan.caption.words[word_index]
                 boundary = (plan.caption.words[word_index + 1].start
                             if word_index + 1 < len(plan.caption.words) else word.end)
@@ -1296,12 +1304,6 @@ class LayoutEngine:
                 size,
             )
         return self._dynamic_fonts[size]
-
-    def _display_text(self, text: str) -> str:
-        return format_display_tokens(
-            [text],
-            uppercase=self.style.uppercase,
-        )[0].text
 
     def _dynamic_display_tokens(self, plan: CaptionPlan) -> list[DisplayToken]:
         return format_display_tokens(

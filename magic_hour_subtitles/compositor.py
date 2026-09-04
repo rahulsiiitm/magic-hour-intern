@@ -24,6 +24,7 @@ from .models import (
 )
 from .occlusion import TemporalMaskProvider, iter_dense_masks
 from .renderer import SubtitleRenderer
+from .style_resolver import resolve_style_behavior
 
 
 def compose(
@@ -62,7 +63,8 @@ def compose(
     if source_video.resolve() == output_path.resolve():
         raise ValueError("Input and output video paths must be different.")
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    states = _normalise_timeline(states, video_info.duration)
+    states = normalise_timeline(states, video_info.duration)
+    style_behavior = resolve_style_behavior(style)
     renderer = SubtitleRenderer(video_info, style)
 
     with tempfile.TemporaryDirectory(prefix="magic_hour_subtitles_") as tmp_dir, \
@@ -130,16 +132,20 @@ def compose(
             staged_output,
             tmp,
             video_info,
-            behind_subject=behind_subject and not (style.style_v2 or style.style_v3),
+            behind_subject=behind_subject and style_behavior.allows_behind_subject,
             frame_analyses=frame_analyses or [],
             occlusion_decisions=occlusion_decisions or [],
             mask_dilate=mask_dilate,
             mask_blur=mask_blur,
             opening_fade_seconds=(
                 max(0, style.opening_fade_duration_ms if style.opening_fade_duration_ms is not None else 600) / 1000.0
-                if style.style_v3 and style.enable_animation else 0.0
+                if style_behavior.progressive_reveal and style.enable_animation else 0.0
             ),
-            render_fps=max(30, round(video_info.fps)) if style.style_v3 else None,
+            render_fps=(
+                max(30, round(video_info.fps))
+                if style_behavior.progressive_reveal
+                else None
+            ),
         )
         _notify(progress_callback, "Compositing final video", 1, 1)
         staged_output.replace(output_path)
@@ -317,7 +323,7 @@ def restore_foreground_pixels(original, captioned, mask):
     return np.rint(restored).clip(0, 255).astype(np.uint8)
 
 
-def _normalise_timeline(
+def normalise_timeline(
     states: list[SubtitleState],
     video_duration: float,
 ) -> list[SubtitleState]:
@@ -342,6 +348,10 @@ def _normalise_timeline(
         normalised.append(replace(state, start=start, end=end))
 
     return normalised
+
+
+# Backward-compatible private name used by existing callers and tests.
+_normalise_timeline = normalise_timeline
 
 
 def _write_concat_file(
@@ -391,7 +401,7 @@ def _write_concat_file(
     concat_path.write_text("\n".join(lines), encoding="utf-8")
 
 
-def _render_blank(blank_path: Path, _ref: object, sample_png: Path) -> None:
+def _render_blank(blank_path: Path, sample_png: Path) -> None:
     """Create a transparent blank PNG matching the video dimensions."""
     if blank_path.exists():
         return
@@ -405,7 +415,7 @@ def _render_blank(blank_path: Path, _ref: object, sample_png: Path) -> None:
 
 def _ensure_blank(blank_path: Path, sample_png: Path) -> None:
     if not blank_path.exists():
-        _render_blank(blank_path, None, sample_png)
+        _render_blank(blank_path, sample_png)
 
 
 def _escape_path(p: Path) -> str:

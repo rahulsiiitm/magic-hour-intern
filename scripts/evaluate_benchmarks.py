@@ -18,6 +18,7 @@ from scripts.benchmark_utils import (
     render_summary,
     render_video_report,
     repository_root,
+    resolve_benchmark_style_variant,
     select_videos,
     staged_media_path,
     write_text_atomic,
@@ -66,8 +67,9 @@ def evaluate(
     style_v2: bool = False,
     style_v3: bool = False,
 ) -> int:
-    if sum((style_v1, style_v2, style_v3)) > 1:
-        raise ValueError("Choose only one of --style-v1, --style-v2 and --style-v3.")
+    variant = resolve_benchmark_style_variant(
+        style_v1=style_v1, style_v2=style_v2, style_v3=style_v3,
+    )
     videos = select_videos(load_manifest(manifest_path), selected_ids)
     root = repository_root(manifest_path)
     benchmark_dir = root / "benchmarks"
@@ -75,14 +77,8 @@ def evaluate(
     reports_dir.mkdir(parents=True, exist_ok=True)
     summary_rows = []
 
-    subfolder = "style_v3_outputs" if style_v3 else ("style_v2_outputs" if style_v2 else ("style_v1_outputs" if style_v1 else "baseline_outputs"))
-    metadata_suffix = "_style_v3.json" if style_v3 else ("_style_v2.json" if style_v2 else ("_style_v1.json" if style_v1 else "_baseline.json"))
-    report_suffix = "_style_v3.md" if style_v3 else ("_style_v2.md" if style_v2 else ("_style_v1.md" if style_v1 else ".md"))
-    comp_suffix = "_style_v3_comparison.mp4" if style_v3 else ("_style_v2_comparison.mp4" if style_v2 else ("_style_v1_comparison.mp4" if style_v1 else "_comparison.mp4"))
-    left_label = "MAGIC HOUR STYLE V3" if style_v3 else ("MAGIC HOUR STYLE V2" if style_v2 else ("Magic Hour V1" if style_v1 else "Magic Hour"))
-
     for video in videos:
-        metadata_path = benchmark_dir / "metadata" / f"{video['id']}{metadata_suffix}"
+        metadata_path = benchmark_dir / "metadata" / f"{video['id']}{variant.metadata_suffix}"
         if not metadata_path.is_file():
             print(
                 f"WARNING: skipping {video['id']}; metadata not found: "
@@ -93,7 +89,7 @@ def evaluate(
             metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
         except json.JSONDecodeError as exc:
             raise ValueError(f"Invalid metadata {metadata_path}: {exc}") from exc
-        baseline = benchmark_dir / subfolder / f"{video['id']}.mp4"
+        baseline = benchmark_dir / variant.output_subfolder / f"{video['id']}.mp4"
         veed = benchmark_dir / "veed_outputs" / f"{video['id']}.mp4"
         veed_available = veed.is_file()
         if not veed_available:
@@ -102,7 +98,7 @@ def evaluate(
                 "The report will still be generated."
             )
         report = render_video_report(video, metadata, veed_available=veed_available)
-        report_path = reports_dir / f"{video['id']}{report_suffix}"
+        report_path = reports_dir / f"{video['id']}{variant.report_suffix}"
         write_text_atomic(report_path, report)
         summary_rows.append({
             "id": video["id"],
@@ -118,12 +114,12 @@ def evaluate(
             elif not veed_available:
                 print(f"WARNING: comparison skipped; Veed MP4 missing: {veed}")
             else:
-                comparison = reports_dir / "media" / f"{video['id']}{comp_suffix}"
+                comparison = reports_dir / "media" / f"{video['id']}{variant.comparison_suffix}"
                 staged_comparison = staged_media_path(comparison)
                 try:
                     create_comparison_video(
-                        baseline, veed, staged_comparison, left_label=left_label,
-                        **({"right_label": "VEED"} if style_v3 else {}),
+                        baseline, veed, staged_comparison, left_label=variant.left_label,
+                        right_label=variant.right_label,
                     )
                     commit_staged_media(staged_comparison, comparison)
                 except Exception as exc:
@@ -139,8 +135,7 @@ def evaluate(
     if not summary_rows:
         print("No reports generated. Generate metadata first.")
         return 1
-    summary_filename = "summary_style_v3.md" if style_v3 else ("summary_style_v2.md" if style_v2 else ("summary_style_v1.md" if style_v1 else "summary.md"))
-    summary_path = reports_dir / summary_filename
+    summary_path = reports_dir / variant.summary_filename
     write_text_atomic(summary_path, render_summary(summary_rows))
     print(f"Summary: {summary_path}")
     return 0

@@ -9,12 +9,36 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
-from .models import CaptionPlan, FontRole, StyleConfig, VideoInfo
+from .models import CaptionPlan, CaptionStyle, FontRole, StyleConfig, Tone, VideoInfo
+from .style_resolver import StyleVersion, select_style_version
 from .typography import FONTS_DIR, FontPair, resolve_font_pair
 
 
 DEFAULT_NORMAL_FONT = "Montserrat-ExtraBold.ttf"
 DEFAULT_EDITORIAL_FONT = "InstrumentSerif-Italic.ttf"
+
+
+TONE_STYLES: dict[Tone, CaptionStyle] = {
+    Tone.NEUTRAL: CaptionStyle(
+        font_color="#FFFFFF", active_color="#FFD166", keyword_color="#FFE29A",
+        keyword_scale=1.09, active_scale=1.15, combined_scale=1.20,
+    ),
+    Tone.EXCITED: CaptionStyle(
+        font_color="#FFFFFF", active_color="#FF6B4A", keyword_color="#FF8A65",
+        outline_width_delta=1, keyword_scale=1.12, active_scale=1.17,
+        combined_scale=1.21,
+    ),
+    Tone.SERIOUS: CaptionStyle(
+        font_color="#FFFFFF", active_color="#4DD0E1", keyword_color="#80DEEA",
+        outline_width_delta=2, keyword_scale=1.07, active_scale=1.08,
+        combined_scale=1.12,
+    ),
+    Tone.QUESTION: CaptionStyle(
+        font_color="#FFFFFF", active_color="#B8FF5A", keyword_color="#45E6E6",
+        outline_width_delta=1, keyword_scale=1.09, active_scale=1.13,
+        combined_scale=1.18, active_y_offset_frac=-0.04,
+    ),
+}
 
 
 @dataclass(frozen=True)
@@ -84,25 +108,13 @@ class StyleV3Definition:
     shadow_offset_frac: float = 0.04
     shadow_blur_frac: float = 0.06
     shadow_alpha: int = 155
-    normal_reveal_duration: float = 0.065
-    highlight_reveal_duration: float = 0.085
     normal_reveal_scale: float = 0.98
     highlight_reveal_scale: float = 0.97
-    reveal_opacity: float = 0.85
-    settled_scale: float = 1.0
-    max_highlight_words: int = 1
-    progressive_reveal: bool = True
-    reserve_final_phrase_geometry: bool = True
-    segmentation: bool = False
-    behind_subject: bool = False
-    smart_placement: bool = True
-    person_safe_threshold: float = 0.12
     word_reveal_delay_ms: int = 130
     white_glow_enabled: bool = True
     white_glow_alpha: int = 55
     white_glow_highlight_alpha: int = 75
     white_glow_blur_ratio: float = 0.08
-    white_glow_expand_ratio: float = 0.015
     speech_anchored_reveal: bool = True
     perceptual_word_offset_ms: int = 30
     caption_enter_enabled: bool = True
@@ -148,7 +160,6 @@ def resolve_style_v3_config(
         white_glow_alpha=definition.white_glow_alpha,
         white_glow_highlight_alpha=definition.white_glow_highlight_alpha,
         white_glow_blur_ratio=definition.white_glow_blur_ratio,
-        white_glow_expand_ratio=definition.white_glow_expand_ratio,
         speech_anchored_reveal=selected("speech_anchored_reveal", speech_anchored_reveal),
         perceptual_word_offset_ms=selected("perceptual_word_offset_ms", perceptual_word_offset_ms),
         caption_enter_enabled=selected("caption_enter_enabled", caption_enter_enabled),
@@ -192,13 +203,27 @@ def resolve_style_v2_config(video: VideoInfo, base_style: StyleConfig) -> StyleC
     ))
 
 
+def resolve_style_config(video: VideoInfo, base_style: StyleConfig) -> StyleConfig:
+    """Resolve the active version's declarative values in one place."""
+
+    version = select_style_version(base_style)
+    if version is StyleVersion.V3:
+        return resolve_style_v3_config(video, base_style)
+    if version is StyleVersion.V2:
+        return resolve_style_v2_config(video, base_style)
+    if version is StyleVersion.V1:
+        return resolve_style_v1_config(video, base_style)
+    return resolve_style_fonts(base_style)
+
+
 def resolve_style_fonts(style: StyleConfig) -> StyleConfig:
     """Adapt a pair to font metrics consumed by layout/rendering, preserving legacy inputs.
 
     The path fields remain compatibility outputs for existing consumers; for
     paired typography the registry, not those fields, is the source of truth.
     """
-    if style.style_v1 or style.style_v2:
+    version = select_style_version(style)
+    if version in {StyleVersion.V1, StyleVersion.V2}:
         style = replace(
             style,
             word_reveal_delay_ms=0 if style.word_reveal_delay_ms is None else style.word_reveal_delay_ms,
@@ -207,9 +232,9 @@ def resolve_style_fonts(style: StyleConfig) -> StyleConfig:
             caption_enter_enabled=False if style.caption_enter_enabled is None else style.caption_enter_enabled,
         )
     pair = style.font_pair
-    if pair is None and style.style_v3:
+    if pair is None and version is StyleVersion.V3:
         pair = MAGIC_HOUR_STYLE_V3.font_pair
-    if pair is None and style.style_v2:
+    if pair is None and version is StyleVersion.V2:
         pair = MAGIC_HOUR_STYLE_V2.font_pair
     if pair is None:
         return style
@@ -220,7 +245,9 @@ def resolve_style_fonts(style: StyleConfig) -> StyleConfig:
         editorial_font_path=str(typography.highlight_font.path),
         normal_scale=typography.primary_scale,
         editorial_scale=typography.highlight_scale * (
-            MAGIC_HOUR_STYLE_V3.highlight_scale_multiplier if style.style_v3 else 1.0
+            MAGIC_HOUR_STYLE_V3.highlight_scale_multiplier
+            if version is StyleVersion.V3
+            else 1.0
         ),
         primary_baseline_shift_em=typography.primary_font.baseline_shift_em,
         highlight_baseline_shift_em=typography.highlight_font.baseline_shift_em,
@@ -296,12 +323,13 @@ def get_word_font_role(
     style: StyleConfig,
 ) -> FontRole:
     """Map a semantic caption plan candidate to a visual FontRole."""
-    if not (style.style_v1 or style.style_v2 or style.style_v3):
+    version = select_style_version(style)
+    if version is StyleVersion.BASELINE:
         return FontRole.PRIMARY
 
-    if style.style_v3:
+    if version is StyleVersion.V3:
         candidate = plan.v3_hero_index
-    elif style.style_v2:
+    elif version is StyleVersion.V2:
         candidate = plan.confident_emphasis_index
     else:
         candidate = plan.hero_emphasis_index

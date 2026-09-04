@@ -23,7 +23,6 @@ from magic_hour_subtitles.models import Word, Caption, VideoInfo, StyleConfig, L
 from magic_hour_subtitles.layout import LayoutEngine, resolve_visual_config
 from magic_hour_subtitles.caption_analysis import analyze_captions
 from magic_hour_subtitles.caption_chunker import chunk_words, refine_phrase_boundaries
-from magic_hour_subtitles.compositor import _normalise_timeline
 
 
 def diagnose_timing(video_id: str = "tom_holland_social_anxiety_01", style_key: str = "v3"):

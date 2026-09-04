@@ -7,18 +7,21 @@ import os
 import re
 import tempfile
 import uuid
+from dataclasses import dataclass
 from pathlib import Path
 from statistics import mean
 from typing import Any
 
-from magic_hour_subtitles.caption_chunker import (
-    AVOID_END_WORDS,
-    MAX_WORDS,
-    PORTRAIT_MAX_WORDS,
-)
+from magic_hour_subtitles.caption_chunker import MAX_WORDS, PORTRAIT_MAX_WORDS
+from magic_hour_subtitles.chunking_rules import AVOID_END_WORDS
 from magic_hour_subtitles.models import PipelineConfig, PipelineDiagnostics
 from magic_hour_subtitles.placement import CANDIDATE_NAMES, HEAD_SAFE_THRESHOLD, ADAPTIVE_HEAD_SAFE_THRESHOLD
 from magic_hour_subtitles.styles import get_word_font_role, style_metadata
+from magic_hour_subtitles.style_resolver import (
+    StyleVersion,
+    resolve_style_behavior,
+    select_style_version,
+)
 from magic_hour_subtitles.models import FontRole
 from magic_hour_subtitles.typography import resolve_font_pair
 
@@ -28,6 +31,60 @@ LONG_CAPTION_SECONDS = 2.4
 EXTREMELY_SHORT_WORD_SECONDS = 0.08
 UNUSUALLY_LONG_GAP_SECONDS = 0.8
 MANIFEST_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
+
+
+@dataclass(frozen=True)
+class BenchmarkStyleVariant:
+    """Filesystem and display metadata for one existing benchmark variant."""
+
+    version: StyleVersion
+    output_subfolder: str
+    metadata_suffix: str
+    report_suffix: str
+    comparison_suffix: str
+    summary_filename: str
+    left_label: str
+    right_label: str
+    dry_run_label: str
+    generation_label: str
+
+
+BENCHMARK_STYLE_VARIANTS = {
+    StyleVersion.BASELINE: BenchmarkStyleVariant(
+        StyleVersion.BASELINE, "baseline_outputs", "_baseline.json", ".md",
+        "_comparison.mp4", "summary.md", "Magic Hour", "Veed", "[DRY RUN]", "baseline",
+    ),
+    StyleVersion.V1: BenchmarkStyleVariant(
+        StyleVersion.V1, "style_v1_outputs", "_style_v1.json", "_style_v1.md",
+        "_style_v1_comparison.mp4", "summary_style_v1.md", "Magic Hour V1", "Veed",
+        "[DRY RUN STYLE V1]", "Style V1 output",
+    ),
+    StyleVersion.V2: BenchmarkStyleVariant(
+        StyleVersion.V2, "style_v2_outputs", "_style_v2.json", "_style_v2.md",
+        "_style_v2_comparison.mp4", "summary_style_v2.md", "MAGIC HOUR STYLE V2", "Veed",
+        "[DRY RUN STYLE V2]", "Style V2 output",
+    ),
+    StyleVersion.V3: BenchmarkStyleVariant(
+        StyleVersion.V3, "style_v3_outputs", "_style_v3.json", "_style_v3.md",
+        "_style_v3_comparison.mp4", "summary_style_v3.md", "MAGIC HOUR STYLE V3", "VEED",
+        "[DRY RUN STYLE V3]", "Style V3 output",
+    ),
+}
+
+
+def resolve_benchmark_style_variant(
+    *,
+    style_v1: bool = False,
+    style_v2: bool = False,
+    style_v3: bool = False,
+) -> BenchmarkStyleVariant:
+    if sum((style_v1, style_v2, style_v3)) > 1:
+        raise ValueError("Choose only one of --style-v1, --style-v2 and --style-v3.")
+    return BENCHMARK_STYLE_VARIANTS[select_style_version(
+        style_v1=style_v1,
+        style_v2=style_v2,
+        style_v3=style_v3,
+    )]
 
 
 def load_manifest(path: Path) -> list[dict[str, str]]:
@@ -206,6 +263,7 @@ def diagnostics_to_metadata(
             previous_placement = selected
 
     info = diagnostics.video_info
+    style_behavior = resolve_style_behavior(diagnostics.resolved_style)
     return {
         "schema_version": 1,
         "video_id": video["id"],
@@ -219,10 +277,18 @@ def diagnostics_to_metadata(
         "fps": info.fps,
         "processing_time_seconds": diagnostics.processing_seconds,
         "configuration": {
-            "dynamic_captions": config.dynamic_captions or diagnostics.resolved_style.style_v3,
-            "smart_placement": config.smart_placement or diagnostics.resolved_style.style_v3,
-            "behind_subject": config.behind_subject and not (diagnostics.resolved_style.style_v2 or diagnostics.resolved_style.style_v3),
-            "segmentation_compositing": config.behind_subject and not (diagnostics.resolved_style.style_v2 or diagnostics.resolved_style.style_v3),
+            "dynamic_captions": (
+                config.dynamic_captions or style_behavior.force_dynamic_captions
+            ),
+            "smart_placement": (
+                config.smart_placement or style_behavior.force_smart_placement
+            ),
+            "behind_subject": (
+                config.behind_subject and style_behavior.allows_behind_subject
+            ),
+            "segmentation_compositing": (
+                config.behind_subject and style_behavior.allows_behind_subject
+            ),
             "language": config.language,
             "whisper_model": config.whisper_model,
             "style": style_metadata(diagnostics.resolved_style),
