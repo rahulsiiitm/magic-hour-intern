@@ -51,6 +51,7 @@ from .pipeline_support import (
 )
 from .style_resolver import resolve_pipeline_style
 from .transcriber import transcribe
+from .transcript_normalizer import normalize_transcript_words
 from .vision import VisionAnalyzer
 
 
@@ -124,6 +125,8 @@ def run_pipeline(
         _notify(progress_callback, "Aligning words to audio", 0, 1)
         words = align_words(input_path, words, language=config.language)
         _notify(progress_callback, "Aligning words to audio", 1, 1)
+
+    words = normalize_transcript_words(words)
 
     if style_behavior.progressive_reveal and words:
         # Capitalize the first alphabetic character, preserving acronyms and

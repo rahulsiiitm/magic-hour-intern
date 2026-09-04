@@ -1,0 +1,211 @@
+from __future__ import annotations
+
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from magic_hour_subtitles.caption_analysis import analyze_captions
+from magic_hour_subtitles.caption_chunker import chunk_words
+from magic_hour_subtitles.models import (
+    Caption,
+    LayoutConfig,
+    PipelineConfig,
+    StyleConfig,
+    SubtitleState,
+    VideoInfo,
+    Word,
+)
+from magic_hour_subtitles.pipeline import run_pipeline
+from magic_hour_subtitles.transcript_normalizer import normalize_transcript_words
+
+
+def _words(*tokens: str, gap: float = 0.02) -> list[Word]:
+    words = []
+    cursor = 0.0
+    for token in tokens:
+        words.append(Word(token, cursor, cursor + 0.1))
+        cursor += 0.1 + gap
+    return words
+
+
+class TranscriptNormalizerTests(unittest.TestCase):
+    def assert_normalized(self, source: tuple[str, ...], expected: list[str]) -> None:
+        self.assertEqual(
+            [word.text for word in normalize_transcript_words(_words(*source))],
+            expected,
+        )
+
+    def test_merges_gpu(self):
+        self.assert_normalized(("G", "P", "U"), ["GPU"])
+
+    def test_merges_rtx(self):
+        self.assert_normalized(("R", "T", "X"), ["RTX"])
+
+    def test_merges_cpu(self):
+        self.assert_normalized(("C", "P", "U"), ["CPU"])
+
+    def test_merges_ai(self):
+        self.assert_normalized(("A", "I"), ["AI"])
+
+    def test_merges_hdmi(self):
+        self.assert_normalized(("H", "D", "M", "I"), ["HDMI"])
+
+    def test_merges_oled(self):
+        self.assert_normalized(("O", "L", "E", "D"), ["OLED"])
+
+    def test_merges_lowercase_to_canonical_uppercase(self):
+        self.assert_normalized(("g", "p", "u"), ["GPU"])
+
+    def test_preserves_outer_timestamps_and_aggregates_metadata(self):
+        source = [
+            Word("G", 1.00, 1.10, confidence=0.91, asr_start=0.99,
+                 asr_end=1.10, aligned_start=1.00, aligned_end=1.10,
+                 alignment_score=0.92),
+            Word("P", 1.11, 1.20, confidence=0.82, asr_start=1.11,
+                 asr_end=1.21, aligned_start=1.11, aligned_end=1.20,
+                 alignment_score=0.80),
+            Word("U", 1.21, 1.30, confidence=0.88, asr_start=1.20,
+                 asr_end=1.31, aligned_start=1.21, aligned_end=1.30,
+                 alignment_score=0.86),
+        ]
+
+        merged = normalize_transcript_words(source)[0]
+
+        self.assertEqual((merged.start, merged.end), (1.00, 1.30))
+        self.assertEqual((merged.asr_start, merged.asr_end), (0.99, 1.31))
+        self.assertEqual((merged.aligned_start, merged.aligned_end), (1.00, 1.30))
+        self.assertEqual(merged.confidence, 0.82)
+        self.assertEqual(merged.alignment_score, 0.80)
+
+    def test_normal_words_remain_unchanged(self):
+        source = _words("graphics", "performance", "is", "good")
+        result = normalize_transcript_words(source)
+        self.assertEqual(result, source)
+        self.assertTrue(all(actual is original for actual, original in zip(result, source)))
+
+    def test_i_am_does_not_merge(self):
+        self.assert_normalized(("I", "am"), ["I", "am"])
+
+    def test_a_person_does_not_merge(self):
+        self.assert_normalized(("A", "person"), ["A", "person"])
+
+    def test_large_gap_prevents_whole_sequence_merge(self):
+        source = [Word("G", 0.0, 0.1), Word("P", 0.5, 0.6), Word("U", 0.61, 0.7)]
+        self.assertEqual(
+            [word.text for word in normalize_transcript_words(source)],
+            ["G", "P", "U"],
+        )
+
+    def test_known_acronym_allows_aligned_two_hundred_ms_gap(self):
+        source = [
+            Word("R", 0.0, 0.1),
+            Word("T", 0.3, 0.4),
+            Word("X", 0.6, 0.7),
+        ]
+        self.assertEqual(
+            [word.text for word in normalize_transcript_words(source)],
+            ["RTX"],
+        )
+
+    def test_punctuation_between_letters_blocks_merge(self):
+        self.assert_normalized(("G,", "P", "U"), ["G,", "P", "U"])
+
+    def test_terminal_punctuation_is_preserved(self):
+        self.assert_normalized(("G", "P", "U,"), ["GPU,"])
+
+    def test_mixed_sequence_preserves_surrounding_words(self):
+        self.assert_normalized(
+            ("the", "G", "P", "U", "is", "fast"),
+            ["the", "GPU", "is", "fast"],
+        )
+
+    def test_unknown_acronym_is_left_unchanged(self):
+        self.assert_normalized(("X", "Q", "R"), ["X", "Q", "R"])
+
+    def test_low_confidence_letter_prevents_merge(self):
+        source = _words("R", "T", "X")
+        source[1].confidence = 0.2
+        self.assertEqual(
+            [word.text for word in normalize_transcript_words(source)],
+            ["R", "T", "X"],
+        )
+
+    def test_input_objects_are_not_mutated(self):
+        source = _words("G", "P", "U")
+        original_values = [(word.text, word.start, word.end) for word in source]
+
+        result = normalize_transcript_words(source)
+
+        self.assertEqual(
+            [(word.text, word.start, word.end) for word in source],
+            original_values,
+        )
+        self.assertIsNot(result[0], source[0])
+
+    def test_chunking_and_semantics_receive_one_acronym_token(self):
+        normalized = normalize_transcript_words(_words("the", "G", "P", "U", "is", "fast"))
+        captions = chunk_words(normalized)
+        plans = analyze_captions(captions)
+
+        flattened = [word.text for caption in captions for word in caption.words]
+        planned = [word.text for plan in plans for word in plan.caption.words]
+        self.assertEqual(flattened, ["the", "GPU", "is", "fast"])
+        self.assertEqual(planned, flattened)
+
+
+class TranscriptNormalizerPipelineTests(unittest.TestCase):
+    @patch("magic_hour_subtitles.pipeline.compose")
+    @patch("magic_hour_subtitles.pipeline.LayoutEngine")
+    @patch("magic_hour_subtitles.pipeline.analyze_captions")
+    @patch("magic_hour_subtitles.pipeline.chunk_words")
+    @patch("magic_hour_subtitles.pipeline.transcribe")
+    @patch("magic_hour_subtitles.pipeline.extract_audio")
+    def test_pipeline_normalizes_once_before_chunking_and_analysis(
+        self,
+        extract_audio,
+        transcribe,
+        chunk_words_mock,
+        analyze_captions_mock,
+        layout_engine,
+        _compose,
+    ):
+        raw_words = _words("the", "G", "P", "U", "is", "fast")
+        transcribe.return_value = raw_words
+        chunk_words_mock.side_effect = lambda words, **_kwargs: [Caption(list(words))]
+        analyze_captions_mock.side_effect = analyze_captions
+        layout_engine.return_value.build_dynamic_states.return_value = [
+            SubtitleState(start=index * 0.2, end=(index + 1) * 0.2)
+            for index in range(4)
+        ]
+        extract_audio.side_effect = lambda _source, target: Path(target).write_bytes(b"audio")
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            temp = Path(temp_dir)
+            input_path = temp / "input.mp4"
+            input_path.write_bytes(b"video")
+            run_pipeline(
+                PipelineConfig(
+                    input_video=input_path,
+                    output_video=temp / "output.mp4",
+                    style=StyleConfig(font_path="font.ttf", font_size=40),
+                    layout=LayoutConfig(margin_x=20, margin_y=20),
+                    dynamic_captions=True,
+                ),
+                video_info=VideoInfo(320, 240, 30.0, 1.0),
+            )
+
+        chunked_words = chunk_words_mock.call_args.args[0]
+        analyzed_captions = analyze_captions_mock.call_args.args[0]
+        self.assertEqual(
+            [word.text for word in chunked_words],
+            ["the", "GPU", "is", "fast"],
+        )
+        self.assertEqual(
+            [word.text for word in analyzed_captions[0].words],
+            ["the", "GPU", "is", "fast"],
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()
