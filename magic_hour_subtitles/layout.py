@@ -44,12 +44,15 @@ from .typography import measure_word, shadow_padding
 
 
 # Vertical position anchors as fractions of video height
+BOTTOM_CENTER_SAFE = "bottom-center-safe"
+BOTTOM_CENTER_SAFE_ANCHOR_Y = 0.84
 POSITION_ANCHORS: dict[str, float] = {
     "top": 0.10,
     "upper": 0.25,
     "center": 0.50,
     "lower": 0.75,
     "bottom": 0.90,
+    BOTTOM_CENTER_SAFE: BOTTOM_CENTER_SAFE_ANCHOR_Y,
 }
 
 MIN_DYNAMIC_STATE_DURATION = 0.10
@@ -1014,12 +1017,7 @@ class LayoutEngine:
             block_top = placement.y
         else:
             block_left = self.area_x_start + (self.area_width - block_width) / 2
-            if self.layout.position == "top":
-                block_top = self.layout.margin_y
-            elif self.layout.position == "bottom":
-                block_top = self.video.height - self.layout.margin_y - block_height
-            else:
-                block_top = self.anchor_y - block_height // 2
+            block_top = self._fixed_block_top(block_height)
         block_left = max(0, min(block_left, self.video.width - block_width))
         block_top = max(0, min(block_top, self.video.height - block_height))
 
@@ -1333,6 +1331,20 @@ class LayoutEngine:
     # Positioning
     # ------------------------------------------------------------------
 
+    def _fixed_block_top(self, block_height: float) -> float:
+        """Resolve a fixed vertical block position using the configured anchor."""
+        if self.layout.position == "top":
+            block_top = self.layout.margin_y
+        elif self.layout.position == "bottom":
+            block_top = self.video.height - self.layout.margin_y - block_height
+        else:
+            block_top = self.anchor_y - block_height // 2
+
+        if self.layout.position == BOTTOM_CENTER_SAFE:
+            safe_bottom = self.video.height - self.layout.margin_y
+            block_top = min(block_top, safe_bottom - block_height)
+        return max(0, min(block_top, self.video.height - block_height))
+
     def _position_lines(
         self,
         lines: list[Line],
@@ -1349,13 +1361,7 @@ class LayoutEngine:
         line_height = self._line_height()
         display_lines = total_lines_hint if total_lines_hint else len(lines)
         block_height = display_lines * line_height
-        if self.layout.position == "top":
-            block_top = self.layout.margin_y
-        elif self.layout.position == "bottom":
-            block_top = self.video.height - self.layout.margin_y - block_height
-        else:
-            block_top = self.anchor_y - block_height // 2
-        block_top = max(0, min(block_top, self.video.height - block_height))
+        block_top = self._fixed_block_top(block_height)
 
         rendered: list[RenderedWord] = []
         global_word_idx = 0
@@ -1401,17 +1407,7 @@ class LayoutEngine:
         vertical_padding = self._highlight_vertical_padding()
 
         x = self.area_x_start + int((self.area_width - word_width) / 2)
-        if self.layout.position == "top":
-            y = self.layout.margin_y + vertical_padding
-        elif self.layout.position == "bottom":
-            y = (
-                self.video.height
-                - self.layout.margin_y
-                - word_height
-                + vertical_padding
-            )
-        else:
-            y = self.anchor_y - word_height // 2 + vertical_padding
+        y = self._fixed_block_top(word_height) + vertical_padding
         y = max(
             vertical_padding,
             min(y, self.video.height - word_height + vertical_padding),
