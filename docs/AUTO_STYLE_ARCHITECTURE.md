@@ -2,7 +2,7 @@
 
 ## 1. Goal
 
-Extend the current subtitle pipeline so a video can eventually select an appropriate visual treatment without creating a renderer or template per content genre.
+Extend the current subtitle pipeline so a video can eventually select an appropriate visual treatment without creating a renderer or template per content genre. The universal/base subtitle behavior must remain good enough for any video; automatic styling should apply bounded category and emotion adjustments on top of it.
 
 The intended separation is:
 
@@ -10,30 +10,78 @@ The intended separation is:
 video
   -> video understanding
   -> content category
-  -> visual style family
-  -> typography + effects + placement preference
+  -> universal base style + category overrides
   -> emotion/energy modulation
+  -> resolved typography + effects + PlacementPolicy
+  -> spatial analysis only when the policy is adaptive
   -> existing chunking, semantics, placement, layout, rendering, and compositing
 ```
 
 This document defines the smallest useful taxonomy and the future integration contracts. It does not propose changes to V1/V2/V3 or implementation of classifiers, models, styles, or animation behavior.
 
-## 2. Proposed content taxonomy
+## 2. Initial content taxonomy
 
-Categories describe what the video is doing, not how the subtitles look. Start with eight broad categories and allow a low-confidence result to fall back to `OTHER`.
+Categories describe what the video is doing, not how the subtitles look or how the speaker feels. The initial top-level taxonomy contains exactly these nine categories:
 
-| Category | Typical examples | Why treatment differs | Likely pacing | Placement considerations |
+| Category | Typical examples | Subtitle treatment rationale | Likely pacing | Placement considerations |
 |---|---|---|---|---|
-| `TALKING_HEAD` | Interviews, commentary, personal stories, podcasts | Speech and face are the main content; readability and restraint matter more than spectacle | Conversational, pause-led, medium density | Prefer a stable lower anchor; strongly protect faces and mouth area |
-| `EDUCATIONAL` | Tutorials, explainers, lectures, factual breakdowns | Terms, numbers, and logical phrases need hierarchy and longer reading time | Structured, medium to dense | Avoid diagrams, demonstrations, labels, and screen content as well as faces |
-| `SOCIAL_ENTERTAINMENT` | Reactions, challenges, memes, creator stories | Benefits from stronger hooks and selective emphasis while remaining readable | Fast, short beats, frequent emphasis | Usually lower/center, but adapt around faces, stickers, and important action |
-| `CINEMATIC` | Short films, trailers, travel montage, dramatic narrative | Subtitles should support atmosphere and avoid competing with composition | Variable, often deliberate with longer holds | Prefer composition-safe edge regions; movement should be infrequent and smooth |
-| `GAMING` | Gameplay, streams, esports commentary | Busy frames and rapid speech require compact, high-contrast treatment | Fast, bursty, high information rate | Avoid HUD, reticles, face-cam, scoreboards, and central gameplay action |
-| `SPORTS` | Highlights, analysis, training clips, live reactions | Motion and score information compete with captions; key moments need fast legibility | Bursty, with commentary peaks and pauses | Avoid athletes, ball/action corridor, clocks, and score graphics |
-| `PRODUCT_PROMO` | Product demos, app launches, ads, brand reels | Needs polished hierarchy consistent with product and call-to-action content | Controlled, concise, often beat-synchronized | Avoid product hero area, UI demonstrations, price cards, and brand marks |
-| `OTHER` | Mixed, ambiguous, music-heavy, or low-confidence content | Must provide a safe deterministic fallback | Use observed speech timing without assumptions | Stable lower-center preference with existing safety analysis |
+| `PODCAST_INTERVIEW` | Podcasts, interviews, conversational clips, multi-person discussions, long-form excerpts | Discussion benefits from stable, highly readable captions, restrained motion, moderately long phrases, and low visual churn. Speaker-aware behavior may be added later. | Conversational and pause-led; generally longer phrases | Use `BOTTOM_CENTER_SAFE` initially; a speaker-aware policy may be evaluated later |
+| `TALKING_HEAD` | Solo creators, commentary, advice, personal storytelling, business/finance content, direct-to-camera explanations | Conversational editorial treatment can use moderate keyword emphasis and controlled animation without competing with the speaker. | Medium pacing with natural spoken beats | Use `BOTTOM_CENTER_SAFE` initially; consider `FACE_AWARE` later only if evaluation justifies it |
+| `EDUCATIONAL_TUTORIAL` | Tutorials, coding, science explainers, lectures, technical education, how-to and instructional videos | Clarity, complete semantic phrases, and important-term emphasis matter more than motion or spectacle. | Structured, medium to dense; usually longer phrases | Use the base initially; a future `CONTENT_AWARE` policy may protect diagrams, labels, demonstrations, and screen content |
+| `PRODUCT_TECH` | Product reviews, unboxings, gadget videos, device demonstrations, software showcases, feature videos, technical promotions | Product names, features, and specifications need polished hierarchy, modern technical character, controlled motion, and coherent groups. | Controlled medium pacing; slightly longer caption groups | Use the base initially; a future `CONTENT_AWARE` or product-aware configuration may protect the product, UI, specifications, and brand marks |
+| `SOCIAL_ENTERTAINMENT` | Comedy, reactions, casual vlogs, memes, challenges, lifestyle clips, general short-form entertainment | Hooks and punchlines can support more expressive emphasis, stronger animation, shorter beats, and greater visual energy. | Fast with frequent emphasis | Use the base initially; a moderately adaptive policy may be evaluated later |
+| `GAMING_STREAM` | Gameplay, gaming commentary, livestream clips, esports, streamer reactions | Busy scenes and rapid commentary favor punchy emphasis, short beats, faster animation, and frequent high-value keyword emphasis. | Fast, bursty, and high-energy | Use the base initially; a future `CONTENT_AWARE` or HUD-aware configuration may protect gameplay, face-cam, reticle, and scoreboard regions |
+| `SPORTS` | Highlights, commentary, analysis, athlete content, training, sports storytelling | Motion-heavy footage needs strong, quickly legible emphasis, but generally more control than gaming content. | Dynamic and bursty with commentary peaks | Use the base initially; a future `ACTION_AWARE` policy may protect athletes, action corridors, clocks, and score graphics |
+| `CINEMATIC_STORY` | Storytelling, documentary, travel, emotional narrative, cinematic B-roll, motivational edits | Elegant, restrained subtitles should preserve atmosphere, support longer dwell, and avoid competing with composition. | Deliberate or variable; generally slower animation | Use the base initially; a future `COMPOSITION_AWARE` policy may select composition-safe regions with a high movement penalty |
+| `OTHER` | Low-confidence, mixed, ambiguous, or unmatched content | Provides a safe fallback without aggressive category-specific assumptions. | Follow observed speech timing and universal readability rules | Use fixed `BOTTOM_CENTER_SAFE` without spatial analysis |
 
-These categories should remain multi-purpose. Subcategories should be added only after benchmarks demonstrate a design requirement that cannot be represented by a style family plus metadata.
+The current ASUS Zephyrus product-demonstration video is an example of `PRODUCT_TECH`.
+
+### Taxonomy rules
+
+1. These are content categories, not emotion classes. `HAPPY`, `SAD`, `ANGRY`, `EXCITED`, and `SERIOUS` must not become top-level content categories.
+2. Emotion remains a separate continuous axis represented by metadata such as `energy`, `emotional_intensity`, `valence`, `seriousness`, and `pacing`.
+3. Format is separate from content category where useful. `SHORT_FORM`, `LONG_FORM`, and `LIVESTREAM` should be format metadata rather than top-level content categories unless future evidence shows that a format requires a distinct treatment independent of content.
+4. Do not create excessive top-level categories. Finance commentary, coding tutorial, tech review, travel vlog, documentary interview, and product unboxing remain subgenres or metadata.
+5. Split a top-level category only when the distinction is likely to change typography, animation, chunking, emphasis, placement, caption stability, or another material subtitle-design behavior. Semantic differences that do not change treatment remain subgenres.
+
+### Subgenres
+
+Subgenres may be introduced later without changing the top-level taxonomy or creating implementation enums now.
+
+| Top-level category | Example subgenres |
+|---|---|
+| `PODCAST_INTERVIEW` | podcast, interview, panel discussion |
+| `TALKING_HEAD` | finance commentary, self-improvement, personal story, news commentary |
+| `EDUCATIONAL_TUTORIAL` | coding, science, lecture, how-to |
+| `PRODUCT_TECH` | unboxing, gadget review, software demo, product showcase |
+| `SOCIAL_ENTERTAINMENT` | comedy, reaction, vlog, meme/challenge |
+| `GAMING_STREAM` | gameplay, livestream, esports |
+| `SPORTS` | highlights, analysis, training |
+| `CINEMATIC_STORY` | documentary, travel, motivational, narrative storytelling |
+| `OTHER` | none required; retain the universal fallback |
+
+For example:
+
+```text
+category = PRODUCT_TECH
+subgenre = laptop_unboxing
+
+category = EDUCATIONAL_TUTORIAL
+subgenre = coding
+```
+
+### Classification confidence
+
+Future automatic selection must degrade conservatively:
+
+| Confidence | Behavior |
+|---|---|
+| High | Apply the category-specific overrides within their defined bounds |
+| Medium | Apply only conservative or mild category overrides |
+| Low | Resolve to `OTHER` and use universal/base behavior |
+
+Confidence handling is a future selection rule, not a classifier implementation in the current system.
 
 ## 3. Proposed visual style families
 
@@ -50,20 +98,67 @@ Style families are reusable design systems. They define defaults and preferences
 
 Final font files are deliberately unspecified. The current font registry and bundled pairs should be evaluated before any new font asset is considered.
 
-## 4. Category to style-family mapping
+### Base-first resolution
 
-| Content category | Default style family | Notes |
-|---|---|---|
-| `TALKING_HEAD` | `CLEAN_EDITORIAL` | Current Style V3 is the reference |
-| `EDUCATIONAL` | `INFORMATIVE` | Preserve terminology and phrase completeness |
-| `SOCIAL_ENTERTAINMENT` | `SOCIAL_ENERGETIC` | Stronger hook treatment, still bounded |
-| `CINEMATIC` | `CINEMATIC` | Prefer compositional restraint |
-| `GAMING` | `HIGH_ENERGY` | Placement policy must account for HUD and action |
-| `SPORTS` | `HIGH_ENERGY` | Shares visual urgency; placement constraints differ |
-| `PRODUCT_PROMO` | `POLISHED_PROMO` | Product/brand-safe hierarchy |
-| `OTHER` | `CLEAN_EDITORIAL` | Conservative deterministic fallback |
+The future system must resolve style in this order:
 
-Category and style family must not become one-to-one implementations. `GAMING` and `SPORTS`, for example, can share typography and animation while using different placement preferences.
+```text
+UNIVERSAL BASE STYLE
+  -> CATEGORY OVERRIDES
+  -> EMOTION / ENERGY MODULATION
+  -> RESOLVED STYLE
+```
+
+Conceptually:
+
+```text
+resolved_style = base_style + category_overrides + emotion_modifiers
+```
+
+The universal base must already produce readable, stable captions for any video. A category modifies that base rather than replacing the pipeline, and missing or uncertain classification naturally falls back to the base through `OTHER`.
+
+Placement follows the same fallback principle but resolves as a policy:
+
+```text
+BASE
+  -> BOTTOM_CENTER_SAFE
+
+CATEGORY
+  -> optional PlacementPolicy override
+
+PlacementPolicy
+  -> STATIC or ADAPTIVE
+```
+
+`BOTTOM_CENTER_SAFE` is the universal future base policy. It is a fixed, readable lower-center safe anchor, is `STATIC`, and does not require spatial video analysis. Category overrides may select or configure another placement policy later, but they must never select coordinates.
+
+Category overrides may eventually influence:
+
+- typography direction and emphasis treatment;
+- caption chunking preferences, stability, and readability thresholds;
+- animation family and bounded intensity;
+- placement preferences, but not coordinates;
+- glow/effects strength.
+
+Category logic must not create separate renderers, directly choose coordinates, classify emotion, rewrite transcript semantics, or bypass the universal pipeline.
+
+## 4. Initial style character mapping
+
+This table describes direction only. It does not define final fonts, animation values, or implementation classes.
+
+| Content category | Initial style character |
+|---|---|
+| `PODCAST_INTERVIEW` | Calm / stable / readable |
+| `TALKING_HEAD` | Conversational / editorial |
+| `EDUCATIONAL_TUTORIAL` | Informative / clarity-first |
+| `PRODUCT_TECH` | Polished / technical |
+| `SOCIAL_ENTERTAINMENT` | Energetic / expressive |
+| `GAMING_STREAM` | High-energy / punchy |
+| `SPORTS` | Dynamic / strong |
+| `CINEMATIC_STORY` | Elegant / restrained |
+| `OTHER` | Universal base |
+
+Category and style family must not become one-to-one implementations. `GAMING_STREAM` and `SPORTS`, for example, may share typography or animation character while retaining different placement preferences. Several categories may resolve to the same future style family with different bounded overrides.
 
 ## 5. Emotion and energy metadata
 
@@ -93,23 +188,53 @@ All modulation should be clamped by the selected style family. It must never mov
 
 ## 6. Placement responsibility
 
-The style family supplies preference and safety policy. Frame analysis and the placement planner choose the actual safe rectangle.
+The future universal base uses `BOTTOM_CENTER_SAFE`: one fixed lower-center safe anchor throughout the video. This stable default favors readability and predictable eye movement and does not require person detection, clutter scoring, or other spatial analysis.
 
-```text
-Style family preference:
-  prefer lower-center
-  strongly avoid faces
-  penalize movement
+A category may optionally select or configure a `PlacementPolicy`. Categories must never directly choose coordinates. The policy owns placement intent; layout or the adaptive placement engine owns actual geometry.
 
-Frame analysis:
-  lower-center is blocked
-  upper-right is the safest eligible region
+| Policy type | Behavior | Spatial analysis required? |
+|---|---|---|
+| `STATIC` | Use a predefined safe anchor through existing layout geometry | No |
+| `ADAPTIVE` | Use spatial evidence and placement scoring to choose an eligible location | Yes |
 
-Placement result:
-  use upper-right for the affected segment
-```
+Suggested future policy families are intentionally limited to:
 
-A future placement preference may include preferred anchors, forbidden-content types, movement penalty, and avoidance strength. It must not contain per-frame coordinates. Existing person, protected-head, foreground, clutter, motion, safe-zone, and hysteresis scoring remains the authority for actual location.
+| Policy family | Type | Intended responsibility |
+|---|---|---|
+| `BOTTOM_CENTER_SAFE` | `STATIC` | Universal fixed lower-center safe anchor |
+| `FACE_AWARE` | `ADAPTIVE` | Avoid important face and mouth regions |
+| `CONTENT_AWARE` | `ADAPTIVE` | Avoid diagrams, UI, products, HUD, or other protected content |
+| `ACTION_AWARE` | `ADAPTIVE` | Avoid important motion and action corridors |
+| `COMPOSITION_AWARE` | `ADAPTIVE` | Respect negative space and cinematic composition |
+
+These are design directions, not implementation classes or completed policies. A future adaptive policy may configure preferred anchors, protected-content types, movement penalty, and avoidance strength, but it still must not contain per-frame coordinates. Existing person, protected-head, foreground, clutter, motion, safe-zone, and hysteresis scoring remains reusable for adaptive policies.
+
+### Category placement direction
+
+| Category | Initial/future direction |
+|---|---|
+| `PODCAST_INTERVIEW` | `BOTTOM_CENTER_SAFE` initially |
+| `TALKING_HEAD` | `BOTTOM_CENTER_SAFE` initially; `FACE_AWARE` later if justified |
+| `EDUCATIONAL_TUTORIAL` | `CONTENT_AWARE` later |
+| `PRODUCT_TECH` | `CONTENT_AWARE` or product-aware configuration later |
+| `SOCIAL_ENTERTAINMENT` | Moderately adaptive policy later |
+| `GAMING_STREAM` | `CONTENT_AWARE` or HUD-aware configuration later |
+| `SPORTS` | `ACTION_AWARE` later |
+| `CINEMATIC_STORY` | `COMPOSITION_AWARE` later |
+| `OTHER` | `BOTTOM_CENTER_SAFE` |
+
+Until a category override is implemented and selected with sufficient confidence, every category falls back to `BOTTOM_CENTER_SAFE`.
+
+### Current V3 versus future universal base
+
+These behaviors must remain distinct in design and regression documentation:
+
+| Scope | Placement behavior |
+|---|---|
+| **Current Style V3 behavior** | Forces existing smart adaptive placement. Spatial analysis and placement scoring determine the actual region. This is the historical/current V3 regression behavior. |
+| **Future universal base behavior** | Uses static `BOTTOM_CENTER_SAFE`. It does not run spatial analysis unless a selected category policy overrides the base with an adaptive policy. |
+
+This architecture decision does not rename or redefine current Style V3.
 
 ## 7. Future pipeline flow
 
@@ -117,14 +242,19 @@ A future placement preference may include preferred anchors, forbidden-content t
 Input video
   -> video metadata and transcription
   -> VideoProfiler
-  -> VideoProfile {category evidence, continuous metadata, confidence}
-  -> StyleSelector {user override > confident selection > safe fallback}
-  -> StyleProfile {typography, effects, density, placement preference}
+  -> VideoProfile {category evidence, format/subgenre metadata, confidence}
+  -> StyleSelector {user override > confident selection > OTHER fallback}
+  -> universal base StyleProfile
+  -> bounded category overrides
+  -> EmotionModulator {continuous energy/emotion metadata}
+  -> resolved StyleProfile {typography, effects, density}
+  -> resolve PlacementPolicy {base BOTTOM_CENTER_SAFE + optional category override}
+  -> if STATIC: skip spatial analysis
+  -> if ADAPTIVE: run required spatial analysis
   -> caption chunking
   -> caption semantic analysis
   -> base AnimationPolicy
-  -> EmotionModulator (bounded parameter adjustment)
-  -> current frame analysis and placement planning
+  -> resolve placement {predefined safe anchor or adaptive placement plan}
   -> current layout-state generation
   -> current rendering and compositing
   -> output video
@@ -140,8 +270,9 @@ These are future contracts, not proposed classes for the current codebase.
 |---|---|---|---|
 | `VideoProfile` | Constructed profiler evidence | Immutable video-level category probabilities, confidence, energy metadata, and evidence provenance | `pipeline.py` owns and passes it; it should not live in `vision.py` |
 | `VideoProfiler` | Input path, `VideoInfo`, optional transcript summary, optional sampled visual/audio evidence | `VideoProfile` | Called by `pipeline.py` after probing/transcription and before automatic style selection |
-| `StyleSelector` | `VideoProfile`, platform constraints, user override | Selected category, style-family key, and selection reason/confidence | Called by `pipeline.py`; explicit user choice must win |
-| `StyleProfile` | Style-family definition plus supported user overrides | Resolved declarative typography, effects, density, and placement preferences | Resolved by `styles.py`/`style_resolver.py`, then consumed by existing stages |
+| `StyleSelector` | `VideoProfile`, platform constraints, universal base, user override | Selected category, bounded override set, optional placement-policy override, and selection reason/confidence; low confidence resolves to `OTHER` | Called by `pipeline.py`; explicit user choice must win |
+| `StyleProfile` | Universal base plus supported category, emotion, and user overrides | Resolved declarative typography, effects, density, and readability values | Resolved by `styles.py`/`style_resolver.py`, then consumed by existing stages |
+| `PlacementPolicy` | Universal `BOTTOM_CENTER_SAFE` base plus an optional category override | `STATIC` safe-anchor configuration or `ADAPTIVE` placement constraints; never coordinates | Resolved by `pipeline.py` before deciding whether to invoke `vision.py` and `placement.py` |
 | `AnimationPolicy` | Resolved style profile, caption timing, and semantic annotations | Bounded reveal/entrance durations, scale deltas, glow and easing parameters | Constructed before `LayoutEngine`; consumed by `layout.py` and `renderer.py` |
 | `EmotionModulator` | Base animation policy plus continuous metadata and confidence | A clamped animation policy with provenance | Invoked by `pipeline.py` after style selection and before layout generation |
 
@@ -154,7 +285,7 @@ Introducing these contracts will require moving automatic style resolution later
 | Transcription | `transcriber.py`, `transcript_align.py`, `speech_alignment.py` | **REUSE AS-IS** |
 | Chunking | `caption_chunker.py`, `caption_chunker_v2.py`, `chunking_rules.py` | **SMALL ADAPTATION** to accept density targets; preserve algorithms |
 | Semantic emphasis | `caption_analysis.py`, `semantic_rules.py` | **SMALL ADAPTATION** to expose style-neutral scores consistently |
-| Placement | `vision.py`, `placement.py` | **SMALL ADAPTATION** to accept a placement preference; keep spatial analysis independent of semantic understanding |
+| Placement | Fixed layout anchors in `layout.py`; adaptive analysis in `vision.py` and `placement.py` | **SMALL ADAPTATION** to resolve a policy first: reuse fixed geometry for `STATIC`, invoke existing spatial analysis only for `ADAPTIVE` |
 | Typography | `typography.py`, declarative definitions in `styles.py` | **REUSE AS-IS** initially; existing font registry and pairs are suitable extension points |
 | Glow/effects | `StyleConfig`, V3 values in `styles.py`, drawing in `renderer.py` | **SMALL ADAPTATION** so a resolved profile supplies parameters |
 | Animation | State generation and timing helpers in `layout.py` | **FUTURE REFACTOR** into a policy only after behavior tests cover the extraction |
@@ -164,7 +295,7 @@ Introducing these contracts will require moving automatic style resolution later
 
 ## 10. Current Style V3 mapping
 
-Style V3 is the first reference for `CLEAN_EDITORIAL`, primarily mapped from `TALKING_HEAD`. It has a restrained base with a recognizable script accent, so it can also inform a future `SOCIAL_ENERGETIC` family without being changed.
+Style V3 is closest to the future `TALKING_HEAD` base/reference behavior and remains the first reference for the `CLEAN_EDITORIAL` direction. The ASUS Zephyrus example is `PRODUCT_TECH`, which would eventually apply polished technical overrides to the universal base. Current V3 must not be renamed or modified as part of this design work.
 
 Current characteristics:
 
@@ -182,10 +313,10 @@ These values are a regression baseline, not universal defaults for every future 
 
 ## 11. Recommended implementation order
 
-1. Define and test data contracts for `VideoProfile`, selection result, `StyleProfile`, placement preference, and `AnimationPolicy`; keep all defaults equivalent to V3/baseline behavior.
+1. Define and test data contracts for `VideoProfile`, selection result, `StyleProfile`, `PlacementPolicy`, and `AnimationPolicy`; make `BOTTOM_CENTER_SAFE` the universal static placement default.
 2. Add an explicit, deterministic category/style-family input for development and evaluation before building automatic classification.
 3. Adapt style resolution to consume one style profile while retaining V1/V2/V3 compatibility wrappers.
-4. Allow chunking and placement to consume resolved density and placement preferences without knowing the category name.
+4. Allow chunking to consume resolved density and placement to consume a resolved policy without either subsystem knowing the category name. Gate spatial analysis on `PlacementPolicy.type == ADAPTIVE`.
 5. Extract a bounded animation policy from existing layout timing only after state/hash regression coverage is expanded.
 6. Add rule-based or metadata-based profile selection and measure selection quality on a labeled video set.
 7. Add learned/VLM profiling only if the labeled evaluation shows that deterministic evidence is insufficient.
@@ -202,7 +333,7 @@ Each step should ship behind explicit configuration and preserve the current Sty
 - Final font assets, palettes, and style-family presets.
 - New render paths or one renderer per category.
 - Animation extraction from `layout.py`.
-- Placement-engine changes, HUD/object-specific detectors, or semantic scene understanding.
+- Placement-policy implementations, placement-engine changes, HUD/object-specific detectors, or semantic scene understanding.
 - Shared video-frame caches and profiler performance optimization.
 - CLI/API changes and automatic-style flags.
 - Changes to V1, V2, V3, tests, or benchmark artifacts.
