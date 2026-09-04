@@ -11,10 +11,11 @@ bundled in the package; rendering does not download fonts or substitute them.
 | allura_regular | Allura-Regular.ttf | [Google Fonts Allura](https://github.com/google/fonts/tree/main/ofl/allura) | OFL-Allura.txt |
 | instrument_serif_italic | InstrumentSerif-Italic.ttf | [Instrument Serif](https://github.com/Instrument/instrument-serif) | OFL-InstrumentSerif.txt |
 
-V3 uses Roboto Bold (700) and Allura Regular. Primary resolved optical scale
-is 1.00. Allura's pair scale is 1.25 with its existing 1.20 font compensation,
-so the resolved highlight scale is exactly 1.50. Its upward baseline adjustment
-remains 0.025 of its own em. Script is drawn as a whole run at zero tracking.
+V3 uses Montserrat Bold (700) and Allura Regular. Primary resolved optical scale
+is 1.00. Allura's pair scale is 1.375 with its 1.20 font compensation and V3's
+1.12 keyword multiplier, giving a final highlight scale of 1.848. Its upward
+baseline adjustment is 0.030 of its own em. Script is drawn as a whole run at
+zero tracking.
 
 Roboto-Bold.ttf is a static instance of canonical Google Fonts Roboto v3.015
 (`Roboto[wdth,wght].ttf`), fixed at native `wght=700`, `wdth=100` using the
@@ -28,5 +29,5 @@ Source SHA-256: `d7598e12c5dbef095ff8272cfc55da0250bd07fbdecbac8a530b9b277872a13
 
 Bundled static SHA-256: `052f37954cc7f3ba979cca370959ea07a891b254c823e3a2defd87e41c07bd6a`.
 
-V1/V2 retain their existing font files and typography pairs. Montserrat Bold
-and ExtraBold remain registered but are not used by the V3 pair.
+V1/V2 retain their existing font files and typography pairs. Roboto Bold remains
+registered for explicit custom pairs.

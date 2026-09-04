@@ -25,11 +25,13 @@ def transcribe(
     device: str = "cuda",
     compute_type: str = "float16",
     cpu_model_size: str | None = None,
+    speech_timing: bool = False,
 ) -> list[Word]:
     """Transcribe audio locally, falling back to CPU/int8 when CUDA fails."""
     audio_path = Path(audio_path)
     if not audio_path.is_file():
         raise FileNotFoundError(f"Audio file not found: {audio_path}")
+    timing_options = {"speech_timing": True} if speech_timing else {}
 
     if device.lower() == "cuda" and not _cuda_available():
         fallback_model = cpu_model_size or _default_cpu_model(language)
@@ -40,11 +42,11 @@ def transcribe(
             stacklevel=2,
         )
         model = _load_model(fallback_model, "cpu", "int8")
-        return _transcribe_with_model(model, audio_path, language, prompt)
+        return _transcribe_with_model(model, audio_path, language, prompt, **timing_options)
 
     try:
         model = _load_model(model_size, device, compute_type)
-        return _transcribe_with_model(model, audio_path, language, prompt)
+        return _transcribe_with_model(model, audio_path, language, prompt, **timing_options)
     except Exception as gpu_exc:
         if device.lower() == "cpu":
             raise
@@ -59,7 +61,7 @@ def transcribe(
 
         try:
             model = _load_model(fallback_model, "cpu", "int8")
-            return _transcribe_with_model(model, audio_path, language, prompt)
+            return _transcribe_with_model(model, audio_path, language, prompt, **timing_options)
         except Exception as cpu_exc:
             raise RuntimeError(
                 "faster-whisper failed on both CUDA and CPU. "
@@ -98,6 +100,8 @@ def _transcribe_with_model(
     audio_path: Path,
     language: str,
     prompt: str | None,
+    *,
+    speech_timing: bool = False,
 ) -> list[Word]:
     """Run faster-whisper and convert its lazy segment stream to Word models."""
     kwargs: dict[str, Any] = {
@@ -109,6 +113,13 @@ def _transcribe_with_model(
     }
     if prompt:
         kwargs["initial_prompt"] = prompt[:PROMPT_CHAR_LIMIT]
+    if speech_timing:
+        # Whisper's default VAD retains pauses shorter than two seconds and
+        # pads speech by 400 ms. Those pauses get absorbed into word bounds.
+        kwargs["vad_parameters"] = {
+            "min_silence_duration_ms": 100,
+            "speech_pad_ms": 30,
+        }
 
     segments, _info = model.transcribe(str(audio_path), **kwargs)
 
@@ -118,8 +129,20 @@ def _transcribe_with_model(
             text = word.word.strip()
             if not text or word.start is None or word.end is None:
                 continue
+            prob = float(getattr(word, "probability", 1.0)) if getattr(word, "probability", None) is not None else 1.0
+            s_val = float(word.start)
+            e_val = float(word.end)
             words.append(
-                Word(text=text, start=float(word.start), end=float(word.end))
+                Word(
+                    text=text,
+                    start=s_val,
+                    end=e_val,
+                    confidence=prob,
+                    asr_start=s_val,
+                    asr_end=e_val,
+                    aligned_start=s_val,
+                    aligned_end=e_val,
+                )
             )
     return words
 

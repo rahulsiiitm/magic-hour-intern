@@ -1,0 +1,167 @@
+"""Align transcript letters to audio, independently of Whisper's word clock.
+
+CTC blank frames are silence/continuation, not evidence that the next word has
+started. Word onsets use the first aligned *letter* frame, excluding blanks and
+word separators. Inference uses bounded overlapping windows on the source audio.
+"""
+
+from __future__ import annotations
+
+from dataclasses import replace
+from functools import lru_cache
+from pathlib import Path
+import unicodedata
+import warnings
+
+import numpy as np
+
+from .models import Word
+
+
+ALIGNMENT_MODEL = "facebook/wav2vec2-base-960h"
+ALIGNMENT_REVISION = "22aad52d435eb6dbaf354bdad9b0da84ce7d6156"
+SAMPLE_RATE = 16000
+
+
+def _audio_time_offset(audio_path: str | Path) -> float:
+    """Locate decoded audio sample zero on FFmpeg's normalized media timeline."""
+    import av
+
+    with av.open(str(audio_path)) as container:
+        origin = (container.start_time or 0) / av.time_base
+        first = next(container.decode(audio=0))
+        return float((first.pts or 0) * first.time_base) - origin
+
+
+@lru_cache(maxsize=1)
+def _load_aligner():
+    try:
+        from transformers import Wav2Vec2ForCTC, Wav2Vec2Processor
+    except ImportError as exc:
+        raise RuntimeError(
+            "Word-level alignment requires transformers. Install the project dependencies."
+        ) from exc
+    options = {"revision": ALIGNMENT_REVISION, "local_files_only": True}
+    try:
+        processor = Wav2Vec2Processor.from_pretrained(ALIGNMENT_MODEL, **options)
+        model = Wav2Vec2ForCTC.from_pretrained(ALIGNMENT_MODEL, **options).eval()
+    except OSError:
+        options["local_files_only"] = False
+        processor = Wav2Vec2Processor.from_pretrained(ALIGNMENT_MODEL, **options)
+        model = Wav2Vec2ForCTC.from_pretrained(ALIGNMENT_MODEL, **options).eval()
+    return processor, model
+
+
+def _emissions(audio: np.ndarray, processor, model):
+    import torch
+
+    stride = int(np.prod(model.config.conv_stride))
+    receptive_field = 1
+    jump = 1
+    for kernel, step in zip(model.config.conv_kernel, model.config.conv_stride):
+        receptive_field += (kernel - 1) * jump
+        jump *= step
+    hop, context = 10 * SAMPLE_RATE, SAMPLE_RATE
+    scores, times = [], []
+    with torch.inference_mode():
+        for core_start in range(0, len(audio), hop):
+            core_end = min(core_start + hop, len(audio))
+            begin, end = max(0, core_start - context), min(len(audio), core_end + context)
+            samples = audio[begin:end]
+            if len(samples) < receptive_field:
+                continue
+            inputs = processor(samples, sampling_rate=SAMPLE_RATE, return_tensors="pt")
+            logits = model(inputs.input_values).logits[0].log_softmax(-1).cpu().numpy()
+            centers = begin + np.arange(len(logits)) * stride + receptive_field / 2
+            keep = (centers >= core_start) & (centers < core_end)
+            scores.append(logits[keep])
+            times.append(centers[keep] / SAMPLE_RATE)
+    if not scores:
+        raise ValueError("Audio is too short for word alignment.")
+    return np.concatenate(scores), np.concatenate(times), stride / SAMPLE_RATE
+
+
+def _ctc_path(log_probs: np.ndarray, tokens: list[int], blank: int) -> np.ndarray:
+    """Viterbi path over blank/letter states, including repeated-letter rules."""
+    if not tokens:
+        return np.zeros(len(log_probs), dtype=np.int32)
+    labels = np.full(2 * len(tokens) + 1, blank, dtype=np.int32)
+    labels[1::2] = tokens
+    skip = np.zeros(len(labels), dtype=bool)
+    skip[2:] = (labels[2:] != blank) & (labels[2:] != labels[:-2])
+    previous = np.full(len(labels), -np.inf)
+    previous[0] = 0
+    back = np.zeros((len(log_probs), len(labels)), dtype=np.uint8)
+    for frame, emission in enumerate(log_probs):
+        stay = previous
+        advance = np.r_[-np.inf, previous[:-1]]
+        jump = np.r_[-np.inf, -np.inf, previous[:-2]]
+        jump[~skip] = -np.inf
+        options = np.stack((stay, advance, jump))
+        back[frame] = np.argmax(options, axis=0)
+        previous = options.max(axis=0) + emission[labels]
+    state = len(labels) - (1 if previous[-1] >= previous[-2] else 2)
+    if not np.isfinite(previous[state]):
+        raise ValueError("Transcript has more acoustic tokens than the audio can align.")
+    path = np.empty(len(log_probs), dtype=np.int32)
+    for frame in range(len(log_probs) - 1, -1, -1):
+        path[frame] = state
+        state -= int(back[frame, state])
+    return path
+
+
+def _align_emissions(words, log_probs, frame_times, frame_duration, vocab, blank):
+    tokens, owners = [], []
+    separator = vocab["|"]
+    for index, word in enumerate(words):
+        normalized = unicodedata.normalize("NFKD", word.text.replace("’", "'"))
+        letters = [vocab[c] for c in normalized.upper() if c in vocab and (c.isalpha() or c == "'")]
+        if not letters:
+            raise ValueError(f"Cannot acoustically align token {word.text!r}; supply its spoken spelling.")
+        if tokens:
+            tokens.append(separator)
+            owners.append(-1)
+        tokens.extend(letters)
+        owners.extend([index] * len(letters))
+    path = _ctc_path(log_probs, tokens, blank)
+    result = []
+    owners = np.asarray(owners)
+    token_ids = np.asarray(tokens)
+    token_frames = (path % 2) == 1
+    token_positions = np.maximum(0, (path - 1) // 2)
+    for index, word in enumerate(words):
+        frames = np.flatnonzero(token_frames & (owners[token_positions] == index))
+        if not len(frames):
+            raise ValueError(f"No acoustic evidence aligned for word {word.text!r}.")
+        start = float(frame_times[frames[0]])
+        end = float(frame_times[frames[-1]] + frame_duration)
+        score = float(np.exp(log_probs[frames, token_ids[token_positions[frames]]]).mean())
+        result.append(replace(
+            word, start=start, end=end, aligned_start=start, aligned_end=end,
+            asr_start=word.asr_start if word.asr_start is not None else word.start,
+            asr_end=word.asr_end if word.asr_end is not None else word.end,
+            alignment_score=score, alignment_source="wav2vec2-ctc",
+        ))
+    return result
+
+
+def align_words(audio_path: str | Path, words: list[Word], *, language: str = "en") -> list[Word]:
+    if not words:
+        return words
+    if not language.lower().startswith("en"):
+        warnings.warn("Acoustic word alignment currently supports English; retaining ASR timing.", RuntimeWarning)
+        return words
+    from faster_whisper.audio import decode_audio
+
+    audio = decode_audio(str(audio_path), sampling_rate=SAMPLE_RATE)
+    processor, model = _load_aligner()
+    emissions, times, frame_duration = _emissions(audio, processor, model)
+    # decode_audio returns samples, without their container PTS. A clip may
+    # have leading video before its first audio sample (43 ms in the benchmark).
+    times = times + _audio_time_offset(audio_path)
+    aligned = _align_emissions(words, emissions, times, frame_duration,
+                              processor.tokenizer.get_vocab(), model.config.pad_token_id)
+    uncertain = [word.text for word in aligned if word.alignment_score < .1]
+    if uncertain:
+        warnings.warn(f"Low-confidence word alignments need review: {', '.join(uncertain)}", RuntimeWarning)
+    return aligned

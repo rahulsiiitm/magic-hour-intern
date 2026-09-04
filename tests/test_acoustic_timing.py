@@ -1,0 +1,183 @@
+"""Speech-boundary regressions from the Tom Holland benchmark."""
+
+import tempfile
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
+
+import cv2
+import numpy as np
+
+from magic_hour_subtitles.caption_analysis import analyze_captions
+from magic_hour_subtitles.compositor import _compose_normal, compose
+from magic_hour_subtitles.ffmpeg import run_ffmpeg
+from magic_hour_subtitles.layout import LayoutEngine, resolve_visual_config
+from magic_hour_subtitles.models import Caption, FontRole, LayoutConfig, PipelineConfig, StyleConfig, VideoInfo, Word
+from magic_hour_subtitles.forced_alignment import _align_emissions, _audio_time_offset, _ctc_path
+from magic_hour_subtitles.pipeline import run_pipeline
+from magic_hour_subtitles.styles import resolve_style_v3_config
+from magic_hour_subtitles.transcriber import _transcribe_with_model, transcribe
+
+
+class AcousticTimingTests(unittest.TestCase):
+    def test_word_onsets_follow_letters_not_previous_speech_or_blank_frames(self):
+        vocab = {'<pad>': 0, '|': 1, 'A': 2, 'B': 3}
+        emissions = np.full((20, 4), -12.0)
+        emissions[:, 0] = 0
+        emissions[2:8, 0] = -12
+        emissions[2:8, 2] = 0  # Previous word is still audible.
+        emissions[8, 1] = 0
+        emissions[13:16, 0] = -12
+        emissions[13:16, 3] = 0
+        words = [Word('a', 0, .08), Word('b', .08, .32)]
+        aligned = _align_emissions(words, emissions, np.arange(20) * .02, .02, vocab, 0)
+        self.assertAlmostEqual(aligned[1].start, .26)
+        self.assertAlmostEqual(aligned[1].asr_start, .08)
+        self.assertEqual(words[1].start, .08)
+        self.assertEqual(aligned[1].alignment_source, 'wav2vec2-ctc')
+
+    def test_repeated_letters_require_a_separating_blank(self):
+        scores = np.full((5, 3), -12.)
+        scores[np.arange(5), [0, 2, 0, 2, 0]] = 0
+        path = _ctc_path(scores, [2, 2], 0)
+        self.assertEqual(path.tolist(), [0, 1, 2, 3, 4])
+
+    def test_impossible_alignment_fails_instead_of_using_early_asr_timing(self):
+        with self.assertRaises(ValueError):
+            _ctc_path(np.zeros((2, 3)), [2, 2, 2], 0)
+
+    def test_transcription_retains_raw_timing_for_the_separate_alignment_stage(self):
+        model = Mock()
+        model.transcribe.return_value = (iter([SimpleNamespace(words=[
+            SimpleNamespace(word='only', start=12.28, end=12.76, probability=.9),
+        ])]), object())
+        result = _transcribe_with_model(model, Path('audio.mp3'), 'en', None, speech_timing=True)
+        self.assertEqual(result[0].start, 12.28)
+        self.assertEqual(model.transcribe.call_args.kwargs['vad_parameters'],
+                         {'min_silence_duration_ms': 100, 'speech_pad_ms': 30})
+        self.assertEqual(result[0].asr_start, 12.28)
+
+    def test_cpu_fallback_keeps_speech_timing_enabled(self):
+        with tempfile.TemporaryDirectory() as temp:
+            audio = Path(temp) / 'audio.mp3'
+            audio.write_bytes(b'audio')
+            with patch('magic_hour_subtitles.transcriber._cuda_available', return_value=False), \
+                 patch('magic_hour_subtitles.transcriber._load_model'), \
+                 patch('magic_hour_subtitles.transcriber._transcribe_with_model') as run:
+                with self.assertWarns(RuntimeWarning):
+                    transcribe(audio, speech_timing=True)
+                self.assertTrue(run.call_args.kwargs['speech_timing'])
+
+    def test_crowded_caption_cannot_clamp_word_before_aligned_onset(self):
+        video = VideoInfo(640, 360, 30, 3)
+        style, layout = resolve_visual_config(video, StyleConfig(style_v3=True), LayoutConfig())
+        engine = LayoutEngine(video, style, layout)
+        words = [Word('a', 1, 1.1, aligned_start=1),
+                 Word('pause', 1.1, 1.8, aligned_start=1.79)]
+        states = engine.build_dynamic_states(analyze_captions([Caption(words)]))
+        onset = min(s.start for s in states if any(w.text == 'pause' for w in s.rendered_words))
+        self.assertGreaterEqual(onset, 1.79)
+
+    def test_opening_fade_default_and_explicit_disable(self):
+        video = VideoInfo(640, 360, 30, 3)
+        self.assertEqual(resolve_style_v3_config(video, StyleConfig()).opening_fade_duration_ms, 600)
+        self.assertEqual(resolve_style_v3_config(video, StyleConfig(opening_fade_duration_ms=0)).opening_fade_duration_ms, 0)
+
+    def test_opening_word_is_capitalized_and_measured_as_a_highlight(self):
+        words = [Word('close', .1, .4), Word('to', .45, .55), Word('them', .6, .8)]
+        with tempfile.TemporaryDirectory() as temp:
+            source = Path(temp) / 'in.mp4'
+            source.write_bytes(b'video')
+            config = PipelineConfig(source, Path(temp) / 'out.mp4', StyleConfig(), LayoutConfig(), style_v3=True)
+            with patch('magic_hour_subtitles.pipeline.transcribe', return_value=words), \
+                 patch('magic_hour_subtitles.pipeline.align_words', return_value=words) as align, \
+                 patch('magic_hour_subtitles.pipeline.VisionAnalyzer.analyze', return_value=[]), \
+                 patch('magic_hour_subtitles.pipeline.compose') as render:
+                run_pipeline(config, video_info=VideoInfo(640, 360, 30, 1))
+            first = render.call_args.kwargs['states'][0].rendered_words[0]
+            self.assertEqual(first.text, 'Close')
+            self.assertEqual(first.font_role, FontRole.HIGHLIGHT)
+            self.assertEqual(align.call_args.args[1][0].text, 'close')
+            self.assertEqual(words[0].text, 'close')
+
+        opening = analyze_captions([Caption(words)], opening_word=words[0])[0]
+        later = analyze_captions([Caption([Word('close', 2, 2.3), Word('to', 2.4, 2.5), Word('them', 2.6, 2.8)])],
+                                 opening_word=words[0])[0]
+        self.assertEqual(opening.v3_hero_index, 0)
+        self.assertIn(0, opening.keyword_indices)
+        self.assertNotEqual(later.hero_reason, 'opening-word')
+
+    def test_decoded_audio_is_mapped_back_to_its_delayed_video_timestamp(self):
+        from faster_whisper.audio import decode_audio
+        with tempfile.TemporaryDirectory() as temp:
+            source = Path(temp) / 'delayed.mp4'
+            run_ffmpeg('-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=black:s=64x64:r=30:d=1',
+                       '-itsoffset', '0.2', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=0.7',
+                       '-c:v', 'libx264', '-c:a', 'aac', str(source))
+            samples = decode_audio(str(source), sampling_rate=16000)
+            first_signal = np.flatnonzero(np.abs(samples) > .02)[0] / 16000
+            self.assertAlmostEqual(first_signal + _audio_time_offset(source), .2, delta=.01)
+
+    def test_encoded_short_word_is_visible_and_never_precedes_its_acoustic_onset(self):
+        # Sparse sources must gain animation frames before the text overlay.
+        for fps in (4, 24, 30, 60):
+            with self.subTest(fps=fps), tempfile.TemporaryDirectory() as temp:
+                source, output = Path(temp) / 'source.mp4', Path(temp) / 'out.mp4'
+                run_ffmpeg('-v', 'error', '-y', '-f', 'lavfi', '-i', f'color=black:s=320x180:r={fps}:d=1',
+                           '-c:v', 'libx264', str(source))
+                video = VideoInfo(320, 180, fps, 1)
+                style, layout = resolve_visual_config(video, StyleConfig(style_v3=True, opening_fade_duration_ms=0), LayoutConfig())
+                engine = LayoutEngine(video, style, layout)
+                onset = .543
+                word = Word('I', onset, onset + .02, aligned_start=onset, aligned_end=onset + .02,
+                            alignment_source='wav2vec2-ctc')
+                states = engine.build_dynamic_states(analyze_captions([Caption([word])]))
+                compose(source, output, states, video, style)
+                capture = cv2.VideoCapture(str(output))
+                output_fps = capture.get(cv2.CAP_PROP_FPS)
+                self.assertAlmostEqual(output_fps, max(30, fps))
+                visible = []
+                try:
+                    index = 0
+                    while True:
+                        ok, frame = capture.read()
+                        if not ok:
+                            break
+                        # Count the beginning of the fade, not only opaque text.
+                        if frame.max() > 30:
+                            visible.append(index / output_fps)
+                        index += 1
+                finally:
+                    capture.release()
+                self.assertTrue(visible)
+                self.assertGreaterEqual(visible[0], onset)
+                self.assertLessEqual(visible[0], onset + .03 + 1 / output_fps + .01)
+
+    def test_encoded_opening_fades_picture_without_delaying_timeline(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source, overlay, output = [root / name for name in ('source.mp4', 'overlay.mkv', 'out.mp4')]
+            run_ffmpeg('-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=white:s=64x64:r=30:d=1',
+                       '-c:v', 'libx264', str(source))
+            run_ffmpeg('-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=black@0:s=64x64:r=30:d=1,format=rgba',
+                       '-c:v', 'png', str(overlay))
+            _compose_normal(source, overlay, output, opening_fade_seconds=.6)
+            capture = cv2.VideoCapture(str(output))
+            try:
+                brightness = []
+                for index in (0, 9, 24):
+                    capture.set(cv2.CAP_PROP_POS_FRAMES, index)
+                    ok, frame = capture.read()
+                    self.assertTrue(ok)
+                    brightness.append(float(frame.mean()))
+                self.assertLess(brightness[0], 3)
+                self.assertTrue(100 < brightness[1] < 150)
+                self.assertGreater(brightness[2], 250)
+                self.assertEqual(capture.get(cv2.CAP_PROP_FRAME_COUNT), 30)
+            finally:
+                capture.release()
+
+
+if __name__ == '__main__':
+    unittest.main()

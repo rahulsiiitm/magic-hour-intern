@@ -17,8 +17,9 @@ from magic_hour_subtitles.caption_chunker import (
     PORTRAIT_MAX_WORDS,
 )
 from magic_hour_subtitles.models import PipelineConfig, PipelineDiagnostics
-from magic_hour_subtitles.placement import HEAD_SAFE_THRESHOLD
-from magic_hour_subtitles.styles import style_metadata
+from magic_hour_subtitles.placement import CANDIDATE_NAMES, HEAD_SAFE_THRESHOLD, ADAPTIVE_HEAD_SAFE_THRESHOLD
+from magic_hour_subtitles.styles import get_word_font_role, style_metadata
+from magic_hour_subtitles.models import FontRole
 from magic_hour_subtitles.typography import resolve_font_pair
 
 
@@ -116,6 +117,10 @@ def diagnostics_to_metadata(
     placements = {
         id(item.caption_plan): item for item in diagnostics.placement_plans
     }
+    placement_segments = {}
+    for item in diagnostics.placement_plans:
+        if item.display_start is not None:
+            placement_segments.setdefault(id(item.caption_plan), []).append(item)
     occlusions = {
         id(item.caption_plan): item for item in diagnostics.occlusion_decisions
     }
@@ -143,6 +148,11 @@ def diagnostics_to_metadata(
             and selected is not None
             and selected != previous_placement
         )
+        segments = placement_segments.get(id(plan), [])
+        if segments:
+            selected_person_overlap = max(p.person_overlaps.get(p.placement.name, 0.) for p in segments)
+            selected_foreground_overlap = max(p.foreground_overlaps.get(p.placement.name, 0.) for p in segments)
+            selected_head_overlap = max(p.head_overlaps.get(p.placement.name, 0.) for p in segments)
         caption_rows.append({
             "text": caption.text,
             "start": caption.start,
@@ -152,11 +162,9 @@ def diagnostics_to_metadata(
             "words": [word.text for word in caption.words],
             "tone": plan.tone.value,
             "hero_word": (
-                caption.words[plan.confident_emphasis_index].text
-                if (diagnostics.resolved_style.style_v2 or diagnostics.resolved_style.style_v3) and plan.confident_emphasis_index is not None
-                else (caption.words[plan.hero_emphasis_index].text
-                      if diagnostics.resolved_style.style_v1 and plan.hero_emphasis_index is not None
-                      else None)
+                next((word.text for index, word in enumerate(caption.words)
+                      if get_word_font_role(plan, index, diagnostics.resolved_style)
+                      is FontRole.HIGHLIGHT), None)
             ),
             "keywords": plan.keywords,
             "emphasized_words": [word for word, _kind in plan.expressions],
@@ -170,7 +178,7 @@ def diagnostics_to_metadata(
             ),
             "placement_moved": (
                 selected != placement.baseline_placement
-                if placement and selected else None
+                if placement and selected and placement.baseline_placement in CANDIDATE_NAMES else None
             ),
             "placement_changed_from_previous": changed,
             "placement_reason": placement.change_reason if placement else None,
@@ -180,13 +188,20 @@ def diagnostics_to_metadata(
             "foreground_type": placement.foreground_type if placement else None,
             "head_overlap": selected_head_overlap,
             "protected_head_conflict": (
-                selected_head_overlap > HEAD_SAFE_THRESHOLD
+                selected_head_overlap > (ADAPTIVE_HEAD_SAFE_THRESHOLD if segments else HEAD_SAFE_THRESHOLD)
                 if selected_head_overlap is not None else None
             ),
             "behind_subject": occlusion.enabled if occlusion else False,
             "behind_subject_reason": occlusion.reason if occlusion else None,
             "caption_occlusion": occlusion.caption_occlusion if occlusion else None,
         })
+        if segments:
+            caption_rows[-1]["placement_segments"] = [
+                {"start": p.display_start, "end": p.display_end, "placement": p.placement.name,
+                 "x": p.placement.x, "y": p.placement.y,
+                 "width": p.placement.width, "height": p.placement.height,
+                 "reason": p.change_reason} for p in segments
+            ]
         if selected is not None:
             previous_placement = selected
 
@@ -221,6 +236,13 @@ def diagnostics_to_metadata(
                 "start": word.start,
                 "end": word.end,
                 "duration": word.end - word.start,
+                "confidence": word.confidence,
+                "asr_start": word.asr_start,
+                "asr_end": word.asr_end,
+                "aligned_start": word.aligned_start,
+                "aligned_end": word.aligned_end,
+                "alignment_score": word.alignment_score,
+                "alignment_source": word.alignment_source,
             }
             for word in diagnostics.words
         ],
@@ -238,6 +260,9 @@ def calculate_metrics(metadata: dict[str, Any]) -> dict[str, Any]:
         max(0.0, float(captions[index]["start"]) - float(captions[index - 1]["end"]))
         for index in range(1, len(captions))
     ]
+    segments = [segment for caption in captions for segment in caption.get("placement_segments", [])]
+    placement_changes = (sum(a["placement"] != b["placement"] for a, b in zip(segments, segments[1:]))
+                         if segments else sum(item.get("placement_changed_from_previous") is True for item in captions))
     return {
         "word_count": len(words),
         "caption_count": len(captions),
@@ -251,9 +276,7 @@ def calculate_metrics(metadata: dict[str, Any]) -> dict[str, Any]:
         "long_caption_count": sum(value > LONG_CAPTION_SECONDS for value in durations),
         "one_word_caption_count": sum(value == 1 for value in counts),
         "average_boundary_pause": _average(boundary_pauses),
-        "placement_change_count": sum(
-            item.get("placement_changed_from_previous") is True for item in captions
-        ),
+        "placement_change_count": placement_changes,
         "placement_move_count": sum(item.get("placement_moved") is True for item in captions),
         "behind_subject_count": sum(item.get("behind_subject") is True for item in captions),
     }

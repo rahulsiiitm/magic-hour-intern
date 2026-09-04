@@ -195,6 +195,7 @@ class StyleV2Tests(unittest.TestCase):
             states = LayoutEngine(video, style, layout).build_dynamic_states(plans_for('massive'))
             with patch('magic_hour_subtitles.compositor.run_ffmpeg'), \
                  patch('magic_hour_subtitles.compositor._compose_final') as final:
+                final.side_effect = lambda _source, _overlay, output, *_args, **_kwargs: output.write_bytes(b'video')
                 compose(root/'input.mp4', root/'output.mp4', states, video, style, behind_subject=True)
                 self.assertFalse(final.call_args.kwargs['behind_subject'])
 

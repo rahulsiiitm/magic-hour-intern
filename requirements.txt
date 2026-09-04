@@ -1,5 +1,6 @@
 click
 faster-whisper
+transformers>=4.45,<5
 Pillow
 rich
 imageio-ffmpeg

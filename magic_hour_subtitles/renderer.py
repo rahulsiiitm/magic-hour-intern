@@ -100,26 +100,27 @@ class SubtitleRenderer:
             run = measure_word(self.style, word.text, word.font_role, word.scale)
             # Slot centers are fixed, including left/right script overhangs.
             x = word.x - (min(0, run.bbox[0]) + max(run.advance, run.bbox[2])) / 2
-            runs.append((word, run, x))
+            y = word.y + getattr(word, "y_offset", 0)
+            runs.append((word, run, x, y))
         if not runs:
             return img
         pad = shadow_padding(self.style)
-        left = floor(min(x + r.bbox[0] for w, r, x in runs)) - pad
-        top = floor(min(w.y + r.bbox[1] for w, r, x in runs)) - pad
-        right = ceil(max(x + r.bbox[2] for w, r, x in runs)) + pad
-        bottom = ceil(max(w.y + r.bbox[3] for w, r, x in runs)) + pad
+        left = floor(min(x + r.bbox[0] for w, r, x, y in runs)) - pad
+        top = floor(min(y + r.bbox[1] for w, r, x, y in runs)) - pad
+        right = ceil(max(x + r.bbox[2] for w, r, x, y in runs)) + pad
+        bottom = ceil(max(y + r.bbox[3] for w, r, x, y in runs)) + pad
         shadow = Image.new("RGBA", (max(1, right - left), max(1, bottom - top)))
         draw = ImageDraw.Draw(shadow)
-        for word, run, x in runs:
+        for word, run, x, y in runs:
             offset = self.style.shadow_offset
-            run.draw(draw, (x - left + offset, word.y - top + offset),
+            run.draw(draw, (x - left + offset, y - top + offset),
                      (0, 0, 0, round(self.style.shadow_alpha * word.opacity)))
         shadow = shadow.filter(ImageFilter.GaussianBlur(self.style.shadow_blur))
 
         if getattr(self.style, "white_glow_enabled", False):
             glow = Image.new("RGBA", shadow.size)
             glow_draw = ImageDraw.Draw(glow)
-            for word, run, x in runs:
+            for word, run, x, y in runs:
                 alpha = (
                     self.style.white_glow_highlight_alpha
                     if word.font_role is FontRole.HIGHLIGHT
@@ -127,7 +128,7 @@ class SubtitleRenderer:
                 )
                 run.draw(
                     glow_draw,
-                    (x - left, word.y - top),
+                    (x - left, y - top),
                     (255, 255, 255, round(alpha * word.opacity)),
                 )
             glow_blur = max(1.0, round(self.style.font_size * self.style.white_glow_blur_ratio, 2))
@@ -137,9 +138,9 @@ class SubtitleRenderer:
         img.alpha_composite(shadow, (left, top))
         layer = Image.new("RGBA", shadow.size)
         draw = ImageDraw.Draw(layer)
-        for word, run, x in runs:
+        for word, run, x, y in runs:
             color = self.highlight_color if word.font_role is FontRole.HIGHLIGHT else self.font_color
-            run.draw(draw, (x - left, word.y - top), (*color[:3], round(255 * word.opacity)))
+            run.draw(draw, (x - left, y - top), (*color[:3], round(255 * word.opacity)))
         img.alpha_composite(layer, (left, top))
         return img
 

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from dataclasses import replace
 from difflib import SequenceMatcher
 from pathlib import Path
 
@@ -48,7 +49,7 @@ def align_to_script(
         if tag == "equal":
             # Words match -- keep Whisper timing, use script spelling
             for w_word, s_text in zip(w_slice, s_slice):
-                result.append(Word(text=s_text, start=w_word.start, end=w_word.end))
+                result.append(replace(w_word, text=s_text))
 
         elif tag == "replace":
             # Whisper misheard -- redistribute timing across script words
@@ -77,7 +78,7 @@ def _smooth_timing(
     smoothed: list[Word] = []
     for word in words:
         end = word.end if word.end > word.start else word.start + 0.2
-        smoothed.append(Word(text=word.text, start=word.start, end=end))
+        smoothed.append(replace(word, end=end))
     return smoothed
 
 
@@ -116,7 +117,7 @@ def _merge_replace(
 
     if len(w_slice) == len(s_slice):
         for w_word, s_text in zip(w_slice, s_slice):
-            result.append(Word(text=s_text, start=w_word.start, end=w_word.end))
+            result.append(replace(w_word, text=s_text))
     else:
         # Distribute the full time span of the Whisper block evenly
         block_start = w_slice[0].start
@@ -128,7 +129,15 @@ def _merge_replace(
         for i, s_text in enumerate(s_slice):
             start = block_start + i * word_dur
             end = start + word_dur
-            result.append(Word(text=s_text, start=round(start, 3), end=round(end, 3)))
+            # Keep the original source interval and confidence distinct from
+            # the interpolated script timing. There is no one-to-one ASR token.
+            result.append(Word(
+                text=s_text, start=round(start, 3), end=round(end, 3),
+                confidence=min(word.confidence for word in w_slice),
+                asr_start=min(word.asr_start if word.asr_start is not None else word.start for word in w_slice),
+                asr_end=max(word.asr_end if word.asr_end is not None else word.end for word in w_slice),
+                aligned_start=round(start, 3), aligned_end=round(end, 3),
+            ))
 
 
 def _tokenize(text: str) -> list[str]:

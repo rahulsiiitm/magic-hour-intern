@@ -34,7 +34,8 @@ def diagnose_timing(video_id: str = "tom_holland_social_anxiety_01", style_key: 
         raise FileNotFoundError(f"Metadata not found for {video_id}")
 
     data = json.loads(metadata_path.read_text(encoding="utf-8"))
-    raw_words = [Word(text=w["text"], start=w["start"], end=w["end"]) for w in data["words"]]
+    raw_words = [Word(**{key: value for key, value in w.items()
+                         if key in Word.__dataclass_fields__}) for w in data["words"]]
 
     video_info = VideoInfo(
         width=data["width"],
@@ -42,17 +43,26 @@ def diagnose_timing(video_id: str = "tom_holland_social_anxiety_01", style_key: 
         fps=data["fps"],
         duration=data["duration"],
     )
-    style_config = StyleConfig(style_v3=True)
-    layout_config = LayoutConfig(words_per_chunk=3)
+    configuration = data.get("configuration", {})
+    style_config = StyleConfig(**configuration.get("style", {"style_v3": True}))
+    layout_config = LayoutConfig(**configuration.get("layout", {"words_per_chunk": 3}))
     resolved_style, resolved_layout = resolve_visual_config(video_info, style_config, layout_config)
     engine = LayoutEngine(video_info, resolved_style, resolved_layout)
 
     # 1. Chunking
-    captions = chunk_words(raw_words, portrait=False, phrase_polish=True)
-    captions = refine_phrase_boundaries(captions, portrait=False)
+    captions = []
+    cursor = 0
+    for caption in data.get("captions", []):
+        count = caption["word_count"]
+        captions.append(Caption(raw_words[cursor:cursor + count]))
+        cursor += count
+    if not captions:
+        captions = chunk_words(raw_words, portrait=video_info.height > video_info.width, phrase_polish=True)
+        captions = refine_phrase_boundaries(captions, portrait=video_info.height > video_info.width)
 
     # 2. Planning
-    plans = analyze_captions(captions)
+    opening = raw_words[0] if raw_words and (data.get("captions") or [{}])[0].get("hero_word") == raw_words[0].text else None
+    plans = analyze_captions(captions, opening_word=opening)
 
     # 3. State generation with timing calibration
     states = engine.build_dynamic_states(plans)
@@ -60,12 +70,14 @@ def diagnose_timing(video_id: str = "tom_holland_social_anxiety_01", style_key: 
     # Timing diagnostics from engine
     timing_diags = engine.timing_diagnostics
     timing_summary = engine.get_timing_diagnostics_summary()
+    timing_summary["acoustic_alignment_words"] = sum(w.alignment_source == "wav2vec2-ctc" for w in raw_words)
 
     records = []
     for d in timing_diags:
         records.append({
             "word": d.word,
             "raw_start": d.raw_start,
+            "aligned_start": d.aligned_start,
             "desired_visual_start": d.desired_visual_start,
             "actual_visual_start": d.actual_visual_start,
             "effective_delay_ms": d.effective_delay_ms,
@@ -97,11 +109,16 @@ def main():
 
     print("=" * 92)
     print(f"AGGREGATE TIMING SUMMARY:")
-    print(f"  Requested Delay:             {summary.get('requested_delay_ms', 0)} ms")
+    print(f"  Timing Architecture:         Speech-Anchored Reveal (Aligned Acoustic Onset + Offset)")
+    print(f"  Acoustic-aligned Words:      {summary.get('acoustic_alignment_words', 0)} (remaining words use ASR estimates)")
+    print(f"  Perceptual Offset Target:    {summary.get('requested_delay_ms', 0)} ms")
     print(f"  Total Words:                 {summary.get('total_words', len(records))}")
-    print(f"  Mean Effective Delay:        {summary.get('mean_effective_delay_ms', 0):.2f} ms")
-    print(f"  Median Effective Delay:      {summary.get('median_effective_delay_ms', 0):.2f} ms")
-    print(f"  Clamped Words:               {summary.get('num_clamped', 0)} ({summary.get('pct_clamped', 0):.1f}%)")
+    print(f"  Mean Visual Offset:          {summary.get('mean_visual_offset_ms', 0):.2f} ms")
+    print(f"  Median Visual Offset:        {summary.get('median_visual_offset_ms', 0):.2f} ms")
+    print(f"  95th Percentile Offset:      {summary.get('p95_visual_offset_ms', 0):.2f} ms")
+    print(f"  Words Before Aligned Onset:  {summary.get('words_before_onset', 0)}  (TARGET: 0)")
+    print(f"  Pauses > 200ms Preserved:    {summary.get('pauses_preserved', 0)} / {summary.get('total_pauses_gt_200', 0)} ({summary.get('pct_pauses_preserved', 100):.1f}%)")
+    print(f"  Timing Clamps:               {summary.get('num_timing_clamps', 0)} ({summary.get('pct_clamped', 0):.1f}%, mean clamp {summary.get('mean_clamp_amount_ms', 0):.2f} ms)")
     print(f"  Animations Full:             {summary.get('num_animations_full', 0)}")
     print(f"  Animations Shortened:        {summary.get('num_animations_shortened', 0)}")
     print(f"  Animations Skipped:          {summary.get('num_animations_skipped', 0)}")

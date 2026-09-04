@@ -136,7 +136,20 @@ class TypographyTests(unittest.TestCase):
             states = LayoutEngine(video, style, layout).build_dynamic_states(plans)
             renderer = SubtitleRenderer(video, style)
             self.assertEqual(hashlib.sha256(b''.join(renderer.render(s).tobytes() for s in states)).hexdigest(), pixels)
-            self.assertEqual(hashlib.sha256(json.dumps([asdict(s) for s in states], sort_keys=True).encode()).hexdigest(), state_hash)
+            # Freeze the original visual-state contract independently of new
+            # acoustic/diagnostic metadata. Pixel snapshots above stay exact.
+            visual_states = []
+            word_fields = ('text', 'x', 'y', 'is_current', 'is_important',
+                           'expression', 'scale', 'y_offset', 'font_role', 'opacity')
+            for state in states:
+                data = asdict(state)
+                visual_states.append({
+                    'start': data['start'], 'end': data['end'],
+                    'caption_style': data['caption_style'],
+                    'rendered_words': [{key: word[key] for key in word_fields}
+                                       for word in data['rendered_words']],
+                })
+            self.assertEqual(hashlib.sha256(json.dumps(visual_states, sort_keys=True).encode()).hexdigest(), state_hash)
 
 
 if __name__ == '__main__':

@@ -31,11 +31,11 @@ class WordRevealTimingTests(unittest.TestCase):
         self.engine = LayoutEngine(self.video, self.style, self.layout)
 
     def test_01_delay_zero_preserves_existing_behavior(self):
-        style_zero = replace(self.style, word_reveal_delay_ms=0)
+        style_zero = replace(self.style, word_reveal_delay_ms=0, speech_anchored_reveal=False)
         engine_zero = LayoutEngine(self.video, style_zero, self.layout)
         plan = _make_plan("So we had this amazing")
         states = engine_zero.build_dynamic_states([plan])
-        # With delay=0, each word's visual appearance starts at raw start
+        # With delay=0 and speech_anchored_reveal=False, each word's visual appearance starts at raw start
         first_states = {}
         for s in states:
             for w in s.rendered_words:
@@ -76,7 +76,7 @@ class WordRevealTimingTests(unittest.TestCase):
         _ = self.engine.build_dynamic_states([plan])
         for diag in self.engine.timing_diagnostics:
             self.assertFalse(diag.delay_clamped)
-            self.assertAlmostEqual(diag.effective_delay_ms, 130.0, delta=1.0)
+            self.assertAlmostEqual(diag.effective_delay_ms, 30.0, delta=1.0)
 
     def test_06_tight_neighboring_words_safely_reduce_delay(self):
         # Words crammed into 60ms total
@@ -158,7 +158,7 @@ class WordRevealTimingTests(unittest.TestCase):
         default = StyleConfig()
         self.assertEqual(v1.word_reveal_delay_ms, 0)
         self.assertEqual(v2.word_reveal_delay_ms, 0)
-        self.assertEqual(default.word_reveal_delay_ms, 0)
+        self.assertIsNone(default.word_reveal_delay_ms)  # Unset until style resolution.
 
     def test_14_highlight_density_deterministic_and_max_one(self):
         captions = [

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from math import hypot
+from bisect import bisect_left, bisect_right
 
 import cv2
 import numpy as np
@@ -24,6 +25,7 @@ CANDIDATE_NAMES = (
 )
 PERSON_SAFE_THRESHOLD = 0.30
 HEAD_SAFE_THRESHOLD = 0.24
+ADAPTIVE_HEAD_SAFE_THRESHOLD = 0.03
 PERSON_TIE_TOLERANCE = 0.03
 NO_PERSON_CONTEXT_THRESHOLD = 0.03
 PLACEMENT_CHANGE_THRESHOLD = 0.08
@@ -69,6 +71,23 @@ def generate_candidates(
         "bottom-right": (right, bottom),
     }
     return [Placement(name, *coordinates[name], width, height) for name in CANDIDATE_NAMES]
+
+
+def generate_adaptive_candidates(video: VideoInfo, caption_size: tuple[int, int],
+                                 layout: LayoutConfig) -> list[Placement]:
+    """Offer interior reading positions as well as the safe outer positions."""
+    candidates = generate_candidates(video, caption_size, layout)
+    width, height = candidates[0].width, candidates[0].height
+    by_name = {p.name: p for p in candidates}
+    for row, cy in (("upper", .28), ("middle", .50), ("lower", .72)):
+        for column, cx in (("left", .27), ("center", .50), ("right", .73)):
+            x = round(min(video.width - layout.margin_x - width,
+                          max(layout.margin_x, video.width * cx - width / 2)))
+            y = round(min(video.height - layout.margin_y - height,
+                          max(layout.margin_y, video.height * cy - height / 2)))
+            name = f"{row}-{column}"
+            by_name[name] = Placement(name, x, y, width, height)
+    return list(by_name.values())
 
 
 def region_score(frame_map: np.ndarray, placement: Placement, video: VideoInfo) -> float:
@@ -121,12 +140,17 @@ class PlacementPlanner:
         occlusion_min_overlap: float = 0.08,
         occlusion_max_overlap: float = 0.30,
         person_safe_threshold: float = PERSON_SAFE_THRESHOLD,
+        adaptive: bool = False,
+        reveal_offset: float = 0.0,
     ) -> None:
         self.video = video
         self.layout = layout
         self.hysteresis = hysteresis
         self.percentile = percentile
         self.person_safe_threshold = person_safe_threshold
+        self.adaptive = adaptive
+        self.reveal_offset = max(0.0, reveal_offset)
+        self.head_safe_threshold = ADAPTIVE_HEAD_SAFE_THRESHOLD if adaptive else HEAD_SAFE_THRESHOLD
         # Retain the old keyword arguments for call-site compatibility only.
         # Occlusion is evaluated after placement and never selects a candidate.
 
@@ -136,22 +160,60 @@ class PlacementPlanner:
         analyses: list[FrameAnalysis],
         caption_sizes: list[tuple[int, int]],
     ) -> list[PlacementPlan]:
+        if not self.adaptive or not analyses:
+            return self._plan(captions, analyses, caption_sizes)
+        if len(captions) != len(caption_sizes):
+            raise ValueError("Every caption must have one measured bounding box.")
+        cuts = sorted({f.timestamp for f in analyses if f.scene_cut})
+        expanded, sizes, intervals = [], [], []
+        for index, (caption, size) in enumerate(zip(captions, caption_sizes)):
+            start = min(self.video.duration, caption.caption.start + self.reveal_offset)
+            end = min(self.video.duration, captions[index + 1].caption.start + self.reveal_offset
+                      if index + 1 < len(captions) else self.video.duration)
+            bounds = [start] + [t for t in cuts if start < t < end] + [end]
+            for left, right in zip(bounds, bounds[1:]):
+                if right <= left:
+                    continue
+                expanded.append(caption)
+                sizes.append(size)
+                intervals.append((left, right))
+        return self._plan(expanded, analyses, sizes, intervals)
+
+    def _plan(self, captions, analyses, caption_sizes, intervals=None):
         if len(captions) != len(caption_sizes):
             raise ValueError("Every caption must have one measured bounding box.")
         if not analyses:
             return []
 
+        analyses = sorted(analyses, key=lambda frame: frame.timestamp)
+        timestamps = [frame.timestamp for frame in analyses]
         persistent_anchor: str | None = None
         planned: list[PlacementPlan] = []
-        for caption, size in zip(captions, caption_sizes):
-            candidates = generate_candidates(self.video, size, self.layout)
+        previous_start = 0.0
+        for index, (caption, size) in enumerate(zip(captions, caption_sizes)):
+            candidates = (generate_adaptive_candidates if self.adaptive else generate_candidates)(
+                self.video, size, self.layout)
             by_name = {candidate.name: candidate for candidate in candidates}
-            sampled = self._sample_caption_frames(caption, analyses)
+            display_start = caption.caption.start + self.reveal_offset
+            display_end = (captions[index + 1].caption.start + self.reveal_offset
+                           if index + 1 < len(captions) else self.video.duration)
+            if intervals is not None:
+                display_start, display_end = intervals[index]
+            sampled = (self._sample_visible_frames(display_start, display_end, analyses, timestamps)
+                       if self.adaptive else self._sample_caption_frames(caption, analyses, timestamps))
+            # These maps depend on the sampled frame, not on the candidate.
+            head_maps = {id(frame): _upper_person_map(frame.person_map) for frame in sampled}
             scene_cut = any(
                 frame.scene_cut
                 and caption.caption.start <= frame.timestamp <= caption.caption.end
                 for frame in sampled
             )
+            if self.adaptive:
+                # A cut during a held caption or between phrases must release
+                # the old anchor at the next phrase, too.
+                scene_cut = any(f.scene_cut for f in analyses[
+                    bisect_right(timestamps, previous_start):bisect_right(timestamps, display_start)])
+            previous_start = display_start
             anchor_placement = (
                 by_name[persistent_anchor]
                 if persistent_anchor is not None and not scene_cut
@@ -162,6 +224,7 @@ class PlacementPlanner:
                     candidate,
                     sampled,
                     anchor_placement,
+                    head_maps,
                 )
                 for candidate in candidates
             }
@@ -176,7 +239,7 @@ class PlacementPlanner:
             person_present = not no_person_context
             baseline_name = "bottom-center" if portrait else "scene-aware"
             bottom_center_safe, _ = self._anchor_safety(
-                metrics["bottom-center"], self.person_safe_threshold
+                metrics["bottom-center"], self.person_safe_threshold, self.head_safe_threshold
             )
             effective_hysteresis = self.hysteresis
             best_raw_name = max(qualities, key=qualities.get)
@@ -224,7 +287,7 @@ class PlacementPlanner:
                     change_reason = "initial-anchor"
             else:
                 anchor_safe, unsafe_reason = self._anchor_safety(
-                    metrics[persistent_anchor], self.person_safe_threshold
+                    metrics[persistent_anchor], self.person_safe_threshold, self.head_safe_threshold
                 )
                 movement_improvement = (
                     qualities[normal_choice] - qualities[persistent_anchor]
@@ -325,6 +388,8 @@ class PlacementPlanner:
                 baseline_placement=baseline_name,
                 person_present=person_present,
                 bottom_center_safe=bottom_center_safe,
+                display_start=display_start if self.adaptive else None,
+                display_end=display_end if self.adaptive else None,
             ))
         return planned
 
@@ -333,18 +398,19 @@ class PlacementPlanner:
         metrics: dict[str, dict[str, float]],
         qualities: dict[str, float],
     ) -> str:
-        eligible = self._eligible_anchor_names(metrics, self.person_safe_threshold)
+        eligible = self._eligible_anchor_names(metrics, self.person_safe_threshold, self.head_safe_threshold)
         return max(eligible, key=lambda name: qualities[name])
 
     @staticmethod
     def _eligible_anchor_names(
         metrics: dict[str, dict[str, float]],
         person_safe_threshold: float = PERSON_SAFE_THRESHOLD,
+        head_safe_threshold: float = HEAD_SAFE_THRESHOLD,
     ) -> list[str]:
         head_safe = [
             name
             for name, values in metrics.items()
-            if values["head"] <= HEAD_SAFE_THRESHOLD
+            if values["head"] <= head_safe_threshold
         ]
         if head_safe:
             eligible = head_safe
@@ -403,12 +469,13 @@ class PlacementPlanner:
         return self._baseline_choice(
             qualities,
             normal_choice,
-            candidate_names=self._eligible_anchor_names(metrics, self.person_safe_threshold),
+            candidate_names=self._eligible_anchor_names(metrics, self.person_safe_threshold, self.head_safe_threshold),
         )
 
     @staticmethod
-    def _anchor_safety(metrics: dict[str, float], person_safe_threshold: float = PERSON_SAFE_THRESHOLD) -> tuple[bool, str]:
-        if metrics["head"] > HEAD_SAFE_THRESHOLD:
+    def _anchor_safety(metrics: dict[str, float], person_safe_threshold: float = PERSON_SAFE_THRESHOLD,
+                       head_safe_threshold: float = HEAD_SAFE_THRESHOLD) -> tuple[bool, str]:
+        if metrics["head"] > head_safe_threshold:
             return False, "person-safety"
         if metrics["person"] > person_safe_threshold:
             return False, "person-safety"
@@ -489,7 +556,7 @@ class PlacementPlanner:
         selected = min(
             comparable,
             key=lambda name: (
-                NO_PERSON_BASELINE_PRIORITY[name],
+                NO_PERSON_BASELINE_PRIORITY.get(name, 2),
                 -qualities[name],
                 name,
             ),
@@ -501,6 +568,7 @@ class PlacementPlanner:
         candidate: Placement,
         frames: list[FrameAnalysis],
         previous: Placement | None,
+        head_maps: dict[int, np.ndarray] | None = None,
     ) -> dict[str, float]:
         person = self._robust([
             region_score(frame.person_map, candidate, self.video) for frame in frames
@@ -511,7 +579,8 @@ class PlacementPlanner:
         ])
         object_foreground = max(0.0, foreground - person)
         head = self._robust([
-            region_score(_upper_person_map(frame.person_map), candidate, self.video)
+            region_score(head_maps[id(frame)] if head_maps is not None
+                         else _upper_person_map(frame.person_map), candidate, self.video)
             for frame in frames
         ])
         clutter = self._robust([
@@ -520,6 +589,20 @@ class PlacementPlanner:
         motion = self._robust([
             region_score(frame.motion_map, candidate, self.video) for frame in frames
         ])
+        clearance = 0.0
+        if self.adaptive:
+            # A brief face/hand intrusion must not disappear in a percentile.
+            person = max(region_score(f.person_map, candidate, self.video) for f in frames)
+            head = max(region_score(head_maps[id(f)] if head_maps is not None
+                                    else _upper_person_map(f.person_map), candidate, self.video) for f in frames)
+            pad = round(min(self.video.width, self.video.height) * .025)
+            halo = Placement(candidate.name, max(0, candidate.x - pad), max(0, candidate.y - pad),
+                             candidate.width + 2 * pad, candidate.height + 2 * pad)
+            clearance = max(region_score(f.person_map, halo, self.video) for f in frames)
+            # Measure object occupancy per frame, before reducing over time.
+            object_foreground = max(max(0., region_score(_foreground_map(f), candidate, self.video)
+                                        - region_score(f.person_map, candidate, self.video)) for f in frames)
+            foreground = max(region_score(_foreground_map(f), candidate, self.video) for f in frames)
         edge = self._edge_margin_penalty(candidate)
         safe_zone = self._portrait_safe_zone_penalty(candidate)
         movement = movement_penalty(candidate, previous, self.video)
@@ -531,6 +614,10 @@ class PlacementPlanner:
             + 0.04 * safe_zone
             + 0.14 * movement
         )
+        if self.adaptive:
+            # Readable negative space near the action beats a distant corner
+            # with marginally fewer background edges.
+            non_person_penalty += .18 * edge + .30 * clearance
         penalty = (
             0.52 * person
             + 0.12 * head
@@ -546,22 +633,39 @@ class PlacementPlanner:
             "edge": edge,
             "safe_zone": safe_zone,
             "movement": movement,
+            "clearance": clearance,
             "non_person_penalty": non_person_penalty,
             "penalty": min(1.0, penalty),
         }
+
+    @staticmethod
+    def _sample_visible_frames(start, end, analyses, timestamps):
+        """Cover the entire visible hold, including its boundary samples."""
+        first = max(0, bisect_right(timestamps, start) - 1)
+        last = min(len(analyses), bisect_left(timestamps, end))
+        # A post-cut frame belongs to the next placement segment, not this one.
+        if last < len(analyses) and not analyses[last].scene_cut:
+            last += 1
+        return analyses[first:max(first + 1, last)]
 
     def _sample_caption_frames(
         self,
         caption: CaptionPlan,
         analyses: list[FrameAnalysis],
+        timestamps: list[float] | None = None,
     ) -> list[FrameAnalysis]:
         start = caption.caption.start
         duration = max(0.0, caption.caption.end - start)
         targets = [start + duration * fraction for fraction in (0.25, 0.50, 0.75)]
         selected: list[FrameAnalysis] = []
         seen: set[int] = set()
+        if timestamps is None:
+            analyses = sorted(analyses, key=lambda frame: frame.timestamp)
+            timestamps = [frame.timestamp for frame in analyses]
         for target in targets:
-            nearest = min(analyses, key=lambda frame: abs(frame.timestamp - target))
+            index = bisect_left(timestamps, target)
+            neighbors = analyses[max(0, index - 1):min(len(analyses), index + 1)]
+            nearest = min(neighbors, key=lambda frame: abs(frame.timestamp - target))
             if nearest.frame_index not in seen:
                 selected.append(nearest)
                 seen.add(nearest.frame_index)

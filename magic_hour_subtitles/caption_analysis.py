@@ -6,7 +6,7 @@ import re
 from collections import Counter
 
 from .display_text import format_display_tokens
-from .models import Caption, CaptionPlan, CaptionStyle, ExpressionType, Tone
+from .models import Caption, CaptionPlan, CaptionStyle, ExpressionType, Tone, Word
 
 
 INTERROGATIVE_WORDS = {
@@ -260,7 +260,7 @@ def select_v3_hero_index(
 
     for idx, word in enumerate(caption.words):
         raw_token = norm_words[idx]
-        token = raw_token.rstrip("'s")
+        token = raw_token
         if not token or token in V3_HERO_REJECT or raw_token in V3_HERO_REJECT:
             continue
         if len(token) < 3:
@@ -360,7 +360,7 @@ def select_v3_hero_index(
         return None, round(best[0], 2), f"Best candidate '{best[3]}' scored {best[0]:.2f} (below threshold 3.0)"
 
 
-def analyze_captions(captions: list[Caption]) -> list[CaptionPlan]:
+def analyze_captions(captions: list[Caption], *, opening_word: Word | None = None) -> list[CaptionPlan]:
     """Analyze captions using transcript-wide frequencies and fixed rules."""
     frequencies = Counter(
         token
@@ -394,6 +394,9 @@ def analyze_captions(captions: list[Caption]) -> list[CaptionPlan]:
             expression_types,
             frequencies,
         )
+        if caption.words and caption.words[0] is opening_word:
+            v3_hero_index, hero_reason = 0, "opening-word"
+            keyword_indices = tuple(sorted({0, *keyword_indices}))
         plans.append(CaptionPlan(
             caption=caption,
             tone=tone,

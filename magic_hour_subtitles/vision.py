@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import gc
 import time
+from math import isfinite
+from collections import OrderedDict
 from pathlib import Path
 
 from .models import FrameAnalysis, VideoInfo, VisionConfig
@@ -12,7 +14,31 @@ from .models import FrameAnalysis, VideoInfo, VisionConfig
 class VisionAnalyzer:
     """Analyze reduced frames without retaining decoded video or model tensors."""
 
-    _cache: dict[tuple, tuple[list[FrameAnalysis], str, float]] = {}
+    _cache: OrderedDict[tuple, tuple[list[FrameAnalysis], str, int]] = OrderedDict()
+    CACHE_MAX_BYTES = 128 * 1024 * 1024
+    CACHE_MAX_ENTRIES = 3
+
+    @classmethod
+    def clear_cache(cls) -> None:
+        """Release analysis results retained across runs."""
+        cls._cache.clear()
+
+    def _remember(self, key: tuple, frames: list[FrameAnalysis]) -> None:
+        size = sum(
+            getattr(frame_map, 'nbytes', 0)
+            for frame in frames
+            for frame_map in (frame.person_map, frame.foreground_map,
+                              frame.clutter_map, frame.motion_map)
+        )
+        self._cache.pop(key, None)
+        if size > self.CACHE_MAX_BYTES:
+            return  # Large jobs remain usable without being retained afterward.
+        while self._cache and (
+            len(self._cache) >= self.CACHE_MAX_ENTRIES
+            or sum(entry[2] for entry in self._cache.values()) + size > self.CACHE_MAX_BYTES
+        ):
+            self._cache.popitem(last=False)
+        self._cache[key] = (frames, self.device, size)
 
     def __init__(self, config: VisionConfig) -> None:
         self.config = config
@@ -32,7 +58,9 @@ class VisionAnalyzer:
         )
         cached = self._cache.get(cache_key)
         if cached is not None:
-            frames, self.device, self.elapsed_seconds = cached
+            frames, self.device, _size = cached
+            self._cache.move_to_end(cache_key)
+            self.elapsed_seconds = 0.0
             return frames
 
         try:
@@ -60,11 +88,7 @@ class VisionAnalyzer:
             raise RuntimeError(f"Could not open video for visual analysis: {path}")
 
         source_fps = float(capture.get(cv2.CAP_PROP_FPS) or video_info.fps or 30.0)
-        total_frames = int(capture.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
         target_fps = min(max(0.1, self.config.analysis_fps), source_fps)
-        frame_step = max(1, int(round(source_fps / target_fps)))
-        if total_frames <= 0:
-            total_frames = max(1, int(round(video_info.duration * source_fps)))
 
         analysis_width, analysis_height = _scaled_size(
             video_info.width,
@@ -78,19 +102,45 @@ class VisionAnalyzer:
         )
         analyses: list[FrameAnalysis] = []
         previous_gray = None
+        previous_histogram = None
+        previous_sampled_gray = None
+        frame_index = -1
+        last_timestamp = -1.0
+        next_sample = 0.0
 
         try:
-            for frame_index in range(0, total_frames, frame_step):
-                capture.set(cv2.CAP_PROP_POS_FRAMES, frame_index)
+            while True:
                 ok, frame = capture.read()
                 if not ok:
-                    continue
+                    break
+                frame_index += 1
+                # Frame count / average FPS is not the media clock on VFR clips.
+                timestamp = float(capture.get(cv2.CAP_PROP_POS_MSEC)) / 1000.0
+                if not isfinite(timestamp) or timestamp <= last_timestamp:
+                    timestamp = max(frame_index / source_fps, last_timestamp + 1 / source_fps)
+                last_timestamp = timestamp
                 reduced = cv2.resize(
                     frame,
                     (analysis_width, analysis_height),
                     interpolation=cv2.INTER_AREA,
                 )
                 gray = cv2.cvtColor(reduced, cv2.COLOR_BGR2GRAY)
+                histogram = cv2.calcHist([cv2.cvtColor(reduced, cv2.COLOR_BGR2HSV)],
+                                        [0, 1], None, [24, 16], [0, 180, 0, 256])
+                cv2.normalize(histogram, histogram)
+                scene_cut = False
+                if previous_gray is not None:
+                    difference = float(cv2.absdiff(gray, previous_gray).mean()) / 255.0
+                    scene_cut = (difference >= self.config.scene_cut_threshold
+                                 or (difference >= .08 and cv2.compareHist(
+                                     previous_histogram, histogram, cv2.HISTCMP_BHATTACHARYYA
+                                 ) >= self.config.scene_cut_threshold))
+                previous_gray, previous_histogram = gray, histogram
+                # Cuts must be analyzed at their exact decoded frame, even
+                # between the regular, more expensive segmentation samples.
+                if timestamp + 1e-6 < next_sample and not scene_cut:
+                    continue
+                next_sample = timestamp + 1 / target_fps
                 result = model.predict(
                     source=reduced,
                     classes=list(self.config.foreground_class_ids),
@@ -112,18 +162,12 @@ class VisionAnalyzer:
                     )
                 )
                 clutter = cv2.Canny(gray, 100, 200)
-                if previous_gray is None:
+                if previous_sampled_gray is None or scene_cut:
                     motion = np.zeros_like(gray)
-                    scene_cut = False
                 else:
-                    motion = cv2.absdiff(gray, previous_gray)
-                    scene_cut = (
-                        float(motion.mean()) / 255.0
-                        >= self.config.scene_cut_threshold
-                    )
-                previous_gray = gray
+                    motion = cv2.absdiff(gray, previous_sampled_gray)
+                previous_sampled_gray = gray
 
-                timestamp = frame_index / source_fps
                 analyses.append(FrameAnalysis(
                     timestamp=timestamp,
                     frame_index=frame_index,
@@ -152,7 +196,7 @@ class VisionAnalyzer:
         if not analyses:
             raise RuntimeError("Visual analysis produced no sampled frames.")
         self.elapsed_seconds = time.perf_counter() - started
-        self._cache[cache_key] = (analyses, self.device, self.elapsed_seconds)
+        self._remember(cache_key, analyses)
         return analyses
 
 

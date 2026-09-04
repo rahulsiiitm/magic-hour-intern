@@ -8,6 +8,7 @@ for all three display modes (karaoke, word, chunk).
 from __future__ import annotations
 
 from dataclasses import replace
+from math import ceil
 from pathlib import Path
 
 from PIL import ImageFont
@@ -205,7 +206,13 @@ class LayoutEngine:
 
         # Subtitle area
         self.area_width = video.width - 2 * layout.margin_x
+        if style.style_v3 and video.width > video.height:
+            # Compact blocks can fit beside a speaker; full-width phrases
+            # leave the placement policy no clear space to choose.
+            self.area_width = min(self.area_width, round(video.width * MAGIC_HOUR_STYLE_V3.landscape_caption_width_ratio))
         self.area_x_start = layout.margin_x
+        if style.style_v3:
+            self.area_x_start = (video.width - self.area_width) // 2
 
         # Vertical anchor (center of the text block)
         anchor_frac = POSITION_ANCHORS.get(layout.position, 0.75)
@@ -257,10 +264,10 @@ class LayoutEngine:
     ) -> list[SubtitleState]:
         """Build stable, full-caption states with per-word dynamic emphasis."""
         states: list[SubtitleState] = []
-        placements = {
-            id(item.caption_plan): item.placement
-            for item in (placement_plans or [])
-        }
+        state_plans: list[CaptionPlan] = []
+        placements = {}
+        for item in placement_plans or []:
+            placements.setdefault(id(item.caption_plan), item.placement)
         for plan_index, plan in enumerate(plans):
             if not plan.caption.words:
                 continue
@@ -281,23 +288,59 @@ class LayoutEngine:
                 if next_cap_start is not None:
                     caption_end_bound = min(caption_end_bound, next_cap_start)
 
-                delay = max(0.0, getattr(self.style, "word_reveal_delay_ms", 0) / 1000.0)
-                calibrated_intervals = self._v3_calibrated_intervals(words, caption_end_bound, delay)
+                if self.style.speech_anchored_reveal and last_word.alignment_source == "wav2vec2-ctc":
+                    # A single-letter CTC span may be only 20 ms. Give the final
+                    # word a visible video frame after its onset; never move its
+                    # onset earlier just to fit the acoustic end of the caption.
+                    offset = max(0, self.style.perceptual_word_offset_ms) / 1000.0
+                    caption_end_bound = min(self.video.duration, max(
+                        plan.caption.end,
+                        last_word.start + offset + max(.04, 1 / self.video.fps),
+                    ))
+                    if next_cap_start is not None:
+                        caption_end_bound = min(caption_end_bound, next_cap_start + offset)
 
-                for active_index, c_start, c_end, eff_delay, clamped in calibrated_intervals:
+                is_anchored = getattr(self.style, "speech_anchored_reveal", False)
+                if is_anchored:
+                    calibrated_intervals = self._v3_speech_anchored_intervals(
+                        words, caption_end_bound, plans, plan_index,
+                    )
+                else:
+                    delay = max(0.0, getattr(self.style, "word_reveal_delay_ms", 0) / 1000.0)
+                    legacy_intervals = self._v3_calibrated_intervals(words, caption_end_bound, delay)
+                    calibrated_intervals = []
+                    for act_i, c_s, c_e, eff_d, is_cl in legacy_intervals:
+                        calibrated_intervals.append((
+                            act_i, c_s, c_e, words[act_i].start, words[act_i].start, 0.0, eff_d, is_cl,
+                            "delay_clamped" if is_cl else ""
+                        ))
+
+                for active_index, c_start, c_end, aligned_s, prev_e, gap, offset, clamped, clamp_reason in calibrated_intervals:
                     word_states, anim_dur, anim_status = self._v3_word_states(
                         plan, positioned, active_index, c_start, c_end,
                     )
                     states.extend(word_states)
+                    state_plans.extend([plan] * len(word_states))
+                    w = words[active_index]
                     self.timing_diagnostics.append(WordTimingDiagnostic(
-                        word=words[active_index].text,
-                        raw_start=words[active_index].start,
-                        desired_visual_start=words[active_index].start + delay,
-                        actual_visual_start=c_start,
-                        effective_delay_ms=round(eff_delay * 1000.0, 2),
-                        delay_clamped=clamped,
+                        word=w.text,
+                        raw_start=w.raw_start,
+                        aligned_start=aligned_s,
+                        visual_start=c_start,
+                        previous_word_end=prev_e,
+                        inter_word_gap=gap,
+                        offset_applied=offset,
+                        was_clamped=clamped,
+                        clamp_reason=clamp_reason,
                         reveal_animation_duration=round(anim_dur, 4),
                         animation_status=anim_status,
+                        desired_visual_start=aligned_s + (
+                            self.style.perceptual_word_offset_ms if is_anchored
+                            else self.style.word_reveal_delay_ms
+                        ) / 1000.0,
+                        actual_visual_start=c_start,
+                        effective_delay_ms=round((c_start - w.raw_start) * 1000.0, 2),
+                        delay_clamped=clamped,
                     ))
                 continue
 
@@ -421,6 +464,33 @@ class LayoutEngine:
                         end=end,
                         caption_style=plan.style,
                     ))
+        if self.style.style_v3 and states:
+            # Hold only revealed text until the next aligned caption appears.
+            # Leave the initial silence intact and hold the last caption to EOF.
+            states = [replace(state, end=states[index + 1].start)
+                      if index + 1 < len(states) else replace(state, end=self.video.duration)
+                      for index, state in enumerate(states)]
+            # A held phrase can span a cut. Translate its already revealed text
+            # at that cut without restarting animations or revealing more words.
+            schedules = {}
+            for item in placement_plans or []:
+                if item.display_start is not None:
+                    schedules.setdefault(id(item.caption_plan), []).append(item)
+            moved = []
+            for state, plan in zip(states, state_plans):
+                schedule = sorted(schedules.get(id(plan), []), key=lambda p: p.display_start)
+                if not schedule:
+                    moved.append(state)
+                    continue
+                boundaries = [state.start] + [p.display_start for p in schedule
+                                              if state.start < p.display_start < state.end] + [state.end]
+                origin = placements[id(plan)]
+                for start, end in zip(boundaries, boundaries[1:]):
+                    segment = next((p for p in reversed(schedule) if p.display_start <= start), schedule[0])
+                    dx, dy = segment.placement.x - origin.x, segment.placement.y - origin.y
+                    moved.append(replace(state, start=start, end=end, rendered_words=[
+                        replace(w, x=w.x + dx, y=w.y + dy) for w in state.rendered_words]))
+            states = moved
         return states
 
     def _v2_word_states(
@@ -527,76 +597,235 @@ class LayoutEngine:
             intervals.append((i, start, end, effective_delays[i], is_clamped[i]))
         return intervals
 
+    def _v3_speech_anchored_intervals(
+        self,
+        words: list[Word],
+        caption_end_bound: float,
+        plans: list[CaptionPlan],
+        plan_index: int,
+        min_duration: float = 0.030,
+    ) -> list[tuple[int, float, float, float, float, float, float, bool, str]]:
+        """Speech-anchored visual timing preserving genuine acoustic pauses."""
+        M = len(words)
+        if M == 0:
+            return []
+
+        perceptual_offset = getattr(self.style, "perceptual_word_offset_ms", 30) / 1000.0
+        total_avail = caption_end_bound - words[0].start
+        effective_min_dur = min(min_duration, total_avail / (M + 1)) if total_avail < M * min_duration else min_duration
+
+        safe_upper = [0.0] * M
+        safe_upper[-1] = caption_end_bound - effective_min_dur
+        for i in range(M - 2, -1, -1):
+            safe_upper[i] = safe_upper[i + 1] - effective_min_dur
+
+        visual_starts = [0.0] * M
+        was_clamped = [False] * M
+        clamp_reasons = [""] * M
+
+        for i in range(M):
+            w = words[i]
+            aligned_s = w.aligned_start if w.aligned_start is not None else w.start
+            raw_s = w.start
+            desired = aligned_s + perceptual_offset
+
+            # Crowded captions must not pull a word back into acoustic silence.
+            min_allowed = max(raw_s, aligned_s)
+            if i > 0:
+                min_allowed = max(min_allowed, visual_starts[i - 1] + effective_min_dur)
+
+            max_allowed = max(min_allowed, safe_upper[i])
+            actual = min(max(desired, min_allowed), max_allowed)
+            actual = max(raw_s, actual)
+
+            visual_starts[i] = actual
+            if abs(actual - desired) > 1e-4:
+                was_clamped[i] = True
+                clamp_reasons[i] = "crowded_previous_word" if actual > desired else "caption_boundary"
+            else:
+                was_clamped[i] = False
+                clamp_reasons[i] = ""
+
+        intervals = []
+        for i in range(M):
+            start = visual_starts[i]
+            end = visual_starts[i + 1] if i + 1 < M else caption_end_bound
+            if start >= caption_end_bound:
+                continue
+            if end > caption_end_bound:
+                end = caption_end_bound
+            if end <= start:
+                continue
+
+            w = words[i]
+            aligned_s = w.aligned_start if w.aligned_start is not None else w.start
+            if i > 0:
+                prev_e = words[i - 1].aligned_end if words[i - 1].aligned_end is not None else words[i - 1].end
+            elif plan_index > 0 and plans[plan_index - 1].caption.words:
+                prev_w = plans[plan_index - 1].caption.words[-1]
+                prev_e = prev_w.aligned_end if prev_w.aligned_end is not None else prev_w.end
+            else:
+                prev_e = 0.0
+
+            gap = max(0.0, aligned_s - prev_e)
+            offset = start - aligned_s
+            intervals.append((
+                i, start, end, aligned_s, prev_e, gap, offset, was_clamped[i], clamp_reasons[i],
+            ))
+        return intervals
+
     def _v3_word_states(
         self, plan, positioned, active_index, start, end,
     ) -> tuple[list[SubtitleState], float, str]:
-        """Reveal into final slots. Only the arriving token changes appearance."""
+        """Reveal into final slots. Arriving token animates; initial word has caption entrance."""
         duration = end - start
         if duration <= 0:
             return [], 0.0, "skipped"
         definition = MAGIC_HOUR_STYLE_V3
         highlight = get_word_font_role(plan, active_index, self.style) is FontRole.HIGHLIGHT
-        nominal_onset = definition.highlight_reveal_duration if highlight else definition.normal_reveal_duration
-        scale = definition.highlight_reveal_scale if highlight else definition.normal_reveal_scale
+        nominal_reveal = (
+            self.style.highlight_reveal_duration_ms / 1000.0
+            if highlight
+            else self.style.word_reveal_duration_ms / 1000.0
+        )
+        scale_start = definition.highlight_reveal_scale if highlight else definition.normal_reveal_scale
 
-        if not self.style.enable_animation or duration < 0.10:
-            steps = [(start, end, 1.0, 1.0)]
+        is_first_word = (active_index == 0)
+        caption_enter = is_first_word and getattr(self.style, "caption_enter_enabled", False)
+        nominal_enter = self.style.caption_enter_duration_ms / 1000.0
+
+        if (not self.style.enable_animation or duration < 0.10
+                or (nominal_enter if caption_enter else nominal_reveal) <= 0):
+            steps = [(start, end, 1.0, 1.0, 0, False, 1.0)]
             anim_dur = 0.0
             anim_status = "skipped"
-        elif duration < nominal_onset + 0.04:
-            anim_dur = max(0.02, min(nominal_onset, duration * 0.45))
-            steps = [
-                (start, start + anim_dur, scale, definition.reveal_opacity),
-                (start + anim_dur, end, 1.0, 1.0),
-            ]
-            anim_status = "shortened"
         else:
-            anim_dur = nominal_onset
-            steps = [
-                (start, start + anim_dur, scale, definition.reveal_opacity),
-                (start + anim_dur, end, 1.0, 1.0),
-            ]
-            anim_status = "full"
+            nominal = nominal_enter if caption_enter else nominal_reveal
+            anim_dur = min(nominal, duration * .75)
+            anim_status = "full" if anim_dur >= nominal - 1e-4 else "shortened"
+            initial_scale = self.style.caption_enter_scale_start if caption_enter else scale_start
+            max_y_shift = (max(2, round(self.style.font_size * self.style.caption_enter_y_offset_ratio))
+                           if caption_enter else 0)
+            # Ease through intermediate frames instead of jumping from a dim
+            # image to full opacity. The next word's onset remains unchanged.
+            count = max(3, ceil(anim_dur * max(30, self.video.fps)))
+            steps = []
+            for index in range(count):
+                progress = index / count
+                eased = 1 - (1 - progress) ** 2
+                steps.append((
+                    start + anim_dur * progress,
+                    start + anim_dur * (index + 1) / count,
+                    initial_scale + (1 - initial_scale) * eased,
+                    .25 + .75 * eased,
+                    round(max_y_shift * (1 - eased)),
+                    caption_enter, progress,
+                ))
+            steps.append((start + anim_dur, end, 1.0, 1.0, 0, False, 1.0))
 
         result = []
-        for sub_start, sub_end, factor, opacity in steps:
+        for sub_start, sub_end, factor, opacity, y_shift, is_enter, progress in steps:
             visible = []
             for index, template in positioned:
                 if index > active_index:
                     continue
-                active = index == active_index
+                active = (index == active_index)
                 base = (self.style.editorial_scale if template.font_role is FontRole.HIGHLIGHT
                         else self.style.normal_scale)
-                visible.append(replace(template, is_current=active,
-                                       scale=base * (factor if active else 1.0),
-                                       opacity=opacity if active else 1.0))
-            result.append(SubtitleState(visible, sub_start, sub_end, plan.style))
+
+                w_obj = plan.caption.words[index]
+                w_raw_s = w_obj.start
+                w_raw_e = w_obj.end
+                w_aligned_s = w_obj.aligned_start if w_obj.aligned_start is not None else w_raw_s
+                w_aligned_e = w_obj.aligned_end if w_obj.aligned_end is not None else w_raw_e
+                w_conf = getattr(w_obj, "confidence", 1.0)
+                offset_ms = getattr(self.style, "perceptual_word_offset_ms", 30)
+                w_rev_t = w_obj.visual_reveal_time(offset_ms) if hasattr(w_obj, "visual_reveal_time") else (w_aligned_s + offset_ms / 1000.0)
+
+                if is_enter:
+                    word_scale = base * factor
+                    word_opacity = opacity
+                    word_y_shift = y_shift
+                elif active:
+                    word_scale = base * factor
+                    word_opacity = opacity
+                    word_y_shift = 0
+                else:
+                    word_scale = base
+                    word_opacity = 1.0
+                    word_y_shift = 0
+
+                visible.append(replace(
+                    template,
+                    is_current=active,
+                    scale=word_scale,
+                    opacity=word_opacity,
+                    y_offset=word_y_shift,
+                    raw_start=w_raw_s,
+                    raw_end=w_raw_e,
+                    asr_start=w_obj.asr_start if w_obj.asr_start is not None else w_raw_s,
+                    asr_end=w_obj.asr_end if w_obj.asr_end is not None else w_raw_e,
+                    aligned_start=w_aligned_s,
+                    aligned_end=w_aligned_e,
+                    confidence=w_conf,
+                    visual_reveal_time=w_rev_t,
+                ))
+            result.append(SubtitleState(
+                rendered_words=visible,
+                start=sub_start,
+                end=sub_end,
+                caption_style=plan.style,
+                is_caption_entrance=is_enter,
+                caption_enter_progress=progress,
+            ))
         return result, anim_dur, anim_status
 
     def get_timing_diagnostics_summary(self) -> dict:
         """Aggregate summary of word reveal timing calibration."""
         if not self.timing_diagnostics:
             return {}
-        requested = getattr(self.style, "word_reveal_delay_ms", 0)
         eff_delays = [d.effective_delay_ms for d in self.timing_diagnostics]
+        offsets = [(d.visual_start - d.aligned_start) * 1000.0 for d in self.timing_diagnostics]
         import statistics
-        mean_delay = statistics.mean(eff_delays) if eff_delays else 0.0
-        median_delay = statistics.median(eff_delays) if eff_delays else 0.0
-        clamped_count = sum(1 for d in self.timing_diagnostics if d.delay_clamped)
-        shortened_count = sum(1 for d in self.timing_diagnostics if d.animation_status == "shortened")
-        skipped_count = sum(1 for d in self.timing_diagnostics if d.animation_status == "skipped")
-        full_count = sum(1 for d in self.timing_diagnostics if d.animation_status == "full")
-        n = len(self.timing_diagnostics)
+
+        mean_offset = statistics.mean(offsets) if offsets else 0.0
+        median_offset = statistics.median(offsets) if offsets else 0.0
+        sorted_offsets = sorted(offsets)
+        p95_idx = int(round(0.95 * (len(sorted_offsets) - 1))) if sorted_offsets else 0
+        p95_offset = sorted_offsets[p95_idx] if sorted_offsets else 0.0
+
+        words_before_onset = sum(1 for d in self.timing_diagnostics if d.visual_start < d.aligned_start - 1e-4)
+
+        pauses_gt_200 = [d for d in self.timing_diagnostics if d.inter_word_gap >= 0.200]
+        pauses_preserved = sum(1 for d in pauses_gt_200 if d.visual_start >= d.aligned_start - 1e-4)
+        pct_preserved = (pauses_preserved / len(pauses_gt_200) * 100.0) if pauses_gt_200 else 100.0
+
+        clamped_words = [d for d in self.timing_diagnostics if d.was_clamped]
+        mean_clamp = statistics.mean([abs(d.visual_start - (d.aligned_start + getattr(self.style, "perceptual_word_offset_ms", 30)/1000.0)) * 1000.0 for d in clamped_words]) if clamped_words else 0.0
+
+        shortened = sum(1 for d in self.timing_diagnostics if d.animation_status == "shortened")
+        skipped = sum(1 for d in self.timing_diagnostics if d.animation_status == "skipped")
+        full = sum(1 for d in self.timing_diagnostics if d.animation_status == "full")
+
         return {
-            "requested_delay_ms": requested,
-            "total_words": n,
-            "mean_effective_delay_ms": round(mean_delay, 2),
-            "median_effective_delay_ms": round(median_delay, 2),
-            "num_clamped": clamped_count,
-            "pct_clamped": round(clamped_count / n * 100.0, 1) if n > 0 else 0.0,
-            "num_animations_full": full_count,
-            "num_animations_shortened": shortened_count,
-            "num_animations_skipped": skipped_count,
+            "requested_delay_ms": getattr(self.style, "perceptual_word_offset_ms", 30) if getattr(self.style, "speech_anchored_reveal", False) else getattr(self.style, "word_reveal_delay_ms", 0),
+            "total_words": len(self.timing_diagnostics),
+            "mean_visual_offset_ms": round(mean_offset, 2),
+            "median_visual_offset_ms": round(median_offset, 2),
+            "p95_visual_offset_ms": round(p95_offset, 2),
+            "words_before_onset": words_before_onset,
+            "total_pauses_gt_200": len(pauses_gt_200),
+            "pauses_preserved": pauses_preserved,
+            "pct_pauses_preserved": round(pct_preserved, 1),
+            "num_animations_full": full,
+            "num_animations_shortened": shortened,
+            "num_animations_skipped": skipped,
+            "num_timing_clamps": len(clamped_words),
+            "mean_clamp_amount_ms": round(mean_clamp, 2),
+            "mean_effective_delay_ms": round(statistics.mean(eff_delays), 2) if eff_delays else 0.0,
+            "median_effective_delay_ms": round(statistics.median(eff_delays), 2) if eff_delays else 0.0,
+            "num_clamped": len(clamped_words),
+            "pct_clamped": round(len(clamped_words) / len(self.timing_diagnostics) * 100.0, 1) if self.timing_diagnostics else 0.0,
         }
 
     def _v3_vertical_bounds(self, plan):

@@ -48,7 +48,7 @@ FONT_REGISTRY = {
     "allura_regular": FontConfig(
         "allura_regular", "Allura Regular", FONTS_DIR / "Allura-Regular.ttf",
         # optical_scale=1.20 compensates for Allura's generous ascenders/descenders.
-        # baseline_shift_em=-0.030 grounds the enlarged script word on the Roboto baseline.
+        # baseline_shift_em=-0.030 grounds the enlarged script word on the primary baseline.
         "OFL-1.1", optical_scale=1.20, baseline_shift_em=-0.030,
         source="https://github.com/google/fonts/tree/main/ofl/allura",
     ),
@@ -64,7 +64,7 @@ FONT_REGISTRY = {
 
 FONT_PAIRS = {
     "veed_script": FontPair(
-        "veed_script", "Veed Script", "roboto_bold", "allura_regular",
+        "veed_script", "Veed Script", "montserrat_bold", "allura_regular",
         # Allura's font compensation is 1.20: 1.375 * 1.20 = 1.65 resolved.
         # Previous: 1.25 * 1.20 = 1.50 resolved.
         primary_scale=1.0, highlight_scale=1.375,

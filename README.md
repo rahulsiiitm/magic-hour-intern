@@ -159,6 +159,49 @@ magic-hour-subtitles input.mp4 \
 
 Add `--caption-diagnostics` to inspect caption tone, selected expressions, placement, person/foreground overlap, protected-head status, and the behind-subject decision. Run `magic-hour-subtitles --help` for the complete option list.
 
+Select an existing typography/animation variant with `--style v1`, `--style v2`,
+or `--style v3`. The default remains `baseline`. V3 enables smart placement and
+uses conventional compositing; V2 also disables behind-subject compositing.
+V3 pairs Montserrat Bold for regular text with Allura for script keywords.
+Its placement policy considers interior positions and clearance around people,
+using peak overlap across the entire visible caption hold. Landscape captions
+wrap into compact blocks up to 42% of the frame width to fit beside a speaker.
+Placement stays fixed within a phrase and can change at camera cuts without
+restarting the reveal. Visual analysis uses decoded frame timestamps for VFR
+video and detects cuts between the regular segmentation samples. Benchmark
+metadata records each placement segment and its display interval.
+English V3 transcribes the original audio, then aligns the final transcript to
+Wav2Vec2 acoustic letter probabilities. Silence detection alone cannot distinguish
+the current word from the next word. Alignment also restores the audio stream's
+timestamp offset within the video. Original ASR timestamps, aligned bounds, and
+alignment confidence remain in benchmark metadata. Low-confidence matches are
+reported for review; other languages retain ASR timing with an explicit warning.
+The pinned `facebook/wav2vec2-base-960h` model downloads on first use and is cached
+locally. Nonalphabetic-only tokens require a transcript using their spoken spelling.
+The opening word is capitalized and uses the script highlight, including during
+caption measurement and placement.
+Completed V3 captions stay visible until the next caption reveals; the final
+caption holds to the end of the video. Reveals ease into place over 120 ms
+(160 ms for keywords, 200 ms for a caption entrance), shortened for fast speech
+without advancing word onsets. Keywords are 12% larger than the base font pair.
+V3 renders at a constant frame rate of at least 30 fps so sparse input frames
+do not skip animation steps.
+The opening picture fades in over 600 ms, matching the benchmark reference;
+set `StyleConfig(opening_fade_duration_ms=0)` to disable it. The fade does not
+shift audio or subtitle timestamps.
+The optional phrase-aware chunker requires V3:
+
+```bash
+magic-hour-subtitles input.mp4 -o output.mp4 --style v3 --phrase-aware-chunking
+```
+
+The Colab configuration cell exposes the same style and chunker choices.
+Dynamic SRT exports use the same phrase groups as the rendered captions.
+
+For Python configuration, `None` on the reveal-delay and effect-enable fields
+means use the selected style's default. Explicit `0` and `False` are preserved,
+including when passing a previously resolved style to `run_pipeline`.
+
 Legacy `karaoke`, `word`, and `chunk` display modes remain available through `--mode`. Platform presets, transcript alignment, SRT export, and style overrides also remain available, but the three feature flags above define the primary take-home pipeline.
 
 ## Performance Notes
@@ -187,10 +230,13 @@ GPU execution is recommended for faster transcription and visual analysis. CPU f
 
 ## Testing
 
-The current suite contains 128 passing tests covering transcription integration, caption planning, expression styling, responsive layout, placement stability and safety, foreground occlusion, rendering fallbacks, and pipeline behavior.
+The suite covers transcription integration, caption planning, expression styling,
+responsive layout, placement stability and safety, foreground occlusion,
+rendering fallbacks, and pipeline behavior. Small real FFmpeg fixtures verify
+encoded caption timing at 24, 30, and 60 FPS without downloading models.
 
 ```bash
-pytest -q
+python -m unittest discover -s tests -q
 ```
 
 ## Project Structure

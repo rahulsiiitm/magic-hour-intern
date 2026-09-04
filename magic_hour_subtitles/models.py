@@ -12,12 +12,43 @@ from .typography import FontPair
 
 
 @dataclass
+class SpeechPause:
+    """A detected acoustic silence interval between spoken words."""
+
+    start: float
+    end: float
+    duration: float
+    previous_word_index: int
+    next_word_index: int
+    classification: str = "natural"  # "continuous", "micro", "natural", "strong"
+
+
+@dataclass
 class Word:
     """A single transcribed word with timing information from Whisper."""
 
     text: str
     start: float
     end: float
+    confidence: float = 1.0
+    asr_start: float | None = None
+    asr_end: float | None = None
+    aligned_start: float | None = None
+    aligned_end: float | None = None
+    alignment_score: float | None = None
+    alignment_source: str = "asr"
+
+    @property
+    def raw_start(self) -> float:
+        return self.asr_start if self.asr_start is not None else self.start
+
+    @property
+    def raw_end(self) -> float:
+        return self.asr_end if self.asr_end is not None else self.end
+
+    def visual_reveal_time(self, offset_ms: float = 30.0) -> float:
+        base = self.aligned_start if self.aligned_start is not None else self.start
+        return base + offset_ms / 1000.0
 
 
 @dataclass
@@ -190,6 +221,8 @@ class PlacementPlan:
     baseline_placement: str = "bottom-center"
     person_present: bool = False
     bottom_center_safe: bool = True
+    display_start: float | None = None
+    display_end: float | None = None
 
 
 @dataclass(frozen=True)
@@ -231,6 +264,14 @@ class RenderedWord:
     y_offset: int = 0
     font_role: FontRole = FontRole.PRIMARY
     opacity: float = 1.0
+    asr_start: float = 0.0
+    asr_end: float = 0.0
+    raw_start: float = 0.0
+    raw_end: float = 0.0
+    aligned_start: float = 0.0
+    aligned_end: float = 0.0
+    confidence: float = 1.0
+    visual_reveal_time: float = 0.0
 
 
 @dataclass
@@ -286,6 +327,8 @@ class SubtitleState:
     start: float = 0.0
     end: float = 0.0
     caption_style: CaptionStyle | None = None
+    is_caption_entrance: bool = False
+    caption_enter_progress: float = 1.0
 
 
 @dataclass
@@ -328,12 +371,23 @@ class StyleConfig:
     primary_baseline_shift_em: float = 0.0
     highlight_baseline_shift_em: float = 0.0
     style_v3: bool = False
-    word_reveal_delay_ms: int = 0
-    white_glow_enabled: bool = False
+    # None means use the selected style's default; false and zero are overrides.
+    word_reveal_delay_ms: int | None = None
+    white_glow_enabled: bool | None = None
     white_glow_alpha: int = 55
     white_glow_highlight_alpha: int = 75
     white_glow_blur_ratio: float = 0.08
     white_glow_expand_ratio: float = 0.015
+    speech_anchored_reveal: bool | None = None
+    perceptual_word_offset_ms: int = 30
+    caption_enter_enabled: bool | None = None
+    caption_enter_duration_ms: int = 200
+    caption_enter_scale_start: float = 0.96
+    caption_enter_y_offset_ratio: float = 0.015
+    word_reveal_duration_ms: int = 120
+    highlight_reveal_duration_ms: int = 160
+    # None selects the style default; zero disables the opening picture fade.
+    opening_fade_duration_ms: int | None = None
 
 
 @dataclass
@@ -342,12 +396,19 @@ class WordTimingDiagnostic:
 
     word: str
     raw_start: float
-    desired_visual_start: float
-    actual_visual_start: float
-    effective_delay_ms: float
-    delay_clamped: bool
+    aligned_start: float
+    visual_start: float
+    previous_word_end: float
+    inter_word_gap: float
+    offset_applied: float
+    was_clamped: bool
+    clamp_reason: str
     reveal_animation_duration: float
     animation_status: str  # "full", "shortened", "skipped"
+    desired_visual_start: float = 0.0
+    actual_visual_start: float = 0.0
+    effective_delay_ms: float = 0.0
+    delay_clamped: bool = False
 
 
 @dataclass

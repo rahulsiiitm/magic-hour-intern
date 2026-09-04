@@ -71,6 +71,8 @@ MAGIC_HOUR_STYLE_V2 = StyleV2Definition()
 @dataclass(frozen=True)
 class StyleV3Definition:
     font_pair: str = "veed_script"
+    landscape_caption_width_ratio: float = 0.42
+    highlight_scale_multiplier: float = 1.12
     font_size_ratio: float = 0.060
     portrait_font_size_ratio: float = 0.043
     primary_tracking_em: float = -0.025
@@ -101,6 +103,15 @@ class StyleV3Definition:
     white_glow_highlight_alpha: int = 75
     white_glow_blur_ratio: float = 0.08
     white_glow_expand_ratio: float = 0.015
+    speech_anchored_reveal: bool = True
+    perceptual_word_offset_ms: int = 30
+    caption_enter_enabled: bool = True
+    caption_enter_duration_ms: int = 200
+    caption_enter_scale_start: float = 0.96
+    caption_enter_y_offset_ratio: float = 0.015
+    word_reveal_duration_ms: int = 120
+    highlight_reveal_duration_ms: int = 160
+    opening_fade_duration_ms: int = 600
 
 
 MAGIC_HOUR_STYLE_V3 = StyleV3Definition()
@@ -112,33 +123,41 @@ def resolve_style_v3_config(
     *,
     word_reveal_delay_ms: int | None = None,
     white_glow_enabled: bool | None = None,
+    speech_anchored_reveal: bool | None = None,
+    perceptual_word_offset_ms: int | None = None,
+    caption_enter_enabled: bool | None = None,
+    caption_enter_duration_ms: int | None = None,
+    caption_enter_scale_start: float | None = None,
+    caption_enter_y_offset_ratio: float | None = None,
+    word_reveal_duration_ms: int | None = None,
+    highlight_reveal_duration_ms: int | None = None,
 ) -> StyleConfig:
     definition = MAGIC_HOUR_STYLE_V3
     ratio = definition.portrait_font_size_ratio if video.height > video.width else definition.font_size_ratio
     size = max(1, round(video.height * ratio))
     if base_style.font_size > 0:
         size = min(size, base_style.font_size)
-    if word_reveal_delay_ms is not None:
-        delay = word_reveal_delay_ms
-    elif base_style.word_reveal_delay_ms != 0:
-        delay = base_style.word_reveal_delay_ms
-    else:
-        delay = definition.word_reveal_delay_ms
-
-    glow_enabled = (
-        white_glow_enabled
-        if white_glow_enabled is not None
-        else (base_style.white_glow_enabled or definition.white_glow_enabled)
-    )
+    def selected(name, override):
+        value = override if override is not None else getattr(base_style, name)
+        return getattr(definition, name) if value is None else value
 
     return resolve_style_fonts(replace(
         base_style, style_v3=True, style_v2=False, style_v1=False, font_size=size,
-        word_reveal_delay_ms=delay,
-        white_glow_enabled=glow_enabled,
+        word_reveal_delay_ms=selected("word_reveal_delay_ms", word_reveal_delay_ms),
+        white_glow_enabled=selected("white_glow_enabled", white_glow_enabled),
         white_glow_alpha=definition.white_glow_alpha,
         white_glow_highlight_alpha=definition.white_glow_highlight_alpha,
         white_glow_blur_ratio=definition.white_glow_blur_ratio,
         white_glow_expand_ratio=definition.white_glow_expand_ratio,
+        speech_anchored_reveal=selected("speech_anchored_reveal", speech_anchored_reveal),
+        perceptual_word_offset_ms=selected("perceptual_word_offset_ms", perceptual_word_offset_ms),
+        caption_enter_enabled=selected("caption_enter_enabled", caption_enter_enabled),
+        caption_enter_duration_ms=selected("caption_enter_duration_ms", caption_enter_duration_ms),
+        caption_enter_scale_start=selected("caption_enter_scale_start", caption_enter_scale_start),
+        caption_enter_y_offset_ratio=selected("caption_enter_y_offset_ratio", caption_enter_y_offset_ratio),
+        word_reveal_duration_ms=selected("word_reveal_duration_ms", word_reveal_duration_ms),
+        highlight_reveal_duration_ms=selected("highlight_reveal_duration_ms", highlight_reveal_duration_ms),
+        opening_fade_duration_ms=selected("opening_fade_duration_ms", None),
         font_pair=base_style.font_pair if base_style.font_pair is not None else definition.font_pair,
         font_color=definition.font_color, highlight_color=definition.font_color,
         highlight_size=0, editorial_word_limit=1, active_scale_delta=0.0,
@@ -179,6 +198,14 @@ def resolve_style_fonts(style: StyleConfig) -> StyleConfig:
     The path fields remain compatibility outputs for existing consumers; for
     paired typography the registry, not those fields, is the source of truth.
     """
+    if style.style_v1 or style.style_v2:
+        style = replace(
+            style,
+            word_reveal_delay_ms=0 if style.word_reveal_delay_ms is None else style.word_reveal_delay_ms,
+            white_glow_enabled=False if style.white_glow_enabled is None else style.white_glow_enabled,
+            speech_anchored_reveal=False if style.speech_anchored_reveal is None else style.speech_anchored_reveal,
+            caption_enter_enabled=False if style.caption_enter_enabled is None else style.caption_enter_enabled,
+        )
     pair = style.font_pair
     if pair is None and style.style_v3:
         pair = MAGIC_HOUR_STYLE_V3.font_pair
@@ -192,7 +219,9 @@ def resolve_style_fonts(style: StyleConfig) -> StyleConfig:
         font_path=str(typography.primary_font.path),
         editorial_font_path=str(typography.highlight_font.path),
         normal_scale=typography.primary_scale,
-        editorial_scale=typography.highlight_scale,
+        editorial_scale=typography.highlight_scale * (
+            MAGIC_HOUR_STYLE_V3.highlight_scale_multiplier if style.style_v3 else 1.0
+        ),
         primary_baseline_shift_em=typography.primary_font.baseline_shift_em,
         highlight_baseline_shift_em=typography.highlight_font.baseline_shift_em,
     )
@@ -240,7 +269,7 @@ def resolve_style_v1_config(
     outline_width = max(2, min(4, int(round(font_size * definition.outline_width_frac))))
     shadow_offset = max(2, min(4, int(round(font_size * definition.shadow_offset_frac))))
 
-    return StyleConfig(
+    return resolve_style_fonts(StyleConfig(
         font_path=str(normal_path),
         editorial_font_path=str(editorial_path),
         font_size=font_size,
@@ -257,7 +286,8 @@ def resolve_style_v1_config(
         active_scale_delta=definition.active_scale_delta,
         editorial_word_limit=definition.editorial_word_limit,
         enable_animation=base_style.enable_animation,
-    )
+    ))
+
 
 
 def get_word_font_role(

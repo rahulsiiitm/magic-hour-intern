@@ -51,7 +51,9 @@ def create_comparison_video(
         "-filter_complex", filter_graph,
         "-map", "[video]", "-map", "0:a?",
         "-c:v", "libx264", "-crf", "20", "-preset", "medium",
-        "-c:a", "aac", "-shortest", str(output),
+        # The left MP4 already contains encoded audio. Preserve its timing
+        # instead of introducing another AAC priming delay in the comparison.
+        "-c:a", "copy", "-shortest", str(output),
     )
 
 

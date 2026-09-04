@@ -19,6 +19,7 @@ from .caption_chunker import (
 from .compositor import _normalise_timeline, compose
 from .display_text import format_display_text
 from .ffmpeg import extract_audio, get_video_info
+from .forced_alignment import align_words
 from .layout import (
     LayoutEngine,
     is_portrait,
@@ -77,12 +78,17 @@ def run_pipeline(
         video_info = get_video_info(input_path)
         _notify(progress_callback, "Reading video metadata", 1, 1)
 
+    speech_timing = config.style_v3 and config.style.speech_anchored_reveal is not False
     with tempfile.TemporaryDirectory(prefix="magic_hour_subtitles_") as tmp:
-        audio_path = Path(tmp) / "audio.mp3"
-
-        _notify(progress_callback, "Extracting audio", 0, 1)
-        extract_audio(input_path, audio_path)
-        _notify(progress_callback, "Extracting audio", 1, 1)
+        if speech_timing:
+            # PyAV decodes the original audio directly. Re-encoding to MP3
+            # changes acoustic boundaries and can move ASR words into pauses.
+            audio_path = input_path
+        else:
+            audio_path = Path(tmp) / "audio.mp3"
+            _notify(progress_callback, "Extracting audio", 0, 1)
+            extract_audio(input_path, audio_path)
+            _notify(progress_callback, "Extracting audio", 1, 1)
 
         _notify(progress_callback, "Transcribing with faster-whisper", 0, 1)
         words = transcribe(
@@ -93,6 +99,7 @@ def run_pipeline(
             device=config.whisper_device,
             compute_type=config.whisper_compute_type,
             cpu_model_size=config.cpu_model,
+            **({"speech_timing": True} if speech_timing else {}),
         )
         _notify(progress_callback, "Transcribing with faster-whisper", 1, 1)
 
@@ -106,8 +113,24 @@ def run_pipeline(
         words = align_to_script(words, config.transcript_path)
         _notify(progress_callback, "Aligning to transcript", 1, 1)
 
+    if speech_timing and words:
+        _notify(progress_callback, "Aligning words to audio", 0, 1)
+        words = align_words(input_path, words, language=config.language)
+        _notify(progress_callback, "Aligning words to audio", 1, 1)
+
+    if config.style_v3 and words:
+        # Capitalize the first alphabetic character, preserving acronyms and
+        # punctuation. Plan the opening highlight before measuring any caption.
+        first = words[0].text
+        for index, character in enumerate(first):
+            if character.isalpha():
+                first = first[:index] + character.upper() + first[index + 1:]
+                break
+        words = [replace(words[0], text=first), *words[1:]]
+    analysis_options = {"opening_word": words[0]} if config.style_v3 and words else {}
+
     if config.style_v1:
-        config.style.style_v1 = True
+        config = replace(config, style=replace(config.style, style_v1=True))
 
     resolved_style, resolved_layout = resolve_visual_config(
         video_info,
@@ -137,7 +160,7 @@ def run_pipeline(
             # PHRASE_AWARE_CHUNKING_V2: global DP optimisation.
             from .caption_chunker_v2 import phrase_chunk_words
             line_count = lambda caption: engine.dynamic_line_count(
-                analyze_captions([caption])[0]
+                analyze_captions([caption], **analysis_options)[0]
             )
             captions = phrase_chunk_words(
                 words,
@@ -161,7 +184,7 @@ def run_pipeline(
                 captions = refine_phrase_boundaries(captions, portrait=portrait)
             if portrait or resolved_style.style_v2 or resolved_style.style_v3:
                 line_count = lambda caption: engine.dynamic_line_count(
-                    analyze_captions([caption])[0]
+                    analyze_captions([caption], **analysis_options)[0]
                 )
                 captions = fit_captions_to_line_limit(
                     captions,
@@ -175,7 +198,7 @@ def run_pipeline(
                     **({"max_words": 6} if (resolved_style.style_v2 or resolved_style.style_v3) else {}),
                 )
         _validate_caption_coverage(words, captions)
-        plans = analyze_captions(captions)
+        plans = analyze_captions(captions, **analysis_options)
         if portrait:
             plans = [
                 replace(
@@ -198,6 +221,8 @@ def run_pipeline(
                 if resolved_style.style_v3:
                     from .styles import MAGIC_HOUR_STYLE_V3
                     planner_kwargs["person_safe_threshold"] = MAGIC_HOUR_STYLE_V3.person_safe_threshold
+                    planner_kwargs["adaptive"] = True
+                    planner_kwargs["reveal_offset"] = max(0, resolved_style.perceptual_word_offset_ms) / 1000.0
                 planner = PlacementPlanner(
                     video_info,
                     resolved_layout,
@@ -299,7 +324,7 @@ def run_pipeline(
         )
 
     if config.export_srt:
-        _export_srt(words, output_path.with_suffix(".srt"))
+        _export_srt(words, output_path.with_suffix(".srt"), captions=captions if plans else None)
 
     if diagnostics_callback is not None:
         diagnostics_callback(PipelineDiagnostics(
@@ -615,8 +640,8 @@ def _print_dynamic_stage_diagnostics(
         print(f"  normalized legacy last end: {normalized_legacy[-1].end:.3f}")
 
 
-def _export_srt(words: list[Word], srt_path: Path) -> None:
-    """Write the existing basic eight-word SRT blocks."""
+def _export_srt(words: list[Word], srt_path: Path, *, captions: list | None = None) -> None:
+    """Use final caption groups for dynamic output, or legacy eight-word blocks."""
     def timestamp(seconds: float) -> str:
         hours = int(seconds // 3600)
         minutes = int((seconds % 3600) // 60)
@@ -628,8 +653,11 @@ def _export_srt(words: list[Word], srt_path: Path) -> None:
         )
 
     lines: list[str] = []
-    for index, offset in enumerate(range(0, len(words), 8), start=1):
-        chunk = words[offset : offset + 8]
+    groups = ([caption.words for caption in captions] if captions is not None
+              else [words[offset:offset + 8] for offset in range(0, len(words), 8)])
+    for index, chunk in enumerate(groups, start=1):
+        if not chunk:
+            continue
         lines.extend([
             str(index),
             f"{timestamp(chunk[0].start)} --> {timestamp(chunk[-1].end)}",

@@ -25,6 +25,7 @@ MERGED_MAX_DURATION = 2.4
 
 AVOID_END_WORDS = {
     "the", "a", "an", "and", "or", "but", "to", "of", "in", "for", "with",
+    "his", "her", "their", "our", "my", "your", "its", "this", "that",
 }
 
 _STRONG_END = re.compile(r"[.!?;][\"')\]]*$")
@@ -68,7 +69,11 @@ def chunk_words(
             else 0.0
         )
 
-        if _STRONG_END.search(word.text) or pause > PAUSE_BREAK_SECONDS:
+        is_strong = bool(_STRONG_END.search(word.text))
+        # Acoustic boundaries take precedence over avoiding short captions.
+        pause_split = pause > PAUSE_BREAK_SECONDS
+
+        if is_strong or pause_split:
             _emit_all(captions, pending)
         elif (
             _COMMA_END.search(word.text)

@@ -125,6 +125,10 @@ def _default_font_path() -> str:
 @click.option("--export-srt", is_flag=True, default=False, help="Also export an .srt file.")
 @click.option("--no-highlight", is_flag=True, default=False, help="Disable current-word highlighting.")
 @click.option("--dynamic-captions", is_flag=True, default=False, help="Enable semantic caption chunking and tone-aware styling.")
+@click.option("--style", "style_version", type=click.Choice(["baseline", "v1", "v2", "v3"]),
+              default="baseline", show_default=True, help="Select caption typography and animation.")
+@click.option("--phrase-aware-chunking", is_flag=True, default=False,
+              help="Use the phrase-aware chunker with --style v3.")
 @click.option("--smart-placement", is_flag=True, default=False, help="Enable scene-aware caption placement.")
 @click.option("--behind-subject", is_flag=True, default=False, help="Enable foreground-aware behind-subject compositing.")
 @click.option("--caption-diagnostics", is_flag=True, default=False, help="Print caption tone, keywords, and timing.")
@@ -161,6 +165,8 @@ def main(
     export_srt: bool,
     no_highlight: bool,
     dynamic_captions: bool,
+    style_version: str,
+    phrase_aware_chunking: bool,
     smart_placement: bool,
     behind_subject: bool,
     caption_diagnostics: bool,
@@ -176,6 +182,9 @@ def main(
     from .models import LayoutConfig, PipelineConfig, StyleConfig
     from .pipeline import run_pipeline
     from .presets import resolve_preset
+
+    if phrase_aware_chunking and style_version != "v3":
+        raise click.ClickException("--phrase-aware-chunking requires --style v3.")
 
     # -- Banner & FFmpeg check --------------------------------------
     console.print(
@@ -219,6 +228,8 @@ def main(
         1,
         _val(font_size, "font_size", int(video_info.height * 0.05)),
     )
+    if style_version == "v3" and font_size is None and not preset:
+        resolved_font_size = 0  # Use V3's responsive size instead of the baseline cap.
 
     style = StyleConfig(
         font_path=resolved_font,
@@ -231,6 +242,9 @@ def main(
         shadow_offset=_val(shadow_offset, "shadow_offset", 2),
         uppercase=uppercase,
         highlight_size=highlight_size if highlight_size is not None else 0,
+        style_v1=style_version == "v1",
+        style_v2=style_version == "v2",
+        style_v3=style_version == "v3",
     )
 
     if no_highlight:
@@ -295,7 +309,11 @@ def main(
         whisper_prompt=whisper_prompt,
         transcript_path=transcript_path,
         export_srt=export_srt,
-        dynamic_captions=dynamic_captions,
+        dynamic_captions=dynamic_captions or style_version != "baseline",
+        style_v1=style_version == "v1",
+        style_v2=style_version == "v2",
+        style_v3=style_version == "v3",
+        phrase_aware_chunking=phrase_aware_chunking,
         smart_placement=smart_placement,
         behind_subject=behind_subject,
         caption_diagnostics=caption_diagnostics,

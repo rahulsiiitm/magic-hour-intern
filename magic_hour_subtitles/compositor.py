@@ -10,6 +10,7 @@ Pipeline:
 from __future__ import annotations
 
 import tempfile
+from dataclasses import replace
 from pathlib import Path
 from typing import Callable
 
@@ -64,8 +65,10 @@ def compose(
     states = _normalise_timeline(states, video_info.duration)
     renderer = SubtitleRenderer(video_info, style)
 
-    with tempfile.TemporaryDirectory(prefix="magic_hour_subtitles_") as tmp_dir:
+    with tempfile.TemporaryDirectory(prefix="magic_hour_subtitles_") as tmp_dir, \
+         tempfile.TemporaryDirectory(prefix=f".{output_path.stem}_", dir=output_path.parent) as staging_dir:
         tmp = Path(tmp_dir)
+        staged_output = Path(staging_dir) / output_path.name
 
         # Render subtitle PNGs.
         _notify(progress_callback, "Rendering subtitle frames", 0, len(states))
@@ -81,7 +84,7 @@ def compose(
             # convert it so the requested output extension matches its data.
             if source_video.suffix.lower() == output_path.suffix.lower():
                 import shutil
-                shutil.copy2(str(source_video), str(output_path))
+                shutil.copy2(str(source_video), str(staged_output))
             else:
                 run_ffmpeg(
                     "-y",
@@ -94,8 +97,9 @@ def compose(
                     "-c:a", "aac",
                     "-b:a", "192k",
                     "-map_metadata", "0",
-                    str(output_path),
+                    str(staged_output),
                 )
+            staged_output.replace(output_path)
             return output_path
 
         # Write the concat demuxer list.
@@ -111,6 +115,7 @@ def compose(
             "-f", "concat",
             "-safe", "0",
             "-i", str(concat_path),
+            "-fps_mode", "vfr",
             "-c:v", "png",
             "-pix_fmt", "rgba",
             str(overlay_video),
@@ -122,7 +127,7 @@ def compose(
         _compose_final(
             source_video,
             overlay_video,
-            output_path,
+            staged_output,
             tmp,
             video_info,
             behind_subject=behind_subject and not (style.style_v2 or style.style_v3),
@@ -130,8 +135,14 @@ def compose(
             occlusion_decisions=occlusion_decisions or [],
             mask_dilate=mask_dilate,
             mask_blur=mask_blur,
+            opening_fade_seconds=(
+                max(0, style.opening_fade_duration_ms if style.opening_fade_duration_ms is not None else 600) / 1000.0
+                if style.style_v3 and style.enable_animation else 0.0
+            ),
+            render_fps=max(30, round(video_info.fps)) if style.style_v3 else None,
         )
         _notify(progress_callback, "Compositing final video", 1, 1)
+        staged_output.replace(output_path)
 
     return output_path
 
@@ -148,6 +159,8 @@ def _compose_final(
     occlusion_decisions: list[OcclusionDecision],
     mask_dilate: int,
     mask_blur: int,
+    opening_fade_seconds: float = 0.0,
+    render_fps: float | None = None,
 ) -> None:
     use_foreground = (
         behind_subject
@@ -173,20 +186,41 @@ def _compose_final(
                 "\nBehind-subject compositing unavailable; "
                 f"using normal captions: {exc}"
             )
-    _compose_normal(source_video, overlay_video, output_path)
+    if opening_fade_seconds > 0 or render_fps is not None:
+        _compose_normal(source_video, overlay_video, output_path,
+                        opening_fade_seconds=opening_fade_seconds, render_fps=render_fps)
+    else:
+        _compose_normal(source_video, overlay_video, output_path)
 
 
 def _compose_normal(
     source_video: Path,
     overlay_video: Path,
     output_path: Path,
+    *,
+    opening_fade_seconds: float = 0.0,
+    render_fps: float | None = None,
 ) -> None:
+    # Fade the source picture only. Caption onsets and the audio clock remain
+    # untouched, and text can reveal over the opening just as in the reference.
+    source = "[0:v:0]"
+    preparation = ""
+    filters = []
+    if render_fps is not None:
+        # Fill gaps in screen recordings before applying timed text. Resampling
+        # after overlay can move a future subtitle frame back in time.
+        filters.append(f"fps={render_fps:g}")
+    if opening_fade_seconds > 0:
+        filters.append(f"fade=t=in:st=0:d={opening_fade_seconds:.3f}")
+    if filters:
+        preparation = "[0:v:0]" + ",".join(filters) + "[prepared];"
+        source = "[prepared]"
     run_ffmpeg(
         "-y",
         "-i", str(source_video),
         "-i", str(overlay_video),
         "-filter_complex",
-        "[0:v:0][1:v:0]overlay=0:0:eof_action=pass:repeatlast=0[vout]",
+        preparation + source + "[1:v:0]overlay=0:0:eof_action=pass:repeatlast=0[vout]",
         "-map", "[vout]",
         "-map", "0:a?",
         "-c:v", "libx264",
@@ -195,6 +229,7 @@ def _compose_normal(
         "-c:a", "aac",
         "-b:a", "192k",
         "-map_metadata", "0",
+        *(["-fps_mode", "cfr", "-r", f"{render_fps:g}"] if render_fps is not None else []),
         str(output_path),
     )
 
@@ -304,12 +339,7 @@ def _normalise_timeline(
         if end <= start:
             continue
 
-        normalised.append(SubtitleState(
-            rendered_words=state.rendered_words,
-            start=start,
-            end=end,
-            caption_style=state.caption_style,
-        ))
+        normalised.append(replace(state, start=start, end=end))
 
     return normalised
 
@@ -336,10 +366,14 @@ def _write_concat_file(
         gap = state.start - cursor
         if gap > 0:
             lines.append(f"file '{_escape_path(blank_path)}'")
+            lines.append("option framerate 1000")
             lines.append(f"duration {gap:.6f}")
 
         duration = state.end - state.start
         lines.append(f"file '{_escape_path(png_path)}'")
+        # PNG's default 25 FPS rounds concat timestamps to 40 ms. The MKV
+        # overlay supports millisecond timestamps; retain sparse VFR states.
+        lines.append("option framerate 1000")
         lines.append(f"duration {duration:.6f}")
         cursor = state.end
 
@@ -347,10 +381,12 @@ def _write_concat_file(
     remaining = video_duration - cursor
     if remaining > 0:
         lines.append(f"file '{_escape_path(blank_path)}'")
+        lines.append("option framerate 1000")
         lines.append(f"duration {remaining:.6f}")
 
     # Concat demuxer requires a trailing entry without duration -- use blank
     lines.append(f"file '{_escape_path(blank_path)}'")
+    lines.append("option framerate 1000")
 
     concat_path.write_text("\n".join(lines), encoding="utf-8")
 

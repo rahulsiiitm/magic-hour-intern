@@ -54,7 +54,7 @@ class StyleV3Tests(unittest.TestCase):
 
     def test_pair_fonts_license_and_deterministic_metadata(self):
         pair = resolve_font_pair(self.style.font_pair)
-        self.assertEqual(pair.primary_font.key, 'roboto_bold')
+        self.assertEqual(pair.primary_font.key, 'montserrat_bold')
         self.assertEqual(pair.highlight_font.key, 'allura_regular')
         self.assertAlmostEqual(pair.primary_scale, 1.0)
         # highlight_scale = pair.highlight_scale(1.375) * optical_scale(1.20) = 1.65
@@ -83,9 +83,9 @@ class StyleV3Tests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'baseline shift'):
                 resolve_font_pair('veed_script')
 
-    def test_primary_is_static_roboto_weight_700_normal_width(self):
+    def test_primary_is_static_montserrat_weight_700_normal_width(self):
         import struct
-        data = FONT_REGISTRY['roboto_bold'].path.read_bytes()
+        data = FONT_REGISTRY['montserrat_bold'].path.read_bytes()
         count = struct.unpack_from('>H', data, 4)[0]
         tables = {}
         for index in range(count):
@@ -93,7 +93,7 @@ class StyleV3Tests(unittest.TestCase):
             tables[tag] = (offset, length)
         self.assertNotIn(b'fvar', tables)
         self.assertEqual(struct.unpack_from('>HH', data, tables[b'OS/2'][0]+4), (700, 5))
-        self.assertEqual(self.engine.font.getname(), ('Roboto', 'Bold'))
+        self.assertEqual(self.engine.font.getname(), ('Montserrat', 'Bold'))
 
     def test_negative_tracking_advances_and_cache(self):
         path = self.style.font_path
@@ -129,7 +129,7 @@ class StyleV3Tests(unittest.TestCase):
         self.assertGreater(run.bbox[3], 0)  # room for script descenders
         body = measure_word(self.style, 'amazing', FontRole.PRIMARY, 1)
         self.assertGreater(run.width, body.width)
-        # Enlarged Allura (1.65x resolved) stays within 35% of font_size of Roboto's top edge.
+        # Enlarged Allura stays within 35% of font_size of the primary top edge.
         self.assertLess(abs(run.bbox[1]-body.bbox[1]), self.style.font_size*.35)
 
     def test_tracking_changes_wrapping_using_the_same_slot_measurements(self):
@@ -200,26 +200,35 @@ class StyleV3Tests(unittest.TestCase):
                     f"Primary word {old_word.text!r} coordinate shifted after highlight enlargement",
                 )
 
-    def test_chunk_reset_and_no_accumulation_across_gap(self):
+    def test_completed_caption_holds_until_next_reveal_then_resets(self):
         first = plan_for('So we had this amazing')
         second = plan_for('foundation where no', start=2)
         states = self.engine.build_dynamic_states([first, second])
         next_state = next(s for s in states if s.start >= 2)
         self.assertEqual([w.text for w in next_state.rendered_words], ['foundation'])
-        self.assertTrue(all(s.end <= first.caption.end for s in states if s.start < 2))
+        held = states[states.index(next_state) - 1]
+        self.assertEqual([w.text for w in held.rendered_words], first.caption.text.split())
+        self.assertLess(held.start, first.caption.end)
+        self.assertEqual(held.end, next_state.start)
+        self.assertGreaterEqual(next_state.start, second.caption.start)
+        self.assertEqual(states[-1].end, self.video.duration)
+        self.assertTrue(all(a.end == b.start for a, b in zip(states, states[1:])))
+        self.assertTrue(all(w.opacity == 1 for w in held.rendered_words))
 
     def test_timing_positive_bounded_short_and_disabled(self):
         for duration in (.01, .04, .08, .12, .15, .3):
             plan = plan_for('a massive machine', duration)
             states = self.engine.build_dynamic_states([plan])
-            self.assertLessEqual(len(states), 2*len(plan.caption.words))
             for state in states:
                 self.assertGreater(state.end, state.start)
                 active = next(w for w in state.rendered_words if w.is_current)
                 word = next(w for w in plan.caption.words if w.text == active.text)
-                self.assertLessEqual(state.end, plan.caption.end+1e-8)
-            if duration < .12:
-                self.assertEqual(len(states), 3)
+                self.assertGreaterEqual(state.start, word.start)
+                self.assertLessEqual(state.end, self.video.duration)
+                self.assertTrue(all(w.start <= state.start for w in plan.caption.words
+                                    if w.text in [r.text for r in state.rendered_words]))
+            self.assertEqual(states[-1].end, self.video.duration)
+            self.assertTrue(all(a.end == b.start for a, b in zip(states, states[1:])))
         engine = LayoutEngine(self.video, replace(self.style, enable_animation=False), self.layout)
         self.assertEqual(len(engine.build_dynamic_states([plan_for('a massive machine')])), 3)
 
@@ -227,9 +236,35 @@ class StyleV3Tests(unittest.TestCase):
         plan = analyze_captions([Caption([Word('So', 0, 0), Word('we', 0, .2), Word('amazing', .2, .2)])])[0]
         states = self.engine.build_dynamic_states([plan])
         self.assertTrue(all(s.end > s.start for s in states))
-        self.assertTrue(all(s.end <= .2 for s in states if s.start < .2))
-        self.assertTrue(all(s.end <= plan.caption.end for s in states))
+        self.assertTrue(all(a.end <= b.start for a, b in zip(states, states[1:])))
+        self.assertTrue(all(s.end <= self.video.duration for s in states))
+        self.assertEqual(states[-1].end, self.video.duration)
         _validate_state_coverage(plan.caption.words, states, progressive=True)
+
+    def test_soft_reveal_has_gradual_opacity_and_keeps_spoken_words_settled(self):
+        plan = plan_for('So we had this amazing', duration=.4, start=.5)
+        states = self.engine.build_dynamic_states([plan])
+        self.assertGreaterEqual(states[0].start, .5)
+        for count in range(1, len(plan.caption.words) + 1):
+            reveal = [s for s in states if len(s.rendered_words) == count]
+            opacities = [s.rendered_words[-1].opacity for s in reveal]
+            self.assertGreaterEqual(len(set(opacities)), 3)
+            self.assertEqual(opacities, sorted(opacities))
+            self.assertEqual(opacities[-1], 1)
+            for state in reveal:
+                self.assertTrue(all(w.opacity == 1 and w.scale == 1
+                                    for w in state.rendered_words[:-1]))
+        disabled = LayoutEngine(self.video, replace(self.style, enable_animation=False), self.layout)
+        static_states = disabled.build_dynamic_states([plan])
+        for count, static in enumerate(static_states, 1):
+            animated = next(s for s in states if len(s.rendered_words) == count)
+            self.assertEqual(animated.start, static.start)
+
+    def test_larger_v3_keyword_scale_is_idempotent(self):
+        pair = resolve_font_pair(self.style.font_pair)
+        self.assertAlmostEqual(self.style.editorial_scale, pair.highlight_scale * 1.12)
+        resolved, _ = resolve_visual_config(self.video, self.style, self.layout)
+        self.assertEqual(resolved.editorial_scale, self.style.editorial_scale)
 
     def test_final_wrapping_portrait_bounds_and_no_reflow(self):
         for width, height in ((480,854), (720,1280), (1080,1920), (1280,720)):
@@ -289,8 +324,9 @@ class StyleV3Tests(unittest.TestCase):
             source = Path(directory)/'in.mp4'; source.write_bytes(b'video')
             config = PipelineConfig(source,Path(directory)/'out.mp4',StyleConfig(),self.layout,
                                     style_v3=True,behind_subject=True)
-            with patch('magic_hour_subtitles.pipeline.extract_audio'), \
-                 patch('magic_hour_subtitles.pipeline.transcribe',return_value=words), \
+            with patch('magic_hour_subtitles.pipeline.extract_audio') as extract, \
+                 patch('magic_hour_subtitles.pipeline.transcribe',return_value=words) as transcription, \
+                 patch('magic_hour_subtitles.pipeline.align_words', return_value=words), \
                  patch('magic_hour_subtitles.pipeline.VisionAnalyzer') as vision, \
                  patch('magic_hour_subtitles.pipeline.PlacementPlanner') as planner, \
                  patch('magic_hour_subtitles.pipeline.OcclusionPlanner') as occlusion, \
@@ -298,10 +334,15 @@ class StyleV3Tests(unittest.TestCase):
                 vision.return_value.analyze.return_value=[]
                 planner.return_value.plan.return_value=[]
                 run_pipeline(config,video_info=self.video)
+                extract.assert_not_called()
+                self.assertEqual(transcription.call_args.args[0], source)
+                self.assertTrue(transcription.call_args.kwargs['speech_timing'])
                 vision.return_value.analyze.assert_called_once()
                 self.assertEqual(planner.call_args.kwargs['person_safe_threshold'], .12)
                 call=planner.return_value.plan.call_args
-                self.assertEqual(call.args[2],[self.engine.measure_dynamic_caption(plan_for('So we had this amazing'))])
+                opening_plan = call.args[0][0]
+                self.assertEqual(opening_plan.v3_hero_index, 0)
+                self.assertEqual(call.args[2], [self.engine.measure_dynamic_caption(opening_plan)])
                 occlusion.assert_not_called()
                 self.assertFalse(compositor.call_args.kwargs.get('behind_subject',False))
                 self.assertTrue(compositor.call_args.kwargs['style'].style_v3)
@@ -321,6 +362,7 @@ class StyleV3Tests(unittest.TestCase):
             states=self.engine.build_dynamic_states([plan_for('amazing')])
             with patch('magic_hour_subtitles.compositor.run_ffmpeg'), \
                  patch('magic_hour_subtitles.compositor._compose_final') as final:
+                final.side_effect = lambda _source, _overlay, output, *_args, **_kwargs: output.write_bytes(b'video')
                 compose(Path(directory)/'in.mp4',Path(directory)/'out.mp4',states,
                         self.video,self.style,behind_subject=True)
                 self.assertFalse(final.call_args.kwargs['behind_subject'])
