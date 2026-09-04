@@ -300,7 +300,9 @@ class StyleV3Tests(unittest.TestCase):
         plain = SubtitleRenderer(self.video,replace(self.style,shadow_alpha=0)).render(states[-1])
         shadowed = renderer.render(states[-1])
         self.assertNotEqual(plain.tobytes(),shadowed.tobytes())
-        self.assertTrue(any(r==g==b==0 and 0<a<255 for r,g,b,a in shadowed.get_flattened_data()))
+        # ``get_flattened_data`` is only available in newer Pillow releases;
+        # ``getdata`` supports the full Python/Pillow range in the CI matrix.
+        self.assertTrue(any(r==g==b==0 and 0<a<255 for r,g,b,a in shadowed.getdata()))
 
     def test_portrait_phrase_does_not_pay_for_safe_margins_twice(self):
         video=VideoInfo(480,854,30,3)
