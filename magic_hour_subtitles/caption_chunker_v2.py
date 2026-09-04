@@ -111,9 +111,9 @@ _STOPWORDS = frozenset({
 _PREFERRED_MIN_WORDS = 3
 _PREFERRED_MAX_WORDS = 5
 _HARD_MAX_WORDS = 8
-_PREFERRED_MIN_DURATION = 0.8
+_PREFERRED_MIN_DURATION = 0.90
 _PREFERRED_MAX_DURATION = 2.4
-_MIN_DURATION = 0.5
+_MIN_DURATION = 0.65
 _PAUSE_REWARD_THRESHOLD = 0.20   # pause >= this starts earning reward points
 
 # Portrait-specific overrides
@@ -210,6 +210,11 @@ def _score_chunk(
     n = len(chunk)
     duration = last.end - chunk[0].start
     pause = pause_after(last, next_word)
+    ends_at_hard_boundary = (
+        bool(STRONG_END_RE.search(last.text))
+        or pause >= pause_break_seconds
+    )
+    is_single_word_punch = n == 1 and last_norm in EMPHASIS_WORDS
 
     # -----------------------------------------------------------------------
     # 1. Temporal / pause score
@@ -247,11 +252,20 @@ def _score_chunk(
         bd.linguistic_score -= 3.0
         bd.penalties.append(f"len_{n}w")
     elif n == 2:
-        if not STRONG_END_RE.search(last.text) and pause < pause_break_seconds and duration < 1.2:
+        if not ends_at_hard_boundary and duration < 1.2:
             bd.linguistic_score -= 1.5
             bd.penalties.append("len_2w")
+            has_strong_content = any(
+                token in EMPHASIS_WORDS
+                or (_is_content_word(word.text) and len(token) >= 4)
+                for word in chunk
+                if (token := normalize_chunk_token(word.text))
+            )
+            if last_norm in _WEAK_END_WORDS or not has_strong_content:
+                bd.linguistic_score -= 1.5
+                bd.penalties.append("weak_2w_fragment")
     elif n == 1:
-        if not STRONG_END_RE.search(last.text) and pause < pause_break_seconds:
+        if not ends_at_hard_boundary and not is_single_word_punch:
             bd.linguistic_score -= 3.0
             bd.penalties.append("len_1w")
 
@@ -262,10 +276,26 @@ def _score_chunk(
     dur_dev = abs(duration - dur_target) / 2.0
     bd.linguistic_score += max(0.0, 0.6 * (1.0 - dur_dev))
 
+    duration_penalty = 0.0
     if duration < min_duration:
-        severity = 1.0 - duration / max(1e-9, min_duration)
-        bd.linguistic_score -= severity * 1.5
-        bd.penalties.append(f"too_short({duration:.2f}s)")
+        severity = (min_duration - duration) / max(1e-9, min_duration)
+        duration_penalty = 2.5 + 2.0 * severity
+        bd.penalties.append(f"very_short({duration:.2f}s)")
+    elif duration < preferred_min_duration:
+        span = max(1e-9, preferred_min_duration - min_duration)
+        severity = (preferred_min_duration - duration) / span
+        duration_penalty = 0.35 + 0.90 * severity
+        bd.penalties.append(f"short({duration:.2f}s)")
+
+    if is_single_word_punch:
+        duration_penalty *= 0.35
+    bd.linguistic_score -= duration_penalty
+
+    if duration > preferred_max_duration:
+        excess = duration - preferred_max_duration
+        long_penalty = min(2.0, excess * 0.75)
+        bd.linguistic_score -= long_penalty
+        bd.penalties.append(f"long({duration:.2f}s)")
 
     # -----------------------------------------------------------------------
     # 5. Semantic landing score
@@ -325,6 +355,14 @@ def _score_chunk(
     elif last_norm in _AUXILIARIES:
         bd.linguistic_score -= 2.0
         bd.penalties.append(f"aux_end({last_norm!r})")
+
+    if (
+        duration < preferred_min_duration
+        and not ends_at_hard_boundary
+        and last_norm in _WEAK_END_WORDS
+    ):
+        bd.linguistic_score -= 3.0
+        bd.penalties.append(f"short_weak_landing({last_norm!r})")
 
     # Possessive noun ending (e.g. dad's, mom's)
     if last_norm.endswith("'s") and last_norm not in {"it's", "that's", "there's", "here's", "what's", "let's"}:
@@ -429,6 +467,8 @@ def _dp_chunk_utterance(
     pause_reward_threshold: float,
     measure_width: Callable[[list[Word]], float] | None,
     safe_width: float | None,
+    line_count: Callable[[Caption], int] | None,
+    max_lines: int,
     collect_diagnostics: bool,
 ) -> tuple[list[Caption], list[ChunkDiagnostics]]:
     """Optimal chunking of one utterance via dynamic programming.
@@ -463,6 +503,11 @@ def _dp_chunk_utterance(
                 continue
 
             chunk = words[start:end]
+            if (
+                line_count is not None
+                and line_count(Caption(words=list(chunk))) > max_lines
+            ):
+                continue
             next_word = words[end] if end < n else trailing_next_word
             curr_len = end - start
 
@@ -557,6 +602,11 @@ def _dp_chunk_utterance(
                 if not valid_split[alt_end] and alt_end < n:
                     continue
                 alt_chunk = words[alt_start:alt_end]
+                if (
+                    line_count is not None
+                    and line_count(Caption(words=list(alt_chunk))) > max_lines
+                ):
+                    continue
                 alt_next = words[alt_end] if alt_end < n else trailing_next_word
                 alt_bd = _score_chunk(
                     alt_chunk, alt_next,
@@ -637,6 +687,8 @@ def phrase_chunk_words(
             pause_reward_threshold=pause_reward_threshold,
             measure_width=measure_width,
             safe_width=safe_width,
+            line_count=line_count,
+            max_lines=max_lines,
             collect_diagnostics=diagnostics,
         )
         all_captions.extend(caps)
