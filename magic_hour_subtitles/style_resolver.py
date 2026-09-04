@@ -67,7 +67,6 @@ STYLE_BEHAVIORS = {
         adaptive_placement=True,
         allows_behind_subject=False,
         force_dynamic_captions=True,
-        force_smart_placement=True,
         max_layout_lines=2,
         person_safe_threshold=0.12,
     ),
