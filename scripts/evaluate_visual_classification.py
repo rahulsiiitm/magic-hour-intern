@@ -168,6 +168,11 @@ def evaluate(manifest, debug_dir=None):
                                      ("visual", GenreFusion().fuse(None, visual)), ("fused", fused)):
                 row[name] = {"genre": prediction.genre.value, "category": prediction.category.value,
                              "score": prediction.confidence, "evidence": prediction.evidence}
+            row["transcript"]["candidates"] = [
+                {"genre": candidate.genre.value, "score": candidate.score,
+                 "category": genre_to_content_category(candidate.genre).value}
+                for candidate in transcript.candidates
+            ]
             row["visual"]["candidates"] = [
                 {"genre": candidate.genre.value, "score": candidate.score,
                  "category": genre_to_content_category(candidate.genre).value}
