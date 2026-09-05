@@ -8,8 +8,11 @@ from dataclasses import asdict, replace
 from pathlib import Path
 from unittest.mock import patch
 
-import cv2
-import numpy as np
+try:
+    import cv2
+    import numpy as np
+except ImportError:
+    raise unittest.SkipTest("cv2 not installed")
 from collections import OrderedDict
 from click.testing import CliRunner
 

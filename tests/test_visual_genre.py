@@ -9,8 +9,28 @@ from magic_hour_subtitles.ffmpeg import run_ffmpeg
 from magic_hour_subtitles.visual_genre import OpenCVFrameDecoder, SemanticVisualGenreClassifier, LocalCLIPGenreModel, classify_video_visual, make_contact_sheet
 
 
+def _ffmpeg_available() -> bool:
+    try:
+        from magic_hour_subtitles.ffmpeg import get_ffmpeg_exe
+        get_ffmpeg_exe()
+        return True
+    except Exception:
+        return False
+
+
+def _cv2_available() -> bool:
+    try:
+        import cv2  # noqa: F401
+        return True
+    except ImportError:
+        return False
+
+
 class VisualGenreTests(unittest.TestCase):
+    @unittest.skipUnless(_ffmpeg_available() and _cv2_available(),
+                         "FFmpeg or cv2 not available in this environment")
     def test_real_decoder_portrait_landscape_and_short(self):
+
         with tempfile.TemporaryDirectory() as temp:
             for width, height, duration in ((90, 160, 5), (160, 90, 5), (90, 160, .2)):
                 path = Path(temp) / 'video.mp4'

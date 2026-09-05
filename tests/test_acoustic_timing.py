@@ -6,8 +6,12 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-import cv2
-import numpy as np
+try:
+    import cv2
+    import numpy as np
+except ImportError:
+    raise unittest.SkipTest("cv2 not installed")
+
 
 from magic_hour_subtitles.caption_analysis import analyze_captions
 from magic_hour_subtitles.compositor import _compose_normal, compose

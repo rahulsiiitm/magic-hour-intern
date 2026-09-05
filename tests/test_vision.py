@@ -4,8 +4,11 @@ import inspect
 import unittest
 from types import SimpleNamespace
 
-import cv2
-import numpy as np
+try:
+    import cv2
+    import numpy as np
+except ImportError:
+    raise unittest.SkipTest("cv2 not installed")
 
 from magic_hour_subtitles.models import VisionConfig
 from magic_hour_subtitles.vision import VisionAnalyzer, _combined_foreground_masks
