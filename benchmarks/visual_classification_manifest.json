@@ -5,6 +5,8 @@
       "video": "C:/Users/Rahul/Downloads/vidssave.com The Coolest Looking Gaming Laptop! ASUS Zephyrus Duo #laptop #asus 720P.mp4",
       "expected_category": "product-tech",
       "expected_genres": ["product-review", "unboxing", "tech-demo", "product-showcase"],
+      "split": "dev",
+      "label_confidence": "moderate",
       "notes": "Creator handles, reveals, and demonstrates a laptop; exact product genre overlaps."
     },
     {
@@ -12,6 +14,8 @@
       "video": "inputs/tom_holland_social_anxiety_01.mp4",
       "expected_category": "podcast-interview",
       "expected_genres": ["interview", "podcast"],
+      "split": "dev",
+      "label_confidence": "clear",
       "notes": "Guest answers personal questions in a two-person microphone interview."
     },
     {
@@ -19,6 +23,8 @@
       "video": "C:/Users/Rahul/Downloads/vidssave.com How to prove your AI spend is actually shipping more features 720P.mp4",
       "expected_category": "podcast-interview",
       "expected_genres": ["podcast", "interview"],
+      "split": "dev",
+      "label_confidence": "clear",
       "notes": "Edited podcast response about engineering AI budgets and outcomes."
     },
     {
@@ -26,6 +32,8 @@
       "video": "C:/Users/Rahul/Downloads/vidssave.com 30 seconds of instant depression 💔 #2danimation #studentfilm #shortfilm #animationstudent 720P.mp4",
       "expected_category": "cinematic-story",
       "expected_genres": ["short-film", "cinematic-montage"],
+      "split": "dev",
+      "label_confidence": "moderate",
       "notes": "Narrative 2D animation cut to a song; exact cinematic genre overlaps."
     },
     {
@@ -33,6 +41,8 @@
       "video": "inputs/bucket_wheel_excavator_01.mp4",
       "expected_category": "educational-tutorial",
       "expected_genres": ["educational-explainer"],
+      "split": "dev",
+      "label_confidence": "clear",
       "notes": "Narrated factual explanation of why a bucket-wheel excavator stays running."
     },
     {
@@ -40,6 +50,8 @@
       "video": "C:/Users/Rahul/Downloads/Create_a_professional_secon.mp4",
       "expected_category": "product-tech",
       "expected_genres": ["product-showcase"],
+      "split": "dev",
+      "label_confidence": "clear",
       "notes": "Short commercial presenting a coconut supplier and product."
     },
     {
@@ -47,6 +59,8 @@
       "video": "C:/Users/Rahul/Downloads/rayquaza-flying-in-the-dark-sky.3840x2160.mp4",
       "expected_category": "cinematic-story",
       "expected_genres": ["cinematic-montage", "short-film"],
+      "split": "dev",
+      "label_confidence": "moderate",
       "notes": "Atmospheric animated creature sequence with essentially no speech."
     },
     {
@@ -54,7 +68,117 @@
       "video": "C:/Users/Rahul/Downloads/vidssave.com Minecraft But the Ground Collapses Every 30 Seconds _ #shorts 720P.mp4",
       "expected_category": "gaming-stream",
       "expected_genres": ["gameplay", "gaming-stream"],
+      "split": "dev",
+      "label_confidence": "clear",
       "notes": "First-person Minecraft challenge gameplay with continuous creator narration."
+    },
+    {
+      "id": "pdftoxl-workflow-demo",
+      "video": "C:/Users/Rahul/Downloads/Downloads/PDFtoXLdemo.mp4",
+      "expected_category": "educational-tutorial",
+      "expected_genres": ["tutorial", "how-to"],
+      "split": "dev",
+      "label_confidence": "clear",
+      "notes": "Human-inspected screen recording demonstrates a PDF-to-spreadsheet workflow from upload through output."
+    },
+    {
+      "id": "multi-sport-highlight-ranking",
+      "video": "C:/Users/Rahul/Downloads/Downloads/Generated_Sports_Highlight_Video.mp4",
+      "expected_category": "sports",
+      "expected_genres": ["sports-highlight"],
+      "split": "dev",
+      "label_confidence": "clear",
+      "notes": "Human-inspected montage ranks American football, soccer, baseball, and basketball action."
+    },
+    {
+      "id": "basketball-culture-ranking",
+      "video": "C:/Users/Rahul/Downloads/Downloads/Sports_Culture_Pop_Influence_Video.mp4",
+      "expected_category": "sports",
+      "expected_genres": ["sports-commentary", "sports-highlight"],
+      "split": "dev",
+      "label_confidence": "moderate",
+      "notes": "Human-inspected basketball-focused ranking graphic mixes action imagery with cultural commentary."
+    },
+    {
+      "id": "tiger-sketch-showcase",
+      "video": "C:/Users/Rahul/Downloads/Downloads/VID_20250928_195225162.mp4",
+      "expected_category": "other",
+      "expected_genres": ["unknown"],
+      "split": "dev",
+      "label_confidence": "ambiguous",
+      "notes": "Human-inspected silent phone clip pans across a finished tiger sketch; no current genre describes this cleanly."
+    },
+    {
+      "id": "sekiro-boss-gameplay",
+      "video": "C:/Users/Rahul/Videos/NVIDIA/SEKIRO  SHADOWS DIE TWICE/SEKIRO  SHADOWS DIE TWICE 2026.05.03 - 00.12.27.02.mp4",
+      "expected_category": "gaming-stream",
+      "expected_genres": ["gameplay", "gaming-stream"],
+      "split": "dev",
+      "label_confidence": "clear",
+      "notes": "Human-inspected direct gameplay capture with combat HUD and player-controlled boss action."
+    },
+    {
+      "id": "videochain-development-demo",
+      "video": "D:/Projects/CODE/SEM PROJECT/videochain-python/sample.mp4",
+      "expected_category": "product-tech",
+      "expected_genres": ["tech-demo", "product-showcase"],
+      "split": "dev",
+      "label_confidence": "moderate",
+      "notes": "Human-inspected developer demo showing code, terminal output, and the working application environment."
+    },
+    {
+      "id": "sutra-interface-demo",
+      "video": "D:/Projects/CODE/portfolio/public/videos/sutra.mp4",
+      "expected_category": "product-tech",
+      "expected_genres": ["tech-demo", "product-showcase"],
+      "split": "dev",
+      "label_confidence": "clear",
+      "notes": "Human-inspected screen capture demonstrates the Sutra software interface and generated responses."
+    },
+    {
+      "id": "alivehire-jobseeker-setup",
+      "video": "C:/Users/Rahul/Downloads/Downloads/AliveHire Job seeker Tutorial.mp4",
+      "expected_category": "educational-tutorial",
+      "expected_genres": ["tutorial", "how-to"],
+      "split": "holdout",
+      "label_confidence": "clear",
+      "notes": "Human-inspected instructional sequence walks through account signup, verification, and profile setup."
+    },
+    {
+      "id": "sports-hype-reel",
+      "video": "C:/Users/Rahul/Downloads/Downloads/Sports_Hype_Reel_Generation.mp4",
+      "expected_category": "sports",
+      "expected_genres": ["sports-highlight"],
+      "split": "holdout",
+      "label_confidence": "clear",
+      "notes": "Human-inspected hype montage shows American football, baseball, and basketball action."
+    },
+    {
+      "id": "sekiro-vertical-gameplay",
+      "video": "C:/Users/Rahul/Downloads/Downloads/Timepass.mp4",
+      "expected_category": "gaming-stream",
+      "expected_genres": ["gameplay", "gaming-stream"],
+      "split": "holdout",
+      "label_confidence": "clear",
+      "notes": "Human-inspected vertical edit contains continuous Sekiro combat gameplay over music."
+    },
+    {
+      "id": "red-abstract-cinematic",
+      "video": "C:/Users/Rahul/Downloads/Downloads/18526831-uhd_3840_2160_30fps.mp4",
+      "expected_category": "cinematic-story",
+      "expected_genres": ["cinematic-montage"],
+      "split": "holdout",
+      "label_confidence": "clear",
+      "notes": "Human-inspected silent cinematic sequence moves through an abstract red-lit futuristic environment."
+    },
+    {
+      "id": "agrihive-product-promo",
+      "video": "C:/Users/Rahul/Downloads/Downloads/AgriHive_Explainer_Video_Creation.mp4",
+      "expected_category": "product-tech",
+      "expected_genres": ["product-showcase", "tech-demo"],
+      "split": "holdout",
+      "label_confidence": "clear",
+      "notes": "Human-inspected short promo presents an AI farming app through product screens and a spoken tagline."
     }
   ]
 }
