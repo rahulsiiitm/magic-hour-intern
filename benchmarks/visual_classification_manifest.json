@@ -1,0 +1,16 @@
+{
+  "samples": [
+    {
+      "id": "asus-product-tech",
+      "video": "C:/Users/Rahul/Downloads/vidssave.com The Coolest Looking Gaming Laptop! ASUS Zephyrus Duo #laptop #asus 720P.mp4",
+      "expected_genre": "unboxing",
+      "expected_category": "product-tech"
+    },
+    {
+      "id": "tom-holland-interview",
+      "video": "inputs/tom_holland_social_anxiety_01.mp4",
+      "expected_genre": "interview",
+      "expected_category": "podcast-interview"
+    }
+  ]
+}

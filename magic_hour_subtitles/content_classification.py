@@ -296,8 +296,11 @@ class GenreFusion:
             )
         genre, raw_score = max(scores.items(), key=lambda item: (item[1], item[0].value))
         confidence = raw_score / total_weight
-        if len(scores) == 1 and len(inputs) > 1:
+        categories = {genre_to_content_category(prediction.genre) for prediction, _ in inputs}
+        if len(categories) == 1 and len(inputs) > 1:
+            confidence = sum(weight * prediction.confidence for prediction, weight in inputs) / total_weight
             confidence += (1.0 - confidence) * 0.15
+            evidence = (*evidence, "fusion:same category support")
         elif len(scores) > 1:
             confidence = max(0.0, confidence - 0.15)
             evidence = (*evidence, "fusion:signals disagree")

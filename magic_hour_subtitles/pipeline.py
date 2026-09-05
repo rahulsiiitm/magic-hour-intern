@@ -18,7 +18,6 @@ from .caption_chunker import (
 from .compositor import compose
 from .content_classification import (
     GenreFusion,
-    NoOpVisualGenreClassifier,
 )
 from .ffmpeg import extract_audio, get_video_info
 from .forced_alignment import align_words
@@ -57,6 +56,7 @@ from .style_resolver import resolve_pipeline_style
 from .style_profiles import PlacementPolicyType, resolve_style_profile
 from .styles import apply_style_profile
 from .semantic_genre import build_transcript_classifier
+from .visual_genre import classify_video_visual
 from .transcriber import transcribe
 from .transcript_normalizer import normalize_transcript_words
 from .vision import VisionAnalyzer
@@ -142,20 +142,20 @@ def run_pipeline(
         transcript_prediction = build_transcript_classifier(
             config.content_classifier_mode,
         ).classify(words)
-        # The visual contract is wired now, while its provider-independent
-        # default deliberately contributes no signal and decodes no frames.
-        visual_prediction = NoOpVisualGenreClassifier().classify(())
+        visual_prediction = classify_video_visual(input_path, video_info.duration)
         content_classification = GenreFusion().fuse(
             transcript_prediction,
             visual_prediction,
         )
         effective_category = content_classification.category
         if config.caption_diagnostics:
+            for label, prediction in (("Transcript", transcript_prediction), ("Visual", visual_prediction)):
+                print(f"\n{label}: genre={prediction.genre.value}, score={prediction.confidence:.3f}")
             print(
                 "\nCONTENT CLASSIFICATION: "
                 f"genre={content_classification.genre.value}, "
                 f"category={content_classification.category.value}, "
-                f"confidence={content_classification.confidence:.3f}"
+                f"score={content_classification.confidence:.3f}"
             )
             if content_classification.evidence:
                 print("EVIDENCE: " + ", ".join(content_classification.evidence))

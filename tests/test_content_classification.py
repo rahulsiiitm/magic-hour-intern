@@ -183,9 +183,10 @@ class PipelineClassificationTests(unittest.TestCase):
                 content_category=ContentCategory.TALKING_HEAD,
                 auto_classify_content=True,
             )
-            with patch("magic_hour_subtitles.pipeline.build_transcript_classifier") as classifier:
+            with patch("magic_hour_subtitles.pipeline.build_transcript_classifier") as classifier, patch("magic_hour_subtitles.pipeline.classify_video_visual") as visual:
                 self._run(config, diagnostics)
                 classifier.assert_not_called()
+                visual.assert_not_called()
             observed = diagnostics.call_args.args[0]
             self.assertIs(observed.style_profile.style_family, StyleFamily.CLEAN_EDITORIAL)
             self.assertIsNone(observed.content_classification)
@@ -194,7 +195,9 @@ class PipelineClassificationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             diagnostics = Mock()
             config = self._config(temp, auto_classify_content=True)
-            self._run(config, diagnostics)
+            with patch("magic_hour_subtitles.pipeline.classify_video_visual", return_value=GenrePrediction(VideoGenre.TECH_DEMO, .80)) as visual:
+                self._run(config, diagnostics)
+                visual.assert_called_once()
             observed = diagnostics.call_args.args[0]
             self.assertIs(observed.content_classification.genre, VideoGenre.PRODUCT_REVIEW)
             self.assertIs(observed.content_classification.category, ContentCategory.PRODUCT_TECH)

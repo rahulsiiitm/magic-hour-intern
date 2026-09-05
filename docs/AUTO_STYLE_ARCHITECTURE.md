@@ -58,7 +58,11 @@ selects fonts, effects, placement coordinates, or renderer behavior directly.
 | Deterministic fusion and confidence fallback | **IMPLEMENTED** |
 | Manual category override | **IMPLEMENTED** |
 | External semantic LLM | **PLANNED** |
-| External VLM and frame decoder adapter | **PLANNED** |
+| Representative frame extraction and contact-sheet tooling | **IMPLEMENTED** |
+| Local-only CLIP visual adapter | **IMPLEMENTED; checkpoint unavailable locally, inference unverified** |
+| Transcript + visual category-aware fusion | **IMPLEMENTED** |
+| Real-video benchmark | **IMPLEMENTED** |
+| Advanced VLM | **PLANNED** |
 | Emotion / energy analysis | **PLANNED** |
 
 Automatic classification is opt-in through `--auto-classify-content`. It reuses
@@ -66,7 +70,30 @@ the normalized Whisper transcript and never performs a second transcription.
 The manual `--content-category` value always wins and skips classification.
 Below the default `0.60` confidence threshold, resolution returns
 `VideoGenre.UNKNOWN` and `ContentCategory.OTHER`. The current visual classifier
-is a deterministic no-op until a provider-independent implementation is added.
+uses a local-only CLIP adapter; missing weights or decode/inference failures
+return UNKNOWN with diagnostic evidence. No checkpoint is downloaded.
+
+```text
+VIDEO
+  |-- transcript -> transcript classifier --|
+  |-- 1–5 representative frames -> CLIP ----|-> GenreFusion -> VideoGenre -> ContentCategory
+```
+
+OpenCV seeks near 5–95% of the video and returns RGB Pillow images bounded to
+512 pixels per side. Short clips may yield fewer unique frames. The optional
+debug contact sheet is a deterministic three-column grid of 256-pixel cells,
+with aspect ratios preserved. CLIP uses individual images and averages cosine
+similarities against observable genre descriptions. Scores and thresholds are
+uncalibrated. The default 0.60/0.30 fusion weights normalize to 2/3 transcript
+and 1/3 visual. Different genres within one category support each other;
+cross-category conflict retains the conservative penalty.
+
+Run `python scripts/evaluate_visual_classification.py --debug-dir outputs/classification_debug`
+for the local video manifest. Paths are resolved relative to the manifest;
+missing/invalid videos are reported and excluded from the denominator. ASR uses
+cached small.en on CPU only; classification overhead excludes transcription.
+No CLIP checkpoint was available during V1 evaluation, so visual accuracy and
+cold/warm inference speed remain unmeasured. Emotion/energy remain planned.
 
 Transcript modes are selected with `--content-classifier heuristic|semantic|hybrid`.
 `heuristic` remains the default. The semantic implementation ranks concise genre
