@@ -23,6 +23,7 @@ class FontConfig:
     optical_scale: float = 1.0
     baseline_shift_em: float = 0.0
     source: str | None = None
+    license_file: str | None = None
 
 
 @dataclass(frozen=True)
@@ -40,10 +41,12 @@ FONT_REGISTRY = {
         "roboto_bold", "Roboto Bold", FONTS_DIR / "Roboto-Bold.ttf",
         "OFL-1.1", optical_scale=1.0,
         source="https://github.com/google/fonts/tree/main/ofl/roboto",
+        license_file="OFL-Roboto.txt",
     ),
     "montserrat_bold": FontConfig(
         "montserrat_bold", "Montserrat Bold", FONTS_DIR / "Montserrat-Bold.ttf",
         "OFL-1.1", source="https://github.com/JulietaUla/Montserrat",
+        license_file="OFL.txt",
     ),
     "allura_regular": FontConfig(
         "allura_regular", "Allura Regular", FONTS_DIR / "Allura-Regular.ttf",
@@ -51,14 +54,119 @@ FONT_REGISTRY = {
         # baseline_shift_em=-0.030 grounds the enlarged script word on the primary baseline.
         "OFL-1.1", optical_scale=1.20, baseline_shift_em=-0.030,
         source="https://github.com/google/fonts/tree/main/ofl/allura",
+        license_file="OFL-Allura.txt",
     ),
     "montserrat_extra_bold": FontConfig(
         "montserrat_extra_bold", "Montserrat ExtraBold",
         FONTS_DIR / "Montserrat-ExtraBold.ttf", "OFL-1.1",
+        source="https://github.com/JulietaUla/Montserrat",
+        license_file="OFL.txt",
     ),
     "instrument_serif_italic": FontConfig(
         "instrument_serif_italic", "Instrument Serif Italic",
         FONTS_DIR / "InstrumentSerif-Italic.ttf", "OFL-1.1",
+        source="https://github.com/Instrument/instrument-serif",
+        license_file="OFL-InstrumentSerif.txt",
+    ),
+    "space_grotesk_medium": FontConfig(
+        "space_grotesk_medium", "Space Grotesk Medium",
+        FONTS_DIR / "SpaceGrotesk-Medium.ttf", "OFL-1.1",
+        source="https://github.com/google/fonts/tree/main/ofl/spacegrotesk",
+        license_file="OFL-SpaceGrotesk.txt",
+    ),
+    "space_grotesk_bold": FontConfig(
+        "space_grotesk_bold", "Space Grotesk Bold",
+        FONTS_DIR / "SpaceGrotesk-Bold.ttf", "OFL-1.1",
+        source="https://github.com/google/fonts/tree/main/ofl/spacegrotesk",
+        license_file="OFL-SpaceGrotesk.txt",
+    ),
+    "inter_medium": FontConfig(
+        "inter_medium", "Inter Medium", FONTS_DIR / "Inter-Medium.ttf",
+        "OFL-1.1", source="https://github.com/google/fonts/tree/main/ofl/inter",
+        license_file="OFL-Inter.txt",
+    ),
+    "inter_bold": FontConfig(
+        "inter_bold", "Inter Bold", FONTS_DIR / "Inter-Bold.ttf",
+        "OFL-1.1", source="https://github.com/google/fonts/tree/main/ofl/inter",
+        license_file="OFL-Inter.txt",
+    ),
+    "manrope_medium": FontConfig(
+        "manrope_medium", "Manrope Medium", FONTS_DIR / "Manrope-Medium.ttf",
+        "OFL-1.1", source="https://github.com/google/fonts/tree/main/ofl/manrope",
+        license_file="OFL-Manrope.txt",
+    ),
+    "manrope_extra_bold": FontConfig(
+        "manrope_extra_bold", "Manrope ExtraBold",
+        FONTS_DIR / "Manrope-ExtraBold.ttf", "OFL-1.1",
+        source="https://github.com/google/fonts/tree/main/ofl/manrope",
+        license_file="OFL-Manrope.txt",
+    ),
+    "poppins_semibold": FontConfig(
+        "poppins_semibold", "Poppins SemiBold", FONTS_DIR / "Poppins-SemiBold.ttf",
+        "OFL-1.1", source="https://github.com/google/fonts/tree/main/ofl/poppins",
+        license_file="OFL-Poppins.txt",
+    ),
+    "poppins_extra_bold": FontConfig(
+        "poppins_extra_bold", "Poppins ExtraBold",
+        FONTS_DIR / "Poppins-ExtraBold.ttf", "OFL-1.1",
+        source="https://github.com/google/fonts/tree/main/ofl/poppins",
+        license_file="OFL-Poppins.txt",
+    ),
+    "anton_regular": FontConfig(
+        "anton_regular", "Anton Regular", FONTS_DIR / "Anton-Regular.ttf",
+        "OFL-1.1", source="https://github.com/google/fonts/tree/main/ofl/anton",
+        license_file="OFL-Anton.txt",
+    ),
+    "barlow_condensed_semibold": FontConfig(
+        "barlow_condensed_semibold", "Barlow Condensed SemiBold",
+        FONTS_DIR / "BarlowCondensed-SemiBold.ttf", "OFL-1.1",
+        source="https://github.com/google/fonts/tree/main/ofl/barlowcondensed",
+        license_file="OFL-BarlowCondensed.txt",
+    ),
+    "barlow_condensed_bold": FontConfig(
+        "barlow_condensed_bold", "Barlow Condensed Bold",
+        FONTS_DIR / "BarlowCondensed-Bold.ttf", "OFL-1.1",
+        source="https://github.com/google/fonts/tree/main/ofl/barlowcondensed",
+        license_file="OFL-BarlowCondensed.txt",
+    ),
+    "rajdhani_semibold": FontConfig(
+        "rajdhani_semibold", "Rajdhani SemiBold", FONTS_DIR / "Rajdhani-SemiBold.ttf",
+        "OFL-1.1", source="https://github.com/google/fonts/tree/main/ofl/rajdhani",
+        license_file="OFL-Rajdhani.txt",
+    ),
+    "rajdhani_bold": FontConfig(
+        "rajdhani_bold", "Rajdhani Bold", FONTS_DIR / "Rajdhani-Bold.ttf",
+        "OFL-1.1", source="https://github.com/google/fonts/tree/main/ofl/rajdhani",
+        license_file="OFL-Rajdhani.txt",
+    ),
+    "cormorant_garamond_semibold": FontConfig(
+        "cormorant_garamond_semibold", "Cormorant Garamond SemiBold",
+        FONTS_DIR / "CormorantGaramond-SemiBold.ttf", "OFL-1.1",
+        source="https://github.com/google/fonts/tree/main/ofl/cormorantgaramond",
+        license_file="OFL-CormorantGaramond.txt",
+    ),
+    "cormorant_garamond_bold": FontConfig(
+        "cormorant_garamond_bold", "Cormorant Garamond Bold",
+        FONTS_DIR / "CormorantGaramond-Bold.ttf", "OFL-1.1",
+        source="https://github.com/google/fonts/tree/main/ofl/cormorantgaramond",
+        license_file="OFL-CormorantGaramond.txt",
+    ),
+    "playfair_display_semibold": FontConfig(
+        "playfair_display_semibold", "Playfair Display SemiBold",
+        FONTS_DIR / "PlayfairDisplay-SemiBold.ttf", "OFL-1.1",
+        source="https://github.com/google/fonts/tree/main/ofl/playfairdisplay",
+        license_file="OFL-PlayfairDisplay.txt",
+    ),
+    "playfair_display_bold": FontConfig(
+        "playfair_display_bold", "Playfair Display Bold",
+        FONTS_DIR / "PlayfairDisplay-Bold.ttf", "OFL-1.1",
+        source="https://github.com/google/fonts/tree/main/ofl/playfairdisplay",
+        license_file="OFL-PlayfairDisplay.txt",
+    ),
+    "caveat_bold": FontConfig(
+        "caveat_bold", "Caveat Bold", FONTS_DIR / "Caveat-Bold.ttf",
+        "OFL-1.1", source="https://github.com/google/fonts/tree/main/ofl/caveat",
+        license_file="OFL-Caveat.txt",
     ),
 }
 
@@ -98,7 +206,7 @@ class ResolvedTypography:
                     "path": str(font.path), "license": font.license,
                     "optical_scale": font.optical_scale,
                     "baseline_shift_em": font.baseline_shift_em,
-                    "source": font.source}
+                    "source": font.source, "license_file": font.license_file}
 
         return {
             "key": self.pair.key, "display_name": self.pair.display_name,

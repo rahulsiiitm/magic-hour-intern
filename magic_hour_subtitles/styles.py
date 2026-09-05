@@ -11,6 +11,8 @@ from pathlib import Path
 
 from .models import CaptionPlan, CaptionStyle, FontRole, StyleConfig, Tone, VideoInfo
 from .style_resolver import StyleVersion, select_style_version
+from .style_profiles import StyleProfile
+from .font_profiles import resolve_font_profile
 from .typography import FONTS_DIR, FontPair, resolve_font_pair
 
 
@@ -127,6 +129,26 @@ class StyleV3Definition:
 
 
 MAGIC_HOUR_STYLE_V3 = StyleV3Definition()
+
+
+def apply_style_profile(style: StyleConfig, profile: StyleProfile | None) -> StyleConfig:
+    """Apply declarative family overrides to an already resolved style."""
+    if profile is None:
+        return style
+    multiplier = (
+        MAGIC_HOUR_STYLE_V3.highlight_scale_multiplier
+        if select_style_version(style) is StyleVersion.V3
+        else 1.0
+    )
+    font_profile = resolve_font_profile(profile.font_category)
+    overrides = {
+        "font_pair": font_profile.as_font_pair(
+            highlight_multiplier=multiplier,
+        ),
+    }
+    if profile.white_glow_highlight_alpha is not None:
+        overrides["white_glow_highlight_alpha"] = profile.white_glow_highlight_alpha
+    return resolve_style_fonts(replace(style, **overrides))
 
 
 def resolve_style_v3_config(

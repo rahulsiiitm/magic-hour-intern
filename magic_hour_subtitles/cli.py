@@ -21,6 +21,7 @@ from rich.progress import (
 )
 
 from . import __version__
+from .style_profiles import ContentCategory
 
 console = Console()
 
@@ -133,6 +134,10 @@ def _default_font_path() -> str:
 @click.option("--phrase-aware-chunking", is_flag=True, default=False,
               help="Use the phrase-aware chunker with --style v3.")
 @click.option("--smart-placement", is_flag=True, default=False, help="Enable scene-aware caption placement.")
+@click.option("--content-category", type=click.Choice([category.value for category in ContentCategory]),
+              default=None, help="Manual content policy: static bottom-center placement; overrides spatial flags and position, preserves typography.")
+@click.option("--auto-classify-content", is_flag=True, default=False,
+              help="Infer content genre from the existing transcript. Manual --content-category wins.")
 @click.option("--behind-subject", is_flag=True, default=False, help="Enable foreground-aware behind-subject compositing.")
 @click.option("--caption-diagnostics", is_flag=True, default=False, help="Print caption tone, keywords, and timing.")
 @click.option(
@@ -171,6 +176,8 @@ def main(
     style_version: str,
     phrase_aware_chunking: bool,
     smart_placement: bool,
+    content_category: str | None,
+    auto_classify_content: bool,
     behind_subject: bool,
     caption_diagnostics: bool,
     preset: str | None,
@@ -321,6 +328,8 @@ def main(
         smart_placement=smart_placement,
         behind_subject=behind_subject,
         caption_diagnostics=caption_diagnostics,
+        content_category=content_category,
+        auto_classify_content=auto_classify_content,
     )
 
     # -- Pipeline ---------------------------------------------------

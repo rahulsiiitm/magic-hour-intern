@@ -14,13 +14,39 @@ from magic_hour_subtitles.compositor import _compose_normal, compose
 from magic_hour_subtitles.ffmpeg import run_ffmpeg
 from magic_hour_subtitles.layout import LayoutEngine, resolve_visual_config
 from magic_hour_subtitles.models import Caption, FontRole, LayoutConfig, PipelineConfig, StyleConfig, VideoInfo, Word
-from magic_hour_subtitles.forced_alignment import _align_emissions, _audio_time_offset, _ctc_path
+from magic_hour_subtitles.forced_alignment import _align_emissions, _alignment_text, _audio_time_offset, _ctc_path
 from magic_hour_subtitles.pipeline import run_pipeline
 from magic_hour_subtitles.styles import resolve_style_v3_config
 from magic_hour_subtitles.transcriber import _transcribe_with_model, transcribe
 
 
 class AcousticTimingTests(unittest.TestCase):
+    def test_numeric_alignment_keeps_display_text_and_acoustic_bounds(self):
+        vocab = {'<pad>': 0, '|': 1, **{c: i + 2 for i, c in enumerate('ABCDEFGHIJKLMNOPQRSTUVWXYZ')}}
+        cases = {'2026': 'two thousand twenty six', '50%': 'fifty percent',
+                 '$100': 'one hundred dollars', '$1.50': 'one dollar fifty cents',
+                 '-3.14': 'minus three point one four', '1,200.': 'one thousand two hundred',
+                 '007': 'zero zero seven', '£0.01': 'zero pounds one penny'}
+        for text, spoken in cases.items():
+            with self.subTest(text=text):
+                self.assertEqual(_alignment_text(text), spoken)
+                # Real CTC traversal over a known acoustic sequence, with blanks
+                # between letters and silence before/after the numeric word.
+                labels = [0] * 5
+                for char in ('A|' + spoken.upper().replace(' ', '|') + '|B'):
+                    labels.extend([vocab[char], 0])
+                labels.extend([0] * 5)
+                emissions = np.full((len(labels), len(vocab)), -20.)
+                emissions[np.arange(len(labels)), labels] = 0
+                words = [Word('a', 0, .1), Word(text, .1, .2), Word('b', .2, .3)]
+                aligned = _align_emissions(words, emissions, np.arange(len(labels)) * .02, .02, vocab, 0)
+                self.assertEqual([w.text for w in aligned], ['a', text, 'b'])
+                self.assertAlmostEqual(aligned[1].start, .18)
+                self.assertLess(aligned[1].end, aligned[2].start)
+                self.assertEqual(aligned[1].asr_start, .1)
+                self.assertEqual(aligned[1].alignment_source, 'wav2vec2-ctc')
+                self.assertGreater(aligned[1].alignment_score, .99)
+
     def test_word_onsets_follow_letters_not_previous_speech_or_blank_frames(self):
         vocab = {'<pad>': 0, '|': 1, 'A': 2, 'B': 3}
         emissions = np.full((20, 4), -12.0)

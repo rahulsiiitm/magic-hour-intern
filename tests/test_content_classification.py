@@ -1,0 +1,235 @@
+"""Content understanding contracts, heuristics, fusion, and opt-in routing."""
+
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import Mock, patch
+
+from click.testing import CliRunner
+
+from magic_hour_subtitles.cli import main
+from magic_hour_subtitles.content_classification import (
+    ContentClassification,
+    GenreFusion,
+    GenrePrediction,
+    HeuristicTranscriptGenreClassifier,
+    VideoGenre,
+    genre_to_content_category,
+    sample_frame_timestamps,
+)
+from magic_hour_subtitles.models import LayoutConfig, PipelineConfig, StyleConfig, VideoInfo, Word
+from magic_hour_subtitles.pipeline import run_pipeline
+from magic_hour_subtitles.style_profiles import ContentCategory, StyleFamily
+
+
+class GenreContractTests(unittest.TestCase):
+    def test_enum_values_are_unique_and_every_genre_maps(self):
+        self.assertEqual(len(VideoGenre), 28)
+        self.assertEqual(len({genre.value for genre in VideoGenre}), len(VideoGenre))
+        for genre in VideoGenre:
+            self.assertIsInstance(genre_to_content_category(genre), ContentCategory)
+        self.assertIs(genre_to_content_category(VideoGenre.UNKNOWN), ContentCategory.OTHER)
+
+    def test_representative_genre_mappings(self):
+        expected = {
+            VideoGenre.PODCAST: ContentCategory.PODCAST_INTERVIEW,
+            VideoGenre.INTERVIEW: ContentCategory.PODCAST_INTERVIEW,
+            VideoGenre.COMMENTARY: ContentCategory.TALKING_HEAD,
+            VideoGenre.HOW_TO: ContentCategory.EDUCATIONAL_TUTORIAL,
+            VideoGenre.PRODUCT_REVIEW: ContentCategory.PRODUCT_TECH,
+            VideoGenre.MEME: ContentCategory.SOCIAL_ENTERTAINMENT,
+            VideoGenre.GAMEPLAY: ContentCategory.GAMING_STREAM,
+            VideoGenre.SPORTS_HIGHLIGHT: ContentCategory.SPORTS,
+            VideoGenre.DOCUMENTARY: ContentCategory.CINEMATIC_STORY,
+        }
+        for genre, category in expected.items():
+            self.assertIs(genre_to_content_category(genre), category)
+
+    def test_confidence_is_validated(self):
+        for value in (-0.01, 1.01):
+            with self.assertRaises(ValueError):
+                GenrePrediction(VideoGenre.UNKNOWN, value)
+            with self.assertRaises(ValueError):
+                ContentClassification(VideoGenre.UNKNOWN, ContentCategory.OTHER, value)
+
+
+class TranscriptClassifierTests(unittest.TestCase):
+    def setUp(self):
+        self.classifier = HeuristicTranscriptGenreClassifier()
+
+    def test_product_tech(self):
+        result = self.classifier.classify(
+            "This ASUS laptop has an OLED display, RTX GPU, and improved gaming performance."
+        )
+        self.assertIs(result.genre, VideoGenre.TECH_DEMO)
+        self.assertGreaterEqual(result.confidence, 0.60)
+
+    def test_tutorial(self):
+        result = self.classifier.classify(
+            "Today I'll show you how to build a REST API. First install the dependencies, then create the server."
+        )
+        self.assertIs(result.genre, VideoGenre.HOW_TO)
+        self.assertGreaterEqual(result.confidence, 0.60)
+
+    def test_podcast(self):
+        result = self.classifier.classify(
+            "Welcome to the podcast. Today our guest is going to tell us how he built his company."
+        )
+        self.assertIs(result.genre, VideoGenre.PODCAST)
+        self.assertGreaterEqual(result.confidence, 0.60)
+
+    def test_gaming(self):
+        result = self.classifier.classify(
+            "We entered the final round, defeated the boss, and ranked up after the match."
+        )
+        self.assertIs(result.genre, VideoGenre.GAMEPLAY)
+        self.assertGreaterEqual(result.confidence, 0.60)
+
+    def test_empty_and_unrelated_are_unknown(self):
+        self.assertIs(self.classifier.classify("").genre, VideoGenre.UNKNOWN)
+        result = self.classifier.classify("A quiet morning beside the old oak tree.")
+        self.assertIs(result.genre, VideoGenre.UNKNOWN)
+        self.assertLess(result.confidence, 0.60)
+
+    def test_accepts_existing_word_objects(self):
+        result = self.classifier.classify([
+            Word("laptop", 0, .2), Word("OLED", .2, .4), Word("review", .4, .6),
+        ])
+        self.assertIs(result.genre, VideoGenre.PRODUCT_REVIEW)
+
+
+class FrameSamplingTests(unittest.TestCase):
+    def test_regular_sampling_is_deterministic_and_valid(self):
+        first = sample_frame_timestamps(100.0)
+        self.assertEqual(first, sample_frame_timestamps(100.0))
+        self.assertEqual(len(first), 5)
+        self.assertEqual(len(first), len(set(first)))
+        self.assertEqual(first[0], 0.0)
+        self.assertTrue(all(0 <= timestamp < 100.0 for timestamp in first))
+
+    def test_short_and_invalid_durations_are_safe(self):
+        self.assertEqual(sample_frame_timestamps(0.2), (0.0,))
+        self.assertEqual(sample_frame_timestamps(0), ())
+        self.assertEqual(sample_frame_timestamps(-1), ())
+
+
+class FusionTests(unittest.TestCase):
+    def test_agreement_increases_confidence(self):
+        transcript = GenrePrediction(VideoGenre.TECH_DEMO, .70)
+        visual = GenrePrediction(VideoGenre.TECH_DEMO, .80)
+        result = GenreFusion().fuse(transcript, visual)
+        self.assertIs(result.genre, VideoGenre.TECH_DEMO)
+        self.assertGreater(result.confidence, .70)
+
+    def test_disagreement_lowers_confidence_and_falls_back(self):
+        transcript = GenrePrediction(VideoGenre.TECH_DEMO, .80)
+        visual = GenrePrediction(VideoGenre.GAMEPLAY, .80)
+        result = GenreFusion().fuse(transcript, visual)
+        self.assertIs(result.genre, VideoGenre.UNKNOWN)
+        self.assertIs(result.category, ContentCategory.OTHER)
+        self.assertLess(result.confidence, .60)
+
+    def test_one_signal_works_and_missing_signals_are_safe(self):
+        transcript = GenrePrediction(VideoGenre.HOW_TO, .75)
+        result = GenreFusion().fuse(transcript, None)
+        self.assertIs(result.genre, VideoGenre.HOW_TO)
+        self.assertAlmostEqual(result.confidence, .75)
+        empty = GenreFusion().fuse(None, None)
+        self.assertIs(empty.genre, VideoGenre.UNKNOWN)
+        self.assertEqual(empty.confidence, 0.0)
+
+    def test_low_confidence_and_bounds(self):
+        result = GenreFusion().fuse(GenrePrediction(VideoGenre.PODCAST, .59), None)
+        self.assertIs(result.genre, VideoGenre.UNKNOWN)
+        self.assertIs(result.category, ContentCategory.OTHER)
+        self.assertGreaterEqual(result.confidence, 0.0)
+        self.assertLessEqual(result.confidence, 1.0)
+
+
+class PipelineClassificationTests(unittest.TestCase):
+    def _config(self, directory: str, **overrides) -> PipelineConfig:
+        values = dict(
+            input_video=Path(directory) / "in.mp4",
+            output_video=Path(directory) / "out.mp4",
+            style=StyleConfig(
+                font_size=22,
+                font_path=str(
+                    Path(__file__).resolve().parents[1]
+                    / "magic_hour_subtitles/fonts/Montserrat-ExtraBold.ttf"
+                ),
+            ),
+            layout=LayoutConfig(position="top"),
+        )
+        values.update(overrides)
+        Path(values["input_video"]).touch()
+        return PipelineConfig(**values)
+
+    def _run(self, config, diagnostics=None):
+        words = [Word("laptop", .1, .3), Word("OLED", .3, .5), Word("review", .5, .8)]
+        with patch("magic_hour_subtitles.pipeline.transcribe", return_value=words), \
+             patch("magic_hour_subtitles.pipeline.extract_audio"), \
+             patch("magic_hour_subtitles.pipeline.compose"):
+            return run_pipeline(
+                config,
+                video_info=VideoInfo(640, 360, 30, 1),
+                diagnostics_callback=diagnostics,
+            )
+
+    def test_manual_category_prevents_automatic_classification(self):
+        with tempfile.TemporaryDirectory() as temp:
+            diagnostics = Mock()
+            config = self._config(
+                temp,
+                content_category=ContentCategory.TALKING_HEAD,
+                auto_classify_content=True,
+            )
+            with patch("magic_hour_subtitles.pipeline.HeuristicTranscriptGenreClassifier") as classifier:
+                self._run(config, diagnostics)
+                classifier.assert_not_called()
+            observed = diagnostics.call_args.args[0]
+            self.assertIs(observed.style_profile.style_family, StyleFamily.CLEAN_EDITORIAL)
+            self.assertIsNone(observed.content_classification)
+
+    def test_automatic_classification_is_opt_in_and_routes_style(self):
+        with tempfile.TemporaryDirectory() as temp:
+            diagnostics = Mock()
+            config = self._config(temp, auto_classify_content=True)
+            self._run(config, diagnostics)
+            observed = diagnostics.call_args.args[0]
+            self.assertIs(observed.content_classification.genre, VideoGenre.PRODUCT_REVIEW)
+            self.assertIs(observed.content_classification.category, ContentCategory.PRODUCT_TECH)
+            self.assertIs(observed.style_profile.style_family, StyleFamily.POLISHED_PROMO)
+            self.assertEqual(observed.resolved_layout.position, "bottom-center-safe")
+
+    def test_default_pipeline_does_not_classify_or_enable_category_mode(self):
+        with tempfile.TemporaryDirectory() as temp:
+            diagnostics = Mock()
+            config = self._config(temp)
+            with patch("magic_hour_subtitles.pipeline.HeuristicTranscriptGenreClassifier") as classifier:
+                self._run(config, diagnostics)
+                classifier.assert_not_called()
+            observed = diagnostics.call_args.args[0]
+            self.assertIsNone(observed.content_classification)
+            self.assertIsNone(observed.style_profile)
+            self.assertEqual(observed.resolved_layout.position, "top")
+
+    def test_cli_exposes_opt_in_flag_and_manual_priority(self):
+        with tempfile.TemporaryDirectory() as temp:
+            source = Path(temp) / "in.mp4"
+            source.touch()
+            with patch("magic_hour_subtitles.ffmpeg.get_ffmpeg_exe", return_value="ffmpeg"), \
+                 patch("magic_hour_subtitles.ffmpeg.get_ffmpeg_version", return_value="test"), \
+                 patch("magic_hour_subtitles.ffmpeg.get_video_info", return_value=VideoInfo(640, 360, 30, 1)), \
+                 patch("magic_hour_subtitles.pipeline.run_pipeline") as pipeline:
+                result = CliRunner().invoke(main, [
+                    str(source), "--auto-classify-content",
+                    "--content-category", "talking-head",
+                ])
+            self.assertEqual(result.exit_code, 0, result.output)
+            config = pipeline.call_args.args[0]
+            self.assertTrue(config.auto_classify_content)
+            self.assertIs(config.content_category, ContentCategory.TALKING_HEAD)
+
+
+if __name__ == "__main__":
+    unittest.main()

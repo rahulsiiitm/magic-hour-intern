@@ -10,6 +10,7 @@ from __future__ import annotations
 from dataclasses import replace
 from functools import lru_cache
 from pathlib import Path
+import re
 import unicodedata
 import warnings
 
@@ -21,6 +22,53 @@ from .models import Word
 ALIGNMENT_MODEL = "facebook/wav2vec2-base-960h"
 ALIGNMENT_REVISION = "22aad52d435eb6dbaf354bdad9b0da84ce7d6156"
 SAMPLE_RATE = 16000
+
+_SMALL_NUMBERS = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split()
+_TENS = "zero ten twenty thirty forty fifty sixty seventy eighty ninety".split()
+
+
+def _spoken_integer(value: int) -> str:
+    if value < 20:
+        return _SMALL_NUMBERS[value]
+    if value < 100:
+        return _TENS[value // 10] + (" " + _spoken_integer(value % 10) if value % 10 else "")
+    for scale, name in ((10**12, "trillion"), (10**9, "billion"),
+                        (10**6, "million"), (1000, "thousand"), (100, "hundred")):
+        if value >= scale:
+            return (_spoken_integer(value // scale) + " " + name
+                    + (" " + _spoken_integer(value % scale) if value % scale else ""))
+
+
+def _alignment_text(text: str) -> str:
+    """Expand ordinary numeric tokens for CTC without changing display text."""
+    match = re.fullmatch(
+        r"([+-]?)([$£€]?)([0-9]+(?:,[0-9]{3})*)(?:\.([0-9]+))?(%?)[.,!?;:]*",
+        text,
+    )
+    if not match:
+        return text
+    sign, currency, integer, fraction, percent = match.groups()
+    digits = integer.replace(",", "")
+    # Long identifiers and leading-zero strings are normally spoken digitwise.
+    spoken = (" ".join(_SMALL_NUMBERS[int(d)] for d in digits)
+              if len(digits) > 15 or (len(digits) > 1 and digits[0] == "0")
+              else _spoken_integer(int(digits)))
+    if currency:
+        singular, plural = {"$": ("dollar", "dollars"), "£": ("pound", "pounds"),
+                            "€": ("euro", "euros")}[currency]
+        spoken += " " + (singular if int(digits) == 1 else plural)
+        if fraction and int(fraction):
+            if len(fraction) <= 2:
+                cents = int(fraction.ljust(2, "0"))
+                unit = "penny" if currency == "£" and cents == 1 else "pence" if currency == "£" else "cent" if cents == 1 else "cents"
+                spoken += " " + _spoken_integer(cents) + " " + unit
+            else:
+                return text  # Unusual precision needs an explicit spoken transcript.
+    elif fraction is not None:
+        spoken += " point " + " ".join(_SMALL_NUMBERS[int(d)] for d in fraction)
+    if percent:
+        spoken += " percent"
+    return ({"-": "minus ", "+": "plus "}.get(sign, "") + spoken)
 
 
 def _audio_time_offset(audio_path: str | Path) -> float:
@@ -114,8 +162,9 @@ def _align_emissions(words, log_probs, frame_times, frame_duration, vocab, blank
     tokens, owners = [], []
     separator = vocab["|"]
     for index, word in enumerate(words):
-        normalized = unicodedata.normalize("NFKD", word.text.replace("’", "'"))
-        letters = [vocab[c] for c in normalized.upper() if c in vocab and (c.isalpha() or c == "'")]
+        normalized = unicodedata.normalize("NFKD", _alignment_text(word.text).replace("’", "'"))
+        letters = [separator if c == " " else vocab[c] for c in normalized.upper()
+                   if c == " " or (c in vocab and (c.isalpha() or c == "'"))]
         if not letters:
             raise ValueError(f"Cannot acoustically align token {word.text!r}; supply its spoken spelling.")
         if tokens:

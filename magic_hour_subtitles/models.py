@@ -5,10 +5,14 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from .display_text import format_display_text
 from .typography import FontPair
+from .style_profiles import ContentCategory, StyleProfile
+
+if TYPE_CHECKING:
+    from .content_classification import ContentClassification
 
 
 @dataclass
@@ -463,6 +467,14 @@ class PipelineConfig:
     # Opt-in: use PHRASE_AWARE_CHUNKING_V2 instead of the greedy chunker.
     # Only active when style_v3=True.  Does not affect any other pipeline.
     phrase_aware_chunking: bool = False
+    # None preserves the legacy flow; a category explicitly enables policy routing.
+    content_category: ContentCategory | str | None = None
+    # Opt-in automatic genre classification; manual content_category wins.
+    auto_classify_content: bool = False
+
+    def __post_init__(self) -> None:
+        if self.content_category is not None:
+            self.content_category = ContentCategory(self.content_category)
 
 
 @dataclass(frozen=True)
@@ -477,3 +489,5 @@ class PipelineDiagnostics:
     resolved_style: StyleConfig
     resolved_layout: LayoutConfig
     processing_seconds: float
+    style_profile: StyleProfile | None = None
+    content_classification: ContentClassification | None = None

@@ -16,6 +16,11 @@ from .caption_chunker import (
     refine_phrase_boundaries,
 )
 from .compositor import compose
+from .content_classification import (
+    GenreFusion,
+    HeuristicTranscriptGenreClassifier,
+    NoOpVisualGenreClassifier,
+)
 from .ffmpeg import extract_audio, get_video_info
 from .forced_alignment import align_words
 from .layout import (
@@ -50,6 +55,8 @@ from .pipeline_support import (
     _validate_state_coverage,
 )
 from .style_resolver import resolve_pipeline_style
+from .style_profiles import PlacementPolicyType, resolve_style_profile
+from .styles import apply_style_profile
 from .transcriber import transcribe
 from .transcript_normalizer import normalize_transcript_words
 from .vision import VisionAnalyzer
@@ -69,6 +76,8 @@ def run_pipeline(
     """Run the configured pipeline and return the final captioned MP4 path."""
     pipeline_started = time.perf_counter()
     config, style_behavior = resolve_pipeline_style(config)
+    profile = None
+    content_classification = None
     input_path = Path(config.input_video)
     output_path = Path(config.output_video)
 
@@ -128,6 +137,40 @@ def run_pipeline(
 
     words = normalize_transcript_words(words)
 
+    effective_category = config.content_category
+    if effective_category is None and config.auto_classify_content:
+        transcript_prediction = HeuristicTranscriptGenreClassifier().classify(words)
+        # The visual contract is wired now, while its provider-independent
+        # default deliberately contributes no signal and decodes no frames.
+        visual_prediction = NoOpVisualGenreClassifier().classify(())
+        content_classification = GenreFusion().fuse(
+            transcript_prediction,
+            visual_prediction,
+        )
+        effective_category = content_classification.category
+        if config.caption_diagnostics:
+            print(
+                "\nCONTENT CLASSIFICATION: "
+                f"genre={content_classification.genre.value}, "
+                f"category={content_classification.category.value}, "
+                f"confidence={content_classification.confidence:.3f}"
+            )
+            if content_classification.evidence:
+                print("EVIDENCE: " + ", ".join(content_classification.evidence))
+
+    if effective_category is not None:
+        profile = resolve_style_profile(effective_category)
+        if profile.placement_policy is not PlacementPolicyType.BOTTOM_CENTER_SAFE:
+            raise ValueError(f"Placement policy not implemented: {profile.placement_policy.value}")
+        # Static policy wins over spatial feature flags, without changing the
+        # caller's config or any legacy style behavior. Layout owns geometry.
+        config = replace(
+            config,
+            layout=replace(config.layout, position=profile.placement_policy.value),
+            smart_placement=False,
+            behind_subject=False,
+        )
+
     if style_behavior.progressive_reveal and words:
         # Capitalize the first alphabetic character, preserving acronyms and
         # punctuation. Plan the opening highlight before measuring any caption.
@@ -148,6 +191,7 @@ def run_pipeline(
         config.style,
         config.layout,
     )
+    resolved_style = apply_style_profile(resolved_style, profile)
     portrait = is_portrait(video_info)
     if config.caption_diagnostics:
         print(
@@ -348,6 +392,8 @@ def run_pipeline(
             resolved_style=resolved_style,
             resolved_layout=resolved_layout,
             processing_seconds=time.perf_counter() - pipeline_started,
+            style_profile=profile,
+            content_classification=content_classification,
         ))
 
     return output_path

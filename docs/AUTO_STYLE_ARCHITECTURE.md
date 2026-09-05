@@ -17,7 +17,115 @@ video
   -> existing chunking, semantics, placement, layout, rendering, and compositing
 ```
 
-This document defines the smallest useful taxonomy and the future integration contracts. It does not propose changes to V1/V2/V3 or implementation of classifiers, models, styles, or animation behavior.
+This document defines the smallest useful taxonomy and the integration contracts. V1/V2/V3 rendering remains the reference; the deterministic transcript baseline is implemented, while external visual/semantic classifiers and new animation behavior remain planned.
+
+### Day 4 status — IMPLEMENTED
+
+- `style_profiles.py` defines `ContentCategory`, `StyleFamily`, `PlacementPolicyType`, frozen `StyleProfile`, and the pure `resolve_style_profile` function.
+- `OTHER` and `TALKING_HEAD` resolve to `CLEAN_EDITORIAL`; `PRODUCT_TECH` resolves to `POLISHED_PROMO`. All use `BOTTOM_CENTER_SAFE`. Other valid categories use the `OTHER` profile; invalid strings raise `ValueError`.
+- Optional `PipelineConfig.content_category` accepts an enum or its lowercase hyphenated value. CLI equivalent: `--content-category product-tech`. Omission preserves the existing flow.
+- Explicit category mode routes through the existing fixed `bottom-center-safe` layout geometry (84% height anchor, centered within the safe width, clamped above the bottom margin). It overrides position, smart-placement, and behind-subject flags for this run, so no vision analysis, adaptive planner, or occlusion work executes. Caller configuration is not mutated.
+- Typography/animation still follow the selected existing style. Use `--style v3 --content-category product-tech` for V3 typography with static placement. Families currently carry policy metadata, with no new visual differences. Diagnostics expose the resolved profile.
+- `POLISHED_PROMO` resolves through `GEOMETRIC_TECH` to Space Grotesk Medium/Bold. `CLEAN_EDITORIAL` retains Montserrat Bold + Allura through `EDITORIAL_SANS`. Both reuse existing layout, reveal animation, renderer, and semantic hero selection.
+
+**PLANNED:** All other placement policies are contract values only. Emotion/energy modulation, visual overrides for the other families, and the fuller pipeline described below remain future work.
+
+### Content understanding
+
+```text
+VIDEO
+  -> VideoGenre
+  -> ContentCategory
+  -> StyleFamily
+  -> FontCategory
+  -> PlacementPolicy
+```
+
+`VideoGenre` describes the video's semantic format, such as `product-review`,
+`tutorial`, or `podcast`. A pure mapping reduces that detail to the broader
+`ContentCategory` consumed by the existing style resolver. Classification never
+selects fonts, effects, placement coordinates, or renderer behavior directly.
+
+| Capability | Status |
+|---|---|
+| Transcript classification | **IMPLEMENTED baseline** |
+| Visual classifier interface | **IMPLEMENTED** |
+| Deterministic frame timestamps | **IMPLEMENTED** |
+| Genre/category mapping | **IMPLEMENTED** |
+| Deterministic fusion and confidence fallback | **IMPLEMENTED** |
+| Manual category override | **IMPLEMENTED** |
+| External semantic LLM | **PLANNED** |
+| External VLM and frame decoder adapter | **PLANNED** |
+| Emotion / energy analysis | **PLANNED** |
+
+Automatic classification is opt-in through `--auto-classify-content`. It reuses
+the normalized Whisper transcript and never performs a second transcription.
+The manual `--content-category` value always wins and skips classification.
+Below the default `0.60` confidence threshold, resolution returns
+`VideoGenre.UNKNOWN` and `ContentCategory.OTHER`. The current visual classifier
+is a deterministic no-op until a provider-independent implementation is added.
+
+### Typography architecture
+
+```text
+ContentCategory
+  -> StyleFamily
+  -> FontCategory
+  -> FontProfile
+  -> resolved StyleConfig
+  -> existing renderer
+```
+
+`FontCategory` is a semantic typography personality; it never names a font file.
+`FontProfile` is an immutable, concrete body/hero configuration backed by bundled
+font assets. Each category owns an ordered tuple of profiles, leaving room for
+multiple installed families while retaining deterministic first-available
+selection. Missing profiles or assets fall back to `EDITORIAL_SANS`.
+
+| Capability | Status |
+|---|---|
+| 18-category font taxonomy | **IMPLEMENTED** |
+| Font profile registry and resolver | **IMPLEMENTED** |
+| Existing-font profiles | **IMPLEMENTED** |
+| Curated ten-family font asset library | **IMPLEMENTED** |
+| Energy-aware font selection | **PLANNED** |
+| Emotion-aware font selection | **PLANNED** |
+| Automatic font selection | **PLANNED** |
+
+All 18 semantic categories now have concrete profiles backed by bundled OFL
+assets. Category-less V3 remains on its legacy Montserrat Bold + Allura pair.
+
+| Style family | Default font category |
+|---|---|
+| `CLEAN_EDITORIAL` | `EDITORIAL_SANS` |
+| `INFORMATIVE` | `CLEAN_UI_SANS` |
+| `SOCIAL_ENERGETIC` | `CREATOR_SOCIAL` |
+| `HIGH_ENERGY` | `BOLD_DISPLAY_SANS` |
+| `CINEMATIC` | `CINEMATIC_SERIF` |
+| `POLISHED_PROMO` | `GEOMETRIC_TECH` |
+
+Current deterministic font profiles:
+
+| Font category | Body / hero |
+|---|---|
+| `GEOMETRIC_TECH` | Space Grotesk Medium / Bold |
+| `MODERN_GROTESK` | Manrope Medium / ExtraBold |
+| `CLEAN_UI_SANS` | Inter Medium / Bold |
+| `HUMANIST_SANS` | Manrope Medium / ExtraBold |
+| `EDITORIAL_SANS` | Montserrat Bold / Allura Regular |
+| `BOLD_DISPLAY_SANS` | Poppins SemiBold / Anton Regular |
+| `CONDENSED_DISPLAY` | Barlow Condensed SemiBold / Bold |
+| `HEAVY_IMPACT` | Poppins SemiBold / Anton Regular |
+| `FUTURISTIC_DISPLAY` | Rajdhani SemiBold / Bold |
+| `SPORT_DISPLAY` | Barlow Condensed SemiBold / Bold |
+| `ELEGANT_SERIF` | Cormorant Garamond SemiBold / Bold |
+| `EDITORIAL_SERIF` | Cormorant Garamond SemiBold / Playfair Display Bold |
+| `CINEMATIC_SERIF` | Cormorant Garamond SemiBold / Bold |
+| `LUXURY_DISPLAY` | Playfair Display SemiBold / Bold |
+| `HANDWRITTEN_ACCENT` | Manrope Medium / Caveat Bold |
+| `SCRIPT_ELEGANT` | Manrope Medium / Allura Regular |
+| `PLAYFUL_ROUNDED` | Poppins SemiBold / ExtraBold |
+| `CREATOR_SOCIAL` | Poppins SemiBold / ExtraBold |
 
 ## 2. Initial content taxonomy
 
@@ -81,7 +189,7 @@ Future automatic selection must degrade conservatively:
 | Medium | Apply only conservative or mild category overrides |
 | Low | Resolve to `OTHER` and use universal/base behavior |
 
-Confidence handling is a future selection rule, not a classifier implementation in the current system.
+The implemented fusion applies this conservative rule with a default `0.60` threshold; more granular high/medium policy behavior remains planned.
 
 ## 3. Proposed visual style families
 
@@ -94,7 +202,7 @@ Style families are reusable design systems. They define defaults and preferences
 | `SOCIAL_ENERGETIC` | Bold contemporary sans | Display or script accent used sparingly | Heavy; large | Moderate shadow/glow | Hook, punchline, or one semantic hero | Quick reveal with bounded pop | Medium-high | Lower/center preference with aggressive face avoidance | 2-5 words, short beats |
 | `HIGH_ENERGY` | Condensed or compact heavy sans | Heavy display accent | Extra-bold; medium-large | Strong contrast, controlled glow/stroke | Numbers, calls, and peak words | Fast scale/impact transitions | High | Policy-specific safe regions around HUD/action | 2-4 words, rapid turnover |
 | `CINEMATIC` | Refined sans or serif | Italic/serif accent | Medium/bold; moderate | Soft shadow, little or no glow | Rare, tonal emphasis | Fade/translate with long smooth easing | Low-medium | Composition-safe lower or upper edge; high movement penalty | 3-7 words, longer holds |
-| `POLISHED_PROMO` | Clean brand-compatible sans | Contrasting display or serif accent | Semibold/bold; medium-large | Precise shadow/glow, restrained polish | Product name, benefit, number, or CTA | Controlled reveal with clean entrance | Medium | Avoid product/UI hero region; prefer consistent alignment | 3-6 words, concise claims |
+| `POLISHED_PROMO` **IMPLEMENTED V1** | Space Grotesk Medium | Space Grotesk Bold | Bold hero at ~1.10x | Existing shadow plus modestly stronger hero glow | Existing single semantic hero | Existing controlled V3 reveal | Medium | `BOTTOM_CENTER_SAFE` | Existing V3 density |
 
 Final font files are deliberately unspecified. The current font registry and bundled pairs should be evaluated before any new font asset is considered.
 
@@ -231,8 +339,8 @@ These behaviors must remain distinct in design and regression documentation:
 
 | Scope | Placement behavior |
 |---|---|
-| **Current Style V3 behavior** | Forces existing smart adaptive placement. Spatial analysis and placement scoring determine the actual region. This is the historical/current V3 regression behavior. |
-| **Future universal base behavior** | Uses static `BOTTOM_CENTER_SAFE`. It does not run spatial analysis unless a selected category policy overrides the base with an adaptive policy. |
+| **Current Style V3 behavior** | Uses existing adaptive placement when smart placement is enabled; the current code does not force it. With no category, this behavior remains unchanged. |
+| **Manual category base (IMPLEMENTED)** | Uses static `BOTTOM_CENTER_SAFE` without spatial analysis. Future adaptive policy values are not implemented. |
 
 This architecture decision does not rename or redefine current Style V3.
 
@@ -306,7 +414,7 @@ Current characteristics:
 - **Effects:** no outline; black shadow with `0.04` font-size offset, `0.06` blur ratio, and alpha `155`; white glow uses alpha `55` for primary text and `75` for highlights with `0.08` blur ratio.
 - **Animation:** progressive speech-anchored reveal; `30 ms` perceptual offset, `130 ms` configured reveal delay, `120 ms` primary reveal, `160 ms` highlighted reveal, `200 ms` caption entrance, and bounded initial scales of `0.98`, `0.97`, and `0.96`. Opening picture fade is `600 ms`.
 - **Chunking:** current chunker with phrase polish and line-limit fitting; optional phrase-aware dynamic-programming chunker. V3 uses at most two lines and limits landscape caption width to `42%` of the frame.
-- **Placement:** smart adaptive placement is forced. Bottom-center remains the stable baseline, while interior and edge candidates are evaluated using person, protected-head, foreground, clutter, motion, clearance, safe-zone, scene-cut, and movement signals. Placement stays stable within a segment and behind-subject compositing is disabled for V3.
+- **Placement:** when smart adaptive placement is enabled, bottom-center remains the stable baseline, while interior and edge candidates are evaluated using person, protected-head, foreground, clutter, motion, clearance, safe-zone, scene-cut, and movement signals. Placement stays stable within a segment and behind-subject compositing is disabled for V3. Manual category mode explicitly selects static placement instead.
 - **Rendering:** existing layout states and renderer are used; V3 output is composed at a constant frame rate of at least 30 fps.
 
 These values are a regression baseline, not universal defaults for every future family.
@@ -326,14 +434,14 @@ Each step should ship behind explicit configuration and preserve the current Sty
 
 ## 12. Things intentionally postponed
 
-- Category enums and production data models.
-- Genre, emotion, energy, audio, or VLM classifiers.
+- Rich profiler/selection data models beyond the implemented category/profile contracts.
+- External semantic, audio, emotion, energy, or VLM classifiers.
 - Model/provider selection and new ML dependencies.
 - Segment-level category or emotion changes.
-- Final font assets, palettes, and style-family presets.
+- Final palettes and style-family presets beyond the implemented `CLEAN_EDITORIAL` and initial `POLISHED_PROMO` treatment.
 - New render paths or one renderer per category.
 - Animation extraction from `layout.py`.
-- Placement-policy implementations, placement-engine changes, HUD/object-specific detectors, or semantic scene understanding.
+- Adaptive placement-policy implementations, placement-engine changes, HUD/object-specific detectors, or semantic scene understanding.
 - Shared video-frame caches and profiler performance optimization.
-- CLI/API changes and automatic-style flags.
-- Changes to V1, V2, V3, tests, or benchmark artifacts.
+- Automatic classification providers beyond the implemented opt-in transcript baseline and no-op visual adapter.
+- Visual changes to V1, V2, V3 or benchmark artifacts.

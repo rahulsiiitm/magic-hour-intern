@@ -177,7 +177,10 @@ timestamp offset within the video. Original ASR timestamps, aligned bounds, and
 alignment confidence remain in benchmark metadata. Low-confidence matches are
 reported for review; other languages retain ASR timing with an explicit warning.
 The pinned `facebook/wav2vec2-base-960h` model downloads on first use and is cached
-locally. Nonalphabetic-only tokens require a transcript using their spoken spelling.
+locally. Ordinary numbers, decimals, percentages, and dollar/pound/euro amounts
+are expanded to spoken English for alignment while retaining their displayed text.
+Unusual numeric formats or alternate readings (such as years spoken in pairs)
+may still need a transcript using their spoken spelling.
 The opening word is capitalized and uses the script highlight, including during
 caption measurement and placement.
 Completed V3 captions stay visible until the next caption reveals; the final

@@ -29,4 +29,4 @@ magic-hour-subtitles = "magic_hour_subtitles.cli:main"
 include = ["magic_hour_subtitles*"]
 
 [tool.setuptools.package-data]
-"magic_hour_subtitles.fonts" = ["*.ttf", "*.txt"]
+"magic_hour_subtitles.fonts" = ["*.ttf", "*.txt", "*.md"]
