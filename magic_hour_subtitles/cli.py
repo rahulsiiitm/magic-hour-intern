@@ -138,6 +138,10 @@ def _default_font_path() -> str:
               default=None, help="Manual content policy: static bottom-center placement; overrides spatial flags and position, preserves typography.")
 @click.option("--auto-classify-content", is_flag=True, default=False,
               help="Infer content genre from the existing transcript. Manual --content-category wins.")
+@click.option("--content-classifier", "content_classifier_mode",
+              type=click.Choice(["heuristic", "semantic", "hybrid"]),
+              default="heuristic", show_default=True,
+              help="Transcript classifier used by --auto-classify-content.")
 @click.option("--behind-subject", is_flag=True, default=False, help="Enable foreground-aware behind-subject compositing.")
 @click.option("--caption-diagnostics", is_flag=True, default=False, help="Print caption tone, keywords, and timing.")
 @click.option(
@@ -178,6 +182,7 @@ def main(
     smart_placement: bool,
     content_category: str | None,
     auto_classify_content: bool,
+    content_classifier_mode: str,
     behind_subject: bool,
     caption_diagnostics: bool,
     preset: str | None,
@@ -330,6 +335,7 @@ def main(
         caption_diagnostics=caption_diagnostics,
         content_category=content_category,
         auto_classify_content=auto_classify_content,
+        content_classifier_mode=content_classifier_mode,
     )
 
     # -- Pipeline ---------------------------------------------------

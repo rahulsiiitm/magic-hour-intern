@@ -183,7 +183,7 @@ class PipelineClassificationTests(unittest.TestCase):
                 content_category=ContentCategory.TALKING_HEAD,
                 auto_classify_content=True,
             )
-            with patch("magic_hour_subtitles.pipeline.HeuristicTranscriptGenreClassifier") as classifier:
+            with patch("magic_hour_subtitles.pipeline.build_transcript_classifier") as classifier:
                 self._run(config, diagnostics)
                 classifier.assert_not_called()
             observed = diagnostics.call_args.args[0]
@@ -201,11 +201,35 @@ class PipelineClassificationTests(unittest.TestCase):
             self.assertIs(observed.style_profile.style_family, StyleFamily.POLISHED_PROMO)
             self.assertEqual(observed.resolved_layout.position, "bottom-center-safe")
 
+    def test_pipeline_passes_selected_classifier_mode(self):
+        with tempfile.TemporaryDirectory() as temp:
+            diagnostics = Mock()
+            config = self._config(
+                temp,
+                auto_classify_content=True,
+                content_classifier_mode="hybrid",
+            )
+            classifier = Mock()
+            classifier.classify.return_value = GenrePrediction(
+                VideoGenre.TECH_DEMO, .80,
+            )
+            with patch(
+                "magic_hour_subtitles.pipeline.build_transcript_classifier",
+                return_value=classifier,
+            ) as build:
+                self._run(config, diagnostics)
+            build.assert_called_once_with("hybrid")
+            classifier.classify.assert_called_once()
+            self.assertIs(
+                diagnostics.call_args.args[0].content_classification.category,
+                ContentCategory.PRODUCT_TECH,
+            )
+
     def test_default_pipeline_does_not_classify_or_enable_category_mode(self):
         with tempfile.TemporaryDirectory() as temp:
             diagnostics = Mock()
             config = self._config(temp)
-            with patch("magic_hour_subtitles.pipeline.HeuristicTranscriptGenreClassifier") as classifier:
+            with patch("magic_hour_subtitles.pipeline.build_transcript_classifier") as classifier:
                 self._run(config, diagnostics)
                 classifier.assert_not_called()
             observed = diagnostics.call_args.args[0]
@@ -229,6 +253,11 @@ class PipelineClassificationTests(unittest.TestCase):
             config = pipeline.call_args.args[0]
             self.assertTrue(config.auto_classify_content)
             self.assertIs(config.content_category, ContentCategory.TALKING_HEAD)
+
+    def test_classifier_mode_validation(self):
+        with tempfile.TemporaryDirectory() as temp:
+            with self.assertRaises(ValueError):
+                self._config(temp, content_classifier_mode="invalid")
 
 
 if __name__ == "__main__":

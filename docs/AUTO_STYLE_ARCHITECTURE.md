@@ -48,7 +48,10 @@ selects fonts, effects, placement coordinates, or renderer behavior directly.
 
 | Capability | Status |
 |---|---|
-| Transcript classification | **IMPLEMENTED baseline** |
+| Heuristic transcript classification | **IMPLEMENTED** |
+| Semantic transcript classification | **IMPLEMENTED (optional local MiniLM adapter)** |
+| Hybrid transcript signal | **IMPLEMENTED** |
+| Classification benchmark | **IMPLEMENTED** |
 | Visual classifier interface | **IMPLEMENTED** |
 | Deterministic frame timestamps | **IMPLEMENTED** |
 | Genre/category mapping | **IMPLEMENTED** |
@@ -64,6 +67,22 @@ The manual `--content-category` value always wins and skips classification.
 Below the default `0.60` confidence threshold, resolution returns
 `VideoGenre.UNKNOWN` and `ContentCategory.OTHER`. The current visual classifier
 is a deterministic no-op until a provider-independent implementation is added.
+
+Transcript modes are selected with `--content-classifier heuristic|semantic|hybrid`.
+`heuristic` remains the default. The semantic implementation ranks concise genre
+descriptions with the CPU-capable `sentence-transformers/all-MiniLM-L6-v2`
+checkpoint through the repository's existing Transformers/PyTorch dependencies.
+It loads local cached files only, so a missing checkpoint produces `UNKNOWN` or
+the configured heuristic fallback instead of starting a download. Hybrid mode
+weights semantic evidence at `0.75` and heuristic evidence at `0.25`, rewards
+agreement, and penalizes cross-category disagreement.
+
+Long transcripts use deterministic beginning/middle/end word sampling before
+semantic inference. Current `confidence` fields are bounded classifier scores
+used for ranking and thresholds. They are **not calibrated probabilities** and
+must not be interpreted as real-world likelihood percentages. The development
+benchmark at `benchmarks/content_classification_manifest.json` compares all
+three transcript modes on the same labeled examples.
 
 ### Typography architecture
 

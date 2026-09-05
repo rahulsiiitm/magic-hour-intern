@@ -471,10 +471,16 @@ class PipelineConfig:
     content_category: ContentCategory | str | None = None
     # Opt-in automatic genre classification; manual content_category wins.
     auto_classify_content: bool = False
+    # Semantic modes remain optional; heuristic preserves the existing default.
+    content_classifier_mode: str = "heuristic"
 
     def __post_init__(self) -> None:
         if self.content_category is not None:
             self.content_category = ContentCategory(self.content_category)
+        if self.content_classifier_mode not in {"heuristic", "semantic", "hybrid"}:
+            raise ValueError(
+                "content_classifier_mode must be heuristic, semantic, or hybrid"
+            )
 
 
 @dataclass(frozen=True)

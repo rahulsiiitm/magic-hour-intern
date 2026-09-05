@@ -45,6 +45,12 @@ class VideoGenre(str, Enum):
     UNKNOWN = "unknown"
 
 
+class ContentClassifierMode(str, Enum):
+    HEURISTIC = "heuristic"
+    SEMANTIC = "semantic"
+    HYBRID = "hybrid"
+
+
 _GENRE_CATEGORIES = {
     VideoGenre.PODCAST: ContentCategory.PODCAST_INTERVIEW,
     VideoGenre.INTERVIEW: ContentCategory.PODCAST_INTERVIEW,
@@ -88,10 +94,22 @@ def _validate_confidence(value: float) -> None:
 
 
 @dataclass(frozen=True)
+class GenreCandidate:
+    genre: VideoGenre
+    score: float
+
+    def __post_init__(self) -> None:
+        _validate_confidence(self.score)
+
+
+@dataclass(frozen=True)
 class GenrePrediction:
+    """Classifier output whose confidence is an uncalibrated ranking score."""
+
     genre: VideoGenre
     confidence: float
     evidence: tuple[str, ...] = ()
+    candidates: tuple[GenreCandidate, ...] = ()
 
     def __post_init__(self) -> None:
         _validate_confidence(self.confidence)

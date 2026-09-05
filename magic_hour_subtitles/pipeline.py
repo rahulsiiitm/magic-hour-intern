@@ -18,7 +18,6 @@ from .caption_chunker import (
 from .compositor import compose
 from .content_classification import (
     GenreFusion,
-    HeuristicTranscriptGenreClassifier,
     NoOpVisualGenreClassifier,
 )
 from .ffmpeg import extract_audio, get_video_info
@@ -57,6 +56,7 @@ from .pipeline_support import (
 from .style_resolver import resolve_pipeline_style
 from .style_profiles import PlacementPolicyType, resolve_style_profile
 from .styles import apply_style_profile
+from .semantic_genre import build_transcript_classifier
 from .transcriber import transcribe
 from .transcript_normalizer import normalize_transcript_words
 from .vision import VisionAnalyzer
@@ -139,7 +139,9 @@ def run_pipeline(
 
     effective_category = config.content_category
     if effective_category is None and config.auto_classify_content:
-        transcript_prediction = HeuristicTranscriptGenreClassifier().classify(words)
+        transcript_prediction = build_transcript_classifier(
+            config.content_classifier_mode,
+        ).classify(words)
         # The visual contract is wired now, while its provider-independent
         # default deliberately contributes no signal and decodes no frames.
         visual_prediction = NoOpVisualGenreClassifier().classify(())
@@ -157,6 +159,15 @@ def run_pipeline(
             )
             if content_classification.evidence:
                 print("EVIDENCE: " + ", ".join(content_classification.evidence))
+            candidates = transcript_prediction.candidates
+            if candidates:
+                print(
+                    "TOP GENRE CANDIDATES: "
+                    + ", ".join(
+                        f"{candidate.genre.value}={candidate.score:.3f}"
+                        for candidate in candidates
+                    )
+                )
 
     if effective_category is not None:
         profile = resolve_style_profile(effective_category)
