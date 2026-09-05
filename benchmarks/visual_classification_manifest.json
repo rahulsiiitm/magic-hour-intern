@@ -3,14 +3,58 @@
     {
       "id": "asus-product-tech",
       "video": "C:/Users/Rahul/Downloads/vidssave.com The Coolest Looking Gaming Laptop! ASUS Zephyrus Duo #laptop #asus 720P.mp4",
-      "expected_genre": "unboxing",
-      "expected_category": "product-tech"
+      "expected_category": "product-tech",
+      "expected_genres": ["product-review", "unboxing", "tech-demo", "product-showcase"],
+      "notes": "Creator handles, reveals, and demonstrates a laptop; exact product genre overlaps."
     },
     {
       "id": "tom-holland-interview",
       "video": "inputs/tom_holland_social_anxiety_01.mp4",
-      "expected_genre": "interview",
-      "expected_category": "podcast-interview"
+      "expected_category": "podcast-interview",
+      "expected_genres": ["interview", "podcast"],
+      "notes": "Guest answers personal questions in a two-person microphone interview."
+    },
+    {
+      "id": "ai-spend-podcast",
+      "video": "C:/Users/Rahul/Downloads/vidssave.com How to prove your AI spend is actually shipping more features 720P.mp4",
+      "expected_category": "podcast-interview",
+      "expected_genres": ["podcast", "interview"],
+      "notes": "Edited podcast response about engineering AI budgets and outcomes."
+    },
+    {
+      "id": "animated-relationship-short",
+      "video": "C:/Users/Rahul/Downloads/vidssave.com 30 seconds of instant depression 💔 #2danimation #studentfilm #shortfilm #animationstudent 720P.mp4",
+      "expected_category": "cinematic-story",
+      "expected_genres": ["short-film", "cinematic-montage"],
+      "notes": "Narrative 2D animation cut to a song; exact cinematic genre overlaps."
+    },
+    {
+      "id": "bucket-wheel-explainer",
+      "video": "inputs/bucket_wheel_excavator_01.mp4",
+      "expected_category": "educational-tutorial",
+      "expected_genres": ["educational-explainer"],
+      "notes": "Narrated factual explanation of why a bucket-wheel excavator stays running."
+    },
+    {
+      "id": "coconut-product-showcase",
+      "video": "C:/Users/Rahul/Downloads/Create_a_professional_secon.mp4",
+      "expected_category": "product-tech",
+      "expected_genres": ["product-showcase"],
+      "notes": "Short commercial presenting a coconut supplier and product."
+    },
+    {
+      "id": "rayquaza-cinematic-animation",
+      "video": "C:/Users/Rahul/Downloads/rayquaza-flying-in-the-dark-sky.3840x2160.mp4",
+      "expected_category": "cinematic-story",
+      "expected_genres": ["cinematic-montage", "short-film"],
+      "notes": "Atmospheric animated creature sequence with essentially no speech."
+    },
+    {
+      "id": "minecraft-collapse-gameplay",
+      "video": "C:/Users/Rahul/Downloads/vidssave.com Minecraft But the Ground Collapses Every 30 Seconds _ #shorts 720P.mp4",
+      "expected_category": "gaming-stream",
+      "expected_genres": ["gameplay", "gaming-stream"],
+      "notes": "First-person Minecraft challenge gameplay with continuous creator narration."
     }
   ]
 }
