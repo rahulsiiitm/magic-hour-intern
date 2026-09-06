@@ -58,6 +58,8 @@ benchmarks/reports/*.json
 benchmarks/reports/*.csv
 benchmarks/reports/media/*
 benchmarks/**/*.tmp
+benchmarks/visual_style_evaluation/
+*.zip
 !benchmarks/inputs/.gitkeep
 !benchmarks/baseline_outputs/.gitkeep
 !benchmarks/veed_outputs/.gitkeep
