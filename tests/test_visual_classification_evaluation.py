@@ -8,7 +8,8 @@ from pathlib import Path
 from magic_hour_subtitles.content_classification import VideoGenre
 from magic_hour_subtitles.style_profiles import ContentCategory
 from scripts.evaluate_visual_classification import (
-    analyze_by_split, analyze_results, coverage_statistics, evaluate, load_manifest, transcribe_video,
+    analyze_by_split, analyze_results, coverage_statistics, evaluate, load_manifest,
+    select_evaluation_samples, transcribe_video,
 )
 
 
@@ -74,6 +75,68 @@ class VisualClassificationEvaluationTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "split"):
                 load_manifest(path)
 
+    def test_optional_expansion_metadata_and_final_holdout_coverage(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "manifest.json"
+            path.write_text(json.dumps({"samples": [{
+                "id": "sealed", "video": "sealed.mp4",
+                "expected_category": "talking-head",
+                "expected_genres": ["commentary"], "split": "final-holdout",
+                "label_confidence": "clear", "speech_availability": "sparse",
+                "orientation": "portrait",
+                "boundary_tags": ["podcast-vs-talking-head"],
+            }]}), encoding="utf-8")
+            samples = load_manifest(path)
+        coverage = coverage_statistics(samples)
+        self.assertEqual(coverage["final-holdout"]["total"], 1)
+        self.assertEqual(coverage["final-holdout"]["speech_availability"]["sparse"], 1)
+        self.assertEqual(coverage["final-holdout"]["orientation"]["portrait"], 1)
+        self.assertEqual(coverage["final-holdout"]["boundary_tags"]["podcast-vs-talking-head"], 1)
+        self.assertEqual(coverage["analysis"]["total"], 0)
+
+    def test_final_holdout_selection_requires_explicit_authorization(self):
+        samples = (
+            {"id": "dev", "split": "dev"},
+            {"id": "viewed", "split": "holdout"},
+            {"id": "sealed", "split": "final-holdout"},
+        )
+        self.assertEqual(
+            [sample["id"] for sample in select_evaluation_samples(samples)],
+            ["dev", "viewed"],
+        )
+        self.assertEqual(
+            [sample["id"] for sample in select_evaluation_samples(
+                samples, include_final_holdout=True,
+            )],
+            ["dev", "viewed", "sealed"],
+        )
+        with self.assertRaisesRegex(ValueError, "requires include_final_holdout"):
+            select_evaluation_samples(samples, "final-holdout")
+        self.assertEqual(
+            [sample["id"] for sample in select_evaluation_samples(
+                samples, "final-holdout", include_final_holdout=True,
+            )],
+            ["sealed"],
+        )
+
+    def test_evaluator_default_excludes_final_holdout_and_flag_includes_it(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "manifest.json"
+            path.write_text(json.dumps({"samples": [
+                {"id": "dev", "video": "dev.mp4", "expected_category": "other",
+                 "expected_genres": ["unknown"], "split": "dev", "label_confidence": "clear"},
+                {"id": "viewed", "video": "viewed.mp4", "expected_category": "other",
+                 "expected_genres": ["unknown"], "split": "holdout", "label_confidence": "clear"},
+                {"id": "sealed", "video": "sealed.mp4", "expected_category": "other",
+                 "expected_genres": ["unknown"], "split": "final-holdout", "label_confidence": "clear"},
+            ]}), encoding="utf-8")
+            _, skipped = evaluate(path, quiet=True, return_skipped=True)
+            self.assertEqual([sample["id"] for sample in skipped], ["dev", "viewed"])
+            _, skipped = evaluate(
+                path, quiet=True, return_skipped=True, include_final_holdout=True,
+            )
+            self.assertEqual([sample["id"] for sample in skipped], ["dev", "viewed", "sealed"])
+
     def test_coverage_statistics_separates_dev_and_holdout(self):
         samples = (
             {"split": "dev", "expected_category_value": ContentCategory.PRODUCT_TECH,
@@ -83,8 +146,13 @@ class VisualClassificationEvaluationTests(unittest.TestCase):
         )
         coverage = coverage_statistics(samples)
         self.assertEqual(coverage["dev"]["total"], 1)
-        self.assertEqual(coverage["holdout"]["categories"], {"sports": 1})
+        self.assertEqual(coverage["holdout"]["categories"]["sports"], 1)
+        self.assertEqual(coverage["holdout"]["categories"]["talking-head"], 0)
         self.assertEqual(coverage["all"]["total"], 2)
+        self.assertEqual(coverage["holdout"]["role"], "historical-holdout")
+        self.assertEqual(coverage["final-holdout"]["total"], 0)
+        self.assertEqual(coverage["analysis"]["total"], 2)
+        self.assertEqual(coverage["all"]["speech_availability"]["unspecified"], 2)
 
     def test_split_specific_metrics_use_only_their_partition(self):
         rows = [
@@ -123,8 +191,11 @@ class VisualClassificationEvaluationTests(unittest.TestCase):
             output = io.StringIO()
             with redirect_stdout(output):
                 rows = evaluate(path)
-        self.assertEqual(rows, [])
-        self.assertIn("SKIP missing: missing video", output.getvalue())
+            self.assertEqual(rows, [])
+            self.assertIn("SKIP missing: missing video", output.getvalue())
+            rows, skipped = evaluate(path, quiet=True, return_skipped=True)
+            self.assertEqual(rows, [])
+            self.assertEqual(skipped, [{"id": "missing", "video": "missing.mp4", "reason": "missing video"}])
 
     def test_analysis_separates_disagreements_unknowns_and_scores(self):
         rows = [

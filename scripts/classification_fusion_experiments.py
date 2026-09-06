@@ -142,21 +142,140 @@ def prediction_from_row(row):
     return GenrePrediction(VideoGenre(row["genre"]), row["score"], tuple(row.get("evidence", ())), candidates)
 
 
+def _modality_result(row, name):
+    prediction = row[name]
+    return {
+        "genre": prediction["genre"],
+        "category": prediction["category"],
+        "confidence": prediction["score"],
+        "candidates": list(prediction.get("candidates", ())),
+        "evidence": list(prediction.get("evidence", ())),
+        "error": row.get(f"{name}_error"),
+    }
+
+
+def _disagreement(transcript, visual, expected_category):
+    transcript_unknown = transcript["genre"] == VideoGenre.UNKNOWN.value
+    visual_unknown = visual["genre"] == VideoGenre.UNKNOWN.value
+    if transcript_unknown and visual_unknown:
+        kind = "both-unknown"
+    elif transcript_unknown or visual_unknown:
+        kind = "one-unknown"
+    elif transcript["genre"] == visual["genre"]:
+        kind = "none"
+    elif transcript["category"] == visual["category"]:
+        kind = "same-category"
+    else:
+        kind = "cross-category"
+
+    transcript_correct = transcript["category"] == expected_category
+    visual_correct = visual["category"] == expected_category
+    correct_modality = (
+        "both" if transcript_correct and visual_correct
+        else "transcript" if transcript_correct
+        else "visual" if visual_correct
+        else "neither"
+    )
+    return {
+        "type": kind,
+        "genre_disagreement": transcript["genre"] != visual["genre"],
+        "category_disagreement": transcript["category"] != visual["category"],
+        "confidence_gap": (
+            abs(transcript["confidence"] - visual["confidence"])
+            if not transcript_unknown and not visual_unknown else None
+        ),
+        "correct_modality": correct_modality,
+    }
+
+
+def _change_outcome(production_correct, experimental_correct, category_changed):
+    if not category_changed:
+        return "unchanged"
+    if not production_correct and experimental_correct:
+        return "improved"
+    if production_correct and not experimental_correct:
+        return "worsened"
+    return "changed-neutral"
+
+
+def determine_winners(outcomes):
+    """Return category-correct strategies only when results distinguish them."""
+    winners = [name for name, outcome in outcomes.items() if outcome["category_match"]]
+    determinable = 0 < len(winners) < len(outcomes)
+    return (winners if determinable else []), determinable
+
+
 def evaluate_strategies(rows: Iterable[dict]):
     results = []
     for row in rows:
         transcript = prediction_from_row(row["transcript"])
         visual = prediction_from_row(row["visual"])
-        outcomes = {}
+        raw_outcomes = {}
         for strategy in FusionStrategy:
             prediction = run_strategy(strategy, transcript, visual)
-            outcomes[strategy.value] = {
+            raw_outcomes[strategy.value] = {
                 "genre": prediction.genre.value,
                 "category": prediction.category.value,
-                "score": prediction.confidence,
+                "confidence": prediction.confidence,
             }
-        results.append({"id": row["id"], "expected_genres": row["expected_genres"],
-                        "expected_category": row["expected_category"], "strategies": outcomes,
-                        "transcript_category_scores": {key.value: value for key, value in aggregate_category_scores(_candidates(transcript), Aggregation.TOP_K_MEAN).items()},
-                        "visual_category_scores": {key.value: value for key, value in aggregate_category_scores(_candidates(visual), Aggregation.TOP_K_MEAN).items()}})
+        expected_genres = list(row["expected_genres"])
+        expected_category = row["expected_category"]
+        production = raw_outcomes[FusionStrategy.CURRENT.value]
+        production_correct = production["category"] == expected_category
+        outcomes = {}
+        for strategy in FusionStrategy:
+            name = strategy.value
+            outcome = raw_outcomes[name]
+            category_correct = outcome["category"] == expected_category
+            category_changed = outcome["category"] != production["category"]
+            outcomes[name] = {
+                **outcome,
+                "genre_match": outcome["genre"] in expected_genres,
+                "category_match": category_correct,
+                "low_confidence_error": not category_correct and outcome["confidence"] < MIN_SCORE,
+                "high_confidence_error": not category_correct and outcome["confidence"] >= MIN_SCORE,
+                "changed_from_production_genre": outcome["genre"] != production["genre"],
+                "changed_from_production_category": category_changed,
+                "change_outcome": (
+                    "baseline" if strategy is FusionStrategy.CURRENT else
+                    _change_outcome(production_correct, category_correct, category_changed)
+                ),
+            }
+
+        correct_strategies, winner_determinable = determine_winners(outcomes)
+        transcript_result = _modality_result(row, "transcript")
+        visual_result = _modality_result(row, "visual")
+        results.append({
+            "id": row["id"],
+            "video": row.get("video", row["id"]),
+            "split": row.get("split"),
+            "label_confidence": row.get("label_confidence"),
+            "notes": row.get("notes", ""),
+            "expected": {
+                "accepted_genres": expected_genres,
+                "category": expected_category,
+            },
+            "modalities": {
+                "transcript": transcript_result,
+                "visual": visual_result,
+            },
+            "disagreement": _disagreement(
+                transcript_result, visual_result, expected_category,
+            ),
+            "strategies": outcomes,
+            "winning_strategies": correct_strategies if winner_determinable else [],
+            "winner_determinable": winner_determinable,
+            "diagnostics": {
+                "transcript_category_scores": {
+                    key.value: value for key, value in aggregate_category_scores(
+                        _candidates(transcript), Aggregation.TOP_K_MEAN,
+                    ).items()
+                },
+                "visual_category_scores": {
+                    key.value: value for key, value in aggregate_category_scores(
+                        _candidates(visual), Aggregation.TOP_K_MEAN,
+                    ).items()
+                },
+            },
+        })
     return results

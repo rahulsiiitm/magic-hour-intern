@@ -16,8 +16,18 @@ from magic_hour_subtitles.models import Word
 
 
 MODES = ("transcript", "visual", "fused")
-SPLITS = ("dev", "holdout")
+SPLITS = ("dev", "holdout", "final-holdout")
+ANALYSIS_SPLITS = ("dev", "holdout")
 LABEL_CONFIDENCE_VALUES = ("clear", "moderate", "ambiguous")
+SPEECH_AVAILABILITY_VALUES = ("normal", "sparse", "none")
+ORIENTATION_VALUES = ("landscape", "portrait", "square")
+BOUNDARY_TAG_VALUES = (
+    "podcast-vs-talking-head",
+    "tutorial-vs-product-tech",
+    "sports-vs-educational",
+    "cinematic-vs-social",
+    "gameplay-vs-commentary",
+)
 
 
 def _video_path(manifest_path, raw_path):
@@ -58,10 +68,23 @@ def load_manifest(path):
             raise ValueError(f"expected genre/category mismatch for {sample_id}")
         split = raw.get("split")
         if split not in SPLITS:
-            raise ValueError(f"split must be dev or holdout for {sample_id}")
+            raise ValueError(f"split must be dev, holdout, or final-holdout for {sample_id}")
         label_confidence = raw.get("label_confidence")
         if label_confidence not in LABEL_CONFIDENCE_VALUES:
             raise ValueError(f"invalid label_confidence for {sample_id}")
+        speech_availability = raw.get("speech_availability")
+        if speech_availability is not None and speech_availability not in SPEECH_AVAILABILITY_VALUES:
+            raise ValueError(f"invalid speech_availability for {sample_id}")
+        orientation = raw.get("orientation")
+        if orientation is not None and orientation not in ORIENTATION_VALUES:
+            raise ValueError(f"invalid orientation for {sample_id}")
+        boundary_tags = raw.get("boundary_tags", ())
+        if not isinstance(boundary_tags, (list, tuple)) or any(
+            not isinstance(tag, str) or not tag.strip() for tag in boundary_tags
+        ):
+            raise ValueError(f"invalid boundary_tags for {sample_id}")
+        if len(boundary_tags) != len(set(boundary_tags)):
+            raise ValueError(f"duplicate boundary_tags for {sample_id}")
         resolved_path = _video_path(path, raw["video"]).resolve(strict=False)
         path_key = str(resolved_path).casefold()
         if path_key in seen_paths:
@@ -88,24 +111,72 @@ def load_manifest(path):
 
 def coverage_statistics(samples):
     result = {}
-    for split in (*SPLITS, "all"):
-        selected = samples if split == "all" else [sample for sample in samples if sample["split"] == split]
+    scopes = {
+        "dev": ("development", lambda sample: sample["split"] == "dev"),
+        "holdout": ("historical-holdout", lambda sample: sample["split"] == "holdout"),
+        "final-holdout": ("sealed-final-holdout", lambda sample: sample["split"] == "final-holdout"),
+        "analysis": ("development-plus-historical-holdout", lambda sample: sample["split"] in ANALYSIS_SPLITS),
+        "all": ("full-manifest", lambda _sample: True),
+    }
+    for split, (role, predicate) in scopes.items():
+        selected = [sample for sample in samples if predicate(sample)]
         categories = {}
         genres = set()
         confidence = {value: 0 for value in LABEL_CONFIDENCE_VALUES}
+        speech = {value: 0 for value in SPEECH_AVAILABILITY_VALUES}
+        speech["unspecified"] = 0
+        orientations = {value: 0 for value in ORIENTATION_VALUES}
+        orientations["unspecified"] = 0
+        boundary_tags = {value: 0 for value in BOUNDARY_TAG_VALUES}
+        untagged = 0
         for sample in selected:
             category = sample["expected_category_value"].value
             categories[category] = categories.get(category, 0) + 1
             genres.update(genre.value for genre in sample["expected_genres"])
             confidence[sample["label_confidence"]] += 1
+            speech[sample.get("speech_availability", "unspecified")] += 1
+            orientations[sample.get("orientation", "unspecified")] += 1
+            tags = sample.get("boundary_tags", ())
+            if not tags:
+                untagged += 1
+            for tag in tags:
+                boundary_tags[tag] = boundary_tags.get(tag, 0) + 1
+        category_counts = {
+            category.value: categories.get(category.value, 0)
+            for category in ContentCategory
+        }
         result[split] = {
+            "role": role,
             "total": len(selected),
-            "categories": dict(sorted(categories.items())),
+            "categories": category_counts,
             "genres": sorted(genres),
             "label_confidence": confidence,
-            "underrepresented_categories": sorted(category for category, count in categories.items() if count < 2),
+            "speech_availability": speech,
+            "orientation": orientations,
+            "boundary_tags": dict(sorted(boundary_tags.items())),
+            "untagged_count": untagged,
+            "missing_categories": [category for category, count in category_counts.items() if count == 0],
+            "underrepresented_categories": [category for category, count in category_counts.items() if count < 2],
         }
     return result
+
+
+def select_evaluation_samples(samples, split="all", *, include_final_holdout=False):
+    """Select inference inputs while keeping the sealed split opt-in."""
+    if split not in (*SPLITS, "all"):
+        raise ValueError(f"invalid evaluation split: {split}")
+    if split == "final-holdout":
+        if not include_final_holdout:
+            raise ValueError("final-holdout inference requires include_final_holdout=True")
+        return tuple(sample for sample in samples if sample["split"] == "final-holdout")
+    if include_final_holdout and split != "all":
+        raise ValueError("include_final_holdout may only be combined with split='all' or split='final-holdout'")
+    allowed = set(ANALYSIS_SPLITS)
+    if include_final_holdout:
+        allowed.add("final-holdout")
+    if split == "all":
+        return tuple(sample for sample in samples if sample["split"] in allowed)
+    return tuple(sample for sample in samples if sample["split"] == split)
 
 
 def transcribe_video(whisper, path):
@@ -194,20 +265,32 @@ def analyze_by_split(rows):
     return {name: analyze_results([row for row in rows if row["split"] == name]) for name in SPLITS}
 
 
-def evaluate(manifest, debug_dir=None, split="all"):
+def evaluate(
+    manifest, debug_dir=None, split="all", *, quiet=False, return_skipped=False,
+    include_final_holdout=False,
+):
     manifest = Path(manifest)
-    samples = load_manifest(manifest)
-    if split != "all":
-        samples = tuple(sample for sample in samples if sample["split"] == split)
+    manifest_samples = load_manifest(manifest)
+    samples = select_evaluation_samples(
+        manifest_samples, split, include_final_holdout=include_final_holdout,
+    )
     transcript_classifier = build_transcript_classifier("hybrid")
     model = LocalCLIPGenreModel()
     visual_classifier = SemanticVisualGenreClassifier(model)
     whisper = None
     results = []
+    skipped = []
+
+    def emit(message):
+        if not quiet:
+            print(message)
+
     for sample in samples:
         path = _video_path(manifest, sample["video"])
         if not path.is_file():
-            print(f"SKIP {sample['id']}: missing video")
+            reason = "missing video"
+            skipped.append({"id": sample["id"], "video": str(sample["video"]), "reason": reason})
+            emit(f"SKIP {sample['id']}: {reason}")
             continue
         try:
             video = get_video_info(path)
@@ -236,7 +319,8 @@ def evaluate(manifest, debug_dir=None, split="all"):
                 for index, frame in enumerate(frames):
                     frame.image.save(folder / f"{index}-{frame.timestamp:.3f}.jpg")
             row = {
-                "id": sample["id"], "expected_genres": [genre.value for genre in sample["expected_genres"]],
+                "id": sample["id"], "video": str(sample["video"]),
+                "expected_genres": [genre.value for genre in sample["expected_genres"]],
                 "expected_category": sample["expected_category_value"].value,
                 "notes": sample.get("notes", ""), "split": sample["split"],
                 "label_confidence": sample["label_confidence"],
@@ -259,16 +343,23 @@ def evaluate(manifest, debug_dir=None, split="all"):
                  "category": genre_to_content_category(candidate.genre).value}
                 for candidate in visual.candidates
             ]
-            print(json.dumps(row))
+            row["visual_error"] = next(
+                (item for item in visual.evidence
+                 if item.startswith(("visual:unavailable", "visual:decode failed"))),
+                None,
+            )
+            emit(json.dumps(row))
             results.append(row)
         except Exception as exc:
-            print(f"SKIP {sample['id']}: {type(exc).__name__}: {exc}")
-    print("COVERAGE", json.dumps(coverage_statistics(samples), sort_keys=True))
-    print("SUMMARY", json.dumps(analyze_results(results), sort_keys=True))
+            reason = f"{type(exc).__name__}: {exc}"
+            skipped.append({"id": sample["id"], "video": str(sample["video"]), "reason": reason})
+            emit(f"SKIP {sample['id']}: {reason}")
+    emit("COVERAGE " + json.dumps(coverage_statistics(manifest_samples), sort_keys=True))
+    emit("SUMMARY " + json.dumps(analyze_results(results), sort_keys=True))
     if split == "all":
         for name, summary in analyze_by_split(results).items():
-            print(f"{name.upper()}_SUMMARY", json.dumps(summary, sort_keys=True))
-    return results
+            emit(f"{name.upper()}_SUMMARY " + json.dumps(summary, sort_keys=True))
+    return (results, skipped) if return_skipped else results
 
 
 if __name__ == "__main__":
@@ -276,5 +367,23 @@ if __name__ == "__main__":
     parser.add_argument("--manifest", default="benchmarks/visual_classification_manifest.json")
     parser.add_argument("--debug-dir", type=Path)
     parser.add_argument("--split", choices=(*SPLITS, "all"), default="all")
+    parser.add_argument(
+        "--include-final-holdout", action="store_true",
+        help="explicitly authorize inference on sealed final-holdout samples",
+    )
+    parser.add_argument(
+        "--coverage-only", action="store_true",
+        help="inspect all manifest coverage, including final-holdout, without inference",
+    )
     args = parser.parse_args()
-    evaluate(args.manifest, args.debug_dir, args.split)
+    if args.coverage_only:
+        print("MANIFEST_COVERAGE " + json.dumps(
+            coverage_statistics(load_manifest(args.manifest)), sort_keys=True,
+        ))
+    else:
+        if args.include_final_holdout:
+            print("FINAL-HOLDOUT INFERENCE EXPLICITLY REQUESTED")
+        evaluate(
+            args.manifest, args.debug_dir, args.split,
+            include_final_holdout=args.include_final_holdout,
+        )
