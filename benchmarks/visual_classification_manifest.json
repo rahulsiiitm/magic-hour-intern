@@ -179,6 +179,131 @@
       "split": "holdout",
       "label_confidence": "clear",
       "notes": "Human-inspected short promo presents an AI farming app through product screens and a spoken tagline."
+    },
+    {
+      "id": "green-interview-excerpt",
+      "video": "inputs/genre_expansion/podcast_interview_01.webm",
+      "expected_category": "podcast-interview",
+      "expected_genres": ["interview"],
+      "split": "dev",
+      "label_confidence": "clear",
+      "notes": "Human-inspected two-person interview: the interviewer asks a follow-up and the guest explains the European Citizens Initiative.",
+      "speech_availability": "normal",
+      "orientation": "landscape"
+    },
+    {
+      "id": "equal-opportunity-explainer",
+      "video": "inputs/genre_expansion/podcast_single_speaker_01.webm",
+      "expected_category": "educational-tutorial",
+      "expected_genres": ["educational-explainer"],
+      "split": "dev",
+      "label_confidence": "moderate",
+      "notes": "Human-inspected institutional explainer combines classroom footage with one subject explaining the Equal Opportunity office; it is informational rather than conversational.",
+      "speech_availability": "normal",
+      "orientation": "landscape",
+      "boundary_tags": ["talking-head-vs-educational"]
+    },
+    {
+      "id": "christine-personal-story",
+      "video": "inputs/genre_expansion/talking_head_personal_story_01.webm",
+      "expected_category": "talking-head",
+      "expected_genres": ["personal-story"],
+      "split": "dev",
+      "label_confidence": "clear",
+      "notes": "Human-inspected first-person account about how tobacco affected the speaker and her family, delivered primarily as direct-to-camera testimony.",
+      "speech_availability": "normal",
+      "orientation": "landscape"
+    },
+    {
+      "id": "nasa-spectral-tube-explainer",
+      "video": "inputs/genre_expansion/talking_head_explainer_01.webm",
+      "expected_category": "educational-tutorial",
+      "expected_genres": ["educational-explainer"],
+      "split": "dev",
+      "label_confidence": "clear",
+      "notes": "Human-inspected presenter teaches how spectral-tube experiments help identify elements in astrophysical objects and demonstrates argon with a spectroscope.",
+      "speech_availability": "normal",
+      "orientation": "portrait",
+      "boundary_tags": ["talking-head-vs-educational"]
+    },
+    {
+      "id": "silent-physical-comedy",
+      "video": "inputs/genre_expansion/social_comedy_01.webm",
+      "expected_category": "social-entertainment",
+      "expected_genres": ["comedy"],
+      "split": "dev",
+      "label_confidence": "clear",
+      "notes": "Human-inspected silent physical-comedy sequence centered on a character repeatedly falling into a well; comedy is the dominant semantic identity despite the archival film format.",
+      "speech_availability": "none",
+      "orientation": "landscape",
+      "boundary_tags": ["cinematic-vs-social"]
+    },
+    {
+      "id": "public-domain-footage-meme",
+      "video": "inputs/genre_expansion/social_reaction_01.webm",
+      "expected_category": "social-entertainment",
+      "expected_genres": ["meme", "comedy"],
+      "split": "dev",
+      "label_confidence": "clear",
+      "notes": "Human-inspected short absurdist remix uses rapid edits, altered dialogue, and public-domain puppet footage in the recognizable internet-meme format.",
+      "speech_availability": "sparse",
+      "orientation": "landscape"
+    },
+    {
+      "id": "resilience-animated-short",
+      "video": "inputs/genre_expansion/social_cinematic_boundary_01.webm",
+      "expected_category": "cinematic-story",
+      "expected_genres": ["short-film"],
+      "split": "dev",
+      "label_confidence": "moderate",
+      "notes": "Human-inspected wordless animated narrative follows a flower being crushed and recovering; its dominant identity is a symbolic short film rather than social entertainment.",
+      "speech_availability": "none",
+      "orientation": "landscape",
+      "boundary_tags": ["cinematic-vs-social"]
+    },
+    {
+      "id": "ice-bucket-challenge-stunt",
+      "video": "inputs/genre_expansion/challenge_ice_bucket_01.webm",
+      "expected_category": "social-entertainment",
+      "expected_genres": ["challenge"],
+      "split": "dev",
+      "label_confidence": "clear",
+      "notes": "Human-inspected creator viral stunt: participant addresses camera and pours an ice-water bucket over himself for the viral ALS challenge.",
+      "speech_availability": "normal",
+      "orientation": "portrait"
+    },
+    {
+      "id": "cinnamon-challenge-dare",
+      "video": "inputs/genre_expansion/challenge_cinnamon_01.webm",
+      "expected_category": "social-entertainment",
+      "expected_genres": ["challenge"],
+      "split": "dev",
+      "label_confidence": "clear",
+      "notes": "Human-inspected internet dare: participant attempts to swallow a spoonful of ground cinnamon as a classic viral novelty challenge.",
+      "speech_availability": "normal",
+      "orientation": "landscape"
+    },
+    {
+      "id": "mannequin-challenge-freeze",
+      "video": "inputs/genre_expansion/challenge_mannequin_01.webm",
+      "expected_category": "social-entertainment",
+      "expected_genres": ["challenge"],
+      "split": "dev",
+      "label_confidence": "clear",
+      "notes": "Human-inspected viral group freeze stunt: camera moves past participants holding frozen poses in an office for the mannequin challenge.",
+      "speech_availability": "sparse",
+      "orientation": "landscape"
+    },
+    {
+      "id": "bottle-flip-novelty-challenge",
+      "video": "inputs/genre_expansion/challenge_bottle_flip_01.webm",
+      "expected_category": "social-entertainment",
+      "expected_genres": ["challenge"],
+      "split": "dev",
+      "label_confidence": "clear",
+      "notes": "Human-inspected viral novelty challenge: participant attempts to flip a partially filled water bottle so it lands upright on a table.",
+      "speech_availability": "none",
+      "orientation": "landscape"
     }
   ]
 }
