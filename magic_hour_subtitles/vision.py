@@ -3,12 +3,21 @@
 from __future__ import annotations
 
 import gc
+import importlib.util
 import time
 from math import isfinite
 from collections import OrderedDict
 from pathlib import Path
 
 from .models import FrameAnalysis, VideoInfo, VisionConfig
+
+
+def smart_placement_dependencies_available() -> bool:
+    """Cheap capability check used before policy-driven automatic activation."""
+    return all(
+        importlib.util.find_spec(module) is not None
+        for module in ("cv2", "numpy", "torch", "ultralytics")
+    )
 
 
 class VisionAnalyzer:

@@ -14,6 +14,8 @@ from magic_hour_subtitles.models import (
     FrameAnalysis,
     Placement,
     PlacementPlan,
+    PipelineConfig,
+    LayoutConfig,
     StyleConfig,
     SubtitleState,
     Tone,
@@ -21,13 +23,20 @@ from magic_hour_subtitles.models import (
     Word,
 )
 from magic_hour_subtitles.occlusion import (
+    MAX_DROPOUT_FRAMES,
+    MAX_DILATION_RADIUS,
+    MAX_FEATHER_KERNEL,
+    MaskStabilizationStats,
     OCCLUSION_HEAD_TOLERANCE,
     TemporalMaskProvider,
     OcclusionPlanner,
     clean_person_mask,
     decide_occlusion,
+    iter_dense_masks,
     occlusion_opportunity_score,
 )
+from magic_hour_subtitles.style_profiles import ContentCategory
+from magic_hour_subtitles.style_resolver import resolve_pipeline_style
 
 
 STYLE = CaptionStyle("#fff", "#ff0", "#ff0")
@@ -68,6 +77,20 @@ def analysis(
 
 
 class OcclusionDecisionTests(unittest.TestCase):
+    def test_behind_subject_remains_explicit_only_for_every_category(self):
+        for category in ContentCategory:
+            disabled, _ = resolve_pipeline_style(PipelineConfig(
+                "in.mp4", "out.mp4", StyleConfig(), LayoutConfig(),
+                content_category=category,
+            ))
+            enabled, _ = resolve_pipeline_style(PipelineConfig(
+                "in.mp4", "out.mp4", StyleConfig(), LayoutConfig(),
+                content_category=category,
+                behind_subject=True,
+            ))
+            self.assertFalse(disabled.behind_subject)
+            self.assertTrue(enabled.behind_subject)
+
     def test_zero_mask_means_normal_caption(self):
         decision = decide_occlusion(
             PLAN,
@@ -311,7 +334,9 @@ class MaskTests(unittest.TestCase):
 
     def test_first_and_last_frame_mask_lookup(self):
         first = np.zeros((4, 4), dtype=np.uint8)
-        last = np.full((4, 4), 255, dtype=np.uint8)
+        first[:, :2] = 255
+        last = np.zeros((4, 4), dtype=np.uint8)
+        last[:, 2:] = 255
         provider = TemporalMaskProvider(
             [analysis(1.0, 1, first), analysis(2.0, 2, last)],
             output_width=4,
@@ -323,8 +348,8 @@ class MaskTests(unittest.TestCase):
         np.testing.assert_array_equal(provider.reduced_mask_at(3.0), last)
 
     def test_temporal_lookup_interpolates_between_sampled_masks(self):
-        first = np.zeros((4, 4), dtype=np.uint8)
-        last = np.full((4, 4), 255, dtype=np.uint8)
+        first = np.full((4, 4), 64, dtype=np.uint8)
+        last = np.full((4, 4), 192, dtype=np.uint8)
         provider = TemporalMaskProvider(
             [analysis(0.0, 0, first), analysis(1.0, 1, last)],
             output_width=4,
@@ -333,7 +358,15 @@ class MaskTests(unittest.TestCase):
             blur=0,
         )
         middle = provider.reduced_mask_at(0.5)
-        self.assertTrue(np.all((middle >= 127) & (middle <= 128)))
+        self.assertTrue(np.all(middle == 128))
+
+    def test_zero_mask_is_an_unavailable_detection(self):
+        provider = TemporalMaskProvider(
+            [analysis(0.0, 0, np.zeros((4, 4), dtype=np.uint8))],
+            output_width=4,
+            output_height=4,
+        )
+        self.assertIsNone(provider.mask_at(0.0))
 
     def test_foreground_mask_is_preferred_without_changing_person_map(self):
         person = np.zeros((4, 4), dtype=np.uint8)
@@ -355,6 +388,101 @@ class MaskTests(unittest.TestCase):
 
         np.testing.assert_array_equal(provider.reduced_mask_at(0.0), foreground)
         np.testing.assert_array_equal(frame.person_map, person)
+
+    def test_edge_treatment_parameters_are_bounded(self):
+        mask = np.zeros((21, 21), dtype=np.uint8)
+        mask[10, 10] = 255
+        treated = clean_person_mask(mask, 21, 21, dilate=100, blur=100)
+        self.assertEqual(MAX_DILATION_RADIUS, 4)
+        self.assertEqual(MAX_FEATHER_KERNEL, 9)
+        self.assertEqual(treated[0, 0], 0)
+        self.assertLess(np.count_nonzero(treated), treated.size)
+
+
+class DenseMaskStabilityTests(unittest.TestCase):
+    class Provider:
+        output_width = 3
+        output_height = 2
+
+        def __init__(self, masks):
+            self.masks = iter(masks)
+
+        def mask_at(self, _timestamp):
+            value = next(self.masks)
+            if isinstance(value, Exception):
+                raise value
+            return value
+
+        @staticmethod
+        def scene_cut_between(_start, _end):
+            return False
+
+    @staticmethod
+    def _decision(duration: float):
+        plan = CaptionPlan(
+            Caption([Word("readable", 0.0, duration)]),
+            Tone.NEUTRAL,
+            (),
+            STYLE,
+        )
+        return decide_occlusion(
+            plan,
+            has_mask=True,
+            person_overlap=0.20,
+            caption_occlusion=0.20,
+            min_overlap=0.10,
+            max_occlusion=0.45,
+        )
+
+    def _render(self, masks):
+        fps = 10.0
+        duration = len(masks) / fps
+        provider = self.Provider(masks)
+        stats = MaskStabilizationStats()
+        _, count, generated = iter_dense_masks(
+            provider,
+            [self._decision(duration)],
+            VideoInfo(3, 2, fps, duration),
+            stats=stats,
+        )
+        return list(generated), count, stats
+
+    def test_stable_mask_sequence(self):
+        mask = np.full((2, 3), 255, dtype=np.uint8)
+        generated, count, stats = self._render([mask, mask, mask])
+        self.assertEqual(len(generated), count)
+        self.assertTrue(all(np.any(item) for item in generated))
+        self.assertEqual(stats.reused_frames, 0)
+
+    def test_one_frame_dropout_reuses_previous_mask(self):
+        mask = np.full((2, 3), 255, dtype=np.uint8)
+        generated, _, stats = self._render([mask, None, mask])
+        np.testing.assert_array_equal(generated[1], generated[0])
+        self.assertEqual(stats.reused_frames, 1)
+        self.assertEqual(stats.fallback_frames, 0)
+
+    def test_multi_frame_dropout_is_bounded_then_recovers(self):
+        mask = np.full((2, 3), 255, dtype=np.uint8)
+        generated, _, stats = self._render(
+            [mask, None, None, None, mask]
+        )
+        self.assertTrue(np.any(generated[MAX_DROPOUT_FRAMES]))
+        self.assertFalse(np.any(generated[MAX_DROPOUT_FRAMES + 1]))
+        self.assertTrue(np.any(generated[-1]))
+        self.assertEqual(stats.reused_frames, MAX_DROPOUT_FRAMES)
+        self.assertEqual(stats.fallback_frames, 1)
+
+    def test_malformed_mask_falls_back_without_removing_caption(self):
+        mask = np.full((2, 3), 255, dtype=np.uint8)
+        generated, _, stats = self._render([
+            ValueError("bad mask"),
+            np.ones((1, 1), dtype=np.uint8),
+            mask,
+        ])
+        self.assertFalse(np.any(generated[0]))
+        self.assertFalse(np.any(generated[1]))
+        self.assertTrue(np.any(generated[2]))
+        self.assertGreaterEqual(stats.malformed_frames, 2)
 
 
 class CompositionTests(unittest.TestCase):

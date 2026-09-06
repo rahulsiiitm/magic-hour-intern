@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from math import hypot
 from bisect import bisect_left, bisect_right
 
@@ -15,6 +16,11 @@ from .models import (
     Placement,
     PlacementPlan,
     VideoInfo,
+)
+from .style_profiles import (
+    CaptionBehaviorPolicy,
+    CaptionStability,
+    PlacementPolicyType,
 )
 
 
@@ -44,6 +50,39 @@ NO_PERSON_BASELINE_PRIORITY = {
     "top-left": 4,
     "top-right": 4,
 }
+
+
+@dataclass(frozen=True)
+class PlacementPreference:
+    """Category defaults consumed by the existing safe candidate planner."""
+
+    preferred_regions: tuple[str, ...]
+    stability: CaptionStability
+    auto_smart_placement: bool
+    movement_threshold: float
+    safe_fallback: PlacementPolicyType
+
+
+def resolve_placement_preference(
+    policy: CaptionBehaviorPolicy,
+    *,
+    base_hysteresis: float = PLACEMENT_CHANGE_THRESHOLD,
+) -> PlacementPreference:
+    """Translate behavior metadata without inventing new spatial regions."""
+    movement_threshold = base_hysteresis
+    if policy.stability is CaptionStability.BALANCED:
+        # Reuse the existing quality tie band as the single relaxation rule.
+        movement_threshold = max(
+            0.0,
+            base_hysteresis - NO_PERSON_QUALITY_TIE_BAND,
+        )
+    return PlacementPreference(
+        preferred_regions=policy.smart_region_priority,
+        stability=policy.stability,
+        auto_smart_placement=policy.smart_placement_preferred,
+        movement_threshold=movement_threshold,
+        safe_fallback=policy.fallback_placement,
+    )
 
 
 def generate_candidates(
@@ -142,10 +181,14 @@ class PlacementPlanner:
         person_safe_threshold: float = PERSON_SAFE_THRESHOLD,
         adaptive: bool = False,
         reveal_offset: float = 0.0,
+        preference: PlacementPreference | None = None,
     ) -> None:
         self.video = video
         self.layout = layout
-        self.hysteresis = hysteresis
+        self.preference = preference
+        self.hysteresis = (
+            preference.movement_threshold if preference is not None else hysteresis
+        )
         self.percentile = percentile
         self.person_safe_threshold = person_safe_threshold
         self.adaptive = adaptive
@@ -390,6 +433,11 @@ class PlacementPlanner:
                 bottom_center_safe=bottom_center_safe,
                 display_start=display_start if self.adaptive else None,
                 display_end=display_end if self.adaptive else None,
+                preferred_regions=(
+                    self.preference.preferred_regions
+                    if self.preference is not None
+                    else ()
+                ),
             ))
         return planned
 
@@ -399,7 +447,34 @@ class PlacementPlanner:
         qualities: dict[str, float],
     ) -> str:
         eligible = self._eligible_anchor_names(metrics, self.person_safe_threshold, self.head_safe_threshold)
+        if self.preference is not None:
+            return self._preferred_choice(eligible, qualities)
         return max(eligible, key=lambda name: qualities[name])
+
+    def _preferred_choice(
+        self,
+        eligible: list[str],
+        qualities: dict[str, float],
+    ) -> str:
+        """Prefer policy order only among candidates already near-best."""
+        best_quality = max(qualities[name] for name in eligible)
+        comparable = [
+            name for name in eligible
+            if best_quality - qualities[name] <= NO_PERSON_QUALITY_TIE_BAND
+        ]
+        priority = {
+            name: index
+            for index, name in enumerate(self.preference.preferred_regions)
+        }
+        return min(
+            comparable,
+            key=lambda name: (
+                priority.get(name, len(priority)),
+                NO_PERSON_BASELINE_PRIORITY.get(name, 2),
+                -qualities[name],
+                name,
+            ),
+        )
 
     @staticmethod
     def _eligible_anchor_names(

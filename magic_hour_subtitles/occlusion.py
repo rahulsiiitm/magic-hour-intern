@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from bisect import bisect_right
 from collections.abc import Iterator
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from math import ceil
 
 import cv2
@@ -28,6 +28,20 @@ SWEET_SPOT_MIN = 0.08
 SWEET_SPOT_MAX = 0.28
 MAX_DEMO_OPPORTUNITIES = 6
 OCCLUSION_HEAD_TOLERANCE = 0.05
+MAX_DILATION_RADIUS = 4
+MAX_FEATHER_KERNEL = 9
+MAX_DROPOUT_FRAMES = 2
+
+
+@dataclass
+class MaskStabilizationStats:
+    """Runtime-only diagnostics populated while dense masks are consumed."""
+
+    requested_frames: int = 0
+    available_frames: int = 0
+    reused_frames: int = 0
+    fallback_frames: int = 0
+    malformed_frames: int = 0
 
 
 def decide_occlusion(
@@ -172,21 +186,22 @@ class TemporalMaskProvider:
         if not self.analyses:
             return None
         if timestamp <= self.timestamps[0]:
-            return _valid_mask(self._frame_mask(self.analyses[0]))
+            return _available_mask(self._frame_mask(self.analyses[0]))
         if timestamp >= self.timestamps[-1]:
-            return _valid_mask(self._frame_mask(self.analyses[-1]))
+            return _available_mask(self._frame_mask(self.analyses[-1]))
 
         right_index = bisect_right(self.timestamps, timestamp)
         left = self.analyses[right_index - 1]
         right = self.analyses[right_index]
-        left_mask = _valid_mask(self._frame_mask(left))
-        right_mask = _valid_mask(self._frame_mask(right))
+        left_mask = _available_mask(self._frame_mask(left))
+        right_mask = _available_mask(self._frame_mask(right))
         if left_mask is None and right_mask is None:
             return None
-        if left_mask is None:
-            return right_mask
-        if right_mask is None:
-            return left_mask
+        if left_mask is None or right_mask is None:
+            # A sampled dropout owns the nearer half of its interval. Dense
+            # output applies the bounded two-frame retention rule below.
+            nearest_left = timestamp - left.timestamp <= right.timestamp - timestamp
+            return left_mask if nearest_left else right_mask
         if right_mask.shape != left_mask.shape:
             right_mask = cv2.resize(
                 right_mask,
@@ -207,13 +222,24 @@ class TemporalMaskProvider:
         reduced = self.reduced_mask_at(timestamp)
         if reduced is None:
             return None
-        return clean_person_mask(
-            reduced,
-            self.output_width,
-            self.output_height,
-            dilate=self.dilate,
-            blur=self.blur,
-        )
+        try:
+            return clean_person_mask(
+                reduced,
+                self.output_width,
+                self.output_height,
+                dilate=self.dilate,
+                blur=self.blur,
+            )
+        except (ValueError, cv2.error):
+            return None
+
+    def scene_cut_between(self, start: float, end: float) -> bool:
+        """Return whether stabilization state must reset in this interval."""
+        if end < start:
+            start, end = end, start
+        first = bisect_right(self.timestamps, start)
+        last = bisect_right(self.timestamps, end)
+        return any(frame.scene_cut for frame in self.analyses[first:last])
 
     def _frame_mask(self, frame: FrameAnalysis):
         if self.mask_kind == "person":
@@ -307,13 +333,13 @@ class OcclusionPlanner:
         alpha = np.asarray(self.renderer.render(state), dtype=np.uint8)[:, :, 3]
         overlaps: list[float] = []
         text_occlusions: list[float] = []
-        has_mask = False
+        available_masks = 0
 
         for timestamp in timestamps:
             person = self.provider.reduced_mask_at(timestamp)
             if person is None or not np.any(person):
                 continue
-            has_mask = True
+            available_masks += 1
             overlaps.append(region_score(person, placement_plan.placement, self.video))
             text_alpha = cv2.resize(
                 alpha,
@@ -338,7 +364,7 @@ class OcclusionPlanner:
         caption_occlusion = _robust(text_occlusions)
         return decide_occlusion(
             plan,
-            has_mask=has_mask,
+            has_mask=available_masks >= 2,
             person_overlap=person_overlap,
             caption_occlusion=caption_occlusion,
             min_overlap=self.min_overlap,
@@ -367,12 +393,14 @@ def clean_person_mask(
     binary = np.where(resized >= 128, 255, 0).astype(np.uint8)
     close_kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
     cleaned = cv2.morphologyEx(binary, cv2.MORPH_CLOSE, close_kernel)
+    dilate = min(MAX_DILATION_RADIUS, max(0, int(dilate)))
     if dilate > 0:
-        size = 2 * int(dilate) + 1
+        size = 2 * dilate + 1
         kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (size, size))
         cleaned = cv2.dilate(cleaned, kernel, iterations=1)
+    blur = min(MAX_FEATHER_KERNEL, max(0, int(blur)))
     if blur > 0:
-        size = int(blur)
+        size = blur
         if size % 2 == 0:
             size += 1
         cleaned = cv2.GaussianBlur(cleaned, (size, size), 0)
@@ -386,28 +414,70 @@ def iter_dense_masks(
     *,
     max_fps: float = 30.0,
     stabilization: float = 0.15,
+    max_dropout_frames: int = MAX_DROPOUT_FRAMES,
+    stats: MaskStabilizationStats | None = None,
 ) -> tuple[float, int, Iterator[np.ndarray]]:
-    """Return a dense mask iterator aligned to source time, capped at 30 FPS."""
+    """Return dense masks with smoothing and a bounded two-frame hold."""
     fps = min(max(1.0, video.fps), max_fps)
     frame_count = max(1, int(ceil(video.duration * fps)))
     enabled = [decision for decision in decisions if decision.enabled]
 
     def generate() -> Iterator[np.ndarray]:
         previous: np.ndarray | None = None
+        previous_timestamp: float | None = None
+        dropout_frames = 0
         for frame_index in range(frame_count):
             timestamp = frame_index / fps
             active = any(
                 decision.start <= timestamp <= decision.end
                 for decision in enabled
             )
-            current = provider.mask_at(timestamp) if active else None
-            if current is None:
+            if stats is not None and active:
+                stats.requested_frames += 1
+            if (
+                previous_timestamp is not None
+                and provider.scene_cut_between(previous_timestamp, timestamp)
+            ):
                 previous = None
+                dropout_frames = 0
+            try:
+                current = provider.mask_at(timestamp) if active else None
+            except Exception:
+                current = None
+                if stats is not None and active:
+                    stats.malformed_frames += 1
+            if current is None:
+                if active and previous is not None and dropout_frames < max_dropout_frames:
+                    dropout_frames += 1
+                    if stats is not None:
+                        stats.reused_frames += 1
+                    previous_timestamp = timestamp
+                    yield previous.copy()
+                    continue
+                previous = None
+                dropout_frames = 0
+                if stats is not None and active:
+                    stats.fallback_frames += 1
+                previous_timestamp = timestamp
                 yield np.zeros(
                     (provider.output_height, provider.output_width),
                     dtype=np.uint8,
                 )
                 continue
+            if current.shape != (provider.output_height, provider.output_width):
+                previous = None
+                dropout_frames = 0
+                if stats is not None:
+                    stats.malformed_frames += 1
+                    stats.fallback_frames += 1
+                previous_timestamp = timestamp
+                yield np.zeros(
+                    (provider.output_height, provider.output_width),
+                    dtype=np.uint8,
+                )
+                continue
+            if stats is not None:
+                stats.available_frames += 1
             if previous is not None and stabilization > 0:
                 current = cv2.addWeighted(
                     current,
@@ -417,6 +487,8 @@ def iter_dense_masks(
                     0,
                 )
             previous = current
+            previous_timestamp = timestamp
+            dropout_frames = 0
             yield current
 
     return fps, frame_count, generate()
@@ -426,6 +498,11 @@ def _valid_mask(mask) -> np.ndarray | None:
     if not isinstance(mask, np.ndarray) or mask.ndim != 2 or mask.size == 0:
         return None
     return mask.astype(np.uint8, copy=False)
+
+
+def _available_mask(mask) -> np.ndarray | None:
+    valid = _valid_mask(mask)
+    return valid if valid is not None and np.any(valid) else None
 
 
 def _robust(values: list[float]) -> float:

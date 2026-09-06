@@ -1,4 +1,4 @@
-"""Deterministic manual content policies, independent of rendering versions."""
+"""Deterministic content policies, independent of rendering versions."""
 
 from dataclasses import dataclass
 from enum import Enum
@@ -35,12 +35,75 @@ class PlacementPolicyType(str, Enum):
     COMPOSITION_AWARE = "composition-aware"
 
 
+class MotionIntensity(str, Enum):
+    LOW = "low"
+    MODERATE = "moderate"
+    HIGH = "high"
+
+
+class EmphasisIntensity(str, Enum):
+    NORMAL = "normal"
+    MODERATE = "moderate"
+    STRONG = "strong"
+
+
+class EditorialAllowance(str, Enum):
+    NONE = "none"
+    RARE = "rare"
+    ALLOWED = "allowed"
+
+
+class CaptionStability(str, Enum):
+    HIGH = "high"
+    BALANCED = "balanced"
+
+
+class ScaleTendency(str, Enum):
+    RESTRAINED = "restrained"
+    BALANCED = "balanced"
+    ENERGETIC = "energetic"
+    EDITORIAL = "editorial"
+
+
+class FutureAvoidanceTarget(str, Enum):
+    NONE = "none"
+    SUBJECT = "subject"
+    INSTRUCTIONAL_CONTENT = "instructional-content"
+    PRODUCT = "product"
+    HUD = "hud"
+    ACTION = "action"
+    COMPOSITION = "composition"
+
+
 @dataclass(frozen=True)
 class StyleProfile:
     style_family: StyleFamily
     placement_policy: PlacementPolicyType
     font_category: FontCategory
     white_glow_highlight_alpha: int | None = None
+
+
+@dataclass(frozen=True)
+class CaptionBehaviorPolicy:
+    """Small category-level behavior contract.
+
+    Stability, smart-placement preference, and smart-region priority feed the
+    existing placement planner. Scale tendency and future avoidance remain
+    future-policy metadata; no new detector or coordinate system is implied.
+    """
+
+    preferred_vertical_region: str
+    horizontal_alignment: str
+    motion_intensity: MotionIntensity
+    keyword_emphasis: EmphasisIntensity
+    editorial_allowance: EditorialAllowance
+    stability: CaptionStability
+    max_lines: int
+    scale_tendency: ScaleTendency
+    smart_placement_preferred: bool
+    future_avoidance: FutureAvoidanceTarget
+    smart_region_priority: tuple[str, ...] = ("bottom-center",)
+    fallback_placement: PlacementPolicyType = PlacementPolicyType.BOTTOM_CENTER_SAFE
 
 
 _DEFAULT_PROFILE = StyleProfile(
@@ -58,6 +121,93 @@ _CATEGORY_PROFILES = {
         FontCategory.GEOMETRIC_TECH,
         white_glow_highlight_alpha=88,
     ),
+}
+
+
+_CONSERVATIVE_BEHAVIOR = CaptionBehaviorPolicy(
+    preferred_vertical_region="bottom",
+    horizontal_alignment="center",
+    motion_intensity=MotionIntensity.LOW,
+    keyword_emphasis=EmphasisIntensity.NORMAL,
+    editorial_allowance=EditorialAllowance.NONE,
+    stability=CaptionStability.HIGH,
+    max_lines=2,
+    scale_tendency=ScaleTendency.RESTRAINED,
+    smart_placement_preferred=False,
+    future_avoidance=FutureAvoidanceTarget.NONE,
+)
+
+_CATEGORY_BEHAVIORS = {
+    ContentCategory.PODCAST_INTERVIEW: CaptionBehaviorPolicy(
+        "bottom", "center", MotionIntensity.LOW, EmphasisIntensity.MODERATE,
+        EditorialAllowance.RARE, CaptionStability.HIGH, 2,
+        ScaleTendency.RESTRAINED, False, FutureAvoidanceTarget.SUBJECT,
+        smart_region_priority=("bottom-center", "bottom-left", "bottom-right"),
+    ),
+    ContentCategory.TALKING_HEAD: CaptionBehaviorPolicy(
+        "bottom", "center", MotionIntensity.MODERATE, EmphasisIntensity.MODERATE,
+        EditorialAllowance.RARE, CaptionStability.HIGH, 2,
+        ScaleTendency.BALANCED, False, FutureAvoidanceTarget.SUBJECT,
+        smart_region_priority=(
+            "bottom-center", "middle-left", "middle-right",
+            "bottom-left", "bottom-right",
+        ),
+    ),
+    ContentCategory.EDUCATIONAL_TUTORIAL: CaptionBehaviorPolicy(
+        "bottom", "center", MotionIntensity.LOW, EmphasisIntensity.STRONG,
+        EditorialAllowance.RARE, CaptionStability.HIGH, 2,
+        ScaleTendency.RESTRAINED, True, FutureAvoidanceTarget.INSTRUCTIONAL_CONTENT,
+        smart_region_priority=(
+            "bottom-center", "bottom-left", "bottom-right",
+            "middle-left", "middle-right", "top-center",
+        ),
+    ),
+    ContentCategory.PRODUCT_TECH: CaptionBehaviorPolicy(
+        "bottom", "center", MotionIntensity.LOW, EmphasisIntensity.MODERATE,
+        EditorialAllowance.RARE, CaptionStability.HIGH, 2,
+        ScaleTendency.BALANCED, True, FutureAvoidanceTarget.PRODUCT,
+        smart_region_priority=(
+            "bottom-center", "bottom-left", "bottom-right",
+            "middle-left", "middle-right", "top-center",
+        ),
+    ),
+    ContentCategory.SOCIAL_ENTERTAINMENT: CaptionBehaviorPolicy(
+        "bottom", "center", MotionIntensity.HIGH, EmphasisIntensity.STRONG,
+        EditorialAllowance.ALLOWED, CaptionStability.BALANCED, 2,
+        ScaleTendency.ENERGETIC, False, FutureAvoidanceTarget.SUBJECT,
+        smart_region_priority=(
+            "bottom-center", "bottom-left", "bottom-right",
+            "middle-left", "middle-right",
+        ),
+    ),
+    ContentCategory.GAMING_STREAM: CaptionBehaviorPolicy(
+        "bottom", "center", MotionIntensity.HIGH, EmphasisIntensity.STRONG,
+        EditorialAllowance.ALLOWED, CaptionStability.BALANCED, 2,
+        ScaleTendency.ENERGETIC, True, FutureAvoidanceTarget.HUD,
+        smart_region_priority=(
+            "bottom-center", "bottom-left", "bottom-right",
+            "middle-left", "middle-right", "top-center",
+        ),
+    ),
+    ContentCategory.SPORTS: CaptionBehaviorPolicy(
+        "bottom", "center", MotionIntensity.HIGH, EmphasisIntensity.STRONG,
+        EditorialAllowance.ALLOWED, CaptionStability.HIGH, 2,
+        ScaleTendency.ENERGETIC, True, FutureAvoidanceTarget.ACTION,
+        smart_region_priority=(
+            "bottom-center", "bottom-left", "bottom-right",
+            "middle-left", "middle-right", "top-center",
+        ),
+    ),
+    ContentCategory.CINEMATIC_STORY: CaptionBehaviorPolicy(
+        "bottom", "center", MotionIntensity.LOW, EmphasisIntensity.MODERATE,
+        EditorialAllowance.ALLOWED, CaptionStability.HIGH, 2,
+        ScaleTendency.EDITORIAL, False, FutureAvoidanceTarget.COMPOSITION,
+        smart_region_priority=(
+            "bottom-center", "bottom-left", "bottom-right",
+            "middle-left", "middle-right",
+        ),
+    ),
+    ContentCategory.OTHER: _CONSERVATIVE_BEHAVIOR,
 }
 
 STYLE_FAMILY_FONT_CATEGORIES = {
@@ -81,3 +231,14 @@ def resolve_style_profile(category: ContentCategory | str) -> StyleProfile:
     come from the caller's existing style selection.
     """
     return _CATEGORY_PROFILES.get(ContentCategory(category), _DEFAULT_PROFILE)
+
+
+def resolve_caption_behavior_policy(
+    category: ContentCategory | str,
+    *,
+    manual_override: CaptionBehaviorPolicy | None = None,
+) -> CaptionBehaviorPolicy:
+    """Resolve manual override, then category policy, then conservative fallback."""
+    if manual_override is not None:
+        return manual_override
+    return _CATEGORY_BEHAVIORS.get(ContentCategory(category), _CONSERVATIVE_BEHAVIOR)

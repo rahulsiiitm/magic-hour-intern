@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Any
 
 from .display_text import format_display_text
 from .typography import FontPair
-from .style_profiles import ContentCategory, StyleProfile
+from .style_profiles import CaptionBehaviorPolicy, ContentCategory, StyleProfile
 
 if TYPE_CHECKING:
     from .content_classification import ContentClassification
@@ -227,6 +227,7 @@ class PlacementPlan:
     bottom_center_safe: bool = True
     display_start: float | None = None
     display_end: float | None = None
+    preferred_regions: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -455,6 +456,9 @@ class PipelineConfig:
     dynamic_captions: bool = False
     caption_diagnostics: bool = False
     smart_placement: bool = False
+    # Placement precedence: manual position > explicit smart choice > category
+    # preference > generic fixed fallback. This distinguishes opt-out from unset.
+    smart_placement_is_manual: bool = False
     vision: VisionConfig = field(default_factory=VisionConfig)
     behind_subject: bool = False
     behind_subject_min_overlap: float = 0.10
@@ -469,6 +473,10 @@ class PipelineConfig:
     phrase_aware_chunking: bool = False
     # None preserves the legacy flow; a category explicitly enables policy routing.
     content_category: ContentCategory | str | None = None
+    # Explicit caller choices remain authoritative over category defaults.
+    caption_behavior_override: CaptionBehaviorPolicy | None = None
+    layout_position_is_manual: bool = False
+    layout_max_lines_is_manual: bool = False
     # Opt-in automatic genre classification; manual content_category wins.
     auto_classify_content: bool = False
     # Semantic modes remain optional; heuristic preserves the existing default.
@@ -496,4 +504,11 @@ class PipelineDiagnostics:
     resolved_layout: LayoutConfig
     processing_seconds: float
     style_profile: StyleProfile | None = None
+    caption_behavior_policy: CaptionBehaviorPolicy | None = None
+    content_category_source: str = "none"
+    behavior_policy_source: str = "none"
+    placement_source: str = "fallback"
+    preferred_placement_regions: tuple[str, ...] = ()
+    smart_placement_auto_enabled: bool = False
+    placement_fallback_reason: str = ""
     content_classification: ContentClassification | None = None

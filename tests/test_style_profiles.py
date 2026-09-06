@@ -13,9 +13,22 @@ from magic_hour_subtitles.cli import main
 from magic_hour_subtitles.layout import LayoutEngine, resolve_visual_config
 from magic_hour_subtitles.models import Caption, LayoutConfig, PipelineConfig, StyleConfig, VideoInfo, Word
 from magic_hour_subtitles.pipeline import run_pipeline
-from magic_hour_subtitles.styles import apply_style_profile, get_word_font_role
+from magic_hour_subtitles.styles import (
+    apply_caption_behavior_to_plans,
+    apply_style_profile,
+    get_word_font_role,
+)
 from magic_hour_subtitles.style_profiles import (
-    ContentCategory, PlacementPolicyType, StyleFamily, resolve_style_profile,
+    CaptionBehaviorPolicy,
+    EditorialAllowance,
+    EmphasisIntensity,
+    MotionIntensity,
+    ContentCategory,
+    PlacementPolicyType,
+    ScaleTendency,
+    StyleFamily,
+    resolve_caption_behavior_policy,
+    resolve_style_profile,
 )
 from magic_hour_subtitles.typography import measure_word, resolve_font_pair
 from magic_hour_subtitles.models import FontRole
@@ -47,6 +60,60 @@ class StyleProfileTests(unittest.TestCase):
             self.assertIs(profile.placement_policy, PlacementPolicyType.BOTTOM_CENTER_SAFE)
         with self.assertRaises(FrozenInstanceError):
             profile.style_family = StyleFamily.CINEMATIC
+
+    def test_all_categories_have_safe_behavior_policies(self):
+        policies = {
+            category: resolve_caption_behavior_policy(category)
+            for category in ContentCategory
+        }
+        self.assertEqual(len(policies), 9)
+        for policy in policies.values():
+            self.assertEqual(
+                policy.fallback_placement,
+                PlacementPolicyType.BOTTOM_CENTER_SAFE,
+            )
+            self.assertEqual(policy.preferred_vertical_region, "bottom")
+            self.assertEqual(policy.horizontal_alignment, "center")
+        other = policies[ContentCategory.OTHER]
+        self.assertIs(other.motion_intensity, MotionIntensity.LOW)
+        self.assertIs(other.keyword_emphasis, EmphasisIntensity.NORMAL)
+        self.assertIs(other.editorial_allowance, EditorialAllowance.NONE)
+        self.assertIs(other.scale_tendency, ScaleTendency.RESTRAINED)
+        self.assertFalse(other.smart_placement_preferred)
+
+    def test_manual_behavior_override_wins(self):
+        override = CaptionBehaviorPolicy(
+            "bottom", "center", MotionIntensity.HIGH,
+            EmphasisIntensity.STRONG, EditorialAllowance.ALLOWED,
+            resolve_caption_behavior_policy(ContentCategory.OTHER).stability,
+            1, ScaleTendency.ENERGETIC, False,
+            resolve_caption_behavior_policy(ContentCategory.OTHER).future_avoidance,
+        )
+        self.assertIs(
+            resolve_caption_behavior_policy(
+                ContentCategory.PODCAST_INTERVIEW,
+                manual_override=override,
+            ),
+            override,
+        )
+
+    def test_behavior_bounds_generated_emphasis(self):
+        plan = analyze_captions([Caption([
+            Word("This", 0, .2), Word("amazing", .2, .5),
+            Word("result", .5, .8),
+        ])])[0]
+        conservative = apply_caption_behavior_to_plans(
+            [plan], resolve_caption_behavior_policy(ContentCategory.OTHER),
+        )[0]
+        energetic = apply_caption_behavior_to_plans(
+            [plan],
+            resolve_caption_behavior_policy(ContentCategory.SOCIAL_ENTERTAINMENT),
+        )[0]
+        self.assertLessEqual(conservative.style.keyword_scale, 1.06)
+        self.assertLessEqual(conservative.style.active_scale, 1.08)
+        self.assertLessEqual(conservative.style.combined_scale, 1.10)
+        self.assertEqual(conservative.style.active_y_offset_frac, 0.0)
+        self.assertEqual(energetic.style, plan.style)
 
     def test_polished_promo_uses_restrained_sans_hero_only(self):
         video = VideoInfo(1280, 720, 30, 2)
@@ -140,65 +207,114 @@ class StyleProfileTests(unittest.TestCase):
                 result = CliRunner().invoke(main, [str(source)])
                 self.assertEqual(result.exit_code, 0, result.output)
                 self.assertIsNone(pipeline.call_args.args[0].content_category)
+                result = CliRunner().invoke(main, [
+                    str(source), "--position", "top", "--max-lines", "4",
+                    "--content-category", "podcast-interview",
+                ])
+                self.assertEqual(result.exit_code, 0, result.output)
+                config = pipeline.call_args.args[0]
+                self.assertTrue(config.layout_position_is_manual)
+                self.assertTrue(config.layout_max_lines_is_manual)
+                result = CliRunner().invoke(main, [
+                    str(source), "--content-category", "educational-tutorial",
+                    "--no-smart-placement",
+                ])
+                self.assertEqual(result.exit_code, 0, result.output)
+                config = pipeline.call_args.args[0]
+                self.assertFalse(config.smart_placement)
+                self.assertTrue(config.smart_placement_is_manual)
 
-    def test_policy_skips_spatial_work_and_legacy_routing_is_preserved(self):
-        # Exercise both explicit adaptive V3 and default V3. Neither legacy
-        # configuration is redefined by the new optional policy layer.
-        for category in (None, ContentCategory.PRODUCT_TECH):
-            for smart in (False, True):
-                for v3 in (False, True):
-                    with self.subTest(category=category, smart=smart, v3=v3), tempfile.TemporaryDirectory() as temp:
-                        source = Path(temp) / 'in.mp4'
-                        source.touch()
-                        words = [Word('great', .1, .4), Word('laptop', .5, .9)]
-                        config = PipelineConfig(
-                            source, Path(temp) / 'out.mp4', StyleConfig(
-                                style_v3=v3, font_size=22,
-                                font_path=str(Path(__file__).resolve().parents[1] / 'magic_hour_subtitles/fonts/Montserrat-ExtraBold.ttf'),
-                            ),
-                            LayoutConfig(position='top', margin_x=40, margin_y=30),
-                            smart_placement=smart, behind_subject=True,
-                            content_category=category,
-                        )
-                        diagnostics = Mock()
-                        with patch('magic_hour_subtitles.pipeline.transcribe', return_value=words), \
-                             patch('magic_hour_subtitles.pipeline.align_words', return_value=words), \
-                             patch('magic_hour_subtitles.pipeline.extract_audio'), \
-                             patch('magic_hour_subtitles.pipeline.VisionAnalyzer') as vision, \
-                             patch('magic_hour_subtitles.pipeline.PlacementPlanner') as planner, \
-                             patch('magic_hour_subtitles.pipeline.OcclusionPlanner') as occlusion, \
-                             patch('magic_hour_subtitles.pipeline.compose') as compose:
-                            vision.return_value.analyze.return_value = []
-                            planner.return_value.plan.return_value = []
-                            run_pipeline(config, video_info=VideoInfo(640, 360, 30, 2),
-                                         diagnostics_callback=diagnostics)
-                            if category is not None or (v3 and not smart):
-                                vision.assert_not_called()
-                                planner.assert_not_called()
-                                occlusion.assert_not_called()
-                            else:
-                                vision.return_value.analyze.assert_called_once()
-                                planner.return_value.plan.assert_called_once()
-                            self.assertTrue(compose.call_args.kwargs['states'])
-                            rendered_style = compose.call_args.kwargs['style']
-                            if v3:
-                                self.assertEqual(
-                                    (rendered_style.font_pair.key
-                                     if hasattr(rendered_style.font_pair, 'key')
-                                     else rendered_style.font_pair),
-                                    ('font-profile:geometric-tech-space-grotesk'
-                                     if category is not None else 'veed_script'),
-                                )
-                            if category is not None:
-                                self.assertFalse(compose.call_args.kwargs.get('behind_subject', False))
-                        observed = diagnostics.call_args.args[0]
-                        self.assertEqual(observed.resolved_layout.position,
-                                         'bottom-center-safe' if category is not None else 'top')
-                        self.assertEqual(observed.style_profile,
-                                         resolve_style_profile(category) if category is not None else None)
-                        self.assertEqual(config.layout.position, 'top')
-                        self.assertEqual(config.smart_placement, smart)
-                        self.assertTrue(config.behind_subject)
+    def test_policy_defaults_and_manual_spatial_choices(self):
+        cases = (
+            # No category retains legacy geometry.
+            (None, False, False, False, True, "top", 3, False, False),
+            # Explicit fixed geometry wins over an explicit smart choice.
+            (None, True, True, True, True, "top", 4, False, False),
+            # Preferred categories auto-enable the existing path when available.
+            (ContentCategory.EDUCATIONAL_TUTORIAL, False, False, False, True,
+             "bottom-center-safe", 2, True, True),
+            # Missing dependencies leave the safe category fallback active.
+            (ContentCategory.EDUCATIONAL_TUTORIAL, False, False, False, False,
+             "bottom-center-safe", 2, False, False),
+            # Explicit opt-out prevents category activation.
+            (ContentCategory.EDUCATIONAL_TUTORIAL, False, True, False, True,
+             "bottom-center-safe", 2, False, False),
+            # Explicit position and line count remain authoritative.
+            (ContentCategory.EDUCATIONAL_TUTORIAL, True, True, True, True,
+             "top", 4, False, False),
+            # Explicit smart placement overrides a non-smart category default.
+            (ContentCategory.PODCAST_INTERVIEW, True, True, False, True,
+             "bottom-center-safe", 2, True, False),
+        )
+        for (category, smart, smart_manual, position_manual, dependencies,
+             expected_position, expected_lines, uses_vision, auto_smart) in cases:
+            with self.subTest(category=category, smart=smart, manual=position_manual), \
+                 tempfile.TemporaryDirectory() as temp:
+                source = Path(temp) / 'in.mp4'
+                source.touch()
+                words = [Word('great', .1, .4), Word('laptop', .5, .9)]
+                config = PipelineConfig(
+                    source, Path(temp) / 'out.mp4', StyleConfig(
+                        font_size=22,
+                        font_path=str(
+                            Path(__file__).resolve().parents[1]
+                            / 'magic_hour_subtitles/fonts/Montserrat-ExtraBold.ttf'
+                        ),
+                    ),
+                    LayoutConfig(
+                        position='top', max_lines=4 if position_manual else 3,
+                        margin_x=40, margin_y=30,
+                    ),
+                    dynamic_captions=True,
+                    smart_placement=smart,
+                    smart_placement_is_manual=smart_manual,
+                    content_category=category,
+                    layout_position_is_manual=position_manual,
+                    layout_max_lines_is_manual=position_manual,
+                )
+                diagnostics = Mock()
+                with patch('magic_hour_subtitles.pipeline.transcribe', return_value=words), \
+                     patch('magic_hour_subtitles.pipeline.align_words', return_value=words), \
+                     patch('magic_hour_subtitles.pipeline.extract_audio'), \
+                     patch('magic_hour_subtitles.pipeline.VisionAnalyzer') as vision, \
+                     patch('magic_hour_subtitles.pipeline.PlacementPlanner') as planner, \
+                     patch('magic_hour_subtitles.pipeline.OcclusionPlanner') as occlusion, \
+                     patch('magic_hour_subtitles.pipeline.smart_placement_dependencies_available', return_value=dependencies), \
+                     patch('magic_hour_subtitles.pipeline.compose') as compose:
+                    vision.return_value.analyze.return_value = []
+                    planner.return_value.plan.return_value = []
+                    run_pipeline(
+                        config, video_info=VideoInfo(640, 360, 30, 2),
+                        diagnostics_callback=diagnostics,
+                    )
+                    if uses_vision:
+                        vision.return_value.analyze.assert_called_once()
+                        planner.return_value.plan.assert_called_once()
+                    else:
+                        vision.assert_not_called()
+                        planner.assert_not_called()
+                    occlusion.assert_not_called()
+                    self.assertTrue(compose.call_args.kwargs['states'])
+                observed = diagnostics.call_args.args[0]
+                self.assertEqual(observed.resolved_layout.position, expected_position)
+                self.assertEqual(observed.resolved_layout.max_lines, expected_lines)
+                self.assertEqual(
+                    observed.style_profile,
+                    resolve_style_profile(category) if category is not None else None,
+                )
+                self.assertEqual(
+                    observed.behavior_policy_source,
+                    "category" if category is not None else "none",
+                )
+                self.assertEqual(observed.smart_placement_auto_enabled, auto_smart)
+                if category is ContentCategory.EDUCATIONAL_TUTORIAL and not dependencies:
+                    self.assertEqual(observed.placement_source, "fallback")
+                    self.assertIn("dependencies unavailable", observed.placement_fallback_reason)
+                if uses_vision:
+                    self.assertEqual(observed.placement_source, "fallback")
+                    self.assertIn("no usable placement", observed.placement_fallback_reason)
+                self.assertEqual(config.layout.position, 'top')
+                self.assertEqual(config.smart_placement, smart)
 
 
 if __name__ == '__main__':

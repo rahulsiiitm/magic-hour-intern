@@ -11,7 +11,13 @@ from pathlib import Path
 
 from .models import CaptionPlan, CaptionStyle, FontRole, StyleConfig, Tone, VideoInfo
 from .style_resolver import StyleVersion, select_style_version
-from .style_profiles import StyleProfile
+from .style_profiles import (
+    CaptionBehaviorPolicy,
+    EditorialAllowance,
+    EmphasisIntensity,
+    MotionIntensity,
+    StyleProfile,
+)
 from .font_profiles import resolve_font_profile
 from .typography import FONTS_DIR, FontPair, resolve_font_pair
 
@@ -149,6 +155,75 @@ def apply_style_profile(style: StyleConfig, profile: StyleProfile | None) -> Sty
     if profile.white_glow_highlight_alpha is not None:
         overrides["white_glow_highlight_alpha"] = profile.white_glow_highlight_alpha
     return resolve_style_fonts(replace(style, **overrides))
+
+
+def apply_caption_behavior_defaults(
+    style: StyleConfig,
+    policy: CaptionBehaviorPolicy | None,
+) -> StyleConfig:
+    """Apply category defaults only where StyleConfig still requests defaults."""
+    if policy is None:
+        return style
+    if (
+        policy.motion_intensity is MotionIntensity.LOW
+        and style.caption_enter_enabled is None
+    ):
+        return replace(style, caption_enter_enabled=False)
+    return style
+
+
+def apply_caption_behavior_to_style(
+    style: StyleConfig,
+    policy: CaptionBehaviorPolicy | None,
+    *,
+    editorial_limit_is_manual: bool = False,
+) -> StyleConfig:
+    """Apply resolved behavior limits without expanding a user's choices."""
+    if policy is None or editorial_limit_is_manual:
+        return style
+    if policy.editorial_allowance is EditorialAllowance.NONE:
+        return replace(style, editorial_word_limit=0)
+    if policy.editorial_allowance is EditorialAllowance.RARE:
+        return replace(style, editorial_word_limit=min(style.editorial_word_limit, 1))
+    return style
+
+
+def apply_caption_behavior_to_plans(
+    plans: list[CaptionPlan],
+    policy: CaptionBehaviorPolicy | None,
+) -> list[CaptionPlan]:
+    """Bound generated emphasis and micro-motion on the original scale."""
+    if policy is None:
+        return plans
+
+    keyword_cap = {
+        EmphasisIntensity.NORMAL: 1.06,
+        EmphasisIntensity.MODERATE: 1.09,
+        EmphasisIntensity.STRONG: float("inf"),
+    }[policy.keyword_emphasis]
+    active_cap, combined_cap, y_offset_cap = {
+        MotionIntensity.LOW: (1.08, 1.10, 0.0),
+        MotionIntensity.MODERATE: (1.13, 1.17, 0.03),
+        MotionIntensity.HIGH: (float("inf"), float("inf"), float("inf")),
+    }[policy.motion_intensity]
+
+    resolved: list[CaptionPlan] = []
+    for plan in plans:
+        caption_style = plan.style
+        y_offset = caption_style.active_y_offset_frac
+        if y_offset_cap != float("inf"):
+            y_offset = max(-y_offset_cap, min(y_offset_cap, y_offset))
+        resolved.append(replace(
+            plan,
+            style=replace(
+                caption_style,
+                keyword_scale=min(caption_style.keyword_scale, keyword_cap),
+                active_scale=min(caption_style.active_scale, active_cap),
+                combined_scale=min(caption_style.combined_scale, combined_cap),
+                active_y_offset_frac=y_offset,
+            ),
+        ))
+    return resolved
 
 
 def resolve_style_v3_config(

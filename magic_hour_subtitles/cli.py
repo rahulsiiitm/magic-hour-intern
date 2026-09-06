@@ -133,9 +133,13 @@ def _default_font_path() -> str:
               default="baseline", show_default=True, help="Select caption typography and animation.")
 @click.option("--phrase-aware-chunking", is_flag=True, default=False,
               help="Use the phrase-aware chunker with --style v3.")
-@click.option("--smart-placement", is_flag=True, default=False, help="Enable scene-aware caption placement.")
+@click.option(
+    "--smart-placement/--no-smart-placement",
+    default=None,
+    help="Explicitly enable or disable scene-aware caption placement.",
+)
 @click.option("--content-category", type=click.Choice([category.value for category in ContentCategory]),
-              default=None, help="Manual content policy: static bottom-center placement; overrides spatial flags and position, preserves typography.")
+              default=None, help="Manual content category policy; overrides automatic classification.")
 @click.option("--auto-classify-content", is_flag=True, default=False,
               help="Infer content genre from the existing transcript. Manual --content-category wins.")
 @click.option("--content-classifier", "content_classifier_mode",
@@ -179,7 +183,7 @@ def main(
     dynamic_captions: bool,
     style_version: str,
     phrase_aware_chunking: bool,
-    smart_placement: bool,
+    smart_placement: bool | None,
     content_category: str | None,
     auto_classify_content: bool,
     content_classifier_mode: str,
@@ -330,10 +334,13 @@ def main(
         ),
         **selected_style_flags,
         phrase_aware_chunking=phrase_aware_chunking,
-        smart_placement=smart_placement,
+        smart_placement=bool(smart_placement),
+        smart_placement_is_manual=smart_placement is not None,
         behind_subject=behind_subject,
         caption_diagnostics=caption_diagnostics,
         content_category=content_category,
+        layout_position_is_manual=position is not None,
+        layout_max_lines_is_manual=max_lines is not None,
         auto_classify_content=auto_classify_content,
         content_classifier_mode=content_classifier_mode,
     )

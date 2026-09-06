@@ -65,8 +65,12 @@ def _placement_diagnostic_text(plan: PlacementPlan | None) -> str:
     selected_head = plan.head_overlaps.get(plan.placement.name, 0.0)
     head_safe = "yes" if selected_head <= HEAD_SAFE_THRESHOLD else "no"
     protected_region = "active" if plan.person_present else "none"
+    preferred = ",".join(plan.preferred_regions) or "engine-default"
+    retained = "yes" if plan.anchor_retained else "no"
     return (
         f"\nPlacement: {plan.placement.name}"
+        f"\nPreferred regions: {preferred}"
+        f"\nPrevious placement retained: {retained}"
         f"\nBaseline placement: {plan.baseline_placement}"
         f"\nPerson present: {person_present}"
         f"\nBottom-center person overlap: {bottom_person:.3f}"
@@ -98,10 +102,15 @@ def _print_occlusion_diagnostics(
                 "\nCaption: " + repr(plan.caption.text)
                 + _placement_diagnostic_text(placement)
                 + "\nOcclusion evaluated at chosen placement: yes"
+                + "\nOcclusion requested: yes"
+                + "\nOcclusion eligible: no"
+                + "\nMask available: no"
                 + "\nText occlusion: 0.000"
+                + "\nVisible text ratio: 1.000"
                 + "\nBehind subject: no"
+                + "\nFinal occlusion mode: fallback"
                 + "\nOpportunity score: 0.000"
-                + "\nOcclusion reason: mask or decision unavailable"
+                + "\nFallback reason: mask or decision unavailable"
             )
             continue
         enabled_count += int(decision.enabled)
@@ -112,13 +121,21 @@ def _print_occlusion_diagnostics(
             + f"\nForeground overlap: {decision.foreground_overlap:.3f}"
             + f"\nForeground type: {decision.foreground_type}"
             + "\nOcclusion evaluated at chosen placement: yes"
+            + "\nOcclusion requested: yes"
+            + "\nOcclusion eligible: "
+            + ("yes" if decision.enabled else "no")
+            + "\nMask available: "
+            + ("no" if decision.rejection_code == "mask_unavailable" else "yes")
             + f"\nOcclusion head overlap: {decision.head_overlap:.3f}"
             + "\nOcclusion head safe: "
             + ("yes" if decision.head_safe else "no")
             + f"\nText occlusion: {decision.caption_occlusion:.3f}"
+            + f"\nVisible text ratio: {1.0 - decision.caption_occlusion:.3f}"
             + "\nBehind subject: " + ("yes" if decision.enabled else "no")
+            + "\nFinal occlusion mode: "
+            + ("behind-subject" if decision.enabled else "normal")
             + f"\nOpportunity score: {decision.opportunity_score:.3f}"
-            + f"\nOcclusion reason: {decision.reason}"
+            + f"\nFallback reason: {decision.reason if not decision.enabled else 'none'}"
         )
     low_overlap = sum(
         decision.rejection_code == "low_overlap" for decision in decisions

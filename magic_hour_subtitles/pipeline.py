@@ -37,7 +37,7 @@ from .models import (
     VideoInfo,
 )
 from .occlusion import OcclusionPlanner
-from .placement import PlacementPlanner
+from .placement import PlacementPlanner, resolve_placement_preference
 from .pipeline_support import (
     _export_srt,
     _notify,
@@ -53,13 +53,23 @@ from .pipeline_support import (
     _validate_state_coverage,
 )
 from .style_resolver import resolve_pipeline_style
-from .style_profiles import PlacementPolicyType, resolve_style_profile
-from .styles import apply_style_profile
+from .style_profiles import (
+    ContentCategory,
+    PlacementPolicyType,
+    resolve_caption_behavior_policy,
+    resolve_style_profile,
+)
+from .styles import (
+    apply_caption_behavior_defaults,
+    apply_caption_behavior_to_plans,
+    apply_caption_behavior_to_style,
+    apply_style_profile,
+)
 from .semantic_genre import build_transcript_classifier
 from .visual_genre import classify_video_visual
 from .transcriber import transcribe
 from .transcript_normalizer import normalize_transcript_words
-from .vision import VisionAnalyzer
+from .vision import VisionAnalyzer, smart_placement_dependencies_available
 
 
 ProgressCallback = Callable[[str, int, int], None]
@@ -75,8 +85,20 @@ def run_pipeline(
 ) -> Path:
     """Run the configured pipeline and return the final captioned MP4 path."""
     pipeline_started = time.perf_counter()
+    smart_placement_explicit = (
+        config.smart_placement or config.smart_placement_is_manual
+    )
     config, style_behavior = resolve_pipeline_style(config)
+    if config.layout_position_is_manual:
+        config = replace(config, smart_placement=False)
     profile = None
+    behavior_policy = None
+    placement_preference = None
+    content_category_source = "none"
+    behavior_policy_source = "none"
+    placement_source = "fallback"
+    smart_placement_auto_enabled = False
+    placement_fallback_reason = ""
     content_classification = None
     input_path = Path(config.input_video)
     output_path = Path(config.output_video)
@@ -138,6 +160,8 @@ def run_pipeline(
     words = normalize_transcript_words(words)
 
     effective_category = config.content_category
+    if effective_category is not None:
+        content_category_source = "manual"
     if effective_category is None and config.auto_classify_content:
         transcript_prediction = build_transcript_classifier(
             config.content_classifier_mode,
@@ -148,6 +172,7 @@ def run_pipeline(
             visual_prediction,
         )
         effective_category = content_classification.category
+        content_category_source = "automatic"
         if config.caption_diagnostics:
             for label, prediction in (("Transcript", transcript_prediction), ("Visual", visual_prediction)):
                 print(f"\n{label}: genre={prediction.genre.value}, score={prediction.confidence:.3f}")
@@ -169,18 +194,65 @@ def run_pipeline(
                     )
                 )
 
+    if effective_category is not None or config.caption_behavior_override is not None:
+        behavior_policy = resolve_caption_behavior_policy(
+            effective_category or ContentCategory.OTHER,
+            manual_override=config.caption_behavior_override,
+        )
+        behavior_policy_source = (
+            "manual" if config.caption_behavior_override is not None else "category"
+        )
     if effective_category is not None:
         profile = resolve_style_profile(effective_category)
         if profile.placement_policy is not PlacementPolicyType.BOTTOM_CENTER_SAFE:
             raise ValueError(f"Placement policy not implemented: {profile.placement_policy.value}")
-        # Static policy wins over spatial feature flags, without changing the
-        # caller's config or any legacy style behavior. Layout owns geometry.
+    if behavior_policy is not None:
+        placement_preference = resolve_placement_preference(
+            behavior_policy,
+            base_hysteresis=config.vision.hysteresis,
+        )
+        position = (
+            config.layout.position
+            if config.layout_position_is_manual
+            else behavior_policy.fallback_placement.value
+        )
+        max_lines = (
+            config.layout.max_lines
+            if config.layout_max_lines_is_manual
+            else min(config.layout.max_lines, behavior_policy.max_lines)
+        )
+        smart_placement = config.smart_placement
+        if config.layout_position_is_manual:
+            # Explicit fixed geometry is more specific than smart placement.
+            smart_placement = False
+            placement_source = "manual"
+        elif smart_placement_explicit:
+            placement_source = (
+                "existing-smart-placement"
+                if smart_placement
+                else "category-policy"
+            )
+        elif placement_preference.auto_smart_placement:
+            if smart_placement_dependencies_available():
+                smart_placement = True
+                smart_placement_auto_enabled = True
+                placement_source = "existing-smart-placement"
+            else:
+                smart_placement = False
+                placement_source = "fallback"
+                placement_fallback_reason = "smart-placement dependencies unavailable"
+        else:
+            placement_source = "category-policy"
         config = replace(
             config,
-            layout=replace(config.layout, position=profile.placement_policy.value),
-            smart_placement=False,
-            behind_subject=False,
+            style=apply_caption_behavior_defaults(config.style, behavior_policy),
+            layout=replace(config.layout, position=position, max_lines=max_lines),
+            smart_placement=smart_placement,
         )
+    elif config.layout_position_is_manual:
+        placement_source = "manual"
+    elif config.smart_placement:
+        placement_source = "existing-smart-placement"
 
     if style_behavior.progressive_reveal and words:
         # Capitalize the first alphabetic character, preserving acronyms and
@@ -203,6 +275,11 @@ def run_pipeline(
         config.layout,
     )
     resolved_style = apply_style_profile(resolved_style, profile)
+    resolved_style = apply_caption_behavior_to_style(
+        resolved_style,
+        behavior_policy,
+        editorial_limit_is_manual=(config.style.editorial_word_limit != 1),
+    )
     portrait = is_portrait(video_info)
     if config.caption_diagnostics:
         print(
@@ -213,6 +290,18 @@ def run_pipeline(
             f"\nRESOLVED SHADOW OFFSET: {resolved_style.shadow_offset}px"
             f"\nRESOLVED MAX CAPTION LINES: {resolved_layout.max_lines}"
         )
+        if behavior_policy is not None:
+            placement_mode = "smart" if config.smart_placement else resolved_layout.position
+            print(
+                "CAPTION BEHAVIOR: "
+                f"category={(effective_category or ContentCategory.OTHER).value}, "
+                f"category_source={content_category_source}, "
+                f"policy_source={behavior_policy_source}, "
+                f"placement={placement_mode}, "
+                f"motion={behavior_policy.motion_intensity.value}, "
+                f"emphasis={behavior_policy.keyword_emphasis.value}, "
+                f"editorial={behavior_policy.editorial_allowance.value}"
+            )
 
     engine = LayoutEngine(video_info, resolved_style, resolved_layout)
     _notify(progress_callback, "Calculating layout", 0, 1)
@@ -275,6 +364,7 @@ def run_pipeline(
                 else plan
                 for plan in plans
             ]
+        plans = apply_caption_behavior_to_plans(plans, behavior_policy)
         _validate_plan_coverage(words, plans)
         vision_summary: tuple[str, int, float] | None = None
         if (config.smart_placement or config.behind_subject) and plans:
@@ -290,25 +380,29 @@ def run_pipeline(
                     )
                     planner_kwargs["adaptive"] = True
                     planner_kwargs["reveal_offset"] = max(0, resolved_style.perceptual_word_offset_ms) / 1000.0
-                planner = PlacementPlanner(
-                    video_info,
-                    resolved_layout,
-                    **planner_kwargs,
-                )
+                if placement_preference is not None:
+                    planner_kwargs["preference"] = placement_preference
+                planner = PlacementPlanner(video_info, resolved_layout, **planner_kwargs)
                 caption_sizes = [
                     engine.measure_dynamic_caption(plan) for plan in plans
                 ]
                 placement_plans = planner.plan(plans, analyses, caption_sizes)
+                if not placement_plans:
+                    placement_source = "fallback"
+                    placement_fallback_reason = "visual analysis returned no usable placement"
                 vision_summary = (
                     analyzer.device,
                     len(analyses),
                     analyzer.elapsed_seconds,
                 )
             except Exception as exc:
-                print(
-                    "\nSmart placement unavailable; using fixed caption position: "
-                    f"{exc}"
-                )
+                placement_source = "fallback"
+                placement_fallback_reason = str(exc)
+                if not smart_placement_auto_enabled or config.caption_diagnostics:
+                    print(
+                        "\nSmart placement unavailable; using fixed caption position: "
+                        f"{exc}"
+                    )
             finally:
                 _notify(progress_callback, "Analyzing video frames", 1, 1)
 
@@ -366,6 +460,21 @@ def run_pipeline(
         states = engine.build_states(words)
     _notify(progress_callback, "Calculating layout", 1, 1)
 
+    if config.caption_diagnostics and placement_preference is not None:
+        chosen_regions = tuple(dict.fromkeys(
+            plan.placement.name for plan in placement_plans
+        ))
+        chosen = ",".join(chosen_regions) if chosen_regions else resolved_layout.position
+        retained = any(plan.anchor_retained for plan in placement_plans)
+        print(
+            "\nPLACEMENT PREFERENCE: "
+            f"source={placement_source}, "
+            f"preferred={','.join(placement_preference.preferred_regions)}, "
+            f"chosen={chosen}, retained_previous={'yes' if retained else 'no'}, "
+            f"auto_smart={'yes' if smart_placement_auto_enabled else 'no'}, "
+            f"fallback_reason={placement_fallback_reason or 'none'}"
+        )
+
     compose_kwargs = dict(
         source_video=input_path,
         output_path=output_path,
@@ -381,6 +490,7 @@ def run_pipeline(
             "occlusion_decisions": occlusion_decisions,
             "mask_dilate": config.behind_subject_mask_dilate,
             "mask_blur": config.behind_subject_mask_blur,
+            "occlusion_diagnostics": config.caption_diagnostics,
         })
     compose(**compose_kwargs)
 
@@ -404,6 +514,17 @@ def run_pipeline(
             resolved_layout=resolved_layout,
             processing_seconds=time.perf_counter() - pipeline_started,
             style_profile=profile,
+            caption_behavior_policy=behavior_policy,
+            content_category_source=content_category_source,
+            behavior_policy_source=behavior_policy_source,
+            placement_source=placement_source,
+            preferred_placement_regions=(
+                placement_preference.preferred_regions
+                if placement_preference is not None
+                else ()
+            ),
+            smart_placement_auto_enabled=smart_placement_auto_enabled,
+            placement_fallback_reason=placement_fallback_reason,
             content_classification=content_classification,
         ))
 

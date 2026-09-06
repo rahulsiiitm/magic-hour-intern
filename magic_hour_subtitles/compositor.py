@@ -22,7 +22,11 @@ from .models import (
     SubtitleState,
     VideoInfo,
 )
-from .occlusion import TemporalMaskProvider, iter_dense_masks
+from .occlusion import (
+    MaskStabilizationStats,
+    TemporalMaskProvider,
+    iter_dense_masks,
+)
 from .renderer import SubtitleRenderer
 from .style_resolver import resolve_style_behavior
 
@@ -40,6 +44,7 @@ def compose(
     occlusion_decisions: list[OcclusionDecision] | None = None,
     mask_dilate: int = 2,
     mask_blur: int = 5,
+    occlusion_diagnostics: bool = False,
 ) -> Path:
     """Render subtitle states and burn them onto the source video.
 
@@ -137,6 +142,7 @@ def compose(
             occlusion_decisions=occlusion_decisions or [],
             mask_dilate=mask_dilate,
             mask_blur=mask_blur,
+            occlusion_diagnostics=occlusion_diagnostics,
             opening_fade_seconds=(
                 max(0, style.opening_fade_duration_ms if style.opening_fade_duration_ms is not None else 600) / 1000.0
                 if style_behavior.progressive_reveal and style.enable_animation else 0.0
@@ -165,6 +171,7 @@ def _compose_final(
     occlusion_decisions: list[OcclusionDecision],
     mask_dilate: int,
     mask_blur: int,
+    occlusion_diagnostics: bool = False,
     opening_fade_seconds: float = 0.0,
     render_fps: float | None = None,
 ) -> None:
@@ -185,13 +192,18 @@ def _compose_final(
                 occlusion_decisions,
                 mask_dilate,
                 mask_blur,
+                occlusion_diagnostics,
             )
+            if occlusion_diagnostics:
+                print("OCCLUSION FINAL: mode=behind-subject, fallback_reason=none")
             return
         except Exception as exc:
             print(
                 "\nBehind-subject compositing unavailable; "
                 f"using normal captions: {exc}"
             )
+            if occlusion_diagnostics:
+                print(f"OCCLUSION FINAL: mode=fallback, fallback_reason={exc}")
     if opening_fade_seconds > 0 or render_fps is not None:
         _compose_normal(source_video, overlay_video, output_path,
                         opening_fade_seconds=opening_fade_seconds, render_fps=render_fps)
@@ -250,6 +262,7 @@ def _compose_behind_subject(
     decisions: list[OcclusionDecision],
     mask_dilate: int,
     mask_blur: int,
+    occlusion_diagnostics: bool,
 ) -> None:
     from PIL import Image
 
@@ -260,10 +273,12 @@ def _compose_behind_subject(
         dilate=mask_dilate,
         blur=mask_blur,
     )
+    mask_stats = MaskStabilizationStats()
     mask_fps, frame_count, masks = iter_dense_masks(
         provider,
         decisions,
         video_info,
+        stats=mask_stats,
     )
     mask_dir = temp_dir / "foreground_masks"
     mask_dir.mkdir(parents=True, exist_ok=True)
@@ -271,6 +286,15 @@ def _compose_behind_subject(
         Image.fromarray(mask, mode="L").save(
             mask_dir / f"mask_{frame_index:06d}.png",
             "PNG",
+        )
+    if occlusion_diagnostics:
+        print(
+            "\nOCCLUSION MASKS: "
+            f"requested={mask_stats.requested_frames}, "
+            f"available={mask_stats.available_frames}, "
+            f"temporal_reused={mask_stats.reused_frames}, "
+            f"normal_fallback={mask_stats.fallback_frames}, "
+            f"malformed={mask_stats.malformed_frames}"
         )
 
     mask_video = temp_dir / "foreground_mask.mkv"
