@@ -40,7 +40,11 @@ test_frame.png
 tmp/
 temp/
 .tmp/
-outputs/classification_debug/
+
+# Experiment and diagnostic outputs
+outputs/*
+!outputs/font_profile_preview/
+!outputs/font_profile_preview/**
 
 # Cursor
 .cursor/
@@ -48,7 +52,10 @@ TimelineScript.txt
 
 # Benchmark inputs and generated artifacts (keep directory skeletons)
 benchmarks/metadata/*_baseline.json
+benchmarks/metadata/*.json
 benchmarks/reports/*.md
+benchmarks/reports/*.json
+benchmarks/reports/*.csv
 benchmarks/reports/media/*
 benchmarks/**/*.tmp
 !benchmarks/inputs/.gitkeep
@@ -57,5 +64,3 @@ benchmarks/**/*.tmp
 !benchmarks/metadata/.gitkeep
 !benchmarks/reports/.gitkeep
 !benchmarks/reports/media/.gitkeep
-
-benchmarks/metadata/*.json
