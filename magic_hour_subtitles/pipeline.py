@@ -15,11 +15,17 @@ from .caption_chunker import (
     merge_micro_captions,
     refine_phrase_boundaries,
 )
+from .caption_style_presets import (
+    apply_caption_style_preset,
+    caption_style_preset_metadata,
+    resolve_caption_style_preset,
+)
 from .compositor import compose
 from .content_classification import (
     GenreFusion,
 )
 from .ffmpeg import extract_audio, get_video_info
+from .font_profiles import font_profile_metadata
 from .forced_alignment import align_words
 from .layout import (
     LayoutEngine,
@@ -89,9 +95,17 @@ def run_pipeline(
         config.smart_placement or config.smart_placement_is_manual
     )
     config, style_behavior = resolve_pipeline_style(config)
+    caption_style_preset = (
+        resolve_caption_style_preset(config.caption_style_preset)
+        if config.caption_style_preset is not None
+        else None
+    )
+    if caption_style_preset is not None and not style_behavior.is_v3:
+        raise ValueError("Caption style presets currently require the V3 renderer.")
     if config.layout_position_is_manual:
         config = replace(config, smart_placement=False)
     profile = None
+    typography_selection = None
     behavior_policy = None
     placement_preference = None
     content_category_source = "none"
@@ -274,12 +288,37 @@ def run_pipeline(
         config.style,
         config.layout,
     )
-    resolved_style = apply_style_profile(resolved_style, profile)
+    if caption_style_preset is None:
+        resolved_style = apply_style_profile(resolved_style, profile)
     resolved_style = apply_caption_behavior_to_style(
         resolved_style,
         behavior_policy,
         editorial_limit_is_manual=(config.style.editorial_word_limit != 1),
     )
+    if caption_style_preset is not None:
+        resolved_style = apply_caption_style_preset(
+            resolved_style,
+            caption_style_preset,
+        )
+        typography_selection = {
+            "content_category": (
+                effective_category.value if effective_category is not None else None
+            ),
+            **caption_style_preset_metadata(
+                caption_style_preset,
+                resolved_style,
+            ),
+        }
+    elif profile is not None:
+        typography_selection = {
+            "content_category": (
+                effective_category or ContentCategory.OTHER
+            ).value,
+            "style_family": profile.style_family.value,
+            **font_profile_metadata(profile.font_category),
+            "font_size": resolved_style.font_size,
+            "hero_scale": resolved_style.editorial_scale,
+        }
     portrait = is_portrait(video_info)
     if config.caption_diagnostics:
         print(
@@ -301,6 +340,23 @@ def run_pipeline(
                 f"motion={behavior_policy.motion_intensity.value}, "
                 f"emphasis={behavior_policy.keyword_emphasis.value}, "
                 f"editorial={behavior_policy.editorial_allowance.value}"
+            )
+        if typography_selection is not None:
+            print(
+                "TYPOGRAPHY: "
+                f"category={typography_selection['content_category']}, "
+                f"family={typography_selection['style_family']}, "
+                f"preset={typography_selection.get('caption_style_preset') or 'none'}, "
+                f"profile={typography_selection['font_profile']}, "
+                f"normal_category={typography_selection['normal_font_category']}, "
+                f"normal_font={typography_selection['normal_font_file']}, "
+                f"normal_weight={typography_selection['normal_weight']}, "
+                f"hero_category={typography_selection['hero_font_category']}, "
+                f"hero_font={typography_selection['hero_font_file']}, "
+                f"hero_weight={typography_selection['hero_weight']}, "
+                f"font_size={typography_selection['font_size']}, "
+                f"hero_scale={typography_selection['hero_scale']:.3f}, "
+                f"fallback_used={str(typography_selection['fallback_used']).lower()}"
             )
 
     engine = LayoutEngine(video_info, resolved_style, resolved_layout)
@@ -526,6 +582,11 @@ def run_pipeline(
             smart_placement_auto_enabled=smart_placement_auto_enabled,
             placement_fallback_reason=placement_fallback_reason,
             content_classification=content_classification,
+            typography_selection=typography_selection,
+            caption_style_preset=(
+                caption_style_preset.name.value
+                if caption_style_preset is not None else None
+            ),
         ))
 
     return output_path

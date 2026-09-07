@@ -86,7 +86,8 @@ with aspect ratios preserved. CLIP uses individual images and averages cosine
 similarities against observable genre descriptions. Scores and thresholds are
 uncalibrated. The default 0.60/0.30 fusion weights normalize to 2/3 transcript
 and 1/3 visual. Different genres within one category support each other;
-cross-category conflict retains the conservative penalty.
+for cross-category conflict, the stronger modality wins after a `0.03`
+confidence penalty and must still clear the `0.60` acceptance threshold.
 
 Run `python scripts/evaluate_visual_classification.py --debug-dir outputs/classification_debug`
 for the local video manifest. Paths are resolved relative to the manifest;

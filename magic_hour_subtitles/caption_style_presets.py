@@ -1,0 +1,420 @@
+"""Reusable opt-in creative caption presets for the V3 renderer."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, replace
+from enum import Enum
+
+from .font_profiles import FontCategory, resolve_font_profile
+from .models import StyleConfig
+from .style_profiles import StyleFamily
+from .style_resolver import StyleVersion, select_style_version
+from .styles import MAGIC_HOUR_STYLE_V3, resolve_style_fonts
+from .typography import FONT_REGISTRY, FontPair, resolve_font_pair
+
+
+class CaptionStylePresetName(str, Enum):
+    CLEAN_EDITORIAL = "clean-editorial"
+    TECH_PREMIUM = "tech-premium"
+    EDUCATIONAL_FOCUS = "educational-focus"
+    SOCIAL_PUNCH = "social-punch"
+    SPORTS_HYPE = "sports-hype"
+    CINEMATIC_MINIMAL = "cinematic-minimal"
+    CREATOR_STORY = "creator-story"
+    CREATOR_CASUAL = "creator-casual"
+
+
+class AnimationPolicy(str, Enum):
+    SUBTLE = "subtle"
+    RESTRAINED = "restrained"
+    MODERATE = "moderate"
+    ENERGETIC = "energetic"
+
+
+@dataclass(frozen=True)
+class CaptionStylePreset:
+    """Creative controls currently supported by the resolved V3 style."""
+
+    name: CaptionStylePresetName
+    style_family: StyleFamily
+    font_category: FontCategory
+    primary_font: str
+    hero_font: str
+    font_size_multiplier: float
+    hero_scale: float
+    hero_color: str
+    uppercase: bool
+    primary_tracking_em: float
+    highlight_tracking_em: float
+    hero_baseline_adjustment_em: float
+    max_emphasis_words: int
+    animation_policy: AnimationPolicy
+    caption_enter_enabled: bool
+    caption_enter_duration_ms: int
+    caption_enter_scale_start: float
+    caption_enter_y_offset_ratio: float
+    word_reveal_duration_ms: int
+    highlight_reveal_duration_ms: int
+    shadow_alpha: int
+    shadow_offset_ratio: float
+    shadow_blur_ratio: float
+    glow_enabled: bool
+    glow_alpha: int
+    glow_highlight_alpha: int
+    glow_blur_ratio: float
+    hero_reveal_scale_start: float | None = None
+
+
+CAPTION_STYLE_PRESETS: dict[CaptionStylePresetName, CaptionStylePreset] = {
+    CaptionStylePresetName.CLEAN_EDITORIAL: CaptionStylePreset(
+        CaptionStylePresetName.CLEAN_EDITORIAL,
+        StyleFamily.CLEAN_EDITORIAL,
+        FontCategory.MODERN_GROTESK,
+        "inter_medium", "playfair_display_bold",
+        0.98, 1.22, "#F7E7CE", False, -0.010, 0.005, 0.0, 1,
+        AnimationPolicy.SUBTLE,
+        True, 240, 0.98, 0.005, 140, 180,
+        145, 0.035, 0.055,
+        True, 45, 60, 0.060, 0.94,
+    ),
+    CaptionStylePresetName.TECH_PREMIUM: CaptionStylePreset(
+        CaptionStylePresetName.TECH_PREMIUM,
+        StyleFamily.POLISHED_PROMO,
+        FontCategory.GEOMETRIC_TECH,
+        "space_grotesk_medium", "rajdhani_bold",
+        1.00, 1.27, "#DDF7FF", False, -0.025, 0.020, -0.010, 1,
+        AnimationPolicy.RESTRAINED,
+        True, 180, 0.96, 0.010, 110, 150,
+        155, 0.035, 0.050,
+        True, 50, 75, 0.055, 0.94,
+    ),
+    CaptionStylePresetName.EDUCATIONAL_FOCUS: CaptionStylePreset(
+        CaptionStylePresetName.EDUCATIONAL_FOCUS,
+        StyleFamily.INFORMATIVE,
+        FontCategory.CLEAN_UI_SANS,
+        "inter_medium", "montserrat_extra_bold",
+        1.00, 1.18, "#FFE082", False, 0.0, -0.010, 0.0, 1,
+        AnimationPolicy.RESTRAINED,
+        True, 220, 0.98, 0.005, 130, 160,
+        165, 0.035, 0.055,
+        True, 45, 70, 0.060, 0.96,
+    ),
+    CaptionStylePresetName.SOCIAL_PUNCH: CaptionStylePreset(
+        CaptionStylePresetName.SOCIAL_PUNCH,
+        StyleFamily.SOCIAL_ENERGETIC,
+        FontCategory.BOLD_DISPLAY_SANS,
+        "poppins_semibold", "anton_regular",
+        1.06, 1.40, "#FF6B4A", False, -0.020, 0.010, -0.010, 1,
+        AnimationPolicy.ENERGETIC,
+        True, 140, 0.92, 0.020, 80, 110,
+        175, 0.045, 0.060,
+        True, 60, 90, 0.070, 0.78,
+    ),
+    CaptionStylePresetName.SPORTS_HYPE: CaptionStylePreset(
+        CaptionStylePresetName.SPORTS_HYPE,
+        StyleFamily.HIGH_ENERGY,
+        FontCategory.SPORT_DISPLAY,
+        "barlow_condensed_semibold", "anton_regular",
+        1.08, 1.48, "#FFD166", True, 0.010, 0.025, -0.015, 1,
+        AnimationPolicy.ENERGETIC,
+        True, 130, 0.90, 0.025, 75, 100,
+        185, 0.050, 0.065,
+        True, 65, 95, 0.070, 0.72,
+    ),
+    CaptionStylePresetName.CINEMATIC_MINIMAL: CaptionStylePreset(
+        CaptionStylePresetName.CINEMATIC_MINIMAL,
+        StyleFamily.CINEMATIC,
+        FontCategory.EDITORIAL_SERIF,
+        "manrope_medium", "instrument_serif_italic",
+        0.94, 1.24, "#F4E6CE", False, 0.005, 0.0, -0.015, 1,
+        AnimationPolicy.SUBTLE,
+        True, 320, 0.99, 0.0, 180, 220,
+        125, 0.025, 0.045,
+        True, 30, 45, 0.055, 0.96,
+    ),
+    CaptionStylePresetName.CREATOR_STORY: CaptionStylePreset(
+        CaptionStylePresetName.CREATOR_STORY,
+        StyleFamily.SOCIAL_ENERGETIC,
+        FontCategory.SCRIPT_ELEGANT,
+        "manrope_medium", "allura_regular",
+        1.00, 1.48, "#FFE0B2", False, -0.010, 0.0, -0.030, 1,
+        AnimationPolicy.MODERATE,
+        True, 190, 0.95, 0.012, 105, 150,
+        160, 0.040, 0.060,
+        True, 50, 80, 0.065, 0.90,
+    ),
+    CaptionStylePresetName.CREATOR_CASUAL: CaptionStylePreset(
+        CaptionStylePresetName.CREATOR_CASUAL,
+        StyleFamily.SOCIAL_ENERGETIC,
+        FontCategory.HANDWRITTEN_ACCENT,
+        "poppins_semibold", "caveat_bold",
+        1.03, 1.40, "#FFD08A", False, -0.015, 0.0, -0.015, 1,
+        AnimationPolicy.MODERATE,
+        True, 175, 0.94, 0.014, 95, 145,
+        165, 0.040, 0.060,
+        True, 50, 82, 0.065, 0.86,
+    ),
+}
+
+
+FONT_FAMILY_BY_KEY = {
+    "roboto_bold": "Roboto",
+    "montserrat_bold": "Montserrat",
+    "montserrat_extra_bold": "Montserrat",
+    "allura_regular": "Allura",
+    "instrument_serif_italic": "Instrument Serif",
+    "space_grotesk_medium": "Space Grotesk",
+    "space_grotesk_bold": "Space Grotesk",
+    "inter_medium": "Inter",
+    "inter_bold": "Inter",
+    "manrope_medium": "Manrope",
+    "manrope_extra_bold": "Manrope",
+    "poppins_semibold": "Poppins",
+    "poppins_extra_bold": "Poppins",
+    "anton_regular": "Anton",
+    "barlow_condensed_semibold": "Barlow Condensed",
+    "barlow_condensed_bold": "Barlow Condensed",
+    "rajdhani_semibold": "Rajdhani",
+    "rajdhani_bold": "Rajdhani",
+    "cormorant_garamond_semibold": "Cormorant Garamond",
+    "cormorant_garamond_bold": "Cormorant Garamond",
+    "playfair_display_semibold": "Playfair Display",
+    "playfair_display_bold": "Playfair Display",
+    "caveat_bold": "Caveat",
+}
+
+FONT_STYLE_BY_KEY = {
+    "roboto_bold": "bold",
+    "montserrat_bold": "bold",
+    "montserrat_extra_bold": "extra-bold",
+    "allura_regular": "script",
+    "instrument_serif_italic": "italic",
+    "space_grotesk_medium": "medium",
+    "space_grotesk_bold": "bold",
+    "inter_medium": "medium",
+    "inter_bold": "bold",
+    "manrope_medium": "medium",
+    "manrope_extra_bold": "extra-bold",
+    "poppins_semibold": "semibold",
+    "poppins_extra_bold": "extra-bold",
+    "anton_regular": "display",
+    "barlow_condensed_semibold": "semibold",
+    "barlow_condensed_bold": "bold",
+    "rajdhani_semibold": "semibold",
+    "rajdhani_bold": "bold",
+    "cormorant_garamond_semibold": "semibold",
+    "cormorant_garamond_bold": "bold",
+    "playfair_display_semibold": "semibold",
+    "playfair_display_bold": "bold",
+    "caveat_bold": "handwritten",
+}
+
+FONT_TYPOGRAPHY_CLASS_BY_KEY = {
+    "roboto_bold": "neutral-sans",
+    "montserrat_bold": "geometric-sans",
+    "montserrat_extra_bold": "geometric-sans",
+    "allura_regular": "script",
+    "instrument_serif_italic": "italic-serif",
+    "space_grotesk_medium": "geometric-sans",
+    "space_grotesk_bold": "geometric-sans",
+    "inter_medium": "neutral-sans",
+    "inter_bold": "neutral-sans",
+    "manrope_medium": "neutral-sans",
+    "manrope_extra_bold": "neutral-sans",
+    "poppins_semibold": "geometric-sans",
+    "poppins_extra_bold": "geometric-sans",
+    "anton_regular": "heavy-display",
+    "barlow_condensed_semibold": "condensed",
+    "barlow_condensed_bold": "condensed",
+    "rajdhani_semibold": "condensed",
+    "rajdhani_bold": "condensed-display",
+    "cormorant_garamond_semibold": "editorial-serif",
+    "cormorant_garamond_bold": "editorial-serif",
+    "playfair_display_semibold": "editorial-serif",
+    "playfair_display_bold": "editorial-serif",
+    "caveat_bold": "handwritten",
+}
+
+
+def _resolve_preset_font_pair(
+    preset: CaptionStylePreset,
+) -> tuple[FontPair, bool, str | None, FontCategory]:
+    """Resolve the requested contrast pair or one deterministic safe fallback."""
+    requested_available = all(
+        key in FONT_REGISTRY and FONT_REGISTRY[key].path.is_file()
+        for key in (preset.primary_font, preset.hero_font)
+    )
+    if requested_available:
+        primary_key = preset.primary_font
+        hero_key = preset.hero_font
+        resolved_category = preset.font_category
+        fallback_used = False
+        fallback_reason = None
+    else:
+        fallback = resolve_font_profile(preset.font_category)
+        primary_key = fallback.body_font
+        hero_key = fallback.hero_font
+        resolved_category = fallback.category
+        fallback_used = True
+        missing = [
+            key for key in (preset.primary_font, preset.hero_font)
+            if key not in FONT_REGISTRY or not FONT_REGISTRY[key].path.is_file()
+        ]
+        fallback_reason = f"missing preset font assets: {', '.join(missing)}"
+
+    hero = FONT_REGISTRY[hero_key]
+    return (
+        FontPair(
+            key=f"caption-preset:{preset.name.value}",
+            display_name=preset.name.value.replace("-", " ").title(),
+            primary_font=primary_key,
+            highlight_font=hero_key,
+            primary_scale=1.0,
+            highlight_scale=(
+                preset.hero_scale
+                / hero.optical_scale
+                / MAGIC_HOUR_STYLE_V3.highlight_scale_multiplier
+            ),
+            highlight_baseline_shift_em=preset.hero_baseline_adjustment_em,
+        ),
+        fallback_used,
+        fallback_reason,
+        resolved_category,
+    )
+
+
+def resolve_caption_style_preset(
+    name: CaptionStylePresetName | str,
+) -> CaptionStylePreset:
+    """Resolve a stable preset name before any rendering work starts."""
+    try:
+        key = CaptionStylePresetName(name)
+        return CAPTION_STYLE_PRESETS[key]
+    except (KeyError, ValueError):
+        choices = ", ".join(item.value for item in CaptionStylePresetName)
+        raise ValueError(f"Unknown caption style preset {name!r}. Choose from: {choices}") from None
+
+
+def apply_caption_style_preset(
+    style: StyleConfig,
+    preset: CaptionStylePreset | CaptionStylePresetName | str,
+) -> StyleConfig:
+    """Apply an explicit preset without mutating category or pipeline state."""
+    preset = (
+        preset
+        if isinstance(preset, CaptionStylePreset)
+        else resolve_caption_style_preset(preset)
+    )
+    if select_style_version(style) is not StyleVersion.V3:
+        raise ValueError("Caption style presets currently require the V3 renderer.")
+    pair, _fallback_used, _fallback_reason, _resolved_category = (
+        _resolve_preset_font_pair(preset)
+    )
+    profiled = resolve_style_fonts(replace(style, font_pair=pair))
+    font_size = max(1, round(profiled.font_size * preset.font_size_multiplier))
+    return replace(
+        profiled,
+        font_size=font_size,
+        editorial_scale=preset.hero_scale,
+        highlight_color=preset.hero_color,
+        uppercase=preset.uppercase,
+        primary_tracking_em=preset.primary_tracking_em,
+        highlight_tracking_em=preset.highlight_tracking_em,
+        highlight_baseline_shift_em=preset.hero_baseline_adjustment_em,
+        editorial_word_limit=preset.max_emphasis_words,
+        enable_animation=True,
+        caption_enter_enabled=preset.caption_enter_enabled,
+        caption_enter_duration_ms=preset.caption_enter_duration_ms,
+        caption_enter_scale_start=preset.caption_enter_scale_start,
+        caption_enter_y_offset_ratio=preset.caption_enter_y_offset_ratio,
+        word_reveal_duration_ms=preset.word_reveal_duration_ms,
+        highlight_reveal_duration_ms=preset.highlight_reveal_duration_ms,
+        highlight_reveal_scale_start=preset.hero_reveal_scale_start,
+        outline_width=0,
+        shadow_alpha=preset.shadow_alpha,
+        shadow_offset=max(0, round(font_size * preset.shadow_offset_ratio)),
+        shadow_blur=round(font_size * preset.shadow_blur_ratio, 2),
+        white_glow_enabled=preset.glow_enabled,
+        white_glow_alpha=preset.glow_alpha,
+        white_glow_highlight_alpha=preset.glow_highlight_alpha,
+        white_glow_blur_ratio=preset.glow_blur_ratio,
+    )
+
+
+def caption_style_preset_metadata(
+    preset: CaptionStylePreset | CaptionStylePresetName | str,
+    style: StyleConfig,
+) -> dict:
+    """Export requested and concrete preset values for diagnostics."""
+    preset = (
+        preset
+        if isinstance(preset, CaptionStylePreset)
+        else resolve_caption_style_preset(preset)
+    )
+    pair, fallback_used, fallback_reason, resolved_category = (
+        _resolve_preset_font_pair(preset)
+    )
+    typography = resolve_font_pair(pair)
+    primary = typography.primary_font
+    hero = typography.highlight_font
+    return {
+        "caption_style_preset": preset.name.value,
+        "style_family": preset.style_family.value,
+        "requested_font_category": preset.font_category.value,
+        "resolved_font_category": resolved_category.value,
+        "font_profile": pair.key,
+        "normal_font_category": resolved_category.value,
+        "normal_font_key": primary.key,
+        "normal_font_family": FONT_FAMILY_BY_KEY[primary.key],
+        "normal_typography_class": FONT_TYPOGRAPHY_CLASS_BY_KEY[primary.key],
+        "normal_font_file": str(primary.path),
+        "normal_weight": FONT_STYLE_BY_KEY[primary.key],
+        "hero_font_category": resolved_category.value,
+        "hero_font_key": hero.key,
+        "hero_font_family": FONT_FAMILY_BY_KEY[hero.key],
+        "hero_typography_class": FONT_TYPOGRAPHY_CLASS_BY_KEY[hero.key],
+        "hero_font_file": str(hero.path),
+        "hero_weight": FONT_STYLE_BY_KEY[hero.key],
+        "body_scale": style.normal_scale,
+        "base_size_multiplier": preset.font_size_multiplier,
+        "font_size": style.font_size,
+        "primary_size": round(style.font_size * style.normal_scale),
+        "hero_effective_size": round(style.font_size * style.editorial_scale),
+        "hero_scale": style.editorial_scale,
+        "hero_casing": "uppercase" if style.uppercase else "preserve",
+        "hero_baseline_adjustment_em": style.highlight_baseline_shift_em,
+        "keyword_color": style.highlight_color,
+        "uppercase": style.uppercase,
+        "primary_tracking_em": style.primary_tracking_em,
+        "highlight_tracking_em": style.highlight_tracking_em,
+        "max_emphasis_words": style.editorial_word_limit,
+        "fallback_used": fallback_used,
+        "fallback_reason": fallback_reason,
+        "animation_policy": preset.animation_policy.value,
+        "animation": {
+            "enabled": style.enable_animation,
+            "caption_enter_enabled": style.caption_enter_enabled,
+            "caption_enter_duration_ms": style.caption_enter_duration_ms,
+            "caption_enter_scale_start": style.caption_enter_scale_start,
+            "caption_enter_y_offset_ratio": style.caption_enter_y_offset_ratio,
+            "word_reveal_duration_ms": style.word_reveal_duration_ms,
+            "highlight_reveal_duration_ms": style.highlight_reveal_duration_ms,
+            "highlight_reveal_scale_start": style.highlight_reveal_scale_start,
+        },
+        "shadow": {
+            "color": style.shadow_color,
+            "alpha": style.shadow_alpha,
+            "offset": style.shadow_offset,
+            "blur": style.shadow_blur,
+        },
+        "glow": {
+            "enabled": style.white_glow_enabled,
+            "alpha": style.white_glow_alpha,
+            "highlight_alpha": style.white_glow_highlight_alpha,
+            "blur_ratio": style.white_glow_blur_ratio,
+        },
+        "stroke": {
+            "width": style.outline_width,
+            "color": style.outline_color,
+        },
+    }

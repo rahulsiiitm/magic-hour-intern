@@ -83,13 +83,13 @@ FONT_PROFILES: dict[FontCategory, tuple[FontProfile, ...]] = {
     ),
     FontCategory.EDITORIAL_SANS: (
         FontProfile(
-            "editorial-sans-script-accent",
+            "editorial-sans-manrope",
             FontCategory.EDITORIAL_SANS,
-            body_font="montserrat_bold",
-            hero_font="allura_regular",
-            body_style="bold",
-            hero_style="script",
-            hero_scale=1.65,
+            body_font="manrope_medium",
+            hero_font="manrope_extra_bold",
+            body_style="medium",
+            hero_style="extra-bold",
+            hero_scale=1.08,
         ),
     ),
     FontCategory.BOLD_DISPLAY_SANS: (
@@ -173,3 +173,32 @@ def resolve_font_profile(category: FontCategory | str) -> FontProfile:
         if _assets_available(profile):
             return profile
     raise FileNotFoundError("No bundled font profile has usable body and hero assets.")
+
+
+def font_profile_metadata(category: FontCategory | str) -> dict:
+    """Describe the concrete body/hero selection and any safe fallback."""
+    requested = FontCategory(category)
+    profile = resolve_font_profile(requested)
+    body = FONT_REGISTRY[profile.body_font]
+    hero = FONT_REGISTRY[profile.hero_font]
+    fallback_used = profile.category is not requested
+    return {
+        "requested_font_category": requested.value,
+        "resolved_font_category": profile.category.value,
+        "font_profile": profile.key,
+        "normal_font_category": profile.category.value,
+        "normal_font_key": body.key,
+        "normal_font_file": str(body.path),
+        "normal_weight": profile.body_style,
+        "hero_font_category": profile.category.value,
+        "hero_font_key": hero.key,
+        "hero_font_file": str(hero.path),
+        "hero_weight": profile.hero_style,
+        "body_scale": profile.body_scale * body.optical_scale,
+        "hero_scale": profile.hero_scale * hero.optical_scale,
+        "fallback_used": fallback_used,
+        "fallback_reason": (
+            f"no complete bundled profile for {requested.value}"
+            if fallback_used else None
+        ),
+    }

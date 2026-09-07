@@ -242,6 +242,14 @@ def _strategy_table(summary):
 
 def serialize_markdown(report):
     run = report["run"]
+    coverage = report["coverage"]
+    missing_categories = coverage["all"]["missing_categories"]
+    coverage_gap = (
+        "absent from the full benchmark: "
+        + ", ".join(f"`{category}`" for category in missing_categories)
+        if missing_categories
+        else "no category is absent from the full benchmark"
+    )
     lines = [
         "# Genre Fusion Evaluation",
         "",
@@ -261,7 +269,6 @@ def serialize_markdown(report):
         "| Category | Analysis | Development | Historical holdout | Final holdout | Full manifest |",
         "|---|---:|---:|---:|---:|---:|",
     ]
-    coverage = report["coverage"]
     for category in ContentCategory:
         value = category.value
         lines.append(
@@ -271,7 +278,7 @@ def serialize_markdown(report):
         )
     lines.extend([
         "",
-        "**Coverage gap:** talking-head = 0 and social-entertainment = 0 across the full benchmark.",
+        f"**Coverage gap:** {coverage_gap}.",
         "",
         "## Overall strategy comparison",
         "",

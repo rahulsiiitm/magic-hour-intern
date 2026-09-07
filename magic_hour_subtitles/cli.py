@@ -21,6 +21,7 @@ from rich.progress import (
 )
 
 from . import __version__
+from .caption_style_presets import CaptionStylePresetName
 from .style_profiles import ContentCategory
 
 console = Console()
@@ -149,6 +150,12 @@ def _default_font_path() -> str:
 @click.option("--behind-subject", is_flag=True, default=False, help="Enable foreground-aware behind-subject compositing.")
 @click.option("--caption-diagnostics", is_flag=True, default=False, help="Print caption tone, keywords, and timing.")
 @click.option(
+    "--caption-style-preset",
+    type=click.Choice([preset.value for preset in CaptionStylePresetName]),
+    default=None,
+    help="Apply an explicit V3 creative caption style preset.",
+)
+@click.option(
     "--preset",
     type=click.Choice(["tiktok", "reels", "shorts"], case_sensitive=False),
     default=None,
@@ -189,6 +196,7 @@ def main(
     content_classifier_mode: str,
     behind_subject: bool,
     caption_diagnostics: bool,
+    caption_style_preset: str | None,
     preset: str | None,
 ) -> None:
     """Generate TikTok-style subtitles for a video.
@@ -205,6 +213,8 @@ def main(
 
     if phrase_aware_chunking and style_version != "v3":
         raise click.ClickException("--phrase-aware-chunking requires --style v3.")
+    if caption_style_preset and style_version != "v3":
+        raise click.ClickException("--caption-style-preset requires --style v3.")
 
     # -- Banner & FFmpeg check --------------------------------------
     console.print(
@@ -343,6 +353,7 @@ def main(
         layout_max_lines_is_manual=max_lines is not None,
         auto_classify_content=auto_classify_content,
         content_classifier_mode=content_classifier_mode,
+        caption_style_preset=caption_style_preset,
     )
 
     # -- Pipeline ---------------------------------------------------

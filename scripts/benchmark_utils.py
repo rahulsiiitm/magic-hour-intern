@@ -294,6 +294,7 @@ def diagnostics_to_metadata(
             "style": style_metadata(diagnostics.resolved_style),
             "typography": (resolve_font_pair(diagnostics.resolved_style.font_pair).to_metadata()
                            if diagnostics.resolved_style.font_pair is not None else None),
+            "typography_routing": diagnostics.typography_selection,
             "layout": vars(diagnostics.resolved_layout),
         },
         "words": [

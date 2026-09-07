@@ -395,8 +395,17 @@ class StyleConfig:
     caption_enter_y_offset_ratio: float = 0.015
     word_reveal_duration_ms: int = 120
     highlight_reveal_duration_ms: int = 160
+    # None preserves the V3 definition; presets may opt into stronger hero pop.
+    highlight_reveal_scale_start: float | None = None
     # None selects the style default; zero disables the opening picture fade.
     opening_fade_duration_ms: int | None = None
+    # Evaluation-friendly V3 readability effects; inert by default.
+    outline_alpha: int = 255
+    backplate_enabled: bool = False
+    backplate_color: str = "#000000"
+    backplate_alpha: int = 0
+    backplate_padding_ratio: float = 0.14
+    backplate_radius_ratio: float = 0.10
 
 
 @dataclass
@@ -481,6 +490,8 @@ class PipelineConfig:
     auto_classify_content: bool = False
     # Semantic modes remain optional; heuristic preserves the existing default.
     content_classifier_mode: str = "heuristic"
+    # Explicit creative style; independent of category and disabled by default.
+    caption_style_preset: str | None = None
 
     def __post_init__(self) -> None:
         if self.content_category is not None:
@@ -512,3 +523,5 @@ class PipelineDiagnostics:
     smart_placement_auto_enabled: bool = False
     placement_fallback_reason: str = ""
     content_classification: ContentClassification | None = None
+    typography_selection: dict[str, Any] | None = None
+    caption_style_preset: str | None = None

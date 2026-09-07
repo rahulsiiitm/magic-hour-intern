@@ -12,6 +12,7 @@ from .style_profiles import ContentCategory
 
 
 MIN_CONTENT_CONFIDENCE = 0.60
+CROSS_CATEGORY_DISAGREEMENT_PENALTY = 0.03
 
 
 class VideoGenre(str, Enum):
@@ -288,6 +289,38 @@ class GenreFusion:
                 transcript, visual,
             )
 
+        categories = {
+            genre_to_content_category(prediction.genre)
+            for prediction, _ in inputs
+        }
+        if len(categories) > 1:
+            winner, _ = max(
+                inputs,
+                key=lambda item: item[0].confidence,
+            )
+            confidence = max(
+                0.0,
+                winner.confidence - CROSS_CATEGORY_DISAGREEMENT_PENALTY,
+            )
+            evidence = (*evidence, "fusion:signals disagree")
+            if confidence < self.min_confidence:
+                return ContentClassification(
+                    VideoGenre.UNKNOWN,
+                    ContentCategory.OTHER,
+                    confidence,
+                    (*evidence, "fusion:below confidence threshold"),
+                    transcript,
+                    visual,
+                )
+            return ContentClassification(
+                winner.genre,
+                genre_to_content_category(winner.genre),
+                confidence,
+                evidence,
+                transcript,
+                visual,
+            )
+
         total_weight = sum(weight for _, weight in inputs)
         scores: dict[VideoGenre, float] = {}
         for prediction, weight in inputs:
@@ -296,14 +329,10 @@ class GenreFusion:
             )
         genre, raw_score = max(scores.items(), key=lambda item: (item[1], item[0].value))
         confidence = raw_score / total_weight
-        categories = {genre_to_content_category(prediction.genre) for prediction, _ in inputs}
         if len(categories) == 1 and len(inputs) > 1:
             confidence = sum(weight * prediction.confidence for prediction, weight in inputs) / total_weight
             confidence += (1.0 - confidence) * 0.15
             evidence = (*evidence, "fusion:same category support")
-        elif len(scores) > 1:
-            confidence = max(0.0, confidence - 0.15)
-            evidence = (*evidence, "fusion:signals disagree")
         confidence = min(1.0, max(0.0, confidence))
         if confidence < self.min_confidence:
             return ContentClassification(

@@ -114,12 +114,38 @@ _DEFAULT_PROFILE = StyleProfile(
 )
 _CATEGORY_PROFILES = {
     ContentCategory.OTHER: _DEFAULT_PROFILE,
+    ContentCategory.PODCAST_INTERVIEW: _DEFAULT_PROFILE,
     ContentCategory.TALKING_HEAD: _DEFAULT_PROFILE,
+    ContentCategory.EDUCATIONAL_TUTORIAL: StyleProfile(
+        StyleFamily.INFORMATIVE,
+        PlacementPolicyType.BOTTOM_CENTER_SAFE,
+        FontCategory.CLEAN_UI_SANS,
+    ),
     ContentCategory.PRODUCT_TECH: StyleProfile(
         StyleFamily.POLISHED_PROMO,
         PlacementPolicyType.BOTTOM_CENTER_SAFE,
         FontCategory.GEOMETRIC_TECH,
         white_glow_highlight_alpha=88,
+    ),
+    ContentCategory.SOCIAL_ENTERTAINMENT: StyleProfile(
+        StyleFamily.SOCIAL_ENERGETIC,
+        PlacementPolicyType.BOTTOM_CENTER_SAFE,
+        FontCategory.CREATOR_SOCIAL,
+    ),
+    ContentCategory.GAMING_STREAM: StyleProfile(
+        StyleFamily.HIGH_ENERGY,
+        PlacementPolicyType.BOTTOM_CENTER_SAFE,
+        FontCategory.FUTURISTIC_DISPLAY,
+    ),
+    ContentCategory.SPORTS: StyleProfile(
+        StyleFamily.HIGH_ENERGY,
+        PlacementPolicyType.BOTTOM_CENTER_SAFE,
+        FontCategory.SPORT_DISPLAY,
+    ),
+    ContentCategory.CINEMATIC_STORY: StyleProfile(
+        StyleFamily.CINEMATIC,
+        PlacementPolicyType.BOTTOM_CENTER_SAFE,
+        FontCategory.CINEMATIC_SERIF,
     ),
 }
 
@@ -225,11 +251,7 @@ def default_font_category(style_family: StyleFamily | str) -> FontCategory:
 
 
 def resolve_style_profile(category: ContentCategory | str) -> StyleProfile:
-    """Reject invalid input; use OTHER's profile for valid unmapped categories.
-
-    Families are policy metadata for now. Typography and animation continue to
-    come from the caller's existing style selection.
-    """
+    """Resolve a valid content category to its deterministic visual profile."""
     return _CATEGORY_PROFILES.get(ContentCategory(category), _DEFAULT_PROFILE)
 
 

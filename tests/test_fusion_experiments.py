@@ -76,7 +76,7 @@ class FusionExperimentTests(unittest.TestCase):
             GenreFusion().fuse(same_category, supporting),
         )
 
-    def test_experiments_are_deterministic_and_do_not_change_runtime_fusion(self):
+    def test_experiments_are_deterministic_and_match_promoted_soft_disagreement(self):
         transcript = GenrePrediction(VideoGenre.TECH_DEMO, .8)
         visual = GenrePrediction(VideoGenre.GAMEPLAY, .8)
         before = GenreFusion().fuse(transcript, visual)
@@ -85,26 +85,35 @@ class FusionExperimentTests(unittest.TestCase):
         after = GenreFusion().fuse(transcript, visual)
         self.assertEqual(first, second)
         self.assertEqual(before, after)
-        self.assertIs(after.genre, VideoGenre.UNKNOWN)
+        self.assertEqual(
+            run_strategy(FusionStrategy.SOFT_DISAGREEMENT, transcript, visual),
+            after,
+        )
+        self.assertIs(after.genre, VideoGenre.TECH_DEMO)
+        self.assertAlmostEqual(after.confidence, .77)
 
     def test_annotations_cover_improvement_and_low_confidence_error(self):
         rows = evaluate_strategies([evaluation_row(
             "improved", ["podcast"], "podcast-interview",
-            modality("tech-demo", "product-tech", .61),
-            modality("podcast", "podcast-interview", .65),
+            modality("unknown", "other", 0, candidates=[
+                {"genre": "podcast", "category": "podcast-interview", "score": .65},
+            ]),
+            modality("unknown", "other", 0, candidates=[
+                {"genre": "gameplay", "category": "gaming-stream", "score": .61},
+            ]),
         )])
         row = rows[0]
-        self.assertEqual(row["disagreement"]["type"], "cross-category")
-        self.assertTrue(row["disagreement"]["genre_disagreement"])
-        self.assertTrue(row["disagreement"]["category_disagreement"])
-        self.assertAlmostEqual(row["disagreement"]["confidence_gap"], .04)
-        self.assertEqual(row["disagreement"]["correct_modality"], "visual")
+        self.assertEqual(row["disagreement"]["type"], "both-unknown")
+        self.assertFalse(row["disagreement"]["genre_disagreement"])
+        self.assertFalse(row["disagreement"]["category_disagreement"])
+        self.assertIsNone(row["disagreement"]["confidence_gap"])
+        self.assertEqual(row["disagreement"]["correct_modality"], "neither")
         self.assertTrue(row["strategies"]["current"]["low_confidence_error"])
         self.assertEqual(row["strategies"]["current"]["change_outcome"], "baseline")
-        self.assertEqual(row["strategies"]["soft-disagreement"]["change_outcome"], "improved")
+        self.assertEqual(row["strategies"]["category-top-k"]["change_outcome"], "improved")
         self.assertTrue(row["winner_determinable"])
-        self.assertIn("soft-disagreement", row["winning_strategies"])
-        self.assertEqual(summarize(rows)["soft-disagreement"]["improved_count"], 1)
+        self.assertIn("category-top-k", row["winning_strategies"])
+        self.assertEqual(summarize(rows)["category-top-k"]["improved_count"], 1)
 
     def test_annotations_cover_regression_high_confidence_and_unchanged(self):
         rows = evaluate_strategies([evaluation_row(
@@ -125,8 +134,12 @@ class FusionExperimentTests(unittest.TestCase):
     def test_changed_neutral_and_same_category_disagreement(self):
         changed = evaluate_strategies([evaluation_row(
             "neutral", ["sports-highlight"], "sports",
-            modality("tech-demo", "product-tech", .80),
-            modality("podcast", "podcast-interview", .70),
+            modality("tech-demo", "product-tech", .80, candidates=[
+                {"genre": "tech-demo", "category": "product-tech", "score": .60},
+            ]),
+            modality("podcast", "podcast-interview", .70, candidates=[
+                {"genre": "podcast", "category": "podcast-interview", "score": .90},
+            ]),
         )])[0]
         self.assertEqual(changed["strategies"]["category-max"]["change_outcome"], "changed-neutral")
 
@@ -207,7 +220,8 @@ class FusionExperimentTests(unittest.TestCase):
         self.assertEqual(markdown, serialize_markdown(report))
         self.assertIn("## Historical holdout comparison", markdown)
         self.assertIn("## Final holdout comparison", markdown)
-        self.assertIn("talking-head = 0 and social-entertainment = 0", markdown)
+        self.assertIn("absent from the full benchmark", markdown)
+        self.assertIn("`podcast-interview`", markdown)
 
     def test_fusion_evaluation_excludes_sealed_rows_without_explicit_flag(self):
         import tempfile

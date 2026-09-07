@@ -121,29 +121,54 @@ class FusionTests(unittest.TestCase):
         self.assertIs(result.genre, VideoGenre.TECH_DEMO)
         self.assertGreater(result.confidence, .70)
 
-    def test_disagreement_lowers_confidence_and_falls_back(self):
-        transcript = GenrePrediction(VideoGenre.TECH_DEMO, .80)
+    def test_cross_category_disagreement_selects_stronger_signal_with_penalty(self):
+        transcript = GenrePrediction(VideoGenre.TECH_DEMO, .70)
         visual = GenrePrediction(VideoGenre.GAMEPLAY, .80)
         result = GenreFusion().fuse(transcript, visual)
-        self.assertIs(result.genre, VideoGenre.UNKNOWN)
-        self.assertIs(result.category, ContentCategory.OTHER)
-        self.assertLess(result.confidence, .60)
+        self.assertIs(result.genre, VideoGenre.GAMEPLAY)
+        self.assertIs(result.category, ContentCategory.GAMING_STREAM)
+        self.assertAlmostEqual(result.confidence, .77)
+        self.assertIn("fusion:signals disagree", result.evidence)
 
-    def test_one_signal_works_and_missing_signals_are_safe(self):
+    def test_transcript_only_strong_evidence_works(self):
         transcript = GenrePrediction(VideoGenre.HOW_TO, .75)
         result = GenreFusion().fuse(transcript, None)
         self.assertIs(result.genre, VideoGenre.HOW_TO)
         self.assertAlmostEqual(result.confidence, .75)
+
+    def test_visual_only_strong_evidence_works(self):
+        visual = GenrePrediction(VideoGenre.GAMEPLAY, .75)
+        result = GenreFusion().fuse(None, visual)
+        self.assertIs(result.genre, VideoGenre.GAMEPLAY)
+        self.assertAlmostEqual(result.confidence, .75)
+
+    def test_missing_signals_are_safe(self):
         empty = GenreFusion().fuse(None, None)
         self.assertIs(empty.genre, VideoGenre.UNKNOWN)
         self.assertEqual(empty.confidence, 0.0)
 
-    def test_low_confidence_and_bounds(self):
+    def test_low_confidence_single_signal_falls_back(self):
         result = GenreFusion().fuse(GenrePrediction(VideoGenre.PODCAST, .59), None)
         self.assertIs(result.genre, VideoGenre.UNKNOWN)
         self.assertIs(result.category, ContentCategory.OTHER)
         self.assertGreaterEqual(result.confidence, 0.0)
         self.assertLessEqual(result.confidence, 1.0)
+
+    def test_low_confidence_disagreement_still_falls_back(self):
+        transcript = GenrePrediction(VideoGenre.PERSONAL_STORY, .61)
+        visual = GenrePrediction(VideoGenre.PODCAST, .62)
+        result = GenreFusion().fuse(transcript, visual)
+        self.assertIs(result.genre, VideoGenre.UNKNOWN)
+        self.assertIs(result.category, ContentCategory.OTHER)
+        self.assertAlmostEqual(result.confidence, .59)
+
+    def test_soft_disagreement_benchmark_regression(self):
+        transcript = GenrePrediction(VideoGenre.PERSONAL_STORY, .624)
+        visual = GenrePrediction(VideoGenre.PODCAST, .632)
+        result = GenreFusion().fuse(transcript, visual)
+        self.assertIs(result.genre, VideoGenre.PODCAST)
+        self.assertIs(result.category, ContentCategory.PODCAST_INTERVIEW)
+        self.assertAlmostEqual(result.confidence, .602)
 
 
 class PipelineClassificationTests(unittest.TestCase):

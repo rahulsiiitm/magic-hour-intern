@@ -1,8 +1,10 @@
 """Manual policy contracts and static routing through the existing engine."""
 
+import io
 import tempfile
 import unittest
-from dataclasses import FrozenInstanceError
+from contextlib import redirect_stdout
+from dataclasses import FrozenInstanceError, replace
 from pathlib import Path
 from unittest.mock import Mock, patch
 
@@ -10,9 +12,16 @@ from click.testing import CliRunner
 
 from magic_hour_subtitles.caption_analysis import analyze_captions
 from magic_hour_subtitles.cli import main
+from magic_hour_subtitles.font_profiles import (
+    FONT_PROFILES,
+    FontCategory,
+    font_profile_metadata,
+    resolve_font_profile,
+)
 from magic_hour_subtitles.layout import LayoutEngine, resolve_visual_config
 from magic_hour_subtitles.models import Caption, LayoutConfig, PipelineConfig, StyleConfig, VideoInfo, Word
 from magic_hour_subtitles.pipeline import run_pipeline
+from magic_hour_subtitles.renderer import SubtitleRenderer
 from magic_hour_subtitles.styles import (
     apply_caption_behavior_to_plans,
     apply_style_profile,
@@ -30,7 +39,7 @@ from magic_hour_subtitles.style_profiles import (
     resolve_caption_behavior_policy,
     resolve_style_profile,
 )
-from magic_hour_subtitles.typography import measure_word, resolve_font_pair
+from magic_hour_subtitles.typography import FONT_REGISTRY, measure_word, resolve_font_pair
 from magic_hour_subtitles.models import FontRole
 
 
@@ -53,9 +62,19 @@ class StyleProfileTests(unittest.TestCase):
             resolve_style_profile('invalid')
 
     def test_profiles_and_fallback_are_immutable(self):
-        for category in ContentCategory:
+        expected_families = {
+            ContentCategory.PODCAST_INTERVIEW: StyleFamily.CLEAN_EDITORIAL,
+            ContentCategory.TALKING_HEAD: StyleFamily.CLEAN_EDITORIAL,
+            ContentCategory.EDUCATIONAL_TUTORIAL: StyleFamily.INFORMATIVE,
+            ContentCategory.PRODUCT_TECH: StyleFamily.POLISHED_PROMO,
+            ContentCategory.SOCIAL_ENTERTAINMENT: StyleFamily.SOCIAL_ENERGETIC,
+            ContentCategory.GAMING_STREAM: StyleFamily.HIGH_ENERGY,
+            ContentCategory.SPORTS: StyleFamily.HIGH_ENERGY,
+            ContentCategory.CINEMATIC_STORY: StyleFamily.CINEMATIC,
+            ContentCategory.OTHER: StyleFamily.CLEAN_EDITORIAL,
+        }
+        for category, expected in expected_families.items():
             profile = resolve_style_profile(category)
-            expected = StyleFamily.POLISHED_PROMO if category is ContentCategory.PRODUCT_TECH else StyleFamily.CLEAN_EDITORIAL
             self.assertIs(profile.style_family, expected)
             self.assertIs(profile.placement_policy, PlacementPolicyType.BOTTOM_CENTER_SAFE)
         with self.assertRaises(FrozenInstanceError):
@@ -127,13 +146,13 @@ class StyleProfileTests(unittest.TestCase):
             base, resolve_style_profile(ContentCategory.PRODUCT_TECH),
         )
 
-        self.assertEqual(clean.font_pair.key, 'font-profile:editorial-sans-script-accent')
+        self.assertEqual(clean.font_pair.key, 'font-profile:editorial-sans-manrope')
         self.assertEqual(resolve_font_pair(clean.font_pair).highlight_font.key,
-                         'allura_regular')
+                         'manrope_extra_bold')
         self.assertEqual(promo.font_pair.key, 'font-profile:geometric-tech-space-grotesk')
         promo_type = resolve_font_pair(promo.font_pair)
         self.assertEqual(promo_type.highlight_font.key, 'space_grotesk_bold')
-        self.assertNotEqual(promo_type.highlight_font.key, 'allura_regular')
+        self.assertNotEqual(promo_type.highlight_font.key, 'manrope_extra_bold')
         self.assertNotEqual(promo.font_path, clean.font_path)
         self.assertEqual(promo.primary_tracking_em, clean.primary_tracking_em)
         self.assertAlmostEqual(promo.editorial_scale, 1.10, delta=.005)
@@ -151,6 +170,98 @@ class StyleProfileTests(unittest.TestCase):
         self.assertEqual(measure_word(promo, plan.caption.words[hero].text,
                                       FontRole.HIGHLIGHT, promo.editorial_scale).font.getname()[0],
                          'Space Grotesk')
+
+    def test_category_families_resolve_distinct_bundled_typography(self):
+        expected = {
+            ContentCategory.TALKING_HEAD: ("manrope_medium", "manrope_extra_bold"),
+            ContentCategory.EDUCATIONAL_TUTORIAL: ("inter_medium", "inter_bold"),
+            ContentCategory.PRODUCT_TECH: ("space_grotesk_medium", "space_grotesk_bold"),
+            ContentCategory.SOCIAL_ENTERTAINMENT: ("poppins_semibold", "poppins_extra_bold"),
+            ContentCategory.GAMING_STREAM: ("rajdhani_semibold", "rajdhani_bold"),
+            ContentCategory.SPORTS: ("barlow_condensed_semibold", "barlow_condensed_bold"),
+            ContentCategory.CINEMATIC_STORY: (
+                "cormorant_garamond_semibold", "cormorant_garamond_bold",
+            ),
+        }
+        observed = {}
+        for category, pair in expected.items():
+            profile = resolve_style_profile(category)
+            font_profile = resolve_font_profile(profile.font_category)
+            observed[category] = (font_profile.body_font, font_profile.hero_font)
+            self.assertEqual(observed[category], pair)
+            self.assertTrue(FONT_REGISTRY[pair[0]].path.is_file())
+            self.assertTrue(FONT_REGISTRY[pair[1]].path.is_file())
+            self.assertEqual(resolve_style_profile(category), profile)
+        self.assertEqual(len(set(observed.values())), len(expected))
+
+    def test_missing_profile_assets_use_reported_editorial_fallback(self):
+        missing = replace(
+            FONT_REGISTRY["space_grotesk_medium"],
+            path=Path("missing-space-grotesk-medium.ttf"),
+        )
+        with patch.dict(FONT_REGISTRY, {"space_grotesk_medium": missing}):
+            resolved = resolve_font_profile(FontCategory.GEOMETRIC_TECH)
+            metadata = font_profile_metadata(FontCategory.GEOMETRIC_TECH)
+        self.assertEqual(resolved, FONT_PROFILES[FontCategory.EDITORIAL_SANS][0])
+        self.assertTrue(metadata["fallback_used"])
+        self.assertEqual(metadata["requested_font_category"], "geometric-tech")
+        self.assertEqual(metadata["resolved_font_category"], "editorial-sans")
+
+    def test_renderer_receives_resolved_category_pair_not_v3_default(self):
+        video = VideoInfo(720, 1280, 30, 2)
+        base, _ = resolve_visual_config(
+            video, StyleConfig(style_v3=True), LayoutConfig(),
+        )
+        profile = resolve_style_profile(ContentCategory.GAMING_STREAM)
+        style = apply_style_profile(base, profile)
+        renderer = SubtitleRenderer(video, style)
+        self.assertEqual(renderer.style.font_path, str(FONT_REGISTRY["rajdhani_semibold"].path))
+        self.assertEqual(
+            renderer.style.editorial_font_path,
+            str(FONT_REGISTRY["rajdhani_bold"].path),
+        )
+        self.assertNotEqual(renderer.style.font_path, str(FONT_REGISTRY["montserrat_bold"].path))
+
+    def test_no_category_preserves_legacy_v3_typography(self):
+        style, _ = resolve_visual_config(
+            VideoInfo(720, 1280, 30, 2),
+            StyleConfig(style_v3=True),
+            LayoutConfig(),
+        )
+        typography = resolve_font_pair(style.font_pair)
+        self.assertEqual(typography.primary_font.key, "montserrat_bold")
+        self.assertEqual(typography.highlight_font.key, "allura_regular")
+
+    def test_debug_diagnostics_report_concrete_typography(self):
+        with tempfile.TemporaryDirectory() as temp:
+            source = Path(temp) / "input.mp4"
+            source.touch()
+            words = [Word("New", .1, .4), Word("laptop", .5, .9)]
+            config = PipelineConfig(
+                source,
+                Path(temp) / "output.mp4",
+                StyleConfig(style_v3=True),
+                LayoutConfig(),
+                content_category=ContentCategory.PRODUCT_TECH,
+                caption_diagnostics=True,
+            )
+            console = io.StringIO()
+            with patch("magic_hour_subtitles.pipeline.transcribe", return_value=words), \
+                 patch("magic_hour_subtitles.pipeline.align_words", return_value=words), \
+                 patch("magic_hour_subtitles.pipeline.extract_audio"), \
+                 patch("magic_hour_subtitles.pipeline.smart_placement_dependencies_available", return_value=False), \
+                 patch("magic_hour_subtitles.pipeline.compose"), \
+                 redirect_stdout(console):
+                run_pipeline(config, video_info=VideoInfo(640, 360, 30, 2))
+        output = console.getvalue()
+        self.assertIn("TYPOGRAPHY: category=product-tech", output)
+        self.assertIn("family=polished-promo", output)
+        self.assertIn("profile=geometric-tech-space-grotesk", output)
+        self.assertIn("normal_font=", output)
+        self.assertIn("SpaceGrotesk-Medium.ttf", output)
+        self.assertIn("hero_font=", output)
+        self.assertIn("SpaceGrotesk-Bold.ttf", output)
+        self.assertIn("fallback_used=false", output)
 
     def test_acronym_caption_still_has_at_most_one_hero(self):
         plan = analyze_captions([Caption([
@@ -306,6 +417,24 @@ class StyleProfileTests(unittest.TestCase):
                     observed.behavior_policy_source,
                     "category" if category is not None else "none",
                 )
+                if category is None:
+                    self.assertIsNone(observed.typography_selection)
+                else:
+                    selection = observed.typography_selection
+                    self.assertEqual(selection["content_category"], category.value)
+                    self.assertEqual(
+                        selection["style_family"],
+                        resolve_style_profile(category).style_family.value,
+                    )
+                    self.assertEqual(
+                        selection["normal_font_file"],
+                        observed.resolved_style.font_path,
+                    )
+                    self.assertEqual(
+                        selection["hero_font_file"],
+                        observed.resolved_style.editorial_font_path,
+                    )
+                    self.assertFalse(selection["fallback_used"])
                 self.assertEqual(observed.smart_placement_auto_enabled, auto_smart)
                 if category is ContentCategory.EDUCATIONAL_TUTORIAL and not dependencies:
                     self.assertEqual(observed.placement_source, "fallback")

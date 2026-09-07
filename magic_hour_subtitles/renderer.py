@@ -110,11 +110,35 @@ class SubtitleRenderer:
             runs.append((word, run, x, y))
         if not runs:
             return img
+        ink_left = floor(min(x + r.bbox[0] for w, r, x, y in runs))
+        ink_top = floor(min(y + r.bbox[1] for w, r, x, y in runs))
+        ink_right = ceil(max(x + r.bbox[2] for w, r, x, y in runs))
+        ink_bottom = ceil(max(y + r.bbox[3] for w, r, x, y in runs))
         pad = shadow_padding(self.style)
-        left = floor(min(x + r.bbox[0] for w, r, x, y in runs)) - pad
-        top = floor(min(y + r.bbox[1] for w, r, x, y in runs)) - pad
-        right = ceil(max(x + r.bbox[2] for w, r, x, y in runs)) + pad
-        bottom = ceil(max(y + r.bbox[3] for w, r, x, y in runs)) + pad
+        left, top = ink_left - pad, ink_top - pad
+        right, bottom = ink_right + pad, ink_bottom + pad
+
+        if getattr(self.style, "backplate_enabled", False):
+            plate_pad = round(
+                self.style.font_size * self.style.backplate_padding_ratio
+            )
+            radius = round(
+                self.style.font_size * self.style.backplate_radius_ratio
+            )
+            plate_color = _hex_to_rgba(
+                self.style.backplate_color,
+                self.style.backplate_alpha,
+            )
+            ImageDraw.Draw(img).rounded_rectangle(
+                (
+                    max(0, ink_left - plate_pad),
+                    max(0, ink_top - plate_pad),
+                    min(self.width, ink_right + plate_pad),
+                    min(self.height, ink_bottom + plate_pad),
+                ),
+                radius=max(0, radius),
+                fill=plate_color,
+            )
         shadow = Image.new("RGBA", (max(1, right - left), max(1, bottom - top)))
         draw = ImageDraw.Draw(shadow)
         for word, run, x, y in runs:
@@ -146,7 +170,15 @@ class SubtitleRenderer:
         draw = ImageDraw.Draw(layer)
         for word, run, x, y in runs:
             color = self.highlight_color if word.font_role is FontRole.HIGHLIGHT else self.font_color
-            run.draw(draw, (x - left, y - top), (*color[:3], round(255 * word.opacity)))
+            run.draw(
+                draw,
+                (x - left, y - top),
+                (*color[:3], round(255 * word.opacity)),
+                stroke_width=max(0, self.style.outline_width),
+                stroke_fill=(*self.outline_color[:3], round(
+                    self.style.outline_alpha * word.opacity
+                )),
+            )
         img.alpha_composite(layer, (left, top))
         return img
 

@@ -12,6 +12,11 @@ from math import ceil
 
 from PIL import ImageFont
 
+from .caption_composition import (
+    CaptionComposition,
+    CaptionCompositionPolicy,
+    CompositionDiagnostics,
+)
 from .display_text import DisplayToken, format_display_tokens
 from .chunking_rules import AVOID_END_WORDS
 from .models import (
@@ -179,12 +184,15 @@ class LayoutEngine:
         video: VideoInfo,
         style: StyleConfig,
         layout: LayoutConfig,
+        composition_policy: CaptionCompositionPolicy | None = None,
     ) -> None:
         style = resolve_style_fonts(style)
         self.video = video
         self.style = style
         self.style_behavior = resolve_style_behavior(style)
         self.layout = layout
+        self.composition_policy = composition_policy
+        self.composition_diagnostics: dict[int, CompositionDiagnostics] = {}
         self.timing_diagnostics: list[WordTimingDiagnostic] = []
 
         self.font = ImageFont.truetype(style.font_path, style.font_size)
@@ -226,6 +234,30 @@ class LayoutEngine:
         # Vertical anchor (center of the text block)
         anchor_frac = POSITION_ANCHORS.get(layout.position, 0.75)
         self.anchor_y = int(video.height * anchor_frac)
+
+    def _hero_indices(self, plan: CaptionPlan) -> tuple[int, ...]:
+        if self.composition_policy is not None and self.composition_policy.hero_span:
+            span = self.composition_policy.hero_span
+            if span[-1] < len(plan.caption.words):
+                return span
+            return ()
+        candidate = plan.v3_hero_index if self.style_behavior.is_v3 else None
+        return (candidate,) if candidate is not None else ()
+
+    def _font_role(self, plan: CaptionPlan, word_index: int) -> FontRole:
+        if (
+            self.composition_policy is not None
+            and word_index in self._hero_indices(plan)
+            and self.style.editorial_word_limit > 0
+        ):
+            return FontRole.HIGHLIGHT
+        return get_word_font_role(plan, word_index, self.style)
+
+    def get_composition_diagnostics(
+        self,
+        plan: CaptionPlan,
+    ) -> CompositionDiagnostics | None:
+        return self.composition_diagnostics.get(id(plan))
 
     # ------------------------------------------------------------------
     # Public API
@@ -691,13 +723,18 @@ class LayoutEngine:
         if duration <= 0:
             return [], 0.0, "skipped"
         definition = MAGIC_HOUR_STYLE_V3
-        highlight = get_word_font_role(plan, active_index, self.style) is FontRole.HIGHLIGHT
+        highlight = self._font_role(plan, active_index) is FontRole.HIGHLIGHT
         nominal_reveal = (
             self.style.highlight_reveal_duration_ms / 1000.0
             if highlight
             else self.style.word_reveal_duration_ms / 1000.0
         )
-        scale_start = definition.highlight_reveal_scale if highlight else definition.normal_reveal_scale
+        scale_start = (
+            self.style.highlight_reveal_scale_start
+            if highlight and self.style.highlight_reveal_scale_start is not None
+            else definition.highlight_reveal_scale if highlight
+            else definition.normal_reveal_scale
+        )
 
         is_first_word = (active_index == 0)
         caption_enter = is_first_word and getattr(self.style, "caption_enter_enabled", False)
@@ -841,11 +878,20 @@ class LayoutEngine:
         from math import floor, ceil
         bounds = [measure_word(self.style, "Ayg", FontRole.PRIMARY, self.style.normal_scale).bbox]
         for index, token in enumerate(self._dynamic_display_tokens(plan)):
-            role = get_word_font_role(plan, index, self.style)
+            role = self._font_role(plan, index)
             base = self._dynamic_word_max_scale(plan, index)
             # Include onset font rounding as well as the final script ink.
-            for factor in (1.0, MAGIC_HOUR_STYLE_V3.highlight_reveal_scale if role is FontRole.HIGHLIGHT
-                           else MAGIC_HOUR_STYLE_V3.normal_reveal_scale):
+            highlight_start = (
+                self.style.highlight_reveal_scale_start
+                if self.style.highlight_reveal_scale_start is not None
+                else MAGIC_HOUR_STYLE_V3.highlight_reveal_scale
+            )
+            for factor in (
+                1.0,
+                highlight_start
+                if role is FontRole.HIGHLIGHT
+                else MAGIC_HOUR_STYLE_V3.normal_reveal_scale,
+            ):
                 bounds.append(measure_word(self.style, token.text, role, base * factor).bbox)
         return floor(min(b[1] for b in bounds)), ceil(max(b[3] for b in bounds)), shadow_padding(self.style)
 
@@ -1058,7 +1104,7 @@ class LayoutEngine:
             for (word_index, word), slot_width, gap in zip(line, widths, gaps):
                 cursor_x += gap
                 text = display_tokens[word_index].text
-                role = get_word_font_role(plan, word_index, self.style)
+                role = self._font_role(plan, word_index)
                 base_font = self.editorial_font if role == FontRole.HIGHLIGHT else self.font
                 normal_width = base_font.getlength(text)
                 word_y = int(line_y + (baseline_y_offset if role == FontRole.HIGHLIGHT else 0))
@@ -1095,6 +1141,123 @@ class LayoutEngine:
         """Return the measured line count for a dynamic caption."""
         lines, *_rest = self._dynamic_caption_geometry(plan)
         return len(lines)
+
+    def _balanced_dynamic_lines(
+        self,
+        indexed_words: list[tuple[int, Word]],
+        plan: CaptionPlan,
+        display_tokens: list[DisplayToken],
+        available_width: float,
+    ) -> list[list[tuple[int, Word]]] | None:
+        choices = []
+        for split in range(1, len(indexed_words)):
+            if not display_tokens[split].space_before:
+                continue
+            candidate = [indexed_words[:split], indexed_words[split:]]
+            widths = [
+                self._dynamic_line_width(line, plan, display_tokens)
+                for line in candidate
+            ]
+            if max(widths) > available_width:
+                continue
+            ending = indexed_words[split - 1][1].text.lower().strip(",.!?")
+            penalty = self.style.font_size * 2 if ending in AVOID_END_WORDS else 0
+            orphan = (
+                self.style.font_size
+                if min(split, len(indexed_words) - split) == 1 else 0
+            )
+            choices.append((abs(widths[0] - widths[1]) + penalty + orphan, split))
+        if not choices:
+            return None
+        split = min(choices)[1]
+        return [indexed_words[:split], indexed_words[split:]]
+
+    def _resolve_composition_lines(
+        self,
+        indexed_words: list[tuple[int, Word]],
+        plan: CaptionPlan,
+        display_tokens: list[DisplayToken],
+        available_width: float,
+        default_lines: list[list[tuple[int, Word]]],
+    ) -> tuple[list[list[tuple[int, Word]]], CaptionComposition, str | None, bool]:
+        policy = self.composition_policy
+        assert policy is not None
+        requested = policy.composition
+        balanced = self._balanced_dynamic_lines(
+            indexed_words, plan, display_tokens, available_width,
+        )
+
+        def fits(candidate: list[list[tuple[int, Word]]]) -> bool:
+            return (
+                1 <= len(candidate) <= 3
+                and all(candidate)
+                and all(
+                    self._dynamic_line_width(line, plan, display_tokens)
+                    <= available_width
+                    for line in candidate
+                )
+            )
+
+        def safe_fallback():
+            if balanced is not None:
+                return (
+                    balanced,
+                    CaptionComposition.TWO_LINE_BALANCED,
+                    CaptionComposition.TWO_LINE_BALANCED.value,
+                    True,
+                )
+            return (
+                default_lines,
+                CaptionComposition.INLINE,
+                CaptionComposition.INLINE.value,
+                True,
+            )
+
+        if requested is CaptionComposition.INLINE:
+            return default_lines, requested, None, False
+
+        if requested is CaptionComposition.TWO_LINE_BALANCED:
+            if balanced is not None:
+                return balanced, requested, None, False
+            return safe_fallback()
+
+        hero = self._hero_indices(plan)
+        if not hero:
+            return safe_fallback()
+        start, end = hero[0], hero[-1] + 1
+
+        if requested is CaptionComposition.HERO_SECOND_LINE:
+            candidate = [indexed_words[:start], indexed_words[start:]]
+            candidate = [line for line in candidate if line]
+            if len(candidate) == 2 and fits(candidate):
+                return candidate, requested, None, False
+            return safe_fallback()
+
+        if requested is CaptionComposition.HERO_CENTERED:
+            if len(indexed_words) > 6 or len(hero) > 3:
+                return safe_fallback()
+            candidate = [
+                indexed_words[:start],
+                indexed_words[start:end],
+                indexed_words[end:],
+            ]
+            candidate = [line for line in candidate if line]
+            if len(candidate) >= 2 and fits(candidate):
+                return candidate, requested, None, False
+            # A two-word expressive phrase may use two centered hero lines
+            # rather than shrinking or mixing primary and hero words.
+            if len(hero) == 2 and not indexed_words[end:]:
+                candidate = [
+                    indexed_words[:start],
+                    indexed_words[start:start + 1],
+                    indexed_words[start + 1:end],
+                ]
+                candidate = [line for line in candidate if line]
+                if len(candidate) <= 3 and fits(candidate):
+                    return candidate, requested, None, True
+            return safe_fallback()
+
+        return safe_fallback()
 
     def _dynamic_caption_geometry(
         self,
@@ -1146,7 +1309,23 @@ class LayoutEngine:
         if current_line:
             lines.append(current_line)
 
-        if self.style_behavior.paired_geometry and len(lines) == 2:
+        resolved_composition = None
+        fallback_composition = None
+        clipping_prevention_triggered = False
+        if self.composition_policy is not None:
+            (
+                lines,
+                resolved_composition,
+                fallback_composition,
+                clipping_prevention_triggered,
+            ) = self._resolve_composition_lines(
+                indexed_words,
+                plan,
+                display_tokens,
+                available_width,
+                lines,
+            )
+        elif self.style_behavior.paired_geometry and len(lines) == 2:
             # Keep the measured line count but balance legal phrase boundaries.
             choices = []
             for split in range(1, len(indexed_words)):
@@ -1182,7 +1361,15 @@ class LayoutEngine:
         if self.style_behavior.is_v3:
             top, bottom, padding = self._v3_vertical_bounds(plan)
             ink_height = bottom - top
-            line_height = ink_height + max(1, round(self.style.font_size * MAGIC_HOUR_STYLE_V3.line_gap_frac))
+            line_gap_multiplier = (
+                self.composition_policy.line_gap_multiplier
+                if self.composition_policy is not None else 1.0
+            )
+            line_height = ink_height + max(1, round(
+                self.style.font_size
+                * MAGIC_HOUR_STYLE_V3.line_gap_frac
+                * line_gap_multiplier
+            ))
             block_height = ink_height + (len(lines) - 1) * line_height + 2 * padding
         elif self.style_behavior.is_v2:
             top, bottom, padding = self._v2_vertical_bounds(plan)
@@ -1200,6 +1387,42 @@ class LayoutEngine:
         block_width = max(line_widths, default=1.0)
         if self.style_behavior.is_v3:
             block_width += 2 * shadow_padding(self.style)
+        if self.composition_policy is not None and resolved_composition is not None:
+            block_left = self.area_x_start + (self.area_width - block_width) / 2
+            block_top = self._fixed_block_top(block_height)
+
+            def line_text(line):
+                parts = []
+                for offset, (word_index, _word) in enumerate(line):
+                    token = display_tokens[word_index]
+                    if offset > 0 and token.space_before:
+                        parts.append(" ")
+                    parts.append(token.text)
+                return "".join(parts)
+
+            hero = self._hero_indices(plan)
+            self.composition_diagnostics[id(plan)] = CompositionDiagnostics(
+                requested_policy=self.composition_policy.composition.value,
+                resolved_policy=resolved_composition.value,
+                resolved_lines=tuple(line_text(line) for line in lines),
+                hero_span=hero,
+                hero_text=" ".join(
+                    display_tokens[index].text for index in hero
+                ),
+                hero_only_casing=(
+                    self.composition_policy.hero_uppercase
+                    and not self.style.uppercase
+                ),
+                measured_line_widths=tuple(round(width, 2) for width in line_widths),
+                layout_bbox=(
+                    round(block_left),
+                    round(block_top),
+                    round(block_left + block_width),
+                    round(block_top + block_height),
+                ),
+                fallback_composition=fallback_composition,
+                clipping_prevention_triggered=clipping_prevention_triggered,
+            )
         return lines, reserve_font, line_height, block_width, block_height
 
     def _dynamic_slot_width(
@@ -1208,7 +1431,7 @@ class LayoutEngine:
         plan: CaptionPlan,
         word_index: int,
     ) -> float:
-        role = get_word_font_role(plan, word_index, self.style)
+        role = self._font_role(plan, word_index)
         if self.style_behavior.is_v3:
             return measure_word(self.style, text, role, self._dynamic_word_max_scale(plan, word_index)).width
         base_font = self.editorial_font if role == FontRole.HIGHLIGHT else self.font
@@ -1228,10 +1451,10 @@ class LayoutEngine:
         word_index: int,
     ) -> float:
         if self.style_behavior.is_v3:
-            role = get_word_font_role(plan, word_index, self.style)
+            role = self._font_role(plan, word_index)
             return self.style.editorial_scale if role is FontRole.HIGHLIGHT else self.style.normal_scale
         if self.style_behavior.is_v1 or self.style_behavior.is_v2:
-            role = get_word_font_role(plan, word_index, self.style)
+            role = self._font_role(plan, word_index)
             base_scale = (
                 self.style.editorial_scale
                 if role == FontRole.HIGHLIGHT
@@ -1272,7 +1495,7 @@ class LayoutEngine:
         bounds = [self._dynamic_font(self.style.normal_scale).getbbox("Ayg|", anchor="ls")]
         for index, token in enumerate(self._dynamic_display_tokens(plan)):
             font = self._dynamic_font(self._dynamic_word_max_scale(plan, index),
-                                      get_word_font_role(plan, index, self.style))
+                                      self._font_role(plan, index))
             bounds.append(font.getbbox(token.text, anchor="ls"))
         padding = self.style.outline_width + self.style.shadow_offset + int(self.style.shadow_blur * 3) + 1
         return min(b[1] for b in bounds), max(b[3] for b in bounds), padding
@@ -1304,10 +1527,22 @@ class LayoutEngine:
         return self._dynamic_fonts[size]
 
     def _dynamic_display_tokens(self, plan: CaptionPlan) -> list[DisplayToken]:
-        return format_display_tokens(
+        tokens = format_display_tokens(
             [word.text for word in plan.caption.words],
             uppercase=self.style.uppercase,
         )
+        if (
+            self.composition_policy is not None
+            and self.composition_policy.hero_uppercase
+            and not self.style.uppercase
+        ):
+            hero_indices = set(self._hero_indices(plan))
+            tokens = [
+                replace(token, text=token.text.upper())
+                if index in hero_indices else token
+                for index, token in enumerate(tokens)
+            ]
+        return tokens
 
     def _dynamic_line_width(
         self,

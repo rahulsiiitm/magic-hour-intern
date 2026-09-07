@@ -1,0 +1,229 @@
+from __future__ import annotations
+
+import unittest
+from dataclasses import replace
+
+from magic_hour_subtitles.caption_analysis import analyze_captions
+from magic_hour_subtitles.caption_composition import (
+    CaptionComposition,
+    CaptionCompositionPolicy,
+    apply_composition_effects,
+)
+from magic_hour_subtitles.caption_style_presets import apply_caption_style_preset
+from magic_hour_subtitles.layout import LayoutEngine, resolve_visual_config
+from magic_hour_subtitles.models import (
+    Caption,
+    FontRole,
+    LayoutConfig,
+    PipelineConfig,
+    StyleConfig,
+    VideoInfo,
+    Word,
+)
+from magic_hour_subtitles.renderer import SubtitleRenderer
+from magic_hour_subtitles.typography import measure_word
+
+
+class CaptionCompositionTests(unittest.TestCase):
+    def setUp(self):
+        self.video = VideoInfo(720, 1280, 30.0, 5.0)
+        self.base_style, self.layout = resolve_visual_config(
+            self.video,
+            StyleConfig(style_v3=True),
+            LayoutConfig(position="bottom-center-safe", max_lines=2),
+        )
+
+    @staticmethod
+    def plan(text="Make every moment count", hero_index=2):
+        words = [
+            Word(token, 0.4 + index * 0.55, 0.9 + index * 0.55)
+            for index, token in enumerate(text.split())
+        ]
+        return replace(
+            analyze_captions([Caption(words)])[0],
+            v3_hero_index=hero_index,
+        )
+
+    def engine(self, preset, policy):
+        style = apply_composition_effects(
+            apply_caption_style_preset(self.base_style, preset),
+            policy,
+        )
+        return style, LayoutEngine(self.video, style, self.layout, policy)
+
+    def test_display_composition_never_changes_word_timing_or_chunk(self):
+        plan = self.plan()
+        before = [(word.text, word.start, word.end) for word in plan.caption.words]
+        policy = CaptionCompositionPolicy(
+            CaptionComposition.HERO_CENTERED,
+            hero_span=(2,),
+        )
+        _style, engine = self.engine("creator-story", policy)
+        engine.build_dynamic_states([plan])
+        self.assertEqual(
+            [(word.text, word.start, word.end) for word in plan.caption.words],
+            before,
+        )
+        self.assertEqual(plan.caption.text, "Make every moment count")
+
+    def test_hero_only_casing_preserves_primary_words(self):
+        plan = self.plan()
+        policy = CaptionCompositionPolicy(
+            CaptionComposition.HERO_SECOND_LINE,
+            hero_span=(2,),
+            hero_uppercase=True,
+        )
+        _style, engine = self.engine("social-punch", policy)
+        states = engine.build_dynamic_states([plan])
+        final = states[-1].rendered_words
+        self.assertEqual([word.text for word in final], ["Make", "every", "MOMENT", "count"])
+        self.assertEqual([word.text for word in plan.caption.words], ["Make", "every", "moment", "count"])
+
+    def test_one_word_hero_remains_backward_compatible(self):
+        plan = self.plan()
+        style = apply_caption_style_preset(self.base_style, "creator-story")
+        default_states = LayoutEngine(self.video, style, self.layout).build_dynamic_states([plan])
+        policy = CaptionCompositionPolicy(
+            CaptionComposition.INLINE,
+            hero_span=(2,),
+        )
+        explicit_states = LayoutEngine(
+            self.video, style, self.layout, policy,
+        ).build_dynamic_states([plan])
+        self.assertEqual(default_states, explicit_states)
+
+    def test_short_phrase_uses_hero_font_for_every_span_word(self):
+        plan = self.plan("This changed everything", hero_index=1)
+        timing = [(word.start, word.end) for word in plan.caption.words]
+        policy = CaptionCompositionPolicy(
+            CaptionComposition.HERO_CENTERED,
+            hero_span=(1, 2),
+        )
+        _style, engine = self.engine("creator-story", policy)
+        states = engine.build_dynamic_states([plan])
+        final = states[-1].rendered_words
+        self.assertEqual(
+            [word.font_role for word in final],
+            [FontRole.PRIMARY, FontRole.HIGHLIGHT, FontRole.HIGHLIGHT],
+        )
+        self.assertEqual([(word.start, word.end) for word in plan.caption.words], timing)
+        self.assertEqual(
+            engine.get_composition_diagnostics(plan).resolved_lines,
+            ("This", "changed", "everything"),
+        )
+
+    def test_expressive_metrics_use_actual_role_font(self):
+        cases = (
+            ("creator-story", "moment"),
+            ("creator-casual", "moment"),
+            ("social-punch", "MOMENT"),
+            ("cinematic-minimal", "moment"),
+            ("clean-editorial", "moment"),
+        )
+        for preset, text in cases:
+            with self.subTest(preset=preset):
+                plan = self.plan()
+                policy = CaptionCompositionPolicy(
+                    CaptionComposition.HERO_SECOND_LINE,
+                    hero_span=(2,),
+                    hero_uppercase=preset == "social-punch",
+                )
+                style, engine = self.engine(preset, policy)
+                self.assertAlmostEqual(
+                    engine._dynamic_slot_width(text, plan, 2),
+                    measure_word(
+                        style,
+                        text,
+                        FontRole.HIGHLIGHT,
+                        style.editorial_scale,
+                    ).width,
+                )
+
+    def test_unsafe_centered_layout_falls_back_deterministically(self):
+        plan = self.plan("This caption has far too many words for centered hero layout", 4)
+        policy = CaptionCompositionPolicy(
+            CaptionComposition.HERO_CENTERED,
+            hero_span=(4,),
+        )
+        results = []
+        for _ in range(2):
+            _style, engine = self.engine("social-punch", policy)
+            engine.build_dynamic_states([plan])
+            results.append(engine.get_composition_diagnostics(plan))
+        self.assertEqual(results[0], results[1])
+        self.assertNotEqual(results[0].resolved_policy, CaptionComposition.HERO_CENTERED.value)
+        self.assertTrue(results[0].clipping_prevention_triggered)
+        self.assertIsNotNone(results[0].fallback_composition)
+
+    def test_all_supported_compositions_remain_inside_portrait_canvas(self):
+        plan = self.plan()
+        for composition in CaptionComposition:
+            with self.subTest(composition=composition.value):
+                policy = CaptionCompositionPolicy(
+                    composition,
+                    hero_span=(2,),
+                    hero_uppercase=True,
+                    line_gap_multiplier=1.7 if composition is CaptionComposition.HERO_CENTERED else 1.0,
+                )
+                style, engine = self.engine("social-punch", policy)
+                states = engine.build_dynamic_states([plan])
+                bbox = SubtitleRenderer(self.video, style).render(states[-1]).getbbox()
+                self.assertIsNotNone(bbox)
+                self.assertGreaterEqual(bbox[0], 0)
+                self.assertGreaterEqual(bbox[1], 0)
+                self.assertLessEqual(bbox[2], self.video.width)
+                self.assertLessEqual(bbox[3], self.video.height - self.layout.margin_y)
+
+    def test_v3_stroke_and_backplate_are_explicit_and_default_inert(self):
+        plan = self.plan()
+        default_style = apply_caption_style_preset(self.base_style, "tech-premium")
+        self.assertEqual(default_style.outline_width, 0)
+        self.assertFalse(default_style.backplate_enabled)
+        preserved = apply_composition_effects(
+            replace(default_style, outline_width=2, backplate_enabled=True),
+            CaptionCompositionPolicy(CaptionComposition.INLINE),
+        )
+        self.assertEqual(preserved.outline_width, 2)
+        self.assertTrue(preserved.backplate_enabled)
+        policy = CaptionCompositionPolicy(
+            CaptionComposition.TWO_LINE_BALANCED,
+            hero_span=(2,),
+            stroke_width=1,
+            stroke_alpha=180,
+            backplate_enabled=True,
+            backplate_alpha=82,
+        )
+        style = apply_composition_effects(default_style, policy)
+        states = LayoutEngine(self.video, style, self.layout, policy).build_dynamic_states([plan])
+        image = SubtitleRenderer(self.video, style).render(states[-1])
+        self.assertEqual(style.outline_width, 1)
+        self.assertEqual(style.outline_alpha, 180)
+        self.assertTrue(style.backplate_enabled)
+        self.assertIsNotNone(image.getbbox())
+
+    def test_default_pipeline_and_classification_configuration_are_unchanged(self):
+        config = PipelineConfig(
+            "input.mp4",
+            "output.mp4",
+            self.base_style,
+            self.layout,
+            auto_classify_content=True,
+            content_classifier_mode="semantic",
+        )
+        before = (
+            config.auto_classify_content,
+            config.content_classifier_mode,
+            config.caption_style_preset,
+        )
+        apply_composition_effects(
+            config.style,
+            CaptionCompositionPolicy(CaptionComposition.INLINE),
+        )
+        self.assertEqual(
+            before,
+            (config.auto_classify_content, config.content_classifier_mode, None),
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -346,8 +346,16 @@ def resolve_style_fonts(style: StyleConfig) -> StyleConfig:
             if version is StyleVersion.V3
             else 1.0
         ),
-        primary_baseline_shift_em=typography.primary_font.baseline_shift_em,
-        highlight_baseline_shift_em=typography.highlight_font.baseline_shift_em,
+        primary_baseline_shift_em=(
+            typography.pair.primary_baseline_shift_em
+            if typography.pair.primary_baseline_shift_em is not None
+            else typography.primary_font.baseline_shift_em
+        ),
+        highlight_baseline_shift_em=(
+            typography.pair.highlight_baseline_shift_em
+            if typography.pair.highlight_baseline_shift_em is not None
+            else typography.highlight_font.baseline_shift_em
+        ),
     )
 
 

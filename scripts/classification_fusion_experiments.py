@@ -31,7 +31,6 @@ TRANSCRIPT_WEIGHT = 0.67
 VISUAL_WEIGHT = 0.33
 MIN_SCORE = 0.60
 RESCUE_SCORE = 0.65
-SOFT_DISAGREEMENT_PENALTY = 0.03
 
 
 def aggregate_category_scores(
@@ -123,16 +122,8 @@ def run_strategy(strategy, transcript, visual):
                 return rescued
         return regular
 
-    transcript_category = (genre_to_content_category(transcript.genre)
-                           if transcript and transcript.genre is not VideoGenre.UNKNOWN else None)
-    visual_category = (genre_to_content_category(visual.genre)
-                       if visual and visual.genre is not VideoGenre.UNKNOWN else None)
-    if transcript_category is not None and visual_category is not None and transcript_category is not visual_category:
-        winner = max((transcript, visual), key=lambda prediction: prediction.confidence)
-        score = max(0.0, winner.confidence - SOFT_DISAGREEMENT_PENALTY)
-        if score < MIN_SCORE:
-            return ContentClassification(VideoGenre.UNKNOWN, ContentCategory.OTHER, score)
-        return ContentClassification(winner.genre, genre_to_content_category(winner.genre), score)
+    # Soft disagreement is now the production policy. Keep the strategy entry so
+    # historical reports and future comparisons retain the same stable schema.
     return GenreFusion().fuse(transcript, visual)
 
 

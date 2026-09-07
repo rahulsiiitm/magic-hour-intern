@@ -34,6 +34,8 @@ class FontPair:
     highlight_font: str
     primary_scale: float = 1.0
     highlight_scale: float = 1.0
+    primary_baseline_shift_em: float | None = None
+    highlight_baseline_shift_em: float | None = None
 
 
 FONT_REGISTRY = {
@@ -254,6 +256,14 @@ def resolve_font_pair(pair: str | FontPair) -> ResolvedTypography:
         if not isfinite(font.baseline_shift_em):
             raise ValueError(f"Font {key!r}: baseline shift must be finite.")
         fonts.append(font)
+    for role, shift in (
+        ("primary", definition.primary_baseline_shift_em),
+        ("highlight", definition.highlight_baseline_shift_em),
+    ):
+        if shift is not None and not isfinite(shift):
+            raise ValueError(
+                f"Font pair {definition.key!r}: {role} baseline shift must be finite."
+            )
     return ResolvedTypography(definition, fonts[0], fonts[1])
 
 
@@ -276,10 +286,19 @@ class TextRun:
     def width(self) -> float:
         return max(self.advance, self.bbox[2]) - min(0.0, self.bbox[0])
 
-    def draw(self, draw, xy, fill) -> None:
+    def draw(
+        self,
+        draw,
+        xy,
+        fill,
+        *,
+        stroke_width: int = 0,
+        stroke_fill=None,
+    ) -> None:
         for text, offset in self.glyphs:
             draw.text((xy[0] + offset, xy[1] + self.baseline_shift), text,
-                      font=self.font, anchor="ls", fill=fill)
+                      font=self.font, anchor="ls", fill=fill,
+                      stroke_width=stroke_width, stroke_fill=stroke_fill)
 
 
 @lru_cache(maxsize=8192)
@@ -341,4 +360,10 @@ def shadow_padding(style) -> int:
         glow_blur = style.font_size * getattr(style, "white_glow_blur_ratio", 0.08)
         glow_pad = ceil(3 * glow_blur) + 2
         pad = max(pad, glow_pad)
+    pad = max(pad, getattr(style, "outline_width", 0) + 2)
+    if getattr(style, "backplate_enabled", False):
+        plate_pad = ceil(
+            style.font_size * getattr(style, "backplate_padding_ratio", 0.14)
+        )
+        pad = max(pad, plate_pad + 2)
     return pad
