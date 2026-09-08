@@ -8,10 +8,7 @@ from typing import Sequence
 
 from .acronyms import KNOWN_ACRONYMS
 from .models import Word
-
-
-# KNOWN_ACRONYMS is imported from .acronyms (see that module to add/edit entries)
-
+    
 DEFAULT_MAX_ACRONYM_GAP_SECONDS = 0.25
 DEFAULT_MIN_TOKEN_CONFIDENCE = 0.45
 MIN_ACRONYM_LENGTH = 2
