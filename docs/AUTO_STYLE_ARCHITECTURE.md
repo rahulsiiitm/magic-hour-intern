@@ -19,14 +19,42 @@ video
 
 This document defines the smallest useful taxonomy and the integration contracts. V1/V2/V3 rendering remains the reference; the deterministic transcript baseline is implemented, while external visual/semantic classifiers and new animation behavior remain planned.
 
+### Automatic integration status — IMPLEMENTED
+
+- `--auto-classify-content` now selects V3 when no explicit renderer style is
+  supplied; an explicit `--style` remains authoritative.
+- `style_selector.py` resolves the fused or manual category to the existing
+  `StyleProfile`. The profile references an existing compatible V3 preset and
+  composition policy where available; gaming retains its category font profile
+  because no matching gaming preset exists.
+- `run_pipeline()` passes the resolved typography/effects/animation style and
+  optional composition policy into the existing layout and rendering path.
+- Manual category selection skips both classifiers. Low-confidence and UNKNOWN
+  fusion results resolve to the conservative `OTHER` profile.
+- Automatic runs report both classifier results, the final category, concrete
+  fonts, style family/profile, composition, placement, and renderer version.
+- Classification models, weights, thresholds, vocabularies, fusion formulas,
+  chunking, caption timing, and renderer category independence are unchanged.
+
 ### Day 4 status — IMPLEMENTED
 
 - `style_profiles.py` defines `ContentCategory`, `StyleFamily`, `PlacementPolicyType`, frozen `StyleProfile`, and the pure `resolve_style_profile` function.
-- `OTHER` and `TALKING_HEAD` resolve to `CLEAN_EDITORIAL`; `PRODUCT_TECH` resolves to `POLISHED_PROMO`. All use `BOTTOM_CENTER_SAFE`. Other valid categories use the `OTHER` profile; invalid strings raise `ValueError`.
+- Every valid category resolves to a deterministic family/font profile; `OTHER`
+  remains the conservative `CLEAN_EDITORIAL` fallback. All profiles retain
+  `BOTTOM_CENTER_SAFE` as their safe placement fallback; invalid strings raise
+  `ValueError`.
 - Optional `PipelineConfig.content_category` accepts an enum or its lowercase hyphenated value. CLI equivalent: `--content-category product-tech`. Omission preserves the existing flow.
-- Explicit category mode routes through the existing fixed `bottom-center-safe` layout geometry (84% height anchor, centered within the safe width, clamped above the bottom margin). It overrides position, smart-placement, and behind-subject flags for this run, so no vision analysis, adaptive planner, or occlusion work executes. Caller configuration is not mutated.
-- Typography/animation still follow the selected existing style. Use `--style v3 --content-category product-tech` for V3 typography with static placement. Families currently carry policy metadata, with no new visual differences. Diagnostics expose the resolved profile.
-- `POLISHED_PROMO` resolves through `GEOMETRIC_TECH` to Space Grotesk Medium/Bold. `CLEAN_EDITORIAL` retains Montserrat Bold + Allura through `EDITORIAL_SANS`. Both reuse existing layout, reveal animation, renderer, and semantic hero selection.
+- Category routing uses `bottom-center-safe` as the fixed fallback and may enable
+  the existing smart-placement path for profiles that prefer it when dependencies
+  are available. Explicit position and smart-placement choices remain authoritative;
+  caller configuration is not mutated.
+- When automatic classification is disabled, typography/animation still follow
+  the explicitly selected renderer style. Automatic classification with no
+  explicit style selects V3 and applies the profile's compatible preset.
+- Direct `POLISHED_PROMO` typography resolves through `GEOMETRIC_TECH` to Space
+  Grotesk Medium/Bold; the automatic `tech-premium` preset uses Space Grotesk
+  Medium with Rajdhani Bold. Automatic `clean-editorial` uses Inter Medium with
+  Playfair Display Bold. Both reuse existing layout, renderer, and hero selection.
 
 **PLANNED:** All other placement policies are contract values only. Emotion/energy modulation, visual overrides for the other families, and the fuller pipeline described below remain future work.
 
@@ -137,7 +165,7 @@ selection. Missing profiles or assets fall back to `EDITORIAL_SANS`.
 | Curated ten-family font asset library | **IMPLEMENTED** |
 | Energy-aware font selection | **PLANNED** |
 | Emotion-aware font selection | **PLANNED** |
-| Automatic font selection | **PLANNED** |
+| Automatic font selection | **IMPLEMENTED (opt-in automatic V3 path)** |
 
 All 18 semantic categories now have concrete profiles backed by bundled OFL
 assets. Category-less V3 remains on its legacy Montserrat Bold + Allura pair.

@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 from enum import Enum
 
+from .caption_composition import CaptionComposition
 from .font_profiles import FontCategory
 
 
@@ -81,6 +82,8 @@ class StyleProfile:
     placement_policy: PlacementPolicyType
     font_category: FontCategory
     white_glow_highlight_alpha: int | None = None
+    caption_style_preset: str | None = "clean-editorial"
+    composition_policy: CaptionComposition = CaptionComposition.INLINE
 
 
 @dataclass(frozen=True)
@@ -120,32 +123,39 @@ _CATEGORY_PROFILES = {
         StyleFamily.INFORMATIVE,
         PlacementPolicyType.BOTTOM_CENTER_SAFE,
         FontCategory.CLEAN_UI_SANS,
+        caption_style_preset="educational-focus",
     ),
     ContentCategory.PRODUCT_TECH: StyleProfile(
         StyleFamily.POLISHED_PROMO,
         PlacementPolicyType.BOTTOM_CENTER_SAFE,
         FontCategory.GEOMETRIC_TECH,
         white_glow_highlight_alpha=88,
+        caption_style_preset="tech-premium",
     ),
     ContentCategory.SOCIAL_ENTERTAINMENT: StyleProfile(
         StyleFamily.SOCIAL_ENERGETIC,
         PlacementPolicyType.BOTTOM_CENTER_SAFE,
         FontCategory.CREATOR_SOCIAL,
+        caption_style_preset="social-punch",
     ),
     ContentCategory.GAMING_STREAM: StyleProfile(
         StyleFamily.HIGH_ENERGY,
         PlacementPolicyType.BOTTOM_CENTER_SAFE,
         FontCategory.FUTURISTIC_DISPLAY,
+        caption_style_preset=None,
     ),
     ContentCategory.SPORTS: StyleProfile(
         StyleFamily.HIGH_ENERGY,
         PlacementPolicyType.BOTTOM_CENTER_SAFE,
         FontCategory.SPORT_DISPLAY,
+        caption_style_preset="sports-hype",
+        composition_policy=CaptionComposition.HERO_SECOND_LINE,
     ),
     ContentCategory.CINEMATIC_STORY: StyleProfile(
         StyleFamily.CINEMATIC,
         PlacementPolicyType.BOTTOM_CENTER_SAFE,
         FontCategory.CINEMATIC_SERIF,
+        caption_style_preset="cinematic-minimal",
     ),
 }
 

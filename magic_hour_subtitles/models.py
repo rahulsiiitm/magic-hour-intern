@@ -12,7 +12,7 @@ from .typography import FontPair
 from .style_profiles import CaptionBehaviorPolicy, ContentCategory, StyleProfile
 
 if TYPE_CHECKING:
-    from .content_classification import ContentClassification
+    from .content_classification import ContentClassification, GenrePrediction
 
 
 @dataclass
@@ -523,5 +523,12 @@ class PipelineDiagnostics:
     smart_placement_auto_enabled: bool = False
     placement_fallback_reason: str = ""
     content_classification: ContentClassification | None = None
+    transcript_classification: GenrePrediction | None = None
+    visual_classification: GenrePrediction | None = None
     typography_selection: dict[str, Any] | None = None
     caption_style_preset: str | None = None
+    caption_style_preset_source: str = "none"
+    composition_policy: str | None = None
+    placement_policy: str | None = None
+    animation_policy: str | None = None
+    renderer_style_version: str = "baseline"

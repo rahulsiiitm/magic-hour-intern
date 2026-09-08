@@ -11,6 +11,7 @@ from unittest.mock import Mock, patch
 from click.testing import CliRunner
 
 from magic_hour_subtitles.caption_analysis import analyze_captions
+from magic_hour_subtitles.caption_composition import CaptionComposition
 from magic_hour_subtitles.cli import main
 from magic_hour_subtitles.font_profiles import (
     FONT_PROFILES,
@@ -27,6 +28,7 @@ from magic_hour_subtitles.styles import (
     apply_style_profile,
     get_word_font_role,
 )
+from magic_hour_subtitles.style_selector import StyleSelector
 from magic_hour_subtitles.style_profiles import (
     CaptionBehaviorPolicy,
     EditorialAllowance,
@@ -44,6 +46,26 @@ from magic_hour_subtitles.models import FontRole
 
 
 class StyleProfileTests(unittest.TestCase):
+    def test_style_selector_reuses_existing_category_profiles(self):
+        selector = StyleSelector()
+        expected = {
+            ContentCategory.PODCAST_INTERVIEW: ("clean-editorial", CaptionComposition.INLINE),
+            ContentCategory.TALKING_HEAD: ("clean-editorial", CaptionComposition.INLINE),
+            ContentCategory.EDUCATIONAL_TUTORIAL: ("educational-focus", CaptionComposition.INLINE),
+            ContentCategory.PRODUCT_TECH: ("tech-premium", CaptionComposition.INLINE),
+            ContentCategory.SOCIAL_ENTERTAINMENT: ("social-punch", CaptionComposition.INLINE),
+            ContentCategory.GAMING_STREAM: (None, CaptionComposition.INLINE),
+            ContentCategory.SPORTS: ("sports-hype", CaptionComposition.HERO_SECOND_LINE),
+            ContentCategory.CINEMATIC_STORY: ("cinematic-minimal", CaptionComposition.INLINE),
+            ContentCategory.OTHER: ("clean-editorial", CaptionComposition.INLINE),
+        }
+        for category, (preset, composition) in expected.items():
+            with self.subTest(category=category):
+                profile = selector.select(category)
+                self.assertIs(profile, resolve_style_profile(category))
+                self.assertEqual(profile.caption_style_preset, preset)
+                self.assertIs(profile.composition_policy, composition)
+
     def test_contracts_and_config_parsing(self):
         self.assertEqual({c.name for c in ContentCategory}, {
             'PODCAST_INTERVIEW', 'TALKING_HEAD', 'EDUCATIONAL_TUTORIAL',

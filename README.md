@@ -159,6 +159,19 @@ magic-hour-subtitles input.mp4 \
 
 Add `--caption-diagnostics` to inspect caption tone, selected expressions, placement, person/foreground overlap, protected-head status, and the behind-subject decision. Run `magic-hour-subtitles --help` for the complete option list.
 
+To classify the video and select its existing V3 typography, animation,
+composition, and placement policies automatically, only the input and opt-in
+flag are required:
+
+```bash
+python -m magic_hour_subtitles input.mp4 --auto-classify-content
+```
+
+The normalized transcript and up to five representative frames feed the
+existing production fusion logic. A manual `--content-category` always wins,
+an explicit `--style` or `--caption-style-preset` remains authoritative, and
+omitting automatic classification preserves the baseline behavior.
+
 Select an existing typography/animation variant with `--style v1`, `--style v2`,
 or `--style v3`. The default remains `baseline`. V3 enables smart placement and
 uses conventional compositing; V2 also disables behind-subject compositing.

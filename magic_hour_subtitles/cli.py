@@ -131,7 +131,8 @@ def _default_font_path() -> str:
 @click.option("--no-highlight", is_flag=True, default=False, help="Disable current-word highlighting.")
 @click.option("--dynamic-captions", is_flag=True, default=False, help="Enable semantic caption chunking and tone-aware styling.")
 @click.option("--style", "style_version", type=click.Choice(["baseline", "v1", "v2", "v3"]),
-              default="baseline", show_default=True, help="Select caption typography and animation.")
+              default=None,
+              help="Select caption typography and animation [default: baseline; v3 with automatic styling].")
 @click.option("--phrase-aware-chunking", is_flag=True, default=False,
               help="Use the phrase-aware chunker with --style v3.")
 @click.option(
@@ -188,7 +189,7 @@ def main(
     export_srt: bool,
     no_highlight: bool,
     dynamic_captions: bool,
-    style_version: str,
+    style_version: str | None,
     phrase_aware_chunking: bool,
     smart_placement: bool | None,
     content_category: str | None,
@@ -211,9 +212,12 @@ def main(
     from .presets import resolve_preset
     from .style_resolver import StyleVersion, style_flags
 
-    if phrase_aware_chunking and style_version != "v3":
+    effective_style_version = style_version or (
+        "v3" if auto_classify_content else "baseline"
+    )
+    if phrase_aware_chunking and effective_style_version != "v3":
         raise click.ClickException("--phrase-aware-chunking requires --style v3.")
-    if caption_style_preset and style_version != "v3":
+    if caption_style_preset and effective_style_version != "v3":
         raise click.ClickException("--caption-style-preset requires --style v3.")
 
     # -- Banner & FFmpeg check --------------------------------------
@@ -253,7 +257,7 @@ def main(
             return explicit
         return defaults.get(key, fallback)
 
-    selected_style = StyleVersion(style_version)
+    selected_style = StyleVersion(effective_style_version)
     selected_style_flags = style_flags(selected_style)
     resolved_font = font_path or _default_font_path()
     resolved_font_size = max(

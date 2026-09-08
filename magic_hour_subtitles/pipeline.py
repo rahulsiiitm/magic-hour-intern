@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Callable
 
 from .caption_analysis import analyze_captions
+from .caption_composition import CaptionCompositionPolicy
 from .caption_chunker import (
     chunk_words,
     fit_captions_to_line_limit,
@@ -59,11 +60,11 @@ from .pipeline_support import (
     _validate_state_coverage,
 )
 from .style_resolver import resolve_pipeline_style
+from .style_selector import STYLE_SELECTOR
 from .style_profiles import (
     ContentCategory,
     PlacementPolicyType,
     resolve_caption_behavior_policy,
-    resolve_style_profile,
 )
 from .styles import (
     apply_caption_behavior_defaults,
@@ -95,13 +96,18 @@ def run_pipeline(
         config.smart_placement or config.smart_placement_is_manual
     )
     config, style_behavior = resolve_pipeline_style(config)
-    caption_style_preset = (
+    explicit_caption_style_preset = (
         resolve_caption_style_preset(config.caption_style_preset)
         if config.caption_style_preset is not None
         else None
     )
-    if caption_style_preset is not None and not style_behavior.is_v3:
+    if explicit_caption_style_preset is not None and not style_behavior.is_v3:
         raise ValueError("Caption style presets currently require the V3 renderer.")
+    caption_style_preset = explicit_caption_style_preset
+    caption_style_preset_source = (
+        "manual" if explicit_caption_style_preset is not None else "none"
+    )
+    composition_policy = None
     if config.layout_position_is_manual:
         config = replace(config, smart_placement=False)
     profile = None
@@ -114,6 +120,8 @@ def run_pipeline(
     smart_placement_auto_enabled = False
     placement_fallback_reason = ""
     content_classification = None
+    transcript_prediction = None
+    visual_prediction = None
     input_path = Path(config.input_video)
     output_path = Path(config.output_video)
 
@@ -187,26 +195,6 @@ def run_pipeline(
         )
         effective_category = content_classification.category
         content_category_source = "automatic"
-        if config.caption_diagnostics:
-            for label, prediction in (("Transcript", transcript_prediction), ("Visual", visual_prediction)):
-                print(f"\n{label}: genre={prediction.genre.value}, score={prediction.confidence:.3f}")
-            print(
-                "\nCONTENT CLASSIFICATION: "
-                f"genre={content_classification.genre.value}, "
-                f"category={content_classification.category.value}, "
-                f"score={content_classification.confidence:.3f}"
-            )
-            if content_classification.evidence:
-                print("EVIDENCE: " + ", ".join(content_classification.evidence))
-            candidates = transcript_prediction.candidates
-            if candidates:
-                print(
-                    "TOP GENRE CANDIDATES: "
-                    + ", ".join(
-                        f"{candidate.genre.value}={candidate.score:.3f}"
-                        for candidate in candidates
-                    )
-                )
 
     if effective_category is not None or config.caption_behavior_override is not None:
         behavior_policy = resolve_caption_behavior_policy(
@@ -217,9 +205,22 @@ def run_pipeline(
             "manual" if config.caption_behavior_override is not None else "category"
         )
     if effective_category is not None:
-        profile = resolve_style_profile(effective_category)
+        profile = STYLE_SELECTOR.select(effective_category)
         if profile.placement_policy is not PlacementPolicyType.BOTTOM_CENTER_SAFE:
             raise ValueError(f"Placement policy not implemented: {profile.placement_policy.value}")
+        if (
+            config.auto_classify_content
+            and caption_style_preset is None
+            and profile.caption_style_preset is not None
+            and style_behavior.is_v3
+        ):
+            caption_style_preset = resolve_caption_style_preset(
+                profile.caption_style_preset
+            )
+            caption_style_preset_source = "automatic"
+            composition_policy = CaptionCompositionPolicy(
+                composition=profile.composition_policy,
+            )
     if behavior_policy is not None:
         placement_preference = resolve_placement_preference(
             behavior_policy,
@@ -359,7 +360,16 @@ def run_pipeline(
                 f"fallback_used={str(typography_selection['fallback_used']).lower()}"
             )
 
-    engine = LayoutEngine(video_info, resolved_style, resolved_layout)
+    engine_kwargs = (
+        {"composition_policy": composition_policy}
+        if composition_policy is not None else {}
+    )
+    engine = LayoutEngine(
+        video_info,
+        resolved_style,
+        resolved_layout,
+        **engine_kwargs,
+    )
     _notify(progress_callback, "Calculating layout", 0, 1)
     analyses: list[FrameAnalysis] = []
     captions = []
@@ -531,6 +541,54 @@ def run_pipeline(
             f"fallback_reason={placement_fallback_reason or 'none'}"
         )
 
+    animation_policy = None
+    if caption_style_preset is not None:
+        animation_policy = caption_style_preset.animation_policy.value
+    elif style_behavior.is_v3:
+        animation_policy = "v3-base" + (
+            f"/{behavior_policy.motion_intensity.value}"
+            if behavior_policy is not None else ""
+        )
+    elif effective_category is not None:
+        animation_policy = style_behavior.version.value
+
+    if config.auto_classify_content:
+        print("\n## AUTO STYLE")
+        if transcript_prediction is None:
+            print("Transcript prediction: skipped (manual category override)")
+            print("Transcript confidence: n/a")
+            print("Visual prediction: skipped (manual category override)")
+            print("Visual confidence: n/a")
+        else:
+            print(f"Transcript prediction: {transcript_prediction.genre.value}")
+            print(f"Transcript confidence: {transcript_prediction.confidence:.3f}")
+            print(f"Visual prediction: {visual_prediction.genre.value}")
+            print(f"Visual confidence: {visual_prediction.confidence:.3f}")
+        final_confidence = (
+            f"{content_classification.confidence:.3f}"
+            if content_classification is not None else "manual"
+        )
+        print(f"Final category: {(effective_category or ContentCategory.OTHER).value}")
+        print(f"Final confidence: {final_confidence}")
+        if typography_selection is not None:
+            print(
+                f"Style family: "
+                f"{profile.style_family.value if profile else typography_selection['style_family']}"
+            )
+            print(f"Style profile: {typography_selection['font_profile']}")
+            print(f"Normal font: {typography_selection['normal_font_file']}")
+            print(f"Hero font: {typography_selection['hero_font_file']}")
+        print(
+            f"Composition: "
+            f"{composition_policy.composition.value if composition_policy else 'default'}"
+        )
+        print(
+            f"Placement: {profile.placement_policy.value if profile else 'legacy'} "
+            f"({'smart' if config.smart_placement else resolved_layout.position})"
+        )
+        print(f"Animation policy: {animation_policy or 'legacy'}")
+        print(f"Renderer: {style_behavior.version.value}")
+
     compose_kwargs = dict(
         source_video=input_path,
         output_path=output_path,
@@ -582,11 +640,23 @@ def run_pipeline(
             smart_placement_auto_enabled=smart_placement_auto_enabled,
             placement_fallback_reason=placement_fallback_reason,
             content_classification=content_classification,
+            transcript_classification=transcript_prediction,
+            visual_classification=visual_prediction,
             typography_selection=typography_selection,
             caption_style_preset=(
                 caption_style_preset.name.value
                 if caption_style_preset is not None else None
             ),
+            caption_style_preset_source=caption_style_preset_source,
+            composition_policy=(
+                composition_policy.composition.value
+                if composition_policy is not None else None
+            ),
+            placement_policy=(
+                profile.placement_policy.value if profile is not None else None
+            ),
+            animation_policy=animation_policy,
+            renderer_style_version=style_behavior.version.value,
         ))
 
     return output_path
