@@ -2,7 +2,7 @@
   "samples": [
     {
       "id": "asus-product-tech",
-      "video": "C:/Users/Rahul/Downloads/vidssave.com The Coolest Looking Gaming Laptop! ASUS Zephyrus Duo #laptop #asus 720P.mp4",
+      "video": "inputs/asus_product_tech.mp4",
       "expected_category": "product-tech",
       "expected_genres": ["product-review", "unboxing", "tech-demo", "product-showcase"],
       "split": "dev",

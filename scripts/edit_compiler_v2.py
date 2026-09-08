@@ -887,7 +887,7 @@ def main():
     parser = argparse.ArgumentParser(description="Compile CreativePlan V2 with micro-timing and typography")
     parser.add_argument("--plan", default="outputs/creative_planner_v3/friends/planner_v3.json")
     parser.add_argument("--timeline", default="outputs/creative_editing/friends/timeline.json")
-    parser.add_argument("--video", default=r"C:\Users\Rahul\Downloads\Send this to your friends ❤️.mp4")
+    parser.add_argument("--video", default="benchmarks/inputs/asus_product_tech.mp4")
     parser.add_argument("--output-dir", default="outputs/edit_compiler_v2/friends_41_53")
     parser.add_argument("--start", type=float, default=41.28)
     parser.add_argument("--end", type=float, default=53.06)

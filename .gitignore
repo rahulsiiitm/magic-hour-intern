@@ -61,6 +61,8 @@ benchmarks/**/*.tmp
 benchmarks/visual_style_evaluation/
 *.zip
 !benchmarks/inputs/.gitkeep
+!benchmarks/inputs/asus_product_tech.mp4
+!benchmarks/inputs/asus_*.mp4
 !benchmarks/baseline_outputs/.gitkeep
 !benchmarks/veed_outputs/.gitkeep
 !benchmarks/metadata/.gitkeep

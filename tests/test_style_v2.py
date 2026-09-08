@@ -244,7 +244,7 @@ class StyleV2BenchmarkTests(unittest.TestCase):
 
     def test_real_cli_accepts_v2_and_rejects_conflicting_styles(self):
         result = subprocess.run([sys.executable, str(ROOT/'scripts/generate_baselines.py'), '--style-v2',
-                                 '--video-id', 'tom_holland_social_anxiety_01', '--dry-run'], capture_output=True, text=True)
+                                 '--video-id', 'asus_product_tech', '--dry-run'], capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         for script in ('generate_baselines.py','evaluate_benchmarks.py'):
             result = subprocess.run([sys.executable, str(ROOT/'scripts'/script), '--style-v2', '--style-v1'], capture_output=True, text=True)
