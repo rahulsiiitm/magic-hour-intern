@@ -13,7 +13,10 @@ PREFERRED_MIN_CAPTION_DURATION = 0.55
 AVOID_END_WORDS = frozenset({
     "the", "a", "an", "and", "or", "but", "to", "of", "in", "for", "with",
     "his", "her", "their", "our", "my", "your", "its", "this", "that",
+    "on", "at", "by", "from", "as", "than", "into", "about",
 })
+
+AVOID_START_WORDS = frozenset({"of", "than", "nor", "at"})
 
 BOUND_PAIRS = frozenset({
     ("kind", "of"),
@@ -22,7 +25,49 @@ BOUND_PAIRS = frozenset({
     ("more", "than"),
     ("one", "day"),
     ("such", "as"),
+    ("all", "of"),
+    ("each", "of"),
+    ("both", "of"),
+    ("some", "of"),
+    ("none", "of"),
+    ("part", "of"),
+    ("front", "of"),
+    ("out", "of"),
+    ("because", "of"),
+    ("instead", "of"),
+    ("a", "lot"),
+    ("lot", "of"),
+    ("a", "few"),
+    ("a", "little"),
+    ("as", "well"),
+    ("so", "that"),
+    ("in", "order"),
+    ("brand", "new"),
 })
+
+_NUMERIC_SCALES = frozenset({
+    "hundred", "thousand", "million", "billion", "trillion",
+    "percent", "hundreds", "thousands", "millions", "billions",
+})
+_NUMBER_WORDS = frozenset(
+    "zero one two three four five six seven eight nine ten eleven twelve thirteen "
+    "fourteen fifteen sixteen seventeen eighteen nineteen twenty thirty forty fifty "
+    "sixty seventy eighty ninety".split()
+)
+
+
+def is_bound_pair(before: str, after: str) -> bool:
+    """Return True if (before, after) forms an idiom, prepositional phrase, or numeric unit."""
+    b = normalize_chunk_token(before)
+    a = normalize_chunk_token(after)
+    if (b, a) in BOUND_PAIRS:
+        return True
+    if (b.isdigit() or b in _NUMBER_WORDS) and a in _NUMERIC_SCALES:
+        return True
+    if b in _NUMERIC_SCALES and a in _NUMERIC_SCALES:
+        return True
+    return False
+
 
 STRONG_END_RE = re.compile(r"[.!?;][\"')\]]*$")
 COMMA_END_RE = re.compile(r",[\"')\]]*$")

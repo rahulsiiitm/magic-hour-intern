@@ -75,7 +75,10 @@ from .styles import (
 from .semantic_genre import build_transcript_classifier
 from .visual_genre import classify_video_visual
 from .transcriber import transcribe
-from .transcript_normalizer import normalize_transcript_words
+from .transcript_normalizer import (
+    normalize_numeric_words,
+    normalize_transcript_words,
+)
 from .vision import VisionAnalyzer, smart_placement_dependencies_available
 
 
@@ -173,6 +176,8 @@ def run_pipeline(
         _notify(progress_callback, "Aligning to transcript", 0, 1)
         words = align_to_script(words, config.transcript_path)
         _notify(progress_callback, "Aligning to transcript", 1, 1)
+
+    words = normalize_numeric_words(words)
 
     if speech_timing and words:
         _notify(progress_callback, "Aligning words to audio", 0, 1)

@@ -219,5 +219,42 @@ class WordRevealTimingTests(unittest.TestCase):
         self.assertGreater(max(alpha_channel.getdata()), 0)
 
 
+    def test_19_restricted_opening_word_heroes(self):
+        # Weak opening tokens such as "I'd", "This", "That", "Every", "So" must NOT be forced as heroes
+        for phrase in (
+            "I'd say maybe around",
+            "This is what it was",
+            "That is just how it goes",
+            "Every single day of it",
+            "So we had it like this",
+        ):
+            words = [
+                Word(w, i * 0.3, (i + 1) * 0.3)
+                for i, w in enumerate(phrase.split())
+            ]
+            plan = analyze_captions([Caption(words)], opening_word=words[0])[0]
+            self.assertNotEqual(
+                plan.v3_hero_index, 0,
+                f"Weak opening token '{words[0].text}' should not be forced as hero",
+            )
+            self.assertNotEqual(plan.hero_reason, "opening-word")
+
+        # When an opening token is weak but a later word is a strong semantic hero, the later hero is kept
+        asus_words = [
+            Word(w, i * 0.3, (i + 1) * 0.3)
+            for i, w in enumerate("This is the brand new ASUS Zephyrus".split())
+        ]
+        asus_plan = analyze_captions([Caption(asus_words)], opening_word=asus_words[0])[0]
+        self.assertIsNotNone(asus_plan.v3_hero_index)
+        self.assertNotEqual(asus_plan.v3_hero_index, 0)
+        self.assertIn(asus_plan.caption.words[asus_plan.v3_hero_index].text, {"brand", "ASUS", "Zephyrus"})
+
+        # Meaningful opening content word can be promoted when no other hero exists
+        content_words = [Word("Close", 0.1, 0.4), Word("to", 0.45, 0.55), Word("them", 0.6, 0.8)]
+        content_plan = analyze_captions([Caption(content_words)], opening_word=content_words[0])[0]
+        self.assertEqual(content_plan.v3_hero_index, 0)
+        self.assertEqual(content_plan.hero_reason, "opening-word")
+
+
 if __name__ == "__main__":
     unittest.main()

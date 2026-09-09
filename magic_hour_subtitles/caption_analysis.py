@@ -334,8 +334,15 @@ def analyze_captions(captions: list[Caption], *, opening_word: Word | None = Non
             frequencies,
         )
         if caption.words and caption.words[0] is opening_word:
-            v3_hero_index, hero_reason = 0, "opening-word"
-            keyword_indices = tuple(sorted({0, *keyword_indices}))
+            opening_token = normalize_word(opening_word.text)
+            if (
+                v3_hero_index is None
+                and opening_token not in V3_HERO_REJECT
+                and not opening_token.endswith("'s")
+                and len(opening_token) >= 3
+            ):
+                v3_hero_index, hero_reason = 0, "opening-word"
+                keyword_indices = tuple(sorted({0, *keyword_indices}))
         plans.append(CaptionPlan(
             caption=caption,
             tone=tone,

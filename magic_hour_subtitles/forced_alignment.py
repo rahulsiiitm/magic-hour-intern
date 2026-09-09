@@ -41,6 +41,8 @@ def _spoken_integer(value: int) -> str:
 
 def _alignment_text(text: str) -> str:
     """Expand ordinary numeric tokens for CTC without changing display text."""
+    if re.fullmatch(r"^,[0-9]{3}[.,!?;:]*$", text):
+        return "thousand"
     match = re.fullmatch(
         r"([+-]?)([$£€]?)([0-9]+(?:,[0-9]{3})*)(?:\.([0-9]+))?(%?)[.,!?;:]*",
         text,
@@ -195,6 +197,12 @@ def _align_emissions(words, log_probs, frame_times, frame_duration, vocab, blank
 
 
 def align_words(audio_path: str | Path, words: list[Word], *, language: str = "en") -> list[Word]:
+    if not words:
+        return words
+    from .transcript_normalizer import normalize_numeric_words
+
+    words = normalize_numeric_words(words)
+    words = [w for w in words if any(c.isalnum() for c in w.text)]
     if not words:
         return words
     if not language.lower().startswith("en"):

@@ -343,7 +343,7 @@ class StyleV3Tests(unittest.TestCase):
                 self.assertEqual(planner.call_args.kwargs['person_safe_threshold'], .12)
                 call=planner.return_value.plan.call_args
                 opening_plan = call.args[0][0]
-                self.assertEqual(opening_plan.v3_hero_index, 0)
+                self.assertEqual(opening_plan.v3_hero_index, 4)
                 self.assertEqual(call.args[2], [self.engine.measure_dynamic_caption(opening_plan)])
                 occlusion.assert_not_called()
                 self.assertFalse(compositor.call_args.kwargs.get('behind_subject',False))

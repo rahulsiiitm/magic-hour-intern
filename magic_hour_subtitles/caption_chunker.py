@@ -6,11 +6,13 @@ from collections.abc import Callable
 
 from .chunking_rules import (
     AVOID_END_WORDS,
+    AVOID_START_WORDS,
     BOUND_PAIRS,
     COMMA_END_RE,
     PAUSE_BREAK_SECONDS,
     PREFERRED_MIN_CAPTION_DURATION,
     STRONG_END_RE,
+    is_bound_pair,
     normalize_chunk_token,
 )
 from .models import Caption, Word
@@ -97,6 +99,13 @@ def chunk_words(
             len(pending) >= target_max_words
             and duration >= TARGET_MIN_DURATION
             and not _avoid_end(word.text)
+            and (
+                next_word is None
+                or (
+                    normalize_chunk_token(next_word.text) not in AVOID_START_WORDS
+                    and not is_bound_pair(word.text, next_word.text)
+                )
+            )
         ):
             _emit_all(captions, pending)
 
@@ -139,9 +148,9 @@ def refine_phrase_boundaries(captions: list[Caption], *, portrait: bool) -> list
     weak_end = AVOID_END_WORDS | {
         "than", "that", "because", "which", "our", "my", "your", "their",
         "is", "was", "were", "had", "have", "would", "could", "so",
-        "this", "no", "a", "an",
+        "this", "no", "a", "an", "on", "at", "by", "from",
     }
-    limit = PORTRAIT_MAX_WORDS if portrait else 6
+    limit = (PORTRAIT_MAX_WORDS + 1) if portrait else 7
     for index in range(len(result) - 1):
         left, right = result[index:index + 2]
         if not left.words or not right.words:
@@ -164,7 +173,8 @@ def refine_phrase_boundaries(captions: list[Caption], *, portrait: bool) -> list
                 continue  # Existing sentence boundaries are handled by chunk_words.
             before = normalize_chunk_token(a[-1].text)
             after = normalize_chunk_token(b[0].text)
-            score = 5 * (before in weak_end) + 8 * ((before, after) in BOUND_PAIRS)
+            score = 5 * (before in weak_end) + 8 * is_bound_pair(before, after)
+            score += 5 * (after in AVOID_START_WORDS)
             score += 4 * (min(len(a), len(b)) == 1)
             score += 0.3 * abs(len(a) - len(b)) + 0.4 * abs(split - original)
             choices.append((score, split))

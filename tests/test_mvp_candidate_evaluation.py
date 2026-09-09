@@ -85,9 +85,11 @@ class MvpEvaluationTests(unittest.TestCase):
         frame.to_image.return_value = Image.new("RGB", (8, 8), "red")
         container = MagicMock()
         container.__enter__.return_value.decode.return_value = iter([frame])
+        av_mock = MagicMock()
+        av_mock.open.return_value = container
         with tempfile.TemporaryDirectory() as tmp, \
              patch("scripts.evaluate_mvp_candidates.run_ffmpeg"), \
-             patch("av.open", return_value=container):
+             patch.dict("sys.modules", {"av": av_mock}):
             output = frame_at(Path("short-vfr.mp4"), .99, Path(tmp)/"last.png")
             with Image.open(output) as image:
                 self.assertEqual(image.getpixel((0, 0)), (255, 0, 0))

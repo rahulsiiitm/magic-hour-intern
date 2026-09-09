@@ -18,6 +18,97 @@ _SINGLE_LETTER_RE = re.compile(
     r"^(?P<prefix>[^A-Za-z]*)(?P<letter>[A-Za-z])(?P<suffix>[^A-Za-z]*)$"
 )
 
+_COMMA_THOUSAND_RE = re.compile(r"^,[0-9]{3}(?=[.,!?;:]*$|[.,!?;:])")
+_DIGITS_WITH_COMMA_END_RE = re.compile(r"^[+-]?[$£€]?[0-9]+,$")
+_THREE_DIGITS_RE = re.compile(r"^[0-9]{3}(?=[.,!?;:]*$|[.,!?;:])")
+_DECIMAL_START_RE = re.compile(r"^\.[0-9]+(?=[.,!?;:]*$|[.,!?;:])")
+_DIGITS_WITH_DOT_END_RE = re.compile(r"^[+-]?[$£€]?[0-9]+\.$")
+_DIGITS_RE = re.compile(r"^[+-]?[$£€]?[0-9]+(?:,[0-9]{3})*$")
+_CURRENCY_ONLY_RE = re.compile(r"^[$£€]$")
+
+
+def normalize_numeric_words(
+    words: Sequence[Word],
+    *,
+    max_numeric_gap_seconds: float = 0.5,
+) -> list[Word]:
+    """Merge fragmented ASR numeric tokens into unified Word tokens.
+
+    Preserves raw ASR provenance (asr_start, asr_end) and outer timestamps.
+    Handles common Whisper BPE tokenization splits such as:
+      - '14' + ',000' -> '14,000'
+      - '14,' + '000' -> '14,000'
+      - '1' + ',000' + ',000' -> '1,000,000'
+      - '3' + '.14' or '3.' + '14' -> '3.14'
+      - '$' + '50' -> '$50'
+    """
+    if not words:
+        return []
+
+    normalized: list[Word] = []
+    index = 0
+    while index < len(words):
+        current = words[index]
+        while index + 1 < len(words):
+            following = words[index + 1]
+            if following.start - current.end > max_numeric_gap_seconds:
+                break
+            merged_text = _try_merge_numeric_tokens(current.text, following.text)
+            if merged_text is None:
+                break
+            current = _merge_numeric_pair(current, following, merged_text)
+            index += 1
+        normalized.append(current)
+        index += 1
+
+    return normalized
+
+
+def _try_merge_numeric_tokens(t1: str, t2: str) -> str | None:
+    if _DIGITS_RE.match(t1) and _COMMA_THOUSAND_RE.match(t2):
+        return t1 + t2
+    if _DIGITS_WITH_COMMA_END_RE.match(t1) and _THREE_DIGITS_RE.match(t2):
+        return t1 + t2
+    if _DIGITS_RE.match(t1) and _DECIMAL_START_RE.match(t2):
+        return t1 + t2
+    if _DIGITS_WITH_DOT_END_RE.match(t1) and _DIGITS_RE.match(t2):
+        return t1 + t2
+    if _CURRENCY_ONLY_RE.match(t1) and (_DIGITS_RE.match(t2) or _COMMA_THOUSAND_RE.match(t2)):
+        return t1 + t2
+    return None
+
+
+def _merge_numeric_pair(first: Word, second: Word, merged_text: str) -> Word:
+    asr_start = first.asr_start if first.asr_start is not None else first.start
+    asr_end = second.asr_end if second.asr_end is not None else second.end
+    aligned_start = first.aligned_start if first.aligned_start is not None else None
+    aligned_end = second.aligned_end if second.aligned_end is not None else None
+    alignment_score = None
+    if first.alignment_score is not None and second.alignment_score is not None:
+        alignment_score = min(first.alignment_score, second.alignment_score)
+    elif first.alignment_score is not None:
+        alignment_score = first.alignment_score
+    elif second.alignment_score is not None:
+        alignment_score = second.alignment_score
+
+    return replace(
+        first,
+        text=merged_text,
+        start=first.start,
+        end=second.end,
+        confidence=min(first.confidence, second.confidence),
+        asr_start=asr_start,
+        asr_end=asr_end,
+        aligned_start=aligned_start,
+        aligned_end=aligned_end,
+        alignment_score=alignment_score,
+        alignment_source=(
+            first.alignment_source
+            if first.alignment_source == second.alignment_source
+            else "asr"
+        ),
+    )
+
 
 def normalize_transcript_words(
     words: Sequence[Word],
@@ -25,7 +116,7 @@ def normalize_transcript_words(
     max_acronym_gap_seconds: float = DEFAULT_MAX_ACRONYM_GAP_SECONDS,
     min_token_confidence: float = DEFAULT_MIN_TOKEN_CONFIDENCE,
 ) -> list[Word]:
-    """Merge confidently timed, known acronyms without mutating input words.
+    """Merge confidently timed acronyms and numeric tokens without mutating input words.
 
     Unknown letter sequences are intentionally retained. Punctuation between
     letters, low-confidence tokens, or a gap above the configured threshold
@@ -35,6 +126,8 @@ def normalize_transcript_words(
         raise ValueError("max_acronym_gap_seconds must be non-negative")
     if not 0.0 <= min_token_confidence <= 1.0:
         raise ValueError("min_token_confidence must be between 0 and 1")
+
+    words = normalize_numeric_words(words)
 
     normalized: list[Word] = []
     index = 0

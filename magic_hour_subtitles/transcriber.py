@@ -127,7 +127,7 @@ def _transcribe_with_model(
     for segment in segments:
         for word in segment.words or []:
             text = word.word.strip()
-            if not text or word.start is None or word.end is None:
+            if not text or word.start is None or word.end is None or not any(c.isalnum() for c in text):
                 continue
             prob = float(getattr(word, "probability", 1.0)) if getattr(word, "probability", None) is not None else 1.0
             s_val = float(word.start)

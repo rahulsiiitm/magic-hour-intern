@@ -206,6 +206,66 @@ class TranscriptNormalizerPipelineTests(unittest.TestCase):
             ["the", "GPU", "is", "fast"],
         )
 
+    def test_merges_split_comma_thousands(self):
+        source = _words("It", "weighs", "over", "14", ",000", "tons")
+        normalized = normalize_transcript_words(source)
+        self.assertEqual(
+            [w.text for w in normalized],
+            ["It", "weighs", "over", "14,000", "tons"],
+        )
+
+    def test_merges_multiple_comma_thousands(self):
+        source = _words("cost", "1", ",000", ",000", "dollars")
+        normalized = normalize_transcript_words(source)
+        self.assertEqual(
+            [w.text for w in normalized],
+            ["cost", "1,000,000", "dollars"],
+        )
+
+    def test_merges_trailing_comma_digits(self):
+        source = _words("about", "14,", "000", "people")
+        normalized = normalize_transcript_words(source)
+        self.assertEqual(
+            [w.text for w in normalized],
+            ["about", "14,000", "people"],
+        )
+
+    def test_merges_split_decimals_and_currency(self):
+        source = _words("pi", "is", "3", ".14", "cost", "$", "50")
+        normalized = normalize_transcript_words(source)
+        self.assertEqual(
+            [w.text for w in normalized],
+            ["pi", "is", "3.14", "cost", "$50"],
+        )
+
+    def test_preserves_raw_asr_provenance_and_outer_timing_on_numeric_merge(self):
+        w1 = Word("14", 5.38, 5.84, confidence=0.92, asr_start=5.38, asr_end=5.84)
+        w2 = Word(",000", 5.84, 6.32, confidence=0.88, asr_start=5.84, asr_end=6.32)
+        from magic_hour_subtitles.transcript_normalizer import normalize_numeric_words
+        merged = normalize_numeric_words([w1, w2])
+        self.assertEqual(len(merged), 1)
+        m = merged[0]
+        self.assertEqual(m.text, "14,000")
+        self.assertEqual(m.start, 5.38)
+        self.assertEqual(m.end, 6.32)
+        self.assertEqual(m.asr_start, 5.38)
+        self.assertEqual(m.asr_end, 6.32)
+        self.assertAlmostEqual(m.confidence, 0.88)
+
+    def test_numeric_gap_exceeded_does_not_merge(self):
+        w1 = Word("14", 1.0, 1.5)
+        w2 = Word(",000", 2.5, 3.0)  # 1.0s gap > 0.5s threshold
+        from magic_hour_subtitles.transcript_normalizer import normalize_numeric_words
+        result = normalize_numeric_words([w1, w2])
+        self.assertEqual(len(result), 2)
+        self.assertEqual([w.text for w in result], ["14", ",000"])
+
+    def test_isolated_comma_thousand_expands_in_alignment_text(self):
+        from magic_hour_subtitles.forced_alignment import _alignment_text
+        self.assertEqual(_alignment_text(",000"), "thousand")
+        self.assertEqual(_alignment_text("14,000"), "fourteen thousand")
+
 
 if __name__ == "__main__":
     unittest.main()
+
