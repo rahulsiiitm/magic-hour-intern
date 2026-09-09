@@ -225,5 +225,36 @@ class CaptionCompositionTests(unittest.TestCase):
         )
 
 
+    def test_portrait_inline_preserves_measured_wrap_without_policy_switch(self):
+        phrase = "we can say that this"
+        plan = analyze_captions([Caption([Word(t, i * 0.5, (i + 1) * 0.5) for i, t in enumerate(phrase.split())])])[0]
+        # INLINE preserves measured wrapping. Callers that want editorial
+        # balancing must select TWO_LINE_BALANCED explicitly.
+        engine_portrait = LayoutEngine(
+            self.video, self.base_style, self.layout,
+            CaptionCompositionPolicy(CaptionComposition.INLINE),
+        )
+        geom_portrait = engine_portrait._dynamic_caption_geometry(plan)
+        lines_portrait = [[w.text for _, w in line] for line in geom_portrait[0]]
+        diag_portrait = engine_portrait.get_composition_diagnostics(plan)
+        self.assertEqual(lines_portrait, [["we", "can", "say", "that"], ["this"]])
+        self.assertEqual(diag_portrait.resolved_policy, CaptionComposition.INLINE.value)
+        self.assertIsNone(diag_portrait.fallback_composition)
+
+        # In landscape: remains INLINE (fits on one line or does not trigger portrait fallback)
+        video_landscape = VideoInfo(1280, 720, 30.0, 5.0)
+        style_landscape, layout_landscape = resolve_visual_config(
+            video_landscape, StyleConfig(style_v3=True), LayoutConfig(position="bottom-center-safe", max_lines=2),
+        )
+        engine_landscape = LayoutEngine(
+            video_landscape, style_landscape, layout_landscape,
+            CaptionCompositionPolicy(CaptionComposition.INLINE),
+        )
+        geom_landscape = engine_landscape._dynamic_caption_geometry(plan)
+        diag_landscape = engine_landscape.get_composition_diagnostics(plan)
+        self.assertEqual(diag_landscape.resolved_policy, CaptionComposition.INLINE.value)
+        self.assertIsNone(diag_landscape.fallback_composition)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -769,6 +769,10 @@ class LayoutEngine:
                 ))
             steps.append((start + anim_dur, end, 1.0, 1.0, 0, False, 1.0))
 
+        phrase_span = self._phrase_accumulation_span(plan)
+        phrase_span_indices = set(phrase_span)
+        is_phrase_completing = bool(phrase_span) and active_index == phrase_span[-1]
+
         result = []
         for sub_start, sub_end, factor, opacity, y_shift, is_enter, progress in steps:
             visible = []
@@ -788,7 +792,15 @@ class LayoutEngine:
                 offset_ms = getattr(self.style, "perceptual_word_offset_ms", 30)
                 w_rev_t = w_obj.visual_reveal_time(offset_ms) if hasattr(w_obj, "visual_reveal_time") else (w_aligned_s + offset_ms / 1000.0)
 
-                if is_enter:
+                if is_phrase_completing and index in phrase_span_indices:
+                    # The final phrase token still owns its opacity clock. The
+                    # entire now-visible phrase shares one subtle scale settle;
+                    # no future token is added by this branch.
+                    settle_factor = 1.0 + (factor - 1.0) * 0.6
+                    word_scale = base * settle_factor
+                    word_opacity = opacity if active else 1.0
+                    word_y_shift = 0
+                elif is_enter:
                     word_scale = base * factor
                     word_opacity = opacity
                     word_y_shift = y_shift
@@ -825,6 +837,32 @@ class LayoutEngine:
                 caption_enter_progress=progress,
             ))
         return result, anim_dur, anim_status
+
+    def _phrase_accumulation_span(self, plan: CaptionPlan) -> tuple[int, ...]:
+        """Return a safe phrase span, or empty to preserve WORD reveal.
+
+        Composition has already measured and positioned the complete caption
+        before word states are created. Reuse that result instead of adding a
+        second layout path for phrase accumulation.
+        """
+        policy = self.composition_policy
+        if (
+            not self.style_behavior.is_v3
+            or policy is None
+            or not policy.phrase_accumulate
+            or not self.style.enable_animation
+        ):
+            return ()
+        span = self._hero_indices(plan)
+        if len(span) < 2 or tuple(range(span[0], span[-1] + 1)) != span:
+            return ()
+        diagnostics = self.get_composition_diagnostics(plan)
+        if diagnostics is None or len(diagnostics.resolved_lines) > min(2, self.layout.max_lines):
+            return ()
+        left, top, right, bottom = diagnostics.layout_bbox
+        if left < 0 or top < 0 or right > self.video.width or bottom > self.video.height:
+            return ()
+        return span
 
     def get_timing_diagnostics_summary(self) -> dict:
         """Aggregate summary of word reveal timing calibration."""

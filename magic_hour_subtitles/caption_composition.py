@@ -29,6 +29,10 @@ class CaptionCompositionPolicy:
     backplate_alpha: int | None = None
     backplate_padding_ratio: float | None = None
     backplate_radius_ratio: float | None = None
+    # Evaluation-only reveal behavior. Layout and renderer primitives stay the
+    # same; LayoutEngine falls back to ordinary WORD reveal when the span or
+    # resolved geometry is not safe for a shared settle.
+    phrase_accumulate: bool = False
 
     def __post_init__(self) -> None:
         span = self.hero_span
