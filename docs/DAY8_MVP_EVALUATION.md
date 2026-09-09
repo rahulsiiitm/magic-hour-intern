@@ -74,7 +74,7 @@ Those are the evaluation-only additions. No production module or dependency chan
 |---|---|
 | `scripts/evaluate_mvp_candidates.py` | Shared production planning, bounded candidate selection, existing rendering/comparison helpers, timing/raster/decode diagnostics, optional encoded timing witness, and measured report inventory. |
 | `benchmarks/day8_mvp_manifest.json` | Five controlled benchmark excerpts plus one clean narrative finalist validation; exact source references, durations, presets and source-caption caveats. |
-| `benchmarks/day8_bucket_transcript.txt` | Evaluation workaround through the existing supplied-transcript API: spells the existing benchmark's `14 ,000` as `fourteen thousand`, then runs fresh acoustic alignment. |
+| `benchmarks/day8_bucket_transcript.txt` | Evaluation workaround through the existing supplied-transcript API: spells the existing benchmark's `14 ,000` as `fourteen thousand`, then runs fresh acoustic alignment. Intentionally window-truncated to match the 12.0s sample duration (ending on "there"). |
 | `tests/test_mvp_candidate_evaluation.py` | Seven focused tests for selection, invariants, repeated words, deliberate early/missing states, mixed-policy continuity and missing tail-frame extraction. |
 | `docs/DAY8_MVP_EVALUATION.md` | Assessment, evidence, decisions and Day 9 priorities. |
 | `docs/day8_mvp_candidate.json` | Machine-readable candidate, category choices, exclusions and acceptance blockers. |
@@ -301,7 +301,7 @@ bounded existing behavior with safer encoded timing than the zero-offset control
   overlapping Friends result cannot support a clean-layout beauty claim. No
   removal/inpainting was attempted. The clean story supplement addresses part of
   this gap without inventing synthetic speech.
-- Some excerpts end mid-utterance. Their final words/holds are boundary checks,
+- Some excerpts end mid-utterance (e.g. Bucket ends at 12 s on “there”). Their final words/holds are boundary checks,
   not evidence of natural sentence ending. The full original videos were not
   rendered in this pass.
 - Visual judgments come from inspected rendered frames, composition boards and
