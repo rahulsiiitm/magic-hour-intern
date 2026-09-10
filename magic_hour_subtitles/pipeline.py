@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Callable
 
 from .caption_analysis import analyze_captions
-from .caption_composition import CaptionCompositionPolicy
+from .caption_composition import CaptionCompositionPolicy, apply_composition_effects
 from .caption_chunker import (
     chunk_words,
     fit_captions_to_line_limit,
@@ -20,6 +20,12 @@ from .caption_style_presets import (
     apply_caption_style_preset,
     caption_style_preset_metadata,
     resolve_caption_style_preset,
+)
+from .podcast_placement import (
+    PodcastPlacementPlanner,
+    PodcastStabilityConfig,
+    is_podcast_category,
+    trim_post_speech_tails_at_cuts,
 )
 from .compositor import compose
 from .content_classification import (
@@ -58,6 +64,8 @@ from .pipeline_support import (
     _validate_caption_coverage,
     _validate_plan_coverage,
     _validate_state_coverage,
+    _enforce_bottom_safe_margin,
+    _print_per_plan_diagnostics,
 )
 from .style_resolver import resolve_pipeline_style
 from .style_selector import STYLE_SELECTOR
@@ -213,6 +221,10 @@ def run_pipeline(
         profile = STYLE_SELECTOR.select(effective_category)
         if profile.placement_policy is not PlacementPolicyType.BOTTOM_CENTER_SAFE:
             raise ValueError(f"Placement policy not implemented: {profile.placement_policy.value}")
+        if style_behavior.is_v3 and profile.composition_policy is not None:
+            composition_policy = CaptionCompositionPolicy(
+                composition=profile.composition_policy,
+            )
         if (
             config.auto_classify_content
             and caption_style_preset is None
@@ -223,9 +235,6 @@ def run_pipeline(
                 profile.caption_style_preset
             )
             caption_style_preset_source = "automatic"
-            composition_policy = CaptionCompositionPolicy(
-                composition=profile.composition_policy,
-            )
     if behavior_policy is not None:
         placement_preference = resolve_placement_preference(
             behavior_policy,
@@ -325,6 +334,8 @@ def run_pipeline(
             "font_size": resolved_style.font_size,
             "hero_scale": resolved_style.editorial_scale,
         }
+    if composition_policy is not None and style_behavior.is_v3:
+        resolved_style = apply_composition_effects(resolved_style, composition_policy)
     portrait = is_portrait(video_info)
     if config.caption_diagnostics:
         print(
@@ -438,26 +449,56 @@ def run_pipeline(
         plans = apply_caption_behavior_to_plans(plans, behavior_policy)
         _validate_plan_coverage(words, plans)
         vision_summary: tuple[str, int, float] | None = None
+        planner_type = "fixed"
         if (config.smart_placement or config.behind_subject) and plans:
             _notify(progress_callback, "Analyzing video frames", 0, 1)
             try:
                 _release_gpu_cache()
                 analyzer = VisionAnalyzer(config.vision)
                 analyses = analyzer.analyze(input_path, video_info)
-                planner_kwargs = {"hysteresis": config.vision.hysteresis}
-                if style_behavior.adaptive_placement:
-                    planner_kwargs["person_safe_threshold"] = (
-                        style_behavior.person_safe_threshold
+                _is_podcast_v3 = (
+                    style_behavior.is_v3
+                    and effective_category is not None
+                    and is_podcast_category(effective_category.value)
+                )
+                if _is_podcast_v3:
+                    podcast_planner = PodcastPlacementPlanner(
+                        video_info,
+                        resolved_layout,
+                        category=effective_category.value,
+                        stability=PodcastStabilityConfig(enable_v1_1=True),
                     )
-                    planner_kwargs["adaptive"] = True
-                    planner_kwargs["reveal_offset"] = max(0, resolved_style.perceptual_word_offset_ms) / 1000.0
-                if placement_preference is not None:
-                    planner_kwargs["preference"] = placement_preference
-                planner = PlacementPlanner(video_info, resolved_layout, **planner_kwargs)
-                caption_sizes = [
-                    engine.measure_dynamic_caption(plan) for plan in plans
-                ]
-                placement_plans = planner.plan(plans, analyses, caption_sizes)
+                    podcast_plans, _podcast_decisions = podcast_planner.plan_placements(
+                        plans, analyses, engine
+                    )
+                    placement_plans = podcast_plans
+                    planner_type = "podcast-v1.1"
+                else:
+                    planner_kwargs = {"hysteresis": config.vision.hysteresis}
+                    if style_behavior.adaptive_placement:
+                        planner_kwargs["person_safe_threshold"] = (
+                            style_behavior.person_safe_threshold
+                        )
+                        # Superseded in restored production path: do not split captions into shifting cut sub-segments
+                        planner_kwargs["adaptive"] = False
+                    if placement_preference is not None:
+                        planner_kwargs["preference"] = placement_preference
+                    planner = PlacementPlanner(video_info, resolved_layout, **planner_kwargs)
+                    caption_sizes = [
+                        engine.measure_dynamic_caption(plan) for plan in plans
+                    ]
+                    placement_plans = planner.plan(plans, analyses, caption_sizes)
+                    planner_type = "general"
+
+                if portrait and placement_plans:
+                    placement_plans = _enforce_bottom_safe_margin(
+                        placement_plans,
+                        engine,
+                        video_info,
+                        safe_fraction=0.90,
+                        diagnostics=config.caption_diagnostics,
+                    )
+
                 if not placement_plans:
                     placement_source = "fallback"
                     placement_fallback_reason = "visual analysis returned no usable placement"
@@ -481,6 +522,18 @@ def run_pipeline(
             states = engine.build_dynamic_states(plans, placement_plans)
         else:
             states = engine.build_dynamic_states(plans)
+
+        if style_behavior.is_v3 and analyses:
+            cut_timestamps = sorted({
+                round(float(f.timestamp), 3)
+                for f in analyses
+                if getattr(f, "scene_cut", False)
+            })
+            if cut_timestamps:
+                states, _trim_records = trim_post_speech_tails_at_cuts(states, plans, cut_timestamps)
+                if config.caption_diagnostics and _trim_records:
+                    print(f"\nCUT TAIL TRIM: {len(_trim_records)} state(s) trimmed at cut boundaries")
+
         if style_behavior.progressive_reveal:
             _validate_state_coverage(words, states, progressive=True)
         else:
@@ -520,7 +573,17 @@ def run_pipeline(
                     f"\nVISION: device={device}, analyzed_frames={frame_count}, "
                     f"analyzed_masks={frame_count}, elapsed={elapsed:.2f}s"
                 )
+                print(f"PLANNER: type={planner_type}")
                 _print_placement_diagnostics(placement_plans)
+            _print_per_plan_diagnostics(
+                plans,
+                placement_plans,
+                engine,
+                video_info,
+                effective_category=effective_category.value if effective_category is not None else None,
+                planner_type=planner_type,
+                composition_policy=composition_policy.composition.value if composition_policy is not None else None,
+            )
             if config.behind_subject:
                 _print_occlusion_diagnostics(
                     plans,

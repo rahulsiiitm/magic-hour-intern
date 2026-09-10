@@ -1181,6 +1181,37 @@ class LayoutEngine:
         )
         return (int(round(width)), int(round(height)))
 
+    def measure_final_visual_bbox(
+        self,
+        plan: CaptionPlan,
+        placement: Placement,
+    ) -> tuple[int, int, int, int]:
+        """Compute the exact visual bounding box (left, top, right, bottom) of the positioned caption.
+
+        Reuses the exact run measurement, slot positioning, and shadow padding
+        as Renderer._render_v3 to eliminate any drift.
+        """
+        from math import floor, ceil
+        positioned = self._position_dynamic_caption(plan, placement)
+        runs = []
+        for word_index, rw in positioned:
+            if not rw.text:
+                continue
+            scale = self._dynamic_word_max_scale(plan, word_index)
+            run = measure_word(self.style, rw.text, rw.font_role, scale)
+            x = rw.x - (min(0, run.bbox[0]) + max(run.advance, run.bbox[2])) / 2
+            y = rw.y
+            runs.append((rw, run, x, y))
+        if not runs:
+            return (placement.x, placement.y, placement.x + placement.width, placement.y + placement.height)
+        ink_left = floor(min(x + r.bbox[0] for w, r, x, y in runs))
+        ink_top = floor(min(y + r.bbox[1] for w, r, x, y in runs))
+        ink_right = ceil(max(x + r.bbox[2] for w, r, x, y in runs))
+        ink_bottom = ceil(max(y + r.bbox[3] for w, r, x, y in runs))
+        pad = shadow_padding(self.style)
+        offset = max(0, getattr(self.style, "shadow_offset", 0))
+        return (ink_left - pad, ink_top - pad, ink_right + pad + offset, ink_bottom + pad + offset)
+
     def dynamic_line_count(self, plan: CaptionPlan) -> int:
         """Return the measured line count for a dynamic caption."""
         lines, *_rest = self._dynamic_caption_geometry(plan)

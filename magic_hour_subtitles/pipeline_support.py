@@ -368,3 +368,94 @@ def _notify(
 ) -> None:
     if callback is not None:
         callback(phase, current, total)
+
+
+def _enforce_bottom_safe_margin(
+    placement_plans: list[PlacementPlan],
+    engine: LayoutEngine,
+    video_info: VideoInfo,
+    *,
+    safe_fraction: float = 0.90,
+    diagnostics: bool = False,
+) -> list[PlacementPlan]:
+    """Enforce that the final visible rendered caption bounding box bottom does not exceed safe_fraction * height.
+
+    Calculates the upward correction once for the complete display segment using the exact same
+    measured visual bounding box as Renderer._render_v3 (measure_final_visual_bbox).
+    Preserves this correction across all reveal and animation states.
+    """
+    from dataclasses import replace
+
+    max_allowed_bottom = int(round(video_info.height * safe_fraction))
+    adjusted: list[PlacementPlan] = []
+
+    for plan in placement_plans:
+        placement = plan.placement
+        is_bottom = (
+            "bottom" in getattr(placement, "name", "").lower()
+            or placement.y > video_info.height * 0.5
+        )
+        if not is_bottom:
+            adjusted.append(plan)
+            continue
+
+        _left, _top, _right, visual_bottom = engine.measure_final_visual_bbox(
+            plan.caption_plan, placement
+        )
+
+        if visual_bottom > max_allowed_bottom:
+            correction = visual_bottom - max_allowed_bottom
+            new_y = max(0, placement.y - correction)
+            new_placement = replace(placement, y=new_y)
+            adjusted.append(replace(plan, placement=new_placement))
+            if diagnostics:
+                norm_bottom = (visual_bottom - correction) / video_info.height
+                print(
+                    f"SAFE BOTTOM ENFORCED: caption={plan.caption_plan.caption.text!r} "
+                    f"raw_bottom={visual_bottom}px allowed={max_allowed_bottom}px "
+                    f"correction=-{correction}px final_norm_bottom={norm_bottom:.3f}"
+                )
+        else:
+            adjusted.append(plan)
+            if diagnostics:
+                norm_bottom = visual_bottom / video_info.height
+                print(
+                    f"SAFE BOTTOM OK: caption={plan.caption_plan.caption.text!r} "
+                    f"visual_bottom={visual_bottom}px allowed={max_allowed_bottom}px "
+                    f"norm_bottom={norm_bottom:.3f}"
+                )
+
+    return adjusted
+
+
+def _print_per_plan_diagnostics(
+    plans: list[CaptionPlan],
+    placement_plans: list[PlacementPlan] | None,
+    engine: LayoutEngine,
+    video_info: VideoInfo,
+    *,
+    effective_category: str | None,
+    planner_type: str,
+    composition_policy: str | None,
+) -> None:
+    print("\n--- PER-PLAN CAPTION DIAGNOSTICS ---")
+    placements_by_id = {id(p.caption_plan): p for p in (placement_plans or [])}
+    for idx, plan in enumerate(plans):
+        pp = placements_by_id.get(id(plan))
+        anchor_name = pp.placement.name if pp else "fixed"
+        pos_y = pp.placement.y if pp else 0
+        if pp:
+            _l, _t, _r, vis_bottom = engine.measure_final_visual_bbox(plan, pp.placement)
+            norm_bottom = f"{vis_bottom / video_info.height:.3f}"
+        else:
+            vis_bottom = 0
+            norm_bottom = "N/A"
+        hero_idx = getattr(plan, "v3_hero_index", None)
+        print(
+            f"Plan {idx}: text={plan.caption.text!r} | category={effective_category} | "
+            f"planner={planner_type} | anchor={anchor_name} (y={pos_y}) | "
+            f"vis_bottom={vis_bottom} (norm={norm_bottom}) | "
+            f"hero_idx={hero_idx} | composition={composition_policy}"
+        )
+    print("------------------------------------\n")
+

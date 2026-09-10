@@ -464,10 +464,11 @@ class PipelineConfig:
     cpu_model: str | None = None
     dynamic_captions: bool = False
     caption_diagnostics: bool = False
-    smart_placement: bool = False
+    smart_placement: bool | None = None
     # Placement precedence: manual position > explicit smart choice > category
     # preference > generic fixed fallback. This distinguishes opt-out from unset.
-    smart_placement_is_manual: bool = False
+    smart_placement_is_manual: bool | None = None
+    prosody_enabled: bool = False
     vision: VisionConfig = field(default_factory=VisionConfig)
     behind_subject: bool = False
     behind_subject_min_overlap: float = 0.10
@@ -494,6 +495,16 @@ class PipelineConfig:
     caption_style_preset: str | None = None
 
     def __post_init__(self) -> None:
+        if self.smart_placement_is_manual is None:
+            if self.smart_placement is None:
+                self.smart_placement = False
+                self.smart_placement_is_manual = False
+            else:
+                self.smart_placement = bool(self.smart_placement)
+                self.smart_placement_is_manual = True
+        else:
+            self.smart_placement = bool(self.smart_placement) if self.smart_placement is not None else False
+            self.smart_placement_is_manual = bool(self.smart_placement_is_manual)
         if self.content_category is not None:
             self.content_category = ContentCategory(self.content_category)
         if self.content_classifier_mode not in {"heuristic", "semantic", "hybrid"}:

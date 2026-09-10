@@ -177,7 +177,7 @@ _CATEGORY_BEHAVIORS = {
     ContentCategory.PODCAST_INTERVIEW: CaptionBehaviorPolicy(
         "bottom", "center", MotionIntensity.LOW, EmphasisIntensity.MODERATE,
         EditorialAllowance.RARE, CaptionStability.HIGH, 2,
-        ScaleTendency.RESTRAINED, False, FutureAvoidanceTarget.SUBJECT,
+        ScaleTendency.RESTRAINED, True, FutureAvoidanceTarget.SUBJECT,
         smart_region_priority=("bottom-center", "bottom-left", "bottom-right"),
     ),
     ContentCategory.TALKING_HEAD: CaptionBehaviorPolicy(
