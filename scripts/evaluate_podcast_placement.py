@@ -1,4 +1,7 @@
-"""Evaluation script for CUT-LOCKED PODCAST PLACEMENT.
+"""Podcast placement evaluation entry point.
+
+The CLI runs placement-only multi-clip V1 probes. The original ``run`` function
+below remains available to reproduce the previous speech-aligned shot-lock study.
 
 Evaluates an interview/podcast clip with shot variations (single speaker, two-shot)
 and compares:
@@ -191,4 +194,5 @@ def run():
 
 
 if __name__ == "__main__":
-    run()
+    from scripts.podcast_stability_evaluation import main
+    main()

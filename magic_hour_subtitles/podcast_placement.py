@@ -1,5 +1,8 @@
 """Evaluation-only placement policy strictly for podcast and interview videos.
 
+Pass PodcastStabilityConfig to opt into V1 scored hysteresis. Without it,
+the original per-caption/cut-locked modes remain available for replay comparison.
+
 Places captions reactively based on person presence and positions in the frame:
 - One person on RIGHT  -> LEFT_MIDDLE
 - One person on LEFT   -> RIGHT_MIDDLE
@@ -16,19 +19,18 @@ at actual camera cuts or when sustained unsafe conditions occur.
 from __future__ import annotations
 
 from collections import Counter
-from dataclasses import dataclass
-from pathlib import Path
+from dataclasses import dataclass, field, replace
 from typing import Sequence
 
 import cv2
 import numpy as np
 
-from .layout import BOTTOM_CENTER_SAFE, BOTTOM_CENTER_SAFE_ANCHOR_Y, LayoutEngine
-from .models import CaptionPlan, FrameAnalysis, LayoutConfig, Placement, PlacementPlan, VideoInfo
+from .layout import (BOTTOM_CENTER_SAFE, BOTTOM_CENTER_SAFE_ANCHOR_Y, LayoutEngine,
+                     LEFT_MIDDLE, RIGHT_MIDDLE, CENTER_MIDDLE)
+from .models import (CaptionPlan, FrameAnalysis, LayoutConfig, Placement, PlacementPlan,
+                     SubtitleState, VideoInfo)
+from .placement import _upper_person_map
 
-LEFT_MIDDLE = "LEFT_MIDDLE"
-RIGHT_MIDDLE = "RIGHT_MIDDLE"
-CENTER_MIDDLE = "CENTER_MIDDLE"
 ALLOWED_PODCAST_PLACEMENTS = (
     LEFT_MIDDLE,
     RIGHT_MIDDLE,
@@ -66,6 +68,57 @@ class PodcastPlacementDecision:
     fallback_reason: str = ""
     shot_id: int = 0
     shot_locked_placement: str = ""
+    candidate_metrics: dict[str, dict[str, float]] = field(default_factory=dict)
+    selection_reason: str = ""
+    score_improvement: float = 0.0
+    held_seconds: float = 0.0
+    zero_sample_recovered: bool = False
+    retained_during_uncertainty: bool = False
+    stale_evidence_fallback: bool = False
+
+
+@dataclass(frozen=True)
+class PodcastStabilityConfig:
+    """Opt-in V1/V1.1 thresholds; costs and overlaps are normalized, time is seconds."""
+
+    min_hold_seconds: float = 3.0
+    improvement_threshold: float = 0.20
+    person_unsafe_threshold: float = 0.15
+    head_unsafe_threshold: float = 0.05
+    min_detection_confidence: float = 0.66
+    preference_bonus: float = 0.04
+    enable_v1_1: bool = False
+    max_borrow_sample_distance_seconds: float = 0.50
+    max_stale_evidence_seconds: float = 2.0
+    clip_tails_at_cuts: bool = False
+
+    def __post_init__(self):
+        for name, value in self.__dict__.items():
+            if isinstance(value, bool):
+                continue
+            if not np.isfinite(value) or value < 0:
+                raise ValueError(f"Invalid podcast stability {name}: {value}")
+            if name in ("improvement_threshold", "person_unsafe_threshold", "head_unsafe_threshold", "min_detection_confidence", "preference_bonus") and value > 1:
+                raise ValueError(f"Invalid podcast stability {name}: {value}")
+
+
+def select_stable_anchor(
+    metrics: dict[str, dict[str, float]], candidate: str, previous: str | None,
+    held_seconds: float, config: PodcastStabilityConfig,
+) -> tuple[str, str]:
+    """Retain acceptable anchors; safety escapes bypass the temporal hold."""
+    if previous is None:
+        return candidate, "initial_selection"
+    if candidate == previous:
+        return previous, "current_best"
+    current, alternative = metrics[previous], metrics[candidate]
+    if current["unsafe"] and (not alternative["unsafe"] or alternative["risk"] < current["risk"] - 1e-6):
+        return candidate, "unsafe_escape"
+    if held_seconds < config.min_hold_seconds:
+        return previous, "minimum_hold"
+    if current["score"] - alternative["score"] < config.improvement_threshold:
+        return previous, "insufficient_improvement"
+    return candidate, "meaningful_improvement"
 
 
 def extract_frame_persons(
@@ -184,12 +237,14 @@ class PodcastPlacementPlanner:
         layout: LayoutConfig,
         category: str = "podcast-interview",
         cut_locked: bool = True,
+        stability: PodcastStabilityConfig | None = None,
     ) -> None:
         self.video = video
         self.layout = layout
         self.category = category
         self.is_podcast = is_podcast_category(category)
         self.cut_locked = cut_locked
+        self.stability = stability
 
     def sample_caption_analyses(
         self,
@@ -308,7 +363,11 @@ class PodcastPlacementPlanner:
         frame_analyses: Sequence[FrameAnalysis] | None = None,
         layout_engine: LayoutEngine | None = None,
     ) -> tuple[list[PlacementPlan], list[PodcastPlacementDecision]]:
-        """Plan stable, cut-locked placements across continuous caption plans."""
+        """Plan V1/V1.1 hysteresis when configured, otherwise preserve legacy modes."""
+        if self.stability is not None:
+            if self.stability.enable_v1_1:
+                return self._plan_v1_1(plans, frame_analyses, layout_engine)
+            return self._plan_v1(plans, frame_analyses, layout_engine)
         placement_plans: list[PlacementPlan] = []
         decisions: list[PodcastPlacementDecision] = []
 
@@ -471,3 +530,291 @@ class PodcastPlacementPlanner:
             prev_plan = plan
 
         return placement_plans, decisions
+
+    def v1_samples(self, plan: CaptionPlan, analyses: Sequence[FrameAnalysis]) -> list[FrameAnalysis]:
+        """Use evidence within this caption only; absent coverage is uncertainty."""
+        local = [f for f in analyses if plan.caption.start <= f.timestamp < plan.caption.end]
+        return self.sample_caption_analyses(plan, local)
+
+    def v1_metrics(
+        self, sampled: Sequence[FrameAnalysis], caption_size: tuple[int, int],
+        preferred: str = BOTTOM_CENTER_SAFE,
+    ) -> tuple[dict[str, Placement], dict[str, dict[str, float]]]:
+        """Score full rendered rectangles, including a conservative upper-person proxy.
+
+        The proxy is shared with the general placement planner; it is not a face detector.
+        Median body occupancy suppresses isolated gestures, while peak upper-person
+        occupancy protects short potential face intrusions.
+        """
+        config = self.stability or PodcastStabilityConfig()
+        width, height = map(int, caption_size)
+        head_maps = [_upper_person_map(f.person_map) for f in sampled]
+        metrics, coordinates = {}, {}
+        for name in ALLOWED_PODCAST_PLACEMENTS:
+            coord = compute_placement_coordinates(name, self.video, self.layout, caption_size)
+            # LayoutEngine uses the measured size, not Placement.width to wrap text.
+            # Never score a truncated rectangle as if it represented rendered text.
+            x = max(self.layout.margin_x, min(coord.x, self.video.width-self.layout.margin_x-width))
+            y = max(self.layout.margin_y, min(coord.y, self.video.height-self.layout.margin_y-height))
+            coord = Placement(name, x, y, width, height)
+            coordinates[name] = coord
+            body = [measure_region_occupancy(f.person_map, coord, self.video) for f in sampled]
+            heads = [measure_region_occupancy(m, coord, self.video) for m in head_maps]
+            foreground = [measure_region_occupancy(f.foreground_map, coord, self.video) for f in sampled]
+            person = float(np.median(body)) if body else 0.0
+            head = max(heads, default=0.0)
+            subject = float(np.median(foreground)) if foreground else 0.0
+            clearance = min(x-self.layout.margin_x, y-self.layout.margin_y,
+                            self.video.width-self.layout.margin_x-x-width,
+                            self.video.height-self.layout.margin_y-y-height)
+            risk = person + 3 * head + 0.25 * subject + (10 if clearance < 0 else 0)
+            metrics[name] = dict(person=person, head_proxy=head, subject=subject,
+                                 peak_person=max(body, default=0.0), edge_clearance_px=clearance,
+                                 risk=risk, score=risk-config.preference_bonus*(name == preferred),
+                                 unsafe=bool(person > config.person_unsafe_threshold or
+                                             head > config.head_unsafe_threshold or clearance < 0))
+        return coordinates, metrics
+
+    def _plan_v1(
+        self, plans: list[CaptionPlan], frame_analyses: Sequence[FrameAnalysis] | None,
+        layout_engine: LayoutEngine | None,
+    ) -> tuple[list[PlacementPlan], list[PodcastPlacementDecision]]:
+        config = self.stability
+        assert config is not None
+        analyses = sorted(frame_analyses or [], key=lambda f: f.timestamp)
+        results, decisions = [], []
+        previous, previous_start, switched_at, shot_id = None, None, 0.0, 0
+        for plan in plans:
+            start = plan.caption.start
+            size = (layout_engine.measure_dynamic_caption(plan) if layout_engine else
+                    (int(self.video.width*.32), int(self.video.height*.08)))
+            sampled = self.v1_samples(plan, analyses)
+            preferred, _, centers, _, _ = self._resolve_shot_composition(sampled, size)
+            counts = [len(extract_frame_persons(f.person_map)) for f in sampled]
+            count = Counter(counts).most_common(1)[0][0] if counts else 0
+            agreement = counts.count(count)/len(counts) if counts else 0.0
+            detection_confidence = float(np.median([f.person_confidence for f in sampled])) if sampled else 0.0
+            confidence = min(agreement, detection_confidence)
+            uncertain = (not sampled or confidence < config.min_detection_confidence or count not in (1, 2))
+            # Only explicit cuts advance shot metadata. Composition jitter is not a cut,
+            # and each cut belongs to exactly one interval between caption starts.
+            if previous_start is None or any(previous_start < f.timestamp <= start and f.scene_cut for f in analyses):
+                shot_id += 1
+            coordinates, metrics = self.v1_metrics(sampled, size, preferred)
+            safe = [n for n in ALLOWED_PODCAST_PLACEMENTS if not metrics[n]["unsafe"]]
+            eligible = safe or list(ALLOWED_PODCAST_PLACEMENTS)
+            # Stable tie order: normal fallback, composition preference, then registry order.
+            order = list(dict.fromkeys([BOTTOM_CENTER_SAFE, preferred, *ALLOWED_PODCAST_PLACEMENTS]))
+            candidate = min(eligible, key=lambda n: (metrics[n]["score"], order.index(n)))
+            held = max(0.0, start-switched_at) if previous else 0.0
+            if (self.is_podcast and uncertain and previous is not None and count in (1, 2)
+                    and detection_confidence >= config.min_detection_confidence
+                    and not metrics[previous]["unsafe"]):
+                # Count disagreement is not evidence that a previously safe region
+                # became occupied. Keep reliable spatial evidence separate from composition.
+                candidate, final, reason = BOTTOM_CENTER_SAFE, previous, "uncertain_composition_retained"
+            elif not self.is_podcast or uncertain:
+                candidate = final = BOTTOM_CENTER_SAFE
+                reason = ("non_podcast_category" if not self.is_podcast else
+                          "no_visual_samples" if not sampled else "uncertain_detection")
+            else:
+                final, reason = select_stable_anchor(metrics, candidate, previous, held, config)
+            improvement = metrics[previous]["score"]-metrics[candidate]["score"] if previous else 0.0
+            results.append(PlacementPlan(caption_plan=plan, placement=coordinates[final],
+                                         scores={n: m["score"] for n, m in metrics.items()}))
+            decisions.append(PodcastPlacementDecision(
+                timestamp=round(start, 3), detected_person_count=count,
+                coarse_person_centers=centers, center_gap_safe=not metrics[CENTER_MIDDLE]["unsafe"],
+                candidate_placement=candidate, previous_placement=previous, final_placement=final,
+                confidence=confidence, fallback_reason=reason if uncertain or not self.is_podcast else "",
+                shot_id=shot_id, shot_locked_placement=final, candidate_metrics=metrics,
+                selection_reason=reason, score_improvement=improvement, held_seconds=held))
+            if final != previous:
+                switched_at = start
+            previous, previous_start = final, start
+        return results, decisions
+
+    def _plan_v1_1(
+        self, plans: list[CaptionPlan], frame_analyses: Sequence[FrameAnalysis] | None,
+        layout_engine: LayoutEngine | None,
+    ) -> tuple[list[PlacementPlan], list[PodcastPlacementDecision]]:
+        config = self.stability
+        assert config is not None
+        analyses = sorted(frame_analyses or [], key=lambda f: f.timestamp)
+        cuts = [round(float(f.timestamp), 3) for f in analyses if getattr(f, "scene_cut", False)]
+        results, decisions = [], []
+        previous, previous_start, switched_at, shot_id = None, None, 0.0, 0
+        last_reliable_time = None
+        last_reliable_anchor_safe = False
+
+        for plan in plans:
+            start = plan.caption.start
+            end = plan.caption.end
+            midpoint = (start + end) / 2
+            size = (layout_engine.measure_dynamic_caption(plan) if layout_engine else
+                    (int(self.video.width * .32), int(self.video.height * .08)))
+
+            sampled = self.v1_samples(plan, analyses)
+            zero_sample_recovered = False
+            retained_during_uncertainty = False
+            stale_evidence_fallback = False
+
+            if not sampled:
+                # Step 1 & 2: Locate nearest valid sample within max_borrow_sample_distance_seconds
+                candidates = [
+                    f for f in analyses
+                    if not getattr(f, "scene_cut", False)
+                    and abs(f.timestamp - midpoint) <= config.max_borrow_sample_distance_seconds
+                    and f.person_confidence >= config.min_detection_confidence
+                    and not any(min(f.timestamp, start) <= c <= max(f.timestamp, end) for c in cuts)
+                ]
+                if candidates:
+                    nearest = min(candidates, key=lambda f: abs(f.timestamp - midpoint))
+                    sampled = [nearest]
+                    zero_sample_recovered = True
+
+            if sampled:
+                preferred, _, centers, _, _ = self._resolve_shot_composition(sampled, size)
+                counts = [len(extract_frame_persons(f.person_map)) for f in sampled]
+                count = Counter(counts).most_common(1)[0][0] if counts else 0
+                agreement = counts.count(count) / len(counts) if counts else 0.0
+                detection_confidence = float(np.median([f.person_confidence for f in sampled])) if sampled else 0.0
+                confidence = min(agreement, detection_confidence)
+                uncertain = (confidence < config.min_detection_confidence or count not in (1, 2))
+                coordinates, metrics = self.v1_metrics(sampled, size, preferred)
+            else:
+                preferred, centers, count, agreement, detection_confidence, confidence = BOTTOM_CENTER_SAFE, [], 0, 0.0, 0.0, 0.0
+                uncertain = True
+                coordinates, metrics = self.v1_metrics([], size, preferred)
+
+            if previous_start is None or any(previous_start < f.timestamp <= start and f.scene_cut for f in analyses):
+                shot_id += 1
+
+            safe = [n for n in ALLOWED_PODCAST_PLACEMENTS if not metrics[n]["unsafe"]]
+            eligible = safe or list(ALLOWED_PODCAST_PLACEMENTS)
+            order = list(dict.fromkeys([BOTTOM_CENTER_SAFE, preferred, *ALLOWED_PODCAST_PLACEMENTS]))
+            candidate = min(eligible, key=lambda n: (metrics[n]["score"], order.index(n)))
+            held = max(0.0, start - switched_at) if previous else 0.0
+
+            staleness = (start - last_reliable_time) if last_reliable_time is not None else 999.0
+
+            if not self.is_podcast:
+                candidate = final = BOTTOM_CENTER_SAFE
+                reason = "non_podcast_category"
+            elif not sampled:
+                # Step 3: Attempt to retain previous anchor if recent evidence was safe
+                if (previous is not None and last_reliable_time is not None
+                        and staleness <= config.max_stale_evidence_seconds
+                        and last_reliable_anchor_safe):
+                    candidate, final = BOTTOM_CENTER_SAFE, previous
+                    reason = "retained_previous_anchor_zero_samples"
+                    retained_during_uncertainty = True
+                else:
+                    candidate = final = BOTTOM_CENTER_SAFE
+                    reason = "no_visual_samples"
+            elif uncertain:
+                # Confirmed unsafe requires reliable detection of person in previous anchor
+                confirmed_unsafe = (
+                    previous is not None
+                    and count in (1, 2)
+                    and detection_confidence >= config.min_detection_confidence
+                    and metrics[previous]["unsafe"]
+                )
+                if confirmed_unsafe:
+                    final, reason = select_stable_anchor(metrics, candidate, previous, held, config)
+                elif (self.is_podcast and previous is not None and count in (1, 2)
+                      and detection_confidence >= config.min_detection_confidence
+                      and not metrics[previous]["unsafe"]):
+                    candidate, final, reason = BOTTOM_CENTER_SAFE, previous, "uncertain_composition_retained"
+                elif (previous is not None and last_reliable_time is not None
+                      and staleness <= config.max_stale_evidence_seconds
+                      and last_reliable_anchor_safe):
+                    candidate, final = BOTTOM_CENTER_SAFE, previous
+                    reason = "uncertainty_retained_safe_anchor"
+                    retained_during_uncertainty = True
+                elif staleness > config.max_stale_evidence_seconds and previous is not None and previous != BOTTOM_CENTER_SAFE:
+                    candidate = final = BOTTOM_CENTER_SAFE
+                    reason = "stale_evidence_fallback"
+                    stale_evidence_fallback = True
+                else:
+                    candidate = final = BOTTOM_CENTER_SAFE
+                    reason = "uncertain_detection"
+            else:
+                final, reason = select_stable_anchor(metrics, candidate, previous, held, config)
+                if zero_sample_recovered and reason in ("current_best", "initial_selection"):
+                    reason = "borrowed_sample_selection"
+
+            # Update reliable state tracking
+            if sampled and detection_confidence >= config.min_detection_confidence and count in (1, 2):
+                last_reliable_time = max(f.timestamp for f in sampled)
+                last_reliable_anchor_safe = not metrics[final]["unsafe"]
+
+            improvement = metrics[previous]["score"] - metrics[candidate]["score"] if previous else 0.0
+            results.append(PlacementPlan(caption_plan=plan, placement=coordinates[final],
+                                         scores={n: m["score"] for n, m in metrics.items()}))
+            decisions.append(PodcastPlacementDecision(
+                timestamp=round(start, 3), detected_person_count=count,
+                coarse_person_centers=centers, center_gap_safe=not metrics[CENTER_MIDDLE]["unsafe"],
+                candidate_placement=candidate, previous_placement=previous, final_placement=final,
+                confidence=confidence, fallback_reason=reason if uncertain or not self.is_podcast else "",
+                shot_id=shot_id, shot_locked_placement=final, candidate_metrics=metrics,
+                selection_reason=reason, score_improvement=improvement, held_seconds=held,
+                zero_sample_recovered=zero_sample_recovered,
+                retained_during_uncertainty=retained_during_uncertainty,
+                stale_evidence_fallback=stale_evidence_fallback))
+
+            if final != previous:
+                switched_at = start
+            previous, previous_start = final, start
+
+        return results, decisions
+
+
+def trim_post_speech_tails_at_cuts(
+    states: list[SubtitleState],
+    plans: list[CaptionPlan],
+    cut_timestamps: Sequence[float],
+) -> tuple[list[SubtitleState], list[dict]]:
+    """Expire silent visual holds at cut boundaries; speech is never truncated."""
+    if not states or not plans or not cut_timestamps:
+        return states, []
+
+    owners = {(w.start, w.end): i for i, p in enumerate(plans) for w in p.caption.words}
+    speech_ends = {
+        i: max((w.end for w in p.caption.words), default=p.caption.end)
+        for i, p in enumerate(plans)
+    }
+
+    cuts = sorted(cut_timestamps)
+    trimmed_states: list[SubtitleState] = []
+    trim_records: list[dict] = []
+
+    for state in states:
+        indices = {owners[(w.raw_start, w.raw_end)] for w in state.rendered_words if (w.raw_start, w.raw_end) in owners}
+        if len(indices) != 1:
+            trimmed_states.append(state)
+            continue
+
+        plan_idx = indices.pop()
+        speech_end = speech_ends[plan_idx]
+
+        if state.end > speech_end:
+            post_cut = next((c for c in cuts if speech_end <= c < state.end), None)
+            if post_cut is not None:
+                if state.start < post_cut:
+                    trimmed_states.append(replace(state, end=post_cut))
+                    trim_records.append({
+                        "plan_index": plan_idx,
+                        "caption_text": plans[plan_idx].caption.text,
+                        "speech_end": speech_end,
+                        "original_state_start": state.start,
+                        "original_state_end": state.end,
+                        "trimmed_end": post_cut,
+                        "cut_timestamp": post_cut,
+                        "clipped_duration": state.end - post_cut,
+                    })
+                continue
+
+        trimmed_states.append(state)
+
+    return trimmed_states, trim_records
