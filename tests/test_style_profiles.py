@@ -359,10 +359,10 @@ class StyleProfileTests(unittest.TestCase):
 
     def test_policy_defaults_and_manual_spatial_choices(self):
         cases = (
-            # No category retains legacy geometry.
-            (None, False, False, False, True, "top", 3, False, False),
+            # The permanent production safety rule also covers uncategorized runs.
+            (None, False, False, False, True, "bottom-center-safe", 3, False, False),
             # Explicit fixed geometry wins over an explicit smart choice.
-            (None, True, True, True, True, "top", 4, False, False),
+            (None, True, True, True, True, "bottom-center-safe", 4, False, False),
             # Preferred categories auto-enable the existing path when available.
             (ContentCategory.EDUCATIONAL_TUTORIAL, False, False, False, True,
              "bottom-center-safe", 2, True, True),
@@ -372,9 +372,9 @@ class StyleProfileTests(unittest.TestCase):
             # Explicit opt-out prevents category activation.
             (ContentCategory.EDUCATIONAL_TUTORIAL, False, True, False, True,
              "bottom-center-safe", 2, False, False),
-            # Explicit position and line count remain authoritative.
+            # Manual top placement is normalized; explicit line count is preserved.
             (ContentCategory.EDUCATIONAL_TUTORIAL, True, True, True, True,
-             "top", 4, False, False),
+             "bottom-center-safe", 4, False, False),
             # Explicit smart placement overrides a non-smart category default.
             (ContentCategory.PODCAST_INTERVIEW, True, True, False, True,
              "bottom-center-safe", 2, True, False),

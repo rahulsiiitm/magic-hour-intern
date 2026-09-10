@@ -22,8 +22,15 @@ class FontConfig:
     license: str | None = None
     optical_scale: float = 1.0
     baseline_shift_em: float = 0.0
+    optical_center_x_offset_frac: float = 0.0
     source: str | None = None
     license_file: str | None = None
+
+    def __post_init__(self):
+        if not (-0.03 <= self.optical_center_x_offset_frac <= 0.03):
+            raise ValueError(
+                f"optical_center_x_offset_frac must be in [-0.03, 0.03], got {self.optical_center_x_offset_frac}"
+            )
 
 
 @dataclass(frozen=True)
@@ -54,7 +61,9 @@ FONT_REGISTRY = {
         "allura_regular", "Allura Regular", FONTS_DIR / "Allura-Regular.ttf",
         # optical_scale=1.20 compensates for Allura's generous ascenders/descenders.
         # baseline_shift_em=-0.030 grounds the enlarged script word on the primary baseline.
+        # optical_center_x_offset_frac=-0.012 corrects for rightward visual slant in script glyphs.
         "OFL-1.1", optical_scale=1.20, baseline_shift_em=-0.030,
+        optical_center_x_offset_frac=-0.012,
         source="https://github.com/google/fonts/tree/main/ofl/allura",
         license_file="OFL-Allura.txt",
     ),
@@ -344,12 +353,24 @@ def measure_text(path: str, size: int, text: str, tracking_em: float = 0.0,
 def measure_word(style, text: str, role, scale: float) -> TextRun:
     """Single role/metric adapter shared by V3 layout and rendering."""
     # Enum wire values remain compatible with saved V1/V2 state metadata.
-    highlight = role.name == "HIGHLIGHT"
+    role_name = getattr(role, "name", str(role))
+    if role_name == "NUMERIC" and getattr(style, "numeric_font_path", ""):
+        font_path = style.numeric_font_path
+        tracking = style.primary_tracking_em
+        shift = style.primary_baseline_shift_em
+    elif role_name == "HIGHLIGHT":
+        font_path = style.editorial_font_path if style.editorial_font_path else style.font_path
+        tracking = style.highlight_tracking_em
+        shift = style.highlight_baseline_shift_em
+    else:
+        font_path = style.font_path
+        tracking = style.primary_tracking_em
+        shift = style.primary_baseline_shift_em
     return measure_text(
-        style.editorial_font_path if highlight else style.font_path,
+        font_path,
         max(1, round(style.font_size * scale)), text,
-        style.highlight_tracking_em if highlight else style.primary_tracking_em,
-        style.highlight_baseline_shift_em if highlight else style.primary_baseline_shift_em,
+        tracking,
+        shift,
     )
 
 

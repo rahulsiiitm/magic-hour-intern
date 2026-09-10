@@ -243,6 +243,7 @@ class PipelineClassificationTests(unittest.TestCase):
                 style=StyleConfig(style_v3=True),
                 style_v3=True,
                 auto_classify_content=True,
+                creative_style=False,  # Regression coverage for category styling before creative refinement.
             )
             with patch(
                 "magic_hour_subtitles.pipeline.classify_video_visual",
@@ -315,6 +316,7 @@ class PipelineClassificationTests(unittest.TestCase):
                     style=StyleConfig(style_v3=True),
                     style_v3=True,
                     auto_classify_content=True,
+                    creative_style=False,
                 )
                 classifier = Mock()
                 classifier.classify.return_value = GenrePrediction(
@@ -389,7 +391,7 @@ class PipelineClassificationTests(unittest.TestCase):
             observed = diagnostics.call_args.args[0]
             self.assertIsNone(observed.content_classification)
             self.assertIsNone(observed.style_profile)
-            self.assertEqual(observed.resolved_layout.position, "top")
+            self.assertEqual(observed.resolved_layout.position, "bottom-center-safe")
 
     def test_cli_exposes_opt_in_flag_and_manual_priority(self):
         with tempfile.TemporaryDirectory() as temp:

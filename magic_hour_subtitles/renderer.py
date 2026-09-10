@@ -151,25 +151,43 @@ class SubtitleRenderer:
             glow = Image.new("RGBA", shadow.size)
             glow_draw = ImageDraw.Draw(glow)
             for word, run, x, y in runs:
-                alpha = (
-                    self.style.white_glow_highlight_alpha
-                    if word.font_role is FontRole.HIGHLIGHT
-                    else self.style.white_glow_alpha
-                )
+                if word.font_role in (FontRole.HIGHLIGHT, FontRole.NUMERIC):
+                    alpha = self.style.white_glow_highlight_alpha
+                elif getattr(word, "is_important", False) and bool(getattr(self.style, "creative_accent_roles", ())):
+                    alpha = round(self.style.white_glow_highlight_alpha * 0.50)
+                else:
+                    alpha = self.style.white_glow_alpha
                 run.draw(
                     glow_draw,
                     (x - left, y - top),
-                    (255, 255, 255, round(alpha * word.opacity)),
+                    (*self.style.white_glow_color, round(alpha * word.opacity)),
                 )
             glow_blur = max(1.0, round(self.style.font_size * self.style.white_glow_blur_ratio, 2))
             glow = glow.filter(ImageFilter.GaussianBlur(glow_blur))
             img.alpha_composite(glow, (left, top))
 
+        # Centered black glow for high-contrast visibility against bright or complex video backgrounds
+        black_glow = Image.new("RGBA", shadow.size)
+        bg_draw = ImageDraw.Draw(black_glow)
+        for word, run, x, y in runs:
+            bg_alpha = round(215 * word.opacity)
+            run.draw(bg_draw, (x - left, y - top), (0, 0, 0, bg_alpha))
+        bg_blur = max(1.5, round(self.style.font_size * 0.08, 2))
+        black_glow = black_glow.filter(ImageFilter.GaussianBlur(bg_blur))
+        img.alpha_composite(black_glow, (left, top))
+
         img.alpha_composite(shadow, (left, top))
         layer = Image.new("RGBA", shadow.size)
         draw = ImageDraw.Draw(layer)
         for word, run, x, y in runs:
-            color = self.highlight_color if word.font_role is FontRole.HIGHLIGHT else self.font_color
+            color = (
+                self.highlight_color
+                if (
+                    word.font_role in (FontRole.HIGHLIGHT, FontRole.NUMERIC)
+                    or (word.is_important and bool(getattr(self.style, "creative_accent_roles", ())))
+                )
+                else self.font_color
+            )
             run.draw(
                 draw,
                 (x - left, y - top),

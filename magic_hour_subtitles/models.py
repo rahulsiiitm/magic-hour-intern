@@ -59,6 +59,7 @@ class Word:
 class Caption:
     """A natural group of timed words displayed together."""
 
+
     words: list[Word] = field(default_factory=list)
 
     @property
@@ -93,9 +94,20 @@ class ExpressionType(str, Enum):
 class FontRole(str, Enum):
     PRIMARY = "normal"
     HIGHLIGHT = "editorial"
+    NUMERIC = "numeric"
     # Backward-compatible aliases and wire values for saved V1/V2 states.
     NORMAL = PRIMARY
     EDITORIAL = HIGHLIGHT
+
+
+class SemanticFontRole(str, Enum):
+    BASE = "base"
+    EDITORIAL = "editorial"
+    EMOTIONAL = "emotional"
+    TECHNICAL = "technical"
+    NUMERIC = "numeric"
+    IMPACT = "impact"
+    KEYWORD = "keyword"
 
 
 @dataclass(frozen=True)
@@ -129,6 +141,9 @@ class CaptionPlan:
     v3_hero_index: int | None = None
     hero_score: float = 0.0
     hero_reason: str = ""
+    semantic_font_roles: tuple[SemanticFontRole, ...] = ()
+    emphasis_intent: str | None = None
+    treatment_plan: Any | None = None
 
     @property
     def keywords(self) -> list[str]:
@@ -406,6 +421,12 @@ class StyleConfig:
     backplate_alpha: int = 0
     backplate_padding_ratio: float = 0.14
     backplate_radius_ratio: float = 0.10
+    creative_accent_roles: tuple[SemanticFontRole, ...] = ()
+    white_glow_color: tuple[int, int, int] = (255, 255, 255)
+    numeric_font_path: str = ""
+    color_role: str = ""
+    effect_profile: str = ""
+    animation_profile: str = ""
 
 
 @dataclass
@@ -493,6 +514,7 @@ class PipelineConfig:
     content_classifier_mode: str = "heuristic"
     # Explicit creative style; independent of category and disabled by default.
     caption_style_preset: str | None = None
+    creative_style: bool = False
 
     def __post_init__(self) -> None:
         if self.smart_placement_is_manual is None:
@@ -543,3 +565,5 @@ class PipelineDiagnostics:
     placement_policy: str | None = None
     animation_policy: str | None = None
     renderer_style_version: str = "baseline"
+    creative_diagnostics: dict[str, Any] = field(default_factory=dict)
+    subtitle_states: tuple[SubtitleState, ...] = ()

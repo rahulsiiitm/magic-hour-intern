@@ -447,15 +447,17 @@ def _print_per_plan_diagnostics(
         if pp:
             _l, _t, _r, vis_bottom = engine.measure_final_visual_bbox(plan, pp.placement)
             norm_bottom = f"{vis_bottom / video_info.height:.3f}"
+            margins = (_l, _t, video_info.width - _r, video_info.height - vis_bottom)
         else:
             vis_bottom = 0
             norm_bottom = "N/A"
+            margins = None
         hero_idx = getattr(plan, "v3_hero_index", None)
         print(
             f"Plan {idx}: text={plan.caption.text!r} | category={effective_category} | "
             f"planner={planner_type} | anchor={anchor_name} (y={pos_y}) | "
             f"vis_bottom={vis_bottom} (norm={norm_bottom}) | "
+            f"frame_margins_ltrb={margins} | "
             f"hero_idx={hero_idx} | composition={composition_policy}"
         )
     print("------------------------------------\n")
-

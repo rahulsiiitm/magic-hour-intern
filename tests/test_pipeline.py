@@ -271,6 +271,7 @@ class PipelineTests(unittest.TestCase):
             video_info,
             layout,
             hysteresis=config.vision.hysteresis,
+            production=True,
         )
         placement_planner.return_value.plan.assert_called_once_with(
             plans,
@@ -348,6 +349,7 @@ class PipelineTests(unittest.TestCase):
             video_info,
             layout,
             hysteresis=config.vision.hysteresis,
+            production=True,
         )
         occlusion_planner.return_value.plan.assert_called_once_with(
             positioned_plans,

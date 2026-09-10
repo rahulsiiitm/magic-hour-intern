@@ -606,3 +606,20 @@ When multiple solutions are valid, prefer the solution that:
 5. remains easy to change later.
 
 Do not optimize the codebase for imagined future requirements.
+
+---
+
+# 31. Permanent Caption Product Rules
+
+Normal production candidate generation must exclude all top/upper anchors.
+Manual top requests also resolve to `BOTTOM_CENTER_SAFE`. Legacy internal
+anchors may remain for compatibility, but cannot reach production placement.
+
+One continuously visible caption block owns one base anchor and X/Y for its
+entire display segment. Local word animation may change opacity, scale, glow,
+or reveal; it must not change the base placement. Keep position across cuts
+during speech. Trim silent post-speech hold at a cut instead of moving it.
+
+Validated styling features belong in the normal pipeline and existing renderer.
+Comparison tooling may invoke that pipeline with feature flags, but must not
+implement a separate styling or subtitle rendering path.

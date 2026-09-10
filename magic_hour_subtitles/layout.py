@@ -30,6 +30,7 @@ from .models import (
     Placement,
     PlacementPlan,
     RenderedWord,
+    SemanticFontRole,
     StyleConfig,
     SubtitleState,
     Tone,
@@ -93,6 +94,8 @@ def resolve_visual_config(
             layout,
             max_lines=min(behavior.max_layout_lines, max(1, layout.max_lines)),
         )
+    if behavior.is_v3 and layout.position in ("top", "upper"):
+        layout = replace(layout, position=BOTTOM_CENTER_SAFE)
 
     if not is_portrait(video):
         return style, layout
@@ -220,6 +223,17 @@ class LayoutEngine:
         else:
             self.editorial_font = self.font
         self._dynamic_editorial_fonts: dict[int, ImageFont.FreeTypeFont] = {}
+        if getattr(style, "numeric_font_path", ""):
+            try:
+                self.numeric_font = ImageFont.truetype(
+                    style.numeric_font_path,
+                    style.font_size,
+                )
+            except Exception:
+                self.numeric_font = self.font
+        else:
+            self.numeric_font = self.font
+        self._dynamic_numeric_fonts: dict[int, ImageFont.FreeTypeFont] = {}
         self.space_width = self.font.getlength(" ")
         if self.style_behavior.is_v2:
             self.space_width = self._dynamic_font(style.normal_scale).getlength(" ") * MAGIC_HOUR_STYLE_V2.word_spacing
@@ -250,7 +264,22 @@ class LayoutEngine:
         candidate = plan.v3_hero_index if self.style_behavior.is_v3 else None
         return (candidate,) if candidate is not None else ()
 
+    @property
+    def _is_creative_engine(self) -> bool:
+        return bool(getattr(self.style, "creative_accent_roles", ()))
+
     def _font_role(self, plan: CaptionPlan, word_index: int) -> FontRole:
+        if plan.treatment_plan is not None and self._is_creative_engine:
+            tp = plan.treatment_plan
+            if tp.emphasis_span and word_index in tp.emphasis_span:
+                from .creative_director import TypographyRole
+                if tp.typography_role == TypographyRole.ACCENT_NUMERIC or tp.emphasis_role == SemanticFontRole.NUMERIC:
+                    return FontRole.NUMERIC
+                elif tp.typography_role != TypographyRole.BASE_ONLY:
+                    return FontRole.HIGHLIGHT
+                return FontRole.PRIMARY
+            elif tp.emphasis_span is None:
+                return FontRole.PRIMARY
         if (
             self.composition_policy is not None
             and word_index in self._hero_indices(plan)
@@ -729,7 +758,8 @@ class LayoutEngine:
         if duration <= 0:
             return [], 0.0, "skipped"
         definition = MAGIC_HOUR_STYLE_V3
-        highlight = self._font_role(plan, active_index) is FontRole.HIGHLIGHT
+        role = self._font_role(plan, active_index)
+        highlight = role in (FontRole.HIGHLIGHT, FontRole.NUMERIC)
         nominal_reveal = (
             self.style.highlight_reveal_duration_ms / 1000.0
             if highlight
@@ -745,6 +775,22 @@ class LayoutEngine:
         is_first_word = (active_index == 0)
         caption_enter = is_first_word and getattr(self.style, "caption_enter_enabled", False)
         nominal_enter = self.style.caption_enter_duration_ms / 1000.0
+        intent = getattr(plan, "emphasis_intent", None)
+        tp = getattr(plan, "treatment_plan", None)
+        if tp is not None and self._is_creative_engine:
+            from .creative_director import AnimationProfileId
+            if tp.animation_profile == AnimationProfileId.EMOTIONAL_LAND:
+                nominal_enter = min(0.260, nominal_enter * 1.15)
+                nominal_reveal = min(0.200, nominal_reveal * 1.15)
+            elif tp.animation_profile == AnimationProfileId.TECH_SPEC:
+                nominal_enter = max(0.120, nominal_enter * 0.85)
+                nominal_reveal = max(0.090, nominal_reveal * 0.85)
+            elif tp.animation_profile == AnimationProfileId.IMPACT:
+                nominal_enter = max(0.130, nominal_enter * 0.90)
+        elif intent in ("emotional", "reflective", "soft"):
+            nominal_enter = min(0.260, nominal_enter * 1.15)
+        elif intent in ("confident", "impact", "excited"):
+            nominal_enter = max(0.130, nominal_enter * 0.90)
 
         if (not self.style.enable_animation or duration < 0.10
                 or (nominal_enter if caption_enter else nominal_reveal) <= 0):
@@ -757,7 +803,7 @@ class LayoutEngine:
             anim_status = "full" if anim_dur >= nominal - 1e-4 else "shortened"
             initial_scale = self.style.caption_enter_scale_start if caption_enter else scale_start
             max_y_shift = (max(2, round(self.style.font_size * self.style.caption_enter_y_offset_ratio))
-                           if caption_enter else 0)
+                           if caption_enter and self.style.caption_enter_y_offset_ratio > 0 else 0)
             # Ease through intermediate frames instead of jumping from a dim
             # image to full opacity. The next word's onset remains unchanged.
             count = max(3, ceil(anim_dur * max(30, self.video.fps)))
@@ -779,6 +825,21 @@ class LayoutEngine:
         phrase_span_indices = set(phrase_span)
         is_phrase_completing = bool(phrase_span) and active_index == phrase_span[-1]
 
+        if tp is not None and self._is_creative_engine:
+            from .creative_director import AnimationProfileId
+            if tp.animation_profile == AnimationProfileId.EMOTIONAL_LAND:
+                settle_rate = 0.45
+            elif tp.animation_profile in (AnimationProfileId.TECH_SPEC, AnimationProfileId.IMPACT):
+                settle_rate = 0.75
+            else:
+                settle_rate = 0.60
+        else:
+            settle_rate = (
+                0.45 if intent in ("emotional", "reflective", "soft")
+                else 0.70 if intent in ("confident", "impact", "excited")
+                else 0.60
+            )
+
         result = []
         for sub_start, sub_end, factor, opacity, y_shift, is_enter, progress in steps:
             visible = []
@@ -786,8 +847,15 @@ class LayoutEngine:
                 if index > active_index:
                     continue
                 active = (index == active_index)
-                base = (self.style.editorial_scale if template.font_role is FontRole.HIGHLIGHT
-                        else self.style.normal_scale)
+                if template.font_role is FontRole.HIGHLIGHT:
+                    base = self.style.editorial_scale
+                elif template.font_role is FontRole.NUMERIC:
+                    base = min(self.style.editorial_scale, self.style.normal_scale * 1.15)
+                elif template.is_important and self.style_behavior.is_v3 and bool(self.style.creative_accent_roles):
+                    base = min(self.style.editorial_scale, self.style.normal_scale * 1.25)
+                else:
+                    base = self.style.normal_scale
+
 
                 w_obj = plan.caption.words[index]
                 w_raw_s = w_obj.start
@@ -802,7 +870,7 @@ class LayoutEngine:
                     # The final phrase token still owns its opacity clock. The
                     # entire now-visible phrase shares one subtle scale settle;
                     # no future token is added by this branch.
-                    settle_factor = 1.0 + (factor - 1.0) * 0.6
+                    settle_factor = 1.0 + (factor - 1.0) * settle_rate
                     word_scale = base * settle_factor
                     word_opacity = opacity if active else 1.0
                     word_y_shift = 0
@@ -1102,14 +1170,35 @@ class LayoutEngine:
         )
         display_tokens = self._dynamic_display_tokens(plan)
 
-        if placement is not None:
-            block_left = placement.x
-            block_top = placement.y
+        if not self.style_behavior.is_v3:
+            if placement is not None:
+                block_left = placement.x
+                block_top = placement.y
+            else:
+                block_left = self.area_x_start + (self.area_width - block_width) / 2
+                block_top = self._fixed_block_top(block_height)
+            block_left = max(0, min(block_left, self.video.width - block_width))
+            block_top = max(0, min(block_top, self.video.height - block_height))
         else:
-            block_left = self.area_x_start + (self.area_width - block_width) / 2
-            block_top = self._fixed_block_top(block_height)
-        block_left = max(0, min(block_left, self.video.width - block_width))
-        block_top = max(0, min(block_top, self.video.height - block_height))
+            if placement is not None:
+                anchor_name = placement.name
+                anchor_center_x = placement.x + placement.width / 2.0
+                block_top = placement.y
+            else:
+                anchor_name = self.layout.position
+                anchor_center_x = self.area_x_start + self.area_width / 2.0
+                block_top = self._fixed_block_top(block_height)
+            block_top = max(0, min(block_top, self.video.height - block_height))
+
+            is_left_anchor = (
+                anchor_name in (LEFT_MIDDLE, "middle-left", "bottom-left")
+                or "left" in anchor_name.lower()
+            )
+            is_right_anchor = (
+                anchor_name in (RIGHT_MIDDLE, "middle-right", "bottom-right")
+                or "right" in anchor_name.lower()
+            )
+            is_center_anchor = not (is_left_anchor or is_right_anchor)
 
         normal_total = sum(self.font.getmetrics())
         reserve_total = sum(reserve_font.getmetrics())
@@ -1138,7 +1227,35 @@ class LayoutEngine:
                 for offset, (word_index, _word) in enumerate(line)
             ]
             line_width = sum(widths) + sum(gaps)
-            cursor_x = block_left + (block_width - line_width) / 2
+
+            if not self.style_behavior.is_v3:
+                cursor_x = block_left + (block_width - line_width) / 2
+            elif is_center_anchor:
+                line_cursor_x = anchor_center_x - line_width / 2.0
+                if self.style.font_pair is not None and bool(self.style.creative_accent_roles):
+                    line_has_highlight = any(self._font_role(plan, w_idx) == FontRole.HIGHLIGHT for w_idx, _ in line)
+                    if line_has_highlight:
+                        from .typography import FONT_REGISTRY, FONT_PAIRS
+                        pair_obj = self.style.font_pair
+                        if isinstance(pair_obj, str):
+                            pair_obj = FONT_PAIRS.get(pair_obj)
+                        if pair_obj and hasattr(pair_obj, "highlight_font"):
+                            cfg = FONT_REGISTRY.get(pair_obj.highlight_font)
+                            if cfg and cfg.optical_center_x_offset_frac:
+                                line_cursor_x += cfg.optical_center_x_offset_frac * line_width
+                cursor_x = max(0.0, min(line_cursor_x, float(self.video.width) - line_width))
+            elif is_right_anchor:
+                if placement is not None:
+                    line_right = placement.x + placement.width
+                    cursor_x = max(0.0, min(line_right - line_width, float(self.video.width) - line_width))
+                else:
+                    cursor_x = max(0.0, self.area_x_start + self.area_width - line_width)
+            else:
+                if placement is not None:
+                    cursor_x = max(0.0, min(float(placement.x), float(self.video.width) - line_width))
+                else:
+                    cursor_x = self.area_x_start
+
             line_y = block_top + line_index * line_height + vertical_padding
 
             normal_asc, normal_desc = self.font.getmetrics()
@@ -1163,6 +1280,11 @@ class LayoutEngine:
                         y=word_y,
                         is_important=(
                             word_index in plan.keyword_indices
+                            or (word_index == 0 and bool(self.style.creative_accent_roles))
+                            or (word_index < len(plan.semantic_font_roles)
+                                and plan.semantic_font_roles[word_index] in (
+                                    SemanticFontRole.KEYWORD, SemanticFontRole.NUMERIC
+                                ))
                             or plan.expression_for(word_index)
                             is not ExpressionType.NONE
                         ),
@@ -1400,6 +1522,19 @@ class LayoutEngine:
                 available_width,
                 lines,
             )
+        elif plan.treatment_plan is not None and plan.treatment_plan.composition is not None and self._is_creative_engine:
+            comp = plan.treatment_plan.composition
+            if comp == CaptionComposition.HERO_SECOND_LINE and plan.treatment_plan.emphasis_span:
+                split = plan.treatment_plan.emphasis_span[0]
+                if 0 < split < len(indexed_words) and display_tokens[split].space_before:
+                    candidate = [indexed_words[:split], indexed_words[split:]]
+                    widths = [self._dynamic_line_width(line, plan, display_tokens) for line in candidate]
+                    if max(widths) <= available_width:
+                        lines = candidate
+            elif comp == CaptionComposition.TWO_LINE_BALANCED:
+                balanced = self._balanced_dynamic_lines(indexed_words, plan, display_tokens, available_width)
+                if balanced is not None:
+                    lines = balanced
         elif self.style_behavior.paired_geometry and len(lines) == 2:
             # Keep the measured line count but balance legal phrase boundaries.
             choices = []
@@ -1527,7 +1662,19 @@ class LayoutEngine:
     ) -> float:
         if self.style_behavior.is_v3:
             role = self._font_role(plan, word_index)
-            return self.style.editorial_scale if role is FontRole.HIGHLIGHT else self.style.normal_scale
+            if role is FontRole.HIGHLIGHT:
+                return self.style.editorial_scale
+            if role is FontRole.NUMERIC:
+                return min(self.style.editorial_scale, self.style.normal_scale * 1.15)
+            if bool(self.style.creative_accent_roles) and (
+                word_index == 0
+                or word_index in plan.keyword_indices
+                or (word_index < len(plan.semantic_font_roles) and plan.semantic_font_roles[word_index] in (
+                    SemanticFontRole.KEYWORD, SemanticFontRole.NUMERIC
+                ))
+            ):
+                return min(self.style.editorial_scale, self.style.normal_scale * 1.25)
+            return self.style.normal_scale
         if self.style_behavior.is_v1 or self.style_behavior.is_v2:
             role = self._font_role(plan, word_index)
             base_scale = (
@@ -1593,6 +1740,17 @@ class LayoutEngine:
                         raise
                     return self._dynamic_font(scale, FontRole.PRIMARY)
             return self._dynamic_editorial_fonts[size]
+
+        if font_role == FontRole.NUMERIC and getattr(self.style, "numeric_font_path", ""):
+            if size not in self._dynamic_numeric_fonts:
+                try:
+                    self._dynamic_numeric_fonts[size] = ImageFont.truetype(
+                        self.style.numeric_font_path,
+                        size,
+                    )
+                except Exception:
+                    return self._dynamic_font(scale, FontRole.PRIMARY)
+            return self._dynamic_numeric_fonts[size]
 
         if size not in self._dynamic_fonts:
             self._dynamic_fonts[size] = ImageFont.truetype(

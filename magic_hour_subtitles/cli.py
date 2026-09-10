@@ -150,6 +150,7 @@ def _default_font_path() -> str:
               help="Transcript classifier used by --auto-classify-content.")
 @click.option("--behind-subject", is_flag=True, default=False, help="Enable foreground-aware behind-subject compositing.")
 @click.option("--caption-diagnostics", is_flag=True, default=False, help="Print caption tone, keywords, and timing.")
+@click.option("--creative-style/--no-creative-style", default=True, help="Enable approved creative style intelligence for V3.")
 @click.option(
     "--caption-style-preset",
     type=click.Choice([preset.value for preset in CaptionStylePresetName]),
@@ -197,6 +198,7 @@ def main(
     content_classifier_mode: str,
     behind_subject: bool,
     caption_diagnostics: bool,
+    creative_style: bool,
     caption_style_preset: str | None,
     preset: str | None,
 ) -> None:
@@ -352,6 +354,7 @@ def main(
         smart_placement_is_manual=smart_placement is not None,
         behind_subject=behind_subject,
         caption_diagnostics=caption_diagnostics,
+        creative_style=creative_style,
         content_category=content_category,
         layout_position_is_manual=position is not None,
         layout_max_lines_is_manual=max_lines is not None,

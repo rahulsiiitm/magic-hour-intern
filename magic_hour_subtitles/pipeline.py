@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import tempfile
 import time
-from dataclasses import replace
+from dataclasses import asdict, replace
 from pathlib import Path
 from typing import Callable
 
 from .caption_analysis import analyze_captions
+from .creative_profile import CreativeProfiler, assign_semantic_roles, sample_visual_intent
+from .style_library import select_creative_style, resolve_creative_style, FONT_PAIRINGS, PlacementGeometryEnvelope
 from .caption_composition import CaptionCompositionPolicy, apply_composition_effects
 from .caption_chunker import (
     chunk_words,
@@ -107,6 +109,9 @@ def run_pipeline(
         config.smart_placement or config.smart_placement_is_manual
     )
     config, style_behavior = resolve_pipeline_style(config)
+    # Global production rule, including explicit legacy/manual upper positions.
+    if config.layout.position.lower().startswith(("top", "upper")):
+        config = replace(config,layout=replace(config.layout,position="bottom-center-safe"))
     explicit_caption_style_preset = (
         resolve_caption_style_preset(config.caption_style_preset)
         if config.caption_style_preset is not None
@@ -133,6 +138,8 @@ def run_pipeline(
     content_classification = None
     transcript_prediction = None
     visual_prediction = None
+    creative_diagnostics = {"active":False,"prosody_active":False,
+                            "prosody_status":"inactive: audio adapter remains evaluation-only"}
     input_path = Path(config.input_video)
     output_path = Path(config.output_video)
 
@@ -245,6 +252,8 @@ def run_pipeline(
             if config.layout_position_is_manual
             else behavior_policy.fallback_placement.value
         )
+        if position in ("top", "upper"):
+            position = PlacementPolicyType.BOTTOM_CENTER_SAFE.value
         max_lines = (
             config.layout.max_lines
             if config.layout_max_lines_is_manual
@@ -280,6 +289,11 @@ def run_pipeline(
         )
     elif config.layout_position_is_manual:
         placement_source = "manual"
+        if config.layout.position in ("top", "upper"):
+            config = replace(
+                config,
+                layout=replace(config.layout, position=PlacementPolicyType.BOTTOM_CENTER_SAFE.value),
+            )
     elif config.smart_placement:
         placement_source = "existing-smart-placement"
 
@@ -448,6 +462,98 @@ def run_pipeline(
             ]
         plans = apply_caption_behavior_to_plans(plans, behavior_policy)
         _validate_plan_coverage(words, plans)
+        placement_engine = engine
+        geometry_engines = [engine]
+        treatments = []
+        if style_behavior.is_v3 and config.caption_style_preset is None:
+            density, character = sample_visual_intent(input_path,video_info.duration)
+            creative_profile = CreativeProfiler().profile(
+                words,effective_category,
+                category_confidence=(content_classification.confidence if content_classification is not None else 1.0),
+                visual_density=density,visual_character=character,
+            )
+            selected = select_creative_style(creative_profile)
+            creative_style, creative_composition = resolve_creative_style(resolved_style,selected)
+            plans = assign_semantic_roles(plans, creative_profile)
+
+            # Creative Director V2: Art-direction planning with acoustic prosody
+            import importlib
+            _prosody_mod = importlib.import_module("magic_hour_subtitles.prosody")
+            extract_audio_prosody = _prosody_mod.extract_audio_prosody
+            from .creative_director import CreativeDirector
+            from .typography import FONT_REGISTRY
+
+            prosody_profiles = []
+            prosody_active = False
+            try:
+                prosody_profiles = extract_audio_prosody(audio_path, plans, words=words)
+                prosody_active = bool(prosody_profiles and any(p.confidence > 0 for p in prosody_profiles))
+            except Exception:
+                prosody_active = False
+
+            director = CreativeDirector()
+            bible = director.plan_video(
+                words,
+                effective_category or ContentCategory.OTHER,
+                visual_character=character,
+            )
+            treatments = director.plan_captions(plans, bible, prosody_profiles=prosody_profiles)
+            if treatments:
+                plans = [
+                    replace(plans[i], treatment_plan=treatments[i])
+                    if i < len(treatments) else plans[i]
+                    for i in range(len(plans))
+                ]
+
+            if bible.numeric_font and bible.numeric_font in FONT_REGISTRY:
+                num_path = str(FONT_REGISTRY[bible.numeric_font].path)
+                creative_style = replace(creative_style, numeric_font_path=num_path)
+
+            if bible.glow_family == "crisp_tech_glow":
+                creative_style = replace(
+                    creative_style,
+                    white_glow_color=(0, 229, 255),
+                    white_glow_alpha=55,
+                    white_glow_highlight_alpha=85,
+                    highlight_color="#4DF4FF",
+                )
+            elif bible.glow_family == "warm_white":
+                creative_style = replace(
+                    creative_style,
+                    white_glow_color=(255, 246, 230),
+                    white_glow_alpha=55,
+                    white_glow_highlight_alpha=80,
+                    highlight_color="#FFF7EB",
+                )
+
+            if selected is not None:
+                creative_engine = LayoutEngine(video_info,creative_style,resolved_layout,
+                                               composition_policy=creative_composition)
+                geometry_engines.append(creative_engine)
+                placement_engine = PlacementGeometryEnvelope(*geometry_engines)
+                if config.creative_style:
+                    engine = creative_engine
+                    resolved_style = creative_style
+                    composition_policy = creative_composition
+                pairing = FONT_PAIRINGS[selected.font_pairing].pair
+                creative_diagnostics.update(
+                    active=config.creative_style,profile=asdict(creative_profile),
+                    selected=selected.id,font_pairing=selected.font_pairing,
+                    base_font=pairing.primary_font,accent_font=pairing.highlight_font,
+                    role_mapping={"base": pairing.primary_font,
+                                  **{r.value:pairing.highlight_font for r in selected.accent_roles}},
+                    effect=selected.effect.value,motion=selected.motion.value,
+                    composition=selected.composition.value,
+                    prosody_active=prosody_active,
+                    director_bible=asdict(bible),
+                    numeric_font=bible.numeric_font,
+                    treated_moments=sum(1 for t in treatments if getattr(t.intent, "value", str(t.intent)) != "neutral_information"),
+                )
+            else:
+                creative_diagnostics.update(profile=asdict(creative_profile),selected="magic-hour-v3-safe")
+        if config.caption_diagnostics and style_behavior.is_v3:
+            print(f"\nCREATIVE PROFILE: {creative_diagnostics.get('profile', 'manual style override')}")
+            print(f"STYLE SELECTOR: {creative_diagnostics}")
         vision_summary: tuple[str, int, float] | None = None
         planner_type = "fixed"
         if (config.smart_placement or config.behind_subject) and plans:
@@ -469,12 +575,12 @@ def run_pipeline(
                         stability=PodcastStabilityConfig(enable_v1_1=True),
                     )
                     podcast_plans, _podcast_decisions = podcast_planner.plan_placements(
-                        plans, analyses, engine
+                        plans, analyses, placement_engine
                     )
                     placement_plans = podcast_plans
                     planner_type = "podcast-v1.1"
                 else:
-                    planner_kwargs = {"hysteresis": config.vision.hysteresis}
+                    planner_kwargs = {"hysteresis": config.vision.hysteresis, "production":True}
                     if style_behavior.adaptive_placement:
                         planner_kwargs["person_safe_threshold"] = (
                             style_behavior.person_safe_threshold
@@ -485,19 +591,17 @@ def run_pipeline(
                         planner_kwargs["preference"] = placement_preference
                     planner = PlacementPlanner(video_info, resolved_layout, **planner_kwargs)
                     caption_sizes = [
-                        engine.measure_dynamic_caption(plan) for plan in plans
+                        placement_engine.measure_dynamic_caption(plan) for plan in plans
                     ]
                     placement_plans = planner.plan(plans, analyses, caption_sizes)
                     planner_type = "general"
 
-                if portrait and placement_plans:
-                    placement_plans = _enforce_bottom_safe_margin(
-                        placement_plans,
-                        engine,
-                        video_info,
-                        safe_fraction=0.90,
-                        diagnostics=config.caption_diagnostics,
-                    )
+                if placement_plans and (portrait or style_behavior.is_v3):
+                    for geometry_engine in geometry_engines:
+                        placement_plans = _enforce_bottom_safe_margin(
+                            placement_plans,geometry_engine,video_info,safe_fraction=0.90,
+                            diagnostics=config.caption_diagnostics,
+                        )
 
                 if not placement_plans:
                     placement_source = "fallback"
@@ -643,9 +747,9 @@ def run_pipeline(
                 f"Style family: "
                 f"{profile.style_family.value if profile else typography_selection['style_family']}"
             )
-            print(f"Style profile: {typography_selection['font_profile']}")
-            print(f"Normal font: {typography_selection['normal_font_file']}")
-            print(f"Hero font: {typography_selection['hero_font_file']}")
+            print(f"Style profile: {creative_diagnostics.get('selected') if creative_diagnostics['active'] else typography_selection['font_profile']}")
+            print(f"Normal font: {resolved_style.font_path}")
+            print(f"Hero font: {resolved_style.editorial_font_path}")
         print(
             f"Composition: "
             f"{composition_policy.composition.value if composition_policy else 'default'}"
@@ -686,6 +790,18 @@ def run_pipeline(
         _export_srt(words, output_path.with_suffix(".srt"), captions=captions if plans else None)
 
     if diagnostics_callback is not None:
+        creative_diagnostics["planner_type"] = planner_type if plans else "fixed"
+        creative_diagnostics["placements"] = []
+        for placed in placement_plans:
+            left, top, right, bottom = engine.measure_final_visual_bbox(
+                placed.caption_plan, placed.placement)
+            creative_diagnostics["placements"].append({
+                "text": placed.caption_plan.caption.text,
+                "anchor": placed.placement.name,
+                "base_xy": (placed.placement.x, placed.placement.y),
+                "visual_bbox": (left, top, right, bottom),
+                "frame_margins": (left, top, video_info.width - right, video_info.height - bottom),
+            })
         diagnostics_callback(PipelineDiagnostics(
             video_info=video_info,
             words=tuple(words),
@@ -694,6 +810,8 @@ def run_pipeline(
             occlusion_decisions=tuple(occlusion_decisions),
             resolved_style=resolved_style,
             resolved_layout=resolved_layout,
+            creative_diagnostics=creative_diagnostics,
+            subtitle_states=tuple(states),
             processing_seconds=time.perf_counter() - pipeline_started,
             style_profile=profile,
             caption_behavior_policy=behavior_policy,

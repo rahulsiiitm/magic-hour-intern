@@ -444,6 +444,11 @@ def get_word_font_role(
         and word_index == candidate
         and style.editorial_word_limit > 0
     ):
+        if style.creative_accent_roles and (
+            word_index >= len(plan.semantic_font_roles)
+            or plan.semantic_font_roles[word_index] not in style.creative_accent_roles
+        ):
+            return FontRole.PRIMARY
         return FontRole.HIGHLIGHT
 
     return FontRole.PRIMARY

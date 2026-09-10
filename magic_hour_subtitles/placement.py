@@ -182,16 +182,18 @@ class PlacementPlanner:
         adaptive: bool = False,
         reveal_offset: float = 0.0,
         preference: PlacementPreference | None = None,
+        production: bool = False,
     ) -> None:
         self.video = video
         self.layout = layout
         self.preference = preference
+        self.production = production
         self.hysteresis = (
             preference.movement_threshold if preference is not None else hysteresis
         )
         self.percentile = percentile
         self.person_safe_threshold = person_safe_threshold
-        self.adaptive = adaptive
+        self.adaptive = adaptive and not production
         self.reveal_offset = max(0.0, reveal_offset)
         self.head_safe_threshold = ADAPTIVE_HEAD_SAFE_THRESHOLD if adaptive else HEAD_SAFE_THRESHOLD
         # Retain the old keyword arguments for call-site compatibility only.
@@ -236,6 +238,11 @@ class PlacementPlanner:
         for index, (caption, size) in enumerate(zip(captions, caption_sizes)):
             candidates = (generate_adaptive_candidates if self.adaptive else generate_candidates)(
                 self.video, size, self.layout)
+            if self.production:
+                candidates = [p for p in candidates if not p.name.startswith(("top", "upper"))]
+                width,height=candidates[0].width,candidates[0].height
+                candidates.append(Placement("middle-center",(self.video.width-width)//2,
+                                             (self.video.height-height)//2,width,height))
             by_name = {candidate.name: candidate for candidate in candidates}
             display_start = caption.caption.start + self.reveal_offset
             display_end = (captions[index + 1].caption.start + self.reveal_offset
