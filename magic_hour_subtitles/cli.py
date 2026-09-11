@@ -157,6 +157,13 @@ def _default_font_path() -> str:
 @click.option("--behind-subject", is_flag=True, default=False, help="Enable foreground-aware behind-subject compositing.")
 @click.option("--caption-diagnostics", is_flag=True, default=False, help="Print caption tone, keywords, and timing.")
 @click.option("--creative-style/--no-creative-style", default=True, help="Enable approved creative style intelligence for V3.")
+@click.option("--ai-creative", is_flag=True, help="Opt in to local contextual caption planning (V3).")
+@click.option("--ai-vision", is_flag=True, help="Analyze sampled video frames with the local vision model.")
+@click.option("--ai-review", is_flag=True, help="Review sampled rendered captions with the vision model; one repair pass.")
+@click.option("--ai-audio", is_flag=True, help="Include local acoustic prosody evidence in creative planning.")
+@click.option("--creative-plan", type=click.Path(exists=True, dir_okay=False), default=None, help="Replay a saved creative plan without model calls.")
+@click.option("--local-creative-model", default=None, metavar="MODEL", help="Local Hugging Face text model ID or directory.")
+@click.option("--local-vision-model", default=None, metavar="MODEL", help="Local Hugging Face vision model ID or directory.")
 @click.option(
     "--caption-style-preset",
     type=click.Choice([preset.value for preset in CaptionStylePresetName]),
@@ -206,6 +213,13 @@ def main(
     behind_subject: bool,
     caption_diagnostics: bool,
     creative_style: bool,
+    ai_creative: bool,
+    ai_vision: bool,
+    ai_review: bool,
+    ai_audio: bool,
+    creative_plan: str | None,
+    local_creative_model: str | None,
+    local_vision_model: str | None,
     caption_style_preset: str | None,
     preset: str | None,
 ) -> None:
@@ -362,6 +376,13 @@ def main(
         behind_subject=behind_subject,
         caption_diagnostics=caption_diagnostics,
         creative_style=creative_style,
+        ai_creative=ai_creative,
+        ai_vision=ai_vision,
+        ai_review=ai_review,
+        prosody_enabled=ai_audio,
+        creative_plan=creative_plan,
+        creative_local_model=local_creative_model,
+        creative_local_vision_model=local_vision_model,
         content_category=content_category,
         layout_position_is_manual=position is not None,
         layout_max_lines_is_manual=max_lines is not None,

@@ -112,6 +112,13 @@ def run_pipeline(
         config.smart_placement or config.smart_placement_is_manual
     )
     config, style_behavior = resolve_pipeline_style(config)
+    if config.ai_vision or config.ai_review:
+        if not config.ai_creative:
+            raise ValueError("AI vision/review requires ai_creative; use --ai-creative.")
+    if config.ai_creative or config.creative_plan:
+        if not style_behavior.is_v3:
+            raise ValueError("Contextual creative planning requires V3.")
+        config = replace(config, dynamic_captions=True)
     # Global production rule, including explicit legacy/manual upper positions.
     upper_requested = config.layout.position.lower().startswith(("top", "upper"))
     if upper_requested:
@@ -502,6 +509,7 @@ def run_pipeline(
         placement_engine = engine
         geometry_engines = [engine]
         treatments = []
+        contextual_audio_cues = None
         if style_behavior.is_v3 and config.caption_style_preset is None and short_form_preset is None:
             density, character = sample_visual_intent(input_path,video_info.duration)
             creative_profile = CreativeProfiler().profile(
@@ -524,6 +532,8 @@ def run_pipeline(
             prosody_active = False
             try:
                 prosody_profiles = extract_audio_prosody(audio_path, plans, words=words)
+                if config.prosody_enabled:
+                    contextual_audio_cues = [asdict(cue) for cue in prosody_profiles]
                 prosody_active = bool(prosody_profiles and any(p.confidence > 0 for p in prosody_profiles))
             except Exception:
                 prosody_active = False
@@ -671,6 +681,19 @@ def run_pipeline(
         else:
             states = engine.build_dynamic_states(plans)
 
+        if config.ai_creative or config.creative_plan:
+            from .creative_planning.runtime import run_contextual_planning
+            states, placement_plans, contextual_report = run_contextual_planning(
+                config, input_path, video_info, plans, states, placement_plans,
+                resolved_style, resolved_layout, analyses=analyses,
+                category=getattr(effective_category, "value", None),
+                audio_cues=contextual_audio_cues,
+                notify=lambda phase: _notify(progress_callback, phase, 0, 1),
+            )
+            creative_diagnostics["contextual"] = contextual_report
+            if contextual_report["status"] == "fallback":
+                print("\nContextual planning retained the existing captions: " +
+                      contextual_report.get("error", "no model treatments passed validation"))
         if style_behavior.is_v3 and analyses:
             cut_timestamps = sorted({
                 round(float(f.timestamp), 3)

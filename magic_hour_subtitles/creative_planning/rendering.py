@@ -4,7 +4,7 @@ import unicodedata
 
 from ..caption_composition import CaptionComposition, CaptionCompositionPolicy
 from ..layout import LayoutEngine
-from ..models import FontRole, PlacementPlan
+from ..models import PlacementPlan
 from ..styles import MAGIC_HOUR_STYLE_V3, resolve_style_fonts
 from ..typography import FONT_REGISTRY, FontPair, load_font
 
@@ -31,15 +31,26 @@ def compile_treatment(treatment, original, base, *, manual_style=False):
         word_reveal_duration_ms=0 if treatment.animation == "none" else 100,
         highlight_reveal_duration_ms=0 if treatment.animation == "none" else 160,
         highlight_reveal_scale_start=.94 if treatment.animation == "emphasis" else 1.0,
+        caption_enter_enabled=treatment.animation != "none",
+        creative_accent_roles=(),
     ))
     plan = replace(original, treatment_plan=None, v3_hero_index=treatment.emphasis[0] if treatment.emphasis else None)
     policy = CaptionCompositionPolicy(composition=CaptionComposition(treatment.composition),
                                        hero_span=treatment.emphasis, hero_uppercase=treatment.uppercase)
+    for i, word in enumerate(original.caption.words):
+        path = style.editorial_font_path if i in treatment.emphasis else style.font_path
+        font = load_font(path, 32)
+        missing = bytes(font.getmask(chr(0x10FFFF)))
+        for char in word.text:
+            if char.isspace() or unicodedata.category(char).startswith("M"):
+                continue
+            if bytes(font.getmask(char)) == missing:
+                raise ValueError("Selected font lacks required glyphs")
     return plan, style, policy
 
 
 def apply_treatments(plans, treatments, baseline_states, baseline_placements, video, base, layout,
-                     *, manual_style=False, observations=(), lock_anchor=False):
+                     *, manual_style=False, observations=()):
     """Retain baseline placement envelopes; reject incompatible model geometry.
 
     Long-form anchors remain owned by its safety planner. A model suggestion can

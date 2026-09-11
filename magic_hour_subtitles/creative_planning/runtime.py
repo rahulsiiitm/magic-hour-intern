@@ -1,0 +1,186 @@
+"""Production orchestration, replay provenance, diagnostics, and bounded visual review."""
+import base64
+from dataclasses import asdict, replace
+import hashlib
+from io import BytesIO
+import json
+from pathlib import Path
+import time
+
+from .context import sample_frames
+from .contracts import VERSION, Treatment, VideoDirection
+from .planner import DATA_RULE, TREATMENT_PROMPT, plan_creative
+from .provider import LocalJsonProvider, PlanningUnavailable
+from .rendering import apply_treatments
+from ..layout import LayoutEngine, POSITION_ANCHORS
+from ..models import Placement, PlacementPlan
+
+
+def fingerprint(path, plans):
+    digest = hashlib.sha256()
+    with Path(path).open("rb") as source:
+        for block in iter(lambda: source.read(1024 * 1024), b""):
+            digest.update(block)
+    digest.update(json.dumps([[(w.text, w.start, w.end) for w in p.caption.words] for p in plans]).encode())
+    return digest.hexdigest()
+
+
+def fixed_placements(plans, video, base, layout):
+    engine = LayoutEngine(video, base, layout)
+    result = []
+    name = layout.position
+    if name not in POSITION_ANCHORS or name in ("top", "upper"):
+        name = "bottom-center-safe"
+    for plan in plans:
+        width, height = engine.measure_dynamic_caption(plan)
+        x = (video.width - width) // 2
+        y = round(video.height * POSITION_ANCHORS[name] - height / 2)
+        result.append(PlacementPlan(plan, Placement(name, x, y, width, height)))
+    return result
+
+
+def review_frames(path, video, plans, states, applied, base, limit=4):
+    """Review the actual overlay on source frames, not just planned text."""
+    import cv2
+    from PIL import Image
+    from ..renderer import SubtitleRenderer
+    cap = cv2.VideoCapture(str(path))
+    result, ids = [], []
+    renderer = SubtitleRenderer(video, base)
+    try:
+        for index in applied[:limit]:
+            plan = plans[index]
+            candidates = [s for s in states if plan.caption.start <= s.start < plan.caption.end]
+            if not candidates:
+                continue
+            state = candidates[-1]
+            cap.set(cv2.CAP_PROP_POS_MSEC, state.start * 1000)
+            ok, frame = cap.read()
+            if not ok:
+                continue
+            image = Image.fromarray(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)).convert("RGBA")
+            image.alpha_composite(renderer.render(state))
+            image.thumbnail((640, 640))
+            buffer = BytesIO()
+            image.convert("RGB").save(buffer, format="JPEG", quality=80)
+            result.append("data:image/jpeg;base64," + base64.b64encode(buffer.getvalue()).decode())
+            ids.append(index)
+    finally:
+        cap.release()
+    return result, ids
+
+
+def run_contextual_planning(config, path, video, plans, states, placements, base, layout,
+                            *, analyses=(), category=None, audio_cues=None, notify=None):
+    started = time.monotonic()
+    baseline_states, baseline_placements = states, placements
+    report = {"version": VERSION, "status": "fallback"}
+    output = Path(config.output_video)
+    directory = output.parent / (output.stem + ".creative")
+    provider = None
+    try:
+        identity = fingerprint(path, plans)
+        placements = placements or fixed_placements(plans, video, base, layout)
+        anchors = sorted({p.placement.name for p in placements})
+        if config.creative_plan:
+            saved = json.loads(Path(config.creative_plan).read_text(encoding="utf-8"))
+            if saved["version"] != VERSION or saved["fingerprint"] != identity:
+                raise ValueError("Replay plan does not match source video and caption timeline")
+            direction = VideoDirection.parse(saved["direction"])
+            treatments = {}
+            for row in saved["treatments"]:
+                treatment = Treatment.parse(row, plans, direction, set())
+                if treatment.caption_id in treatments:
+                    raise ValueError("Duplicate caption in replay")
+                treatments[treatment.caption_id] = treatment
+            observations = []
+            report.update(status="replay", direction=asdict(direction))
+        else:
+            provider = LocalJsonProvider(
+                directory / "cache",
+                model=config.creative_local_model,
+                vision_model=config.creative_local_vision_model,
+            )
+            samples = []
+            if config.ai_vision and provider.vision_model:
+                if notify:
+                    notify("Sampling visual context")
+                samples = sample_frames(path, video, analyses)
+            if notify:
+                notify("Planning contextual captions")
+            if audio_cues is None and config.prosody_enabled:
+                from ..prosody import extract_audio_prosody
+                try:
+                    audio_cues = [asdict(cue) for cue in extract_audio_prosody(path, plans)]
+                except (OSError, RuntimeError, ValueError) as exc:
+                    report["audio_fallback"] = str(exc)
+            audio_cues = audio_cues or []
+            treatments, planning = plan_creative(provider, plans, video, samples=samples,
+                                                  category=category or getattr(config.content_category, "value", None),
+                                                  allowed_anchors=anchors, audio_cues=audio_cues)
+            report.update(planning)
+            observations = report.get("observations", [])
+        if not treatments:
+            return baseline_states, baseline_placements, report
+        states, placements, validation = apply_treatments(
+            plans, treatments, baseline_states, placements, video, base, layout,
+            manual_style=config.caption_style_preset is not None, observations=observations)
+        report["validation"] = validation
+        if config.ai_review and provider is not None and provider.vision_model and validation["applied"]:
+            if notify:
+                notify("Reviewing rendered captions")
+            images, ids = review_frames(path, video, plans, states, validation["applied"], base)
+            if images:
+                try:
+                    review = provider.request("review", DATA_RULE +
+                        "Review rendered captions for readability, distracting styling, and overlap. Return {flagged:[caption IDs requiring repair]}. Only use supplied IDs. Do not flag merely because you prefer another aesthetic.",
+                        {"caption_ids": ids}, images)
+                    flagged = review["flagged"]
+                    if not isinstance(flagged, list) or any(type(i) is not int or i not in ids for i in flagged):
+                        raise ValueError("Invalid review IDs")
+                    report["review"] = {"reviewed": ids, "flagged": flagged}
+                    # A single repair attempt. If it fails, retain baseline for
+                    # flagged captions rather than accepting a known failed review.
+                    if flagged:
+                        previous_proposals = [asdict(treatments[i]) for i in flagged]
+                        for index in flagged:
+                            treatments.pop(index, None)
+                        direction = VideoDirection.parse(report["direction"])
+                        try:
+                            repaired = provider.request("repair", TREATMENT_PROMPT + " Repair these visually flagged captions conservatively.",
+                                dict(direction=asdict(direction), allowed_anchors=anchors,
+                                     target_ids=flagged, previous_proposals=previous_proposals,
+                                     captions=[dict(caption_id=i, words=[w.text for w in plans[i].caption.words]) for i in flagged]),
+                                [images[ids.index(i)] for i in flagged])
+                            for row in repaired.get("treatments", [])[:len(flagged)]:
+                                candidate = Treatment.parse(row, plans, direction, set())
+                                if candidate.caption_id in flagged:
+                                    treatments[candidate.caption_id] = candidate
+                        except (PlanningUnavailable, ValueError, KeyError, TypeError) as exc:
+                            report["repair_error"] = str(exc)
+                        states, placements, validation = apply_treatments(
+                            plans, treatments, baseline_states, baseline_placements or fixed_placements(plans, video, base, layout),
+                            video, base, layout, manual_style=config.caption_style_preset is not None,
+                            observations=observations)
+                        report["validation"] = validation
+                except (PlanningUnavailable, ValueError, KeyError, TypeError) as exc:
+                    report["review_error"] = str(exc)
+        report["status"] = "applied" if validation["applied"] else "fallback"
+        directory.mkdir(parents=True, exist_ok=True)
+        # Save only accepted proposals. Evidence is diagnostic, not an authority
+        # needed to replay an already validated plan against the same source.
+        replay = dict(version=VERSION, fingerprint=identity, direction=report["direction"],
+                      treatments=[dict(asdict(treatments[i]), evidence=[]) for i in validation["applied"]])
+        (directory / "plan.json").write_text(json.dumps(replay, indent=2), encoding="utf-8")
+    except (PlanningUnavailable, ValueError, KeyError, TypeError, OSError) as exc:
+        states, placements = baseline_states, baseline_placements
+        report.update(status="fallback", error=str(exc))
+    finally:
+        report["elapsed_seconds"] = round(time.monotonic() - started, 3)
+        report["requests"] = provider.events if provider else []
+        try:
+            directory.mkdir(parents=True, exist_ok=True)
+            (directory / "diagnostics.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+        except OSError:
+            report["diagnostics_write_failed"] = True
+    return states, placements, report

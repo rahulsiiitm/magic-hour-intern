@@ -1,5 +1,5 @@
 """Strict, versioned model contracts. Untrusted output never becomes code or paths."""
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 import math
 import re
 
@@ -7,7 +7,9 @@ from ..caption_composition import CaptionComposition
 from ..typography import FONT_REGISTRY
 
 VERSION = "creative-plan-1"
-ANCHORS = ("center", "bottom-center-safe", "LEFT_MIDDLE", "RIGHT_MIDDLE", "CENTER_MIDDLE")
+ANCHORS = ("center", "bottom-center-safe", "LEFT_MIDDLE", "RIGHT_MIDDLE", "CENTER_MIDDLE",
+           "middle-left", "middle-right", "middle-center", "lower-left", "lower-center", "lower-right",
+           "bottom-left", "bottom-center", "bottom-right", "lower", "bottom")
 
 
 def number(value, low, high):
@@ -31,11 +33,11 @@ class VideoDirection:
     @classmethod
     def parse(cls, raw):
         fonts, palette = raw["fonts"], raw["palette"]
-        if not isinstance(fonts, list) or not 1 <= len(fonts) <= 3 or len(set(fonts)) != len(fonts):
+        if not isinstance(fonts, (list, tuple)) or not 1 <= len(fonts) <= 3 or len(set(fonts)) != len(fonts):
             raise ValueError("Select one to three unique registered fonts")
         if any(not isinstance(f, str) or f not in FONT_REGISTRY or not FONT_REGISTRY[f].path.is_file() for f in fonts):
             raise ValueError("Unavailable font")
-        if not isinstance(palette, list) or not 1 <= len(palette) <= 4:
+        if not isinstance(palette, (list, tuple)) or not 1 <= len(palette) <= 4:
             raise ValueError("Select one to four palette colors")
         mood = raw["mood"]
         if not isinstance(mood, str) or len(mood) > 160:

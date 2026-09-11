@@ -1,12 +1,12 @@
-"""Small OpenAI-compatible JSON transport with bounded requests and atomic caching."""
+"""Local Transformers JSON provider with atomic response caching."""
+import base64
 import hashlib
 import json
 import os
 from pathlib import Path
 import tempfile
-from urllib.error import HTTPError, URLError
-from urllib.parse import urlparse
-from urllib.request import Request, urlopen
+import time
+from io import BytesIO
 
 from .contracts import VERSION
 
@@ -15,64 +15,248 @@ class PlanningUnavailable(RuntimeError):
     pass
 
 
-class JsonProvider:
-    def __init__(self, cache_dir, *, model=None, vision_model=None, timeout=45):
-        self.base = os.environ.get("CREATIVE_API_BASE", "https://api.openai.com/v1").rstrip("/")
-        parsed = urlparse(self.base)
-        if parsed.scheme != "https" or not parsed.netloc or parsed.username or parsed.password or parsed.query or parsed.fragment:
-            raise ValueError("CREATIVE_API_BASE must be an HTTPS URL without credentials or query")
-        self.key = os.environ.get("CREATIVE_API_KEY", "")
-        self.model = model or os.environ.get("CREATIVE_MODEL", "")
-        self.vision_model = vision_model or os.environ.get("CREATIVE_VISION_MODEL", "")
+def _json_object(text):
+    """Extract the first complete JSON object from ordinary model output."""
+    decoder = json.JSONDecoder()
+    for index, character in enumerate(text):
+        if character != "{":
+            continue
+        try:
+            value, _ = decoder.raw_decode(text[index:])
+        except ValueError:
+            continue
+        if isinstance(value, dict):
+            return value
+    raise PlanningUnavailable("Local model did not return a JSON object")
+
+
+class LocalJsonProvider:
+    """Lazy Transformers inference for text planning and optional frame review."""
+
+    def __init__(self, cache_dir, *, model=None, vision_model=None, timeout=180):
+        self.model = model or os.environ.get("CREATIVE_LOCAL_MODEL", "Qwen/Qwen2.5-1.5B-Instruct")
+        self.vision_model = vision_model or os.environ.get(
+            "CREATIVE_LOCAL_VISION_MODEL", "HuggingFaceTB/SmolVLM-256M-Instruct"
+        )
         self.timeout = timeout
         self.cache_dir = Path(cache_dir)
         self.events = []
+        self.deadline = time.monotonic() + 600
+        self._text_runtime = None
+        self._vision_runtime = None
 
-    def request(self, stage, instruction, payload, images=()):
-        model = self.vision_model if images else self.model
-        if not model:
-            raise PlanningUnavailable(f"No {'vision ' if images else ''}model configured")
-        material = json.dumps(dict(version=VERSION, endpoint=self.base, model=model, stage=stage,
-                                   instruction=instruction, payload=payload, images=list(images)), sort_keys=True)
-        digest = hashlib.sha256(material.encode()).hexdigest()
-        path = self.cache_dir / stage / f"{digest}.json"
-        if path.is_file():
-            try:
-                cached = json.loads(path.read_text(encoding="utf-8"))
-                if isinstance(cached, dict):
-                    self.events.append(dict(stage=stage, cached=True))
-                    return cached
-            except (OSError, ValueError):
-                pass
-        if not self.key:
-            raise PlanningUnavailable("CREATIVE_API_KEY is not configured")
-        content = [{"type": "text", "text": json.dumps(payload)}]
-        content.extend({"type": "image_url", "image_url": {"url": im, "detail": "low"}} for im in images)
-        body = dict(model=model, response_format={"type": "json_object"}, max_tokens=6000,
-                    messages=[{"role": "system", "content": instruction}, {"role": "user", "content": content}])
-        request = Request(self.base + "/chat/completions", data=json.dumps(body).encode(),
-                          headers={"Content-Type": "application/json", "Authorization": f"Bearer {self.key}"})
-        try:
-            with urlopen(request, timeout=self.timeout) as response:
-                data = response.read(2_000_001)
-            if len(data) > 2_000_000:
-                raise PlanningUnavailable("Model response exceeds size budget")
-            envelope = json.loads(data)
-            choice = envelope["choices"][0]
-            if choice.get("finish_reason") != "stop":
-                raise PlanningUnavailable("Model response incomplete or refused")
-            result = json.loads(choice["message"]["content"])
-            if not isinstance(result, dict):
-                raise ValueError("Expected JSON object")
-        except HTTPError as exc:
-            # Never expose provider response bodies, authorization, or URLs.
-            raise PlanningUnavailable(f"Creative provider HTTP {exc.code}") from None
-        except (URLError, TimeoutError, OSError, ValueError, KeyError, IndexError, TypeError):
-            raise PlanningUnavailable("Creative provider unavailable or invalid JSON response") from None
+    def _cache_path(self, stage, instruction, payload, images):
+        material = json.dumps(
+            dict(version=VERSION, backend="transformers-local", model=self.vision_model if images else self.model,
+                 stage=stage, instruction=instruction, payload=payload, images=list(images)),
+            sort_keys=True,
+        )
+        return self.cache_dir / stage / f"{hashlib.sha256(material.encode()).hexdigest()}.json"
+
+    @staticmethod
+    def _constrain_result(stage, result, payload):
+        """Apply simple cardinality limits before the strict domain parser."""
+        if stage in ("captions", "repair"):
+            direction = payload.get("direction", {}) if isinstance(payload, dict) else {}
+            fonts = direction.get("fonts", [])
+            palette = direction.get("palette", [])
+            anchors = payload.get("allowed_anchors", [])
+            evidence_ids = {item.get("frame_id") for item in payload.get("observations", [])
+                            if isinstance(item, dict)}
+            rows = result.get("treatments", [])
+            if not isinstance(rows, list) or (not rows and isinstance(result, dict) and "caption_id" in result):
+                if isinstance(result, dict) and "caption_id" in result:
+                    rows = [result]
+                else:
+                    return result
+            constrained = []
+            for source in rows[:24]:
+                if not isinstance(source, dict):
+                    continue
+                row = dict(source)
+                if "emphasis" not in row and "emphasize" in row:
+                    row["emphasis"] = row["emphasize"]
+                if row.get("body_font") not in fonts and fonts:
+                    row["body_font"] = fonts[0]
+                if row.get("accent_font") not in fonts and fonts:
+                    row["accent_font"] = fonts[min(1, len(fonts) - 1)]
+                if row.get("body_color") not in palette and palette:
+                    row["body_color"] = palette[0]
+                if row.get("accent_color") not in palette and palette:
+                    row["accent_color"] = palette[min(1, len(palette) - 1)]
+                if isinstance(row.get("composition"), str):
+                    row["composition"] = row["composition"].replace("_", "-")
+                if row.get("anchor") not in anchors and anchors:
+                    row["anchor"] = anchors[0]
+                if row.get("animation") not in ("none", "subtle", "emphasis"):
+                    row["animation"] = "subtle"
+                if "uppercase" not in row or type(row.get("uppercase")) is not bool:
+                    row["uppercase"] = False
+                if "scale" not in row or not (1.0 <= row.get("scale", 0) <= 1.25):
+                    row["scale"] = 1.0
+                raw_emp = row.get("emphasis")
+                if isinstance(raw_emp, list):
+                    clean_emp = []
+                    for val in raw_emp:
+                        if isinstance(val, int) and val >= 0:
+                            clean_emp.append(val)
+                        elif isinstance(val, str) and val.isdigit():
+                            clean_emp.append(int(val))
+                    row["emphasis"] = clean_emp[:3]
+                else:
+                    row["emphasis"] = []
+                evidence = row.get("evidence", [])
+                if isinstance(evidence, list):
+                    row["evidence"] = [int(value) for value in evidence
+                                       if (isinstance(value, int) or isinstance(value, str) and value.isdigit())
+                                       and int(value) in evidence_ids]
+                constrained.append(row)
+            return dict(result, treatments=constrained)
+        if stage != "direction":
+            return result
+        available = payload.get("fonts", {}) if isinstance(payload, dict) else {}
+        name_to_key = {v.lower(): k for k, v in available.items()} if isinstance(available, dict) else {}
+        fonts = []
+        for value in result.get("fonts", []):
+            resolved_key = value if value in available else name_to_key.get(str(value).lower())
+            if resolved_key and resolved_key not in fonts:
+                fonts.append(resolved_key)
+            if len(fonts) == 3:
+                break
+        if not fonts:
+            fonts = list(available)[:3]
+        palette = []
+        for value in result.get("palette", []):
+            if isinstance(value, str) and value not in palette:
+                palette.append(value)
+            if len(palette) == 4:
+                break
+        return dict(result, fonts=fonts, palette=palette)
+
+    @staticmethod
+    def _write_cache(path, result):
         path.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as handle:
             json.dump(result, handle)
             temporary = Path(handle.name)
         temporary.replace(path)
-        self.events.append(dict(stage=stage, cached=False, usage=envelope.get("usage", {})))
+
+    @staticmethod
+    def _from_pretrained(factory, model_name):
+        """Prefer cached files and contact the model hub only on a cache miss."""
+        model_path = Path(model_name)
+        if not model_path.exists():
+            from huggingface_hub import snapshot_download
+            from requests import RequestException
+            download_options = {"ignore_patterns": ["onnx/*", "*.onnx", "*.tflite", "*.gguf"]}
+            try:
+                model_path = Path(snapshot_download(model_name, local_files_only=True, **download_options))
+            except OSError as local_error:
+                try:
+                    model_path = Path(snapshot_download(model_name, **download_options))
+                except (OSError, RequestException):
+                    raise OSError(f"Model files unavailable: {model_name}") from local_error
+        try:
+            return factory.from_pretrained(model_path, local_files_only=True)
+        except (OSError, ValueError) as exc:
+            raise OSError(f"Model files cannot be loaded: {model_name}") from exc
+
+    def _load_text(self):
+        if self._text_runtime is None:
+            try:
+                import torch
+                from transformers import AutoModelForCausalLM, AutoTokenizer
+                tokenizer = self._from_pretrained(AutoTokenizer, self.model)
+                model = self._from_pretrained(AutoModelForCausalLM, self.model)
+                if torch.cuda.is_available():
+                    model = model.to(device="cuda", dtype=torch.float16)
+                model.eval()
+                self._text_runtime = tokenizer, model
+            except (ImportError, OSError, RuntimeError, ValueError) as exc:
+                raise PlanningUnavailable(f"Local text model unavailable: {self.model}") from exc
+        return self._text_runtime
+
+    def _load_vision(self):
+        if self._vision_runtime is None:
+            try:
+                import torch
+                from transformers import AutoModelForImageTextToText, AutoProcessor
+                processor = self._from_pretrained(AutoProcessor, self.vision_model)
+                model = self._from_pretrained(AutoModelForImageTextToText, self.vision_model)
+                if torch.cuda.is_available():
+                    model = model.to(device="cuda", dtype=torch.float16)
+                model.eval()
+                self._vision_runtime = processor, model
+            except (ImportError, OSError, RuntimeError, ValueError) as exc:
+                raise PlanningUnavailable(f"Local vision model unavailable: {self.vision_model}") from exc
+        return self._vision_runtime
+
+    @staticmethod
+    def _decode_images(images):
+        from PIL import Image
+        decoded = []
+        for value in images:
+            try:
+                _, encoded = value.split(",", 1)
+                decoded.append(Image.open(BytesIO(base64.b64decode(encoded))).convert("RGB"))
+            except (ValueError, OSError) as exc:
+                raise PlanningUnavailable("Invalid local vision image payload") from exc
+        return decoded
+
+    def _generate_text(self, instruction, payload, max_new_tokens=2048):
+        import torch
+        tokenizer, model = self._load_text()
+        messages = [
+            {"role": "system", "content": instruction},
+            {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
+        ]
+        prompt = tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
+        inputs = tokenizer(prompt, return_tensors="pt")
+        inputs = {k: v.to(model.device) for k, v in inputs.items()}
+        with torch.inference_mode():
+            output = model.generate(**inputs, max_new_tokens=max_new_tokens, do_sample=False,
+                                    temperature=None, top_p=None, top_k=None)
+        generated = output[0, inputs["input_ids"].shape[1]:]
+        return tokenizer.decode(generated, skip_special_tokens=True)
+
+    def _generate_vision(self, instruction, payload, images):
+        import torch
+        processor, model = self._load_vision()
+        decoded = self._decode_images(images)
+        content = [{"type": "image"} for _ in decoded]
+        content.append({"type": "text", "text": instruction + "\nSOURCE DATA:\n" + json.dumps(payload, ensure_ascii=False)})
+        messages = [{"role": "user", "content": content}]
+        prompt = processor.apply_chat_template(messages, add_generation_prompt=True)
+        inputs = processor(text=prompt, images=decoded, return_tensors="pt")
+        inputs = {k: v.to(model.device) for k, v in inputs.items()}
+        with torch.inference_mode():
+            output = model.generate(**inputs, max_new_tokens=768, do_sample=False,
+                                    temperature=None, top_p=None, top_k=None)
+        generated = output[0, inputs["input_ids"].shape[1]:]
+        return processor.decode(generated, skip_special_tokens=True)
+
+    def request(self, stage, instruction, payload, images=()):
+        path = self._cache_path(stage, instruction, payload, images)
+        if path.is_file():
+            try:
+                cached = json.loads(path.read_text(encoding="utf-8"))
+                if isinstance(cached, dict):
+                    self.events.append(dict(stage=stage, cached=True, backend="local"))
+                    return self._constrain_result(stage, cached, payload)
+            except (OSError, ValueError):
+                pass
+        if time.monotonic() >= self.deadline:
+            raise PlanningUnavailable("Local creative planning time budget exhausted")
+        started = time.monotonic()
+        try:
+            max_tokens = 256 if stage == "direction" else 2048
+            text = self._generate_vision(instruction, payload, images) if images else self._generate_text(instruction, payload, max_new_tokens=max_tokens)
+            result = self._constrain_result(stage, _json_object(text), payload)
+        except PlanningUnavailable:
+            raise
+        except (OSError, RuntimeError, ValueError, TypeError, KeyError) as exc:
+            raise PlanningUnavailable("Local model inference failed") from exc
+        self._write_cache(path, result)
+        self.events.append(dict(stage=stage, cached=False, backend="local", model=self.vision_model if images else self.model,
+                                elapsed_seconds=round(time.monotonic() - started, 3)))
         return result

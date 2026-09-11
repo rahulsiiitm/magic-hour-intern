@@ -1,5 +1,6 @@
 # Environment / secrets
 .env
+*.creative/
 
 # Python
 __pycache__/
@@ -27,6 +28,12 @@ Desktop.ini
 
 # Test / temp artifacts
 .pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+*.prof
+*.pstats
 *.mp4
 *.mkv
 *.avi
@@ -36,15 +43,30 @@ Desktop.ini
 *.wav
 *.srt
 *.pt
+*.onnx
 test_frame.png
 tmp/
 temp/
 .tmp/
+scratch/
+
+# Logs
+*.log
+logs/
+
+# Notebooks
+.ipynb_checkpoints/
+
+# Type checking and linters
+.mypy_cache/
+.ruff_cache/
 
 # Experiment and diagnostic outputs
 outputs/*
 !outputs/font_profile_preview/
 !outputs/font_profile_preview/**
+results/
+runs/
 
 # Cursor
 .cursor/

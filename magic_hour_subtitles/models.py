@@ -525,6 +525,12 @@ class PipelineConfig:
     # Explicit creative style; independent of category and disabled by default.
     caption_style_preset: str | None = None
     creative_style: bool = False
+    ai_creative: bool = False
+    ai_vision: bool = False
+    ai_review: bool = False
+    creative_plan: str | Path | None = None
+    creative_local_model: str | None = None
+    creative_local_vision_model: str | None = None
 
     def __post_init__(self) -> None:
         if self.smart_placement_is_manual is None:
