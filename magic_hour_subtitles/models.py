@@ -9,7 +9,12 @@ from typing import TYPE_CHECKING, Any
 
 from .display_text import format_display_text
 from .typography import FontPair
-from .style_profiles import CaptionBehaviorPolicy, ContentCategory, StyleProfile
+from .style_profiles import (
+    CaptionBehaviorPolicy,
+    ContentCategory,
+    PodcastFormat,
+    StyleProfile,
+)
 
 if TYPE_CHECKING:
     from .content_classification import ContentClassification, GenrePrediction
@@ -512,6 +517,8 @@ class PipelineConfig:
     auto_classify_content: bool = False
     # Semantic modes remain optional; heuristic preserves the existing default.
     content_classifier_mode: str = "heuristic"
+    # Only applies to podcast/talking-head categories. None selects by duration.
+    podcast_format: PodcastFormat | str | None = None
     # Explicit creative style; independent of category and disabled by default.
     caption_style_preset: str | None = None
     creative_style: bool = False
@@ -529,6 +536,8 @@ class PipelineConfig:
             self.smart_placement_is_manual = bool(self.smart_placement_is_manual)
         if self.content_category is not None:
             self.content_category = ContentCategory(self.content_category)
+        if self.podcast_format is not None:
+            self.podcast_format = PodcastFormat(self.podcast_format)
         if self.content_classifier_mode not in {"heuristic", "semantic", "hybrid"}:
             raise ValueError(
                 "content_classifier_mode must be heuristic, semantic, or hybrid"
@@ -565,5 +574,7 @@ class PipelineDiagnostics:
     placement_policy: str | None = None
     animation_policy: str | None = None
     renderer_style_version: str = "baseline"
+    podcast_format: PodcastFormat | None = None
+    podcast_format_source: str = "not-podcast"
     creative_diagnostics: dict[str, Any] = field(default_factory=dict)
     subtitle_states: tuple[SubtitleState, ...] = ()

@@ -22,7 +22,7 @@ from rich.progress import (
 
 from . import __version__
 from .caption_style_presets import CaptionStylePresetName
-from .style_profiles import ContentCategory
+from .style_profiles import ContentCategory, PodcastFormat
 
 console = Console()
 
@@ -148,6 +148,12 @@ def _default_font_path() -> str:
               type=click.Choice(["heuristic", "semantic", "hybrid"]),
               default="heuristic", show_default=True,
               help="Transcript classifier used by --auto-classify-content.")
+@click.option(
+    "--podcast-format",
+    type=click.Choice([format_.value for format_ in PodcastFormat]),
+    default=None,
+    help="Override duration routing for podcast/talking-head videos.",
+)
 @click.option("--behind-subject", is_flag=True, default=False, help="Enable foreground-aware behind-subject compositing.")
 @click.option("--caption-diagnostics", is_flag=True, default=False, help="Print caption tone, keywords, and timing.")
 @click.option("--creative-style/--no-creative-style", default=True, help="Enable approved creative style intelligence for V3.")
@@ -196,6 +202,7 @@ def main(
     content_category: str | None,
     auto_classify_content: bool,
     content_classifier_mode: str,
+    podcast_format: str | None,
     behind_subject: bool,
     caption_diagnostics: bool,
     creative_style: bool,
@@ -360,6 +367,7 @@ def main(
         layout_max_lines_is_manual=max_lines is not None,
         auto_classify_content=auto_classify_content,
         content_classifier_mode=content_classifier_mode,
+        podcast_format=podcast_format,
         caption_style_preset=caption_style_preset,
     )
 

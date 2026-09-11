@@ -75,6 +75,7 @@ from .style_profiles import (
     ContentCategory,
     PlacementPolicyType,
     resolve_caption_behavior_policy,
+    resolve_podcast_format,
 )
 from .styles import (
     apply_caption_behavior_defaults,
@@ -215,6 +216,12 @@ def run_pipeline(
         )
         effective_category = content_classification.category
         content_category_source = "automatic"
+
+    podcast_format, podcast_format_source = resolve_podcast_format(
+        effective_category,
+        video_info.duration,
+        manual_override=config.podcast_format,
+    )
 
     if effective_category is not None or config.caption_behavior_override is not None:
         behavior_policy = resolve_caption_behavior_policy(
@@ -366,6 +373,8 @@ def run_pipeline(
                 "CAPTION BEHAVIOR: "
                 f"category={(effective_category or ContentCategory.OTHER).value}, "
                 f"category_source={content_category_source}, "
+                f"podcast_format={podcast_format.value if podcast_format else 'n/a'}, "
+                f"podcast_format_source={podcast_format_source}, "
                 f"policy_source={behavior_policy_source}, "
                 f"placement={placement_mode}, "
                 f"motion={behavior_policy.motion_intensity.value}, "
@@ -741,6 +750,8 @@ def run_pipeline(
             if content_classification is not None else "manual"
         )
         print(f"Final category: {(effective_category or ContentCategory.OTHER).value}")
+        if podcast_format is not None:
+            print(f"Podcast format: {podcast_format.value} ({podcast_format_source})")
         print(f"Final confidence: {final_confidence}")
         if typography_selection is not None:
             print(
@@ -843,6 +854,8 @@ def run_pipeline(
             ),
             animation_policy=animation_policy,
             renderer_style_version=style_behavior.version.value,
+            podcast_format=podcast_format,
+            podcast_format_source=podcast_format_source,
         ))
 
     return output_path

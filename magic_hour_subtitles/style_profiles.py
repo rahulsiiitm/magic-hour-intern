@@ -19,6 +19,44 @@ class ContentCategory(str, Enum):
     OTHER = "other"
 
 
+class PodcastFormat(str, Enum):
+    """Delivery format for a podcast/talking-head video."""
+
+    SHORT_CLIP = "short-clip"
+    LONG_FORM = "long-form"
+
+
+PODCAST_SHORT_CLIP_MAX_SECONDS = 60.0
+
+
+def resolve_podcast_format(
+    category: ContentCategory | str | None,
+    duration_seconds: float,
+    *,
+    manual_override: PodcastFormat | str | None = None,
+) -> tuple[PodcastFormat | None, str]:
+    """Classify only podcast/talking-head content as short or long form.
+
+    The current long-form direction stays untouched. Short-clip styling is
+    intentionally deferred until its creative direction is specified.
+    """
+
+    normalized_category = ContentCategory(category) if category is not None else None
+    if normalized_category not in {
+        ContentCategory.PODCAST_INTERVIEW,
+        ContentCategory.TALKING_HEAD,
+    }:
+        return None, "not-podcast"
+    if manual_override is not None:
+        return PodcastFormat(manual_override), "manual"
+    return (
+        PodcastFormat.SHORT_CLIP
+        if duration_seconds <= PODCAST_SHORT_CLIP_MAX_SECONDS
+        else PodcastFormat.LONG_FORM,
+        "duration",
+    )
+
+
 class StyleFamily(str, Enum):
     CLEAN_EDITORIAL = "clean-editorial"
     INFORMATIVE = "informative"
