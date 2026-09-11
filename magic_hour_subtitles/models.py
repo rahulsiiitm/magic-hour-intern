@@ -211,6 +211,7 @@ class Placement:
     y: int
     width: int
     height: int
+    text_alignment: str = "auto"
 
 
 @dataclass(frozen=True)
@@ -354,6 +355,8 @@ class SubtitleState:
     caption_style: CaptionStyle | None = None
     is_caption_entrance: bool = False
     caption_enter_progress: float = 1.0
+    # Optional resolved per-caption typography, shared by all its reveal states.
+    visual_style: StyleConfig | None = None
 
 
 @dataclass

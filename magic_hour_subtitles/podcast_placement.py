@@ -42,6 +42,7 @@ PODCAST_CATEGORIES = frozenset({
     "podcast-interview",
     "podcast",
     "interview",
+    "talking-head",
 })
 
 
@@ -238,6 +239,7 @@ class PodcastPlacementPlanner:
         category: str = "podcast-interview",
         cut_locked: bool = True,
         stability: PodcastStabilityConfig | None = None,
+        speaker_adjacent: bool = False,
     ) -> None:
         self.video = video
         self.layout = layout
@@ -245,6 +247,94 @@ class PodcastPlacementPlanner:
         self.is_podcast = is_podcast_category(category)
         self.cut_locked = cut_locked
         self.stability = stability
+        self.speaker_adjacent = speaker_adjacent
+
+    def _speaker_adjacent_coordinate(
+        self,
+        placement_name: str,
+        caption_size: tuple[int, int],
+        sampled: Sequence[FrameAnalysis],
+    ) -> Placement:
+        """Place a long-form side caption beside the detected speaker.
+
+        Segmentation provides a person envelope, not face or mouth landmarks.
+        This deliberately uses the upper-middle portion of that envelope as a
+        conservative proximity target. The returned rectangle is subsequently
+        scored against person and upper-person maps before it can be selected.
+        """
+
+        fallback = compute_placement_coordinates(
+            placement_name, self.video, self.layout, caption_size
+        )
+        if not self.speaker_adjacent or placement_name not in (LEFT_MIDDLE, RIGHT_MIDDLE):
+            return fallback
+
+        people = []
+        for frame in sampled:
+            frame_people = extract_frame_persons(frame.person_map)
+            if frame_people:
+                people.append((frame, frame_people[0]))
+        if not people:
+            return fallback
+
+        x0 = float(np.median([person["x0"] for _, person in people])) * self.video.width
+        x1 = float(np.median([person["x1"] for _, person in people])) * self.video.width
+        y0 = float(np.median([person["y0"] for _, person in people])) * self.video.height
+        height_fraction = float(np.median([person["h"] for _, person in people]))
+        head_envelopes = []
+        for frame, person in people:
+            maximum = 255.0 if np.issubdtype(frame.person_map.dtype, np.integer) else 1.0
+            binary = frame.person_map.astype(np.float32) >= maximum * 0.5
+            map_h, map_w = binary.shape[:2]
+            person_x0 = max(0, int(round(person["x0"] * map_w)))
+            person_x1 = min(map_w, int(round(person["x1"] * map_w)))
+            person_y0 = max(0, int(round(person["y0"] * map_h)))
+            person_h = max(1, int(round(person["h"] * map_h)))
+            # The 10–40% band generally isolates head/neck from the much wider
+            # torso and equipment silhouette. It is a geometry proxy, not face
+            # detection; the subsequent occupancy checks remain authoritative.
+            band_y0 = min(map_h, person_y0 + max(1, round(person_h * 0.10)))
+            band_y1 = min(map_h, person_y0 + max(2, round(person_h * 0.40)))
+            band = binary[band_y0:band_y1, person_x0:person_x1]
+            if not band.any():
+                continue
+            support = band.sum(axis=0)
+            supported = np.flatnonzero(support >= max(1, round(band.shape[0] * 0.12)))
+            if supported.size:
+                head_envelopes.append((
+                    (person_x0 + supported[0]) / map_w,
+                    (person_x0 + supported[-1] + 1) / map_w,
+                ))
+        if head_envelopes:
+            x0 = float(np.median([envelope[0] for envelope in head_envelopes])) * self.video.width
+            x1 = float(np.median([envelope[1] for envelope in head_envelopes])) * self.video.width
+        width, height = fallback.width, fallback.height
+        gap = max(24, round(self.video.width * 0.025))
+
+        if placement_name == LEFT_MIDDLE:
+            x = round(x0 - gap - width)
+        else:
+            x = round(x1 + gap)
+        # Approximate a speaker-adjacent caption height without treating a
+        # person mask as a face detector. The occupancy gate below remains
+        # authoritative if this would intrude into a person/head region.
+        # A speaking mouth sits below the head's visual midpoint. Keep the
+        # caption centered near that level rather than floating by the hairline.
+        target_center_y = y0 + self.video.height * height_fraction * 0.42
+        y = round(target_center_y - height / 2)
+        x = max(self.layout.margin_x, min(x, self.video.width - self.layout.margin_x - width))
+        y = max(self.layout.margin_y, min(y, self.video.height - self.layout.margin_y - height))
+        return Placement(
+            placement_name,
+            x,
+            y,
+            width,
+            height,
+            # A block placed to a speaker's right must start at its near edge;
+            # screen-edge right alignment creates the visible empty gap we are
+            # trying to remove. Mirror this for a speaker on the right.
+            text_alignment=("left" if placement_name == RIGHT_MIDDLE else "right"),
+        )
 
     def sample_caption_analyses(
         self,
@@ -551,12 +641,12 @@ class PodcastPlacementPlanner:
         head_maps = [_upper_person_map(f.person_map) for f in sampled]
         metrics, coordinates = {}, {}
         for name in ALLOWED_PODCAST_PLACEMENTS:
-            coord = compute_placement_coordinates(name, self.video, self.layout, caption_size)
+            coord = self._speaker_adjacent_coordinate(name, caption_size, sampled)
             # LayoutEngine uses the measured size, not Placement.width to wrap text.
             # Never score a truncated rectangle as if it represented rendered text.
             x = max(self.layout.margin_x, min(coord.x, self.video.width-self.layout.margin_x-width))
             y = max(self.layout.margin_y, min(coord.y, self.video.height-self.layout.margin_y-height))
-            coord = Placement(name, x, y, width, height)
+            coord = Placement(name, x, y, width, height, coord.text_alignment)
             coordinates[name] = coord
             body = [measure_region_occupancy(f.person_map, coord, self.video) for f in sampled]
             heads = [measure_region_occupancy(m, coord, self.video) for m in head_maps]

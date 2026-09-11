@@ -52,6 +52,10 @@ class CaptionStylePresetTests(unittest.TestCase):
             "cinematic-minimal",
             "creator-story",
             "creator-casual",
+            "podcast-short-clean",
+            "podcast-short-editorial",
+            "podcast-short-calligraphy",
+            "podcast-short-signature",
         )
         self.assertEqual(tuple(item.value for item in CaptionStylePresetName), expected)
         self.assertEqual(

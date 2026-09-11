@@ -1,5 +1,14 @@
 # Podcast Placement V1
 
+> **Current long-form extension (11 September 2026):** after podcast/talking-head
+> classification, videos longer than 60 seconds enable speaker-adjacent side
+> geometry. It derives a safe upper-middle proximity target from the existing
+> person envelope; it is not face or mouth tracking. Person/head overlap checks,
+> cut-locked stability, and the bottom-safe fallback remain authoritative. Short
+> clips use the separate centered
+> [short-form editorial policy](podcast-short-form/README.md). Explicit legacy
+> clean presets can still use the existing safe middle/side geometry.
+
 ## Scope and activation
 
 V1 is an opt-in, evaluation-only policy in `PodcastPlacementPlanner`. Production

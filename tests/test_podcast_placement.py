@@ -17,6 +17,7 @@ from magic_hour_subtitles.podcast_placement import (
     LEFT_MIDDLE,
     RIGHT_MIDDLE,
     PodcastPlacementPlanner,
+    PodcastStabilityConfig,
 )
 
 
@@ -233,6 +234,34 @@ class TestPodcastPlacement(unittest.TestCase):
         frames = [_make_frame_analysis(t, i, [(0.25, 0.5, 0.35, 0.7)]) for i, t in enumerate([1.5, 2.0, 2.5])]
         placements, decisions = planner.plan_placements([plan], frames)
         self.assertEqual(decisions[0].final_placement, RIGHT_MIDDLE)
+
+    def test_long_form_speaker_adjacent_mode_moves_side_caption_closer(self):
+        """Long-form tuning shifts only the side geometry, not the anchor choice."""
+        plan = _make_plan("Speaker on the left", 1.0, 3.0)
+        frames = [
+            _make_frame_analysis(t, i, [(0.25, 0.5, 0.35, 0.70)])
+            for i, t in enumerate((1.5, 2.0, 2.5))
+        ]
+        stability = PodcastStabilityConfig(enable_v1_1=True)
+        baseline, baseline_decisions = PodcastPlacementPlanner(
+            self.video, self.layout, category="podcast-interview", stability=stability,
+        ).plan_placements([plan], frames)
+        adjacent, adjacent_decisions = PodcastPlacementPlanner(
+            self.video,
+            self.layout,
+            category="podcast-interview",
+            stability=stability,
+            speaker_adjacent=True,
+        ).plan_placements([plan], frames)
+
+        self.assertEqual(baseline_decisions[0].final_placement, RIGHT_MIDDLE)
+        self.assertEqual(adjacent_decisions[0].final_placement, RIGHT_MIDDLE)
+        self.assertLess(adjacent[0].placement.x, baseline[0].placement.x)
+
+    def test_talking_head_is_routed_by_the_dedicated_planner(self):
+        self.assertTrue(PodcastPlacementPlanner(
+            self.video, self.layout, category="talking-head",
+        ).is_podcast)
 
     def test_two_people_center_occupied_selects_bottom_center(self):
         planner = PodcastPlacementPlanner(self.video, self.layout, category="podcast-interview")

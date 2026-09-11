@@ -22,6 +22,10 @@ class CaptionStylePresetName(str, Enum):
     CINEMATIC_MINIMAL = "cinematic-minimal"
     CREATOR_STORY = "creator-story"
     CREATOR_CASUAL = "creator-casual"
+    PODCAST_SHORT_CLEAN = "podcast-short-clean"
+    PODCAST_SHORT_EDITORIAL = "podcast-short-editorial"
+    PODCAST_SHORT_CALLIGRAPHY = "podcast-short-calligraphy"
+    PODCAST_SHORT_SIGNATURE = "podcast-short-signature"
 
 
 class AnimationPolicy(str, Enum):
@@ -157,7 +161,43 @@ CAPTION_STYLE_PRESETS: dict[CaptionStylePresetName, CaptionStylePreset] = {
 }
 
 
+# Reference-derived short podcast treatments share the normal preset/renderer path.
+CAPTION_STYLE_PRESETS.update({
+    CaptionStylePresetName.PODCAST_SHORT_CLEAN: replace(
+        CAPTION_STYLE_PRESETS[CaptionStylePresetName.EDUCATIONAL_FOCUS],
+        name=CaptionStylePresetName.PODCAST_SHORT_CLEAN,
+        primary_font="inter_bold", hero_font="montserrat_extra_bold",
+        font_size_multiplier=0.85, hero_scale=1.48, hero_color="#FFFFFF",
+        primary_tracking_em=-0.015, highlight_tracking_em=-0.020,
+        caption_enter_y_offset_ratio=0.0, caption_enter_scale_start=1.0,
+        word_reveal_duration_ms=80, highlight_reveal_duration_ms=110,
+        hero_reveal_scale_start=0.96, glow_enabled=False,
+    ),
+    CaptionStylePresetName.PODCAST_SHORT_EDITORIAL: replace(
+        CAPTION_STYLE_PRESETS[CaptionStylePresetName.CREATOR_STORY],
+        name=CaptionStylePresetName.PODCAST_SHORT_EDITORIAL,
+        primary_font="manrope_extra_bold", hero_font="italianno_regular",
+        font_size_multiplier=1.50, hero_scale=1.48, hero_color="#FFF9EF",
+        caption_enter_y_offset_ratio=0.0, caption_enter_scale_start=1.0,
+        word_reveal_duration_ms=100, highlight_reveal_duration_ms=140,
+        hero_reveal_scale_start=0.98, glow_enabled=False,
+    ),
+})
+
+for name, font in (
+    (CaptionStylePresetName.PODCAST_SHORT_CALLIGRAPHY, "great_vibes_regular"),
+    (CaptionStylePresetName.PODCAST_SHORT_SIGNATURE, "parisienne_regular"),
+):
+    CAPTION_STYLE_PRESETS[name] = replace(
+        CAPTION_STYLE_PRESETS[CaptionStylePresetName.PODCAST_SHORT_EDITORIAL],
+        name=name, hero_font=font,
+    )
+
+
 FONT_FAMILY_BY_KEY = {
+    "italianno_regular": "Italianno",
+    "great_vibes_regular": "Great Vibes",
+    "parisienne_regular": "Parisienne",
     "roboto_bold": "Roboto",
     "montserrat_bold": "Montserrat",
     "montserrat_extra_bold": "Montserrat",
@@ -184,6 +224,9 @@ FONT_FAMILY_BY_KEY = {
 }
 
 FONT_STYLE_BY_KEY = {
+    "italianno_regular": "script",
+    "great_vibes_regular": "script",
+    "parisienne_regular": "script",
     "roboto_bold": "bold",
     "montserrat_bold": "bold",
     "montserrat_extra_bold": "extra-bold",
@@ -210,6 +253,9 @@ FONT_STYLE_BY_KEY = {
 }
 
 FONT_TYPOGRAPHY_CLASS_BY_KEY = {
+    "italianno_regular": "script",
+    "great_vibes_regular": "script",
+    "parisienne_regular": "script",
     "roboto_bold": "neutral-sans",
     "montserrat_bold": "geometric-sans",
     "montserrat_extra_bold": "geometric-sans",

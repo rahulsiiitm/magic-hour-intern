@@ -13,7 +13,7 @@ The immediate engineering risk is not missing styling capability. It is release 
 | Product entry points | `cli.py` routes to `pipeline.run_pipeline`; package command and `python -m` entry point are configured in `pyproject.toml`. |
 | Pipeline integration | The orchestrator calls transcription, normalization/alignment, automatic classification, both chunkers, Creative Director V2, vision, general/podcast placement, occlusion, compositor, diagnostics, and SRT export. |
 | Repository coverage | 60 test modules are present, including podcast-format routing coverage. |
-| Local verification | `\.venv\Scripts\python.exe -m unittest discover -s tests -q` completed successfully: 688 unittest cases passed. |
+| Local verification | `\.venv\Scripts\python.exe -m unittest discover -s tests -q` completed successfully: 690 unittest cases passed. |
 | CI | GitHub Actions installs the package and runs unittest on Windows, Linux, and macOS for Python 3.10 and 3.12. |
 | Historical change trail | Commits after the 3 September audit include production V3 placement restoration, podcast V1.1, numeric/chunk/hero fixes, and Creative Director V2. |
 

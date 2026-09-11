@@ -130,7 +130,7 @@ def run_real_components(tmp_path,category,text,creative=True,auto=False,position
 
 
 @pytest.mark.parametrize("category,text,planner",[
-    (ContentCategory.PODCAST_INTERVIEW,"I remember my memory and feeling with family", "podcast-v1.1"),
+    (ContentCategory.PODCAST_INTERVIEW,"I remember my memory and feeling with family", "podcast-short-editorial"),
     (ContentCategory.PRODUCT_TECH,"The OLED display RTX graphics laptop has incredible performance", "general"),
 ])
 def test_production_smoke_and_flag_does_not_steer_anchors(tmp_path,category,text,planner):
@@ -142,7 +142,13 @@ def test_production_smoke_and_flag_does_not_steer_anchors(tmp_path,category,text
     assert [(p.caption.text,p.caption.start,p.caption.end) for p in on.caption_plans]==[
         (p.caption.text,p.caption.start,p.caption.end) for p in off.caption_plans]
     assert not off.creative_diagnostics["active"]
-    assert on.resolved_style.font_pair!=off.resolved_style.font_pair
+    if category is ContentCategory.PODCAST_INTERVIEW:
+        # Short-form reference typography owns this path regardless of the
+        # generic creative experiment flag.
+        assert on.resolved_style == off.resolved_style
+        assert on.caption_style_preset == "podcast-short-editorial"
+    else:
+        assert on.resolved_style.font_pair!=off.resolved_style.font_pair
     again,render_again=run_real_components(tmp_path,category,text,True)
     assert again.resolved_style==on.resolved_style
     assert render_again["states"]==render_on["states"]
@@ -162,7 +168,8 @@ def test_production_smoke_and_flag_does_not_steer_anchors(tmp_path,category,text
 def test_auto_category_and_manual_upper_safety(tmp_path):
     d,_=run_real_components(tmp_path,ContentCategory.PODCAST_INTERVIEW,"I remember my feeling and family",auto=True,position="top")
     assert d.content_category_source=="automatic"
-    assert d.creative_diagnostics["profile"]["category"] is ContentCategory.PODCAST_INTERVIEW
+    assert d.caption_style_preset == "podcast-short-editorial"
+    assert d.caption_style_preset_source == "podcast-short-form"
     assert d.resolved_layout.position=="bottom-center-safe"
 
 

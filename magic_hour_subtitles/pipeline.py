@@ -11,6 +11,7 @@ from typing import Callable
 from .caption_analysis import analyze_captions
 from .creative_profile import CreativeProfiler, assign_semantic_roles, sample_visual_intent
 from .style_library import select_creative_style, resolve_creative_style, FONT_PAIRINGS, PlacementGeometryEnvelope
+from .podcast_short_form import select_short_form_preset, EDITORIAL_PRESETS, build_editorial_states
 from .caption_composition import CaptionCompositionPolicy, apply_composition_effects
 from .caption_chunker import (
     chunk_words,
@@ -74,6 +75,7 @@ from .style_selector import STYLE_SELECTOR
 from .style_profiles import (
     ContentCategory,
     PlacementPolicyType,
+    PodcastFormat,
     resolve_caption_behavior_policy,
     resolve_podcast_format,
 )
@@ -111,7 +113,8 @@ def run_pipeline(
     )
     config, style_behavior = resolve_pipeline_style(config)
     # Global production rule, including explicit legacy/manual upper positions.
-    if config.layout.position.lower().startswith(("top", "upper")):
+    upper_requested = config.layout.position.lower().startswith(("top", "upper"))
+    if upper_requested:
         config = replace(config,layout=replace(config.layout,position="bottom-center-safe"))
     explicit_caption_style_preset = (
         resolve_caption_style_preset(config.caption_style_preset)
@@ -249,6 +252,15 @@ def run_pipeline(
                 profile.caption_style_preset
             )
             caption_style_preset_source = "automatic"
+    short_form_preset = select_short_form_preset(
+        effective_category, podcast_format, is_v3=style_behavior.is_v3,
+        manual_preset=explicit_caption_style_preset,
+    )
+    if short_form_preset is not None:
+        caption_style_preset = short_form_preset
+        caption_style_preset_source = "podcast-short-form"
+        # The measured reference treatment owns typography and local motion.
+        composition_policy = None
     if behavior_policy is not None:
         placement_preference = resolve_placement_preference(
             behavior_policy,
@@ -303,6 +315,22 @@ def run_pipeline(
             )
     elif config.smart_placement:
         placement_source = "existing-smart-placement"
+
+    short_editorial = (
+        podcast_format is PodcastFormat.SHORT_CLIP
+        and caption_style_preset is not None
+        and caption_style_preset.name in EDITORIAL_PRESETS
+    )
+    if short_editorial:
+        config = replace(
+            config, dynamic_captions=True, smart_placement=False,
+            layout=replace(config.layout,
+                           position=config.layout.position if config.layout_position_is_manual or upper_requested else "center",
+                           max_lines=min(2, config.layout.max_lines)),
+        )
+        placement_source = "manual" if config.layout_position_is_manual else "short-editorial"
+        smart_placement_auto_enabled = False
+        composition_policy = None
 
     if style_behavior.progressive_reveal and words:
         # Capitalize the first alphabetic character, preserving acronyms and
@@ -474,7 +502,7 @@ def run_pipeline(
         placement_engine = engine
         geometry_engines = [engine]
         treatments = []
-        if style_behavior.is_v3 and config.caption_style_preset is None:
+        if style_behavior.is_v3 and config.caption_style_preset is None and short_form_preset is None:
             density, character = sample_visual_intent(input_path,video_info.duration)
             creative_profile = CreativeProfiler().profile(
                 words,effective_category,
@@ -565,7 +593,7 @@ def run_pipeline(
             print(f"STYLE SELECTOR: {creative_diagnostics}")
         vision_summary: tuple[str, int, float] | None = None
         planner_type = "fixed"
-        if (config.smart_placement or config.behind_subject) and plans:
+        if (config.smart_placement or config.behind_subject) and plans and not short_editorial:
             _notify(progress_callback, "Analyzing video frames", 0, 1)
             try:
                 _release_gpu_cache()
@@ -582,12 +610,13 @@ def run_pipeline(
                         resolved_layout,
                         category=effective_category.value,
                         stability=PodcastStabilityConfig(enable_v1_1=True),
+                        speaker_adjacent=podcast_format is PodcastFormat.LONG_FORM,
                     )
                     podcast_plans, _podcast_decisions = podcast_planner.plan_placements(
                         plans, analyses, placement_engine
                     )
                     placement_plans = podcast_plans
-                    planner_type = "podcast-v1.1"
+                    planner_type = "podcast-v1.1-long-form-adjacent" if podcast_format is PodcastFormat.LONG_FORM else "podcast-v1.1-short-form"
                 else:
                     planner_kwargs = {"hysteresis": config.vision.hysteresis, "production":True}
                     if style_behavior.adaptive_placement:
@@ -631,7 +660,13 @@ def run_pipeline(
             finally:
                 _notify(progress_callback, "Analyzing video frames", 1, 1)
 
-        if placement_plans:
+        if short_editorial:
+            states, placement_plans, short_treatments = build_editorial_states(
+                plans, video_info, resolved_style, resolved_layout,
+            )
+            planner_type = "podcast-short-editorial"
+            creative_diagnostics.update(planner_type=planner_type, short_treatments=short_treatments)
+        elif placement_plans:
             states = engine.build_dynamic_states(plans, placement_plans)
         else:
             states = engine.build_dynamic_states(plans)

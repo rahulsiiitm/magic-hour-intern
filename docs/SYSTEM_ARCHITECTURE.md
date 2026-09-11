@@ -11,7 +11,7 @@ This is the handoff document for the next upgrade. It records the implemented sy
 1. Read `VideoInfo`, extract audio, and transcribe with local `faster-whisper`.
 2. Optionally align supplied transcript text; for V3 English, optionally refine words with Wav2Vec2 acoustic alignment. Normalize numeric and transcript tokens.
 3. Resolve content category: manual category wins; otherwise optional transcript and visual predictions are fused.
-4. For podcast/talking-head content, resolve delivery format after category resolution: at or below 60 seconds is `short-clip`; longer is `long-form`. This is a routing/diagnostic decision only until short-clip creative direction is specified; long-form retains the existing podcast direction. Resolve style behavior, visual defaults, category policies, and explicit V3 preset. Build captions with the greedy or V3 phrase-aware chunker, then analyze tone and semantic roles.
+4. For podcast/talking-head content, resolve delivery format after category resolution: at or below 60 seconds is `short-clip`; longer is `long-form`. Long-form side captions use speaker-adjacent geometry derived from person envelopes, while retaining the existing overlap checks, cut-lock, and bottom-safe fallback. Short clips retain previous geometry until their creative direction is specified. Resolve style behavior, visual defaults, category policies, and explicit V3 preset. Build captions with the greedy or V3 phrase-aware chunker, then analyze tone and semantic roles.
 5. When V3 creative style is active, profile captions and sampled visual intent; `CreativeDirector` assigns approved font/effect/motion/composition treatments. Prosody may change bounded visual motion only.
 6. Build geometry and caption states. When smart placement or foreground compositing is requested, sample frames with YOLO segmentation and calculate clutter, motion, and scene-cut evidence.
 7. Select the general production placement or podcast/interview planner. Enforce bottom-safe geometry. At cuts, trim silent post-speech tail rather than move active captions.
@@ -62,7 +62,7 @@ Automatic analysis can choose among approved policies; it must not silently over
 
 ## Verification baseline
 
-- 688 unittest cases passed locally on 11 September 2026 using `python -m unittest discover -s tests -q` from the repository virtual environment.
+- 690 unittest cases passed locally on 11 September 2026 using `python -m unittest discover -s tests -q` from the repository virtual environment.
 - CI installs and runs the suite on Windows, Linux, and macOS for Python 3.10 and 3.12.
 - Tests cover style resolution, chunking, normalization/alignment contracts, rendering state, production placement, podcast stability, category policy, Creative Director V2, and pipeline wiring.
 

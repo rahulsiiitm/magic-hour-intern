@@ -46,6 +46,24 @@ class FontPair:
 
 
 FONT_REGISTRY = {
+    "italianno_regular": FontConfig(
+        "italianno_regular", "Italianno", FONTS_DIR / "Italianno-Regular.ttf",
+        "OFL-1.1", optical_scale=1.20,
+        source="https://github.com/google/fonts/tree/main/ofl/italianno",
+        license_file="OFL-Italianno.txt",
+    ),
+    "great_vibes_regular": FontConfig(
+        "great_vibes_regular", "Great Vibes", FONTS_DIR / "GreatVibes-Regular.ttf",
+        "OFL-1.1", optical_scale=1.10,
+        source="https://github.com/google/fonts/tree/main/ofl/greatvibes",
+        license_file="OFL-GreatVibes.txt",
+    ),
+    "parisienne_regular": FontConfig(
+        "parisienne_regular", "Parisienne", FONTS_DIR / "Parisienne-Regular.ttf",
+        "OFL-1.1", optical_scale=1.10,
+        source="https://github.com/google/fonts/tree/main/ofl/parisienne",
+        license_file="OFL-Parisienne.txt",
+    ),
     "roboto_bold": FontConfig(
         "roboto_bold", "Roboto Bold", FONTS_DIR / "Roboto-Bold.ttf",
         "OFL-1.1", optical_scale=1.0,

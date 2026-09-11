@@ -8,6 +8,7 @@ quality.
 from __future__ import annotations
 
 from pathlib import Path
+from dataclasses import replace
 
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 from .style_resolver import resolve_style_behavior
@@ -36,10 +37,12 @@ class SubtitleRenderer:
     """Renders SubtitleState objects to transparent PNG images."""
 
     def __init__(self, video: VideoInfo, style: StyleConfig) -> None:
+        self.video = video
         style = resolve_style_fonts(style)
         self.width = video.width
         self.height = video.height
         self.style = style
+        self._caption_renderers: dict[str, SubtitleRenderer] = {}
         self.style_behavior = resolve_style_behavior(style)
         self.font = ImageFont.truetype(style.font_path, style.font_size)
 
@@ -74,6 +77,15 @@ class SubtitleRenderer:
 
     def render(self, state: SubtitleState) -> Image.Image:
         """Render a subtitle state to a transparent RGBA ``Image``."""
+        if state.visual_style is not None and state.visual_style != self.style:
+            # Cache the small set of caption treatments; use this same renderer
+            # for measurement-compatible rasterization, not a second draw path.
+            key = repr(state.visual_style)
+            if key not in self._caption_renderers:
+                if len(self._caption_renderers) >= 16:
+                    self._caption_renderers.pop(next(iter(self._caption_renderers)))
+                self._caption_renderers[key] = SubtitleRenderer(self.video, state.visual_style)
+            return self._caption_renderers[key].render(replace(state, visual_style=None))
         img = Image.new("RGBA", (self.width, self.height), (0, 0, 0, 0))
         if not state.rendered_words:
             return img

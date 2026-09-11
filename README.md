@@ -50,7 +50,7 @@ Useful opt-ins:
 - `--smart-placement` — sampled visual evidence selects safe production anchors.
 - `--behind-subject` — eligible foreground masks are composited over text after placement; this never moves text toward a subject.
 - `--content-category podcast-interview` — select the specialised podcast planner; overrides automatic classification.
-- Podcast/talking-head videos at or below 60 seconds are classified as `short-clip`; longer ones as `long-form`. This is diagnostics-only until short-clip creative direction is defined. Use `--podcast-format short-clip|long-form` to override it.
+- Podcast/talking-head videos at or below 60 seconds are classified as `short-clip`; longer ones as `long-form`. Long-form side captions use the dedicated planner's safe speaker-adjacent geometry; short clips keep the previous geometry until their creative direction is defined. Use `--podcast-format short-clip|long-form` to override it.
 - `--caption-style-preset <name>` — select an approved explicit V3 creative preset.
 - `--export-srt` — also write an SRT beside the MP4.
 
@@ -104,7 +104,7 @@ python scripts/generate_baselines.py --video-id asus_product_tech
 python scripts/evaluate_benchmarks.py --video-id asus_product_tech
 ```
 
-The current local audit ran **688 unittest cases** successfully. Those tests cover deterministic planning, policy routing, rendering state, placement, and API integration. They are not a substitute for reviewing encoded output on representative real-video benchmarks; see [benchmarks/README.md](benchmarks/README.md).
+The current local audit ran **690 unittest cases** successfully. Those tests cover deterministic planning, policy routing, rendering state, placement, and API integration. They are not a substitute for reviewing encoded output on representative real-video benchmarks; see [benchmarks/README.md](benchmarks/README.md).
 
 ## Repository map
 

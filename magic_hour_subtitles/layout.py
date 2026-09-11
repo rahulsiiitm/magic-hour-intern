@@ -1244,6 +1244,11 @@ class LayoutEngine:
                             if cfg and cfg.optical_center_x_offset_frac:
                                 line_cursor_x += cfg.optical_center_x_offset_frac * line_width
                 cursor_x = max(0.0, min(line_cursor_x, float(self.video.width) - line_width))
+            elif placement is not None and placement.text_alignment == "left":
+                cursor_x = max(0.0, min(float(placement.x), float(self.video.width) - line_width))
+            elif placement is not None and placement.text_alignment == "right":
+                line_right = placement.x + placement.width
+                cursor_x = max(0.0, min(line_right - line_width, float(self.video.width) - line_width))
             elif is_right_anchor:
                 if placement is not None:
                     line_right = placement.x + placement.width

@@ -5,6 +5,9 @@ bundled in the package; rendering does not download fonts or substitute them.
 
 | Registry key | File | Source | License file |
 | --- | --- | --- | --- |
+| italianno_regular | Italianno-Regular.ttf | [Google Fonts Italianno](https://github.com/google/fonts/tree/main/ofl/italianno) | OFL-Italianno.txt |
+| great_vibes_regular | GreatVibes-Regular.ttf | [Google Fonts Great Vibes](https://github.com/google/fonts/tree/main/ofl/greatvibes) | OFL-GreatVibes.txt |
+| parisienne_regular | Parisienne-Regular.ttf | [Google Fonts Parisienne](https://github.com/google/fonts/tree/main/ofl/parisienne) | OFL-Parisienne.txt |
 | roboto_bold | Roboto-Bold.ttf | [Google Fonts Roboto v3.015](https://github.com/google/fonts/tree/main/ofl/roboto) | OFL-Roboto.txt |
 | montserrat_bold | Montserrat-Bold.ttf | [Montserrat upstream](https://github.com/JulietaUla/Montserrat/blob/master/fonts/ttf/Montserrat-Bold.ttf) | OFL.txt |
 | montserrat_extra_bold | Montserrat-ExtraBold.ttf | [Montserrat](https://github.com/JulietaUla/Montserrat) | OFL.txt |

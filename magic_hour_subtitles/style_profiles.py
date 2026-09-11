@@ -37,8 +37,8 @@ def resolve_podcast_format(
 ) -> tuple[PodcastFormat | None, str]:
     """Classify only podcast/talking-head content as short or long form.
 
-    The current long-form direction stays untouched. Short-clip styling is
-    intentionally deferred until its creative direction is specified.
+    Short-clip reference styling is owned by podcast_short_form; this resolver
+    only owns category, duration, and explicit format-override precedence.
     """
 
     normalized_category = ContentCategory(category) if category is not None else None
