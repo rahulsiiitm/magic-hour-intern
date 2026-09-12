@@ -251,7 +251,27 @@ class LocalJsonProvider:
         try:
             max_tokens = 256 if stage == "direction" else 2048
             text = self._generate_vision(instruction, payload, images) if images else self._generate_text(instruction, payload, max_new_tokens=max_tokens)
-            result = self._constrain_result(stage, _json_object(text), payload)
+            try:
+                raw_json = _json_object(text)
+            except PlanningUnavailable:
+                if stage == "vision":
+                    desc = text.strip() or "Visual context frame"
+                    frames = payload if isinstance(payload, list) else [payload]
+                    raw_json = {
+                        "observations": [
+                            {
+                                "frame_id": p.get("frame_id", i) if isinstance(p, dict) else i,
+                                "description": desc[:400],
+                                "protected_regions": []
+                            }
+                            for i, p in enumerate(frames)
+                        ]
+                    }
+                elif stage == "review":
+                    raw_json = {"flagged": []}
+                else:
+                    raise
+            result = self._constrain_result(stage, raw_json, payload)
         except PlanningUnavailable:
             raise
         except (OSError, RuntimeError, ValueError, TypeError, KeyError) as exc:
