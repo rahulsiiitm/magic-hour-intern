@@ -41,13 +41,40 @@ class LocalJsonProvider:
         self.timeout = timeout
         self.cache_dir = Path(cache_dir)
         self.events = []
-        self.deadline = time.monotonic() + 600
+        self.deadline = time.monotonic() + 1800
         self._text_runtime = None
         self._vision_runtime = None
 
+    @staticmethod
+    def _is_ollama(model_name: str | None) -> bool:
+        if not model_name:
+            return False
+        if os.environ.get("CREATIVE_BACKEND") == "ollama":
+            return True
+        if model_name.startswith("ollama/") or model_name.startswith("ollama:"):
+            return True
+        known_ollama = {
+            "llama3.2", "llama3.2:latest", "llama3.2:1b", "llama3.2:3b",
+            "moondream", "moondream:latest",
+            "llama3", "llama3:latest", "llama3:8b",
+            "llava", "llava:latest", "llava:7b", "llava-llama3", "llava-llama3:latest",
+            "mistral", "mistral:latest", "phi3", "gemma2",
+        }
+        return model_name.lower() in known_ollama
+
+    @staticmethod
+    def _clean_model_name(model_name: str) -> str:
+        if model_name.startswith("ollama/"):
+            return model_name[len("ollama/"):]
+        if model_name.startswith("ollama:"):
+            return model_name[len("ollama:"):]
+        return model_name
+
     def _cache_path(self, stage, instruction, payload, images):
+        target_model = self.vision_model if images else self.model
+        backend = "ollama" if self._is_ollama(target_model) else "transformers-local"
         material = json.dumps(
-            dict(version=VERSION, backend="transformers-local", model=self.vision_model if images else self.model,
+            dict(version=VERSION, backend=backend, model=target_model,
                  stage=stage, instruction=instruction, payload=payload, images=list(images)),
             sort_keys=True,
         )
@@ -233,13 +260,77 @@ class LocalJsonProvider:
         generated = output[0, inputs["input_ids"].shape[1]:]
         return processor.decode(generated, skip_special_tokens=True)
 
+    def _generate_text_ollama(self, instruction, payload, max_new_tokens=4096):
+        import urllib.request
+        ollama_url = os.environ.get("OLLAMA_HOST", "http://localhost:11434")
+        if not ollama_url.startswith("http"):
+            ollama_url = f"http://{ollama_url}"
+        endpoint = f"{ollama_url.rstrip('/')}/api/chat"
+        req_payload = {
+            "model": self._clean_model_name(self.model),
+            "messages": [
+                {"role": "system", "content": instruction},
+                {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
+            ],
+            "stream": False,
+            "format": "json",
+            "options": {
+                "num_ctx": 16384,
+                "temperature": 0.0,
+                "num_predict": max_new_tokens,
+            },
+        }
+        data = json.dumps(req_payload).encode("utf-8")
+        req = urllib.request.Request(endpoint, data=data, headers={"Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=self.timeout) as response:
+                resp_json = json.loads(response.read().decode("utf-8"))
+                return resp_json.get("message", {}).get("content", "")
+        except Exception as exc:
+            raise PlanningUnavailable(f"Ollama text generation failed: {exc}") from exc
+
+    def _generate_vision_ollama(self, instruction, payload, images):
+        import urllib.request
+        ollama_url = os.environ.get("OLLAMA_HOST", "http://localhost:11434")
+        if not ollama_url.startswith("http"):
+            ollama_url = f"http://{ollama_url}"
+        endpoint = f"{ollama_url.rstrip('/')}/api/chat"
+        b64_images = [img.split(",", 1)[1] if "," in img else img for img in images]
+        content = instruction + "\nSOURCE DATA:\n" + json.dumps(payload, ensure_ascii=False)
+        req_payload = {
+            "model": self._clean_model_name(self.vision_model),
+            "messages": [
+                {
+                    "role": "user",
+                    "content": content,
+                    "images": b64_images,
+                },
+            ],
+            "stream": False,
+            "options": {
+                "num_ctx": 4096,
+                "temperature": 0.0,
+            },
+        }
+        data = json.dumps(req_payload).encode("utf-8")
+        req = urllib.request.Request(endpoint, data=data, headers={"Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=self.timeout) as response:
+                resp_json = json.loads(response.read().decode("utf-8"))
+                return resp_json.get("message", {}).get("content", "")
+        except Exception as exc:
+            raise PlanningUnavailable(f"Ollama vision generation failed: {exc}") from exc
+
     def request(self, stage, instruction, payload, images=()):
         path = self._cache_path(stage, instruction, payload, images)
+        is_vision = bool(images)
+        target_model = self.vision_model if is_vision else self.model
+        is_ollama = self._is_ollama(target_model)
         if path.is_file():
             try:
                 cached = json.loads(path.read_text(encoding="utf-8"))
                 if isinstance(cached, dict):
-                    self.events.append(dict(stage=stage, cached=True, backend="local"))
+                    self.events.append(dict(stage=stage, cached=True, backend="ollama" if is_ollama else "local"))
                     return self._constrain_result(stage, cached, payload)
             except (OSError, ValueError):
                 pass
@@ -248,7 +339,14 @@ class LocalJsonProvider:
         started = time.monotonic()
         try:
             max_tokens = 256 if stage == "direction" else 4096
-            text = self._generate_vision(instruction, payload, images) if images else self._generate_text(instruction, payload, max_new_tokens=max_tokens)
+            if is_vision:
+                text = (self._generate_vision_ollama(instruction, payload, images)
+                        if is_ollama else
+                        self._generate_vision(instruction, payload, images))
+            else:
+                text = (self._generate_text_ollama(instruction, payload, max_new_tokens=max_tokens)
+                        if is_ollama else
+                        self._generate_text(instruction, payload, max_new_tokens=max_tokens))
             try:
                 raw_json = _json_object(text)
             except PlanningUnavailable:
@@ -275,8 +373,8 @@ class LocalJsonProvider:
         except PlanningUnavailable:
             raise
         except (OSError, RuntimeError, ValueError, TypeError, KeyError) as exc:
-            raise PlanningUnavailable("Local model inference failed") from exc
+            raise PlanningUnavailable(f"Local model inference failed: {exc}") from exc
         self._write_cache(path, result)
-        self.events.append(dict(stage=stage, cached=False, backend="local", model=self.vision_model if images else self.model,
-                                elapsed_seconds=round(time.monotonic() - started, 3)))
+        self.events.append(dict(stage=stage, cached=False, backend="ollama" if is_ollama else "local",
+                                model=target_model, elapsed_seconds=round(time.monotonic() - started, 3)))
         return result

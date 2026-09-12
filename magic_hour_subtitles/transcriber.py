@@ -69,9 +69,28 @@ def transcribe(
             ) from cpu_exc
 
 
+def _ensure_cuda_dlls() -> None:
+    """Ensure CUDA runtime DLLs (cublas64_12.dll, etc.) from torch/lib are discoverable on Windows."""
+    import sys
+    if sys.platform == "win32":
+        try:
+            import os
+            import torch
+
+            torch_lib = Path(torch.__file__).parent / "lib"
+            if torch_lib.is_dir():
+                if hasattr(os, "add_dll_directory"):
+                    os.add_dll_directory(str(torch_lib))
+                os.environ["PATH"] = str(torch_lib) + os.pathsep + os.environ.get("PATH", "")
+        except Exception:
+            pass
+
+
 @lru_cache(maxsize=4)
 def _load_model(model_size: str, device: str, compute_type: str) -> Any:
     """Load and cache a faster-whisper model without importing it at module load."""
+    if device.lower() == "cuda":
+        _ensure_cuda_dlls()
     try:
         from faster_whisper import WhisperModel
     except ImportError as exc:
@@ -87,6 +106,7 @@ def _load_model(model_size: str, device: str, compute_type: str) -> Any:
 
 
 def _cuda_available() -> bool:
+    _ensure_cuda_dlls()
     try:
         import ctranslate2
 

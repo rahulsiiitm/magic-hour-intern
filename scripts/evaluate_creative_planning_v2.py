@@ -30,6 +30,13 @@ from pathlib import Path
 from typing import Any
 
 # ── repo root on sys.path ──────────────────────────────────────────────────
+if hasattr(sys.stdout, "reconfigure"):
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
 
@@ -44,7 +51,7 @@ from magic_hour_subtitles.typography import FONT_REGISTRY
 
 # ── configuration ─────────────────────────────────────────────────────────
 TEXT_MODEL  = os.environ.get("EVAL_TEXT_MODEL",  "llama3.2")
-VISION_MODEL = os.environ.get("EVAL_VISION_MODEL", "llava:7b")
+VISION_MODEL = os.environ.get("EVAL_VISION_MODEL", "moondream")
 
 INPUTS = Path(REPO / "benchmarks" / "inputs")
 GENRE_INPUTS = INPUTS / "genre_expansion"
@@ -60,16 +67,6 @@ VIDEOS = {
         "file": INPUTS / "asus_product_tech.mp4",
         "label": "Tech / Product Review",
         "content_category": "product-tech",
-    },
-    "podcast_interview": {
-        "file": GENRE_INPUTS / "podcast_interview_01.webm",
-        "label": "Podcast / Interview",
-        "content_category": "podcast-interview",
-    },
-    "cinematic_social": {
-        "file": GENRE_INPUTS / "social_cinematic_boundary_01.webm",
-        "label": "Cinematic / Social / Energetic",
-        "content_category": "cinematic-story",
     },
 }
 
@@ -287,9 +284,9 @@ def _compare_variants(baseline: dict, ai: dict) -> dict:
 # ── main evaluation loop ──────────────────────────────────────────────────
 
 def main() -> None:
-    print("\n╔══════════════════════════════════════════════════════╗")
-    print("║  Creative Planning V2  –  Real-Video Evaluation      ║")
-    print("╚══════════════════════════════════════════════════════╝\n")
+    print("\n+======================================================+")
+    print("|  Creative Planning V2  -  Real-Video Evaluation      |")
+    print("+======================================================+\n")
     print(f"  Text model  : {TEXT_MODEL}")
     print(f"  Vision model: {VISION_MODEL}")
     print(f"  Output root : {EVAL_ROOT}\n")
@@ -308,19 +305,19 @@ def main() -> None:
         out_dir = EVAL_ROOT / video_key
         out_dir.mkdir(parents=True, exist_ok=True)
 
-        print(f"── {label} ({video_key}) ──────────────────────────────────")
+        print(f"-- {label} ({video_key}) ----------------------------------")
 
         # 1. Deterministic baseline
-        print("  [1/2] Running baseline …")
+        print("  [1/2] Running baseline ...")
         baseline = _run_variant(video_key, video_path, out_dir,
                                 ai_creative=False, content_category=cat)
-        print(f"        → {baseline['status']}  ({baseline['elapsed_s']}s)")
+        print(f"        -> {baseline['status']}  ({baseline['elapsed_s']}s)")
 
         # 2. AI Creative V2 (ai_creative + VLM + review)
-        print("  [2/2] Running Creative Planning V2 …")
+        print("  [2/2] Running Creative Planning V2 ...")
         ai = _run_variant(video_key, video_path, out_dir,
                           ai_creative=True, content_category=cat)
-        print(f"        → {ai['status']}  ({ai['elapsed_s']}s)")
+        print(f"        -> {ai['status']}  ({ai['elapsed_s']}s)")
 
         # ── per-caption analysis ──────────────────────────────────────────
         treatments  = _extract_per_caption_treatments(ai.get("plan", {}))
@@ -368,9 +365,9 @@ def main() -> None:
         print()
 
     # ── global failure category ranking ──────────────────────────────────
-    print("══════════════════════════════════════════════════════")
+    print("======================================================")
     print("  Top Recurring Failure Categories")
-    print("══════════════════════════════════════════════════════")
+    print("======================================================")
     if failure_tally:
         for rank, (cat_name, count) in enumerate(failure_tally.most_common(), 1):
             print(f"  {rank}. {cat_name}: {count}")

@@ -372,9 +372,15 @@ def get_bundled_font_path(font_name: str) -> Path:
     candidate = FONTS_DIR / font_name
     if candidate.is_file():
         return candidate
+    matches = list(FONTS_DIR.glob(f"**/{font_name}"))
+    if matches:
+        return matches[0]
     fallback = FONTS_DIR / DEFAULT_NORMAL_FONT
     if fallback.is_file():
         return fallback
+    fallback_matches = list(FONTS_DIR.glob(f"**/{DEFAULT_NORMAL_FONT}"))
+    if fallback_matches:
+        return fallback_matches[0]
     raise FileNotFoundError(
         f"Font {font_name} not found and fallback {DEFAULT_NORMAL_FONT} missing in {FONTS_DIR}"
     )
