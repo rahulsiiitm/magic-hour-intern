@@ -47,8 +47,9 @@ DIRECTION_PROMPT = (
 VISION_PROMPT = DATA_RULE + "Describe each supplied frame for caption design. Return {observations:[{frame_id:int,description:string,protected_regions:[[x0,y0,x1,y1]]}]}. Coordinates are normalized 0..1. Protect faces, existing text, logos and important objects, not entire torsos. Be explicit about uncertainty."
 TREATMENT_PROMPT = (
     DATA_RULE
-    + "Design creative subtitle treatments for each caption matching the video direction, tone, and dialogue emphasis. "
-    + "For each caption in target_ids: "
+    + "Design creative subtitle treatments for each caption in target_ids matching the video direction, tone, and dialogue emphasis. "
+    + "You must return a treatment for EVERY caption listed in target_ids. "
+    + "For each caption: "
     + "1. Set caption_id: int (must match target_id). "
     + "2. Set emphasis: list of 0-based word indices (max 3 contiguous words) that carry the key emotional or technical punch (e.g. [1, 2] or []). Never use timestamps or strings. "
     + "3. Choose body_font and accent_font from direction.fonts. "
@@ -57,7 +58,7 @@ TREATMENT_PROMPT = (
     + "6. Choose composition: 'inline' | 'hero-second-line' | 'hero-centered'. "
     + "7. Choose anchor from allowed_anchors. "
     + "8. Set uppercase: boolean, animation: 'none' | 'subtle' | 'emphasis'. "
-    + "Return ONLY a JSON object with a 'treatments' list: {\"treatments\": [{\"caption_id\": 0, ...}, ...]}."
+    + "Return ONLY a JSON object with a 'treatments' list containing all target captions: {\"treatments\": [...]}. Do not omit captions."
 )
 
 
@@ -99,7 +100,7 @@ def plan_creative(provider, plans, video, *, samples=(), category=None, allowed_
     for start in range(0, len(rows), BATCH_SIZE):
         targets = set(range(start, min(start + BATCH_SIZE, len(rows))))
         payload = dict(direction=asdict(direction), allowed_anchors=list(allowed_anchors),
-                       target_ids=sorted(targets), captions=rows[max(0, start - 2):start + BATCH_SIZE + 2],
+                       target_ids=sorted(targets), captions=[rows[i] for i in sorted(targets)],
                        observations=observations,
                        audio_cues=[dict(caption_id=i, **audio_cues[i])
                                    for i in sorted(targets) if i < len(audio_cues)])

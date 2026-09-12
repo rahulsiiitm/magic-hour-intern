@@ -108,6 +108,15 @@ def run_pipeline(
 ) -> Path:
     """Run the configured pipeline and return the final captioned MP4 path."""
     pipeline_started = time.perf_counter()
+    try:
+        import torch
+        if torch.cuda.is_available():
+            _ = torch.nn.functional.conv2d(
+                torch.zeros(1, 1, 3, 3, device="cuda"),
+                torch.zeros(1, 1, 1, 1, device="cuda")
+            )
+    except Exception:
+        pass
     smart_placement_explicit = (
         config.smart_placement or config.smart_placement_is_manual
     )

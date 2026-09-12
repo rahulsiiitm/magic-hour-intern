@@ -86,6 +86,8 @@ class LocalJsonProvider:
                     row["accent_color"] = palette[min(1, len(palette) - 1)]
                 if isinstance(row.get("composition"), str):
                     row["composition"] = row["composition"].replace("_", "-")
+                if row.get("composition") not in ("inline", "hero-second-line", "hero-centered"):
+                    row["composition"] = "inline"
                 if row.get("anchor") not in anchors and anchors:
                     row["anchor"] = anchors[0]
                 if row.get("animation") not in ("none", "subtle", "emphasis"):
