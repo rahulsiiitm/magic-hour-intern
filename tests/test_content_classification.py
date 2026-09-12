@@ -191,7 +191,7 @@ class PipelineClassificationTests(unittest.TestCase):
         )
         values.update(overrides)
         Path(values["input_video"]).touch()
-        return PipelineConfig(**values)
+        return PipelineConfig(ai_creative=False, **values)
 
     def _run(self, config, diagnostics=None, compose_callback=None):
         words = [Word("laptop", .1, .3), Word("OLED", .3, .5), Word("review", .5, .8)]

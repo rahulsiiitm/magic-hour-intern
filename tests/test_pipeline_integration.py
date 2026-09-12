@@ -75,7 +75,7 @@ class PipelineIntegrationTests(unittest.TestCase):
     # 1. Manual podcast category resolves V3 podcast behavior
     def test_manual_podcast_category_resolves_v3_podcast_behavior(self):
         config = PipelineConfig(
-            input_video="in.mp4", output_video="out.mp4",
+            ai_creative=False, input_video="in.mp4", output_video="out.mp4",
             style=StyleConfig(style_v3=True),
             layout=LayoutConfig(),
             content_category="podcast-interview",
@@ -285,7 +285,7 @@ class PipelineIntegrationTests(unittest.TestCase):
     # 21. V1/legacy fallback remains available
     def test_v1_legacy_fallback_remains_available(self):
         config = PipelineConfig(
-            input_video="in.mp4", output_video="out.mp4",
+            ai_creative=False, input_video="in.mp4", output_video="out.mp4",
             style=StyleConfig(style_v1=True),
             layout=LayoutConfig(),
         )

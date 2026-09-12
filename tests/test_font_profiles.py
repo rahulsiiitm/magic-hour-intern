@@ -94,12 +94,13 @@ class FontProfileTests(unittest.TestCase):
 
         documentation = (FONTS_DIR / 'SOURCES.md').read_text(encoding='utf-8')
         for key, font in FONT_REGISTRY.items():
-            self.assertEqual(font.license, 'OFL-1.1')
+            self.assertIn(font.license, ('OFL-1.1', 'Apache-2.0'))
             self.assertTrue(font.source)
             self.assertTrue(font.license_file)
             license_path = FONTS_DIR / font.license_file
             self.assertTrue(license_path.is_file(), key)
-            self.assertIn('SIL OPEN FONT LICENSE', license_path.read_text(encoding='utf-8').upper())
+            self.assertIn('APACHE LICENSE' if font.license == 'Apache-2.0' else 'SIL OPEN FONT LICENSE',
+                          license_path.read_text(encoding='utf-8').upper())
             self.assertIn(key, documentation)
 
     def test_renderer_has_no_content_category_dependency(self):

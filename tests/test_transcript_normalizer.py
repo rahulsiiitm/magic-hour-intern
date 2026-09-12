@@ -186,7 +186,7 @@ class TranscriptNormalizerPipelineTests(unittest.TestCase):
             input_path.write_bytes(b"video")
             run_pipeline(
                 PipelineConfig(
-                    input_video=input_path,
+                    ai_creative=False, input_video=input_path,
                     output_video=temp / "output.mp4",
                     style=StyleConfig(font_path="font.ttf", font_size=40),
                     layout=LayoutConfig(margin_x=20, margin_y=20),

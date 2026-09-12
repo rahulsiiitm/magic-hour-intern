@@ -76,10 +76,10 @@ class StyleProfileTests(unittest.TestCase):
         self.assertEqual(len(PlacementPolicyType), 5)
         for category in ContentCategory:
             config = PipelineConfig('in.mp4', 'out.mp4', StyleConfig(), LayoutConfig(),
-                                    content_category=category.value)
+                                    ai_creative=False, content_category=category.value)
             self.assertIs(config.content_category, category)
         with self.assertRaises(ValueError):
-            PipelineConfig('in.mp4', 'out.mp4', StyleConfig(), LayoutConfig(), content_category='invalid')
+            PipelineConfig('in.mp4', 'out.mp4', StyleConfig(), LayoutConfig(), ai_creative=False, content_category='invalid')
         with self.assertRaises(ValueError):
             resolve_style_profile('invalid')
 
@@ -264,7 +264,7 @@ class StyleProfileTests(unittest.TestCase):
                 Path(temp) / "output.mp4",
                 StyleConfig(style_v3=True),
                 LayoutConfig(),
-                content_category=ContentCategory.PRODUCT_TECH,
+                ai_creative=False, content_category=ContentCategory.PRODUCT_TECH,
                 caption_diagnostics=True,
             )
             console = io.StringIO()
@@ -398,7 +398,7 @@ class StyleProfileTests(unittest.TestCase):
                         position='top', max_lines=4 if position_manual else 3,
                         margin_x=40, margin_y=30,
                     ),
-                    dynamic_captions=True,
+                    ai_creative=False, dynamic_captions=True,
                     smart_placement=smart,
                     smart_placement_is_manual=smart_manual,
                     content_category=category,

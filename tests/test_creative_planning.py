@@ -19,9 +19,11 @@ DIRECTION = dict(fonts=["manrope_extra_bold", "italianno_regular"], palette=["#F
 
 
 def proposal(index=0, **changes):
-    return dict(caption_id=index, emphasis=[2], body_font="manrope_extra_bold", accent_font="italianno_regular",
-                body_color="#FFFFFF", accent_color="#EADC52", scale=1.2, composition="inline", anchor="center",
-                uppercase=False, animation="subtle", reason="Emphasize the conclusion", evidence=[], **changes)
+    return dict(caption_id=index, emphasis=[2], lines=[dict(
+        word_start=0, word_end=3, primary_font="manrope_extra_bold", keyword_font="italianno_regular",
+        primary_color="#FFFFFF", keyword_color="#EADC52", primary_scale=1.0, keyword_scale=1.2,
+        alignment="center")], anchor="center", uppercase=False, animation="subtle",
+        reason="Emphasize the conclusion", evidence=[], **changes)
 
 
 @pytest.fixture
@@ -34,19 +36,22 @@ def setup(tmp_path):
                               for start, text in [(0, "anything is possible"), (2, "remember this feeling")]])
     placements = fixed_placements(plans, video, style, layout)
     states = LayoutEngine(video, style, layout).build_dynamic_states(plans, placements)
-    config = PipelineConfig(source, tmp_path / "out.mp4", style, layout, ai_creative=True)
+    config = PipelineConfig(source, tmp_path / "out.mp4", style, layout, ai_creative=True, ai_vision=False)
     return config, source, video, plans, states, placements, style, layout
 
 
 @pytest.mark.parametrize("field,value", [
     ("caption_id", -1), ("caption_id", True), ("emphasis", [1, 0]), ("emphasis", [9]),
-    ("body_font", "invented"), ("accent_color", "red"), ("accent_color", "#000000"),
-    ("scale", float("nan")), ("scale", 99), ("anchor", "upper"), ("uppercase", "yes"),
+    ("primary_font", "invented"), ("keyword_color", "red"), ("keyword_color", "#000000"),
+    ("primary_scale", float("nan")), ("keyword_scale", 99), ("anchor", "upper"), ("uppercase", "yes"),
     ("animation", "execute"), ("evidence", [99]),
 ])
 def test_reject_invalid_model_fields(setup, field, value):
     raw = proposal()
-    raw[field] = value
+    if field in raw["lines"][0]:
+        raw["lines"][0][field] = value
+    else:
+        raw[field] = value
     with pytest.raises((ValueError, TypeError)):
         Treatment.parse(raw, setup[3], VideoDirection.parse(DIRECTION), set())
 
@@ -121,7 +126,8 @@ def test_placement_and_visual_conflicts_retain_baseline(setup):
     raw["anchor"] = "LEFT_MIDDLE"
     treatment = Treatment.parse(raw, plans, VideoDirection.parse(DIRECTION), set())
     output, _, report = apply_treatments(plans, {0:treatment}, states, placements, video, style, layout)
-    assert output == states and not report["applied"]
+    assert report["applied"] == [0]
+    assert output != states
     treatment = replace(treatment, anchor="center")
     output, _, report = apply_treatments(plans, {0:treatment}, states, placements, video, style, layout,
                                         observations=[dict(timestamp=.5, protected_regions=[[0,0,1,1]])])
@@ -168,15 +174,16 @@ def test_local_direction_is_bounded_to_available_unique_choices(tmp_path):
 
 def test_local_treatment_repairs_only_bounded_enum_fields(tmp_path):
     row = proposal()
-    row.update(body_color="", accent_color="", composition="hero_second_line", anchor="0", evidence=["2"])
+    row["lines"][0].update(primary_color="", keyword_color="", alignment="CENTER")
+    row.update(evidence=["2"])
     raw = {"treatments": [row]}
     payload = {"direction": DIRECTION, "allowed_anchors": ["center"], "observations": [{"frame_id": 2}]}
     provider = LocalJsonProvider(tmp_path, model="fixture-local")
     with patch.object(provider, "_generate_text", return_value=json.dumps(raw)):
         result = provider.request("captions", "JSON", payload)
     row = result["treatments"][0]
-    assert row["body_color"] == "#FFFFFF" and row["accent_color"] == "#EADC52"
-    assert row["composition"] == "hero-second-line" and row["anchor"] == "center"
+    assert row["lines"][0]["primary_color"] == "#FFFFFF" and row["lines"][0]["keyword_color"] == "#EADC52"
+    assert row["lines"][0]["alignment"] == "center" and row["anchor"] == "center"
     assert row["evidence"] == [2]
 
 
@@ -216,7 +223,7 @@ def test_multiple_font_roles_and_stable_geometry(setup):
     from magic_hour_subtitles.renderer import SubtitleRenderer
     _, _, video, plans, states, placements, style, layout = setup
     first, second = proposal(), proposal(1)
-    second["accent_font"] = "manrope_extra_bold"
+    second["lines"][0]["keyword_font"] = "manrope_extra_bold"
     direction = VideoDirection.parse(DIRECTION)
     treatments = {i:Treatment.parse(p, plans, direction, set()) for i,p in enumerate([first,second])}
     output, _, report = apply_treatments(plans,treatments,states,placements,video,style,layout)
@@ -239,3 +246,264 @@ def test_provider_vision_plain_text_fallback(tmp_path):
     assert res["observations"][0]["frame_id"] == 0
     assert "gaming laptop" in res["observations"][0]["description"]
 
+
+
+def two_lines():
+    raw = proposal()
+    first = dict(raw["lines"][0], word_end=2, primary_scale=.85, keyword_scale=1.05,
+                 primary_color="#EADC52", keyword_color="#FFFFFF", alignment="left")
+    second = dict(first, word_start=2, word_end=3, primary_font="italianno_regular",
+                  keyword_font="manrope_extra_bold", primary_scale=1.25, keyword_scale=1.5,
+                  primary_color="#FFFFFF", keyword_color="#EADC52", alignment="right")
+    raw.update(lines=[first, second], emphasis=[1,2])
+    return raw
+
+
+@pytest.mark.parametrize("ranges", [[], [(0,1),(1,2),(2,3)], [(0,1),(2,3)],
+                                  [(0,2),(1,3)], [(1,3)], [(0,2)], [(0,4)],
+                                  [(2,3),(0,2)], [(0,0),(0,3)], [(False,3)]])
+def test_v2_invalid_line_coverage(setup, ranges):
+    raw = proposal()
+    template = raw["lines"][0]
+    raw["lines"] = [dict(template, word_start=a, word_end=b) for a,b in ranges]
+    with pytest.raises(ValueError):
+        Treatment.parse(raw, setup[3], VideoDirection.parse(DIRECTION), set())
+
+
+@pytest.mark.parametrize("field,value", [("primary_scale",.64), ("keyword_scale",1.81),
+    ("primary_scale",True), ("keyword_scale","1"), ("alignment","justify"),
+    ("keyword_font","invented"), ("primary_color","#123456")])
+def test_v2_line_validation(setup, field, value):
+    raw = two_lines()
+    raw["lines"][1][field] = value
+    with pytest.raises((ValueError, TypeError)):
+        Treatment.parse(raw, setup[3], VideoDirection.parse(DIRECTION), set())
+
+
+def test_v2_two_line_typography_and_breaks(setup):
+    from magic_hour_subtitles.renderer import SubtitleRenderer
+    from magic_hour_subtitles.typography import FONT_REGISTRY, measure_word
+    _, _, video, plans, states, placements, style, layout = setup
+    raw = two_lines()
+    treatment = Treatment.parse(raw, plans, VideoDirection.parse(DIRECTION), set())
+    output, _, report = apply_treatments(plans, {0:treatment}, states, placements, video, style, layout)
+    assert report["applied"] == [0], report
+    final = [s for s in output if s.visual_style][-1]
+    words = final.rendered_words
+    assert words[0].y == words[1].y < words[2].y
+    assert [w.resolved_font_path for w in words] == [str(FONT_REGISTRY[k].path) for k in
+        ["manrope_extra_bold", "italianno_regular", "manrope_extra_bold"]]
+    assert [w.scale for w in words] == [.85,1.05,1.5]
+    assert [w.resolved_color for w in words] == ["#EADC52", "#FFFFFF", "#EADC52"]
+    assert len({measure_word(final.visual_style,w.text,w.font_role,w.scale,w.resolved_font_path).font.size
+                for w in words}) == 3
+    assert SubtitleRenderer(video,style).render(final).getbbox()
+    assert [(w.raw_start,w.raw_end) for w in words] == [(w.start,w.end) for w in plans[0].caption.words]
+    assert [w.text for w in words] == [w.text for w in plans[0].caption.words]
+
+
+def test_v2_primary_font_differs_between_lines(setup):
+    raw = two_lines()
+    raw["emphasis"] = []
+    treatment = Treatment.parse(raw,setup[3],VideoDirection.parse(DIRECTION),set())
+    output, _, report = apply_treatments(setup[3],{0:treatment},setup[4],setup[5],setup[2],setup[6],setup[7])
+    assert report["applied"] == [0], report
+    words = [s for s in output if s.visual_style][-1].rendered_words
+    assert words[0].resolved_font_path != words[-1].resolved_font_path
+    assert words[0].scale == .85 and words[-1].scale == 1.25
+
+
+def test_v2_larger_than_baseline_envelope(setup):
+    raw = two_lines()
+    treatment = Treatment.parse(raw, setup[3], VideoDirection.parse(DIRECTION), set())
+    tiny = [replace(p,placement=replace(p.placement,width=10,height=10)) for p in setup[5]]
+    _, placements, report = apply_treatments(setup[3],{0:treatment},setup[4],tiny,setup[2],setup[6],setup[7])
+    assert report["applied"] == [0], report
+    assert placements[0].placement.width > 10 and placements[0].placement.height > 10
+
+
+def test_v2_unsafe_geometry_is_per_caption_fallback(setup):
+    raw = proposal()
+    raw["lines"][0].update(primary_scale=1.5,keyword_scale=1.8)
+    treatment = Treatment.parse(raw,setup[3],VideoDirection.parse(DIRECTION),set())
+    narrow = replace(setup[7],margin_x=setup[2].width//2-20)
+    output, _, report = apply_treatments(setup[3],{0:treatment},setup[4],setup[5],setup[2],setup[6],narrow)
+    assert not report["applied"] and output == setup[4]
+
+
+@pytest.mark.parametrize("anchor", ["top","upper","TOP_CENTER","top-left","upper-center"])
+def test_v2_provider_cannot_normalize_top_into_safe_anchor(setup, anchor):
+    raw = proposal()
+    raw["anchor"] = anchor
+    normalized = LocalJsonProvider._constrain_result("captions",{"treatments":[raw]},
+        {"direction":DIRECTION,"allowed_anchors":["center"]})
+    with pytest.raises(ValueError):
+        Treatment.parse(normalized["treatments"][0],setup[3],VideoDirection.parse(DIRECTION),set())
+
+
+def test_v2_provider_preserves_broken_ranges(setup):
+    raw = two_lines()
+    raw["lines"][1]["word_start"] = 1
+    raw["lines"][0]["primary_font"] = "missing"
+    normalized = LocalJsonProvider._constrain_result("captions",{"treatments":[raw]},
+        {"direction":DIRECTION,"allowed_anchors":["center"]})["treatments"][0]
+    assert normalized["lines"][0]["primary_font"] == DIRECTION["fonts"][0]
+    assert normalized["lines"][1]["word_start"] == 1
+    with pytest.raises(ValueError):
+        Treatment.parse(normalized,setup[3],VideoDirection.parse(DIRECTION),set())
+
+
+def test_v2_unavailable_direction_font_rejected(setup):
+    from magic_hour_subtitles.typography import FONT_REGISTRY
+    direction = VideoDirection.parse(DIRECTION)
+    with patch.dict(FONT_REGISTRY,{"manrope_extra_bold":replace(FONT_REGISTRY["manrope_extra_bold"],path=setup[1].parent/"missing.ttf")}):
+        with pytest.raises(ValueError):
+            Treatment.parse(proposal(),setup[3],direction,set())
+
+
+def test_v2_scene_evidence_and_recent_batch_history(setup):
+    payloads = []
+    samples = [dict(frame_id=0,timestamp=.5,scene_start=0,scene_end=4,image="fixture"),
+               dict(frame_id=1,timestamp=5,scene_start=4,scene_end=20,image="fixture")]
+    class Scenes(OfflineProvider):
+        def request(self,stage,instruction,payload,images=()):
+            if stage == "vision":
+                return {"observations":[dict(frame_id=i,description=str(i),protected_regions=[]) for i in range(2)]}
+            if stage == "captions":
+                payloads.append(payload)
+            return super().request(stage,instruction,payload,images)
+    plans = [replace(setup[3][0],caption=Caption([Word(w.text,i,i+.8) for w in setup[3][0].caption.words])) for i in range(10)]
+    result, _ = plan_creative(Scenes(),plans,replace(setup[2],duration=20),samples=samples,allowed_anchors=["center"])
+    assert len(result) == 10
+    assert payloads[0]["recent_designs"] == []
+    assert len(payloads[1]["recent_designs"]) == 8
+    assert payloads[1]["recent_designs"][-1]["caption_id"] == 7
+    assert payloads[0]["captions"][0]["scene_observations"][0]["frame_id"] == 0
+    assert payloads[1]["captions"][0]["scene_observations"][0]["frame_id"] == 1
+
+
+def test_v2_scene_collision_uses_entire_scene(setup):
+    treatment = Treatment.parse(proposal(),setup[3],VideoDirection.parse(DIRECTION),set())
+    observation = dict(timestamp=4,scene_start=0,scene_end=5,protected_regions=[[0,0,1,1]])
+    output, _, report = apply_treatments(setup[3],{0:treatment},setup[4],setup[5],setup[2],setup[6],setup[7],observations=[observation])
+    assert not report["applied"] and output == setup[4]
+
+
+def test_v2_renderer_failure_isolated(setup):
+    from magic_hour_subtitles.renderer import SubtitleRenderer
+    treatment = Treatment.parse(proposal(),setup[3],VideoDirection.parse(DIRECTION),set())
+    other = replace(treatment,caption_id=1)
+    render = SubtitleRenderer.render
+    def fail_first(self,state):
+        if state.start < 2:
+            raise RuntimeError("fixture render failure")
+        return render(self,state)
+    with patch.object(SubtitleRenderer,"render",fail_first):
+        output, _, report = apply_treatments(setup[3],{0:treatment,1:other},setup[4],setup[5],setup[2],setup[6],setup[7])
+    assert report["applied"] == [1]
+    assert [s for s in output if s.start < 2] == [s for s in setup[4] if s.start < 2]
+
+
+def test_v2_replay_rejects_old_version(setup):
+    path = setup[1].parent / "old.json"
+    path.write_text(json.dumps({"version":"creative-plan-1","fingerprint":"unused"}))
+    output, _, report = run_contextual_planning(replace(setup[0],creative_plan=path),*setup[1:])
+    assert report["status"] == "fallback" and output is setup[4]
+
+
+def test_v2_scene_sampling_is_bounded_and_covers_shots(setup):
+    from types import SimpleNamespace
+    import numpy as np
+    from magic_hour_subtitles.creative_planning.context import sample_frames
+    class Capture:
+        def isOpened(self): return True
+        def set(self,*args): pass
+        def read(self): return True,np.zeros((20,30,3),dtype=np.uint8)
+        def release(self): pass
+    cuts = [SimpleNamespace(timestamp=i,scene_cut=True) for i in range(1,40)]
+    with patch("cv2.VideoCapture",return_value=Capture()):
+        samples = sample_frames("fixture",replace(setup[2],duration=40),cuts)
+    assert len(samples) <= 24
+    assert len({s["scene_start"] for s in samples}) >= 16
+    assert all(s["scene_start"] <= s["timestamp"] < s["scene_end"] for s in samples)
+
+
+def test_v2_vision_calls_are_bounded_batches(setup):
+    batches = []
+    class Vision(OfflineProvider):
+        def request(self,stage,instruction,payload,images=()):
+            if stage == "vision":
+                batches.append(payload)
+                return {"observations":[dict(frame_id=p["frame_id"],description="scene",protected_regions=[]) for p in payload]}
+            return super().request(stage,instruction,payload,images)
+    samples = [dict(frame_id=i,timestamp=i,image="fixture") for i in range(24)]
+    _, report = plan_creative(Vision(),setup[3],setup[2],samples=samples)
+    assert len(batches) == 6 and all(len(batch)==4 for batch in batches)
+    assert len(report["observations"]) == 24
+
+
+def test_v2_occupancy_collision_falls_back(setup):
+    import numpy as np
+    from magic_hour_subtitles.models import FrameAnalysis
+    occupied = np.ones((10,10),dtype=float)
+    frame = FrameAnalysis(.5,0,10,10,occupied,occupied,occupied,occupied)
+    treatment = Treatment.parse(proposal(),setup[3],VideoDirection.parse(DIRECTION),set())
+    output, _, report = apply_treatments(setup[3],{0:treatment},setup[4],setup[5],setup[2],setup[6],setup[7],analyses=[frame])
+    assert output == setup[4] and not report["applied"]
+
+
+def test_v2_cut_trims_silent_hold_and_preserves_speech_position(setup):
+    import numpy as np
+    from magic_hour_subtitles.models import FrameAnalysis
+    empty = np.zeros((10,10),dtype=float)
+    frames = [FrameAnalysis(t,0,10,10,empty,empty,empty,scene_cut=True) for t in [.6,1.5]]
+    treatment = Treatment.parse(proposal(),setup[3],VideoDirection.parse(DIRECTION),set())
+    output, _, report = apply_treatments(setup[3],{0:treatment},setup[4],setup[5],setup[2],setup[6],setup[7],analyses=frames)
+    assert report["applied"] == [0], report
+    creative = [s for s in output if s.visual_style]
+    assert creative[-1].end == 1.5
+    positions = {}
+    for state in creative:
+        for word in state.rendered_words:
+            positions.setdefault(word.raw_start,set()).add((word.x,word.y))
+    assert all(len(p)==1 for p in positions.values())
+
+
+def test_v2_two_line_replay_is_deterministic(setup):
+    class Lines(OfflineProvider):
+        def request(self,stage,instruction,payload,images=()):
+            if stage == "captions":
+                return {"treatments":[dict(two_lines(),caption_id=i) for i in payload["target_ids"]]}
+            return super().request(stage,instruction,payload,images)
+    with patch("magic_hour_subtitles.creative_planning.runtime.LocalJsonProvider",return_value=Lines()):
+        original, places, report = run_contextual_planning(*setup)
+    assert report["validation"]["applied"] == [0,1]
+    path = setup[0].output_video.parent/"out.creative"/"plan.json"
+    saved = json.loads(path.read_text())
+    assert saved["version"] == "creative-plan-2" and len(saved["treatments"][0]["lines"]) == 2
+    replay, replay_places, _ = run_contextual_planning(replace(setup[0],creative_plan=path),*setup[1:])
+    assert replay == original and places == replay_places
+    saved["treatments"][0]["lines"][0]["word_end"] = 99
+    path.write_text(json.dumps(saved))
+    output, _, report = run_contextual_planning(replace(setup[0],creative_plan=path),*setup[1:])
+    assert report["validation"]["applied"] == [1]
+
+
+def test_v2_missing_glyph_retains_baseline(setup):
+    raw = proposal()
+    plans = list(setup[3])
+    words = [replace(w,text="\U0010ffff") if i==0 else w for i,w in enumerate(plans[0].caption.words)]
+    plans[0] = replace(plans[0],caption=Caption(words))
+    placements = [replace(setup[5][0],caption_plan=plans[0]),setup[5][1]]
+    treatment = Treatment.parse(raw,plans,VideoDirection.parse(DIRECTION),set())
+    output, _, report = apply_treatments(plans,{0:treatment},setup[4],placements,setup[2],setup[6],setup[7])
+    assert not report["applied"] and output == setup[4]
+
+
+def test_enabled_vision_reaches_frame_sampler(setup):
+    config = replace(setup[0], ai_vision=True)
+    with patch("magic_hour_subtitles.creative_planning.runtime.LocalJsonProvider", return_value=OfflineProvider()), \
+         patch("magic_hour_subtitles.creative_planning.runtime.sample_frames", return_value=[]) as sample:
+        _, _, report = run_contextual_planning(config, *setup[1:])
+    sample.assert_called_once()
+    assert report["status"] == "applied"

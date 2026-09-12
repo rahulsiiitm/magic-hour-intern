@@ -119,7 +119,7 @@ class AcousticTimingTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             source = Path(temp) / 'in.mp4'
             source.write_bytes(b'video')
-            config = PipelineConfig(source, Path(temp) / 'out.mp4', StyleConfig(), LayoutConfig(), style_v3=True)
+            config = PipelineConfig(source, Path(temp) / 'out.mp4', StyleConfig(), LayoutConfig(), ai_creative=False, style_v3=True)
             with patch('magic_hour_subtitles.pipeline.transcribe', return_value=words), \
                  patch('magic_hour_subtitles.pipeline.align_words', return_value=words) as align, \
                  patch('magic_hour_subtitles.pipeline.VisionAnalyzer.analyze', return_value=[]), \

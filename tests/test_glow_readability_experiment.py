@@ -77,7 +77,7 @@ class GlowVariantTests(unittest.TestCase):
             "output.mp4",
             StyleConfig(style_v3=True),
             LayoutConfig(position="lower"),
-            auto_classify_content=True,
+            ai_creative=False, auto_classify_content=True,
             smart_placement=True,
         )
         build_baseline.return_value = (config, self.video)
@@ -120,7 +120,7 @@ class GlowVariantTests(unittest.TestCase):
                 root / "baseline.mp4",
                 StyleConfig(style_v3=True),
                 LayoutConfig(position=BOTTOM_CENTER_SAFE),
-            )
+            ai_creative=False)
             build_config.return_value = (config, self.video)
             composed = []
 

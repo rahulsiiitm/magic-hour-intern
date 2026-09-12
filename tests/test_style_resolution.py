@@ -35,7 +35,7 @@ class StyleResolutionTests(unittest.TestCase):
             "output.mp4",
             StyleConfig(style_v3=True),
             LayoutConfig(),
-            behind_subject=True,
+            ai_creative=False, behind_subject=True,
         )
         resolved, behavior = resolve_pipeline_style(original)
         self.assertTrue(original.behind_subject)
@@ -51,7 +51,7 @@ class StyleResolutionTests(unittest.TestCase):
             "output.mp4",
             StyleConfig(style_v3=True),
             LayoutConfig(),
-            smart_placement=True,
+            ai_creative=False, smart_placement=True,
         )
 
         resolved, _behavior = resolve_pipeline_style(original)

@@ -176,7 +176,7 @@ class StyleV2Tests(unittest.TestCase):
             source = Path(directory)/'in.mp4'
             source.write_bytes(b'video')
             config = PipelineConfig(source, Path(directory)/'out.mp4', StyleConfig(), LayoutConfig(),
-                                    style_v2=True, smart_placement=True, behind_subject=True)
+                                    ai_creative=False, style_v2=True, smart_placement=True, behind_subject=True)
             with patch('magic_hour_subtitles.pipeline.extract_audio'), \
                  patch('magic_hour_subtitles.pipeline.transcribe', return_value=plans_for('massive machine')[0].caption.words), \
                  patch('magic_hour_subtitles.pipeline.VisionAnalyzer') as vision, \

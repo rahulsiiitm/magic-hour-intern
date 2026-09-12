@@ -108,7 +108,7 @@ def run_real_components(tmp_path,category,text,creative=True,auto=False,position
     data=words(text); mask=np.zeros((160,90),np.uint8); mask[10:100,20:65]=255
     frames=[FrameAnalysis(t,i,90,160,mask,np.zeros_like(mask),np.zeros_like(mask),
                           person_confidence=.9,scene_cut=t==2.5) for i,t in enumerate(np.arange(0,6,.5))]
-    config=PipelineConfig(input_video=source,output_video=tmp_path/"out.mp4",style_v3=True,
+    config=PipelineConfig(ai_creative=False, input_video=source,output_video=tmp_path/"out.mp4",style_v3=True,
         style=StyleConfig(style_v3=True),layout=LayoutConfig(position=position or "bottom-center-safe",margin_x=70,margin_y=60),
         content_category=None if auto else category,auto_classify_content=auto,creative_style=creative,
         smart_placement=True,caption_diagnostics=False)

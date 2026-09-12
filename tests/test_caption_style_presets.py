@@ -198,7 +198,7 @@ class CaptionStylePresetTests(unittest.TestCase):
     def test_default_and_legacy_paths_remain_unchanged_without_selection(self):
         config = PipelineConfig(
             "input.mp4", "output.mp4", self.base_style, LayoutConfig(),
-        )
+        ai_creative=False)
         resolved_config, behavior = resolve_pipeline_style(config)
         typography = resolve_font_pair(resolved_config.style.font_pair)
         self.assertIsNone(config.caption_style_preset)
@@ -214,7 +214,7 @@ class CaptionStylePresetTests(unittest.TestCase):
             "output.mp4",
             self.base_style,
             LayoutConfig(),
-            auto_classify_content=True,
+            ai_creative=False, auto_classify_content=True,
             content_classifier_mode="semantic",
             caption_style_preset="creator-story",
         )
@@ -259,7 +259,7 @@ class CaptionStylePresetTests(unittest.TestCase):
                 Path(temp) / "output.mp4",
                 StyleConfig(style_v3=True),
                 LayoutConfig(position="bottom-center-safe"),
-                content_category=ContentCategory.PRODUCT_TECH,
+                ai_creative=False, content_category=ContentCategory.PRODUCT_TECH,
                 caption_style_preset="sports-hype",
                 layout_position_is_manual=True,
             )

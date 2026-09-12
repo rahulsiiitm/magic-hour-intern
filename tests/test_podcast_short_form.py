@@ -34,7 +34,7 @@ def test_pipeline_keeps_reference_style_out_of_generic_creative_director(tmp_pat
     source.touch()
     config = PipelineConfig(
         source, tmp_path / "output.mp4", StyleConfig(style_v3=True), LayoutConfig(),
-        content_category=category, dynamic_captions=True, creative_style=True,
+        ai_creative=False, content_category=category, dynamic_captions=True, creative_style=True,
     )
     words = [Word("Anything", 0, .4), Word("is", .4, .6), Word("possible", .6, 1.2)]
     diagnostics = []

@@ -207,7 +207,7 @@ class CaptionCompositionTests(unittest.TestCase):
             "output.mp4",
             self.base_style,
             self.layout,
-            auto_classify_content=True,
+            ai_creative=False, auto_classify_content=True,
             content_classifier_mode="semantic",
         )
         before = (
