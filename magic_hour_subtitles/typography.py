@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from math import isfinite
 from pathlib import Path
 from functools import lru_cache
 import unicodedata
+import json
 
 from PIL import ImageFont
 
@@ -25,6 +26,15 @@ class FontConfig:
     optical_center_x_offset_frac: float = 0.0
     source: str | None = None
     license_file: str | None = None
+    family: str = ""
+    category: str = ""
+    semantic_tags: tuple[str, ...] = ()
+    recommended_roles: tuple[str, ...] = ()
+    cautions: str = ""
+    weight: int = 400
+    italic: bool = False
+    # Variable files render their built-in defaults; no arbitrary axes reach the LLM.
+    variable_axes: tuple[tuple[str, float, float, float], ...] = ()
 
     def __post_init__(self):
         if not (-0.03 <= self.optical_center_x_offset_frac <= 0.03):
@@ -199,6 +209,52 @@ FONT_REGISTRY = {
     ),
 }
 
+
+def _register_bundled_library():
+    families = json.loads((FONTS_DIR / "semantic_metadata.json").read_text(encoding="utf-8"))
+    catalog = json.loads((FONTS_DIR / "catalog.json").read_text(encoding="utf-8"))
+    if catalog["version"] != 1:
+        raise ValueError("Unsupported bundled font catalog version")
+    seen = set()
+    for row in catalog["fonts"]:
+        key = row["key"]
+        if key in seen:
+            raise ValueError(f"Duplicate bundled font key: {key}")
+        seen.add(key)
+        path = FONTS_DIR / row["path"]
+        if not path.resolve().is_relative_to(FONTS_DIR.resolve()):
+            raise ValueError("Font catalog path outside bundled library")
+        family = families[row["family"]]
+        metadata = dict(family=row["family"], category=family["category"],
+            semantic_tags=tuple(family["tags"]), recommended_roles=tuple(family["recommended_roles"]),
+            cautions=family["cautions"], weight=row["weight"], italic=row["italic"],
+            variable_axes=tuple((a["tag"],a["minimum"],a["default"],a["maximum"]) for a in row["axes"]))
+        if key in FONT_REGISTRY:
+            if FONT_REGISTRY[key].path != path:
+                raise ValueError(f"Library cannot replace compatibility font: {key}")
+            FONT_REGISTRY[key] = replace(FONT_REGISTRY[key], **metadata)
+        else:
+            FONT_REGISTRY[key] = FontConfig(key,row["display_name"],path,row["license"],
+                source=row["source"],license_file=row["license_file"], **metadata)
+
+
+_register_bundled_library()
+
+
+def creative_font_catalog():
+    """Compact shared family guidance and every available registered face."""
+    fonts, families = {}, {}
+    for key, font in sorted(FONT_REGISTRY.items()):
+        if not font.path.is_file():
+            continue
+        fonts[key] = (f"{font.family}: {font.display_name}; weight {font.weight}"
+                      + ("; italic" if font.italic else "")
+                      + ("; variable default axes" if font.variable_axes else ""))
+        families[font.family] = dict(category=font.category, tags=list(font.semantic_tags),
+            recommended_roles=list(font.recommended_roles), cautions=font.cautions)
+    return fonts, families
+
+
 FONT_PAIRS = {
     "veed_script": FontPair(
         "veed_script", "Veed Script", "montserrat_bold", "allura_regular",
@@ -368,8 +424,10 @@ def measure_text(path: str, size: int, text: str, tracking_em: float = 0.0,
     return TextRun(font, glyphs, advance, bbox, shift)
 
 
-def measure_word(style, text: str, role, scale: float) -> TextRun:
+def measure_word(style, text: str, role, scale: float, resolved_font_path=None) -> TextRun:
     """Single role/metric adapter shared by V3 layout and rendering."""
+    if resolved_font_path is not None:
+        return measure_text(resolved_font_path, max(1, round(style.font_size * scale)), text)
     # Enum wire values remain compatible with saved V1/V2 state metadata.
     role_name = getattr(role, "name", str(role))
     if role_name == "NUMERIC" and getattr(style, "numeric_font_path", ""):
