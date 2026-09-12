@@ -47,6 +47,7 @@ from .styles import (
     resolve_style_fonts,
 )
 from .typography import measure_word, shadow_padding
+from .models import ResolvedCaptionLine
 
 
 # Vertical position anchors as fractions of video height
@@ -194,6 +195,7 @@ class LayoutEngine:
         style: StyleConfig,
         layout: LayoutConfig,
         composition_policy: CaptionCompositionPolicy | None = None,
+        resolved_lines: tuple[ResolvedCaptionLine, ...] = (),
     ) -> None:
         style = resolve_style_fonts(style)
         self.video = video
@@ -201,6 +203,7 @@ class LayoutEngine:
         self.style_behavior = resolve_style_behavior(style)
         self.layout = layout
         self.composition_policy = composition_policy
+        self.resolved_lines = tuple(resolved_lines)
         self.composition_diagnostics: dict[int, CompositionDiagnostics] = {}
         self.timing_diagnostics: list[WordTimingDiagnostic] = []
 
@@ -268,7 +271,20 @@ class LayoutEngine:
     def _is_creative_engine(self) -> bool:
         return bool(getattr(self.style, "creative_accent_roles", ()))
 
+    def _resolved_line(self, word_index):
+        return next((line for line in self.resolved_lines
+                     if line.word_start <= word_index < line.word_end), None)
+
+    def _resolved_path(self, plan, word_index):
+        line = self._resolved_line(word_index)
+        if line is None:
+            return None
+        return (line.keyword_font_path if word_index in self._hero_indices(plan)
+                else line.primary_font_path)
+
     def _font_role(self, plan: CaptionPlan, word_index: int) -> FontRole:
+        if self.resolved_lines:
+            return FontRole.HIGHLIGHT if word_index in self._hero_indices(plan) else FontRole.PRIMARY
         if plan.treatment_plan is not None and self._is_creative_engine:
             tp = plan.treatment_plan
             if tp.emphasis_span and word_index in tp.emphasis_span:
@@ -857,6 +873,9 @@ class LayoutEngine:
                     base = self.style.normal_scale
 
 
+                if self.resolved_lines:
+                    base = self._dynamic_word_max_scale(plan, index)
+
                 w_obj = plan.caption.words[index]
                 w_raw_s = w_obj.start
                 w_raw_e = w_obj.end
@@ -1004,7 +1023,7 @@ class LayoutEngine:
                 if role is FontRole.HIGHLIGHT
                 else MAGIC_HOUR_STYLE_V3.normal_reveal_scale,
             ):
-                bounds.append(measure_word(self.style, token.text, role, base * factor).bbox)
+                bounds.append(measure_word(self.style, token.text, role, base * factor, self._resolved_path(plan, index)).bbox)
         return floor(min(b[1] for b in bounds)), ceil(max(b[3] for b in bounds)), shadow_padding(self.style)
 
     def _dynamic_state_end(
@@ -1261,6 +1280,14 @@ class LayoutEngine:
                 else:
                     cursor_x = self.area_x_start
 
+            if self.resolved_lines:
+                alignment = self.resolved_lines[line_index].alignment
+                inset = shadow_padding(self.style)
+                left = placement.x if placement is not None else block_left
+                width = placement.width if placement is not None else block_width
+                cursor_x = (left + inset if alignment == "left" else
+                            left + width - inset - line_width if alignment == "right" else
+                            left + (width - line_width) / 2)
             line_y = block_top + line_index * line_height + vertical_padding
 
             normal_asc, normal_desc = self.font.getmetrics()
@@ -1280,6 +1307,11 @@ class LayoutEngine:
                     word_index,
                     RenderedWord(
                         text=text,
+                        resolved_font_path=self._resolved_path(plan, word_index),
+                        resolved_color=(
+                            (self._resolved_line(word_index).keyword_color if role == FontRole.HIGHLIGHT
+                             else self._resolved_line(word_index).primary_color)
+                            if self.resolved_lines else None),
                         x=(int(cursor_x + slot_width / 2) if self.style_behavior.paired_geometry
                            else int(cursor_x + (slot_width - normal_width) / 2)),
                         y=word_y,
@@ -1325,7 +1357,7 @@ class LayoutEngine:
             if not rw.text:
                 continue
             scale = self._dynamic_word_max_scale(plan, word_index)
-            run = measure_word(self.style, rw.text, rw.font_role, scale)
+            run = measure_word(self.style, rw.text, rw.font_role, scale, rw.resolved_font_path)
             x = rw.x - (min(0, run.bbox[0]) + max(run.advance, run.bbox[2])) / 2
             y = rw.y
             runs.append((rw, run, x, y))
@@ -1514,7 +1546,9 @@ class LayoutEngine:
         resolved_composition = None
         fallback_composition = None
         clipping_prevention_triggered = False
-        if self.composition_policy is not None:
+        if self.resolved_lines:
+            lines = [indexed_words[line.word_start:line.word_end] for line in self.resolved_lines]
+        elif self.composition_policy is not None:
             (
                 lines,
                 resolved_composition,
@@ -1648,7 +1682,7 @@ class LayoutEngine:
     ) -> float:
         role = self._font_role(plan, word_index)
         if self.style_behavior.is_v3:
-            return measure_word(self.style, text, role, self._dynamic_word_max_scale(plan, word_index)).width
+            return measure_word(self.style, text, role, self._dynamic_word_max_scale(plan, word_index), self._resolved_path(plan, word_index)).width
         base_font = self.editorial_font if role == FontRole.HIGHLIGHT else self.font
         max_scale = self._dynamic_word_max_scale(plan, word_index)
         scaled_font = self._dynamic_font(max_scale, font_role=role)
@@ -1665,6 +1699,9 @@ class LayoutEngine:
         plan: CaptionPlan,
         word_index: int,
     ) -> float:
+        line = self._resolved_line(word_index)
+        if line is not None:
+            return line.keyword_scale if word_index in self._hero_indices(plan) else line.primary_scale
         if self.style_behavior.is_v3:
             role = self._font_role(plan, word_index)
             if role is FontRole.HIGHLIGHT:

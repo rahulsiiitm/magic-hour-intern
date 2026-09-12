@@ -115,7 +115,7 @@ class SubtitleRenderer:
         for word in state.rendered_words:
             if not word.text or word.opacity <= 0:
                 continue
-            run = measure_word(self.style, word.text, word.font_role, word.scale)
+            run = measure_word(self.style, word.text, word.font_role, word.scale, word.resolved_font_path)
             # Slot centers are fixed, including left/right script overhangs.
             x = word.x - (min(0, run.bbox[0]) + max(run.advance, run.bbox[2])) / 2
             y = word.y + getattr(word, "y_offset", 0)
@@ -200,6 +200,8 @@ class SubtitleRenderer:
                 )
                 else self.font_color
             )
+            if word.resolved_color is not None:
+                color = _hex_to_rgba(word.resolved_color)
             run.draw(
                 draw,
                 (x - left, y - top),
