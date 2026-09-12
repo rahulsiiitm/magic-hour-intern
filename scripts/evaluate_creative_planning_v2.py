@@ -1,0 +1,485 @@
+"""
+Creative Planning V2 Real-Video Evaluation
+===========================================
+
+Generates 3 real videos (tech/product, podcast/interview, cinematic/social)
+with both deterministic baseline and Creative Planning V2 (AI creative + VLM
++ review enabled). Saves all artefacts and produces a structured evaluation
+report without modifying production architecture.
+
+Usage:
+    cd d:/magic-hour-intern
+    .venv/Scripts/python scripts/evaluate_creative_planning_v2.py
+
+Prerequisites:
+    - Ollama running locally with a multimodal model (e.g. llava:7b or
+      llava-llama3) AND a text model (e.g. llama3.2 or mistral).
+    - Set EVAL_TEXT_MODEL and EVAL_VISION_MODEL env vars, or edit defaults below.
+    - Source videos present in benchmarks/inputs/genre_expansion/.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import sys
+import time
+from collections import Counter, defaultdict
+from dataclasses import asdict, replace
+from pathlib import Path
+from typing import Any
+
+# ── repo root on sys.path ──────────────────────────────────────────────────
+REPO = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO))
+
+from magic_hour_subtitles.ffmpeg import get_video_info
+from magic_hour_subtitles.models import (
+    LayoutConfig,
+    PipelineConfig,
+    StyleConfig,
+)
+from magic_hour_subtitles.pipeline import run_pipeline
+from magic_hour_subtitles.typography import FONT_REGISTRY
+
+# ── configuration ─────────────────────────────────────────────────────────
+TEXT_MODEL  = os.environ.get("EVAL_TEXT_MODEL",  "llama3.2")
+VISION_MODEL = os.environ.get("EVAL_VISION_MODEL", "llava:7b")
+
+INPUTS = Path(REPO / "benchmarks" / "inputs")
+GENRE_INPUTS = INPUTS / "genre_expansion"
+
+EVAL_ROOT = Path(REPO / "outputs" / "creative_eval_v2")
+EVAL_ROOT.mkdir(parents=True, exist_ok=True)
+
+# Three representative video files (must exist in genre_expansion/)
+# ContentCategory enum values: product-tech, podcast-interview, cinematic-story,
+# social-entertainment, talking-head, educational-tutorial, gaming-stream, sports, other
+VIDEOS = {
+    "tech_product": {
+        "file": INPUTS / "asus_product_tech.mp4",
+        "label": "Tech / Product Review",
+        "content_category": "product-tech",
+    },
+    "podcast_interview": {
+        "file": GENRE_INPUTS / "podcast_interview_01.webm",
+        "label": "Podcast / Interview",
+        "content_category": "podcast-interview",
+    },
+    "cinematic_social": {
+        "file": GENRE_INPUTS / "social_cinematic_boundary_01.webm",
+        "label": "Cinematic / Social / Energetic",
+        "content_category": "cinematic-story",
+    },
+}
+
+# ── helpers ───────────────────────────────────────────────────────────────
+
+def _style_v3() -> StyleConfig:
+    """Minimal V3 style that lets creative planning engage."""
+    from magic_hour_subtitles.typography import FONTS_DIR
+    # Prefer ExtraBold from the bundled Montserrat; fall back to any available face.
+    font_path = FONTS_DIR / "Montserrat" / "static" / "Montserrat-ExtraBold.ttf"
+    if not font_path.is_file():
+        font_path = FONTS_DIR / "Montserrat-ExtraBold.ttf"
+    if not font_path.is_file():
+        for key, fc in FONT_REGISTRY.items():
+            if fc.path.is_file():
+                font_path = fc.path
+                break
+    return StyleConfig(font_path=str(font_path), font_size=0, style_v3=True)
+
+
+def _layout() -> LayoutConfig:
+    return LayoutConfig(margin_x=24, margin_y=28, position="bottom-center-safe")
+
+
+def _run_variant(
+    video_key: str,
+    video_path: Path,
+    out_dir: Path,
+    ai_creative: bool,
+    *,
+    content_category=None,
+) -> dict[str, Any]:
+    """
+    Run one pipeline variant (baseline or AI-creative) and return the
+    diagnostics report dictionary.
+    """
+    label = "ai" if ai_creative else "baseline"
+    out_video = out_dir / f"{video_key}_{label}.mp4"
+    plan_dir  = out_dir / f"{video_key}_{label}.creative"
+
+    style  = _style_v3()
+    layout = _layout()
+
+    config = PipelineConfig(
+        input_video=str(video_path),
+        output_video=str(out_video),
+        style=style,
+        layout=layout,
+        dynamic_captions=True,
+        auto_classify_content=(content_category is None),
+        ai_creative=ai_creative,
+        ai_vision=ai_creative,
+        ai_review=ai_creative,
+        creative_local_model=TEXT_MODEL  if ai_creative else None,
+        creative_local_vision_model=VISION_MODEL if ai_creative else None,
+    )
+    if content_category:
+        from magic_hour_subtitles.style_profiles import ContentCategory
+        config = replace(config, content_category=ContentCategory(content_category),
+                         auto_classify_content=False)
+
+    started = time.perf_counter()
+    try:
+        run_pipeline(config)
+        elapsed = time.perf_counter() - started
+        status = "ok"
+    except Exception as exc:
+        elapsed = time.perf_counter() - started
+        status = f"error: {exc}"
+        print(f"  [!] {label} pipeline error for {video_key}: {exc}")
+
+    # ── load saved creative diagnostics if available ──────────────────────
+    diag_file = plan_dir / "diagnostics.json"
+    plan_file = plan_dir / "plan.json"
+    diag = {}
+    plan = {}
+    if diag_file.is_file():
+        diag = json.loads(diag_file.read_text(encoding="utf-8"))
+    if plan_file.is_file():
+        plan = json.loads(plan_file.read_text(encoding="utf-8"))
+
+    return {
+        "variant": label,
+        "video": str(out_video),
+        "elapsed_s": round(elapsed, 2),
+        "status": status,
+        "diagnostics": diag,
+        "plan": plan,
+    }
+
+
+def _extract_per_caption_treatments(plan: dict) -> list[dict]:
+    """Flatten plan.json treatments into per-caption rows for analysis."""
+    direction = plan.get("direction", {})
+    rows = []
+    for t in plan.get("treatments", []):
+        row = {
+            "caption_id": t.get("caption_id"),
+            "anchor": t.get("anchor"),
+            "uppercase": t.get("uppercase"),
+            "animation": t.get("animation"),
+            "emphasis": t.get("emphasis", []),
+            "lines": t.get("lines", []),
+            "reason": t.get("reason", ""),
+        }
+        # Resolve font names from direction
+        for line in row["lines"]:
+            for role in ("primary_font", "keyword_font"):
+                key = line.get(role, "")
+                fc = FONT_REGISTRY.get(key)
+                line[f"{role}_display"] = fc.display_name if fc else key
+                line[f"{role}_family"]  = fc.family      if fc else ""
+                line[f"{role}_category"] = fc.category   if fc else ""
+        rows.append(row)
+    return rows
+
+
+def _font_usage_stats(treatments: list[dict]) -> dict:
+    """Count how often each font family and key appears across all lines."""
+    family_counter: Counter = Counter()
+    key_counter:    Counter = Counter()
+    for t in treatments:
+        for line in t.get("lines", []):
+            for role in ("primary_font", "keyword_font"):
+                key = line.get(role, "")
+                if key:
+                    key_counter[key] += 1
+                    fc = FONT_REGISTRY.get(key)
+                    if fc:
+                        family_counter[fc.family] += 1
+    return {
+        "by_key":    dict(key_counter.most_common()),
+        "by_family": dict(family_counter.most_common()),
+    }
+
+
+def _evaluate_caption(treatment: dict, observations: list[dict]) -> dict:
+    """
+    Lightweight rule-based per-caption quality assessment.
+    Returns a dict with scores and failure classifications.
+    """
+    issues: list[str] = []
+    failure_category: str | None = None
+
+    lines = treatment.get("lines", [])
+    emphasis = treatment.get("emphasis", [])
+    animation = treatment.get("animation", "none")
+
+    # 1. Over-styling: every caption as hero (many emphasis words + scaling)
+    for line in lines:
+        ps = line.get("primary_scale", 1.0)
+        ks = line.get("keyword_scale", 1.0)
+        if ps > 1.3 and ks > 1.5:
+            issues.append("excessive_scale_on_non_emphasis_line")
+            failure_category = failure_category or "LLM creative decision"
+
+    # 2. Font repetition within a caption (same font for primary and keyword)
+    if lines:
+        first_line = lines[0]
+        if first_line.get("primary_font") == first_line.get("keyword_font"):
+            issues.append("primary_keyword_same_font")
+            failure_category = failure_category or "LLM creative decision"
+
+    # 3. Inappropriate category for context
+    for line in lines:
+        for role in ("primary_font", "keyword_font"):
+            cat = line.get(f"{role}_category", "")
+            family = line.get(f"{role}_family", "")
+            key = line.get(role, "")
+            fc = FONT_REGISTRY.get(key)
+            if fc:
+                cautions = (fc.cautions or "").lower()
+                if "avoid" in cautions and "subtitle" in cautions:
+                    issues.append(f"font_has_subtitle_caution: {key}")
+                    failure_category = failure_category or "font metadata/catalog"
+
+    # 4. Empty emphasis with emphasis animation
+    if not emphasis and animation == "emphasis":
+        issues.append("emphasis_animation_without_emphasis_words")
+        failure_category = failure_category or "LLM creative decision"
+
+    # 5. Missing reason
+    if not treatment.get("reason", "").strip():
+        issues.append("missing_reason")
+
+    return {
+        "caption_id": treatment.get("caption_id"),
+        "issues": issues,
+        "failure_category": failure_category,
+        "lines": len(lines),
+        "emphasis_count": len(emphasis),
+        "animation": animation,
+        "anchor": treatment.get("anchor"),
+    }
+
+
+def _compare_variants(baseline: dict, ai: dict) -> dict:
+    """High-level delta between baseline and AI variant reports."""
+    b_diag = baseline.get("diagnostics", {})
+    a_diag = ai.get("diagnostics", {})
+    b_val  = b_diag.get("validation", {})
+    a_val  = a_diag.get("validation", {})
+    return {
+        "baseline_elapsed_s": baseline.get("elapsed_s"),
+        "ai_elapsed_s":       ai.get("elapsed_s"),
+        "ai_status":          a_diag.get("status"),
+        "ai_applied":         len(a_val.get("applied", [])),
+        "ai_rejected":        len(a_val.get("rejected", [])),
+        "baseline_video":     baseline.get("video"),
+        "ai_video":           ai.get("video"),
+        "direction":          a_diag.get("direction"),
+    }
+
+
+# ── main evaluation loop ──────────────────────────────────────────────────
+
+def main() -> None:
+    print("\n╔══════════════════════════════════════════════════════╗")
+    print("║  Creative Planning V2  –  Real-Video Evaluation      ║")
+    print("╚══════════════════════════════════════════════════════╝\n")
+    print(f"  Text model  : {TEXT_MODEL}")
+    print(f"  Vision model: {VISION_MODEL}")
+    print(f"  Output root : {EVAL_ROOT}\n")
+
+    all_results: dict[str, Any] = {}
+    failure_tally: Counter = Counter()
+
+    for video_key, meta in VIDEOS.items():
+        video_path = Path(meta["file"])
+        if not video_path.is_file():
+            print(f"  [skip] {video_key}: {video_path} not found")
+            continue
+
+        label = meta["label"]
+        cat   = meta.get("content_category")
+        out_dir = EVAL_ROOT / video_key
+        out_dir.mkdir(parents=True, exist_ok=True)
+
+        print(f"── {label} ({video_key}) ──────────────────────────────────")
+
+        # 1. Deterministic baseline
+        print("  [1/2] Running baseline …")
+        baseline = _run_variant(video_key, video_path, out_dir,
+                                ai_creative=False, content_category=cat)
+        print(f"        → {baseline['status']}  ({baseline['elapsed_s']}s)")
+
+        # 2. AI Creative V2 (ai_creative + VLM + review)
+        print("  [2/2] Running Creative Planning V2 …")
+        ai = _run_variant(video_key, video_path, out_dir,
+                          ai_creative=True, content_category=cat)
+        print(f"        → {ai['status']}  ({ai['elapsed_s']}s)")
+
+        # ── per-caption analysis ──────────────────────────────────────────
+        treatments  = _extract_per_caption_treatments(ai.get("plan", {}))
+        caption_evals = [_evaluate_caption(t, ai["diagnostics"].get("observations", []))
+                         for t in treatments]
+        font_stats  = _font_usage_stats(treatments)
+        comparison  = _compare_variants(baseline, ai)
+
+        # ── accumulate failure categories ─────────────────────────────────
+        for ev in caption_evals:
+            if ev["failure_category"]:
+                failure_tally[ev["failure_category"]] += 1
+
+        # ── save per-video artefacts ──────────────────────────────────────
+        result = {
+            "video_key":      video_key,
+            "label":          label,
+            "baseline":       baseline,
+            "ai":             ai,
+            "comparison":     comparison,
+            "treatments":     treatments,
+            "caption_evals":  caption_evals,
+            "font_stats":     font_stats,
+        }
+        all_results[video_key] = result
+        artefact = out_dir / "eval_result.json"
+        artefact.write_text(json.dumps(result, indent=2, default=str), encoding="utf-8")
+        print(f"  Saved: {artefact}")
+
+        # ── console summary ───────────────────────────────────────────────
+        print(f"  Applied: {comparison['ai_applied']} / "
+              f"Rejected: {comparison['ai_rejected']}")
+        direction = comparison.get("direction") or {}
+        print(f"  Direction mood : {direction.get('mood', '–')}")
+        print(f"  Direction fonts: {direction.get('fonts', [])}")
+        print(f"  Direction palette: {direction.get('palette', [])}")
+        issues_count = sum(len(e["issues"]) for e in caption_evals)
+        print(f"  Caption issues detected: {issues_count} across "
+              f"{len(caption_evals)} captions\n")
+
+        # ── per-font stats ────────────────────────────────────────────────
+        print("  Font families used:")
+        for fam, cnt in list(font_stats["by_family"].items())[:8]:
+            print(f"    {fam}: {cnt}")
+        print()
+
+    # ── global failure category ranking ──────────────────────────────────
+    print("══════════════════════════════════════════════════════")
+    print("  Top Recurring Failure Categories")
+    print("══════════════════════════════════════════════════════")
+    if failure_tally:
+        for rank, (cat_name, count) in enumerate(failure_tally.most_common(), 1):
+            print(f"  {rank}. {cat_name}: {count}")
+    else:
+        print("  (no failures detected)")
+    print()
+
+    # ── write master evaluation report ───────────────────────────────────
+    report = {
+        "eval_time": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "text_model": TEXT_MODEL,
+        "vision_model": VISION_MODEL,
+        "videos": {k: {
+            "label":       v["label"],
+            "comparison":  v["comparison"],
+            "font_stats":  v["font_stats"],
+            "issues_total": sum(len(e["issues"]) for e in v["caption_evals"]),
+            "captions_evaluated": len(v["caption_evals"]),
+            "captions_with_issues": sum(1 for e in v["caption_evals"] if e["issues"]),
+        } for k, v in all_results.items()},
+        "failure_ranking": failure_tally.most_common(),
+    }
+    report_path = EVAL_ROOT / "evaluation_report.json"
+    report_path.write_text(json.dumps(report, indent=2, default=str), encoding="utf-8")
+
+    # ── markdown report ───────────────────────────────────────────────────
+    _write_markdown_report(all_results, failure_tally, report_path.with_suffix(".md"))
+
+    print(f"  Master report: {report_path}")
+    print(f"  Markdown:      {report_path.with_suffix('.md')}")
+    print("\nDone.\n")
+
+
+def _write_markdown_report(results: dict, failure_tally: Counter, path: Path) -> None:
+    lines = [
+        "# Creative Planning V2 — Real-Video Evaluation Report",
+        "",
+        f"Generated: {time.strftime('%Y-%m-%d %H:%M UTC', time.gmtime())}  ",
+        f"Text model: `{TEXT_MODEL}`  Vision model: `{VISION_MODEL}`",
+        "",
+        "## Summary",
+        "",
+        "| Video | AI Applied | AI Rejected | Issues | Direction Mood |",
+        "|-------|-----------|------------|--------|----------------|",
+    ]
+    for vk, v in results.items():
+        c = v["comparison"]
+        mood = (c.get("direction") or {}).get("mood", "–")[:60]
+        issues = sum(len(e["issues"]) for e in v["caption_evals"])
+        lines.append(
+            f"| {v['label']} | {c['ai_applied']} | {c['ai_rejected']} "
+            f"| {issues} | {mood} |"
+        )
+    lines += ["", "---", ""]
+
+    for vk, v in results.items():
+        lines += [
+            f"## {v['label']}",
+            "",
+            f"**Baseline video:** `{Path(v['baseline']['video']).name}`  ",
+            f"**AI video:** `{Path(v['ai']['video']).name}`  ",
+            f"**Baseline time:** {v['baseline']['elapsed_s']}s  ",
+            f"**AI time:** {v['ai']['elapsed_s']}s  ",
+            "",
+        ]
+        direction = (v["comparison"].get("direction") or {})
+        lines += [
+            "### VideoDirection",
+            "",
+            f"- **Fonts:** {direction.get('fonts', [])}",
+            f"- **Palette:** {direction.get('palette', [])}",
+            f"- **Mood:** {direction.get('mood', '–')}",
+            "",
+            "### Font Family Usage",
+            "",
+            "| Family | Uses |",
+            "|--------|------|",
+        ]
+        for fam, cnt in list(v["font_stats"]["by_family"].items())[:12]:
+            lines.append(f"| {fam} | {cnt} |")
+        lines += ["", "### Caption Diagnostics (failing captions)", ""]
+        failing = [e for e in v["caption_evals"] if e["issues"]]
+        if not failing:
+            lines.append("_No issues detected._")
+        else:
+            lines += [
+                "| Caption ID | Issues | Failure Category | Anchor | Animation |",
+                "|-----------|--------|-----------------|--------|-----------|",
+            ]
+            for ev in failing[:20]:
+                issues_str = "; ".join(ev["issues"])[:80]
+                lines.append(
+                    f"| {ev['caption_id']} | {issues_str} "
+                    f"| {ev['failure_category'] or '–'} "
+                    f"| {ev['anchor']} | {ev['animation']} |"
+                )
+        lines += ["", "---", ""]
+
+    lines += [
+        "## Failure Category Ranking",
+        "",
+        "| Rank | Category | Count |",
+        "|------|----------|-------|",
+    ]
+    for rank, (cat_name, count) in enumerate(failure_tally.most_common(), 1):
+        lines.append(f"| {rank} | {cat_name} | {count} |")
+
+    path.write_text("\n".join(lines), encoding="utf-8")
+
+
+if __name__ == "__main__":
+    main()
