@@ -41,6 +41,7 @@ DIRECTION_PROMPT = (
     + "Analyze the video's theme, topic, genre, and emotional arc. "
     + "Design a fully customized visual identity for subtitles tailored specifically to this video. "
     + "Select 2 to 3 fonts from available_fonts: a readable primary body font, an expressive accent font that captures the theme/emotion, and an optional impact/hero font. "
+    + "Match font personality strictly to genre: for tech/gaming/gadgets use bold geometric or tech fonts (space_grotesk, rajdhani, manrope, inter, montserrat); for podcasts/talks use clean readable sans; reserve script/cursive (allura, great_vibes, italianno) strictly for weddings, poetry, or romance. "
     + "Invent a custom 2-to-4 color palette (#RRGGBB hex) reflecting the mood, visual theme, and energy (e.g. cyber neons for gaming/tech, warm amber/earthy for intimate talks, vibrant neon for high energy, monochrome/gold for luxury). "
     + "Return ONLY a JSON object: {\"fonts\": [\"<font_key_1>\", \"<font_key_2>\"], \"palette\": [\"#RRGGBB\", \"#RRGGBB\"], \"mood\": \"<emotion/tone summary>\"}."
 )
@@ -77,6 +78,9 @@ def plan_creative(provider, plans, video, *, samples=(), category=None, allowed_
     # Bounded first release: captions beyond the budget retain normal rules.
     rows = [dict(caption_id=i, start=p.caption.start, end=p.caption.end,
                  words=[w.text for w in p.caption.words]) for i, p in enumerate(plans[:240])]
+    if not rows:
+        report["error"] = "No captions to plan"
+        return {}, report
     if any(len(r["words"]) > 100 for r in rows):
         report["error"] = "Caption exceeds model word budget"
         return {}, report
@@ -119,6 +123,21 @@ def plan_creative(provider, plans, video, *, samples=(), category=None, allowed_
                     result[treatment.caption_id] = treatment
                 except (ValueError, KeyError, TypeError) as exc:
                     report["rejected"].append(dict(stage="caption", error=str(exc)))
+            attempted = {it.get("caption_id") for it in items if isinstance(it, dict) and "caption_id" in it}
+            omitted = sorted(targets - attempted)
+            if seen and omitted:
+                template_item = next((it for it in items if isinstance(it, dict) and it.get("caption_id") in seen), None)
+                for mid in omitted:
+                    try:
+                        fill_item = dict(template_item) if template_item else {}
+                        fill_item["caption_id"] = mid
+                        fill_item["emphasis"] = []
+                        fill_item["evidence"] = []
+                        treatment = Treatment.parse(fill_item, plans, direction, evidence_ids)
+                        result[mid] = treatment
+                        seen.add(mid)
+                    except Exception:
+                        pass
         except (PlanningUnavailable, ValueError, KeyError, TypeError) as exc:
             report["rejected"].append(dict(stage="batch", start=start, error=str(exc)))
     report.update(status="planned" if result else "fallback", planned_count=len(result),

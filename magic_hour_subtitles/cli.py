@@ -403,6 +403,7 @@ def main(
     )
     task_ids: dict[str, int] = {}
 
+
     def _progress_cb(phase: str, current: int, total: int) -> None:
         if phase not in task_ids:
             task_ids[phase] = progress.add_task(phase, total=total)
@@ -432,3 +433,7 @@ def main(
 def _spinner(message: str):
     """Context manager that shows a rich spinner while work runs."""
     return console.status(f"  {message}...", spinner="dots")
+
+
+if __name__ == "__main__":
+    main()
