@@ -276,6 +276,20 @@ class OcclusionDecision:
         return self.caption_plan.caption.end
 
 
+@dataclass(frozen=True)
+class ResolvedCaptionLine:
+    """Trusted line typography compiled from a validated creative plan."""
+    word_start: int
+    word_end: int
+    primary_font_path: str
+    keyword_font_path: str
+    primary_scale: float
+    keyword_scale: float
+    primary_color: str
+    keyword_color: str
+    alignment: str
+
+
 @dataclass
 class RenderedWord:
     """A word positioned on the subtitle canvas, ready for rendering."""
@@ -298,6 +312,8 @@ class RenderedWord:
     aligned_end: float = 0.0
     confidence: float = 1.0
     visual_reveal_time: float = 0.0
+    resolved_font_path: str | None = None
+    resolved_color: str | None = None
 
 
 @dataclass
@@ -525,14 +541,16 @@ class PipelineConfig:
     # Explicit creative style; independent of category and disabled by default.
     caption_style_preset: str | None = None
     creative_style: bool = False
-    ai_creative: bool = False
-    ai_vision: bool = False
+    ai_creative: bool = True
+    ai_vision: bool = True
     ai_review: bool = False
     creative_plan: str | Path | None = None
     creative_local_model: str | None = None
     creative_local_vision_model: str | None = None
 
     def __post_init__(self) -> None:
+        if not self.ai_creative:
+            self.ai_vision = False
         if self.smart_placement_is_manual is None:
             if self.smart_placement is None:
                 self.smart_placement = False
