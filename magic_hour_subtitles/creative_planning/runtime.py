@@ -8,7 +8,7 @@ from pathlib import Path
 import time
 
 from .context import sample_frames
-from .contracts import VERSION, Treatment, VideoDirection
+from .contracts import VERSION, ANCHORS, Treatment, VideoDirection, parse_observations, number
 from .planner import DATA_RULE, TREATMENT_PROMPT, plan_creative
 from .provider import LocalJsonProvider, PlanningUnavailable
 from .rendering import apply_treatments
@@ -81,19 +81,35 @@ def run_contextual_planning(config, path, video, plans, states, placements, base
     try:
         identity = fingerprint(path, plans)
         placements = placements or fixed_placements(plans, video, base, layout)
-        anchors = sorted({p.placement.name for p in placements})
+        anchors = list(ANCHORS)
         if config.creative_plan:
             saved = json.loads(Path(config.creative_plan).read_text(encoding="utf-8"))
             if saved["version"] != VERSION or saved["fingerprint"] != identity:
                 raise ValueError("Replay plan does not match source video and caption timeline")
             direction = VideoDirection.parse(saved["direction"])
+            stored_observations = saved.get("observations", [])
+            samples = []
+            for observation in stored_observations:
+                sample = dict(timestamp=number(observation["timestamp"], 0, video.duration))
+                if "scene_start" in observation or "scene_end" in observation:
+                    start = number(observation["scene_start"], 0, video.duration)
+                    end = number(observation["scene_end"], start, video.duration)
+                    if not start <= sample["timestamp"] < end:
+                        raise ValueError("Invalid replay scene interval")
+                    sample.update(scene_start=start, scene_end=end)
+                samples.append(sample)
+            # Evidence IDs are diagnostic; normalize saved observations locally.
+            observations = parse_observations({"observations": [dict(o, frame_id=i)
+                for i,o in enumerate(stored_observations)]}, samples)
             treatments = {}
             for row in saved["treatments"]:
-                treatment = Treatment.parse(row, plans, direction, set())
-                if treatment.caption_id in treatments:
-                    raise ValueError("Duplicate caption in replay")
-                treatments[treatment.caption_id] = treatment
-            observations = []
+                try:
+                    treatment = Treatment.parse(row, plans, direction, {o["frame_id"] for o in observations})
+                    if treatment.caption_id in treatments:
+                        raise ValueError("Duplicate caption in replay")
+                    treatments[treatment.caption_id] = treatment
+                except (ValueError, KeyError, TypeError) as exc:
+                    report.setdefault("rejected", []).append(dict(stage="replay", error=str(exc)))
             report.update(status="replay", direction=asdict(direction))
         else:
             provider = LocalJsonProvider(
@@ -124,7 +140,7 @@ def run_contextual_planning(config, path, video, plans, states, placements, base
             return baseline_states, baseline_placements, report
         states, placements, validation = apply_treatments(
             plans, treatments, baseline_states, placements, video, base, layout,
-            manual_style=config.caption_style_preset is not None, observations=observations)
+            manual_style=config.caption_style_preset is not None, observations=observations, analyses=analyses)
         report["validation"] = validation
         if config.ai_review and provider is not None and provider.vision_model and validation["applied"]:
             if notify:
@@ -153,15 +169,18 @@ def run_contextual_planning(config, path, video, plans, states, placements, base
                                      captions=[dict(caption_id=i, words=[w.text for w in plans[i].caption.words]) for i in flagged]),
                                 [images[ids.index(i)] for i in flagged])
                             for row in repaired.get("treatments", [])[:len(flagged)]:
-                                candidate = Treatment.parse(row, plans, direction, set())
-                                if candidate.caption_id in flagged:
-                                    treatments[candidate.caption_id] = candidate
+                                try:
+                                    candidate = Treatment.parse(row, plans, direction, set())
+                                    if candidate.caption_id in flagged:
+                                        treatments[candidate.caption_id] = candidate
+                                except (ValueError, KeyError, TypeError) as exc:
+                                    report.setdefault("rejected", []).append(dict(stage="repair", error=str(exc)))
                         except (PlanningUnavailable, ValueError, KeyError, TypeError) as exc:
                             report["repair_error"] = str(exc)
                         states, placements, validation = apply_treatments(
                             plans, treatments, baseline_states, baseline_placements or fixed_placements(plans, video, base, layout),
                             video, base, layout, manual_style=config.caption_style_preset is not None,
-                            observations=observations)
+                            observations=observations, analyses=analyses)
                         report["validation"] = validation
                 except (PlanningUnavailable, ValueError, KeyError, TypeError) as exc:
                     report["review_error"] = str(exc)
@@ -170,6 +189,7 @@ def run_contextual_planning(config, path, video, plans, states, placements, base
         # Save only accepted proposals. Evidence is diagnostic, not an authority
         # needed to replay an already validated plan against the same source.
         replay = dict(version=VERSION, fingerprint=identity, direction=report["direction"],
+                      observations=observations,
                       treatments=[dict(asdict(treatments[i]), evidence=[]) for i in validation["applied"]])
         (directory / "plan.json").write_text(json.dumps(replay, indent=2), encoding="utf-8")
     except (PlanningUnavailable, ValueError, KeyError, TypeError, OSError) as exc:

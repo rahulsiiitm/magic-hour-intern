@@ -6,7 +6,7 @@ import re
 from ..caption_composition import CaptionComposition
 from ..typography import FONT_REGISTRY
 
-VERSION = "creative-plan-1"
+VERSION = "creative-plan-2"
 ANCHORS = ("center", "bottom-center-safe", "LEFT_MIDDLE", "RIGHT_MIDDLE", "CENTER_MIDDLE",
            "middle-left", "middle-right", "middle-center", "lower-left", "lower-center", "lower-right",
            "bottom-left", "bottom-center", "bottom-right", "lower", "bottom")
@@ -46,15 +46,42 @@ class VideoDirection:
 
 
 @dataclass(frozen=True)
+class LineTreatment:
+    word_start: int
+    word_end: int  # Exclusive original-word index.
+    primary_font: str
+    keyword_font: str
+    primary_scale: float
+    keyword_scale: float
+    primary_color: str
+    keyword_color: str
+    alignment: str
+
+    @classmethod
+    def parse(cls, raw, direction):
+        start, end = raw["word_start"], raw["word_end"]
+        if type(start) is not int or type(end) is not int or not 0 <= start < end:
+            raise ValueError("Invalid contiguous line range")
+        for role in ("primary", "keyword"):
+            font = raw[role + "_font"]
+            if (font not in direction.fonts or font not in FONT_REGISTRY
+                    or not FONT_REGISTRY[font].path.is_file()):
+                raise ValueError("Unavailable direction font")
+            if color(raw[role + "_color"]) not in direction.palette:
+                raise ValueError("Color outside video palette")
+        if raw["alignment"] not in ("left", "center", "right"):
+            raise ValueError("Invalid line alignment")
+        return cls(start, end, raw["primary_font"], raw["keyword_font"],
+                   number(raw["primary_scale"], .65, 1.5),
+                   number(raw["keyword_scale"], .65, 1.8),
+                   color(raw["primary_color"]), color(raw["keyword_color"]), raw["alignment"])
+
+
+@dataclass(frozen=True)
 class Treatment:
     caption_id: int
     emphasis: tuple[int, ...]
-    body_font: str
-    accent_font: str
-    body_color: str
-    accent_color: str
-    scale: float
-    composition: str
+    lines: tuple[LineTreatment, ...]
     anchor: str
     uppercase: bool
     animation: str
@@ -63,34 +90,39 @@ class Treatment:
 
     @classmethod
     def parse(cls, raw, captions, direction, evidence_ids):
+        if not isinstance(raw, dict):
+            raise ValueError("Treatment must be an object")
         index = raw["caption_id"]
         if type(index) is not int or not 0 <= index < len(captions):
             raise ValueError("Unknown caption ID")
         span = raw["emphasis"]
-        if (not isinstance(span, list) or len(span) > 3 or any(type(i) is not int for i in span)
-                or (span and (span != list(range(span[0], span[-1] + 1))
+        if (not isinstance(span, (list, tuple)) or len(span) > 3 or any(type(i) is not int for i in span)
+                or (span and (list(span) != list(range(span[0], span[-1] + 1))
                               or span[0] < 0 or span[-1] >= len(captions[index].caption.words)))):
             raise ValueError("Invalid original-word emphasis span")
-        for field in ("body_font", "accent_font"):
-            if raw[field] not in direction.fonts:
-                raise ValueError("Font outside video direction")
-        for field in ("body_color", "accent_color"):
-            if color(raw[field]) not in direction.palette:
-                raise ValueError("Color outside video palette")
-        composition = CaptionComposition(raw["composition"]).value
+        rows = raw["lines"]
+        if not isinstance(rows, (list, tuple)) or not 1 <= len(rows) <= 2:
+            raise ValueError("Expected one or two lines")
+        lines = tuple(LineTreatment.parse(row, direction) for row in rows)
+        cursor = 0
+        for line in lines:
+            if line.word_start != cursor:
+                raise ValueError("Line coverage has missing, duplicate or reordered words")
+            cursor = line.word_end
+        if cursor != len(captions[index].caption.words):
+            raise ValueError("Line coverage must include every original word exactly once")
         if raw["anchor"] not in ANCHORS or type(raw["uppercase"]) is not bool:
             raise ValueError("Invalid placement or casing")
         if raw["animation"] not in ("none", "subtle", "emphasis"):
             raise ValueError("Unknown animation preset")
         evidence = raw.get("evidence", [])
-        if not isinstance(evidence, list) or any(type(i) is not int or i not in evidence_ids for i in evidence):
+        if not isinstance(evidence, (list, tuple)) or any(type(i) is not int or i not in evidence_ids for i in evidence):
             raise ValueError("Unknown visual evidence")
         reason = raw.get("reason", "")
         if not isinstance(reason, str) or len(reason) > 400:
             raise ValueError("Invalid reason")
-        return cls(index, tuple(span), raw["body_font"], raw["accent_font"], color(raw["body_color"]),
-                   color(raw["accent_color"]), number(raw["scale"], 1, 2), composition,
-                   raw["anchor"], raw["uppercase"], raw["animation"], reason, tuple(evidence))
+        return cls(index, tuple(span), lines, raw["anchor"], raw["uppercase"],
+                   raw["animation"], reason, tuple(evidence))
 
 
 def parse_observations(raw, samples):
@@ -119,6 +151,7 @@ def parse_observations(raw, samples):
             if x1 <= x0 or y1 <= y0:
                 raise ValueError("Empty region")
             checked.append([x0, y0, x1, y1])
-        result.append(dict(frame_id=index, timestamp=samples[index]["timestamp"],
+        scene = {k: samples[index][k] for k in ("scene_start", "scene_end") if k in samples[index]}
+        result.append(dict(frame_id=index, timestamp=samples[index]["timestamp"], **scene,
                            description=description, protected_regions=checked))
     return result

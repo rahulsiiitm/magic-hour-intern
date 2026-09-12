@@ -76,37 +76,33 @@ class LocalJsonProvider:
                 row = dict(source)
                 if "emphasis" not in row and "emphasize" in row:
                     row["emphasis"] = row["emphasize"]
-                if row.get("body_font") not in fonts and fonts:
-                    row["body_font"] = fonts[0]
-                if row.get("accent_font") not in fonts and fonts:
-                    row["accent_font"] = fonts[min(1, len(fonts) - 1)]
-                if row.get("body_color") not in palette and palette:
-                    row["body_color"] = palette[0]
-                if row.get("accent_color") not in palette and palette:
-                    row["accent_color"] = palette[min(1, len(palette) - 1)]
-                if isinstance(row.get("composition"), str):
-                    row["composition"] = row["composition"].replace("_", "-")
-                if row.get("composition") not in ("inline", "hero-second-line", "hero-centered"):
-                    row["composition"] = "inline"
-                if row.get("anchor") not in anchors and anchors:
+                lines = row.get("lines")
+                if isinstance(lines, list):
+                    repaired_lines = []
+                    for source_line in lines:
+                        if not isinstance(source_line, dict):
+                            repaired_lines.append(source_line)
+                            continue
+                        line = dict(source_line)
+                        for role, default in (("primary", 0), ("keyword", 1)):
+                            if line.get(role + "_font") not in fonts and fonts:
+                                line[role + "_font"] = fonts[min(default, len(fonts)-1)]
+                            if line.get(role + "_color") not in palette and palette:
+                                line[role + "_color"] = palette[min(default, len(palette)-1)]
+                            line.setdefault(role + "_scale", 1.0)
+                        if isinstance(line.get("alignment"), str):
+                            line["alignment"] = line["alignment"].lower().strip()
+                        line.setdefault("alignment", "center")
+                        repaired_lines.append(line)
+                    row["lines"] = repaired_lines
+                # Never normalize a forbidden top anchor into an accepted request.
+                if "anchor" not in row and anchors:
                     row["anchor"] = anchors[0]
                 if row.get("animation") not in ("none", "subtle", "emphasis"):
                     row["animation"] = "subtle"
                 if "uppercase" not in row or type(row.get("uppercase")) is not bool:
                     row["uppercase"] = False
-                if "scale" not in row or not (1.0 <= row.get("scale", 0) <= 1.25):
-                    row["scale"] = 1.0
-                raw_emp = row.get("emphasis")
-                if isinstance(raw_emp, list):
-                    clean_emp = []
-                    for val in raw_emp:
-                        if isinstance(val, int) and val >= 0:
-                            clean_emp.append(val)
-                        elif isinstance(val, str) and val.isdigit():
-                            clean_emp.append(int(val))
-                    row["emphasis"] = clean_emp[:3]
-                else:
-                    row["emphasis"] = []
+                row.setdefault("emphasis", [])
                 evidence = row.get("evidence", [])
                 if isinstance(evidence, list):
                     row["evidence"] = [int(value) for value in evidence
@@ -251,7 +247,7 @@ class LocalJsonProvider:
             raise PlanningUnavailable("Local creative planning time budget exhausted")
         started = time.monotonic()
         try:
-            max_tokens = 256 if stage == "direction" else 2048
+            max_tokens = 256 if stage == "direction" else 4096
             text = self._generate_vision(instruction, payload, images) if images else self._generate_text(instruction, payload, max_new_tokens=max_tokens)
             try:
                 raw_json = _json_object(text)
@@ -259,6 +255,8 @@ class LocalJsonProvider:
                 if stage == "vision":
                     desc = text.strip() or "Visual context frame"
                     frames = payload if isinstance(payload, list) else [payload]
+                    if len(frames) != 1:
+                        raise PlanningUnavailable("Unstructured visual output cannot be assigned to individual scenes")
                     raw_json = {
                         "observations": [
                             {

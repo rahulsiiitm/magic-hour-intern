@@ -3,10 +3,12 @@ from dataclasses import replace
 import unicodedata
 
 from ..caption_composition import CaptionComposition, CaptionCompositionPolicy
-from ..layout import LayoutEngine
-from ..models import PlacementPlan
+from ..layout import LayoutEngine, POSITION_ANCHORS
+from ..models import Placement, PlacementPlan, ResolvedCaptionLine
 from ..styles import MAGIC_HOUR_STYLE_V3, resolve_style_fonts
 from ..typography import FONT_REGISTRY, FontPair, load_font
+from .contracts import ANCHORS
+from .context import observations_for_caption
 
 
 def _legible_color(value):
@@ -18,12 +20,13 @@ def _legible_color(value):
 
 
 def compile_treatment(treatment, original, base, *, manual_style=False):
-    accent = FONT_REGISTRY[treatment.accent_font]
-    pair = FontPair("contextual", "Contextual", treatment.body_font, treatment.accent_font,
-                    highlight_scale=treatment.scale / (accent.optical_scale * MAGIC_HOUR_STYLE_V3.highlight_scale_multiplier))
+    first = treatment.lines[0]
+    accent = FONT_REGISTRY[first.keyword_font]
+    pair = FontPair("contextual", "Contextual", first.primary_font, first.keyword_font,
+                    highlight_scale=first.keyword_scale / (accent.optical_scale * MAGIC_HOUR_STYLE_V3.highlight_scale_multiplier))
     style = base if manual_style else resolve_style_fonts(replace(
-        base, font_pair=pair, font_color=_legible_color(treatment.body_color),
-        highlight_color=_legible_color(treatment.accent_color),
+        base, font_pair=pair, font_color=_legible_color(first.primary_color),
+        highlight_color=_legible_color(first.keyword_color),
         uppercase=False, primary_tracking_em=0, highlight_tracking_em=0,
         outline_width=1, outline_alpha=200, outline_color="#000000",
         white_glow_enabled=False, caption_enter_y_offset_ratio=0,
@@ -35,70 +38,101 @@ def compile_treatment(treatment, original, base, *, manual_style=False):
         creative_accent_roles=(),
     ))
     plan = replace(original, treatment_plan=None, v3_hero_index=treatment.emphasis[0] if treatment.emphasis else None)
-    policy = CaptionCompositionPolicy(composition=CaptionComposition(treatment.composition),
+    policy = CaptionCompositionPolicy(composition=CaptionComposition.INLINE,
                                        hero_span=treatment.emphasis, hero_uppercase=treatment.uppercase)
-    for i, word in enumerate(original.caption.words):
-        path = style.editorial_font_path if i in treatment.emphasis else style.font_path
-        font = load_font(path, 32)
-        missing = bytes(font.getmask(chr(0x10FFFF)))
-        for char in word.text:
-            if char.isspace() or unicodedata.category(char).startswith("M"):
-                continue
-            if bytes(font.getmask(char)) == missing:
-                raise ValueError("Selected font lacks required glyphs")
+    if not style.style_v3:
+        raise ValueError("Line typography requires production V3 rendering")
+    for line in treatment.lines:
+        for i in range(line.word_start, line.word_end):
+            key = line.keyword_font if i in treatment.emphasis else line.primary_font
+            path = str(FONT_REGISTRY[key].path)
+            font = load_font(path, 32)
+            missing = bytes(font.getmask(chr(0x10FFFF)))
+            text = original.caption.words[i].text
+            if treatment.uppercase and i in treatment.emphasis:
+                text = text.upper()
+            for char in text:
+                if char.isspace() or unicodedata.category(char).startswith("M"):
+                    continue
+                if bytes(font.getmask(char)) == missing:
+                    raise ValueError("Selected font lacks required glyphs")
     return plan, style, policy
 
 
 def apply_treatments(plans, treatments, baseline_states, baseline_placements, video, base, layout,
-                     *, manual_style=False, observations=()):
-    """Retain baseline placement envelopes; reject incompatible model geometry.
-
-    Long-form anchors remain owned by its safety planner. A model suggestion can
-    be accepted only when it agrees with that planner; it cannot teleport text.
-    """
+                     *, manual_style=False, observations=(), analyses=()):
+    """Measure independent creative geometry; preserve each rejected baseline caption."""
     by_plan = {id(p.caption_plan): p for p in baseline_placements}
     accepted, rejected, generated, replacements = set(), [], [], {}
     for index, treatment in treatments.items():
         original = plans[index]
         try:
             plan, style, policy = compile_treatment(treatment, original, base, manual_style=manual_style)
-            engine = LayoutEngine(video, style, layout, composition_policy=policy)
+            resolved = tuple(ResolvedCaptionLine(
+                line.word_start, line.word_end,
+                str(FONT_REGISTRY[line.primary_font].path), str(FONT_REGISTRY[line.keyword_font].path),
+                line.primary_scale, line.keyword_scale, line.primary_color, line.keyword_color,
+                line.alignment) for line in treatment.lines)
+            if manual_style:
+                resolved = tuple(replace(line, primary_font_path=style.font_path,
+                    keyword_font_path=style.editorial_font_path or style.font_path,
+                    primary_scale=style.normal_scale, keyword_scale=style.editorial_scale,
+                    primary_color=style.font_color, keyword_color=style.highlight_color) for line in resolved)
+            engine = LayoutEngine(video, style, layout, composition_policy=policy, resolved_lines=resolved)
             prior = by_plan.get(id(original))
             if prior is None:
                 raise ValueError("No verified baseline placement")
-            target = prior.placement
-            # Center aliases are equivalent; every other change needs the
-            # upstream category planner to establish a safe placement first.
-            equivalent = {"center", "CENTER_MIDDLE"}
-            if treatment.anchor != target.name and not {treatment.anchor, target.name} <= equivalent:
-                raise ValueError("Placement preference conflicts with category or manual policy")
-            for _ in range(8):
-                width, height = engine.measure_dynamic_caption(plan)
-                if width <= target.width and height <= target.height and engine.dynamic_line_count(plan) <= layout.max_lines:
-                    break
-                style = replace(style, font_size=max(12, round(style.font_size * .9)))
-                engine = LayoutEngine(video, style, layout, composition_policy=policy)
-            else:
-                raise ValueError("Creative composition does not fit baseline safe envelope")
-            placement = replace(target, x=target.x + (target.width - width) // 2,
-                                y=target.y + (target.height - height) // 2, width=width, height=height)
+            if treatment.anchor not in ANCHORS:
+                raise ValueError("Unsafe semantic anchor")
+            width, height = engine.measure_dynamic_caption(plan)
+            mx, my = max(1, layout.margin_x), max(1, layout.margin_y)
+            if width > video.width - 2 * mx or height > video.height - 2 * my:
+                raise ValueError("Creative geometry exceeds safe region")
+            name = treatment.anchor.lower().replace("_", "-")
+            x = mx if "left" in name else video.width - mx - width if "right" in name else (video.width-width)//2
+            middle = name == "center" or "middle" in name
+            fraction = POSITION_ANCHORS.get(treatment.anchor, POSITION_ANCHORS["center" if middle else "bottom-center-safe"])
+            y = round(video.height * fraction - height / 2)
+            y = max(my, min(y, video.height - my - height))
+            placement = Placement(treatment.anchor, x, y, width, height)
             bbox = engine.measure_final_visual_bbox(plan, placement)
-            if not (0 <= bbox[0] < bbox[2] <= video.width and 0 <= bbox[1] < bbox[3] <= video.height):
-                raise ValueError("Creative ink exceeds frame")
-            # Only use nearby visual evidence, never extrapolate a distant frame.
-            for observation in observations:
-                if original.caption.start - .5 <= observation["timestamp"] <= original.caption.end + .5:
-                    for region in observation["protected_regions"]:
-                        left, top, right, bottom = region[0]*video.width, region[1]*video.height, region[2]*video.width, region[3]*video.height
-                        if min(bbox[2], right) > max(bbox[0], left) and min(bbox[3], bottom) > max(bbox[1], top):
-                            raise ValueError("Creative text overlaps a VLM-protected region")
+            dx = max(0, mx-bbox[0]) - max(0, bbox[2]-(video.width-mx))
+            dy = max(0, my-bbox[1]) - max(0, bbox[3]-(video.height-my))
+            if dx or dy:
+                placement = replace(placement, x=placement.x+dx, y=placement.y+dy)
+                bbox = engine.measure_final_visual_bbox(plan, placement)
+            if not (mx <= bbox[0] < bbox[2] <= video.width-mx and my <= bbox[1] < bbox[3] <= video.height-my):
+                raise ValueError("Creative ink exceeds safe margins")
+            for observation in observations_for_caption(observations, original.caption.start, original.caption.end):
+                for region in observation["protected_regions"]:
+                    left, top, right, bottom = region[0]*video.width, region[1]*video.height, region[2]*video.width, region[3]*video.height
+                    if min(bbox[2], right) > max(bbox[0], left) and min(bbox[3], bottom) > max(bbox[1], top):
+                        raise ValueError("Creative text overlaps a VLM-protected region")
+            if analyses:
+                from ..placement import region_score
+                ink = Placement(placement.name, bbox[0], bbox[1], bbox[2]-bbox[0], bbox[3]-bbox[1])
+                frames = [f for f in analyses if original.caption.start <= f.timestamp <= original.caption.end]
+                if not frames:
+                    frames = [min(analyses, key=lambda f: abs(f.timestamp-original.caption.start))]
+                for frame in frames:
+                    for occupancy in (frame.person_map, frame.foreground_map):
+                        if occupancy is not None and region_score(occupancy, ink, video) > .05:
+                            raise ValueError("Creative ink overlaps protected visual occupancy")
             states = engine.build_dynamic_states([plan], [PlacementPlan(plan, placement)])
             end = plans[index+1].caption.start if index+1 < len(plans) else video.duration
-            generated.extend(replace(s, end=min(s.end, end), visual_style=style)
-                             for s in states if s.start < min(s.end, end))
+            cuts = [f.timestamp for f in analyses if f.scene_cut and original.caption.end <= f.timestamp < end]
+            if cuts:
+                end = min(cuts)
+            states = [replace(s, end=min(s.end, end), visual_style=style)
+                      for s in states if s.start < min(s.end, end)]
+            from ..renderer import SubtitleRenderer
+            renderer = SubtitleRenderer(video, style)
+            for state in states:
+                renderer.render(state)
+            generated.extend(states)
             accepted.add(index)
             replacements[id(original)] = replace(prior, placement=placement)
-        except (ValueError, KeyError, TypeError, OSError) as exc:
+        except (ValueError, KeyError, TypeError, OSError, RuntimeError) as exc:
             rejected.append(dict(caption_id=index, error=str(exc)))
     # Source timeline ownership is caption-based, not text matching.
     remaining = [s for s in baseline_states if not any(
