@@ -1,0 +1,563 @@
+{
+  "Abril Fatface": {
+    "category": "display-serif",
+    "tags": [
+      "dramatic",
+      "editorial",
+      "vintage"
+    ],
+    "recommended_roles": [
+      "KEYWORD"
+    ],
+    "cautions": "High contrast; avoid tiny sizes"
+  },
+  "Alex Brush": {
+    "category": "script",
+    "tags": [
+      "romantic",
+      "elegant",
+      "flowing"
+    ],
+    "recommended_roles": [
+      "KEYWORD"
+    ],
+    "cautions": "Use short mixed-case phrases; long flourishes"
+  },
+  "Allura": {
+    "category": "script",
+    "tags": [
+      "graceful",
+      "romantic",
+      "personal"
+    ],
+    "recommended_roles": [
+      "KEYWORD"
+    ],
+    "cautions": "Mixed case preferred; small x-height"
+  },
+  "Anton": {
+    "category": "condensed-sans",
+    "tags": [
+      "bold",
+      "athletic",
+      "impact"
+    ],
+    "recommended_roles": [
+      "PRIMARY",
+      "KEYWORD"
+    ],
+    "cautions": "Dense display face; use restraint"
+  },
+  "Audiowide": {
+    "category": "display-sans",
+    "tags": [
+      "futuristic",
+      "electronic",
+      "gaming"
+    ],
+    "recommended_roles": [
+      "KEYWORD"
+    ],
+    "cautions": "Wide letterforms need space"
+  },
+  "Bangers": {
+    "category": "comic-display",
+    "tags": [
+      "energetic",
+      "comic",
+      "playful"
+    ],
+    "recommended_roles": [
+      "KEYWORD"
+    ],
+    "cautions": "Uppercase appearance; short bursts"
+  },
+  "Black Ops One": {
+    "category": "stencil-display",
+    "tags": [
+      "tactical",
+      "industrial",
+      "gaming"
+    ],
+    "recommended_roles": [
+      "KEYWORD"
+    ],
+    "cautions": "Stencil details need readable size"
+  },
+  "Bungee": {
+    "category": "display-sans",
+    "tags": [
+      "urban",
+      "playful",
+      "poster"
+    ],
+    "recommended_roles": [
+      "KEYWORD"
+    ],
+    "cautions": "Uppercase display; wide block forms"
+  },
+  "Bungee Inline": {
+    "category": "inline-display",
+    "tags": [
+      "retro",
+      "decorative",
+      "poster"
+    ],
+    "recommended_roles": [
+      "KEYWORD"
+    ],
+    "cautions": "Inline details lose clarity at small sizes"
+  },
+  "Chewy": {
+    "category": "comic-display",
+    "tags": [
+      "friendly",
+      "playful",
+      "bouncy"
+    ],
+    "recommended_roles": [
+      "KEYWORD"
+    ],
+    "cautions": "Informal rounded display"
+  },
+  "Cinzel": {
+    "category": "display-serif",
+    "tags": [
+      "cinematic",
+      "classical",
+      "ceremonial"
+    ],
+    "recommended_roles": [
+      "KEYWORD"
+    ],
+    "cautions": "Roman capitals; formal display"
+  },
+  "Cormorant Garamond": {
+    "category": "serif",
+    "tags": [
+      "literary",
+      "refined",
+      "historical"
+    ],
+    "recommended_roles": [
+      "PRIMARY",
+      "KEYWORD"
+    ],
+    "cautions": "Fine strokes; prefer heavier weights for video"
+  },
+  "DM Serif Display": {
+    "category": "display-serif",
+    "tags": [
+      "editorial",
+      "elegant",
+      "dramatic"
+    ],
+    "recommended_roles": [
+      "KEYWORD"
+    ],
+    "cautions": "High contrast; generous size"
+  },
+  "Dancing Script": {
+    "category": "script",
+    "tags": [
+      "friendly",
+      "personal",
+      "lively"
+    ],
+    "recommended_roles": [
+      "KEYWORD"
+    ],
+    "cautions": "Mixed case preferred; avoid dense long lines"
+  },
+  "Exo 2": {
+    "category": "sans",
+    "tags": [
+      "technical",
+      "modern",
+      "energetic"
+    ],
+    "recommended_roles": [
+      "PRIMARY",
+      "KEYWORD"
+    ],
+    "cautions": "Thin weights need contrast and size"
+  },
+  "Fraunces": {
+    "category": "display-serif",
+    "tags": [
+      "warm",
+      "expressive",
+      "editorial"
+    ],
+    "recommended_roles": [
+      "PRIMARY",
+      "KEYWORD"
+    ],
+    "cautions": "Optical and softness variants differ; choose deliberately"
+  },
+  "Fredoka": {
+    "category": "rounded-sans",
+    "tags": [
+      "friendly",
+      "playful",
+      "youthful"
+    ],
+    "recommended_roles": [
+      "PRIMARY",
+      "KEYWORD"
+    ],
+    "cautions": "Width variants affect line fit"
+  },
+  "Great Vibes": {
+    "category": "script",
+    "tags": [
+      "romantic",
+      "formal",
+      "flowing"
+    ],
+    "recommended_roles": [
+      "KEYWORD"
+    ],
+    "cautions": "Long swashes; use short mixed-case accents"
+  },
+  "Hachi Maru Pop": {
+    "category": "handwritten",
+    "tags": [
+      "cute",
+      "gentle",
+      "playful",
+      "japanese"
+    ],
+    "recommended_roles": [
+      "KEYWORD"
+    ],
+    "cautions": "Delicate monoline; avoid tiny sizes"
+  },
+  "Inter": {
+    "category": "sans",
+    "tags": [
+      "neutral",
+      "clean",
+      "technical"
+    ],
+    "recommended_roles": [
+      "PRIMARY",
+      "KEYWORD"
+    ],
+    "cautions": "Thin weights less robust over busy footage"
+  },
+  "Italianno": {
+    "category": "script",
+    "tags": [
+      "romantic",
+      "graceful",
+      "vintage"
+    ],
+    "recommended_roles": [
+      "KEYWORD"
+    ],
+    "cautions": "Small x-height; short mixed-case accents"
+  },
+  "Kalam": {
+    "category": "handwritten",
+    "tags": [
+      "personal",
+      "casual",
+      "warm"
+    ],
+    "recommended_roles": [
+      "PRIMARY",
+      "KEYWORD"
+    ],
+    "cautions": "Handwritten texture; bold improves video readability"
+  },
+  "League Spartan": {
+    "category": "geometric-sans",
+    "tags": [
+      "confident",
+      "clean",
+      "commercial"
+    ],
+    "recommended_roles": [
+      "PRIMARY",
+      "KEYWORD"
+    ],
+    "cautions": "Thin weights need contrast"
+  },
+  "Lilita One": {
+    "category": "display-sans",
+    "tags": [
+      "playful",
+      "bold",
+      "friendly"
+    ],
+    "recommended_roles": [
+      "KEYWORD"
+    ],
+    "cautions": "Heavy rounded display; short accents"
+  },
+  "Mochiy Pop One": {
+    "category": "rounded-sans",
+    "tags": [
+      "playful",
+      "friendly",
+      "japanese"
+    ],
+    "recommended_roles": [
+      "PRIMARY",
+      "KEYWORD"
+    ],
+    "cautions": "Broad rounded forms need space"
+  },
+  "Montserrat": {
+    "category": "geometric-sans",
+    "tags": [
+      "confident",
+      "clean",
+      "cinematic"
+    ],
+    "recommended_roles": [
+      "PRIMARY",
+      "KEYWORD"
+    ],
+    "cautions": "Prefer medium or heavier for subtitles"
+  },
+  "Orbitron": {
+    "category": "display-sans",
+    "tags": [
+      "futuristic",
+      "technical",
+      "gaming"
+    ],
+    "recommended_roles": [
+      "KEYWORD"
+    ],
+    "cautions": "Wide geometric display; use short phrases"
+  },
+  "Outfit": {
+    "category": "geometric-sans",
+    "tags": [
+      "modern",
+      "balanced",
+      "friendly"
+    ],
+    "recommended_roles": [
+      "PRIMARY",
+      "KEYWORD"
+    ],
+    "cautions": "Light weights need contrast"
+  },
+  "Permanent Marker": {
+    "category": "handwritten",
+    "tags": [
+      "bold",
+      "casual",
+      "rebellious"
+    ],
+    "recommended_roles": [
+      "KEYWORD"
+    ],
+    "cautions": "Marker texture; informal accents"
+  },
+  "Pinyon Script": {
+    "category": "script",
+    "tags": [
+      "formal",
+      "romantic",
+      "luxury"
+    ],
+    "recommended_roles": [
+      "KEYWORD"
+    ],
+    "cautions": "Long ascenders and flourishes; short mixed case"
+  },
+  "Playfair Display": {
+    "category": "serif",
+    "tags": [
+      "editorial",
+      "refined",
+      "dramatic"
+    ],
+    "recommended_roles": [
+      "PRIMARY",
+      "KEYWORD"
+    ],
+    "cautions": "High contrast; avoid thin small text"
+  },
+  "Rampart One": {
+    "category": "outline-display",
+    "tags": [
+      "playful",
+      "dimensional",
+      "japanese"
+    ],
+    "recommended_roles": [
+      "KEYWORD"
+    ],
+    "cautions": "Decorative outline; large short accents"
+  },
+  "Rubik Mono One": {
+    "category": "mono-display",
+    "tags": [
+      "bold",
+      "quirky",
+      "technical"
+    ],
+    "recommended_roles": [
+      "KEYWORD"
+    ],
+    "cautions": "Very wide uppercase forms; brief accents"
+  },
+  "Russo One": {
+    "category": "display-sans",
+    "tags": [
+      "industrial",
+      "sporty",
+      "technical"
+    ],
+    "recommended_roles": [
+      "PRIMARY",
+      "KEYWORD"
+    ],
+    "cautions": "Squared heavy forms; assertive"
+  },
+  "Space Grotesk": {
+    "category": "sans",
+    "tags": [
+      "modern",
+      "technical",
+      "clean"
+    ],
+    "recommended_roles": [
+      "PRIMARY",
+      "KEYWORD"
+    ],
+    "cautions": "Neutral readable technical identity"
+  },
+  "Unbounded": {
+    "category": "geometric-sans",
+    "tags": [
+      "futuristic",
+      "bold",
+      "expansive"
+    ],
+    "recommended_roles": [
+      "KEYWORD"
+    ],
+    "cautions": "Very wide; reserve room"
+  },
+  "Yusei Magic": {
+    "category": "handwritten",
+    "tags": [
+      "warm",
+      "friendly",
+      "japanese"
+    ],
+    "recommended_roles": [
+      "PRIMARY",
+      "KEYWORD"
+    ],
+    "cautions": "Informal handwritten character"
+  },
+  "Barlow Condensed": {
+    "category": "condensed-sans",
+    "tags": [
+      "energetic",
+      "sports",
+      "urban"
+    ],
+    "recommended_roles": [
+      "PRIMARY",
+      "KEYWORD"
+    ],
+    "cautions": "Condensed forms fit longer lines"
+  },
+  "Caveat": {
+    "category": "handwritten",
+    "tags": [
+      "casual",
+      "personal",
+      "humorous"
+    ],
+    "recommended_roles": [
+      "KEYWORD"
+    ],
+    "cautions": "Short accents; handwriting needs size"
+  },
+  "Instrument Serif": {
+    "category": "serif",
+    "tags": [
+      "elegant",
+      "artistic",
+      "intimate"
+    ],
+    "recommended_roles": [
+      "KEYWORD"
+    ],
+    "cautions": "Fine italic details need contrast"
+  },
+  "Manrope": {
+    "category": "geometric-sans",
+    "tags": [
+      "balanced",
+      "modern",
+      "clean"
+    ],
+    "recommended_roles": [
+      "PRIMARY",
+      "KEYWORD"
+    ],
+    "cautions": "Readable general-purpose subtitle face"
+  },
+  "Parisienne": {
+    "category": "script",
+    "tags": [
+      "romantic",
+      "artistic",
+      "boutique"
+    ],
+    "recommended_roles": [
+      "KEYWORD"
+    ],
+    "cautions": "Mixed case; delicate curves need size"
+  },
+  "Poppins": {
+    "category": "geometric-sans",
+    "tags": [
+      "friendly",
+      "vibrant",
+      "modern"
+    ],
+    "recommended_roles": [
+      "PRIMARY",
+      "KEYWORD"
+    ],
+    "cautions": "Round forms; versatile readable weights"
+  },
+  "Rajdhani": {
+    "category": "condensed-sans",
+    "tags": [
+      "technical",
+      "tactical",
+      "gaming"
+    ],
+    "recommended_roles": [
+      "PRIMARY",
+      "KEYWORD"
+    ],
+    "cautions": "Squared condensed forms; prefer heavier weights"
+  },
+  "Roboto": {
+    "category": "sans",
+    "tags": [
+      "neutral",
+      "educational",
+      "documentary"
+    ],
+    "recommended_roles": [
+      "PRIMARY",
+      "KEYWORD"
+    ],
+    "cautions": "Readable general-purpose face"
+  }
+}
