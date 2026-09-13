@@ -172,8 +172,8 @@ def _default_font_path() -> str:
 @click.option("--ai-review", is_flag=True, help="Review sampled rendered captions with the vision model; one repair pass.")
 @click.option("--ai-audio", is_flag=True, help="Include local acoustic prosody evidence in creative planning.")
 @click.option("--creative-plan", type=click.Path(exists=True, dir_okay=False), default=None, help="Replay a saved creative plan without model calls.")
-@click.option("--local-creative-model", default=None, metavar="MODEL", help="Local Hugging Face text model ID or directory.")
-@click.option("--local-vision-model", default=None, metavar="MODEL", help="Local Hugging Face vision model ID or directory.")
+@click.option("--local-creative-model", default=None, metavar="MODEL", help="Local text model (Ollama model tag or Hugging Face ID; default: llama3.2).")
+@click.option("--local-vision-model", default=None, metavar="MODEL", help="Local vision model (Ollama model tag or Hugging Face ID; default: moondream).")
 @click.option(
     "--caption-style-preset",
     type=click.Choice([preset.value for preset in CaptionStylePresetName]),

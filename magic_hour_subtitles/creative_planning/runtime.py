@@ -117,6 +117,8 @@ def run_contextual_planning(config, path, video, plans, states, placements, base
                 model=config.creative_local_model,
                 vision_model=config.creative_local_vision_model,
             )
+            if hasattr(provider, "check_availability"):
+                provider.check_availability()
             samples = []
             if config.ai_vision and provider.vision_model:
                 if notify:

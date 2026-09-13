@@ -551,6 +551,13 @@ class PipelineConfig:
     def __post_init__(self) -> None:
         if not self.ai_creative:
             self.ai_vision = False
+        else:
+            from .creative_planning.provider import resolve_local_model, resolve_local_vision_model
+            self.creative_local_model = resolve_local_model(self.creative_local_model)
+            if self.ai_vision:
+                self.creative_local_vision_model = resolve_local_vision_model(self.creative_local_vision_model)
+            else:
+                self.creative_local_vision_model = ""
         if self.smart_placement_is_manual is None:
             if self.smart_placement is None:
                 self.smart_placement = False

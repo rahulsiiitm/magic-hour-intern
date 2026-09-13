@@ -298,5 +298,128 @@ class ProductionConfigurationTests(unittest.TestCase):
                 self.assertIn("Contextual planning retained the existing captions", result.output)
 
 
+    def test_default_production_config_resolves_text_model_to_llama32(self):
+        """Default PipelineConfig must resolve creative text model to llama3.2."""
+        config = PipelineConfig("input.mp4", "output.mp4", StyleConfig(), LayoutConfig())
+        self.assertEqual(config.creative_local_model, "llama3.2")
+
+    def test_default_production_config_resolves_vision_model_to_moondream(self):
+        """Default PipelineConfig must resolve creative vision model to moondream."""
+        config = PipelineConfig("input.mp4", "output.mp4", StyleConfig(), LayoutConfig())
+        self.assertEqual(config.creative_local_vision_model, "moondream")
+
+    def test_default_local_provider_selects_ollama_path_for_both(self):
+        """LocalJsonProvider defaults to llama3.2 and moondream and routes both to Ollama."""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            from magic_hour_subtitles.creative_planning.provider import LocalJsonProvider
+            provider = LocalJsonProvider(tmpdir)
+            self.assertEqual(provider.model, "llama3.2")
+            self.assertEqual(provider.vision_model, "moondream")
+            self.assertTrue(provider._is_ollama(provider.model))
+            self.assertTrue(provider._is_ollama(provider.vision_model))
+
+    def test_bare_cli_uses_same_defaults(self):
+        """Bare CLI invocation resolves to canonical llama3.2 and moondream defaults."""
+        runner = CliRunner()
+        with tempfile.TemporaryDirectory() as tmpdir:
+            input_file = Path(tmpdir) / "test.mp4"
+            input_file.write_bytes(b"dummy")
+            output_file = Path(tmpdir) / "out.mp4"
+
+            with patch("magic_hour_subtitles.ffmpeg.get_video_info") as mock_info, \
+                 patch("magic_hour_subtitles.pipeline.run_pipeline") as mock_run, \
+                 patch("magic_hour_subtitles.cli._default_font_path", return_value="font.ttf"):
+                mock_info.return_value = VideoInfo(1920, 1080, 30.0, 10.0)
+                result = runner.invoke(main, [str(input_file), "-o", str(output_file)])
+
+                self.assertEqual(result.exit_code, 0, msg=result.output)
+                passed_config = mock_run.call_args[0][0]
+                self.assertEqual(passed_config.creative_local_model, "llama3.2")
+                self.assertEqual(passed_config.creative_local_vision_model, "moondream")
+
+    def test_python_api_uses_same_defaults(self):
+        """Python API PipelineConfig has identical model defaults as CLI."""
+        config = PipelineConfig("input.mp4", "output.mp4", StyleConfig(), LayoutConfig())
+        self.assertEqual(config.creative_local_model, "llama3.2")
+        self.assertEqual(config.creative_local_vision_model, "moondream")
+
+    def test_explicit_transformers_model_still_uses_transformers_path(self):
+        """Explicitly configured Transformers models do not route to Ollama."""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            from magic_hour_subtitles.creative_planning.provider import LocalJsonProvider
+            config = PipelineConfig(
+                "input.mp4",
+                "output.mp4",
+                StyleConfig(),
+                LayoutConfig(),
+                creative_local_model="Qwen/Qwen2.5-1.5B-Instruct",
+                creative_local_vision_model="HuggingFaceTB/SmolVLM-256M-Instruct",
+            )
+            self.assertEqual(config.creative_local_model, "Qwen/Qwen2.5-1.5B-Instruct")
+            self.assertEqual(config.creative_local_vision_model, "HuggingFaceTB/SmolVLM-256M-Instruct")
+
+            provider = LocalJsonProvider(
+                tmpdir,
+                model=config.creative_local_model,
+                vision_model=config.creative_local_vision_model,
+            )
+            self.assertFalse(provider._is_ollama(provider.model))
+            self.assertFalse(provider._is_ollama(provider.vision_model))
+
+    def test_ollama_unavailable_raises_planning_unavailable(self):
+        """Unreachable Ollama server causes check_availability to raise PlanningUnavailable."""
+        import urllib.error
+        with tempfile.TemporaryDirectory() as tmpdir:
+            from magic_hour_subtitles.creative_planning.provider import LocalJsonProvider
+            provider = LocalJsonProvider(tmpdir)
+            with patch("urllib.request.urlopen", side_effect=urllib.error.URLError("Connection refused")):
+                with self.assertRaises(PlanningUnavailable) as ctx:
+                    provider.check_availability()
+                self.assertIn("Ollama service is not reachable", str(ctx.exception))
+                self.assertIn("Using deterministic V3 fallback", str(ctx.exception))
+
+    def test_ollama_unavailable_does_not_trigger_transformers_loading(self):
+        """Ollama failure must never fall back to Transformers loading."""
+        import urllib.error
+        with tempfile.TemporaryDirectory() as tmpdir:
+            from magic_hour_subtitles.creative_planning.provider import LocalJsonProvider
+            provider = LocalJsonProvider(tmpdir)
+            with patch.object(provider, "_load_text") as mock_load_text, \
+                 patch.object(provider, "_load_vision") as mock_load_vision, \
+                 patch("urllib.request.urlopen", side_effect=urllib.error.URLError("Connection refused")):
+                with self.assertRaises(PlanningUnavailable):
+                    provider.request("direction", "sample instruction", {"title": "test"})
+                mock_load_text.assert_not_called()
+                mock_load_vision.assert_not_called()
+
+    def test_explicit_model_and_env_overrides_are_preserved(self):
+        """Resolution order: explicit override -> environment override -> canonical default."""
+        import os
+        from magic_hour_subtitles.creative_planning.provider import (
+            resolve_local_model,
+            resolve_local_vision_model,
+        )
+
+        # 1. Canonical defaults when nothing is set
+        self.assertEqual(resolve_local_model(None), "llama3.2")
+        self.assertEqual(resolve_local_vision_model(None), "moondream")
+
+        # 2. Environment override
+        with patch.dict(os.environ, {"CREATIVE_LOCAL_MODEL": "custom-env-model", "CREATIVE_LOCAL_VISION_MODEL": "custom-vision-env"}):
+            self.assertEqual(resolve_local_model(None), "custom-env-model")
+            self.assertEqual(resolve_local_vision_model(None), "custom-vision-env")
+
+            # 3. Explicit config overrides environment
+            self.assertEqual(resolve_local_model("explicit-model"), "explicit-model")
+            self.assertEqual(resolve_local_vision_model("explicit-vision"), "explicit-vision")
+
+        # 4. Explicit disabled vision ("") is preserved
+        self.assertEqual(resolve_local_vision_model(""), "")
+
+        config_no_vision = PipelineConfig("in.mp4", "out.mp4", StyleConfig(), LayoutConfig(), creative_local_vision_model="")
+        self.assertEqual(config_no_vision.creative_local_vision_model, "")
+
+
 if __name__ == "__main__":
     unittest.main()
+

@@ -30,14 +30,42 @@ def _json_object(text):
     raise PlanningUnavailable("Local model did not return a JSON object")
 
 
+CANONICAL_LOCAL_MODEL = "llama3.2"
+CANONICAL_LOCAL_VISION_MODEL = "moondream"
+
+
+def resolve_local_model(model: str | None) -> str:
+    """Resolve text model: explicit config/CLI override -> environment override -> canonical default."""
+    if model is not None:
+        return model
+    env = os.environ.get("CREATIVE_LOCAL_MODEL")
+    if env:
+        return env
+    return CANONICAL_LOCAL_MODEL
+
+
+def resolve_local_vision_model(vision_model: str | None) -> str:
+    """Resolve vision model: explicit config/CLI override -> environment override -> canonical default.
+
+    An explicit empty string ("") indicates vision is explicitly disabled.
+    """
+    if vision_model is not None:
+        return vision_model
+    env = os.environ.get("CREATIVE_LOCAL_VISION_MODEL")
+    if env is not None:
+        return env
+    return CANONICAL_LOCAL_VISION_MODEL
+
+
 class LocalJsonProvider:
-    """Lazy Transformers inference for text planning and optional frame review."""
+    """Lazy inference for text planning and optional frame review."""
+
+    DEFAULT_MODEL = CANONICAL_LOCAL_MODEL
+    DEFAULT_VISION_MODEL = CANONICAL_LOCAL_VISION_MODEL
 
     def __init__(self, cache_dir, *, model=None, vision_model=None, timeout=180):
-        self.model = model or os.environ.get("CREATIVE_LOCAL_MODEL", "Qwen/Qwen2.5-1.5B-Instruct")
-        self.vision_model = vision_model or os.environ.get(
-            "CREATIVE_LOCAL_VISION_MODEL", "HuggingFaceTB/SmolVLM-256M-Instruct"
-        )
+        self.model = resolve_local_model(model)
+        self.vision_model = resolve_local_vision_model(vision_model)
         self.timeout = timeout
         self.cache_dir = Path(cache_dir)
         self.events = []
@@ -51,6 +79,8 @@ class LocalJsonProvider:
             return False
         if os.environ.get("CREATIVE_BACKEND") == "ollama":
             return True
+        if os.environ.get("CREATIVE_BACKEND") in ("transformers", "local", "hf"):
+            return False
         if model_name.startswith("ollama/") or model_name.startswith("ollama:"):
             return True
         known_ollama = {
@@ -60,7 +90,11 @@ class LocalJsonProvider:
             "llava", "llava:latest", "llava:7b", "llava-llama3", "llava-llama3:latest",
             "mistral", "mistral:latest", "phi3", "gemma2",
         }
-        return model_name.lower() in known_ollama
+        name_lower = model_name.lower()
+        if name_lower in known_ollama:
+            return True
+        base_name = name_lower.split(":")[0]
+        return base_name in {"llama3.2", "moondream", "llama3", "llava", "mistral", "phi3", "gemma2"}
 
     @staticmethod
     def _clean_model_name(model_name: str) -> str:
@@ -319,6 +353,73 @@ class LocalJsonProvider:
         generated = output[0, inputs["input_ids"].shape[1]:]
         return processor.decode(generated, skip_special_tokens=True)
 
+    def check_availability(self) -> None:
+        """Verify availability of Ollama server and required models for any model configured via Ollama.
+
+        Validates text and vision models independently. Uses a bounded timeout (2.0s).
+        Fails fast with PlanningUnavailable to route directly to deterministic V3.
+        """
+        import urllib.request
+        is_text_ollama = self._is_ollama(self.model)
+        is_vision_enabled = bool(self.vision_model)
+        is_vision_ollama = self._is_ollama(self.vision_model) if is_vision_enabled else False
+
+        if not is_text_ollama and not is_vision_ollama:
+            return
+
+        ollama_url = os.environ.get("OLLAMA_HOST", "http://localhost:11434")
+        if not ollama_url.startswith("http"):
+            ollama_url = f"http://{ollama_url}"
+        tags_url = f"{ollama_url.rstrip('/')}/api/tags"
+
+        try:
+            req = urllib.request.Request(tags_url, headers={"Accept": "application/json"})
+            with urllib.request.urlopen(req, timeout=min(2.0, self.timeout)) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+                installed_tags = [m.get("name", "") for m in data.get("models", [])]
+        except Exception as exc:
+            needed = []
+            if is_text_ollama:
+                needed.append(self.model)
+            if is_vision_ollama:
+                needed.append(self.vision_model)
+            models_str = "/".join(needed)
+            raise PlanningUnavailable(
+                f"Ollama Creative Planning unavailable for {models_str}. "
+                f"Ollama service is not reachable at {ollama_url}: {exc}. "
+                "Using deterministic V3 fallback."
+            ) from exc
+
+        def _is_model_installed(target: str) -> bool:
+            clean = self._clean_model_name(target).lower()
+            clean_base = clean.split(":")[0]
+            for tag in installed_tags:
+                t = tag.lower()
+                t_base = t.split(":")[0]
+                if t == clean:
+                    return True
+                if ":" not in clean and t_base == clean:
+                    return True
+                if ":" not in t and clean_base == t:
+                    return True
+                if t_base == clean_base:
+                    if ":" in clean and t != clean:
+                        continue
+                    return True
+            return False
+
+        if is_text_ollama and not _is_model_installed(self.model):
+            raise PlanningUnavailable(
+                f"Ollama Creative Planning unavailable: text model '{self.model}' not found in Ollama "
+                f"(installed: {installed_tags}). Using deterministic V3 fallback."
+            )
+
+        if is_vision_ollama and not _is_model_installed(self.vision_model):
+            raise PlanningUnavailable(
+                f"Ollama Creative Planning unavailable: vision model '{self.vision_model}' not found in Ollama "
+                f"(installed: {installed_tags}). Using deterministic V3 fallback."
+            )
+
     def _generate_text_ollama(self, instruction, payload, max_new_tokens=4096):
         import urllib.request
         ollama_url = os.environ.get("OLLAMA_HOST", "http://localhost:11434")
@@ -346,7 +447,9 @@ class LocalJsonProvider:
                 resp_json = json.loads(response.read().decode("utf-8"))
                 return resp_json.get("message", {}).get("content", "")
         except Exception as exc:
-            raise PlanningUnavailable(f"Ollama text generation failed: {exc}") from exc
+            raise PlanningUnavailable(
+                f"Ollama text generation failed for {self.model}: {exc}. Using deterministic V3 fallback."
+            ) from exc
 
     def _generate_vision_ollama(self, instruction, payload, images):
         import urllib.request
@@ -405,7 +508,9 @@ class LocalJsonProvider:
                 resp_json = json.loads(response.read().decode("utf-8"))
                 return resp_json.get("message", {}).get("content", "")
         except Exception as exc:
-            raise PlanningUnavailable(f"Ollama vision generation failed: {exc}") from exc
+            raise PlanningUnavailable(
+                f"Ollama vision generation failed for {self.vision_model}: {exc}. Using deterministic V3 fallback."
+            ) from exc
 
     def request(self, stage, instruction, payload, images=()):
         path = self._cache_path(stage, instruction, payload, images)

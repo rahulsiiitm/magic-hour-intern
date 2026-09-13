@@ -240,7 +240,7 @@ def test_multiple_font_roles_and_stable_geometry(setup):
 
 
 def test_provider_vision_plain_text_fallback(tmp_path):
-    provider = LocalJsonProvider(tmp_path)
+    provider = LocalJsonProvider(tmp_path, vision_model="HuggingFaceTB/SmolVLM-256M-Instruct")
     with patch.object(provider, "_generate_vision", return_value="The speaker is holding a gaming laptop."):
         res = provider.request("vision", "instruction", [{"frame_id": 0, "timestamp": 1.2}], ["b64"])
     assert res["observations"][0]["frame_id"] == 0
