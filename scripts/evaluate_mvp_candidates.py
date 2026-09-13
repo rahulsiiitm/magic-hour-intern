@@ -259,7 +259,8 @@ def prepare(sample, directory):
                             margin_y=round(video.height*.05), max_lines=2),
         style_v3=True, dynamic_captions=True, layout_position_is_manual=True,
         layout_max_lines_is_manual=True, whisper_model="small.en", whisper_device="cpu",
-        whisper_compute_type="int8", transcript_path=sample.get("transcript") if cached is None else None)
+        whisper_compute_type="int8", transcript_path=sample.get("transcript") if cached is None else None,
+        ai_creative=False)
     captured = []
     with ExitStack() as stack:
         stack.enter_context(patch("magic_hour_subtitles.pipeline.compose", return_value=directory/"planning_only.mp4"))

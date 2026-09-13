@@ -10,6 +10,13 @@ import re
 import sys
 from pathlib import Path
 
+if hasattr(sys.stdout, "reconfigure"):
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+
 import click
 from rich.console import Console
 from rich.progress import (
@@ -135,7 +142,7 @@ def _default_font_path() -> str:
 @click.option("--dynamic-captions", is_flag=True, default=False, help="Enable semantic caption chunking and tone-aware styling.")
 @click.option("--style", "style_version", type=click.Choice(["baseline", "v1", "v2", "v3"]),
               default=None,
-              help="Select caption typography and animation [default: baseline; v3 with automatic styling].")
+              help="Select caption typography and animation [default: v3].")
 @click.option("--phrase-aware-chunking", is_flag=True, default=False,
               help="Use the phrase-aware chunker with --style v3.")
 @click.option(
@@ -238,13 +245,24 @@ def main(
     from .presets import resolve_preset
     from .style_resolver import StyleVersion, style_flags
 
-    effective_style_version = style_version or (
-        "v3" if auto_classify_content else "baseline"
-    )
-    if phrase_aware_chunking and effective_style_version != "v3":
+    if phrase_aware_chunking and style_version != "v3":
         raise click.ClickException("--phrase-aware-chunking requires --style v3.")
-    if caption_style_preset and effective_style_version != "v3":
+    if caption_style_preset and style_version != "v3":
         raise click.ClickException("--caption-style-preset requires --style v3.")
+
+    effective_style_version = style_version or "v3"
+    if effective_style_version != "v3":
+        ctx = click.get_current_context(silent=True)
+        is_explicit_ai_creative = (
+            ctx is not None
+            and ctx.get_parameter_source("ai_creative") == click.core.ParameterSource.COMMANDLINE
+        )
+        if is_explicit_ai_creative and ai_creative:
+            raise click.ClickException(
+                f"--ai-creative requires --style v3 (got --style {effective_style_version})."
+            )
+        ai_creative = False
+        ai_vision = False
 
     # -- Banner & FFmpeg check --------------------------------------
     console.print(

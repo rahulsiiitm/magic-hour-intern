@@ -85,6 +85,7 @@ def build_config(
         dynamic_captions=True,
         smart_placement=True,
         behind_subject=variant.version in {StyleVersion.BASELINE, StyleVersion.V1},
+        ai_creative=False,
         **flags,
     ), video_info
 

@@ -33,6 +33,7 @@ def record_run(
         caption_diagnostics=True, export_srt=True, whisper_model="small.en",
         whisper_device="cpu", whisper_compute_type="int8",
         podcast_format=podcast_format,
+        ai_creative=False,
     )
     observed = []
     run_pipeline(config, diagnostics_callback=observed.append)

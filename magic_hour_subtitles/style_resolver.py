@@ -121,11 +121,27 @@ def resolve_style_behavior(
 def resolve_pipeline_style(config: PipelineConfig) -> tuple[PipelineConfig, StyleBehavior]:
     """Normalize duplicated compatibility flags without mutating the caller."""
 
+    has_v1_or_v2 = (
+        config.style_v1 or config.style_v2
+        or (config.style is not None and (
+            getattr(config.style, "style_v1", False) or getattr(config.style, "style_v2", False)
+        ))
+    )
+    has_v3 = (
+        config.style_v3
+        or (config.style is not None and getattr(config.style, "style_v3", False))
+    )
+
+    if not has_v1_or_v2 and not has_v3 and (config.ai_creative or config.creative_plan):
+        effective_style_v3 = True
+    else:
+        effective_style_v3 = config.style_v3
+
     behavior = resolve_style_behavior(
         config.style,
         style_v1=config.style_v1,
         style_v2=config.style_v2,
-        style_v3=config.style_v3,
+        style_v3=effective_style_v3,
     )
     flags = style_flags(behavior.version)
     resolved_style = replace(config.style, **flags)

@@ -34,7 +34,7 @@ def automatic_v3_config(video, output):
     return PipelineConfig(input_video=video,output_video=output,style=style,layout=layout,
                           dynamic_captions=True,style_v3=True,auto_classify_content=True,
                           whisper_model='small.en',whisper_device='cpu',
-                          whisper_compute_type='int8')
+                          whisper_compute_type='int8', ai_creative=False)
 
 
 def capture_baseline(video, output):
