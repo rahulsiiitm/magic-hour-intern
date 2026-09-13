@@ -55,7 +55,7 @@ class StyleV2Tests(unittest.TestCase):
             self.assertTrue(all(image.mode == 'RGBA' and image.getbbox() for image in rendered))
         else:
             digest = hashlib.sha256(b''.join(image.tobytes() for image in rendered)).hexdigest()
-            self.assertEqual(digest, 'd08d59099071f8f4b2844c05847558b1443151f99efac17492acfabcd40c1cb1')
+            self.assertEqual(digest, '7ca9df7c5e2f4bf8341b6dd7845a67e3d94966de56bff415101c3ea1f83d0d98')
 
     def test_hero_is_optional_and_function_words_rejected(self):
         for text in ["I'd say sort of more", "it is just like that", "literally actually something", "could you do that?"]:

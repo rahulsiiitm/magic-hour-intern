@@ -37,7 +37,7 @@ from magic_hour_subtitles.transcript_align import (
 
 
 ROOT = Path(__file__).resolve().parents[1]
-FONT_PATH = ROOT / "magic_hour_subtitles" / "fonts" / "Montserrat-ExtraBold.ttf"
+FONT_PATH = ROOT / "magic_hour_subtitles" / "fonts" / "Montserrat" / "static" / "Montserrat-Bold.ttf"
 
 
 class FfmpegTests(unittest.TestCase):

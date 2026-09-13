@@ -184,7 +184,7 @@ class PipelineClassificationTests(unittest.TestCase):
                 font_size=22,
                 font_path=str(
                     Path(__file__).resolve().parents[1]
-                    / "magic_hour_subtitles/fonts/Montserrat-ExtraBold.ttf"
+                    / "magic_hour_subtitles/fonts/Montserrat/static/Montserrat-Bold.ttf"
                 ),
             ),
             layout=LayoutConfig(position="top"),

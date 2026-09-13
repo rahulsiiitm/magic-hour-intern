@@ -17,7 +17,7 @@ def normalized(value):
 def discover_fonts():
     from fontTools.ttLib import TTFont
     families = json.loads((FONTS_DIR / "semantic_metadata.json").read_text(encoding="utf-8"))
-    known = {f.path.resolve(): key for key,f in FONT_REGISTRY.items()}
+    known = {f.path.resolve(): key for key, f in FONT_REGISTRY.items() if key.startswith("library_")}
     rows = []
     keys = set()
     for path in sorted(FONTS_DIR.rglob("*.ttf")):

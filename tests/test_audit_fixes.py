@@ -33,7 +33,7 @@ from magic_hour_subtitles.styles import resolve_style_v3_config
 from magic_hour_subtitles.transcript_align import align_to_script
 
 
-FONT = Path(__file__).resolve().parents[1] / 'magic_hour_subtitles/fonts/Montserrat-ExtraBold.ttf'
+FONT = Path(__file__).resolve().parents[1] / 'magic_hour_subtitles/fonts/Montserrat/static/Montserrat-Bold.ttf'
 
 
 class AuditFixTests(unittest.TestCase):

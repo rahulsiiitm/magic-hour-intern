@@ -22,8 +22,8 @@ from .font_profiles import resolve_font_profile
 from .typography import FONTS_DIR, FontPair, resolve_font_pair
 
 
-DEFAULT_NORMAL_FONT = "Montserrat-ExtraBold.ttf"
-DEFAULT_EDITORIAL_FONT = "InstrumentSerif-Italic.ttf"
+DEFAULT_NORMAL_FONT = "Montserrat/static/Montserrat-Bold.ttf"
+DEFAULT_EDITORIAL_FONT = "Allura/Allura-Regular.ttf"
 
 
 TONE_STYLES: dict[Tone, CaptionStyle] = {
@@ -375,10 +375,14 @@ def get_bundled_font_path(font_name: str) -> Path:
     matches = list(FONTS_DIR.glob(f"**/{font_name}"))
     if matches:
         return matches[0]
+    if font_name in ("InstrumentSerif-Italic.ttf", "InstrumentSerif"):
+        editorial_fallback = FONTS_DIR / DEFAULT_EDITORIAL_FONT
+        if editorial_fallback.is_file():
+            return editorial_fallback
     fallback = FONTS_DIR / DEFAULT_NORMAL_FONT
     if fallback.is_file():
         return fallback
-    fallback_matches = list(FONTS_DIR.glob(f"**/{DEFAULT_NORMAL_FONT}"))
+    fallback_matches = list(FONTS_DIR.glob(f"**/{Path(DEFAULT_NORMAL_FONT).name}"))
     if fallback_matches:
         return fallback_matches[0]
     raise FileNotFoundError(

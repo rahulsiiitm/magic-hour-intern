@@ -125,10 +125,10 @@ class TypographyTests(unittest.TestCase):
 
     def test_v2_pixels_and_states_match_before_pair_refactor(self):
         expected = {
-            (640, 360): ('f31e11c62cd2dbf753fccfbba86644b32b949f8d24fb333352725f21153a7911',
-                         '1f1c9cef7b76f873174f6ea87052ac803302e588404da482ea90abd0da463550'),
-            (360, 640): ('609f476c9a8c793bad4a36251ccb51c77bee0a477c713b5bcc67f91a41a4163e',
-                         '3e6dc43ffdefa65e2194742011a12d28cf0011bab854f41b5e4e5b3dd5d235de'),
+            (640, 360): ('fb936a3190e9dc7b492beb4f311b905ec6e58b67dc614493d49ee00a5eaaeb84',
+                         '9dd9c34cc4de8418c58af964a27eb90f5a26226b72c9a3e661fe2a0644a9cb0c'),
+            (360, 640): ('271a7806ce9bffb9637d4f301bf5a6ba1607d5fd9b73407a0cc4ea2c98e49834',
+                         '72600d631ae7362dbd63f9fc57120940a49d98282dd4e94a3f311a6beaefe36d'),
         }
         for (width, height), (pixels, state_hash) in expected.items():
             video = VideoInfo(width, height, 30, 2)

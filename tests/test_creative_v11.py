@@ -168,7 +168,7 @@ def test_07_allura_only_applies_to_approved_emotional_roles():
     selected = select_creative_style(profile)
     assert selected.font_pairing == "podcast_emotional"
 
-    base_style = StyleConfig(style_v3=True, font_path="magic_hour_subtitles/fonts/Montserrat-Bold.ttf")
+    base_style = StyleConfig(style_v3=True, font_path="magic_hour_subtitles/fonts/Montserrat/static/Montserrat-Bold.ttf")
     style, _ = resolve_creative_style(base_style, selected)
     assert style.creative_accent_roles == (SemanticFontRole.EMOTIONAL,)
 
@@ -188,7 +188,7 @@ def test_08_one_caption_does_not_use_multiple_decorative_fonts():
         confidence=0.9,
     )
     selected = select_creative_style(profile)
-    base_style = StyleConfig(font_path="magic_hour_subtitles/fonts/Montserrat-Bold.ttf")
+    base_style = StyleConfig(font_path="magic_hour_subtitles/fonts/Montserrat/static/Montserrat-Bold.ttf")
     style, _ = resolve_creative_style(base_style, selected)
 
     plan = _make_plan(["family", "memory", "together"], hero_index=1)
@@ -199,7 +199,7 @@ def test_08_one_caption_does_not_use_multiple_decorative_fonts():
 
 def test_09_final_visual_block_is_correctly_centered():
     video = VideoInfo(width=1920, height=1080, fps=30, duration=10.0)
-    base_style = resolve_style_v3_config(video, StyleConfig(font_path="magic_hour_subtitles/fonts/Montserrat-Bold.ttf"))
+    base_style = resolve_style_v3_config(video, StyleConfig(font_path="magic_hour_subtitles/fonts/Montserrat/static/Montserrat-Bold.ttf"))
     profile = CreativeProfile(
         category=ContentCategory.PODCAST_INTERVIEW,
         mood=Mood.REFLECTIVE,
@@ -227,7 +227,7 @@ def test_09_final_visual_block_is_correctly_centered():
 
 def test_10_allura_containing_caption_remains_visually_centered():
     video = VideoInfo(width=1920, height=1080, fps=30, duration=10.0)
-    base_style = resolve_style_v3_config(video, StyleConfig(font_path="magic_hour_subtitles/fonts/Montserrat-Bold.ttf"))
+    base_style = resolve_style_v3_config(video, StyleConfig(font_path="magic_hour_subtitles/fonts/Montserrat/static/Montserrat-Bold.ttf"))
     profile = CreativeProfile(
         category=ContentCategory.PODCAST_INTERVIEW,
         mood=Mood.REFLECTIVE,
@@ -252,7 +252,7 @@ def test_10_allura_containing_caption_remains_visually_centered():
 
 def test_11_multiline_mixed_font_caption_remains_centered():
     video = VideoInfo(width=1920, height=1080, fps=30, duration=10.0)
-    base_style = resolve_style_v3_config(video, StyleConfig(font_path="magic_hour_subtitles/fonts/Montserrat-Bold.ttf"))
+    base_style = resolve_style_v3_config(video, StyleConfig(font_path="magic_hour_subtitles/fonts/Montserrat/static/Montserrat-Bold.ttf"))
     profile = CreativeProfile(
         category=ContentCategory.PODCAST_INTERVIEW,
         mood=Mood.REFLECTIVE,
@@ -312,7 +312,7 @@ def test_13_emotion_modulation_cannot_change_anchor():
 
 def test_14_emotion_modulation_cannot_change_base_xy():
     video = VideoInfo(width=1920, height=1080, fps=30, duration=10.0)
-    base_style = resolve_style_v3_config(video, StyleConfig(font_path="magic_hour_subtitles/fonts/Montserrat-Bold.ttf"))
+    base_style = resolve_style_v3_config(video, StyleConfig(font_path="magic_hour_subtitles/fonts/Montserrat/static/Montserrat-Bold.ttf"))
     profile = CreativeProfile(
         category=ContentCategory.PODCAST_INTERVIEW,
         mood=Mood.REFLECTIVE,

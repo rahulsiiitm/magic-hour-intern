@@ -75,10 +75,8 @@ VIDEOS = {
 def _style_v3() -> StyleConfig:
     """Minimal V3 style that lets creative planning engage."""
     from magic_hour_subtitles.typography import FONTS_DIR
-    # Prefer ExtraBold from the bundled Montserrat; fall back to any available face.
-    font_path = FONTS_DIR / "Montserrat" / "static" / "Montserrat-ExtraBold.ttf"
-    if not font_path.is_file():
-        font_path = FONTS_DIR / "Montserrat-ExtraBold.ttf"
+    # Prefer Bold from the bundled Montserrat; fall back to any available face.
+    font_path = FONTS_DIR / "Montserrat" / "static" / "Montserrat-Bold.ttf"
     if not font_path.is_file():
         for key, fc in FONT_REGISTRY.items():
             if fc.path.is_file():

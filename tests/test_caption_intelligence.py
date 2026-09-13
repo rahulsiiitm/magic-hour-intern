@@ -43,7 +43,7 @@ from magic_hour_subtitles.renderer import SubtitleRenderer
 
 
 ROOT = Path(__file__).resolve().parents[1]
-FONT_PATH = ROOT / "magic_hour_subtitles" / "fonts" / "Montserrat-ExtraBold.ttf"
+FONT_PATH = ROOT / "magic_hour_subtitles" / "fonts" / "Montserrat" / "static" / "Montserrat-Bold.ttf"
 
 
 def timed_words(texts: list[str], *, gap_after: dict[int, float] | None = None):

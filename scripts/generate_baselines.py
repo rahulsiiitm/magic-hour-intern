@@ -48,9 +48,7 @@ def build_config(
     """Build the same primary dynamic configuration documented in README.md."""
     video_info = get_video_info(input_path)
     package_dir = Path(__file__).resolve().parents[1] / "magic_hour_subtitles"
-    font_path = package_dir / "fonts" / "Montserrat" / "static" / "Montserrat-ExtraBold.ttf"
-    if not font_path.is_file():
-        font_path = package_dir / "fonts" / "Montserrat-ExtraBold.ttf"
+    font_path = package_dir / "fonts" / "Montserrat" / "static" / "Montserrat-Bold.ttf"
     if not font_path.is_file():
         raise FileNotFoundError(f"Bundled benchmark font not found: {font_path}")
     variant = resolve_benchmark_style_variant(

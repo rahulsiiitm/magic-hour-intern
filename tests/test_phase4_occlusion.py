@@ -44,7 +44,9 @@ FONT_PATH = (
     Path(__file__).resolve().parents[1]
     / "magic_hour_subtitles"
     / "fonts"
-    / "Montserrat-ExtraBold.ttf"
+    / "Montserrat"
+    / "static"
+    / "Montserrat-Bold.ttf"
 )
 PLAN = CaptionPlan(
     caption=Caption([Word("foreground", 0.0, 1.0)]),

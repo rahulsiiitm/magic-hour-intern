@@ -134,7 +134,7 @@ def collect_environment_results(manifest_path: Path) -> list[CheckResult]:
             ))
 
     root = repository_root(manifest_path)
-    font_path = root / "magic_hour_subtitles" / "fonts" / "Montserrat-ExtraBold.ttf"
+    font_path = root / "magic_hour_subtitles" / "fonts" / "Montserrat" / "static" / "Montserrat-Bold.ttf"
     results.append(CheckResult(
         "OK" if font_path.is_file() else "ERROR",
         f"Bundled font found: {font_path}"

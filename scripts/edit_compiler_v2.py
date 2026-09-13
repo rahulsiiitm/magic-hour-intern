@@ -84,8 +84,8 @@ class EditCompilerV2:
     def __init__(self, ffmpeg_exe: Optional[str] = None):
         self.ffmpeg = ffmpeg_exe or get_ffmpeg_exe()
         self.fonts_dir = Path(FONTS_DIR)
-        self.primary_font_path = self.fonts_dir / "Montserrat-ExtraBold.ttf"
-        self.editorial_font_path = self.fonts_dir / "InstrumentSerif-Italic.ttf"
+        self.primary_font_path = self.fonts_dir / "Montserrat" / "static" / "Montserrat-Bold.ttf"
+        self.editorial_font_path = self.fonts_dir / "Allura" / "Allura-Regular.ttf"
 
     def compute_cut_offsets(
         self,

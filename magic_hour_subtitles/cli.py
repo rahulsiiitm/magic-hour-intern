@@ -31,7 +31,7 @@ if getattr(sys, "frozen", False):
     _PACKAGE_DIR = Path(sys._MEIPASS) / "magic_hour_subtitles"
 else:
     _PACKAGE_DIR = Path(__file__).resolve().parent
-_DEFAULT_FONT = _PACKAGE_DIR / "fonts" / "Montserrat-ExtraBold.ttf"
+_DEFAULT_FONT = _PACKAGE_DIR / "fonts" / "Montserrat" / "static" / "Montserrat-Bold.ttf"
 
 
 def _validate_hex_color(
@@ -52,10 +52,7 @@ def _validate_hex_color(
 def _default_font_path() -> str:
     if _DEFAULT_FONT.is_file():
         return str(_DEFAULT_FONT)
-    sub_font = _PACKAGE_DIR / "fonts" / "Montserrat" / "static" / "Montserrat-ExtraBold.ttf"
-    if sub_font.is_file():
-        return str(sub_font)
-    matches = list((_PACKAGE_DIR / "fonts").glob("**/Montserrat-ExtraBold.ttf"))
+    matches = list((_PACKAGE_DIR / "fonts").glob("**/Montserrat-Bold.ttf"))
     if matches:
         return str(matches[0])
     raise click.ClickException(

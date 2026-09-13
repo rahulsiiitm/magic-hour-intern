@@ -38,8 +38,8 @@ from magic_hour_subtitles.styles import (
 class StyleV1Tests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.normal_font_path = str(get_bundled_font_path("Montserrat-ExtraBold.ttf"))
-        cls.editorial_font_path = str(get_bundled_font_path("InstrumentSerif-Italic.ttf"))
+        cls.normal_font_path = str(get_bundled_font_path("Montserrat/static/Montserrat-Bold.ttf"))
+        cls.editorial_font_path = str(get_bundled_font_path("Allura/Allura-Regular.ttf"))
         cls.video = VideoInfo(width=1920, height=1080, fps=30.0, duration=10.0)
         cls.base_style = StyleConfig(
             font_path=cls.normal_font_path,
