@@ -458,5 +458,106 @@
       "KEYWORD"
     ],
     "cautions": "Informal handwritten character"
+  },
+  "Barlow Condensed": {
+    "category": "condensed-sans",
+    "tags": [
+      "energetic",
+      "sports",
+      "urban"
+    ],
+    "recommended_roles": [
+      "PRIMARY",
+      "KEYWORD"
+    ],
+    "cautions": "Condensed forms fit longer lines"
+  },
+  "Caveat": {
+    "category": "handwritten",
+    "tags": [
+      "casual",
+      "personal",
+      "humorous"
+    ],
+    "recommended_roles": [
+      "KEYWORD"
+    ],
+    "cautions": "Short accents; handwriting needs size"
+  },
+  "Instrument Serif": {
+    "category": "serif",
+    "tags": [
+      "elegant",
+      "artistic",
+      "intimate"
+    ],
+    "recommended_roles": [
+      "KEYWORD"
+    ],
+    "cautions": "Fine italic details need contrast"
+  },
+  "Manrope": {
+    "category": "geometric-sans",
+    "tags": [
+      "balanced",
+      "modern",
+      "clean"
+    ],
+    "recommended_roles": [
+      "PRIMARY",
+      "KEYWORD"
+    ],
+    "cautions": "Readable general-purpose subtitle face"
+  },
+  "Parisienne": {
+    "category": "script",
+    "tags": [
+      "romantic",
+      "artistic",
+      "boutique"
+    ],
+    "recommended_roles": [
+      "KEYWORD"
+    ],
+    "cautions": "Mixed case; delicate curves need size"
+  },
+  "Poppins": {
+    "category": "geometric-sans",
+    "tags": [
+      "friendly",
+      "vibrant",
+      "modern"
+    ],
+    "recommended_roles": [
+      "PRIMARY",
+      "KEYWORD"
+    ],
+    "cautions": "Round forms; versatile readable weights"
+  },
+  "Rajdhani": {
+    "category": "condensed-sans",
+    "tags": [
+      "technical",
+      "tactical",
+      "gaming"
+    ],
+    "recommended_roles": [
+      "PRIMARY",
+      "KEYWORD"
+    ],
+    "cautions": "Squared condensed forms; prefer heavier weights"
+  },
+  "Roboto": {
+    "category": "sans",
+    "tags": [
+      "neutral",
+      "educational",
+      "documentary"
+    ],
+    "recommended_roles": [
+      "PRIMARY",
+      "KEYWORD"
+    ],
+    "cautions": "Readable general-purpose face"
   }
 }

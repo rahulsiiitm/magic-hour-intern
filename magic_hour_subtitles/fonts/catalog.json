@@ -30,7 +30,7 @@
       "sha256": "ac849cb12f5638019661376c0c6fba383cd5f138f2971d2f620315add9a96694"
     },
     {
-      "key": "allura_regular",
+      "key": "library_allura_allura_regular",
       "path": "Allura/Allura-Regular.ttf",
       "family": "Allura",
       "display_name": "Allura Regular",
@@ -44,7 +44,21 @@
       "sha256": "2ae11ac492a9421060a84bbc2d0f196b55364b1f3af7f58a848e3acc93247d6c"
     },
     {
-      "key": "anton_regular",
+      "key": "allura_regular",
+      "path": "Allura-Regular.ttf",
+      "family": "Allura",
+      "display_name": "Allura Regular",
+      "weight": 400,
+      "italic": false,
+      "axes": [],
+      "glyph_count": 587,
+      "license": "OFL-1.1",
+      "license_file": "OFL-Allura.txt",
+      "source": "www.typesetit.com",
+      "sha256": "9c142b2e515832c0dfc4ff8b8ea18f40314943bf937b72e2b23c4661bac14cc6"
+    },
+    {
+      "key": "library_anton_anton_regular",
       "path": "Anton/Anton-Regular.ttf",
       "family": "Anton",
       "display_name": "Anton Regular",
@@ -56,6 +70,20 @@
       "license_file": "Anton/OFL.txt",
       "source": "http://www.sansoxygen.com",
       "sha256": "97aae409210d255fb3b92f18c8af2ed14941e10a1ee134a35bb91f52086de1d0"
+    },
+    {
+      "key": "anton_regular",
+      "path": "Anton-Regular.ttf",
+      "family": "Anton",
+      "display_name": "Anton Regular",
+      "weight": 400,
+      "italic": false,
+      "axes": [],
+      "glyph_count": 978,
+      "license": "OFL-1.1",
+      "license_file": "OFL-Anton.txt",
+      "source": "http://www.sansoxygen.com",
+      "sha256": "a4ba3a92350ebb031da0cb47630ac49eb265082ca1bc0450442f4a83ab947cab"
     },
     {
       "key": "library_audiowide_audiowide_regular",
@@ -84,6 +112,34 @@
       "license_file": "Bangers/OFL.txt",
       "source": "http://www.sansoxygen.com",
       "sha256": "1f9bcc5a779979918a0b8bbff38c87378040f0e52a45eecd47be7b2c6da363c2"
+    },
+    {
+      "key": "barlow_condensed_bold",
+      "path": "BarlowCondensed-Bold.ttf",
+      "family": "Barlow Condensed",
+      "display_name": "Barlow Condensed Bold",
+      "weight": 700,
+      "italic": false,
+      "axes": [],
+      "glyph_count": 525,
+      "license": "OFL-1.1",
+      "license_file": "OFL-BarlowCondensed.txt",
+      "source": "https://tribby.com/",
+      "sha256": "e476562ec9c1e16cf16475895b511f08c804f438cc9a9f80a44ea50a0eeb5b65"
+    },
+    {
+      "key": "barlow_condensed_semibold",
+      "path": "BarlowCondensed-SemiBold.ttf",
+      "family": "Barlow Condensed",
+      "display_name": "Barlow Condensed SemiBold",
+      "weight": 600,
+      "italic": false,
+      "axes": [],
+      "glyph_count": 525,
+      "license": "OFL-1.1",
+      "license_file": "OFL-BarlowCondensed.txt",
+      "source": "https://tribby.com/",
+      "sha256": "7b619d14bc2327509a9ef32b0890f709626f7ecc9ff61191c2a4314c5499d2d9"
     },
     {
       "key": "library_black_ops_one_blackopsone_regular",
@@ -126,6 +182,20 @@
       "license_file": "Bungee_Inline/OFL.txt",
       "source": "https://www.djr.com",
       "sha256": "4e65c6f2b4e19cc2804aa19e0dd57059103c8eb3660387fbeb24139748fb34e6"
+    },
+    {
+      "key": "caveat_bold",
+      "path": "Caveat-Bold.ttf",
+      "family": "Caveat",
+      "display_name": "Caveat Bold",
+      "weight": 700,
+      "italic": false,
+      "axes": [],
+      "glyph_count": 753,
+      "license": "OFL-1.1",
+      "license_file": "OFL-Caveat.txt",
+      "source": "http://www.impallari.com",
+      "sha256": "7fcc06845d7f4bad6910cb3e0820d351002a00f7cbc0c4ca2251a6488b537bd4"
     },
     {
       "key": "library_chewy_chewy_regular",
@@ -289,7 +359,7 @@
       "sha256": "f32bc6d9fffd5a25dc253afaf0228da7d51dfe78a4099d71755eb576732512b0"
     },
     {
-      "key": "cormorant_garamond_bold",
+      "key": "library_cormorant_garamond_static_cormorantgaramond_bold",
       "path": "Cormorant_Garamond/static/CormorantGaramond-Bold.ttf",
       "family": "Cormorant Garamond",
       "display_name": "Cormorant Garamond Bold",
@@ -317,7 +387,7 @@
       "sha256": "b4497b87acb8571d1d245fa763a8ea15dad3db5d841c5e08b9a3020ed65ca207"
     },
     {
-      "key": "cormorant_garamond_italic",
+      "key": "library_cormorant_garamond_static_cormorantgaramond_italic",
       "path": "Cormorant_Garamond/static/CormorantGaramond-Italic.ttf",
       "family": "Cormorant Garamond",
       "display_name": "Cormorant Garamond Italic",
@@ -401,7 +471,7 @@
       "sha256": "7b99138ffa3baab8616d8491dc6d75961c5ae568b206c5031fbc7bb127385428"
     },
     {
-      "key": "cormorant_garamond_semibold",
+      "key": "library_cormorant_garamond_static_cormorantgaramond_semibold",
       "path": "Cormorant_Garamond/static/CormorantGaramond-SemiBold.ttf",
       "family": "Cormorant Garamond",
       "display_name": "Cormorant Garamond SemiBold",
@@ -427,6 +497,34 @@
       "license_file": "Cormorant_Garamond/OFL.txt",
       "source": "https://github.com/CatharsisFonts",
       "sha256": "a293f0edf412d2f530b4645b05e61dbaa024ec17953ec6fe0ff3d370ef622886"
+    },
+    {
+      "key": "cormorant_garamond_bold",
+      "path": "CormorantGaramond-Bold.ttf",
+      "family": "Cormorant Garamond",
+      "display_name": "Cormorant Garamond Bold",
+      "weight": 700,
+      "italic": false,
+      "axes": [],
+      "glyph_count": 974,
+      "license": "OFL-1.1",
+      "license_file": "OFL-CormorantGaramond.txt",
+      "source": "https://github.com/CatharsisFonts",
+      "sha256": "7bd78d04c04056aeedda678f73c71b8d6098360815e0e20686e0606705b9bbfe"
+    },
+    {
+      "key": "cormorant_garamond_semibold",
+      "path": "CormorantGaramond-SemiBold.ttf",
+      "family": "Cormorant Garamond",
+      "display_name": "Cormorant Garamond SemiBold",
+      "weight": 600,
+      "italic": false,
+      "axes": [],
+      "glyph_count": 974,
+      "license": "OFL-1.1",
+      "license_file": "OFL-CormorantGaramond.txt",
+      "source": "https://github.com/CatharsisFonts",
+      "sha256": "f2701c277e26b9f61eb7a3ba22f0b3e16a8991bf2d75683d1798815a32056baa"
     },
     {
       "key": "library_dancing_script_dancingscript_variablefont_wght",
@@ -1787,7 +1885,7 @@
       "sha256": "763f40fd37e8c86f9d1f722ea18a8767e7dd75df68f94655b358c0e8818abeef"
     },
     {
-      "key": "great_vibes_regular",
+      "key": "library_great_vibes_greatvibes_regular",
       "path": "Great_Vibes/GreatVibes-Regular.ttf",
       "family": "Great Vibes",
       "display_name": "Great Vibes Regular",
@@ -1799,6 +1897,20 @@
       "license_file": "Great_Vibes/OFL.txt",
       "source": "www.typesetit.com",
       "sha256": "8671b4332bff26a2ca32c7388a2929320e0ade036e460bd76cd1a22abbd4d5b4"
+    },
+    {
+      "key": "great_vibes_regular",
+      "path": "GreatVibes-Regular.ttf",
+      "family": "Great Vibes",
+      "display_name": "Great Vibes Regular",
+      "weight": 400,
+      "italic": false,
+      "axes": [],
+      "glyph_count": 1081,
+      "license": "OFL-1.1",
+      "license_file": "OFL-GreatVibes.txt",
+      "source": "www.typesetit.com",
+      "sha256": "8d509802186f1b51572531ecf313e8098f9a5bfdfaca93f0c9b34467f9982d15"
     },
     {
       "key": "library_hachi_maru_pop_hachimarupop_regular",
@@ -1813,6 +1925,20 @@
       "license_file": "Hachi_Maru_Pop/OFL.txt",
       "source": "https://nonty.net/",
       "sha256": "a1460e0fb8608bca3cc74f91605ccdb84f62c9b9808061037b4f5ccaad489a17"
+    },
+    {
+      "key": "instrument_serif_italic",
+      "path": "InstrumentSerif-Italic.ttf",
+      "family": "Instrument Serif",
+      "display_name": "Instrument Serif Italic",
+      "weight": 400,
+      "italic": true,
+      "axes": [],
+      "glyph_count": 333,
+      "license": "OFL-1.1",
+      "license_file": "OFL-InstrumentSerif.txt",
+      "source": "www.fragtypefoundry.xyz",
+      "sha256": "08939b8bdf534afec24ae0ef5e03f948940cd9a8fe08e7fecbad040e62327385"
     },
     {
       "key": "library_inter_inter_italic_variablefont_opsz_wght",
@@ -2149,7 +2275,7 @@
       "sha256": "ea7c520b50dc554885abc5a7ecebc05d03dc8ae2abcbbad0822929cfcc74c3c9"
     },
     {
-      "key": "inter_bold",
+      "key": "library_inter_static_inter_24pt_bold",
       "path": "Inter/static/Inter_24pt-Bold.ttf",
       "family": "Inter",
       "display_name": "Inter 24pt Bold",
@@ -2275,7 +2401,7 @@
       "sha256": "7b26e96fd693cac9aca570ca6b0ece9977f4ddc360fcf8f223872232f2659389"
     },
     {
-      "key": "inter_medium",
+      "key": "library_inter_static_inter_24pt_medium",
       "path": "Inter/static/Inter_24pt-Medium.ttf",
       "family": "Inter",
       "display_name": "Inter 24pt Medium",
@@ -2625,7 +2751,35 @@
       "sha256": "3de18d90a10c6bda8ce01f2779d74ff37f966024174a276b6df61d533ecb4030"
     },
     {
-      "key": "italianno_regular",
+      "key": "inter_bold",
+      "path": "Inter-Bold.ttf",
+      "family": "Inter",
+      "display_name": "Inter Bold",
+      "weight": 700,
+      "italic": false,
+      "axes": [],
+      "glyph_count": 2849,
+      "license": "OFL-1.1",
+      "license_file": "OFL-Inter.txt",
+      "source": "https://rsms.me/",
+      "sha256": "980e90385d6b8b8200e7d754a3531a2b0a6c446692086d31cfd61fb8e154e0b8"
+    },
+    {
+      "key": "inter_medium",
+      "path": "Inter-Medium.ttf",
+      "family": "Inter",
+      "display_name": "Inter Medium",
+      "weight": 500,
+      "italic": false,
+      "axes": [],
+      "glyph_count": 2849,
+      "license": "OFL-1.1",
+      "license_file": "OFL-Inter.txt",
+      "source": "https://rsms.me/",
+      "sha256": "e1e073e79106c323aa8ac694cee8868376cffeedb3806119e6a2bafb978b33cb"
+    },
+    {
+      "key": "library_italianno_italianno_regular",
       "path": "Italianno/Italianno-Regular.ttf",
       "family": "Italianno",
       "display_name": "Italianno Regular",
@@ -2637,6 +2791,20 @@
       "license_file": "Italianno/OFL.txt",
       "source": "www.typesetit.com",
       "sha256": "c407312752e3ac1efb850efa45375b728550acedbf3a7e87952fff1cc4c82728"
+    },
+    {
+      "key": "italianno_regular",
+      "path": "Italianno-Regular.ttf",
+      "family": "Italianno",
+      "display_name": "Italianno Regular",
+      "weight": 400,
+      "italic": false,
+      "axes": [],
+      "glyph_count": 498,
+      "license": "OFL-1.1",
+      "license_file": "OFL-Italianno.txt",
+      "source": "www.typesetit.com",
+      "sha256": "f6ae96dea0da46c73370eb0575848ab0eda190315bdfda3f5b252bba3dc9173c"
     },
     {
       "key": "library_kalam_kalam_bold",
@@ -2842,6 +3010,34 @@
       "sha256": "4444c23631884f411aa7f2fee35061b1756a9927940c62d2a5572acf470b3ffa"
     },
     {
+      "key": "manrope_extra_bold",
+      "path": "Manrope-ExtraBold.ttf",
+      "family": "Manrope",
+      "display_name": "Manrope ExtraBold",
+      "weight": 800,
+      "italic": false,
+      "axes": [],
+      "glyph_count": 678,
+      "license": "OFL-1.1",
+      "license_file": "OFL-Manrope.txt",
+      "source": "http://gent.media",
+      "sha256": "8571d222d46c1b0bd6c8b30dbada49ae30486a8227b30f85e034001303950ff2"
+    },
+    {
+      "key": "manrope_medium",
+      "path": "Manrope-Medium.ttf",
+      "family": "Manrope",
+      "display_name": "Manrope Medium",
+      "weight": 500,
+      "italic": false,
+      "axes": [],
+      "glyph_count": 678,
+      "license": "OFL-1.1",
+      "license_file": "OFL-Manrope.txt",
+      "source": "http://gent.media",
+      "sha256": "99bedaf7ad7adb0c4c6c11a1dc1275810f24ad1aef0933f43923e2c8f32b5cdf"
+    },
+    {
       "key": "library_mochiy_pop_one_mochiypopone_regular",
       "path": "Mochiy_Pop_One/MochiyPopOne-Regular.ttf",
       "family": "Mochiy Pop One",
@@ -2926,7 +3122,7 @@
       "sha256": "0630ee6bc069c14d288cdec9e35227e140dd9272dd43db3e54a0e78ea3db3052"
     },
     {
-      "key": "montserrat_bold",
+      "key": "library_montserrat_static_montserrat_bold",
       "path": "Montserrat/static/Montserrat-Bold.ttf",
       "family": "Montserrat",
       "display_name": "Montserrat Bold",
@@ -2954,7 +3150,7 @@
       "sha256": "001a59b0f2c541080033b83ca6dfacce03095d99caa3594835f51b7c6d9ce758"
     },
     {
-      "key": "montserrat_extra_bold",
+      "key": "library_montserrat_static_montserrat_extrabold",
       "path": "Montserrat/static/Montserrat-ExtraBold.ttf",
       "family": "Montserrat",
       "display_name": "Montserrat ExtraBold",
@@ -3148,6 +3344,34 @@
       "license_file": "Montserrat/OFL.txt",
       "source": "http://www.zkysky.com.ar/",
       "sha256": "575c2de1bc12d3ee93ad01a4fe1acabe2254cdbf6f57f854753ce1788ca1e332"
+    },
+    {
+      "key": "montserrat_bold",
+      "path": "Montserrat-Bold.ttf",
+      "family": "Montserrat",
+      "display_name": "Montserrat Bold",
+      "weight": 700,
+      "italic": false,
+      "axes": [],
+      "glyph_count": 1312,
+      "license": "OFL-1.1",
+      "license_file": "OFL.txt",
+      "source": "http://www.zkysky.com.ar/",
+      "sha256": "bc6e854971cea46b463be6f9eef4d9cd52f51cfc1fc0dd90c9d3e6483dc0ec61"
+    },
+    {
+      "key": "montserrat_extra_bold",
+      "path": "Montserrat-ExtraBold.ttf",
+      "family": "Montserrat",
+      "display_name": "Montserrat ExtraBold",
+      "weight": 800,
+      "italic": false,
+      "axes": [],
+      "glyph_count": 1312,
+      "license": "OFL-1.1",
+      "license_file": "OFL.txt",
+      "source": "http://www.zkysky.com.ar/",
+      "sha256": "d3ac6a843d3ba6d5cafd44cf39e437055c8aed7e261010f595f57d3c7b3e2c1b"
     },
     {
       "key": "library_orbitron_orbitron_variablefont_wght",
@@ -3402,6 +3626,20 @@
       "sha256": "a99279798b78f5f47c5c86e387881532582d04856b4a9f3ac92171cac12567fd"
     },
     {
+      "key": "parisienne_regular",
+      "path": "Parisienne-Regular.ttf",
+      "family": "Parisienne",
+      "display_name": "Parisienne",
+      "weight": 400,
+      "italic": false,
+      "axes": [],
+      "glyph_count": 368,
+      "license": "OFL-1.1",
+      "license_file": "OFL-Parisienne.txt",
+      "source": "http://www.astigmatic.com/",
+      "sha256": "bc9ee17f022e20bc700797e5f557d14bfa43af0c98d9e6c9c5c1ca4ec7aacd57"
+    },
+    {
       "key": "library_permanent_marker_permanentmarker_regular",
       "path": "Permanent_Marker/PermanentMarker-Regular.ttf",
       "family": "Permanent Marker",
@@ -3500,7 +3738,7 @@
       "sha256": "792ebee4b381acc5bce78c46ba38c491cba4e4808313c1ad6bfbe6aeead5f7f1"
     },
     {
-      "key": "playfair_display_bold",
+      "key": "library_playfair_display_static_playfairdisplay_bold",
       "path": "Playfair_Display/static/PlayfairDisplay-Bold.ttf",
       "family": "Playfair Display",
       "display_name": "Playfair Display Bold",
@@ -3556,7 +3794,7 @@
       "sha256": "65f753e06921f90290f2e12218cb3771a5ad09f7bfd86e976f0cb57889bca45f"
     },
     {
-      "key": "playfair_display_italic",
+      "key": "library_playfair_display_static_playfairdisplay_italic",
       "path": "Playfair_Display/static/PlayfairDisplay-Italic.ttf",
       "family": "Playfair Display",
       "display_name": "Playfair Display Italic",
@@ -3612,7 +3850,7 @@
       "sha256": "861f838d481d28cbbd4793e45dc02f01d04c81e06ed98ab2779ca152ace9f27b"
     },
     {
-      "key": "playfair_display_semibold",
+      "key": "library_playfair_display_static_playfairdisplay_semibold",
       "path": "Playfair_Display/static/PlayfairDisplay-SemiBold.ttf",
       "family": "Playfair Display",
       "display_name": "Playfair Display SemiBold",
@@ -3640,6 +3878,90 @@
       "sha256": "20fc46693b21b25f042b8542d41a1e5a86bdfdeb363e1878be05fdd7c8ad8166"
     },
     {
+      "key": "playfair_display_bold",
+      "path": "PlayfairDisplay-Bold.ttf",
+      "family": "Playfair Display",
+      "display_name": "Playfair Display Bold",
+      "weight": 700,
+      "italic": false,
+      "axes": [],
+      "glyph_count": 659,
+      "license": "OFL-1.1",
+      "license_file": "OFL-PlayfairDisplay.txt",
+      "source": "http://www.forthehearts.net",
+      "sha256": "973d61eb83e91fdeb11276076b4f819280492993fb6f392ef7ec52211fe17564"
+    },
+    {
+      "key": "playfair_display_semibold",
+      "path": "PlayfairDisplay-SemiBold.ttf",
+      "family": "Playfair Display",
+      "display_name": "Playfair Display SemiBold",
+      "weight": 600,
+      "italic": false,
+      "axes": [],
+      "glyph_count": 659,
+      "license": "OFL-1.1",
+      "license_file": "OFL-PlayfairDisplay.txt",
+      "source": "http://www.forthehearts.net",
+      "sha256": "25a6f6e3c6555d8e4de5ddf69befec3d93701e37d584b6789f3b41befbd533a3"
+    },
+    {
+      "key": "poppins_extra_bold",
+      "path": "Poppins-ExtraBold.ttf",
+      "family": "Poppins",
+      "display_name": "Poppins ExtraBold",
+      "weight": 800,
+      "italic": false,
+      "axes": [],
+      "glyph_count": 471,
+      "license": "OFL-1.1",
+      "license_file": "OFL-Poppins.txt",
+      "source": "https://indiantypefoundry.com",
+      "sha256": "f2ab17c1a63a0ecc12c2461848fc8a469395e3cd2d641803e889c643d9f958e1"
+    },
+    {
+      "key": "poppins_semibold",
+      "path": "Poppins-SemiBold.ttf",
+      "family": "Poppins",
+      "display_name": "Poppins SemiBold",
+      "weight": 600,
+      "italic": false,
+      "axes": [],
+      "glyph_count": 471,
+      "license": "OFL-1.1",
+      "license_file": "OFL-Poppins.txt",
+      "source": "https://indiantypefoundry.com",
+      "sha256": "d3bf1bdaf0550e83da9ac0b1d1d9fe6db086835a83aa28578e609a394b9a0286"
+    },
+    {
+      "key": "rajdhani_bold",
+      "path": "Rajdhani-Bold.ttf",
+      "family": "Rajdhani",
+      "display_name": "Rajdhani Bold",
+      "weight": 700,
+      "italic": false,
+      "axes": [],
+      "glyph_count": 465,
+      "license": "OFL-1.1",
+      "license_file": "OFL-Rajdhani.txt",
+      "source": "http://www.indiantypefoundry.com",
+      "sha256": "691470dd3286a14e9677940d0bf75796179841ba5215cbda1a2c8910a3226afd"
+    },
+    {
+      "key": "rajdhani_semibold",
+      "path": "Rajdhani-SemiBold.ttf",
+      "family": "Rajdhani",
+      "display_name": "Rajdhani SemiBold",
+      "weight": 600,
+      "italic": false,
+      "axes": [],
+      "glyph_count": 465,
+      "license": "OFL-1.1",
+      "license_file": "OFL-Rajdhani.txt",
+      "source": "http://www.indiantypefoundry.com",
+      "sha256": "94bbd25a18ca665999feb05a537de9fd2b860dcfb78bbe9ca00270825bf235da"
+    },
+    {
       "key": "library_rampart_one_rampartone_regular",
       "path": "Rampart_One/RampartOne-Regular.ttf",
       "family": "Rampart One",
@@ -3652,6 +3974,20 @@
       "license_file": "Rampart_One/OFL.txt",
       "source": "http://fontworks.co.jp/",
       "sha256": "6988657285dfabd4378d09d388e742b9b305247ae4a64cd3ff600412aa59ee78"
+    },
+    {
+      "key": "roboto_bold",
+      "path": "Roboto-Bold.ttf",
+      "family": "Roboto",
+      "display_name": "Roboto Bold",
+      "weight": 700,
+      "italic": false,
+      "axes": [],
+      "glyph_count": 927,
+      "license": "OFL-1.1",
+      "license_file": "OFL-Roboto.txt",
+      "source": "Google.com",
+      "sha256": "052f37954cc7f3ba979cca370959ea07a891b254c823e3a2defd87e41c07bd6a"
     },
     {
       "key": "library_rubik_mono_one_rubikmonoone_regular",
@@ -3703,7 +4039,7 @@
       "sha256": "697a7905c71f7c61d071648bc73449541796af865b51c86a672795f3b452b142"
     },
     {
-      "key": "space_grotesk_bold",
+      "key": "library_space_grotesk_static_spacegrotesk_bold",
       "path": "Space_Grotesk/static/SpaceGrotesk-Bold.ttf",
       "family": "Space Grotesk",
       "display_name": "Space Grotesk Bold",
@@ -3731,7 +4067,7 @@
       "sha256": "4ea1b1687f9c1994228e842ef35941c72f125e97da80dacdcbecd9184d0ae185"
     },
     {
-      "key": "space_grotesk_medium",
+      "key": "library_space_grotesk_static_spacegrotesk_medium",
       "path": "Space_Grotesk/static/SpaceGrotesk-Medium.ttf",
       "family": "Space Grotesk",
       "display_name": "Space Grotesk Medium",
@@ -3771,6 +4107,34 @@
       "license_file": "Space_Grotesk/OFL.txt",
       "source": "https://fonts.floriankarsten.com",
       "sha256": "279a5d22b8ab377f41706af566610667db3941b069b50187b98af09ca3b08f91"
+    },
+    {
+      "key": "space_grotesk_bold",
+      "path": "SpaceGrotesk-Bold.ttf",
+      "family": "Space Grotesk",
+      "display_name": "Space Grotesk Bold",
+      "weight": 700,
+      "italic": false,
+      "axes": [],
+      "glyph_count": 735,
+      "license": "OFL-1.1",
+      "license_file": "OFL-SpaceGrotesk.txt",
+      "source": "https://fonts.floriankarsten.com",
+      "sha256": "91491d374239c7b83c45feb2af36556cb6605d42e9f4bd9f85ae05d9749ea2f9"
+    },
+    {
+      "key": "space_grotesk_medium",
+      "path": "SpaceGrotesk-Medium.ttf",
+      "family": "Space Grotesk",
+      "display_name": "Space Grotesk Medium",
+      "weight": 500,
+      "italic": false,
+      "axes": [],
+      "glyph_count": 735,
+      "license": "OFL-1.1",
+      "license_file": "OFL-SpaceGrotesk.txt",
+      "source": "https://fonts.floriankarsten.com",
+      "sha256": "49b749293ab7c4b5ba0fd07b3ecd8ccc1173e24448f78ef3dc4a890b9ac1ea2e"
     },
     {
       "key": "library_unbounded_static_unbounded_black",

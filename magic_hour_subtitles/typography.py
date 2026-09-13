@@ -55,7 +55,159 @@ class FontPair:
     highlight_baseline_shift_em: float | None = None
 
 
-FONT_REGISTRY: dict[str, FontConfig] = {}
+FONT_REGISTRY = {
+    "italianno_regular": FontConfig(
+        "italianno_regular", "Italianno", FONTS_DIR / "Italianno-Regular.ttf",
+        "OFL-1.1", optical_scale=1.20,
+        source="https://github.com/google/fonts/tree/main/ofl/italianno",
+        license_file="OFL-Italianno.txt",
+    ),
+    "great_vibes_regular": FontConfig(
+        "great_vibes_regular", "Great Vibes", FONTS_DIR / "GreatVibes-Regular.ttf",
+        "OFL-1.1", optical_scale=1.10,
+        source="https://github.com/google/fonts/tree/main/ofl/greatvibes",
+        license_file="OFL-GreatVibes.txt",
+    ),
+    "parisienne_regular": FontConfig(
+        "parisienne_regular", "Parisienne", FONTS_DIR / "Parisienne-Regular.ttf",
+        "OFL-1.1", optical_scale=1.10,
+        source="https://github.com/google/fonts/tree/main/ofl/parisienne",
+        license_file="OFL-Parisienne.txt",
+    ),
+    "roboto_bold": FontConfig(
+        "roboto_bold", "Roboto Bold", FONTS_DIR / "Roboto-Bold.ttf",
+        "OFL-1.1", optical_scale=1.0,
+        source="https://github.com/google/fonts/tree/main/ofl/roboto",
+        license_file="OFL-Roboto.txt",
+    ),
+    "montserrat_bold": FontConfig(
+        "montserrat_bold", "Montserrat Bold", FONTS_DIR / "Montserrat-Bold.ttf",
+        "OFL-1.1", source="https://github.com/JulietaUla/Montserrat",
+        license_file="OFL.txt",
+    ),
+    "allura_regular": FontConfig(
+        "allura_regular", "Allura Regular", FONTS_DIR / "Allura-Regular.ttf",
+        # optical_scale=1.20 compensates for Allura's generous ascenders/descenders.
+        # baseline_shift_em=-0.030 grounds the enlarged script word on the primary baseline.
+        # optical_center_x_offset_frac=-0.012 corrects for rightward visual slant in script glyphs.
+        "OFL-1.1", optical_scale=1.20, baseline_shift_em=-0.030,
+        optical_center_x_offset_frac=-0.012,
+        source="https://github.com/google/fonts/tree/main/ofl/allura",
+        license_file="OFL-Allura.txt",
+    ),
+    "montserrat_extra_bold": FontConfig(
+        "montserrat_extra_bold", "Montserrat ExtraBold",
+        FONTS_DIR / "Montserrat-ExtraBold.ttf", "OFL-1.1",
+        source="https://github.com/JulietaUla/Montserrat",
+        license_file="OFL.txt",
+    ),
+    "instrument_serif_italic": FontConfig(
+        "instrument_serif_italic", "Instrument Serif Italic",
+        FONTS_DIR / "InstrumentSerif-Italic.ttf", "OFL-1.1",
+        source="https://github.com/Instrument/instrument-serif",
+        license_file="OFL-InstrumentSerif.txt",
+    ),
+    "space_grotesk_medium": FontConfig(
+        "space_grotesk_medium", "Space Grotesk Medium",
+        FONTS_DIR / "SpaceGrotesk-Medium.ttf", "OFL-1.1",
+        source="https://github.com/google/fonts/tree/main/ofl/spacegrotesk",
+        license_file="OFL-SpaceGrotesk.txt",
+    ),
+    "space_grotesk_bold": FontConfig(
+        "space_grotesk_bold", "Space Grotesk Bold",
+        FONTS_DIR / "SpaceGrotesk-Bold.ttf", "OFL-1.1",
+        source="https://github.com/google/fonts/tree/main/ofl/spacegrotesk",
+        license_file="OFL-SpaceGrotesk.txt",
+    ),
+    "inter_medium": FontConfig(
+        "inter_medium", "Inter Medium", FONTS_DIR / "Inter-Medium.ttf",
+        "OFL-1.1", source="https://github.com/google/fonts/tree/main/ofl/inter",
+        license_file="OFL-Inter.txt",
+    ),
+    "inter_bold": FontConfig(
+        "inter_bold", "Inter Bold", FONTS_DIR / "Inter-Bold.ttf",
+        "OFL-1.1", source="https://github.com/google/fonts/tree/main/ofl/inter",
+        license_file="OFL-Inter.txt",
+    ),
+    "manrope_medium": FontConfig(
+        "manrope_medium", "Manrope Medium", FONTS_DIR / "Manrope-Medium.ttf",
+        "OFL-1.1", source="https://github.com/google/fonts/tree/main/ofl/manrope",
+        license_file="OFL-Manrope.txt",
+    ),
+    "manrope_extra_bold": FontConfig(
+        "manrope_extra_bold", "Manrope ExtraBold",
+        FONTS_DIR / "Manrope-ExtraBold.ttf", "OFL-1.1",
+        source="https://github.com/google/fonts/tree/main/ofl/manrope",
+        license_file="OFL-Manrope.txt",
+    ),
+    "poppins_semibold": FontConfig(
+        "poppins_semibold", "Poppins SemiBold", FONTS_DIR / "Poppins-SemiBold.ttf",
+        "OFL-1.1", source="https://github.com/google/fonts/tree/main/ofl/poppins",
+        license_file="OFL-Poppins.txt",
+    ),
+    "poppins_extra_bold": FontConfig(
+        "poppins_extra_bold", "Poppins ExtraBold",
+        FONTS_DIR / "Poppins-ExtraBold.ttf", "OFL-1.1",
+        source="https://github.com/google/fonts/tree/main/ofl/poppins",
+        license_file="OFL-Poppins.txt",
+    ),
+    "anton_regular": FontConfig(
+        "anton_regular", "Anton Regular", FONTS_DIR / "Anton-Regular.ttf",
+        "OFL-1.1", source="https://github.com/google/fonts/tree/main/ofl/anton",
+        license_file="OFL-Anton.txt",
+    ),
+    "barlow_condensed_semibold": FontConfig(
+        "barlow_condensed_semibold", "Barlow Condensed SemiBold",
+        FONTS_DIR / "BarlowCondensed-SemiBold.ttf", "OFL-1.1",
+        source="https://github.com/google/fonts/tree/main/ofl/barlowcondensed",
+        license_file="OFL-BarlowCondensed.txt",
+    ),
+    "barlow_condensed_bold": FontConfig(
+        "barlow_condensed_bold", "Barlow Condensed Bold",
+        FONTS_DIR / "BarlowCondensed-Bold.ttf", "OFL-1.1",
+        source="https://github.com/google/fonts/tree/main/ofl/barlowcondensed",
+        license_file="OFL-BarlowCondensed.txt",
+    ),
+    "rajdhani_semibold": FontConfig(
+        "rajdhani_semibold", "Rajdhani SemiBold", FONTS_DIR / "Rajdhani-SemiBold.ttf",
+        "OFL-1.1", source="https://github.com/google/fonts/tree/main/ofl/rajdhani",
+        license_file="OFL-Rajdhani.txt",
+    ),
+    "rajdhani_bold": FontConfig(
+        "rajdhani_bold", "Rajdhani Bold", FONTS_DIR / "Rajdhani-Bold.ttf",
+        "OFL-1.1", source="https://github.com/google/fonts/tree/main/ofl/rajdhani",
+        license_file="OFL-Rajdhani.txt",
+    ),
+    "cormorant_garamond_semibold": FontConfig(
+        "cormorant_garamond_semibold", "Cormorant Garamond SemiBold",
+        FONTS_DIR / "CormorantGaramond-SemiBold.ttf", "OFL-1.1",
+        source="https://github.com/google/fonts/tree/main/ofl/cormorantgaramond",
+        license_file="OFL-CormorantGaramond.txt",
+    ),
+    "cormorant_garamond_bold": FontConfig(
+        "cormorant_garamond_bold", "Cormorant Garamond Bold",
+        FONTS_DIR / "CormorantGaramond-Bold.ttf", "OFL-1.1",
+        source="https://github.com/google/fonts/tree/main/ofl/cormorantgaramond",
+        license_file="OFL-CormorantGaramond.txt",
+    ),
+    "playfair_display_semibold": FontConfig(
+        "playfair_display_semibold", "Playfair Display SemiBold",
+        FONTS_DIR / "PlayfairDisplay-SemiBold.ttf", "OFL-1.1",
+        source="https://github.com/google/fonts/tree/main/ofl/playfairdisplay",
+        license_file="OFL-PlayfairDisplay.txt",
+    ),
+    "playfair_display_bold": FontConfig(
+        "playfair_display_bold", "Playfair Display Bold",
+        FONTS_DIR / "PlayfairDisplay-Bold.ttf", "OFL-1.1",
+        source="https://github.com/google/fonts/tree/main/ofl/playfairdisplay",
+        license_file="OFL-PlayfairDisplay.txt",
+    ),
+    "caveat_bold": FontConfig(
+        "caveat_bold", "Caveat Bold", FONTS_DIR / "Caveat-Bold.ttf",
+        "OFL-1.1", source="https://github.com/google/fonts/tree/main/ofl/caveat",
+        license_file="OFL-Caveat.txt",
+    ),
+}
 
 
 def _register_bundled_library():
@@ -82,106 +234,8 @@ def _register_bundled_library():
                 raise ValueError(f"Library cannot replace compatibility font: {key}")
             FONT_REGISTRY[key] = replace(FONT_REGISTRY[key], **metadata)
         else:
-            FONT_REGISTRY[key] = FontConfig(key, row["display_name"], path, row["license"],
-                source=row["source"], license_file=row["license_file"], **metadata)
-
-    # Convenience and backward-compatible aliases mapping to dedicated folder fonts
-    aliases = {
-        "montserrat_bold": ("montserrat_bold", {
-            "source": "https://github.com/JulietaUla/Montserrat",
-        }),
-        "montserrat_extra_bold": ("montserrat_extra_bold", {
-            "source": "https://github.com/JulietaUla/Montserrat",
-        }),
-        "allura_regular": ("allura_regular", {
-            "optical_scale": 1.20,
-            "baseline_shift_em": -0.030,
-            "optical_center_x_offset_frac": -0.012,
-            "source": "https://github.com/google/fonts/tree/main/ofl/allura",
-        }),
-        "anton_regular": ("anton_regular", {
-            "source": "https://github.com/google/fonts/tree/main/ofl/anton",
-        }),
-        "italianno_regular": ("italianno_regular", {
-            "optical_scale": 1.20,
-            "source": "https://github.com/google/fonts/tree/main/ofl/italianno",
-        }),
-        "great_vibes_regular": ("great_vibes_regular", {
-            "optical_scale": 1.10,
-            "source": "https://github.com/google/fonts/tree/main/ofl/greatvibes",
-        }),
-        "space_grotesk_medium": ("space_grotesk_medium", {
-            "source": "https://github.com/google/fonts/tree/main/ofl/spacegrotesk",
-        }),
-        "space_grotesk_bold": ("space_grotesk_bold", {
-            "source": "https://github.com/google/fonts/tree/main/ofl/spacegrotesk",
-        }),
-        "cormorant_garamond_semibold": ("cormorant_garamond_semibold", {
-            "source": "https://github.com/google/fonts/tree/main/ofl/cormorantgaramond",
-        }),
-        "cormorant_garamond_bold": ("cormorant_garamond_bold", {
-            "source": "https://github.com/google/fonts/tree/main/ofl/cormorantgaramond",
-        }),
-        "cormorant_garamond_italic": ("library_cormorant_garamond_static_cormorantgaramond_italic", {
-            "source": "https://github.com/google/fonts/tree/main/ofl/cormorantgaramond",
-        }),
-        "playfair_display_semibold": ("playfair_display_semibold", {
-            "source": "https://github.com/google/fonts/tree/main/ofl/playfairdisplay",
-        }),
-        "playfair_display_bold": ("playfair_display_bold", {
-            "source": "https://github.com/google/fonts/tree/main/ofl/playfairdisplay",
-        }),
-        "playfair_display_italic": ("library_playfair_display_static_playfairdisplay_italic", {
-            "source": "https://github.com/google/fonts/tree/main/ofl/playfairdisplay",
-        }),
-        "inter_medium": ("library_inter_static_inter_24pt_medium", {
-            "source": "https://github.com/google/fonts/tree/main/ofl/inter",
-        }),
-        "inter_bold": ("library_inter_static_inter_24pt_bold", {
-            "source": "https://github.com/google/fonts/tree/main/ofl/inter",
-        }),
-        # Backward compatibility mappings for legacy font keys to dedicated folder equivalents
-        "instrument_serif_italic": ("cormorant_garamond_italic", {
-            "source": "https://github.com/google/fonts/tree/main/ofl/cormorantgaramond",
-        }),
-        "manrope_extra_bold": ("montserrat_extra_bold", {
-            "source": "https://github.com/JulietaUla/Montserrat",
-        }),
-        "manrope_medium": ("library_montserrat_static_montserrat_medium", {
-            "source": "https://github.com/JulietaUla/Montserrat",
-        }),
-        "roboto_bold": ("montserrat_bold", {
-            "source": "https://github.com/JulietaUla/Montserrat",
-        }),
-        "poppins_semibold": ("library_montserrat_static_montserrat_semibold", {
-            "source": "https://github.com/JulietaUla/Montserrat",
-        }),
-        "poppins_extra_bold": ("montserrat_extra_bold", {
-            "source": "https://github.com/JulietaUla/Montserrat",
-        }),
-        "barlow_condensed_bold": ("space_grotesk_bold", {
-            "source": "https://github.com/google/fonts/tree/main/ofl/spacegrotesk",
-        }),
-        "barlow_condensed_semibold": ("space_grotesk_medium", {
-            "source": "https://github.com/google/fonts/tree/main/ofl/spacegrotesk",
-        }),
-        "rajdhani_bold": ("space_grotesk_bold", {
-            "source": "https://github.com/google/fonts/tree/main/ofl/spacegrotesk",
-        }),
-        "rajdhani_semibold": ("space_grotesk_medium", {
-            "source": "https://github.com/google/fonts/tree/main/ofl/spacegrotesk",
-        }),
-        "caveat_bold": ("library_kalam_kalam_bold", {
-            "source": "https://github.com/google/fonts/tree/main/ofl/kalam",
-        }),
-        "parisienne_regular": ("allura_regular", {
-            "optical_scale": 1.10,
-            "source": "https://github.com/google/fonts/tree/main/ofl/allura",
-        }),
-    }
-    for alias_key, (target_key, overrides) in aliases.items():
-        if target_key in FONT_REGISTRY:
-            FONT_REGISTRY[alias_key] = replace(FONT_REGISTRY[target_key], key=alias_key, **overrides)
+            FONT_REGISTRY[key] = FontConfig(key,row["display_name"],path,row["license"],
+                source=row["source"],license_file=row["license_file"], **metadata)
 
 
 _register_bundled_library()

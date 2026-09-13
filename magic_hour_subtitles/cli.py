@@ -52,6 +52,12 @@ def _validate_hex_color(
 def _default_font_path() -> str:
     if _DEFAULT_FONT.is_file():
         return str(_DEFAULT_FONT)
+    sub_font = _PACKAGE_DIR / "fonts" / "Montserrat" / "static" / "Montserrat-ExtraBold.ttf"
+    if sub_font.is_file():
+        return str(sub_font)
+    matches = list((_PACKAGE_DIR / "fonts").glob("**/Montserrat-ExtraBold.ttf"))
+    if matches:
+        return str(matches[0])
     raise click.ClickException(
         f"Bundled font not found at {_DEFAULT_FONT}. "
         "Please provide --font /path/to/font.ttf"
