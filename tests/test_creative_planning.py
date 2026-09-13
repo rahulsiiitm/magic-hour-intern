@@ -376,8 +376,11 @@ def test_v2_scene_evidence_and_recent_batch_history(setup):
     result, _ = plan_creative(Scenes(),plans,replace(setup[2],duration=20),samples=samples,allowed_anchors=["center"])
     assert len(result) == 10
     assert payloads[0]["recent_designs"] == []
-    assert len(payloads[1]["recent_designs"]) == 8
-    assert payloads[1]["recent_designs"][-1]["caption_id"] == 7
+    # With BATCH_SIZE=4, batch 1 receives 4 designs from batch 0, and batch 2 receives 8 designs from batches 0 and 1
+    assert len(payloads[1]["recent_designs"]) == 4
+    assert payloads[1]["recent_designs"][-1]["caption_id"] == 3
+    assert len(payloads[2]["recent_designs"]) == 8
+    assert payloads[2]["recent_designs"][-1]["caption_id"] == 7
     assert payloads[0]["captions"][0]["scene_observations"][0]["frame_id"] == 0
     assert payloads[1]["captions"][0]["scene_observations"][0]["frame_id"] == 1
 
@@ -576,13 +579,13 @@ def test_provider_vision_failure_falls_back_safely(setup):
 
 
 def test_smaller_treatment_generation_requests_preserve_caption_ordering(setup):
-    # 9 captions should be batched into [0..7], [8] with BATCH_SIZE = 8
+    # 9 captions should be batched into [0..3], [4..7], [8] with BATCH_SIZE = 4
     many_plans = analyze_captions([
         Caption([Word(f"w{i}", float(i), float(i + 1))]) for i in range(9)
     ])
     target_batches = []
     class BatchTracker(OfflineProvider):
-        def request(self, stage, instruction, payload, images=()):
+        def request(self, stage, instruction, payload, images=(), **kwargs):
             if stage == "captions":
                 target_batches.append(list(payload["target_ids"]))
                 rows = []
@@ -596,8 +599,67 @@ def test_smaller_treatment_generation_requests_preserve_caption_ordering(setup):
 
     tracker = BatchTracker()
     result, report = plan_creative(tracker, many_plans, setup[2], allowed_anchors=["center"])
-    assert target_batches == [[0, 1, 2, 3, 4, 5, 6, 7], [8]]
+    assert target_batches == [[0, 1, 2, 3], [4, 5, 6, 7], [8]]
     assert list(result.keys()) == list(range(9))
+
+
+def test_treatment_generation_token_limit_passed(setup):
+    many_plans = analyze_captions([
+        Caption([Word(f"w{i}", float(i), float(i + 1))]) for i in range(9)
+    ])
+    captured_max_tokens = []
+    class TokenTracker(OfflineProvider):
+        def request(self, stage, instruction, payload, images=(), max_tokens=None, **kwargs):
+            if stage == "captions":
+                captured_max_tokens.append(max_tokens)
+                rows = []
+                for i in payload["target_ids"]:
+                    row = proposal(i)
+                    row["emphasis"] = []
+                    row["lines"] = [dict(row["lines"][0], word_start=0, word_end=1)]
+                    rows.append(row)
+                return {"treatments": rows}
+            return super().request(stage, instruction, payload, images)
+
+    tracker = TokenTracker()
+    result, _ = plan_creative(tracker, many_plans, setup[2], allowed_anchors=["center"])
+    assert len(result) == 9
+    # Batches of size 4: min(2048, max(512, 4*320 + 128)) = 1408
+    assert captured_max_tokens[0] == 1408
+    assert captured_max_tokens[1] == 1408
+    # Batch of size 1: min(2048, max(512, 1*320 + 128)) = 512
+    assert captured_max_tokens[2] == 512
+
+
+def test_partial_batch_fallback_and_timeout_isolation(setup):
+    # 10 captions: batches [0..3], [4..7], [8..9]
+    # Batch 1 (4..7) times out or raises PlanningUnavailable;
+    # Batches 0 and 2 succeed. Only batch 1 should fall back.
+    many_plans = analyze_captions([
+        Caption([Word(f"w{i}", float(i), float(i + 1))]) for i in range(10)
+    ])
+    class FaultyBatchProvider(OfflineProvider):
+        def request(self, stage, instruction, payload, images=(), **kwargs):
+            if stage == "captions":
+                target_ids = payload["target_ids"]
+                if 4 in target_ids:
+                    raise PlanningUnavailable("Ollama text generation timed out")
+                rows = []
+                for i in target_ids:
+                    row = proposal(i)
+                    row["emphasis"] = []
+                    row["lines"] = [dict(row["lines"][0], word_start=0, word_end=1)]
+                    rows.append(row)
+                return {"treatments": rows}
+            return super().request(stage, instruction, payload, images)
+
+    result, report = plan_creative(FaultyBatchProvider(), many_plans, setup[2], allowed_anchors=["center"])
+    # Batch 0 (0,1,2,3) and Batch 2 (8,9) succeeded -> 6 captions
+    assert set(result.keys()) == {0, 1, 2, 3, 8, 9}
+    assert report["planned_count"] == 6
+    assert report["fallback_count"] == 4
+    assert any(r.get("stage") == "batch" and r.get("start") == 4 for r in report["rejected"])
+
 
 
 def test_production_pipeline_works_when_ollama_unavailable(setup):
