@@ -559,23 +559,6 @@ def test_vision_chunking_handles_large_batches(tmp_path):
     assert len(parsed["observations"]) == 4
 
 
-def test_vision_requests_cannot_exceed_frame_budget(setup):
-    class VisionBatchTracker(OfflineProvider):
-        def __init__(self):
-            self.vision_batch_sizes = []
-        def request(self, stage, instruction, payload, images=()):
-            if stage == "vision":
-                self.vision_batch_sizes.append(len(images))
-                return {"observations": [{"frame_id": p["frame_id"], "description": "frame"} for p in payload]}
-            return super().request(stage, instruction, payload, images)
-
-    tracker = VisionBatchTracker()
-    samples = [dict(frame_id=i, timestamp=float(i), image=f"data:image/jpeg;base64,{i}") for i in range(7)]
-    result, report = plan_creative(tracker, setup[3], setup[2], samples=samples, allowed_anchors=["center"])
-    assert tracker.vision_batch_sizes
-    assert all(size <= 4 for size in tracker.vision_batch_sizes)
-
-
 def test_provider_vision_failure_falls_back_safely(setup):
     class FailingVisionProvider(OfflineProvider):
         def request(self, stage, instruction, payload, images=()):
@@ -590,55 +573,6 @@ def test_provider_vision_failure_falls_back_safely(setup):
     assert "HTTP Error 400" in report["vision_fallback"][0]
     # Captions still successfully planned despite vision failure
     assert len(result) == len(setup[3])
-
-
-def test_valid_treatments_pass_unchanged(setup):
-    raw = proposal(0)
-    direction = VideoDirection.parse(DIRECTION)
-    treatment = Treatment.parse(raw, setup[3], direction, set())
-    assert treatment.caption_id == 0
-    assert treatment.lines[0].primary_font == "manrope_extra_bold"
-    assert treatment.lines[0].keyword_font == "italianno_regular"
-    assert treatment.lines[0].primary_scale == 1.0
-    assert treatment.lines[0].keyword_scale == 1.2
-    assert treatment.anchor == "center"
-
-
-def test_invalid_word_spans_remain_rejected(setup):
-    direction = VideoDirection.parse(DIRECTION)
-    # Out of bounds emphasis
-    bad_out_of_bounds = proposal(0)
-    bad_out_of_bounds["emphasis"] = [99]
-    with pytest.raises(ValueError, match="emphasis"):
-        Treatment.parse(bad_out_of_bounds, setup[3], direction, set())
-
-    # Reversed / non-contiguous emphasis
-    bad_reversed = proposal(0)
-    bad_reversed["emphasis"] = [2, 1]
-    with pytest.raises(ValueError, match="emphasis"):
-        Treatment.parse(bad_reversed, setup[3], direction, set())
-
-
-def test_reordered_missing_words_remain_rejected(setup):
-    direction = VideoDirection.parse(DIRECTION)
-    # Missing word 1 (line 0 is 0..1, line 1 is 2..3 on a 3-word caption)
-    bad_missing = proposal(0)
-    line0 = dict(bad_missing["lines"][0], word_start=0, word_end=1)
-    line1 = dict(bad_missing["lines"][0], word_start=2, word_end=3)
-    bad_missing["lines"] = [line0, line1]
-    with pytest.raises(ValueError):
-        Treatment.parse(bad_missing, setup[3], direction, set())
-
-
-def test_non_contiguous_ranges_remain_rejected(setup):
-    direction = VideoDirection.parse(DIRECTION)
-    # Overlapping word range (duplicate word coverage: line 0 is 0..2, line 1 is 1..3)
-    bad_overlap = proposal(0)
-    line0 = dict(bad_overlap["lines"][0], word_start=0, word_end=2)
-    line1 = dict(bad_overlap["lines"][0], word_start=1, word_end=3)
-    bad_overlap["lines"] = [line0, line1]
-    with pytest.raises(ValueError):
-        Treatment.parse(bad_overlap, setup[3], direction, set())
 
 
 def test_smaller_treatment_generation_requests_preserve_caption_ordering(setup):

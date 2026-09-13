@@ -28,6 +28,7 @@ Desktop.ini
 
 # Test / temp artifacts
 .pytest_cache/
+.ai-default*
 .coverage
 .coverage.*
 htmlcov/
