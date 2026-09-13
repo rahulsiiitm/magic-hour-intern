@@ -9,6 +9,7 @@ import time
 from io import BytesIO
 
 from .contracts import VERSION
+from ..typography import FONT_REGISTRY
 
 
 class PlanningUnavailable(RuntimeError):
@@ -139,7 +140,7 @@ class LocalJsonProvider:
                 row = dict(source)
                 cid = row.get("caption_id")
                 cap = captions_map.get(cid)
-                word_count = len(cap.get("words", [])) if cap else 0
+                word_count = cap.get("word_count") if cap and "word_count" in cap else (len(cap.get("words", [])) if cap else 0)
 
                 if "emphasis" not in row and "emphasize" in row:
                     row["emphasis"] = row["emphasize"]
@@ -236,7 +237,15 @@ class LocalJsonProvider:
         name_to_key = {v.lower(): k for k, v in available.items()} if isinstance(available, dict) else {}
         fonts = []
         for value in result.get("fonts", []):
-            resolved_key = value if value in available else name_to_key.get(str(value).lower())
+            resolved_key = (
+                value
+                if value in available
+                else (
+                    value
+                    if (value in FONT_REGISTRY and FONT_REGISTRY[value].path.is_file())
+                    else name_to_key.get(str(value).lower())
+                )
+            )
             if resolved_key and resolved_key not in fonts:
                 fonts.append(resolved_key)
             if len(fonts) == 3:
@@ -426,11 +435,12 @@ class LocalJsonProvider:
         if not ollama_url.startswith("http"):
             ollama_url = f"http://{ollama_url}"
         endpoint = f"{ollama_url.rstrip('/')}/api/chat"
+        user_content = json.dumps(payload, ensure_ascii=False)
         req_payload = {
             "model": self._clean_model_name(self.model),
             "messages": [
                 {"role": "system", "content": instruction},
-                {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
+                {"role": "user", "content": user_content},
             ],
             "stream": False,
             "format": "json",
@@ -445,6 +455,10 @@ class LocalJsonProvider:
         try:
             with urllib.request.urlopen(req, timeout=self.timeout) as response:
                 resp_json = json.loads(response.read().decode("utf-8"))
+                if hasattr(self, "_stage_stats") and self._stage_stats is not None:
+                    self._stage_stats["prompt_chars"] += len(instruction) + len(user_content)
+                    self._stage_stats["input_tokens"] += resp_json.get("prompt_eval_count") or 0
+                    self._stage_stats["output_tokens"] += resp_json.get("eval_count") or 0
                 return resp_json.get("message", {}).get("content", "")
         except Exception as exc:
             raise PlanningUnavailable(
@@ -506,6 +520,10 @@ class LocalJsonProvider:
         try:
             with urllib.request.urlopen(req, timeout=self.timeout) as response:
                 resp_json = json.loads(response.read().decode("utf-8"))
+                if hasattr(self, "_stage_stats") and self._stage_stats is not None:
+                    self._stage_stats["prompt_chars"] += len(content)
+                    self._stage_stats["input_tokens"] += resp_json.get("prompt_eval_count") or 0
+                    self._stage_stats["output_tokens"] += resp_json.get("eval_count") or 0
                 return resp_json.get("message", {}).get("content", "")
         except Exception as exc:
             raise PlanningUnavailable(
@@ -517,17 +535,47 @@ class LocalJsonProvider:
         is_vision = bool(images)
         target_model = self.vision_model if is_vision else self.model
         is_ollama = self._is_ollama(target_model)
+
+        captions_count = 0
+        if isinstance(payload, dict):
+            if "captions" in payload and isinstance(payload["captions"], list):
+                captions_count = len(payload["captions"])
+            elif "target_ids" in payload and isinstance(payload["target_ids"], list):
+                captions_count = len(payload["target_ids"])
+
+        observations_count = 0
+        if isinstance(payload, dict):
+            if "observations" in payload and isinstance(payload["observations"], list):
+                observations_count = len(payload["observations"])
+            elif "scene_observations" in payload and isinstance(payload["scene_observations"], list):
+                observations_count = len(payload["scene_observations"])
+
+        frames_count = len(images) if images else (len(payload) if stage == "vision" and isinstance(payload, list) else 0)
+
         if path.is_file():
             try:
                 cached = json.loads(path.read_text(encoding="utf-8"))
                 if isinstance(cached, dict):
-                    self.events.append(dict(stage=stage, cached=True, backend="ollama" if is_ollama else "local"))
+                    self.events.append(dict(
+                        stage=stage,
+                        cached=True,
+                        backend="ollama" if is_ollama else "local",
+                        model=target_model,
+                        elapsed_seconds=0.0,
+                        prompt_chars=0,
+                        input_tokens=0,
+                        output_tokens=0,
+                        captions_count=captions_count,
+                        frames_count=frames_count,
+                        observations_count=observations_count,
+                    ))
                     return self._constrain_result(stage, cached, payload)
             except (OSError, ValueError):
                 pass
         if time.monotonic() >= self.deadline:
             raise PlanningUnavailable("Local creative planning time budget exhausted")
         started = time.monotonic()
+        self._stage_stats = {"prompt_chars": 0, "input_tokens": 0, "output_tokens": 0}
         try:
             max_tokens = 256 if stage == "direction" else 4096
             if is_vision:
@@ -566,6 +614,17 @@ class LocalJsonProvider:
         except (OSError, RuntimeError, ValueError, TypeError, KeyError) as exc:
             raise PlanningUnavailable(f"Local model inference failed: {exc}") from exc
         self._write_cache(path, result)
-        self.events.append(dict(stage=stage, cached=False, backend="ollama" if is_ollama else "local",
-                                model=target_model, elapsed_seconds=round(time.monotonic() - started, 3)))
+        self.events.append(dict(
+            stage=stage,
+            cached=False,
+            backend="ollama" if is_ollama else "local",
+            model=target_model,
+            elapsed_seconds=round(time.monotonic() - started, 3),
+            prompt_chars=self._stage_stats.get("prompt_chars", 0),
+            input_tokens=self._stage_stats.get("input_tokens", 0),
+            output_tokens=self._stage_stats.get("output_tokens", 0),
+            captions_count=captions_count,
+            frames_count=frames_count,
+            observations_count=observations_count,
+        ))
         return result

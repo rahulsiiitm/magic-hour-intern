@@ -61,6 +61,8 @@ def test_v2_direction_receives_entire_semantic_catalog():
             return dict(treatments=[dict(caption_id=0,lines=[line],emphasis=[],anchor='center',uppercase=False,animation='none')])
     plans=analyze_captions([Caption([Word('Hello',0,1)])])
     treatments,_=plan_creative(Provider(),plans,VideoInfo(1280,720,30,2))
-    assert set(captured[0]['fonts'])==set(FONT_REGISTRY)
-    assert captured[0]['font_families']['Bungee']['category']=='display-sans'
-    assert treatments[0].lines[0].primary_font==key
+    assert set(captured[0]['font_families']) == {f.family for f in FONT_REGISTRY.values()}
+    assert all(k in FONT_REGISTRY for k in captured[0]['fonts'])
+    assert key in captured[0]['font_families']['Bungee']['keys']
+    assert captured[0]['font_families']['Bungee']['category'] == 'display-sans'
+    assert treatments[0].lines[0].primary_font == key

@@ -168,7 +168,9 @@ def run_contextual_planning(config, path, video, plans, states, placements, base
                             repaired = provider.request("repair", TREATMENT_PROMPT + " Repair these visually flagged captions conservatively.",
                                 dict(direction=asdict(direction), allowed_anchors=anchors,
                                      target_ids=flagged, previous_proposals=previous_proposals,
-                                     captions=[dict(caption_id=i, words=[w.text for w in plans[i].caption.words]) for i in flagged]),
+                                      captions=[dict(caption_id=i, word_count=len(plans[i].caption.words),
+                                                     indexed_words=[f"{idx}:{w.text}" for idx, w in enumerate(plans[i].caption.words)])
+                                                for i in flagged]),
                                 [images[ids.index(i)] for i in flagged])
                             for row in repaired.get("treatments", [])[:len(flagged)]:
                                 try:
