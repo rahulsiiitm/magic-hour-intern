@@ -530,7 +530,7 @@ class LocalJsonProvider:
                 f"Ollama vision generation failed for {self.vision_model}: {exc}. Using deterministic V3 fallback."
             ) from exc
 
-    def request(self, stage, instruction, payload, images=()):
+    def request(self, stage, instruction, payload, images=(), max_tokens=None, **kwargs):
         path = self._cache_path(stage, instruction, payload, images)
         is_vision = bool(images)
         target_model = self.vision_model if is_vision else self.model
@@ -577,15 +577,15 @@ class LocalJsonProvider:
         started = time.monotonic()
         self._stage_stats = {"prompt_chars": 0, "input_tokens": 0, "output_tokens": 0}
         try:
-            max_tokens = 256 if stage == "direction" else 4096
+            resolved_max_tokens = max_tokens if max_tokens is not None else (256 if stage == "direction" else 4096)
             if is_vision:
                 text = (self._generate_vision_ollama(instruction, payload, images)
                         if is_ollama else
                         self._generate_vision(instruction, payload, images))
             else:
-                text = (self._generate_text_ollama(instruction, payload, max_new_tokens=max_tokens)
+                text = (self._generate_text_ollama(instruction, payload, max_new_tokens=resolved_max_tokens)
                         if is_ollama else
-                        self._generate_text(instruction, payload, max_new_tokens=max_tokens))
+                        self._generate_text(instruction, payload, max_new_tokens=resolved_max_tokens))
             try:
                 raw_json = _json_object(text)
             except PlanningUnavailable:
