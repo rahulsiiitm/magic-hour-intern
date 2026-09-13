@@ -19,29 +19,22 @@ DIRECTION_PROMPT = (
     + "Return ONLY a JSON object: {\"fonts\": [\"<font_key_1>\", \"<font_key_2>\"], \"palette\": [\"#RRGGBB\", \"#RRGGBB\"], \"mood\": \"<emotion/tone summary>\"}."
 )
 VISION_PROMPT = DATA_RULE + "Describe each supplied frame for caption design. Return {observations:[{frame_id:int,description:string,protected_regions:[[x0,y0,x1,y1]]}]}. Coordinates are normalized 0..1. Protect faces, existing text, logos and important objects, not entire torsos. Be explicit about uncertainty."
-TREATMENT_PROMPT = DATA_RULE + """
-Act as a motion typography and subtitle designer. Return strict JSON {"treatments": [...]}.
-Create deliberate contrast and rhythm across captions: quiet supporting, medium emphasis, and occasional hero moments.
-Use only PRIMARY and KEYWORD roles. Do not make every caption dramatic.
-
-Each treatment must include:
-- caption_id: integer from target_ids
-- emphasis: 0 to 3 contiguous word indices from indexed_words (e.g. [1] or [0, 1] or []).
-- lines: array of 1 or 2 line objects. Line ranges MUST cover ALL words contiguously from 0 to word_count:
-  * If 1 line: word_start=0, word_end=word_count
-  * If 2 lines: line 0 has word_start=0, word_end=K; line 1 has word_start=K, word_end=word_count (1 <= K < word_count)
-  * primary_font, keyword_font: from direction.fonts
-  * primary_scale (0.65..1.5), keyword_scale (0.65..1.8)
-  * primary_color, keyword_color: from direction.palette
-  * alignment: "left", "center", or "right"
-- anchor: from allowed_anchors (default "bottom-center-safe")
-- uppercase: boolean (keyword casing)
-- animation: "none", "subtle", or "emphasis"
-- reason: short description (<=400 chars)
-- evidence: list of integer frame IDs from observations, or []
-
-Never emit top/upper placements, pixels, code, timestamps, or float indices.
-"""
+TREATMENT_PROMPT = (
+    DATA_RULE
+    + "Act as a motion typography and subtitle designer. Return strict JSON {\"treatments\": [...]}. "
+    + "Create rhythm: quiet supporting, medium emphasis, and occasional hero moments. "
+    + "Prefer single-line treatments unless a natural break requires two. "
+    + "Emit only fields consumed by the parser; omit reasoning, explanations, and markdown. "
+    + "For each caption in target_ids emit: "
+    + "{\"caption_id\": int, \"emphasis\": [int, ...], \"anchor\": str, \"uppercase\": bool, \"animation\": \"none\"|\"subtle\"|\"emphasis\", "
+    + "\"lines\": [{\"word_start\": int, \"word_end\": int, \"primary_font\": str, \"keyword_font\": str, "
+    + "\"primary_scale\": float, \"keyword_scale\": float, \"primary_color\": str, \"keyword_color\": str, \"alignment\": \"left\"|\"center\"|\"right\"}]}. "
+    + "Rules: "
+    + "emphasis: 0 to 3 contiguous word indices from indexed_words (e.g. [1] or []). "
+    + "lines: 1 or 2 line objects contiguously covering words 0 to word_count (line 0 starts at 0, last line ends at word_count). "
+    + "fonts: from direction.fonts. colors: from direction.palette. scales: 0.65..1.5 (primary), 0.65..1.8 (keyword). "
+    + "anchor: from allowed_anchors (default 'bottom-center-safe'). Never emit top anchors, pixels, or timestamps."
+)
 
 
 def plan_creative(provider, plans, video, *, samples=(), category=None, allowed_anchors=(), audio_cues=()):
@@ -91,7 +84,7 @@ def plan_creative(provider, plans, video, *, samples=(), category=None, allowed_
     report["direction"] = asdict(direction)
     result = {}
     evidence_ids = {o["frame_id"] for o in observations}
-    BATCH_SIZE = 8
+    BATCH_SIZE = 4
     for start in range(0, len(rows), BATCH_SIZE):
         targets = set(range(start, min(start + BATCH_SIZE, len(rows))))
         batch_captions = [
@@ -135,8 +128,12 @@ def plan_creative(provider, plans, video, *, samples=(), category=None, allowed_
                 if i < len(audio_cues)
             ],
         )
+        batch_max_tokens = min(2048, max(512, len(targets) * 320 + 128))
         try:
-            raw = provider.request("captions", TREATMENT_PROMPT, payload)
+            try:
+                raw = provider.request("captions", TREATMENT_PROMPT, payload, max_tokens=batch_max_tokens)
+            except TypeError:
+                raw = provider.request("captions", TREATMENT_PROMPT, payload)
             items = raw.get("treatments", [])
             if not isinstance(items, list) or len(items) > 24:
                 raise ValueError("Invalid treatment batch")
