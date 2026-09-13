@@ -90,6 +90,8 @@ class LocalJsonProvider:
             anchors = payload.get("allowed_anchors", [])
             evidence_ids = {item.get("frame_id") for item in payload.get("observations", [])
                             if isinstance(item, dict)}
+            captions_map = {c["caption_id"]: c for c in payload.get("captions", [])
+                            if isinstance(c, dict) and "caption_id" in c} if isinstance(payload, dict) else {}
             rows = result.get("treatments", [])
             if not isinstance(rows, list) or (not rows and isinstance(result, dict) and "caption_id" in result):
                 if isinstance(result, dict) and "caption_id" in result:
@@ -101,12 +103,50 @@ class LocalJsonProvider:
                 if not isinstance(source, dict):
                     continue
                 row = dict(source)
+                cid = row.get("caption_id")
+                cap = captions_map.get(cid)
+                word_count = len(cap.get("words", [])) if cap else 0
+
                 if "emphasis" not in row and "emphasize" in row:
                     row["emphasis"] = row["emphasize"]
+
+                raw_span = row.get("emphasis")
+                if word_count > 0 and isinstance(raw_span, (list, tuple)) and raw_span:
+                    valid_indices = [int(i) for i in raw_span
+                                     if (isinstance(i, int) or (isinstance(i, str) and i.isdigit()))
+                                     and 0 <= int(i) < word_count]
+                    if valid_indices:
+                        first_i = valid_indices[0]
+                        span_len = min(len(valid_indices), 3, word_count - first_i)
+                        row["emphasis"] = list(range(first_i, first_i + span_len))
+                    else:
+                        row["emphasis"] = []
+                elif word_count > 0:
+                    row["emphasis"] = []
+
                 lines = row.get("lines")
                 if isinstance(lines, list):
                     repaired_lines = []
-                    for source_line in lines:
+                    clean_lines = [dict(l) for l in lines if isinstance(l, dict)]
+                    if clean_lines and word_count > 0:
+                        clean_lines = clean_lines[:2]
+                        if len(clean_lines) == 1:
+                            clean_lines[0]["word_start"] = 0
+                            clean_lines[0]["word_end"] = word_count
+                        else:
+                            raw_end = clean_lines[0].get("word_end")
+                            raw_start = clean_lines[1].get("word_start")
+                            if isinstance(raw_end, int) and 1 <= raw_end < word_count:
+                                split = raw_end
+                            elif isinstance(raw_start, int) and 1 <= raw_start < word_count:
+                                split = raw_start
+                            else:
+                                split = max(1, word_count // 2)
+                            clean_lines[0]["word_start"] = 0
+                            clean_lines[0]["word_end"] = split
+                            clean_lines[1]["word_start"] = split
+                            clean_lines[1]["word_end"] = word_count
+                    for source_line in clean_lines or lines:
                         if not isinstance(source_line, dict):
                             repaired_lines.append(source_line)
                             continue
@@ -137,6 +177,25 @@ class LocalJsonProvider:
                                        and int(value) in evidence_ids]
                 constrained.append(row)
             return dict(result, treatments=constrained)
+        if stage == "vision":
+            if isinstance(result, dict) and "observations" in result:
+                obs = result.get("observations")
+                if isinstance(obs, list):
+                    clean_obs = []
+                    for item in obs:
+                        if not isinstance(item, dict):
+                            continue
+                        row = dict(item)
+                        fid = row.get("frame_id")
+                        if isinstance(fid, str) and fid.isdigit():
+                            row["frame_id"] = int(fid)
+                        elif isinstance(fid, float):
+                            row["frame_id"] = int(fid)
+                        if not isinstance(row.get("description"), str):
+                            row["description"] = "scene content"
+                        clean_obs.append(row)
+                    return dict(result, observations=clean_obs)
+            return result
         if stage != "direction":
             return result
         available = payload.get("fonts", {}) if isinstance(payload, dict) else {}
@@ -291,6 +350,33 @@ class LocalJsonProvider:
 
     def _generate_vision_ollama(self, instruction, payload, images):
         import urllib.request
+        if len(images) > 2 and isinstance(payload, list) and len(payload) == len(images):
+            combined_observations = []
+            for offset in range(0, len(images), 2):
+                chunk_images = images[offset : offset + 2]
+                chunk_payload = payload[offset : offset + 2]
+                chunk_text = self._generate_vision_ollama(instruction, chunk_payload, chunk_images)
+                try:
+                    chunk_json = _json_object(chunk_text)
+                    if isinstance(chunk_json, dict) and "observations" in chunk_json:
+                        combined_observations.extend(chunk_json["observations"])
+                except Exception:
+                    pass
+            return json.dumps({"observations": combined_observations})
+        if len(images) > 2 and isinstance(payload, dict) and "caption_ids" in payload and len(payload["caption_ids"]) == len(images):
+            combined_flagged = []
+            ids = payload["caption_ids"]
+            for offset in range(0, len(images), 2):
+                chunk_images = images[offset : offset + 2]
+                chunk_payload = dict(payload, caption_ids=ids[offset : offset + 2])
+                chunk_text = self._generate_vision_ollama(instruction, chunk_payload, chunk_images)
+                try:
+                    chunk_json = _json_object(chunk_text)
+                    if isinstance(chunk_json, dict) and "flagged" in chunk_json:
+                        combined_flagged.extend(chunk_json["flagged"])
+                except Exception:
+                    pass
+            return json.dumps({"flagged": combined_flagged})
         ollama_url = os.environ.get("OLLAMA_HOST", "http://localhost:11434")
         if not ollama_url.startswith("http"):
             ollama_url = f"http://{ollama_url}"

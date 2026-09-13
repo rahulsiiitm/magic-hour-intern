@@ -507,3 +507,178 @@ def test_enabled_vision_reaches_frame_sampler(setup):
         _, _, report = run_contextual_planning(config, *setup[1:])
     sample.assert_called_once()
     assert report["status"] == "applied"
+
+
+def test_local_treatment_constrains_emphasis_and_line_boundaries(tmp_path):
+    row = proposal(0)
+    row["emphasis"] = [1, 2, 3, 4]  # more than 3
+    row["lines"] = [
+        dict(row["lines"][0], word_start=0, word_end=1),
+        dict(row["lines"][0], word_start=3, word_end=5),  # gap and exceeds word_count
+    ]
+    raw = {"treatments": [row]}
+    payload = {
+        "direction": DIRECTION,
+        "allowed_anchors": ["center"],
+        "captions": [{"caption_id": 0, "words": ["word0", "word1", "word2", "word3"]}],
+    }
+    provider = LocalJsonProvider(tmp_path, model="fixture-local")
+    with patch.object(provider, "_generate_text", return_value=json.dumps(raw)):
+        result = provider.request("captions", "JSON", payload)
+    treatment = result["treatments"][0]
+    assert treatment["emphasis"] == [1, 2, 3]
+    lines = treatment["lines"]
+    assert len(lines) == 2
+    assert lines[0]["word_start"] == 0
+    assert lines[0]["word_end"] == 1
+    assert lines[1]["word_start"] == 1
+    assert lines[1]["word_end"] == 4
+
+
+def test_vision_chunking_handles_large_batches(tmp_path):
+    import io
+    provider = LocalJsonProvider(tmp_path, model="ollama:llama3.2", vision_model="ollama:moondream")
+    images = [f"data:image/jpeg;base64,{i}" for i in range(4)]
+    payload_obs = [{"frame_id": i, "timestamp": float(i)} for i in range(4)]
+
+    call_counts = []
+    def fake_urlopen(req, timeout=None):
+        req_data = json.loads(req.data.decode("utf-8"))
+        imgs = req_data["messages"][0]["images"]
+        call_counts.append(len(imgs))
+        obs = [{"frame_id": i, "description": "speaker"} for i in range(len(imgs))]
+        resp = {"message": {"content": json.dumps({"observations": obs})}}
+        bio = io.BytesIO(json.dumps(resp).encode("utf-8"))
+        return bio
+
+    with patch("urllib.request.urlopen", side_effect=fake_urlopen):
+        raw = provider._generate_vision_ollama("sample instruction", payload_obs, images)
+    parsed = json.loads(raw)
+    assert len(call_counts) == 2
+    assert call_counts == [2, 2]
+    assert len(parsed["observations"]) == 4
+
+
+def test_vision_requests_cannot_exceed_frame_budget(setup):
+    class VisionBatchTracker(OfflineProvider):
+        def __init__(self):
+            self.vision_batch_sizes = []
+        def request(self, stage, instruction, payload, images=()):
+            if stage == "vision":
+                self.vision_batch_sizes.append(len(images))
+                return {"observations": [{"frame_id": p["frame_id"], "description": "frame"} for p in payload]}
+            return super().request(stage, instruction, payload, images)
+
+    tracker = VisionBatchTracker()
+    samples = [dict(frame_id=i, timestamp=float(i), image=f"data:image/jpeg;base64,{i}") for i in range(7)]
+    result, report = plan_creative(tracker, setup[3], setup[2], samples=samples, allowed_anchors=["center"])
+    assert tracker.vision_batch_sizes
+    assert all(size <= 4 for size in tracker.vision_batch_sizes)
+
+
+def test_provider_vision_failure_falls_back_safely(setup):
+    class FailingVisionProvider(OfflineProvider):
+        def request(self, stage, instruction, payload, images=()):
+            if stage == "vision":
+                raise PlanningUnavailable("HTTP Error 400: Context limit exceeded")
+            return super().request(stage, instruction, payload, images)
+
+    provider = FailingVisionProvider()
+    samples = [dict(frame_id=i, timestamp=float(i), image=f"data:image/jpeg;base64,{i}") for i in range(4)]
+    result, report = plan_creative(provider, setup[3], setup[2], samples=samples, allowed_anchors=["center"])
+    assert report["vision_fallback"]
+    assert "HTTP Error 400" in report["vision_fallback"][0]
+    # Captions still successfully planned despite vision failure
+    assert len(result) == len(setup[3])
+
+
+def test_valid_treatments_pass_unchanged(setup):
+    raw = proposal(0)
+    direction = VideoDirection.parse(DIRECTION)
+    treatment = Treatment.parse(raw, setup[3], direction, set())
+    assert treatment.caption_id == 0
+    assert treatment.lines[0].primary_font == "manrope_extra_bold"
+    assert treatment.lines[0].keyword_font == "italianno_regular"
+    assert treatment.lines[0].primary_scale == 1.0
+    assert treatment.lines[0].keyword_scale == 1.2
+    assert treatment.anchor == "center"
+
+
+def test_invalid_word_spans_remain_rejected(setup):
+    direction = VideoDirection.parse(DIRECTION)
+    # Out of bounds emphasis
+    bad_out_of_bounds = proposal(0)
+    bad_out_of_bounds["emphasis"] = [99]
+    with pytest.raises(ValueError, match="emphasis"):
+        Treatment.parse(bad_out_of_bounds, setup[3], direction, set())
+
+    # Reversed / non-contiguous emphasis
+    bad_reversed = proposal(0)
+    bad_reversed["emphasis"] = [2, 1]
+    with pytest.raises(ValueError, match="emphasis"):
+        Treatment.parse(bad_reversed, setup[3], direction, set())
+
+
+def test_reordered_missing_words_remain_rejected(setup):
+    direction = VideoDirection.parse(DIRECTION)
+    # Missing word 1 (line 0 is 0..1, line 1 is 2..3 on a 3-word caption)
+    bad_missing = proposal(0)
+    line0 = dict(bad_missing["lines"][0], word_start=0, word_end=1)
+    line1 = dict(bad_missing["lines"][0], word_start=2, word_end=3)
+    bad_missing["lines"] = [line0, line1]
+    with pytest.raises(ValueError):
+        Treatment.parse(bad_missing, setup[3], direction, set())
+
+
+def test_non_contiguous_ranges_remain_rejected(setup):
+    direction = VideoDirection.parse(DIRECTION)
+    # Overlapping word range (duplicate word coverage: line 0 is 0..2, line 1 is 1..3)
+    bad_overlap = proposal(0)
+    line0 = dict(bad_overlap["lines"][0], word_start=0, word_end=2)
+    line1 = dict(bad_overlap["lines"][0], word_start=1, word_end=3)
+    bad_overlap["lines"] = [line0, line1]
+    with pytest.raises(ValueError):
+        Treatment.parse(bad_overlap, setup[3], direction, set())
+
+
+def test_smaller_treatment_generation_requests_preserve_caption_ordering(setup):
+    # 9 captions should be batched into [0..7], [8] with BATCH_SIZE = 8
+    many_plans = analyze_captions([
+        Caption([Word(f"w{i}", float(i), float(i + 1))]) for i in range(9)
+    ])
+    target_batches = []
+    class BatchTracker(OfflineProvider):
+        def request(self, stage, instruction, payload, images=()):
+            if stage == "captions":
+                target_batches.append(list(payload["target_ids"]))
+                rows = []
+                for i in payload["target_ids"]:
+                    row = proposal(i)
+                    row["emphasis"] = []
+                    row["lines"] = [dict(row["lines"][0], word_start=0, word_end=1)]
+                    rows.append(row)
+                return {"treatments": rows}
+            return super().request(stage, instruction, payload, images)
+
+    tracker = BatchTracker()
+    result, report = plan_creative(tracker, many_plans, setup[2], allowed_anchors=["center"])
+    assert target_batches == [[0, 1, 2, 3, 4, 5, 6, 7], [8]]
+    assert list(result.keys()) == list(range(9))
+
+
+def test_production_pipeline_works_when_ollama_unavailable(setup):
+    from magic_hour_subtitles.pipeline import run_pipeline
+    config, _, video, plans, states, placements, _, _ = setup
+    words_list = [w for p in plans for w in p.caption.words]
+    with patch("magic_hour_subtitles.pipeline.transcribe", return_value=words_list), \
+         patch("magic_hour_subtitles.pipeline.align_words", side_effect=lambda _, w, **kw: w), \
+         patch("magic_hour_subtitles.creative_planning.runtime.LocalJsonProvider") as mock_prov:
+        mock_prov.return_value.vision_model = "moondream"
+        mock_prov.return_value.events = []
+        mock_prov.return_value.request.side_effect = PlanningUnavailable("Connection refused: Ollama down")
+        # Ensure run_contextual_planning falls back safely
+        fallback_states, fallback_placements, report = run_contextual_planning(config, setup[1], video, plans, states, placements, setup[6], setup[7])
+        assert report["status"] == "fallback"
+        assert fallback_states is states
+
+

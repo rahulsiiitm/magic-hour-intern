@@ -20,21 +20,27 @@ DIRECTION_PROMPT = (
 )
 VISION_PROMPT = DATA_RULE + "Describe each supplied frame for caption design. Return {observations:[{frame_id:int,description:string,protected_regions:[[x0,y0,x1,y1]]}]}. Coordinates are normalized 0..1. Protect faces, existing text, logos and important objects, not entire torsos. Be explicit about uncertainty."
 TREATMENT_PROMPT = DATA_RULE + """
-Act as a motion typography / subtitle designer. Consider meaning, current scene
-observations, global video direction, audio/prosody, neighboring captions and recent
-proposed design history. Create deliberate contrast and rhythm: quiet, supporting,
-medium emphasis and occasional hero moments. Restraint is desirable.
-Use only PRIMARY and KEYWORD roles. Return strict JSON {"treatments": [...]}.
-Each treatment: caption_id, emphasis (0..3 contiguous original-word indices),
-lines (one or two), anchor from allowed_anchors, uppercase (keyword casing boolean),
-animation (none/subtle/emphasis), reason (<=400 characters), evidence (frame IDs).
-Each line: word_start (inclusive), word_end (exclusive), primary_font, keyword_font
-(from direction.fonts), primary_scale (.65..1.5), keyword_scale (.65..1.8),
-primary_color, keyword_color (from direction.palette), alignment (left/center/right).
-Cover ALL original words exactly once in order with contiguous nonempty ranges.
-Explicit line breaks are preserved. Fonts and sizes may differ on both lines.
-Never emit top/upper placements, pixels, renderer code or individual-word styles.
-Do not rewrite, omit, duplicate or invent speech. Do not make every caption dramatic.
+Act as a motion typography and subtitle designer. Return strict JSON {"treatments": [...]}.
+Create deliberate contrast and rhythm across captions: quiet supporting, medium emphasis, and occasional hero moments.
+Use only PRIMARY and KEYWORD roles. Do not make every caption dramatic.
+
+Each treatment must include:
+- caption_id: integer from target_ids
+- emphasis: 0 to 3 contiguous word indices from indexed_words (e.g. [1] or [0, 1] or []).
+- lines: array of 1 or 2 line objects. Line ranges MUST cover ALL words contiguously from 0 to word_count:
+  * If 1 line: word_start=0, word_end=word_count
+  * If 2 lines: line 0 has word_start=0, word_end=K; line 1 has word_start=K, word_end=word_count (1 <= K < word_count)
+  * primary_font, keyword_font: from direction.fonts
+  * primary_scale (0.65..1.5), keyword_scale (0.65..1.8)
+  * primary_color, keyword_color: from direction.palette
+  * alignment: "left", "center", or "right"
+- anchor: from allowed_anchors (default "bottom-center-safe")
+- uppercase: boolean (keyword casing)
+- animation: "none", "subtle", or "emphasis"
+- reason: short description (<=400 chars)
+- evidence: list of integer frame IDs from observations, or []
+
+Never emit top/upper placements, pixels, code, timestamps, or float indices.
 """
 
 
@@ -58,7 +64,10 @@ def plan_creative(provider, plans, video, *, samples=(), category=None, allowed_
     # Bounded first release: captions beyond the budget retain normal rules.
     rows = [dict(caption_id=i, start=p.caption.start, end=p.caption.end,
                  words=[w.text for w in p.caption.words],
-                 scene_observations=observations_for_caption(observations, p.caption.start, p.caption.end)) for i, p in enumerate(plans[:240])]
+                 word_count=len(p.caption.words),
+                 indexed_words=[f"{idx}:{w.text}" for idx, w in enumerate(p.caption.words)],
+                 scene_observations=observations_for_caption(observations, p.caption.start, p.caption.end))
+            for i, p in enumerate(plans[:240])]
     if not rows:
         report["error"] = "No captions to plan"
         return {}, report

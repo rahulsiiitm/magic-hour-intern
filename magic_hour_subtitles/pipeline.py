@@ -838,6 +838,25 @@ def run_pipeline(
         )
         print(f"Animation policy: {animation_policy or 'legacy'}")
         print(f"Renderer: {style_behavior.version.value}")
+        plan_status = (
+            creative_diagnostics.get("contextual", {}).get("status")
+            if (config.ai_creative or config.creative_plan)
+            else "deterministic"
+        )
+        cat_name = (effective_category or ContentCategory.OTHER).value if effective_category else "none"
+        style_name = profile.style_family.value if profile else "default"
+        comp_name = composition_policy.composition.value if composition_policy else "default"
+        place_name = "smart" if config.smart_placement else resolved_layout.position
+        anim_name = animation_policy or "legacy"
+        rend_name = style_behavior.version.value
+        norm_font = Path(resolved_style.font_path).stem if resolved_style.font_path else "default"
+        hero_font = Path(resolved_style.editorial_font_path).stem if resolved_style.editorial_font_path else norm_font
+        print(
+            f"\nPIPELINE RESOLUTION TRACE:\n"
+            f"  Category [{cat_name}] -> Style [{style_name}] -> Creative [{plan_status}] "
+            f"-> Fonts [{norm_font} / {hero_font}] "
+            f"-> Composition [{comp_name}] -> Placement [{place_name}] -> Animation [{anim_name}] -> Renderer [{rend_name}]"
+        )
 
     compose_kwargs = dict(
         source_video=input_path,

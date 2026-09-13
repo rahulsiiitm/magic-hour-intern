@@ -66,7 +66,26 @@ VIDEOS = {
     "tech_product": {
         "file": INPUTS / "asus_product_tech.mp4",
         "label": "Tech / Product Review",
-        "content_category": "product-tech",
+        "expected_category": "product-tech",
+        "content_category": None,
+    },
+    "podcast_interview": {
+        "file": GENRE_INPUTS / "podcast_interview_01.webm",
+        "label": "Podcast / Interview",
+        "expected_category": "podcast-interview",
+        "content_category": None,
+    },
+    "talking_head": {
+        "file": GENRE_INPUTS / "talking_head_explainer_01.webm",
+        "label": "Talking Head / Explainer",
+        "expected_category": "educational-tutorial",
+        "content_category": None,
+    },
+    "social_reaction": {
+        "file": GENRE_INPUTS / "social_reaction_01.webm",
+        "label": "Social Reaction",
+        "expected_category": "social-entertainment",
+        "content_category": None,
     },
 }
 
@@ -261,21 +280,91 @@ def _evaluate_caption(treatment: dict, observations: list[dict]) -> dict:
     }
 
 
+def _compute_acceptance_metrics(baseline: dict, ai: dict) -> dict[str, Any]:
+    diag = ai.get("diagnostics", {})
+    val = diag.get("validation", {})
+    applied_list = val.get("applied", [])
+    val_rejected = val.get("rejected", [])
+    diag_rejected = diag.get("rejected", [])
+    all_rejections = diag_rejected + val_rejected
+
+    invalid_emphasis = 0
+    coverage_mismatch = 0
+    non_contiguous = 0
+    timeouts = 0
+    rejection_reasons = []
+
+    for item in all_rejections:
+        if isinstance(item, dict):
+            err = str(item.get("error", ""))
+            cid = item.get("caption_id")
+            stage = item.get("stage", "validation")
+            rejection_reasons.append({"caption_id": cid, "stage": stage, "error": err})
+        else:
+            err = str(item)
+            rejection_reasons.append({"caption_id": None, "stage": "unknown", "error": err})
+        err_lower = err.lower()
+        if "emphasis" in err_lower:
+            invalid_emphasis += 1
+        if "coverage" in err_lower or "missing" in err_lower or "duplicate" in err_lower or "reordered" in err_lower:
+            coverage_mismatch += 1
+        if "contiguous" in err_lower:
+            non_contiguous += 1
+        if "timed out" in err_lower or "timeout" in err_lower:
+            timeouts += 1
+
+    requests = diag.get("requests", [])
+    vision_requests = [r for r in requests if r.get("stage") == "vision"]
+    vision_fallbacks = diag.get("vision_fallback", [])
+    vision_fallback_count = len(vision_fallbacks)
+    observations = diag.get("observations", [])
+    if vision_requests:
+        vision_success_count = max(0, len(vision_requests) - vision_fallback_count)
+    else:
+        vision_success_count = 1 if (observations and not vision_fallbacks) else 0
+
+    accepted_count = len(applied_list)
+    rejected_count = len(val_rejected) + len([r for r in diag_rejected if r.get("stage") == "caption"])
+    planned = diag.get("planned_count", 0)
+    fallbacks = diag.get("fallback_count", 0)
+    total_captions = planned + fallbacks
+    if total_captions == 0:
+        total_captions = accepted_count + len(val_rejected)
+    total_requests = total_captions
+    acceptance_rate = (accepted_count / total_captions * 100.0) if total_captions > 0 else 0.0
+
+    return {
+        "total_captions": total_captions,
+        "total_treatment_requests": total_requests,
+        "accepted_treatments": accepted_count,
+        "rejected_treatments": rejected_count,
+        "fallback_count": fallbacks if fallbacks else (total_captions - accepted_count),
+        "invalid_emphasis_count": invalid_emphasis,
+        "coverage_mismatch_count": coverage_mismatch,
+        "non_contiguous_range_count": non_contiguous,
+        "timeout_count": timeouts,
+        "vision_success_count": vision_success_count,
+        "vision_fallback_count": vision_fallback_count,
+        "treatment_acceptance_rate": round(acceptance_rate, 1),
+        "rejection_reasons": rejection_reasons,
+    }
+
+
 def _compare_variants(baseline: dict, ai: dict) -> dict:
     """High-level delta between baseline and AI variant reports."""
     b_diag = baseline.get("diagnostics", {})
     a_diag = ai.get("diagnostics", {})
-    b_val  = b_diag.get("validation", {})
-    a_val  = a_diag.get("validation", {})
+    metrics = _compute_acceptance_metrics(baseline, ai)
     return {
         "baseline_elapsed_s": baseline.get("elapsed_s"),
         "ai_elapsed_s":       ai.get("elapsed_s"),
         "ai_status":          a_diag.get("status"),
-        "ai_applied":         len(a_val.get("applied", [])),
-        "ai_rejected":        len(a_val.get("rejected", [])),
+        "ai_applied":         metrics["accepted_treatments"],
+        "ai_rejected":        metrics["rejected_treatments"],
         "baseline_video":     baseline.get("video"),
         "ai_video":           ai.get("video"),
         "direction":          a_diag.get("direction"),
+        "metrics":            metrics,
     }
 
 
@@ -408,20 +497,23 @@ def _write_markdown_report(results: dict, failure_tally: Counter, path: Path) ->
         "",
         "## Summary",
         "",
-        "| Video | AI Applied | AI Rejected | Issues | Direction Mood |",
-        "|-------|-----------|------------|--------|----------------|",
+        "| Video | Captions | Accepted | Rejected | Fallbacks | Accept Rate | Vision OK/Err | Direction Mood |",
+        "|-------|----------|----------|----------|-----------|-------------|---------------|----------------|",
     ]
     for vk, v in results.items():
         c = v["comparison"]
-        mood = (c.get("direction") or {}).get("mood", "–")[:60]
-        issues = sum(len(e["issues"]) for e in v["caption_evals"])
+        m = c.get("metrics", {})
+        mood = (c.get("direction") or {}).get("mood", "–")[:40]
         lines.append(
-            f"| {v['label']} | {c['ai_applied']} | {c['ai_rejected']} "
-            f"| {issues} | {mood} |"
+            f"| {v['label']} | {m.get('total_captions', '-')} | {m.get('accepted_treatments', c['ai_applied'])} "
+            f"| {m.get('rejected_treatments', c['ai_rejected'])} | {m.get('fallback_count', '-')} "
+            f"| {m.get('treatment_acceptance_rate', '-')}% | {m.get('vision_success_count', 0)}/{m.get('vision_fallback_count', 0)} "
+            f"| {mood} |"
         )
     lines += ["", "---", ""]
 
     for vk, v in results.items():
+        m = v["comparison"].get("metrics", {})
         lines += [
             f"## {v['label']}",
             "",
@@ -429,6 +521,21 @@ def _write_markdown_report(results: dict, failure_tally: Counter, path: Path) ->
             f"**AI video:** `{Path(v['ai']['video']).name}`  ",
             f"**Baseline time:** {v['baseline']['elapsed_s']}s  ",
             f"**AI time:** {v['ai']['elapsed_s']}s  ",
+            "",
+            "### Acceptance Metrics",
+            "",
+            f"- **Total Captions:** {m.get('total_captions', 0)}",
+            f"- **Total Treatment Requests:** {m.get('total_treatment_requests', 0)}",
+            f"- **Accepted Treatments:** {m.get('accepted_treatments', 0)}",
+            f"- **Rejected Treatments:** {m.get('rejected_treatments', 0)}",
+            f"- **Fallback Count:** {m.get('fallback_count', 0)}",
+            f"- **Invalid Emphasis Count:** {m.get('invalid_emphasis_count', 0)}",
+            f"- **Coverage Mismatch Count:** {m.get('coverage_mismatch_count', 0)}",
+            f"- **Non-Contiguous Range Count:** {m.get('non_contiguous_range_count', 0)}",
+            f"- **Timeout Count:** {m.get('timeout_count', 0)}",
+            f"- **Vision Success Count:** {m.get('vision_success_count', 0)}",
+            f"- **Vision Fallback Count:** {m.get('vision_fallback_count', 0)}",
+            f"- **Treatment Acceptance Rate:** {m.get('treatment_acceptance_rate', 0.0)}%",
             "",
         ]
         direction = (v["comparison"].get("direction") or {})
