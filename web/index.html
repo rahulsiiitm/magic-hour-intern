@@ -93,10 +93,16 @@
             </select>
           </div>
 
-          <button id="generate-btn" class="btn-generate" disabled>
-            <span class="spinner" id="btn-spinner" style="display: none;"></span>
-            <span class="btn-text">Generate Subtitles</span>
-          </button>
+          <div class="gen-actions-row">
+            <button id="generate-btn" class="btn-generate" disabled>
+              <span class="spinner" id="btn-spinner" style="display: none;"></span>
+              <span class="btn-text">Generate Subtitles</span>
+            </button>
+            <button id="cancel-btn" class="btn-cancel" style="display: none;" title="Cancel running pipeline">
+              <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+              Cancel
+            </button>
+          </div>
         </div>
 
         <!-- Progress / Telemetry Panel -->

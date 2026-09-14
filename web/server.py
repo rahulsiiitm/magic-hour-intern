@@ -19,7 +19,7 @@ import time
 import traceback
 import uuid
 from http import HTTPStatus
-from http.server import HTTPServer, BaseHTTPRequestHandler
+from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import parse_qs, unquote, urlparse
 
 # Ensure repository root is on sys.path
@@ -146,6 +146,11 @@ def run_pipeline_worker(job_id: str, params: dict) -> None:
     }
 
     def progress_callback(stage: str, current: int, total: int):
+        with JOBS_LOCK:
+            job_data = JOBS.get(job_id)
+            if job_data and job_data.get("cancelled"):
+                raise RuntimeError("Job cancelled by user.")
+
         msg = f"{stage} ({current}/{total})" if total > 0 else stage
         base_pct = 10
         for s_key, (low, high) in stage_weights.items():
@@ -244,12 +249,15 @@ def run_pipeline_worker(job_id: str, params: dict) -> None:
             result=result_payload,
         )
     except Exception as exc:
-        logger.error(f"Job {job_id} failed: {exc}", exc_info=True)
-        append_job_log(job_id, f"ERROR: {exc}\n{traceback.format_exc()}")
+        is_cancel = "cancelled" in str(exc).lower()
+        new_status = "cancelled" if is_cancel else "failed"
+        new_stage = "Cancelled" if is_cancel else "Failed"
+        logger.info(f"Job {job_id} {new_status}: {exc}")
+        append_job_log(job_id, f"STOPPED: {exc}")
         update_job(
             job_id,
-            status="failed",
-            stage="Failed",
+            status=new_status,
+            stage=new_stage,
             error=str(exc),
         )
 
@@ -288,6 +296,8 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
             rel_path = path.replace("/static/", "")
             file_path = WEB_DIR / rel_path
             return self.serve_file(file_path)
+        elif path == "/api/active-job":
+            return self.handle_active_job()
         elif path == "/api/samples":
             return self.handle_samples()
         elif path == "/api/presets":
@@ -308,8 +318,41 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
             return self.handle_upload()
         elif path == "/api/generate":
             return self.handle_generate()
+        elif path.startswith("/api/jobs/") and path.endswith("/cancel"):
+            parts = path.strip("/").split("/")
+            if len(parts) >= 3:
+                job_id = parts[2]
+                return self.handle_cancel(job_id)
+            return self.send_error(400, "Bad cancel path")
         else:
             self.send_error(404, "Not Found")
+
+    def handle_active_job(self):
+        with JOBS_LOCK:
+            for j in reversed(list(JOBS.values())):
+                if j.get("status") in ("running", "queued"):
+                    clean = {k: v for k, v in j.items() if k not in ("cancel_event",)}
+                    return self.send_json({"active": True, "job": clean})
+            # If there is a recently completed job, return it
+            for j in reversed(list(JOBS.values())):
+                if j.get("status") == "completed":
+                    clean = {k: v for k, v in j.items() if k not in ("cancel_event",)}
+                    return self.send_json({"active": False, "recent_job": clean})
+            return self.send_json({"active": False})
+
+    def handle_cancel(self, job_id: str):
+        with JOBS_LOCK:
+            job = JOBS.get(job_id)
+            if not job:
+                return self.send_error(404, "Job not found")
+            job["cancelled"] = True
+            job["status"] = "cancelled"
+            job["stage"] = "Cancelled"
+            job["logs"].append({
+                "time": round(time.time(), 2),
+                "msg": "Cancellation signal received from user.",
+            })
+        self.send_json({"success": True, "job_id": job_id, "status": "cancelled"})
 
     def handle_samples(self):
         samples = []
@@ -533,12 +576,12 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
                         break
                     self.wfile.write(chunk)
                     bytes_left -= len(chunk)
-        except (ConnectionResetError, BrokenPipeError):
+        except (ConnectionResetError, BrokenPipeError, ConnectionAbortedError, OSError):
             pass
 
 
 def run_studio_server(host: str = "127.0.0.1", port: int = 8080):
-    server = HTTPServer((host, port), StudioRequestHandler)
+    server = ThreadingHTTPServer((host, port), StudioRequestHandler)
     print(f"\n=======================================================")
     print(f"  Magic Hour Subtitle Studio — Active")
     print(f"  URL: http://{host}:{port}")

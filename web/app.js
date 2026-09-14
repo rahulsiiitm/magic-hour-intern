@@ -1,4 +1,4 @@
-// Magic Hour Subtitle Studio — Single Viewport Controller
+// Magic Hour Subtitle Studio — Single Viewport Controller with Auto-Resume & Cancellation
 
 (function () {
   'use strict';
@@ -20,6 +20,7 @@
 
   const presetSelect = document.getElementById('preset-select');
   const generateBtn = document.getElementById('generate-btn');
+  const cancelBtn = document.getElementById('cancel-btn');
   const btnSpinner = document.getElementById('btn-spinner');
 
   const progressCard = document.getElementById('progress-card');
@@ -55,6 +56,7 @@
     setupEventListeners();
     await loadPresetsAndStatus();
     await loadSamples();
+    await checkActiveJob();
   }
 
   function setupEventListeners() {
@@ -83,6 +85,9 @@
     // Generate click
     generateBtn.addEventListener('click', startGeneration);
 
+    // Cancel click
+    cancelBtn.addEventListener('click', cancelCurrentJob);
+
     // Deck View Tabs
     deckTabs.forEach(tab => {
       tab.addEventListener('click', () => switchView(tab.dataset.view));
@@ -101,6 +106,70 @@
     });
 
     syncPlayBtn.addEventListener('click', toggleSyncPlay);
+  }
+
+  // Auto-detect active backend task after page reload
+  async function checkActiveJob() {
+    try {
+      const res = await fetch('/api/active-job');
+      const data = await res.json();
+
+      if (data.active && data.job) {
+        const job = data.job;
+        currentJobId = job.job_id;
+        isGenerating = true;
+
+        generateBtn.disabled = true;
+        btnSpinner.style.display = 'inline-block';
+        generateBtn.querySelector('.btn-text').textContent = 'Processing...';
+        cancelBtn.style.display = 'inline-flex';
+
+        if (job.params && job.params.input_video) {
+          const fn = job.params.input_video.split(/[/\\]/).pop();
+          videoMeta.style.display = 'flex';
+          metaFilename.textContent = fn;
+        }
+
+        progressCard.style.display = 'block';
+        progressFill.style.width = `${job.percent || 5}%`;
+        progressPct.textContent = `${job.percent || 5}%`;
+        stageName.textContent = job.stage || 'Processing in background...';
+
+        if (job.logs && job.logs.length) {
+          terminalLogs.innerHTML = job.logs.map(l => `<div>&gt; ${l.msg}</div>`).join('');
+          terminalLogs.scrollTop = terminalLogs.scrollHeight;
+        }
+
+        terminalLogs.innerHTML += `<div>&gt; [AUTO-RESUME] Reconnected to background pipeline session.</div>`;
+        pollJobStatus();
+      } else if (!data.active && data.recent_job && data.recent_job.result) {
+        // Load recent completed job if available
+        handleJobCompleted(data.recent_job.result);
+      }
+    } catch (err) {
+      console.warn('Check active job error:', err);
+    }
+  }
+
+  async function cancelCurrentJob() {
+    if (!currentJobId) return;
+    cancelBtn.disabled = true;
+    cancelBtn.innerHTML = `Cancelling...`;
+
+    try {
+      const res = await fetch(`/api/jobs/${currentJobId}/cancel`, { method: 'POST' });
+      const data = await res.json();
+      stageName.textContent = 'Cancelled by user';
+      progressFill.style.backgroundColor = '#ef4444';
+      terminalLogs.innerHTML += `<div>&gt; [USER CANCEL] Pipeline abort signal delivered.</div>`;
+      terminalLogs.scrollTop = terminalLogs.scrollHeight;
+      clearInterval(pollInterval);
+      setTimeout(resetGenButton, 800);
+    } catch (err) {
+      alert('Failed to cancel job: ' + err.message);
+      cancelBtn.disabled = false;
+      cancelBtn.innerHTML = `Cancel`;
+    }
   }
 
   async function loadPresetsAndStatus() {
@@ -156,7 +225,7 @@
         sampleGrid.appendChild(chip);
       });
 
-      if (samples.length > 0) {
+      if (samples.length > 0 && !selectedVideo) {
         selectVideo(samples[0]);
       }
     } catch (err) {
@@ -251,8 +320,12 @@
     generateBtn.disabled = true;
     btnSpinner.style.display = 'inline-block';
     generateBtn.querySelector('.btn-text').textContent = 'Processing...';
+    cancelBtn.style.display = 'inline-flex';
+    cancelBtn.disabled = false;
+    cancelBtn.innerHTML = `<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg> Cancel`;
 
     progressCard.style.display = 'block';
+    progressFill.style.backgroundColor = 'var(--sky)';
     progressFill.style.width = '5%';
     progressPct.textContent = '5%';
     stageName.textContent = 'Initializing...';
@@ -305,6 +378,10 @@
         if (job.status === 'completed') {
           clearInterval(pollInterval);
           handleJobCompleted(job.result);
+        } else if (job.status === 'cancelled') {
+          clearInterval(pollInterval);
+          stageName.textContent = 'Pipeline cancelled';
+          resetGenButton();
         } else if (job.status === 'failed') {
           clearInterval(pollInterval);
           alert('Generation failed: ' + (job.error || 'Check logs'));
@@ -393,6 +470,8 @@
     generateBtn.disabled = false;
     btnSpinner.style.display = 'none';
     generateBtn.querySelector('.btn-text').textContent = 'Generate Subtitles';
+    cancelBtn.style.display = 'none';
+    cancelBtn.disabled = false;
   }
 
 })();
