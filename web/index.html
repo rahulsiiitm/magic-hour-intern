@@ -1,0 +1,297 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Magic Hour — Subtitle Studio</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <div class="studio-app">
+    <!-- Top Studio Header -->
+    <header class="studio-header">
+      <div class="brand-group">
+        <div class="brand-icon">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
+          </svg>
+        </div>
+        <div class="brand-title">
+          <span class="brand-name">Magic Hour</span>
+          <span class="brand-sub">Subtitle Studio</span>
+        </div>
+      </div>
+
+      <div class="system-telemetry">
+        <div class="telemetry-pill" id="ollama-status">
+          <span class="status-dot"></span>
+          <span class="pill-label">Local Ollama</span>
+          <span class="pill-value" id="ollama-val">Checking...</span>
+        </div>
+        <div class="telemetry-pill">
+          <span class="pill-label">Engine</span>
+          <span class="pill-value highlight">V3 + Creative V2</span>
+        </div>
+        <div class="telemetry-pill">
+          <span class="pill-label">Renderer</span>
+          <span class="pill-value">Safe-Margin 1080p</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Workspace Grid -->
+    <main class="studio-workspace">
+      <!-- Left Sidebar: Controls & Inputs -->
+      <section class="control-panel">
+        
+        <!-- Video Source Card -->
+        <div class="studio-card">
+          <div class="card-header">
+            <span class="card-step">01</span>
+            <h2>Source Video</h2>
+          </div>
+
+          <!-- Drag and drop zone -->
+          <div class="dropzone" id="dropzone">
+            <input type="file" id="file-input" accept="video/mp4,video/quicktime,video/webm" hidden>
+            <div class="dropzone-icon">
+              <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <polyline points="17 8 12 3 7 8"></polyline>
+                <line x1="12" y1="3" x2="12" y2="15"></line>
+              </svg>
+            </div>
+            <p class="dropzone-primary">Drop video file here or <span class="browse-link">browse</span></p>
+            <p class="dropzone-hint">Supports MP4, MOV, WebM (up to 250MB)</p>
+          </div>
+
+          <!-- Pre-loaded Benchmark Samples -->
+          <div class="samples-section">
+            <div class="samples-title">Or test with benchmark clips:</div>
+            <div class="sample-pills" id="sample-pills">
+              <!-- Dynamically populated -->
+              <span class="sample-loading">Loading samples...</span>
+            </div>
+          </div>
+
+          <!-- Selected Video Meta -->
+          <div class="video-meta-badge" id="video-meta" style="display: none;">
+            <div class="meta-row">
+              <div class="meta-name" id="meta-filename">video.mp4</div>
+              <span class="meta-tag" id="meta-duration">0.0s</span>
+            </div>
+            <div class="meta-details">
+              <span id="meta-res">1080x1920</span> &bull; <span id="meta-size">0 MB</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Studio Pipeline Configuration -->
+        <div class="studio-card">
+          <div class="card-header">
+            <span class="card-step">02</span>
+            <h2>Generation Engine</h2>
+          </div>
+
+          <!-- Mode Toggle -->
+          <div class="engine-toggle-group">
+            <label class="engine-option active">
+              <input type="radio" name="engine" value="creative_v2" checked>
+              <div class="engine-box">
+                <div class="engine-title-row">
+                  <span class="engine-name">Creative V2</span>
+                  <span class="engine-badge">AI Direction</span>
+                </div>
+                <p class="engine-desc">Scene-aware visual zones, palette restraint, role hierarchy (Support/Hero), and anti-jitter.</p>
+              </div>
+            </label>
+
+            <label class="engine-option">
+              <input type="radio" name="engine" value="standard_v3">
+              <div class="engine-box">
+                <div class="engine-title-row">
+                  <span class="engine-name">Standard V3</span>
+                  <span class="engine-badge subtle">Fast</span>
+                </div>
+                <p class="engine-desc">Deterministic baseline, phrase-level wrapping, instant rendering.</p>
+              </div>
+            </label>
+          </div>
+
+          <!-- Style Preset Selector -->
+          <div class="form-group">
+            <label for="preset-select" class="form-label">Typography & Style Preset</label>
+            <select id="preset-select" class="studio-select">
+              <option value="auto">Auto-Detect (Vision + Audio AI)</option>
+              <!-- Loaded dynamically -->
+            </select>
+          </div>
+
+          <!-- Model Controls -->
+          <div class="models-group" id="models-group">
+            <div class="model-row">
+              <span class="model-label">Text Model:</span>
+              <span class="model-name">llama3.2</span>
+            </div>
+            <div class="model-row">
+              <span class="model-label">Vision Model:</span>
+              <span class="model-name">moondream</span>
+            </div>
+          </div>
+
+          <!-- Action Button -->
+          <button id="generate-btn" class="generate-btn" disabled>
+            <span class="btn-spinner" id="btn-spinner" style="display: none;"></span>
+            <span class="btn-text">Generate Subtitles</span>
+          </button>
+        </div>
+
+        <!-- Real-time Progress Stepper -->
+        <div class="studio-card progress-card" id="progress-card" style="display: none;">
+          <div class="card-header">
+            <span class="card-step">03</span>
+            <h2>Live Pipeline Stepper</h2>
+            <span class="progress-percent" id="progress-pct">0%</span>
+          </div>
+
+          <div class="progress-bar-wrap">
+            <div class="progress-bar-fill" id="progress-fill" style="width: 0%;"></div>
+          </div>
+
+          <div class="stage-info">
+            <span class="stage-label">Current Stage:</span>
+            <span class="stage-name" id="stage-name">Initializing...</span>
+          </div>
+
+          <!-- Live Terminal Output -->
+          <div class="terminal-drawer">
+            <div class="terminal-header">
+              <span>Telemetry Logs</span>
+              <span class="terminal-badge">LIVE</span>
+            </div>
+            <div class="terminal-logs" id="terminal-logs"></div>
+          </div>
+        </div>
+
+      </section>
+
+      <!-- Right Panel: Player Deck & Creative Inspector -->
+      <section class="results-panel">
+        
+        <!-- Video View Deck -->
+        <div class="video-deck-card">
+          <div class="deck-header">
+            <div class="deck-tabs">
+              <button class="deck-tab active" data-view="subtitled">Subtitled Result</button>
+              <button class="deck-tab" data-view="compare">Side-by-Side View</button>
+              <button class="deck-tab" data-view="original">Original Video</button>
+            </div>
+
+            <div class="deck-actions">
+              <button id="sync-play-btn" class="deck-action-btn" title="Sync Play/Pause" style="display: none;">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
+                Sync Play
+              </button>
+              <a id="download-btn" class="deck-download-btn" href="#" download style="display: none;">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                  <polyline points="7 10 12 15 17 10"></polyline>
+                  <line x1="12" y1="15" x2="12" y2="3"></line>
+                </svg>
+                Download MP4
+              </a>
+            </div>
+          </div>
+
+          <!-- Video Players Container -->
+          <div class="players-container single-mode" id="players-wrap">
+            <!-- Output Video Player -->
+            <div class="player-slot output-slot" id="output-slot">
+              <div class="slot-badge">Subtitled</div>
+              <video id="output-video" controls playsinline preload="metadata"></video>
+              <div class="player-placeholder" id="output-placeholder">
+                <div class="placeholder-icon">
+                  <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                    <rect x="2" y="2" width="20" height="20" rx="2.18" ry="2.18"></rect>
+                    <line x1="7" y1="2" x2="7" y2="22"></line>
+                    <line x1="17" y1="2" x2="17" y2="22"></line>
+                    <line x1="2" y1="12" x2="22" y2="12"></line>
+                    <line x1="2" y1="7" x2="7" y2="7"></line>
+                    <line x1="2" y1="17" x2="7" y2="17"></line>
+                    <line x1="17" y1="17" x2="22" y2="17"></line>
+                    <line x1="17" y1="7" x2="22" y2="7"></line>
+                  </svg>
+                </div>
+                <div class="placeholder-text">Subtitled preview will appear here</div>
+                <div class="placeholder-hint">Select a video and click Generate Subtitles</div>
+              </div>
+            </div>
+
+            <!-- Original Video Player -->
+            <div class="player-slot input-slot" id="input-slot" style="display: none;">
+              <div class="slot-badge subtle">Original</div>
+              <video id="input-video" controls muted playsinline preload="metadata"></video>
+            </div>
+          </div>
+        </div>
+
+        <!-- Creative Decision Inspector (shown on completion) -->
+        <div class="inspector-deck" id="inspector-deck" style="display: none;">
+          
+          <!-- Direction & Mood Metrics -->
+          <div class="inspector-card">
+            <div class="inspector-header">
+              <h3>Creative Direction</h3>
+              <span class="mood-badge" id="insp-mood">confident and refined</span>
+            </div>
+
+            <div class="direction-grid">
+              <div class="direction-item">
+                <span class="dir-label">Harmonious Palette</span>
+                <div class="palette-swatches" id="insp-palette">
+                  <!-- Swatches inserted dynamically -->
+                </div>
+              </div>
+
+              <div class="direction-item">
+                <span class="dir-label">Primary & Accent Fonts</span>
+                <div class="font-tags" id="insp-fonts">
+                  <!-- Font badges inserted dynamically -->
+                </div>
+              </div>
+
+              <div class="direction-item">
+                <span class="dir-label">Validation Funnel</span>
+                <div class="funnel-stats">
+                  <span class="funnel-pill success" id="funnel-applied">0 Applied V2</span>
+                  <span class="funnel-pill fallback" id="funnel-fallback">0 Fallbacks V3</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Interactive Caption Timeline -->
+          <div class="inspector-card timeline-card">
+            <div class="inspector-header">
+              <h3>Interactive Caption Timeline</h3>
+              <span class="caption-count-badge" id="caption-count">0 Captions</span>
+            </div>
+            <p class="timeline-hint">Click any subtitle card to seek directly to that moment in the video player.</p>
+
+            <div class="caption-timeline-list" id="caption-timeline">
+              <!-- Dynamically populated caption cards -->
+            </div>
+          </div>
+
+        </div>
+
+      </section>
+    </main>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
