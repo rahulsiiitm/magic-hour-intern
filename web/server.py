@@ -18,6 +18,7 @@ import threading
 import time
 import traceback
 import uuid
+from datetime import datetime
 from http import HTTPStatus
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import parse_qs, unquote, urlparse
@@ -59,11 +60,37 @@ def update_job(job_id: str, **kwargs) -> None:
             JOBS[job_id].update(kwargs)
 
 
-def append_job_log(job_id: str, message: str) -> None:
+def append_job_log(job_id: str, message: str, tag: str | None = None) -> None:
+    now = datetime.now()
+    time_str = now.strftime("%H:%M:%S")
+
+    if not tag:
+        m_lower = message.lower()
+        if "whisper" in m_lower or "transcrib" in m_lower:
+            tag = "WHISPER"
+        elif "align" in m_lower:
+            tag = "ALIGN"
+        elif "visual" in m_lower or "scene" in m_lower or "sampling" in m_lower:
+            tag = "VISION"
+        elif "plan" in m_lower or "creative" in m_lower or "ollama" in m_lower:
+            tag = "PLANNER"
+        elif "validat" in m_lower or "geometry" in m_lower or "safe" in m_lower:
+            tag = "VALIDATE"
+        elif "render" in m_lower or "frame" in m_lower:
+            tag = "RENDER"
+        elif "composit" in m_lower:
+            tag = "COMPOSITE"
+        elif "cancel" in m_lower or "abort" in m_lower:
+            tag = "CANCEL"
+        else:
+            tag = "SYSTEM"
+
     with JOBS_LOCK:
         if job_id in JOBS:
             JOBS[job_id]["logs"].append({
                 "time": round(time.time(), 2),
+                "time_str": time_str,
+                "tag": tag,
                 "msg": message,
             })
 
@@ -104,9 +131,46 @@ def run_pipeline_worker(job_id: str, params: dict) -> None:
     output_filename = f"{input_path.stem}_{engine}_{timestamp}.mp4"
     output_path = OUTPUT_DIR / output_filename
 
-    update_job(job_id, status="running", stage="Initializing pipeline...", percent=5)
+    update_job(job_id, status="running", stage="Initializing pipeline...", stage_detail="Initializing pipeline...", percent=5)
     append_job_log(job_id, f"Input video: {input_path.name}")
     append_job_log(job_id, f"Engine: {engine} | Preset: {preset} | Models: {text_model} / {vision_model}")
+
+    stop_heartbeat = threading.Event()
+    current_step_info = {"stage": "Initializing pipeline", "start": time.time()}
+
+    def heartbeat_loop():
+        last_logged_time = time.time()
+        while not stop_heartbeat.wait(timeout=1.0):
+            with JOBS_LOCK:
+                job_data = JOBS.get(job_id)
+                if not job_data or job_data.get("cancelled") or job_data.get("status") in ("completed", "failed", "cancelled"):
+                    break
+            
+            elapsed = int(time.time() - current_step_info["start"])
+            st_name = current_step_info["stage"]
+            live_detail = f"{st_name} ({elapsed}s active)"
+            
+            with JOBS_LOCK:
+                if job_id in JOBS:
+                    JOBS[job_id]["stage_detail"] = live_detail
+
+            now = time.time()
+            if elapsed >= 3 and (now - last_logged_time >= 3.5):
+                last_logged_time = now
+                s_low = st_name.lower()
+                if "transcrib" in s_low or "whisper" in s_low:
+                    append_job_log(job_id, f"Faster-Whisper audio speech recognition processing ({elapsed}s elapsed)...", "WHISPER")
+                elif "align" in s_low:
+                    append_job_log(job_id, f"Wav2Vec2 phoneme-to-word timing alignment ({elapsed}s elapsed)...", "ALIGN")
+                elif "plan" in s_low:
+                    append_job_log(job_id, f"Ollama local model ({text_model}) planning typography & palette ({elapsed}s elapsed)...", "PLANNER")
+                elif "visual" in s_low or "context" in s_low or "sampling" in s_low:
+                    append_job_log(job_id, f"Vision model ({vision_model}) analyzing negative space ({elapsed}s elapsed)...", "VISION")
+                elif "render" in s_low:
+                    append_job_log(job_id, f"FFmpeg & Pillow subtitle overlay rendering ({elapsed}s elapsed)...", "RENDER")
+
+    hb_thread = threading.Thread(target=heartbeat_loop, daemon=True)
+    hb_thread.start()
 
     try:
         import torch
@@ -135,17 +199,22 @@ def run_pipeline_worker(job_id: str, params: dict) -> None:
         caption_diagnostics=True,
     )
 
-    stage_weights = {
-        "audio_alignment": (10, 30),
-        "scene_detection": (30, 45),
-        "visual_analysis": (45, 60),
-        "direction_planning": (60, 75),
-        "caption_treatment": (75, 85),
-        "validation_rendering": (85, 95),
-        "compositing": (95, 99),
-    }
+    stage_weights = [
+        (("metadata",), 5, 10),
+        (("transcrib", "whisper"), 10, 28),
+        (("align",), 28, 44),
+        (("layout",), 44, 52),
+        (("visual", "context", "scene", "sampling"), 52, 64),
+        (("plan", "creative", "direction"), 64, 80),
+        (("review", "validat", "geometry"), 80, 88),
+        (("render", "drawing"), 88, 95),
+        (("composit",), 95, 99),
+    ]
 
     def progress_callback(stage: str, current: int, total: int):
+        current_step_info["stage"] = stage
+        current_step_info["start"] = time.time()
+
         with JOBS_LOCK:
             job_data = JOBS.get(job_id)
             if job_data and job_data.get("cancelled"):
@@ -153,14 +222,16 @@ def run_pipeline_worker(job_id: str, params: dict) -> None:
 
         msg = f"{stage} ({current}/{total})" if total > 0 else stage
         base_pct = 10
-        for s_key, (low, high) in stage_weights.items():
-            if s_key in stage.lower():
+        stage_low = stage.lower()
+        for keys, low, high in stage_weights:
+            if any(k in stage_low for k in keys):
                 if total > 0:
                     base_pct = low + int((high - low) * (current / total))
                 else:
                     base_pct = low
                 break
-        update_job(job_id, stage=stage, percent=min(base_pct, 98))
+
+        update_job(job_id, stage=stage, stage_detail=f"{stage} (active)", percent=min(base_pct, 98))
         append_job_log(job_id, msg)
 
     captured_diag = {}
@@ -186,7 +257,7 @@ def run_pipeline_worker(job_id: str, params: dict) -> None:
             diagnostics_callback=diagnostics_callback,
         )
         elapsed = round(time.perf_counter() - start_time, 2)
-        append_job_log(job_id, f"Pipeline successfully finished in {elapsed}s")
+        append_job_log(job_id, f"Pipeline successfully finished in {elapsed}s", "SYSTEM")
 
         # Parse creative treatments and visual direction for frontend inspection
         creative_data = captured_diag.get("creative", {}).get("contextual", {})
@@ -245,21 +316,25 @@ def run_pipeline_worker(job_id: str, params: dict) -> None:
             job_id,
             status="completed",
             stage="Complete",
+            stage_detail="Generation complete",
             percent=100,
             result=result_payload,
         )
     except Exception as exc:
         is_cancel = "cancelled" in str(exc).lower()
         new_status = "cancelled" if is_cancel else "failed"
-        new_stage = "Cancelled" if is_cancel else "Failed"
+        new_stage = "Cancelled by user" if is_cancel else "Failed"
         logger.info(f"Job {job_id} {new_status}: {exc}")
-        append_job_log(job_id, f"STOPPED: {exc}")
+        append_job_log(job_id, f"Pipeline stopped: {exc}", "CANCEL" if is_cancel else "SYSTEM")
         update_job(
             job_id,
             status=new_status,
             stage=new_stage,
+            stage_detail=new_stage,
             error=str(exc),
         )
+    finally:
+        stop_heartbeat.set()
 
 
 class StudioRequestHandler(BaseHTTPRequestHandler):
@@ -347,11 +422,9 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
                 return self.send_error(404, "Job not found")
             job["cancelled"] = True
             job["status"] = "cancelled"
-            job["stage"] = "Cancelled"
-            job["logs"].append({
-                "time": round(time.time(), 2),
-                "msg": "Cancellation signal received from user.",
-            })
+            job["stage"] = "Cancelled by user"
+            job["stage_detail"] = "Pipeline cancelled"
+        append_job_log(job_id, "User requested cancellation. Aborting pipeline...", tag="CANCEL")
         self.send_json({"success": True, "job_id": job_id, "status": "cancelled"})
 
     def handle_samples(self):

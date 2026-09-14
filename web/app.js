@@ -123,6 +123,8 @@
         btnSpinner.style.display = 'inline-block';
         generateBtn.querySelector('.btn-text').textContent = 'Processing...';
         cancelBtn.style.display = 'inline-flex';
+        cancelBtn.disabled = false;
+        cancelBtn.innerHTML = `<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg> Cancel`;
 
         if (job.params && job.params.input_video) {
           const fn = job.params.input_video.split(/[/\\]/).pop();
@@ -131,16 +133,16 @@
         }
 
         progressCard.style.display = 'block';
+        progressFill.style.backgroundColor = 'var(--sky)';
         progressFill.style.width = `${job.percent || 5}%`;
         progressPct.textContent = `${job.percent || 5}%`;
-        stageName.textContent = job.stage || 'Processing in background...';
+        stageName.innerHTML = `<span class="live-pulse"></span> ${escapeHtml(job.stage_detail || job.stage || 'Processing in background...')}`;
 
         if (job.logs && job.logs.length) {
-          terminalLogs.innerHTML = job.logs.map(l => `<div>&gt; ${l.msg}</div>`).join('');
-          terminalLogs.scrollTop = terminalLogs.scrollHeight;
+          renderLogs(job.logs);
         }
 
-        terminalLogs.innerHTML += `<div>&gt; [AUTO-RESUME] Reconnected to background pipeline session.</div>`;
+        terminalLogs.innerHTML += `<div class="log-line"><span class="log-time">${new Date().toLocaleTimeString()}</span><span class="log-tag log-tag-system">[SYS]</span><span class="log-text">Reconnected to active background pipeline session.</span></div>`;
         pollJobStatus();
       } else if (!data.active && data.recent_job && data.recent_job.result) {
         // Load recent completed job if available
@@ -154,21 +156,21 @@
   async function cancelCurrentJob() {
     if (!currentJobId) return;
     cancelBtn.disabled = true;
-    cancelBtn.innerHTML = `Cancelling...`;
+    cancelBtn.innerHTML = `<span class="spinner" style="border-top-color:#fff; width:9px; height:9px; display:inline-block;"></span> Cancelling...`;
 
     try {
       const res = await fetch(`/api/jobs/${currentJobId}/cancel`, { method: 'POST' });
       const data = await res.json();
       stageName.textContent = 'Cancelled by user';
       progressFill.style.backgroundColor = '#ef4444';
-      terminalLogs.innerHTML += `<div>&gt; [USER CANCEL] Pipeline abort signal delivered.</div>`;
+      terminalLogs.innerHTML += `<div class="log-line"><span class="log-time">${new Date().toLocaleTimeString()}</span><span class="log-tag log-tag-cancel">[CANCEL]</span><span class="log-text">Pipeline abort signal delivered. Pipeline halted.</span></div>`;
       terminalLogs.scrollTop = terminalLogs.scrollHeight;
       clearInterval(pollInterval);
       setTimeout(resetGenButton, 800);
     } catch (err) {
       alert('Failed to cancel job: ' + err.message);
       cancelBtn.disabled = false;
-      cancelBtn.innerHTML = `Cancel`;
+      cancelBtn.innerHTML = `<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg> Cancel`;
     }
   }
 
@@ -357,22 +359,53 @@
     }
   }
 
+  function renderLogs(logs) {
+    terminalLogs.innerHTML = logs.map(l => {
+      const time = l.time_str || (l.time ? new Date(l.time * 1000).toLocaleTimeString() : '');
+      const tag = l.tag || 'SYS';
+      const tagClass = 'log-tag-' + tag.toLowerCase();
+      return `<div class="log-line"><span class="log-time">${time}</span><span class="log-tag ${tagClass}">[${tag}]</span><span class="log-text">${escapeHtml(l.msg)}</span></div>`;
+    }).join('');
+    terminalLogs.scrollTop = terminalLogs.scrollHeight;
+  }
+
+  function escapeHtml(str) {
+    if (!str) return '';
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#039;');
+  }
+
   function pollJobStatus() {
     if (pollInterval) clearInterval(pollInterval);
 
     pollInterval = setInterval(async () => {
       try {
         const res = await fetch(`/api/jobs/${currentJobId}`);
+        if (!res.ok) {
+          if (res.status === 404) {
+            clearInterval(pollInterval);
+            resetGenButton();
+          }
+          return;
+        }
         const job = await res.json();
 
         const pct = job.percent || 0;
         progressFill.style.width = `${pct}%`;
         progressPct.textContent = `${pct}%`;
-        stageName.textContent = job.stage || 'Processing...';
+
+        if (job.status === 'running' || job.status === 'queued') {
+          stageName.innerHTML = `<span class="live-pulse"></span> ${escapeHtml(job.stage_detail || job.stage || 'Processing...')}`;
+        } else {
+          stageName.textContent = job.stage_detail || job.stage || 'Ready';
+        }
 
         if (job.logs && job.logs.length) {
-          terminalLogs.innerHTML = job.logs.map(l => `<div>&gt; ${l.msg}</div>`).join('');
-          terminalLogs.scrollTop = terminalLogs.scrollHeight;
+          renderLogs(job.logs);
         }
 
         if (job.status === 'completed') {
@@ -381,16 +414,19 @@
         } else if (job.status === 'cancelled') {
           clearInterval(pollInterval);
           stageName.textContent = 'Pipeline cancelled';
+          progressFill.style.backgroundColor = '#ef4444';
           resetGenButton();
         } else if (job.status === 'failed') {
           clearInterval(pollInterval);
+          stageName.textContent = 'Pipeline failed';
+          progressFill.style.backgroundColor = '#ef4444';
           alert('Generation failed: ' + (job.error || 'Check logs'));
           resetGenButton();
         }
       } catch (err) {
         console.warn('Poll error:', err);
       }
-    }, 800);
+    }, 350);
   }
 
   function handleJobCompleted(result) {
