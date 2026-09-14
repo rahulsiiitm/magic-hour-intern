@@ -141,9 +141,11 @@ class LocalJsonProvider:
                 cid = row.get("caption_id")
                 cap = captions_map.get(cid)
                 word_count = cap.get("word_count") if cap and "word_count" in cap else (len(cap.get("words", [])) if cap else 0)
+                norm_actions = []
 
                 if "emphasis" not in row and "emphasize" in row:
                     row["emphasis"] = row["emphasize"]
+                    norm_actions.append("rename_emphasize")
 
                 raw_span = row.get("emphasis")
                 if word_count > 0 and isinstance(raw_span, (list, tuple)) and raw_span:
@@ -153,10 +155,15 @@ class LocalJsonProvider:
                     if valid_indices:
                         first_i = valid_indices[0]
                         span_len = min(len(valid_indices), 3, word_count - first_i)
-                        row["emphasis"] = list(range(first_i, first_i + span_len))
+                        new_span = list(range(first_i, first_i + span_len))
+                        if new_span != list(raw_span):
+                            norm_actions.append("reconcile_emphasis_span")
+                        row["emphasis"] = new_span
                     else:
+                        norm_actions.append("empty_invalid_emphasis_span")
                         row["emphasis"] = []
-                elif word_count > 0:
+                elif word_count > 0 and raw_span is not None and raw_span != []:
+                    norm_actions.append("reset_invalid_emphasis")
                     row["emphasis"] = []
 
                 lines = row.get("lines")
@@ -166,6 +173,8 @@ class LocalJsonProvider:
                     if clean_lines and word_count > 0:
                         clean_lines = clean_lines[:2]
                         if len(clean_lines) == 1:
+                            if clean_lines[0].get("word_start") != 0 or clean_lines[0].get("word_end") != word_count:
+                                norm_actions.append("reconcile_line_bounds")
                             clean_lines[0]["word_start"] = 0
                             clean_lines[0]["word_end"] = word_count
                         else:
@@ -177,6 +186,9 @@ class LocalJsonProvider:
                                 split = raw_start
                             else:
                                 split = max(1, word_count // 2)
+                            if (clean_lines[0].get("word_start") != 0 or clean_lines[0].get("word_end") != split
+                                    or clean_lines[1].get("word_start") != split or clean_lines[1].get("word_end") != word_count):
+                                norm_actions.append("reconcile_line_bounds")
                             clean_lines[0]["word_start"] = 0
                             clean_lines[0]["word_end"] = split
                             clean_lines[1]["word_start"] = split
@@ -186,30 +198,133 @@ class LocalJsonProvider:
                             repaired_lines.append(source_line)
                             continue
                         line = dict(source_line)
-                        for role, default in (("primary", 0), ("keyword", 1)):
-                            if line.get(role + "_font") not in fonts and fonts:
-                                line[role + "_font"] = fonts[min(default, len(fonts)-1)]
-                            if line.get(role + "_color") not in palette and palette:
-                                line[role + "_color"] = palette[min(default, len(palette)-1)]
-                            line.setdefault(role + "_scale", 1.0)
+                        for role_name, default in (("primary", 0), ("keyword", 1)):
+                            if line.get(role_name + "_font") not in fonts and fonts:
+                                line[role_name + "_font"] = fonts[min(default, len(fonts)-1)]
+                                norm_actions.append(f"font_fallback_to_direction_{role_name}")
+                            if line.get(role_name + "_color") not in palette and palette:
+                                line[role_name + "_color"] = palette[min(default, len(palette)-1)]
+                                norm_actions.append(f"color_fallback_to_direction_{role_name}")
+                            if role_name + "_scale" not in line or line.get(role_name + "_scale") is None:
+                                line[role_name + "_scale"] = 1.0
+                                norm_actions.append(f"default_{role_name}_scale")
                         if isinstance(line.get("alignment"), str):
-                            line["alignment"] = line["alignment"].lower().strip()
-                        line.setdefault("alignment", "center")
+                            lower_al = line["alignment"].lower().strip()
+                            if lower_al != line["alignment"]:
+                                norm_actions.append("normalize_alignment")
+                            line["alignment"] = lower_al
+                        if "alignment" not in line or line.get("alignment") not in ("left", "center", "right"):
+                            line["alignment"] = "center"
+                            norm_actions.append("default_alignment")
                         repaired_lines.append(line)
                     row["lines"] = repaired_lines
+
+                # Parse and enforce explicit visual roles (SUPPORT, EMPHASIS, HERO)
+                role_raw = row.get("role")
+                if isinstance(role_raw, str) and role_raw.upper() in ("SUPPORT", "EMPHASIS", "HERO"):
+                    vis_role = role_raw.upper()
+                else:
+                    k_scale = max((l.get("keyword_scale", 1.0) for l in (row.get("lines") or []) if isinstance(l, dict)), default=1.0)
+                    has_emp = bool(row.get("emphasis"))
+                    anim = row.get("animation", "none")
+                    if k_scale >= 1.25 or (has_emp and anim == "emphasis" and k_scale >= 1.2):
+                        vis_role = "HERO"
+                    elif has_emp or anim in ("emphasis", "subtle") or k_scale > 1.05:
+                        vis_role = "EMPHASIS"
+                    else:
+                        vis_role = "SUPPORT"
+                row["role"] = vis_role
+
+                # Enforce role-based typography, color restraint, and scale bounds
+                if isinstance(row.get("lines"), list):
+                    for line in row["lines"]:
+                        if not isinstance(line, dict):
+                            continue
+                        if vis_role == "SUPPORT":
+                            if palette and line.get("primary_color") != palette[0]:
+                                line["primary_color"] = palette[0]
+                                norm_actions.append("enforce_support_primary_color")
+                            if not row.get("emphasis"):
+                                if palette and line.get("keyword_color") != palette[0]:
+                                    line["keyword_color"] = palette[0]
+                                if fonts and line.get("keyword_font") != line.get("primary_font"):
+                                    line["keyword_font"] = line.get("primary_font", fonts[0])
+                            ps = line.get("primary_scale", 1.0)
+                            if isinstance(ps, (int, float)) and (ps > 1.05 or ps < 0.95):
+                                line["primary_scale"] = 1.0
+                                norm_actions.append("enforce_support_scale")
+                            ks = line.get("keyword_scale", 1.0)
+                            if isinstance(ks, (int, float)) and ks > 1.05:
+                                line["keyword_scale"] = 1.0
+                                norm_actions.append("enforce_support_scale")
+                        elif vis_role == "EMPHASIS":
+                            if palette and line.get("primary_color") != palette[0]:
+                                line["primary_color"] = palette[0]
+                            if len(palette) >= 2 and line.get("keyword_color") not in palette:
+                                line["keyword_color"] = palette[1]
+                            ps = line.get("primary_scale", 1.0)
+                            if isinstance(ps, (int, float)) and (ps > 1.05 or ps < 0.95):
+                                line["primary_scale"] = 1.0
+                            ks = line.get("keyword_scale", 1.15)
+                            if isinstance(ks, (int, float)) and ks > 1.20:
+                                line["keyword_scale"] = 1.20
+                                norm_actions.append("clamp_emphasis_scale")
+                            elif isinstance(ks, (int, float)) and ks < 1.05:
+                                line["keyword_scale"] = 1.12
+                        elif vis_role == "HERO":
+                            if palette and line.get("primary_color") != palette[0]:
+                                line["primary_color"] = palette[0]
+                            if len(palette) >= 2 and line.get("keyword_color") not in palette:
+                                line["keyword_color"] = palette[1]
+                            ps = line.get("primary_scale", 1.0)
+                            if isinstance(ps, (int, float)) and (ps > 1.05 or ps < 0.95):
+                                line["primary_scale"] = 1.0
+                            ks = line.get("keyword_scale", 1.25)
+                            if isinstance(ks, (int, float)) and ks > 1.35:
+                                line["keyword_scale"] = 1.35
+                                norm_actions.append("clamp_hero_scale")
+                            elif isinstance(ks, (int, float)) and ks < 1.15:
+                                line["keyword_scale"] = 1.25
+
+                if vis_role == "SUPPORT" and row.get("animation") == "emphasis":
+                    row["animation"] = "subtle"
+                    norm_actions.append("demote_support_animation")
+
                 # Never normalize a forbidden top anchor into an accepted request.
                 if "anchor" not in row and anchors:
                     row["anchor"] = anchors[0]
+                    norm_actions.append("default_anchor")
+
+                # Anchor stability across consecutive captions
+                if constrained and "anchor" in row:
+                    prev_row = constrained[-1]
+                    prev_cid = prev_row.get("caption_id")
+                    if prev_cid == cid - 1 and prev_row.get("anchor") in ("center", "bottom-center-safe"):
+                        if row.get("anchor") in ("center", "bottom-center-safe") and row["anchor"] != prev_row["anchor"]:
+                            row["anchor"] = prev_row["anchor"]
+                            norm_actions.append("stabilize_anchor_to_previous")
+
                 if row.get("animation") not in ("none", "subtle", "emphasis"):
                     row["animation"] = "subtle"
+                    norm_actions.append("default_animation")
                 if "uppercase" not in row or type(row.get("uppercase")) is not bool:
                     row["uppercase"] = False
+                    norm_actions.append("default_uppercase")
                 row.setdefault("emphasis", [])
                 evidence = row.get("evidence", [])
                 if isinstance(evidence, list):
-                    row["evidence"] = [int(value) for value in evidence
-                                       if (isinstance(value, int) or isinstance(value, str) and value.isdigit())
-                                       and int(value) in evidence_ids]
+                    filtered_ev = [int(value) for value in evidence
+                                   if (isinstance(value, int) or isinstance(value, str) and value.isdigit())
+                                   and int(value) in evidence_ids]
+                    if len(filtered_ev) != len(evidence):
+                        norm_actions.append("filter_evidence")
+                    row["evidence"] = filtered_ev
+                if norm_actions:
+                    row["_normalized"] = True
+                    row["_normalization_actions"] = norm_actions
+                else:
+                    row["_normalized"] = False
+                    row["_normalization_actions"] = []
                 constrained.append(row)
             return dict(result, treatments=constrained)
         if stage == "vision":

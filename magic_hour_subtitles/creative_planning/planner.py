@@ -12,28 +12,37 @@ DIRECTION_PROMPT = (
     DATA_RULE
     + "You are an expert typography and creative visual director. "
     + "Analyze the video's theme, topic, genre, and emotional arc. "
-    + "Design a fully customized visual identity for subtitles tailored specifically to this video. "
-    + "Select 2 to 3 registered keys from fonts, using font_families semantic metadata: a readable primary body font, an expressive accent font that captures the theme/emotion, and an optional impact/hero font. "
-    + "Use family personality, weight, cautions and role suitability as guidance, not rigid genre rules. Variable fonts use their default axes. Do not request axes or invent font names. "
-    + "Invent a custom 2-to-4 color palette (#RRGGBB hex) reflecting the mood, visual theme, and energy (e.g. cyber neons for gaming/tech, warm amber/earthy for intimate talks, vibrant neon for high energy, monochrome/gold for luxury). "
+    + "Establish a coherent, restrained visual identity for subtitles for the entire video. "
+    + "Select 2 registered keys from fonts (using font_families metadata): a readable primary body font for support captions, and an expressive accent font for emphasis/hero moments. An optional third impact font only if genuinely needed. "
+    + "Invent a restrained 2-to-3 color palette (#RRGGBB hex): palette[0] MUST be a crisp, readable primary body color (e.g. #FFFFFF or soft off-white/light neutral); palette[1] is a purposeful theme accent color for emphasis; optional palette[2] is a secondary accent only if justified. Avoid gratuitous multi-color neon or candy palettes. The goal is visual hierarchy and restraint, not maximum color variety. "
     + "Return ONLY a JSON object: {\"fonts\": [\"<font_key_1>\", \"<font_key_2>\"], \"palette\": [\"#RRGGBB\", \"#RRGGBB\"], \"mood\": \"<emotion/tone summary>\"}."
 )
-VISION_PROMPT = DATA_RULE + "Describe each supplied frame for caption design. Return {observations:[{frame_id:int,description:string,protected_regions:[[x0,y0,x1,y1]]}]}. Coordinates are normalized 0..1. Protect faces, existing text, logos and important objects, not entire torsos. Be explicit about uncertainty."
+VISION_PROMPT = (
+    DATA_RULE
+    + "Describe each supplied frame for caption placement and composition. "
+    + "Identify subject location, key objects, existing text, and negative space. "
+    + "Assess bottom/lower subtitle zones (bottom-center-safe, lower-left, lower-right, center). "
+    + "Return {observations:[{frame_id:int,description:string,protected_regions:[[x0,y0,x1,y1]],"
+    + "zones:{<zone_name>:{score:float_0_to_1,reason:string}}]}]. "
+    + "Never recommend top or upper zones. Coordinates are normalized 0..1. Protect faces, text, logos and key objects."
+)
 TREATMENT_PROMPT = (
     DATA_RULE
     + "Act as a motion typography and subtitle designer. Return strict JSON {\"treatments\": [...]}. "
-    + "Create rhythm: quiet supporting, medium emphasis, and occasional hero moments. "
-    + "Prefer single-line treatments unless a natural break requires two. "
-    + "Emit only fields consumed by the parser; omit reasoning, explanations, and markdown. "
+    + "Create a coherent, restrained video style using explicit visual roles: "
+    + "- 'SUPPORT' (~75% of captions): default baseline state. Use primary_font, primary_color (palette[0]), scale 1.0, animation 'none' or 'subtle', no unnecessary emphasis (emphasis: []). "
+    + "- 'EMPHASIS' (~20%): selective emphasis on 1-2 key semantic words using keyword_font, accent color (palette[1]), modest keyword_scale 1.1-1.2, animation 'subtle'. "
+    + "- 'HERO' (~5% max): rare peak moments only. keyword_scale 1.2-1.35, animation 'emphasis'. "
+    + "Maintain visual consistency with previous_treatment and recent_designs. Do not change anchor or introduce accent colors unless justified by scene composition or semantic peak. "
     + "For each caption in target_ids emit: "
-    + "{\"caption_id\": int, \"emphasis\": [int, ...], \"anchor\": str, \"uppercase\": bool, \"animation\": \"none\"|\"subtle\"|\"emphasis\", "
+    + "{\"caption_id\": int, \"role\": \"SUPPORT\"|\"EMPHASIS\"|\"HERO\", \"emphasis\": [int, ...], \"anchor\": str, \"uppercase\": bool, \"animation\": \"none\"|\"subtle\"|\"emphasis\", "
     + "\"lines\": [{\"word_start\": int, \"word_end\": int, \"primary_font\": str, \"keyword_font\": str, "
     + "\"primary_scale\": float, \"keyword_scale\": float, \"primary_color\": str, \"keyword_color\": str, \"alignment\": \"left\"|\"center\"|\"right\"}]}. "
     + "Rules: "
     + "emphasis: 0 to 3 contiguous word indices from indexed_words (e.g. [1] or []). "
-    + "lines: 1 or 2 line objects contiguously covering words 0 to word_count (line 0 starts at 0, last line ends at word_count). "
-    + "fonts: from direction.fonts. colors: from direction.palette. scales: 0.65..1.5 (primary), 0.65..1.8 (keyword). "
-    + "anchor: from allowed_anchors (default 'bottom-center-safe'). Never emit top anchors, pixels, or timestamps."
+    + "lines: 1 or 2 line objects contiguously covering words 0 to word_count. "
+    + "fonts: from direction.fonts. colors: from direction.palette (palette[0] is primary body). scales: 0.65..1.5 (primary), 0.65..1.8 (keyword). "
+    + "anchor: select best available zone from scene ranked_zones (default 'bottom-center-safe'). Never emit top anchors."
 )
 
 
@@ -72,14 +81,26 @@ def plan_creative(provider, plans, video, *, samples=(), category=None, allowed_
         return {}, report
     available_fonts, font_families = compact_font_catalog()
     transcript_summary = [dict(caption_id=r["caption_id"], text=" ".join(r["words"])) for r in rows]
-    top_level_observations = [dict(frame_id=o["frame_id"], description=o["description"]) for o in observations]
+    top_level_observations = [dict(frame_id=o["frame_id"], description=o["description"],
+                                   zones=o.get("zones", {}), preferred_zones=list(o.get("preferred_zones", ())))
+                              for o in observations]
     context = dict(category=category, duration=video.duration, allowed_anchors=list(allowed_anchors),
                    fonts=available_fonts, font_families=font_families,
                    transcript=transcript_summary, captions=transcript_summary, observations=top_level_observations)
+    caption_diagnostics = {
+        i: dict(caption_id=i, planner_status="pending")
+        for i in range(len(plans))
+    }
+    for i in range(240, len(plans)):
+        caption_diagnostics[i] = dict(caption_id=i, planner_status="budget_exceeded", error="Caption beyond 240-caption budget")
+
     try:
         direction = VideoDirection.parse(provider.request("direction", DIRECTION_PROMPT, context))
     except (PlanningUnavailable, ValueError, KeyError, TypeError) as exc:
         report["error"] = str(exc)
+        for i in range(min(len(plans), 240)):
+            caption_diagnostics[i] = dict(caption_id=i, planner_status="batch_failure", error=f"Direction planning failed: {exc}")
+        report["caption_diagnostics"] = [caption_diagnostics[i] for i in sorted(caption_diagnostics.keys())]
         return {}, report
     report["direction"] = asdict(direction)
     result = {}
@@ -87,18 +108,30 @@ def plan_creative(provider, plans, video, *, samples=(), category=None, allowed_
     BATCH_SIZE = 4
     for start in range(0, len(rows), BATCH_SIZE):
         targets = set(range(start, min(start + BATCH_SIZE, len(rows))))
-        batch_captions = [
-            dict(
-                caption_id=rows[i]["caption_id"],
-                indexed_words=rows[i]["indexed_words"],
-                word_count=rows[i]["word_count"],
-                scene_observations=rows[i]["scene_observations"],
-            )
-            for i in sorted(targets)
-        ]
+        batch_captions = []
+        for i in sorted(targets):
+            row_i = rows[i]
+            scene_obs = row_i["scene_observations"]
+            ranked_zones = []
+            for o in scene_obs:
+                if "preferred_zones" in o and o["preferred_zones"]:
+                    ranked_zones = list(o["preferred_zones"])
+                    break
+            if not ranked_zones:
+                ranked_zones = ["bottom-center-safe", "lower-left", "lower-right", "center"]
+            batch_captions.append(dict(
+                caption_id=row_i["caption_id"],
+                indexed_words=row_i["indexed_words"],
+                word_count=row_i["word_count"],
+                ranked_zones=ranked_zones,
+                scene_observations=scene_obs,
+            ))
         target_obs_ids = {o["frame_id"] for i in targets for o in rows[i]["scene_observations"]}
         batch_observations = [
-            dict(frame_id=o["frame_id"], description=o["description"], protected_regions=o.get("protected_regions", []))
+            dict(frame_id=o["frame_id"], description=o["description"],
+                 protected_regions=o.get("protected_regions", []),
+                 zones=o.get("zones", {}),
+                 preferred_zones=list(o.get("preferred_zones", ())))
             for o in observations if o["frame_id"] in target_obs_ids
         ]
         batch_neighbors = [
@@ -108,12 +141,26 @@ def plan_creative(provider, plans, video, *, samples=(), category=None, allowed_
         recent_designs = [
             dict(
                 caption_id=t.caption_id,
+                role=getattr(t, "role", "SUPPORT"),
                 anchor=t.anchor,
                 emphasis=bool(t.emphasis),
                 fonts=[t.lines[0].primary_font, t.lines[0].keyword_font] if t.lines else [],
+                primary_color=t.lines[0].primary_color if t.lines else "",
+                keyword_color=t.lines[0].keyword_color if t.lines else "",
             )
             for t in list(result.values())[-8:]
         ]
+        previous_treatment = None
+        if result:
+            last_t = list(result.values())[-1]
+            previous_treatment = dict(
+                caption_id=last_t.caption_id,
+                role=getattr(last_t, "role", "SUPPORT"),
+                anchor=last_t.anchor,
+                primary_color=last_t.lines[0].primary_color if last_t.lines else "",
+                keyword_color=last_t.lines[0].keyword_color if last_t.lines else "",
+                emphasis=bool(last_t.emphasis),
+            )
         payload = dict(
             direction=asdict(direction),
             allowed_anchors=list(allowed_anchors),
@@ -122,6 +169,7 @@ def plan_creative(provider, plans, video, *, samples=(), category=None, allowed_
             observations=batch_observations,
             neighbors=batch_neighbors,
             recent_designs=recent_designs,
+            previous_treatment=previous_treatment,
             audio_cues=[
                 dict(caption_id=i, **audio_cues[i])
                 for i in sorted(targets)
@@ -138,17 +186,168 @@ def plan_creative(provider, plans, video, *, samples=(), category=None, allowed_
             if not isinstance(items, list) or len(items) > 24:
                 raise ValueError("Invalid treatment batch")
             seen = set()
+            processed_in_items = set()
             for item in items:
+                if not isinstance(item, dict):
+                    report["rejected"].append(dict(stage="caption", planner_status="malformed", error="Treatment item must be a dictionary"))
+                    continue
+                cid = item.get("caption_id")
+                if not isinstance(cid, int) or cid not in targets:
+                    report["rejected"].append(dict(
+                        stage="caption",
+                        caption_id=cid,
+                        planner_status="invalid_caption_id",
+                        error=f"Caption ID {cid} not in targets {sorted(targets)}",
+                    ))
+                    if isinstance(cid, int) and 0 <= cid < len(plans) and cid not in seen:
+                        caption_diagnostics[cid] = dict(
+                            caption_id=cid,
+                            planner_status="invalid_caption_id",
+                            error=f"Caption ID {cid} returned out of batch (expected {sorted(targets)})",
+                        )
+                    continue
+                if cid in seen:
+                    report["rejected"].append(dict(
+                        stage="caption",
+                        caption_id=cid,
+                        planner_status="duplicate",
+                        error=f"Duplicate caption ID {cid} in batch",
+                    ))
+                    continue
+                processed_in_items.add(cid)
                 try:
                     treatment = Treatment.parse(item, plans, direction, evidence_ids)
-                    if treatment.caption_id not in targets or treatment.caption_id in seen:
-                        raise ValueError("Duplicate or out-of-batch caption")
                     seen.add(treatment.caption_id)
                     result[treatment.caption_id] = treatment
+                    if treatment.normalized:
+                        caption_diagnostics[cid] = dict(
+                            caption_id=cid,
+                            planner_status="provider_normalization",
+                            normalized=True,
+                            normalization_actions=list(treatment.normalization_actions),
+                        )
+                    else:
+                        caption_diagnostics[cid] = dict(
+                            caption_id=cid,
+                            planner_status="valid",
+                            normalized=False,
+                            normalization_actions=[],
+                        )
                 except (ValueError, KeyError, TypeError) as exc:
-                    report["rejected"].append(dict(stage="caption", error=str(exc)))
+                    caption_diagnostics[cid] = dict(
+                        caption_id=cid,
+                        planner_status="malformed",
+                        error=str(exc),
+                    )
+                    report["rejected"].append(dict(
+                        stage="caption",
+                        caption_id=cid,
+                        planner_status="malformed",
+                        error=str(exc),
+                    ))
+            for cid in sorted(targets):
+                if cid not in seen and cid not in processed_in_items:
+                    caption_diagnostics[cid] = dict(
+                        caption_id=cid,
+                        planner_status="missing_from_model_response",
+                    )
+                    report["rejected"].append(dict(
+                        stage="caption",
+                        caption_id=cid,
+                        planner_status="missing_from_model_response",
+                        error="Omitted from model response",
+                    ))
+            # Bounded single repair attempt for missing or malformed captions in partially successful batch
+            missing_or_malformed = [cid for cid in sorted(targets) if cid not in result]
+            if missing_or_malformed and len(missing_or_malformed) < len(targets):
+                retry_captions = []
+                for i in missing_or_malformed:
+                    row_i = rows[i]
+                    scene_obs = row_i["scene_observations"]
+                    ranked_zones = []
+                    for o in scene_obs:
+                        if "preferred_zones" in o and o["preferred_zones"]:
+                            ranked_zones = list(o["preferred_zones"])
+                            break
+                    if not ranked_zones:
+                        ranked_zones = ["bottom-center-safe", "lower-left", "lower-right", "center"]
+                    retry_captions.append(dict(
+                        caption_id=row_i["caption_id"],
+                        indexed_words=row_i["indexed_words"],
+                        word_count=row_i["word_count"],
+                        ranked_zones=ranked_zones,
+                        scene_observations=scene_obs,
+                    ))
+                retry_payload = dict(
+                    direction=asdict(direction),
+                    allowed_anchors=list(allowed_anchors),
+                    target_ids=missing_or_malformed,
+                    captions=retry_captions,
+                    observations=batch_observations,
+                    neighbors=batch_neighbors,
+                    recent_designs=recent_designs,
+                    previous_treatment=previous_treatment,
+                    audio_cues=[c for c in payload.get("audio_cues", []) if c.get("caption_id") in missing_or_malformed],
+                )
+                retry_max_tokens = min(2048, max(512, len(missing_or_malformed) * 320 + 128))
+                try:
+                    try:
+                        retry_raw = provider.request("captions", TREATMENT_PROMPT, retry_payload, max_tokens=retry_max_tokens)
+                    except TypeError:
+                        retry_raw = provider.request("captions", TREATMENT_PROMPT, retry_payload)
+                    retry_items = retry_raw.get("treatments", []) if isinstance(retry_raw, dict) else []
+                    if isinstance(retry_items, list):
+                        for item in retry_items:
+                            if not isinstance(item, dict):
+                                continue
+                            cid = item.get("caption_id")
+                            if cid in missing_or_malformed and cid not in result:
+                                try:
+                                    treatment = Treatment.parse(item, plans, direction, evidence_ids)
+                                    result[cid] = treatment
+                                    seen.add(cid)
+                                    status = "provider_normalization" if treatment.normalized else "valid"
+                                    caption_diagnostics[cid] = dict(
+                                        caption_id=cid,
+                                        planner_status=status,
+                                        normalized=treatment.normalized,
+                                        normalization_actions=list(treatment.normalization_actions),
+                                        retry_repaired=True,
+                                    )
+                                    report.setdefault("repaired_captions", []).append(cid)
+                                except (ValueError, KeyError, TypeError):
+                                    pass
+                except (PlanningUnavailable, ValueError, KeyError, TypeError):
+                    pass
         except (PlanningUnavailable, ValueError, KeyError, TypeError) as exc:
-            report["rejected"].append(dict(stage="batch", start=start, error=str(exc)))
-    report.update(status="planned" if result else "fallback", planned_count=len(result),
-                  fallback_count=len(plans) - len(result))
+            for cid in sorted(targets):
+                caption_diagnostics[cid] = dict(
+                    caption_id=cid,
+                    planner_status="batch_failure",
+                    error=str(exc),
+                )
+            report["rejected"].append(dict(
+                stage="batch",
+                start=start,
+                planner_status="batch_failure",
+                error=str(exc),
+            ))
+    for cid in range(min(len(plans), 240)):
+        if caption_diagnostics[cid].get("planner_status") == "pending":
+            caption_diagnostics[cid] = dict(caption_id=cid, planner_status="missing_from_model_response")
+
+    ordered_diags = [caption_diagnostics[i] for i in sorted(caption_diagnostics.keys()) if i >= 0]
+    planner_counts = {}
+    for d in ordered_diags:
+        st = d["planner_status"]
+        planner_counts[st] = planner_counts.get(st, 0) + 1
+
+    report.update(
+        status="planned" if result else "fallback",
+        planned_count=len(result),
+        fallback_count=len(plans) - len(result),
+        caption_diagnostics=ordered_diags,
+        planner_diagnostics=ordered_diags,
+        planner_summary=planner_counts,
+    )
     return result, report
