@@ -1,8 +1,8 @@
 # Production Creative Caption System — Implementation Plan
 
-**Status:** Proposed  
-**Date:** 14 September 2026  
-**Scope:** Evolve the current local-first V3 pipeline into a production-accepted, profile-driven caption system.  
+**Status:** Proposed
+**Date:** 14 September 2026
+**Scope:** Evolve the current local-first V3 pipeline into a production-accepted, profile-driven caption system.
 **Primary decision:** Models understand and rank bounded choices; deterministic code owns the final visual result.
 
 ---
