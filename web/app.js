@@ -1,4 +1,4 @@
-// Magic Hour Subtitle Studio — y2wait Architecture Frontend Controller
+// Magic Hour Subtitle Studio — Single Viewport Controller
 
 (function () {
   'use strict';
@@ -17,8 +17,6 @@
   const videoMeta = document.getElementById('video-meta');
   const metaFilename = document.getElementById('meta-filename');
   const metaDuration = document.getElementById('meta-duration');
-  const metaRes = document.getElementById('meta-res');
-  const metaSize = document.getElementById('meta-size');
 
   const presetSelect = document.getElementById('preset-select');
   const generateBtn = document.getElementById('generate-btn');
@@ -38,9 +36,8 @@
   const outputEmpty = document.getElementById('output-empty');
   const syncPlayBtn = document.getElementById('sync-play-btn');
   const downloadBtn = document.getElementById('download-btn');
-  const deckTabs = document.querySelectorAll('.view-tab');
+  const deckTabs = document.querySelectorAll('.stage-tab');
 
-  const inspectorModule = document.getElementById('inspector-module');
   const inspMood = document.getElementById('insp-mood');
   const inspPalette = document.getElementById('insp-palette');
   const funnelApplied = document.getElementById('funnel-applied');
@@ -48,10 +45,8 @@
   const captionCount = document.getElementById('caption-count');
   const captionTimeline = document.getElementById('caption-timeline');
 
-  const ollamaBox = document.getElementById('ollama-box');
   const ollamaDot = document.getElementById('ollama-dot');
   const ollamaLabel = document.getElementById('ollama-label');
-  const ollamaStatusText = document.getElementById('ollama-status-text');
 
   // Initialize
   init();
@@ -113,26 +108,22 @@
       const res = await fetch('/api/presets');
       const data = await res.json();
 
-      // Populate presets
       if (data.presets && data.presets.length) {
         presetSelect.innerHTML = '';
         data.presets.forEach(p => {
           const opt = document.createElement('option');
           opt.value = p.id;
-          opt.textContent = `${p.label} — ${p.description}`;
+          opt.textContent = `${p.label}`;
           presetSelect.appendChild(opt);
         });
       }
 
-      // Check Ollama
       if (data.ollama && data.ollama.available) {
         ollamaLabel.textContent = 'Ollama Active';
-        ollamaDot.className = 'meta-box-dot';
-        ollamaStatusText.textContent = 'LOCAL OLLAMA: llama3.2 + moondream ONLINE';
+        ollamaDot.className = 'status-dot';
       } else {
         ollamaLabel.textContent = 'Ollama Offline';
-        ollamaDot.className = 'meta-box-dot warn';
-        ollamaStatusText.textContent = 'LOCAL OLLAMA: OFFLINE (FALLBACK MODE)';
+        ollamaDot.className = 'status-dot warn';
       }
     } catch (err) {
       console.warn('Failed to load presets/status:', err);
@@ -146,23 +137,23 @@
       sampleGrid.innerHTML = '';
 
       if (!samples || !samples.length) {
-        sampleGrid.innerHTML = '<span class="dropzone-hint">No benchmark clips available</span>';
+        sampleGrid.innerHTML = '<span style="font-size: 10px; color: var(--text-muted)">No benchmark clips</span>';
         return;
       }
 
       samples.forEach((s, idx) => {
-        const btn = document.createElement('button');
-        btn.className = 'sample-btn' + (idx === 0 ? ' active' : '');
-        btn.innerHTML = `
-          <span class="sample-name">${s.title}</span>
-          <span class="sample-specs">${s.duration_s}s &bull; ${s.resolution}</span>
+        const chip = document.createElement('button');
+        chip.className = 'sample-chip' + (idx === 0 ? ' active' : '');
+        chip.innerHTML = `
+          <span class="sample-chip-title">${s.title}</span>
+          <span class="sample-chip-meta">${s.duration_s}s • ${s.resolution}</span>
         `;
-        btn.addEventListener('click', () => {
-          document.querySelectorAll('.sample-btn').forEach(b => b.classList.remove('active'));
-          btn.classList.add('active');
+        chip.addEventListener('click', () => {
+          document.querySelectorAll('.sample-chip').forEach(b => b.classList.remove('active'));
+          chip.classList.add('active');
           selectVideo(s);
         });
-        sampleGrid.appendChild(btn);
+        sampleGrid.appendChild(chip);
       });
 
       if (samples.length > 0) {
@@ -196,7 +187,7 @@
       });
       const data = await res.json();
       if (data.success) {
-        document.querySelectorAll('.sample-btn').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.sample-chip').forEach(b => b.classList.remove('active'));
         selectVideo(data);
         progressCard.style.display = 'none';
       } else {
@@ -213,10 +204,7 @@
     videoMeta.style.display = 'flex';
     metaFilename.textContent = videoData.filename || videoData.title;
     metaDuration.textContent = `${videoData.duration_s}s`;
-    metaRes.textContent = videoData.resolution;
-    metaSize.textContent = `${videoData.size_mb} MB`;
 
-    // Load original video element
     inputVideo.src = videoData.media_url;
     inputVideo.load();
 
@@ -228,17 +216,17 @@
     deckTabs.forEach(t => t.classList.toggle('active', t.dataset.view === view));
 
     if (view === 'subtitled') {
-      playersStage.className = 'player-deck-stage single';
+      playersStage.className = 'stage-canvas single';
       outputView.style.display = 'flex';
       inputView.style.display = 'none';
       syncPlayBtn.style.display = 'none';
     } else if (view === 'original') {
-      playersStage.className = 'player-deck-stage single';
+      playersStage.className = 'stage-canvas single';
       outputView.style.display = 'none';
       inputView.style.display = 'flex';
       syncPlayBtn.style.display = 'none';
     } else if (view === 'compare') {
-      playersStage.className = 'player-deck-stage compare';
+      playersStage.className = 'stage-canvas compare';
       outputView.style.display = 'flex';
       inputView.style.display = 'flex';
       syncPlayBtn.style.display = 'inline-flex';
@@ -262,15 +250,13 @@
     isGenerating = true;
     generateBtn.disabled = true;
     btnSpinner.style.display = 'inline-block';
-    generateBtn.querySelector('.btn-text').textContent = 'Processing Pipeline...';
+    generateBtn.querySelector('.btn-text').textContent = 'Processing...';
 
-    // Show progress
     progressCard.style.display = 'block';
     progressFill.style.width = '5%';
     progressPct.textContent = '5%';
-    stageName.textContent = 'Initializing pipeline...';
+    stageName.textContent = 'Initializing...';
     terminalLogs.innerHTML = '';
-    inspectorModule.style.display = 'none';
 
     const engine = document.querySelector('input[name="engine"]:checked').value;
     const preset = presetSelect.value;
@@ -306,13 +292,11 @@
         const res = await fetch(`/api/jobs/${currentJobId}`);
         const job = await res.json();
 
-        // Update progress
         const pct = job.percent || 0;
         progressFill.style.width = `${pct}%`;
         progressPct.textContent = `${pct}%`;
         stageName.textContent = job.stage || 'Processing...';
 
-        // Update logs
         if (job.logs && job.logs.length) {
           terminalLogs.innerHTML = job.logs.map(l => `<div>&gt; ${l.msg}</div>`).join('');
           terminalLogs.scrollTop = terminalLogs.scrollHeight;
@@ -323,7 +307,7 @@
           handleJobCompleted(job.result);
         } else if (job.status === 'failed') {
           clearInterval(pollInterval);
-          alert('Generation failed: ' + (job.error || 'Check telemetry logs'));
+          alert('Generation failed: ' + (job.error || 'Check logs'));
           resetGenButton();
         }
       } catch (err) {
@@ -334,73 +318,68 @@
 
   function handleJobCompleted(result) {
     resetGenButton();
-    stageName.textContent = `Completed in ${result.elapsed_s}s`;
+    stageName.textContent = `Done in ${result.elapsed_s}s`;
     progressFill.style.width = '100%';
     progressPct.textContent = '100%';
 
-    // Load output video
     outputVideo.src = result.output_video_url;
     outputEmpty.style.display = 'none';
     outputVideo.load();
 
-    // Enable download
     downloadBtn.href = result.output_video_url;
     downloadBtn.download = result.output_video_url.split('/').pop();
     downloadBtn.style.display = 'inline-flex';
 
-    // Show inspector
-    inspectorModule.style.display = 'block';
-
-    // Direction mood
     const dir = result.direction || {};
-    inspMood.textContent = (dir.mood || 'Refined').toUpperCase();
+    inspMood.textContent = (dir.mood || 'Restrained').toUpperCase();
 
-    // Palette swatches
     inspPalette.innerHTML = '';
-    (dir.palette || ['#FFFFFF', '#de622b']).forEach(hex => {
-      const sw = document.createElement('div');
-      sw.className = 'swatch-box';
-      sw.innerHTML = `<span class="swatch-pip" style="background-color: ${hex}"></span><span>${hex}</span>`;
+    (dir.palette || ['#FFFFFF', '#38BDF8']).forEach(hex => {
+      const sw = document.createElement('span');
+      sw.className = 'swatch-pip';
+      sw.innerHTML = `<span class="color-dot" style="background-color: ${hex}"></span>${hex}`;
       inspPalette.appendChild(sw);
     });
 
-    // Validation stats
     const val = result.validation || {};
-    funnelApplied.textContent = `${val.applied_count || 0} APPLIED V2`;
+    funnelApplied.textContent = `${val.applied_count || 0} APPLIED`;
     funnelFallback.textContent = `${val.rejected_count || 0} FALLBACKS`;
 
-    // Caption table
     renderCaptionTimeline(result.captions || []);
   }
 
   function renderCaptionTimeline(captions) {
-    captionCount.textContent = `${captions.length} Captions`;
+    captionCount.textContent = `${captions.length} Lines`;
     captionTimeline.innerHTML = '';
 
     if (!captions.length) {
-      captionTimeline.innerHTML = '<div style="padding: 16px; color: var(--muted); font-size: 11px;">Standard V3 baseline rendered.</div>';
+      captionTimeline.innerHTML = '<div style="padding: 16px; color: var(--text-muted); font-size: 11px; text-align: center;">Standard V3 baseline generated.</div>';
       return;
     }
 
     captions.forEach(c => {
       const item = document.createElement('div');
-      item.className = 'timeline-item';
+      item.className = 'timeline-entry';
 
       const role = c.role || 'SUPPORT';
       const lines = c.lines || [];
       const textPreview = lines.length ? lines.map(l => l.primary_font || '').join(' / ') : `Caption #${c.caption_id}`;
 
       item.innerHTML = `
-        <span class="t-id">#${c.caption_id}</span>
-        <span class="t-role ${role}">[${role}]</span>
-        <span class="t-anchor">${c.anchor}</span>
-        <span class="t-text" title="${textPreview}">${textPreview}</span>
-        <span class="t-action">SEEK &bull; PLAY</span>
+        <div class="entry-head">
+          <span class="entry-id">#${c.caption_id}</span>
+          <span class="entry-role ${role}">${role}</span>
+        </div>
+        <div class="entry-text" title="${textPreview}">${textPreview}</div>
+        <div class="entry-foot">
+          <span>${c.anchor}</span>
+          <span style="color: var(--sky);">SEEK</span>
+        </div>
       `;
 
       item.addEventListener('click', () => {
-        document.querySelectorAll('.timeline-item').forEach(i => i.style.backgroundColor = 'transparent');
-        item.style.backgroundColor = 'var(--surface-light)';
+        document.querySelectorAll('.timeline-entry').forEach(i => i.style.backgroundColor = 'transparent');
+        item.style.backgroundColor = 'var(--bg-hover)';
         outputVideo.play();
         if (activeView === 'compare') inputVideo.play();
       });
