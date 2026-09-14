@@ -148,7 +148,8 @@ def _finalize_diagnostics(report, plans, validation=None):
 
 
 def run_contextual_planning(config, path, video, plans, states, placements, base, layout,
-                            *, analyses=(), category=None, audio_cues=None, notify=None):
+                            *, analyses=(), category=None, content_profile=None,
+                            audio_cues=None, notify=None):
     started = time.monotonic()
     baseline_states, baseline_placements = states, placements
     report = {"version": VERSION, "status": "fallback"}
@@ -213,6 +214,7 @@ def run_contextual_planning(config, path, video, plans, states, placements, base
             audio_cues = audio_cues or []
             treatments, planning = plan_creative(provider, plans, video, samples=samples,
                                                   category=category or getattr(config.content_category, "value", None),
+                                                  content_profile=content_profile,
                                                   allowed_anchors=anchors, audio_cues=audio_cues)
             report.update(planning)
             observations = report.get("observations", [])

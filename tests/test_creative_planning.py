@@ -94,6 +94,30 @@ def test_batch_validation_keeps_valid_caption(setup):
     assert report["rejected"]
 
 
+def test_content_profile_reaches_direction_planning(setup):
+    observed = []
+
+    class ProfileProvider(OfflineProvider):
+        def request(self, stage, instruction, payload, images=()):
+            if stage == "direction":
+                observed.append(payload["content_profile"])
+            return super().request(stage, instruction, payload, images)
+
+    profile = {
+        "schema_version": 1,
+        "primary_format": "product-demo",
+        "tone": "technical",
+        "pace": "fast",
+    }
+    _, report = plan_creative(
+        ProfileProvider(), setup[3], setup[2], content_profile=profile,
+        allowed_anchors=["center"],
+    )
+
+    assert observed == [profile]
+    assert report["content_profile"] == profile
+
+
 def test_runtime_applies_and_replays_without_network(setup):
     with patch("magic_hour_subtitles.creative_planning.runtime.LocalJsonProvider", return_value=OfflineProvider()):
         states, placements, report = run_contextual_planning(*setup)

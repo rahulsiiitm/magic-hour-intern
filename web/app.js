@@ -470,7 +470,7 @@
     inspMood.textContent = (dir.mood || 'Restrained').toUpperCase();
 
     inspPalette.innerHTML = '';
-    (dir.palette || ['#FFFFFF', '#38BDF8']).forEach(hex => {
+    (dir.palette || ['#FFFFFF', '#B11313']).forEach(hex => {
       const sw = document.createElement('span');
       sw.className = 'swatch-pip';
       sw.innerHTML = `<span class="color-dot" style="background-color: ${hex}"></span>${hex}`;
@@ -489,7 +489,7 @@
     captionTimeline.innerHTML = '';
 
     if (!captions.length) {
-      captionTimeline.innerHTML = '<div style="padding: 16px; color: var(--text-muted); font-size: 11px; text-align: center;">Standard V3 baseline generated.</div>';
+      captionTimeline.innerHTML = '<div style="padding: 16px; color: var(--text-muted); font-size: 11px; text-align: center;">Profile-routed production template generated.</div>';
       return;
     }
 

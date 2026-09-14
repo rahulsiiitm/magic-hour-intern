@@ -18,6 +18,7 @@ import threading
 import time
 import traceback
 import uuid
+from dataclasses import asdict
 from datetime import datetime
 from http import HTTPStatus
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
@@ -118,6 +119,43 @@ def check_ollama_status() -> dict:
         }
 
 
+def build_pipeline_config(
+    input_path: Path,
+    output_path: Path,
+    params: dict,
+    *,
+    device: str,
+    compute_type: str,
+) -> PipelineConfig:
+    """Translate the studio engine choice into explicit pipeline behavior.
+
+    Creative V2 is the production profile-driven path. It intentionally does
+    not enable the legacy free-form contextual planner; model output may
+    classify content, while renderer choices remain bounded and deterministic.
+    """
+    engine = params.get("engine", "creative_v2")
+    preset = params.get("preset", "auto")
+    chosen_preset = None if preset in ("auto", "", None) else preset
+    profile_driven = engine == "creative_v2"
+
+    return PipelineConfig(
+        input_video=input_path,
+        output_video=output_path,
+        style=StyleConfig(style_v3=True),
+        layout=LayoutConfig(position="bottom-center-safe"),
+        whisper_device=device,
+        whisper_compute_type=compute_type,
+        style_v3=True,
+        dynamic_captions=True,
+        auto_classify_content=profile_driven,
+        creative_style=profile_driven,
+        ai_creative=False,
+        ai_vision=False,
+        caption_style_preset=chosen_preset,
+        caption_diagnostics=True,
+    )
+
+
 def run_pipeline_worker(job_id: str, params: dict) -> None:
     """Background worker executing the subtitle generation pipeline."""
     logger.info(f"Starting subtitle job: {job_id}")
@@ -180,23 +218,12 @@ def run_pipeline_worker(job_id: str, params: dict) -> None:
         device = "cpu"
         compute_type = "int8"
 
-    is_creative = (engine == "creative_v2")
-    chosen_preset = None if preset in ("auto", "", None) else preset
-
-    config = PipelineConfig(
-        input_video=input_path,
-        output_video=output_path,
-        style=StyleConfig(style_v3=True),
-        layout=LayoutConfig(position="bottom-center-safe"),
-        whisper_device=device,
-        whisper_compute_type=compute_type,
-        style_v3=True,
-        ai_creative=is_creative,
-        ai_vision=is_creative,
-        caption_style_preset=chosen_preset,
-        creative_local_model=text_model,
-        creative_local_vision_model=vision_model,
-        caption_diagnostics=True,
+    config = build_pipeline_config(
+        input_path,
+        output_path,
+        params,
+        device=device,
+        compute_type=compute_type,
     )
 
     stage_weights = [
@@ -239,11 +266,21 @@ def run_pipeline_worker(job_id: str, params: dict) -> None:
     def diagnostics_callback(diag):
         nonlocal captured_diag
         try:
+            content_profile = getattr(diag, "content_style_profile", None)
+            resolved_style = getattr(diag, "resolved_style", None)
             captured_diag = {
-                "category": getattr(diag, "category", "other"),
-                "style_family": getattr(diag, "style_family", "v3"),
-                "normal_font": getattr(diag, "normal_font", ""),
-                "hero_font": getattr(diag, "hero_font", ""),
+                "category": (
+                    content_profile.category.value if content_profile else "other"
+                ),
+                "content_profile": asdict(content_profile) if content_profile else None,
+                "caption_style_preset": getattr(diag, "caption_style_preset", None),
+                "caption_style_preset_source": getattr(
+                    diag, "caption_style_preset_source", "none"
+                ),
+                "resolved_palette": [
+                    getattr(resolved_style, "font_color", "#FFFFFF"),
+                    getattr(resolved_style, "highlight_color", "#B11313"),
+                ],
                 "creative": getattr(diag, "creative_diagnostics", {}),
             }
         except Exception as e:
@@ -265,6 +302,7 @@ def run_pipeline_worker(job_id: str, params: dict) -> None:
         validation = creative_data.get("validation", {})
         treatments = creative_data.get("treatments", [])
         diagnostics = creative_data.get("caption_diagnostics", [])
+        content_profile = captured_diag.get("content_profile") or {}
 
         # Formulate rich caption timeline
         caption_timeline = []
@@ -299,8 +337,11 @@ def run_pipeline_worker(job_id: str, params: dict) -> None:
             "engine": engine,
             "preset": preset,
             "direction": {
-                "mood": direction.get("mood", "standard"),
-                "palette": direction.get("palette", ["#FFFFFF", "#3B82F6"]),
+                "mood": direction.get("mood", content_profile.get("tone", "standard")),
+                "palette": direction.get(
+                    "palette",
+                    captured_diag.get("resolved_palette", ["#FFFFFF", "#B11313"]),
+                ),
                 "fonts": direction.get("fonts", []),
             },
             "validation": {
@@ -452,7 +493,7 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
 
     def handle_presets(self):
         presets = [
-            {"id": "auto", "label": "Auto-Detect (Vision + Audio AI)", "description": "Context-aware style and tone detection"},
+            {"id": "auto", "label": "Auto Profile (Transcript + Visual)", "description": "Classify the content, then select a bounded production template"},
             {"id": CaptionStylePresetName.CLEAN_EDITORIAL.value, "label": "Clean Editorial", "description": "High readability, elegant display serifs"},
             {"id": CaptionStylePresetName.TECH_PREMIUM.value, "label": "Tech Premium", "description": "Modern technical sans with vibrant accents"},
             {"id": CaptionStylePresetName.SOCIAL_PUNCH.value, "label": "Social Punch", "description": "High impact, energetic word reveals"},

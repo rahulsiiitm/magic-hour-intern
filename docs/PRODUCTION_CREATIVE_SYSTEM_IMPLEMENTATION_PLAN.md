@@ -35,6 +35,26 @@ This is deliberately narrower than “AI creates the design.” It is also more 
 
 ## 2. Current foundation and migration boundary
 
+### Implementation progress — 14 September 2026
+
+- Implemented the first production migration slice in `content_profile.py`:
+  multi-axis format, tone, pace, speaker mode, visual density/character,
+  edit energy, camera mode, confidence, evidence, and degraded-state contracts.
+- Integrated the profile into pipeline diagnostics and the contextual planning
+  direction payload.
+- Implemented deterministic profile-to-template selection in
+  `template_registry.py`, reusing renderer-backed V3 presets and preserving
+  manual override precedence.
+- Replaced the web Creative V2 binding with profile-driven classification and
+  deterministic template execution; the legacy free-form contextual planner is
+  no longer invoked by that engine choice.
+- Implemented bounded profile-to-palette selection in `palette_registry.py`.
+  Automatic profiles may select only registered primary/accent/glow roles, and
+  manual preset colors remain authoritative.
+- Podcast speaker mode remains explicitly degraded/unknown until diarization is
+  implemented. Measured per-scene contrast scoring and learned candidate ranking
+  remain the next palette slice.
+
 The repository already contains most of the required primitives:
 
 | Existing capability | Current owner | Production use in the new system |

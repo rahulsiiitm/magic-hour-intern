@@ -18,6 +18,7 @@ from .style_profiles import (
 
 if TYPE_CHECKING:
     from .content_classification import ContentClassification, GenrePrediction
+    from .content_profile import ContentStyleProfile
 
 
 @dataclass
@@ -599,6 +600,7 @@ class PipelineDiagnostics:
     smart_placement_auto_enabled: bool = False
     placement_fallback_reason: str = ""
     content_classification: ContentClassification | None = None
+    content_style_profile: ContentStyleProfile | None = None
     transcript_classification: GenrePrediction | None = None
     visual_classification: GenrePrediction | None = None
     typography_selection: dict[str, Any] | None = None

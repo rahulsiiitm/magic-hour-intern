@@ -231,6 +231,8 @@ class PipelineClassificationTests(unittest.TestCase):
             observed = diagnostics.call_args.args[0]
             self.assertIs(observed.content_classification.genre, VideoGenre.PRODUCT_REVIEW)
             self.assertIs(observed.content_classification.category, ContentCategory.PRODUCT_TECH)
+            self.assertEqual(observed.content_style_profile.primary_format.value, "product-demo")
+            self.assertEqual(observed.content_style_profile.category, ContentCategory.PRODUCT_TECH)
             self.assertIs(observed.style_profile.style_family, StyleFamily.POLISHED_PROMO)
             self.assertEqual(observed.resolved_layout.position, "bottom-center-safe")
 

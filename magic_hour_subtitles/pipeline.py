@@ -10,6 +10,7 @@ from typing import Callable
 
 from .caption_analysis import analyze_captions
 from .creative_profile import CreativeProfiler, assign_semantic_roles, sample_visual_intent
+from .palette_registry import apply_profile_palette, resolve_profile_palette
 from .style_library import select_creative_style, resolve_creative_style, FONT_PAIRINGS, PlacementGeometryEnvelope
 from .podcast_short_form import select_short_form_preset, EDITORIAL_PRESETS, build_editorial_states
 from .caption_composition import CaptionCompositionPolicy, apply_composition_effects
@@ -34,6 +35,7 @@ from .compositor import compose
 from .content_classification import (
     GenreFusion,
 )
+from .content_profile import ContentStyleProfiler
 from .ffmpeg import extract_audio, get_video_info
 from .font_profiles import font_profile_metadata
 from .forced_alignment import align_words
@@ -72,6 +74,7 @@ from .pipeline_support import (
 )
 from .style_resolver import resolve_pipeline_style
 from .style_selector import STYLE_SELECTOR
+from .template_registry import resolve_production_template
 from .style_profiles import (
     ContentCategory,
     PlacementPolicyType,
@@ -156,6 +159,8 @@ def run_pipeline(
     smart_placement_auto_enabled = False
     placement_fallback_reason = ""
     content_classification = None
+    content_style_profile = None
+    template_selection = None
     transcript_prediction = None
     visual_prediction = None
     creative_diagnostics = {"active":False,"prosody_active":False,
@@ -225,6 +230,7 @@ def run_pipeline(
     if effective_category is not None:
         content_category_source = "manual"
     if effective_category is None and config.auto_classify_content:
+        _notify(progress_callback, "Classifying content profile", 0, 1)
         transcript_prediction = build_transcript_classifier(
             config.content_classifier_mode,
         ).classify(words)
@@ -235,6 +241,26 @@ def run_pipeline(
         )
         effective_category = content_classification.category
         content_category_source = "automatic"
+        _notify(progress_callback, "Classifying content profile", 1, 1)
+
+    creative_profile = None
+    if config.auto_classify_content or config.ai_creative:
+        density, character = sample_visual_intent(input_path, video_info.duration)
+        creative_profile = CreativeProfiler().profile(
+            words, effective_category,
+            category_confidence=(
+                content_classification.confidence
+                if content_classification is not None else 1.0
+            ),
+            visual_density=density,
+            visual_character=character,
+        )
+        content_style_profile = ContentStyleProfiler().profile(
+            words,
+            creative_profile,
+            classification=content_classification,
+        )
+        creative_diagnostics["content_style_profile"] = asdict(content_style_profile)
 
     podcast_format, podcast_format_source = resolve_podcast_format(
         effective_category,
@@ -261,13 +287,15 @@ def run_pipeline(
         if (
             config.auto_classify_content
             and caption_style_preset is None
-            and profile.caption_style_preset is not None
             and style_behavior.is_v3
         ):
-            caption_style_preset = resolve_caption_style_preset(
-                profile.caption_style_preset
+            template_selection = resolve_production_template(
+                content_style_profile,
+                podcast_format=podcast_format,
             )
+            caption_style_preset = resolve_caption_style_preset(template_selection.preset)
             caption_style_preset_source = "automatic"
+            creative_diagnostics["template_selection"] = asdict(template_selection)
     short_form_preset = select_short_form_preset(
         effective_category, podcast_format, is_v3=style_behavior.is_v3,
         manual_preset=explicit_caption_style_preset,
@@ -380,6 +408,13 @@ def run_pipeline(
             resolved_style,
             caption_style_preset,
         )
+        if (
+            caption_style_preset_source == "automatic"
+            and content_style_profile is not None
+        ):
+            palette_selection = resolve_profile_palette(content_style_profile)
+            resolved_style = apply_profile_palette(resolved_style, palette_selection)
+            creative_diagnostics["palette_selection"] = asdict(palette_selection)
         typography_selection = {
             "content_category": (
                 effective_category.value if effective_category is not None else None
@@ -520,12 +555,17 @@ def run_pipeline(
         treatments = []
         contextual_audio_cues = None
         if style_behavior.is_v3 and config.caption_style_preset is None and short_form_preset is None:
-            density, character = sample_visual_intent(input_path,video_info.duration)
-            creative_profile = CreativeProfiler().profile(
-                words,effective_category,
-                category_confidence=(content_classification.confidence if content_classification is not None else 1.0),
-                visual_density=density,visual_character=character,
-            )
+            if creative_profile is None:
+                density, character = sample_visual_intent(input_path, video_info.duration)
+                creative_profile = CreativeProfiler().profile(
+                    words, effective_category,
+                    category_confidence=(
+                        content_classification.confidence
+                        if content_classification is not None else 1.0
+                    ),
+                    visual_density=density,
+                    visual_character=character,
+                )
             selected = select_creative_style(creative_profile)
             creative_style, creative_composition = resolve_creative_style(resolved_style,selected)
             plans = assign_semantic_roles(plans, creative_profile)
@@ -696,6 +736,10 @@ def run_pipeline(
                 config, input_path, video_info, plans, states, placement_plans,
                 resolved_style, resolved_layout, analyses=analyses,
                 category=getattr(effective_category, "value", None),
+                content_profile=(
+                    asdict(content_style_profile)
+                    if content_style_profile is not None else None
+                ),
                 audio_cues=contextual_audio_cues,
                 notify=lambda phase: _notify(progress_callback, phase, 0, 1),
             )
@@ -923,6 +967,7 @@ def run_pipeline(
             smart_placement_auto_enabled=smart_placement_auto_enabled,
             placement_fallback_reason=placement_fallback_reason,
             content_classification=content_classification,
+            content_style_profile=content_style_profile,
             transcript_classification=transcript_prediction,
             visual_classification=visual_prediction,
             typography_selection=typography_selection,
