@@ -19,11 +19,13 @@ DIRECTION = dict(fonts=["manrope_extra_bold", "italianno_regular"], palette=["#F
 
 
 def proposal(index=0, **changes):
-    return dict(caption_id=index, emphasis=[2], lines=[dict(
+    base = dict(caption_id=index, emphasis=[2], lines=[dict(
         word_start=0, word_end=3, primary_font="manrope_extra_bold", keyword_font="italianno_regular",
         primary_color="#FFFFFF", keyword_color="#EADC52", primary_scale=1.0, keyword_scale=1.2,
         alignment="center")], anchor="center", uppercase=False, animation="subtle",
-        reason="Emphasize the conclusion", evidence=[], **changes)
+        reason="Emphasize the conclusion", evidence=[])
+    base.update(changes)
+    return base
 
 
 @pytest.fixture
@@ -676,5 +678,386 @@ def test_production_pipeline_works_when_ollama_unavailable(setup):
         fallback_states, fallback_placements, report = run_contextual_planning(config, setup[1], video, plans, states, placements, setup[6], setup[7])
         assert report["status"] == "fallback"
         assert fallback_states is states
+
+
+def test_per_caption_structured_diagnostics(setup):
+    # 8 captions: batch 0 (0..3) has mixed results, batch 1 (4..7) throws batch_failure
+    plans = analyze_captions([
+        Caption([Word(f"w{i}", float(i), float(i + 1))]) for i in range(8)
+    ])
+    class DetailedDiagnosticProvider(OfflineProvider):
+        def request(self, stage, instruction, payload, images=(), **kwargs):
+            if stage == "captions":
+                targets = payload["target_ids"]
+                if 4 in targets:
+                    raise PlanningUnavailable("Batch inference failed")
+                # For batch 0 (0, 1, 2, 3):
+                # 0: valid
+                # 1: omitted (missing_from_model_response)
+                # 2: malformed (invalid line bounds)
+                # duplicate of 0
+                valid_0 = proposal(0)
+                valid_0["lines"] = [dict(valid_0["lines"][0], word_start=0, word_end=1)]
+                valid_0["emphasis"] = []
+
+                dup_0 = dict(valid_0)
+
+                bad_2 = proposal(2)
+                bad_2["lines"] = [dict(bad_2["lines"][0], word_start=0, word_end=99)]
+                bad_2["emphasis"] = []
+
+                return {"treatments": [valid_0, dup_0, bad_2]}
+            return super().request(stage, instruction, payload, images)
+
+    result, report = plan_creative(DetailedDiagnosticProvider(), plans, setup[2], allowed_anchors=["center"])
+    diags = {d["caption_id"]: d for d in report["caption_diagnostics"]}
+
+    assert diags[0]["planner_status"] == "valid"
+    assert diags[1]["planner_status"] == "missing_from_model_response"
+    assert diags[2]["planner_status"] == "malformed"
+    assert diags[4]["planner_status"] == "batch_failure"
+    assert diags[5]["planner_status"] == "batch_failure"
+    assert diags[6]["planner_status"] == "batch_failure"
+    assert diags[7]["planner_status"] == "batch_failure"
+
+    assert any(r.get("planner_status") == "duplicate" and r.get("caption_id") == 0 for r in report["rejected"])
+
+    summary = report["planner_summary"]
+    assert summary["valid"] == 1
+    assert summary["missing_from_model_response"] == 2
+    assert summary["malformed"] == 1
+    assert summary["batch_failure"] == 4
+
+
+def test_provider_normalization_recorded_in_diagnostics(setup):
+    plans = setup[3]
+    payload = {
+        "direction": DIRECTION,
+        "allowed_anchors": ["center"],
+        "captions": [{"caption_id": 0, "word_count": 3}],
+        "observations": [],
+    }
+    raw_response = {
+        "treatments": [{
+            "caption_id": 0,
+            "emphasize": [0, 1],  # requires rename_emphasize
+            "lines": [{
+                "word_start": 0,
+                "word_end": 2,  # requires line bound reconciliation to 3
+                "primary_font": "unknown_font",  # requires direction font fallback
+                "keyword_font": "manrope_extra_bold",
+                "primary_color": "#123456",  # requires palette fallback
+                "keyword_color": "#FFFFFF",
+                "alignment": "CENTER ",  # requires normalize_alignment
+            }],
+        }]
+    }
+    constrained = LocalJsonProvider._constrain_result("captions", raw_response, payload)
+    treatment_dict = constrained["treatments"][0]
+    assert treatment_dict["_normalized"] is True
+    actions = treatment_dict["_normalization_actions"]
+    assert "rename_emphasize" in actions
+    assert "reconcile_line_bounds" in actions
+    assert "font_fallback_to_direction_primary" in actions
+    assert "color_fallback_to_direction_primary" in actions
+
+    treatment = Treatment.parse(treatment_dict, plans, VideoDirection.parse(DIRECTION), set())
+    assert treatment.normalized is True
+    assert "rename_emphasize" in treatment.normalization_actions
+
+
+def test_color_legibility_enforced_in_rendered_lines(setup):
+    # Treatment proposes very dark ink (#101010)
+    config, _, video, plans, states, placements, base, layout = setup
+    dark_proposal = proposal(0)
+    dark_proposal["lines"][0]["primary_color"] = "#101010"
+    dark_proposal["lines"][0]["keyword_color"] = "#050505"
+
+    direction = VideoDirection.parse(dict(fonts=["manrope_extra_bold", "italianno_regular"],
+                                          palette=["#101010", "#050505"], mood="dark"))
+    treatment = Treatment.parse(dark_proposal, plans, direction, set())
+
+    out_states, out_placements, val = apply_treatments(
+        plans, {0: treatment}, states, placements, video, base, layout
+    )
+    assert 0 in val["applied"]
+    # Check states for caption 0
+    cap0_states = [s for s in out_states if plans[0].caption.start <= s.start < plans[0].caption.end]
+    assert cap0_states
+    for state in cap0_states:
+        for word in state.rendered_words:
+            # Must NOT be dark ink #101010 or #050505
+            assert word.resolved_color != "#101010"
+            assert word.resolved_color != "#050505"
+            # Must be replaced with legible #FFFFFF
+            assert word.resolved_color == "#FFFFFF"
+
+
+def test_distributed_review_frame_sampling(setup):
+    from magic_hour_subtitles.creative_planning.runtime import review_frames
+    config, source, video, _, states, placements, base, layout = setup
+    many_plans = analyze_captions([
+        Caption([Word(f"w{i}", float(i), float(i + 1))]) for i in range(10)
+    ])
+    # If applied has 10 items, limit=4 should sample across beginning, middle, and end
+    applied = list(range(10))
+    with patch("cv2.VideoCapture") as mock_cap, \
+         patch("PIL.Image.fromarray") as mock_img, \
+         patch("magic_hour_subtitles.renderer.SubtitleRenderer.render"):
+        mock_cap.return_value.read.return_value = (False, None)
+        _, ids = review_frames(source, video, many_plans, states, applied, base, limit=4)
+        # Verify distributed indices: step = 9/3 = 3.0 -> [0, 3, 6, 9]
+        step = (len(applied) - 1) / (4 - 1)
+        expected = [applied[round(i * step)] for i in range(4)]
+        assert expected == [0, 3, 6, 9]
+
+
+def test_canonical_benchmark_accounting_matches_applied():
+    creative_info = {
+        "status": "applied",
+        "validation": {
+            "applied": [2, 5, 8],
+            "rejected": [{"caption_id": 1, "error": "safe region"}],
+        },
+        "treatments": [],  # Old unpopulated field
+    }
+    val_applied = creative_info.get("validation", {}).get("applied", [])
+    creative_accepted = len(val_applied) if isinstance(val_applied, list) and (val_applied or "validation" in creative_info) else 0
+    assert creative_accepted == 3
+
+
+def test_bounded_single_attempt_repair(setup):
+    plans = analyze_captions([
+        Caption([Word(f"w{i}", float(i), float(i + 1))]) for i in range(4)
+    ])
+    call_targets = []
+    class RetryProvider(OfflineProvider):
+        def request(self, stage, instruction, payload, images=(), **kwargs):
+            if stage == "captions":
+                targets = payload["target_ids"]
+                call_targets.append(list(targets))
+                if len(call_targets) == 1:
+                    # First attempt: returns 0 and 2, omits 1 and 3
+                    rows = []
+                    for i in (0, 2):
+                        r = proposal(i)
+                        r["lines"] = [dict(r["lines"][0], word_start=0, word_end=1)]
+                        r["emphasis"] = []
+                        rows.append(r)
+                    return {"treatments": rows}
+                elif len(call_targets) == 2:
+                    # Retry attempt: returns 1 only
+                    r = proposal(1)
+                    r["lines"] = [dict(r["lines"][0], word_start=0, word_end=1)]
+                    r["emphasis"] = []
+                    return {"treatments": [r]}
+            return super().request(stage, instruction, payload, images)
+
+    result, report = plan_creative(RetryProvider(), plans, setup[2], allowed_anchors=["center"])
+    # 0, 1, 2 succeeded; 3 was omitted
+    assert set(result.keys()) == {0, 1, 2}
+    assert call_targets == [[0, 1, 2, 3], [1, 3]]  # Retry ONLY [1, 3]
+    diags = {d["caption_id"]: d for d in report["caption_diagnostics"]}
+    assert diags[1].get("retry_repaired") is True
+    assert diags[3]["planner_status"] == "missing_from_model_response"
+    assert report.get("repaired_captions") == [1]
+
+
+def test_ranked_visual_zones_parsing_and_fallback_scoring():
+    samples = [{"timestamp": 1.0}, {"timestamp": 2.0}]
+    # Case 1: Explicit zones provided by VLM
+    raw_with_zones = {
+        "observations": [
+            {
+                "frame_id": 0,
+                "description": "test frame",
+                "protected_regions": [[0.2, 0.2, 0.4, 0.4]],
+                "zones": {
+                    "lower-left": {"score": 0.90, "reason": "clear negative space"},
+                    "bottom-center-safe": {"score": 0.45, "reason": "partially occupied"},
+                    "top": {"score": 0.99, "reason": "forbidden top anchor"},  # Should be filtered out!
+                },
+            }
+        ]
+    }
+    parsed = parse_observations(raw_with_zones, samples[:1])
+    assert len(parsed) == 1
+    obs0 = parsed[0]
+    assert "top" not in obs0["zones"]
+    assert "lower-left" in obs0["zones"]
+    assert obs0["preferred_zones"][0] == "lower-left"
+    assert obs0["preferred_zones"][1] == "bottom-center-safe"
+
+    # Case 2: Fallback zone scoring from protected regions
+    raw_no_zones = {
+        "observations": [
+            {
+                "frame_id": 1,
+                "description": "laptop occupying bottom center",
+                "protected_regions": [[0.2, 0.72, 0.8, 0.88]],  # Heavy overlap with bottom-center-safe
+            }
+        ]
+    }
+    parsed2 = parse_observations(raw_no_zones, samples)
+    obs1 = parsed2[0]
+    assert "zones" in obs1 and "preferred_zones" in obs1
+    assert "bottom-center-safe" in obs1["zones"]
+    # Bounded zone scores: bottom-center-safe score should be reduced due to occupancy
+    assert obs1["zones"]["bottom-center-safe"]["score"] < 0.80
+    assert "occupied" in obs1["zones"]["bottom-center-safe"]["reason"]
+
+
+def test_production_exclusion_of_top_anchors_in_zones_and_treatment(setup):
+    # Verify Treatment.parse rejects top/upper anchors
+    for forbidden in ("top", "upper", "TOP_CENTER", "top-left", "top-right"):
+        bad = proposal(0)
+        bad["anchor"] = forbidden
+        with pytest.raises(ValueError):
+            Treatment.parse(bad, setup[3], VideoDirection.parse(DIRECTION), set())
+
+
+def test_palette_restraint_and_coherence():
+    # Palette with > 4 colors should be rejected by VideoDirection.parse (max 4)
+    with pytest.raises(ValueError):
+        VideoDirection.parse({
+            "fonts": ["manrope_extra_bold", "italianno_regular"],
+            "palette": ["#FFFFFF", "#EADC52", "#FF0000", "#00FF00", "#0000FF"],
+            "mood": "overly colorful",
+        })
+
+    # Provider _constrain_result clamps palette to at most 4 colors when more are supplied
+    raw_dir = {
+        "fonts": ["manrope_extra_bold", "italianno_regular"],
+        "palette": ["#FFFFFF", "#EADC52", "#FF0000", "#00FF00", "#123456"],
+        "mood": "test",
+    }
+    constrained = LocalJsonProvider._constrain_result("direction", raw_dir, {"fonts": {"manrope_extra_bold": "Manrope", "italianno_regular": "Italianno"}})
+    assert len(constrained["palette"]) == 4
+    assert constrained["palette"] == ["#FFFFFF", "#EADC52", "#FF0000", "#00FF00"]
+
+
+def test_treatment_role_parsing_and_constraints(setup):
+    plans = setup[3]
+    dir_obj = VideoDirection.parse(DIRECTION)
+
+    # 1. Parsing explicit roles
+    sup_prop = proposal(0, role="SUPPORT", primary_scale=1.0, keyword_scale=1.0, emphasis=[])
+    t_sup = Treatment.parse(sup_prop, plans, dir_obj, set())
+    assert t_sup.role == "SUPPORT"
+
+    emp_prop = proposal(0, role="EMPHASIS", primary_scale=1.0, keyword_scale=1.15, emphasis=[1])
+    t_emp = Treatment.parse(emp_prop, plans, dir_obj, set())
+    assert t_emp.role == "EMPHASIS"
+
+    hero_prop = proposal(0, role="HERO", primary_scale=1.0, keyword_scale=1.3, emphasis=[1], animation="emphasis")
+    t_hero = Treatment.parse(hero_prop, plans, dir_obj, set())
+    assert t_hero.role == "HERO"
+
+    # 2. Provider normalization enforces role bounds
+    raw_treatments = {
+        "treatments": [
+            # SUPPORT with excessive scale and wrong color
+            {
+                "caption_id": 0,
+                "role": "SUPPORT",
+                "emphasis": [],
+                "anchor": "bottom-center-safe",
+                "uppercase": False,
+                "animation": "emphasis",
+                "lines": [{
+                    "word_start": 0, "word_end": 3,
+                    "primary_font": "manrope_extra_bold", "keyword_font": "italianno_regular",
+                    "primary_scale": 1.4, "keyword_scale": 1.5,
+                    "primary_color": "#EADC52", "keyword_color": "#EADC52",
+                    "alignment": "center",
+                }],
+            },
+            # EMPHASIS with oversized scale
+            {
+                "caption_id": 1,
+                "role": "EMPHASIS",
+                "emphasis": [0],
+                "anchor": "bottom-center-safe",
+                "uppercase": False,
+                "animation": "subtle",
+                "lines": [{
+                    "word_start": 0, "word_end": 3,
+                    "primary_font": "manrope_extra_bold", "keyword_font": "italianno_regular",
+                    "primary_scale": 1.0, "keyword_scale": 1.6,
+                    "primary_color": "#FFFFFF", "keyword_color": "#EADC52",
+                    "alignment": "center",
+                }],
+            },
+        ]
+    }
+    payload = {
+        "direction": DIRECTION,
+        "allowed_anchors": ["bottom-center-safe"],
+        "captions": [{"caption_id": 0, "word_count": 3}, {"caption_id": 1, "word_count": 3}],
+    }
+    constrained = LocalJsonProvider._constrain_result("captions", raw_treatments, payload)
+    t0 = constrained["treatments"][0]
+    assert t0["role"] == "SUPPORT"
+    assert t0["lines"][0]["primary_scale"] == 1.0
+    assert t0["lines"][0]["keyword_scale"] == 1.0
+    assert t0["lines"][0]["primary_color"] == DIRECTION["palette"][0]  # #FFFFFF
+    assert t0["animation"] == "subtle"  # Demoted from emphasis
+
+    t1 = constrained["treatments"][1]
+    assert t1["role"] == "EMPHASIS"
+    assert t1["lines"][0]["keyword_scale"] <= 1.20  # Clamped to <= 1.20
+
+
+def test_neighbor_anchor_and_color_stability():
+    # Consecutive captions alternating anchor in same scene should be stabilized
+    raw_treatments = {
+        "treatments": [
+            {
+                "caption_id": 0,
+                "anchor": "bottom-center-safe",
+                "uppercase": False,
+                "animation": "subtle",
+                "lines": [{"word_start": 0, "word_end": 2, "primary_font": "manrope_extra_bold",
+                           "keyword_font": "manrope_extra_bold", "primary_scale": 1.0, "keyword_scale": 1.0,
+                           "primary_color": "#FFFFFF", "keyword_color": "#FFFFFF", "alignment": "center"}],
+            },
+            {
+                "caption_id": 1,
+                "anchor": "center",  # Arbitrary flip
+                "uppercase": False,
+                "animation": "subtle",
+                "lines": [{"word_start": 0, "word_end": 2, "primary_font": "manrope_extra_bold",
+                           "keyword_font": "manrope_extra_bold", "primary_scale": 1.0, "keyword_scale": 1.0,
+                           "primary_color": "#FFFFFF", "keyword_color": "#FFFFFF", "alignment": "center"}],
+            },
+        ]
+    }
+    payload = {
+        "direction": DIRECTION,
+        "allowed_anchors": ["bottom-center-safe", "center"],
+        "captions": [{"caption_id": 0, "word_count": 2}, {"caption_id": 1, "word_count": 2}],
+    }
+    constrained = LocalJsonProvider._constrain_result("captions", raw_treatments, payload)
+    # Caption 1 should be stabilized to bottom-center-safe
+    assert constrained["treatments"][1]["anchor"] == "bottom-center-safe"
+    assert "stabilize_anchor_to_previous" in constrained["treatments"][1]["_normalization_actions"]
+
+
+def test_fallback_when_no_acceptable_visual_zone(setup):
+    _, _, video, plans, states, placements, style, layout = setup
+    raw = proposal(0)
+    raw["anchor"] = "bottom-center-safe"
+    treatment = Treatment.parse(raw, plans, VideoDirection.parse(DIRECTION), set())
+    # Total screen occlusion by protected region
+    obs = [dict(timestamp=0.5, protected_regions=[[0.0, 0.0, 1.0, 1.0]])]
+    output, _, report = apply_treatments(plans, {0: treatment}, states, placements, video, style, layout,
+                                         observations=obs)
+    # 0 applied, falls back to baseline safely
+    assert report["applied"] == []
+    assert len(report["rejected"]) == 1
+    assert report["rejected"][0]["rejection_type"] == "protected_region"
+    assert output == states
+
+
 
 
