@@ -137,6 +137,166 @@ class LocalCLIPGenreModel:
                      for genre, score in zip(VISUAL_DESCRIPTIONS, scores))
 
 
+VISUAL_CATEGORY_PROMPTS: dict[VideoGenre, tuple[str, ...]] = {
+    VideoGenre.PODCAST: (
+        "two people having an interview with microphones",
+        "people talking in a podcast studio",
+        "a seated interview conversation",
+    ),
+    VideoGenre.TALKING_HEAD_EXPLAINER: (
+        "one person speaking directly to camera",
+        "a personal testimonial talking head",
+        "a presenter addressing the viewer",
+    ),
+    VideoGenre.EDUCATIONAL_EXPLAINER: (
+        "a step by step tutorial or software walkthrough",
+        "an educational explainer with diagrams",
+        "machinery or a process being explained",
+    ),
+    VideoGenre.PRODUCT_SHOWCASE: (
+        "a commercial product demonstration",
+        "close up shots showcasing a consumer product",
+        "a technology device review or demo",
+    ),
+    VideoGenre.COMEDY: (
+        "a viral comedy reaction or internet challenge",
+        "people performing a funny social media skit",
+        "a meme or entertainment stunt",
+    ),
+    VideoGenre.GAMEPLAY: (
+        "video game gameplay with HUD and virtual characters",
+        "a gaming screen recording",
+        "a video game stream",
+    ),
+    VideoGenre.SPORTS_HIGHLIGHT: (
+        "athletes competing in a sports match",
+        "sports highlight footage on a field or court",
+        "a sports ranking or recap",
+    ),
+    VideoGenre.SHORT_FILM: (
+        "an animated or live action short film",
+        "cinematic storytelling scenes",
+        "an atmospheric visual montage",
+    ),
+}
+
+
+class LocalCLIPCategoryModel:
+    """Rank broad production categories with multiple visual prototypes."""
+
+    def __init__(self, model_name: str = "openai/clip-vit-base-patch32"):
+        self.model_name = model_name
+        self.model = None
+        self.processor = None
+
+    def classify(self, frames):
+        import torch
+        from transformers import CLIPModel, CLIPProcessor
+
+        if self.model is None:
+            self.processor = CLIPProcessor.from_pretrained(
+                self.model_name, local_files_only=True,
+            )
+            self.model = CLIPModel.from_pretrained(
+                self.model_name, local_files_only=True,
+            ).cpu().eval()
+
+        genres = tuple(VISUAL_CATEGORY_PROMPTS)
+        prompts = [
+            f"A video frame showing {prompt}."
+            for genre in genres
+            for prompt in VISUAL_CATEGORY_PROMPTS[genre]
+        ]
+        prompt_counts = {len(items) for items in VISUAL_CATEGORY_PROMPTS.values()}
+        if len(prompt_counts) != 1:
+            raise ValueError("Visual categories must have equal prompt counts")
+        prompts_per_genre = prompt_counts.pop()
+        inputs = self.processor(
+            text=prompts,
+            images=[frame.image for frame in frames],
+            return_tensors="pt",
+            padding=True,
+        )
+        with torch.inference_mode():
+            output = self.model(**inputs)
+            similarities = output.image_embeds @ output.text_embeds.T
+            grouped = similarities.reshape(
+                similarities.shape[0], len(genres), prompts_per_genre,
+            )
+            # A category may present through any one of its prototypes. Average
+            # across time after selecting the best prototype for each frame.
+            scores = grouped.amax(dim=2).mean(dim=0).tolist()
+        return tuple(
+            GenreCandidate(genre, max(0.0, min(1.0, (score + 1.0) / 2.0)))
+            for genre, score in zip(genres, scores)
+        )
+
+
+class CategoryVisualGenreClassifier:
+    """Coarse style-category classifier used by the production pipeline.
+
+    Fine-grained zero-shot genre prompts are too mutually similar for reliable
+    routing. This classifier predicts the eight style-relevant categories and
+    retains the representative genre only as a compatibility value.
+    """
+
+    def __init__(
+        self,
+        model: VisualSemanticModel | None = None,
+        *,
+        min_score: float = 0.60,
+        min_margin: float = 0.0015,
+    ):
+        self.model = model if model is not None else LocalCLIPCategoryModel()
+        self.min_score = min_score
+        self.min_margin = min_margin
+
+    def classify(self, frames):
+        if not frames:
+            return GenrePrediction(VideoGenre.UNKNOWN, 0.0, ("visual:no frames",))
+        try:
+            if len(frames) > 5 or any(
+                not isinstance(frame.image, Image.Image) for frame in frames
+            ):
+                raise ValueError("Expected at most five decoded Pillow frames")
+            candidates = tuple(self.model.classify(frames))
+            allowed = set(VISUAL_CATEGORY_PROMPTS)
+            if (
+                not candidates
+                or any(
+                    not isinstance(candidate, GenreCandidate)
+                    or candidate.genre not in allowed
+                    for candidate in candidates
+                )
+                or len({candidate.genre for candidate in candidates}) != len(candidates)
+            ):
+                raise ValueError("Invalid visual category candidates")
+            ranked = tuple(
+                sorted(candidates, key=lambda item: (-item.score, item.genre.value))
+            )
+            top = ranked[0]
+            margin = top.score - ranked[1].score if len(ranked) > 1 else top.score
+            evidence = (
+                f"visual:{type(self.model).__name__}",
+                f"visual:frames={len(frames)}",
+                f"visual:category-margin={margin:.4f}",
+            )
+            if top.score < self.min_score or margin < self.min_margin:
+                return GenrePrediction(
+                    VideoGenre.UNKNOWN,
+                    min(top.score, 0.59),
+                    (*evidence, "visual-category:weak or ambiguous"),
+                    ranked[:3],
+                )
+            return GenrePrediction(top.genre, top.score, evidence, ranked[:3])
+        except Exception as exc:
+            return GenrePrediction(
+                VideoGenre.UNKNOWN,
+                0.0,
+                (f"visual-category:unavailable ({type(exc).__name__}: {str(exc)[:160]})",),
+            )
+
+
 class SemanticVisualGenreClassifier:
     def __init__(self, model: VisualSemanticModel | None = None):
         self.model = model if model is not None else LocalCLIPGenreModel()
@@ -170,4 +330,4 @@ def classify_video_visual(path, duration, *, decoder=None, classifier=None):
         frames = (decoder or OpenCVFrameDecoder()).decode(path, duration)
     except Exception as exc:
         return GenrePrediction(VideoGenre.UNKNOWN, 0., (f"visual:decode failed ({type(exc).__name__})",))
-    return (classifier or SemanticVisualGenreClassifier()).classify(frames)
+    return (classifier or CategoryVisualGenreClassifier()).classify(frames)

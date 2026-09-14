@@ -51,6 +51,10 @@ This is deliberately narrower than “AI creates the design.” It is also more 
 - Implemented bounded profile-to-palette selection in `palette_registry.py`.
   Automatic profiles may select only registered primary/accent/glow roles, and
   manual preset colors remain authoritative.
+- Replaced fine-grained visual genre routing with eight category-level CLIP
+  choices backed by multiple observable prompts. On the current local manifest,
+  visual category accuracy is 23/31; the result is useful for routing but is not
+  yet a production acceptance claim because no sealed holdout exists.
 - Podcast speaker mode remains explicitly degraded/unknown until diarization is
   implemented. Measured per-scene contrast scoring and learned candidate ranking
   remain the next palette slice.

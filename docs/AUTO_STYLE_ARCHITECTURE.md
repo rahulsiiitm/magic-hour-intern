@@ -87,7 +87,7 @@ selects fonts, effects, placement coordinates, or renderer behavior directly.
 | Manual category override | **IMPLEMENTED** |
 | External semantic LLM | **PLANNED** |
 | Representative frame extraction and contact-sheet tooling | **IMPLEMENTED** |
-| Local-only CLIP visual adapter | **IMPLEMENTED; checkpoint unavailable locally, inference unverified** |
+| Local-only CLIP visual adapter | **IMPLEMENTED and exercised with the cached checkpoint** |
 | Transcript + visual category-aware fusion | **IMPLEMENTED** |
 | Real-video benchmark | **IMPLEMENTED** |
 | Advanced VLM | **PLANNED** |
@@ -97,9 +97,10 @@ Automatic classification is opt-in through `--auto-classify-content`. It reuses
 the normalized Whisper transcript and never performs a second transcription.
 The manual `--content-category` value always wins and skips classification.
 Below the default `0.60` confidence threshold, resolution returns
-`VideoGenre.UNKNOWN` and `ContentCategory.OTHER`. The current visual classifier
-uses a local-only CLIP adapter; missing weights or decode/inference failures
-return UNKNOWN with diagnostic evidence. No checkpoint is downloaded.
+`VideoGenre.UNKNOWN` and `ContentCategory.OTHER`. The production visual
+classifier uses a local-only CLIP adapter to rank the eight style-relevant
+content categories. Missing weights or decode/inference failures return UNKNOWN
+with diagnostic evidence. No checkpoint is downloaded.
 
 ```text
 VIDEO
@@ -110,10 +111,12 @@ VIDEO
 OpenCV seeks near 5–95% of the video and returns RGB Pillow images bounded to
 512 pixels per side. Short clips may yield fewer unique frames. The optional
 debug contact sheet is a deterministic three-column grid of 256-pixel cells,
-with aspect ratios preserved. CLIP uses individual images and averages cosine
-similarities against observable genre descriptions. Scores and thresholds are
-uncalibrated. The default 0.60/0.30 fusion weights normalize to 2/3 transcript
-and 1/3 visual. Different genres within one category support each other;
+with aspect ratios preserved. CLIP uses individual images and ranks three
+observable prototypes for each style category before averaging across time.
+The returned genre is only that category's compatibility representative;
+visual inference does not claim a fine-grained semantic genre. Scores and
+thresholds are uncalibrated. The default 0.60/0.30 fusion weights normalize to
+2/3 transcript and 1/3 visual. Different genres within one category support each other;
 for cross-category conflict, the stronger modality wins after a `0.03`
 confidence penalty and must still clear the `0.60` acceptance threshold.
 
@@ -121,8 +124,12 @@ Run `python scripts/evaluate_visual_classification.py --debug-dir outputs/classi
 for the local video manifest. Paths are resolved relative to the manifest;
 missing/invalid videos are reported and excluded from the denominator. ASR uses
 cached small.en on CPU only; classification overhead excludes transcription.
-No CLIP checkpoint was available during V1 evaluation, so visual accuracy and
-cold/warm inference speed remain unmeasured. Emotion/energy remain planned.
+On the 31 locally available manifest videos, the category classifier scored
+23/31 (74.2%): 18/26 development and 5/5 historical holdout, with no skipped
+inputs. The historical holdout has already been inspected and is not a sealed
+generalization test. Remaining errors cluster around talking-head versus
+explainer and social comedy versus cinematic footage. Emotion/energy remain
+planned.
 
 Transcript modes are selected with `--content-classifier heuristic|semantic|hybrid`.
 `heuristic` remains the default. The semantic implementation ranks concise genre

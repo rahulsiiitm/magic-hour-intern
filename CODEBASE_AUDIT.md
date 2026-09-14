@@ -4,7 +4,7 @@
 
 Magic Hour is a substantial local video-captioning application, not a caption-rendering prototype. The tracked product path now includes transcription and acoustic alignment, deterministic and contextual caption planning, content-aware style policy, scene-aware placement, optional foreground compositing, transactional MP4 generation, replayable creative plans, a local browser studio, benchmark tooling, and a large deterministic regression suite.
 
-The codebase is currently healthy at the unit/integration-test level: **1,102 pytest tests and 153 unittest subtests pass** on the inspected Windows environment. The production safety invariants for upper placements, stable anchors, and cut-tail trimming are covered. Output promotion is now transactional. The main engineering risks have shifted to:
+The codebase is currently healthy at the unit/integration-test level: **1,150 pytest tests and 153 unittest subtests pass** on the inspected Windows environment. The production safety invariants for upper placements, stable anchors, and cut-tail trimming are covered. Output promotion is now transactional. The main engineering risks have shifted to:
 
 1. absence of a current automated CI gate;
 2. release evidence that is local, ignored, and partly older than the latest implementation;
@@ -16,7 +16,7 @@ The next milestone should be a reproducible release gate, not another renderer o
 
 ## Audit scope and evidence
 
-This audit describes commit `9cc227d` with a clean Git working tree before this document was updated. It inspected the tracked package, web application, scripts, tests, benchmark manifests, dependency metadata, repository history since the previous audit, and available ignored run artifacts.
+This audit describes the working tree based on commit `89d3371`, including the category-level visual-classification changes documented below. It inspected the tracked package, web application, scripts, tests, benchmark manifests, dependency metadata, repository history since the previous audit, and available ignored run artifacts.
 
 ### Repository inventory
 
@@ -35,8 +35,8 @@ The package has 131 classes and 456 functions. The largest production modules ar
 | Check | Result |
 | --- | --- |
 | Working tree before edit | Clean |
-| Test collection | 1,102 tests collected |
-| Full local test run | 1,102 passed; 153 subtests passed; 33.02 seconds |
+| Test collection | 1,150 tests collected |
+| Full local test run | 1,150 passed; 153 subtests passed; 35.44 seconds |
 | Test warnings | Two uses of deprecated Pillow `Image.getdata`; removal is scheduled for Pillow 14 |
 | Benchmark environment | Ready on Python 3.12.14; FFmpeg 7.1, faster-whisper 1.2.1, CTranslate2 4.8.2, Ultralytics 8.4.138, OpenCV 5.0.0, Pillow 12.3.0, NumPy 2.5.2 |
 | Accelerator visibility | CTranslate2 reports one CUDA device |
@@ -105,7 +105,7 @@ These invariants are one of the strongest parts of the project. They are encoded
 | Transcription | Integrated | Local faster-whisper with CUDA/CPU configuration; real accuracy remains model/media dependent |
 | Acoustic timing | Integrated for speech-anchored flow | Wav2Vec2 refinement and fallback behavior tested; model startup/runtime is environment-sensitive |
 | Caption chunking | Integrated | Greedy production path and opt-in global phrase-aware path both retained for compatibility |
-| Classification | Integrated, opt-in | Transcript and visual predictions are fused; existing canonical evidence includes several low-confidence or incorrect classifications |
+| Classification | Integrated, opt-in | Production visual routing now ranks eight style categories instead of 27 overlapping genre prompts. It scored 23/31 local manifest videos (74.2%) and 5/5 historical holdout; no sealed holdout exists, and talking-head/explainer plus comedy/cinematic remain weak boundaries. |
 | Deterministic creative policy | Integrated | Content profiles, presets, Creative Director V2, semantic font roles, effects, and motion feed the normal renderer |
 | Contextual Creative Planning V2 | Integrated and default in CLI V3 | Local Ollama or Transformers backend, atomic response cache, strict contracts, replay, and optional review; quality/latency still variable |
 | Scene-aware placement | Integrated | General and podcast planners use reduced visual maps and conservative fallback |

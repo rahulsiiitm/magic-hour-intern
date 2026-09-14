@@ -11,7 +11,12 @@ from magic_hour_subtitles.ffmpeg import get_video_info
 from magic_hour_subtitles.semantic_genre import build_transcript_classifier
 from magic_hour_subtitles.style_profiles import ContentCategory
 from magic_hour_subtitles.transcript_normalizer import normalize_transcript_words
-from magic_hour_subtitles.visual_genre import LocalCLIPGenreModel, OpenCVFrameDecoder, SemanticVisualGenreClassifier, make_contact_sheet
+from magic_hour_subtitles.visual_genre import (
+    CategoryVisualGenreClassifier,
+    LocalCLIPCategoryModel,
+    OpenCVFrameDecoder,
+    make_contact_sheet,
+)
 from magic_hour_subtitles.models import Word
 
 
@@ -275,8 +280,8 @@ def evaluate(
         manifest_samples, split, include_final_holdout=include_final_holdout,
     )
     transcript_classifier = build_transcript_classifier("hybrid")
-    model = LocalCLIPGenreModel()
-    visual_classifier = SemanticVisualGenreClassifier(model)
+    model = LocalCLIPCategoryModel()
+    visual_classifier = CategoryVisualGenreClassifier(model)
     whisper = None
     results = []
     skipped = []

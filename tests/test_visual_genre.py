@@ -6,7 +6,15 @@ from unittest.mock import Mock, patch
 from PIL import Image
 from magic_hour_subtitles.content_classification import GenreCandidate, GenrePrediction, GenreFusion, RepresentativeFrame, VideoGenre
 from magic_hour_subtitles.ffmpeg import run_ffmpeg
-from magic_hour_subtitles.visual_genre import OpenCVFrameDecoder, SemanticVisualGenreClassifier, LocalCLIPGenreModel, classify_video_visual, make_contact_sheet
+from magic_hour_subtitles.visual_genre import (
+    CategoryVisualGenreClassifier,
+    LocalCLIPCategoryModel,
+    LocalCLIPGenreModel,
+    OpenCVFrameDecoder,
+    SemanticVisualGenreClassifier,
+    classify_video_visual,
+    make_contact_sheet,
+)
 
 
 def _ffmpeg_available() -> bool:
@@ -84,6 +92,44 @@ class VisualGenreTests(unittest.TestCase):
         frames = (RepresentativeFrame(0, Image.new('RGB', (20, 30))),)
         with patch('transformers.CLIPProcessor.from_pretrained', side_effect=OSError('missing')) as loader:
             prediction = SemanticVisualGenreClassifier(LocalCLIPGenreModel()).classify(frames)
+        self.assertIs(prediction.genre, VideoGenre.UNKNOWN)
+        self.assertTrue(loader.call_args.kwargs['local_files_only'])
+
+    def test_production_visual_classifier_uses_coarse_category_candidates(self):
+        frames = (RepresentativeFrame(0, Image.new('RGB', (20, 30))),)
+        model = Mock()
+        model.classify.return_value = (
+            GenreCandidate(VideoGenre.PRODUCT_SHOWCASE, .72),
+            GenreCandidate(VideoGenre.EDUCATIONAL_EXPLAINER, .68),
+        )
+        prediction = CategoryVisualGenreClassifier(model).classify(frames)
+        self.assertIs(prediction.genre, VideoGenre.PRODUCT_SHOWCASE)
+        self.assertIn("visual:category-margin=0.0400", prediction.evidence)
+
+    def test_production_visual_classifier_abstains_on_category_ambiguity(self):
+        frames = (RepresentativeFrame(0, Image.new('RGB', (20, 30))),)
+        model = Mock()
+        model.classify.return_value = (
+            GenreCandidate(VideoGenre.PODCAST, .6500),
+            GenreCandidate(VideoGenre.TALKING_HEAD_EXPLAINER, .6495),
+        )
+        prediction = CategoryVisualGenreClassifier(model).classify(frames)
+        self.assertIs(prediction.genre, VideoGenre.UNKNOWN)
+
+    def test_classify_video_visual_uses_category_classifier_by_default(self):
+        frames = (RepresentativeFrame(0, Image.new('RGB', (20, 30))),)
+        decoder = Mock()
+        decoder.decode.return_value = frames
+        expected = GenrePrediction(VideoGenre.PODCAST, .8)
+        with patch.object(CategoryVisualGenreClassifier, 'classify', return_value=expected) as classify:
+            prediction = classify_video_visual('video.mp4', 10, decoder=decoder)
+        self.assertIs(prediction, expected)
+        classify.assert_called_once_with(frames)
+
+    def test_coarse_category_model_loads_only_local_assets(self):
+        frames = (RepresentativeFrame(0, Image.new('RGB', (20, 30))),)
+        with patch('transformers.CLIPProcessor.from_pretrained', side_effect=OSError('missing')) as loader:
+            prediction = CategoryVisualGenreClassifier(LocalCLIPCategoryModel()).classify(frames)
         self.assertIs(prediction.genre, VideoGenre.UNKNOWN)
         self.assertTrue(loader.call_args.kwargs['local_files_only'])
 
