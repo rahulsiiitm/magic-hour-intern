@@ -48,11 +48,14 @@
 
   const ollamaDot = document.getElementById('ollama-dot');
   const ollamaLabel = document.getElementById('ollama-label');
+  const themeToggle = document.getElementById('theme-toggle');
+  const themeLabel = document.getElementById('theme-label');
 
   // Initialize
   init();
 
   async function init() {
+    updateThemeControl();
     setupEventListeners();
     await loadPresetsAndStatus();
     await loadSamples();
@@ -60,6 +63,8 @@
   }
 
   function setupEventListeners() {
+    themeToggle.addEventListener('click', toggleTheme);
+
     // Dropzone
     dropzone.addEventListener('click', () => fileInput.click());
     fileInput.addEventListener('change', handleFileSelected);
@@ -106,6 +111,24 @@
     });
 
     syncPlayBtn.addEventListener('click', toggleSyncPlay);
+  }
+
+  function toggleTheme() {
+    const nextTheme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+    document.documentElement.dataset.theme = nextTheme;
+    try {
+      localStorage.setItem('magic-hour-theme', nextTheme);
+    } catch (_) {
+      // Theme still applies for this session when storage is unavailable.
+    }
+    updateThemeControl();
+  }
+
+  function updateThemeControl() {
+    const isDark = document.documentElement.dataset.theme === 'dark';
+    themeToggle.setAttribute('aria-pressed', String(isDark));
+    themeToggle.setAttribute('aria-label', `Switch to ${isDark ? 'light' : 'dark'} theme`);
+    themeLabel.textContent = isDark ? 'Light' : 'Dark';
   }
 
   // Auto-detect active backend task after page reload

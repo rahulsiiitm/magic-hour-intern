@@ -1,81 +1,309 @@
-# Codebase audit — 11 September 2026
+# Codebase audit — 14 September 2026
 
-## Executive state
+## Executive assessment
 
-Magic Hour is a local, modular video-captioning system with a working V3 product path. The core flow is integrated: transcription and alignment → caption planning → optional category/creative policy → safe visual placement → optional foreground compositing → Pillow/FFmpeg output. It is no longer accurate to describe Creative Director V2, podcast placement V1.1, or V3 production stability as merely unconnected experiments.
+Magic Hour is a substantial local video-captioning application, not a caption-rendering prototype. The tracked product path now includes transcription and acoustic alignment, deterministic and contextual caption planning, content-aware style policy, scene-aware placement, optional foreground compositing, transactional MP4 generation, replayable creative plans, a local browser studio, benchmark tooling, and a large deterministic regression suite.
 
-The immediate engineering risk is not missing styling capability. It is release discipline around real encoded-video acceptance, output-artifact safety, and measured performance. Establish one reviewed V3 benchmark baseline before another visual or model upgrade.
+The codebase is currently healthy at the unit/integration-test level: **1,102 pytest tests and 153 unittest subtests pass** on the inspected Windows environment. The production safety invariants for upper placements, stable anchors, and cut-tail trimming are covered. Output promotion is now transactional. The main engineering risks have shifted to:
 
-## Evidence inspected
+1. absence of a current automated CI gate;
+2. release evidence that is local, ignored, and partly older than the latest implementation;
+3. a new web server with no dedicated tests and several trust-boundary/lifecycle weaknesses;
+4. local-model quality, latency, resource use, and fallback rates that are not yet release-gated;
+5. configuration and documentation drift across CLI, Python, web, notebook, and benchmark interfaces.
 
-| Evidence | Result |
+The next milestone should be a reproducible release gate, not another renderer or model layer.
+
+## Audit scope and evidence
+
+This audit describes commit `9cc227d` with a clean Git working tree before this document was updated. It inspected the tracked package, web application, scripts, tests, benchmark manifests, dependency metadata, repository history since the previous audit, and available ignored run artifacts.
+
+### Repository inventory
+
+| Area | Current size | Role |
+| --- | ---: | --- |
+| `magic_hour_subtitles/` | 55 Python files, about 16.7k lines | Installable runtime package |
+| `scripts/` | 58 Python files, about 14.7k lines | Benchmarks, evaluations, demos, and experimental planners/editors |
+| `tests/` | 55 test modules, about 12.3k lines | Unit and integration regression suite |
+| `web/` | 1 Python server + HTML/CSS/JS, about 2.1k lines | Local browser studio and job orchestration |
+| Tracked repository | 559 files, about 88.4 MB in the worktree | Fonts and one benchmark clip dominate binary size |
+
+The package has 131 classes and 456 functions. The largest production modules are `layout.py` (about 1,952 lines), `pipeline.py` (about 948), `podcast_placement.py` (about 911), `placement.py` (about 844), and `creative_planning/provider.py` (about 780). These are not automatically defects, but they are the highest-change-risk areas.
+
+### Verification performed for this audit
+
+| Check | Result |
 | --- | --- |
-| Product entry points | `cli.py` routes to `pipeline.run_pipeline`; package command and `python -m` entry point are configured in `pyproject.toml`. |
-| Pipeline integration | The orchestrator calls transcription, normalization/alignment, automatic classification, both chunkers, Creative Director V2, vision, general/podcast placement, occlusion, compositor, diagnostics, and SRT export. |
-| Repository coverage | 60 test modules are present, including podcast-format routing coverage. |
-| Local verification | `\.venv\Scripts\python.exe -m unittest discover -s tests -q` completed successfully: 690 unittest cases passed. |
-| CI | GitHub Actions installs the package and runs unittest on Windows, Linux, and macOS for Python 3.10 and 3.12. |
-| Historical change trail | Commits after the 3 September audit include production V3 placement restoration, podcast V1.1, numeric/chunk/hero fixes, and Creative Director V2. |
+| Working tree before edit | Clean |
+| Test collection | 1,102 tests collected |
+| Full local test run | 1,102 passed; 153 subtests passed; 33.02 seconds |
+| Test warnings | Two uses of deprecated Pillow `Image.getdata`; removal is scheduled for Pillow 14 |
+| Benchmark environment | Ready on Python 3.12.14; FFmpeg 7.1, faster-whisper 1.2.1, CTranslate2 4.8.2, Ultralytics 8.4.138, OpenCV 5.0.0, Pillow 12.3.0, NumPy 2.5.2 |
+| Accelerator visibility | CTranslate2 reports one CUDA device |
+| Benchmark manifest | Valid; all three input clips present |
+| Comparison artifacts | VEED reference missing for `asus_product_tech`; other two references present |
+| Package build | Not run: the current virtual environment does not contain the `build` frontend |
+| Fresh encoded benchmark | Not run; existing local artifacts were inspected as historical evidence only |
 
-No fresh full benchmark render was run for this documentation audit. The audit distinguishes code/test evidence from real-video acceptance.
+No lint, static type, security, coverage, frozen-executable, or cross-platform gate is configured in the current repository.
 
-## Architecture assessment
+## Current product architecture
 
-### Healthy boundaries
+### Runtime flow
 
-- `pipeline.py` orchestrates and delegates domain work.
-- Caption chunking/semantics, style policy, layout/placement, foreground compositing, and frame rendering live in separate modules.
-- Production placement filters top and upper anchors and defaults to `bottom-center-safe`.
-- Occlusion is evaluated after placement, preserving readable/safe placement instead of making captions chase subjects.
-- `PipelineDiagnostics` is a useful completed-run contract for application and benchmark reporting.
-- Benchmark/evaluation scripts are separate from runtime implementation, keeping experiments from defining the product path.
+`run_pipeline()` in `magic_hour_subtitles/pipeline.py` is the central orchestrator:
 
-### Active complexity to manage
+1. Validate paths and read video metadata.
+2. Transcribe locally with faster-whisper; optionally align to supplied text.
+3. Normalize numeric/text tokens and, for speech-anchored V3, refine timing acoustically.
+4. Resolve explicit or automatic content category, podcast format, style policy, typography, and placement policy.
+5. Chunk words with the greedy or opt-in dynamic-programming phrase chunker and build semantic caption plans.
+6. Apply deterministic Creative Director V2 styling and optional acoustic prosody.
+7. Analyze sampled video frames when smart placement or foreground compositing needs YOLO/clutter/cut evidence.
+8. Select general or podcast placement, enforce production-safe geometry, and trim silent post-speech tails at cuts.
+9. Optionally run local contextual Creative Planning V2 with text/VLM observations, strict validation, bounded review/repair, and deterministic V3 fallback.
+10. Rasterize caption states with Pillow, encode through FFmpeg, and atomically promote the staged MP4.
+11. Optionally write SRT and emit `PipelineDiagnostics`.
 
-- Style/version compatibility remains represented in both `StyleConfig` and compatibility flags in `PipelineConfig`. It is normalized, but this is still a high-coupling area for new style work.
-- Experimental modules and scripts coexist with production modules. New work must make its production/evaluation status explicit and must not import script logic into the package.
-- Vision, acoustic alignment, and local model downloads create hardware/runtime variability beyond unit-test coverage.
+### Ownership boundaries
 
-## Verified current capabilities
-
-| Capability | Current state | Evidence |
+| Boundary | Main owners | Assessment |
 | --- | --- | --- |
-| Local transcription and normalisation | Integrated | Pipeline stages and transcription/normalizer tests. |
-| V3 phrase planning and semantic emphasis | Integrated; phrase chunker is opt-in | Pipeline routing and chunker/style tests. |
-| Auto category policy | Integrated and opt-in; manual choices win | Content-classification and style-resolution tests. |
-| Creative Director V2 | Integrated for V3 creative style | Pipeline import/routing plus dedicated V2 and production tests. |
-| Scene-aware placement | Integrated | Vision, placement, pipeline, and regression tests. |
-| Podcast stability / cut-tail behavior | Integrated for podcast/interview categories | Podcast V1.1, stability, and integration tests. |
-| Behind-subject compositing | Integrated and explicit opt-in | Occlusion/planning/compositor tests; safety remains primary. |
-| Cross-platform unit gate | Present | GitHub Actions workflow. |
+| Media I/O | `ffmpeg.py`, `compositor.py` | Clear subprocess boundary; final MP4 is staged before replacement |
+| Speech and timing | `transcriber.py`, `forced_alignment.py`, transcript modules | Separated from display cleanup and layout |
+| Caption semantics | chunkers, `caption_analysis.py`, semantic modules | Deterministic core with coverage invariants |
+| Style policy | profile, selector, preset, creative director modules | Rich but high-coupling due to legacy version flags and multiple policy layers |
+| Contextual AI | `creative_planning/` | Versioned contracts, bounded outputs, local cache/replay, existing renderer remains authoritative |
+| Geometry | `layout.py`, placement modules | Safety-focused; large modules carry significant regression risk |
+| Pixel rendering | `renderer.py`, `compositor.py` | Correctly downstream of policy and geometry |
+| Interfaces | CLI, Python API, web studio, notebook | Functional but defaults/reporting are not unified |
+| Evaluation | `scripts/`, `benchmarks/`, `tests/` | Properly outside core runtime; status of older scripts is not always obvious |
 
-## Risks and recommendations
+Dependency direction is generally sound: models/utilities feed domain planners, which feed pipeline orchestration. Core package code does not import benchmark scripts. Contextual planning compiles into the existing layout/renderer instead of creating a parallel rendering stack.
 
-| Priority | Risk | Why it matters | Next action |
+## Production behavior and invariants
+
+The following repository-wide caption rules are present in code and tests:
+
+- Normal production candidate generation excludes top/upper anchors.
+- Explicit top/upper requests are normalized to `bottom-center-safe`.
+- A continuously visible caption segment owns one base placement; word animation changes appearance, not base coordinates.
+- Active speech remains stable across cuts; silent post-speech hold can be shortened at a cut.
+- Placement is resolved before behind-subject occlusion.
+- Invalid or unavailable contextual-model output falls back to deterministic V3 states.
+- Contextual model output is constrained to registered fonts, bounded palettes/compositions/scales, known caption IDs, source word spans, allowed anchors, and referenced observations.
+- Creative replay fingerprints the source bytes and caption timeline before accepting a saved plan.
+
+These invariants are one of the strongest parts of the project. They are encoded in runtime validation rather than existing only as documentation.
+
+## Subsystem status
+
+| Subsystem | State | Current evidence and limitation |
+| --- | --- | --- |
+| CLI | Production entry point | Defaults to V3 dynamic captions with AI creative + vision enabled; broad test coverage, but default behavior is heavier than the README examples imply |
+| Python API | Integrated | `PipelineConfig`, `run_pipeline`, callbacks, and `PipelineDiagnostics` provide usable embedding boundaries |
+| Transcription | Integrated | Local faster-whisper with CUDA/CPU configuration; real accuracy remains model/media dependent |
+| Acoustic timing | Integrated for speech-anchored flow | Wav2Vec2 refinement and fallback behavior tested; model startup/runtime is environment-sensitive |
+| Caption chunking | Integrated | Greedy production path and opt-in global phrase-aware path both retained for compatibility |
+| Classification | Integrated, opt-in | Transcript and visual predictions are fused; existing canonical evidence includes several low-confidence or incorrect classifications |
+| Deterministic creative policy | Integrated | Content profiles, presets, Creative Director V2, semantic font roles, effects, and motion feed the normal renderer |
+| Contextual Creative Planning V2 | Integrated and default in CLI V3 | Local Ollama or Transformers backend, atomic response cache, strict contracts, replay, and optional review; quality/latency still variable |
+| Scene-aware placement | Integrated | General and podcast planners use reduced visual maps and conservative fallback |
+| Podcast short/long form | Integrated | Duration routing, short editorial policy, and long-form speaker-adjacent planning exist; some docs/docstrings still call these paths evaluation-only |
+| Behind-subject compositing | Integrated, explicit opt-in | Failure falls back to normal captions; real-video mask quality is not certified by unit tests |
+| Encoding | Integrated | Staged sibling output prevents a failed encode from replacing a known-good final MP4 |
+| Web studio | Newly integrated in source checkout | Upload/sample selection, presets, progress logs, reload resume, range streaming, and cooperative cancel; no automated web/server tests |
+| Notebook | Present | Not verified in this audit and likely susceptible to default/configuration drift |
+| PyInstaller spec | Present | Frozen application was not built or exercised |
+
+## Contextual AI assessment
+
+The contextual path is structurally conservative:
+
+- model loading is lazy;
+- backend/model resolution is explicit (`CREATIVE_BACKEND`, model variables, or config);
+- requests are cached by version, backend, model, prompt, payload, and images;
+- prompt output is treated as untrusted data;
+- batches, output tokens, wall-clock budget, review count, and repair passes are bounded;
+- invalid, omitted, unsafe, or unavailable treatments retain deterministic V3 captions;
+- plans and diagnostics are saved beside the intended output for replay and analysis.
+
+However, this path is not yet a predictable release feature. The 13 September canonical report recorded **zero accepted treatments** across its runs because the then-used local inference path exhausted a 4 GB GPU, often spending 96–289 seconds before fallback. Newer ignored local web artifacts show real improvement: the latest inspected `asus_product_tech` run applied 17/34 treatments in 262.235 seconds, fell back on 17/34, rejected nine for `safe_region`, and recorded eight missing model responses. This demonstrates integration, not stable quality or latency.
+
+The correct release metric is therefore not “model call succeeded.” It is per-video accepted-treatment rate, omission rate, normalization rate, safety-rejection rate, fallback rate, model/backend/device, peak memory, contextual-planning time, total render time, and human visual review.
+
+## Web studio assessment
+
+The web studio is a useful local interface but is currently a development server, not a hardened service.
+
+### Healthy behavior
+
+- Binds to `127.0.0.1` by default.
+- Uses background worker threads so polling and media playback remain responsive.
+- Exposes source samples, uploaded media, preset metadata, status/logs, result diagnostics, and byte-range video streaming.
+- Caps declared uploads at 250 MB and sanitizes uploaded filenames.
+- Checks cancellation from pipeline progress callbacks and exposes live stage heartbeat text.
+
+### Risks
+
+- No tests directly exercise `web/server.py`, its request handlers, uploads, range semantics, cancellation races, restart behavior, or frontend API integration.
+- Jobs exist only in process memory. A server restart loses active/recent state even though artifacts may remain on disk.
+- Cancellation is cooperative and progress-bound. The API marks a job cancelled immediately, but it does not interrupt a currently blocking model/transcription call or terminate an FFmpeg subprocess.
+- `/api/generate` accepts any existing local path supplied by the client. This is acceptable only under the localhost trust assumption; binding to a non-loopback host would expose local-file processing.
+- CORS is `*` and there is no authentication or CSRF/origin check. Again, the design relies on localhost-only use.
+- The media containment check uses string-prefix comparison on resolved paths rather than a path ancestry operation. It should be replaced before treating the server as a trust boundary.
+- Uploaded content is accepted even if metadata probing fails, allowing invalid files into the job flow.
+- `cgi` is imported but unused; that standard-library module is removed in Python 3.13 while project metadata currently allows any Python `>=3.10`.
+- The web application is not included in the setuptools package data. `scripts/run_web.py` is consequently a source-checkout interface, not an installed-package guarantee.
+
+Do not expose this server beyond loopback until input containment, origin/auth policy, resource limits, cancellation semantics, and tests are addressed.
+
+## Testing and release engineering
+
+### Strengths
+
+- 1,102 passing tests cover style versions, timing, chunking, transcript normalization, typography, composition, placement, occlusion, podcast behavior, classification, creative direction/planning, production defaults, and pipeline wiring.
+- Tests are fast enough for every-change execution on this machine (33 seconds).
+- Pure logic is tested without requiring external APIs or live model downloads.
+- `tests/conftest.py` stabilizes platform typography behavior.
+- Benchmark scripts record configuration, diagnostics, stage timing, placement, classification, output metadata, and sample-frame paths.
+
+### Gaps
+
+- The GitHub Actions workflow cited by the previous audit was removed on 14 September. There is currently **no tracked CI configuration**.
+- No coverage threshold or coverage report is configured.
+- No formatter, linter, type checker, dependency audit, or security scanner is configured.
+- Web/server behavior is untested.
+- Most pipeline integration tests mock expensive media/model boundaries; they do not prove real encoded output on every change.
+- There is no compact tracked smoke-fixture matrix for no-audio, variable frame rate, multiple streams, unusual frame rates, corrupt upload, interrupted encode, or server cancellation.
+- The two Pillow warnings identify a small known forward-compatibility task.
+
+The removed CI gate is the highest-leverage release regression. The present suite is valuable only when it is run consistently.
+
+## Benchmark and real-media evidence
+
+The tracked three-video manifest is valid and all inputs are available in the inspected checkout. The broader canonical script also has ignored local outputs from 13 September covering product-tech, podcast/interview, talking-head, social reaction, cinematic story, and a difficult Tom Holland clip.
+
+Those artifacts are useful but do not certify the current commit:
+
+- they predate the latest Creative V2 and web changes;
+- they are ignored and therefore not durable release evidence;
+- the canonical summary recorded contextual-AI fallback for every run at that time;
+- `cinematic_story` and `tom_holland_edge_case` failed the script's output-integrity criterion because output FPS was normalized to 30 rather than preserving 23.98/25.9 input FPS;
+- generated sample-frame lists were empty in the recorded summary, so visual acceptance was not captured there;
+- no checked-in human review ties a reviewed artifact to a commit/configuration/model tuple.
+
+The benchmark harness is capable, but the release process around it is incomplete.
+
+## Dependencies, assets, and packaging
+
+### Current dependency posture
+
+Runtime metadata and `requirements.txt` agree on the main packages: Click, faster-whisper, Transformers `<5`, Pillow, Rich, FFmpeg resolver packages, NumPy, headless OpenCV, and Ultralytics. Most dependencies have no lower/upper pin, and there is no lock or constraints file. That makes clean-environment reproduction and binary compatibility vulnerable to upstream changes, especially across NumPy, OpenCV, Torch/Transformers, Ultralytics, FFmpeg packages, and Pillow.
+
+The installable package correctly includes nested font assets. It does not include the web UI, benchmark assets, scripts, or notebook. That boundary is acceptable if documented as intentional; it is currently implicit.
+
+### Asset posture
+
+- The tracked worktree is about 88.4 MB, primarily because of a large curated font library and one benchmark video.
+- Font source/license metadata is present and the library has dedicated tests.
+- Local model weights (`*.pt`) and generated videos/plans/caches are ignored, preventing accidental commits.
+- Ignored output directories contain useful current evidence, but ignored evidence should not be the only record of release acceptance.
+
+## Documentation accuracy
+
+Documentation coverage is broad, but the main documents are no longer mutually consistent.
+
+Known drift at this commit:
+
+- `README.md` still advertises 690+ tests rather than 1,102.
+- `docs/SYSTEM_ARCHITECTURE.md` still claims cross-platform GitHub Actions CI, which no longer exists.
+- `docs/creative-planning/README.md` says contextual planning is opt-in, CPU-only, defaults to Qwen/SmolVLM, batches 24 captions, and uses `--style-version`; current CLI defaults AI creative/vision on for V3, defaults to Ollama `llama3.2`/`moondream`, batches four targets, and uses `--style`.
+- Creative-planning validation counts in subsystem docs are historical snapshots and disagree with the current suite.
+- Podcast placement documentation/docstrings still use “evaluation-only” language although the pipeline routes production podcast content through those planners.
+- The root README does not document the new web studio or its source-checkout/local-only boundary.
+- `docs/SYSTEM_ARCHITECTURE.md` still lists transactional output handling as future work even though `compositor.py` now stages and promotes output.
+
+Historical evaluation documents should remain historical, but each should clearly carry an “as evaluated on” date/commit. Product entry-point docs should be updated whenever defaults or supported interfaces change.
+
+## Prioritized risk register
+
+| Priority | Risk | Evidence | Required action / acceptance |
 | --- | --- | --- | --- |
-| P0 | No current reviewed release baseline | Unit tests do not prove encoded visual/timing quality on current models/hardware. | Render selected manifest with the intended V3 command; record command, commit, diagnostics, and human review. |
-| P1 | Output replacement on failed render | FFmpeg overwrite can leave a partial output where a known-good MP4 existed. | Stage output and promote only after MP4 and companion artifacts succeed; add forced-failure test. |
-| P1 | Runtime degradation is permissive | Vision/occlusion fallbacks support usability, but benchmarks need to reveal rather than mask degraded runs. | Record structured degraded state in benchmark metadata and add strict benchmark mode. |
-| P1 | Configuration is assembled in several interfaces | CLI, notebook, and scripts can drift in resolved defaults/diagnostics. | Extract a small shared resolver/reporting path; preserve existing public inputs. |
-| P2 | Vision performance is unmeasured on current release | Historical data suggests it is expensive, but current system needs apples-to-apples profile. | Instrument one baseline render before changing seeks, batching, caching, or mask I/O. |
-| P2 | Edge media behavior needs encoded-output gates | VFR, multiple streams, no audio, and extreme word widths are not pure-logic risks. | Add compact media smoke fixtures and explicit unsupported-input handling. |
+| P0 | No automated CI gate | No tracked `.github` workflow or equivalent; suite only proved locally | Restore CI for supported Python/OS matrix; run pytest and a packaging/import smoke test on every change |
+| P0 | No current durable release baseline | Latest outputs are ignored/local; canonical report predates current commit and had missing review frames | Check in a small report containing commit, exact config, model/backend/device, diagnostics summary, integrity results, timings, and human review links/checksums |
+| P1 | Web studio lacks trust-boundary and lifecycle tests | New 673-line server has no direct test references | Add handler/service tests for containment, upload validation, range requests, cancellation races, concurrent jobs, restart semantics, and failure cleanup |
+| P1 | Local AI is default but quality/latency is fallback-heavy | Latest inspected run accepted 17/34 after ~262 s; older canonical path fell back completely under 4 GB GPU pressure | Define release thresholds and a resource-aware backend policy; report fallback/omission/rejection and latency prominently |
+| P1 | Existing canonical integrity failures | Non-30 FPS inputs were emitted at 30 FPS and failed the harness criterion | Decide and document FPS contract; preserve source cadence or update the acceptance rule only with explicit timing/quality evidence |
+| P1 | Interface/default drift | CLI, Python defaults, web config, notebook, benchmark script, and docs construct overlapping configurations | Add one resolved-config reporting contract and parity tests across CLI and web; do not introduce a generic configuration framework |
+| P1 | Dependency reproducibility is weak | Broad unpinned runtime dependencies; no constraints/lock; no clean package build in this audit | Define supported Python versions and maintain a tested constraints file or lock strategy; add wheel/sdist build gate |
+| P2 | Web cancellation is not hard cancellation | Cancellation is observed only through callbacks | Surface “cancelling” separately; add cancellation tokens/subprocess termination at safe boundaries and prove no final artifact/status race |
+| P2 | In-memory jobs and unbounded retention | Job state disappears on restart; jobs/logs/uploads are never pruned | Add bounded retention and minimal persisted job metadata if resume across restart is a product requirement |
+| P2 | Large core modules concentrate risk | Layout and placement modules are 844–1,952 lines | Refactor only around proven ownership seams while adding characterization tests; avoid broad rewrites |
+| P2 | Degraded runtime is permissive | Vision, prosody, contextual AI, and occlusion can safely fall back | Add strict benchmark/release mode that fails or flags degraded execution instead of silently accepting it |
+| P2 | Documentation is materially stale | Incorrect defaults, commands, counts, CI, and implementation status | Refresh entry-point docs and label evaluation snapshots with date/commit |
+| P3 | Pillow API deprecation | Two warnings in current suite | Replace test-only `getdata()` usage before Pillow 14 |
+| P3 | Python 3.13 web incompatibility | Unused `cgi` import; metadata has no upper bound | Remove import and explicitly test/document supported Python versions |
 
-## Explicit non-findings
+## Recommended execution plan
 
-- No failing local unit test was found.
-- This audit does not certify rendering quality, latency, CUDA memory, model download behavior, or frozen executable packaging; each needs a real environment/run.
-- Do not remove baseline/V1/V2 or either chunker without a deliberate compatibility decision.
-- Do not begin with a broad renderer or architecture rewrite. Reduce release risk first.
+### 1. Re-establish the automated gate
 
-## Next upgrade gate
+Restore CI first because the 33-second suite is already cheap. Run the supported Python matrix, `pytest -q`, CLI import/help smoke, and wheel/sdist build. Add one loopback web smoke test. Do not block this step on full model/video rendering.
 
-Before coding the next major feature, create an evidence packet for the selected V3 baseline:
+### 2. Define and capture the current release baseline
 
-1. Start from a clean working tree and record the commit.
-2. Run `python scripts/check_benchmark_environment.py` and dry-run baseline generation.
-3. Render selected tracked clips with explicit command/configuration.
-4. Save diagnostics and review MP4s for timing, glyph bounds, placement continuity, cut behavior, foreground safety, and audio preservation.
-5. Record runtime, hardware, model/device, artifact size, fallback/degraded state, and human findings in a checked-in report.
-6. Only then choose the smallest change addressing the highest-impact finding.
+Use a small representative subset: portrait product-tech, landscape podcast, visually busy footage, and a non-30-FPS clip. Record:
 
-The [system architecture and upgrade guide](docs/SYSTEM_ARCHITECTURE.md) provides the runtime map and upgrade sequence.
+- commit and clean-tree state;
+- exact resolved configuration;
+- source/output metadata and integrity;
+- model/backend/device and versions;
+- stage and total latency;
+- peak CPU/GPU memory where practical;
+- classification result/confidence;
+- AI requested/applied/normalized/omitted/rejected/fallback counts;
+- placement/occlusion fallback state;
+- distributed review frames and a short human decision.
+
+Acceptance is a checked-in report, not checked-in generated video.
+
+### 3. Harden the web boundary
+
+Keep the server local-first. Constrain generation inputs to uploads and approved benchmark roots, replace lexical path-prefix checks, validate uploaded media before accepting it, test ranges and request sizes, make cancellation state truthful, and prevent unbounded job/upload retention. Only then consider non-loopback binding.
+
+### 4. Make local AI predictable
+
+Use baseline evidence to choose a default backend/device policy that fits available memory. Establish maximum planning time and minimum treatment coverage, preserve deterministic fallback, and make degraded output visible in CLI/web results. Do not weaken safety validation to increase acceptance rate.
+
+### 5. Resolve media cadence and packaging contracts
+
+Decide whether output FPS must match source FPS or whether a normalized cadence is intentional. Add compact encoded fixtures for unusual cadence and no-audio/corrupt cases. Build and install the wheel in a clean environment, then explicitly document which interfaces are package-supported versus source-checkout-only.
+
+### 6. Refresh product documentation
+
+Update README, system architecture, creative-planning guide, and podcast status after behavior decisions are fixed. Keep historical evaluation documents immutable except for clear snapshot labels and links to current product docs.
+
+## Explicit non-findings and audit limits
+
+- No failing automated test was found.
+- No uncommitted source change or accidentally tracked generated model/video artifact was found before this audit edit.
+- The previous output-overwrite risk is no longer active: MP4 encoding targets a sibling staging directory and promotes only after success.
+- No cloud API or credential requirement exists in the inspected production path; local model backends may still download models when configured for Transformers.
+- This audit did not claim visual quality, transcript accuracy, model quality, cross-platform behavior, frozen-binary behavior, browser compatibility, or production web security.
+- Existing ignored runs were inspected for engineering evidence but were not rerun and may not represent the final commit.
+- Large experimental/evaluation modules were not promoted to production merely because they exist under `scripts/` or carry old design documentation.
+
+## Current completion gate
+
+Before the next major feature is considered complete:
+
+1. the full test suite passes in CI;
+2. package build/install smoke passes;
+3. the selected real-media baseline passes integrity checks with no unexplained degraded stage;
+4. AI treatment acceptance/fallback and runtime meet documented thresholds or the deterministic mode is selected explicitly;
+5. review frames are inspected for timing, glyph bounds, placement continuity, cut behavior, contrast, and subject safety;
+6. web changes have request/lifecycle tests if the web interface is affected;
+7. the resolved configuration and relevant documentation match the shipped behavior.
+
+Until these gates exist, the system is feature-rich and locally well-tested, but not yet release-disciplined.

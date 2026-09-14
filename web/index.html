@@ -7,6 +7,13 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Sora:wght@400;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <script>
+    try {
+      document.documentElement.dataset.theme = localStorage.getItem('magic-hour-theme') || 'light';
+    } catch (_) {
+      document.documentElement.dataset.theme = 'light';
+    }
+  </script>
   <link rel="stylesheet" href="/static/app.css">
 </head>
 <body>
@@ -15,12 +22,20 @@
     <header class="studio-topbar">
       <div class="brand-section">
         <div class="brand-logo">
-          <div class="brand-text">MAGIC<span>HOUR</span></div>
-          <span class="brand-tag">Studio</span>
+          <div class="brand-mark" aria-hidden="true"><span>MH</span></div>
+          <div>
+            <div class="brand-text">MAGIC<span>HOUR</span></div>
+            <div class="brand-subline">CAPTION LAB / LOCAL AI</div>
+          </div>
         </div>
       </div>
 
       <div class="topbar-right">
+        <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Switch to dark theme" aria-pressed="false">
+          <svg class="theme-icon theme-icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5 8.6 8.6 0 1 0 20.5 14.2Z"></path></svg>
+          <svg class="theme-icon theme-icon-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.93 4.93l1.42 1.42M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.42-1.42M17.66 6.34l1.41-1.41"></path></svg>
+          <span id="theme-label">Dark</span>
+        </button>
         <div class="status-badge" id="ollama-badge">
           <span class="status-dot" id="ollama-dot"></span>
           <span id="ollama-label">Ollama Active</span>
@@ -40,6 +55,11 @@
     <div class="studio-grid">
       <!-- Left Column: Controls & Ingest -->
       <aside class="col-sidebar">
+        <div class="sidebar-intro">
+          <span class="eyebrow">CUT 01 / INGEST</span>
+          <h1>Make every<br><em>word land.</em></h1>
+          <p>Turn raw footage into expressive, scene-aware captions.</p>
+        </div>
         <!-- Ingest Panel -->
         <div class="panel-box">
           <div class="panel-header">
@@ -51,8 +71,8 @@
             <div class="dropzone-icon">
               <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
             </div>
-            <p>Drop video file or <span>browse</span></p>
-            <div class="dropzone-sub">MP4, MOV, WebM &bull; Auto-detects specs</div>
+            <p>Drop your cut here <span>or browse</span></p>
+            <div class="dropzone-sub">MP4 · MOV · WEBM / UP TO 250 MB</div>
           </div>
 
           <div class="sample-grid" id="sample-grid">
@@ -133,6 +153,7 @@
       <!-- Center Column: Video Stage -->
       <main class="col-stage">
         <div class="stage-toolbar">
+          <div class="stage-kicker"><span>●</span> LIVE CANVAS</div>
           <div class="stage-tabs">
             <button class="stage-tab active" data-view="subtitled">Subtitled Result</button>
             <button class="stage-tab" data-view="compare">Side-by-Side Sync</button>
@@ -156,14 +177,17 @@
             <span class="canvas-tag">SUBTITLED</span>
             <video id="output-video" controls playsinline preload="metadata"></video>
             <div class="empty-state" id="output-empty">
-              <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-                <rect x="2" y="2" width="20" height="20" rx="2"></rect>
-                <line x1="7" y1="2" x2="7" y2="22"></line>
-                <line x1="17" y1="2" x2="17" y2="22"></line>
-                <line x1="2" y1="12" x2="22" y2="12"></line>
-              </svg>
-              <h3>No Video Generated</h3>
-              <p>Select a benchmark clip or upload a video and click Generate.</p>
+              <div class="empty-reel" aria-hidden="true">
+                <span class="reel-caption reel-caption-one">YOUR STORY</span>
+                <span class="reel-caption reel-caption-two">HITS DIFFERENT</span>
+                <span class="reel-play">▶</span>
+              </div>
+              <div class="empty-copy">
+                <span class="eyebrow">THE FIRST FRAME IS YOURS</span>
+                <h3>Give the footage<br><em>a voice.</em></h3>
+                <p>Choose a source, set the direction, and generate your first captioned cut.</p>
+                <div class="empty-pills"><span>Scene-aware</span><span>Local AI</span><span>Safe placement</span></div>
+              </div>
             </div>
           </div>
 
@@ -176,6 +200,10 @@
 
       <!-- Right Column: Inspector & Interactive Timeline -->
       <aside class="col-inspector">
+        <div class="inspector-intro">
+          <span class="eyebrow">CUT 03 / REVIEW</span>
+          <strong>Creative<br>fingerprint</strong>
+        </div>
         <div class="panel-box" id="inspector-summary">
           <div class="panel-header">
             <span>Creative Direction</span>
