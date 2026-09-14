@@ -6,7 +6,6 @@ live progress streaming, and HTTP Range-capable video streaming.
 
 from __future__ import annotations
 
-import cgi
 import json
 import logging
 import mimetypes
@@ -22,7 +21,7 @@ from dataclasses import asdict
 from datetime import datetime
 from http import HTTPStatus
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
-from urllib.parse import parse_qs, unquote, urlparse
+from urllib.parse import urlparse
 
 # Ensure repository root is on sys.path
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -97,29 +96,6 @@ def append_job_log(job_id: str, message: str, tag: str | None = None) -> None:
             })
 
 
-def check_ollama_status() -> dict:
-    """Check if Ollama local server is active and which models are present."""
-    import urllib.request
-    try:
-        req = urllib.request.Request("http://127.0.0.1:11434/api/tags")
-        with urllib.request.urlopen(req, timeout=1.5) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
-            models = [m.get("name", "") for m in data.get("models", [])]
-            return {
-                "available": True,
-                "models": models,
-                "has_llama": any("llama3.2" in m for m in models),
-                "has_moondream": any("moondream" in m for m in models),
-            }
-    except Exception:
-        return {
-            "available": False,
-            "models": [],
-            "has_llama": False,
-            "has_moondream": False,
-        }
-
-
 def build_pipeline_config(
     input_path: Path,
     output_path: Path,
@@ -167,8 +143,6 @@ def run_pipeline_worker(job_id: str, params: dict) -> None:
     input_path = Path(params["input_video"])
     engine = params.get("engine", "creative_v2")
     preset = params.get("preset", "auto")
-    text_model = params.get("text_model", "llama3.2")
-    vision_model = params.get("vision_model", "moondream")
 
     timestamp = int(time.time())
     output_filename = f"{input_path.stem}_{engine}_{timestamp}.mp4"
@@ -176,7 +150,7 @@ def run_pipeline_worker(job_id: str, params: dict) -> None:
 
     update_job(job_id, status="running", stage="Initializing pipeline...", stage_detail="Initializing pipeline...", percent=5)
     append_job_log(job_id, f"Input video: {input_path.name}")
-    append_job_log(job_id, f"Engine: {engine} | Preset: {preset} | Models: {text_model} / {vision_model}")
+    append_job_log(job_id, f"Engine: {engine} | Preset: {preset} | Profile routing: {engine == 'creative_v2'}")
 
     stop_heartbeat = threading.Event()
     current_step_info = {"stage": "Initializing pipeline", "start": time.time()}
@@ -206,9 +180,9 @@ def run_pipeline_worker(job_id: str, params: dict) -> None:
                 elif "align" in s_low:
                     append_job_log(job_id, f"Wav2Vec2 phoneme-to-word timing alignment ({elapsed}s elapsed)...", "ALIGN")
                 elif "plan" in s_low:
-                    append_job_log(job_id, f"Ollama local model ({text_model}) planning typography & palette ({elapsed}s elapsed)...", "PLANNER")
+                    append_job_log(job_id, f"Compiling bounded typography and palette decisions ({elapsed}s elapsed)...", "PLANNER")
                 elif "visual" in s_low or "context" in s_low or "sampling" in s_low:
-                    append_job_log(job_id, f"Vision model ({vision_model}) analyzing negative space ({elapsed}s elapsed)...", "VISION")
+                    append_job_log(job_id, f"Analyzing visual evidence and negative space ({elapsed}s elapsed)...", "VISION")
                 elif "render" in s_low:
                     append_job_log(job_id, f"FFmpeg & Pillow subtitle overlay rendering ({elapsed}s elapsed)...", "RENDER")
 
@@ -522,11 +496,9 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
             {"id": ContentFormat.HIGH_ENERGY_ENTERTAINMENT.value, "label": "High-Energy Entertainment", "description": "Fast reveals and punchy emphasis"},
             {"id": ContentFormat.CINEMATIC_EMOTIONAL.value, "label": "Cinematic / Emotional", "description": "Minimal serif styling with intentional whitespace"},
         ]
-        ollama = check_ollama_status()
         self.send_json({
             "presets": presets,
             "formats": formats,
-            "ollama": ollama,
         })
 
     def handle_formats(self):

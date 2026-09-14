@@ -159,7 +159,7 @@ def test_web_server_build_pipeline_config_content_format():
         "content_format": "educational-tutorial",
     }
     cfg = build_pipeline_config("in.mp4", "out.mp4", params, device="cpu", compute_type="int8")
-    assert cfg.content_format == "educational-tutorial"
+    assert cfg.content_format is ContentFormat.EDUCATIONAL_TUTORIAL
     assert cfg.style_v3 is True
     assert cfg.auto_classify_content is True
 
@@ -170,3 +170,15 @@ def test_web_server_build_pipeline_config_content_format():
     }
     cfg_auto = build_pipeline_config("in.mp4", "out.mp4", params_auto, device="cpu", compute_type="int8")
     assert cfg_auto.content_format is None
+
+
+def test_pipeline_config_rejects_unknown_content_format(tmp_path):
+    with pytest.raises(ValueError, match="not a valid ContentFormat"):
+        PipelineConfig(
+            input_video="in.mp4",
+            output_video=tmp_path / "out.mp4",
+            style=StyleConfig(),
+            layout=LayoutConfig(),
+            ai_creative=False,
+            content_format="made-up-format",
+        )

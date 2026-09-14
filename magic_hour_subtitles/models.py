@@ -573,6 +573,11 @@ class PipelineConfig:
             self.smart_placement_is_manual = bool(self.smart_placement_is_manual)
         if self.content_category is not None:
             self.content_category = ContentCategory(self.content_category)
+        if self.content_format is not None:
+            # Local import avoids the content-profile -> models type dependency
+            # becoming a module import cycle.
+            from .content_profile import ContentFormat
+            self.content_format = ContentFormat(self.content_format)
         if self.podcast_format is not None:
             self.podcast_format = PodcastFormat(self.podcast_format)
         if self.content_classifier_mode not in {"heuristic", "semantic", "hybrid"}:

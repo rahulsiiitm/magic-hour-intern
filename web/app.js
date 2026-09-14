@@ -47,8 +47,6 @@
   const captionCount = document.getElementById('caption-count');
   const captionTimeline = document.getElementById('caption-timeline');
 
-  const ollamaDot = document.getElementById('ollama-dot');
-  const ollamaLabel = document.getElementById('ollama-label');
   const themeToggle = document.getElementById('theme-toggle');
   const themeLabel = document.getElementById('theme-label');
 
@@ -223,13 +221,6 @@
         });
       }
 
-      if (data.ollama && data.ollama.available) {
-        ollamaLabel.textContent = 'Ollama Active';
-        ollamaDot.className = 'status-dot';
-      } else {
-        ollamaLabel.textContent = 'Ollama Offline';
-        ollamaDot.className = 'status-dot warn';
-      }
     } catch (err) {
       console.warn('Failed to load presets/status:', err);
     }
@@ -376,8 +367,6 @@
       engine: engine,
       preset: preset,
       content_format: contentFormat,
-      text_model: 'llama3.2',
-      vision_model: 'moondream',
     };
 
     try {
