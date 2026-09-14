@@ -26,6 +26,7 @@ class ClassificationMetrics:
     unknown_rate: float
     per_category_accuracy: tuple[tuple[ContentCategory, float], ...]
     confusions: tuple[tuple[VideoGenre, VideoGenre, int], ...]
+    format_accuracy: float = 0.0
 
 
 def load_classification_manifest(path: str | Path) -> tuple[ClassificationSample, ...]:
@@ -57,8 +58,11 @@ def evaluate_classifier(
 ) -> ClassificationMetrics:
     if not samples:
         raise ValueError("classification benchmark cannot be empty")
+    from .content_profile import genre_to_content_format
+
     genre_correct = 0
     category_correct = 0
+    format_correct = 0
     unknown = 0
     category_totals: dict[ContentCategory, int] = {}
     category_hits: dict[ContentCategory, int] = {}
@@ -66,8 +70,12 @@ def evaluate_classifier(
     for sample in samples:
         prediction = classifier.classify(sample.transcript)
         predicted_category = genre_to_content_category(prediction.genre)
+        predicted_format = genre_to_content_format(prediction.genre)
+        expected_format = genre_to_content_format(sample.expected_genre)
+
         genre_correct += prediction.genre is sample.expected_genre
         category_correct += predicted_category is sample.expected_category
+        format_correct += predicted_format is expected_format
         unknown += prediction.genre is VideoGenre.UNKNOWN
         category_totals[sample.expected_category] = category_totals.get(sample.expected_category, 0) + 1
         category_hits[sample.expected_category] = category_hits.get(sample.expected_category, 0) + (
@@ -95,4 +103,5 @@ def evaluate_classifier(
         unknown / total,
         per_category,
         confusions,
+        format_accuracy=format_correct / total,
     )

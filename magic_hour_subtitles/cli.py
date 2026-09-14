@@ -29,6 +29,7 @@ from rich.progress import (
 
 from . import __version__
 from .caption_style_presets import CaptionStylePresetName
+from .content_profile import ContentFormat
 from .style_profiles import ContentCategory, PodcastFormat
 
 console = Console()
@@ -152,6 +153,12 @@ def _default_font_path() -> str:
 )
 @click.option("--content-category", type=click.Choice([category.value for category in ContentCategory]),
               default=None, help="Manual content category policy; overrides automatic classification.")
+@click.option(
+    "--content-format",
+    type=click.Choice([fmt.value for fmt in ContentFormat if fmt != ContentFormat.UNKNOWN]),
+    default=None,
+    help="Manual content format profile; overrides automatic classification.",
+)
 @click.option("--auto-classify-content", is_flag=True, default=False,
               help="Infer content genre from the existing transcript. Manual --content-category wins.")
 @click.option("--content-classifier", "content_classifier_mode",
@@ -217,6 +224,7 @@ def main(
     phrase_aware_chunking: bool,
     smart_placement: bool | None,
     content_category: str | None,
+    content_format: str | None,
     auto_classify_content: bool,
     content_classifier_mode: str,
     podcast_format: str | None,
@@ -405,6 +413,7 @@ def main(
         creative_local_model=local_creative_model,
         creative_local_vision_model=local_vision_model,
         content_category=content_category,
+        content_format=content_format,
         layout_position_is_manual=position is not None,
         layout_max_lines_is_manual=max_lines is not None,
         auto_classify_content=auto_classify_content,

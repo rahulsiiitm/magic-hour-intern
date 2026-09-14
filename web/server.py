@@ -30,6 +30,7 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from magic_hour_subtitles.caption_style_presets import CaptionStylePresetName
+from magic_hour_subtitles.content_profile import ContentFormat
 from magic_hour_subtitles.ffmpeg import get_video_info
 from magic_hour_subtitles.models import LayoutConfig, PipelineConfig, StyleConfig
 from magic_hour_subtitles.pipeline import run_pipeline
@@ -135,6 +136,9 @@ def build_pipeline_config(
     """
     engine = params.get("engine", "creative_v2")
     preset = params.get("preset", "auto")
+    content_format = params.get("content_format")
+    if content_format in ("auto", "", None):
+        content_format = None
     chosen_preset = None if preset in ("auto", "", None) else preset
     profile_driven = engine == "creative_v2"
 
@@ -148,6 +152,7 @@ def build_pipeline_config(
         style_v3=True,
         dynamic_captions=True,
         auto_classify_content=profile_driven,
+        content_format=content_format,
         creative_style=profile_driven,
         ai_creative=False,
         ai_vision=False,
@@ -272,6 +277,10 @@ def run_pipeline_worker(job_id: str, params: dict) -> None:
                 "category": (
                     content_profile.category.value if content_profile else "other"
                 ),
+                "content_format": (
+                    content_profile.primary_format.value if content_profile else None
+                ),
+                "content_format_source": getattr(diag, "content_format_source", "none"),
                 "content_profile": asdict(content_profile) if content_profile else None,
                 "caption_style_preset": getattr(diag, "caption_style_preset", None),
                 "caption_style_preset_source": getattr(
@@ -418,6 +427,8 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
             return self.handle_samples()
         elif path == "/api/presets":
             return self.handle_presets()
+        elif path == "/api/formats":
+            return self.handle_formats()
         elif path.startswith("/api/jobs/"):
             job_id = path.replace("/api/jobs/", "").strip()
             return self.handle_job_status(job_id)
@@ -501,11 +512,35 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
             {"id": CaptionStylePresetName.EDUCATIONAL_FOCUS.value, "label": "Educational Focus", "description": "Clear structure and emphasized takeaways"},
             {"id": CaptionStylePresetName.PODCAST_SHORT_CLEAN.value, "label": "Podcast Short Clean", "description": "Restrained conversational subtitles"},
         ]
+        formats = [
+            {"id": "auto", "label": "Auto Detect (Multimodal)", "description": "Infer content format from transcript and visual signals"},
+            {"id": ContentFormat.PODCAST_INTERVIEW.value, "label": "Podcast / Interview", "description": "Conversational speech with restrained motion"},
+            {"id": ContentFormat.TALKING_HEAD.value, "label": "Talking Head", "description": "Single presenter commentary or explainer"},
+            {"id": ContentFormat.EDUCATIONAL_TUTORIAL.value, "label": "Educational / Tutorial", "description": "Clarity and key-takeaway emphasis"},
+            {"id": ContentFormat.PRODUCT_DEMO.value, "label": "Product Demo", "description": "Premium tech specifications and feature focus"},
+            {"id": ContentFormat.STORY_VLOG.value, "label": "Story / Vlog", "description": "Emotion-aware narrative with stable typography"},
+            {"id": ContentFormat.HIGH_ENERGY_ENTERTAINMENT.value, "label": "High-Energy Entertainment", "description": "Fast reveals and punchy emphasis"},
+            {"id": ContentFormat.CINEMATIC_EMOTIONAL.value, "label": "Cinematic / Emotional", "description": "Minimal serif styling with intentional whitespace"},
+        ]
         ollama = check_ollama_status()
         self.send_json({
             "presets": presets,
+            "formats": formats,
             "ollama": ollama,
         })
+
+    def handle_formats(self):
+        formats = [
+            {"id": "auto", "label": "Auto Detect (Multimodal)", "description": "Infer content format from transcript and visual signals"},
+            {"id": ContentFormat.PODCAST_INTERVIEW.value, "label": "Podcast / Interview", "description": "Conversational speech with restrained motion"},
+            {"id": ContentFormat.TALKING_HEAD.value, "label": "Talking Head", "description": "Single presenter commentary or explainer"},
+            {"id": ContentFormat.EDUCATIONAL_TUTORIAL.value, "label": "Educational / Tutorial", "description": "Clarity and key-takeaway emphasis"},
+            {"id": ContentFormat.PRODUCT_DEMO.value, "label": "Product Demo", "description": "Premium tech specifications and feature focus"},
+            {"id": ContentFormat.STORY_VLOG.value, "label": "Story / Vlog", "description": "Emotion-aware narrative with stable typography"},
+            {"id": ContentFormat.HIGH_ENERGY_ENTERTAINMENT.value, "label": "High-Energy Entertainment", "description": "Fast reveals and punchy emphasis"},
+            {"id": ContentFormat.CINEMATIC_EMOTIONAL.value, "label": "Cinematic / Emotional", "description": "Minimal serif styling with intentional whitespace"},
+        ]
+        self.send_json(formats)
 
     def handle_job_status(self, job_id: str):
         job = get_job(job_id)

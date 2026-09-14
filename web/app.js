@@ -18,6 +18,7 @@
   const metaFilename = document.getElementById('meta-filename');
   const metaDuration = document.getElementById('meta-duration');
 
+  const formatSelect = document.getElementById('format-select');
   const presetSelect = document.getElementById('preset-select');
   const generateBtn = document.getElementById('generate-btn');
   const cancelBtn = document.getElementById('cancel-btn');
@@ -202,6 +203,16 @@
       const res = await fetch('/api/presets');
       const data = await res.json();
 
+      if (data.formats && data.formats.length && formatSelect) {
+        formatSelect.innerHTML = '';
+        data.formats.forEach(f => {
+          const opt = document.createElement('option');
+          opt.value = f.id;
+          opt.textContent = `${f.label}`;
+          formatSelect.appendChild(opt);
+        });
+      }
+
       if (data.presets && data.presets.length) {
         presetSelect.innerHTML = '';
         data.presets.forEach(p => {
@@ -358,11 +369,13 @@
 
     const engine = document.querySelector('input[name="engine"]:checked').value;
     const preset = presetSelect.value;
+    const contentFormat = formatSelect ? formatSelect.value : 'auto';
 
     const payload = {
       input_video: selectedVideo.path,
       engine: engine,
       preset: preset,
+      content_format: contentFormat,
       text_model: 'llama3.2',
       vision_model: 'moondream',
     };
@@ -467,7 +480,8 @@
     downloadBtn.style.display = 'inline-flex';
 
     const dir = result.direction || {};
-    inspMood.textContent = (dir.mood || 'Restrained').toUpperCase();
+    const fmt = (result.diagnostics && (result.diagnostics.content_format || (result.diagnostics.content_profile && result.diagnostics.content_profile.primary_format))) || '';
+    inspMood.textContent = (fmt ? `${fmt} • ${dir.mood || 'Restrained'}` : (dir.mood || 'Restrained')).toUpperCase();
 
     inspPalette.innerHTML = '';
     (dir.palette || ['#FFFFFF', '#B11313']).forEach(hex => {

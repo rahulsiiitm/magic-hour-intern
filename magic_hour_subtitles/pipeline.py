@@ -35,7 +35,11 @@ from .compositor import compose
 from .content_classification import (
     GenreFusion,
 )
-from .content_profile import ContentStyleProfiler
+from .content_profile import (
+    ContentFormat,
+    ContentStyleProfiler,
+    format_to_content_category,
+)
 from .ffmpeg import extract_audio, get_video_info
 from .font_profiles import font_profile_metadata
 from .forced_alignment import align_words
@@ -154,6 +158,8 @@ def run_pipeline(
     behavior_policy = None
     placement_preference = None
     content_category_source = "none"
+    content_format_source = "none"
+    effective_format = None
     behavior_policy_source = "none"
     placement_source = "fallback"
     smart_placement_auto_enabled = False
@@ -226,9 +232,17 @@ def run_pipeline(
 
     words = normalize_transcript_words(words)
 
+    if getattr(config, "content_format", None) is not None:
+        effective_format = ContentFormat(config.content_format)
+        content_format_source = "manual"
+
     effective_category = config.content_category
     if effective_category is not None:
         content_category_source = "manual"
+    elif effective_format is not None:
+        effective_category = format_to_content_category(effective_format)
+        content_category_source = "manual_format"
+
     if effective_category is None and config.auto_classify_content:
         _notify(progress_callback, "Classifying content profile", 0, 1)
         transcript_prediction = build_transcript_classifier(
@@ -244,7 +258,7 @@ def run_pipeline(
         _notify(progress_callback, "Classifying content profile", 1, 1)
 
     creative_profile = None
-    if config.auto_classify_content or config.ai_creative:
+    if effective_format is not None or config.auto_classify_content or config.ai_creative:
         density, character = sample_visual_intent(input_path, video_info.duration)
         creative_profile = CreativeProfiler().profile(
             words, effective_category,
@@ -259,6 +273,8 @@ def run_pipeline(
             words,
             creative_profile,
             classification=content_classification,
+            manual_format=effective_format,
+            language=config.language,
         )
         creative_diagnostics["content_style_profile"] = asdict(content_style_profile)
 
@@ -285,7 +301,7 @@ def run_pipeline(
                 composition=profile.composition_policy,
             )
         if (
-            config.auto_classify_content
+            (config.auto_classify_content or effective_format is not None)
             and caption_style_preset is None
             and style_behavior.is_v3
         ):
@@ -294,7 +310,9 @@ def run_pipeline(
                 podcast_format=podcast_format,
             )
             caption_style_preset = resolve_caption_style_preset(template_selection.preset)
-            caption_style_preset_source = "automatic"
+            caption_style_preset_source = (
+                "manual_profile" if effective_format is not None else "automatic"
+            )
             creative_diagnostics["template_selection"] = asdict(template_selection)
     short_form_preset = select_short_form_preset(
         effective_category, podcast_format, is_v3=style_behavior.is_v3,
@@ -409,7 +427,7 @@ def run_pipeline(
             caption_style_preset,
         )
         if (
-            caption_style_preset_source == "automatic"
+            caption_style_preset_source in ("automatic", "manual_profile")
             and content_style_profile is not None
         ):
             palette_selection = resolve_profile_palette(content_style_profile)
@@ -957,6 +975,7 @@ def run_pipeline(
             style_profile=profile,
             caption_behavior_policy=behavior_policy,
             content_category_source=content_category_source,
+            content_format_source=content_format_source,
             behavior_policy_source=behavior_policy_source,
             placement_source=placement_source,
             preferred_placement_regions=(

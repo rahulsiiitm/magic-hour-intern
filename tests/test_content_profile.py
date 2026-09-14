@@ -133,3 +133,36 @@ def test_profile_contract_rejects_invalid_types_and_confidence():
         replace(valid, confidence=float("nan"))
     with pytest.raises(ValueError):
         replace(valid, schema_version=0)
+    with pytest.raises(ValueError):
+        replace(valid, language="")
+
+
+def test_profile_abstains_when_classification_confidence_is_low():
+    creative = CreativeProfile(ContentCategory.TALKING_HEAD, confidence=.85)
+    classification = ContentClassification(VideoGenre.TUTORIAL, ContentCategory.EDUCATIONAL_TUTORIAL, .45)
+    profile = ContentStyleProfiler().profile(
+        timed_words(20, 10),
+        creative,
+        classification=classification,
+    )
+    assert profile.primary_format is ContentFormat.UNKNOWN
+    assert profile.degraded is True
+    assert profile.confidence == .45
+    assert any("format:abstain:low_confidence:" in e for e in profile.evidence)
+    assert profile.secondary_formats == ((ContentFormat.EDUCATIONAL_TUTORIAL, .45),)
+
+
+def test_profile_accepts_manual_format_override():
+    creative = CreativeProfile(ContentCategory.OTHER, confidence=.70)
+    profile = ContentStyleProfiler().profile(
+        timed_words(20, 10),
+        creative,
+        manual_format=ContentFormat.PRODUCT_DEMO,
+        language="es",
+    )
+    assert profile.primary_format is ContentFormat.PRODUCT_DEMO
+    assert profile.category is ContentCategory.PRODUCT_TECH
+    assert profile.confidence == 1.0
+    assert profile.degraded is False
+    assert profile.language == "es"
+    assert "format:manual:product-demo" in profile.evidence

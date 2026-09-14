@@ -18,7 +18,7 @@ from .style_profiles import (
 
 if TYPE_CHECKING:
     from .content_classification import ContentClassification, GenrePrediction
-    from .content_profile import ContentStyleProfile
+    from .content_profile import ContentFormat, ContentStyleProfile
 
 
 @dataclass
@@ -529,6 +529,8 @@ class PipelineConfig:
     phrase_aware_chunking: bool = False
     # None preserves the legacy flow; a category explicitly enables policy routing.
     content_category: ContentCategory | str | None = None
+    # Explicit content format profile; overrides automatic classification.
+    content_format: ContentFormat | str | None = None
     # Explicit caller choices remain authoritative over category defaults.
     caption_behavior_override: CaptionBehaviorPolicy | None = None
     layout_position_is_manual: bool = False
@@ -594,6 +596,7 @@ class PipelineDiagnostics:
     style_profile: StyleProfile | None = None
     caption_behavior_policy: CaptionBehaviorPolicy | None = None
     content_category_source: str = "none"
+    content_format_source: str = "none"
     behavior_policy_source: str = "none"
     placement_source: str = "fallback"
     preferred_placement_regions: tuple[str, ...] = ()

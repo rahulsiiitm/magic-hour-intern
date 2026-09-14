@@ -12,7 +12,11 @@ from enum import Enum
 import math
 from typing import Sequence
 
-from .content_classification import ContentClassification, VideoGenre
+from .content_classification import (
+    MIN_CONTENT_CONFIDENCE,
+    ContentClassification,
+    VideoGenre,
+)
 from .creative_profile import CreativeProfile, Mood, VisualCharacter, VisualDensity
 from .models import Word
 from .style_profiles import ContentCategory, MotionIntensity
@@ -116,6 +120,30 @@ _CATEGORY_FORMATS = {
     ContentCategory.OTHER: ContentFormat.UNKNOWN,
 }
 
+_FORMAT_CATEGORIES = {
+    ContentFormat.PODCAST_INTERVIEW: ContentCategory.PODCAST_INTERVIEW,
+    ContentFormat.TALKING_HEAD: ContentCategory.TALKING_HEAD,
+    ContentFormat.EDUCATIONAL_TUTORIAL: ContentCategory.EDUCATIONAL_TUTORIAL,
+    ContentFormat.PRODUCT_DEMO: ContentCategory.PRODUCT_TECH,
+    ContentFormat.STORY_VLOG: ContentCategory.CINEMATIC_STORY,
+    ContentFormat.HIGH_ENERGY_ENTERTAINMENT: ContentCategory.SOCIAL_ENTERTAINMENT,
+    ContentFormat.CINEMATIC_EMOTIONAL: ContentCategory.CINEMATIC_STORY,
+    ContentFormat.UNKNOWN: ContentCategory.OTHER,
+}
+
+
+def genre_to_content_format(genre: VideoGenre | str) -> ContentFormat:
+    return _GENRE_FORMATS.get(VideoGenre(genre), ContentFormat.UNKNOWN)
+
+
+def category_to_content_format(category: ContentCategory | str) -> ContentFormat:
+    return _CATEGORY_FORMATS.get(ContentCategory(category), ContentFormat.UNKNOWN)
+
+
+def format_to_content_category(format_: ContentFormat | str) -> ContentCategory:
+    return _FORMAT_CATEGORIES.get(ContentFormat(format_), ContentCategory.OTHER)
+
+
 _CAMERA_MODES = {
     ContentFormat.PODCAST_INTERVIEW: CameraMode.TALKING_HEAD,
     ContentFormat.TALKING_HEAD: CameraMode.TALKING_HEAD,
@@ -153,6 +181,9 @@ class ContentStyleProfile:
     confidence: float
     evidence: tuple[str, ...] = ()
     degraded: bool = False
+    language: str = "en"
+    secondary_formats: tuple[tuple[ContentFormat, float], ...] = ()
+    tones: tuple[ProfileTone, ...] = ()
     schema_version: int = PROFILE_SCHEMA_VERSION
 
     def __post_init__(self) -> None:
@@ -172,8 +203,12 @@ class ContentStyleProfile:
                 raise ValueError(f"Invalid content profile {name}")
         if not math.isfinite(self.confidence) or not 0.0 <= self.confidence <= 1.0:
             raise ValueError("Content profile confidence must be finite and in [0,1]")
+        if not isinstance(self.language, str) or not self.language.strip():
+            raise ValueError("Content profile language must be a non-empty string")
         if type(self.schema_version) is not int or self.schema_version < 1:
             raise ValueError("Content profile schema_version must be a positive integer")
+        if not self.tones:
+            object.__setattr__(self, "tones", (self.tone,))
 
 
 def _speech_pace(words: Sequence[Word]) -> tuple[Pace, str]:
@@ -216,15 +251,40 @@ class ContentStyleProfiler:
         creative: CreativeProfile,
         *,
         classification: ContentClassification | None = None,
+        manual_format: ContentFormat | str | None = None,
         speaker_count: int | None = None,
         overlapping_speech: bool | None = None,
+        language: str = "en",
     ) -> ContentStyleProfile:
-        if classification is not None and classification.genre is not VideoGenre.UNKNOWN:
-            primary_format = _GENRE_FORMATS[classification.genre]
-            category = classification.category
-            confidence = min(classification.confidence, creative.confidence)
-            evidence = (*classification.evidence, f"format:{classification.genre.value}")
+        secondary_formats: tuple[tuple[ContentFormat, float], ...] = ()
+        if manual_format is not None:
+            primary_format = ContentFormat(manual_format)
+            category = (
+                format_to_content_category(primary_format)
+                if creative is None or creative.category is ContentCategory.OTHER
+                else creative.category
+            )
+            confidence = 1.0
+            evidence = (f"format:manual:{primary_format.value}",)
             degraded = False
+        elif classification is not None and classification.genre is not VideoGenre.UNKNOWN:
+            candidate_format = _GENRE_FORMATS[classification.genre]
+            confidence = min(classification.confidence, creative.confidence)
+            if classification.confidence < MIN_CONTENT_CONFIDENCE:
+                primary_format = ContentFormat.UNKNOWN
+                category = classification.category
+                confidence = classification.confidence
+                evidence = (
+                    *classification.evidence,
+                    f"format:abstain:low_confidence:{classification.confidence:.2f}",
+                )
+                degraded = True
+                secondary_formats = ((candidate_format, classification.confidence),)
+            else:
+                primary_format = candidate_format
+                category = classification.category
+                evidence = (*classification.evidence, f"format:{classification.genre.value}")
+                degraded = False
         else:
             category = creative.category
             primary_format = _CATEGORY_FORMATS[category]
@@ -256,4 +316,7 @@ class ContentStyleProfiler:
             confidence=confidence,
             evidence=(*evidence, pace_evidence, speaker_evidence),
             degraded=degraded,
+            language=language,
+            secondary_formats=secondary_formats,
+            tones=(_MOOD_TONES[creative.mood],),
         )

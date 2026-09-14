@@ -128,6 +128,11 @@ class ContentClassification:
     def __post_init__(self) -> None:
         _validate_confidence(self.confidence)
 
+    @property
+    def format(self):
+        from .content_profile import genre_to_content_format
+        return genre_to_content_format(self.genre)
+
 
 @dataclass(frozen=True)
 class RepresentativeFrame:
