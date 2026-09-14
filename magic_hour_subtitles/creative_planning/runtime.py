@@ -47,8 +47,22 @@ def review_frames(path, video, plans, states, applied, base, limit=4):
     cap = cv2.VideoCapture(str(path))
     result, ids = [], []
     renderer = SubtitleRenderer(video, base)
+    if not applied:
+        return result, ids
+    if len(applied) <= limit:
+        sampled_indices = list(applied)
+    else:
+        # Deterministically sample captions distributed across the video
+        step = (len(applied) - 1) / (limit - 1)
+        sampled_indices = []
+        seen = set()
+        for i in range(limit):
+            idx = applied[round(i * step)]
+            if idx not in seen:
+                seen.add(idx)
+                sampled_indices.append(idx)
     try:
-        for index in applied[:limit]:
+        for index in sampled_indices:
             plan = plans[index]
             candidates = [s for s in states if plan.caption.start <= s.start < plan.caption.end]
             if not candidates:
@@ -70,6 +84,69 @@ def review_frames(path, video, plans, states, applied, base, limit=4):
     return result, ids
 
 
+def _finalize_diagnostics(report, plans, validation=None):
+    """Ensure every requested caption has a structured diagnostic entry and machine-readable summary."""
+    diags = report.get("caption_diagnostics")
+    if not diags:
+        err = report.get("error")
+        diags = []
+        for i in range(len(plans)):
+            diags.append({
+                "caption_id": i,
+                "planner_status": "batch_failure" if err else ("valid" if report.get("status") == "replay" else "missing_from_model_response"),
+                "error": err,
+            })
+    val_applied = set(validation.get("applied", [])) if validation else set()
+    val_rejected = {r["caption_id"]: r for r in validation.get("rejected", []) if "caption_id" in r} if validation else {}
+
+    for d in diags:
+        cid = d.get("caption_id")
+        if cid in val_applied:
+            d["validation_status"] = "applied"
+            d["final_status"] = "creative_v2"
+        elif cid in val_rejected:
+            d["validation_status"] = "rejected"
+            d["validation_error"] = val_rejected[cid].get("error", "")
+            d["validation_rejection_type"] = val_rejected[cid].get("rejection_type", "other")
+            d["final_status"] = "v3_fallback"
+        else:
+            d["validation_status"] = "skipped"
+            d["final_status"] = "v3_fallback"
+
+    total_req = len(plans)
+    planner_counts = {}
+    for d in diags:
+        st = d.get("planner_status", "unknown")
+        planner_counts[st] = planner_counts.get(st, 0) + 1
+
+    val_counts = {
+        "applied": len(val_applied),
+        "rejected": len(val_rejected),
+        "by_rejection_type": {},
+    }
+    if validation:
+        for r in validation.get("rejected", []):
+            rtype = r.get("rejection_type", "other")
+            val_counts["by_rejection_type"][rtype] = val_counts["by_rejection_type"].get(rtype, 0) + 1
+
+    creative_v2_count = sum(1 for d in diags if d.get("final_status") == "creative_v2")
+    v3_fallback_count = sum(1 for d in diags if d.get("final_status") == "v3_fallback")
+
+    report["caption_diagnostics"] = diags
+    report["planner_diagnostics"] = diags
+    report["summary"] = {
+        "requested": total_req,
+        "planner": planner_counts,
+        "validation": val_counts,
+        "final": {
+            "creative_v2": creative_v2_count,
+            "v3_fallback": v3_fallback_count,
+        },
+    }
+    report["applied_count"] = creative_v2_count
+    report["fallback_count"] = v3_fallback_count
+
+
 def run_contextual_planning(config, path, video, plans, states, placements, base, layout,
                             *, analyses=(), category=None, audio_cues=None, notify=None):
     started = time.monotonic()
@@ -78,6 +155,7 @@ def run_contextual_planning(config, path, video, plans, states, placements, base
     output = Path(config.output_video)
     directory = output.parent / (output.stem + ".creative")
     provider = None
+    validation = None
     try:
         identity = fingerprint(path, plans)
         placements = placements or fixed_placements(plans, video, base, layout)
@@ -139,6 +217,7 @@ def run_contextual_planning(config, path, video, plans, states, placements, base
             report.update(planning)
             observations = report.get("observations", [])
         if not treatments:
+            _finalize_diagnostics(report, plans, validation=None)
             return baseline_states, baseline_placements, report
         states, placements, validation = apply_treatments(
             plans, treatments, baseline_states, placements, video, base, layout,
@@ -188,7 +267,8 @@ def run_contextual_planning(config, path, video, plans, states, placements, base
                         report["validation"] = validation
                 except (PlanningUnavailable, ValueError, KeyError, TypeError) as exc:
                     report["review_error"] = str(exc)
-        report["status"] = "applied" if validation["applied"] else "fallback"
+        _finalize_diagnostics(report, plans, validation=validation)
+        report["status"] = "applied" if validation and validation["applied"] else "fallback"
         directory.mkdir(parents=True, exist_ok=True)
         # Save only accepted proposals. Evidence is diagnostic, not an authority
         # needed to replay an already validated plan against the same source.
@@ -199,6 +279,7 @@ def run_contextual_planning(config, path, video, plans, states, placements, base
     except (PlanningUnavailable, ValueError, KeyError, TypeError, OSError) as exc:
         states, placements = baseline_states, baseline_placements
         report.update(status="fallback", error=str(exc))
+        _finalize_diagnostics(report, plans, validation=validation)
     finally:
         report["elapsed_seconds"] = round(time.monotonic() - started, 3)
         report["requests"] = provider.events if provider else []

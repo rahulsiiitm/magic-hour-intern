@@ -71,7 +71,8 @@ def apply_treatments(plans, treatments, baseline_states, baseline_placements, vi
             resolved = tuple(ResolvedCaptionLine(
                 line.word_start, line.word_end,
                 str(FONT_REGISTRY[line.primary_font].path), str(FONT_REGISTRY[line.keyword_font].path),
-                line.primary_scale, line.keyword_scale, line.primary_color, line.keyword_color,
+                line.primary_scale, line.keyword_scale,
+                _legible_color(line.primary_color), _legible_color(line.keyword_color),
                 line.alignment) for line in treatment.lines)
             if manual_style:
                 resolved = tuple(replace(line, primary_font_path=style.font_path,
@@ -133,7 +134,23 @@ def apply_treatments(plans, treatments, baseline_states, baseline_placements, vi
             accepted.add(index)
             replacements[id(original)] = replace(prior, placement=placement)
         except (ValueError, KeyError, TypeError, OSError, RuntimeError) as exc:
-            rejected.append(dict(caption_id=index, error=str(exc)))
+            err_msg = str(exc)
+            rejection_type = "other"
+            if "protected visual occupancy" in err_msg:
+                rejection_type = "protected_occupancy"
+            elif "VLM-protected region" in err_msg:
+                rejection_type = "protected_region"
+            elif "safe margins" in err_msg:
+                rejection_type = "safe_margin"
+            elif "safe region" in err_msg:
+                rejection_type = "safe_region"
+            elif "required glyphs" in err_msg:
+                rejection_type = "missing_glyph"
+            elif "anchor" in err_msg:
+                rejection_type = "unsafe_anchor"
+            elif "baseline placement" in err_msg:
+                rejection_type = "missing_baseline"
+            rejected.append(dict(caption_id=index, error=err_msg, rejection_type=rejection_type))
     # Source timeline ownership is caption-based, not text matching.
     remaining = [s for s in baseline_states if not any(
         plans[i].caption.start <= s.start < (plans[i+1].caption.start if i+1 < len(plans) else video.duration)

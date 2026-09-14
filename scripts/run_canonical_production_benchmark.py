@@ -257,7 +257,13 @@ def run_benchmark_video(video_meta: dict[str, Any]) -> dict[str, Any]:
     # Creative planning info
     creative_info = diag.creative_diagnostics.get("contextual", {}) if diag else {}
     creative_status = creative_info.get("status", "unknown")
-    creative_accepted = len(creative_info.get("treatments", [])) if "treatments" in creative_info else 0
+    val_applied = creative_info.get("validation", {}).get("applied", [])
+    if isinstance(val_applied, list) and (val_applied or "validation" in creative_info):
+        creative_accepted = len(val_applied)
+    elif "applied_count" in creative_info:
+        creative_accepted = creative_info["applied_count"]
+    else:
+        creative_accepted = len(creative_info.get("treatments", [])) if "treatments" in creative_info else 0
     creative_error = creative_info.get("error")
 
     # Font pair
