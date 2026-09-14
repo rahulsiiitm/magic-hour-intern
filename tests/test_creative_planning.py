@@ -863,6 +863,57 @@ def test_bounded_single_attempt_repair(setup):
     assert report.get("repaired_captions") == [1]
 
 
+def test_fully_omitted_batch_gets_deterministic_support_treatments(setup):
+    plans = analyze_captions([
+        Caption([Word(f"w{i}", float(i), float(i + 1))]) for i in range(4)
+    ])
+    caption_calls = []
+
+    class EmptyBatchProvider(OfflineProvider):
+        def request(self, stage, instruction, payload, images=(), **kwargs):
+            if stage == "captions":
+                caption_calls.append(list(payload["target_ids"]))
+                return {"treatments": []}
+            return super().request(stage, instruction, payload, images)
+
+    result, report = plan_creative(
+        EmptyBatchProvider(), plans, setup[2], allowed_anchors=["center"]
+    )
+
+    assert set(result) == {0, 1, 2, 3}
+    assert caption_calls == [[0, 1, 2, 3]]
+    assert all(treatment.role == "SUPPORT" for treatment in result.values())
+    assert report["fallback_count"] == 0
+    assert report["filled_captions"] == [0, 1, 2, 3]
+    assert {row["planner_status"] for row in report["caption_diagnostics"]} == {
+        "deterministic_support_fill"
+    }
+
+
+def test_oversized_creative_geometry_scales_into_safe_region(setup):
+    raw = proposal()
+    raw["lines"][0].update(primary_scale=1.5, keyword_scale=1.8)
+    treatment = Treatment.parse(
+        raw, setup[3], VideoDirection.parse(DIRECTION), set()
+    )
+    constrained = replace(setup[7], margin_x=350)
+
+    output, placements, report = apply_treatments(
+        setup[3], {0: treatment}, setup[4], setup[5], setup[2], setup[6], constrained
+    )
+
+    assert report["applied"] == [0]
+    assert report["adjusted"] == [{
+        "caption_id": 0,
+        "adjustment": "scale_to_safe_region",
+        "scale_factor": pytest.approx(0.9537, abs=0.001),
+    }]
+    assert output != setup[4]
+    placement = placements[0].placement
+    assert placement.x >= constrained.margin_x
+    assert placement.x + placement.width <= setup[2].width - constrained.margin_x
+
+
 def test_ranked_visual_zones_parsing_and_fallback_scoring():
     samples = [{"timestamp": 1.0}, {"timestamp": 2.0}]
     # Case 1: Explicit zones provided by VLM

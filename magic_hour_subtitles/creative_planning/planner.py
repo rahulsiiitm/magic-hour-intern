@@ -46,6 +46,42 @@ TREATMENT_PROMPT = (
 )
 
 
+def _deterministic_support_treatment(caption_id, row, plans, direction, allowed_anchors):
+    """Complete a fully omitted batch without another model call."""
+    allowed = set(allowed_anchors)
+    anchor = next(
+        (candidate for candidate in row["ranked_zones"] if candidate in allowed),
+        "bottom-center-safe" if "bottom-center-safe" in allowed else next(iter(allowed), "center"),
+    )
+    alignment = "left" if "left" in anchor.lower() else "right" if "right" in anchor.lower() else "center"
+    primary_font = direction.fonts[0]
+    keyword_font = direction.fonts[1] if len(direction.fonts) > 1 else primary_font
+    primary_color = direction.palette[0]
+    keyword_color = direction.palette[1] if len(direction.palette) > 1 else primary_color
+    raw = {
+        "caption_id": caption_id,
+        "role": "SUPPORT",
+        "emphasis": [],
+        "anchor": anchor,
+        "uppercase": False,
+        "animation": "none",
+        "reason": "Deterministic support treatment for an omitted model batch",
+        "evidence": [],
+        "lines": [{
+            "word_start": 0,
+            "word_end": row["word_count"],
+            "primary_font": primary_font,
+            "keyword_font": keyword_font,
+            "primary_scale": 1.0,
+            "keyword_scale": 1.0,
+            "primary_color": primary_color,
+            "keyword_color": keyword_color,
+            "alignment": alignment,
+        }],
+    }
+    return Treatment.parse(raw, plans, direction, set())
+
+
 def plan_creative(provider, plans, video, *, samples=(), category=None, allowed_anchors=(), audio_cues=()):
     report = {"status": "fallback", "rejected": [], "observations": [], "direction": None}
     observations = []
@@ -327,6 +363,31 @@ def plan_creative(provider, plans, video, *, samples=(), category=None, allowed_
                                     pass
                 except (PlanningUnavailable, ValueError, KeyError, TypeError):
                     pass
+            # A complete omission previously skipped repair and lost four
+            # captions at once. Use the accepted video direction to emit a
+            # conservative SUPPORT treatment without adding another slow model
+            # request. Geometry and occupancy validation remain authoritative.
+            if not any(cid in result for cid in targets):
+                for row in batch_captions:
+                    cid = row["caption_id"]
+                    try:
+                        treatment = _deterministic_support_treatment(
+                            cid, row, plans, direction, allowed_anchors
+                        )
+                        result[cid] = treatment
+                        caption_diagnostics[cid] = dict(
+                            caption_id=cid,
+                            planner_status="deterministic_support_fill",
+                            normalized=False,
+                            normalization_actions=[],
+                        )
+                        report.setdefault("filled_captions", []).append(cid)
+                    except (ValueError, KeyError, TypeError) as exc:
+                        caption_diagnostics[cid] = dict(
+                            caption_id=cid,
+                            planner_status="missing_from_model_response",
+                            error=f"Deterministic fill failed: {exc}",
+                        )
         except (PlanningUnavailable, ValueError, KeyError, TypeError) as exc:
             for cid in sorted(targets):
                 caption_diagnostics[cid] = dict(

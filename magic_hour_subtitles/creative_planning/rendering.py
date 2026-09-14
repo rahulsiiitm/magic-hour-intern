@@ -63,9 +63,10 @@ def apply_treatments(plans, treatments, baseline_states, baseline_placements, vi
                      *, manual_style=False, observations=(), analyses=()):
     """Measure independent creative geometry; preserve each rejected baseline caption."""
     by_plan = {id(p.caption_plan): p for p in baseline_placements}
-    accepted, rejected, generated, replacements = set(), [], [], {}
+    accepted, rejected, adjusted, generated, replacements = set(), [], [], [], {}
     for index, treatment in treatments.items():
         original = plans[index]
+        adjustment = None
         try:
             plan, style, policy = compile_treatment(treatment, original, base, manual_style=manual_style)
             resolved = tuple(ResolvedCaptionLine(
@@ -88,7 +89,32 @@ def apply_treatments(plans, treatments, baseline_states, baseline_placements, vi
             width, height = engine.measure_dynamic_caption(plan)
             mx, my = max(1, layout.margin_x), max(1, layout.margin_y)
             if width > video.width - 2 * mx or height > video.height - 2 * my:
-                raise ValueError("Creative geometry exceeds safe region")
+                available_width = video.width - 2 * mx
+                available_height = video.height - 2 * my
+                factor = min(available_width / width, available_height / height) * 0.98
+                fitted_lines = tuple(replace(
+                    line,
+                    primary_scale=max(0.65, line.primary_scale * factor),
+                    keyword_scale=max(0.65, line.keyword_scale * factor),
+                ) for line in resolved)
+                if fitted_lines != resolved:
+                    fitted_engine = LayoutEngine(
+                        video, style, layout,
+                        composition_policy=policy,
+                        resolved_lines=fitted_lines,
+                    )
+                    fitted_width, fitted_height = fitted_engine.measure_dynamic_caption(plan)
+                    if fitted_width <= available_width and fitted_height <= available_height:
+                        engine = fitted_engine
+                        resolved = fitted_lines
+                        width, height = fitted_width, fitted_height
+                        adjustment = dict(
+                            caption_id=index,
+                            adjustment="scale_to_safe_region",
+                            scale_factor=round(factor, 4),
+                        )
+                if width > available_width or height > available_height:
+                    raise ValueError("Creative geometry exceeds safe region")
             name = treatment.anchor.lower().replace("_", "-")
             x = mx if "left" in name else video.width - mx - width if "right" in name else (video.width-width)//2
             middle = name == "center" or "middle" in name
@@ -132,6 +158,8 @@ def apply_treatments(plans, treatments, baseline_states, baseline_placements, vi
                 renderer.render(state)
             generated.extend(states)
             accepted.add(index)
+            if adjustment is not None:
+                adjusted.append(adjustment)
             replacements[id(original)] = replace(prior, placement=placement)
         except (ValueError, KeyError, TypeError, OSError, RuntimeError) as exc:
             err_msg = str(exc)
@@ -157,4 +185,6 @@ def apply_treatments(plans, treatments, baseline_states, baseline_placements, vi
         for i in accepted)]
     states = sorted(remaining + generated, key=lambda s: s.start)
     placements = [replacements.get(id(p.caption_plan), p) for p in baseline_placements]
-    return states, placements, dict(applied=sorted(accepted), rejected=rejected)
+    return states, placements, dict(
+        applied=sorted(accepted), rejected=rejected, adjusted=adjusted
+    )
