@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import tempfile
 import time
 from io import BytesIO
@@ -328,6 +329,11 @@ class LocalJsonProvider:
                 constrained.append(row)
             return dict(result, treatments=constrained)
         if stage == "vision":
+            if isinstance(result, list):
+                result = {"observations": result}
+            elif isinstance(result, dict) and "observations" not in result:
+                if "frame_id" in result or "description" in result:
+                    result = {"observations": [result]}
             if isinstance(result, dict) and "observations" in result:
                 obs = result.get("observations")
                 if isinstance(obs, list):
@@ -341,8 +347,18 @@ class LocalJsonProvider:
                             row["frame_id"] = int(fid)
                         elif isinstance(fid, float):
                             row["frame_id"] = int(fid)
-                        if not isinstance(row.get("description"), str):
-                            row["description"] = "scene content"
+                        desc = row.get("description")
+                        if not isinstance(desc, str) or not desc.strip():
+                            row["description"] = "Video scene visual content"
+                        elif (
+                            desc.strip().startswith(("{", "["))
+                            or '"frame_id"' in desc
+                            or "SOURCE DATA" in desc
+                            or "observations" in desc
+                        ):
+                            row["description"] = "Video scene visual content"
+                        else:
+                            row["description"] = desc.strip()[:300]
                         clean_obs.append(row)
                     return dict(result, observations=clean_obs)
             return result
@@ -369,11 +385,20 @@ class LocalJsonProvider:
             fonts = list(available)[:3]
         palette = []
         for value in result.get("palette", []):
-            if isinstance(value, str) and value not in palette:
-                palette.append(value)
+            if isinstance(value, str):
+                cleaned_val = value.strip().upper()
+                if re.fullmatch(r"#[0-9A-F]{6}", cleaned_val) and cleaned_val not in palette:
+                    palette.append(cleaned_val)
             if len(palette) == 4:
                 break
-        return dict(result, fonts=fonts, palette=palette)
+        if not palette:
+            palette = ["#FFFFFF", "#FFD700"]
+        mood = result.get("mood")
+        if not isinstance(mood, str) or not mood.strip():
+            mood = "balanced motion typography"
+        else:
+            mood = mood.strip()[:160]
+        return dict(result, fonts=fonts, palette=palette, mood=mood)
 
     @staticmethod
     def _write_cache(path, result):
@@ -560,7 +585,7 @@ class LocalJsonProvider:
             "stream": False,
             "format": "json",
             "options": {
-                "num_ctx": 16384,
+                "num_ctx": 4096,
                 "temperature": 0.0,
                 "num_predict": max_new_tokens,
             },
@@ -592,6 +617,10 @@ class LocalJsonProvider:
                     chunk_json = _json_object(chunk_text)
                     if isinstance(chunk_json, dict) and "observations" in chunk_json:
                         combined_observations.extend(chunk_json["observations"])
+                    elif isinstance(chunk_json, dict) and "frame_id" in chunk_json:
+                        combined_observations.append(chunk_json)
+                    elif isinstance(chunk_json, list):
+                        combined_observations.extend(chunk_json)
                 except Exception:
                     pass
             return json.dumps({"observations": combined_observations})
@@ -614,7 +643,10 @@ class LocalJsonProvider:
             ollama_url = f"http://{ollama_url}"
         endpoint = f"{ollama_url.rstrip('/')}/api/chat"
         b64_images = [img.split(",", 1)[1] if "," in img else img for img in images]
-        content = instruction + "\nSOURCE DATA:\n" + json.dumps(payload, ensure_ascii=False)
+        if isinstance(payload, list) and all(isinstance(p, dict) and set(p.keys()).issubset({"frame_id", "timestamp"}) for p in payload):
+            content = instruction
+        else:
+            content = instruction + "\nSOURCE DATA:\n" + json.dumps(payload, ensure_ascii=False)
         req_payload = {
             "model": self._clean_model_name(self.vision_model),
             "messages": [
@@ -626,7 +658,7 @@ class LocalJsonProvider:
             ],
             "stream": False,
             "options": {
-                "num_ctx": 4096,
+                "num_ctx": 2048,
                 "temperature": 0.0,
             },
         }
@@ -706,6 +738,8 @@ class LocalJsonProvider:
             except PlanningUnavailable:
                 if stage == "vision":
                     desc = text.strip() or "Visual context frame"
+                    if desc.startswith(("{", "[")) or '"frame_id"' in desc or "SOURCE DATA" in desc:
+                        desc = "Visual context frame"
                     frames = payload if isinstance(payload, list) else [payload]
                     if len(frames) != 1:
                         raise PlanningUnavailable("Unstructured visual output cannot be assigned to individual scenes")
@@ -713,7 +747,7 @@ class LocalJsonProvider:
                         "observations": [
                             {
                                 "frame_id": p.get("frame_id", i) if isinstance(p, dict) else i,
-                                "description": desc[:400],
+                                "description": desc[:300],
                                 "protected_regions": []
                             }
                             for i, p in enumerate(frames)

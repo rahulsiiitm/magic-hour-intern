@@ -119,12 +119,16 @@ def plan_creative(provider, plans, video, *, samples=(), category=None, allowed_
                     break
             if not ranked_zones:
                 ranked_zones = ["bottom-center-safe", "lower-left", "lower-right", "center"]
+            compact_scene_obs = [
+                dict(frame_id=o["frame_id"], description=o.get("description", "Scene content"))
+                for o in scene_obs
+            ]
             batch_captions.append(dict(
                 caption_id=row_i["caption_id"],
                 indexed_words=row_i["indexed_words"],
                 word_count=row_i["word_count"],
                 ranked_zones=ranked_zones,
-                scene_observations=scene_obs,
+                scene_observations=compact_scene_obs,
             ))
         target_obs_ids = {o["frame_id"] for i in targets for o in rows[i]["scene_observations"]}
         batch_observations = [
@@ -271,12 +275,16 @@ def plan_creative(provider, plans, video, *, samples=(), category=None, allowed_
                             break
                     if not ranked_zones:
                         ranked_zones = ["bottom-center-safe", "lower-left", "lower-right", "center"]
+                    compact_scene_obs = [
+                        dict(frame_id=o["frame_id"], description=o.get("description", "Scene content"))
+                        for o in scene_obs
+                    ]
                     retry_captions.append(dict(
                         caption_id=row_i["caption_id"],
                         indexed_words=row_i["indexed_words"],
                         word_count=row_i["word_count"],
                         ranked_zones=ranked_zones,
-                        scene_observations=scene_obs,
+                        scene_observations=compact_scene_obs,
                     ))
                 retry_payload = dict(
                     direction=asdict(direction),

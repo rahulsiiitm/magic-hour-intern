@@ -202,6 +202,17 @@ def parse_observations(raw, samples):
         description = row["description"]
         if not isinstance(description, str) or len(description) > 600:
             raise ValueError("Invalid visual description")
+        if (
+            not description.strip()
+            or description.strip().startswith(("{", "["))
+            or '"frame_id"' in description
+            or "SOURCE DATA" in description
+            or "observations" in description
+        ):
+            description = "Video scene visual context"
+        elif len(description) > 300:
+            description = description[:300].strip()
+        row["description"] = description
         regions = row.get("protected_regions", [])
         if not isinstance(regions, list) or len(regions) > 12:
             raise ValueError("Too many visual regions")
