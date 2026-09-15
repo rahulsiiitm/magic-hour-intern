@@ -17,8 +17,8 @@ from .style_profiles import (
 )
 
 if TYPE_CHECKING:
-    from .content_classification import ContentClassification, GenrePrediction
-    from .content_profile import ContentFormat, ContentStyleProfile
+    from .understanding.content_classification import ContentClassification, GenrePrediction
+    from .understanding.content_profile import ContentFormat, ContentStyleProfile
 
 
 @dataclass
@@ -391,7 +391,7 @@ class StyleConfig:
     """Visual styling parameters consumed after style resolution.
 
     The version booleans remain serialized compatibility fields. Internal code
-    resolves them through :mod:`magic_hour_subtitles.style_resolver`.
+    resolves them through :mod:`src.style_resolver`.
     """
 
     font_path: str = ""
@@ -576,7 +576,7 @@ class PipelineConfig:
         if self.content_format is not None:
             # Local import avoids the content-profile -> models type dependency
             # becoming a module import cycle.
-            from .content_profile import ContentFormat
+            from .understanding.content_profile import ContentFormat
             self.content_format = ContentFormat(self.content_format)
         if self.podcast_format is not None:
             self.podcast_format = PodcastFormat(self.podcast_format)

@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from magic_hour_subtitles.models import (
+from src.models import (
     Caption,
     CaptionPlan,
     CaptionStyle,
@@ -21,8 +21,8 @@ from magic_hour_subtitles.models import (
     VideoInfo,
     Word,
 )
-from magic_hour_subtitles.style_profiles import ContentCategory
-from magic_hour_subtitles.style_resolver import StyleVersion
+from src.style_profiles import ContentCategory
+from src.style_resolver import StyleVersion
 from scripts.evaluate_caption_visuals import (
     RenderSpec,
     VisualSample,
@@ -49,8 +49,8 @@ def _sample(path: Path, *, sample_id: str = "sample") -> VisualSample:
 
 
 def _diagnostics(category: ContentCategory = ContentCategory.TALKING_HEAD) -> PipelineDiagnostics:
-    from magic_hour_subtitles.placement import resolve_placement_preference
-    from magic_hour_subtitles.style_profiles import resolve_caption_behavior_policy
+    from src.placement import resolve_placement_preference
+    from src.style_profiles import resolve_caption_behavior_policy
 
     word = Word("hello", 0.0, 1.0)
     caption = Caption([word])

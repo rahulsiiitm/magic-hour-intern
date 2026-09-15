@@ -2,10 +2,10 @@
 from dataclasses import replace
 import unittest
 
-from magic_hour_subtitles.caption_analysis import analyze_captions
-from magic_hour_subtitles.caption_composition import CaptionComposition
-from magic_hour_subtitles.caption_style_presets import apply_caption_style_preset
-from magic_hour_subtitles.creative_intent import (
+from src.caption_analysis import analyze_captions
+from src.caption_composition import CaptionComposition
+from src.caption_style_presets import apply_caption_style_preset
+from src.creative_intent import (
     CreativeCaptionIntent,
     CreativeIntentMode,
     PlacementTendency,
@@ -13,14 +13,14 @@ from magic_hour_subtitles.creative_intent import (
     VisualIntensity,
     resolve_creative_intent,
 )
-from magic_hour_subtitles.creative_motion import (
+from src.creative_motion import (
     INTENSITY_ENVELOPES,
     AccentBehavior,
     MotionGrammar,
     resolve_creative_motion,
 )
-from magic_hour_subtitles.layout import LayoutEngine, resolve_visual_config
-from magic_hour_subtitles.models import Caption, LayoutConfig, StyleConfig, VideoInfo, Word
+from src.layout import LayoutEngine, resolve_visual_config
+from src.models import Caption, LayoutConfig, StyleConfig, VideoInfo, Word
 
 
 def make_plan(text, duration=.35):

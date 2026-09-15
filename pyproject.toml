@@ -23,7 +23,7 @@ dependencies = [
 ]
 
 [project.scripts]
-magic-hour-subtitles = "magic_hour_subtitles.cli:main"
+magic-hour-subtitles = "src.cli:main"
 
 [project.optional-dependencies]
 font-tools = ["fonttools>=4.0"]
@@ -32,10 +32,9 @@ test = [
 ]
 
 [tool.setuptools.packages.find]
-include = ["magic_hour_subtitles*"]
-
-[tool.setuptools.package-data]
-"magic_hour_subtitles.fonts" = ["*.ttf", "*.txt", "*.md", "*.json", "**/*.ttf", "**/*.txt"]
+where = ["."]
+include = ["src*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]

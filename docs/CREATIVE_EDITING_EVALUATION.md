@@ -14,11 +14,11 @@ Video-specific observations live in ignored output JSON, not executable rules.
 
 Reusable components inspected:
 
-- `transcriber._load_model`: cached local small.en Whisper; `obtain_timestamps`
+- `speech.transcription._load_model`: cached local small.en Whisper; `obtain_timestamps`
   feeds a decoded audio array to it, avoiding a second audio decode.
 - `normalize_transcript_words`, existing chunker, `analyze_captions`: normalizer,
   candidate semantic heroes and approximate speech windows are reused unchanged.
-- `forced_alignment`: available but not used because its file API decodes audio
+- `speech.alignment`: available but not used because its file API decodes audio
   again; this run exports ASR word timestamps, explicitly not forced alignment.
 - `ContentCategory`, `StyleSelector`, `StyleProfile`: future identity input;
   not invoked to impose a subtitle style on a reference edit.

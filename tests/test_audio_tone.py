@@ -19,7 +19,7 @@ from scripts.audio_tone import (
     stabilize_labels,
     tone_label,
 )
-from magic_hour_subtitles.models import StyleConfig
+from src.models import StyleConfig
 
 
 class AudioToneTests(unittest.TestCase):
@@ -144,7 +144,7 @@ class AudioToneTests(unittest.TestCase):
         before=asdict(StyleConfig())
         analyze(np.zeros(16000),[])
         self.assertEqual(before,asdict(StyleConfig()))
-        root=Path(__file__).resolve().parents[1]/'magic_hour_subtitles'
+        root=Path(__file__).resolve().parents[1]/'src'
         for path in root.glob('*.py'):
             tree=ast.parse(path.read_text(encoding='utf-8'))
             for node in ast.walk(tree):
@@ -168,8 +168,8 @@ class AudioToneTests(unittest.TestCase):
             captions=[dict(start=0,end=1,text='two words',word_count=2)]
             metadata.write_text(json.dumps(dict(input_video=str(video),captions=captions)))
             with patch('faster_whisper.audio.decode_audio',return_value=np.zeros(16000)) as decode, \
-                 patch('magic_hour_subtitles.forced_alignment._audio_time_offset',return_value=0), \
-                 patch('magic_hour_subtitles.transcriber._load_model') as model:
+                 patch('src.speech.alignment._audio_time_offset',return_value=0), \
+                 patch('src.speech.transcription._load_model') as model:
                 main([str(video),'--metadata',str(metadata),'--output',str(root/'result.json')])
                 decode.assert_called_once_with(str(video),sampling_rate=16000)
                 model.assert_not_called()

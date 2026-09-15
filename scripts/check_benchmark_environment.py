@@ -13,7 +13,7 @@ from typing import Any, Callable
 if __package__ in {None, ""}:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from magic_hour_subtitles.ffmpeg import get_ffmpeg_version
+from src.ffmpeg import get_ffmpeg_version
 from scripts.benchmark_utils import (
     load_manifest,
     repository_root,
@@ -134,7 +134,7 @@ def collect_environment_results(manifest_path: Path) -> list[CheckResult]:
             ))
 
     root = repository_root(manifest_path)
-    font_path = root / "magic_hour_subtitles" / "fonts" / "Montserrat" / "static" / "Montserrat-Bold.ttf"
+    font_path = root / "assets" / "fonts" / "Montserrat" / "static" / "Montserrat-Bold.ttf"
     results.append(CheckResult(
         "OK" if font_path.is_file() else "ERROR",
         f"Bundled font found: {font_path}"

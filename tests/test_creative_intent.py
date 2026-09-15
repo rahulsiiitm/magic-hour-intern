@@ -1,9 +1,9 @@
 """Unit tests for Creative Direction V1 intent resolution and evaluation."""
 import unittest
 
-from magic_hour_subtitles.caption_analysis import analyze_captions
-from magic_hour_subtitles.caption_composition import CaptionComposition
-from magic_hour_subtitles.creative_intent import (
+from src.caption_analysis import analyze_captions
+from src.caption_composition import CaptionComposition
+from src.creative_intent import (
     CreativeCaptionIntent,
     CreativeIntentMode,
     PlacementTendency,
@@ -13,7 +13,7 @@ from magic_hour_subtitles.creative_intent import (
     resolve_creative_intent,
     resolve_creative_intents,
 )
-from magic_hour_subtitles.models import Caption, StyleConfig, Tone, Word
+from src.models import Caption, StyleConfig, Tone, Word
 
 
 def _make_plan(text: str, duration: float = 0.35, start: float = 0.0):

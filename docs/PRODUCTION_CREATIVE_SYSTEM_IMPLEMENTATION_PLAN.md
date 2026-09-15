@@ -37,7 +37,7 @@ This is deliberately narrower than “AI creates the design.” It is also more 
 
 ### Implementation progress — 15 September 2026
 
-- Implemented the first production migration slice in `content_profile.py`:
+- Implemented the first production migration slice in `understanding/content_profile.py`:
   multi-axis format, tone, pace, speaker mode, visual density/character,
   edit energy, camera mode, confidence, evidence, and degraded-state contracts.
 - Integrated the profile into pipeline diagnostics and the contextual planning
@@ -85,10 +85,10 @@ The repository already contains most of the required primitives:
 | Existing capability | Current owner | Production use in the new system |
 | --- | --- | --- |
 | Media probing and audio extraction | `pipeline.py`, `ffmpeg.py` | Reuse unchanged behind an ingest stage |
-| ASR and word timestamps | `transcriber.py`, `forced_alignment.py`, `transcript_align.py` | Produce the canonical timed-word artifact |
+| ASR and word timestamps | `speech/transcription.py`, `speech/alignment.py` | Produce the canonical timed-word artifact |
 | Phrase-aware chunking | `caption_chunker_v2.py`, `caption_analysis.py` | Remain the deterministic caption segmentation baseline |
-| Transcript classification | `content_classification.py`, `semantic_genre.py` | Become one signal in a multi-label profile |
-| Visual classification | `visual_genre.py`, `vision.py` | Supply format, density, subject, and scene evidence |
+| Transcript classification | `understanding/content_classification.py`, `understanding/semantic_genre.py` | Become one signal in a multi-label profile |
+| Visual classification | `understanding/visual_genre.py`, `vision.py` | Supply format, density, subject, and scene evidence |
 | Style families and presets | `style_profiles.py`, `caption_style_presets.py`, `style_library.py` | Become the initial template registry |
 | Semantic and creative roles | `semantic_rules.py`, `creative_intent.py`, `creative_director.py` | Produce bounded moment roles, not pixels |
 | Prosody | `prosody.py`, `audio_tone.py` | Supply emphasis and energy evidence |
@@ -1038,7 +1038,7 @@ A saved creative plan replays without model calls, and forced failures never rep
 
 ### Likely files
 
-- Reuse `transcriber.py`, `forced_alignment.py`, `prosody.py`, `vision.py`.
+- Reuse `speech/transcription.py`, `speech/alignment.py`, `speech/prosody.py`, and `vision.py`.
 - Add `evidence.py`, `speaker_diarization.py`, and `ocr_regions.py` only if the contracts cannot live coherently in existing owners.
 
 ### Exit gate
@@ -1057,7 +1057,7 @@ Repeated style runs reuse analysis; missing optional models produce explicit deg
 
 ### Likely files
 
-- Extend `content_classification.py`, `semantic_genre.py`, `visual_genre.py`, and `classification_evaluation.py`.
+- Extend `understanding/content_classification.py`, `understanding/semantic_genre.py`, `understanding/visual_genre.py`, and `classification_evaluation.py`.
 - Replace or evolve `creative_profile.py`; do not maintain two competing profile types.
 
 ### Exit gate

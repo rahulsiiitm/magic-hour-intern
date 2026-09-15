@@ -21,16 +21,16 @@ if str(REPO_ROOT) not in sys.path:
 import torch
 from transformers import CLIPModel, CLIPProcessor
 
-from magic_hour_subtitles.content_classification import (
+from src.understanding.content_classification import (
     GenreCandidate, GenrePrediction, RepresentativeFrame, VideoGenre,
     genre_to_content_category, GenreFusion,
 )
-from magic_hour_subtitles.style_profiles import ContentCategory
-from magic_hour_subtitles.visual_genre import (
+from src.style_profiles import ContentCategory
+from src.understanding.visual_genre import (
     VISUAL_DESCRIPTIONS as VISUAL_DESCRIPTIONS_V1,
     OpenCVFrameDecoder, SemanticVisualGenreClassifier,
 )
-from magic_hour_subtitles.ffmpeg import get_video_info
+from src.ffmpeg import get_video_info
 from scripts.evaluate_visual_classification import (
     load_manifest, select_evaluation_samples, _video_path,
     build_transcript_classifier, transcribe_video,

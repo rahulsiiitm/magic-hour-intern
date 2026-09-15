@@ -4,8 +4,30 @@
   "notes": "Labels were assigned after manual transcript and representative-frame review. These samples are development data, not a sealed holdout.",
   "samples": [
     {
+      "id": "asus-product-tech",
+      "video": "../../assets/inputs/asus_product_tech.mp4",
+      "expected_primary_format": "product-demo",
+      "expected_category": "product-tech",
+      "expected_presentation_format": "demonstration",
+      "expected_visual_character": "soft",
+      "expected_tone": "technical",
+      "expected_speaker_mode": "solo",
+      "label_confidence": "moderate"
+    },
+    {
+      "id": "tom-holland-social-anxiety",
+      "video": "../../assets/inputs/tom_holland_social_anxiety_01.mp4",
+      "expected_primary_format": "podcast-interview",
+      "expected_category": "podcast-interview",
+      "expected_presentation_format": "interview",
+      "expected_visual_character": "soft",
+      "expected_tone": "reflective",
+      "expected_speaker_mode": "alternating",
+      "label_confidence": "moderate"
+    },
+    {
       "id": "how-to-speak-better",
-      "video": "../../assets/how_to_speak_better_clip.mp4",
+      "video": "../../assets/inputs/how_to_speak_better_clip.mp4",
       "expected_primary_format": "educational-tutorial",
       "expected_category": "educational-tutorial",
       "expected_presentation_format": "talking-head",
@@ -16,7 +38,7 @@
     },
     {
       "id": "psychology-of-discipline",
-      "video": "../../assets/psychology_of_discipline_clip.mp4",
+      "video": "../../assets/inputs/psychology_of_discipline_clip.mp4",
       "expected_primary_format": "educational-tutorial",
       "expected_category": "educational-tutorial",
       "expected_presentation_format": "b-roll",
@@ -27,7 +49,7 @@
     },
     {
       "id": "smriti-mandhana-emotions-interview",
-      "video": "../../assets/smriti_mandhana_emotions_interview_clip.mp4",
+      "video": "../../assets/inputs/smriti_mandhana_emotions_interview_clip.mp4",
       "expected_primary_format": "podcast-interview",
       "expected_category": "podcast-interview",
       "expected_presentation_format": "interview",
@@ -38,7 +60,7 @@
     },
     {
       "id": "breaking-habits-neural-trick",
-      "video": "../../assets/breaking_habits_neural_trick_clip.mp4",
+      "video": "../../assets/inputs/breaking_habits_neural_trick_clip.mp4",
       "expected_primary_format": "educational-tutorial",
       "expected_category": "educational-tutorial",
       "expected_presentation_format": "interview",
@@ -49,7 +71,7 @@
     },
     {
       "id": "dying-father-promise-story",
-      "video": "../../assets/dying_father_promise_story_clip.mp4",
+      "video": "../../assets/inputs/dying_father_promise_story_clip.mp4",
       "expected_primary_format": "story-vlog",
       "expected_category": "talking-head",
       "expected_presentation_format": "interview",
@@ -60,7 +82,7 @@
     },
     {
       "id": "you-are-not-lazy-motivation",
-      "video": "../../assets/you_are_not_lazy_motivation_clip.mp4",
+      "video": "../../assets/inputs/you_are_not_lazy_motivation_clip.mp4",
       "expected_primary_format": "educational-tutorial",
       "expected_category": "educational-tutorial",
       "expected_presentation_format": "interview",

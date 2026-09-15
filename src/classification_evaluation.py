@@ -6,7 +6,7 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
-from .content_classification import TranscriptGenreClassifier, VideoGenre, genre_to_content_category
+from .understanding.content_classification import TranscriptGenreClassifier, VideoGenre, genre_to_content_category
 from .style_profiles import ContentCategory
 
 
@@ -58,7 +58,7 @@ def evaluate_classifier(
 ) -> ClassificationMetrics:
     if not samples:
         raise ValueError("classification benchmark cannot be empty")
-    from .content_profile import genre_to_content_format
+    from .understanding.content_profile import genre_to_content_format
 
     genre_correct = 0
     category_correct = 0

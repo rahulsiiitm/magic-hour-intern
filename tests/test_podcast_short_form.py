@@ -4,10 +4,10 @@ from unittest.mock import patch
 
 import pytest
 
-from magic_hour_subtitles.models import LayoutConfig, PipelineConfig, StyleConfig, VideoInfo, Word
-from magic_hour_subtitles.pipeline import run_pipeline
-from magic_hour_subtitles.podcast_short_form import select_short_form_preset
-from magic_hour_subtitles.style_profiles import ContentCategory, resolve_podcast_format
+from src.models import LayoutConfig, PipelineConfig, StyleConfig, VideoInfo, Word
+from src.pipeline import run_pipeline
+from src.podcast_short_form import select_short_form_preset
+from src.style_profiles import ContentCategory, resolve_podcast_format
 
 
 @pytest.mark.parametrize("category,duration,v3,manual,expected", [
@@ -38,12 +38,12 @@ def test_pipeline_keeps_reference_style_out_of_generic_creative_director(tmp_pat
     )
     words = [Word("Anything", 0, .4), Word("is", .4, .6), Word("possible", .6, 1.2)]
     diagnostics = []
-    with patch("magic_hour_subtitles.pipeline.extract_audio"), \
-         patch("magic_hour_subtitles.pipeline.transcribe", return_value=words), \
-         patch("magic_hour_subtitles.pipeline.align_words", return_value=words), \
-         patch("magic_hour_subtitles.pipeline.smart_placement_dependencies_available", return_value=False), \
-         patch("magic_hour_subtitles.pipeline.sample_visual_intent") as creative_probe, \
-         patch("magic_hour_subtitles.pipeline.compose") as compose:
+    with patch("src.pipeline.extract_audio"), \
+         patch("src.pipeline.transcribe", return_value=words), \
+         patch("src.pipeline.align_words", return_value=words), \
+         patch("src.pipeline.smart_placement_dependencies_available", return_value=False), \
+         patch("src.pipeline.sample_visual_intent") as creative_probe, \
+         patch("src.pipeline.compose") as compose:
         run_pipeline(config, video_info=VideoInfo(1280, 720, 30, 20), diagnostics_callback=diagnostics.append)
     result = diagnostics[0]
     assert result.caption_style_preset == expected
@@ -62,12 +62,12 @@ def test_pipeline_keeps_reference_style_out_of_generic_creative_director(tmp_pat
 @pytest.mark.parametrize("preset", ["podcast-short-editorial", "podcast-short-calligraphy", "podcast-short-signature"])
 @pytest.mark.parametrize("size", [(1280, 720), (720, 1280)])
 def test_editorial_render_bounds_timing_and_fixed_word_slots(preset, size):
-    from magic_hour_subtitles.models import Caption
-    from magic_hour_subtitles.caption_analysis import analyze_captions
-    from magic_hour_subtitles.caption_style_presets import apply_caption_style_preset
-    from magic_hour_subtitles.layout import resolve_visual_config
-    from magic_hour_subtitles.podcast_short_form import build_editorial_states
-    from magic_hour_subtitles.renderer import SubtitleRenderer
+    from src.models import Caption
+    from src.caption_analysis import analyze_captions
+    from src.caption_style_presets import apply_caption_style_preset
+    from src.layout import resolve_visual_config
+    from src.podcast_short_form import build_editorial_states
+    from src.renderer import SubtitleRenderer
 
     video = VideoInfo(*size, 30, 8)
     base, layout = resolve_visual_config(video, StyleConfig(style_v3=True), LayoutConfig(position="center", max_lines=2))
@@ -105,12 +105,12 @@ def test_editorial_render_bounds_timing_and_fixed_word_slots(preset, size):
 
 def test_per_caption_renderer_matches_direct_renderer():
     from dataclasses import replace
-    from magic_hour_subtitles.models import Caption
-    from magic_hour_subtitles.caption_analysis import analyze_captions
-    from magic_hour_subtitles.caption_style_presets import apply_caption_style_preset
-    from magic_hour_subtitles.layout import resolve_visual_config
-    from magic_hour_subtitles.podcast_short_form import build_editorial_states
-    from magic_hour_subtitles.renderer import SubtitleRenderer
+    from src.models import Caption
+    from src.caption_analysis import analyze_captions
+    from src.caption_style_presets import apply_caption_style_preset
+    from src.layout import resolve_visual_config
+    from src.podcast_short_form import build_editorial_states
+    from src.renderer import SubtitleRenderer
     video = VideoInfo(1280, 720, 30, 3)
     base, layout = resolve_visual_config(video, StyleConfig(style_v3=True), LayoutConfig(position="center"))
     style = apply_caption_style_preset(base, "podcast-short-editorial")

@@ -12,8 +12,8 @@ from pathlib import Path
 if __package__ in {None, ""}:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from magic_hour_subtitles.content_classification import GenreFusion, GenrePrediction, VideoGenre
-from magic_hour_subtitles.semantic_genre import GENRE_DESCRIPTIONS
+from src.understanding.content_classification import GenreFusion, GenrePrediction, VideoGenre
+from src.understanding.semantic_genre import GENRE_DESCRIPTIONS
 from scripts.evaluate_visual_classification import (
     _video_path,
     load_manifest,

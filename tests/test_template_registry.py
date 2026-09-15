@@ -4,8 +4,8 @@ from dataclasses import replace
 
 import pytest
 
-from magic_hour_subtitles.caption_style_presets import CaptionStylePresetName
-from magic_hour_subtitles.content_profile import (
+from src.caption_style_presets import CaptionStylePresetName
+from src.understanding.content_profile import (
     CameraMode,
     ContentFormat,
     ContentStyleProfile,
@@ -14,9 +14,9 @@ from magic_hour_subtitles.content_profile import (
     ProfileTone,
     SpeakerMode,
 )
-from magic_hour_subtitles.creative_profile import VisualCharacter, VisualDensity
-from magic_hour_subtitles.style_profiles import ContentCategory, PodcastFormat
-from magic_hour_subtitles.template_registry import resolve_production_template
+from src.creative_profile import VisualCharacter, VisualDensity
+from src.style_profiles import ContentCategory, PodcastFormat
+from src.template_registry import resolve_production_template
 
 
 def profile(content_format, category, tone=ProfileTone.CALM):

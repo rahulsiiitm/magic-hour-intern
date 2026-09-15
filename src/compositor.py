@@ -72,7 +72,7 @@ def compose(
     style_behavior = resolve_style_behavior(style)
     renderer = SubtitleRenderer(video_info, style)
 
-    with tempfile.TemporaryDirectory(prefix="magic_hour_subtitles_") as tmp_dir, \
+    with tempfile.TemporaryDirectory(prefix="src_") as tmp_dir, \
          tempfile.TemporaryDirectory(prefix=f".{output_path.stem}_", dir=output_path.parent) as staging_dir:
         tmp = Path(tmp_dir)
         staged_output = Path(staging_dir) / output_path.name

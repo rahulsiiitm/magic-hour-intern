@@ -10,8 +10,8 @@ try:
 except ImportError:
     raise unittest.SkipTest("cv2 not installed")
 
-from magic_hour_subtitles.models import VisionConfig
-from magic_hour_subtitles.vision import VisionAnalyzer, _combined_foreground_masks
+from src.models import VisionConfig
+from src.vision import VisionAnalyzer, _combined_foreground_masks
 
 
 class FakeTensor:

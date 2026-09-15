@@ -4,7 +4,7 @@ import unittest
 
 import numpy as np
 
-from magic_hour_subtitles.models import (
+from src.models import (
     Caption,
     CaptionPlan,
     CaptionStyle,
@@ -15,7 +15,7 @@ from magic_hour_subtitles.models import (
     VideoInfo,
     Word,
 )
-from magic_hour_subtitles.placement import (
+from src.placement import (
     CANDIDATE_NAMES,
     NO_PERSON_HYSTERESIS,
     PLACEMENT_CHANGE_THRESHOLD,

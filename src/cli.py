@@ -1,7 +1,7 @@
 """Click CLI for Magic Hour Dynamic Subtitles.
 
 Usage:
-    python -m magic_hour_subtitles INPUT_VIDEO -o OUTPUT_VIDEO [OPTIONS]
+    python -m src INPUT_VIDEO -o OUTPUT_VIDEO [OPTIONS]
 """
 
 from __future__ import annotations
@@ -29,17 +29,18 @@ from rich.progress import (
 
 from . import __version__
 from .caption_style_presets import CaptionStylePresetName
-from .content_profile import ContentFormat
+from .understanding.content_profile import ContentFormat
 from .style_profiles import ContentCategory, PodcastFormat
+from .typography import FONTS_DIR
 
 console = Console()
 
 # Resolve the bundled font path (works both as package and PyInstaller bundle)
 if getattr(sys, "frozen", False):
-    _PACKAGE_DIR = Path(sys._MEIPASS) / "magic_hour_subtitles"
+    _PACKAGE_DIR = Path(sys._MEIPASS) / "src"
 else:
     _PACKAGE_DIR = Path(__file__).resolve().parent
-_DEFAULT_FONT = _PACKAGE_DIR / "fonts" / "Montserrat" / "static" / "Montserrat-Bold.ttf"
+_DEFAULT_FONT = FONTS_DIR / "Montserrat" / "static" / "Montserrat-Bold.ttf"
 
 
 def _validate_hex_color(
@@ -60,7 +61,7 @@ def _validate_hex_color(
 def _default_font_path() -> str:
     if _DEFAULT_FONT.is_file():
         return str(_DEFAULT_FONT)
-    matches = list((_PACKAGE_DIR / "fonts").glob("**/Montserrat-Bold.ttf"))
+    matches = list(FONTS_DIR.glob("**/Montserrat-Bold.ttf"))
     if matches:
         return str(matches[0])
     raise click.ClickException(

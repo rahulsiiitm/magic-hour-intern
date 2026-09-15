@@ -16,7 +16,7 @@ V1 is an opt-in, evaluation-only policy in `PodcastPlacementPlanner`. Production
 classification, fusion, typography, chunking, hero, animation, or font logic changes.
 
 ```python
-from magic_hour_subtitles.podcast_placement import (
+from src.podcast_placement import (
     PodcastPlacementPlanner, PodcastStabilityConfig,
 )
 

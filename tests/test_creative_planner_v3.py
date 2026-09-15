@@ -239,7 +239,7 @@ class CreativePlannerV3Tests(unittest.TestCase):
 
     def test_17_no_production_behavior_changes(self):
         # Verify no imports of creative_planner_v3 in production package
-        for p in (Path(__file__).resolve().parents[1] / 'magic_hour_subtitles').glob('*.py'):
+        for p in (Path(__file__).resolve().parents[1] / 'src').glob('*.py'):
             self.assertNotIn('creative_planner', p.read_text(encoding='utf-8'))
 
 

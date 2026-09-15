@@ -13,12 +13,12 @@ import time
 from unittest.mock import patch
 
 from faster_whisper.audio import decode_audio
-from magic_hour_subtitles.cli import _default_font_path
-from magic_hour_subtitles.compositor import _compose_final, _write_concat_file, normalise_timeline
-from magic_hour_subtitles.ffmpeg import get_ffmpeg_exe, get_video_info, run_ffmpeg
-from magic_hour_subtitles.models import FontRole, LayoutConfig, PipelineConfig, StyleConfig
-from magic_hour_subtitles.pipeline import run_pipeline
-from magic_hour_subtitles.renderer import SubtitleRenderer
+from src.cli import _default_font_path
+from src.compositor import _compose_final, _write_concat_file, normalise_timeline
+from src.ffmpeg import get_ffmpeg_exe, get_video_info, run_ffmpeg
+from src.models import FontRole, LayoutConfig, PipelineConfig, StyleConfig
+from src.pipeline import run_pipeline
+from src.renderer import SubtitleRenderer
 from scripts.evaluate_prosody import select_regions
 from scripts.prosody_signal import analyze_prosody
 
@@ -39,13 +39,13 @@ def automatic_v3_config(video, output):
 
 def capture_baseline(video, output):
     """Run normal production once and retain its exact compose inputs."""
-    import magic_hour_subtitles.compositor as compositor
+    import src.compositor as compositor
     captured={}; diagnostics=[]; original=compositor.compose
     def recording_compose(**kwargs):
         captured.update(source_video=kwargs['source_video'],states=copy.deepcopy(kwargs['states']),
                         video_info=kwargs['video_info'],style=copy.deepcopy(kwargs['style']))
         return original(**kwargs)
-    with patch('magic_hour_subtitles.pipeline.compose',side_effect=recording_compose):
+    with patch('src.pipeline.compose',side_effect=recording_compose):
         started=time.perf_counter()
         run_pipeline(automatic_v3_config(video,output),diagnostics_callback=diagnostics.append)
         elapsed=time.perf_counter()-started
@@ -55,7 +55,7 @@ def capture_baseline(video, output):
 
 
 def exact_prosody(video, diagnostics):
-    from magic_hour_subtitles.forced_alignment import _audio_time_offset
+    from src.speech.alignment import _audio_time_offset
     captions=[]
     for plan in diagnostics.caption_plans:
         hero=(plan.caption.words[plan.v3_hero_index].text

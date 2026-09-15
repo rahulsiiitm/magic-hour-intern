@@ -20,7 +20,7 @@ from .models import ContentCategory, SemanticFontRole, Word, CaptionPlan
 
 
 def _get_prosody_module():
-    return importlib.import_module("magic_hour_subtitles.prosody")
+    return importlib.import_module("src.speech.prosody")
 
 
 class CaptionIntent(str, Enum):

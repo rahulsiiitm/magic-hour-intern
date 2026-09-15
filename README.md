@@ -10,7 +10,7 @@ Local, content-aware, production-grade subtitle generation for video. Magic Hour
 
 **100% private and offline:** runs entirely on your local machine with zero external API keys or cloud dependencies.
 
-> **Production command:** `python -m magic_hour_subtitles input.mp4 -o output.mp4 --style v3 --dynamic-captions`  
+> **Production command:** `python -m src input.mp4 -o output.mp4 --style v3 --dynamic-captions`
 > Add `--auto-classify-content` for hybrid category policy selection and `--caption-diagnostics` when reviewing runs.
 
 ---
@@ -81,7 +81,7 @@ python -m pip install -e .
 Render dynamic captions with the production V3 engine:
 
 ```bash
-python -m magic_hour_subtitles input.mp4 -o output.mp4 \
+python -m src input.mp4 -o output.mp4 \
   --style v3 \
   --dynamic-captions \
   --caption-diagnostics
@@ -92,7 +92,7 @@ python -m magic_hour_subtitles input.mp4 -o output.mp4 \
 Automatically determine video genre and route to the optimal creative styling policy:
 
 ```bash
-python -m magic_hour_subtitles input.mp4 -o output.mp4 \
+python -m src input.mp4 -o output.mp4 \
   --style v3 \
   --dynamic-captions \
   --auto-classify-content \
@@ -118,7 +118,7 @@ python -m magic_hour_subtitles input.mp4 -o output.mp4 \
 
 Explore all parameters with:
 ```bash
-python -m magic_hour_subtitles --help
+python -m src --help
 ```
 
 ---
@@ -155,9 +155,9 @@ flowchart TD
 
 | Subsystem | Core Modules | Primary Responsibility |
 | --- | --- | --- |
-| **Input & Timing** | `ffmpeg.py`, `transcriber.py`, `transcript_align.py`, `forced_alignment.py` | Media ingest, audio demuxing, and word-level timestamp generation. |
+| **Input & Timing** | `ffmpeg.py`, `speech/transcription.py`, `speech/alignment.py` | Media ingest, audio demuxing, script correction, and word-level timestamp generation. |
 | **Caption Planning** | `caption_chunker*.py`, `caption_analysis.py`, `semantic_rules.py` | Linguistic chunking, tone detection, and expression role assignment. |
-| **Creative Policy** | `content_classification.py`, `semantic_genre.py`, `visual_genre.py`, `style_profiles.py` | Content classification and approved typography/color pairing resolution. |
+| **Creative Policy** | `understanding/content_classification.py`, `understanding/semantic_genre.py`, `understanding/visual_genre.py`, `style_profiles.py` | Content classification and approved typography/color pairing resolution. |
 | **Geometry & Vision** | `layout.py`, `placement.py`, `podcast_placement.py`, `vision.py`, `occlusion.py` | Bounding box computation, YOLO subject safety, and safe anchor determination. |
 | **Rendering** | `renderer.py`, `compositor.py`, `styles.py`, `typography.py` | Frame rasterization, reveal state rendering, and FFmpeg encoding. |
 | **Interfaces & Benchmarks** | `cli.py`, `pipeline_support.py`, `scripts/`, `benchmarks/`, `tests/` | CLI interface, diagnostics, regression suite, and benchmark tools. |

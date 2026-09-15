@@ -5,9 +5,9 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from magic_hour_subtitles.models import LayoutConfig, PipelineConfig, StyleConfig, VideoInfo, Word
-from magic_hour_subtitles.pipeline import run_pipeline
-from magic_hour_subtitles.style_profiles import (
+from src.models import LayoutConfig, PipelineConfig, StyleConfig, VideoInfo, Word
+from src.pipeline import run_pipeline
+from src.style_profiles import (
     ContentCategory,
     PodcastFormat,
     resolve_caption_behavior_policy,
@@ -60,11 +60,11 @@ class PodcastFormatTests(unittest.TestCase):
                 content_category=ContentCategory.PODCAST_INTERVIEW,
             )
             diagnostics = []
-            with patch("magic_hour_subtitles.pipeline.extract_audio"), \
-                 patch("magic_hour_subtitles.pipeline.transcribe", return_value=[Word("Hello", 0, 0.5)]), \
-                 patch("magic_hour_subtitles.pipeline.align_words", return_value=[Word("Hello", 0, 0.5)]), \
-                 patch("magic_hour_subtitles.pipeline.smart_placement_dependencies_available", return_value=False), \
-                 patch("magic_hour_subtitles.pipeline.compose"):
+            with patch("src.pipeline.extract_audio"), \
+                 patch("src.pipeline.transcribe", return_value=[Word("Hello", 0, 0.5)]), \
+                 patch("src.pipeline.align_words", return_value=[Word("Hello", 0, 0.5)]), \
+                 patch("src.pipeline.smart_placement_dependencies_available", return_value=False), \
+                 patch("src.pipeline.compose"):
                 run_pipeline(
                     config,
                     video_info=VideoInfo(1280, 720, 30, 60.01),

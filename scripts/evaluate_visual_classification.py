@@ -6,18 +6,18 @@ import re
 import time
 from pathlib import Path
 
-from magic_hour_subtitles.content_classification import GenreFusion, VideoGenre, genre_to_content_category
-from magic_hour_subtitles.ffmpeg import get_video_info
-from magic_hour_subtitles.semantic_genre import build_transcript_classifier
-from magic_hour_subtitles.style_profiles import ContentCategory
-from magic_hour_subtitles.transcript_normalizer import normalize_transcript_words
-from magic_hour_subtitles.visual_genre import (
+from src.understanding.content_classification import GenreFusion, VideoGenre, genre_to_content_category
+from src.ffmpeg import get_video_info
+from src.understanding.semantic_genre import build_transcript_classifier
+from src.style_profiles import ContentCategory
+from src.transcript_normalizer import normalize_transcript_words
+from src.understanding.visual_genre import (
     CategoryVisualGenreClassifier,
     LocalCLIPCategoryModel,
     OpenCVFrameDecoder,
     make_contact_sheet,
 )
-from magic_hour_subtitles.models import Word
+from src.models import Word
 
 
 MODES = ("transcript", "visual", "fused")

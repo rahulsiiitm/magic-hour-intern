@@ -6,8 +6,8 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from magic_hour_subtitles.compositor import restore_foreground_pixels
-from magic_hour_subtitles.models import (
+from src.compositor import restore_foreground_pixels
+from src.models import (
     Caption,
     CaptionPlan,
     CaptionStyle,
@@ -22,7 +22,7 @@ from magic_hour_subtitles.models import (
     VideoInfo,
     Word,
 )
-from magic_hour_subtitles.occlusion import (
+from src.occlusion import (
     MAX_DROPOUT_FRAMES,
     MAX_DILATION_RADIUS,
     MAX_FEATHER_KERNEL,
@@ -35,14 +35,14 @@ from magic_hour_subtitles.occlusion import (
     iter_dense_masks,
     occlusion_opportunity_score,
 )
-from magic_hour_subtitles.style_profiles import ContentCategory
-from magic_hour_subtitles.style_resolver import resolve_pipeline_style
+from src.style_profiles import ContentCategory
+from src.style_resolver import resolve_pipeline_style
 
 
 STYLE = CaptionStyle("#fff", "#ff0", "#ff0")
 FONT_PATH = (
     Path(__file__).resolve().parents[1]
-    / "magic_hour_subtitles"
+    / "assets"
     / "fonts"
     / "Montserrat"
     / "static"

@@ -11,16 +11,16 @@ from PIL import Image, ImageDraw
 if __package__ in {None, ""}:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from magic_hour_subtitles.caption_analysis import analyze_captions
-from magic_hour_subtitles.caption_composition import CaptionComposition, CaptionCompositionPolicy
-from magic_hour_subtitles.caption_style_presets import apply_caption_style_preset
-from magic_hour_subtitles.compositor import compose
-from magic_hour_subtitles.creative_intent import CreativeIntentMode, resolve_creative_intent
-from magic_hour_subtitles.creative_motion import resolve_creative_motion
-from magic_hour_subtitles.ffmpeg import get_video_info, run_ffmpeg
-from magic_hour_subtitles.layout import LayoutEngine, resolve_visual_config
-from magic_hour_subtitles.models import Caption, LayoutConfig, StyleConfig, VideoInfo, Word
-from magic_hour_subtitles.renderer import SubtitleRenderer
+from src.caption_analysis import analyze_captions
+from src.caption_composition import CaptionComposition, CaptionCompositionPolicy
+from src.caption_style_presets import apply_caption_style_preset
+from src.compositor import compose
+from src.creative_intent import CreativeIntentMode, resolve_creative_intent
+from src.creative_motion import resolve_creative_motion
+from src.ffmpeg import get_video_info, run_ffmpeg
+from src.layout import LayoutEngine, resolve_visual_config
+from src.models import Caption, LayoutConfig, StyleConfig, VideoInfo, Word
+from src.renderer import SubtitleRenderer
 from scripts.evaluate_benchmarks import create_comparison_video
 
 

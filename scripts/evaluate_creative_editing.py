@@ -10,8 +10,8 @@ import cv2
 import numpy as np
 from PIL import Image, ImageDraw, ImageOps
 from faster_whisper.audio import decode_audio
-from magic_hour_subtitles.ffmpeg import get_video_info
-from magic_hour_subtitles.forced_alignment import _audio_time_offset
+from src.ffmpeg import get_video_info
+from src.speech.alignment import _audio_time_offset
 from scripts.evaluate_audio_tone import obtain_timestamps
 from scripts.prosody_signal import analyze_prosody
 from scripts.creative_editing import CreativeSegment, associate, shot_intervals, validate_timeline
@@ -105,8 +105,8 @@ class CreativeEditingAnalyzer:
         observations=json.loads(Path(annotations).read_text(encoding='utf-8')) if annotations else []
         for a in observations:
             if not 0<=a['start']<a['end']<=info.duration: raise ValueError('Invalid review interval')
-        from magic_hour_subtitles.models import Caption, Word
-        from magic_hour_subtitles.caption_analysis import analyze_captions
+        from src.models import Caption, Word
+        from src.caption_analysis import analyze_captions
         semantic_plans=analyze_captions([Caption([Word(w['text'],w['start'],w['end'])
             for w in acoustic['words'] if c['start']<=(w['start']+w['end'])/2<c['end']])
             for c in acoustic['captions'] if any(c['start']<=(w['start']+w['end'])/2<c['end'] for w in acoustic['words'])])

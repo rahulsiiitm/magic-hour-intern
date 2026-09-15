@@ -2,11 +2,12 @@ from dataclasses import replace
 
 import numpy as np
 
-from magic_hour_subtitles.caption_analysis import analyze_captions
-from magic_hour_subtitles.models import Caption, SemanticFontRole, Word
-from magic_hour_subtitles.speech.prominence import (
+from src.caption_analysis import analyze_captions
+from src.models import Caption, SemanticFontRole, Word
+from src.speech.prominence import (
     WordProminence,
     analyze_word_prominence,
+    apply_word_prominence,
     select_caption_prominence,
 )
 
@@ -66,3 +67,35 @@ def test_video_level_budget_keeps_prominence_restrained():
 
     selected = sum(item.selected for row in scores for item in row)
     assert selected <= 5
+
+
+def test_selected_prominence_attaches_renderer_metadata_only():
+    plan = _plan()
+    score = WordProminence(
+        1,
+        "discipline",
+        .82,
+        .76,
+        .88,
+        .4,
+        SemanticFontRole.TECHNICAL,
+        selected=True,
+        reasons=("semantic", "acoustic"),
+    )
+
+    updated = apply_word_prominence([plan], [(score,)])[0]
+
+    assert updated.caption == plan.caption
+    assert updated.v3_hero_index == 1
+    assert updated.hero_score == .82
+    assert updated.hero_reason == "prominence:semantic+acoustic"
+    assert updated.semantic_font_roles[1] is SemanticFontRole.TECHNICAL
+
+
+def test_prominence_attachment_rejects_mismatched_caption_counts():
+    try:
+        apply_word_prominence([_plan()], [])
+    except ValueError as error:
+        assert "same length" in str(error)
+    else:
+        raise AssertionError("mismatched prominence rows must fail")

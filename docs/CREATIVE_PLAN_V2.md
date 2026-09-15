@@ -1,7 +1,7 @@
 # Creative Plan V2 contract
 
 This document describes `creative-plan-2`, implemented in the current
-`magic_hour_subtitles/creative_planning` package. It does not describe the older
+`src/creative_planning` package. It does not describe the older
 experimental creative planners.
 
 ## Runtime

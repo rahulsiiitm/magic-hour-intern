@@ -40,8 +40,8 @@ def _load_words(video_id: str, style: str) -> list[dict]:
 
 
 def _run_legacy(words):
-    from magic_hour_subtitles.caption_chunker import chunk_words, refine_phrase_boundaries
-    from magic_hour_subtitles.models import Word
+    from src.caption_chunker import chunk_words, refine_phrase_boundaries
+    from src.models import Word
     word_objs = [Word(text=w["text"], start=w["start"], end=w["end"]) for w in words]
     captions = chunk_words(word_objs, phrase_polish=True)
     captions = refine_phrase_boundaries(captions, portrait=False)
@@ -49,8 +49,8 @@ def _run_legacy(words):
 
 
 def _run_v2(words, diagnostics: bool = False):
-    from magic_hour_subtitles.caption_chunker_v2 import phrase_chunk_words
-    from magic_hour_subtitles.models import Word
+    from src.caption_chunker_v2 import phrase_chunk_words
+    from src.models import Word
     word_objs = [Word(text=w["text"], start=w["start"], end=w["end"]) for w in words]
     return phrase_chunk_words(word_objs, diagnostics=diagnostics)
 

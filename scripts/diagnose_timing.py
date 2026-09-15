@@ -19,10 +19,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from magic_hour_subtitles.models import Word, Caption, VideoInfo, StyleConfig, LayoutConfig
-from magic_hour_subtitles.layout import LayoutEngine, resolve_visual_config
-from magic_hour_subtitles.caption_analysis import analyze_captions
-from magic_hour_subtitles.caption_chunker import chunk_words, refine_phrase_boundaries
+from src.models import Word, Caption, VideoInfo, StyleConfig, LayoutConfig
+from src.layout import LayoutEngine, resolve_visual_config
+from src.caption_analysis import analyze_captions
+from src.caption_chunker import chunk_words, refine_phrase_boundaries
 
 
 def diagnose_timing(video_id: str = "tom_holland_social_anxiety_01", style_key: str = "v3"):

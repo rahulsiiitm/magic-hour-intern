@@ -2,7 +2,7 @@ import ast
 from pathlib import Path
 import unittest
 
-from magic_hour_subtitles.models import FontRole, RenderedWord, SubtitleState
+from src.models import FontRole, RenderedWord, SubtitleState
 from scripts.prosody_signal import ProsodyProfile, motion_preview
 from scripts.render_prosody_ab import resolve_variant
 
@@ -75,7 +75,7 @@ class ProsodyRenderABTests(unittest.TestCase):
 
     def test_production_has_no_evaluation_import(self):
         root=Path(__file__).resolve().parents[1]
-        for path in (root/'magic_hour_subtitles').glob('*.py'):
+        for path in (root/'src').glob('*.py'):
             tree=ast.parse(path.read_text(encoding='utf-8'))
             for node in ast.walk(tree):
                 if isinstance(node,ast.ImportFrom):

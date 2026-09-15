@@ -4,9 +4,9 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 from PIL import Image
-from magic_hour_subtitles.content_classification import GenreCandidate, GenrePrediction, GenreFusion, RepresentativeFrame, VideoGenre
-from magic_hour_subtitles.ffmpeg import run_ffmpeg
-from magic_hour_subtitles.visual_genre import (
+from src.understanding.content_classification import GenreCandidate, GenrePrediction, GenreFusion, RepresentativeFrame, VideoGenre
+from src.ffmpeg import run_ffmpeg
+from src.understanding.visual_genre import (
     CategoryVisualGenreClassifier,
     LocalCLIPCategoryModel,
     LocalCLIPGenreModel,
@@ -20,7 +20,7 @@ from magic_hour_subtitles.visual_genre import (
 
 def _ffmpeg_available() -> bool:
     try:
-        from magic_hour_subtitles.ffmpeg import get_ffmpeg_exe
+        from src.ffmpeg import get_ffmpeg_exe
         get_ffmpeg_exe()
         return True
     except Exception:
@@ -173,5 +173,5 @@ class VisualGenreTests(unittest.TestCase):
         self.assertAlmostEqual(GenreFusion().fuse(t, GenrePrediction(VideoGenre.UNKNOWN, 0)).confidence, .75)
 
     def test_renderer_has_no_genre_dependency(self):
-        text = (Path(__file__).parents[1] / 'magic_hour_subtitles/renderer.py').read_text(encoding='utf-8')
+        text = (Path(__file__).parents[1] / 'src/renderer.py').read_text(encoding='utf-8')
         self.assertNotIn('VideoGenre', text)

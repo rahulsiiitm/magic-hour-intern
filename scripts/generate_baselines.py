@@ -11,16 +11,16 @@ from pathlib import Path
 if __package__ in {None, ""}:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from magic_hour_subtitles.ffmpeg import get_video_info
-from magic_hour_subtitles.models import (
+from src.ffmpeg import get_video_info
+from src.models import (
     LayoutConfig,
     PipelineConfig,
     PipelineDiagnostics,
     StyleConfig,
     VideoInfo,
 )
-from magic_hour_subtitles.pipeline import run_pipeline
-from magic_hour_subtitles.style_resolver import StyleVersion, style_flags
+from src.pipeline import run_pipeline
+from src.style_resolver import StyleVersion, style_flags
 from scripts.benchmark_utils import (
     diagnostics_to_metadata,
     commit_staged_media,
@@ -47,8 +47,8 @@ def build_config(
 ) -> tuple[PipelineConfig, VideoInfo]:
     """Build the same primary dynamic configuration documented in README.md."""
     video_info = get_video_info(input_path)
-    package_dir = Path(__file__).resolve().parents[1] / "magic_hour_subtitles"
-    font_path = package_dir / "fonts" / "Montserrat" / "static" / "Montserrat-Bold.ttf"
+    assets_dir = Path(__file__).resolve().parents[1] / "assets"
+    font_path = assets_dir / "fonts" / "Montserrat" / "static" / "Montserrat-Bold.ttf"
     if not font_path.is_file():
         raise FileNotFoundError(f"Bundled benchmark font not found: {font_path}")
     variant = resolve_benchmark_style_variant(

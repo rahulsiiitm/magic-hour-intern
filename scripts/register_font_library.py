@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 import re
 
-from magic_hour_subtitles.typography import FONTS_DIR, FONT_REGISTRY
+from src.typography import FONTS_DIR, FONT_REGISTRY
 
 
 def normalized(value):

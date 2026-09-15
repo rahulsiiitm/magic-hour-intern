@@ -7,8 +7,8 @@ from unittest.mock import Mock, patch
 
 from click.testing import CliRunner
 
-from magic_hour_subtitles.cli import main
-from magic_hour_subtitles.content_classification import (
+from src.cli import main
+from src.understanding.content_classification import (
     CROSS_CATEGORY_DISAGREEMENT_PENALTY,
     MIN_CONTENT_CONFIDENCE,
     ContentClassification,
@@ -19,11 +19,11 @@ from magic_hour_subtitles.content_classification import (
     genre_to_content_category,
     sample_frame_timestamps,
 )
-from magic_hour_subtitles.models import LayoutConfig, PipelineConfig, StyleConfig, VideoInfo, Word
-from magic_hour_subtitles.pipeline import run_pipeline
-from magic_hour_subtitles.style_profiles import ContentCategory, StyleFamily
-from magic_hour_subtitles.style_selector import STYLE_SELECTOR
-from magic_hour_subtitles.typography import FONT_REGISTRY
+from src.models import LayoutConfig, PipelineConfig, StyleConfig, VideoInfo, Word
+from src.pipeline import run_pipeline
+from src.style_profiles import ContentCategory, StyleFamily
+from src.style_selector import STYLE_SELECTOR
+from src.typography import FONT_REGISTRY
 
 
 class GenreContractTests(unittest.TestCase):
@@ -198,7 +198,7 @@ class PipelineClassificationTests(unittest.TestCase):
                 font_size=22,
                 font_path=str(
                     Path(__file__).resolve().parents[1]
-                    / "magic_hour_subtitles/fonts/Montserrat/static/Montserrat-Bold.ttf"
+                    / "assets/fonts/Montserrat/static/Montserrat-Bold.ttf"
                 ),
             ),
             layout=LayoutConfig(position="top"),
@@ -209,10 +209,10 @@ class PipelineClassificationTests(unittest.TestCase):
 
     def _run(self, config, diagnostics=None, compose_callback=None):
         words = [Word("laptop", .1, .3), Word("OLED", .3, .5), Word("review", .5, .8)]
-        with patch("magic_hour_subtitles.pipeline.transcribe", return_value=words), \
-             patch("magic_hour_subtitles.pipeline.align_words", return_value=words), \
-             patch("magic_hour_subtitles.pipeline.extract_audio"), \
-             patch("magic_hour_subtitles.pipeline.compose", side_effect=compose_callback):
+        with patch("src.pipeline.transcribe", return_value=words), \
+             patch("src.pipeline.align_words", return_value=words), \
+             patch("src.pipeline.extract_audio"), \
+             patch("src.pipeline.compose", side_effect=compose_callback):
             return run_pipeline(
                 config,
                 video_info=VideoInfo(640, 360, 30, 1),
@@ -227,7 +227,7 @@ class PipelineClassificationTests(unittest.TestCase):
                 content_category=ContentCategory.TALKING_HEAD,
                 auto_classify_content=True,
             )
-            with patch("magic_hour_subtitles.pipeline.build_transcript_classifier") as classifier, patch("magic_hour_subtitles.pipeline.classify_video_visual") as visual:
+            with patch("src.pipeline.build_transcript_classifier") as classifier, patch("src.pipeline.classify_video_visual") as visual:
                 self._run(config, diagnostics)
                 classifier.assert_not_called()
                 visual.assert_not_called()
@@ -239,7 +239,7 @@ class PipelineClassificationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             diagnostics = Mock()
             config = self._config(temp, auto_classify_content=True)
-            with patch("magic_hour_subtitles.pipeline.classify_video_visual", return_value=GenrePrediction(VideoGenre.TECH_DEMO, .80)) as visual:
+            with patch("src.pipeline.classify_video_visual", return_value=GenrePrediction(VideoGenre.TECH_DEMO, .80)) as visual:
                 self._run(config, diagnostics)
                 visual.assert_called_once()
             observed = diagnostics.call_args.args[0]
@@ -262,7 +262,7 @@ class PipelineClassificationTests(unittest.TestCase):
                 creative_style=False,  # Regression coverage for category styling before creative refinement.
             )
             with patch(
-                "magic_hour_subtitles.pipeline.classify_video_visual",
+                "src.pipeline.classify_video_visual",
                 return_value=GenrePrediction(VideoGenre.TECH_DEMO, .80),
             ), patch.object(
                 STYLE_SELECTOR,
@@ -307,10 +307,10 @@ class PipelineClassificationTests(unittest.TestCase):
                 VideoGenre.UNKNOWN, .20,
             )
             with patch(
-                "magic_hour_subtitles.pipeline.build_transcript_classifier",
+                "src.pipeline.build_transcript_classifier",
                 return_value=classifier,
             ), patch(
-                "magic_hour_subtitles.pipeline.classify_video_visual",
+                "src.pipeline.classify_video_visual",
                 return_value=GenrePrediction(VideoGenre.UNKNOWN, .10),
             ):
                 self._run(config, diagnostics)
@@ -339,10 +339,10 @@ class PipelineClassificationTests(unittest.TestCase):
                     transcript_genre, .90,
                 )
                 with patch(
-                    "magic_hour_subtitles.pipeline.build_transcript_classifier",
+                    "src.pipeline.build_transcript_classifier",
                     return_value=classifier,
                 ), patch(
-                    "magic_hour_subtitles.pipeline.classify_video_visual",
+                    "src.pipeline.classify_video_visual",
                     return_value=GenrePrediction(visual_genre, .80),
                 ):
                     self._run(config, observed.append)
@@ -386,7 +386,7 @@ class PipelineClassificationTests(unittest.TestCase):
                 VideoGenre.TECH_DEMO, .80,
             )
             with patch(
-                "magic_hour_subtitles.pipeline.build_transcript_classifier",
+                "src.pipeline.build_transcript_classifier",
                 return_value=classifier,
             ) as build:
                 self._run(config, diagnostics)
@@ -401,7 +401,7 @@ class PipelineClassificationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             diagnostics = Mock()
             config = self._config(temp)
-            with patch("magic_hour_subtitles.pipeline.build_transcript_classifier") as classifier:
+            with patch("src.pipeline.build_transcript_classifier") as classifier:
                 self._run(config, diagnostics)
                 classifier.assert_not_called()
             observed = diagnostics.call_args.args[0]
@@ -413,10 +413,10 @@ class PipelineClassificationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             source = Path(temp) / "in.mp4"
             source.touch()
-            with patch("magic_hour_subtitles.ffmpeg.get_ffmpeg_exe", return_value="ffmpeg"), \
-                 patch("magic_hour_subtitles.ffmpeg.get_ffmpeg_version", return_value="test"), \
-                 patch("magic_hour_subtitles.ffmpeg.get_video_info", return_value=VideoInfo(640, 360, 30, 1)), \
-                 patch("magic_hour_subtitles.pipeline.run_pipeline") as pipeline:
+            with patch("src.ffmpeg.get_ffmpeg_exe", return_value="ffmpeg"), \
+                 patch("src.ffmpeg.get_ffmpeg_version", return_value="test"), \
+                 patch("src.ffmpeg.get_video_info", return_value=VideoInfo(640, 360, 30, 1)), \
+                 patch("src.pipeline.run_pipeline") as pipeline:
                 result = CliRunner().invoke(main, [
                     str(source), "--auto-classify-content",
                     "--content-category", "talking-head",
@@ -432,10 +432,10 @@ class PipelineClassificationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             source = Path(temp) / "in.mp4"
             source.touch()
-            with patch("magic_hour_subtitles.ffmpeg.get_ffmpeg_exe", return_value="ffmpeg"), \
-                 patch("magic_hour_subtitles.ffmpeg.get_ffmpeg_version", return_value="test"), \
-                 patch("magic_hour_subtitles.ffmpeg.get_video_info", return_value=VideoInfo(640, 360, 30, 1)), \
-                 patch("magic_hour_subtitles.pipeline.run_pipeline") as pipeline:
+            with patch("src.ffmpeg.get_ffmpeg_exe", return_value="ffmpeg"), \
+                 patch("src.ffmpeg.get_ffmpeg_version", return_value="test"), \
+                 patch("src.ffmpeg.get_video_info", return_value=VideoInfo(640, 360, 30, 1)), \
+                 patch("src.pipeline.run_pipeline") as pipeline:
                 result = CliRunner().invoke(main, [
                     str(source), "--auto-classify-content", "--style", "baseline",
                 ])

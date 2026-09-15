@@ -96,12 +96,14 @@ renderer parameters.
 | Real-video benchmark | **IMPLEMENTED** |
 | Advanced VLM | **PLANNED** |
 | Emotion / energy analysis | **PLANNED** |
-| Word-level acoustic + semantic prominence | **IMPLEMENTED (development weights)** |
+| Word-level acoustic + semantic prominence | **IMPLEMENTED AND WIRED (development weights)** |
 
-The speech layer lives in `magic_hour_subtitles/speech/`. `prominence.py`
+The speech layer lives in `src/speech/`. `prominence.py`
 produces bounded per-word component scores and a restrained selection flag.
 The Creative Director may consume that flag as emphasis evidence, but the
 speech layer cannot choose fonts, colors, placement, or renderer parameters.
+The eight-video development run passes all structural wiring invariants across
+1,568 scored words. Perceptual word-choice quality still needs human labels.
 
 Automatic classification is opt-in through `--auto-classify-content`. It reuses
 the normalized Whisper transcript and never performs a second transcription.
@@ -488,7 +490,7 @@ Introducing these contracts will require moving automatic style resolution later
 
 | Subsystem | Existing code | Recommendation |
 |---|---|---|
-| Transcription | `transcriber.py`, `transcript_align.py`, `speech_alignment.py` | **REUSE AS-IS** |
+| Speech analysis | `speech/transcription.py`, `speech/alignment.py`, `speech/prosody.py`, `speech/prominence.py` | **IMPLEMENTED** |
 | Chunking | `caption_chunker.py`, `caption_chunker_v2.py`, `chunking_rules.py` | **SMALL ADAPTATION** to accept density targets; preserve algorithms |
 | Semantic emphasis | `caption_analysis.py`, `semantic_rules.py` | **SMALL ADAPTATION** to expose style-neutral scores consistently |
 | Placement | Fixed layout anchors in `layout.py`; adaptive analysis in `vision.py` and `placement.py` | **SMALL ADAPTATION** to resolve a policy first: reuse fixed geometry for `STATIC`, invoke existing spatial analysis only for `ADAPTIVE` |

@@ -11,14 +11,14 @@ from pathlib import Path
 import cv2
 from PIL import Image, ImageDraw
 
-from magic_hour_subtitles.caption_analysis import analyze_captions
-from magic_hour_subtitles.caption_style_presets import apply_caption_style_preset
-from magic_hour_subtitles.compositor import compose
-from magic_hour_subtitles.ffmpeg import run_ffmpeg
-from magic_hour_subtitles.layout import resolve_visual_config
-from magic_hour_subtitles.models import Caption, LayoutConfig, StyleConfig, VideoInfo, Word
-from magic_hour_subtitles.podcast_short_form import select_short_form_preset, build_editorial_states
-from magic_hour_subtitles.style_profiles import ContentCategory, resolve_podcast_format
+from src.caption_analysis import analyze_captions
+from src.caption_style_presets import apply_caption_style_preset
+from src.compositor import compose
+from src.ffmpeg import run_ffmpeg
+from src.layout import resolve_visual_config
+from src.models import Caption, LayoutConfig, StyleConfig, VideoInfo, Word
+from src.podcast_short_form import select_short_form_preset, build_editorial_states
+from src.style_profiles import ContentCategory, resolve_podcast_format
 
 
 def review(source, slug, category, root):

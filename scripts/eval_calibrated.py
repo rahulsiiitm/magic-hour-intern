@@ -10,12 +10,12 @@ from collections import Counter
 from pathlib import Path
 from unittest.mock import patch
 
-from magic_hour_subtitles.compositor import compose
-from magic_hour_subtitles.creative_intent import resolve_creative_intent
-from magic_hour_subtitles.creative_style import compose_style, video_style_identity
-from magic_hour_subtitles.ffmpeg import get_video_info
-from magic_hour_subtitles.layout import LayoutEngine
-from magic_hour_subtitles.renderer import SubtitleRenderer
+from src.compositor import compose
+from src.creative_intent import resolve_creative_intent
+from src.creative_style import compose_style, video_style_identity
+from src.ffmpeg import get_video_info
+from src.layout import LayoutEngine
+from src.renderer import SubtitleRenderer
 from scripts.evaluate_benchmarks import create_comparison_video
 from scripts.evaluate_creative_motion import _audit, _style_and_layout
 from scripts.evaluate_mvp_candidates import prepare
@@ -91,7 +91,7 @@ def run():
                         if state.rendered_words else self)
             renderer.render(state).save(path)
 
-    with patch('magic_hour_subtitles.compositor.SubtitleRenderer', SequenceRenderer):
+    with patch('src.compositor.SubtitleRenderer', SequenceRenderer):
         compose(source, calibrated_mp4, creative_states, video, base)
     print(f'Calibrated video written: {calibrated_mp4}')
 

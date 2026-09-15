@@ -13,15 +13,15 @@ except ImportError:
     raise unittest.SkipTest("cv2 not installed")
 
 
-from magic_hour_subtitles.caption_analysis import analyze_captions
-from magic_hour_subtitles.compositor import _compose_normal, compose
-from magic_hour_subtitles.ffmpeg import run_ffmpeg
-from magic_hour_subtitles.layout import LayoutEngine, resolve_visual_config
-from magic_hour_subtitles.models import Caption, FontRole, LayoutConfig, PipelineConfig, StyleConfig, VideoInfo, Word
-from magic_hour_subtitles.forced_alignment import _align_emissions, _alignment_text, _audio_time_offset, _ctc_path
-from magic_hour_subtitles.pipeline import run_pipeline
-from magic_hour_subtitles.styles import resolve_style_v3_config
-from magic_hour_subtitles.transcriber import _transcribe_with_model, transcribe
+from src.caption_analysis import analyze_captions
+from src.compositor import _compose_normal, compose
+from src.ffmpeg import run_ffmpeg
+from src.layout import LayoutEngine, resolve_visual_config
+from src.models import Caption, FontRole, LayoutConfig, PipelineConfig, StyleConfig, VideoInfo, Word
+from src.speech.alignment import _align_emissions, _alignment_text, _audio_time_offset, _ctc_path
+from src.pipeline import run_pipeline
+from src.styles import resolve_style_v3_config
+from src.speech.transcription import _transcribe_with_model, transcribe
 
 
 class AcousticTimingTests(unittest.TestCase):
@@ -92,9 +92,9 @@ class AcousticTimingTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             audio = Path(temp) / 'audio.mp3'
             audio.write_bytes(b'audio')
-            with patch('magic_hour_subtitles.transcriber._cuda_available', return_value=False), \
-                 patch('magic_hour_subtitles.transcriber._load_model'), \
-                 patch('magic_hour_subtitles.transcriber._transcribe_with_model') as run:
+            with patch('src.speech.transcription._cuda_available', return_value=False), \
+                 patch('src.speech.transcription._load_model'), \
+                 patch('src.speech.transcription._transcribe_with_model') as run:
                 with self.assertWarns(RuntimeWarning):
                     transcribe(audio, speech_timing=True)
                 self.assertTrue(run.call_args.kwargs['speech_timing'])
@@ -120,10 +120,10 @@ class AcousticTimingTests(unittest.TestCase):
             source = Path(temp) / 'in.mp4'
             source.write_bytes(b'video')
             config = PipelineConfig(source, Path(temp) / 'out.mp4', StyleConfig(), LayoutConfig(), ai_creative=False, style_v3=True)
-            with patch('magic_hour_subtitles.pipeline.transcribe', return_value=words), \
-                 patch('magic_hour_subtitles.pipeline.align_words', return_value=words) as align, \
-                 patch('magic_hour_subtitles.pipeline.VisionAnalyzer.analyze', return_value=[]), \
-                 patch('magic_hour_subtitles.pipeline.compose') as render:
+            with patch('src.pipeline.transcribe', return_value=words), \
+                 patch('src.pipeline.align_words', return_value=words) as align, \
+                 patch('src.pipeline.VisionAnalyzer.analyze', return_value=[]), \
+                 patch('src.pipeline.compose') as render:
                 run_pipeline(config, video_info=VideoInfo(640, 360, 30, 1))
             first = render.call_args.kwargs['states'][0].rendered_words[0]
             self.assertEqual(first.text, 'Close')

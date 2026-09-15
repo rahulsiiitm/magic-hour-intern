@@ -1,7 +1,7 @@
 """Evaluation calculations must not invent policy events or alter rendered states."""
 from dataclasses import replace
 import pytest
-from magic_hour_subtitles.models import SubtitleState, RenderedWord
+from src.models import SubtitleState, RenderedWord
 from scripts.evaluate_podcast_speech import anchor_metrics, temporal_flags, nonposition_signature, group_states
 from test_podcast_placement import _make_plan
 

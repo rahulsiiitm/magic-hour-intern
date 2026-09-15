@@ -12,18 +12,18 @@ from pathlib import Path
 from statistics import mean
 from typing import Any
 
-from magic_hour_subtitles.caption_chunker import MAX_WORDS, PORTRAIT_MAX_WORDS
-from magic_hour_subtitles.chunking_rules import AVOID_END_WORDS
-from magic_hour_subtitles.models import PipelineConfig, PipelineDiagnostics
-from magic_hour_subtitles.placement import CANDIDATE_NAMES, HEAD_SAFE_THRESHOLD, ADAPTIVE_HEAD_SAFE_THRESHOLD
-from magic_hour_subtitles.styles import get_word_font_role, style_metadata
-from magic_hour_subtitles.style_resolver import (
+from src.caption_chunker import MAX_WORDS, PORTRAIT_MAX_WORDS
+from src.chunking_rules import AVOID_END_WORDS
+from src.models import PipelineConfig, PipelineDiagnostics
+from src.placement import CANDIDATE_NAMES, HEAD_SAFE_THRESHOLD, ADAPTIVE_HEAD_SAFE_THRESHOLD
+from src.styles import get_word_font_role, style_metadata
+from src.style_resolver import (
     StyleVersion,
     resolve_style_behavior,
     select_style_version,
 )
-from magic_hour_subtitles.models import FontRole
-from magic_hour_subtitles.typography import resolve_font_pair
+from src.models import FontRole
+from src.typography import resolve_font_pair
 
 
 MICRO_CAPTION_SECONDS = 0.55

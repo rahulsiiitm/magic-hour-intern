@@ -31,10 +31,10 @@ from .podcast_placement import (
     trim_post_speech_tails_at_cuts,
 )
 from .compositor import compose
-from .content_classification import (
+from .understanding.content_classification import (
     GenreFusion,
 )
-from .content_profile import (
+from .understanding.content_profile import (
     ContentFormat,
     ContentStyleProfiler,
     format_to_content_category,
@@ -43,7 +43,7 @@ from .content_profile import (
 )
 from .ffmpeg import extract_audio, get_video_info
 from .font_profiles import font_profile_metadata
-from .forced_alignment import align_words
+from .speech.alignment import align_words
 from .layout import (
     LayoutEngine,
     is_portrait,
@@ -93,10 +93,10 @@ from .styles import (
     apply_caption_behavior_to_style,
     apply_style_profile,
 )
-from .semantic_genre import build_transcript_classifier
+from .understanding.semantic_genre import build_transcript_classifier
 from .speech.prominence import analyze_word_prominence, apply_word_prominence
-from .visual_genre import classify_video_visual
-from .transcriber import transcribe
+from .understanding.visual_genre import classify_video_visual
+from .speech.transcription import transcribe
 from .transcript_normalizer import (
     normalize_numeric_words,
     normalize_transcript_words,
@@ -193,7 +193,7 @@ def run_pipeline(
         style_behavior.progressive_reveal
         and config.style.speech_anchored_reveal is not False
     )
-    with tempfile.TemporaryDirectory(prefix="magic_hour_subtitles_") as tmp:
+    with tempfile.TemporaryDirectory(prefix="src_") as tmp:
         if speech_timing:
             # PyAV decodes the original audio directly. Re-encoding to MP3
             # changes acoustic boundaries and can move ASR words into pauses.
@@ -221,7 +221,7 @@ def run_pipeline(
         _print_word_stage("TRANSCRIBED", words)
 
     if config.transcript_path and words:
-        from .transcript_align import align_to_script
+        from .speech.alignment import align_to_script
 
         _notify(progress_callback, "Aligning to transcript", 0, 1)
         words = align_to_script(words, config.transcript_path)
@@ -592,15 +592,13 @@ def run_pipeline(
             ]
         plans = apply_caption_behavior_to_plans(plans, behavior_policy)
         _validate_plan_coverage(words, plans)
-        placement_engine = engine
-        geometry_engines = [engine]
-        treatments = []
-        contextual_audio_cues = None
-        if style_behavior.is_v3 and config.caption_style_preset is None and short_form_preset is None:
-            if creative_profile is None:
+        word_prominence = ()
+        if style_behavior.is_v3:
+            if creative_profile is None and short_form_preset is None:
                 density, character = sample_visual_intent(input_path, video_info.duration)
                 creative_profile = CreativeProfiler().profile(
-                    words, semantic_category,
+                    words,
+                    semantic_category,
                     category_confidence=(
                         content_classification.confidence
                         if content_classification is not None else 1.0
@@ -608,19 +606,41 @@ def run_pipeline(
                     visual_density=density,
                     visual_character=character,
                 )
+            if creative_profile is not None:
+                plans = assign_semantic_roles(plans, creative_profile)
+            prominence_audio = audio_path if Path(audio_path).is_file() else input_path
+            try:
+                word_prominence = analyze_word_prominence(prominence_audio, plans)
+                plans = apply_word_prominence(plans, word_prominence)
+            except Exception:
+                word_prominence = ()
+            creative_diagnostics["prominent_words"] = [
+                {
+                    "caption_index": caption_index,
+                    "word": item.text,
+                    "score": round(item.score, 3),
+                    "reasons": item.reasons,
+                }
+                for caption_index, caption_scores in enumerate(word_prominence)
+                for item in caption_scores
+                if item.selected
+            ]
+        placement_engine = engine
+        geometry_engines = [engine]
+        treatments = []
+        contextual_audio_cues = None
+        if style_behavior.is_v3 and config.caption_style_preset is None and short_form_preset is None:
             selected = select_creative_style(creative_profile)
             creative_style, creative_composition = resolve_creative_style(resolved_style,selected)
-            plans = assign_semantic_roles(plans, creative_profile)
 
             # Creative Director V2: Art-direction planning with acoustic prosody
             import importlib
-            _prosody_mod = importlib.import_module("magic_hour_subtitles.prosody")
+            _prosody_mod = importlib.import_module("src.speech.prosody")
             extract_audio_prosody = _prosody_mod.extract_audio_prosody
             from .creative_director import CreativeDirector
             from .typography import FONT_REGISTRY
 
             prosody_profiles = []
-            word_prominence = ()
             prosody_active = False
             try:
                 prosody_profiles = extract_audio_prosody(audio_path, plans, words=words)
@@ -629,10 +649,6 @@ def run_pipeline(
                 prosody_active = bool(prosody_profiles and any(p.confidence > 0 for p in prosody_profiles))
             except Exception:
                 prosody_active = False
-            try:
-                word_prominence = analyze_word_prominence(audio_path, plans)
-            except Exception:
-                word_prominence = ()
 
             director = CreativeDirector()
             bible = director.plan_video(
@@ -696,17 +712,6 @@ def run_pipeline(
                     director_bible=asdict(bible),
                     numeric_font=bible.numeric_font,
                     treated_moments=sum(1 for t in treatments if getattr(t.intent, "value", str(t.intent)) != "neutral_information"),
-                    prominent_words=[
-                        {
-                            "caption_index": caption_index,
-                            "word": item.text,
-                            "score": round(item.score, 3),
-                            "reasons": item.reasons,
-                        }
-                        for caption_index, caption_scores in enumerate(word_prominence)
-                        for item in caption_scores
-                        if item.selected
-                    ],
                 )
             else:
                 creative_diagnostics.update(profile=asdict(creative_profile),selected="magic-hour-v3-safe")

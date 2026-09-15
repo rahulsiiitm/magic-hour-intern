@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from .caption_style_presets import CaptionStylePresetName
-from .content_profile import ContentFormat, ContentStyleProfile, ProfileTone
+from .understanding.content_profile import ContentFormat, ContentStyleProfile, ProfileTone
 from .style_profiles import ContentCategory, PodcastFormat
 
 

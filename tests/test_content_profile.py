@@ -6,13 +6,13 @@ from pathlib import Path
 
 import pytest
 
-from magic_hour_subtitles.content_classification import (
+from src.understanding.content_classification import (
     ContentClassification,
     GenrePrediction,
     VideoGenre,
     genre_to_content_category,
 )
-from magic_hour_subtitles.content_profile import (
+from src.understanding.content_profile import (
     CameraMode,
     ContentFormat,
     ContentStyleProfile,
@@ -25,14 +25,14 @@ from magic_hour_subtitles.content_profile import (
     is_podcast_profile,
     resolve_layout_category,
 )
-from magic_hour_subtitles.creative_profile import (
+from src.creative_profile import (
     CreativeProfile,
     Mood,
     VisualCharacter,
     VisualDensity,
 )
-from magic_hour_subtitles.models import Word
-from magic_hour_subtitles.style_profiles import ContentCategory, MotionIntensity
+from src.models import Word
+from src.style_profiles import ContentCategory, MotionIntensity
 
 
 def timed_words(count, duration):
@@ -325,7 +325,7 @@ def test_production_profile_development_manifest_has_valid_axis_labels():
     samples = manifest["samples"]
 
     assert manifest["split"] == "development"
-    assert len(samples) == 6
+    assert len(samples) == 8
     assert len({sample["id"] for sample in samples}) == len(samples)
     for sample in samples:
         assert sample["video"].startswith("../../assets/")

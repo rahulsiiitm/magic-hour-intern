@@ -21,9 +21,9 @@ The actual production path is:
 
 1. `pipeline.run_pipeline` resolves style and obtains source metadata. V3 decodes
    the original audio through `faster-whisper`; legacy paths can extract MP3.
-2. `transcriber.transcribe` produces word timestamps. An optional
-   `transcript_align.align_to_script` corrects supplied text.
-3. English V3 calls `forced_alignment.align_words` using the pinned Wav2Vec2 CTC
+2. `speech.transcription.transcribe` produces word timestamps. An optional
+   `speech.alignment.align_to_script` corrects supplied text.
+3. English V3 calls `speech.alignment.align_words` using the pinned Wav2Vec2 CTC
    model and restores the audio stream offset. Raw ASR and aligned bounds are
    retained separately. Other languages retain ASR with a warning.
 4. `normalize_transcript_words` merges known acronyms. **It currently runs after

@@ -13,7 +13,7 @@ New capabilities vs V2:
 
 Constraints:
   - No LLM / VLM / neural model calls
-  - No production-package imports (magic_hour_subtitles.*)
+  - No production-package imports (src.*)
   - Preserves V2 semantic-to-visual reasoning intact
   - Deterministic
   - Never overwrites V1 or V2 outputs

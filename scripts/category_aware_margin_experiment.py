@@ -23,7 +23,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from magic_hour_subtitles.content_classification import (
+from src.understanding.content_classification import (
     GenreCandidate, GenrePrediction, VideoGenre, genre_to_content_category,
     GenreFusion, ContentCategory,
 )

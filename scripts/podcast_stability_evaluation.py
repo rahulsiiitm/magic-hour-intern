@@ -10,14 +10,14 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from magic_hour_subtitles.compositor import compose
-from magic_hour_subtitles.ffmpeg import get_video_info, run_ffmpeg
-from magic_hour_subtitles.layout import LayoutEngine
-from magic_hour_subtitles.models import Caption, CaptionPlan, CaptionStyle, FrameAnalysis, Tone, VisionConfig, Word
-from magic_hour_subtitles.podcast_placement import BOTTOM_CENTER_SAFE, PodcastPlacementPlanner, PodcastStabilityConfig
-from magic_hour_subtitles.podcast_placement import measure_region_occupancy
-from magic_hour_subtitles.placement import _upper_person_map
-from magic_hour_subtitles.vision import VisionAnalyzer
+from src.compositor import compose
+from src.ffmpeg import get_video_info, run_ffmpeg
+from src.layout import LayoutEngine
+from src.models import Caption, CaptionPlan, CaptionStyle, FrameAnalysis, Tone, VisionConfig, Word
+from src.podcast_placement import BOTTOM_CENTER_SAFE, PodcastPlacementPlanner, PodcastStabilityConfig
+from src.podcast_placement import measure_region_occupancy
+from src.placement import _upper_person_map
+from src.vision import VisionAnalyzer
 from scripts.evaluate_benchmarks import create_comparison_video
 from scripts.evaluate_creative_motion import _style_and_layout
 

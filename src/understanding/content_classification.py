@@ -7,8 +7,8 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Protocol, Sequence
 
-from .models import Word
-from .style_profiles import ContentCategory
+from ..models import Word
+from ..style_profiles import ContentCategory
 
 
 MIN_CONTENT_CONFIDENCE = 0.60

@@ -91,7 +91,7 @@ no-glow treatment preserve readability without a heavy sticker outline.
 | `podcast-short-signature` | Parisienne | A lighter handwritten signature character |
 
 These are actual bundled font binaries with individual OFL files, not synthetic
-italic transforms. Sources are recorded in `magic_hour_subtitles/fonts/SOURCES.md`.
+italic transforms. Sources are recorded in `assets/fonts/SOURCES.md`.
 No runtime download is required. The font choice stays consistent across a clip;
 impact moments use the matching bold body family. None of these treatments uses
 Poppins or Rajdhani.
@@ -99,7 +99,7 @@ Poppins or Rajdhani.
 Use the existing CLI option, for example:
 
 ```powershell
-.venv/Scripts/python.exe -m magic_hour_subtitles --help
+.venv/Scripts/python.exe -m src --help
 # Select through the existing caption-style-preset option:
 # --caption-style-preset podcast-short-calligraphy
 ```
@@ -111,9 +111,9 @@ other categories, and V1/V2 behavior remain outside this policy.
 
 ### Ownership
 
-- `magic_hour_subtitles/podcast_short_form.py`: treatment and centered placement.
-- `magic_hour_subtitles/caption_style_presets.py`: registered font choices.
-- `magic_hour_subtitles/pipeline.py`: short-format integration.
+- `src/podcast_short_form.py`: treatment and centered placement.
+- `src/caption_style_presets.py`: registered font choices.
+- `src/pipeline.py`: short-format integration.
 - `SubtitleState.visual_style`: exact per-caption style passed to the compositor.
 - `SubtitleRenderer`: bounded cache dispatches to the same rendering implementation.
 - `scripts/podcast_short_form/showcase.py`: calls the production treatment function,

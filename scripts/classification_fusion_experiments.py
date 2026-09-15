@@ -6,11 +6,11 @@ from enum import Enum
 from statistics import mean
 from typing import Iterable, Mapping, Sequence
 
-from magic_hour_subtitles.content_classification import (
+from src.understanding.content_classification import (
     ContentClassification, GenreCandidate, GenreFusion, GenrePrediction,
     VideoGenre, genre_to_content_category,
 )
-from magic_hour_subtitles.style_profiles import ContentCategory
+from src.style_profiles import ContentCategory
 
 
 class Aggregation(str, Enum):

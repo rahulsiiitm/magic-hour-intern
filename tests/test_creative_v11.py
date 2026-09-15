@@ -23,7 +23,7 @@ Validates:
 import pytest
 from pathlib import Path
 
-from magic_hour_subtitles.creative_profile import (
+from src.creative_profile import (
     CreativeProfile,
     CreativeProfiler,
     EmphasisDensity,
@@ -34,14 +34,14 @@ from magic_hour_subtitles.creative_profile import (
     assign_semantic_roles,
     classify_caption_emphasis_intent,
 )
-from magic_hour_subtitles.layout import (
+from src.layout import (
     BOTTOM_CENTER_SAFE,
     CENTER_MIDDLE,
     LEFT_MIDDLE,
     LayoutEngine,
     resolve_visual_config,
 )
-from magic_hour_subtitles.models import (
+from src.models import (
     Caption,
     CaptionPlan,
     CaptionStyle,
@@ -55,15 +55,15 @@ from magic_hour_subtitles.models import (
     VideoInfo,
     Word,
 )
-from magic_hour_subtitles.style_library import (
+from src.style_library import (
     FONT_PAIRINGS,
     STYLE_LIBRARY,
     resolve_creative_style,
     select_creative_style,
 )
-from magic_hour_subtitles.style_profiles import ContentCategory, MotionIntensity
-from magic_hour_subtitles.styles import get_word_font_role, resolve_style_v3_config
-from magic_hour_subtitles.typography import FONT_REGISTRY, FontConfig
+from src.style_profiles import ContentCategory, MotionIntensity
+from src.styles import get_word_font_role, resolve_style_v3_config
+from src.typography import FONT_REGISTRY, FontConfig
 
 
 def _make_plan(words_text: list[str], hero_index: int | None = None) -> CaptionPlan:
@@ -168,7 +168,7 @@ def test_07_allura_only_applies_to_approved_emotional_roles():
     selected = select_creative_style(profile)
     assert selected.font_pairing == "podcast_emotional"
 
-    base_style = StyleConfig(style_v3=True, font_path="magic_hour_subtitles/fonts/Montserrat/static/Montserrat-Bold.ttf")
+    base_style = StyleConfig(style_v3=True, font_path="assets/fonts/Montserrat/static/Montserrat-Bold.ttf")
     style, _ = resolve_creative_style(base_style, selected)
     assert style.creative_accent_roles == (SemanticFontRole.EMOTIONAL,)
 
@@ -188,7 +188,7 @@ def test_08_one_caption_does_not_use_multiple_decorative_fonts():
         confidence=0.9,
     )
     selected = select_creative_style(profile)
-    base_style = StyleConfig(font_path="magic_hour_subtitles/fonts/Montserrat/static/Montserrat-Bold.ttf")
+    base_style = StyleConfig(font_path="assets/fonts/Montserrat/static/Montserrat-Bold.ttf")
     style, _ = resolve_creative_style(base_style, selected)
 
     plan = _make_plan(["family", "memory", "together"], hero_index=1)
@@ -199,7 +199,7 @@ def test_08_one_caption_does_not_use_multiple_decorative_fonts():
 
 def test_09_final_visual_block_is_correctly_centered():
     video = VideoInfo(width=1920, height=1080, fps=30, duration=10.0)
-    base_style = resolve_style_v3_config(video, StyleConfig(font_path="magic_hour_subtitles/fonts/Montserrat/static/Montserrat-Bold.ttf"))
+    base_style = resolve_style_v3_config(video, StyleConfig(font_path="assets/fonts/Montserrat/static/Montserrat-Bold.ttf"))
     profile = CreativeProfile(
         category=ContentCategory.PODCAST_INTERVIEW,
         mood=Mood.REFLECTIVE,
@@ -227,7 +227,7 @@ def test_09_final_visual_block_is_correctly_centered():
 
 def test_10_allura_containing_caption_remains_visually_centered():
     video = VideoInfo(width=1920, height=1080, fps=30, duration=10.0)
-    base_style = resolve_style_v3_config(video, StyleConfig(font_path="magic_hour_subtitles/fonts/Montserrat/static/Montserrat-Bold.ttf"))
+    base_style = resolve_style_v3_config(video, StyleConfig(font_path="assets/fonts/Montserrat/static/Montserrat-Bold.ttf"))
     profile = CreativeProfile(
         category=ContentCategory.PODCAST_INTERVIEW,
         mood=Mood.REFLECTIVE,
@@ -252,7 +252,7 @@ def test_10_allura_containing_caption_remains_visually_centered():
 
 def test_11_multiline_mixed_font_caption_remains_centered():
     video = VideoInfo(width=1920, height=1080, fps=30, duration=10.0)
-    base_style = resolve_style_v3_config(video, StyleConfig(font_path="magic_hour_subtitles/fonts/Montserrat/static/Montserrat-Bold.ttf"))
+    base_style = resolve_style_v3_config(video, StyleConfig(font_path="assets/fonts/Montserrat/static/Montserrat-Bold.ttf"))
     profile = CreativeProfile(
         category=ContentCategory.PODCAST_INTERVIEW,
         mood=Mood.REFLECTIVE,
@@ -312,7 +312,7 @@ def test_13_emotion_modulation_cannot_change_anchor():
 
 def test_14_emotion_modulation_cannot_change_base_xy():
     video = VideoInfo(width=1920, height=1080, fps=30, duration=10.0)
-    base_style = resolve_style_v3_config(video, StyleConfig(font_path="magic_hour_subtitles/fonts/Montserrat/static/Montserrat-Bold.ttf"))
+    base_style = resolve_style_v3_config(video, StyleConfig(font_path="assets/fonts/Montserrat/static/Montserrat-Bold.ttf"))
     profile = CreativeProfile(
         category=ContentCategory.PODCAST_INTERVIEW,
         mood=Mood.REFLECTIVE,
@@ -333,7 +333,7 @@ def test_14_emotion_modulation_cannot_change_base_xy():
 
 
 def test_15_prosody_inactive_status():
-    from magic_hour_subtitles import prosody
+    from src.speech import prosody
     # Prosody structures exist and are validated
     profile = prosody.ProsodyProfile(relative_energy=0.8)
     factors = prosody.compute_motion_factors(profile)

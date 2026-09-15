@@ -34,11 +34,11 @@ def obtain_timestamps(audio, offset, video, metadata=None):
         if declared and Path(declared).resolve() != Path(video).resolve():
             raise ValueError('Metadata input_video does not match the supplied video')
         return data['captions'], data.get('words'), _base_style(data), 'saved-caption-metadata'
-    from magic_hour_subtitles.transcriber import _load_model
-    from magic_hour_subtitles.models import Word
-    from magic_hour_subtitles.caption_chunker import chunk_words
-    from magic_hour_subtitles.transcript_normalizer import normalize_transcript_words
-    from magic_hour_subtitles.ffmpeg import get_video_info
+    from src.speech.transcription import _load_model
+    from src.models import Word
+    from src.caption_chunker import chunk_words
+    from src.transcript_normalizer import normalize_transcript_words
+    from src.ffmpeg import get_video_info
     model = _load_model('small.en', 'cpu', 'int8')
     transcribed, _ = model.transcribe(audio, language='en', word_timestamps=True,
                                      vad_filter=True, condition_on_previous_text=False,
@@ -156,7 +156,7 @@ def _review_fields(row):
 
 
 def write_review_artifacts(output, video, rows, make_clips=False):
-    from magic_hour_subtitles.ffmpeg import get_ffmpeg_exe
+    from src.ffmpeg import get_ffmpeg_exe
     ffmpeg_exe = get_ffmpeg_exe()
     review = [_review_fields(row) for row in select_review_segments(rows)]
     csv_path = output.with_name(output.stem+'_review.csv')
@@ -194,7 +194,7 @@ def main(argv=None):
     if args.output.resolve() in {args.video.resolve(),args.metadata.resolve() if args.metadata else None}:
         parser.error('Output must not overwrite video or metadata')
     from faster_whisper.audio import decode_audio
-    from magic_hour_subtitles.forced_alignment import _audio_time_offset
+    from src.speech.alignment import _audio_time_offset
     started=time.perf_counter(); audio=decode_audio(str(args.video),sampling_rate=16000)
     decoded=time.perf_counter(); offset=_audio_time_offset(args.video); offset_probed=time.perf_counter()
     captions,words,base_style,source=obtain_timestamps(audio,offset,args.video,args.metadata)

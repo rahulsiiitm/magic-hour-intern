@@ -5,13 +5,13 @@ from dataclasses import asdict
 from pathlib import Path
 from unittest.mock import patch
 
-from magic_hour_subtitles.caption_composition import CaptionCompositionPolicy
-from magic_hour_subtitles.compositor import compose
-from magic_hour_subtitles.creative_intent import resolve_creative_intent
-from magic_hour_subtitles.creative_style import compose_style, video_style_identity
-from magic_hour_subtitles.ffmpeg import get_video_info
-from magic_hour_subtitles.layout import LayoutEngine
-from magic_hour_subtitles.renderer import SubtitleRenderer
+from src.caption_composition import CaptionCompositionPolicy
+from src.compositor import compose
+from src.creative_intent import resolve_creative_intent
+from src.creative_style import compose_style, video_style_identity
+from src.ffmpeg import get_video_info
+from src.layout import LayoutEngine
+from src.renderer import SubtitleRenderer
 from scripts.evaluate_benchmarks import create_comparison_video
 from scripts.evaluate_creative_motion import _audit, _style_and_layout
 from scripts.evaluate_mvp_candidates import prepare
@@ -65,7 +65,7 @@ def evaluate():
             renderer.render(state).save(path)
 
     compose(source, root/'MVP_inline.mp4', baseline_states, video, base)
-    with patch('magic_hour_subtitles.compositor.SubtitleRenderer', SequenceRenderer):
+    with patch('src.compositor.SubtitleRenderer', SequenceRenderer):
         compose(source, root/'STYLE_COMPOSER_V1.mp4', creative_states, video, base)
     create_comparison_video(root/'MVP_inline.mp4', root/'STYLE_COMPOSER_V1.mp4',
         root/'comparison.mp4', left_label='MVP_inline', right_label='STYLE_COMPOSER_V1')

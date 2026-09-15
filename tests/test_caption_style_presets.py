@@ -8,28 +8,28 @@ from unittest.mock import patch
 
 from click.testing import CliRunner
 
-from magic_hour_subtitles.caption_style_presets import (
+from src.caption_style_presets import (
     CAPTION_STYLE_PRESETS,
     CaptionStylePresetName,
     apply_caption_style_preset,
     caption_style_preset_metadata,
     resolve_caption_style_preset,
 )
-from magic_hour_subtitles.font_profiles import FontCategory
-from magic_hour_subtitles.cli import main
-from magic_hour_subtitles.layout import LayoutEngine, resolve_visual_config
-from magic_hour_subtitles.models import (
+from src.font_profiles import FontCategory
+from src.cli import main
+from src.layout import LayoutEngine, resolve_visual_config
+from src.models import (
     LayoutConfig,
     PipelineConfig,
     StyleConfig,
     VideoInfo,
     Word,
 )
-from magic_hour_subtitles.pipeline import run_pipeline
-from magic_hour_subtitles.renderer import SubtitleRenderer
-from magic_hour_subtitles.style_resolver import resolve_pipeline_style
-from magic_hour_subtitles.style_profiles import ContentCategory
-from magic_hour_subtitles.typography import FONT_REGISTRY, resolve_font_pair
+from src.pipeline import run_pipeline
+from src.renderer import SubtitleRenderer
+from src.style_resolver import resolve_pipeline_style
+from src.style_profiles import ContentCategory
+from src.typography import FONT_REGISTRY, resolve_font_pair
 from scripts.evaluate_caption_style_presets import HERO_INDEX, SAMPLE_TEXT, shared_caption_plan
 
 
@@ -263,10 +263,10 @@ class CaptionStylePresetTests(unittest.TestCase):
                 caption_style_preset="sports-hype",
                 layout_position_is_manual=True,
             )
-            with patch("magic_hour_subtitles.pipeline.transcribe", return_value=words), \
-                 patch("magic_hour_subtitles.pipeline.align_words", return_value=words), \
-                 patch("magic_hour_subtitles.pipeline.extract_audio"), \
-                 patch("magic_hour_subtitles.pipeline.compose"):
+            with patch("src.pipeline.transcribe", return_value=words), \
+                 patch("src.pipeline.align_words", return_value=words), \
+                 patch("src.pipeline.extract_audio"), \
+                 patch("src.pipeline.compose"):
                 run_pipeline(
                     config,
                     video_info=VideoInfo(640, 360, 30, 2),
@@ -288,10 +288,10 @@ class CaptionStylePresetTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             source = Path(temp) / "input.mp4"
             source.touch()
-            with patch("magic_hour_subtitles.ffmpeg.get_ffmpeg_exe", return_value="ffmpeg"), \
-                 patch("magic_hour_subtitles.ffmpeg.get_ffmpeg_version", return_value="test"), \
-                 patch("magic_hour_subtitles.ffmpeg.get_video_info", return_value=self.video), \
-                 patch("magic_hour_subtitles.pipeline.run_pipeline") as pipeline:
+            with patch("src.ffmpeg.get_ffmpeg_exe", return_value="ffmpeg"), \
+                 patch("src.ffmpeg.get_ffmpeg_version", return_value="test"), \
+                 patch("src.ffmpeg.get_video_info", return_value=self.video), \
+                 patch("src.pipeline.run_pipeline") as pipeline:
                 result = CliRunner().invoke(main, [
                     str(source), "--style", "v3",
                     "--caption-style-preset", "creator-story",

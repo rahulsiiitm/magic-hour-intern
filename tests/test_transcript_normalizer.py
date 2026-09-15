@@ -5,9 +5,9 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from magic_hour_subtitles.caption_analysis import analyze_captions
-from magic_hour_subtitles.caption_chunker import chunk_words
-from magic_hour_subtitles.models import (
+from src.caption_analysis import analyze_captions
+from src.caption_chunker import chunk_words
+from src.models import (
     Caption,
     LayoutConfig,
     PipelineConfig,
@@ -16,8 +16,8 @@ from magic_hour_subtitles.models import (
     VideoInfo,
     Word,
 )
-from magic_hour_subtitles.pipeline import run_pipeline
-from magic_hour_subtitles.transcript_normalizer import normalize_transcript_words
+from src.pipeline import run_pipeline
+from src.transcript_normalizer import normalize_transcript_words
 
 
 def _words(*tokens: str, gap: float = 0.02) -> list[Word]:
@@ -155,12 +155,12 @@ class TranscriptNormalizerTests(unittest.TestCase):
 
 
 class TranscriptNormalizerPipelineTests(unittest.TestCase):
-    @patch("magic_hour_subtitles.pipeline.compose")
-    @patch("magic_hour_subtitles.pipeline.LayoutEngine")
-    @patch("magic_hour_subtitles.pipeline.analyze_captions")
-    @patch("magic_hour_subtitles.pipeline.chunk_words")
-    @patch("magic_hour_subtitles.pipeline.transcribe")
-    @patch("magic_hour_subtitles.pipeline.extract_audio")
+    @patch("src.pipeline.compose")
+    @patch("src.pipeline.LayoutEngine")
+    @patch("src.pipeline.analyze_captions")
+    @patch("src.pipeline.chunk_words")
+    @patch("src.pipeline.transcribe")
+    @patch("src.pipeline.extract_audio")
     def test_pipeline_normalizes_once_before_chunking_and_analysis(
         self,
         extract_audio,
@@ -241,7 +241,7 @@ class TranscriptNormalizerPipelineTests(unittest.TestCase):
     def test_preserves_raw_asr_provenance_and_outer_timing_on_numeric_merge(self):
         w1 = Word("14", 5.38, 5.84, confidence=0.92, asr_start=5.38, asr_end=5.84)
         w2 = Word(",000", 5.84, 6.32, confidence=0.88, asr_start=5.84, asr_end=6.32)
-        from magic_hour_subtitles.transcript_normalizer import normalize_numeric_words
+        from src.transcript_normalizer import normalize_numeric_words
         merged = normalize_numeric_words([w1, w2])
         self.assertEqual(len(merged), 1)
         m = merged[0]
@@ -255,13 +255,13 @@ class TranscriptNormalizerPipelineTests(unittest.TestCase):
     def test_numeric_gap_exceeded_does_not_merge(self):
         w1 = Word("14", 1.0, 1.5)
         w2 = Word(",000", 2.5, 3.0)  # 1.0s gap > 0.5s threshold
-        from magic_hour_subtitles.transcript_normalizer import normalize_numeric_words
+        from src.transcript_normalizer import normalize_numeric_words
         result = normalize_numeric_words([w1, w2])
         self.assertEqual(len(result), 2)
         self.assertEqual([w.text for w in result], ["14", ",000"])
 
     def test_isolated_comma_thousand_expands_in_alignment_text(self):
-        from magic_hour_subtitles.forced_alignment import _alignment_text
+        from src.speech.alignment import _alignment_text
         self.assertEqual(_alignment_text(",000"), "thousand")
         self.assertEqual(_alignment_text("14,000"), "fourteen thousand")
 

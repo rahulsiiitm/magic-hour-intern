@@ -206,7 +206,7 @@ def run_contextual_planning(config, path, video, plans, states, placements, base
             if notify:
                 notify("Planning contextual captions")
             if audio_cues is None and config.prosody_enabled:
-                from ..prosody import extract_audio_prosody
+                from ..speech.prosody import extract_audio_prosody
                 try:
                     audio_cues = [asdict(cue) for cue in extract_audio_prosody(path, plans)]
                 except (OSError, RuntimeError, ValueError) as exc:

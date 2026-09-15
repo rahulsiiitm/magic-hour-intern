@@ -22,36 +22,39 @@ ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
 ffmpeg_binaries_dir = str(Path(ffmpeg_exe).parent)
 
 # Locate our bundled font
-font_dir = os.path.join("magic_hour_subtitles", "fonts")
+font_dir = os.path.join("assets", "fonts")
 
 a = Analysis(
-    ["magic_hour_subtitles/__main__.py"],
+    ["src/__main__.py"],
     pathex=[],
     binaries=[],
     datas=[
         # Bundle our font files
-        (font_dir, "magic_hour_subtitles/fonts"),
+        (font_dir, "assets/fonts"),
         # Bundle the imageio-ffmpeg binary
         (ffmpeg_binaries_dir, "imageio_ffmpeg/binaries"),
     ],
     hiddenimports=[
-        "magic_hour_subtitles",
-        "magic_hour_subtitles.caption_analysis",
-        "magic_hour_subtitles.caption_chunker",
-        "magic_hour_subtitles.cli",
-        "magic_hour_subtitles.compositor",
-        "magic_hour_subtitles.display_text",
-        "magic_hour_subtitles.ffmpeg",
-        "magic_hour_subtitles.layout",
-        "magic_hour_subtitles.models",
-        "magic_hour_subtitles.occlusion",
-        "magic_hour_subtitles.pipeline",
-        "magic_hour_subtitles.placement",
-        "magic_hour_subtitles.presets",
-        "magic_hour_subtitles.renderer",
-        "magic_hour_subtitles.transcriber",
-        "magic_hour_subtitles.transcript_align",
-        "magic_hour_subtitles.vision",
+        "src",
+        "src.caption_analysis",
+        "src.caption_chunker",
+        "src.cli",
+        "src.compositor",
+        "src.display_text",
+        "src.ffmpeg",
+        "src.layout",
+        "src.models",
+        "src.occlusion",
+        "src.pipeline",
+        "src.placement",
+        "src.presets",
+        "src.renderer",
+        "src.speech",
+        "src.speech.transcription",
+        "src.speech.alignment",
+        "src.speech.prosody",
+        "src.speech.prominence",
+        "src.vision",
         "imageio_ffmpeg",
         "imageio_ffmpeg.binaries",
     ],

@@ -19,16 +19,16 @@ from unittest.mock import patch
 
 from PIL import Image
 
-from magic_hour_subtitles.caption_analysis import V3_HERO_REJECT, normalize_word
-from magic_hour_subtitles.caption_composition import CaptionComposition as Composition
-from magic_hour_subtitles.caption_composition import CaptionCompositionPolicy
-from magic_hour_subtitles.caption_style_presets import apply_caption_style_preset, resolve_caption_style_preset
-from magic_hour_subtitles.compositor import compose, normalise_timeline
-from magic_hour_subtitles.ffmpeg import get_ffmpeg_exe, get_video_info, run_ffmpeg
-from magic_hour_subtitles.layout import LayoutEngine
-from magic_hour_subtitles.models import LayoutConfig, PipelineConfig, StyleConfig, Word
-from magic_hour_subtitles.pipeline import run_pipeline
-from magic_hour_subtitles.renderer import SubtitleRenderer
+from src.caption_analysis import V3_HERO_REJECT, normalize_word
+from src.caption_composition import CaptionComposition as Composition
+from src.caption_composition import CaptionCompositionPolicy
+from src.caption_style_presets import apply_caption_style_preset, resolve_caption_style_preset
+from src.compositor import compose, normalise_timeline
+from src.ffmpeg import get_ffmpeg_exe, get_video_info, run_ffmpeg
+from src.layout import LayoutEngine
+from src.models import LayoutConfig, PipelineConfig, StyleConfig, Word
+from src.pipeline import run_pipeline
+from src.renderer import SubtitleRenderer
 from scripts.benchmark_utils import write_json, staged_media_path, commit_staged_media
 from scripts.evaluate_benchmarks import create_comparison_video
 from scripts.evaluate_caption_style_presets import create_study_sheet
@@ -263,11 +263,11 @@ def prepare(sample, directory):
         ai_creative=False)
     captured = []
     with ExitStack() as stack:
-        stack.enter_context(patch("magic_hour_subtitles.pipeline.compose", return_value=directory/"planning_only.mp4"))
+        stack.enter_context(patch("src.pipeline.compose", return_value=directory/"planning_only.mp4"))
         if cached is not None:
             words = [Word(**row) for row in cached["words"]]
-            stack.enter_context(patch("magic_hour_subtitles.pipeline.transcribe", return_value=words))
-            stack.enter_context(patch("magic_hour_subtitles.pipeline.align_words", side_effect=lambda _, ws, **kw: ws))
+            stack.enter_context(patch("src.pipeline.transcribe", return_value=words))
+            stack.enter_context(patch("src.pipeline.align_words", side_effect=lambda _, ws, **kw: ws))
         run_pipeline(config, diagnostics_callback=captured.append)
     diagnostic = captured[0]
     write_json(cache_path, dict(identity=identity, words=[asdict(w) for w in diagnostic.words]))

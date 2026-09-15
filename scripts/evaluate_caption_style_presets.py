@@ -12,8 +12,8 @@ from PIL import Image, ImageDraw, ImageFont
 if __package__ in {None, ""}:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from magic_hour_subtitles.caption_analysis import analyze_captions
-from magic_hour_subtitles.caption_style_presets import (
+from src.caption_analysis import analyze_captions
+from src.caption_style_presets import (
     CAPTION_STYLE_PRESETS,
     FONT_FAMILY_BY_KEY,
     FONT_TYPOGRAPHY_CLASS_BY_KEY,
@@ -21,12 +21,12 @@ from magic_hour_subtitles.caption_style_presets import (
     apply_caption_style_preset,
     caption_style_preset_metadata,
 )
-from magic_hour_subtitles.compositor import compose
-from magic_hour_subtitles.ffmpeg import get_video_info, run_ffmpeg
-from magic_hour_subtitles.layout import LayoutEngine, resolve_visual_config
-from magic_hour_subtitles.models import Caption, LayoutConfig, StyleConfig, Word
-from magic_hour_subtitles.renderer import SubtitleRenderer
-from magic_hour_subtitles.typography import FONT_REGISTRY
+from src.compositor import compose
+from src.ffmpeg import get_video_info, run_ffmpeg
+from src.layout import LayoutEngine, resolve_visual_config
+from src.models import Caption, LayoutConfig, StyleConfig, Word
+from src.renderer import SubtitleRenderer
+from src.typography import FONT_REGISTRY
 from scripts.benchmark_utils import write_json
 from scripts.evaluate_caption_visuals import VisualSample, discover_manifest
 

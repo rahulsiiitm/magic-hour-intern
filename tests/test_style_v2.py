@@ -11,14 +11,14 @@ from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
-from magic_hour_subtitles.caption_analysis import analyze_captions, WEAK_EMPHASIS_WORDS
-from magic_hour_subtitles.caption_chunker import chunk_words, refine_phrase_boundaries
-from magic_hour_subtitles.compositor import compose
-from magic_hour_subtitles.layout import LayoutEngine, resolve_visual_config
-from magic_hour_subtitles.models import Caption, FontRole, LayoutConfig, PipelineConfig, StyleConfig, VideoInfo, Word
-from magic_hour_subtitles.pipeline import run_pipeline
-from magic_hour_subtitles.renderer import SubtitleRenderer
-from magic_hour_subtitles.styles import MAGIC_HOUR_STYLE_V1, MAGIC_HOUR_STYLE_V2, get_word_font_role
+from src.caption_analysis import analyze_captions, WEAK_EMPHASIS_WORDS
+from src.caption_chunker import chunk_words, refine_phrase_boundaries
+from src.compositor import compose
+from src.layout import LayoutEngine, resolve_visual_config
+from src.models import Caption, FontRole, LayoutConfig, PipelineConfig, StyleConfig, VideoInfo, Word
+from src.pipeline import run_pipeline
+from src.renderer import SubtitleRenderer
+from src.styles import MAGIC_HOUR_STYLE_V1, MAGIC_HOUR_STYLE_V2, get_word_font_role
 from scripts.generate_baselines import build_config, generate
 from scripts.evaluate_benchmarks import evaluate
 
@@ -177,12 +177,12 @@ class StyleV2Tests(unittest.TestCase):
             source.write_bytes(b'video')
             config = PipelineConfig(source, Path(directory)/'out.mp4', StyleConfig(), LayoutConfig(),
                                     ai_creative=False, style_v2=True, smart_placement=True, behind_subject=True)
-            with patch('magic_hour_subtitles.pipeline.extract_audio'), \
-                 patch('magic_hour_subtitles.pipeline.transcribe', return_value=plans_for('massive machine')[0].caption.words), \
-                 patch('magic_hour_subtitles.pipeline.VisionAnalyzer') as vision, \
-                 patch('magic_hour_subtitles.pipeline.PlacementPlanner') as planner, \
-                 patch('magic_hour_subtitles.pipeline.OcclusionPlanner') as occlusion, \
-                 patch('magic_hour_subtitles.pipeline.compose') as compose:
+            with patch('src.pipeline.extract_audio'), \
+                 patch('src.pipeline.transcribe', return_value=plans_for('massive machine')[0].caption.words), \
+                 patch('src.pipeline.VisionAnalyzer') as vision, \
+                 patch('src.pipeline.PlacementPlanner') as planner, \
+                 patch('src.pipeline.OcclusionPlanner') as occlusion, \
+                 patch('src.pipeline.compose') as compose:
                 vision.return_value.analyze.return_value = []
                 planner.return_value.plan.return_value = []
                 run_pipeline(config, video_info=self.video)
@@ -200,8 +200,8 @@ class StyleV2Tests(unittest.TestCase):
             video = VideoInfo(320, 240, 25, 1)
             style, layout = resolve_visual_config(video, StyleConfig(style_v2=True), LayoutConfig())
             states = LayoutEngine(video, style, layout).build_dynamic_states(plans_for('massive'))
-            with patch('magic_hour_subtitles.compositor.run_ffmpeg'), \
-                 patch('magic_hour_subtitles.compositor._compose_final') as final:
+            with patch('src.compositor.run_ffmpeg'), \
+                 patch('src.compositor._compose_final') as final:
                 final.side_effect = lambda _source, _overlay, output, *_args, **_kwargs: output.write_bytes(b'video')
                 compose(root/'input.mp4', root/'output.mp4', states, video, style, behind_subject=True)
                 self.assertFalse(final.call_args.kwargs['behind_subject'])

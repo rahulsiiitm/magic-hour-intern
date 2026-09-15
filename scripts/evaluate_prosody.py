@@ -21,7 +21,7 @@ def select_regions(rows):
 
 
 def export_review(report, video, output, clips=False):
-    from magic_hour_subtitles.ffmpeg import get_ffmpeg_exe
+    from src.ffmpeg import get_ffmpeg_exe
     rows=report['segments']
     groups=select_regions(rows)
     selected=sorted(set(i for values in groups.values() for i in values))
@@ -78,7 +78,7 @@ def main(argv=None):
     if args.output.suffix!='.json' or args.output.resolve() in (args.video.resolve(),args.metadata.resolve()):
         parser.error('Use a separate .json output path')
     from faster_whisper.audio import decode_audio
-    from magic_hour_subtitles.forced_alignment import _audio_time_offset
+    from src.speech.alignment import _audio_time_offset
     start=time.perf_counter(); audio=decode_audio(str(args.video),sampling_rate=16000)
     decoded=time.perf_counter(); offset=_audio_time_offset(args.video)
     probed=time.perf_counter()

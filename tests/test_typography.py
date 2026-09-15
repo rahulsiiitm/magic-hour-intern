@@ -8,15 +8,15 @@ from dataclasses import asdict, replace
 from pathlib import Path
 from unittest.mock import patch
 
-from magic_hour_subtitles.caption_analysis import analyze_captions
-from magic_hour_subtitles.layout import LayoutEngine, resolve_visual_config
-from magic_hour_subtitles.models import (
+from src.caption_analysis import analyze_captions
+from src.layout import LayoutEngine, resolve_visual_config
+from src.models import (
     Caption, FontRole, LayoutConfig, PipelineConfig, PipelineDiagnostics,
     StyleConfig, VideoInfo, Word,
 )
-from magic_hour_subtitles.renderer import SubtitleRenderer
-from magic_hour_subtitles.styles import MAGIC_HOUR_STYLE_V2, resolve_style_fonts
-from magic_hour_subtitles.typography import (
+from src.renderer import SubtitleRenderer
+from src.styles import MAGIC_HOUR_STYLE_V2, resolve_style_fonts
+from src.typography import (
     FONT_REGISTRY, FONT_PAIRS, FontPair, resolve_font_pair,
 )
 from scripts.benchmark_utils import diagnostics_to_metadata

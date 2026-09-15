@@ -2,10 +2,10 @@
 from dataclasses import replace
 import pytest
 
-from magic_hour_subtitles.models import (
+from src.models import (
     CaptionPlan, LayoutConfig, RenderedWord, SubtitleState, VideoInfo
 )
-from magic_hour_subtitles.podcast_placement import (
+from src.podcast_placement import (
     BOTTOM_CENTER_SAFE, LEFT_MIDDLE, RIGHT_MIDDLE,
     PodcastPlacementPlanner, PodcastStabilityConfig, trim_post_speech_tails_at_cuts
 )

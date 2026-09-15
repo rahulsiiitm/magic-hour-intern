@@ -2,7 +2,7 @@ from dataclasses import replace
 
 import pytest
 
-from magic_hour_subtitles.content_profile import (
+from src.understanding.content_profile import (
     CameraMode,
     ContentFormat,
     ContentStyleProfile,
@@ -11,14 +11,14 @@ from magic_hour_subtitles.content_profile import (
     ProfileTone,
     SpeakerMode,
 )
-from magic_hour_subtitles.creative_profile import VisualCharacter, VisualDensity
-from magic_hour_subtitles.models import StyleConfig
-from magic_hour_subtitles.palette_registry import (
+from src.creative_profile import VisualCharacter, VisualDensity
+from src.models import StyleConfig
+from src.palette_registry import (
     PaletteId,
     apply_profile_palette,
     resolve_profile_palette,
 )
-from magic_hour_subtitles.style_profiles import ContentCategory
+from src.style_profiles import ContentCategory
 
 
 def profile(**updates):

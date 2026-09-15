@@ -1,6 +1,6 @@
 """Evaluation-only transcript description ablation utilities.
 
-Nothing in ``magic_hour_subtitles`` imports this module.  The production
+Nothing in ``src`` imports this module.  The production
 description set, classifier defaults, thresholds, and hybrid policy remain the
 control implementation.
 """
@@ -8,15 +8,15 @@ from __future__ import annotations
 
 from typing import Mapping, Sequence
 
-from magic_hour_subtitles.content_classification import (
+from src.understanding.content_classification import (
     GenreCandidate,
     GenrePrediction,
     HeuristicTranscriptGenreClassifier,
     VideoGenre,
     genre_to_content_category,
 )
-from magic_hour_subtitles.models import Word
-from magic_hour_subtitles.semantic_genre import (
+from src.models import Word
+from src.understanding.semantic_genre import (
     GENRE_DESCRIPTIONS,
     HybridTranscriptGenreClassifier,
     SEMANTIC_GENRES,

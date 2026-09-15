@@ -1,10 +1,10 @@
 import unittest
 from dataclasses import replace
-from magic_hour_subtitles.creative_style import *
-from magic_hour_subtitles.creative_intent import resolve_creative_intent
-from magic_hour_subtitles.caption_analysis import analyze_captions
-from magic_hour_subtitles.layout import resolve_visual_config
-from magic_hour_subtitles.models import Word, Caption, VideoInfo, StyleConfig, LayoutConfig
+from src.creative_style import *
+from src.creative_intent import resolve_creative_intent
+from src.caption_analysis import analyze_captions
+from src.layout import resolve_visual_config
+from src.models import Word, Caption, VideoInfo, StyleConfig, LayoutConfig
 
 
 class ComposerTests(unittest.TestCase):
@@ -54,7 +54,7 @@ class ComposerTests(unittest.TestCase):
 
     def test_reflective_speech_not_punch(self):
         """Lines with cinematic trigger words must not become PUNCH even if short."""
-        from magic_hour_subtitles.creative_intent import resolve_creative_intent, CreativeIntentMode
+        from src.creative_intent import resolve_creative_intent, CreativeIntentMode
         plan, _, result = self.build('fear disappears', 'gaming-stream')
         intent = resolve_creative_intent(plan, category='gaming-stream')
         # Has cinematic token ('fear', 'disappears') => must NOT be PUNCH
@@ -62,7 +62,7 @@ class ComposerTests(unittest.TestCase):
 
     def test_cinematic_fires_outside_cinematic_category(self):
         """CINEMATIC intent is not gated on video category; reflective tokens in any category promote it."""
-        from magic_hour_subtitles.creative_intent import resolve_creative_intent, CreativeIntentMode
+        from src.creative_intent import resolve_creative_intent, CreativeIntentMode
         plan, _, result = self.build('that feeling never disappears', 'product-tech')
         intent = resolve_creative_intent(plan, category='product-tech')
         # 'feeling'/'disappears' are cinematic triggers => CINEMATIC regardless of category
@@ -99,7 +99,7 @@ class ComposerTests(unittest.TestCase):
 
     def test_punch_word_only_on_exclamation_triggers(self):
         """PUNCH requires explicit high-arousal signal; neutral short phrases stay NEUTRAL/EMPHASIS."""
-        from magic_hour_subtitles.creative_intent import resolve_creative_intent, CreativeIntentMode
+        from src.creative_intent import resolve_creative_intent, CreativeIntentMode
         plan, _, _ = self.build('kind of', 'product-tech')
         intent = resolve_creative_intent(plan, category='product-tech')
         self.assertNotEqual(intent.mode, CreativeIntentMode.PUNCH)

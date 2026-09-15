@@ -1,4 +1,4 @@
-"""Align transcript letters to audio, independently of Whisper's word clock.
+"""Align transcript words to audio or a supplied script.
 
 CTC blank frames are silence/continuation, not evidence that the next word has
 started. Word onsets use the first aligned *letter* frame, excluding blanks and
@@ -8,6 +8,7 @@ word separators. Inference uses bounded overlapping windows on the source audio.
 from __future__ import annotations
 
 from dataclasses import replace
+from difflib import SequenceMatcher
 from functools import lru_cache
 from pathlib import Path
 import re
@@ -16,7 +17,7 @@ import warnings
 
 import numpy as np
 
-from .models import Word
+from ..models import Word
 
 
 ALIGNMENT_MODEL = "facebook/wav2vec2-base-960h"
@@ -199,7 +200,7 @@ def _align_emissions(words, log_probs, frame_times, frame_duration, vocab, blank
 def align_words(audio_path: str | Path, words: list[Word], *, language: str = "en") -> list[Word]:
     if not words:
         return words
-    from .transcript_normalizer import normalize_numeric_words
+    from ..transcript_normalizer import normalize_numeric_words
 
     words = normalize_numeric_words(words)
     words = [w for w in words if any(c.isalnum() for c in w.text)]
@@ -222,3 +223,90 @@ def align_words(audio_path: str | Path, words: list[Word], *, language: str = "e
     if uncertain:
         warnings.warn(f"Low-confidence word alignments need review: {', '.join(uncertain)}", RuntimeWarning)
     return aligned
+
+
+def align_to_script(
+    whisper_words: list[Word],
+    script_path: str | Path,
+) -> list[Word]:
+    """Correct transcript text from a known script while preserving timing."""
+    script_tokens = _tokenize(Path(script_path).read_text(encoding="utf-8", errors="ignore"))
+    if not script_tokens or not whisper_words:
+        return whisper_words
+
+    whisper_tokens = [_normalise(word.text) for word in whisper_words]
+    normalized_script = [_normalise(token) for token in script_tokens]
+    result: list[Word] = []
+    matcher = SequenceMatcher(None, whisper_tokens, normalized_script, autojunk=False)
+    for tag, word_start, word_end, script_start, script_end in matcher.get_opcodes():
+        word_slice = whisper_words[word_start:word_end]
+        script_slice = script_tokens[script_start:script_end]
+        if tag == "equal":
+            result.extend(replace(word, text=text) for word, text in zip(word_slice, script_slice))
+        elif tag == "replace":
+            _merge_replace(result, word_slice, script_slice)
+
+    return _trim_trailing_outliers(_smooth_timing(result))
+
+
+def _smooth_timing(words: list[Word], max_word_gap: float = 1.5) -> list[Word]:
+    """Repair invalid durations without collapsing legitimate speech pauses."""
+    del max_word_gap
+    return [
+        replace(word, end=word.end if word.end > word.start else word.start + 0.2)
+        for word in words
+    ]
+
+
+def _trim_trailing_outliers(words: list[Word], gap_threshold: float = 4.0) -> list[Word]:
+    """Drop timestamp reversals while preserving legitimate long pauses."""
+    del gap_threshold
+    if len(words) < 2:
+        return words
+    clean = [words[0]]
+    for word in words[1:]:
+        if word.start >= clean[-1].start:
+            clean.append(word)
+    return clean
+
+
+def _merge_replace(result: list[Word], word_slice: list[Word], script_slice: list[str]) -> None:
+    if not word_slice or not script_slice:
+        return
+    if len(word_slice) == len(script_slice):
+        result.extend(replace(word, text=text) for word, text in zip(word_slice, script_slice))
+        return
+
+    block_start = word_slice[0].start
+    word_duration = (word_slice[-1].end - block_start) / len(script_slice)
+    confidence = min(word.confidence for word in word_slice)
+    asr_start = min(
+        word.asr_start if word.asr_start is not None else word.start
+        for word in word_slice
+    )
+    asr_end = max(
+        word.asr_end if word.asr_end is not None else word.end
+        for word in word_slice
+    )
+    for index, text in enumerate(script_slice):
+        start = block_start + index * word_duration
+        end = start + word_duration
+        result.append(Word(
+            text=text,
+            start=round(start, 3),
+            end=round(end, 3),
+            confidence=confidence,
+            asr_start=asr_start,
+            asr_end=asr_end,
+            aligned_start=round(start, 3),
+            aligned_end=round(end, 3),
+        ))
+
+
+def _tokenize(text: str) -> list[str]:
+    return [token for token in text.split() if any(character.isalnum() for character in token)]
+
+
+def _normalise(text: str) -> str:
+    normalized = unicodedata.normalize("NFKD", text.lower())
+    return re.sub(r"[^\w]", "", normalized)

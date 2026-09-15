@@ -10,18 +10,18 @@ from unittest.mock import Mock, call, patch
 import click
 from click.testing import CliRunner
 
-from magic_hour_subtitles import ffmpeg
-from magic_hour_subtitles import transcriber
-from magic_hour_subtitles.caption_analysis import analyze_captions
-from magic_hour_subtitles.cli import _validate_hex_color, main
-from magic_hour_subtitles.compositor import (
+from src import ffmpeg
+from src.speech import transcription as transcriber
+from src.caption_analysis import analyze_captions
+from src.cli import _validate_hex_color, main
+from src.compositor import (
     _compose_final,
     _normalise_timeline,
     _write_concat_file,
     compose,
 )
-from magic_hour_subtitles.layout import LayoutEngine
-from magic_hour_subtitles.models import (
+from src.layout import LayoutEngine
+from src.models import (
     Caption,
     LayoutConfig,
     Line,
@@ -30,19 +30,19 @@ from magic_hour_subtitles.models import (
     VideoInfo,
     Word,
 )
-from magic_hour_subtitles.transcript_align import (
+from src.speech.alignment import (
     _smooth_timing,
     _trim_trailing_outliers,
 )
 
 
 ROOT = Path(__file__).resolve().parents[1]
-FONT_PATH = ROOT / "magic_hour_subtitles" / "fonts" / "Montserrat" / "static" / "Montserrat-Bold.ttf"
+FONT_PATH = ROOT / "assets" / "fonts" / "Montserrat" / "static" / "Montserrat-Bold.ttf"
 
 
 class FfmpegTests(unittest.TestCase):
-    @patch("magic_hour_subtitles.ffmpeg.get_ffmpeg_exe", return_value="ffmpeg")
-    @patch("magic_hour_subtitles.ffmpeg.subprocess.run")
+    @patch("src.ffmpeg.get_ffmpeg_exe", return_value="ffmpeg")
+    @patch("src.ffmpeg.subprocess.run")
     def test_duration_probe_accepts_ffmpeg_nonzero_exit(self, run, _get_exe):
         run.return_value = subprocess.CompletedProcess(
             args=[],
@@ -100,7 +100,7 @@ class TimelineTests(unittest.TestCase):
             [(0.0, 1.0), (1.0, 3.0), (4.0, 5.0)],
         )
 
-    @patch("magic_hour_subtitles.compositor._ensure_blank")
+    @patch("src.compositor._ensure_blank")
     def test_concat_keeps_small_gaps_and_exact_video_duration(self, _ensure_blank):
         states = [
             SubtitleState(start=0.02, end=0.10),
@@ -132,9 +132,9 @@ class TimelineTests(unittest.TestCase):
                 StyleConfig(),
             )
 
-    @patch("magic_hour_subtitles.compositor._compose_normal")
+    @patch("src.compositor._compose_normal")
     @patch(
-        "magic_hour_subtitles.compositor._compose_behind_subject",
+        "src.compositor._compose_behind_subject",
         side_effect=RuntimeError("mask failed"),
     )
     def test_foreground_failure_falls_back_to_normal_overlay(
@@ -188,9 +188,9 @@ class TranscriberTests(unittest.TestCase):
         self.assertTrue(kwargs["vad_filter"])
         self.assertEqual(kwargs["initial_prompt"], "Magic Hour")
 
-    @patch("magic_hour_subtitles.transcriber._transcribe_with_model")
-    @patch("magic_hour_subtitles.transcriber._load_model")
-    @patch("magic_hour_subtitles.transcriber._cuda_available", return_value=True)
+    @patch("src.speech.transcription._transcribe_with_model")
+    @patch("src.speech.transcription._load_model")
+    @patch("src.speech.transcription._cuda_available", return_value=True)
     def test_cuda_failure_falls_back_to_small_english_int8(
         self, _cuda_available, load_model, transcribe_with_model
     ):
@@ -213,9 +213,9 @@ class TranscriberTests(unittest.TestCase):
             ],
         )
 
-    @patch("magic_hour_subtitles.transcriber._transcribe_with_model")
-    @patch("magic_hour_subtitles.transcriber._load_model")
-    @patch("magic_hour_subtitles.transcriber._cuda_available", return_value=False)
+    @patch("src.speech.transcription._transcribe_with_model")
+    @patch("src.speech.transcription._load_model")
+    @patch("src.speech.transcription._cuda_available", return_value=False)
     def test_cpu_only_skips_gpu_model(
         self, _cuda_available, load_model, transcribe_with_model
     ):
@@ -327,10 +327,10 @@ class LayoutTests(unittest.TestCase):
 
 
 class CliValidationTests(unittest.TestCase):
-    @patch("magic_hour_subtitles.pipeline.run_pipeline")
-    @patch("magic_hour_subtitles.ffmpeg.get_video_info")
-    @patch("magic_hour_subtitles.ffmpeg.get_ffmpeg_version", return_value="test")
-    @patch("magic_hour_subtitles.ffmpeg.get_ffmpeg_exe", return_value="ffmpeg")
+    @patch("src.pipeline.run_pipeline")
+    @patch("src.ffmpeg.get_video_info")
+    @patch("src.ffmpeg.get_ffmpeg_version", return_value="test")
+    @patch("src.ffmpeg.get_ffmpeg_exe", return_value="ffmpeg")
     def test_default_mode_resolves_to_fixed_bottom_center(
         self,
         _get_ffmpeg_exe,

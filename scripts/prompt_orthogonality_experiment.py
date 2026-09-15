@@ -21,7 +21,7 @@ if str(REPO_ROOT) not in sys.path:
 import torch
 from transformers import CLIPModel, CLIPProcessor
 
-from magic_hour_subtitles.content_classification import (
+from src.understanding.content_classification import (
     GenreCandidate, GenrePrediction, VideoGenre, genre_to_content_category,
     GenreFusion, ContentCategory,
 )

@@ -12,7 +12,9 @@ import json
 from PIL import ImageFont
 
 
-FONTS_DIR = Path(__file__).resolve().parent / "fonts"
+_PACKAGE_FONTS_DIR = Path(__file__).resolve().parent / "fonts"
+_SOURCE_FONTS_DIR = Path(__file__).resolve().parents[1] / "assets" / "fonts"
+FONTS_DIR = _PACKAGE_FONTS_DIR if _PACKAGE_FONTS_DIR.is_dir() else _SOURCE_FONTS_DIR
 
 
 @dataclass(frozen=True)

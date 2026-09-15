@@ -14,7 +14,7 @@ from .content_classification import (
     VideoGenre,
     genre_to_content_category,
 )
-from .models import Word
+from ..models import Word
 
 
 GENRE_DESCRIPTIONS: dict[VideoGenre, str] = {

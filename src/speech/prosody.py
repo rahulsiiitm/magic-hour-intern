@@ -422,4 +422,3 @@ def smooth_profiles(
         ))
 
     return smoothed
-

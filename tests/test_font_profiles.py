@@ -6,19 +6,19 @@ from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
-import magic_hour_subtitles.renderer as renderer_module
+import src.renderer as renderer_module
 from PIL import ImageFont
-from magic_hour_subtitles.font_profiles import (
+from src.font_profiles import (
     FONT_PROFILES,
     FontCategory,
     resolve_font_profile,
 )
-from magic_hour_subtitles.style_profiles import (
+from src.style_profiles import (
     STYLE_FAMILY_FONT_CATEGORIES,
     StyleFamily,
     default_font_category,
 )
-from magic_hour_subtitles.typography import FONT_REGISTRY, FONTS_DIR
+from src.typography import FONT_REGISTRY, FONTS_DIR
 
 
 class FontProfileTests(unittest.TestCase):

@@ -10,10 +10,10 @@ from dataclasses import asdict
 import json
 from pathlib import Path
 
-from magic_hour_subtitles.ffmpeg import get_video_info
-from magic_hour_subtitles.models import LayoutConfig, PipelineConfig, StyleConfig
-from magic_hour_subtitles.pipeline import run_pipeline
-from magic_hour_subtitles.style_profiles import ContentCategory, PodcastFormat
+from src.ffmpeg import get_video_info
+from src.models import LayoutConfig, PipelineConfig, StyleConfig
+from src.pipeline import run_pipeline
+from src.style_profiles import ContentCategory, PodcastFormat
 
 
 def record_run(

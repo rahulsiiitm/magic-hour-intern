@@ -103,8 +103,8 @@ class ProsodyTests(unittest.TestCase):
     def test_no_production_imports(self):
         root=Path(__file__).resolve().parents[1]
         tree=ast.parse((root/'scripts/prosody_signal.py').read_text())
-        self.assertFalse(any(isinstance(n,ast.ImportFrom) and (n.module or '').startswith('magic_hour_subtitles') for n in ast.walk(tree)))
-        for path in (root/'magic_hour_subtitles').glob('*.py'):
+        self.assertFalse(any(isinstance(n,ast.ImportFrom) and (n.module or '').startswith('src') for n in ast.walk(tree)))
+        for path in (root/'src').glob('*.py'):
             self.assertNotIn('prosody_signal',path.read_text(encoding='utf-8'))
 
     def test_invalid_order(self):

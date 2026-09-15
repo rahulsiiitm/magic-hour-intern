@@ -10,7 +10,7 @@ New capabilities vs V1:
 
 Constraints:
   - No LLM / VLM / neural model calls
-  - No production-package imports (magic_hour_subtitles.*)
+  - No production-package imports (src.*)
   - Deterministic
   - Returns same CreativeDecision schema as V1; V2 fields in score_components
   - Does NOT overwrite V1 outputs

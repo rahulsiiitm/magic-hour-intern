@@ -3,9 +3,9 @@ from dataclasses import replace
 
 import pytest
 
-from magic_hour_subtitles.layout import LayoutEngine, resolve_visual_config
-from magic_hour_subtitles.models import StyleConfig, VideoInfo, LayoutConfig
-from magic_hour_subtitles.podcast_placement import (
+from src.layout import LayoutEngine, resolve_visual_config
+from src.models import StyleConfig, VideoInfo, LayoutConfig
+from src.podcast_placement import (
     BOTTOM_CENTER_SAFE, LEFT_MIDDLE, RIGHT_MIDDLE, PodcastPlacementPlanner,
     PodcastStabilityConfig, select_stable_anchor,
 )

@@ -18,9 +18,9 @@ from __future__ import annotations
 import unittest
 from dataclasses import dataclass
 
-from magic_hour_subtitles.models import Word, Caption
-from magic_hour_subtitles.caption_chunker import chunk_words, refine_phrase_boundaries
-from magic_hour_subtitles.caption_chunker_v2 import phrase_chunk_words, ChunkDiagnostics
+from src.models import Word, Caption
+from src.caption_chunker import chunk_words, refine_phrase_boundaries
+from src.caption_chunker_v2 import phrase_chunk_words, ChunkDiagnostics
 
 
 # ---------------------------------------------------------------------------

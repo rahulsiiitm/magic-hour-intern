@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from enum import Enum
 
-from .content_profile import ContentStyleProfile, ProfileTone
+from .understanding.content_profile import ContentStyleProfile, ProfileTone
 from .creative_profile import VisualCharacter
 from .models import StyleConfig
 

@@ -5,11 +5,11 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from magic_hour_subtitles.classification_evaluation import (
+from src.classification_evaluation import (
     evaluate_classifier,
     load_classification_manifest,
 )
-from magic_hour_subtitles.content_classification import GenrePrediction, VideoGenre
+from src.understanding.content_classification import GenrePrediction, VideoGenre
 
 
 class LookupClassifier:

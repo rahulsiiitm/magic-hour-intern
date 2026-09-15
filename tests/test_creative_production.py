@@ -7,17 +7,17 @@ import json
 import numpy as np
 import pytest
 
-from magic_hour_subtitles.creative_profile import *
-from magic_hour_subtitles.style_library import *
-from magic_hour_subtitles.models import (Caption, FrameAnalysis, PipelineConfig, LayoutConfig, StyleConfig,
+from src.creative_profile import *
+from src.style_library import *
+from src.models import (Caption, FrameAnalysis, PipelineConfig, LayoutConfig, StyleConfig,
                                         VideoInfo, FontRole)
-from magic_hour_subtitles.caption_analysis import analyze_captions
-from magic_hour_subtitles.layout import LayoutEngine, resolve_visual_config
-from magic_hour_subtitles.pipeline import run_pipeline
-from magic_hour_subtitles.placement import PlacementPlanner
-from magic_hour_subtitles.renderer import SubtitleRenderer
-from magic_hour_subtitles.styles import get_word_font_role
-from magic_hour_subtitles.typography import FONT_REGISTRY
+from src.caption_analysis import analyze_captions
+from src.layout import LayoutEngine, resolve_visual_config
+from src.pipeline import run_pipeline
+from src.placement import PlacementPlanner
+from src.renderer import SubtitleRenderer
+from src.styles import get_word_font_role
+from src.typography import FONT_REGISTRY
 
 
 def words(text):
@@ -113,15 +113,15 @@ def run_real_components(tmp_path,category,text,creative=True,auto=False,position
         content_category=None if auto else category,auto_classify_content=auto,creative_style=creative,
         smart_placement=True,caption_diagnostics=False)
     captured={}; diagnostic=[]
-    with patch("magic_hour_subtitles.pipeline.transcribe",return_value=data), \
-         patch("magic_hour_subtitles.pipeline.align_words",side_effect=lambda _,w,**kw:w), \
-         patch("magic_hour_subtitles.pipeline.VisionAnalyzer.analyze",return_value=frames), \
-         patch("magic_hour_subtitles.pipeline.sample_visual_intent",return_value=(VisualDensity.MEDIUM,VisualCharacter.SOFT)), \
-         patch("magic_hour_subtitles.pipeline.compose",side_effect=lambda **kw:captured.update(kw)), \
-         patch("magic_hour_subtitles.pipeline.build_transcript_classifier") as transcript, \
-         patch("magic_hour_subtitles.pipeline.classify_video_visual") as visual:
+    with patch("src.pipeline.transcribe",return_value=data), \
+         patch("src.pipeline.align_words",side_effect=lambda _,w,**kw:w), \
+         patch("src.pipeline.VisionAnalyzer.analyze",return_value=frames), \
+         patch("src.pipeline.sample_visual_intent",return_value=(VisualDensity.MEDIUM,VisualCharacter.SOFT)), \
+         patch("src.pipeline.compose",side_effect=lambda **kw:captured.update(kw)), \
+         patch("src.pipeline.build_transcript_classifier") as transcript, \
+         patch("src.pipeline.classify_video_visual") as visual:
         if auto:
-            from magic_hour_subtitles.content_classification import GenrePrediction,VideoGenre
+            from src.understanding.content_classification import GenrePrediction,VideoGenre
             prediction=GenrePrediction(VideoGenre.PODCAST,.95)
             transcript.return_value.classify.return_value=prediction
             visual.return_value=prediction

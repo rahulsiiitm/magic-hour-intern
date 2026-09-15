@@ -4,7 +4,7 @@
 
 Magic Hour is a substantial local video-captioning application, not a caption-rendering prototype. The tracked product path now includes transcription and acoustic alignment, deterministic and contextual caption planning, content-aware style policy, scene-aware placement, optional foreground compositing, transactional MP4 generation, replayable creative plans, a local browser studio, benchmark tooling, and a large deterministic regression suite.
 
-The codebase is currently healthy at the unit/integration-test level: **1,167 pytest tests and 153 unittest subtests pass** on the inspected Windows environment. The production safety invariants for upper placements, stable anchors, and cut-tail trimming are covered. Output promotion is now transactional. The main engineering risks have shifted to:
+The codebase is currently healthy at the unit/integration-test level: **1,169 pytest tests and 153 unittest subtests pass** on the inspected Windows environment. The production safety invariants for upper placements, stable anchors, and cut-tail trimming are covered. Output promotion is now transactional. The main engineering risks have shifted to:
 
 1. absence of a current automated CI gate;
 2. release evidence that is local, ignored, and partly older than the latest implementation;
@@ -16,13 +16,13 @@ The next milestone should be a reproducible release gate, not another renderer o
 
 ## Audit scope and evidence
 
-This audit describes the working tree based on commit `e58c843`, including the uncommitted multi-axis profile-routing implementation documented below. It inspected the tracked package, web application, scripts, tests, benchmark manifests, dependency metadata, repository history since the previous audit, and available ignored run artifacts. The pre-existing deletion of `benchmarks/inputs/asus_product_tech.mp4` is intentionally preserved; active references now use the canonical copy under `assets/`.
+This audit describes the working tree based on commit `71e6b24`, including the package-wide `src` rename fixes and speech-prominence integration documented below. It inspected the tracked package, web application, scripts, tests, benchmark manifests, dependency metadata, repository history since the previous audit, and available ignored run artifacts. Active input-video references now use the canonical copies under `assets/inputs/`.
 
 ### Repository inventory
 
 | Area | Current size | Role |
 | --- | ---: | --- |
-| `magic_hour_subtitles/` | 58 Python files | Installable runtime package |
+| `src/` | 58 Python files | Installable runtime package |
 | `scripts/` | 59 Python files | Benchmarks, evaluations, demos, and experimental planners/editors |
 | `tests/` | 61 test modules | Unit and integration regression suite |
 | `web/` | 1 Python server + HTML/CSS/JS, about 2.1k lines | Local browser studio and job orchestration |
@@ -35,13 +35,14 @@ The package has 131 classes and 456 functions. The largest production modules ar
 | Check | Result |
 | --- | --- |
 | Working tree before this implementation | One pre-existing tracked benchmark-video deletion; prior classifier changes committed as `e58c843` |
-| Test collection | 1,167 tests collected |
-| Full local test run | 1,167 passed; 153 subtests passed; 45.74 seconds |
+| Test collection | 1,169 tests collected |
+| Full local test run | 1,169 passed; 153 subtests passed; 43.07 seconds |
 | Test warnings | Two uses of deprecated Pillow `Image.getdata`; removal is scheduled for Pillow 14 |
 | Benchmark environment | Ready on Python 3.12.14; FFmpeg 7.1, faster-whisper 1.2.1, CTranslate2 4.8.2, Ultralytics 8.4.138, OpenCV 5.0.0, Pillow 12.3.0, NumPy 2.5.2 |
 | Accelerator visibility | CTranslate2 reports one CUDA device |
 | Benchmark manifest | Valid; all three input clips present |
-| Multi-axis development benchmark | 6/6 semantic format, 6/6 category, 5/6 presentation, 6/6 visual character, 6/6 tone; speaker mode 0/6 because diarization is not implemented |
+| Multi-axis development benchmark | 8/8 semantic format, 8/8 category, 7/8 presentation, 8/8 visual character, 8/8 tone; speaker mode 0/8 because diarization is not implemented |
+| Phase 1 + 2 real-video wiring | 8/8 videos passed; 1,568/1,568 words scored, 93 prominent words across 411 captions, timing preserved, renderer metadata attached |
 | Comparison artifacts | VEED reference missing for `asus_product_tech`; other two references present |
 | Package build | Not run: the current virtual environment does not contain the `build` frontend |
 | Fresh encoded benchmark | Not run; the fresh six-video pass evaluated analysis/routing only, not rendered output |
@@ -52,7 +53,7 @@ No lint, static type, security, coverage, frozen-executable, or cross-platform g
 
 ### Runtime flow
 
-`run_pipeline()` in `magic_hour_subtitles/pipeline.py` is the central orchestrator:
+`run_pipeline()` in `src/pipeline.py` is the central orchestrator:
 
 1. Validate paths and read video metadata.
 2. Transcribe locally with faster-whisper; optionally align to supplied text.
@@ -71,7 +72,7 @@ No lint, static type, security, coverage, frozen-executable, or cross-platform g
 | Boundary | Main owners | Assessment |
 | --- | --- | --- |
 | Media I/O | `ffmpeg.py`, `compositor.py` | Clear subprocess boundary; final MP4 is staged before replacement |
-| Speech and timing | `transcriber.py`, `forced_alignment.py`, transcript modules | Separated from display cleanup and layout |
+| Speech and timing | `speech/transcription.py`, `speech/alignment.py`, `speech/prosody.py`, `speech/prominence.py` | Separated from display cleanup and layout |
 | Caption semantics | chunkers, `caption_analysis.py`, semantic modules | Deterministic core with coverage invariants |
 | Style policy | profile, selector, preset, creative director modules | Rich but high-coupling due to legacy version flags and multiple policy layers |
 | Contextual AI | `creative_planning/` | Versioned contracts, bounded outputs, local cache/replay, existing renderer remains authoritative |
@@ -163,7 +164,7 @@ Do not expose this server beyond loopback until input containment, origin/auth p
 
 ### Strengths
 
-- 1,167 passing tests cover style versions, timing, chunking, transcript normalization, typography, composition, placement, occlusion, podcast behavior, classification, multi-axis routing, word prominence, creative direction/planning, production defaults, and pipeline wiring.
+- 1,169 passing tests cover style versions, timing, chunking, transcript normalization, typography, composition, placement, occlusion, podcast behavior, classification, multi-axis routing, word prominence, creative direction/planning, production defaults, and pipeline wiring.
 - Tests are fast enough for every-change execution on this machine (33 seconds).
 - Pure logic is tested without requiring external APIs or live model downloads.
 - `tests/conftest.py` stabilizes platform typography behavior.
@@ -217,7 +218,7 @@ Documentation coverage is broad, but the main documents are no longer mutually c
 
 Known drift at this commit:
 
-- `README.md` still advertises 690+ tests rather than 1,167.
+- `README.md` still advertises 690+ tests rather than 1,169.
 - `docs/SYSTEM_ARCHITECTURE.md` still claims cross-platform GitHub Actions CI, which no longer exists.
 - `docs/creative-planning/README.md` says contextual planning is opt-in, CPU-only, defaults to Qwen/SmolVLM, batches 24 captions, and uses `--style-version`; current CLI defaults AI creative/vision on for V3, defaults to Ollama `llama3.2`/`moondream`, batches four targets, and uses `--style`.
 - Creative-planning validation counts in subsystem docs are historical snapshots and disagree with the current suite.

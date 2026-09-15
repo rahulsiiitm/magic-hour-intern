@@ -13,10 +13,10 @@ from typing import Any
 
 from PIL import Image, ImageDraw, ImageFont
 
-from magic_hour_subtitles.caption_analysis import analyze_captions
-from magic_hour_subtitles.caption_composition import CaptionComposition, CaptionCompositionPolicy
-from magic_hour_subtitles.caption_style_presets import apply_caption_style_preset, resolve_caption_style_preset
-from magic_hour_subtitles.creative_intent import (
+from src.caption_analysis import analyze_captions
+from src.caption_composition import CaptionComposition, CaptionCompositionPolicy
+from src.caption_style_presets import apply_caption_style_preset, resolve_caption_style_preset
+from src.creative_intent import (
     CreativeCaptionIntent,
     CreativeIntentMode,
     PlacementTendency,
@@ -24,10 +24,10 @@ from magic_hour_subtitles.creative_intent import (
     VisualIntensity,
     resolve_creative_intent,
 )
-from magic_hour_subtitles.layout import LayoutEngine, resolve_visual_config
-from magic_hour_subtitles.models import Caption, LayoutConfig, StyleConfig, VideoInfo, Word
-from magic_hour_subtitles.renderer import SubtitleRenderer
-from magic_hour_subtitles.style_resolver import StyleBehavior, StyleVersion
+from src.layout import LayoutEngine, resolve_visual_config
+from src.models import Caption, LayoutConfig, StyleConfig, VideoInfo, Word
+from src.renderer import SubtitleRenderer
+from src.style_resolver import StyleBehavior, StyleVersion
 
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT_DIR = ROOT / "outputs" / "creative_v1"

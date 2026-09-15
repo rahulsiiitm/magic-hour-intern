@@ -27,13 +27,13 @@ VLM, and rendering without `--ai-creative` loads neither model.
 
 ```powershell
 # Text context only:
-.venv/Scripts/python.exe -m magic_hour_subtitles input.mp4 -o output.mp4 --style-version v3 --ai-creative
+.venv/Scripts/python.exe -m src input.mp4 -o output.mp4 --style-version v3 --ai-creative
 
 # Add sampled frames, local audio cues, and one bounded visual repair pass:
-.venv/Scripts/python.exe -m magic_hour_subtitles input.mp4 -o output.mp4 --style-version v3 --ai-creative --ai-vision --ai-audio --ai-review
+.venv/Scripts/python.exe -m src input.mp4 -o output.mp4 --style-version v3 --ai-creative --ai-vision --ai-audio --ai-review
 
 # No model calls: apply saved creative decisions to the matching source/timeline.
-.venv/Scripts/python.exe -m magic_hour_subtitles input.mp4 -o replay.mp4 --style-version v3 --creative-plan output.creative/plan.json
+.venv/Scripts/python.exe -m src input.mp4 -o replay.mp4 --style-version v3 --creative-plan output.creative/plan.json
 ```
 
 Replay avoids creative-model calls; normal transcription/alignment still runs

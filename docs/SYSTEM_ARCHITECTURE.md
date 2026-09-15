@@ -6,7 +6,7 @@ This is the handoff document for the next upgrade. It records the implemented sy
 
 ## Runtime flow
 
-`run_pipeline()` in `magic_hour_subtitles/pipeline.py` is the end-to-end product orchestrator.
+`run_pipeline()` in `src/pipeline.py` is the end-to-end product orchestrator.
 
 1. Read `VideoInfo`, extract audio, and transcribe with local `faster-whisper`.
 2. Optionally align supplied transcript text; for V3 English, optionally refine words with Wav2Vec2 acoustic alignment. Normalize numeric and transcript tokens.
@@ -55,7 +55,7 @@ Automatic analysis can choose among approved policies; it must not silently over
 
 | Interface | Use | Notes |
 | --- | --- | --- |
-| CLI | `python -m magic_hour_subtitles INPUT -o OUTPUT` | Standard product entry point; `cli.py` builds `PipelineConfig`. |
+| CLI | `python -m src INPUT -o OUTPUT` | Standard product entry point; `cli.py` builds `PipelineConfig`. |
 | Python | `run_pipeline(config, ...)` | `PipelineDiagnostics` captures completed-run observations. |
 | Colab | `notebooks/Magic_Hour_Dynamic_Subtitles_Demo.ipynb` | Keep exposed controls aligned with CLI behavior. |
 | Benchmarks | `scripts/generate_baselines.py`, `scripts/evaluate_benchmarks.py` | Real-media review workflow; generated artifacts are ignored intentionally. |

@@ -4,14 +4,14 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping, Sequence
 
-from magic_hour_subtitles.content_classification import (
+from src.understanding.content_classification import (
     GenreCandidate,
     GenrePrediction,
     HeuristicTranscriptGenreClassifier,
     VideoGenre,
     genre_to_content_category,
 )
-from magic_hour_subtitles.semantic_genre import (
+from src.understanding.semantic_genre import (
     GENRE_DESCRIPTIONS,
     HybridTranscriptGenreClassifier,
     SEMANTIC_GENRES,

@@ -35,7 +35,7 @@ class CreativeTests(unittest.TestCase):
         with self.assertRaises(ValueError):CreativeSegment(0,1,typography_role='invented').to_dict()
 
     def test_production_isolation(self):
-        for path in (Path(__file__).resolve().parents[1]/'magic_hour_subtitles').glob('*.py'):
+        for path in (Path(__file__).resolve().parents[1]/'src').glob('*.py'):
             for node in ast.walk(ast.parse(path.read_text(encoding='utf-8'))):
                 if isinstance(node,ast.ImportFrom): self.assertNotIn('creative_editing',node.module or '')
                 if isinstance(node,ast.Import): self.assertTrue(all('creative_editing' not in n.name for n in node.names))

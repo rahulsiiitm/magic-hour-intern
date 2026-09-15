@@ -12,22 +12,22 @@ from PIL import Image
 if __package__ in {None, ""}:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from magic_hour_subtitles.caption_analysis import analyze_captions
-from magic_hour_subtitles.caption_composition import (
+from src.caption_analysis import analyze_captions
+from src.caption_composition import (
     PRESET_COMPOSITION_PREFERENCES,
     CaptionComposition,
     CaptionCompositionPolicy,
     apply_composition_effects,
 )
-from magic_hour_subtitles.caption_style_presets import (
+from src.caption_style_presets import (
     apply_caption_style_preset,
     caption_style_preset_metadata,
     resolve_caption_style_preset,
 )
-from magic_hour_subtitles.ffmpeg import get_video_info
-from magic_hour_subtitles.layout import LayoutEngine, resolve_visual_config
-from magic_hour_subtitles.models import Caption, LayoutConfig, StyleConfig, Word
-from magic_hour_subtitles.renderer import SubtitleRenderer
+from src.ffmpeg import get_video_info
+from src.layout import LayoutEngine, resolve_visual_config
+from src.models import Caption, LayoutConfig, StyleConfig, Word
+from src.renderer import SubtitleRenderer
 from scripts.benchmark_utils import write_json
 from scripts.evaluate_caption_style_presets import (
     CONTACT_FRAME_SECONDS,

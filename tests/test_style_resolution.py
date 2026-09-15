@@ -4,13 +4,13 @@ from __future__ import annotations
 
 import unittest
 
-from magic_hour_subtitles.models import LayoutConfig, PipelineConfig, StyleConfig
-from magic_hour_subtitles.presets import (
+from src.models import LayoutConfig, PipelineConfig, StyleConfig
+from src.presets import (
     resolve_legacy_preset_style,
     resolve_platform_preset,
     resolve_preset,
 )
-from magic_hour_subtitles.style_resolver import (
+from src.style_resolver import (
     StyleVersion,
     resolve_pipeline_style,
     resolve_style_behavior,
