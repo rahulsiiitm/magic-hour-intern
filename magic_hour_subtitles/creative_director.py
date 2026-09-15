@@ -277,6 +277,7 @@ class CreativeDirector:
         plans: list[CaptionPlan],
         bible: VideoStyleBible,
         prosody_profiles: list[Any] | None = None,
+        word_prominence: Sequence[Sequence[Any]] | None = None,
     ) -> list[CaptionTreatmentPlan]:
         """Generate structured CaptionTreatmentPlan for each caption with contextual awareness and pacing."""
         M = len(plans)
@@ -297,6 +298,16 @@ class CreativeDirector:
             intent, span, role = self._classify_moment_intent(
                 curr_text, prev_text, next_text, plans[i], bible
             )
+            if word_prominence and i < len(word_prominence):
+                prominent = next(
+                    (item for item in word_prominence[i] if item.selected),
+                    None,
+                )
+                if prominent is not None and prominent.semantic_score >= 0.70:
+                    span = (prominent.word_index,)
+                    role = prominent.role
+                    if intent is CaptionIntent.NEUTRAL_INFORMATION:
+                        intent = CaptionIntent.EXPLANATION
             raw_candidates.append((intent, span, role))
 
         # Second pass: pacing budget enforcement

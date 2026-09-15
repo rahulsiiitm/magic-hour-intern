@@ -94,6 +94,7 @@ from .styles import (
     apply_style_profile,
 )
 from .semantic_genre import build_transcript_classifier
+from .speech.prominence import analyze_word_prominence, apply_word_prominence
 from .visual_genre import classify_video_visual
 from .transcriber import transcribe
 from .transcript_normalizer import (
@@ -619,6 +620,7 @@ def run_pipeline(
             from .typography import FONT_REGISTRY
 
             prosody_profiles = []
+            word_prominence = ()
             prosody_active = False
             try:
                 prosody_profiles = extract_audio_prosody(audio_path, plans, words=words)
@@ -627,6 +629,10 @@ def run_pipeline(
                 prosody_active = bool(prosody_profiles and any(p.confidence > 0 for p in prosody_profiles))
             except Exception:
                 prosody_active = False
+            try:
+                word_prominence = analyze_word_prominence(audio_path, plans)
+            except Exception:
+                word_prominence = ()
 
             director = CreativeDirector()
             bible = director.plan_video(
@@ -634,7 +640,12 @@ def run_pipeline(
                 semantic_category or ContentCategory.OTHER,
                 visual_character=character,
             )
-            treatments = director.plan_captions(plans, bible, prosody_profiles=prosody_profiles)
+            treatments = director.plan_captions(
+                plans,
+                bible,
+                prosody_profiles=prosody_profiles,
+                word_prominence=word_prominence,
+            )
             if treatments:
                 plans = [
                     replace(plans[i], treatment_plan=treatments[i])
@@ -685,6 +696,17 @@ def run_pipeline(
                     director_bible=asdict(bible),
                     numeric_font=bible.numeric_font,
                     treated_moments=sum(1 for t in treatments if getattr(t.intent, "value", str(t.intent)) != "neutral_information"),
+                    prominent_words=[
+                        {
+                            "caption_index": caption_index,
+                            "word": item.text,
+                            "score": round(item.score, 3),
+                            "reasons": item.reasons,
+                        }
+                        for caption_index, caption_scores in enumerate(word_prominence)
+                        for item in caption_scores
+                        if item.selected
+                    ],
                 )
             else:
                 creative_diagnostics.update(profile=asdict(creative_profile),selected="magic-hour-v3-safe")

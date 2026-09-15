@@ -4,7 +4,7 @@
 
 Magic Hour is a substantial local video-captioning application, not a caption-rendering prototype. The tracked product path now includes transcription and acoustic alignment, deterministic and contextual caption planning, content-aware style policy, scene-aware placement, optional foreground compositing, transactional MP4 generation, replayable creative plans, a local browser studio, benchmark tooling, and a large deterministic regression suite.
 
-The codebase is currently healthy at the unit/integration-test level: **1,162 pytest tests and 153 unittest subtests pass** on the inspected Windows environment. The production safety invariants for upper placements, stable anchors, and cut-tail trimming are covered. Output promotion is now transactional. The main engineering risks have shifted to:
+The codebase is currently healthy at the unit/integration-test level: **1,167 pytest tests and 153 unittest subtests pass** on the inspected Windows environment. The production safety invariants for upper placements, stable anchors, and cut-tail trimming are covered. Output promotion is now transactional. The main engineering risks have shifted to:
 
 1. absence of a current automated CI gate;
 2. release evidence that is local, ignored, and partly older than the latest implementation;
@@ -35,8 +35,8 @@ The package has 131 classes and 456 functions. The largest production modules ar
 | Check | Result |
 | --- | --- |
 | Working tree before this implementation | One pre-existing tracked benchmark-video deletion; prior classifier changes committed as `e58c843` |
-| Test collection | 1,162 tests collected |
-| Full local test run | 1,162 passed; 153 subtests passed; 45.71 seconds |
+| Test collection | 1,167 tests collected |
+| Full local test run | 1,167 passed; 153 subtests passed; 45.74 seconds |
 | Test warnings | Two uses of deprecated Pillow `Image.getdata`; removal is scheduled for Pillow 14 |
 | Benchmark environment | Ready on Python 3.12.14; FFmpeg 7.1, faster-whisper 1.2.1, CTranslate2 4.8.2, Ultralytics 8.4.138, OpenCV 5.0.0, Pillow 12.3.0, NumPy 2.5.2 |
 | Accelerator visibility | CTranslate2 reports one CUDA device |
@@ -107,7 +107,7 @@ These invariants are one of the strongest parts of the project. They are encoded
 | Acoustic timing | Integrated for speech-anchored flow | Wav2Vec2 refinement and fallback behavior tested; model startup/runtime is environment-sensitive |
 | Caption chunking | Integrated | Greedy production path and opt-in global phrase-aware path both retained for compatibility |
 | Classification | Integrated, opt-in | Profile schema V2 separates transcript-owned semantic format from visual presentation. On six labelled development videos it scored 6/6 semantic format/category, 5/6 presentation, 6/6 visual character, and 6/6 tone. Speaker mode remains UNKNOWN without diarization. These are development results, not holdout evidence. The older visual-only result remains 23/31 with no sealed holdout. |
-| Deterministic creative policy | Integrated | Content profiles, presets, Creative Director V2, semantic font roles, effects, and motion feed the normal renderer |
+| Deterministic creative policy | Integrated | Content profiles, presets, Creative Director V2, semantic font roles, word-level acoustic prominence, effects, and motion feed the normal renderer |
 | Contextual Creative Planning V2 | Integrated and default in CLI V3 | Local Ollama or Transformers backend, atomic response cache, strict contracts, replay, and optional review; quality/latency still variable |
 | Scene-aware placement | Integrated | General and podcast planners use reduced visual maps and conservative fallback |
 | Podcast short/long form | Integrated | Duration routing, short editorial policy, and long-form speaker-adjacent planning exist; some docs/docstrings still call these paths evaluation-only |
@@ -163,7 +163,7 @@ Do not expose this server beyond loopback until input containment, origin/auth p
 
 ### Strengths
 
-- 1,162 passing tests cover style versions, timing, chunking, transcript normalization, typography, composition, placement, occlusion, podcast behavior, classification, multi-axis routing, creative direction/planning, production defaults, and pipeline wiring.
+- 1,167 passing tests cover style versions, timing, chunking, transcript normalization, typography, composition, placement, occlusion, podcast behavior, classification, multi-axis routing, word prominence, creative direction/planning, production defaults, and pipeline wiring.
 - Tests are fast enough for every-change execution on this machine (33 seconds).
 - Pure logic is tested without requiring external APIs or live model downloads.
 - `tests/conftest.py` stabilizes platform typography behavior.
@@ -217,7 +217,7 @@ Documentation coverage is broad, but the main documents are no longer mutually c
 
 Known drift at this commit:
 
-- `README.md` still advertises 690+ tests rather than 1,162.
+- `README.md` still advertises 690+ tests rather than 1,167.
 - `docs/SYSTEM_ARCHITECTURE.md` still claims cross-platform GitHub Actions CI, which no longer exists.
 - `docs/creative-planning/README.md` says contextual planning is opt-in, CPU-only, defaults to Qwen/SmolVLM, batches 24 captions, and uses `--style-version`; current CLI defaults AI creative/vision on for V3, defaults to Ollama `llama3.2`/`moondream`, batches four targets, and uses `--style`.
 - Creative-planning validation counts in subsystem docs are historical snapshots and disagree with the current suite.

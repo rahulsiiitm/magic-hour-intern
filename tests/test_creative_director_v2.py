@@ -37,6 +37,7 @@ from magic_hour_subtitles.prosody import (
     compute_motion_factors,
     extract_audio_prosody,
 )
+from magic_hour_subtitles.speech.prominence import WordProminence
 from magic_hour_subtitles.typography import FONT_REGISTRY, measure_word
 
 
@@ -60,6 +61,25 @@ def _make_plan(words_text: list[str], start: float = 0.0, step: float = 0.5) -> 
 
 
 class TestCreativeDirectorV2:
+    def test_word_prominence_supplies_natural_emphasis(self):
+        director = CreativeDirector()
+        plan = _make_plan(["the", "discipline", "works"])
+        bible = director.plan_video(plan.caption.words, ContentCategory.EDUCATIONAL_TUTORIAL)
+        prominence = ((
+            WordProminence(0, "the", .30, .60, 0.0, .2, SemanticFontRole.BASE),
+            WordProminence(
+                1, "discipline", .81, .78, .88, .5,
+                SemanticFontRole.KEYWORD, selected=True,
+            ),
+            WordProminence(2, "works", .55, .55, .48, .4, SemanticFontRole.KEYWORD),
+        ),)
+
+        treatment = director.plan_captions(
+            [plan], bible, word_prominence=prominence,
+        )[0]
+
+        assert treatment.emphasis_span == (1,)
+
     def test_01_style_bible_generation(self):
         director = CreativeDirector()
         words = [_word("hello", 0.0, 1.0)]

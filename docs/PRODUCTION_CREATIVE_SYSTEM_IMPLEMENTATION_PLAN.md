@@ -72,6 +72,13 @@ This is deliberately narrower than “AI creates the design.” It is also more 
   presentation classifier is also required to replace the remaining ambiguous
   talking-head abstention. Measured per-scene contrast scoring and learned
   candidate ranking remain the next palette slice.
+- Added the first `speech/` layer with word-level prominence scoring. It scores
+  every word from relative energy, pitch, duration, onset, pauses, semantic
+  role, and phrase position; excludes filler words; selects at most one word per
+  caption; and caps selected captions at 45%. Creative Director consumes the
+  selected word while style policies remain responsible for its visual form.
+  A real Asus pass selected 9/32 caption moments. The weights are development
+  defaults and still require a labelled prominence benchmark.
 
 The repository already contains most of the required primitives:
 

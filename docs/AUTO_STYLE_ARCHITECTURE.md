@@ -96,6 +96,12 @@ renderer parameters.
 | Real-video benchmark | **IMPLEMENTED** |
 | Advanced VLM | **PLANNED** |
 | Emotion / energy analysis | **PLANNED** |
+| Word-level acoustic + semantic prominence | **IMPLEMENTED (development weights)** |
+
+The speech layer lives in `magic_hour_subtitles/speech/`. `prominence.py`
+produces bounded per-word component scores and a restrained selection flag.
+The Creative Director may consume that flag as emphasis evidence, but the
+speech layer cannot choose fonts, colors, placement, or renderer parameters.
 
 Automatic classification is opt-in through `--auto-classify-content`. It reuses
 the normalized Whisper transcript and never performs a second transcription.
