@@ -12,6 +12,7 @@ from magic_hour_subtitles.visual_genre import (
     LocalCLIPGenreModel,
     OpenCVFrameDecoder,
     SemanticVisualGenreClassifier,
+    VISUAL_CATEGORY_PROMPTS,
     classify_video_visual,
     make_contact_sheet,
 )
@@ -132,6 +133,36 @@ class VisualGenreTests(unittest.TestCase):
             prediction = CategoryVisualGenreClassifier(LocalCLIPCategoryModel()).classify(frames)
         self.assertIs(prediction.genre, VideoGenre.UNKNOWN)
         self.assertTrue(loader.call_args.kwargs['local_files_only'])
+        self.assertFalse(loader.call_args.kwargs['use_fast'])
+
+    def test_coarse_category_model_caches_text_features(self):
+        import torch
+
+        frames = (RepresentativeFrame(0, Image.new('RGB', (20, 30))),)
+        processor = Mock()
+        prompt_count = sum(len(items) for items in VISUAL_CATEGORY_PROMPTS.values())
+        processor.side_effect = lambda **kwargs: (
+            {
+                'input_ids': torch.ones((prompt_count, 2), dtype=torch.long),
+                'attention_mask': torch.ones((prompt_count, 2), dtype=torch.long),
+            }
+            if 'text' in kwargs else
+            {'pixel_values': torch.ones((1, 3, 2, 2))}
+        )
+        model = Mock()
+        model.cpu.return_value = model
+        model.eval.return_value = model
+        model.get_text_features.return_value = torch.ones((prompt_count, 2))
+        model.get_image_features.return_value = torch.ones((1, 2))
+        with (
+            patch('transformers.CLIPProcessor.from_pretrained', return_value=processor),
+            patch('transformers.CLIPModel.from_pretrained', return_value=model),
+        ):
+            classifier = LocalCLIPCategoryModel()
+            classifier.classify(frames)
+            classifier.classify(frames)
+        model.get_text_features.assert_called_once()
+        self.assertEqual(model.get_image_features.call_count, 2)
 
     def test_category_support_and_visual_rescue(self):
         t = GenrePrediction(VideoGenre.PRODUCT_REVIEW, .75)

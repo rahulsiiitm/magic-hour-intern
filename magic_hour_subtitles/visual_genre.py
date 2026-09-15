@@ -188,38 +188,51 @@ class LocalCLIPCategoryModel:
         self.model_name = model_name
         self.model = None
         self.processor = None
+        self._text_features = None
 
     def classify(self, frames):
         import torch
         from transformers import CLIPModel, CLIPProcessor
 
+        prompt_counts = {len(items) for items in VISUAL_CATEGORY_PROMPTS.values()}
+        if len(prompt_counts) != 1:
+            raise ValueError("Visual categories must have equal prompt counts")
+        prompts_per_genre = prompt_counts.pop()
+        genres = tuple(VISUAL_CATEGORY_PROMPTS)
+
         if self.model is None:
             self.processor = CLIPProcessor.from_pretrained(
-                self.model_name, local_files_only=True,
+                self.model_name, local_files_only=True, use_fast=False,
             )
             self.model = CLIPModel.from_pretrained(
                 self.model_name, local_files_only=True,
             ).cpu().eval()
 
-        genres = tuple(VISUAL_CATEGORY_PROMPTS)
-        prompts = [
-            f"A video frame showing {prompt}."
-            for genre in genres
-            for prompt in VISUAL_CATEGORY_PROMPTS[genre]
-        ]
-        prompt_counts = {len(items) for items in VISUAL_CATEGORY_PROMPTS.values()}
-        if len(prompt_counts) != 1:
-            raise ValueError("Visual categories must have equal prompt counts")
-        prompts_per_genre = prompt_counts.pop()
-        inputs = self.processor(
-            text=prompts,
+        if self._text_features is None:
+            prompts = [
+                f"A video frame showing {prompt}."
+                for genre in genres
+                for prompt in VISUAL_CATEGORY_PROMPTS[genre]
+            ]
+            text_inputs = self.processor(
+                text=prompts, return_tensors="pt", padding=True,
+            )
+            with torch.inference_mode():
+                text_features = self.model.get_text_features(**text_inputs)
+                self._text_features = text_features / torch.linalg.vector_norm(
+                    text_features, dim=-1, keepdim=True,
+                )
+
+        image_inputs = self.processor(
             images=[frame.image for frame in frames],
             return_tensors="pt",
-            padding=True,
         )
         with torch.inference_mode():
-            output = self.model(**inputs)
-            similarities = output.image_embeds @ output.text_embeds.T
+            image_features = self.model.get_image_features(**image_inputs)
+            image_features = image_features / torch.linalg.vector_norm(
+                image_features, dim=-1, keepdim=True,
+            )
+            similarities = image_features @ self._text_features.T
             grouped = similarities.reshape(
                 similarities.shape[0], len(genres), prompts_per_genre,
             )
