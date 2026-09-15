@@ -28,7 +28,6 @@ from .caption_style_presets import (
 from .podcast_placement import (
     PodcastPlacementPlanner,
     PodcastStabilityConfig,
-    is_podcast_category,
     trim_post_speech_tails_at_cuts,
 )
 from .compositor import compose
@@ -39,6 +38,8 @@ from .content_profile import (
     ContentFormat,
     ContentStyleProfiler,
     format_to_content_category,
+    resolve_layout_category,
+    resolve_podcast_category,
 )
 from .ffmpeg import extract_audio, get_video_info
 from .font_profiles import font_profile_metadata
@@ -166,6 +167,8 @@ def run_pipeline(
     placement_fallback_reason = ""
     content_classification = None
     content_style_profile = None
+    semantic_category = None
+    layout_category = None
     template_selection = None
     transcript_prediction = None
     visual_prediction = None
@@ -278,22 +281,42 @@ def run_pipeline(
         )
         creative_diagnostics["content_style_profile"] = asdict(content_style_profile)
 
+    semantic_category = (
+        content_style_profile.category
+        if content_style_profile is not None
+        else effective_category
+    )
+    layout_category = (
+        resolve_layout_category(content_style_profile)
+        if content_style_profile is not None
+        else effective_category
+    )
+    podcast_category = (
+        resolve_podcast_category(content_style_profile)
+        if content_style_profile is not None
+        else effective_category
+    )
+    creative_diagnostics.update({
+        "semantic_category": getattr(semantic_category, "value", None),
+        "layout_category": getattr(layout_category, "value", None),
+    })
+
     podcast_format, podcast_format_source = resolve_podcast_format(
-        effective_category,
+        podcast_category,
         video_info.duration,
         manual_override=config.podcast_format,
     )
 
-    if effective_category is not None or config.caption_behavior_override is not None:
+    if layout_category is not None or config.caption_behavior_override is not None:
         behavior_policy = resolve_caption_behavior_policy(
-            effective_category or ContentCategory.OTHER,
+            layout_category or ContentCategory.OTHER,
             manual_override=config.caption_behavior_override,
         )
         behavior_policy_source = (
             "manual" if config.caption_behavior_override is not None else "category"
         )
-    if effective_category is not None:
-        profile = STYLE_SELECTOR.select(effective_category)
+    if semantic_category is not None:
+        profile = STYLE_SELECTOR.select(semantic_category)
         if profile.placement_policy is not PlacementPolicyType.BOTTOM_CENTER_SAFE:
             raise ValueError(f"Placement policy not implemented: {profile.placement_policy.value}")
         if style_behavior.is_v3 and profile.composition_policy is not None:
@@ -315,7 +338,7 @@ def run_pipeline(
             )
             creative_diagnostics["template_selection"] = asdict(template_selection)
     short_form_preset = select_short_form_preset(
-        effective_category, podcast_format, is_v3=style_behavior.is_v3,
+        semantic_category, podcast_format, is_v3=style_behavior.is_v3,
         manual_preset=explicit_caption_style_preset,
     )
     if short_form_preset is not None:
@@ -435,7 +458,7 @@ def run_pipeline(
             creative_diagnostics["palette_selection"] = asdict(palette_selection)
         typography_selection = {
             "content_category": (
-                effective_category.value if effective_category is not None else None
+                semantic_category.value if semantic_category is not None else None
             ),
             **caption_style_preset_metadata(
                 caption_style_preset,
@@ -445,7 +468,7 @@ def run_pipeline(
     elif profile is not None:
         typography_selection = {
             "content_category": (
-                effective_category or ContentCategory.OTHER
+                semantic_category or ContentCategory.OTHER
             ).value,
             "style_family": profile.style_family.value,
             **font_profile_metadata(profile.font_category),
@@ -468,7 +491,7 @@ def run_pipeline(
             placement_mode = "smart" if config.smart_placement else resolved_layout.position
             print(
                 "CAPTION BEHAVIOR: "
-                f"category={(effective_category or ContentCategory.OTHER).value}, "
+                f"category={(layout_category or ContentCategory.OTHER).value}, "
                 f"category_source={content_category_source}, "
                 f"podcast_format={podcast_format.value if podcast_format else 'n/a'}, "
                 f"podcast_format_source={podcast_format_source}, "
@@ -576,7 +599,7 @@ def run_pipeline(
             if creative_profile is None:
                 density, character = sample_visual_intent(input_path, video_info.duration)
                 creative_profile = CreativeProfiler().profile(
-                    words, effective_category,
+                    words, semantic_category,
                     category_confidence=(
                         content_classification.confidence
                         if content_classification is not None else 1.0
@@ -608,7 +631,7 @@ def run_pipeline(
             director = CreativeDirector()
             bible = director.plan_video(
                 words,
-                effective_category or ContentCategory.OTHER,
+                semantic_category or ContentCategory.OTHER,
                 visual_character=character,
             )
             treatments = director.plan_captions(plans, bible, prosody_profiles=prosody_profiles)
@@ -678,14 +701,13 @@ def run_pipeline(
                 analyses = analyzer.analyze(input_path, video_info)
                 _is_podcast_v3 = (
                     style_behavior.is_v3
-                    and effective_category is not None
-                    and is_podcast_category(effective_category.value)
+                    and podcast_format is not None
                 )
                 if _is_podcast_v3:
                     podcast_planner = PodcastPlacementPlanner(
                         video_info,
                         resolved_layout,
-                        category=effective_category.value,
+                        category=ContentCategory.PODCAST_INTERVIEW.value,
                         stability=PodcastStabilityConfig(enable_v1_1=True),
                         speaker_adjacent=podcast_format is PodcastFormat.LONG_FORM,
                     )
@@ -753,7 +775,7 @@ def run_pipeline(
             states, placement_plans, contextual_report = run_contextual_planning(
                 config, input_path, video_info, plans, states, placement_plans,
                 resolved_style, resolved_layout, analyses=analyses,
-                category=getattr(effective_category, "value", None),
+                category=getattr(semantic_category, "value", None),
                 content_profile=(
                     asdict(content_style_profile)
                     if content_style_profile is not None else None
@@ -822,7 +844,7 @@ def run_pipeline(
                 placement_plans,
                 engine,
                 video_info,
-                effective_category=effective_category.value if effective_category is not None else None,
+                effective_category=semantic_category.value if semantic_category is not None else None,
                 planner_type=planner_type,
                 composition_policy=composition_policy.composition.value if composition_policy is not None else None,
             )
@@ -859,7 +881,7 @@ def run_pipeline(
             f"/{behavior_policy.motion_intensity.value}"
             if behavior_policy is not None else ""
         )
-    elif effective_category is not None:
+    elif semantic_category is not None:
         animation_policy = style_behavior.version.value
 
     if config.auto_classify_content:
@@ -878,7 +900,10 @@ def run_pipeline(
             f"{content_classification.confidence:.3f}"
             if content_classification is not None else "manual"
         )
-        print(f"Final category: {(effective_category or ContentCategory.OTHER).value}")
+        print(f"Semantic category: {(semantic_category or ContentCategory.OTHER).value}")
+        if content_style_profile is not None:
+            print(f"Presentation: {content_style_profile.presentation_format.value}")
+        print(f"Layout category: {(layout_category or ContentCategory.OTHER).value}")
         if podcast_format is not None:
             print(f"Podcast format: {podcast_format.value} ({podcast_format_source})")
         print(f"Final confidence: {final_confidence}")
@@ -905,7 +930,7 @@ def run_pipeline(
             if (config.ai_creative or config.creative_plan)
             else "deterministic"
         )
-        cat_name = (effective_category or ContentCategory.OTHER).value if effective_category else "none"
+        cat_name = (semantic_category or ContentCategory.OTHER).value if semantic_category else "none"
         style_name = profile.style_family.value if profile else "default"
         comp_name = composition_policy.composition.value if composition_policy else "default"
         place_name = "smart" if config.smart_placement else resolved_layout.position
@@ -976,6 +1001,8 @@ def run_pipeline(
             caption_behavior_policy=behavior_policy,
             content_category_source=content_category_source,
             content_format_source=content_format_source,
+            semantic_category=semantic_category,
+            layout_category=layout_category,
             behavior_policy_source=behavior_policy_source,
             placement_source=placement_source,
             preferred_placement_regions=(

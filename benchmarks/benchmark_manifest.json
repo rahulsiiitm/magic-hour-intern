@@ -2,13 +2,13 @@
   "videos": [
     {
       "id": "asus_product_tech",
-      "input": "benchmarks/inputs/asus_product_tech.mp4",
+      "input": "assets/asus_product_tech.mp4",
       "category": "product_tech",
       "notes": "ASUS Zephyrus Duo product review and demonstration"
     },
     {
       "id": "tom_holland_social_anxiety_01",
-      "input": "benchmarks/inputs/tom_holland_social_anxiety_01.mp4",
+      "input": "assets/tom_holland_social_anxiety_01.mp4",
       "category": "talking_head",
       "notes": "podcast/interview-style talking head"
     },

@@ -4,15 +4,16 @@
 
 Extend the current subtitle pipeline so a video can eventually select an appropriate visual treatment without creating a renderer or template per content genre. The universal/base subtitle behavior must remain good enough for any video; automatic styling should apply bounded category and emotion adjustments on top of it.
 
-The intended separation is:
+The implemented V2 profile separation is:
 
 ```text
 video
-  -> video understanding
-  -> content category
-  -> universal base style + category overrides
+  |-> transcript semantics -> primary format/category -> template/typography
+  |-> representative frames -> presentation -> placement behavior
+  |-> visual measurements + tone -> registered palette
+  `-> compatible semantic + presentation evidence -> podcast treatment
   -> emotion/energy modulation
-  -> resolved typography + effects + PlacementPolicy
+  -> resolved typography + effects + safe PlacementPolicy
   -> spatial analysis only when the policy is adaptive
   -> existing chunking, semantics, placement, layout, rendering, and compositing
 ```
@@ -69,10 +70,13 @@ VIDEO
   -> PlacementPolicy
 ```
 
-`VideoGenre` describes the video's semantic format, such as `product-review`,
-`tutorial`, or `podcast`. A pure mapping reduces that detail to the broader
-`ContentCategory` consumed by the existing style resolver. Classification never
-selects fonts, effects, placement coordinates, or renderer behavior directly.
+`VideoGenre` now describes semantic meaning only. `PresentationFormat` describes
+observable visual structure such as interview, talking head, B-roll, action, or
+screen recording. `ContentStyleProfile` schema version 2 preserves both. The
+template resolver consumes semantic format, placement behavior consumes
+presentation, and the palette resolver consumes bounded tone and visual
+character. None of these classifiers emits fonts, colors, coordinates, or raw
+renderer parameters.
 
 | Capability | Status |
 |---|---|
@@ -104,8 +108,10 @@ with diagnostic evidence. No checkpoint is downloaded.
 
 ```text
 VIDEO
-  |-- transcript -> transcript classifier --|
-  |-- 1–5 representative frames -> CLIP ----|-> GenreFusion -> VideoGenre -> ContentCategory
+  |-- transcript -> semantic format/category ----------------> template
+  |-- 1–5 representative frames -> visual presentation ------> placement
+  |-- tone + measured lighting/contrast ----------------------> palette
+  `-- compatible semantic/presentation evidence -------------> podcast policy
 ```
 
 OpenCV seeks near 5–95% of the video and returns RGB Pillow images bounded to
@@ -113,12 +119,16 @@ OpenCV seeks near 5–95% of the video and returns RGB Pillow images bounded to
 debug contact sheet is a deterministic three-column grid of 256-pixel cells,
 with aspect ratios preserved. CLIP uses individual images and ranks three
 observable prototypes for each style category before averaging across time.
-The returned genre is only that category's compatibility representative;
-visual inference does not claim a fine-grained semantic genre. Scores and
-thresholds are uncalibrated. The default 0.60/0.30 fusion weights normalize to
-2/3 transcript and 1/3 visual. Different genres within one category support each other;
-for cross-category conflict, the stronger modality wins after a `0.03`
-confidence penalty and must still clear the `0.60` acceptance threshold.
+The returned visual genre remains a compatibility representative and is mapped
+to `PresentationFormat`; it no longer overrides an accepted transcript semantic
+format. Scores and thresholds are uncalibrated. Fusion remains in diagnostics
+and as a fallback when transcript semantics abstain. Cross-axis routing is
+explicit in pipeline diagnostics as `semantic_category` and `layout_category`.
+
+Run `python scripts/evaluate_production_profiles.py --output <path>` to execute
+the labelled development-video matrix. The report scores semantic format,
+category, presentation, visual character, tone, and speaker mode independently.
+Speaker mode is expected to remain UNKNOWN until diarization is integrated.
 
 Run `python scripts/evaluate_visual_classification.py --debug-dir outputs/classification_debug`
 for the local video manifest. Paths are resolved relative to the manifest;

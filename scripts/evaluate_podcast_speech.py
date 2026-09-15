@@ -32,7 +32,7 @@ SAMPLES = {
                       cache="outputs/podcast_placement_v1", probe="clip_0_podcast_placement_v1_source"),
     "single_mixed": dict(video="benchmarks/inputs/genre_expansion/podcast_single_speaker_01.webm", start=0, duration=30,
                          probe="clip_1_genre_expansion_podcast_single_speaker_01"),
-    "tom": dict(video="benchmarks/inputs/tom_holland_social_anxiety_01.mp4", start=0, duration=12,
+    "tom": dict(video="assets/tom_holland_social_anxiety_01.mp4", start=0, duration=12,
                 cache="outputs/day8/tom", probe="clip_2_tom_source"),
 }
 

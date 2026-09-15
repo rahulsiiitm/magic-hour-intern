@@ -171,7 +171,7 @@ class ProductionConfigurationTests(unittest.TestCase):
     def test_baseline_benchmark_configs_do_not_enable_creative_planning(self):
         """Benchmark baseline generation config must explicitly disable AI creative."""
         config, video_info = build_benchmark_config(
-            Path("benchmarks/inputs/asus_product_tech.mp4"),
+            Path("assets/asus_product_tech.mp4"),
             Path("output.mp4"),
         )
         self.assertFalse(config.ai_creative)
@@ -184,7 +184,7 @@ class ProductionConfigurationTests(unittest.TestCase):
     def test_v1_and_v2_benchmark_configs_remain_valid(self):
         """Benchmark V1 and V2 configs must disable AI creative and resolve to V1/V2."""
         config_v1, _ = build_benchmark_config(
-            Path("benchmarks/inputs/asus_product_tech.mp4"),
+            Path("assets/asus_product_tech.mp4"),
             Path("output.mp4"),
             style_v1=True,
         )
@@ -193,7 +193,7 @@ class ProductionConfigurationTests(unittest.TestCase):
         self.assertIs(behavior_v1.version, StyleVersion.V1)
 
         config_v2, _ = build_benchmark_config(
-            Path("benchmarks/inputs/asus_product_tech.mp4"),
+            Path("assets/asus_product_tech.mp4"),
             Path("output.mp4"),
             style_v2=True,
         )
@@ -422,4 +422,3 @@ class ProductionConfigurationTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
-

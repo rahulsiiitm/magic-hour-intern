@@ -22,6 +22,7 @@ from magic_hour_subtitles.content_classification import (
 )
 from magic_hour_subtitles.content_profile import (
     ContentFormat,
+    PresentationFormat,
     category_to_content_format,
     format_to_content_category,
     genre_to_content_format,
@@ -151,6 +152,53 @@ def test_manual_format_overrides_automatic_classification(tmp_path):
         assert diag.content_style_profile.primary_format is ContentFormat.EDUCATIONAL_TUTORIAL
         assert diag.caption_style_preset == CaptionStylePresetName.EDUCATIONAL_FOCUS.value
         assert diag.caption_style_preset_source == "manual_profile"
+
+
+def test_pipeline_routes_semantics_and_presentation_independently(tmp_path):
+    in_video = tmp_path / "in.mp4"
+    in_video.touch()
+    out_video = tmp_path / "out.mp4"
+    words = [
+        Word("brain", 0.0, 0.5),
+        Word("discipline", 0.5, 1.0),
+        Word("changes", 1.0, 1.5),
+        Word("habits", 1.5, 2.0),
+    ]
+    transcript = GenrePrediction(VideoGenre.EDUCATIONAL_EXPLAINER, .82)
+    visual = GenrePrediction(VideoGenre.PODCAST, .76)
+    classifier = Mock()
+    classifier.classify.return_value = transcript
+    config = PipelineConfig(
+        input_video=in_video,
+        output_video=out_video,
+        style=StyleConfig(style_v3=True),
+        layout=LayoutConfig(position="bottom-center-safe"),
+        style_v3=True,
+        auto_classify_content=True,
+    )
+
+    with (
+        patch("magic_hour_subtitles.pipeline.get_video_info", return_value=VideoInfo(1080, 1920, 3.0, 30.0)),
+        patch("magic_hour_subtitles.pipeline.build_transcript_classifier", return_value=classifier),
+        patch("magic_hour_subtitles.pipeline.classify_video_visual", return_value=visual),
+        patch("magic_hour_subtitles.pipeline.sample_visual_intent", return_value=(VisualDensity.MEDIUM, VisualCharacter.SOFT)),
+        patch("magic_hour_subtitles.pipeline.smart_placement_dependencies_available", return_value=False),
+        patch("magic_hour_subtitles.pipeline.transcribe", return_value=words),
+        patch("magic_hour_subtitles.pipeline.align_words", return_value=words),
+        patch("magic_hour_subtitles.pipeline.extract_audio"),
+        patch("magic_hour_subtitles.pipeline.compose", return_value=str(out_video)),
+    ):
+        diagnostics = Mock()
+        run_pipeline(config, video_info=VideoInfo(1080, 1920, 3.0, 30.0), diagnostics_callback=diagnostics)
+
+    diag = diagnostics.call_args.args[0]
+    assert diag.content_style_profile.primary_format is ContentFormat.EDUCATIONAL_TUTORIAL
+    assert diag.content_style_profile.presentation_format is PresentationFormat.INTERVIEW
+    assert diag.semantic_category is ContentCategory.EDUCATIONAL_TUTORIAL
+    assert diag.layout_category is ContentCategory.PODCAST_INTERVIEW
+    assert diag.caption_style_preset == CaptionStylePresetName.EDUCATIONAL_FOCUS.value
+    assert diag.podcast_format is None
+    assert diag.creative_diagnostics["palette_selection"]["palette_id"].value == "warm-editorial"
 
 
 def test_web_server_build_pipeline_config_content_format():

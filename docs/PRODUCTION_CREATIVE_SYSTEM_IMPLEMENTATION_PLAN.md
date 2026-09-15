@@ -1,7 +1,7 @@
 # Production Creative Caption System — Implementation Plan
 
-**Status:** Proposed
-**Date:** 14 September 2026
+**Status:** In implementation
+**Date:** 15 September 2026
 **Scope:** Evolve the current local-first V3 pipeline into a production-accepted, profile-driven caption system.
 **Primary decision:** Models understand and rank bounded choices; deterministic code owns the final visual result.
 
@@ -35,7 +35,7 @@ This is deliberately narrower than “AI creates the design.” It is also more 
 
 ## 2. Current foundation and migration boundary
 
-### Implementation progress — 14 September 2026
+### Implementation progress — 15 September 2026
 
 - Implemented the first production migration slice in `content_profile.py`:
   multi-axis format, tone, pace, speaker mode, visual density/character,
@@ -51,13 +51,27 @@ This is deliberately narrower than “AI creates the design.” It is also more 
 - Implemented bounded profile-to-palette selection in `palette_registry.py`.
   Automatic profiles may select only registered primary/accent/glow roles, and
   manual preset colors remain authoritative.
+- Split the former single genre decision into independently routed axes:
+  accepted transcript evidence owns semantic format/category and template;
+  accepted visual evidence owns presentation/camera mode and placement behavior;
+  tone plus measured visual character own the registered palette. Podcast
+  treatment now requires a compatible semantic/presentation profile, so an
+  interview-looking educational lesson keeps educational typography.
+- Added a six-video labelled development manifest under
+  `benchmarks/production_profiles/` and a reproducible per-axis evaluator in
+  `scripts/evaluate_production_profiles.py`. The current development result is
+  6/6 semantic format, 6/6 category, 5/6 presentation, 6/6 visual character,
+  and 6/6 tone after transcript review. This is tuning data, not a holdout or a
+  production accuracy claim.
 - Replaced fine-grained visual genre routing with eight category-level CLIP
   choices backed by multiple observable prompts. On the current local manifest,
   visual category accuracy is 23/31; the result is useful for routing but is not
   yet a production acceptance claim because no sealed holdout exists.
 - Podcast speaker mode remains explicitly degraded/unknown until diarization is
-  implemented. Measured per-scene contrast scoring and learned candidate ranking
-  remain the next palette slice.
+  implemented (0/6 on the labelled speaker axis by design). A dedicated visual
+  presentation classifier is also required to replace the remaining ambiguous
+  talking-head abstention. Measured per-scene contrast scoring and learned
+  candidate ranking remain the next palette slice.
 
 The repository already contains most of the required primitives:
 

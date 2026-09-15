@@ -27,7 +27,11 @@ def resolve_production_template(
     podcast_format: PodcastFormat | None = None,
 ) -> TemplateSelection:
     """Choose only renderer-backed templates; never invent visual parameters."""
-    common = (f"format:{profile.primary_format.value}", f"tone:{profile.tone.value}")
+    common = (
+        f"format:{profile.primary_format.value}",
+        f"presentation:{profile.presentation_format.value}",
+        f"tone:{profile.tone.value}",
+    )
     if profile.primary_format is ContentFormat.PODCAST_INTERVIEW:
         preset = (
             CaptionStylePresetName.PODCAST_SHORT_EDITORIAL

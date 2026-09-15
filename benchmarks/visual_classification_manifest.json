@@ -2,7 +2,7 @@
   "samples": [
     {
       "id": "asus-product-tech",
-      "video": "inputs/asus_product_tech.mp4",
+      "video": "../assets/asus_product_tech.mp4",
       "expected_category": "product-tech",
       "expected_genres": ["product-review", "unboxing", "tech-demo", "product-showcase"],
       "split": "dev",
@@ -11,7 +11,7 @@
     },
     {
       "id": "tom-holland-interview",
-      "video": "inputs/tom_holland_social_anxiety_01.mp4",
+      "video": "../assets/tom_holland_social_anxiety_01.mp4",
       "expected_category": "podcast-interview",
       "expected_genres": ["interview", "podcast"],
       "split": "dev",

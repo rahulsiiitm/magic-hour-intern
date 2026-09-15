@@ -89,6 +89,20 @@ class TranscriptClassifierTests(unittest.TestCase):
         self.assertIs(result.genre, VideoGenre.GAMEPLAY)
         self.assertGreaterEqual(result.confidence, 0.60)
 
+    def test_educational_video_essay(self):
+        result = self.classifier.classify(
+            "The brain reinforces a habit through neural behavior, which is the reason discipline feels difficult."
+        )
+        self.assertIs(result.genre, VideoGenre.EDUCATIONAL_EXPLAINER)
+        self.assertGreaterEqual(result.confidence, 0.60)
+
+    def test_personal_story(self):
+        result = self.classifier.classify(
+            "I remember when my father passed away and what my mum told me years ago."
+        )
+        self.assertIs(result.genre, VideoGenre.PERSONAL_STORY)
+        self.assertGreaterEqual(result.confidence, 0.60)
+
     def test_empty_and_unrelated_are_unknown(self):
         self.assertIs(self.classifier.classify("").genre, VideoGenre.UNKNOWN)
         result = self.classifier.classify("A quiet morning beside the old oak tree.")

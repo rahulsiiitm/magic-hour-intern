@@ -16,13 +16,14 @@ from .content_classification import (
     MIN_CONTENT_CONFIDENCE,
     ContentClassification,
     VideoGenre,
+    genre_to_content_category,
 )
 from .creative_profile import CreativeProfile, Mood, VisualCharacter, VisualDensity
 from .models import Word
 from .style_profiles import ContentCategory, MotionIntensity
 
 
-PROFILE_SCHEMA_VERSION = 1
+PROFILE_SCHEMA_VERSION = 2
 
 
 class ContentFormat(str, Enum):
@@ -45,6 +46,7 @@ class ProfileTone(str, Enum):
     TECHNICAL = "technical"
     DRAMATIC = "dramatic"
     CONFIDENT = "confident"
+    MOTIVATIONAL = "motivational"
 
 
 class Pace(str, Enum):
@@ -74,6 +76,17 @@ class CameraMode(str, Enum):
     SCREEN = "screen"
     MIXED = "mixed"
     DYNAMIC = "dynamic"
+    UNKNOWN = "unknown"
+
+
+class PresentationFormat(str, Enum):
+    INTERVIEW = "interview"
+    TALKING_HEAD = "talking-head"
+    DEMONSTRATION = "demonstration"
+    SCREEN_RECORDING = "screen-recording"
+    B_ROLL = "b-roll"
+    ACTION = "action"
+    SOCIAL_SCENE = "social-scene"
     UNKNOWN = "unknown"
 
 
@@ -155,6 +168,56 @@ _CAMERA_MODES = {
     ContentFormat.UNKNOWN: CameraMode.UNKNOWN,
 }
 
+_GENRE_PRESENTATIONS = {
+    VideoGenre.PODCAST: PresentationFormat.INTERVIEW,
+    VideoGenre.INTERVIEW: PresentationFormat.INTERVIEW,
+    VideoGenre.COMMENTARY: PresentationFormat.TALKING_HEAD,
+    VideoGenre.PERSONAL_STORY: PresentationFormat.TALKING_HEAD,
+    VideoGenre.TALKING_HEAD_EXPLAINER: PresentationFormat.TALKING_HEAD,
+    VideoGenre.TUTORIAL: PresentationFormat.DEMONSTRATION,
+    VideoGenre.EDUCATIONAL_EXPLAINER: PresentationFormat.DEMONSTRATION,
+    VideoGenre.LECTURE: PresentationFormat.TALKING_HEAD,
+    VideoGenre.HOW_TO: PresentationFormat.DEMONSTRATION,
+    VideoGenre.PRODUCT_REVIEW: PresentationFormat.DEMONSTRATION,
+    VideoGenre.UNBOXING: PresentationFormat.DEMONSTRATION,
+    VideoGenre.TECH_DEMO: PresentationFormat.SCREEN_RECORDING,
+    VideoGenre.PRODUCT_SHOWCASE: PresentationFormat.DEMONSTRATION,
+    VideoGenre.COMPARISON: PresentationFormat.DEMONSTRATION,
+    VideoGenre.COMEDY: PresentationFormat.SOCIAL_SCENE,
+    VideoGenre.MEME: PresentationFormat.SOCIAL_SCENE,
+    VideoGenre.CHALLENGE: PresentationFormat.ACTION,
+    VideoGenre.SOCIAL_SKIT: PresentationFormat.SOCIAL_SCENE,
+    VideoGenre.GAMEPLAY: PresentationFormat.SCREEN_RECORDING,
+    VideoGenre.GAMING_STREAM: PresentationFormat.SCREEN_RECORDING,
+    VideoGenre.SPORTS_HIGHLIGHT: PresentationFormat.ACTION,
+    VideoGenre.SPORTS_COMMENTARY: PresentationFormat.TALKING_HEAD,
+    VideoGenre.FITNESS_ACTION: PresentationFormat.ACTION,
+    VideoGenre.CINEMATIC_MONTAGE: PresentationFormat.B_ROLL,
+    VideoGenre.SHORT_FILM: PresentationFormat.B_ROLL,
+    VideoGenre.TRAVEL_STORY: PresentationFormat.B_ROLL,
+    VideoGenre.DOCUMENTARY: PresentationFormat.B_ROLL,
+    VideoGenre.UNKNOWN: PresentationFormat.UNKNOWN,
+}
+
+_PRESENTATION_CAMERAS = {
+    PresentationFormat.INTERVIEW: CameraMode.TALKING_HEAD,
+    PresentationFormat.TALKING_HEAD: CameraMode.TALKING_HEAD,
+    PresentationFormat.DEMONSTRATION: CameraMode.MIXED,
+    PresentationFormat.SCREEN_RECORDING: CameraMode.SCREEN,
+    PresentationFormat.B_ROLL: CameraMode.DYNAMIC,
+    PresentationFormat.ACTION: CameraMode.DYNAMIC,
+    PresentationFormat.SOCIAL_SCENE: CameraMode.DYNAMIC,
+    PresentationFormat.UNKNOWN: CameraMode.UNKNOWN,
+}
+
+_PRESENTATION_LAYOUT_CATEGORIES = {
+    PresentationFormat.INTERVIEW: ContentCategory.PODCAST_INTERVIEW,
+    PresentationFormat.TALKING_HEAD: ContentCategory.TALKING_HEAD,
+    PresentationFormat.B_ROLL: ContentCategory.CINEMATIC_STORY,
+    PresentationFormat.ACTION: ContentCategory.SPORTS,
+    PresentationFormat.SOCIAL_SCENE: ContentCategory.SOCIAL_ENTERTAINMENT,
+}
+
 _MOOD_TONES = {
     Mood.REFLECTIVE: ProfileTone.REFLECTIVE,
     Mood.VULNERABLE: ProfileTone.VULNERABLE,
@@ -179,6 +242,8 @@ class ContentStyleProfile:
     edit_energy: EditEnergy
     camera_mode: CameraMode
     confidence: float
+    presentation_format: PresentationFormat = PresentationFormat.UNKNOWN
+    presentation_confidence: float = 0.0
     evidence: tuple[str, ...] = ()
     degraded: bool = False
     language: str = "en"
@@ -197,12 +262,18 @@ class ContentStyleProfile:
             "visual_character": VisualCharacter,
             "edit_energy": EditEnergy,
             "camera_mode": CameraMode,
+            "presentation_format": PresentationFormat,
         }
         for name, kind in enum_fields.items():
             if not isinstance(getattr(self, name), kind):
                 raise ValueError(f"Invalid content profile {name}")
         if not math.isfinite(self.confidence) or not 0.0 <= self.confidence <= 1.0:
             raise ValueError("Content profile confidence must be finite and in [0,1]")
+        if (
+            not math.isfinite(self.presentation_confidence)
+            or not 0.0 <= self.presentation_confidence <= 1.0
+        ):
+            raise ValueError("Presentation confidence must be finite and in [0,1]")
         if not isinstance(self.language, str) or not self.language.strip():
             raise ValueError("Content profile language must be a non-empty string")
         if type(self.schema_version) is not int or self.schema_version < 1:
@@ -242,6 +313,102 @@ def _edit_energy(creative: CreativeProfile) -> EditEnergy:
     }[creative.energy]
 
 
+_MOTIVATIONAL_SIGNALS = frozenset({
+    "behavior", "belief", "brain", "change", "discipline", "goal", "goals",
+    "habit", "habits", "improve", "motivation", "neural", "progress",
+})
+
+_TECHNICAL_TONE_SIGNALS = frozenset({
+    "activation", "electrical", "mechanism", "network", "networks",
+    "neural", "neuron", "neurons",
+})
+
+_CONFIDENT_TONE_SIGNALS = frozenset({
+    "achieve", "ambition", "ambitious", "believe", "believer",
+    "confidence", "confident", "win", "winning",
+})
+
+
+def _profile_tone(
+    words: Sequence[Word],
+    creative: CreativeProfile,
+    classification: ContentClassification | None,
+) -> ProfileTone:
+    tokens = {token.lower().strip(".,!?;:\"'") for token in (word.text for word in words)}
+    if len(tokens & _TECHNICAL_TONE_SIGNALS) >= 2:
+        return ProfileTone.TECHNICAL
+    if len(tokens & _MOTIVATIONAL_SIGNALS) >= 2:
+        return ProfileTone.MOTIVATIONAL
+    if len(tokens & _CONFIDENT_TONE_SIGNALS) >= 2:
+        return ProfileTone.CONFIDENT
+    transcript_genre = (
+        classification.transcript_prediction.genre
+        if classification is not None and classification.transcript_prediction is not None
+        else VideoGenre.UNKNOWN
+    )
+    if transcript_genre in {VideoGenre.HOW_TO, VideoGenre.TUTORIAL}:
+        return ProfileTone.CONFIDENT
+    return _MOOD_TONES[creative.mood]
+
+
+def genre_to_presentation_format(genre: VideoGenre | str) -> PresentationFormat:
+    return _GENRE_PRESENTATIONS[VideoGenre(genre)]
+
+
+def resolve_layout_category(profile: ContentStyleProfile) -> ContentCategory:
+    """Resolve placement behavior from presentation, preserving domain context.
+
+    Demonstrations and screen recordings need their semantic category to choose
+    the object/HUD avoidance policy. Other visually distinctive presentations
+    map directly to a layout policy family.
+    """
+    return _PRESENTATION_LAYOUT_CATEGORIES.get(
+        profile.presentation_format,
+        profile.category,
+    )
+
+
+def is_podcast_profile(profile: ContentStyleProfile) -> bool:
+    """Require compatible semantic and visual evidence for podcast treatment.
+
+    Visual interview evidence may recover an otherwise unknown transcript, but
+    it cannot turn an educational lesson or personal story into a podcast.
+    """
+    if profile.primary_format is ContentFormat.PODCAST_INTERVIEW:
+        return profile.presentation_format in {
+            PresentationFormat.INTERVIEW,
+            PresentationFormat.TALKING_HEAD,
+            PresentationFormat.UNKNOWN,
+        }
+    return (
+        profile.primary_format is ContentFormat.UNKNOWN
+        and profile.presentation_format is PresentationFormat.INTERVIEW
+    )
+
+
+def resolve_podcast_category(profile: ContentStyleProfile) -> ContentCategory | None:
+    """Return the delivery category only when podcast treatment is justified."""
+    if not is_podcast_profile(profile):
+        return None
+    return ContentCategory.PODCAST_INTERVIEW
+
+
+def _resolve_presentation(
+    classification: ContentClassification | None,
+) -> tuple[PresentationFormat, float, str]:
+    prediction = classification.visual_prediction if classification is not None else None
+    if prediction is None:
+        return PresentationFormat.UNKNOWN, 0.0, "presentation:no visual evidence"
+    if prediction.genre is VideoGenre.UNKNOWN or prediction.confidence < MIN_CONTENT_CONFIDENCE:
+        return (
+            PresentationFormat.UNKNOWN,
+            prediction.confidence,
+            f"presentation:abstain:{prediction.confidence:.2f}",
+        )
+    presentation = genre_to_presentation_format(prediction.genre)
+    return presentation, prediction.confidence, f"presentation:visual:{presentation.value}"
+
+
 class ContentStyleProfiler:
     """Resolve a bounded profile from fused classification and measured signals."""
 
@@ -257,16 +424,30 @@ class ContentStyleProfiler:
         language: str = "en",
     ) -> ContentStyleProfile:
         secondary_formats: tuple[tuple[ContentFormat, float], ...] = ()
+        presentation, presentation_confidence, presentation_evidence = (
+            _resolve_presentation(classification)
+        )
         if manual_format is not None:
             primary_format = ContentFormat(manual_format)
-            category = (
-                format_to_content_category(primary_format)
-                if creative is None or creative.category is ContentCategory.OTHER
-                else creative.category
-            )
+            category = format_to_content_category(primary_format)
             confidence = 1.0
             evidence = (f"format:manual:{primary_format.value}",)
             degraded = False
+        elif (
+            classification is not None
+            and classification.transcript_prediction is not None
+            and classification.transcript_prediction.genre is not VideoGenre.UNKNOWN
+            and classification.transcript_prediction.confidence >= MIN_CONTENT_CONFIDENCE
+        ):
+            transcript = classification.transcript_prediction
+            primary_format = _GENRE_FORMATS[transcript.genre]
+            category = genre_to_content_category(transcript.genre)
+            confidence = min(transcript.confidence, creative.confidence)
+            evidence = (*classification.evidence, f"format:transcript:{transcript.genre.value}")
+            degraded = False
+            fused_format = _GENRE_FORMATS[classification.genre]
+            if fused_format is not primary_format and fused_format is not ContentFormat.UNKNOWN:
+                secondary_formats = ((fused_format, classification.confidence),)
         elif classification is not None and classification.genre is not VideoGenre.UNKNOWN:
             candidate_format = _GENRE_FORMATS[classification.genre]
             confidence = min(classification.confidence, creative.confidence)
@@ -303,20 +484,29 @@ class ContentStyleProfiler:
         else:
             speaker_evidence = f"speaker:{speakers.value}"
 
+        tone = _profile_tone(words, creative, classification)
+        camera_mode = _PRESENTATION_CAMERAS[presentation]
+        if camera_mode is CameraMode.UNKNOWN:
+            camera_mode = _CAMERA_MODES[primary_format]
+
         return ContentStyleProfile(
             primary_format=primary_format,
             category=category,
-            tone=_MOOD_TONES[creative.mood],
+            tone=tone,
             pace=pace,
             speaker_mode=speakers,
             visual_density=creative.visual_density,
             visual_character=creative.visual_character,
             edit_energy=_edit_energy(creative),
-            camera_mode=_CAMERA_MODES[primary_format],
+            camera_mode=camera_mode,
             confidence=confidence,
-            evidence=(*evidence, pace_evidence, speaker_evidence),
+            presentation_format=presentation,
+            presentation_confidence=presentation_confidence,
+            evidence=(
+                *evidence, presentation_evidence, pace_evidence, speaker_evidence,
+            ),
             degraded=degraded,
             language=language,
             secondary_formats=secondary_formats,
-            tones=(_MOOD_TONES[creative.mood],),
+            tones=(tone,),
         )

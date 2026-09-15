@@ -129,8 +129,8 @@ encoded videos. `--creative-only` skips the rollback comparison.
 
 ```powershell
 .venv/Scripts/python.exe -m pytest tests -q -p no:cacheprovider --basetemp=.tmp/creative_tests
-.venv/Scripts/python.exe -m scripts.render_creative_comparison benchmarks/inputs/tom_holland_social_anxiety_01.mp4 --category podcast-interview --output-dir outputs/creative_v1/full/tom
-.venv/Scripts/python.exe -m scripts.render_creative_comparison benchmarks/inputs/asus_product_tech.mp4 --category product-tech --output-dir outputs/creative_v1/full/asus
+.venv/Scripts/python.exe -m scripts.render_creative_comparison assets/tom_holland_social_anxiety_01.mp4 --category podcast-interview --output-dir outputs/creative_v1/full/tom
+.venv/Scripts/python.exe -m scripts.render_creative_comparison assets/asus_product_tech.mp4 --category product-tech --output-dir outputs/creative_v1/full/asus
 ```
 
 The comparison runner uses the locally available `small.en` CPU/int8 model.

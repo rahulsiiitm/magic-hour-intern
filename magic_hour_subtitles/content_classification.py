@@ -190,6 +190,16 @@ class HeuristicTranscriptGenreClassifier:
             "game", "match", "level", "boss", "player", "fps", "ranked",
             "stream", "round", "gaming",
         ),
+        "educational": (
+            "brain", "neural", "psychology", "discipline", "habit",
+            "behavior", "belief", "mechanism", "theory", "research",
+            "science", "reason",
+        ),
+        "story": (
+            "my father", "my mother", "my mum", "i remember",
+            "my childhood", "when i was", "years ago", "passed away",
+            "my family",
+        ),
     }
 
     def classify(self, words: Sequence[Word] | str) -> GenrePrediction:
@@ -246,6 +256,10 @@ class HeuristicTranscriptGenreClassifier:
             return VideoGenre.HOW_TO if " how to " in text else VideoGenre.TUTORIAL
         if group == "conversation":
             return VideoGenre.PODCAST if " podcast " in text else VideoGenre.INTERVIEW
+        if group == "educational":
+            return VideoGenre.EDUCATIONAL_EXPLAINER
+        if group == "story":
+            return VideoGenre.PERSONAL_STORY
         return VideoGenre.GAMING_STREAM if " stream " in text else VideoGenre.GAMEPLAY
 
 

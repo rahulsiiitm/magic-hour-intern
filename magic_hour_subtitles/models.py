@@ -602,6 +602,8 @@ class PipelineDiagnostics:
     caption_behavior_policy: CaptionBehaviorPolicy | None = None
     content_category_source: str = "none"
     content_format_source: str = "none"
+    semantic_category: ContentCategory | None = None
+    layout_category: ContentCategory | None = None
     behavior_policy_source: str = "none"
     placement_source: str = "fallback"
     preferred_placement_regions: tuple[str, ...] = ()

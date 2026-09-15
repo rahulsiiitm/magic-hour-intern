@@ -372,7 +372,7 @@ identity cannot be changed by this structure.
 ```powershell
 .\.venv\Scripts\python.exe -m scripts.evaluate_audio_tone "C:\Users\Rahul\Downloads\vidssave.com The Coolest Looking Gaming Laptop! ASUS Zephyrus Duo #laptop #asus 720P.mp4" --metadata outputs/audio_tone/asus_timestamp_source.json --output outputs/audio_tone/asus_controlled.json --make-review-clips
 
-.\.venv\Scripts\python.exe -m scripts.evaluate_audio_tone benchmarks/inputs/tom_holland_social_anxiety_01.mp4 --metadata benchmarks/metadata/tom_holland_social_anxiety_01_style_v3.json --output outputs/audio_tone/tom_controlled.json --make-review-clips
+.\.venv\Scripts\python.exe -m scripts.evaluate_audio_tone assets/tom_holland_social_anxiety_01.mp4 --metadata benchmarks/metadata/tom_holland_social_anxiety_01_style_v3.json --output outputs/audio_tone/tom_controlled.json --make-review-clips
 ```
 
 ## Decision

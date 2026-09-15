@@ -1,0 +1,73 @@
+{
+  "schema_version": 1,
+  "split": "development",
+  "notes": "Labels were assigned after manual transcript and representative-frame review. These samples are development data, not a sealed holdout.",
+  "samples": [
+    {
+      "id": "how-to-speak-better",
+      "video": "../../assets/how_to_speak_better_clip.mp4",
+      "expected_primary_format": "educational-tutorial",
+      "expected_category": "educational-tutorial",
+      "expected_presentation_format": "talking-head",
+      "expected_visual_character": "crisp",
+      "expected_tone": "confident",
+      "expected_speaker_mode": "solo",
+      "label_confidence": "clear"
+    },
+    {
+      "id": "psychology-of-discipline",
+      "video": "../../assets/psychology_of_discipline_clip.mp4",
+      "expected_primary_format": "educational-tutorial",
+      "expected_category": "educational-tutorial",
+      "expected_presentation_format": "b-roll",
+      "expected_visual_character": "soft",
+      "expected_tone": "motivational",
+      "expected_speaker_mode": "solo",
+      "label_confidence": "clear"
+    },
+    {
+      "id": "smriti-mandhana-emotions-interview",
+      "video": "../../assets/smriti_mandhana_emotions_interview_clip.mp4",
+      "expected_primary_format": "podcast-interview",
+      "expected_category": "podcast-interview",
+      "expected_presentation_format": "interview",
+      "expected_visual_character": "dark",
+      "expected_tone": "confident",
+      "expected_speaker_mode": "alternating",
+      "label_confidence": "clear"
+    },
+    {
+      "id": "breaking-habits-neural-trick",
+      "video": "../../assets/breaking_habits_neural_trick_clip.mp4",
+      "expected_primary_format": "educational-tutorial",
+      "expected_category": "educational-tutorial",
+      "expected_presentation_format": "interview",
+      "expected_visual_character": "soft",
+      "expected_tone": "technical",
+      "expected_speaker_mode": "alternating",
+      "label_confidence": "moderate"
+    },
+    {
+      "id": "dying-father-promise-story",
+      "video": "../../assets/dying_father_promise_story_clip.mp4",
+      "expected_primary_format": "story-vlog",
+      "expected_category": "talking-head",
+      "expected_presentation_format": "interview",
+      "expected_visual_character": "crisp",
+      "expected_tone": "reflective",
+      "expected_speaker_mode": "solo",
+      "label_confidence": "clear"
+    },
+    {
+      "id": "you-are-not-lazy-motivation",
+      "video": "../../assets/you_are_not_lazy_motivation_clip.mp4",
+      "expected_primary_format": "educational-tutorial",
+      "expected_category": "educational-tutorial",
+      "expected_presentation_format": "interview",
+      "expected_visual_character": "dark",
+      "expected_tone": "motivational",
+      "expected_speaker_mode": "alternating",
+      "label_confidence": "moderate"
+    }
+  ]
+}
