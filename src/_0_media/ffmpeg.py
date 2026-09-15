@@ -1,4 +1,4 @@
-"""FFmpeg binary resolution and subprocess helpers.
+"""FFmpeg binary resolution and subprocess helpers (Layer 0 Media I/O).
 
 Locates an FFmpeg binary from imageio-ffmpeg (bundled), static-ffmpeg
 (downloaded on first use), or the system PATH -- in that order.
@@ -14,7 +14,7 @@ import sys
 from functools import lru_cache
 from pathlib import Path
 
-from .models import VideoInfo
+from ..models import VideoInfo
 
 
 @lru_cache(maxsize=1)

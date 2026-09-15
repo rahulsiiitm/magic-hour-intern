@@ -29,7 +29,7 @@ from rich.progress import (
 
 from . import __version__
 from .caption_style_presets import CaptionStylePresetName
-from .understanding.content_profile import ContentFormat
+from ._1_understanding.content_profile import ContentFormat
 from .style_profiles import ContentCategory, PodcastFormat
 from .typography import FONTS_DIR
 

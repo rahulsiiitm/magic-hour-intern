@@ -17,8 +17,8 @@ from .style_profiles import (
 )
 
 if TYPE_CHECKING:
-    from .understanding.content_classification import ContentClassification, GenrePrediction
-    from .understanding.content_profile import ContentFormat, ContentStyleProfile
+    from ._1_understanding.content_classification import ContentClassification, GenrePrediction
+    from ._1_understanding.content_profile import ContentFormat, ContentStyleProfile
 
 
 @dataclass
@@ -576,7 +576,7 @@ class PipelineConfig:
         if self.content_format is not None:
             # Local import avoids the content-profile -> models type dependency
             # becoming a module import cycle.
-            from .understanding.content_profile import ContentFormat
+            from ._1_understanding.content_profile import ContentFormat
             self.content_format = ContentFormat(self.content_format)
         if self.podcast_format is not None:
             self.podcast_format = PodcastFormat(self.podcast_format)

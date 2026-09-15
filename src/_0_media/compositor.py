@@ -1,4 +1,4 @@
-"""Video compositor -- stitches subtitle PNGs and overlays onto source.
+"""Video compositor -- stitches subtitle PNGs and overlays onto source (Layer 0 Media I/O).
 
 Pipeline:
   1. Render each SubtitleState as a transparent PNG via the renderer.
@@ -15,20 +15,20 @@ from pathlib import Path
 from typing import Callable
 
 from .ffmpeg import run_ffmpeg
-from .models import (
+from ..models import (
     FrameAnalysis,
     OcclusionDecision,
     StyleConfig,
     SubtitleState,
     VideoInfo,
 )
-from .occlusion import (
+from ..occlusion import (
     MaskStabilizationStats,
     TemporalMaskProvider,
     iter_dense_masks,
 )
-from .renderer import SubtitleRenderer
-from .style_resolver import resolve_style_behavior
+from ..renderer import SubtitleRenderer
+from ..style_resolver import resolve_style_behavior
 
 
 def compose(

@@ -29,8 +29,8 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from src.caption_style_presets import CaptionStylePresetName
-from src.understanding.content_profile import ContentFormat
-from src.ffmpeg import get_video_info
+from src._1_understanding.content_profile import ContentFormat
+from src._0_media import get_video_info
 from src.models import LayoutConfig, PipelineConfig, StyleConfig
 from src.pipeline import run_pipeline
 

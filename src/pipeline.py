@@ -30,20 +30,20 @@ from .podcast_placement import (
     PodcastStabilityConfig,
     trim_post_speech_tails_at_cuts,
 )
-from .compositor import compose
-from .understanding.content_classification import (
+from ._0_media import compose
+from ._1_understanding.content_classification import (
     GenreFusion,
 )
-from .understanding.content_profile import (
+from ._1_understanding.content_profile import (
     ContentFormat,
     ContentStyleProfiler,
     format_to_content_category,
     resolve_layout_category,
     resolve_podcast_category,
 )
-from .ffmpeg import extract_audio, get_video_info
+from ._0_media import extract_audio, get_video_info
 from .font_profiles import font_profile_metadata
-from .speech.alignment import align_words
+from ._2_speech.alignment import align_words
 from .layout import (
     LayoutEngine,
     is_portrait,
@@ -93,10 +93,10 @@ from .styles import (
     apply_caption_behavior_to_style,
     apply_style_profile,
 )
-from .understanding.semantic_genre import build_transcript_classifier
-from .speech.prominence import analyze_word_prominence, apply_word_prominence
-from .understanding.visual_genre import classify_video_visual
-from .speech.transcription import transcribe
+from ._1_understanding.semantic_genre import build_transcript_classifier
+from ._2_speech.prominence import analyze_word_prominence, apply_word_prominence
+from ._1_understanding.visual_genre import classify_video_visual
+from ._2_speech.transcription import transcribe
 from .transcript_normalizer import (
     normalize_numeric_words,
     normalize_transcript_words,
@@ -221,7 +221,7 @@ def run_pipeline(
         _print_word_stage("TRANSCRIBED", words)
 
     if config.transcript_path and words:
-        from .speech.alignment import align_to_script
+        from ._2_speech.alignment import align_to_script
 
         _notify(progress_callback, "Aligning to transcript", 0, 1)
         words = align_to_script(words, config.transcript_path)
@@ -635,7 +635,7 @@ def run_pipeline(
 
             # Creative Director V2: Art-direction planning with acoustic prosody
             import importlib
-            _prosody_mod = importlib.import_module("src.speech.prosody")
+            _prosody_mod = importlib.import_module("src._2_speech.prosody")
             extract_audio_prosody = _prosody_mod.extract_audio_prosody
             from .creative_director import CreativeDirector
             from .typography import FONT_REGISTRY

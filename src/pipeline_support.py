@@ -6,7 +6,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Callable
 
-from .compositor import normalise_timeline
+from ._0_media import normalise_timeline
 from .display_text import format_display_text
 from .layout import LayoutEngine
 from .models import CaptionPlan, OcclusionDecision, PlacementPlan, VideoInfo, Word
