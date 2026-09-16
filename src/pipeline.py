@@ -743,7 +743,7 @@ def run_pipeline(
                     )
                     placement_plans = podcast_plans
                     planner_type = "podcast-v1.1-long-form-adjacent" if podcast_format is PodcastFormat.LONG_FORM else "podcast-v1.1-short-form"
-                elif style_behavior.is_v3:
+                elif getattr(config, "layer3_placement", False):
                     from ._3_creative import plan_layer3_placements
                     effective_cat = semantic_category or layout_category
                     placement_plans, _l3_decisions = plan_layer3_placements(

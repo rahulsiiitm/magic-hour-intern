@@ -245,3 +245,51 @@ def test_resolve_anchor_to_placement():
     assert p_lr.x == 1080 - 80 - 400     # 600
     assert p_lr.y == round(1920 * 0.72 - 50)  # 1332
 
+
+# ---------------------------------------------------------------------------
+# Test 8: Pipeline Opt-in Routing for Layer 3 Placement
+# ---------------------------------------------------------------------------
+def test_pipeline_layer3_placement_routing(tmp_path):
+    from unittest.mock import patch
+    from src.models import PipelineConfig, StyleConfig, Word
+    from src.pipeline import run_pipeline
+
+    video = VideoInfo(width=720, height=1280, fps=30.0, duration=2.0)
+    words = [Word("test", 0.1, 0.5), Word("video", 0.6, 1.0)]
+    source = tmp_path / "in.mp4"
+    source.write_bytes(b"dummy")
+    output = tmp_path / "out.mp4"
+
+    # 1. With layer3_placement=True
+    cfg_l3 = PipelineConfig(
+        source, output, StyleConfig(), LayoutConfig(),
+        smart_placement=True, layer3_placement=True,
+        content_category=ContentCategory.PRODUCT_TECH,
+    )
+    diagnostics = []
+    with patch("src.pipeline.extract_audio"), \
+         patch("src.pipeline.transcribe", return_value=words), \
+         patch("src.pipeline.align_words", return_value=words), \
+         patch("src.pipeline.VisionAnalyzer.analyze", return_value=[]), \
+         patch("src.pipeline.compose"):
+        run_pipeline(cfg_l3, video_info=video, diagnostics_callback=diagnostics.append)
+    assert len(diagnostics) == 1
+    assert diagnostics[0].creative_diagnostics.get("planner_type", "").startswith("layer3-")
+
+    # 2. With default layer3_placement=False, retains production general planner
+    cfg_default = PipelineConfig(
+        source, output, StyleConfig(), LayoutConfig(),
+        smart_placement=True, layer3_placement=False,
+        content_category=ContentCategory.PRODUCT_TECH,
+    )
+    diagnostics_default = []
+    with patch("src.pipeline.extract_audio"), \
+         patch("src.pipeline.transcribe", return_value=words), \
+         patch("src.pipeline.align_words", return_value=words), \
+         patch("src.pipeline.VisionAnalyzer.analyze", return_value=[]), \
+         patch("src.pipeline.compose"):
+        run_pipeline(cfg_default, video_info=video, diagnostics_callback=diagnostics_default.append)
+    assert len(diagnostics_default) == 1
+    assert diagnostics_default[0].creative_diagnostics.get("planner_type") == "general"
+
+
