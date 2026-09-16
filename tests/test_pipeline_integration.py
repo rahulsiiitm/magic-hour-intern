@@ -17,10 +17,10 @@ from unittest.mock import Mock, patch
 
 import numpy as np
 
-from src.caption_analysis import analyze_captions
-from src.caption_composition import CaptionComposition, CaptionCompositionPolicy
-from src.layout import LayoutEngine, resolve_caption_style, resolve_visual_config
-from src.models import (
+from src._3_creative.planning.caption_analysis import analyze_captions
+from src._4_layout.caption_composition import CaptionComposition, CaptionCompositionPolicy
+from src._4_layout.layout import LayoutEngine, resolve_caption_style, resolve_visual_config
+from src.core.models import (
     Caption,
     CaptionPlan,
     ContentCategory,
@@ -36,8 +36,8 @@ from src.models import (
     Word,
 )
 from src.pipeline import run_pipeline
-from src.placement import PlacementPlanner
-from src.podcast_placement import (
+from src._3_creative.placement.placement import PlacementPlanner
+from src._3_creative.placement.podcast_placement import (
     PodcastPlacementPlanner,
     PodcastStabilityConfig,
     is_podcast_category,
@@ -48,9 +48,9 @@ from src.speech.prosody import (
     ProsodyProfile,
     compute_motion_factors,
 )
-from src.style_profiles import resolve_caption_behavior_policy, resolve_style_profile
-from src.style_resolver import resolve_pipeline_style
-from src.styles import apply_caption_behavior_to_plans
+from src._3_creative.style.style_profiles import resolve_caption_behavior_policy, resolve_style_profile
+from src._3_creative.style.style_resolver import resolve_pipeline_style
+from src._3_creative.style.styles import apply_caption_behavior_to_plans
 
 
 def _make_frame(timestamp: float, cut: bool = False, person: np.ndarray | None = None) -> FrameAnalysis:
@@ -111,7 +111,7 @@ class PipelineIntegrationTests(unittest.TestCase):
 
     # 7. Composition effects reach resolved_style
     def test_composition_effects_reach_resolved_style(self):
-        from src.caption_composition import apply_composition_effects
+        from src._4_layout.caption_composition import apply_composition_effects
         style = StyleConfig(style_v3=True)
         policy = CaptionCompositionPolicy(
             composition=CaptionComposition.HERO_SECOND_LINE,
@@ -233,7 +233,7 @@ class PipelineIntegrationTests(unittest.TestCase):
 
     # 18. Portrait rendered bbox respects bottom safe margin (>= 10% breathing room)
     def test_portrait_rendered_bbox_respects_bottom_safe_margin(self):
-        from src.pipeline_support import _enforce_bottom_safe_margin
+        from src.core.pipeline_support import _enforce_bottom_safe_margin
         words = [Word("bottom", 0.0, 0.5), Word("caption", 0.5, 1.0)]
         plan = analyze_captions([Caption(words)])[0]
         style, layout = resolve_visual_config(
@@ -391,7 +391,7 @@ class PipelineIntegrationTests(unittest.TestCase):
         self.assertIn("bottom-center", placement_plans[0].placement.name)
 
         # Bottom safe margin enforcement
-        from src.pipeline_support import _enforce_bottom_safe_margin
+        from src.core.pipeline_support import _enforce_bottom_safe_margin
         placement_plans = _enforce_bottom_safe_margin(
             placement_plans, engine, self.portrait_video, safe_fraction=0.90,
         )
@@ -441,7 +441,7 @@ class PipelineIntegrationTests(unittest.TestCase):
         self.assertEqual(len(placement_plans), 1)
 
         # Bottom safe margin enforcement
-        from src.pipeline_support import _enforce_bottom_safe_margin
+        from src.core.pipeline_support import _enforce_bottom_safe_margin
         placement_plans = _enforce_bottom_safe_margin(
             placement_plans, engine, self.portrait_video, safe_fraction=0.90,
         )

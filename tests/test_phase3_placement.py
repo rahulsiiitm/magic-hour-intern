@@ -4,7 +4,7 @@ import unittest
 
 import numpy as np
 
-from src.models import (
+from src.core.models import (
     Caption,
     CaptionPlan,
     CaptionStyle,
@@ -15,7 +15,7 @@ from src.models import (
     VideoInfo,
     Word,
 )
-from src.placement import (
+from src._3_creative.placement.placement import (
     CANDIDATE_NAMES,
     NO_PERSON_HYSTERESIS,
     PLACEMENT_CHANGE_THRESHOLD,

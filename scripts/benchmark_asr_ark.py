@@ -34,7 +34,7 @@ if str(REPO_ROOT) not in sys.path:
 
 from src._2_speech.transcription import _ensure_cuda_dlls, _load_model, _transcribe_with_model
 from src._2_speech.alignment import align_words
-from src.models import Word
+from src.core.models import Word
 from src.transcript_normalizer import normalize_numeric_words, normalize_transcript_words
 from src.caption_chunker import chunk_words
 from src.caption_chunker_v2 import phrase_chunk_words
@@ -613,7 +613,7 @@ def test_downstream_contracts(words_dicts: list[dict[str, Any]]) -> dict[str, An
     plans = []
     try:
         if captions:
-            from src.caption_analysis import analyze_captions
+            from src._3_creative.planning.caption_analysis import analyze_captions
             plans = analyze_captions(captions)
             if not plans:
                 planning_ok = False

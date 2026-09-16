@@ -5,9 +5,9 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from src.caption_analysis import analyze_captions
+from src._3_creative.planning.caption_analysis import analyze_captions
 from src.caption_chunker import chunk_words
-from src.models import (
+from src.core.models import (
     Caption,
     LayoutConfig,
     PipelineConfig,

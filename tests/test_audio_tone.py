@@ -19,7 +19,7 @@ from scripts.audio_tone import (
     stabilize_labels,
     tone_label,
 )
-from src.models import StyleConfig
+from src.core.models import StyleConfig
 
 
 class AudioToneTests(unittest.TestCase):

@@ -5,7 +5,7 @@ from types import MappingProxyType
 from ..._4_layout.caption_composition import CaptionComposition, CaptionCompositionPolicy
 from ..semantics.creative_profile import (CreativeProfile, Mood, EffectIntent, MotionIntent, VisualDensity,
                                TypographyIntent, EmphasisDensity)
-from ...models import SemanticFontRole, StyleConfig
+from src.core.models import SemanticFontRole, StyleConfig
 from .style_profiles import ContentCategory
 from .styles import resolve_style_fonts
 from ..typography.typography import FontPair, resolve_font_pair

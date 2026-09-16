@@ -10,7 +10,7 @@ from src.understanding.content_classification import (
     ContentClassification, GenreCandidate, GenreFusion, GenrePrediction,
     VideoGenre, genre_to_content_category,
 )
-from src.style_profiles import ContentCategory
+from src._3_creative.style.style_profiles import ContentCategory
 
 
 class Aggregation(str, Enum):

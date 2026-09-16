@@ -173,5 +173,5 @@ class VisualGenreTests(unittest.TestCase):
         self.assertAlmostEqual(GenreFusion().fuse(t, GenrePrediction(VideoGenre.UNKNOWN, 0)).confidence, .75)
 
     def test_renderer_has_no_genre_dependency(self):
-        text = (Path(__file__).parents[1] / 'src/renderer.py').read_text(encoding='utf-8')
+        text = (Path(__file__).parents[1] / 'src/_5_render/renderer.py').read_text(encoding='utf-8')
         self.assertNotIn('VideoGenre', text)

@@ -24,8 +24,8 @@ def build_context(report):
     trusted=not any(r.get('speech_status','').startswith('unreliable') for r in report['segments'])
     words=report['acoustic']['words'] if trusted else []
     beats=[];pending=[]
-    from src.models import Caption, Word
-    from src.caption_analysis import analyze_captions
+    from src.core.models import Caption, Word
+    from src._3_creative.planning.caption_analysis import analyze_captions
     for i,w in enumerate(words):
         pending.append(w)
         if w['end']-pending[0]['start']>=3 or w['text'].endswith(('.', '?', '!')) or i==len(words)-1:

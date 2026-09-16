@@ -16,9 +16,9 @@ from faster_whisper.audio import decode_audio
 from src.cli import _default_font_path
 from src.compositor import _compose_final, _write_concat_file, normalise_timeline
 from src.ffmpeg import get_ffmpeg_exe, get_video_info, run_ffmpeg
-from src.models import FontRole, LayoutConfig, PipelineConfig, StyleConfig
+from src.core.models import FontRole, LayoutConfig, PipelineConfig, StyleConfig
 from src.pipeline import run_pipeline
-from src.renderer import SubtitleRenderer
+from src._5_render.renderer import SubtitleRenderer
 from scripts.evaluate_prosody import select_regions
 from scripts.prosody_signal import analyze_prosody
 

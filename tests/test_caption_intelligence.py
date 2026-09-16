@@ -7,7 +7,7 @@ from pathlib import Path
 
 from PIL import ImageFont
 
-from src.caption_analysis import (
+from src._3_creative.planning.caption_analysis import (
     STOPWORDS,
     TONE_STYLES,
     analyze_captions,
@@ -21,14 +21,14 @@ from src.caption_chunker import (
     merge_micro_captions,
 )
 from src.compositor import _normalise_timeline
-from src.display_text import format_display_text, format_display_tokens
-from src.layout import (
+from src._3_creative.typography.display_text import format_display_text, format_display_tokens
+from src._4_layout.layout import (
     LayoutEngine,
     resolve_caption_style,
     resolve_visual_config,
     resolve_word_scale,
 )
-from src.models import (
+from src.core.models import (
     Caption,
     ExpressionType,
     LayoutConfig,
@@ -39,7 +39,7 @@ from src.models import (
     VideoInfo,
     Word,
 )
-from src.renderer import SubtitleRenderer
+from src._5_render.renderer import SubtitleRenderer
 
 
 ROOT = Path(__file__).resolve().parents[1]

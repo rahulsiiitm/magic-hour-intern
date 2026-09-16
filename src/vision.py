@@ -9,8 +9,8 @@ from math import isfinite
 from collections import OrderedDict
 from pathlib import Path
 
-from .models import FrameAnalysis, VideoInfo, VisionConfig
-from .placement import _upper_person_map
+from src.core.models import FrameAnalysis, VideoInfo, VisionConfig
+from src._3_creative.placement.placement import _upper_person_map
 
 
 def smart_placement_dependencies_available() -> bool:

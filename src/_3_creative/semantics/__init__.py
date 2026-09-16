@@ -1,3 +1,1 @@
-from .semantic_rules import *
-from .creative_intent import *
-from .creative_profile import *
+"""Layer 3: Semantics subsystem."""

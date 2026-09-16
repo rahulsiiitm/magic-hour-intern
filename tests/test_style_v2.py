@@ -11,14 +11,14 @@ from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
-from src.caption_analysis import analyze_captions, WEAK_EMPHASIS_WORDS
+from src._3_creative.planning.caption_analysis import analyze_captions, WEAK_EMPHASIS_WORDS
 from src.caption_chunker import chunk_words, refine_phrase_boundaries
 from src.compositor import compose
-from src.layout import LayoutEngine, resolve_visual_config
-from src.models import Caption, FontRole, LayoutConfig, PipelineConfig, StyleConfig, VideoInfo, Word
+from src._4_layout.layout import LayoutEngine, resolve_visual_config
+from src.core.models import Caption, FontRole, LayoutConfig, PipelineConfig, StyleConfig, VideoInfo, Word
 from src.pipeline import run_pipeline
-from src.renderer import SubtitleRenderer
-from src.styles import MAGIC_HOUR_STYLE_V1, MAGIC_HOUR_STYLE_V2, get_word_font_role
+from src._5_render.renderer import SubtitleRenderer
+from src._3_creative.style.styles import MAGIC_HOUR_STYLE_V1, MAGIC_HOUR_STYLE_V2, get_word_font_role
 from scripts.generate_baselines import build_config, generate
 from scripts.evaluate_benchmarks import evaluate
 

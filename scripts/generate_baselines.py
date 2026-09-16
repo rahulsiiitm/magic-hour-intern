@@ -12,7 +12,7 @@ if __package__ in {None, ""}:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from src.ffmpeg import get_video_info
-from src.models import (
+from src.core.models import (
     LayoutConfig,
     PipelineConfig,
     PipelineDiagnostics,
@@ -20,7 +20,7 @@ from src.models import (
     VideoInfo,
 )
 from src.pipeline import run_pipeline
-from src.style_resolver import StyleVersion, style_flags
+from src._3_creative.style.style_resolver import StyleVersion, style_flags
 from scripts.benchmark_utils import (
     diagnostics_to_metadata,
     commit_staged_media,

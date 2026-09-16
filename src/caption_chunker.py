@@ -15,8 +15,8 @@ from .chunking_rules import (
     is_bound_pair,
     normalize_chunk_token,
 )
-from .models import Caption, Word
-from .display_text import format_display_tokens
+from src.core.models import Caption, Word
+from src._3_creative.typography.display_text import format_display_tokens
 
 
 TARGET_MIN_WORDS = 3

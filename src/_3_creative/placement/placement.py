@@ -9,7 +9,7 @@ from bisect import bisect_left, bisect_right
 import cv2
 import numpy as np
 
-from ...models import (
+from src.core.models import (
     CaptionPlan,
     FrameAnalysis,
     LayoutConfig,

@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from src.models import (
+from src.core.models import (
     Caption,
     CaptionPlan,
     CaptionStyle,
@@ -21,8 +21,8 @@ from src.models import (
     VideoInfo,
     Word,
 )
-from src.style_profiles import ContentCategory
-from src.style_resolver import StyleVersion
+from src._3_creative.style.style_profiles import ContentCategory
+from src._3_creative.style.style_resolver import StyleVersion
 from scripts.evaluate_caption_visuals import (
     RenderSpec,
     VisualSample,
@@ -49,8 +49,8 @@ def _sample(path: Path, *, sample_id: str = "sample") -> VisualSample:
 
 
 def _diagnostics(category: ContentCategory = ContentCategory.TALKING_HEAD) -> PipelineDiagnostics:
-    from src.placement import resolve_placement_preference
-    from src.style_profiles import resolve_caption_behavior_policy
+    from src._3_creative.placement.placement import resolve_placement_preference
+    from src._3_creative.style.style_profiles import resolve_caption_behavior_policy
 
     word = Word("hello", 0.0, 1.0)
     caption = Caption([word])

@@ -5,9 +5,9 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from src.models import LayoutConfig, PipelineConfig, StyleConfig, VideoInfo, Word
+from src.core.models import LayoutConfig, PipelineConfig, StyleConfig, VideoInfo, Word
 from src.pipeline import run_pipeline
-from src.style_profiles import (
+from src._3_creative.style.style_profiles import (
     ContentCategory,
     PodcastFormat,
     resolve_caption_behavior_policy,

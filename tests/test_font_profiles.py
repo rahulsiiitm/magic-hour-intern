@@ -6,19 +6,19 @@ from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
-import src.renderer as renderer_module
+import src._5_render.renderer as renderer_module
 from PIL import ImageFont
-from src.font_profiles import (
+from src._3_creative.typography.font_profiles import (
     FONT_PROFILES,
     FontCategory,
     resolve_font_profile,
 )
-from src.style_profiles import (
+from src._3_creative.style.style_profiles import (
     STYLE_FAMILY_FONT_CATEGORIES,
     StyleFamily,
     default_font_category,
 )
-from src.typography import FONT_REGISTRY, FONTS_DIR
+from src._3_creative.typography.typography import FONT_REGISTRY, FONTS_DIR
 
 
 class FontProfileTests(unittest.TestCase):

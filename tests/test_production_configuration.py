@@ -15,9 +15,9 @@ from unittest.mock import MagicMock, patch
 from click.testing import CliRunner
 
 from src.cli import main
-from src.creative_planning.planner import plan_creative
-from src.creative_planning.provider import PlanningUnavailable
-from src.models import (
+from src._3_creative.planning.creative_planning.planner import plan_creative
+from src._3_creative.planning.creative_planning.provider import PlanningUnavailable
+from src.core.models import (
     Caption,
     CaptionPlan,
     CaptionStyle,
@@ -29,7 +29,7 @@ from src.models import (
     Word,
 )
 from src.pipeline import run_pipeline
-from src.style_resolver import (
+from src._3_creative.style.style_resolver import (
     StyleVersion,
     resolve_pipeline_style,
 )
@@ -311,7 +311,7 @@ class ProductionConfigurationTests(unittest.TestCase):
     def test_default_local_provider_selects_ollama_path_for_both(self):
         """LocalJsonProvider defaults to llama3.2 and moondream and routes both to Ollama."""
         with tempfile.TemporaryDirectory() as tmpdir:
-            from src.creative_planning.provider import LocalJsonProvider
+            from src._3_creative.planning.creative_planning.provider import LocalJsonProvider
             provider = LocalJsonProvider(tmpdir)
             self.assertEqual(provider.model, "llama3.2")
             self.assertEqual(provider.vision_model, "moondream")
@@ -346,7 +346,7 @@ class ProductionConfigurationTests(unittest.TestCase):
     def test_explicit_transformers_model_still_uses_transformers_path(self):
         """Explicitly configured Transformers models do not route to Ollama."""
         with tempfile.TemporaryDirectory() as tmpdir:
-            from src.creative_planning.provider import LocalJsonProvider
+            from src._3_creative.planning.creative_planning.provider import LocalJsonProvider
             config = PipelineConfig(
                 "input.mp4",
                 "output.mp4",
@@ -370,7 +370,7 @@ class ProductionConfigurationTests(unittest.TestCase):
         """Unreachable Ollama server causes check_availability to raise PlanningUnavailable."""
         import urllib.error
         with tempfile.TemporaryDirectory() as tmpdir:
-            from src.creative_planning.provider import LocalJsonProvider
+            from src._3_creative.planning.creative_planning.provider import LocalJsonProvider
             provider = LocalJsonProvider(tmpdir)
             with patch("urllib.request.urlopen", side_effect=urllib.error.URLError("Connection refused")):
                 with self.assertRaises(PlanningUnavailable) as ctx:
@@ -382,7 +382,7 @@ class ProductionConfigurationTests(unittest.TestCase):
         """Ollama failure must never fall back to Transformers loading."""
         import urllib.error
         with tempfile.TemporaryDirectory() as tmpdir:
-            from src.creative_planning.provider import LocalJsonProvider
+            from src._3_creative.planning.creative_planning.provider import LocalJsonProvider
             provider = LocalJsonProvider(tmpdir)
             with patch.object(provider, "_load_text") as mock_load_text, \
                  patch.object(provider, "_load_vision") as mock_load_vision, \
@@ -395,7 +395,7 @@ class ProductionConfigurationTests(unittest.TestCase):
     def test_explicit_model_and_env_overrides_are_preserved(self):
         """Resolution order: explicit override -> environment override -> canonical default."""
         import os
-        from src.creative_planning.provider import (
+        from src._3_creative.planning.creative_planning.provider import (
             resolve_local_model,
             resolve_local_vision_model,
         )

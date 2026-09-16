@@ -1,10 +1,10 @@
 from dataclasses import replace
 import unittest
 
-from src.caption_analysis import analyze_captions
-from src.layout import LayoutEngine, resolve_visual_config
-from src.models import Caption, LayoutConfig, StyleConfig, VideoInfo, Word
-from src.styles import (
+from src._3_creative.planning.caption_analysis import analyze_captions
+from src._4_layout.layout import LayoutEngine, resolve_visual_config
+from src.core.models import Caption, LayoutConfig, StyleConfig, VideoInfo, Word
+from src._3_creative.style.styles import (
     FontRole,
     get_word_font_role,
     resolve_style_v1_config,
@@ -207,7 +207,7 @@ class WordRevealTimingTests(unittest.TestCase):
         self.assertGreater(v3.shadow_alpha, 0)
 
     def test_18_white_glow_rendering_and_alpha(self):
-        from src.renderer import SubtitleRenderer
+        from src._5_render.renderer import SubtitleRenderer
         from PIL import Image
         renderer = SubtitleRenderer(self.video, self.style)
         plan = _make_plan("So we had this amazing")

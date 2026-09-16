@@ -17,14 +17,14 @@ from typing import Any, Iterable
 if __package__ in {None, ""}:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from src.models import PipelineConfig, PipelineDiagnostics
+from src.core.models import PipelineConfig, PipelineDiagnostics
 from src.pipeline import run_pipeline
-from src.placement import resolve_placement_preference
-from src.style_profiles import (
+from src._3_creative.placement.placement import resolve_placement_preference
+from src._3_creative.style.style_profiles import (
     ContentCategory,
     resolve_caption_behavior_policy,
 )
-from src.style_resolver import (
+from src._3_creative.style.style_resolver import (
     StyleVersion,
     resolve_style_behavior,
     select_style_version,

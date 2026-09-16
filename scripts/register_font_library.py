@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 import re
 
-from src.typography import FONTS_DIR, FONT_REGISTRY
+from src._3_creative.typography.typography import FONTS_DIR, FONT_REGISTRY
 
 
 def normalized(value):

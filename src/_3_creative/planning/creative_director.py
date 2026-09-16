@@ -16,7 +16,7 @@ from typing import Any, Sequence
 import importlib
 
 from ..._4_layout.caption_composition import CaptionComposition
-from ...models import ContentCategory, SemanticFontRole, Word, CaptionPlan
+from src.core.models import ContentCategory, SemanticFontRole, Word, CaptionPlan
 
 
 def _get_prosody_module():

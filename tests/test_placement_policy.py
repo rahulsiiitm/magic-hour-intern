@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from src.models import ContentCategory, FrameAnalysis, LayoutConfig, VideoInfo, Word
+from src.core.models import ContentCategory, FrameAnalysis, LayoutConfig, VideoInfo, Word
 from src._3_creative import (
     BOTTOM_CENTER_SAFE,
     LOWER_CENTER,
@@ -251,7 +251,7 @@ def test_resolve_anchor_to_placement():
 # ---------------------------------------------------------------------------
 def test_pipeline_layer3_placement_routing(tmp_path):
     from unittest.mock import patch
-    from src.models import PipelineConfig, StyleConfig, Word
+    from src.core.models import PipelineConfig, StyleConfig, Word
     from src.pipeline import run_pipeline
 
     video = VideoInfo(width=720, height=1280, fps=30.0, duration=2.0)

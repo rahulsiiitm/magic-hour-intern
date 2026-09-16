@@ -10,7 +10,7 @@ import time
 from io import BytesIO
 
 from .contracts import VERSION
-from ..typography import FONT_REGISTRY
+from ...typography.typography import FONT_REGISTRY
 
 
 class PlanningUnavailable(RuntimeError):

@@ -11,14 +11,14 @@ from pathlib import Path
 import cv2
 from PIL import Image, ImageDraw
 
-from src.caption_analysis import analyze_captions
-from src.caption_style_presets import apply_caption_style_preset
+from src._3_creative.planning.caption_analysis import analyze_captions
+from src._3_creative.style.caption_style_presets import apply_caption_style_preset
 from src.compositor import compose
 from src.ffmpeg import run_ffmpeg
-from src.layout import resolve_visual_config
-from src.models import Caption, LayoutConfig, StyleConfig, VideoInfo, Word
+from src._4_layout.layout import resolve_visual_config
+from src.core.models import Caption, LayoutConfig, StyleConfig, VideoInfo, Word
 from src.podcast_short_form import select_short_form_preset, build_editorial_states
-from src.style_profiles import ContentCategory, resolve_podcast_format
+from src._3_creative.style.style_profiles import ContentCategory, resolve_podcast_format
 
 
 def review(source, slug, category, root):

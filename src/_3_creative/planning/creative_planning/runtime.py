@@ -12,8 +12,8 @@ from .contracts import VERSION, ANCHORS, Treatment, VideoDirection, parse_observ
 from .planner import DATA_RULE, TREATMENT_PROMPT, plan_creative
 from .provider import LocalJsonProvider, PlanningUnavailable
 from .rendering import apply_treatments
-from ..layout import LayoutEngine, POSITION_ANCHORS
-from ...models import Placement, PlacementPlan
+from ...._4_layout.layout import LayoutEngine, POSITION_ANCHORS
+from ....core.models import Placement, PlacementPlan
 
 
 def fingerprint(path, plans):
@@ -43,7 +43,7 @@ def review_frames(path, video, plans, states, applied, base, limit=4):
     """Review the actual overlay on source frames, not just planned text."""
     import cv2
     from PIL import Image
-    from ..renderer import SubtitleRenderer
+    from ...._5_render.renderer import SubtitleRenderer
     cap = cv2.VideoCapture(str(path))
     result, ids = [], []
     renderer = SubtitleRenderer(video, base)
@@ -206,7 +206,7 @@ def run_contextual_planning(config, path, video, plans, states, placements, base
             if notify:
                 notify("Planning contextual captions")
             if audio_cues is None and config.prosody_enabled:
-                from ..speech.prosody import extract_audio_prosody
+                from ...._2_speech.prosody import extract_audio_prosody
                 try:
                     audio_cues = [asdict(cue) for cue in extract_audio_prosody(path, plans)]
                 except (OSError, RuntimeError, ValueError) as exc:

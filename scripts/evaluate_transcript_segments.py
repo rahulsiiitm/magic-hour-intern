@@ -13,7 +13,7 @@ if __package__ in {None, ""}:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from src.understanding.content_classification import GenreFusion, GenrePrediction, VideoGenre
-from src.models import Word
+from src.core.models import Word
 from src.transcript_normalizer import normalize_transcript_words
 from scripts.evaluate_visual_classification import _video_path, load_manifest, select_evaluation_samples
 from scripts.transcript_description_experiments import (

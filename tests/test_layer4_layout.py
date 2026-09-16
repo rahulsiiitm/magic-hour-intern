@@ -155,7 +155,7 @@ def test_text_measurement_utilities():
 
 
 def test_layout_engine_forbidden_anchor_explicit_fallback():
-    from src.models import LayoutConfig, StyleConfig, VideoInfo
+    from src.core.models import LayoutConfig, StyleConfig, VideoInfo
     from src._4_layout.layout import LayoutEngine, resolve_visual_config
 
     video = VideoInfo(width=1080, height=1920, fps=30.0, duration=10.0)
@@ -169,7 +169,7 @@ def test_layout_engine_forbidden_anchor_explicit_fallback():
 
 
 def test_layout_engine_ordered_candidates_evaluation():
-    from src.models import LayoutConfig, StyleConfig, VideoInfo
+    from src.core.models import LayoutConfig, StyleConfig, VideoInfo
     from src._4_layout.layout import LayoutEngine, resolve_visual_config
 
     video = VideoInfo(width=1080, height=1920, fps=30.0, duration=10.0)
@@ -208,7 +208,7 @@ def test_layout_engine_ordered_candidates_evaluation():
 
 
 def test_layout_geometry_tolerance_verification():
-    from src.models import Caption, CaptionPlan, LayoutConfig, StyleConfig, VideoInfo, Word
+    from src.core.models import Caption, CaptionPlan, LayoutConfig, StyleConfig, VideoInfo, Word
     from src._4_layout.layout import LayoutEngine, resolve_visual_config
     from src._4_layout.geometry import within_tolerance
 

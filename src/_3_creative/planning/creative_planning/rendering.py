@@ -2,11 +2,11 @@
 from dataclasses import replace
 import unicodedata
 
-from ..caption_composition import CaptionComposition, CaptionCompositionPolicy
-from ..layout import LayoutEngine, POSITION_ANCHORS
-from ...models import Placement, PlacementPlan, ResolvedCaptionLine
-from ..styles import MAGIC_HOUR_STYLE_V3, resolve_style_fonts
-from ..typography import FONT_REGISTRY, FontPair, load_font
+from ...._4_layout.caption_composition import CaptionComposition, CaptionCompositionPolicy
+from ...._4_layout.layout import LayoutEngine, POSITION_ANCHORS
+from ....core.models import Placement, PlacementPlan, ResolvedCaptionLine
+from ...style.styles import MAGIC_HOUR_STYLE_V3, resolve_style_fonts
+from ...typography.typography import FONT_REGISTRY, FontPair, load_font
 from .contracts import ANCHORS
 from .context import observations_for_caption
 
@@ -136,7 +136,7 @@ def apply_treatments(plans, treatments, baseline_states, baseline_placements, vi
                     if min(bbox[2], right) > max(bbox[0], left) and min(bbox[3], bottom) > max(bbox[1], top):
                         raise ValueError("Creative text overlaps a VLM-protected region")
             if analyses:
-                from ..placement import region_score
+                from ...placement.placement import region_score
                 ink = Placement(placement.name, bbox[0], bbox[1], bbox[2]-bbox[0], bbox[3]-bbox[1])
                 frames = [f for f in analyses if original.caption.start <= f.timestamp <= original.caption.end]
                 if not frames:
@@ -152,7 +152,7 @@ def apply_treatments(plans, treatments, baseline_states, baseline_placements, vi
                 end = min(cuts)
             states = [replace(s, end=min(s.end, end), visual_style=style)
                       for s in states if s.start < min(s.end, end)]
-            from ..renderer import SubtitleRenderer
+            from ...._5_render.renderer import SubtitleRenderer
             renderer = SubtitleRenderer(video, style)
             for state in states:
                 renderer.render(state)

@@ -15,20 +15,20 @@ from pathlib import Path
 from typing import Callable
 
 from .ffmpeg import run_ffmpeg
-from ..models import (
+from src.core.models import (
     FrameAnalysis,
     OcclusionDecision,
     StyleConfig,
     SubtitleState,
     VideoInfo,
 )
-from ..occlusion import (
+from src._3_creative.placement.occlusion_policy import (
     MaskStabilizationStats,
     TemporalMaskProvider,
     iter_dense_masks,
 )
-from ..renderer import SubtitleRenderer
-from ..style_resolver import resolve_style_behavior
+from src._5_render.renderer import SubtitleRenderer
+from src._3_creative.style.style_resolver import resolve_style_behavior
 
 
 def compose(

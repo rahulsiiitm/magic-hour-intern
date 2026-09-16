@@ -10,26 +10,26 @@ from unittest.mock import Mock, patch
 
 from click.testing import CliRunner
 
-from src.caption_analysis import analyze_captions
-from src.caption_composition import CaptionComposition
+from src._3_creative.planning.caption_analysis import analyze_captions
+from src._4_layout.caption_composition import CaptionComposition
 from src.cli import main
-from src.font_profiles import (
+from src._3_creative.typography.font_profiles import (
     FONT_PROFILES,
     FontCategory,
     font_profile_metadata,
     resolve_font_profile,
 )
-from src.layout import LayoutEngine, resolve_visual_config
-from src.models import Caption, LayoutConfig, PipelineConfig, StyleConfig, VideoInfo, Word
+from src._4_layout.layout import LayoutEngine, resolve_visual_config
+from src.core.models import Caption, LayoutConfig, PipelineConfig, StyleConfig, VideoInfo, Word
 from src.pipeline import run_pipeline
-from src.renderer import SubtitleRenderer
-from src.styles import (
+from src._5_render.renderer import SubtitleRenderer
+from src._3_creative.style.styles import (
     apply_caption_behavior_to_plans,
     apply_style_profile,
     get_word_font_role,
 )
-from src.style_selector import StyleSelector
-from src.style_profiles import (
+from src._3_creative.style.style_selector import StyleSelector
+from src._3_creative.style.style_profiles import (
     CaptionBehaviorPolicy,
     EditorialAllowance,
     EmphasisIntensity,
@@ -41,8 +41,8 @@ from src.style_profiles import (
     resolve_caption_behavior_policy,
     resolve_style_profile,
 )
-from src.typography import FONT_REGISTRY, measure_word, resolve_font_pair
-from src.models import FontRole
+from src._3_creative.typography.typography import FONT_REGISTRY, measure_word, resolve_font_pair
+from src.core.models import FontRole
 
 
 class StyleProfileTests(unittest.TestCase):

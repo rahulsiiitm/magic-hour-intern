@@ -34,7 +34,7 @@ from src._2_speech.transcription import transcribe
 from src._2_speech.alignment import align_words
 from src.caption_chunker import chunk_words
 from src.transcript_normalizer import normalize_numeric_words, normalize_transcript_words
-from src.models import Word
+from src.core.models import Word
 
 
 # ---------------------------------------------------------------------------

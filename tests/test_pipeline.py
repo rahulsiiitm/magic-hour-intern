@@ -6,7 +6,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from src.models import (
+from src.core.models import (
     Caption,
     LayoutConfig,
     PipelineConfig,

@@ -12,7 +12,7 @@ from click.testing import CliRunner
 
 from src import ffmpeg
 from src.speech import transcription as transcriber
-from src.caption_analysis import analyze_captions
+from src._3_creative.planning.caption_analysis import analyze_captions
 from src.cli import _validate_hex_color, main
 from src.compositor import (
     _compose_final,
@@ -20,8 +20,8 @@ from src.compositor import (
     _write_concat_file,
     compose,
 )
-from src.layout import LayoutEngine
-from src.models import (
+from src._4_layout.layout import LayoutEngine
+from src.core.models import (
     Caption,
     LayoutConfig,
     Line,

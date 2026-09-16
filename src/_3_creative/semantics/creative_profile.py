@@ -7,7 +7,7 @@ from enum import Enum
 import math
 import re
 
-from ...models import CaptionPlan, SemanticFontRole, Tone, Word
+from src.core.models import CaptionPlan, SemanticFontRole, Tone, Word
 from .semantic_rules import EXCITED_WORDS, SERIOUS_WORDS
 from ..style.style_profiles import ContentCategory, MotionIntensity
 

@@ -7,7 +7,7 @@ import numpy as np
 from PIL import Image
 
 from src.compositor import restore_foreground_pixels
-from src.models import (
+from src.core.models import (
     Caption,
     CaptionPlan,
     CaptionStyle,
@@ -22,7 +22,7 @@ from src.models import (
     VideoInfo,
     Word,
 )
-from src.occlusion import (
+from src._3_creative.placement.occlusion_policy import (
     MAX_DROPOUT_FRAMES,
     MAX_DILATION_RADIUS,
     MAX_FEATHER_KERNEL,
@@ -35,8 +35,8 @@ from src.occlusion import (
     iter_dense_masks,
     occlusion_opportunity_score,
 )
-from src.style_profiles import ContentCategory
-from src.style_resolver import resolve_pipeline_style
+from src._3_creative.style.style_profiles import ContentCategory
+from src._3_creative.style.style_resolver import resolve_pipeline_style
 
 
 STYLE = CaptionStyle("#fff", "#ff0", "#ff0")

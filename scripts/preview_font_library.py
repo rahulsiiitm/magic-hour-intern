@@ -9,14 +9,14 @@ import json
 from pathlib import Path
 
 from PIL import Image, ImageDraw
-from src.caption_analysis import analyze_captions
-from src.creative_planning.contracts import Treatment, VideoDirection
-from src.creative_planning.rendering import apply_treatments
-from src.creative_planning.runtime import fixed_placements
-from src.layout import LayoutEngine, resolve_visual_config
-from src.models import Caption, Word, VideoInfo, StyleConfig, LayoutConfig
-from src.renderer import SubtitleRenderer
-from src.typography import FONT_REGISTRY, FONTS_DIR, load_font, measure_text
+from src._3_creative.planning.caption_analysis import analyze_captions
+from src._3_creative.planning.creative_planning.contracts import Treatment, VideoDirection
+from src._3_creative.planning.creative_planning.rendering import apply_treatments
+from src._3_creative.planning.creative_planning.runtime import fixed_placements
+from src._4_layout.layout import LayoutEngine, resolve_visual_config
+from src.core.models import Caption, Word, VideoInfo, StyleConfig, LayoutConfig
+from src._5_render.renderer import SubtitleRenderer
+from src._3_creative.typography.typography import FONT_REGISTRY, FONTS_DIR, load_font, measure_text
 
 
 def validate_and_preview(key, output):

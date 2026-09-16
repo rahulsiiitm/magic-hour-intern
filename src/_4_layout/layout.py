@@ -19,7 +19,7 @@ from .caption_composition import (
 )
 from .._3_creative.typography.display_text import DisplayToken, format_display_tokens
 from ..chunking_rules import AVOID_END_WORDS
-from ..models import (
+from src.core.models import (
     CaptionPlan,
     CaptionStyle,
     ExpressionType,
@@ -47,7 +47,7 @@ from .._3_creative.style.styles import (
     resolve_style_fonts,
 )
 from .._3_creative.typography.typography import measure_word, shadow_padding
-from ..models import ResolvedCaptionLine
+from src.core.models import ResolvedCaptionLine
 from .constraints import AvoidanceSeverity, AvoidanceZone, LayoutConstraints
 from .geometry import (
     BOTTOM_CENTER_SAFE,
@@ -161,7 +161,8 @@ def resolve_word_scale(
     legacy_keyword: bool = False,
 ) -> float:
     """Resolve one bounded scale instead of multiplying emphasis effects."""
-    if expression is ExpressionType.NONE:
+    expr_val = getattr(expression, "value", expression)
+    if expr_val == ExpressionType.NONE.value or expression == ExpressionType.NONE:
         if legacy_keyword and is_active:
             return style.combined_scale
         if legacy_keyword:
@@ -174,15 +175,21 @@ def resolve_word_scale(
         ExpressionType.CONTRAST_REVEAL: (1.04, 1.07),
         ExpressionType.QUESTION_CUE: (1.08, 1.10),
     }
-    if expression is ExpressionType.TONE_TRIGGER:
+    if expr_val == ExpressionType.TONE_TRIGGER.value or expression == ExpressionType.TONE_TRIGGER:
+        tone_val = getattr(tone, "value", tone)
         target = {
-            Tone.EXCITED: (1.10, 1.12),
-            Tone.SERIOUS: (1.07, 1.09),
-            Tone.QUESTION: (1.08, 1.10),
-            Tone.NEUTRAL: (1.08, 1.10),
-        }[tone][int(is_active)]
+            Tone.EXCITED.value: (1.10, 1.12),
+            Tone.SERIOUS.value: (1.07, 1.09),
+            Tone.QUESTION.value: (1.08, 1.10),
+            Tone.NEUTRAL.value: (1.08, 1.10),
+        }.get(tone_val, (1.08, 1.10))[int(is_active)]
     else:
-        target = targets[expression][int(is_active)]
+        for k, v in targets.items():
+            if expression == k or expr_val == k.value:
+                target = v[int(is_active)]
+                break
+        else:
+            target = 1.0
     return max(1.0, min(target, style.combined_scale))
 
 

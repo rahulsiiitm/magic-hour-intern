@@ -7,7 +7,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from ..models import Word
+from src.core.models import Word
 
 
 DEFAULT_GPU_MODEL = "distil-large-v3"

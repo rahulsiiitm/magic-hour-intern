@@ -19,11 +19,11 @@ from src.understanding.content_classification import (
     genre_to_content_category,
     sample_frame_timestamps,
 )
-from src.models import LayoutConfig, PipelineConfig, StyleConfig, VideoInfo, Word
+from src.core.models import LayoutConfig, PipelineConfig, StyleConfig, VideoInfo, Word
 from src.pipeline import run_pipeline
-from src.style_profiles import ContentCategory, StyleFamily
-from src.style_selector import STYLE_SELECTOR
-from src.typography import FONT_REGISTRY
+from src._3_creative.style.style_profiles import ContentCategory, StyleFamily
+from src._3_creative.style.style_selector import STYLE_SELECTOR
+from src._3_creative.typography.typography import FONT_REGISTRY
 
 
 class GenreContractTests(unittest.TestCase):

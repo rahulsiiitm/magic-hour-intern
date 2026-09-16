@@ -10,7 +10,7 @@ from typing import Sequence
 
 import numpy as np
 
-from ..models import CaptionPlan, SemanticFontRole, Word
+from src.core.models import CaptionPlan, SemanticFontRole, Word
 from .prosody import decode_audio_mono, pitch_hz, robust_baseline
 
 

@@ -3,16 +3,16 @@
 See docs/podcast-short-form/README.md for observations versus design choices.
 """
 
-from .caption_style_presets import CaptionStylePreset, CaptionStylePresetName, resolve_caption_style_preset
-from .style_profiles import ContentCategory, PodcastFormat
+from src._3_creative.style.caption_style_presets import CaptionStylePreset, CaptionStylePresetName, resolve_caption_style_preset
+from src._3_creative.style.style_profiles import ContentCategory, PodcastFormat
 from dataclasses import replace
 import re
 
-from .caption_composition import CaptionComposition, CaptionCompositionPolicy
-from .layout import LayoutEngine, POSITION_ANCHORS
-from .models import CaptionPlan, Placement, PlacementPlan, StyleConfig, SubtitleState
-from .styles import resolve_style_fonts, MAGIC_HOUR_STYLE_V3
-from .typography import FontPair, FONT_REGISTRY
+from src._4_layout.caption_composition import CaptionComposition, CaptionCompositionPolicy
+from src._4_layout.layout import LayoutEngine, POSITION_ANCHORS
+from src.core.models import CaptionPlan, Placement, PlacementPlan, StyleConfig, SubtitleState
+from src._3_creative.style.styles import resolve_style_fonts, MAGIC_HOUR_STYLE_V3
+from src._3_creative.typography.typography import FontPair, FONT_REGISTRY
 
 
 EDITORIAL_PRESETS = frozenset({

@@ -13,10 +13,10 @@ from typing import Any
 
 from PIL import Image, ImageDraw, ImageFont
 
-from src.caption_analysis import analyze_captions
-from src.caption_composition import CaptionComposition, CaptionCompositionPolicy
-from src.caption_style_presets import apply_caption_style_preset, resolve_caption_style_preset
-from src.creative_intent import (
+from src._3_creative.planning.caption_analysis import analyze_captions
+from src._4_layout.caption_composition import CaptionComposition, CaptionCompositionPolicy
+from src._3_creative.style.caption_style_presets import apply_caption_style_preset, resolve_caption_style_preset
+from src._3_creative.semantics.creative_intent import (
     CreativeCaptionIntent,
     CreativeIntentMode,
     PlacementTendency,
@@ -24,10 +24,10 @@ from src.creative_intent import (
     VisualIntensity,
     resolve_creative_intent,
 )
-from src.layout import LayoutEngine, resolve_visual_config
-from src.models import Caption, LayoutConfig, StyleConfig, VideoInfo, Word
-from src.renderer import SubtitleRenderer
-from src.style_resolver import StyleBehavior, StyleVersion
+from src._4_layout.layout import LayoutEngine, resolve_visual_config
+from src.core.models import Caption, LayoutConfig, StyleConfig, VideoInfo, Word
+from src._5_render.renderer import SubtitleRenderer
+from src._3_creative.style.style_resolver import StyleBehavior, StyleVersion
 
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT_DIR = ROOT / "outputs" / "creative_v1"

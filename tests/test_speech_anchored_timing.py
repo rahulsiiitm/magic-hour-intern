@@ -5,9 +5,9 @@ from __future__ import annotations
 import unittest
 from dataclasses import replace
 
-from src.caption_analysis import analyze_captions
-from src.layout import LayoutEngine, resolve_visual_config
-from src.models import (
+from src._3_creative.planning.caption_analysis import analyze_captions
+from src._4_layout.layout import LayoutEngine, resolve_visual_config
+from src.core.models import (
     Caption,
     CaptionPlan,
     FontRole,
@@ -16,8 +16,8 @@ from src.models import (
     VideoInfo,
     Word,
 )
-from src.renderer import SubtitleRenderer
-from src.styles import resolve_style_v3_config
+from src._5_render.renderer import SubtitleRenderer
+from src._3_creative.style.styles import resolve_style_v3_config
 
 
 def _make_plan(text: str, duration: float = 0.35, start: float = 0.0) -> CaptionPlan:

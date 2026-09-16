@@ -2,8 +2,8 @@ from dataclasses import replace
 
 import numpy as np
 
-from src.caption_analysis import analyze_captions
-from src.models import Caption, SemanticFontRole, Word
+from src._3_creative.planning.caption_analysis import analyze_captions
+from src.core.models import Caption, SemanticFontRole, Word
 from src.speech.prominence import (
     WordProminence,
     analyze_word_prominence,

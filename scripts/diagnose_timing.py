@@ -19,9 +19,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from src.models import Word, Caption, VideoInfo, StyleConfig, LayoutConfig
-from src.layout import LayoutEngine, resolve_visual_config
-from src.caption_analysis import analyze_captions
+from src.core.models import Word, Caption, VideoInfo, StyleConfig, LayoutConfig
+from src._4_layout.layout import LayoutEngine, resolve_visual_config
+from src._3_creative.planning.caption_analysis import analyze_captions
 from src.caption_chunker import chunk_words, refine_phrase_boundaries
 
 

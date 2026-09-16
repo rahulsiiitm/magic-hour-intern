@@ -10,7 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from enum import Enum
 
-from ...models import PipelineConfig, StyleConfig
+from src.core.models import PipelineConfig, StyleConfig
 
 
 class StyleVersion(str, Enum):

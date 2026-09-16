@@ -8,13 +8,13 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
-from src.caption_analysis import analyze_captions
-from src.font_profiles import FontCategory, resolve_font_profile
-from src.layout import LayoutEngine, resolve_visual_config
-from src.models import Caption, LayoutConfig, StyleConfig, VideoInfo, Word
-from src.renderer import SubtitleRenderer
-from src.style_profiles import PlacementPolicyType, StyleFamily, StyleProfile
-from src.styles import apply_style_profile
+from src._3_creative.planning.caption_analysis import analyze_captions
+from src._3_creative.typography.font_profiles import FontCategory, resolve_font_profile
+from src._4_layout.layout import LayoutEngine, resolve_visual_config
+from src.core.models import Caption, LayoutConfig, StyleConfig, VideoInfo, Word
+from src._5_render.renderer import SubtitleRenderer
+from src._3_creative.style.style_profiles import PlacementPolicyType, StyleFamily, StyleProfile
+from src._3_creative.style.styles import apply_style_profile
 
 
 SAMPLES = (

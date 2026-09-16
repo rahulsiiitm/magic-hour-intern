@@ -18,9 +18,9 @@ from .content_classification import (
     VideoGenre,
     genre_to_content_category,
 )
-from ..creative_profile import CreativeProfile, Mood, VisualCharacter, VisualDensity
-from ..models import Word
-from ..style_profiles import ContentCategory, MotionIntensity
+from src._3_creative.semantics.creative_profile import CreativeProfile, Mood, VisualCharacter, VisualDensity
+from src.core.models import Word
+from src._3_creative.style.style_profiles import ContentCategory, MotionIntensity
 
 
 PROFILE_SCHEMA_VERSION = 2

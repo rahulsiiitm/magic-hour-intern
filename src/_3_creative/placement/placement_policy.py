@@ -29,7 +29,7 @@ from typing import Any, Sequence
 import cv2
 import numpy as np
 
-from ...models import CaptionPlan, ContentCategory, FrameAnalysis, LayoutConfig, Placement, PlacementPlan, VideoInfo, Word
+from src.core.models import CaptionPlan, ContentCategory, FrameAnalysis, LayoutConfig, Placement, PlacementPlan, VideoInfo, Word
 from .placement import _upper_person_map
 
 

@@ -23,7 +23,7 @@ Validates:
 import pytest
 from pathlib import Path
 
-from src.creative_profile import (
+from src._3_creative.semantics.creative_profile import (
     CreativeProfile,
     CreativeProfiler,
     EmphasisDensity,
@@ -34,14 +34,14 @@ from src.creative_profile import (
     assign_semantic_roles,
     classify_caption_emphasis_intent,
 )
-from src.layout import (
+from src._4_layout.layout import (
     BOTTOM_CENTER_SAFE,
     CENTER_MIDDLE,
     LEFT_MIDDLE,
     LayoutEngine,
     resolve_visual_config,
 )
-from src.models import (
+from src.core.models import (
     Caption,
     CaptionPlan,
     CaptionStyle,
@@ -55,15 +55,15 @@ from src.models import (
     VideoInfo,
     Word,
 )
-from src.style_library import (
+from src._3_creative.style.style_library import (
     FONT_PAIRINGS,
     STYLE_LIBRARY,
     resolve_creative_style,
     select_creative_style,
 )
-from src.style_profiles import ContentCategory, MotionIntensity
-from src.styles import get_word_font_role, resolve_style_v3_config
-from src.typography import FONT_REGISTRY, FontConfig
+from src._3_creative.style.style_profiles import ContentCategory, MotionIntensity
+from src._3_creative.style.styles import get_word_font_role, resolve_style_v3_config
+from src._3_creative.typography.typography import FONT_REGISTRY, FontConfig
 
 
 def _make_plan(words_text: list[str], hero_index: int | None = None) -> CaptionPlan:

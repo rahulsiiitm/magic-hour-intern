@@ -33,7 +33,7 @@ from typing import Dict, List, Optional, Tuple
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 
 from src.ffmpeg import get_ffmpeg_exe, get_video_info
-from src.typography import FONTS_DIR
+from src._3_creative.typography.typography import FONTS_DIR
 
 
 @dataclass

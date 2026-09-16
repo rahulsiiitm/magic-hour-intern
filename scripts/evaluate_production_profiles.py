@@ -10,7 +10,7 @@ import math
 from pathlib import Path
 from typing import Any
 
-from src.caption_analysis import analyze_captions
+from src._3_creative.planning.caption_analysis import analyze_captions
 from src.caption_chunker import chunk_words
 from src.understanding.content_classification import GenreFusion
 from src.understanding.content_profile import (
@@ -22,20 +22,20 @@ from src.understanding.content_profile import (
     resolve_layout_category,
     resolve_podcast_category,
 )
-from src.creative_profile import (
+from src._3_creative.semantics.creative_profile import (
     CreativeProfiler,
     VisualCharacter,
     assign_semantic_roles,
     sample_visual_intent,
 )
 from src.ffmpeg import get_video_info
-from src.palette_registry import resolve_profile_palette
+from src._3_creative.palette.palette_registry import resolve_profile_palette
 from src.understanding.semantic_genre import build_transcript_classifier
-from src.style_profiles import (
+from src._3_creative.style.style_profiles import (
     ContentCategory,
     resolve_podcast_format,
 )
-from src.template_registry import resolve_production_template
+from src._3_creative.style.template_registry import resolve_production_template
 from src.speech.prominence import analyze_word_prominence, apply_word_prominence
 from src.speech.transcription import transcribe
 from src.transcript_normalizer import normalize_transcript_words

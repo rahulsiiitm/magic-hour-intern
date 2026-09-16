@@ -15,7 +15,7 @@ from .._3_creative.style.style_resolver import resolve_style_behavior
 from .._3_creative.style.styles import resolve_style_fonts
 from .._3_creative.typography.typography import measure_word, shadow_padding
 
-from ..models import (
+from src.core.models import (
     CaptionStyle,
     ExpressionType,
     FontRole,

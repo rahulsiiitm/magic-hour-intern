@@ -2,7 +2,7 @@ import ast
 from pathlib import Path
 import unittest
 
-from src.models import FontRole, RenderedWord, SubtitleState
+from src.core.models import FontRole, RenderedWord, SubtitleState
 from scripts.prosody_signal import ProsodyProfile, motion_preview
 from scripts.render_prosody_ab import resolve_variant
 

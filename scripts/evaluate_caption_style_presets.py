@@ -12,8 +12,8 @@ from PIL import Image, ImageDraw, ImageFont
 if __package__ in {None, ""}:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from src.caption_analysis import analyze_captions
-from src.caption_style_presets import (
+from src._3_creative.planning.caption_analysis import analyze_captions
+from src._3_creative.style.caption_style_presets import (
     CAPTION_STYLE_PRESETS,
     FONT_FAMILY_BY_KEY,
     FONT_TYPOGRAPHY_CLASS_BY_KEY,
@@ -23,10 +23,10 @@ from src.caption_style_presets import (
 )
 from src.compositor import compose
 from src.ffmpeg import get_video_info, run_ffmpeg
-from src.layout import LayoutEngine, resolve_visual_config
-from src.models import Caption, LayoutConfig, StyleConfig, Word
-from src.renderer import SubtitleRenderer
-from src.typography import FONT_REGISTRY
+from src._4_layout.layout import LayoutEngine, resolve_visual_config
+from src.core.models import Caption, LayoutConfig, StyleConfig, Word
+from src._5_render.renderer import SubtitleRenderer
+from src._3_creative.typography.typography import FONT_REGISTRY
 from scripts.benchmark_utils import write_json
 from scripts.evaluate_caption_visuals import VisualSample, discover_manifest
 

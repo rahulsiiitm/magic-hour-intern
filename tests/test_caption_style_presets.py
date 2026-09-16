@@ -8,17 +8,17 @@ from unittest.mock import patch
 
 from click.testing import CliRunner
 
-from src.caption_style_presets import (
+from src._3_creative.style.caption_style_presets import (
     CAPTION_STYLE_PRESETS,
     CaptionStylePresetName,
     apply_caption_style_preset,
     caption_style_preset_metadata,
     resolve_caption_style_preset,
 )
-from src.font_profiles import FontCategory
+from src._3_creative.typography.font_profiles import FontCategory
 from src.cli import main
-from src.layout import LayoutEngine, resolve_visual_config
-from src.models import (
+from src._4_layout.layout import LayoutEngine, resolve_visual_config
+from src.core.models import (
     LayoutConfig,
     PipelineConfig,
     StyleConfig,
@@ -26,10 +26,10 @@ from src.models import (
     Word,
 )
 from src.pipeline import run_pipeline
-from src.renderer import SubtitleRenderer
-from src.style_resolver import resolve_pipeline_style
-from src.style_profiles import ContentCategory
-from src.typography import FONT_REGISTRY, resolve_font_pair
+from src._5_render.renderer import SubtitleRenderer
+from src._3_creative.style.style_resolver import resolve_pipeline_style
+from src._3_creative.style.style_profiles import ContentCategory
+from src._3_creative.typography.typography import FONT_REGISTRY, resolve_font_pair
 from scripts.evaluate_caption_style_presets import HERO_INDEX, SAMPLE_TEXT, shared_caption_plan
 
 

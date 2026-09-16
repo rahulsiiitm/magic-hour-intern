@@ -5,13 +5,13 @@ from dataclasses import asdict
 from pathlib import Path
 from unittest.mock import patch
 
-from src.caption_composition import CaptionCompositionPolicy
+from src._4_layout.caption_composition import CaptionCompositionPolicy
 from src.compositor import compose
-from src.creative_intent import resolve_creative_intent
-from src.creative_style import compose_style, video_style_identity
+from src._3_creative.semantics.creative_intent import resolve_creative_intent
+from src._3_creative.style.creative_style import compose_style, video_style_identity
 from src.ffmpeg import get_video_info
-from src.layout import LayoutEngine
-from src.renderer import SubtitleRenderer
+from src._4_layout.layout import LayoutEngine
+from src._5_render.renderer import SubtitleRenderer
 from scripts.evaluate_benchmarks import create_comparison_video
 from scripts.evaluate_creative_motion import _audit, _style_and_layout
 from scripts.evaluate_mvp_candidates import prepare

@@ -10,7 +10,7 @@ from math import ceil
 import cv2
 import numpy as np
 
-from ...models import (
+from src.core.models import (
     CaptionPlan,
     FrameAnalysis,
     OcclusionDecision,

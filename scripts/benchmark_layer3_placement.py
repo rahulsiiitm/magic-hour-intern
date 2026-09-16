@@ -33,7 +33,7 @@ if str(PROJECT_ROOT) not in sys.path:
 from src._2_speech.transcription import transcribe
 from src.caption_chunker import chunk_words
 from src.ffmpeg import get_video_info
-from src.models import ContentCategory, FrameAnalysis, VideoInfo, VisionConfig
+from src.core.models import ContentCategory, FrameAnalysis, VideoInfo, VisionConfig
 from src._3_creative import (
     BOTTOM_CENTER_SAFE,
     CANDIDATE_ZONES_PROPORTIONAL,

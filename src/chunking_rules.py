@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 
-from .models import Word
+from src.core.models import Word
 
 
 PAUSE_BREAK_SECONDS = 0.45

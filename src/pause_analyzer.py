@@ -9,7 +9,7 @@ from __future__ import annotations
 from pathlib import Path
 import numpy as np
 
-from .models import SpeechPause, Word
+from src.core.models import SpeechPause, Word
 
 
 def classify_pause(duration: float) -> str:

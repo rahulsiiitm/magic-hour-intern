@@ -7,7 +7,7 @@ from enum import Enum
 
 from ..._1_understanding.content_profile import ContentStyleProfile, ProfileTone
 from ..semantics.creative_profile import VisualCharacter
-from ...models import StyleConfig
+from src.core.models import StyleConfig
 
 
 PALETTE_REGISTRY_VERSION = 1

@@ -15,7 +15,7 @@ from src.understanding.content_classification import (
     VideoGenre,
     genre_to_content_category,
 )
-from src.models import Word
+from src.core.models import Word
 from src.understanding.semantic_genre import (
     GENRE_DESCRIPTIONS,
     HybridTranscriptGenreClassifier,

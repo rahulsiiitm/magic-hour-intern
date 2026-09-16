@@ -14,7 +14,7 @@ from typing import Any
 
 from ..._4_layout.caption_composition import CaptionComposition, CaptionCompositionPolicy
 from ...chunking_rules import normalize_chunk_token
-from ...models import Caption, CaptionPlan, ExpressionType, FontRole, StyleConfig, Tone
+from src.core.models import Caption, CaptionPlan, ExpressionType, FontRole, StyleConfig, Tone
 
 
 class CreativeIntentMode(str, Enum):

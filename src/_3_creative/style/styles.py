@@ -9,7 +9,7 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
-from ...models import CaptionPlan, CaptionStyle, FontRole, StyleConfig, Tone, VideoInfo
+from src.core.models import CaptionPlan, CaptionStyle, FontRole, StyleConfig, Tone, VideoInfo
 from .style_resolver import StyleVersion, select_style_version
 from .style_profiles import (
     CaptionBehaviorPolicy,

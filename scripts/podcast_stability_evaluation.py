@@ -12,11 +12,11 @@ import numpy as np
 
 from src.compositor import compose
 from src.ffmpeg import get_video_info, run_ffmpeg
-from src.layout import LayoutEngine
-from src.models import Caption, CaptionPlan, CaptionStyle, FrameAnalysis, Tone, VisionConfig, Word
-from src.podcast_placement import BOTTOM_CENTER_SAFE, PodcastPlacementPlanner, PodcastStabilityConfig
-from src.podcast_placement import measure_region_occupancy
-from src.placement import _upper_person_map
+from src._4_layout.layout import LayoutEngine
+from src.core.models import Caption, CaptionPlan, CaptionStyle, FrameAnalysis, Tone, VisionConfig, Word
+from src._3_creative.placement.podcast_placement import BOTTOM_CENTER_SAFE, PodcastPlacementPlanner, PodcastStabilityConfig
+from src._3_creative.placement.podcast_placement import measure_region_occupancy
+from src._3_creative.placement.placement import _upper_person_map
 from src.vision import VisionAnalyzer
 from scripts.evaluate_benchmarks import create_comparison_video
 from scripts.evaluate_creative_motion import _style_and_layout

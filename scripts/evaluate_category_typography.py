@@ -12,14 +12,14 @@ from PIL import Image, ImageDraw, ImageFont
 if __package__ in {None, ""}:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from src.caption_analysis import analyze_captions
-from src.font_profiles import font_profile_metadata
-from src.layout import LayoutEngine, resolve_visual_config
-from src.models import Caption, LayoutConfig, StyleConfig, VideoInfo, Word
-from src.renderer import SubtitleRenderer
-from src.style_profiles import ContentCategory, resolve_style_profile
-from src.styles import apply_style_profile
-from src.typography import FONT_REGISTRY
+from src._3_creative.planning.caption_analysis import analyze_captions
+from src._3_creative.typography.font_profiles import font_profile_metadata
+from src._4_layout.layout import LayoutEngine, resolve_visual_config
+from src.core.models import Caption, LayoutConfig, StyleConfig, VideoInfo, Word
+from src._5_render.renderer import SubtitleRenderer
+from src._3_creative.style.style_profiles import ContentCategory, resolve_style_profile
+from src._3_creative.style.styles import apply_style_profile
+from src._3_creative.typography.typography import FONT_REGISTRY
 from scripts.benchmark_utils import write_json
 
 

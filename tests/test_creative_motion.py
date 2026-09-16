@@ -2,10 +2,10 @@
 from dataclasses import replace
 import unittest
 
-from src.caption_analysis import analyze_captions
-from src.caption_composition import CaptionComposition
-from src.caption_style_presets import apply_caption_style_preset
-from src.creative_intent import (
+from src._3_creative.planning.caption_analysis import analyze_captions
+from src._4_layout.caption_composition import CaptionComposition
+from src._3_creative.style.caption_style_presets import apply_caption_style_preset
+from src._3_creative.semantics.creative_intent import (
     CreativeCaptionIntent,
     CreativeIntentMode,
     PlacementTendency,
@@ -13,14 +13,14 @@ from src.creative_intent import (
     VisualIntensity,
     resolve_creative_intent,
 )
-from src.creative_motion import (
+from src._3_creative.motion.creative_motion import (
     INTENSITY_ENVELOPES,
     AccentBehavior,
     MotionGrammar,
     resolve_creative_motion,
 )
-from src.layout import LayoutEngine, resolve_visual_config
-from src.models import Caption, LayoutConfig, StyleConfig, VideoInfo, Word
+from src._4_layout.layout import LayoutEngine, resolve_visual_config
+from src.core.models import Caption, LayoutConfig, StyleConfig, VideoInfo, Word
 
 
 def make_plan(text, duration=.35):

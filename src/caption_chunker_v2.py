@@ -36,9 +36,9 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
-from .models import Caption, Word
-from .display_text import format_display_tokens
-from .semantic_rules import EMPHASIS_WORDS
+from src.core.models import Caption, Word
+from src._3_creative.typography.display_text import format_display_tokens
+from src._3_creative.semantics.semantic_rules import EMPHASIS_WORDS
 from .caption_chunker import merge_micro_captions
 from .chunking_rules import (
     BOUND_PAIRS,

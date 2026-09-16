@@ -17,9 +17,9 @@ from pathlib import Path
 
 from src.compositor import compose
 from src.ffmpeg import get_video_info
-from src.layout import LayoutEngine
-from src.models import VisionConfig
-from src.podcast_placement import (
+from src._4_layout.layout import LayoutEngine
+from src.core.models import VisionConfig
+from src._3_creative.placement.podcast_placement import (
     BOTTOM_CENTER_SAFE,
     CENTER_MIDDLE,
     LEFT_MIDDLE,

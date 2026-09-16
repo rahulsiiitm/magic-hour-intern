@@ -4,13 +4,13 @@ from __future__ import annotations
 
 import unittest
 
-from src.models import LayoutConfig, PipelineConfig, StyleConfig
-from src.presets import (
+from src.core.models import LayoutConfig, PipelineConfig, StyleConfig
+from src._3_creative.style.presets import (
     resolve_legacy_preset_style,
     resolve_platform_preset,
     resolve_preset,
 )
-from src.style_resolver import (
+from src._3_creative.style.style_resolver import (
     StyleVersion,
     resolve_pipeline_style,
     resolve_style_behavior,

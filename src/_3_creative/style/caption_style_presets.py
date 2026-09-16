@@ -6,7 +6,7 @@ from dataclasses import dataclass, replace
 from enum import Enum
 
 from ..typography.font_profiles import FontCategory, resolve_font_profile
-from ...models import StyleConfig
+from src.core.models import StyleConfig
 from .style_profiles import StyleFamily
 from .style_resolver import StyleVersion, select_style_version
 from .styles import MAGIC_HOUR_STYLE_V3, resolve_style_fonts

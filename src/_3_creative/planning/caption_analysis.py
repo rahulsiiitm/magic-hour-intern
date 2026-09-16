@@ -6,7 +6,7 @@ import re
 from collections import Counter
 
 from ..typography.display_text import format_display_tokens
-from ...models import Caption, CaptionPlan, ExpressionType, Tone, Word
+from src.core.models import Caption, CaptionPlan, ExpressionType, Tone, Word
 from ..semantics.semantic_rules import (
     EMPHASIS_WORDS,
     EXCITED_WORDS,

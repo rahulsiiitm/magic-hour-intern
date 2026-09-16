@@ -19,17 +19,17 @@ from click.testing import CliRunner
 from src.caption_chunker import chunk_words
 from src.compositor import _normalise_timeline, compose
 from src.ffmpeg import run_ffmpeg
-from src.models import (
+from src.core.models import (
     Caption, FrameAnalysis, LayoutConfig, PipelineConfig, PipelineDiagnostics,
     Placement, PlacementPlan, RenderedWord, StyleConfig, SubtitleState,
     VideoInfo, VisionConfig, Word,
 )
-from src.caption_analysis import analyze_captions
+from src._3_creative.planning.caption_analysis import analyze_captions
 from src.vision import VisionAnalyzer
 from scripts.benchmark_utils import diagnostics_to_metadata
 from src.pipeline import _export_srt, run_pipeline
 from src.cli import main
-from src.styles import resolve_style_v3_config
+from src._3_creative.style.styles import resolve_style_v3_config
 from src.speech.alignment import align_to_script
 
 

@@ -3,8 +3,8 @@ from dataclasses import dataclass
 import math
 import re
 
-from ..caption_composition import CaptionComposition
-from ..typography import FONT_REGISTRY
+from ...._4_layout.caption_composition import CaptionComposition
+from ...typography.typography import FONT_REGISTRY
 
 VERSION = "creative-plan-2"
 ALLOWED_ZONES = ("bottom-center-safe", "lower-left", "lower-right", "bottom-center", "center", "lower-center")

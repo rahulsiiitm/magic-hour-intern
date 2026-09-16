@@ -10,7 +10,7 @@ try:
 except ImportError:
     raise unittest.SkipTest("cv2 not installed")
 
-from src.models import VisionConfig
+from src.core.models import VisionConfig
 from src.vision import VisionAnalyzer, _combined_foreground_masks
 
 

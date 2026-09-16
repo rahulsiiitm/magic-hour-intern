@@ -27,7 +27,7 @@ import numpy as np
 
 from ..._4_layout.geometry import (BOTTOM_CENTER_SAFE, BOTTOM_CENTER_SAFE_ANCHOR_Y,
                      LEFT_MIDDLE, RIGHT_MIDDLE, CENTER_MIDDLE)
-from ...models import (CaptionPlan, FrameAnalysis, LayoutConfig, Placement, PlacementPlan,
+from src.core.models import (CaptionPlan, FrameAnalysis, LayoutConfig, Placement, PlacementPlan,
                      SubtitleState, VideoInfo)
 from .placement import _upper_person_map
 

@@ -17,7 +17,7 @@ import warnings
 
 import numpy as np
 
-from ..models import Word
+from src.core.models import Word
 
 
 ALIGNMENT_MODEL = "facebook/wav2vec2-base-960h"

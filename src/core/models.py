@@ -8,17 +8,10 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from .._3_creative.typography.display_text import format_display_text
-from .._3_creative.typography.typography import FontPair
-from .._3_creative.style.style_profiles import (
-    CaptionBehaviorPolicy,
-    ContentCategory,
-    PodcastFormat,
-    StyleProfile,
-)
 
 if TYPE_CHECKING:
-    from ._1_understanding.content_classification import ContentClassification, GenrePrediction
-    from ._1_understanding.content_profile import ContentFormat, ContentStyleProfile
+    from .._1_understanding.content_classification import ContentClassification, GenrePrediction
+    from .._1_understanding.content_profile import ContentFormat, ContentStyleProfile
 
 
 @dataclass
@@ -571,7 +564,7 @@ class PipelineConfig:
         if not self.ai_creative:
             self.ai_vision = False
         else:
-            from .creative_planning.provider import resolve_local_model, resolve_local_vision_model
+            from .._3_creative.planning.creative_planning.provider import resolve_local_model, resolve_local_vision_model
             self.creative_local_model = resolve_local_model(self.creative_local_model)
             if self.ai_vision:
                 self.creative_local_vision_model = resolve_local_vision_model(self.creative_local_vision_model)
@@ -588,13 +581,15 @@ class PipelineConfig:
             self.smart_placement = bool(self.smart_placement) if self.smart_placement is not None else False
             self.smart_placement_is_manual = bool(self.smart_placement_is_manual)
         if self.content_category is not None:
+            from .._3_creative.style.style_profiles import ContentCategory
             self.content_category = ContentCategory(self.content_category)
         if self.content_format is not None:
             # Local import avoids the content-profile -> models type dependency
             # becoming a module import cycle.
-            from ._1_understanding.content_profile import ContentFormat
+            from .._1_understanding.content_profile import ContentFormat
             self.content_format = ContentFormat(self.content_format)
         if self.podcast_format is not None:
+            from .._3_creative.style.style_profiles import PodcastFormat
             self.podcast_format = PodcastFormat(self.podcast_format)
         if self.content_classifier_mode not in {"heuristic", "semantic", "hybrid"}:
             raise ValueError(
@@ -640,3 +635,25 @@ class PipelineDiagnostics:
     podcast_format_source: str = "not-podcast"
     creative_diagnostics: dict[str, Any] = field(default_factory=dict)
     subtitle_states: tuple[SubtitleState, ...] = ()
+
+
+def __getattr__(name: str):
+    if name in {"CaptionBehaviorPolicy", "ContentCategory", "PodcastFormat", "StyleProfile"}:
+        from .._3_creative.style.style_profiles import (
+            CaptionBehaviorPolicy,
+            ContentCategory,
+            PodcastFormat,
+            StyleProfile,
+        )
+        mapping = {
+            "CaptionBehaviorPolicy": CaptionBehaviorPolicy,
+            "ContentCategory": ContentCategory,
+            "PodcastFormat": PodcastFormat,
+            "StyleProfile": StyleProfile,
+        }
+        return mapping[name]
+    if name == "FontPair":
+        from .._3_creative.typography.typography import FontPair
+        return FontPair
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+

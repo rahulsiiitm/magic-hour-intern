@@ -105,8 +105,8 @@ class CreativeEditingAnalyzer:
         observations=json.loads(Path(annotations).read_text(encoding='utf-8')) if annotations else []
         for a in observations:
             if not 0<=a['start']<a['end']<=info.duration: raise ValueError('Invalid review interval')
-        from src.models import Caption, Word
-        from src.caption_analysis import analyze_captions
+        from src.core.models import Caption, Word
+        from src._3_creative.planning.caption_analysis import analyze_captions
         semantic_plans=analyze_captions([Caption([Word(w['text'],w['start'],w['end'])
             for w in acoustic['words'] if c['start']<=(w['start']+w['end'])/2<c['end']])
             for c in acoustic['captions'] if any(c['start']<=(w['start']+w['end'])/2<c['end'] for w in acoustic['words'])])

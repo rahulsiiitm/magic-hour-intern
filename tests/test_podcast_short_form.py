@@ -4,10 +4,10 @@ from unittest.mock import patch
 
 import pytest
 
-from src.models import LayoutConfig, PipelineConfig, StyleConfig, VideoInfo, Word
+from src.core.models import LayoutConfig, PipelineConfig, StyleConfig, VideoInfo, Word
 from src.pipeline import run_pipeline
 from src.podcast_short_form import select_short_form_preset
-from src.style_profiles import ContentCategory, resolve_podcast_format
+from src._3_creative.style.style_profiles import ContentCategory, resolve_podcast_format
 
 
 @pytest.mark.parametrize("category,duration,v3,manual,expected", [
@@ -62,12 +62,12 @@ def test_pipeline_keeps_reference_style_out_of_generic_creative_director(tmp_pat
 @pytest.mark.parametrize("preset", ["podcast-short-editorial", "podcast-short-calligraphy", "podcast-short-signature"])
 @pytest.mark.parametrize("size", [(1280, 720), (720, 1280)])
 def test_editorial_render_bounds_timing_and_fixed_word_slots(preset, size):
-    from src.models import Caption
-    from src.caption_analysis import analyze_captions
-    from src.caption_style_presets import apply_caption_style_preset
-    from src.layout import resolve_visual_config
+    from src.core.models import Caption
+    from src._3_creative.planning.caption_analysis import analyze_captions
+    from src._3_creative.style.caption_style_presets import apply_caption_style_preset
+    from src._4_layout.layout import resolve_visual_config
     from src.podcast_short_form import build_editorial_states
-    from src.renderer import SubtitleRenderer
+    from src._5_render.renderer import SubtitleRenderer
 
     video = VideoInfo(*size, 30, 8)
     base, layout = resolve_visual_config(video, StyleConfig(style_v3=True), LayoutConfig(position="center", max_lines=2))
@@ -105,12 +105,12 @@ def test_editorial_render_bounds_timing_and_fixed_word_slots(preset, size):
 
 def test_per_caption_renderer_matches_direct_renderer():
     from dataclasses import replace
-    from src.models import Caption
-    from src.caption_analysis import analyze_captions
-    from src.caption_style_presets import apply_caption_style_preset
-    from src.layout import resolve_visual_config
+    from src.core.models import Caption
+    from src._3_creative.planning.caption_analysis import analyze_captions
+    from src._3_creative.style.caption_style_presets import apply_caption_style_preset
+    from src._4_layout.layout import resolve_visual_config
     from src.podcast_short_form import build_editorial_states
-    from src.renderer import SubtitleRenderer
+    from src._5_render.renderer import SubtitleRenderer
     video = VideoInfo(1280, 720, 30, 3)
     base, layout = resolve_visual_config(video, StyleConfig(style_v3=True), LayoutConfig(position="center"))
     style = apply_caption_style_preset(base, "podcast-short-editorial")

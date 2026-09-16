@@ -1,7 +1,7 @@
 import unittest
 import numpy as np
 
-from src.models import (
+from src.core.models import (
     Caption,
     CaptionPlan,
     CaptionStyle,
@@ -11,7 +11,7 @@ from src.models import (
     VideoInfo,
     Word,
 )
-from src.podcast_placement import (
+from src._3_creative.placement.podcast_placement import (
     BOTTOM_CENTER_SAFE,
     CENTER_MIDDLE,
     LEFT_MIDDLE,

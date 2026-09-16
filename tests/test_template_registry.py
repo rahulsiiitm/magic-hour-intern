@@ -4,7 +4,7 @@ from dataclasses import replace
 
 import pytest
 
-from src.caption_style_presets import CaptionStylePresetName
+from src._3_creative.style.caption_style_presets import CaptionStylePresetName
 from src.understanding.content_profile import (
     CameraMode,
     ContentFormat,
@@ -14,9 +14,9 @@ from src.understanding.content_profile import (
     ProfileTone,
     SpeakerMode,
 )
-from src.creative_profile import VisualCharacter, VisualDensity
-from src.style_profiles import ContentCategory, PodcastFormat
-from src.template_registry import resolve_production_template
+from src._3_creative.semantics.creative_profile import VisualCharacter, VisualDensity
+from src._3_creative.style.style_profiles import ContentCategory, PodcastFormat
+from src._3_creative.style.template_registry import resolve_production_template
 
 
 def profile(content_format, category, tone=ProfileTone.CALM):

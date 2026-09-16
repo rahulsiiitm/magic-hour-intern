@@ -6,7 +6,7 @@ from contextlib import redirect_stdout
 from pathlib import Path
 
 from src.understanding.content_classification import VideoGenre
-from src.style_profiles import ContentCategory
+from src._3_creative.style.style_profiles import ContentCategory
 from scripts.evaluate_visual_classification import (
     analyze_by_split, analyze_results, coverage_statistics, evaluate, load_manifest,
     select_evaluation_samples, transcribe_video,

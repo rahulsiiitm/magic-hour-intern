@@ -4,8 +4,8 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from src.caption_composition import CaptionComposition
-from src.creative_director import (
+from src._4_layout.caption_composition import CaptionComposition
+from src._3_creative.planning.creative_director import (
     AnimationProfileId,
     CaptionIntent,
     CaptionTreatmentPlan,
@@ -16,8 +16,8 @@ from src.creative_director import (
     VideoStyleBible,
     _extract_numeric_spec,
 )
-from src.layout import LayoutEngine
-from src.models import (
+from src._4_layout.layout import LayoutEngine
+from src.core.models import (
     Caption,
     CaptionPlan,
     CaptionStyle,
@@ -38,7 +38,7 @@ from src.speech.prosody import (
     extract_audio_prosody,
 )
 from src.speech.prominence import WordProminence
-from src.typography import FONT_REGISTRY, measure_word
+from src._3_creative.typography.typography import FONT_REGISTRY, measure_word
 
 
 def _word(text: str, start: float, end: float) -> Word:

@@ -14,7 +14,7 @@ import sys
 from functools import lru_cache
 from pathlib import Path
 
-from ..models import VideoInfo
+from src.core.models import VideoInfo
 
 
 @lru_cache(maxsize=1)

@@ -41,13 +41,13 @@ REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
 
 from src.ffmpeg import get_video_info
-from src.models import (
+from src.core.models import (
     LayoutConfig,
     PipelineConfig,
     StyleConfig,
 )
 from src.pipeline import run_pipeline
-from src.typography import FONT_REGISTRY
+from src._3_creative.typography.typography import FONT_REGISTRY
 
 # ── configuration ─────────────────────────────────────────────────────────
 TEXT_MODEL  = os.environ.get("EVAL_TEXT_MODEL",  "llama3.2")
@@ -93,7 +93,7 @@ VIDEOS = {
 
 def _style_v3() -> StyleConfig:
     """Minimal V3 style that lets creative planning engage."""
-    from src.typography import FONTS_DIR
+    from src._3_creative.typography.typography import FONTS_DIR
     # Prefer Bold from the bundled Montserrat; fall back to any available face.
     font_path = FONTS_DIR / "Montserrat" / "static" / "Montserrat-Bold.ttf"
     if not font_path.is_file():
@@ -141,7 +141,7 @@ def _run_variant(
         creative_local_vision_model=VISION_MODEL if ai_creative else None,
     )
     if content_category:
-        from src.style_profiles import ContentCategory
+        from src._3_creative.style.style_profiles import ContentCategory
         config = replace(config, content_category=ContentCategory(content_category),
                          auto_classify_content=False)
 

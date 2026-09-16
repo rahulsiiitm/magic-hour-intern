@@ -12,16 +12,16 @@ import shutil
 import cv2
 import numpy as np
 
-from src.caption_composition import CaptionComposition, CaptionCompositionPolicy
+from src._4_layout.caption_composition import CaptionComposition, CaptionCompositionPolicy
 from src.compositor import compose, normalise_timeline
-from src.layout import LayoutEngine
-from src.models import Placement, VisionConfig
-from src.podcast_placement import (
+from src._4_layout.layout import LayoutEngine
+from src.core.models import Placement, VisionConfig
+from src._3_creative.placement.podcast_placement import (
     BOTTOM_CENTER_SAFE, PodcastPlacementPlanner, PodcastStabilityConfig, measure_region_occupancy,
     trim_post_speech_tails_at_cuts,
 )
-from src.placement import _upper_person_map
-from src.renderer import SubtitleRenderer
+from src._3_creative.placement.placement import _upper_person_map
+from src._5_render.renderer import SubtitleRenderer
 from src.vision import VisionAnalyzer
 from scripts.evaluate_benchmarks import create_comparison_video
 from scripts.evaluate_mvp_candidates import prepare, fingerprint

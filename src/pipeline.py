@@ -8,24 +8,24 @@ from dataclasses import asdict, replace
 from pathlib import Path
 from typing import Callable
 
-from .caption_analysis import analyze_captions
-from .creative_profile import CreativeProfiler, assign_semantic_roles, sample_visual_intent
-from .palette_registry import apply_profile_palette, resolve_profile_palette
-from .style_library import select_creative_style, resolve_creative_style, FONT_PAIRINGS, PlacementGeometryEnvelope
+from src._3_creative.planning.caption_analysis import analyze_captions
+from src._3_creative.semantics.creative_profile import CreativeProfiler, assign_semantic_roles, sample_visual_intent
+from src._3_creative.palette.palette_registry import apply_profile_palette, resolve_profile_palette
+from src._3_creative.style.style_library import select_creative_style, resolve_creative_style, FONT_PAIRINGS, PlacementGeometryEnvelope
 from .podcast_short_form import select_short_form_preset, EDITORIAL_PRESETS, build_editorial_states
-from .caption_composition import CaptionCompositionPolicy, apply_composition_effects
+from src._4_layout.caption_composition import CaptionCompositionPolicy, apply_composition_effects
 from .caption_chunker import (
     chunk_words,
     fit_captions_to_line_limit,
     merge_micro_captions,
     refine_phrase_boundaries,
 )
-from .caption_style_presets import (
+from src._3_creative.style.caption_style_presets import (
     apply_caption_style_preset,
     caption_style_preset_metadata,
     resolve_caption_style_preset,
 )
-from .podcast_placement import (
+from src._3_creative.placement.podcast_placement import (
     PodcastPlacementPlanner,
     PodcastStabilityConfig,
     trim_post_speech_tails_at_cuts,
@@ -42,15 +42,15 @@ from ._1_understanding.content_profile import (
     resolve_podcast_category,
 )
 from ._0_media import extract_audio, get_video_info
-from .font_profiles import font_profile_metadata
+from src._3_creative.typography.font_profiles import font_profile_metadata
 from ._2_speech.alignment import align_words
-from .layout import (
+from src._4_layout.layout import (
     LayoutEngine,
     is_portrait,
     resolve_caption_style,
     resolve_visual_config,
 )
-from .models import (
+from src.core.models import (
     CaptionPlan,
     FrameAnalysis,
     OcclusionDecision,
@@ -59,9 +59,9 @@ from .models import (
     PlacementPlan,
     VideoInfo,
 )
-from .occlusion import OcclusionPlanner
-from .placement import PlacementPlanner, resolve_placement_preference
-from .pipeline_support import (
+from src._3_creative.placement.occlusion_policy import OcclusionPlanner
+from src._3_creative.placement.placement import PlacementPlanner, resolve_placement_preference
+from src.core.pipeline_support import (
     _export_srt,
     _notify,
     _print_caption_diagnostics,
@@ -77,17 +77,17 @@ from .pipeline_support import (
     _enforce_bottom_safe_margin,
     _print_per_plan_diagnostics,
 )
-from .style_resolver import resolve_pipeline_style
-from .style_selector import STYLE_SELECTOR
-from .template_registry import resolve_production_template
-from .style_profiles import (
+from src._3_creative.style.style_resolver import resolve_pipeline_style
+from src._3_creative.style.style_selector import STYLE_SELECTOR
+from src._3_creative.style.template_registry import resolve_production_template
+from src._3_creative.style.style_profiles import (
     ContentCategory,
     PlacementPolicyType,
     PodcastFormat,
     resolve_caption_behavior_policy,
     resolve_podcast_format,
 )
-from .styles import (
+from src._3_creative.style.styles import (
     apply_caption_behavior_defaults,
     apply_caption_behavior_to_plans,
     apply_caption_behavior_to_style,
@@ -637,8 +637,8 @@ def run_pipeline(
             import importlib
             _prosody_mod = importlib.import_module("src._2_speech.prosody")
             extract_audio_prosody = _prosody_mod.extract_audio_prosody
-            from .creative_director import CreativeDirector
-            from .typography import FONT_REGISTRY
+            from src._3_creative.planning.creative_director import CreativeDirector
+            from src._3_creative.typography.typography import FONT_REGISTRY
 
             prosody_profiles = []
             prosody_active = False
@@ -810,7 +810,7 @@ def run_pipeline(
             states = engine.build_dynamic_states(plans)
 
         if config.ai_creative or config.creative_plan:
-            from .creative_planning.runtime import run_contextual_planning
+            from src._3_creative.planning.creative_planning.runtime import run_contextual_planning
             states, placement_plans, contextual_report = run_contextual_planning(
                 config, input_path, video_info, plans, states, placement_plans,
                 resolved_style, resolved_layout, analyses=analyses,

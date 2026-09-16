@@ -35,7 +35,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT))
 
 from src.ffmpeg import get_video_info, run_ffmpeg
-from src.models import LayoutConfig, PipelineConfig, PipelineDiagnostics, StyleConfig
+from src.core.models import LayoutConfig, PipelineConfig, PipelineDiagnostics, StyleConfig
 from src.pipeline import run_pipeline
 
 OUTPUT_DIR = REPO_ROOT / "outputs" / "canonical_benchmark"

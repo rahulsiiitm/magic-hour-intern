@@ -18,7 +18,7 @@ from ..semantics.creative_intent import (
     RevealMode,
     VisualIntensity,
 )
-from ...models import CaptionPlan, LayoutConfig, StyleConfig
+from src.core.models import CaptionPlan, LayoutConfig, StyleConfig
 
 
 class MotionGrammar(str, Enum):

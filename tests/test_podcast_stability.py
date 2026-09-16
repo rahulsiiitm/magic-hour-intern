@@ -3,9 +3,9 @@ from dataclasses import replace
 
 import pytest
 
-from src.layout import LayoutEngine, resolve_visual_config
-from src.models import StyleConfig, VideoInfo, LayoutConfig
-from src.podcast_placement import (
+from src._4_layout.layout import LayoutEngine, resolve_visual_config
+from src.core.models import StyleConfig, VideoInfo, LayoutConfig
+from src._3_creative.placement.podcast_placement import (
     BOTTOM_CENTER_SAFE, LEFT_MIDDLE, RIGHT_MIDDLE, PodcastPlacementPlanner,
     PodcastStabilityConfig, select_stable_anchor,
 )

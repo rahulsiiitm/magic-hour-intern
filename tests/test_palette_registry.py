@@ -11,14 +11,14 @@ from src.understanding.content_profile import (
     ProfileTone,
     SpeakerMode,
 )
-from src.creative_profile import VisualCharacter, VisualDensity
-from src.models import StyleConfig
-from src.palette_registry import (
+from src._3_creative.semantics.creative_profile import VisualCharacter, VisualDensity
+from src.core.models import StyleConfig
+from src._3_creative.palette.palette_registry import (
     PaletteId,
     apply_profile_palette,
     resolve_profile_palette,
 )
-from src.style_profiles import ContentCategory
+from src._3_creative.style.style_profiles import ContentCategory
 
 
 def profile(**updates):

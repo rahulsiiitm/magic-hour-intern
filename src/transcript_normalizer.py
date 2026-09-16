@@ -7,7 +7,7 @@ from dataclasses import replace
 from typing import Sequence
 
 from .acronyms import KNOWN_ACRONYMS
-from .models import Word
+from src.core.models import Word
     
 DEFAULT_MAX_ACRONYM_GAP_SECONDS = 0.25
 DEFAULT_MIN_TOKEN_CONFIDENCE = 0.45

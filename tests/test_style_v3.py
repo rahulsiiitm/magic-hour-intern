@@ -13,16 +13,16 @@ from unittest.mock import patch
 
 from PIL import Image, ImageDraw
 
-from src.caption_analysis import analyze_captions, WEAK_EMPHASIS_WORDS
+from src._3_creative.planning.caption_analysis import analyze_captions, WEAK_EMPHASIS_WORDS
 from src.compositor import compose
-from src.layout import LayoutEngine, resolve_visual_config
-from src.models import (Caption, FontRole, LayoutConfig, PipelineConfig,
+from src._4_layout.layout import LayoutEngine, resolve_visual_config
+from src.core.models import (Caption, FontRole, LayoutConfig, PipelineConfig,
                                         Placement, PlacementPlan, StyleConfig, VideoInfo, Word)
 from src.pipeline import run_pipeline, _validate_state_coverage
-from src.renderer import SubtitleRenderer
-from src.placement import PlacementPlanner
-from src.styles import MAGIC_HOUR_STYLE_V3, get_word_font_role
-from src.typography import (FONT_REGISTRY, FontPair, measure_text, measure_word,
+from src._5_render.renderer import SubtitleRenderer
+from src._3_creative.placement.placement import PlacementPlanner
+from src._3_creative.style.styles import MAGIC_HOUR_STYLE_V3, get_word_font_role
+from src._3_creative.typography.typography import (FONT_REGISTRY, FontPair, measure_text, measure_word,
                                             resolve_font_pair)
 from scripts.generate_baselines import build_config, generate
 from scripts.evaluate_benchmarks import evaluate

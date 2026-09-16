@@ -28,10 +28,10 @@ from rich.progress import (
 )
 
 from . import __version__
-from .caption_style_presets import CaptionStylePresetName
+from src._3_creative.style.caption_style_presets import CaptionStylePresetName
 from ._1_understanding.content_profile import ContentFormat
-from .style_profiles import ContentCategory, PodcastFormat
-from .typography import FONTS_DIR
+from src._3_creative.style.style_profiles import ContentCategory, PodcastFormat
+from src._3_creative.typography.typography import FONTS_DIR
 
 console = Console()
 
@@ -248,11 +248,11 @@ def main(
     subtitles with thick outlines, shadows, and word highlighting.
     """
     from .ffmpeg import get_ffmpeg_exe, get_ffmpeg_version, get_video_info
-    from .layout import resolve_visual_config
-    from .models import LayoutConfig, PipelineConfig, StyleConfig
+    from src._4_layout.layout import resolve_visual_config
+    from src.core.models import LayoutConfig, PipelineConfig, StyleConfig
     from .pipeline import run_pipeline
-    from .presets import resolve_preset
-    from .style_resolver import StyleVersion, style_flags
+    from src._3_creative.style.presets import resolve_preset
+    from src._3_creative.style.style_resolver import StyleVersion, style_flags
 
     if phrase_aware_chunking and style_version != "v3":
         raise click.ClickException("--phrase-aware-chunking requires --style v3.")

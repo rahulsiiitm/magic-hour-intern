@@ -2,10 +2,10 @@
 from dataclasses import replace
 import pytest
 
-from src.models import (
+from src.core.models import (
     CaptionPlan, LayoutConfig, RenderedWord, SubtitleState, VideoInfo
 )
-from src.podcast_placement import (
+from src._3_creative.placement.podcast_placement import (
     BOTTOM_CENTER_SAFE, LEFT_MIDDLE, RIGHT_MIDDLE,
     PodcastPlacementPlanner, PodcastStabilityConfig, trim_post_speech_tails_at_cuts
 )

@@ -7,17 +7,17 @@ import json
 import numpy as np
 import pytest
 
-from src.creative_profile import *
-from src.style_library import *
-from src.models import (Caption, FrameAnalysis, PipelineConfig, LayoutConfig, StyleConfig,
+from src._3_creative.semantics.creative_profile import *
+from src._3_creative.style.style_library import *
+from src.core.models import (Caption, FrameAnalysis, PipelineConfig, LayoutConfig, StyleConfig,
                                         VideoInfo, FontRole)
-from src.caption_analysis import analyze_captions
-from src.layout import LayoutEngine, resolve_visual_config
+from src._3_creative.planning.caption_analysis import analyze_captions
+from src._4_layout.layout import LayoutEngine, resolve_visual_config
 from src.pipeline import run_pipeline
-from src.placement import PlacementPlanner
-from src.renderer import SubtitleRenderer
-from src.styles import get_word_font_role
-from src.typography import FONT_REGISTRY
+from src._3_creative.placement.placement import PlacementPlanner
+from src._5_render.renderer import SubtitleRenderer
+from src._3_creative.style.styles import get_word_font_role
+from src._3_creative.typography.typography import FONT_REGISTRY
 
 
 def words(text):

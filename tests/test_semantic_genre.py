@@ -8,7 +8,7 @@ from src.understanding.content_classification import (
     HeuristicTranscriptGenreClassifier,
     VideoGenre,
 )
-from src.models import Word
+from src.core.models import Word
 from src.understanding.semantic_genre import (
     HybridTranscriptGenreClassifier,
     SemanticTranscriptGenreClassifier,

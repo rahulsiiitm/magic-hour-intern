@@ -19,16 +19,16 @@ from unittest.mock import patch
 
 from PIL import Image
 
-from src.caption_analysis import V3_HERO_REJECT, normalize_word
-from src.caption_composition import CaptionComposition as Composition
-from src.caption_composition import CaptionCompositionPolicy
-from src.caption_style_presets import apply_caption_style_preset, resolve_caption_style_preset
+from src._3_creative.planning.caption_analysis import V3_HERO_REJECT, normalize_word
+from src._4_layout.caption_composition import CaptionComposition as Composition
+from src._4_layout.caption_composition import CaptionCompositionPolicy
+from src._3_creative.style.caption_style_presets import apply_caption_style_preset, resolve_caption_style_preset
 from src.compositor import compose, normalise_timeline
 from src.ffmpeg import get_ffmpeg_exe, get_video_info, run_ffmpeg
-from src.layout import LayoutEngine
-from src.models import LayoutConfig, PipelineConfig, StyleConfig, Word
+from src._4_layout.layout import LayoutEngine
+from src.core.models import LayoutConfig, PipelineConfig, StyleConfig, Word
 from src.pipeline import run_pipeline
-from src.renderer import SubtitleRenderer
+from src._5_render.renderer import SubtitleRenderer
 from scripts.benchmark_utils import write_json, staged_media_path, commit_staged_media
 from scripts.evaluate_benchmarks import create_comparison_video
 from scripts.evaluate_caption_style_presets import create_study_sheet

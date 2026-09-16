@@ -8,12 +8,12 @@ from unittest.mock import patch
 import av
 import numpy as np
 
-from src.caption_analysis import analyze_captions
+from src._3_creative.planning.caption_analysis import analyze_captions
 from src.ffmpeg import run_ffmpeg, get_video_info
-from src.layout import LayoutEngine, resolve_visual_config
-from src.models import (Caption, FrameAnalysis, LayoutConfig, Placement,
+from src._4_layout.layout import LayoutEngine, resolve_visual_config
+from src.core.models import (Caption, FrameAnalysis, LayoutConfig, Placement,
                                         PlacementPlan, StyleConfig, VideoInfo, VisionConfig, Word)
-from src.placement import PlacementPlanner, generate_adaptive_candidates
+from src._3_creative.placement.placement import PlacementPlanner, generate_adaptive_candidates
 from src.vision import VisionAnalyzer
 
 

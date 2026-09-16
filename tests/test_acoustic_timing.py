@@ -13,14 +13,14 @@ except ImportError:
     raise unittest.SkipTest("cv2 not installed")
 
 
-from src.caption_analysis import analyze_captions
+from src._3_creative.planning.caption_analysis import analyze_captions
 from src.compositor import _compose_normal, compose
 from src.ffmpeg import run_ffmpeg
-from src.layout import LayoutEngine, resolve_visual_config
-from src.models import Caption, FontRole, LayoutConfig, PipelineConfig, StyleConfig, VideoInfo, Word
+from src._4_layout.layout import LayoutEngine, resolve_visual_config
+from src.core.models import Caption, FontRole, LayoutConfig, PipelineConfig, StyleConfig, VideoInfo, Word
 from src.speech.alignment import _align_emissions, _alignment_text, _audio_time_offset, _ctc_path
 from src.pipeline import run_pipeline
-from src.styles import resolve_style_v3_config
+from src._3_creative.style.styles import resolve_style_v3_config
 from src.speech.transcription import _transcribe_with_model, transcribe
 
 

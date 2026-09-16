@@ -35,7 +35,7 @@ def obtain_timestamps(audio, offset, video, metadata=None):
             raise ValueError('Metadata input_video does not match the supplied video')
         return data['captions'], data.get('words'), _base_style(data), 'saved-caption-metadata'
     from src.speech.transcription import _load_model
-    from src.models import Word
+    from src.core.models import Word
     from src.caption_chunker import chunk_words
     from src.transcript_normalizer import normalize_transcript_words
     from src.ffmpeg import get_video_info

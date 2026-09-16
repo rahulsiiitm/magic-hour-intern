@@ -6,7 +6,7 @@ from unittest.mock import Mock, patch
 import pytest
 from click.testing import CliRunner
 
-from src.caption_style_presets import CaptionStylePresetName
+from src._3_creative.style.caption_style_presets import CaptionStylePresetName
 from src.classification_evaluation import (
     ClassificationMetrics,
     ClassificationSample,
@@ -27,11 +27,11 @@ from src.understanding.content_profile import (
     format_to_content_category,
     genre_to_content_format,
 )
-from src.creative_profile import VisualCharacter, VisualDensity
-from src.models import LayoutConfig, PipelineConfig, StyleConfig, VideoInfo, Word
+from src._3_creative.semantics.creative_profile import VisualCharacter, VisualDensity
+from src.core.models import LayoutConfig, PipelineConfig, StyleConfig, VideoInfo, Word
 from src.pipeline import run_pipeline
 from src.speech.prominence import WordProminence
-from src.style_profiles import ContentCategory
+from src._3_creative.style.style_profiles import ContentCategory
 from web.server import build_pipeline_config
 
 

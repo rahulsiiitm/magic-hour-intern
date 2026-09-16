@@ -1,12 +1,12 @@
 """Four real-video comparisons reusing the motion evaluation media helpers."""
 import json
 from pathlib import Path
-from src.caption_analysis import analyze_captions
-from src.caption_composition import CaptionCompositionPolicy
-from src.creative_intent import resolve_creative_intent
-from src.creative_style import compose_style, video_style_identity
-from src.models import Caption
-from src.layout import LayoutEngine
+from src._3_creative.planning.caption_analysis import analyze_captions
+from src._4_layout.caption_composition import CaptionCompositionPolicy
+from src._3_creative.semantics.creative_intent import resolve_creative_intent
+from src._3_creative.style.creative_style import compose_style, video_style_identity
+from src.core.models import Caption
+from src._4_layout.layout import LayoutEngine
 from src.compositor import compose
 from scripts.evaluate_creative_motion import CASES, _extract_clip, _word, _style_and_layout, _audit, _review_strip
 from scripts.evaluate_benchmarks import create_comparison_video

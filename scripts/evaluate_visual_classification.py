@@ -9,7 +9,7 @@ from pathlib import Path
 from src.understanding.content_classification import GenreFusion, VideoGenre, genre_to_content_category
 from src.ffmpeg import get_video_info
 from src.understanding.semantic_genre import build_transcript_classifier
-from src.style_profiles import ContentCategory
+from src._3_creative.style.style_profiles import ContentCategory
 from src.transcript_normalizer import normalize_transcript_words
 from src.understanding.visual_genre import (
     CategoryVisualGenreClassifier,
@@ -17,7 +17,7 @@ from src.understanding.visual_genre import (
     OpenCVFrameDecoder,
     make_contact_sheet,
 )
-from src.models import Word
+from src.core.models import Word
 
 
 MODES = ("transcript", "visual", "fused")

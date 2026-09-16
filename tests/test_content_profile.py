@@ -25,14 +25,14 @@ from src.understanding.content_profile import (
     is_podcast_profile,
     resolve_layout_category,
 )
-from src.creative_profile import (
+from src._3_creative.semantics.creative_profile import (
     CreativeProfile,
     Mood,
     VisualCharacter,
     VisualDensity,
 )
-from src.models import Word
-from src.style_profiles import ContentCategory, MotionIntensity
+from src.core.models import Word
+from src._3_creative.style.style_profiles import ContentCategory, MotionIntensity
 
 
 def timed_words(count, duration):

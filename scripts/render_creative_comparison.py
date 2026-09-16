@@ -11,9 +11,9 @@ import json
 from pathlib import Path
 
 from src.ffmpeg import get_video_info
-from src.models import LayoutConfig, PipelineConfig, StyleConfig
+from src.core.models import LayoutConfig, PipelineConfig, StyleConfig
 from src.pipeline import run_pipeline
-from src.style_profiles import ContentCategory, PodcastFormat
+from src._3_creative.style.style_profiles import ContentCategory, PodcastFormat
 
 
 def record_run(

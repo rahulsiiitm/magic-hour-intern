@@ -17,7 +17,7 @@ from scripts.classification_fusion_experiments import FusionStrategy, evaluate_s
 from scripts.evaluate_visual_classification import (
     coverage_statistics, evaluate, load_manifest, select_evaluation_samples,
 )
-from src.style_profiles import ContentCategory
+from src._3_creative.style.style_profiles import ContentCategory
 
 
 DEFAULT_REPORT_DIR = Path("benchmarks/reports")
