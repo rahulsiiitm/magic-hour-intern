@@ -30,7 +30,7 @@ from src._3_creative.placement.podcast_placement import (
     PodcastStabilityConfig,
     trim_post_speech_tails_at_cuts,
 )
-from ._0_media import compose
+from ._5_render import compose
 from ._1_understanding.content_classification import (
     GenreFusion,
 )

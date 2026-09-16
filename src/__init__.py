@@ -39,7 +39,7 @@ _LEGACY_MODULE_MAP = {
     "src.podcast_placement": "src._3_creative.placement.podcast_placement",
     "src.occlusion": "src._3_creative.placement.occlusion_policy",
     "src.ffmpeg": "src._0_media.ffmpeg",
-    "src.compositor": "src._0_media.compositor",
+    "src.compositor": "src._5_render.compositor",
     "src.understanding": "src._1_understanding",
     "src.understanding.content_classification": "src._1_understanding.content_classification",
     "src.understanding.content_profile": "src._1_understanding.content_profile",
@@ -113,4 +113,3 @@ def __getattr__(name: str):
         sys.modules[fullname] = mod
         return mod
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-
