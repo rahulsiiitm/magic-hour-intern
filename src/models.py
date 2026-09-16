@@ -184,6 +184,12 @@ class VisionConfig:
     hysteresis: float = 0.08
     foreground_class_ids: tuple[int, ...] = (0, 1, 2, 3, 5, 7, 56)
     foreground_min_area_ratio: float = 0.01
+    product_class_ids: tuple[int, ...] = (62, 63, 64, 66, 67, 73)
+    face_detection: bool = True
+    face_confidence: float = 0.60
+    face_margin_x: float = 0.20
+    face_margin_y: float = 0.30
+    face_model_path: str = "assets/models/face_detection_yunet_2023mar.onnx"
 
 
 @dataclass(frozen=True)
@@ -201,6 +207,10 @@ class FrameAnalysis:
     foreground_type: str = "none"
     person_confidence: float = 0.0
     scene_cut: bool = False
+    face_map: Any = None
+    face_boxes: tuple[tuple[float, float, float, float], ...] = ()
+    product_map: Any = None
+    product_boxes: tuple[tuple[float, float, float, float], ...] = ()
 
 
 @dataclass(frozen=True)

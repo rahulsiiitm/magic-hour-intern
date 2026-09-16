@@ -80,6 +80,7 @@ benchmarks/reports/*.md
 benchmarks/reports/*.json
 benchmarks/reports/*.csv
 benchmarks/reports/media/*
+benchmarks/reports/layer3_placement_data/debug_visualizations/
 benchmarks/**/*.tmp
 benchmarks/visual_style_evaluation/
 *.zip

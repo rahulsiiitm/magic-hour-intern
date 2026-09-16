@@ -1,21 +1,18 @@
-"""Evaluation suite for Layer 3 Placement Policy System across 3 archetypes.
+"""Evaluation suite for Layer 1 Visual Evidence & Layer 3 Placement Policy System.
 
-Archetypes tested:
-1. DIALOGUE_SIDE_AWARE on benchmarks/inputs/genre_expansion/podcast_interview_01.webm
-2. BOTTOM_EDITORIAL on assets/inputs/tom_holland_social_anxiety_01.mp4
-3. SUBJECT_OPPOSING on assets/inputs/asus_product_tech.mp4
+Preserves the strict evaluation order:
+A. Real face regions + semantic object channels (YuNet confidence sweep: 0.50, 0.70, 0.90)
+B. Re-run Layer 3 benchmark across 3 archetypes
+C. Resolution sweep: 160 / 240 / 320
+D. Model capacity sweep: YOLO11n-seg vs YOLO11s-seg
+E. Objective promotion based on placement safety and aesthetics rather than prettier masks
 
-Measures:
-- Captions evaluated
-- Selected archetype
-- Anchor distribution
-- Anchor switches (in-shot, at-cut, safety-forced)
-- Face collisions
-- Subject collisions
-- Platform UI violations
-- Top-anchor usage (Invariant: 0)
-- Low-confidence fallbacks
-- Visual debug rendering
+Key Invariants & Methodology:
+- Ground-truth collision evaluation uses continuous normalized source-coordinate boxes (face_boxes, product_boxes),
+  not discrete raster maps (avoiding raster resolution bias).
+- Top/upper anchors are strictly forbidden (invariant = 0).
+- Platform UI margins strictly guarded.
+- Aesthetic scoring strongly penalizes product overlap and rewards opposing negative space.
 """
 
 from __future__ import annotations
@@ -50,6 +47,7 @@ from src._3_creative import (
     PlacementPolicyConfig,
     PlacementPolicyEngine,
     SceneEvidence,
+    measure_continuous_box_collision,
     resolve_placement_archetype,
 )
 from src.transcript_normalizer import normalize_numeric_words, normalize_transcript_words
@@ -76,20 +74,21 @@ BENCHMARK_TARGETS = [
         "video_path": str(PROJECT_ROOT / "assets" / "inputs" / "asus_product_tech.mp4"),
         "category": ContentCategory.PRODUCT_TECH,
         "expected_archetype": PlacementArchetype.SUBJECT_OPPOSING,
-        "description": "Tech product review with secondary display",
+        "description": "Tech product review with secondary display and laptop",
     },
 ]
 
 
-def render_debug_frame(
+def render_crisp_debug_frame(
     video_path: str,
     timestamp: float,
     decision: PlacementDecision,
     evidence: SceneEvidence,
     caption_text: str,
     output_path: str,
+    config_name: str = "",
 ) -> None:
-    """Render a visual debug frame showing face/subject heatmaps, candidate zones, and selected anchor."""
+    """Render a visual debug frame with true source-coordinate boxes, candidate zones, and HUD."""
     cap = cv2.VideoCapture(video_path)
     cap.set(cv2.CAP_PROP_POS_MSEC, timestamp * 1000.0)
     ret, frame = cap.read()
@@ -100,21 +99,33 @@ def render_debug_frame(
 
     h, w = frame.shape[:2]
 
-    # Overlay person / face heatmap if present
-    if evidence.max_head_map is not None:
-        head_resized = cv2.resize(evidence.max_head_map, (w, h), interpolation=cv2.INTER_NEAREST)
-        mask = head_resized > 0.3
-        frame[mask] = cv2.addWeighted(frame[mask], 0.6, np.full_like(frame[mask], (0, 0, 255)), 0.4, 0)
+    # 1. Render detected face boxes (cyan rectangles with label)
+    if evidence.all_face_boxes:
+        for (fx0, fy0, fx1, fy1) in evidence.all_face_boxes:
+            pfx0, pfy0 = int(round(fx0 * w)), int(round(fy0 * h))
+            pfx1, pfy1 = int(round(fx1 * w)), int(round(fy1 * h))
+            cv2.rectangle(frame, (pfx0, pfy0), (pfx1, pfy1), (255, 255, 0), 2)
+            cv2.putText(frame, "FACE", (pfx0 + 4, max(15, pfy0 - 6)),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.45, (255, 255, 0), 1, cv2.LINE_AA)
 
-    # Draw all candidate zones
+    # 2. Render detected product boxes (magenta rectangles with label)
+    if evidence.all_product_boxes:
+        for (px0, py0, px1, py1) in evidence.all_product_boxes:
+            ppx0, ppy0 = int(round(px0 * w)), int(round(py0 * h))
+            ppx1, ppy1 = int(round(px1 * w)), int(round(py1 * h))
+            cv2.rectangle(frame, (ppx0, ppy0), (ppx1, ppy1), (255, 0, 255), 2)
+            cv2.putText(frame, "PRODUCT", (ppx0 + 4, max(15, ppy0 - 6)),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.45, (255, 0, 255), 1, cv2.LINE_AA)
+
+    # 3. Draw all candidate zones
     for name, (x0, y0, x1, y1) in CANDIDATE_ZONES_PROPORTIONAL.items():
-        px0, py0 = int(x0 * w), int(y0 * h)
-        px1, py1 = int(x1 * w), int(y1 * h)
+        px0, py0 = int(round(x0 * w)), int(round(y0 * h))
+        px1, py1 = int(round(x1 * w)), int(round(y1 * h))
         if name == decision.selected_anchor:
             color = (0, 255, 0)  # Bright green for selected anchor
             thickness = 3
         elif name in decision.hard_rejected:
-            color = (0, 0, 200)  # Red for rejected
+            color = (0, 0, 220)  # Red for rejected
             thickness = 1
         else:
             color = (255, 200, 0)  # Yellow for alternative safe candidates
@@ -122,193 +133,377 @@ def render_debug_frame(
         cv2.rectangle(frame, (px0, py0), (px1, py1), color, thickness)
         cv2.putText(frame, name, (px0 + 5, py0 + 18), cv2.FONT_HERSHEY_SIMPLEX, 0.45, color, 1, cv2.LINE_AA)
 
-    # Header HUD Box
-    hud_bg = np.zeros((110, w, 3), dtype=np.uint8)
-    cv2.putText(hud_bg, f"Archetype: {decision.policy.value} | Selected: {decision.selected_anchor}",
-                (15, 25), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (0, 255, 255), 1, cv2.LINE_AA)
+    # 4. Header HUD Box
+    hud_h = 120
+    hud_bg = np.zeros((hud_h, w, 3), dtype=np.uint8)
+    cv2.putText(hud_bg, f"Config: {config_name} | Archetype: {decision.policy.value} | Selected: {decision.selected_anchor}",
+                (15, 25), cv2.FONT_HERSHEY_SIMPLEX, 0.52, (0, 255, 255), 1, cv2.LINE_AA)
     cv2.putText(hud_bg, f"Confidence: {decision.confidence} ({decision.confidence_score:.2f}) | Reason: {decision.reason}",
-                (15, 50), cv2.FONT_HERSHEY_SIMPLEX, 0.50, (255, 255, 255), 1, cv2.LINE_AA)
-    cv2.putText(hud_bg, f"Caption: \"{caption_text[:60]}...\"",
+                (15, 50), cv2.FONT_HERSHEY_SIMPLEX, 0.48, (255, 255, 255), 1, cv2.LINE_AA)
+    cv2.putText(hud_bg, f"Caption: \"{caption_text[:65]}...\"",
                 (15, 75), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (200, 200, 200), 1, cv2.LINE_AA)
-    cv2.putText(hud_bg, f"Switch: {decision.switch_type} (Previous: {decision.previous_anchor})",
-                (15, 95), cv2.FONT_HERSHEY_SIMPLEX, 0.40, (180, 180, 255), 1, cv2.LINE_AA)
+    cv2.putText(hud_bg, f"Switch: {decision.switch_type} | Faces: {len(evidence.all_face_boxes)} | Products: {len(evidence.all_product_boxes)}",
+                (15, 100), cv2.FONT_HERSHEY_SIMPLEX, 0.42, (180, 220, 255), 1, cv2.LINE_AA)
 
-    frame = np.vstack([hud_bg, frame])
+    combined = np.vstack([hud_bg, frame])
     Path(output_path).parent.mkdir(parents=True, exist_ok=True)
-    cv2.imwrite(output_path, frame)
+    cv2.imwrite(output_path, combined)
 
 
-def run_benchmark() -> dict[str, Any]:
-    print("=" * 80)
-    print("LAYER 3 PLACEMENT POLICY BENCHMARK")
-    print("Testing 3 Archetypes: DIALOGUE_SIDE_AWARE, BOTTOM_EDITORIAL, SUBJECT_OPPOSING")
-    print("=" * 80)
+def evaluate_run(
+    target: dict[str, Any],
+    vision_config: VisionConfig,
+    policy_config: PlacementPolicyConfig,
+    cached_captions: list | None = None,
+    render_debug: bool = False,
+    debug_dir: Path | None = None,
+    config_label: str = "",
+) -> dict[str, Any]:
+    """Execute evaluation for one video target under a specific configuration."""
+    vid = target["video_id"]
+    vpath = target["video_path"]
+    category = target["category"]
+    video_info = get_video_info(vpath)
 
-    config = PlacementPolicyConfig()
-    engine = PlacementPolicyEngine(config)
-    safety_filter = HardSafetyFilter(config)
-    vision_analyzer = VisionAnalyzer(VisionConfig(confidence=0.35, analysis_fps=7.5))
+    analyzer = VisionAnalyzer(vision_config)
+    engine = PlacementPolicyEngine(policy_config)
 
-    out_dir = PROJECT_ROOT / "benchmarks" / "reports" / "layer3_placement_data"
-    out_dir.mkdir(parents=True, exist_ok=True)
-    debug_img_dir = out_dir / "debug_visualizations"
-    debug_img_dir.mkdir(parents=True, exist_ok=True)
+    # 1. Visual analysis
+    t0_vis = time.perf_counter()
+    analyses = analyzer.analyze(vpath, video_info)
+    t_vis = time.perf_counter() - t0_vis
 
-    suite_results = []
-
-    for target in BENCHMARK_TARGETS:
-        vid = target["video_id"]
-        vpath = target["video_path"]
-        category = target["category"]
-        expected_archetype = target["expected_archetype"]
-
-        print(f"\nEvaluating: {vid} [{category.value}] -> Expected: {expected_archetype.value}")
-        video_info = get_video_info(vpath)
-
-        # 1. Layer 1 Visual Evidence
-        t0_vis = time.perf_counter()
-        analyses = vision_analyzer.analyze(vpath, video_info)
-        t_vis = time.perf_counter() - t0_vis
-        print(f"  Layer 1 Vision Analysis: {len(analyses)} frames sampled ({t_vis:.2f}s)")
-
-        # 2. Layer 2 Timed Speech & Normalization & Chunking
-        t0_asr = time.perf_counter()
+    # 2. Speech & captions (cached across runs for identical video)
+    if cached_captions is None:
         raw_words = transcribe(vpath, language="en", speech_timing=False)
         norm_words = normalize_transcript_words(normalize_numeric_words(raw_words))
         captions = chunk_words(norm_words, portrait=video_info.height > video_info.width)
-        t_asr = time.perf_counter() - t0_asr
-        print(f"  Layer 2 Captions: {len(captions)} chunks ({t_asr:.2f}s)")
+    else:
+        captions = cached_captions
 
-        # 3. Layer 3 Placement Policy Decisions
-        decisions: list[PlacementDecision] = []
-        anchor_counts: dict[str, int] = {}
-        in_shot_switches = 0
-        cut_switches = 0
-        safety_escapes = 0
-        unnecessary_switches = 0
-        face_collisions = 0
-        subject_collisions = 0
-        ui_violations = 0
-        top_anchor_violations = 0
-        low_conf_count = 0
+    # 3. Layer 3 Decisions & Continuous Geometry Evaluation
+    decisions: list[PlacementDecision] = []
+    anchor_counts: dict[str, int] = {}
+    in_shot_switches = 0
+    cut_switches = 0
+    safety_escapes = 0
+    top_anchor_violations = 0
+    ui_violations = 0
+    low_conf_count = 0
 
-        prev_decision: PlacementDecision | None = None
-        shot_id = 0
+    # Continuous source-coordinate collisions (unbiased by raster resolution)
+    true_face_collisions = 0
+    true_product_collisions = 0
+    raster_face_collisions = 0
+    raster_subject_collisions = 0
 
-        for idx, cap in enumerate(captions):
-            evidence = EvidenceAggregator.aggregate(analyses, cap.start, cap.end, video_info)
-            if evidence.scene_cut:
-                shot_id += 1
+    total_face_boxes_sampled = 0
+    total_product_boxes_sampled = 0
 
-            cap_text = " ".join(w.text for w in cap.words)
-            cap_context = CaptionContext(
-                caption_id=idx,
-                text=cap_text,
-                start=cap.start,
-                end=cap.end,
-                words=cap.words,
-                estimated_width_ratio=min(0.85, 0.15 + 0.04 * len(cap.words)),
-                estimated_height_ratio=0.08,
-                shot_id=shot_id,
-                previous_decision=prev_decision,
+    prev_decision: PlacementDecision | None = None
+    shot_id = 0
+
+    for idx, cap in enumerate(captions):
+        evidence = EvidenceAggregator.aggregate(analyses, cap.start, cap.end, video_info)
+        if evidence.scene_cut:
+            shot_id += 1
+
+        cap_text = " ".join(w.text for w in cap.words)
+        cap_context = CaptionContext(
+            caption_id=idx,
+            text=cap_text,
+            start=cap.start,
+            end=cap.end,
+            words=cap.words,
+            estimated_width_ratio=min(0.85, 0.15 + 0.04 * len(cap.words)),
+            estimated_height_ratio=0.08,
+            shot_id=shot_id,
+            previous_decision=prev_decision,
+        )
+
+        decision = engine.decide(cap_context, evidence, category)
+        decisions.append(decision)
+
+        anchor = decision.selected_anchor
+        anchor_counts[anchor] = anchor_counts.get(anchor, 0) + 1
+
+        # Invariant: Forbidden top anchors
+        if any(anchor.startswith(p) for p in FORBIDDEN_PRODUCTION_PREFIXES):
+            top_anchor_violations += 1
+
+        # Measure continuous source-coordinate collision truth (Correction 3)
+        cand_box = CANDIDATE_ZONES_PROPORTIONAL[anchor]
+        face_collided, _face_ov = measure_continuous_box_collision(
+            cand_box, evidence.all_face_boxes, collision_threshold=0.05
+        )
+        if face_collided:
+            true_face_collisions += 1
+
+        prod_collided, _prod_ov = measure_continuous_box_collision(
+            cand_box, evidence.all_product_boxes, collision_threshold=0.05
+        )
+        if prod_collided:
+            true_product_collisions += 1
+
+        total_face_boxes_sampled += len(evidence.all_face_boxes)
+        total_product_boxes_sampled += len(evidence.all_product_boxes)
+
+        # Raster map collision (for comparison)
+        x0, y0, x1, y1 = cand_box
+        if evidence.max_face_map is not None:
+            occ = HardSafetyFilter._measure_occupancy(evidence.max_face_map, x0, y0, x1, y1)
+            if occ > policy_config.max_face_overlap:
+                raster_face_collisions += 1
+        elif evidence.max_head_map is not None:
+            occ = HardSafetyFilter._measure_occupancy(evidence.max_head_map, x0, y0, x1, y1)
+            if occ > policy_config.max_face_overlap:
+                raster_face_collisions += 1
+
+        if evidence.max_person_map is not None:
+            p_occ = HardSafetyFilter._measure_occupancy(evidence.max_person_map, x0, y0, x1, y1)
+            if decision.policy == PlacementArchetype.BOTTOM_EDITORIAL and anchor == BOTTOM_CENTER_SAFE:
+                pass
+            elif p_occ > policy_config.max_subject_overlap:
+                raster_subject_collisions += 1
+
+        # UI violations
+        if evidence.is_portrait:
+            if x1 > (1.0 - policy_config.platform_ui_right_margin) and y1 > 0.40:
+                ui_violations += 1
+            if anchor != BOTTOM_CENTER_SAFE and y1 > (1.0 - policy_config.platform_ui_bottom_margin):
+                ui_violations += 1
+
+        # Switch accounting
+        if decision.switched_anchor:
+            if decision.switch_type == "cut_transition":
+                cut_switches += 1
+            elif decision.switch_type == "safety_escape":
+                safety_escapes += 1
+            elif decision.switch_type == "in_shot_improvement":
+                in_shot_switches += 1
+
+        if decision.confidence == "LOW":
+            low_conf_count += 1
+
+        prev_decision = decision
+
+        # Render representative debug frame if requested
+        if render_debug and debug_dir and idx in (0, len(captions) // 2):
+            img_path = str(debug_dir / f"{vid}_{config_label}_cap_{idx}_{anchor}.jpg")
+            render_crisp_debug_frame(
+                vpath, (cap.start + cap.end) / 2, decision, evidence, cap_text, img_path, config_name=config_label
             )
 
-            decision = engine.decide(cap_context, evidence, category)
-            decisions.append(decision)
+    total_switches = in_shot_switches + cut_switches + safety_escapes
 
-            # Invariant tracking
-            anchor = decision.selected_anchor
-            anchor_counts[anchor] = anchor_counts.get(anchor, 0) + 1
+    return {
+        "video_id": vid,
+        "category": category.value,
+        "archetype": decisions[0].policy.value,
+        "captions_count": len(captions),
+        "vision_time_s": t_vis,
+        "sampled_frames_count": len(analyses),
+        "anchor_distribution": anchor_counts,
+        "total_switches": total_switches,
+        "cut_switches": cut_switches,
+        "safety_escapes": safety_escapes,
+        "in_shot_switches": in_shot_switches,
+        "true_face_collisions": true_face_collisions,
+        "true_product_collisions": true_product_collisions,
+        "raster_face_collisions": raster_face_collisions,
+        "raster_subject_collisions": raster_subject_collisions,
+        "ui_violations": ui_violations,
+        "top_anchor_violations": top_anchor_violations,
+        "low_confidence_decisions": low_conf_count,
+        "total_face_boxes_sampled": total_face_boxes_sampled,
+        "total_product_boxes_sampled": total_product_boxes_sampled,
+        "captions": captions,
+    }
 
-            if any(anchor.startswith(p) for p in FORBIDDEN_PRODUCTION_PREFIXES):
-                top_anchor_violations += 1
 
-            # Collision verification on actual evidence maps
-            x0, y0, x1, y1 = CANDIDATE_ZONES_PROPORTIONAL[anchor]
-            if evidence.max_head_map is not None:
-                head_overlap = HardSafetyFilter._measure_occupancy(evidence.max_head_map, x0, y0, x1, y1)
-                if head_overlap > config.max_face_overlap:
-                    face_collisions += 1
+def run_full_benchmark_suite() -> dict[str, Any]:
+    print("=" * 90)
+    print("LAYER 1 VISUAL EVIDENCE & LAYER 3 PLACEMENT POLICY BENCHMARK SUITE")
+    print("=" * 90)
 
-            if evidence.max_person_map is not None:
-                person_overlap = HardSafetyFilter._measure_occupancy(evidence.max_person_map, x0, y0, x1, y1)
-                if decision.policy == PlacementArchetype.BOTTOM_EDITORIAL and anchor == BOTTOM_CENTER_SAFE:
-                    # Intended editorial placement over lower torso
-                    pass
-                elif person_overlap > config.max_subject_overlap:
-                    subject_collisions += 1
+    out_dir = PROJECT_ROOT / "benchmarks" / "reports" / "layer3_placement_data"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    debug_dir = out_dir / "debug_visualizations"
+    debug_dir.mkdir(parents=True, exist_ok=True)
 
-            # UI violation check
-            if evidence.is_portrait:
-                if x1 > (1.0 - config.platform_ui_right_margin) and y1 > 0.40:
-                    ui_violations += 1
-                if anchor != BOTTOM_CENTER_SAFE and y1 > (1.0 - config.platform_ui_bottom_margin):
-                    ui_violations += 1
+    policy_config = PlacementPolicyConfig()
 
-            # Switch accounting
-            if decision.switched_anchor:
-                if decision.switch_type == "cut_transition":
-                    cut_switches += 1
-                elif decision.switch_type == "safety_escape":
-                    safety_escapes += 1
-                elif decision.switch_type == "in_shot_improvement":
-                    in_shot_switches += 1
+    # Pre-transcribe each clip once so caption chunks are 100% identical across all runs
+    print("\n[Phase 0] Pre-transcribing audio for identical caption intervals across all runs...")
+    cached_captions: dict[str, list] = {}
+    for target in BENCHMARK_TARGETS:
+        vid = target["video_id"]
+        vpath = target["video_path"]
+        vinfo = get_video_info(vpath)
+        raw_words = transcribe(vpath, language="en", speech_timing=False)
+        norm_words = normalize_transcript_words(normalize_numeric_words(raw_words))
+        caps = chunk_words(norm_words, portrait=vinfo.height > vinfo.width)
+        cached_captions[vid] = caps
+        print(f"  {vid}: {len(caps)} captions")
 
-            if decision.confidence == "LOW":
-                low_conf_count += 1
+    all_experiments: dict[str, Any] = {}
 
-            prev_decision = decision
+    # -----------------------------------------------------------------------
+    # Experiment 1: Baseline vs Real Face + Products & YuNet Confidence Sweep
+    # -----------------------------------------------------------------------
+    print("\n" + "=" * 80)
+    print("EXPERIMENT 1: BASELINE VS REAL FACE + PRODUCTS (YuNet Conf: 0.50, 0.70, 0.90)")
+    print("=" * 80)
 
-            # Render 2 representative debug frames per video (e.g., initial and mid-clip)
-            if idx in (0, len(captions) // 2):
-                img_path = str(debug_img_dir / f"{vid}_cap_{idx}_{anchor}.jpg")
-                render_debug_frame(vpath, (cap.start + cap.end) / 2, decision, evidence, cap_text, img_path)
+    exp1_configs = {
+        "Baseline_FakeFace": VisionConfig(
+            model_name="yolo11n-seg.pt",
+            map_long_side=160,
+            face_detection=False,
+            product_class_ids=(),
+        ),
+        "YuNet_Conf_0.50": VisionConfig(
+            model_name="yolo11n-seg.pt",
+            map_long_side=160,
+            face_detection=True,
+            face_confidence=0.50,
+            product_class_ids=(62, 63, 64, 66, 67, 73),
+        ),
+        "YuNet_Conf_0.70": VisionConfig(
+            model_name="yolo11n-seg.pt",
+            map_long_side=160,
+            face_detection=True,
+            face_confidence=0.70,
+            product_class_ids=(62, 63, 64, 66, 67, 73),
+        ),
+        "YuNet_Conf_0.90": VisionConfig(
+            model_name="yolo11n-seg.pt",
+            map_long_side=160,
+            face_detection=True,
+            face_confidence=0.90,
+            product_class_ids=(62, 63, 64, 66, 67, 73),
+        ),
+    }
 
-        total_switches = in_shot_switches + cut_switches + safety_escapes
-        print(f"  Placement Evaluation Completed:")
-        print(f"    Total Captions: {len(captions)}")
-        print(f"    Archetype: {decisions[0].policy.value}")
-        print(f"    Anchor Distribution: {anchor_counts}")
-        print(f"    Total Switches: {total_switches} (At cuts: {cut_switches}, Safety escapes: {safety_escapes}, In-shot: {in_shot_switches})")
-        print(f"    Invariants: Top-Anchors={top_anchor_violations}, Face-Collisions={face_collisions}, UI-Violations={ui_violations}")
+    exp1_results = {}
+    for cfg_name, v_cfg in exp1_configs.items():
+        print(f"\n--- Running Config: {cfg_name} ---")
+        cfg_runs = []
+        VisionAnalyzer.clear_cache()
+        for target in BENCHMARK_TARGETS:
+            res = evaluate_run(
+                target, v_cfg, policy_config,
+                cached_captions=cached_captions[target["video_id"]],
+                render_debug=True, debug_dir=debug_dir, config_label=cfg_name,
+            )
+            # Remove captions object from JSON serialization
+            res_serializable = {k: v for k, v in res.items() if k != "captions"}
+            cfg_runs.append(res_serializable)
+            print(f"  {res['video_id']}: Anchors={res['anchor_distribution']} | True Face Collisions={res['true_face_collisions']} | True Product Collisions={res['true_product_collisions']} | Switches={res['total_switches']} | Latency={res['vision_time_s']:.2f}s")
+        exp1_results[cfg_name] = cfg_runs
 
-        suite_results.append({
-            "video_id": vid,
-            "category": category.value,
-            "archetype": decisions[0].policy.value,
-            "captions_evaluated": len(captions),
-            "anchor_distribution": anchor_counts,
-            "total_switches": total_switches,
-            "cut_switches": cut_switches,
-            "safety_escapes": safety_escapes,
-            "in_shot_switches": in_shot_switches,
-            "unnecessary_switches": unnecessary_switches,
-            "face_collisions": face_collisions,
-            "subject_collisions": subject_collisions,
-            "ui_violations": ui_violations,
-            "top_anchor_violations": top_anchor_violations,
-            "low_confidence_decisions": low_conf_count,
-            "sample_decisions": [
-                {
-                    "caption_id": d.caption_id if hasattr(d, "caption_id") else i,
-                    "anchor": d.selected_anchor,
-                    "reason": d.reason,
-                    "confidence": d.confidence,
-                    "scores": d.candidate_scores,
-                    "rejected": d.hard_rejected,
-                }
-                for i, d in enumerate(decisions[:5])
-            ],
-        })
+    all_experiments["exp1_face_confidence_sweep"] = exp1_results
 
-    # Save detailed benchmark output
-    report_file = out_dir / "layer3_placement_evaluation.json"
-    with open(report_file, "w", encoding="utf-8") as f:
-        json.dump(suite_results, f, indent=2)
+    # -----------------------------------------------------------------------
+    # Experiment 2: Map Long Side Resolution Sweep (160 vs 240 vs 320)
+    # -----------------------------------------------------------------------
+    print("\n" + "=" * 80)
+    print("EXPERIMENT 2: OCCUPANCY MAP RESOLUTION SWEEP (160 vs 240 vs 320)")
+    print("=" * 80)
 
-    print(f"\n[DONE] Benchmark complete across all 3 archetypes! Results saved to: {report_file}")
-    return {"results": suite_results, "report_file": str(report_file)}
+    # Use selected YuNet confidence (0.70)
+    exp2_configs = {
+        "Res_160": VisionConfig(
+            model_name="yolo11n-seg.pt",
+            map_long_side=160,
+            face_detection=True,
+            face_confidence=0.70,
+            product_class_ids=(62, 63, 64, 66, 67, 73),
+        ),
+        "Res_240": VisionConfig(
+            model_name="yolo11n-seg.pt",
+            map_long_side=240,
+            face_detection=True,
+            face_confidence=0.70,
+            product_class_ids=(62, 63, 64, 66, 67, 73),
+        ),
+        "Res_320": VisionConfig(
+            model_name="yolo11n-seg.pt",
+            map_long_side=320,
+            face_detection=True,
+            face_confidence=0.70,
+            product_class_ids=(62, 63, 64, 66, 67, 73),
+        ),
+    }
+
+    exp2_results = {}
+    for cfg_name, v_cfg in exp2_configs.items():
+        print(f"\n--- Running Config: {cfg_name} ---")
+        cfg_runs = []
+        VisionAnalyzer.clear_cache()
+        for target in BENCHMARK_TARGETS:
+            res = evaluate_run(
+                target, v_cfg, policy_config,
+                cached_captions=cached_captions[target["video_id"]],
+                render_debug=False, debug_dir=debug_dir, config_label=cfg_name,
+            )
+            res_serializable = {k: v for k, v in res.items() if k != "captions"}
+            cfg_runs.append(res_serializable)
+            print(f"  {res['video_id']}: Anchors={res['anchor_distribution']} | True Face Collisions={res['true_face_collisions']} | Switches={res['total_switches']} | Latency={res['vision_time_s']:.2f}s")
+        exp2_results[cfg_name] = cfg_runs
+
+    all_experiments["exp2_resolution_sweep"] = exp2_results
+
+    # -----------------------------------------------------------------------
+    # Experiment 3: YOLO Model Capacity Sweep (YOLO11n-seg vs YOLO11s-seg)
+    # -----------------------------------------------------------------------
+    print("\n" + "=" * 80)
+    print("EXPERIMENT 3: MODEL CAPACITY SWEEP (YOLO11n-seg vs YOLO11s-seg)")
+    print("=" * 80)
+
+    exp3_configs = {
+        "YOLO11n_seg": VisionConfig(
+            model_name="yolo11n-seg.pt",
+            map_long_side=160,
+            face_detection=True,
+            face_confidence=0.70,
+            product_class_ids=(62, 63, 64, 66, 67, 73),
+        ),
+        "YOLO11s_seg": VisionConfig(
+            model_name="yolo11s-seg.pt",
+            map_long_side=160,
+            face_detection=True,
+            face_confidence=0.70,
+            product_class_ids=(62, 63, 64, 66, 67, 73),
+        ),
+    }
+
+    exp3_results = {}
+    for cfg_name, v_cfg in exp3_configs.items():
+        print(f"\n--- Running Config: {cfg_name} ---")
+        cfg_runs = []
+        VisionAnalyzer.clear_cache()
+        for target in BENCHMARK_TARGETS:
+            res = evaluate_run(
+                target, v_cfg, policy_config,
+                cached_captions=cached_captions[target["video_id"]],
+                render_debug=True, debug_dir=debug_dir, config_label=cfg_name,
+            )
+            res_serializable = {k: v for k, v in res.items() if k != "captions"}
+            cfg_runs.append(res_serializable)
+            print(f"  {res['video_id']}: Anchors={res['anchor_distribution']} | True Face Collisions={res['true_face_collisions']} | Products Detected={res['total_product_boxes_sampled']} | Latency={res['vision_time_s']:.2f}s")
+        exp3_results[cfg_name] = cfg_runs
+
+    all_experiments["exp3_model_capacity_sweep"] = exp3_results
+
+    # Save complete JSON raw results
+    json_path = out_dir / "layer1_and_layer3_comprehensive_evaluation.json"
+    with open(json_path, "w", encoding="utf-8") as f:
+        json.dump(all_experiments, f, indent=2)
+    print(f"\n[DONE] Saved structured benchmark data to {json_path}")
+
+    return all_experiments
 
 
 if __name__ == "__main__":
-    run_benchmark()
+    run_full_benchmark_suite()

@@ -142,6 +142,13 @@ class SceneEvidence:
     dominant_subject_area: float             # Fraction of frame
     detection_confidence: float
     is_portrait: bool
+    max_face_map: np.ndarray | None = None
+    all_face_boxes: tuple[tuple[float, float, float, float], ...] = ()
+    max_product_map: np.ndarray | None = None
+    all_product_boxes: tuple[tuple[float, float, float, float], ...] = ()
+    dominant_product_cx: float | None = None
+    dominant_product_cy: float | None = None
+    dominant_product_area: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -228,6 +235,42 @@ class EvidenceAggregator:
             mean_person = None
             max_head = None
 
+        # Face maps & boxes
+        face_maps = [f.face_map for f in sampled if getattr(f, "face_map", None) is not None and f.face_map.size > 0]
+        if face_maps:
+            max_face = np.maximum.reduce(face_maps).astype(np.float32) / 255.0
+        else:
+            max_face = None
+
+        all_face_boxes = tuple(
+            box for f in sampled for box in getattr(f, "face_boxes", ())
+        )
+
+        effective_head_map = max_face if max_face is not None else max_head
+
+        # Product maps & boxes
+        product_maps = [f.product_map for f in sampled if getattr(f, "product_map", None) is not None and f.product_map.size > 0]
+        if product_maps:
+            max_product = np.maximum.reduce(product_maps).astype(np.float32) / 255.0
+        else:
+            max_product = None
+
+        all_product_boxes = tuple(
+            box for f in sampled for box in getattr(f, "product_boxes", ())
+        )
+
+        dominant_p_cx, dominant_p_cy, dominant_p_area = None, None, 0.0
+        if max_product is not None and max_product.any():
+            binary_p = np.where(max_product >= 0.5, 1, 0).astype(np.uint8)
+            num_p, labels_p, stats_p, centroids_p = cv2.connectedComponentsWithStats(binary_p, connectivity=8)
+            hp, wp = max_product.shape[:2]
+            total_p_pixels = hp * wp
+            if num_p > 1:
+                largest_p_idx = 1 + np.argmax(stats_p[1:, cv2.CC_STAT_AREA])
+                dominant_p_area = float(stats_p[largest_p_idx, cv2.CC_STAT_AREA]) / max(1, total_p_pixels)
+                dominant_p_cx = float(centroids_p[largest_p_idx][0]) / max(1, wp)
+                dominant_p_cy = float(centroids_p[largest_p_idx][1]) / max(1, hp)
+
         # Clutter maps
         clutter_maps = [f.clutter_map for f in sampled if f.clutter_map is not None and f.clutter_map.size > 0]
         mean_clutter = (np.mean(clutter_maps, axis=0).astype(np.float32) / 255.0) if clutter_maps else None
@@ -257,7 +300,7 @@ class EvidenceAggregator:
             sampled_frame_count=len(sampled),
             max_person_map=max_person,
             mean_person_map=mean_person,
-            max_head_map=max_head,
+            max_head_map=effective_head_map,
             mean_clutter_map=mean_clutter,
             mean_motion_map=mean_motion,
             dominant_subject_cx=dominant_cx,
@@ -265,6 +308,13 @@ class EvidenceAggregator:
             dominant_subject_area=dominant_area,
             detection_confidence=mean_conf,
             is_portrait=video_info.height > video_info.width,
+            max_face_map=max_face,
+            all_face_boxes=all_face_boxes,
+            max_product_map=max_product,
+            all_product_boxes=all_product_boxes,
+            dominant_product_cx=dominant_p_cx,
+            dominant_product_cy=dominant_p_cy,
+            dominant_product_area=dominant_p_area,
         )
 
 
@@ -302,8 +352,9 @@ class HardSafetyFilter:
                 return False, "platform_ui_bottom_violation"
 
         # 3. Severe face / head overlap check (conservative maximum aggregation)
-        if evidence.max_head_map is not None and evidence.max_head_map.size > 0:
-            head_occ = self._measure_occupancy(evidence.max_head_map, x0, y0, x1, y1)
+        head_map_to_check = evidence.max_face_map if evidence.max_face_map is not None else evidence.max_head_map
+        if head_map_to_check is not None and head_map_to_check.size > 0:
+            head_occ = self._measure_occupancy(head_map_to_check, x0, y0, x1, y1)
             if head_occ > self.config.max_face_overlap:
                 return False, f"severe_face_overlap:{head_occ:.3f}"
 
@@ -317,7 +368,15 @@ class HardSafetyFilter:
             if person_occ > self.config.max_subject_overlap:
                 return False, f"severe_subject_overlap:{person_occ:.3f}"
 
-        # 5. Extreme visual clutter check
+        # 5. Severe product overlap check (Correction 4)
+        # Only hard-reject when product overlap is clearly severe and product is confidently primary subject
+        if archetype == PlacementArchetype.SUBJECT_OPPOSING and evidence.max_product_map is not None and evidence.max_product_map.size > 0:
+            if evidence.dominant_product_area >= 0.20:
+                prod_occ = self._measure_occupancy(evidence.max_product_map, x0, y0, x1, y1)
+                if prod_occ > 0.65:
+                    return False, f"severe_product_overlap:{prod_occ:.3f}"
+
+        # 6. Extreme visual clutter check
         if evidence.mean_clutter_map is not None and evidence.mean_clutter_map.size > 0:
             clutter_occ = self._measure_occupancy(evidence.mean_clutter_map, x0, y0, x1, y1)
             if clutter_occ > self.config.max_clutter_overlap:
@@ -372,7 +431,13 @@ class AestheticScorer:
         person = (HardSafetyFilter._measure_occupancy(evidence.mean_person_map, x0, y0, x1, y1)
                   if evidence.mean_person_map is not None else 0.0)
 
-        negative_space_score = 1.0 - (clutter * 0.40 + motion * 0.20 + person * 0.40)
+        # Strong aesthetic penalty for product overlap in SUBJECT_OPPOSING (Correction 4)
+        product_penalty = 0.0
+        if archetype == PlacementArchetype.SUBJECT_OPPOSING and evidence.max_product_map is not None:
+            prod_occ = HardSafetyFilter._measure_occupancy(evidence.max_product_map, x0, y0, x1, y1)
+            product_penalty = 1.5 * prod_occ
+
+        negative_space_score = 1.0 - (clutter * 0.40 + motion * 0.20 + person * 0.40 + product_penalty)
 
         # Policy-specific composition bonus
         policy_bonus = self._policy_preference(candidate_anchor, evidence, archetype)
@@ -433,13 +498,28 @@ class AestheticScorer:
             return 0.25 if anchor == BOTTOM_CENTER_SAFE else 0.10
 
         if archetype == PlacementArchetype.SUBJECT_OPPOSING:
-            # Avoid the product/object
-            if evidence.dominant_subject_cx is not None:
-                if evidence.dominant_subject_cx > 0.52:
-                    return 0.35 if anchor == LOWER_LEFT else (0.20 if anchor == BOTTOM_CENTER_SAFE else -0.10)
-                elif evidence.dominant_subject_cx < 0.48:
-                    return 0.35 if anchor == LOWER_RIGHT else (0.20 if anchor == BOTTOM_CENTER_SAFE else -0.10)
-            return 0.30 if anchor == BOTTOM_CENTER_SAFE else 0.15
+            # Avoid the product/object, strongly rewarding opposing negative space (Correction 4)
+            ref_cx = evidence.dominant_product_cx if evidence.dominant_product_cx is not None else evidence.dominant_subject_cx
+            if ref_cx is not None:
+                if ref_cx > 0.52:
+                    # Subject/Product on right -> strongly favor left anchor, penalize right anchor
+                    if anchor == LOWER_LEFT:
+                        return 0.45
+                    elif anchor == BOTTOM_CENTER_SAFE:
+                        return 0.15
+                    elif anchor == LOWER_RIGHT:
+                        return -0.40
+                elif ref_cx < 0.48:
+                    # Subject/Product on left -> strongly favor right anchor, penalize left anchor
+                    if anchor == LOWER_RIGHT:
+                        return 0.45
+                    elif anchor == BOTTOM_CENTER_SAFE:
+                        return 0.15
+                    elif anchor == LOWER_LEFT:
+                        return -0.40
+                else:
+                    return 0.20 if anchor == BOTTOM_CENTER_SAFE else 0.0
+            return 0.20 if anchor == BOTTOM_CENTER_SAFE else 0.0
 
         return 0.0
 
@@ -740,3 +820,29 @@ def plan_layer3_placements(
         )
 
     return placement_plans, decisions
+
+
+def measure_continuous_box_collision(
+    candidate_box: tuple[float, float, float, float],
+    ground_truth_boxes: Sequence[tuple[float, float, float, float]],
+    collision_threshold: float = 0.05,
+) -> tuple[bool, float]:
+    """Measure collision between candidate [x0, y0, x1, y1] and ground-truth boxes in [0..1] continuous coordinates.
+    
+    Returns:
+        (has_collision, max_overlap_fraction)
+    """
+    cx0, cy0, cx1, cy1 = candidate_box
+    cand_area = max(1e-6, (cx1 - cx0) * (cy1 - cy0))
+    max_overlap = 0.0
+    for gx0, gy0, gx1, gy1 in ground_truth_boxes:
+        ix0 = max(cx0, gx0)
+        iy0 = max(cy0, gy0)
+        ix1 = min(cx1, gx1)
+        iy1 = min(cy1, gy1)
+        if ix1 > ix0 and iy1 > iy0:
+            inter = (ix1 - ix0) * (iy1 - iy0)
+            overlap = inter / cand_area
+            if overlap > max_overlap:
+                max_overlap = overlap
+    return (max_overlap >= collision_threshold), float(max_overlap)

@@ -10,6 +10,7 @@ from collections import OrderedDict
 from pathlib import Path
 
 from .models import FrameAnalysis, VideoInfo, VisionConfig
+from .placement import _upper_person_map
 
 
 def smart_placement_dependencies_available() -> bool:
@@ -37,7 +38,8 @@ class VisionAnalyzer:
             getattr(frame_map, 'nbytes', 0)
             for frame in frames
             for frame_map in (frame.person_map, frame.foreground_map,
-                              frame.clutter_map, frame.motion_map)
+                              frame.clutter_map, frame.motion_map,
+                              frame.face_map, frame.product_map)
         )
         self._cache.pop(key, None)
         if size > self.CACHE_MAX_BYTES:
@@ -117,6 +119,31 @@ class VisionAnalyzer:
         last_timestamp = -1.0
         next_sample = 0.0
 
+        face_detector = None
+        if self.config.face_detection:
+            model_path = Path(self.config.face_model_path)
+            if model_path.exists():
+                try:
+                    face_detector = cv2.FaceDetectorYN.create(
+                        str(model_path.resolve()),
+                        "",
+                        (analysis_width, analysis_height),
+                        float(self.config.face_confidence),
+                        0.3,
+                        5000,
+                    )
+                except Exception as exc:
+                    import logging
+                    logging.getLogger("src.vision").warning(
+                        "Failed to initialize YuNet face detector from %s: %s", model_path, exc
+                    )
+                    face_detector = None
+            else:
+                import logging
+                logging.getLogger("src.vision").warning(
+                    "YuNet face model not found at %s. Using conservative upper-person fallback.", model_path
+                )
+
         try:
             while True:
                 ok, frame = capture.read()
@@ -150,25 +177,37 @@ class VisionAnalyzer:
                 if timestamp + 1e-6 < next_sample and not scene_cut:
                     continue
                 next_sample = timestamp + 1 / target_fps
+                classes_to_predict = list(set([0] + list(self.config.foreground_class_ids) + list(self.config.product_class_ids)))
                 result = model.predict(
                     source=reduced,
-                    classes=list(self.config.foreground_class_ids),
+                    classes=classes_to_predict,
                     conf=self.config.confidence,
                     imgsz=self.config.long_side,
                     device=requested_device,
                     verbose=False,
                 )[0]
-                person, foreground, confidence, foreground_type = (
-                    _combined_foreground_masks(
+                person, foreground, confidence, foreground_type, product, product_boxes = (
+                    _extract_foreground_and_products(
                         result,
                         analysis_width,
                         analysis_height,
                         self.config.person_dilation,
                         set(self.config.foreground_class_ids),
+                        set(self.config.product_class_ids),
                         self.config.foreground_min_area_ratio,
                         cv2,
                         np,
                     )
+                )
+                face_mask, face_boxes = _extract_face_and_head_evidence(
+                    reduced,
+                    person,
+                    face_detector,
+                    self.config.face_confidence,
+                    self.config.face_margin_x,
+                    self.config.face_margin_y,
+                    cv2,
+                    np,
                 )
                 clutter = cv2.Canny(gray, 100, 200)
                 if previous_sampled_gray is None or scene_cut:
@@ -194,6 +233,10 @@ class VisionAnalyzer:
                     motion_map=_reduce_map(motion, map_width, map_height, cv2),
                     person_confidence=confidence,
                     scene_cut=scene_cut,
+                    face_map=_reduce_map(face_mask, map_width, map_height, cv2),
+                    face_boxes=face_boxes,
+                    product_map=_reduce_map(product, map_width, map_height, cv2),
+                    product_boxes=tuple(product_boxes),
                 ))
         finally:
             capture.release()
@@ -224,12 +267,44 @@ def _combined_foreground_masks(
     cv2,
     np,
 ):
-    """Split one YOLO result into person-only and useful-foreground unions."""
+    """Split one YOLO result into person-only and useful-foreground unions (legacy 4-tuple)."""
+    person, foreground, confidence, foreground_type, _product, _boxes = (
+        _extract_foreground_and_products(
+            result,
+            width,
+            height,
+            person_dilation,
+            foreground_class_ids,
+            set(),
+            min_area_ratio,
+            cv2,
+            np,
+        )
+    )
+    return person, foreground, confidence, foreground_type
+
+
+def _extract_foreground_and_products(
+    result,
+    width: int,
+    height: int,
+    person_dilation: int,
+    foreground_class_ids: set[int],
+    product_class_ids: set[int],
+    min_area_ratio: float,
+    cv2,
+    np,
+) -> tuple[np.ndarray, np.ndarray, float, str, np.ndarray, list[tuple[float, float, float, float]]]:
+    """Split YOLO detections into person, foreground, product channels, and product boxes."""
     person = np.zeros((height, width), dtype=np.uint8)
     foreground = np.zeros((height, width), dtype=np.uint8)
+    product = np.zeros((height, width), dtype=np.uint8)
+    product_boxes: list[tuple[float, float, float, float]] = []
     confidence = 0.0
     has_person = False
+    has_product = False
     has_object = False
+
     if (
         result.masks is not None
         and len(result.masks.data)
@@ -239,11 +314,14 @@ def _combined_foreground_masks(
         masks = result.masks.data.detach().cpu().numpy()
         classes = result.boxes.cls.detach().cpu().numpy().astype(int)
         confidences = result.boxes.conf.detach().cpu().numpy()
-        for mask, class_id, detection_confidence in zip(
+        xyxyn = getattr(result.boxes, "xyxyn", None)
+        xyxyn_arr = xyxyn.detach().cpu().numpy() if xyxyn is not None else None
+
+        for idx, (mask, class_id, detection_confidence) in enumerate(zip(
             masks,
             classes,
             confidences,
-        ):
+        )):
             resized = cv2.resize(
                 mask,
                 (width, height),
@@ -259,22 +337,152 @@ def _combined_foreground_masks(
                 class_id == 0 or area_ratio >= min_area_ratio
             ):
                 foreground = np.maximum(foreground, binary)
-                if class_id == 0:
-                    has_person = True
-                else:
+                if class_id != 0:
                     has_object = True
+            if class_id in product_class_ids and area_ratio >= min_area_ratio:
+                product = np.maximum(product, binary)
+                has_product = True
+                if xyxyn_arr is not None and idx < len(xyxyn_arr):
+                    b = xyxyn_arr[idx]
+                    product_boxes.append((float(b[0]), float(b[1]), float(b[2]), float(b[3])))
+                else:
+                    ys, xs = np.where(binary > 0)
+                    if len(xs) > 0:
+                        product_boxes.append((
+                            float(xs.min()) / width,
+                            float(ys.min()) / height,
+                            float(xs.max() + 1) / width,
+                            float(ys.max() + 1) / height,
+                        ))
+
     if person_dilation > 0 and person.any():
         size = max(1, int(person_dilation))
         kernel = np.ones((size, size), dtype=np.uint8)
-        person = cv2.dilate(person, kernel, iterations=1)
-    foreground = np.maximum(foreground, person)
+        person_dilated = cv2.dilate(person, kernel, iterations=1)
+    else:
+        person_dilated = person
+
+    foreground = np.maximum(foreground, person_dilated)
+    foreground = np.maximum(foreground, product)
+
     foreground_type = (
-        "mixed" if has_person and has_object
+        "product" if has_product and not has_person
+        else "mixed" if has_person and (has_object or has_product)
         else "person" if has_person
         else "object" if has_object
         else "none"
     )
-    return person, foreground, confidence, foreground_type
+    return person_dilated, foreground, confidence, foreground_type, product, product_boxes
+
+
+def _extract_face_and_head_evidence(
+    reduced_bgr: np.ndarray,
+    person_mask: np.ndarray,
+    face_detector: Any,
+    face_confidence: float,
+    face_margin_x: float,
+    face_margin_y: float,
+    cv2: Any,
+    np: Any,
+) -> tuple[np.ndarray, tuple[tuple[float, float, float, float], ...]]:
+    """Produce protected face evidence through per-person hybrid matching.
+    
+    For each visible person:
+    - If a reliable YuNet face exists near that person, use the expanded real face box.
+    - If no face was detected for that person, use conservative upper-person fallback only for that person.
+    - Any reliable faces detected without a matched person body are also protected.
+    """
+    h, w = reduced_bgr.shape[:2]
+    face_mask = np.zeros((h, w), dtype=np.uint8)
+    protected_boxes: list[tuple[float, float, float, float]] = []
+
+    yunet_faces: list[tuple[float, float, float, float, float, float, float]] = []
+    if face_detector is not None:
+        try:
+            face_detector.setInputSize((w, h))
+            _, detections = face_detector.detect(reduced_bgr)
+            if detections is not None:
+                for d in detections:
+                    score = float(d[-1])
+                    if score >= face_confidence:
+                        fx, fy, fw, fh = float(d[0]), float(d[1]), float(d[2]), float(d[3])
+                        if fw <= 0 or fh <= 0:
+                            continue
+                        mw = fw * face_margin_x
+                        mh = fh * face_margin_y
+                        ex0 = max(0.0, fx - mw)
+                        ey0 = max(0.0, fy - mh)
+                        ex1 = min(float(w), fx + fw + mw)
+                        ey1 = min(float(h), fy + fh + mh)
+                        fcx = fx + fw / 2.0
+                        fcy = fy + fh / 2.0
+                        yunet_faces.append((ex0, ey0, ex1, ey1, fcx, fcy, score))
+        except Exception as exc:
+            import logging
+            logging.getLogger("src.vision").warning(
+                "YuNet face detection failed; using conservative fallback: %s", exc
+            )
+            yunet_faces.clear()
+
+    matched_face_indices: set[int] = set()
+
+    if person_mask is not None and person_mask.any():
+        binary_person = np.where(person_mask >= 128, 1, 0).astype(np.uint8)
+        num_labels, labels, stats, centroids = cv2.connectedComponentsWithStats(
+            binary_person, connectivity=8
+        )
+        total_pixels = w * h
+
+        for i in range(1, num_labels):
+            area = stats[i, cv2.CC_STAT_AREA]
+            if area <= 0 or (area / total_pixels) < 0.005:
+                continue
+            px = stats[i, cv2.CC_STAT_LEFT]
+            py = stats[i, cv2.CC_STAT_TOP]
+            pw = stats[i, cv2.CC_STAT_WIDTH]
+            ph = stats[i, cv2.CC_STAT_HEIGHT]
+
+            person_matched_faces = []
+            for f_idx, (ex0, ey0, ex1, ey1, fcx, fcy, score) in enumerate(yunet_faces):
+                if (px - 20 <= fcx <= px + pw + 20) and (py - 20 <= fcy <= py + ph * 0.75):
+                    person_matched_faces.append((f_idx, (ex0, ey0, ex1, ey1)))
+
+            if person_matched_faces:
+                for f_idx, (ex0, ey0, ex1, ey1) in person_matched_faces:
+                    matched_face_indices.add(f_idx)
+                    cv2.rectangle(
+                        face_mask,
+                        (int(round(ex0)), int(round(ey0))),
+                        (int(round(ex1)), int(round(ey1))),
+                        255,
+                        -1,
+                    )
+                    protected_boxes.append((ex0 / w, ey0 / h, ex1 / w, ey1 / h))
+            else:
+                # No face detected for this person; apply upper-person fallback only to this person
+                comp_mask = (labels == i).astype(np.uint8) * 255
+                comp_head = _upper_person_map(comp_mask)
+                face_mask = np.maximum(face_mask, comp_head)
+                protected_boxes.append((
+                    px / w,
+                    py / h,
+                    (px + pw) / w,
+                    min(1.0, (py + ph * 0.40) / h),
+                ))
+
+    # Protect any detected face not matched to a person
+    for f_idx, (ex0, ey0, ex1, ey1, fcx, fcy, score) in enumerate(yunet_faces):
+        if f_idx not in matched_face_indices:
+            cv2.rectangle(
+                face_mask,
+                (int(round(ex0)), int(round(ey0))),
+                (int(round(ex1)), int(round(ey1))),
+                255,
+                -1,
+            )
+            protected_boxes.append((ex0 / w, ey0 / h, ex1 / w, ey1 / h))
+
+    return face_mask, tuple(protected_boxes)
 
 
 def _reduce_map(frame_map, width: int, height: int, cv2):

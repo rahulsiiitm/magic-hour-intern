@@ -38,6 +38,7 @@ from .placement_policy import (
     plan_layer3_placements,
     resolve_anchor_to_placement,
     resolve_placement_archetype,
+    measure_continuous_box_collision,
 )
 
 __all__ = [
@@ -61,4 +62,5 @@ __all__ = [
     "plan_layer3_placements",
     "resolve_anchor_to_placement",
     "resolve_placement_archetype",
+    "measure_continuous_box_collision",
 ]

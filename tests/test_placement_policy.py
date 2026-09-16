@@ -293,3 +293,85 @@ def test_pipeline_layer3_placement_routing(tmp_path):
     assert diagnostics_default[0].creative_diagnostics.get("planner_type") == "general"
 
 
+# ---------------------------------------------------------------------------
+# Test 9: Subject Opposing Aesthetic Preference & Product Penalty
+# ---------------------------------------------------------------------------
+def test_subject_opposing_product_penalty_and_opposing_preference():
+    scorer = AestheticScorer(PlacementPolicyConfig())
+
+    # Product on the right side (dominant_product_cx = 0.75)
+    evidence_product_right = SceneEvidence(
+        start_time=0.0, end_time=1.0, scene_cut=False, sampled_frame_count=1,
+        max_person_map=None, mean_person_map=None, max_head_map=None,
+        mean_clutter_map=None, mean_motion_map=None, dominant_subject_cx=0.30,
+        dominant_subject_cy=0.50, dominant_subject_area=0.15, detection_confidence=0.9,
+        is_portrait=False,
+        dominant_product_cx=0.75, dominant_product_cy=0.60, dominant_product_area=0.25,
+    )
+    context = CaptionContext(
+        caption_id=1, text="Product review", start=0.0, end=1.0, words=[],
+        estimated_width_ratio=0.35, estimated_height_ratio=0.05,
+    )
+
+    score_left = scorer.score(LOWER_LEFT, evidence_product_right, PlacementArchetype.SUBJECT_OPPOSING, context)
+    score_right = scorer.score(LOWER_RIGHT, evidence_product_right, PlacementArchetype.SUBJECT_OPPOSING, context)
+
+    # LOWER_LEFT must score much higher than LOWER_RIGHT when product is on the right
+    assert score_left > score_right + 0.50
+
+
+# ---------------------------------------------------------------------------
+# Test 10: Product Hard Safety Only on Severe Overlap with Dominant Product
+# ---------------------------------------------------------------------------
+def test_product_hard_safety_thresholds():
+    filter_ = HardSafetyFilter(PlacementPolicyConfig())
+
+    # 1. Product with 0.10 area (not dominant): moderate overlap must NOT hard-reject
+    product_map = np.zeros((100, 100), dtype=np.uint8)
+    product_map[68:84, 5:45] = 255  # covers lower-left
+    evidence_small_product = SceneEvidence(
+        start_time=0.0, end_time=1.0, scene_cut=False, sampled_frame_count=1,
+        max_person_map=None, mean_person_map=None, max_head_map=None,
+        mean_clutter_map=None, mean_motion_map=None, dominant_subject_cx=None,
+        dominant_subject_cy=None, dominant_subject_area=0.0, detection_confidence=0.9,
+        is_portrait=False,
+        max_product_map=product_map, dominant_product_area=0.10, dominant_product_cx=0.25,
+    )
+    is_safe, _ = filter_.evaluate(LOWER_LEFT, evidence_small_product, PlacementArchetype.SUBJECT_OPPOSING)
+    assert is_safe, "Moderate/small product overlap should be handled by aesthetic scoring, not hard rejected"
+
+    # 2. Dominant product (area 0.30) with severe overlap (> 0.65) MUST hard-reject
+    evidence_dominant_product = SceneEvidence(
+        start_time=0.0, end_time=1.0, scene_cut=False, sampled_frame_count=1,
+        max_person_map=None, mean_person_map=None, max_head_map=None,
+        mean_clutter_map=None, mean_motion_map=None, dominant_subject_cx=None,
+        dominant_subject_cy=None, dominant_subject_area=0.0, detection_confidence=0.9,
+        is_portrait=False,
+        max_product_map=product_map, dominant_product_area=0.30, dominant_product_cx=0.25,
+    )
+    is_safe_dom, reason = filter_.evaluate(LOWER_LEFT, evidence_dominant_product, PlacementArchetype.SUBJECT_OPPOSING)
+    assert not is_safe_dom
+    assert "severe_product_overlap" in reason
+
+
+# ---------------------------------------------------------------------------
+# Test 11: Continuous Normalized Box Collision Measurement
+# ---------------------------------------------------------------------------
+def test_measure_continuous_box_collision():
+    from src._3_creative import measure_continuous_box_collision
+
+    cand_box = (0.10, 0.70, 0.40, 0.85)  # w: 0.30, h: 0.15, area: 0.045
+    gt_face = [(0.20, 0.75, 0.30, 0.80)]  # w: 0.10, h: 0.05, inter: 0.005, overlap: 0.005/0.045 = 0.111
+
+    collided, overlap = measure_continuous_box_collision(cand_box, gt_face, collision_threshold=0.05)
+    assert collided
+    assert abs(overlap - (0.005 / 0.045)) < 1e-4
+
+    # Non-overlapping box
+    gt_distant = [(0.60, 0.10, 0.80, 0.30)]
+    collided_dist, overlap_dist = measure_continuous_box_collision(cand_box, gt_distant, collision_threshold=0.05)
+    assert not collided_dist
+    assert overlap_dist == 0.0
+
+
+
