@@ -29,7 +29,7 @@ from rich.progress import (
 
 from . import __version__
 from src._3_creative.style.caption_style_presets import CaptionStylePresetName
-from ._1_understanding.content_profile import ContentFormat
+from src._1_understanding.content_profile import ContentFormat
 from src._3_creative.style.style_profiles import ContentCategory, PodcastFormat
 from src._3_creative.typography.typography import FONTS_DIR
 
@@ -247,7 +247,7 @@ def main(
     Transcribes INPUT_VIDEO using local faster-whisper, then renders animated
     subtitles with thick outlines, shadows, and word highlighting.
     """
-    from .ffmpeg import get_ffmpeg_exe, get_ffmpeg_version, get_video_info
+    from src._0_media.ffmpeg import get_ffmpeg_exe, get_ffmpeg_version, get_video_info
     from src._4_layout.layout import resolve_visual_config
     from src.core.models import LayoutConfig, PipelineConfig, StyleConfig
     from .pipeline import run_pipeline

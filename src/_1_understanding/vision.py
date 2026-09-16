@@ -1,0 +1,640 @@
+"""Sampled person, clutter, and motion analysis for smart caption placement (Layer 1 Understanding)."""
+
+from __future__ import annotations
+
+import gc
+import importlib.util
+import time
+from math import isfinite
+from collections import OrderedDict
+from pathlib import Path
+from typing import Any
+
+from src.core.models import FrameAnalysis, VideoInfo, VisionConfig
+
+
+def _upper_person_map(person_map: Any) -> Any:
+    """Approximate each visible person's protected upper region."""
+    import cv2
+    import numpy as np
+
+    if person_map.size == 0:
+        return person_map
+    maximum = 255.0 if np.issubdtype(person_map.dtype, np.integer) else 1.0
+    binary = np.where(person_map.astype(np.float32) >= maximum * 0.5, 1, 0).astype(
+        np.uint8
+    )
+    component_count, labels, stats, _centroids = cv2.connectedComponentsWithStats(
+        binary,
+        connectivity=8,
+    )
+    result = np.zeros_like(person_map)
+    for label in range(1, component_count):
+        x, y, width, height, area = stats[label]
+        if area <= 0:
+            continue
+        protected_height = max(1, int(round(height * 0.40)))
+        protected = labels[y:y + protected_height, x:x + width] == label
+        horizontal = np.linspace(-1.0, 1.0, width, dtype=np.float32)
+        center_weight = 0.65 + 0.35 * (1.0 - np.abs(horizontal))
+        source = person_map[y:y + protected_height, x:x + width].astype(
+            np.float32
+        )
+        result[y:y + protected_height, x:x + width] = np.maximum(
+            result[y:y + protected_height, x:x + width],
+            np.rint(source * center_weight).astype(person_map.dtype),
+        )
+    return result
+
+
+def smart_placement_dependencies_available() -> bool:
+    """Cheap capability check used before policy-driven automatic activation."""
+    return all(
+        importlib.util.find_spec(module) is not None
+        for module in ("cv2", "numpy", "torch", "ultralytics")
+    )
+
+
+class VisionAnalyzer:
+    """Analyze reduced frames without retaining decoded video or model tensors."""
+
+    _cache: OrderedDict[tuple, tuple[list[FrameAnalysis], str, int]] = OrderedDict()
+    CACHE_MAX_BYTES = 128 * 1024 * 1024
+    CACHE_MAX_ENTRIES = 3
+
+    @classmethod
+    def clear_cache(cls) -> None:
+        """Release analysis results retained across runs."""
+        cls._cache.clear()
+
+    def _remember(self, key: tuple, frames: list[FrameAnalysis]) -> None:
+        size = sum(
+            getattr(frame_map, 'nbytes', 0)
+            for frame in frames
+            for frame_map in (frame.person_map, frame.foreground_map,
+                              frame.clutter_map, frame.motion_map,
+                              frame.face_map, frame.product_map)
+        )
+        self._cache.pop(key, None)
+        if size > self.CACHE_MAX_BYTES:
+            return  # Large jobs remain usable without being retained afterward.
+        while self._cache and (
+            len(self._cache) >= self.CACHE_MAX_ENTRIES
+            or sum(entry[2] for entry in self._cache.values()) + size > self.CACHE_MAX_BYTES
+        ):
+            self._cache.popitem(last=False)
+        self._cache[key] = (frames, self.device, size)
+
+    def __init__(self, config: VisionConfig) -> None:
+        self.config = config
+        self.device = "unknown"
+        self.elapsed_seconds = 0.0
+
+    def analyze(
+        self,
+        video_path: str | Path,
+        video_info: VideoInfo,
+    ) -> list[FrameAnalysis]:
+        path = Path(video_path)
+        stat = path.stat()
+        cache_key = (
+            str(path.resolve()), stat.st_mtime_ns, stat.st_size,
+            video_info.width, video_info.height, self.config,
+        )
+        cached = self._cache.get(cache_key)
+        if cached is not None:
+            frames, self.device, _size = cached
+            self._cache.move_to_end(cache_key)
+            self.elapsed_seconds = 0.0
+            return frames
+
+        try:
+            import cv2
+            import numpy as np
+            import torch
+            from ultralytics import YOLO
+        except ImportError as exc:
+            raise RuntimeError(
+                "Smart placement requires ultralytics, opencv-python-headless, and numpy."
+            ) from exc
+
+        started = time.perf_counter()
+        requested_device = self.config.device
+        if requested_device is None:
+            requested_device = 0 if torch.cuda.is_available() else "cpu"
+        self.device = (
+            f"cuda:{requested_device}" if isinstance(requested_device, int)
+            else str(requested_device)
+        )
+        model = YOLO(self.config.model_name)
+        capture = cv2.VideoCapture(str(path))
+        if not capture.isOpened():
+            del model
+            raise RuntimeError(f"Could not open video for visual analysis: {path}")
+
+        source_fps = float(capture.get(cv2.CAP_PROP_FPS) or video_info.fps or 30.0)
+        target_fps = min(max(0.1, self.config.analysis_fps), source_fps)
+
+        analysis_width, analysis_height = _scaled_size(
+            video_info.width,
+            video_info.height,
+            self.config.long_side,
+        )
+        map_width, map_height = _scaled_size(
+            video_info.width,
+            video_info.height,
+            self.config.map_long_side,
+        )
+        analyses: list[FrameAnalysis] = []
+        previous_gray = None
+        previous_histogram = None
+        previous_sampled_gray = None
+        frame_index = -1
+        last_timestamp = -1.0
+        next_sample = 0.0
+
+        face_detector = None
+        if self.config.face_detection:
+            model_path = Path(self.config.face_model_path)
+            if model_path.exists():
+                try:
+                    face_detector = cv2.FaceDetectorYN.create(
+                        str(model_path.resolve()),
+                        "",
+                        (analysis_width, analysis_height),
+                        float(self.config.face_confidence),
+                        0.3,
+                        5000,
+                    )
+                except Exception as exc:
+                    import logging
+                    logging.getLogger("src._1_understanding.vision").warning(
+                        "Failed to initialize YuNet face detector from %s: %s", model_path, exc
+                    )
+                    face_detector = None
+            else:
+                import logging
+                logging.getLogger("src._1_understanding.vision").warning(
+                    "YuNet face model not found at %s. Using conservative upper-person fallback.", model_path
+                )
+
+        try:
+            while True:
+                ok, frame = capture.read()
+                if not ok:
+                    break
+                frame_index += 1
+                # Frame count / average FPS is not the media clock on VFR clips.
+                timestamp = float(capture.get(cv2.CAP_PROP_POS_MSEC)) / 1000.0
+                if not isfinite(timestamp) or timestamp <= last_timestamp:
+                    timestamp = max(frame_index / source_fps, last_timestamp + 1 / source_fps)
+                last_timestamp = timestamp
+                reduced = cv2.resize(
+                    frame,
+                    (analysis_width, analysis_height),
+                    interpolation=cv2.INTER_AREA,
+                )
+                gray = cv2.cvtColor(reduced, cv2.COLOR_BGR2GRAY)
+                histogram = cv2.calcHist([cv2.cvtColor(reduced, cv2.COLOR_BGR2HSV)],
+                                        [0, 1], None, [24, 16], [0, 180, 0, 256])
+                cv2.normalize(histogram, histogram)
+                scene_cut = False
+                if previous_gray is not None:
+                    difference = float(cv2.absdiff(gray, previous_gray).mean()) / 255.0
+                    scene_cut = (difference >= self.config.scene_cut_threshold
+                                 or (difference >= .08 and cv2.compareHist(
+                                     previous_histogram, histogram, cv2.HISTCMP_BHATTACHARYYA
+                                 ) >= self.config.scene_cut_threshold))
+                previous_gray, previous_histogram = gray, histogram
+                # Cuts must be analyzed at their exact decoded frame, even
+                # between the regular, more expensive segmentation samples.
+                if timestamp + 1e-6 < next_sample and not scene_cut:
+                    continue
+                next_sample = timestamp + 1 / target_fps
+                classes_to_predict = list(set([0] + list(self.config.foreground_class_ids) + list(self.config.product_class_ids)))
+                result = model.predict(
+                    source=reduced,
+                    classes=classes_to_predict,
+                    conf=self.config.confidence,
+                    imgsz=self.config.long_side,
+                    device=requested_device,
+                    verbose=False,
+                )[0]
+                person, foreground, confidence, foreground_type, product, product_boxes = (
+                    _extract_foreground_and_products(
+                        result,
+                        analysis_width,
+                        analysis_height,
+                        self.config.person_dilation,
+                        set(self.config.foreground_class_ids),
+                        set(self.config.product_class_ids),
+                        self.config.foreground_min_area_ratio,
+                        cv2,
+                        np,
+                    )
+                )
+                face_mask, face_boxes = _extract_face_and_head_evidence(
+                    reduced,
+                    person,
+                    face_detector,
+                    self.config.face_confidence,
+                    self.config.face_margin_x,
+                    self.config.face_margin_y,
+                    cv2,
+                    np,
+                )
+                clutter = cv2.Canny(gray, 100, 200)
+                if previous_sampled_gray is None or scene_cut:
+                    motion = np.zeros_like(gray)
+                else:
+                    motion = cv2.absdiff(gray, previous_sampled_gray)
+                previous_sampled_gray = gray
+
+                analyses.append(FrameAnalysis(
+                    timestamp=timestamp,
+                    frame_index=frame_index,
+                    map_width=map_width,
+                    map_height=map_height,
+                    person_map=_reduce_map(person, map_width, map_height, cv2),
+                    foreground_map=_reduce_map(
+                        foreground,
+                        map_width,
+                        map_height,
+                        cv2,
+                    ),
+                    foreground_type=foreground_type,
+                    clutter_map=_reduce_map(clutter, map_width, map_height, cv2),
+                    motion_map=_reduce_map(motion, map_width, map_height, cv2),
+                    person_confidence=confidence,
+                    scene_cut=scene_cut,
+                    face_map=_reduce_map(face_mask, map_width, map_height, cv2),
+                    face_boxes=face_boxes,
+                    product_map=_reduce_map(product, map_width, map_height, cv2),
+                    product_boxes=tuple(product_boxes),
+                ))
+        finally:
+            capture.release()
+            del model
+            gc.collect()
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
+
+        if not analyses:
+            raise RuntimeError("Visual analysis produced no sampled frames.")
+        self.elapsed_seconds = time.perf_counter() - started
+        self._remember(cache_key, analyses)
+        return analyses
+
+
+def _scaled_size(width: int, height: int, long_side: int) -> tuple[int, int]:
+    scale = min(1.0, max(1, long_side) / max(width, height))
+    return max(1, int(round(width * scale))), max(1, int(round(height * scale)))
+
+
+def _combined_foreground_masks(
+    result,
+    width: int,
+    height: int,
+    person_dilation: int,
+    foreground_class_ids: set[int],
+    min_area_ratio: float,
+    cv2,
+    np,
+):
+    """Split one YOLO result into person-only and useful-foreground unions (legacy 4-tuple)."""
+    person, foreground, confidence, foreground_type, _product, _boxes = (
+        _extract_foreground_and_products(
+            result,
+            width,
+            height,
+            person_dilation,
+            foreground_class_ids,
+            set(),
+            min_area_ratio,
+            cv2,
+            np,
+        )
+    )
+    return person, foreground, confidence, foreground_type
+
+
+def _extract_foreground_and_products(
+    result,
+    width: int,
+    height: int,
+    person_dilation: int,
+    foreground_class_ids: set[int],
+    product_class_ids: set[int],
+    min_area_ratio: float,
+    cv2,
+    np,
+) -> tuple[np.ndarray, np.ndarray, float, str, np.ndarray, list[tuple[float, float, float, float]]]:
+    """Split YOLO detections into person, foreground, product channels, and product boxes."""
+    person = np.zeros((height, width), dtype=np.uint8)
+    foreground = np.zeros((height, width), dtype=np.uint8)
+    product = np.zeros((height, width), dtype=np.uint8)
+    product_boxes: list[tuple[float, float, float, float]] = []
+    confidence = 0.0
+    has_person = False
+    has_product = False
+    has_object = False
+
+    if (
+        result.masks is not None
+        and len(result.masks.data)
+        and result.boxes is not None
+        and len(result.boxes.cls)
+    ):
+        masks = result.masks.data.detach().cpu().numpy()
+        classes = result.boxes.cls.detach().cpu().numpy().astype(int)
+        confidences = result.boxes.conf.detach().cpu().numpy()
+        xyxyn = getattr(result.boxes, "xyxyn", None)
+        xyxyn_arr = xyxyn.detach().cpu().numpy() if xyxyn is not None else None
+
+        for idx, (mask, class_id, detection_confidence) in enumerate(zip(
+            masks,
+            classes,
+            confidences,
+        )):
+            resized = cv2.resize(
+                mask,
+                (width, height),
+                interpolation=cv2.INTER_LINEAR,
+            )
+            binary = (resized >= 0.5).astype(np.uint8) * 255
+            area_ratio = float(np.count_nonzero(binary)) / max(1, binary.size)
+            if class_id == 0:
+                person = np.maximum(person, binary)
+                confidence = max(confidence, float(detection_confidence))
+                has_person = True
+            if class_id in foreground_class_ids and (
+                class_id == 0 or area_ratio >= min_area_ratio
+            ):
+                foreground = np.maximum(foreground, binary)
+                if class_id != 0:
+                    has_object = True
+            if class_id in product_class_ids and area_ratio >= min_area_ratio:
+                product = np.maximum(product, binary)
+                has_product = True
+                if xyxyn_arr is not None and idx < len(xyxyn_arr):
+                    b = xyxyn_arr[idx]
+                    product_boxes.append((float(b[0]), float(b[1]), float(b[2]), float(b[3])))
+                else:
+                    ys, xs = np.where(binary > 0)
+                    if len(xs) > 0:
+                        product_boxes.append((
+                            float(xs.min()) / width,
+                            float(ys.min()) / height,
+                            float(xs.max() + 1) / width,
+                            float(ys.max() + 1) / height,
+                        ))
+
+    if person_dilation > 0 and person.any():
+        size = max(1, int(person_dilation))
+        kernel = np.ones((size, size), dtype=np.uint8)
+        person_dilated = cv2.dilate(person, kernel, iterations=1)
+    else:
+        person_dilated = person
+
+    foreground = np.maximum(foreground, person_dilated)
+    foreground = np.maximum(foreground, product)
+
+    foreground_type = (
+        "product" if has_product and not has_person
+        else "mixed" if has_person and (has_object or has_product)
+        else "person" if has_person
+        else "object" if has_object
+        else "none"
+    )
+    return person_dilated, foreground, confidence, foreground_type, product, product_boxes
+
+
+def _extract_face_and_head_evidence(
+    reduced_bgr: np.ndarray,
+    person_mask: np.ndarray,
+    face_detector: Any,
+    face_confidence: float,
+    face_margin_x: float,
+    face_margin_y: float,
+    cv2: Any,
+    np: Any,
+) -> tuple[np.ndarray, tuple[tuple[float, float, float, float], ...]]:
+    """Produce protected face evidence through per-person hybrid matching.
+    
+    For each visible person:
+    - If a reliable YuNet face exists near that person, use the expanded real face box.
+    - If no face was detected for that person, use conservative upper-person fallback only for that person.
+    - Any reliable faces detected without a matched person body are also protected.
+    """
+    h, w = reduced_bgr.shape[:2]
+    face_mask = np.zeros((h, w), dtype=np.uint8)
+    protected_boxes: list[tuple[float, float, float, float]] = []
+
+    yunet_faces: list[tuple[float, float, float, float, float, float, float]] = []
+    if face_detector is not None:
+        try:
+            face_detector.setInputSize((w, h))
+            _, detections = face_detector.detect(reduced_bgr)
+            if detections is not None:
+                for d in detections:
+                    score = float(d[-1])
+                    if score >= face_confidence:
+                        fx, fy, fw, fh = float(d[0]), float(d[1]), float(d[2]), float(d[3])
+                        if fw <= 0 or fh <= 0:
+                            continue
+                        mw = fw * face_margin_x
+                        mh = fh * face_margin_y
+                        ex0 = max(0.0, fx - mw)
+                        ey0 = max(0.0, fy - mh)
+                        ex1 = min(float(w), fx + fw + mw)
+                        ey1 = min(float(h), fy + fh + mh)
+                        fcx = fx + fw / 2.0
+                        fcy = fy + fh / 2.0
+                        yunet_faces.append((ex0, ey0, ex1, ey1, fcx, fcy, score))
+        except Exception as exc:
+            import logging
+            logging.getLogger("src._1_understanding.vision").warning(
+                "YuNet face detection failed; using conservative fallback: %s", exc
+            )
+            yunet_faces.clear()
+
+    matched_face_indices: set[int] = set()
+
+    if person_mask is not None and person_mask.any():
+        binary_person = np.where(person_mask >= 128, 1, 0).astype(np.uint8)
+        num_labels, labels, stats, centroids = cv2.connectedComponentsWithStats(
+            binary_person, connectivity=8
+        )
+        total_pixels = w * h
+
+        for i in range(1, num_labels):
+            area = stats[i, cv2.CC_STAT_AREA]
+            if area <= 0 or (area / total_pixels) < 0.005:
+                continue
+            px = stats[i, cv2.CC_STAT_LEFT]
+            py = stats[i, cv2.CC_STAT_TOP]
+            pw = stats[i, cv2.CC_STAT_WIDTH]
+            ph = stats[i, cv2.CC_STAT_HEIGHT]
+
+            person_matched_faces = []
+            for f_idx, (ex0, ey0, ex1, ey1, fcx, fcy, score) in enumerate(yunet_faces):
+                if (px - 20 <= fcx <= px + pw + 20) and (py - 20 <= fcy <= py + ph * 0.75):
+                    person_matched_faces.append((f_idx, (ex0, ey0, ex1, ey1)))
+
+            if person_matched_faces:
+                for f_idx, (ex0, ey0, ex1, ey1) in person_matched_faces:
+                    matched_face_indices.add(f_idx)
+                    cv2.rectangle(
+                        face_mask,
+                        (int(round(ex0)), int(round(ey0))),
+                        (int(round(ex1)), int(round(ey1))),
+                        255,
+                        -1,
+                    )
+                    protected_boxes.append((ex0 / w, ey0 / h, ex1 / w, ey1 / h))
+            else:
+                # No face detected for this person; apply upper-person fallback only to this person
+                comp_mask = (labels == i).astype(np.uint8) * 255
+                comp_head = _upper_person_map(comp_mask)
+                face_mask = np.maximum(face_mask, comp_head)
+                protected_boxes.append((
+                    px / w,
+                    py / h,
+                    (px + pw) / w,
+                    min(1.0, (py + ph * 0.40) / h),
+                ))
+
+    # Protect any detected face not matched to a person
+    for f_idx, (ex0, ey0, ex1, ey1, fcx, fcy, score) in enumerate(yunet_faces):
+        if f_idx not in matched_face_indices:
+            cv2.rectangle(
+                face_mask,
+                (int(round(ex0)), int(round(ey0))),
+                (int(round(ex1)), int(round(ey1))),
+                255,
+                -1,
+            )
+            protected_boxes.append((ex0 / w, ey0 / h, ex1 / w, ey1 / h))
+
+    return face_mask, tuple(protected_boxes)
+
+
+def _reduce_map(frame_map, width: int, height: int, cv2):
+    reduced = cv2.resize(frame_map, (width, height), interpolation=cv2.INTER_AREA)
+    return reduced.astype("uint8", copy=False)
+
+
+def generate_subject_mask(
+    person_mask: np.ndarray,
+    target_shape: tuple[int, int] | None = None,
+    threshold: float = 0.5,
+) -> np.ndarray:
+    """Generate a clean binary matte for the primary subject."""
+    import cv2
+    import numpy as np
+
+    if person_mask is None:
+        h, w = target_shape if target_shape is not None else (100, 100)
+        return np.zeros((h, w), dtype=np.uint8)
+
+    mask = person_mask.copy()
+    if target_shape is not None and mask.shape[:2] != target_shape:
+        mask = cv2.resize(mask, (target_shape[1], target_shape[0]), interpolation=cv2.INTER_LINEAR)
+
+    # Handle float masks in [0.0, 1.0]
+    if np.issubdtype(mask.dtype, np.floating):
+        binary = np.where(mask >= threshold, 255, 0).astype(np.uint8)
+    else:
+        # For integer/uint8: check if maximum value is <= 1 (binary 0/1 tensor)
+        max_val = int(mask.max()) if mask.size > 0 else 0
+        if max_val <= 1:
+            binary = np.where(mask >= 1, 255, 0).astype(np.uint8)
+        else:
+            thresh_val = int(threshold * 255) if threshold <= 1.0 else int(threshold)
+            binary = np.where(mask >= thresh_val, 255, 0).astype(np.uint8)
+
+    return binary
+
+
+def generate_subject_outline(
+    frame: np.ndarray,
+    subject_mask: np.ndarray,
+    color: tuple[int, int, int] = (0, 255, 255),
+    thickness: int = 2,
+    fill_alpha: float = 0.18,
+) -> np.ndarray:
+    """Render a clean contour and optional subtle semi-transparent fill around the subject."""
+    import cv2
+    import numpy as np
+
+    h, w = frame.shape[:2]
+    binary = generate_subject_mask(subject_mask, target_shape=(h, w))
+    contours, _ = cv2.findContours(binary, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+
+    output = frame.copy()
+    if not contours:
+        return output
+
+    if fill_alpha > 0.0:
+        overlay = output.copy()
+        cv2.drawContours(overlay, contours, -1, color, -1)
+        cv2.addWeighted(overlay, fill_alpha, output, 1.0 - fill_alpha, 0, output)
+
+    cv2.drawContours(output, contours, -1, color, thickness, cv2.LINE_AA)
+    return output
+
+
+def generate_foreground_cutout(
+    frame: np.ndarray,
+    subject_mask: np.ndarray,
+    feather_radius: int = 5,
+) -> np.ndarray:
+    """Generate a 4-channel BGRA transparent PNG cutout of the detected subject."""
+    import cv2
+    import numpy as np
+
+    h, w = frame.shape[:2]
+    binary = generate_subject_mask(subject_mask, target_shape=(h, w))
+
+    if feather_radius > 0:
+        ksize = feather_radius * 2 + 1
+        alpha = cv2.GaussianBlur(binary, (ksize, ksize), 0)
+    else:
+        alpha = binary
+
+    return np.dstack([frame, alpha])
+
+
+def composite_text_behind_subject(
+    background_frame: np.ndarray,
+    subject_cutout_bgra: np.ndarray,
+    text_layer_bgr_or_bgra: np.ndarray,
+) -> np.ndarray:
+    """Composite text behind the foreground subject."""
+    import numpy as np
+
+    h, w = background_frame.shape[:2]
+    bg_with_text = background_frame.copy()
+
+    # Composite text onto background
+    if text_layer_bgr_or_bgra.shape[2] == 4:
+        text_alpha = text_layer_bgr_or_bgra[:, :, 3].astype(np.float32) / 255.0
+        text_bgr = text_layer_bgr_or_bgra[:, :, :3].astype(np.float32)
+        text_alpha_3c = np.dstack([text_alpha, text_alpha, text_alpha])
+        bg_with_text = (
+            text_bgr * text_alpha_3c + bg_with_text.astype(np.float32) * (1.0 - text_alpha_3c)
+        ).astype(np.uint8)
+    else:
+        text_mask = (text_layer_bgr_or_bgra > 0).any(axis=2)
+        bg_with_text[text_mask] = text_layer_bgr_or_bgra[text_mask]
+
+    # Composite foreground cutout over bg_with_text
+    cutout_bgr = subject_cutout_bgra[:, :, :3].astype(np.float32)
+    fg_alpha = subject_cutout_bgra[:, :, 3].astype(np.float32) / 255.0
+    fg_alpha_3c = np.dstack([fg_alpha, fg_alpha, fg_alpha])
+
+    composite = (
+        cutout_bgr * fg_alpha_3c + bg_with_text.astype(np.float32) * (1.0 - fg_alpha_3c)
+    ).astype(np.uint8)
+
+    return composite

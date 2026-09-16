@@ -12,9 +12,9 @@ from src._3_creative.planning.caption_analysis import analyze_captions
 from src._3_creative.semantics.creative_profile import CreativeProfiler, assign_semantic_roles, sample_visual_intent
 from src._3_creative.palette.palette_registry import apply_profile_palette, resolve_profile_palette
 from src._3_creative.style.style_library import select_creative_style, resolve_creative_style, FONT_PAIRINGS, PlacementGeometryEnvelope
-from .podcast_short_form import select_short_form_preset, EDITORIAL_PRESETS, build_editorial_states
+from src._3_creative.style.podcast_short_form import select_short_form_preset, EDITORIAL_PRESETS, build_editorial_states
 from src._4_layout.caption_composition import CaptionCompositionPolicy, apply_composition_effects
-from .caption_chunker import (
+from src._2_speech.caption_chunker import (
     chunk_words,
     fit_captions_to_line_limit,
     merge_micro_captions,
@@ -30,20 +30,20 @@ from src._3_creative.placement.podcast_placement import (
     PodcastStabilityConfig,
     trim_post_speech_tails_at_cuts,
 )
-from ._5_render import compose
-from ._1_understanding.content_classification import (
+from src._5_render import compose
+from src._1_understanding.content_classification import (
     GenreFusion,
 )
-from ._1_understanding.content_profile import (
+from src._1_understanding.content_profile import (
     ContentFormat,
     ContentStyleProfiler,
     format_to_content_category,
     resolve_layout_category,
     resolve_podcast_category,
 )
-from ._0_media import extract_audio, get_video_info
+from src._0_media import extract_audio, get_video_info
 from src._3_creative.typography.font_profiles import font_profile_metadata
-from ._2_speech.alignment import align_words
+from src._2_speech.alignment import align_words
 from src._4_layout.layout import (
     LayoutEngine,
     is_portrait,
@@ -93,15 +93,15 @@ from src._3_creative.style.styles import (
     apply_caption_behavior_to_style,
     apply_style_profile,
 )
-from ._1_understanding.semantic_genre import build_transcript_classifier
-from ._2_speech.prominence import analyze_word_prominence, apply_word_prominence
-from ._1_understanding.visual_genre import classify_video_visual
-from ._2_speech.transcription import transcribe
-from .transcript_normalizer import (
+from src._1_understanding.semantic_genre import build_transcript_classifier
+from src._2_speech.prominence import analyze_word_prominence, apply_word_prominence
+from src._1_understanding.visual_genre import classify_video_visual
+from src._2_speech.transcription import transcribe
+from src._2_speech.transcript_normalizer import (
     normalize_numeric_words,
     normalize_transcript_words,
 )
-from .vision import VisionAnalyzer, smart_placement_dependencies_available
+from src._1_understanding.vision import VisionAnalyzer, smart_placement_dependencies_available
 
 
 ProgressCallback = Callable[[str, int, int], None]
@@ -221,7 +221,7 @@ def run_pipeline(
         _print_word_stage("TRANSCRIBED", words)
 
     if config.transcript_path and words:
-        from ._2_speech.alignment import align_to_script
+        from src._2_speech.alignment import align_to_script
 
         _notify(progress_callback, "Aligning to transcript", 0, 1)
         words = align_to_script(words, config.transcript_path)
@@ -539,7 +539,7 @@ def run_pipeline(
     if config.dynamic_captions or config.smart_placement or config.behind_subject:
         if style_behavior.progressive_reveal and config.phrase_aware_chunking:
             # PHRASE_AWARE_CHUNKING_V2: global DP optimisation.
-            from .caption_chunker_v2 import phrase_chunk_words
+            from src._2_speech.caption_chunker_v2 import phrase_chunk_words
             line_count = lambda caption: engine.dynamic_line_count(
                 analyze_captions([caption], **analysis_options)[0]
             )
@@ -744,7 +744,7 @@ def run_pipeline(
                     placement_plans = podcast_plans
                     planner_type = "podcast-v1.1-long-form-adjacent" if podcast_format is PodcastFormat.LONG_FORM else "podcast-v1.1-short-form"
                 elif getattr(config, "layer3_placement", False):
-                    from ._3_creative import plan_layer3_placements
+                    from src._3_creative import plan_layer3_placements
                     effective_cat = semantic_category or layout_category
                     placement_plans, _l3_decisions = plan_layer3_placements(
                         plans,

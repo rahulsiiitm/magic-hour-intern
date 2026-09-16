@@ -1,10 +1,19 @@
-"""Multimodal content understanding and style-profile classification."""
+"""Multimodal content understanding, vision analysis, and classification."""
 
-from . import content_classification, content_profile, semantic_genre, visual_genre
+from . import (
+    classification_evaluation,
+    content_classification,
+    content_profile,
+    semantic_genre,
+    vision,
+    visual_genre,
+)
 
 __all__ = [
+    "classification_evaluation",
     "content_classification",
     "content_profile",
     "semantic_genre",
+    "vision",
     "visual_genre",
 ]
