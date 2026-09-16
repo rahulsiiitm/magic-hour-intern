@@ -1,0 +1,276 @@
+[
+  {
+    "video_id": "podcast_interview_01",
+    "category": "podcast-interview",
+    "archetype": "DIALOGUE_SIDE_AWARE",
+    "captions_evaluated": 30,
+    "anchor_distribution": {
+      "lower-right": 2,
+      "lower-left": 21,
+      "bottom-center-safe": 7
+    },
+    "total_switches": 3,
+    "cut_switches": 0,
+    "safety_escapes": 3,
+    "in_shot_switches": 0,
+    "unnecessary_switches": 0,
+    "face_collisions": 0,
+    "subject_collisions": 7,
+    "ui_violations": 0,
+    "top_anchor_violations": 0,
+    "low_confidence_decisions": 7,
+    "sample_decisions": [
+      {
+        "caption_id": 0,
+        "anchor": "lower-right",
+        "reason": "initial_selection",
+        "confidence": "HIGH",
+        "scores": {
+          "bottom-center-safe": 1.0936796203255654,
+          "lower-right": 1.355476550757885
+        },
+        "rejected": {
+          "lower-left": "severe_face_overlap:0.257",
+          "lower-center": "severe_face_overlap:0.264"
+        }
+      },
+      {
+        "caption_id": 1,
+        "anchor": "lower-right",
+        "reason": "continuity_retained",
+        "confidence": "HIGH",
+        "scores": {
+          "bottom-center-safe": 1.1487161511555315,
+          "lower-left": 0.6701857905834914,
+          "lower-right": 1.5901511833071709,
+          "lower-center": 0.9646053986623883
+        },
+        "rejected": {}
+      },
+      {
+        "caption_id": 2,
+        "anchor": "lower-left",
+        "reason": "unsafe_escape",
+        "confidence": "HIGH",
+        "scores": {
+          "lower-left": 1.3049434323329479
+        },
+        "rejected": {
+          "bottom-center-safe": "severe_subject_overlap:0.696",
+          "lower-right": "severe_subject_overlap:0.989",
+          "lower-center": "severe_subject_overlap:0.741"
+        }
+      },
+      {
+        "caption_id": 3,
+        "anchor": "lower-left",
+        "reason": "continuity_retained",
+        "confidence": "HIGH",
+        "scores": {
+          "lower-left": 1.5570822439156473
+        },
+        "rejected": {
+          "bottom-center-safe": "severe_subject_overlap:0.639",
+          "lower-right": "severe_subject_overlap:0.990",
+          "lower-center": "severe_subject_overlap:0.533"
+        }
+      },
+      {
+        "caption_id": 4,
+        "anchor": "lower-left",
+        "reason": "continuity_retained",
+        "confidence": "HIGH",
+        "scores": {
+          "lower-left": 1.5535895637236534
+        },
+        "rejected": {
+          "bottom-center-safe": "severe_subject_overlap:0.650",
+          "lower-right": "severe_subject_overlap:0.995",
+          "lower-center": "severe_subject_overlap:0.558"
+        }
+      }
+    ]
+  },
+  {
+    "video_id": "tom_holland_social_anxiety_01",
+    "category": "talking-head",
+    "archetype": "BOTTOM_EDITORIAL",
+    "captions_evaluated": 24,
+    "anchor_distribution": {
+      "bottom-center-safe": 24
+    },
+    "total_switches": 0,
+    "cut_switches": 0,
+    "safety_escapes": 0,
+    "in_shot_switches": 0,
+    "unnecessary_switches": 0,
+    "face_collisions": 0,
+    "subject_collisions": 0,
+    "ui_violations": 0,
+    "top_anchor_violations": 0,
+    "low_confidence_decisions": 0,
+    "sample_decisions": [
+      {
+        "caption_id": 0,
+        "anchor": "bottom-center-safe",
+        "reason": "initial_selection",
+        "confidence": "HIGH",
+        "scores": {
+          "bottom-center-safe": 1.0932915166020392,
+          "lower-left": 0.9174342293292284
+        },
+        "rejected": {
+          "lower-right": "severe_subject_overlap:0.914",
+          "lower-center": "severe_subject_overlap:0.620"
+        }
+      },
+      {
+        "caption_id": 1,
+        "anchor": "bottom-center-safe",
+        "reason": "continuity_retained",
+        "confidence": "HIGH",
+        "scores": {
+          "bottom-center-safe": 1.2561995928408576,
+          "lower-right": 0.8553997245267965
+        },
+        "rejected": {
+          "lower-left": "severe_subject_overlap:0.834",
+          "lower-center": "severe_subject_overlap:0.586"
+        }
+      },
+      {
+        "caption_id": 2,
+        "anchor": "bottom-center-safe",
+        "reason": "continuity_retained",
+        "confidence": "HIGH",
+        "scores": {
+          "bottom-center-safe": 1.259205858875066,
+          "lower-right": 0.8592031386797316
+        },
+        "rejected": {
+          "lower-left": "severe_subject_overlap:0.833",
+          "lower-center": "severe_subject_overlap:0.588"
+        }
+      },
+      {
+        "caption_id": 3,
+        "anchor": "bottom-center-safe",
+        "reason": "continuity_retained",
+        "confidence": "HIGH",
+        "scores": {
+          "bottom-center-safe": 1.2569654459133746,
+          "lower-right": 0.8544524349737912
+        },
+        "rejected": {
+          "lower-left": "severe_subject_overlap:0.832",
+          "lower-center": "severe_subject_overlap:0.602"
+        }
+      },
+      {
+        "caption_id": 4,
+        "anchor": "bottom-center-safe",
+        "reason": "continuity_retained",
+        "confidence": "HIGH",
+        "scores": {
+          "bottom-center-safe": 1.2538157523609696,
+          "lower-right": 0.8495553286280483
+        },
+        "rejected": {
+          "lower-left": "severe_subject_overlap:0.832",
+          "lower-center": "severe_subject_overlap:0.597"
+        }
+      }
+    ]
+  },
+  {
+    "video_id": "asus_product_tech",
+    "category": "product-tech",
+    "archetype": "SUBJECT_OPPOSING",
+    "captions_evaluated": 27,
+    "anchor_distribution": {
+      "bottom-center-safe": 13,
+      "lower-left": 13,
+      "lower-right": 1
+    },
+    "total_switches": 7,
+    "cut_switches": 0,
+    "safety_escapes": 7,
+    "in_shot_switches": 0,
+    "unnecessary_switches": 0,
+    "face_collisions": 2,
+    "subject_collisions": 5,
+    "ui_violations": 0,
+    "top_anchor_violations": 0,
+    "low_confidence_decisions": 7,
+    "sample_decisions": [
+      {
+        "caption_id": 0,
+        "anchor": "bottom-center-safe",
+        "reason": "initial_selection",
+        "confidence": "HIGH",
+        "scores": {
+          "bottom-center-safe": 1.2932059273123742,
+          "lower-left": 1.0730093989521265,
+          "lower-right": 1.066951958462596
+        },
+        "rejected": {
+          "lower-center": "severe_subject_overlap:0.702"
+        }
+      },
+      {
+        "caption_id": 1,
+        "anchor": "bottom-center-safe",
+        "reason": "continuity_retained",
+        "confidence": "HIGH",
+        "scores": {
+          "bottom-center-safe": 1.3979909372515975,
+          "lower-left": 1.31033001486212,
+          "lower-right": 0.8400937467813492
+        },
+        "rejected": {
+          "lower-center": "severe_subject_overlap:0.710"
+        }
+      },
+      {
+        "caption_id": 2,
+        "anchor": "bottom-center-safe",
+        "reason": "continuity_retained",
+        "confidence": "HIGH",
+        "scores": {
+          "bottom-center-safe": 1.371643091365695,
+          "lower-left": 1.3422305405139923
+        },
+        "rejected": {
+          "lower-right": "severe_face_overlap:0.332",
+          "lower-center": "severe_face_overlap:0.233"
+        }
+      },
+      {
+        "caption_id": 3,
+        "anchor": "bottom-center-safe",
+        "reason": "all_candidates_failed_safety_fallback",
+        "confidence": "LOW",
+        "scores": {},
+        "rejected": {
+          "bottom-center-safe": "severe_face_overlap:0.210",
+          "lower-left": "severe_subject_overlap:0.992",
+          "lower-right": "severe_face_overlap:0.274",
+          "lower-center": "severe_face_overlap:0.302"
+        }
+      },
+      {
+        "caption_id": 4,
+        "anchor": "bottom-center-safe",
+        "reason": "all_candidates_failed_safety_fallback",
+        "confidence": "LOW",
+        "scores": {},
+        "rejected": {
+          "bottom-center-safe": "severe_subject_overlap:0.815",
+          "lower-left": "severe_subject_overlap:1.000",
+          "lower-right": "severe_subject_overlap:0.745",
+          "lower-center": "severe_subject_overlap:0.991"
+        }
+      }
+    ]
+  }
+]

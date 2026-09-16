@@ -743,6 +743,18 @@ def run_pipeline(
                     )
                     placement_plans = podcast_plans
                     planner_type = "podcast-v1.1-long-form-adjacent" if podcast_format is PodcastFormat.LONG_FORM else "podcast-v1.1-short-form"
+                elif style_behavior.is_v3:
+                    from ._3_creative import plan_layer3_placements
+                    effective_cat = semantic_category or layout_category
+                    placement_plans, _l3_decisions = plan_layer3_placements(
+                        plans,
+                        analyses,
+                        video_info,
+                        resolved_layout,
+                        placement_engine,
+                        category=effective_cat,
+                    )
+                    planner_type = f"layer3-{effective_cat.value if effective_cat else 'safe'}"
                 else:
                     planner_kwargs = {"hysteresis": config.vision.hysteresis, "production":True}
                     if style_behavior.adaptive_placement:
