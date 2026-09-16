@@ -260,6 +260,8 @@ class PlacementPlan:
     display_start: float | None = None
     display_end: float | None = None
     preferred_regions: tuple[str, ...] = ()
+    candidate_anchors: tuple[str, ...] = ()
+    fallback_reason: str | None = None
 
 
 @dataclass(frozen=True)
@@ -496,6 +498,9 @@ class LayoutConfig:
     position: str = "lower"
     margin_x: int = 0
     margin_y: int = 0
+    fallback_reason: str | None = None
+    min_scale: float = 0.8
+    max_scale: float = 1.3
 
 
 @dataclass
