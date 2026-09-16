@@ -87,8 +87,16 @@ def render_crisp_debug_frame(
     caption_text: str,
     output_path: str,
     config_name: str = "",
+    debug_mode: str = "outline",
 ) -> None:
-    """Render a visual debug frame with true source-coordinate boxes, candidate zones, and HUD."""
+    """Render clean visual debug frame or asset preview without box clutter.
+
+    Supported debug_mode values:
+    - 'outline': (Default) Clean subject contour with subtle fill + anchor zone box
+    - 'mask': Clean subject binary mask (white subject, black background)
+    - 'cutout': Transparent BGRA cutout PNG asset
+    - 'boxes': Engineering-only legacy bounding boxes for all detections
+    """
     cap = cv2.VideoCapture(video_path)
     cap.set(cv2.CAP_PROP_POS_MSEC, timestamp * 1000.0)
     ret, frame = cap.read()
@@ -99,53 +107,101 @@ def render_crisp_debug_frame(
 
     h, w = frame.shape[:2]
 
-    # 1. Render detected face boxes (cyan rectangles with label)
-    if evidence.all_face_boxes:
-        for (fx0, fy0, fx1, fy1) in evidence.all_face_boxes:
-            pfx0, pfy0 = int(round(fx0 * w)), int(round(fy0 * h))
-            pfx1, pfy1 = int(round(fx1 * w)), int(round(fy1 * h))
-            cv2.rectangle(frame, (pfx0, pfy0), (pfx1, pfy1), (255, 255, 0), 2)
-            cv2.putText(frame, "FACE", (pfx0 + 4, max(15, pfy0 - 6)),
-                        cv2.FONT_HERSHEY_SIMPLEX, 0.45, (255, 255, 0), 1, cv2.LINE_AA)
+    # Mode 2: Pure subject mask
+    if debug_mode == "mask":
+        from src.vision import generate_subject_mask
+        mask = generate_subject_mask(evidence.max_person_map, target_shape=(h, w))
+        Path(output_path).parent.mkdir(parents=True, exist_ok=True)
+        cv2.imwrite(output_path, mask)
+        return
 
-    # 2. Render detected product boxes (magenta rectangles with label)
-    if evidence.all_product_boxes:
-        for (px0, py0, px1, py1) in evidence.all_product_boxes:
-            ppx0, ppy0 = int(round(px0 * w)), int(round(py0 * h))
-            ppx1, ppy1 = int(round(px1 * w)), int(round(py1 * h))
-            cv2.rectangle(frame, (ppx0, ppy0), (ppx1, ppy1), (255, 0, 255), 2)
-            cv2.putText(frame, "PRODUCT", (ppx0 + 4, max(15, ppy0 - 6)),
-                        cv2.FONT_HERSHEY_SIMPLEX, 0.45, (255, 0, 255), 1, cv2.LINE_AA)
+    # Mode 3: Transparent foreground cutout PNG
+    if debug_mode == "cutout":
+        from src.vision import generate_foreground_cutout
+        cutout = generate_foreground_cutout(frame, evidence.max_person_map, feather_radius=5)
+        Path(output_path).parent.mkdir(parents=True, exist_ok=True)
+        cv2.imwrite(output_path, cutout)
+        return
 
-    # 3. Draw all candidate zones
-    for name, (x0, y0, x1, y1) in CANDIDATE_ZONES_PROPORTIONAL.items():
-        px0, py0 = int(round(x0 * w)), int(round(y0 * h))
-        px1, py1 = int(round(x1 * w)), int(round(y1 * h))
-        if name == decision.selected_anchor:
-            color = (0, 255, 0)  # Bright green for selected anchor
-            thickness = 3
-        elif name in decision.hard_rejected:
-            color = (0, 0, 220)  # Red for rejected
-            thickness = 1
-        else:
-            color = (255, 200, 0)  # Yellow for alternative safe candidates
-            thickness = 1
-        cv2.rectangle(frame, (px0, py0), (px1, py1), color, thickness)
-        cv2.putText(frame, name, (px0 + 5, py0 + 18), cv2.FONT_HERSHEY_SIMPLEX, 0.45, color, 1, cv2.LINE_AA)
+    # Mode 1: Clean outline mode (DEFAULT)
+    if debug_mode == "outline":
+        from src.vision import generate_subject_outline
+        display_frame = generate_subject_outline(
+            frame,
+            evidence.max_person_map,
+            color=(0, 255, 255),  # Cyan-yellow contour
+            thickness=2,
+            fill_alpha=0.15,
+        )
+        # Highlight only the selected placement anchor cleanly (no box storm)
+        sel_box = CANDIDATE_ZONES_PROPORTIONAL.get(decision.selected_anchor)
+        if sel_box:
+            sx0, sy0, sx1, sy1 = sel_box
+            cv2.rectangle(
+                display_frame,
+                (int(round(sx0 * w)), int(round(sy0 * h))),
+                (int(round(sx1 * w)), int(round(sy1 * h))),
+                (0, 255, 0),
+                2,
+                cv2.LINE_AA,
+            )
+            cv2.putText(
+                display_frame,
+                f"SELECTED: {decision.selected_anchor}",
+                (int(round(sx0 * w)) + 8, int(round(sy0 * h)) + 22),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.55,
+                (0, 255, 0),
+                2,
+                cv2.LINE_AA,
+            )
+    else:
+        # Mode 4: Legacy engineering boxes
+        display_frame = frame.copy()
+        if evidence.all_face_boxes:
+            for (fx0, fy0, fx1, fy1) in evidence.all_face_boxes:
+                pfx0, pfy0 = int(round(fx0 * w)), int(round(fy0 * h))
+                pfx1, pfy1 = int(round(fx1 * w)), int(round(fy1 * h))
+                cv2.rectangle(display_frame, (pfx0, pfy0), (pfx1, pfy1), (255, 255, 0), 2)
+                cv2.putText(display_frame, "FACE", (pfx0 + 4, max(15, pfy0 - 6)),
+                            cv2.FONT_HERSHEY_SIMPLEX, 0.45, (255, 255, 0), 1, cv2.LINE_AA)
 
-    # 4. Header HUD Box
-    hud_h = 120
+        if evidence.all_product_boxes:
+            for (px0, py0, px1, py1) in evidence.all_product_boxes:
+                ppx0, ppy0 = int(round(px0 * w)), int(round(py0 * h))
+                ppx1, ppy1 = int(round(px1 * w)), int(round(py1 * h))
+                cv2.rectangle(display_frame, (ppx0, ppy0), (ppx1, ppy1), (255, 0, 255), 2)
+                cv2.putText(display_frame, "PRODUCT", (ppx0 + 4, max(15, ppy0 - 6)),
+                            cv2.FONT_HERSHEY_SIMPLEX, 0.45, (255, 0, 255), 1, cv2.LINE_AA)
+
+        for name, (x0, y0, x1, y1) in CANDIDATE_ZONES_PROPORTIONAL.items():
+            px0, py0 = int(round(x0 * w)), int(round(y0 * h))
+            px1, py1 = int(round(x1 * w)), int(round(y1 * h))
+            if name == decision.selected_anchor:
+                color = (0, 255, 0)
+                thickness = 3
+            elif name in decision.hard_rejected:
+                color = (0, 0, 220)
+                thickness = 1
+            else:
+                color = (255, 200, 0)
+                thickness = 1
+            cv2.rectangle(display_frame, (px0, py0), (px1, py1), color, thickness)
+            cv2.putText(display_frame, name, (px0 + 5, py0 + 18), cv2.FONT_HERSHEY_SIMPLEX, 0.45, color, 1, cv2.LINE_AA)
+
+    # Clean Header HUD Box
+    hud_h = 110
     hud_bg = np.zeros((hud_h, w, 3), dtype=np.uint8)
-    cv2.putText(hud_bg, f"Config: {config_name} | Archetype: {decision.policy.value} | Selected: {decision.selected_anchor}",
+    cv2.putText(hud_bg, f"Config: {config_name} | Mode: {debug_mode} | Anchor: {decision.selected_anchor} ({decision.policy.value})",
                 (15, 25), cv2.FONT_HERSHEY_SIMPLEX, 0.52, (0, 255, 255), 1, cv2.LINE_AA)
     cv2.putText(hud_bg, f"Confidence: {decision.confidence} ({decision.confidence_score:.2f}) | Reason: {decision.reason}",
                 (15, 50), cv2.FONT_HERSHEY_SIMPLEX, 0.48, (255, 255, 255), 1, cv2.LINE_AA)
     cv2.putText(hud_bg, f"Caption: \"{caption_text[:65]}...\"",
                 (15, 75), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (200, 200, 200), 1, cv2.LINE_AA)
-    cv2.putText(hud_bg, f"Switch: {decision.switch_type} | Faces: {len(evidence.all_face_boxes)} | Products: {len(evidence.all_product_boxes)}",
-                (15, 100), cv2.FONT_HERSHEY_SIMPLEX, 0.42, (180, 220, 255), 1, cv2.LINE_AA)
+    cv2.putText(hud_bg, f"Faces Detected: {len(evidence.all_face_boxes)} | Products: {len(evidence.all_product_boxes)} | Switch: {decision.switch_type}",
+                (15, 95), cv2.FONT_HERSHEY_SIMPLEX, 0.42, (180, 220, 255), 1, cv2.LINE_AA)
 
-    combined = np.vstack([hud_bg, frame])
+    combined = np.vstack([hud_bg, display_frame])
     Path(output_path).parent.mkdir(parents=True, exist_ok=True)
     cv2.imwrite(output_path, combined)
 
