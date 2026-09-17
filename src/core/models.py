@@ -143,6 +143,9 @@ class CaptionPlan:
     semantic_font_roles: tuple[SemanticFontRole, ...] = ()
     emphasis_intent: str | None = None
     treatment_plan: Any | None = None
+    primary_span: tuple[int, ...] = ()
+    keyword_spans: tuple[tuple[int, ...], ...] = ()
+    prominence_reasons: tuple[str, ...] = ()
 
     @property
     def keywords(self) -> list[str]:

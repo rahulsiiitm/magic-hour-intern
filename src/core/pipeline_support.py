@@ -453,11 +453,12 @@ def _print_per_plan_diagnostics(
             norm_bottom = "N/A"
             margins = None
         hero_idx = getattr(plan, "v3_hero_index", None)
+        primary_span = getattr(plan, "primary_span", ())
         print(
             f"Plan {idx}: text={plan.caption.text!r} | category={effective_category} | "
             f"planner={planner_type} | anchor={anchor_name} (y={pos_y}) | "
             f"vis_bottom={vis_bottom} (norm={norm_bottom}) | "
             f"frame_margins_ltrb={margins} | "
-            f"hero_idx={hero_idx} | composition={composition_policy}"
+            f"hero_idx={hero_idx} | primary_span={primary_span} | composition={composition_policy}"
         )
     print("------------------------------------\n")

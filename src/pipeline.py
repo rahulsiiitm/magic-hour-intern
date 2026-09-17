@@ -10,6 +10,7 @@ from typing import Callable
 
 from src._3_creative.planning.caption_analysis import analyze_captions
 from src._3_creative.semantics.creative_profile import CreativeProfiler, assign_semantic_roles, sample_visual_intent
+from src._3_creative.semantics import resolve_phrase_prominence
 from src._3_creative.palette.palette_registry import apply_profile_palette, resolve_profile_palette
 from src._3_creative.style.style_library import select_creative_style, resolve_creative_style, FONT_PAIRINGS, PlacementGeometryEnvelope
 from src._3_creative.style.podcast_short_form import select_short_form_preset, EDITORIAL_PRESETS, build_editorial_states
@@ -94,7 +95,7 @@ from src._3_creative.style.styles import (
     apply_style_profile,
 )
 from src._1_understanding.semantic_genre import build_transcript_classifier
-from src._2_speech.prominence import analyze_word_prominence, apply_word_prominence
+from src._2_speech.prominence import analyze_word_prominence
 from src._1_understanding.visual_genre import classify_video_visual
 from src._2_speech.transcription import transcribe
 from src._2_speech.transcript_normalizer import (
@@ -611,9 +612,14 @@ def run_pipeline(
             prominence_audio = audio_path if Path(audio_path).is_file() else input_path
             try:
                 word_prominence = analyze_word_prominence(prominence_audio, plans)
-                plans = apply_word_prominence(plans, word_prominence)
             except Exception:
                 word_prominence = ()
+            # Day 16: Canonical single-point phrase prominence resolution
+            plans = resolve_phrase_prominence(
+                plans,
+                category=semantic_category,
+                word_prominence=word_prominence if word_prominence else None,
+            )
             creative_diagnostics["prominent_words"] = [
                 {
                     "caption_index": caption_index,
@@ -624,6 +630,21 @@ def run_pipeline(
                 for caption_index, caption_scores in enumerate(word_prominence)
                 for item in caption_scores
                 if item.selected
+            ]
+            creative_diagnostics["phrase_prominence"] = [
+                {
+                    "caption_index": caption_index,
+                    "primary_span": plan.primary_span,
+                    "primary_words": [plan.caption.words[i].text for i in plan.primary_span],
+                    "keyword_spans": plan.keyword_spans,
+                    "keyword_words": [
+                        [plan.caption.words[i].text for i in span]
+                        for span in plan.keyword_spans
+                    ],
+                    "reasons": plan.prominence_reasons,
+                }
+                for caption_index, plan in enumerate(plans)
+                if plan.primary_span or plan.keyword_spans
             ]
         placement_engine = engine
         geometry_engines = [engine]

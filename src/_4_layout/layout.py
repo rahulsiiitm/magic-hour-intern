@@ -326,6 +326,8 @@ class LayoutEngine:
             if span[-1] < len(plan.caption.words):
                 return span
             return ()
+        if self.style_behavior.is_v3 and getattr(plan, "primary_span", ()):
+            return plan.primary_span
         candidate = plan.v3_hero_index if self.style_behavior.is_v3 else None
         return (candidate,) if candidate is not None else ()
 
@@ -360,6 +362,12 @@ class LayoutEngine:
                 return FontRole.PRIMARY
         if (
             self.composition_policy is not None
+            and word_index in self._hero_indices(plan)
+            and self.style.editorial_word_limit > 0
+        ):
+            return FontRole.HIGHLIGHT
+        if (
+            self.style_behavior.is_v3
             and word_index in self._hero_indices(plan)
             and self.style.editorial_word_limit > 0
         ):
@@ -1379,6 +1387,7 @@ class LayoutEngine:
                         y=word_y,
                         is_important=(
                             word_index in plan.keyword_indices
+                            or any(word_index in sp for sp in getattr(plan, "keyword_spans", ()))
                             or (word_index == 0 and bool(self.style.creative_accent_roles))
                             or (word_index < len(plan.semantic_font_roles)
                                 and plan.semantic_font_roles[word_index] in (

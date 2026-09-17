@@ -443,6 +443,17 @@ def get_word_font_role(
         return FontRole.PRIMARY
 
     if version is StyleVersion.V3:
+        if (
+            getattr(plan, "primary_span", ())
+            and word_index in plan.primary_span
+            and style.editorial_word_limit > 0
+        ):
+            if style.creative_accent_roles and (
+                word_index >= len(plan.semantic_font_roles)
+                or plan.semantic_font_roles[word_index] not in style.creative_accent_roles
+            ):
+                return FontRole.PRIMARY
+            return FontRole.HIGHLIGHT
         candidate = plan.v3_hero_index
     elif version is StyleVersion.V2:
         candidate = plan.confident_emphasis_index

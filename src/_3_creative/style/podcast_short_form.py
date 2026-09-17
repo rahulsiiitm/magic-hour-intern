@@ -37,12 +37,20 @@ def editorial_treatment(plan: CaptionPlan, base: StyleConfig):
     script_cue = next((i for i, token in enumerate(tokens) if token in SCRIPT_CUES), None)
     if script_cue is not None:
         impact = []
-    hero = impact[-1] if impact else plan.v3_hero_index
-    if script_cue is not None:
-        hero = script_cue
-    if hero is None or not 0 <= hero < len(tokens) or tokens[hero] in CONNECTIVES:
-        candidates = [i for i, token in enumerate(tokens) if token and token not in CONNECTIVES]
-        hero = candidates[-1] if candidates else None
+    
+    # Respect canonical primary_span if already resolved by semantic engine
+    if plan.primary_span and len(plan.primary_span) <= 3:
+        hero = plan.primary_span[0]
+        hero_span = plan.primary_span
+    else:
+        hero = impact[-1] if impact else plan.v3_hero_index
+        if script_cue is not None:
+            hero = script_cue
+        if hero is None or not 0 <= hero < len(tokens) or tokens[hero] in CONNECTIVES:
+            candidates = [i for i, token in enumerate(tokens) if token and token not in CONNECTIVES]
+            hero = candidates[-1] if candidates else None
+        hero_span = (hero,) if hero is not None else ()
+
     if hero is None:
         return plan, base, CaptionCompositionPolicy(), "quiet"
 
@@ -70,10 +78,10 @@ def editorial_treatment(plan: CaptionPlan, base: StyleConfig):
     if script_cue == 0 and len(tokens) > 1:
         composition = CaptionComposition.HERO_CENTERED
     policy = CaptionCompositionPolicy(
-        composition=composition, hero_span=(hero,),
+        composition=composition, hero_span=hero_span,
         hero_uppercase=bool(impact) and not statement, line_gap_multiplier=.85,
     )
-    return replace(plan, v3_hero_index=hero), style, policy, "statement" if statement else "impact" if impact else "script"
+    return replace(plan, v3_hero_index=hero, primary_span=hero_span), style, policy, "statement" if statement else "impact" if impact else "script"
 
 
 def build_editorial_states(plans, video, base, layout):
