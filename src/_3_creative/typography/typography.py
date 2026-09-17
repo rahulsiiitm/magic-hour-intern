@@ -96,6 +96,42 @@ def _register_bundled_library():
         )
 
     compatibility_aliases = {
+        "akzidenz_grotesk_bold": (
+            "library_space_grotesk_static_spacegrotesk_bold",
+            dict(
+                family="Akzidenz Grotesk",
+                display_name="Akzidenz Grotesk Bold",
+                category="grotesque",
+                semantic_tags=("neutral", "clean", "classic", "editorial", "subtitle"),
+                recommended_roles=("PRIMARY", "KEYWORD"),
+                cautions="Classic grotesque subtitle face for normal mode",
+                source="https://github.com/google/fonts/tree/main/ofl/spacegrotesk",
+            ),
+        ),
+        "akzidenz_grotesk_medium": (
+            "library_space_grotesk_static_spacegrotesk_medium",
+            dict(
+                family="Akzidenz Grotesk",
+                display_name="Akzidenz Grotesk Medium",
+                category="grotesque",
+                semantic_tags=("neutral", "clean", "classic", "editorial", "subtitle"),
+                recommended_roles=("PRIMARY", "KEYWORD"),
+                cautions="Classic grotesque subtitle face for normal mode",
+                source="https://github.com/google/fonts/tree/main/ofl/spacegrotesk",
+            ),
+        ),
+        "akzidenz_grotesk_regular": (
+            "library_space_grotesk_static_spacegrotesk_medium",
+            dict(
+                family="Akzidenz Grotesk",
+                display_name="Akzidenz Grotesk Regular",
+                category="grotesque",
+                semantic_tags=("neutral", "clean", "classic", "editorial", "subtitle"),
+                recommended_roles=("PRIMARY", "KEYWORD"),
+                cautions="Classic grotesque subtitle face for normal mode",
+                source="https://github.com/google/fonts/tree/main/ofl/spacegrotesk",
+            ),
+        ),
         "allura_regular": (
             "library_allura_allura_regular",
             dict(

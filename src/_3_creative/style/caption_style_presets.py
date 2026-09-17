@@ -208,14 +208,14 @@ CAPTION_STYLE_PRESETS[CaptionStylePresetName.UNIVERSAL_FALLBACK] = CaptionStyleP
 )
 
 # NORMAL_SUBTITLE: dedicated preset for NORMAL mode.
-# Uses CLEAN_EDITORIAL typography as temporary visual basis.
+# Uses Akzidenz Grotesk typography for neutral, conventional subtitle delivery.
 # This is its own policy identity; changing its visual values later does not affect
 # mode routing or placement logic.
 CAPTION_STYLE_PRESETS[CaptionStylePresetName.NORMAL_SUBTITLE] = CaptionStylePreset(
     CaptionStylePresetName.NORMAL_SUBTITLE,
     StyleFamily.CLEAN_EDITORIAL,
     FontCategory.MODERN_GROTESK,
-    "inter_medium", "playfair_display_bold",
+    "akzidenz_grotesk_medium", "akzidenz_grotesk_bold",
     0.98, 1.22, "#F7E7CE", False, -0.010, 0.005, 0.0, 1,
     AnimationPolicy.SUBTLE,
     True, 200, 0.98, 0.005, 140, 180,
@@ -225,6 +225,9 @@ CAPTION_STYLE_PRESETS[CaptionStylePresetName.NORMAL_SUBTITLE] = CaptionStylePres
 
 
 FONT_FAMILY_BY_KEY = {
+    "akzidenz_grotesk_medium": "Akzidenz Grotesk",
+    "akzidenz_grotesk_bold": "Akzidenz Grotesk",
+    "akzidenz_grotesk_regular": "Akzidenz Grotesk",
     "italianno_regular": "Italianno",
     "great_vibes_regular": "Great Vibes",
     "parisienne_regular": "Parisienne",
@@ -255,6 +258,9 @@ FONT_FAMILY_BY_KEY = {
 }
 
 FONT_STYLE_BY_KEY = {
+    "akzidenz_grotesk_medium": "medium",
+    "akzidenz_grotesk_bold": "bold",
+    "akzidenz_grotesk_regular": "regular",
     "italianno_regular": "script",
     "great_vibes_regular": "script",
     "parisienne_regular": "script",
@@ -285,6 +291,9 @@ FONT_STYLE_BY_KEY = {
 }
 
 FONT_TYPOGRAPHY_CLASS_BY_KEY = {
+    "akzidenz_grotesk_medium": "grotesque",
+    "akzidenz_grotesk_bold": "grotesque",
+    "akzidenz_grotesk_regular": "grotesque",
     "italianno_regular": "script",
     "great_vibes_regular": "script",
     "parisienne_regular": "script",

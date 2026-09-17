@@ -5,6 +5,9 @@ bundled in the package; rendering does not download fonts or substitute them.
 
 | Registry key | File | Source | License file |
 | --- | --- | --- | --- |
+| akzidenz_grotesk_medium | SpaceGrotesk-Medium.ttf | [Google Fonts Space Grotesk](https://github.com/google/fonts/tree/main/ofl/spacegrotesk) | OFL-SpaceGrotesk.txt |
+| akzidenz_grotesk_bold | SpaceGrotesk-Bold.ttf | [Google Fonts Space Grotesk](https://github.com/google/fonts/tree/main/ofl/spacegrotesk) | OFL-SpaceGrotesk.txt |
+| akzidenz_grotesk_regular | SpaceGrotesk-Medium.ttf | [Google Fonts Space Grotesk](https://github.com/google/fonts/tree/main/ofl/spacegrotesk) | OFL-SpaceGrotesk.txt |
 | italianno_regular | Italianno-Regular.ttf | [Google Fonts Italianno](https://github.com/google/fonts/tree/main/ofl/italianno) | OFL-Italianno.txt |
 | great_vibes_regular | GreatVibes-Regular.ttf | [Google Fonts Great Vibes](https://github.com/google/fonts/tree/main/ofl/greatvibes) | OFL-GreatVibes.txt |
 | parisienne_regular | Parisienne-Regular.ttf | [Google Fonts Parisienne](https://github.com/google/fonts/tree/main/ofl/parisienne) | OFL-Parisienne.txt |
@@ -68,6 +71,9 @@ All imported faces below were supplied in the local library. Font metadata and l
 
 | Registry key | File | License |
 |---|---|---|
+| `akzidenz_grotesk_medium` | `Space_Grotesk/static/SpaceGrotesk-Medium.ttf` | OFL-1.1 |
+| `akzidenz_grotesk_bold` | `Space_Grotesk/static/SpaceGrotesk-Bold.ttf` | OFL-1.1 |
+| `akzidenz_grotesk_regular` | `Space_Grotesk/static/SpaceGrotesk-Medium.ttf` | OFL-1.1 |
 | `library_abril_fatface_abrilfatface_regular` | `Abril_Fatface/AbrilFatface-Regular.ttf` | OFL-1.1 |
 | `library_alex_brush_alexbrush_regular` | `Alex_Brush/AlexBrush-Regular.ttf` | OFL-1.1 |
 | `library_allura_allura_regular` | `Allura/Allura-Regular.ttf` | OFL-1.1 |

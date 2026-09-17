@@ -559,5 +559,20 @@
       "KEYWORD"
     ],
     "cautions": "Readable general-purpose face"
+  },
+  "Akzidenz Grotesk": {
+    "category": "grotesque",
+    "tags": [
+      "neutral",
+      "clean",
+      "classic",
+      "editorial",
+      "subtitle"
+    ],
+    "recommended_roles": [
+      "PRIMARY",
+      "KEYWORD"
+    ],
+    "cautions": "Classic grotesque subtitle face for normal mode"
   }
 }

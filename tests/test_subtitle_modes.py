@@ -37,6 +37,7 @@ from src._3_creative.style.caption_style_presets import (
     apply_caption_style_preset,
     CAPTION_STYLE_PRESETS,
     CaptionStylePresetName,
+    FONT_FAMILY_BY_KEY,
     resolve_caption_style_preset,
 )
 from src._4_layout.layout import LayoutEngine, resolve_visual_config
@@ -113,10 +114,27 @@ def test_normal_subtitle_preset_properties():
     # Must have its own identity in registry
     assert CaptionStylePresetName.NORMAL_SUBTITLE in CAPTION_STYLE_PRESETS
 
-    # Uses CLEAN_EDITORIAL typography as temporary visual basis
-    assert preset.style_family.value == "clean-editorial"
-    assert preset.primary_font == "inter_medium"
-    assert preset.hero_font == "playfair_display_bold"
+    # Uses Akzidenz Grotesk typography for clean, neutral delivery
+    assert preset.primary_font == "akzidenz_grotesk_medium"
+    assert preset.hero_font == "akzidenz_grotesk_bold"
+    assert FONT_FAMILY_BY_KEY[preset.primary_font] == "Akzidenz Grotesk"
+
+
+def test_normal_mode_uses_akzidenz_grotesk_rather_than_montserrat():
+    """Verify NORMAL mode resolves Akzidenz Grotesk typography and never Montserrat."""
+    preset = resolve_caption_style_preset(CaptionStylePresetName.NORMAL_SUBTITLE)
+    assert "akzidenz" in preset.primary_font.lower()
+    assert "montserrat" not in preset.primary_font.lower()
+    assert FONT_FAMILY_BY_KEY[preset.primary_font] == "Akzidenz Grotesk"
+    assert FONT_FAMILY_BY_KEY[preset.hero_font] == "Akzidenz Grotesk"
+
+    # Verify font metadata reports Akzidenz Grotesk
+    from src._3_creative.style.caption_style_presets import caption_style_preset_metadata
+    style = StyleConfig(style_v3=True)
+    meta = caption_style_preset_metadata(preset, style)
+    assert meta["normal_font_family"] == "Akzidenz Grotesk"
+    assert meta["hero_font_family"] == "Akzidenz Grotesk"
+    assert "Montserrat" not in meta["normal_font_family"]
 
 
 # ---------------------------------------------------------------------------

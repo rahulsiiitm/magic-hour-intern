@@ -40,7 +40,7 @@ if getattr(sys, "frozen", False):
     _PACKAGE_DIR = Path(sys._MEIPASS) / "src"
 else:
     _PACKAGE_DIR = Path(__file__).resolve().parent
-_DEFAULT_FONT = FONTS_DIR / "Montserrat" / "static" / "Montserrat-Bold.ttf"
+_DEFAULT_FONT = FONTS_DIR / "Space_Grotesk" / "static" / "SpaceGrotesk-Bold.ttf"
 
 
 def _validate_hex_color(
@@ -61,7 +61,9 @@ def _validate_hex_color(
 def _default_font_path() -> str:
     if _DEFAULT_FONT.is_file():
         return str(_DEFAULT_FONT)
-    matches = list(FONTS_DIR.glob("**/Montserrat-Bold.ttf"))
+    matches = list(FONTS_DIR.glob("**/SpaceGrotesk-Bold.ttf"))
+    if not matches:
+        matches = list(FONTS_DIR.glob("**/Montserrat-Bold.ttf"))
     if matches:
         return str(matches[0])
     raise click.ClickException(
@@ -104,7 +106,7 @@ def _default_font_path() -> str:
     "--font", "font_path",
     type=click.Path(exists=True, dir_okay=False),
     default=None,
-    help="Path to a .ttf font file [default: bundled Montserrat ExtraBold].",
+    help="Path to a .ttf font file [default: bundled Akzidenz Grotesk / Space Grotesk Bold].",
 )
 @click.option(
     "--font-size", type=click.IntRange(min=1), default=None,

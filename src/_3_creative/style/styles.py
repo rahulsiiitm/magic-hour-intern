@@ -22,8 +22,9 @@ from ..typography.font_profiles import resolve_font_profile
 from ..typography.typography import FONTS_DIR, FontPair, resolve_font_pair
 
 
-DEFAULT_NORMAL_FONT = "Montserrat/static/Montserrat-Bold.ttf"
+DEFAULT_NORMAL_FONT = "Space_Grotesk/static/SpaceGrotesk-Bold.ttf"
 DEFAULT_EDITORIAL_FONT = "Allura/Allura-Regular.ttf"
+DEFAULT_V1_NORMAL_FONT = "Montserrat/static/Montserrat-Bold.ttf"
 
 
 TONE_STYLES: dict[Tone, CaptionStyle] = {
@@ -53,7 +54,7 @@ TONE_STYLES: dict[Tone, CaptionStyle] = {
 class StyleV1Definition:
     """Centralized parameters for MAGIC_HOUR_STYLE_V1."""
 
-    normal_font_name: str = DEFAULT_NORMAL_FONT
+    normal_font_name: str = DEFAULT_V1_NORMAL_FONT
     editorial_font_name: str = DEFAULT_EDITORIAL_FONT
 
     font_color: str = "#FFFFFF"
@@ -379,6 +380,11 @@ def get_bundled_font_path(font_name: str) -> Path:
         editorial_fallback = FONTS_DIR / DEFAULT_EDITORIAL_FONT
         if editorial_fallback.is_file():
             return editorial_fallback
+    if "akzidenz" in font_name.lower():
+        akzidenz_matches = list(FONTS_DIR.glob("**/*[Aa]kzidenz*"))
+        if akzidenz_matches:
+            return akzidenz_matches[0]
+        return FONTS_DIR / "Space_Grotesk" / "static" / "SpaceGrotesk-Bold.ttf"
     fallback = FONTS_DIR / DEFAULT_NORMAL_FONT
     if fallback.is_file():
         return fallback
