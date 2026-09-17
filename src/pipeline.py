@@ -21,11 +21,6 @@ from src._2_speech.caption_chunker import (
     merge_micro_captions,
     refine_phrase_boundaries,
 )
-from src._3_creative.style.caption_style_presets import (
-    apply_caption_style_preset,
-    caption_style_preset_metadata,
-    resolve_caption_style_preset,
-)
 from src._3_creative.placement.podcast_placement import (
     PodcastPlacementPlanner,
     PodcastStabilityConfig,
@@ -85,8 +80,15 @@ from src._3_creative.style.style_profiles import (
     ContentCategory,
     PlacementPolicyType,
     PodcastFormat,
+    SubtitleMode,
     resolve_caption_behavior_policy,
     resolve_podcast_format,
+)
+from src._3_creative.style.caption_style_presets import (
+    apply_caption_style_preset,
+    caption_style_preset_metadata,
+    CaptionStylePresetName,
+    resolve_caption_style_preset,
 )
 from src._3_creative.style.styles import (
     apply_caption_behavior_defaults,
@@ -439,6 +441,38 @@ def run_pipeline(
         config.style,
         config.layout,
     )
+
+    # ------------------------------------------------------------------
+    # NORMAL mode guard.
+    # When subtitle_mode is NORMAL, bypass all creative/category routing
+    # and force a fixed, conventional rendering treatment.
+    # This block must come before apply_style_profile / apply_caption_style_preset
+    # so that creative selections cannot bleed through.
+    # ------------------------------------------------------------------
+    is_normal_mode = config.subtitle_mode is SubtitleMode.NORMAL
+    if is_normal_mode:
+        normal_preset = resolve_caption_style_preset(
+            CaptionStylePresetName.NORMAL_SUBTITLE.value
+        )
+        caption_style_preset = normal_preset
+        caption_style_preset_source = "normal-mode"
+        # Force stable bottom-center-safe; disable all dynamic placement.
+        config = replace(
+            config,
+            smart_placement=False,
+            layout=replace(config.layout, position="bottom-center-safe"),
+        )
+        resolved_layout = replace(resolved_layout, position="bottom-center-safe")
+        # Suppress creative font-role promotion (editorial_word_limit=0).
+        resolved_style = replace(resolved_style, editorial_word_limit=0)
+        # Reset profile/behavior so category routing is fully bypassed.
+        profile = None
+        behavior_policy = None
+        placement_preference = None
+        composition_policy = None
+        short_form_preset = None
+        placement_source = "normal-mode"
+
     if caption_style_preset is None:
         resolved_style = apply_style_profile(resolved_style, profile)
     resolved_style = apply_caption_behavior_to_style(
@@ -451,6 +485,8 @@ def run_pipeline(
             resolved_style,
             caption_style_preset,
         )
+        if is_normal_mode:
+            resolved_style = replace(resolved_style, editorial_word_limit=0)
         if (
             caption_style_preset_source in ("automatic", "manual_profile")
             and content_style_profile is not None
@@ -650,7 +686,7 @@ def run_pipeline(
         geometry_engines = [engine]
         treatments = []
         contextual_audio_cues = None
-        if style_behavior.is_v3 and config.caption_style_preset is None and short_form_preset is None:
+        if style_behavior.is_v3 and config.caption_style_preset is None and short_form_preset is None and not is_normal_mode:
             selected = select_creative_style(creative_profile)
             creative_style, creative_composition = resolve_creative_style(resolved_style,selected)
 

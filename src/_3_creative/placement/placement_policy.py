@@ -40,6 +40,7 @@ BOTTOM_CENTER_SAFE = "bottom-center-safe"
 LOWER_LEFT = "lower-left"
 LOWER_RIGHT = "lower-right"
 LOWER_CENTER = "lower-center"
+MIDDLE_CENTER_SAFE = "middle-center-safe"
 
 V1_CANDIDATE_ANCHORS: tuple[str, ...] = (
     BOTTOM_CENTER_SAFE,
@@ -55,12 +56,29 @@ FORBIDDEN_PRODUCTION_PREFIXES: tuple[str, ...] = (
     "center",
 )
 
+# Explicit production-safe anchors that are whitelisted even if their name
+# would otherwise match a forbidden prefix.
+# This allows `middle-center-safe` to be a validated production anchor while
+# keeping all other `middle-*` anchors forbidden.
+PRODUCTION_ANCHOR_WHITELIST: frozenset[str] = frozenset({
+    MIDDLE_CENTER_SAFE,
+})
+
+# Portrait-only candidate set (CREATIVE mode, portrait orientation).
+# Excludes lower-left / lower-right; middle-center-safe requires safety
+# validation before it can be selected.
+PORTRAIT_CANDIDATE_ANCHORS: tuple[str, ...] = (
+    BOTTOM_CENTER_SAFE,
+    MIDDLE_CENTER_SAFE,
+)
+
 # Proportional candidate bounding boxes (x0, y0, x1, y1) in [0..1] coordinate space
 CANDIDATE_ZONES_PROPORTIONAL: dict[str, tuple[float, float, float, float]] = {
     BOTTOM_CENTER_SAFE: (0.15, 0.74, 0.85, 0.84),
     LOWER_CENTER: (0.20, 0.65, 0.80, 0.75),
     LOWER_LEFT: (0.05, 0.68, 0.45, 0.84),
     LOWER_RIGHT: (0.50, 0.68, 0.86, 0.84),
+    MIDDLE_CENTER_SAFE: (0.15, 0.44, 0.85, 0.56),
 }
 
 
@@ -336,7 +354,12 @@ class HardSafetyFilter:
         archetype: PlacementArchetype = PlacementArchetype.DEFAULT_SAFE,
     ) -> tuple[bool, str]:
         # 1. Top/upper anchor prohibition invariant
-        if any(candidate_anchor.startswith(prefix) for prefix in FORBIDDEN_PRODUCTION_PREFIXES):
+        # PRODUCTION_ANCHOR_WHITELIST entries are explicitly validated and
+        # bypass the forbidden-prefix check (e.g. middle-center-safe).
+        if candidate_anchor not in PRODUCTION_ANCHOR_WHITELIST and any(
+            candidate_anchor.startswith(prefix)
+            for prefix in FORBIDDEN_PRODUCTION_PREFIXES
+        ):
             return False, "prohibited_top_anchor"
 
         if candidate_anchor not in CANDIDATE_ZONES_PROPORTIONAL:
@@ -585,9 +608,15 @@ class PlacementPolicyEngine:
             )
 
         # 1. Hard Filtering
+        # Portrait videos restrict the candidate set to PORTRAIT_CANDIDATE_ANCHORS
+        # regardless of archetype (DIALOGUE_SIDE_AWARE categories still cannot
+        # produce left/right anchors in portrait).
+        active_candidates = (
+            PORTRAIT_CANDIDATE_ANCHORS if evidence.is_portrait else V1_CANDIDATE_ANCHORS
+        )
         surviving: list[str] = []
         hard_rejected: dict[str, str] = {}
-        for anchor in V1_CANDIDATE_ANCHORS:
+        for anchor in active_candidates:
             is_safe, rejection_reason = self.safety_filter.evaluate(anchor, evidence, archetype)
             if is_safe:
                 surviving.append(anchor)

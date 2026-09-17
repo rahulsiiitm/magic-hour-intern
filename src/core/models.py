@@ -562,6 +562,9 @@ class PipelineConfig:
     creative_local_model: str | None = None
     creative_local_vision_model: str | None = None
     layer3_placement: bool = False
+    # User-facing mode: CREATIVE (default) preserves all existing behaviour;
+    # NORMAL forces fixed bottom-center-safe and body-only rendering.
+    subtitle_mode: SubtitleMode | str = "creative"
 
     def __post_init__(self) -> None:
         if not self.ai_creative:
@@ -598,6 +601,9 @@ class PipelineConfig:
             raise ValueError(
                 "content_classifier_mode must be heuristic, semantic, or hybrid"
             )
+        if isinstance(self.subtitle_mode, str):
+            from .._3_creative.style.style_profiles import SubtitleMode
+            self.subtitle_mode = SubtitleMode(self.subtitle_mode)
 
 
 @dataclass(frozen=True)
@@ -641,18 +647,20 @@ class PipelineDiagnostics:
 
 
 def __getattr__(name: str):
-    if name in {"CaptionBehaviorPolicy", "ContentCategory", "PodcastFormat", "StyleProfile"}:
+    if name in {"CaptionBehaviorPolicy", "ContentCategory", "PodcastFormat", "StyleProfile", "SubtitleMode"}:
         from .._3_creative.style.style_profiles import (
             CaptionBehaviorPolicy,
             ContentCategory,
             PodcastFormat,
             StyleProfile,
+            SubtitleMode,
         )
         mapping = {
             "CaptionBehaviorPolicy": CaptionBehaviorPolicy,
             "ContentCategory": ContentCategory,
             "PodcastFormat": PodcastFormat,
             "StyleProfile": StyleProfile,
+            "SubtitleMode": SubtitleMode,
         }
         return mapping[name]
     if name == "FontPair":

@@ -20,6 +20,23 @@ class ContentCategory(str, Enum):
     UNKNOWN = "unknown"
 
 
+class SubtitleMode(str, Enum):
+    """User-facing subtitle rendering mode.
+
+    CREATIVE  — Full creative engine: category-specific styling, semantic
+                phrase prominence (PRIMARY/KEYWORD roles), visual placement
+                analysis, and Universal Fallback for unrecognized content.
+
+    NORMAL    — Predictable, conventional rendering: fixed bottom-center-safe
+                placement, body-only typography, no creative role presentation.
+                Semantic analysis may still run internally for pipeline
+                compatibility, but visual output is never differentiated.
+    """
+    CREATIVE = "creative"
+    NORMAL = "normal"
+
+
+
 class PodcastFormat(str, Enum):
     """Delivery format for a podcast/talking-head video."""
 

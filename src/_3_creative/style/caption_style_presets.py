@@ -27,6 +27,7 @@ class CaptionStylePresetName(str, Enum):
     PODCAST_SHORT_CALLIGRAPHY = "podcast-short-calligraphy"
     PODCAST_SHORT_SIGNATURE = "podcast-short-signature"
     UNIVERSAL_FALLBACK = "universal-fallback"
+    NORMAL_SUBTITLE = "normal-subtitle"
 
 
 class AnimationPolicy(str, Enum):
@@ -204,6 +205,22 @@ CAPTION_STYLE_PRESETS[CaptionStylePresetName.UNIVERSAL_FALLBACK] = CaptionStyleP
     True, 200, 0.96, 0.008, 110, 150,
     150, 0.035, 0.055,
     True, 45, 65, 0.060, 0.92,
+)
+
+# NORMAL_SUBTITLE: dedicated preset for NORMAL mode.
+# Uses CLEAN_EDITORIAL typography as temporary visual basis.
+# This is its own policy identity; changing its visual values later does not affect
+# mode routing or placement logic.
+CAPTION_STYLE_PRESETS[CaptionStylePresetName.NORMAL_SUBTITLE] = CaptionStylePreset(
+    CaptionStylePresetName.NORMAL_SUBTITLE,
+    StyleFamily.CLEAN_EDITORIAL,
+    FontCategory.MODERN_GROTESK,
+    "inter_medium", "playfair_display_bold",
+    0.98, 1.22, "#F7E7CE", False, -0.010, 0.005, 0.0, 1,
+    AnimationPolicy.SUBTLE,
+    True, 200, 0.98, 0.005, 140, 180,
+    140, 0.035, 0.055,
+    True, 45, 60, 0.060, 0.94,
 )
 
 

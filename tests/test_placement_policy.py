@@ -146,7 +146,7 @@ def test_continuity_hysteresis_and_unsafe_escape():
         max_head_map=None,
         mean_clutter_map=None, mean_motion_map=None, dominant_subject_cx=0.70,
         dominant_subject_cy=0.50, dominant_subject_area=0.25, detection_confidence=0.9,
-        is_portrait=True,
+        is_portrait=False,
     )
 
     # 1. Initial selection
@@ -178,7 +178,7 @@ def test_continuity_hysteresis_and_unsafe_escape():
         max_person_map=head_map, mean_person_map=head_map.astype(np.float32),
         max_head_map=head_map, mean_clutter_map=None, mean_motion_map=None,
         dominant_subject_cx=0.25, dominant_subject_cy=0.75, dominant_subject_area=0.25,
-        detection_confidence=0.9, is_portrait=True,
+        detection_confidence=0.9, is_portrait=False,
     )
     c3 = CaptionContext(
         caption_id=3, text="Third caption", start=2.0, end=3.0, words=[],

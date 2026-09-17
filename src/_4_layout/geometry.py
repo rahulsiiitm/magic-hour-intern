@@ -10,6 +10,8 @@ from typing import Sequence
 # Vertical position anchors as fractions of video height
 BOTTOM_CENTER_SAFE = "bottom-center-safe"
 BOTTOM_CENTER_SAFE_ANCHOR_Y = 0.84
+MIDDLE_CENTER_SAFE = "middle-center-safe"
+MIDDLE_CENTER_SAFE_ANCHOR_Y = 0.50
 LEFT_MIDDLE = "LEFT_MIDDLE"
 RIGHT_MIDDLE = "RIGHT_MIDDLE"
 CENTER_MIDDLE = "CENTER_MIDDLE"
@@ -22,6 +24,7 @@ POSITION_ANCHORS: dict[str, float] = {
     "lower": 0.75,
     "bottom": 0.90,
     BOTTOM_CENTER_SAFE: BOTTOM_CENTER_SAFE_ANCHOR_Y,
+    MIDDLE_CENTER_SAFE: MIDDLE_CENTER_SAFE_ANCHOR_Y,
     LEFT_MIDDLE: 0.50,
     RIGHT_MIDDLE: 0.50,
     CENTER_MIDDLE: 0.50,

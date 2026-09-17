@@ -194,6 +194,18 @@ def _default_font_path() -> str:
     default=None,
     help="Apply a platform preset (overrides style defaults).",
 )
+@click.option(
+    "--subtitle-mode",
+    type=click.Choice(["normal", "creative"], case_sensitive=False),
+    default="creative",
+    show_default=True,
+    help=(
+        "Subtitle rendering mode. "
+        "'creative' (default): full creative engine with category styling and phrase prominence. "
+        "'normal': fixed bottom-center-safe placement, body-only typography, "
+        "no PRIMARY/KEYWORD role differentiation."
+    ),
+)
 @click.version_option(__version__, prog_name="magic-hour-subtitles")
 def main(
     input_video: str,
@@ -241,6 +253,7 @@ def main(
     local_vision_model: str | None,
     caption_style_preset: str | None,
     preset: str | None,
+    subtitle_mode: str,
 ) -> None:
     """Generate TikTok-style subtitles for a video.
 
@@ -421,6 +434,7 @@ def main(
         content_classifier_mode=content_classifier_mode,
         podcast_format=podcast_format,
         caption_style_preset=caption_style_preset,
+        subtitle_mode=subtitle_mode,
     )
 
     # -- Pipeline ---------------------------------------------------
