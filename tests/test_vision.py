@@ -264,6 +264,26 @@ class ForegroundMaskTests(unittest.TestCase):
         self.assertEqual(face_mask[150, 110], 0)
         self.assertEqual(face_mask[160, 110], 0)
 
+    def test_derive_upper_person_region_uint8(self):
+        from src._1_understanding.vision import derive_upper_person_region
+        mask = np.zeros((100, 100), dtype=np.uint8)
+        mask[20:80, 30:70] = 255
+        result = derive_upper_person_region(mask)
+        self.assertEqual(result.dtype, np.uint8)
+        self.assertEqual(result.shape, (100, 100))
+        self.assertGreater(result[30, 50], 0)
+        self.assertEqual(result[0, 0], 0)
+
+    def test_derive_upper_person_region_float(self):
+        from src._1_understanding.vision import derive_upper_person_region
+        mask = np.zeros((100, 100), dtype=np.float32)
+        mask[20:80, 30:70] = 1.0
+        result = derive_upper_person_region(mask)
+        self.assertEqual(result.dtype, np.float32)
+        self.assertEqual(result.shape, (100, 100))
+        self.assertGreater(result[30, 50], 0.0)
+        self.assertEqual(result[0, 0], 0.0)
+
 
 if __name__ == "__main__":
     unittest.main()

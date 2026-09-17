@@ -57,7 +57,7 @@ BENCHMARK_CLIPS = [
         "id": "tom_holland_12s",
         "name": "Tom Holland Interview (12s)",
         "category": ContentCategory.PODCAST_INTERVIEW,
-        "video_path": "benchmarks/inputs/tom_holland_production_test_12s.mp4",
+        "video_path": "assets/inputs/tom_holland_production_test_12s.mp4",
         "style_preset": CaptionStylePresetName.PODCAST_SHORT_EDITORIAL,
     },
     {

@@ -22,6 +22,7 @@ from ..style.style_profiles import (
     CaptionStability,
     PlacementPolicyType,
 )
+from src._1_understanding.vision import derive_upper_person_region
 
 
 CANDIDATE_NAMES = (
@@ -252,7 +253,7 @@ class PlacementPlanner:
             sampled = (self._sample_visible_frames(display_start, display_end, analyses, timestamps)
                        if self.adaptive else self._sample_caption_frames(caption, analyses, timestamps))
             # These maps depend on the sampled frame, not on the candidate.
-            head_maps = {id(frame): _upper_person_map(frame.person_map) for frame in sampled}
+            head_maps = {id(frame): derive_upper_person_region(frame.person_map) for frame in sampled}
             scene_cut = any(
                 frame.scene_cut
                 and caption.caption.start <= frame.timestamp <= caption.caption.end
@@ -662,7 +663,7 @@ class PlacementPlanner:
         object_foreground = max(0.0, foreground - person)
         head = self._robust([
             region_score(head_maps[id(frame)] if head_maps is not None
-                         else _upper_person_map(frame.person_map), candidate, self.video)
+                         else derive_upper_person_region(frame.person_map), candidate, self.video)
             for frame in frames
         ])
         clutter = self._robust([
@@ -676,7 +677,7 @@ class PlacementPlanner:
             # A brief face/hand intrusion must not disappear in a percentile.
             person = max(region_score(f.person_map, candidate, self.video) for f in frames)
             head = max(region_score(head_maps[id(f)] if head_maps is not None
-                                    else _upper_person_map(f.person_map), candidate, self.video) for f in frames)
+                                    else derive_upper_person_region(f.person_map), candidate, self.video) for f in frames)
             pad = round(min(self.video.width, self.video.height) * .025)
             halo = Placement(candidate.name, max(0, candidate.x - pad), max(0, candidate.y - pad),
                              candidate.width + 2 * pad, candidate.height + 2 * pad)
@@ -781,42 +782,6 @@ class PlacementPlanner:
         return max(0.0, min(1.0, (comfortable - nearest) / comfortable))
 
 
-def _upper_person_map(person_map: np.ndarray) -> np.ndarray:
-    """Approximate each visible person's protected upper region."""
-    if person_map.size == 0:
-        return person_map
-    maximum = 255.0 if np.issubdtype(person_map.dtype, np.integer) else 1.0
-    binary = np.where(person_map.astype(np.float32) >= maximum * 0.5, 1, 0).astype(
-        np.uint8
-    )
-    component_count, labels, stats, _centroids = cv2.connectedComponentsWithStats(
-        binary,
-        connectivity=8,
-    )
-    result = np.zeros_like(person_map)
-    for label in range(1, component_count):
-        x, y, width, height, area = stats[label]
-        if area <= 0:
-            continue
-        protected_height = max(1, int(round(height * 0.40)))
-        protected = labels[y:y + protected_height, x:x + width] == label
-        horizontal = np.linspace(-1.0, 1.0, width, dtype=np.float32)
-        center_weight = 0.65 + 0.35 * (1.0 - np.abs(horizontal))
-        source = person_map[y:y + protected_height, x:x + width].astype(
-            np.float32
-        )
-        weighted = np.where(
-            protected,
-            source * center_weight[None, :],
-            0.0,
-        )
-        target = result[y:y + protected_height, x:x + width]
-        np.maximum(
-            target,
-            np.clip(weighted, 0.0, maximum).astype(person_map.dtype),
-            out=target,
-        )
-    return result
 
 
 def _foreground_map(frame: FrameAnalysis) -> np.ndarray:

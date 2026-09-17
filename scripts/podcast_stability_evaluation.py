@@ -16,7 +16,7 @@ from src._4_layout.layout import LayoutEngine
 from src.core.models import Caption, CaptionPlan, CaptionStyle, FrameAnalysis, Tone, VisionConfig, Word
 from src._3_creative.placement.podcast_placement import BOTTOM_CENTER_SAFE, PodcastPlacementPlanner, PodcastStabilityConfig
 from src._3_creative.placement.podcast_placement import measure_region_occupancy
-from src._3_creative.placement.placement import _upper_person_map
+from src._1_understanding.vision import derive_upper_person_region
 from src.vision import VisionAnalyzer
 from scripts.evaluate_benchmarks import create_comparison_video
 from scripts.evaluate_creative_motion import _style_and_layout
@@ -90,7 +90,7 @@ def evaluate(source, analyses, directory, render, config):
                            x=max(0, min(placed.placement.x, video.width-width)),
                            y=max(0, min(placed.placement.y, video.height-height)))
             body = [measure_region_occupancy(f.person_map, rect, video) for f in sampled]
-            head = [measure_region_occupancy(_upper_person_map(f.person_map), rect, video) for f in sampled]
+            head = [measure_region_occupancy(derive_upper_person_region(f.person_map), rect, video) for f in sampled]
             edge = min(rect.x-layout.margin_x, rect.y-layout.margin_y,
                        video.width-layout.margin_x-rect.x-rect.width,
                        video.height-layout.margin_y-rect.y-rect.height)

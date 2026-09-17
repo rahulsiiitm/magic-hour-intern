@@ -13,8 +13,20 @@ from typing import Any
 from src.core.models import FrameAnalysis, VideoInfo, VisionConfig
 
 
-def _upper_person_map(person_map: Any) -> Any:
-    """Approximate each visible person's protected upper region."""
+def derive_upper_person_region(person_map: Any) -> Any:
+    """Return a weighted upper-body mask for each connected person component.
+
+    Isolates the top 40 % of each detected person blob and applies a
+    horizontal center-weighting (peak 1.0 at center, min 0.65 at edges)
+    so the protected region better reflects head/torso geometry.
+
+    This is the single canonical implementation owned by Layer 1.
+    Layer 3 placement modules (placement.py, placement_policy.py,
+    podcast_placement.py) import this function rather than maintaining a
+    local copy.
+
+    Uses np.clip before dtype casting to prevent overflow on integer masks.
+    """
     import cv2
     import numpy as np
 
@@ -40,9 +52,16 @@ def _upper_person_map(person_map: Any) -> Any:
         source = person_map[y:y + protected_height, x:x + width].astype(
             np.float32
         )
-        result[y:y + protected_height, x:x + width] = np.maximum(
-            result[y:y + protected_height, x:x + width],
-            np.rint(source * center_weight).astype(person_map.dtype),
+        weighted = np.where(
+            protected,
+            source * center_weight[None, :],
+            0.0,
+        )
+        target = result[y:y + protected_height, x:x + width]
+        np.maximum(
+            target,
+            np.clip(weighted, 0.0, maximum).astype(person_map.dtype),
+            out=target,
         )
     return result
 
@@ -549,7 +568,7 @@ def _extract_face_and_head_evidence(
 
                 if is_eligible:
                     comp_mask = (labels == lbl).astype(np.uint8) * 255
-                    comp_head = _upper_person_map(comp_mask)
+                    comp_head = derive_upper_person_region(comp_mask)
                     face_mask = np.maximum(face_mask, comp_head)
                     protected_boxes.append((
                         px / w,

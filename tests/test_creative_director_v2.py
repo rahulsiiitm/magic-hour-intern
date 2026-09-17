@@ -5,12 +5,12 @@ import numpy as np
 import pytest
 
 from src._4_layout.caption_composition import CaptionComposition
-from src._3_creative.planning.creative_director import (
+from src._3_creative.planning.caption_treatment_director import (
     AnimationProfileId,
     CaptionIntent,
     CaptionTreatmentPlan,
     ColorRole,
-    CreativeDirector,
+    CaptionTreatmentDirector,
     EffectProfileId,
     TypographyRole,
     VideoStyleBible,
@@ -60,9 +60,9 @@ def _make_plan(words_text: list[str], start: float = 0.0, step: float = 0.5) -> 
     )
 
 
-class TestCreativeDirectorV2:
+class TestCaptionTreatmentDirector:
     def test_word_prominence_supplies_natural_emphasis(self):
-        director = CreativeDirector()
+        director = CaptionTreatmentDirector()
         plan = _make_plan(["the", "discipline", "works"])
         bible = director.plan_video(plan.caption.words, ContentCategory.EDUCATIONAL_TUTORIAL)
         prominence = ((
@@ -81,7 +81,7 @@ class TestCreativeDirectorV2:
         assert treatment.emphasis_span == (1,)
 
     def test_01_style_bible_generation(self):
-        director = CreativeDirector()
+        director = CaptionTreatmentDirector()
         words = [_word("hello", 0.0, 1.0)]
 
         # Podcast
@@ -115,7 +115,7 @@ class TestCreativeDirectorV2:
         assert spec is None
 
     def test_03_tech_captions_art_direction(self):
-        director = CreativeDirector()
+        director = CaptionTreatmentDirector()
         words = [_word("laptop", 0.0, 1.0)]
         bible = director.plan_video(words, ContentCategory.PRODUCT_TECH)
 
@@ -145,7 +145,7 @@ class TestCreativeDirectorV2:
         assert treatments[2].emphasis_role == SemanticFontRole.NUMERIC
 
     def test_04_podcast_emotional_confession_art_direction(self):
-        director = CreativeDirector()
+        director = CaptionTreatmentDirector()
         words = [_word("family", 0.0, 1.0)]
         bible = director.plan_video(words, ContentCategory.PODCAST_INTERVIEW)
 
@@ -170,7 +170,7 @@ class TestCreativeDirectorV2:
         assert treatments[2].typography_role == TypographyRole.ACCENT_EMOTIONAL
 
     def test_05_pacing_budget_enforcement(self):
-        director = CreativeDirector()
+        director = CaptionTreatmentDirector()
         words = [_word("test", 0.0, 1.0)]
         bible = director.plan_video(words, ContentCategory.PODCAST_INTERVIEW)
 

@@ -20,7 +20,7 @@ from src._3_creative.placement.podcast_placement import (
     BOTTOM_CENTER_SAFE, PodcastPlacementPlanner, PodcastStabilityConfig, measure_region_occupancy,
     trim_post_speech_tails_at_cuts,
 )
-from src._3_creative.placement.placement import _upper_person_map
+from src._1_understanding.vision import derive_upper_person_region
 from src._5_render.renderer import SubtitleRenderer
 from src.vision import VisionAnalyzer
 from scripts.evaluate_benchmarks import create_comparison_video
@@ -168,7 +168,7 @@ def audit_clip(source, diagnostic, directory, planner_frames, audit_frames, rend
                   plans=[asdict(p) for p in plans], planner_fps=2,audit_fps=6,
                   detected_cut_times=cuts, composition_change_heuristic_times=changes, arms={})
     renderer = SubtitleRenderer(video,style)
-    head_maps = {f.frame_index:_upper_person_map(f.person_map) for f in audit_frames}
+    head_maps = {f.frame_index:derive_upper_person_region(f.person_map) for f in audit_frames}
     v1_1_config = PodcastStabilityConfig(enable_v1_1=True, clip_tails_at_cuts=True)
     v1_1 = PodcastPlacementPlanner(video, layout, stability=v1_1_config)
     arms = dict(fixed_bottom=PodcastPlacementPlanner(video,layout,category="baseline"),

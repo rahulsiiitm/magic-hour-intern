@@ -1,8 +1,8 @@
-"""Production Creative Director V2: Art-direction intent and treatment planning.
+"""Caption Treatment Director: art-direction intent and per-caption treatment planning.
 
-Elevates Creative Style Intelligence from word-level font matching to contextual
-caption moment art direction, balancing creative pacing, visible typography hierarchy,
-and validated composition, color, and effect primitives.
+Owns VideoStyleBible derivation and per-caption treatment planning (emphasis span,
+composition, animation, typography). Renamed from CreativeDirector to free that
+name for the future high-level DesignSystem / CreativePolicy architecture.
 """
 from __future__ import annotations
 
@@ -181,7 +181,7 @@ def _extract_numeric_spec(caption_text: str) -> tuple[int | None, str | None]:
     return None, None
 
 
-class CreativeDirector:
+class CaptionTreatmentDirector:
     """Production Creative Director coordinating video style bible and caption treatments."""
 
     def __init__(self, *, use_local_model: bool = True):

@@ -29,7 +29,7 @@ def main():
 
     input_source = Path("assets/inputs/tom_holland_social_anxiety_01.mp4")
     if not input_source.exists():
-        input_source = Path("benchmarks/inputs/tom_holland_production_test_12s.mp4")
+        input_source = Path("assets/inputs/tom_holland_production_test_12s.mp4")
 
     out_dir = Path("outputs/production_verification")
     out_dir.mkdir(parents=True, exist_ok=True)

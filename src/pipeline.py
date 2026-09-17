@@ -411,10 +411,16 @@ def run_pipeline(
         and caption_style_preset.name in EDITORIAL_PRESETS
     )
     if short_editorial:
+        is_portrait_video = video_info.height > video_info.width
+        editorial_position = (
+            config.layout.position
+            if config.layout_position_is_manual or upper_requested
+            else ("middle-center-safe" if is_portrait_video else "center")
+        )
         config = replace(
             config, dynamic_captions=True, smart_placement=False,
             layout=replace(config.layout,
-                           position=config.layout.position if config.layout_position_is_manual or upper_requested else "center",
+                           position=editorial_position,
                            max_lines=min(2, config.layout.max_lines)),
         )
         placement_source = "manual" if config.layout_position_is_manual else "short-editorial"
@@ -694,7 +700,7 @@ def run_pipeline(
             import importlib
             _prosody_mod = importlib.import_module("src._2_speech.prosody")
             extract_audio_prosody = _prosody_mod.extract_audio_prosody
-            from src._3_creative.planning.creative_director import CreativeDirector
+            from src._3_creative.planning.caption_treatment_director import CaptionTreatmentDirector
             from src._3_creative.typography.typography import FONT_REGISTRY
 
             prosody_profiles = []
@@ -707,7 +713,7 @@ def run_pipeline(
             except Exception:
                 prosody_active = False
 
-            director = CreativeDirector()
+            director = CaptionTreatmentDirector()
             bible = director.plan_video(
                 words,
                 semantic_category or ContentCategory.OTHER,

@@ -30,56 +30,26 @@ import cv2
 import numpy as np
 
 from src.core.models import CaptionPlan, ContentCategory, FrameAnalysis, LayoutConfig, Placement, PlacementPlan, VideoInfo, Word
-from .placement import _upper_person_map
+from src._1_understanding.vision import derive_upper_person_region
 
 
 # ---------------------------------------------------------------------------
-# 1. Candidate Anchors (Strictly Conservative V1 Vocabulary)
+# 1. Candidate Anchors (Strictly Conservative Production Vocabulary)
 # ---------------------------------------------------------------------------
-BOTTOM_CENTER_SAFE = "bottom-center-safe"
-LOWER_LEFT = "lower-left"
-LOWER_RIGHT = "lower-right"
-LOWER_CENTER = "lower-center"
-MIDDLE_CENTER_SAFE = "middle-center-safe"
-
-V1_CANDIDATE_ANCHORS: tuple[str, ...] = (
+from src.core.contracts import (
     BOTTOM_CENTER_SAFE,
     LOWER_LEFT,
     LOWER_RIGHT,
     LOWER_CENTER,
-)
-
-FORBIDDEN_PRODUCTION_PREFIXES: tuple[str, ...] = (
-    "top",
-    "upper",
-    "middle",
-    "center",
-)
-
-# Explicit production-safe anchors that are whitelisted even if their name
-# would otherwise match a forbidden prefix.
-# This allows `middle-center-safe` to be a validated production anchor while
-# keeping all other `middle-*` anchors forbidden.
-PRODUCTION_ANCHOR_WHITELIST: frozenset[str] = frozenset({
     MIDDLE_CENTER_SAFE,
-})
-
-# Portrait-only candidate set (CREATIVE mode, portrait orientation).
-# Excludes lower-left / lower-right; middle-center-safe requires safety
-# validation before it can be selected.
-PORTRAIT_CANDIDATE_ANCHORS: tuple[str, ...] = (
-    BOTTOM_CENTER_SAFE,
-    MIDDLE_CENTER_SAFE,
+    V1_CANDIDATE_ANCHORS,
+    FORBIDDEN_PRODUCTION_PREFIXES,
+    PRODUCTION_ANCHOR_WHITELIST,
+    PORTRAIT_CANDIDATE_ANCHORS,
+    CANDIDATE_ZONES_PROPORTIONAL,
+    is_production_safe_anchor,
+    is_portrait_candidate_anchor,
 )
-
-# Proportional candidate bounding boxes (x0, y0, x1, y1) in [0..1] coordinate space
-CANDIDATE_ZONES_PROPORTIONAL: dict[str, tuple[float, float, float, float]] = {
-    BOTTOM_CENTER_SAFE: (0.15, 0.74, 0.85, 0.84),
-    LOWER_CENTER: (0.20, 0.65, 0.80, 0.75),
-    LOWER_LEFT: (0.05, 0.68, 0.45, 0.84),
-    LOWER_RIGHT: (0.50, 0.68, 0.86, 0.84),
-    MIDDLE_CENTER_SAFE: (0.15, 0.44, 0.85, 0.56),
-}
 
 
 # ---------------------------------------------------------------------------
@@ -248,7 +218,7 @@ class EvidenceAggregator:
         if person_maps:
             max_person = np.maximum.reduce(person_maps).astype(np.float32) / 255.0
             mean_person = np.mean(person_maps, axis=0).astype(np.float32) / 255.0
-            head_maps = [_upper_person_map(p) for p in person_maps]
+            head_maps = [derive_upper_person_region(p) for p in person_maps]
             max_head = np.maximum.reduce(head_maps).astype(np.float32) / 255.0
         else:
             max_person = None

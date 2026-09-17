@@ -29,7 +29,7 @@ from ..._4_layout.geometry import (BOTTOM_CENTER_SAFE, BOTTOM_CENTER_SAFE_ANCHOR
                      LEFT_MIDDLE, RIGHT_MIDDLE, CENTER_MIDDLE)
 from src.core.models import (CaptionPlan, FrameAnalysis, LayoutConfig, Placement, PlacementPlan,
                      SubtitleState, VideoInfo)
-from .placement import _upper_person_map
+from src._1_understanding.vision import derive_upper_person_region
 
 ALLOWED_PODCAST_PLACEMENTS = (
     LEFT_MIDDLE,
@@ -638,7 +638,7 @@ class PodcastPlacementPlanner:
         """
         config = self.stability or PodcastStabilityConfig()
         width, height = map(int, caption_size)
-        head_maps = [_upper_person_map(f.person_map) for f in sampled]
+        head_maps = [derive_upper_person_region(f.person_map) for f in sampled]
         metrics, coordinates = {}, {}
         for name in ALLOWED_PODCAST_PLACEMENTS:
             coord = self._speaker_adjacent_coordinate(name, caption_size, sampled)

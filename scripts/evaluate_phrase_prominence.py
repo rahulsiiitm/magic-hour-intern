@@ -47,7 +47,7 @@ BENCHMARK_CASES = [
         "id": "tom_holland_interview",
         "name": "Tom Holland - Social Anxiety & Career",
         "category": ContentCategory.PODCAST_INTERVIEW,
-        "video_path": "benchmarks/inputs/tom_holland_production_test_12s.mp4",
+        "video_path": "assets/inputs/tom_holland_production_test_12s.mp4",
         "alt_video_path": "benchmarks/reports/media/v3_montserrat_before_roboto/tom_holland_social_anxiety_01.mp4",
     },
     {
