@@ -352,7 +352,7 @@ class LayoutEngine:
         if plan.treatment_plan is not None and self._is_creative_engine:
             tp = plan.treatment_plan
             if tp.emphasis_span and word_index in tp.emphasis_span:
-                from .._3_creative.planning.creative_director import TypographyRole
+                from .._3_creative.planning.caption_treatment_director import TypographyRole
                 if tp.typography_role == TypographyRole.ACCENT_NUMERIC or tp.emphasis_role == SemanticFontRole.NUMERIC:
                     return FontRole.NUMERIC
                 elif tp.typography_role != TypographyRole.BASE_ONLY:
@@ -864,7 +864,7 @@ class LayoutEngine:
         intent = getattr(plan, "emphasis_intent", None)
         tp = getattr(plan, "treatment_plan", None)
         if tp is not None and self._is_creative_engine:
-            from .._3_creative.planning.creative_director import AnimationProfileId
+            from .._3_creative.planning.caption_treatment_director import AnimationProfileId
             if tp.animation_profile == AnimationProfileId.EMOTIONAL_LAND:
                 nominal_enter = min(0.260, nominal_enter * 1.15)
                 nominal_reveal = min(0.200, nominal_reveal * 1.15)
@@ -912,7 +912,7 @@ class LayoutEngine:
         is_phrase_completing = bool(phrase_span) and active_index == phrase_span[-1]
 
         if tp is not None and self._is_creative_engine:
-            from .._3_creative.planning.creative_director import AnimationProfileId
+            from .._3_creative.planning.caption_treatment_director import AnimationProfileId
             if tp.animation_profile == AnimationProfileId.EMOTIONAL_LAND:
                 settle_rate = 0.45
             elif tp.animation_profile in (AnimationProfileId.TECH_SPEC, AnimationProfileId.IMPACT):

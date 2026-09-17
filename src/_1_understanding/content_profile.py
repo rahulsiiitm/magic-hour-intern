@@ -10,31 +10,24 @@ from __future__ import annotations
 from dataclasses import dataclass
 from enum import Enum
 import math
-from typing import Sequence
+from typing import Sequence, TYPE_CHECKING
 
+from src.core.contracts import ContentCategory, ContentFormat
 from .content_classification import (
     MIN_CONTENT_CONFIDENCE,
     ContentClassification,
     VideoGenre,
     genre_to_content_category,
 )
-from src._3_creative.semantics.creative_profile import CreativeProfile, Mood, VisualCharacter, VisualDensity
 from src.core.models import Word
-from src._3_creative.style.style_profiles import ContentCategory, MotionIntensity
+
+if TYPE_CHECKING:
+    from src._3_creative.semantics.creative_profile import CreativeProfile, Mood, VisualCharacter, VisualDensity
+    from src._3_creative.style.style_profiles import MotionIntensity
 
 
 PROFILE_SCHEMA_VERSION = 2
 
-
-class ContentFormat(str, Enum):
-    PODCAST_INTERVIEW = "podcast-interview"
-    TALKING_HEAD = "talking-head"
-    EDUCATIONAL_TUTORIAL = "educational-tutorial"
-    PRODUCT_DEMO = "product-demo"
-    STORY_VLOG = "story-vlog"
-    HIGH_ENERGY_ENTERTAINMENT = "high-energy-entertainment"
-    CINEMATIC_EMOTIONAL = "cinematic-emotional"
-    UNKNOWN = "unknown"
 
 
 class ProfileTone(str, Enum):
@@ -218,16 +211,18 @@ _PRESENTATION_LAYOUT_CATEGORIES = {
     PresentationFormat.SOCIAL_SCENE: ContentCategory.SOCIAL_ENTERTAINMENT,
 }
 
-_MOOD_TONES = {
-    Mood.REFLECTIVE: ProfileTone.REFLECTIVE,
-    Mood.VULNERABLE: ProfileTone.VULNERABLE,
-    Mood.CALM: ProfileTone.CALM,
-    Mood.CONFIDENT: ProfileTone.CONFIDENT,
-    Mood.PLAYFUL: ProfileTone.PLAYFUL,
-    Mood.DRAMATIC: ProfileTone.DRAMATIC,
-    Mood.TECHNICAL: ProfileTone.TECHNICAL,
-    Mood.SERIOUS: ProfileTone.SERIOUS,
-}
+def _get_mood_tones() -> dict:
+    from src._3_creative.semantics.creative_profile import Mood
+    return {
+        Mood.REFLECTIVE: ProfileTone.REFLECTIVE,
+        Mood.VULNERABLE: ProfileTone.VULNERABLE,
+        Mood.CALM: ProfileTone.CALM,
+        Mood.CONFIDENT: ProfileTone.CONFIDENT,
+        Mood.PLAYFUL: ProfileTone.PLAYFUL,
+        Mood.DRAMATIC: ProfileTone.DRAMATIC,
+        Mood.TECHNICAL: ProfileTone.TECHNICAL,
+        Mood.SERIOUS: ProfileTone.SERIOUS,
+    }
 
 
 @dataclass(frozen=True)
@@ -252,6 +247,7 @@ class ContentStyleProfile:
     schema_version: int = PROFILE_SCHEMA_VERSION
 
     def __post_init__(self) -> None:
+        from src._3_creative.semantics.creative_profile import VisualCharacter, VisualDensity
         enum_fields = {
             "primary_format": ContentFormat,
             "category": ContentCategory,
@@ -306,6 +302,7 @@ def _speaker_mode(speaker_count: int | None, overlapping_speech: bool | None) ->
 
 
 def _edit_energy(creative: CreativeProfile) -> EditEnergy:
+    from src._3_creative.style.style_profiles import MotionIntensity
     return {
         MotionIntensity.LOW: EditEnergy.LOW,
         MotionIntensity.MODERATE: EditEnergy.MEDIUM,
@@ -348,7 +345,7 @@ def _profile_tone(
     )
     if transcript_genre in {VideoGenre.HOW_TO, VideoGenre.TUTORIAL}:
         return ProfileTone.CONFIDENT
-    return _MOOD_TONES[creative.mood]
+    return _get_mood_tones()[creative.mood]
 
 
 def genre_to_presentation_format(genre: VideoGenre | str) -> PresentationFormat:
@@ -510,3 +507,15 @@ class ContentStyleProfiler:
             secondary_formats=secondary_formats,
             tones=(tone,),
         )
+
+
+def __getattr__(name: str):
+    if name in {"CreativeProfile", "Mood", "VisualCharacter", "VisualDensity"}:
+        from src._3_creative.semantics import creative_profile
+        return getattr(creative_profile, name)
+    if name == "MotionIntensity":
+        from src._3_creative.style import style_profiles
+        return getattr(style_profiles, name)
+    if name == "_MOOD_TONES":
+        return _get_mood_tones()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

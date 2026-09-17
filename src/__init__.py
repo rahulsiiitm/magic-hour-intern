@@ -4,8 +4,6 @@ __version__ = "0.1.0"
 
 import sys
 import importlib
-from importlib.abc import MetaPathFinder, Loader
-from importlib.machinery import ModuleSpec
 
 # Legacy module aliases mapping legacy root imports to canonical layer modules
 _LEGACY_MODULE_MAP = {
@@ -32,7 +30,8 @@ _LEGACY_MODULE_MAP = {
     "src.creative_profile": "src._3_creative.semantics.creative_profile",
     "src.semantic_rules": "src._3_creative.semantics.semantic_rules",
     "src.caption_analysis": "src._3_creative.planning.caption_analysis",
-    "src.creative_director": "src._3_creative.planning.creative_director",
+    "src.creative_director": "src._3_creative.planning.caption_treatment_director",
+    "src.caption_treatment_director": "src._3_creative.planning.caption_treatment_director",
     "src.creative_planning": "src._3_creative.planning.creative_planning",
     "src.palette_registry": "src._3_creative.palette.palette_registry",
     "src.placement": "src._3_creative.placement.placement",
@@ -69,35 +68,6 @@ _LEGACY_MODULE_MAP = {
 }
 
 
-class _AliasLoader(Loader):
-    def __init__(self, target_module):
-        self.target_module = target_module
-
-    def create_module(self, spec):
-        return self.target_module
-
-    def exec_module(self, module):
-        pass
-
-
-class _LayerAliasFinder(MetaPathFinder):
-    def find_spec(self, fullname, path, target=None):
-        if fullname in _LEGACY_MODULE_MAP:
-            target_name = _LEGACY_MODULE_MAP[fullname]
-            mod = importlib.import_module(target_name)
-            sys.modules[fullname] = mod
-            return ModuleSpec(fullname, _AliasLoader(mod))
-        if fullname.startswith("src.creative_planning."):
-            sub = fullname[len("src.creative_planning."):]
-            target_name = f"src._3_creative.planning.creative_planning.{sub}"
-            mod = importlib.import_module(target_name)
-            sys.modules[fullname] = mod
-            return ModuleSpec(fullname, _AliasLoader(mod))
-        return None
-
-
-if not any(isinstance(f, _LayerAliasFinder) for f in sys.meta_path):
-    sys.meta_path.insert(0, _LayerAliasFinder())
 
 
 # Canonical layer packages

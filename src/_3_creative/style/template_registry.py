@@ -5,8 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from .caption_style_presets import CaptionStylePresetName
-from ..._1_understanding.content_profile import ContentFormat, ContentStyleProfile, ProfileTone
-from .style_profiles import ContentCategory, PodcastFormat
+from ..._1_understanding.content_profile import ContentStyleProfile, ProfileTone
+from src.core.contracts import ContentCategory, ContentFormat, PodcastFormat
 
 
 TEMPLATE_REGISTRY_VERSION = 1

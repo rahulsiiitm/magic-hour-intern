@@ -1,4 +1,4 @@
-"""Layer 0 Media I/O: FFmpeg wrapper, probing, audio demuxing, and video compositing."""
+"""Layer 0 Media I/O: FFmpeg wrapper, probing, and audio demuxing."""
 
 from .ffmpeg import (
     extract_audio,
@@ -8,11 +8,6 @@ from .ffmpeg import (
     get_video_info,
     run_ffmpeg,
 )
-from .compositor import (
-    compose,
-    normalise_timeline,
-    restore_foreground_pixels,
-)
 
 __all__ = [
     "extract_audio",
@@ -21,7 +16,4 @@ __all__ = [
     "get_media_duration",
     "get_video_info",
     "run_ffmpeg",
-    "compose",
-    "normalise_timeline",
-    "restore_foreground_pixels",
 ]

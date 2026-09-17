@@ -41,15 +41,6 @@ class TestLayer5Exports:
         assert callable(validate_exported_video)
         assert SubtitleRenderer is not None
 
-    def test_layer0_compatibility_shim(self):
-        from src._0_media.compositor import (
-            compose as shim_compose,
-            normalise_timeline as shim_norm,
-            restore_foreground_pixels as shim_restore,
-        )
-        assert shim_compose is compose
-        assert shim_norm is normalise_timeline
-        assert shim_restore is restore_foreground_pixels
 
     def test_legacy_root_alias(self):
         import src.compositor as legacy
