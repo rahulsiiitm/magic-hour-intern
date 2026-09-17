@@ -156,18 +156,58 @@ def render_crisp_debug_frame(
                 cv2.LINE_AA,
             )
     else:
-        # Mode 4: Legacy engineering boxes
+        # Mode 4: Legacy engineering boxes with temporal history distinction
         display_frame = frame.copy()
+
+        def _compute_iou(b1: tuple[float, float, float, float], b2: tuple[float, float, float, float]) -> float:
+            ix0, iy0 = max(b1[0], b2[0]), max(b1[1], b2[1])
+            ix1, iy1 = min(b1[2], b2[2]), min(b1[3], b2[3])
+            iw, ih = max(0.0, ix1 - ix0), max(0.0, iy1 - iy0)
+            inter = iw * ih
+            a1 = (b1[2] - b1[0]) * (b1[3] - b1[1])
+            a2 = (b2[2] - b2[0]) * (b2[3] - b2[1])
+            union = a1 + a2 - inter
+            return inter / union if union > 0 else 0.0
+
         if evidence.all_face_boxes:
-            for (fx0, fy0, fx1, fy1) in evidence.all_face_boxes:
+            # Cluster/deduplicate to find representative distinct face tracks
+            rep_faces: list[tuple[float, float, float, float]] = []
+            for b in evidence.all_face_boxes:
+                if not any(_compute_iou(b, rb) > 0.40 for rb in rep_faces):
+                    rep_faces.append(b)
+
+            # Draw faint temporal history trail
+            if len(evidence.all_face_boxes) > len(rep_faces):
+                trail_layer = display_frame.copy()
+                for (fx0, fy0, fx1, fy1) in evidence.all_face_boxes:
+                    pfx0, pfy0 = int(round(fx0 * w)), int(round(fy0 * h))
+                    pfx1, pfy1 = int(round(fx1 * w)), int(round(fy1 * h))
+                    cv2.rectangle(trail_layer, (pfx0, pfy0), (pfx1, pfy1), (255, 255, 150), 1)
+                cv2.addWeighted(trail_layer, 0.35, display_frame, 0.65, 0, display_frame)
+
+            # Draw representative solid face boxes
+            for (fx0, fy0, fx1, fy1) in rep_faces:
                 pfx0, pfy0 = int(round(fx0 * w)), int(round(fy0 * h))
                 pfx1, pfy1 = int(round(fx1 * w)), int(round(fy1 * h))
-                cv2.rectangle(display_frame, (pfx0, pfy0), (pfx1, pfy1), (255, 255, 0), 2)
+                cv2.rectangle(display_frame, (pfx0, pfy0), (pfx1, pfy1), (0, 255, 255), 2)
                 cv2.putText(display_frame, "FACE", (pfx0 + 4, max(15, pfy0 - 6)),
-                            cv2.FONT_HERSHEY_SIMPLEX, 0.45, (255, 255, 0), 1, cv2.LINE_AA)
+                            cv2.FONT_HERSHEY_SIMPLEX, 0.45, (0, 255, 255), 1, cv2.LINE_AA)
 
         if evidence.all_product_boxes:
-            for (px0, py0, px1, py1) in evidence.all_product_boxes:
+            rep_prods: list[tuple[float, float, float, float]] = []
+            for b in evidence.all_product_boxes:
+                if not any(_compute_iou(b, rb) > 0.40 for rb in rep_prods):
+                    rep_prods.append(b)
+
+            if len(evidence.all_product_boxes) > len(rep_prods):
+                prod_trail = display_frame.copy()
+                for (px0, py0, px1, py1) in evidence.all_product_boxes:
+                    ppx0, ppy0 = int(round(px0 * w)), int(round(py0 * h))
+                    ppx1, ppy1 = int(round(px1 * w)), int(round(py1 * h))
+                    cv2.rectangle(prod_trail, (ppx0, ppy0), (ppx1, ppy1), (255, 180, 255), 1)
+                cv2.addWeighted(prod_trail, 0.35, display_frame, 0.65, 0, display_frame)
+
+            for (px0, py0, px1, py1) in rep_prods:
                 ppx0, ppy0 = int(round(px0 * w)), int(round(py0 * h))
                 ppx1, ppy1 = int(round(px1 * w)), int(round(py1 * h))
                 cv2.rectangle(display_frame, (ppx0, ppy0), (ppx1, ppy1), (255, 0, 255), 2)

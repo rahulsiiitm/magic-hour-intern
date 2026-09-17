@@ -166,6 +166,105 @@ class ForegroundMaskTests(unittest.TestCase):
         # One from YuNet (Person A), one from upper-person fallback (Person B)
         self.assertEqual(len(protected_boxes), 2)
 
+    def test_speaker_face_below_midpoint(self):
+        """Speaker whose real face is below frame midpoint (e.g. y=120..140 in 200h) is fully preserved."""
+        from src.vision import _extract_face_and_head_evidence
+
+        person_mask = np.zeros((200, 200), dtype=np.uint8)
+        person_mask[110:190, 60:140] = 255  # Person in lower half of frame
+
+        class FakeYuNetLow:
+            def setInputSize(self, size): pass
+            def detect(self, img):
+                # Face at y=120..140, x=85..115 (below frame midpoint 100)
+                detections = np.array([
+                    [85.0, 120.0, 30.0, 25.0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.95]
+                ], dtype=np.float32)
+                return 1, detections
+
+        reduced_bgr = np.zeros((200, 200, 3), dtype=np.uint8)
+        face_mask, protected_boxes = _extract_face_and_head_evidence(
+            reduced_bgr, person_mask, FakeYuNetLow(), 0.70, 0.20, 0.30, cv2, np
+        )
+        # Real face must be preserved at y=125, x=100
+        self.assertEqual(face_mask[125, 100], 255)
+        self.assertEqual(len(protected_boxes), 1)
+        self.assertGreater(protected_boxes[0][1], 0.50)  # y0 > 0.50 preserved
+
+    def test_seated_cropped_person_no_face(self):
+        """Seated person whose upper body starts at y=110 (below midpoint) with no YuNet face still gets head fallback."""
+        from src.vision import _extract_face_and_head_evidence
+
+        person_mask = np.zeros((200, 200), dtype=np.uint8)
+        person_mask[110:195, 60:140] = 255  # Topmost component starts at y=110
+
+        class NoFaceDetector:
+            def setInputSize(self, size): pass
+            def detect(self, img): return 0, None
+
+        reduced_bgr = np.zeros((200, 200, 3), dtype=np.uint8)
+        face_mask, protected_boxes = _extract_face_and_head_evidence(
+            reduced_bgr, person_mask, NoFaceDetector(), 0.70, 0.20, 0.30, cv2, np
+        )
+        # Must be eligible for fallback because it's the topmost component of this subject
+        self.assertEqual(len(protected_boxes), 1)
+        # Upper head fallback covers top 40% of component (y=110..144)
+        self.assertGreater(face_mask[120, 100], 200)
+        # Lower torso (y=180) is NOT face
+        self.assertEqual(face_mask[180, 100], 0)
+
+    def test_disconnected_arm_knee_below_torso_no_face(self):
+        """Torso component is above arm/knee; torso receives head fallback, arm/knee is disqualified."""
+        from src.vision import _extract_face_and_head_evidence
+
+        person_mask = np.zeros((200, 200), dtype=np.uint8)
+        person_mask[20:100, 60:140] = 255   # Torso component (y: 20..100)
+        person_mask[130:180, 70:130] = 255  # Disconnected lower limb/knee (y: 130..180)
+
+        class NoFaceDetector:
+            def setInputSize(self, size): pass
+            def detect(self, img): return 0, None
+
+        reduced_bgr = np.zeros((200, 200, 3), dtype=np.uint8)
+        face_mask, protected_boxes = _extract_face_and_head_evidence(
+            reduced_bgr, person_mask, NoFaceDetector(), 0.70, 0.20, 0.30, cv2, np
+        )
+        # Only ONE head box should exist (for the topmost torso), NOT for the knee/arm
+        self.assertEqual(len(protected_boxes), 1)
+        self.assertLess(protected_boxes[0][1], 0.25)  # Box corresponds to upper torso (y=20)
+        # Lower limb at y=150 must have NO face mask
+        self.assertEqual(face_mask[150, 100], 0)
+
+    def test_real_face_plus_disconnected_lower_component(self):
+        """Tom Holland reproduction: Real face at top, disconnected lap/knee at bottom.
+        Real face is preserved; lower component produces ZERO false head boxes.
+        """
+        from src.vision import _extract_face_and_head_evidence
+
+        person_mask = np.zeros((200, 200), dtype=np.uint8)
+        person_mask[10:110, 40:110] = 255   # Main upper body
+        person_mask[130:175, 80:150] = 255  # Disconnected arm/knee on table/couch
+
+        class FakeYuNetTop:
+            def setInputSize(self, size): pass
+            def detect(self, img):
+                # Face at y=15..45, x=55..95
+                detections = np.array([
+                    [55.0, 15.0, 40.0, 30.0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.95]
+                ], dtype=np.float32)
+                return 1, detections
+
+        reduced_bgr = np.zeros((200, 200, 3), dtype=np.uint8)
+        face_mask, protected_boxes = _extract_face_and_head_evidence(
+            reduced_bgr, person_mask, FakeYuNetTop(), 0.70, 0.20, 0.30, cv2, np
+        )
+        # Exactly ONE face box (the real YuNet face at top)
+        self.assertEqual(len(protected_boxes), 1)
+        # Disconnected lower component must NOT have face_mask
+        self.assertEqual(face_mask[150, 110], 0)
+        self.assertEqual(face_mask[160, 110], 0)
+
 
 if __name__ == "__main__":
     unittest.main()
+

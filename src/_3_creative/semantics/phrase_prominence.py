@@ -64,6 +64,8 @@ STOPWORDS = frozenset({
     "make", "made", "making", "put", "putting", "take", "took", "taking",
     "give", "gave", "giving", "tell", "told", "telling", "say", "said", "saying",
     "think", "thought", "thinking", "know", "knew", "knowing", "want", "wanted",
+    "guess", "guessed", "guessing", "allow", "allows", "allowed", "allowing",
+    "consider", "considers", "considered", "considering", "seem", "seems", "seemed", "seeming",
     # Low-information conversational nouns & pronouns
     "thing", "things", "stuff", "way", "bit", "day", "time", "guy", "guys",
     "lot", "lots", "people", "person", "something", "anything", "nothing",
@@ -75,7 +77,7 @@ STOPWORDS = frozenset({
     # Weak qualifiers & standalone adjectives
     "much", "more", "most", "good", "bad", "little", "big", "small", "new", "old",
     "very", "too", "also", "somewhat", "one", "two", "first", "other", "another",
-    "any", "some", "both", "each", "every",
+    "any", "some", "both", "each", "every", "least", "several", "few", "fewer", "fewest",
 })
 
 # Evaluative reaction adjectives (do not fuse into technical compound nouns)

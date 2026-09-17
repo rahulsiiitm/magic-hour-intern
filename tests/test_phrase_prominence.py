@@ -196,6 +196,21 @@ class TestPhraseProminence(unittest.TestCase):
         states_b = engine.build_dynamic_states([p_break])
         self.assertTrue(len(states_b) > 0)
 
+    def test_11_suppresses_conversational_hedges_and_weak_compounds(self):
+        # Conversational hedges & weak qualifiers must NOT form multi-word compound phrases
+        # 'least seven' should NOT be a compound
+        plan_least = _make_plan("across at least seven different states", category=ContentCategory.PODCAST_INTERVIEW)
+        self.assertNotEqual(plan_least.primary_span, (2, 3))  # not "least seven"
+
+        # 'guess several' should NOT be a compound; 'several million signatures' should correctly isolate the magnitude
+        plan_sig = _make_plan("well I guess several million signatures", category=ContentCategory.PODCAST_INTERVIEW)
+        self.assertEqual(plan_sig.primary_span, (4, 5))  # "million signatures"
+        self.assertEqual([plan_sig.caption.words[i].text for i in plan_sig.primary_span], ["million", "signatures"])
+
+        # 'Initiative allows' should NOT form a noun-verb compound
+        plan_allows = _make_plan("the Citizens Initiative allows us to do", category=ContentCategory.PODCAST_INTERVIEW)
+        self.assertNotEqual(plan_allows.primary_span, (2, 3))  # not "Initiative allows"
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -467,23 +467,46 @@ def _extract_face_and_head_evidence(
         )
         total_pixels = w * h
 
+        # 1. Collect substantial connected person components
+        components: list[dict[str, Any]] = []
         for i in range(1, num_labels):
             area = stats[i, cv2.CC_STAT_AREA]
             if area <= 0 or (area / total_pixels) < 0.005:
                 continue
-            px = stats[i, cv2.CC_STAT_LEFT]
-            py = stats[i, cv2.CC_STAT_TOP]
-            pw = stats[i, cv2.CC_STAT_WIDTH]
-            ph = stats[i, cv2.CC_STAT_HEIGHT]
+            px = int(stats[i, cv2.CC_STAT_LEFT])
+            py = int(stats[i, cv2.CC_STAT_TOP])
+            pw = int(stats[i, cv2.CC_STAT_WIDTH])
+            ph = int(stats[i, cv2.CC_STAT_HEIGHT])
+            components.append({
+                "label": i,
+                "px": px,
+                "py": py,
+                "pw": pw,
+                "ph": ph,
+                "area": area,
+                "cx": px + pw / 2.0,
+                "cy": py + ph / 2.0,
+            })
 
-            person_matched_faces = []
+        # 2. Match real YuNet faces to components
+        comp_matched_faces: dict[int, list[tuple[int, tuple[float, float, float, float]]]] = {}
+        for comp in components:
+            px, py, pw, ph = comp["px"], comp["py"], comp["pw"], comp["ph"]
+            matched = []
             for f_idx, (ex0, ey0, ex1, ey1, fcx, fcy, score) in enumerate(yunet_faces):
                 if (px - 20 <= fcx <= px + pw + 20) and (py - 20 <= fcy <= py + ph * 0.75):
-                    person_matched_faces.append((f_idx, (ex0, ey0, ex1, ey1)))
-
-            if person_matched_faces:
-                for f_idx, (ex0, ey0, ex1, ey1) in person_matched_faces:
+                    matched.append((f_idx, (ex0, ey0, ex1, ey1)))
                     matched_face_indices.add(f_idx)
+            comp_matched_faces[comp["label"]] = matched
+
+        # 3. Process components: use real faces or evaluate relative fallback eligibility
+        for comp in components:
+            lbl = comp["label"]
+            px, py, pw, ph = comp["px"], comp["py"], comp["pw"], comp["ph"]
+            matched = comp_matched_faces[lbl]
+
+            if matched:
+                for f_idx, (ex0, ey0, ex1, ey1) in matched:
                     cv2.rectangle(
                         face_mask,
                         (int(round(ex0)), int(round(ey0))),
@@ -493,16 +516,47 @@ def _extract_face_and_head_evidence(
                     )
                     protected_boxes.append((ex0 / w, ey0 / h, ex1 / w, ey1 / h))
             else:
-                # No face detected for this person; apply upper-person fallback only to this person
-                comp_mask = (labels == i).astype(np.uint8) * 255
-                comp_head = _upper_person_map(comp_mask)
-                face_mask = np.maximum(face_mask, comp_head)
-                protected_boxes.append((
-                    px / w,
-                    py / h,
-                    (px + pw) / w,
-                    min(1.0, (py + ph * 0.40) / h),
-                ))
+                # No face detected for this component; evaluate fallback eligibility
+                is_eligible = True
+
+                # Rule 1: Real face dominance / proximity
+                # If a real face already exists in the same or nearby vertical column above this component,
+                # this component is a lower torso, arm, lap, or knee belonging to that person.
+                for f_idx, (ex0, ey0, ex1, ey1, fcx, fcy, score) in enumerate(yunet_faces):
+                    h_tolerance = max(40.0, 0.6 * pw)
+                    if (px - h_tolerance <= fcx <= px + pw + h_tolerance) and (fcy < py + 0.20 * ph):
+                        is_eligible = False
+                        break
+
+                # Rule 2: Topmost substantial component in region
+                # If another substantial person component exists above this component with significant horizontal overlap,
+                # this component is a lower body part (e.g. arm/knee below torso), NOT a head.
+                if is_eligible:
+                    for other in components:
+                        if other["label"] == lbl:
+                            continue
+                        x_left = max(px, other["px"])
+                        x_right = min(px + pw, other["px"] + other["pw"])
+                        overlap_w = max(0, x_right - x_left)
+                        min_w = max(1, min(pw, other["pw"]))
+                        if (overlap_w / min_w > 0.20) and (other["py"] < py - 10):
+                            is_eligible = False
+                            break
+
+                # Rule 3: Plausible geometry (reject thin horizontal boundary slivers)
+                if is_eligible and (ph < 15 or (pw / max(1, ph)) > 4.5):
+                    is_eligible = False
+
+                if is_eligible:
+                    comp_mask = (labels == lbl).astype(np.uint8) * 255
+                    comp_head = _upper_person_map(comp_mask)
+                    face_mask = np.maximum(face_mask, comp_head)
+                    protected_boxes.append((
+                        px / w,
+                        py / h,
+                        (px + pw) / w,
+                        min(1.0, (py + ph * 0.40) / h),
+                    ))
 
     # Protect any detected face not matched to a person
     for f_idx, (ex0, ey0, ex1, ey1, fcx, fcy, score) in enumerate(yunet_faces):
