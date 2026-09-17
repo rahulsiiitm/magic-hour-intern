@@ -23,8 +23,8 @@ from src._3_creative.typography.typography import FONT_REGISTRY, FONTS_DIR
 
 class FontProfileTests(unittest.TestCase):
     def test_font_category_taxonomy_has_exactly_eighteen_unique_values(self):
-        self.assertEqual(len(FontCategory), 18)
-        self.assertEqual(len({category.value for category in FontCategory}), 18)
+        self.assertEqual(len(FontCategory), 19)
+        self.assertEqual(len({category.value for category in FontCategory}), 19)
         self.assertEqual({category.name for category in FontCategory}, {
             'GEOMETRIC_TECH', 'MODERN_GROTESK', 'CLEAN_UI_SANS',
             'HUMANIST_SANS', 'EDITORIAL_SANS', 'BOLD_DISPLAY_SANS',
@@ -32,6 +32,7 @@ class FontProfileTests(unittest.TestCase):
             'SPORT_DISPLAY', 'ELEGANT_SERIF', 'EDITORIAL_SERIF',
             'CINEMATIC_SERIF', 'LUXURY_DISPLAY', 'HANDWRITTEN_ACCENT',
             'SCRIPT_ELEGANT', 'PLAYFUL_ROUNDED', 'CREATOR_SOCIAL',
+            'UNIVERSAL_FALLBACK',
         })
 
     def test_every_style_family_has_the_requested_default_category(self):

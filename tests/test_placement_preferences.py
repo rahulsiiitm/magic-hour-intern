@@ -64,7 +64,7 @@ class PlacementPreferenceTests(unittest.TestCase):
             )
             for category in ContentCategory
         }
-        self.assertEqual(len(preferences), 9)
+        self.assertEqual(len(preferences), 10)
         for preference in preferences.values():
             self.assertEqual(preference.preferred_regions[0], "bottom-center")
             self.assertEqual(

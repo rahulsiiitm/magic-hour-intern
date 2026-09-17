@@ -68,6 +68,7 @@ def test_unknown_profile_uses_explicit_clean_fallback():
     selection = resolve_production_template(
         profile(ContentFormat.UNKNOWN, ContentCategory.OTHER)
     )
-    assert selection.preset is CaptionStylePresetName.CLEAN_EDITORIAL
+    # Unknown content format routes to the universal fallback preset.
+    assert selection.preset is CaptionStylePresetName.UNIVERSAL_FALLBACK
     assert selection.fallback is True
     assert "fallback:unknown-profile" in selection.reason_codes

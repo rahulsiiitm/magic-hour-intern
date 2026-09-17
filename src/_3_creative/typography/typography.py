@@ -121,6 +121,7 @@ def _register_bundled_library():
         "manrope_medium": ("library_montserrat_static_montserrat_medium", dict(display_name="Manrope Medium", source="https://github.com/google/fonts/tree/main/ofl/manrope")),
         "montserrat_bold": ("library_montserrat_static_montserrat_bold", dict(display_name="Montserrat Bold", source="https://github.com/JulietaUla/Montserrat")),
         "montserrat_extra_bold": ("library_montserrat_static_montserrat_extrabold", dict(display_name="Montserrat ExtraBold", source="https://github.com/JulietaUla/Montserrat")),
+        "montserrat_medium": ("library_montserrat_static_montserrat_medium", dict(display_name="Montserrat Medium", source="https://github.com/JulietaUla/Montserrat")),
         "parisienne_regular": ("library_allura_allura_regular", dict(display_name="Parisienne", optical_scale=1.10, source="https://github.com/google/fonts/tree/main/ofl/parisienne")),
         "playfair_display_bold": ("library_playfair_display_static_playfairdisplay_bold", dict(display_name="Playfair Display Bold", source="https://github.com/google/fonts/tree/main/ofl/playfairdisplay")),
         "playfair_display_semibold": ("library_playfair_display_static_playfairdisplay_semibold", dict(display_name="Playfair Display SemiBold", source="https://github.com/google/fonts/tree/main/ofl/playfairdisplay")),

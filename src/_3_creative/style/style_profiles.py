@@ -17,6 +17,7 @@ class ContentCategory(str, Enum):
     SPORTS = "sports"
     CINEMATIC_STORY = "cinematic-story"
     OTHER = "other"
+    UNKNOWN = "unknown"
 
 
 class PodcastFormat(str, Enum):
@@ -147,16 +148,25 @@ class CaptionBehaviorPolicy:
     fallback_placement: PlacementPolicyType = PlacementPolicyType.BOTTOM_CENTER_SAFE
 
 
-_DEFAULT_PROFILE = StyleProfile(
+_EDITORIAL_PROFILE = StyleProfile(
     StyleFamily.CLEAN_EDITORIAL,
     PlacementPolicyType.BOTTOM_CENTER_SAFE,
     FontCategory.EDITORIAL_SANS,
     white_glow_highlight_alpha=75,
+    caption_style_preset="clean-editorial",
+)
+_DEFAULT_PROFILE = StyleProfile(
+    StyleFamily.CLEAN_EDITORIAL,
+    PlacementPolicyType.BOTTOM_CENTER_SAFE,
+    FontCategory.UNIVERSAL_FALLBACK,
+    white_glow_highlight_alpha=75,
+    caption_style_preset="universal-fallback",
 )
 _CATEGORY_PROFILES = {
-    ContentCategory.OTHER: _DEFAULT_PROFILE,
-    ContentCategory.PODCAST_INTERVIEW: _DEFAULT_PROFILE,
-    ContentCategory.TALKING_HEAD: _DEFAULT_PROFILE,
+    ContentCategory.UNKNOWN: _DEFAULT_PROFILE,
+    ContentCategory.OTHER: _EDITORIAL_PROFILE,
+    ContentCategory.PODCAST_INTERVIEW: _EDITORIAL_PROFILE,
+    ContentCategory.TALKING_HEAD: _EDITORIAL_PROFILE,
     ContentCategory.EDUCATIONAL_TUTORIAL: StyleProfile(
         StyleFamily.INFORMATIVE,
         PlacementPolicyType.BOTTOM_CENTER_SAFE,
@@ -282,6 +292,7 @@ _CATEGORY_BEHAVIORS = {
         ),
     ),
     ContentCategory.OTHER: _CONSERVATIVE_BEHAVIOR,
+    ContentCategory.UNKNOWN: _CONSERVATIVE_BEHAVIOR,
 }
 
 STYLE_FAMILY_FONT_CATEGORIES = {
@@ -298,17 +309,33 @@ def default_font_category(style_family: StyleFamily | str) -> FontCategory:
     return STYLE_FAMILY_FONT_CATEGORIES[StyleFamily(style_family)]
 
 
-def resolve_style_profile(category: ContentCategory | str) -> StyleProfile:
-    """Resolve a valid content category to its deterministic visual profile."""
-    return _CATEGORY_PROFILES.get(ContentCategory(category), _DEFAULT_PROFILE)
+def resolve_style_profile(category: ContentCategory | str | None) -> StyleProfile:
+    """Resolve a valid content category to its deterministic visual profile.
+    
+    If category is UNKNOWN, OTHER, None, or unapproved/unsupported,
+    strictly return the universal fallback profile.
+    """
+    if not category:
+        return _DEFAULT_PROFILE
+    try:
+        norm = ContentCategory(category)
+        return _CATEGORY_PROFILES.get(norm, _DEFAULT_PROFILE)
+    except (ValueError, KeyError):
+        return _DEFAULT_PROFILE
 
 
 def resolve_caption_behavior_policy(
-    category: ContentCategory | str,
+    category: ContentCategory | str | None,
     *,
     manual_override: CaptionBehaviorPolicy | None = None,
 ) -> CaptionBehaviorPolicy:
     """Resolve manual override, then category policy, then conservative fallback."""
     if manual_override is not None:
         return manual_override
-    return _CATEGORY_BEHAVIORS.get(ContentCategory(category), _CONSERVATIVE_BEHAVIOR)
+    if not category:
+        return _CONSERVATIVE_BEHAVIOR
+    try:
+        norm = ContentCategory(category)
+        return _CATEGORY_BEHAVIORS.get(norm, _CONSERVATIVE_BEHAVIOR)
+    except (ValueError, KeyError):
+        return _CONSERVATIVE_BEHAVIOR

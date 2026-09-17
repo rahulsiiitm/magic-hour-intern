@@ -27,6 +27,7 @@ class FontCategory(str, Enum):
     SCRIPT_ELEGANT = "script-elegant"
     PLAYFUL_ROUNDED = "playful-rounded"
     CREATOR_SOCIAL = "creator-social"
+    UNIVERSAL_FALLBACK = "universal-fallback"
 
 
 @dataclass(frozen=True)
@@ -150,6 +151,17 @@ FONT_PROFILES: dict[FontCategory, tuple[FontProfile, ...]] = {
     FontCategory.CREATOR_SOCIAL: (
         FontProfile("creator-poppins", FontCategory.CREATOR_SOCIAL,
                     "poppins_semibold", "poppins_extra_bold", "semibold", "extra-bold", hero_scale=1.10),
+    ),
+    FontCategory.UNIVERSAL_FALLBACK: (
+        FontProfile(
+            "universal-fallback-montserrat-allura",
+            FontCategory.UNIVERSAL_FALLBACK,
+            body_font="montserrat_medium",
+            hero_font="allura_regular",
+            body_style="medium",
+            hero_style="script",
+            hero_scale=1.45,
+        ),
     ),
 }
 

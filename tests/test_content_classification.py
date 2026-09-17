@@ -316,7 +316,7 @@ class PipelineClassificationTests(unittest.TestCase):
                 self._run(config, diagnostics)
             observed = diagnostics.call_args.args[0]
             self.assertIs(observed.content_classification.category, ContentCategory.OTHER)
-            self.assertEqual(observed.caption_style_preset, "clean-editorial")
+            self.assertEqual(observed.caption_style_preset, "universal-fallback")
             self.assertEqual(observed.resolved_layout.position, "bottom-center-safe")
 
     def test_automatic_categories_produce_distinct_resolved_visual_styles(self):

@@ -75,8 +75,8 @@ def resolve_production_template(
         return TemplateSelection("cinematic/minimal", preset, 1, common)
 
     return TemplateSelection(
-        "fallback/clean-editorial",
-        CaptionStylePresetName.CLEAN_EDITORIAL,
+        "fallback/universal-fallback",
+        CaptionStylePresetName.UNIVERSAL_FALLBACK,
         TEMPLATE_REGISTRY_VERSION,
         (*common, "fallback:unknown-profile"),
         fallback=True,

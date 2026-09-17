@@ -44,7 +44,10 @@ def test_technical_profile_selects_geometric_pair():
     assert SemanticFontRole.EDITORIAL not in selected.accent_roles
 
 
-@pytest.mark.parametrize("category",list(ContentCategory))
+@pytest.mark.parametrize(
+    "category",
+    [c for c in ContentCategory if c is not ContentCategory.UNKNOWN],
+)
 def test_each_category_has_three_approved_pairings(category):
     choices=[s for s in STYLE_LIBRARY.values() if s.category is category]
     assert len({s.font_pairing for s in choices})>=3

@@ -26,6 +26,7 @@ class CaptionStylePresetName(str, Enum):
     PODCAST_SHORT_EDITORIAL = "podcast-short-editorial"
     PODCAST_SHORT_CALLIGRAPHY = "podcast-short-calligraphy"
     PODCAST_SHORT_SIGNATURE = "podcast-short-signature"
+    UNIVERSAL_FALLBACK = "universal-fallback"
 
 
 class AnimationPolicy(str, Enum):
@@ -193,6 +194,18 @@ for name, font in (
         name=name, hero_font=font,
     )
 
+CAPTION_STYLE_PRESETS[CaptionStylePresetName.UNIVERSAL_FALLBACK] = CaptionStylePreset(
+    CaptionStylePresetName.UNIVERSAL_FALLBACK,
+    StyleFamily.CLEAN_EDITORIAL,
+    FontCategory.UNIVERSAL_FALLBACK,
+    "montserrat_medium", "allura_regular",
+    1.00, 1.45, "#F7E7CE", False, -0.010, 0.0, -0.020, 1,
+    AnimationPolicy.SUBTLE,
+    True, 200, 0.96, 0.008, 110, 150,
+    150, 0.035, 0.055,
+    True, 45, 65, 0.060, 0.92,
+)
+
 
 FONT_FAMILY_BY_KEY = {
     "italianno_regular": "Italianno",
@@ -201,6 +214,7 @@ FONT_FAMILY_BY_KEY = {
     "roboto_bold": "Roboto",
     "montserrat_bold": "Montserrat",
     "montserrat_extra_bold": "Montserrat",
+    "montserrat_medium": "Montserrat",
     "allura_regular": "Allura",
     "instrument_serif_italic": "Instrument Serif",
     "space_grotesk_medium": "Space Grotesk",
@@ -230,6 +244,7 @@ FONT_STYLE_BY_KEY = {
     "roboto_bold": "bold",
     "montserrat_bold": "bold",
     "montserrat_extra_bold": "extra-bold",
+    "montserrat_medium": "medium",
     "allura_regular": "script",
     "instrument_serif_italic": "italic",
     "space_grotesk_medium": "medium",
@@ -259,6 +274,7 @@ FONT_TYPOGRAPHY_CLASS_BY_KEY = {
     "roboto_bold": "neutral-sans",
     "montserrat_bold": "geometric-sans",
     "montserrat_extra_bold": "geometric-sans",
+    "montserrat_medium": "geometric-sans",
     "allura_regular": "script",
     "instrument_serif_italic": "italic-serif",
     "space_grotesk_medium": "geometric-sans",

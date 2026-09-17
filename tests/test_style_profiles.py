@@ -70,7 +70,7 @@ class StyleProfileTests(unittest.TestCase):
         self.assertEqual({c.name for c in ContentCategory}, {
             'PODCAST_INTERVIEW', 'TALKING_HEAD', 'EDUCATIONAL_TUTORIAL',
             'PRODUCT_TECH', 'SOCIAL_ENTERTAINMENT', 'GAMING_STREAM', 'SPORTS',
-            'CINEMATIC_STORY', 'OTHER',
+            'CINEMATIC_STORY', 'OTHER', 'UNKNOWN',
         })
         self.assertEqual(len(StyleFamily), 6)
         self.assertEqual(len(PlacementPolicyType), 5)
@@ -80,8 +80,10 @@ class StyleProfileTests(unittest.TestCase):
             self.assertIs(config.content_category, category)
         with self.assertRaises(ValueError):
             PipelineConfig('in.mp4', 'out.mp4', StyleConfig(), LayoutConfig(), ai_creative=False, content_category='invalid')
-        with self.assertRaises(ValueError):
-            resolve_style_profile('invalid')
+        # resolve_style_profile silently returns the universal fallback for any
+        # unrecognized string (consistent with the universal-fallback policy).
+        fallback = resolve_style_profile('invalid')
+        self.assertEqual(fallback.caption_style_preset, 'universal-fallback')
 
     def test_profiles_and_fallback_are_immutable(self):
         expected_families = {
@@ -107,7 +109,7 @@ class StyleProfileTests(unittest.TestCase):
             category: resolve_caption_behavior_policy(category)
             for category in ContentCategory
         }
-        self.assertEqual(len(policies), 9)
+        self.assertEqual(len(policies), 10)
         for policy in policies.values():
             self.assertEqual(
                 policy.fallback_placement,
