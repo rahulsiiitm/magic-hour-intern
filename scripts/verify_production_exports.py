@@ -36,8 +36,8 @@ def run_export_and_verify():
     out_dir = Path("benchmarks/outputs")
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    portrait_input = Path("benchmarks/inputs/bucket_wheel_excavator_01.mp4")
-    landscape_input = Path("benchmarks/inputs/tom_holland_production_test_12s.mp4")
+    portrait_input = Path("assets/inputs/asus_product_tech.mp4")
+    landscape_input = Path("assets/inputs/tom_holland_social_anxiety_01.mp4")
 
     # =========================================================================
     # 1. NORMAL portrait

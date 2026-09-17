@@ -623,3 +623,21 @@ during speech. Trim silent post-speech hold at a cut instead of moving it.
 Validated styling features belong in the normal pipeline and existing renderer.
 Comparison tooling may invoke that pipeline with feature flags, but must not
 implement a separate styling or subtitle rendering path.
+
+---
+
+# 32. Dedicated Benchmark and Evaluation Inputs
+
+Do NOT use videos from `benchmarks/inputs/` for new evaluations, exports, or benchmarks.
+Always use the dedicated videos located in `assets/inputs/`:
+- Portrait videos:
+  - `assets/inputs/asus_product_tech.mp4` (720x1280)
+  - `assets/inputs/dying_father_promise_story_clip.mp4` (720x1280)
+- Landscape videos:
+  - `assets/inputs/tom_holland_social_anxiety_01.mp4` (1886x1060)
+  - `assets/inputs/how_to_speak_better_clip.mp4` (1886x1060)
+  - `assets/inputs/psychology_of_discipline_clip.mp4` (1886x1060)
+  - `assets/inputs/smriti_mandhana_emotions_interview_clip.mp4` (1886x1060)
+  - `assets/inputs/breaking_habits_neural_trick_clip.mp4` (1886x1060)
+  - `assets/inputs/you_are_not_lazy_motivation_clip.mp4` (1886x1060)
+

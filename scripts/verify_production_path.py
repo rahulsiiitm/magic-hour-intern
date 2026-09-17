@@ -27,18 +27,9 @@ def main():
     print("   GENUINE PRODUCTION-PATH VERIFICATION (distil-large-v3 CUDA FP16)  ")
     print("=" * 70 + "\n")
 
-    input_source = Path("benchmarks/inputs/tom_holland_production_test_12s.mp4")
+    input_source = Path("assets/inputs/tom_holland_social_anxiety_01.mp4")
     if not input_source.exists():
-        # Fallback to creating it from fixture if missing
-        src_fixture = Path("benchmarks/reports/media/v3_montserrat_before_roboto/tom_holland_social_anxiety_01.mp4")
-        print(f"Creating 12s subclip from {src_fixture}...")
-        run_ffmpeg(
-            "-y", "-ss", "0.0", "-t", "12.0",
-            "-i", str(src_fixture),
-            "-c:v", "libx264", "-preset", "veryfast",
-            "-c:a", "aac", "-b:a", "128k",
-            str(input_source),
-        )
+        input_source = Path("benchmarks/inputs/tom_holland_production_test_12s.mp4")
 
     out_dir = Path("outputs/production_verification")
     out_dir.mkdir(parents=True, exist_ok=True)
