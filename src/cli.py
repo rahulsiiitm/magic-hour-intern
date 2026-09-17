@@ -40,7 +40,7 @@ if getattr(sys, "frozen", False):
     _PACKAGE_DIR = Path(sys._MEIPASS) / "src"
 else:
     _PACKAGE_DIR = Path(__file__).resolve().parent
-_DEFAULT_FONT = FONTS_DIR / "Space_Grotesk" / "static" / "SpaceGrotesk-Bold.ttf"
+_DEFAULT_FONT = FONTS_DIR / "Inter" / "static" / "Inter_24pt-Medium.ttf"
 
 
 def _validate_hex_color(

@@ -76,7 +76,15 @@ class CaptionStylePresetTests(unittest.TestCase):
                 metadata = caption_style_preset_metadata(name, style)
                 self.assertTrue(Path(style.font_path).is_file())
                 self.assertTrue(Path(style.editorial_font_path).is_file())
-                self.assertNotEqual(style.font_path, style.editorial_font_path)
+                if name is CaptionStylePresetName.NORMAL_SUBTITLE:
+                    self.assertEqual(style.font_path, style.editorial_font_path)
+                    self.assertEqual(style.editorial_scale, 1.00)
+                    self.assertEqual(style.editorial_word_limit, 0)
+                else:
+                    self.assertNotEqual(style.font_path, style.editorial_font_path)
+                    self.assertGreaterEqual(style.editorial_scale, 1.12)
+                    self.assertLessEqual(style.editorial_scale, 1.50)
+                    self.assertEqual(style.editorial_word_limit, 1)
                 self.assertFalse(metadata["fallback_used"])
                 self.assertEqual(metadata["caption_style_preset"], name.value)
                 self.assertEqual(metadata["font_size"], style.font_size)
@@ -85,11 +93,8 @@ class CaptionStylePresetTests(unittest.TestCase):
                     metadata["hero_effective_size"],
                     round(style.font_size * style.editorial_scale),
                 )
-                self.assertGreaterEqual(style.editorial_scale, 1.12)
-                self.assertLessEqual(style.editorial_scale, 1.50)
                 self.assertEqual(metadata["keyword_color"], style.highlight_color)
                 self.assertEqual(metadata["stroke"]["width"], 0)
-                self.assertEqual(style.editorial_word_limit, 1)
 
     def test_presets_do_not_collapse_to_one_visual_configuration(self):
         configurations = set()
@@ -186,6 +191,11 @@ class CaptionStylePresetTests(unittest.TestCase):
                     if any(word.is_current and word.font_role.value == "editorial"
                            for word in state.rendered_words)
                 ]
+                if name is CaptionStylePresetName.NORMAL_SUBTITLE:
+                    self.assertEqual(hero_states, [])
+                    bbox = SubtitleRenderer(self.video, style).render(states[-1]).getbbox()
+                    self.assertIsNotNone(bbox)
+                    continue
                 self.assertTrue(hero_states)
                 first_hero = next(
                     word for word in hero_states[0].rendered_words if word.is_current

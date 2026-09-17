@@ -5,9 +5,9 @@ bundled in the package; rendering does not download fonts or substitute them.
 
 | Registry key | File | Source | License file |
 | --- | --- | --- | --- |
-| akzidenz_grotesk_medium | SpaceGrotesk-Medium.ttf | [Google Fonts Space Grotesk](https://github.com/google/fonts/tree/main/ofl/spacegrotesk) | OFL-SpaceGrotesk.txt |
-| akzidenz_grotesk_bold | SpaceGrotesk-Bold.ttf | [Google Fonts Space Grotesk](https://github.com/google/fonts/tree/main/ofl/spacegrotesk) | OFL-SpaceGrotesk.txt |
-| akzidenz_grotesk_regular | SpaceGrotesk-Medium.ttf | [Google Fonts Space Grotesk](https://github.com/google/fonts/tree/main/ofl/spacegrotesk) | OFL-SpaceGrotesk.txt |
+| akzidenz_grotesk_medium | Inter_24pt-Medium.ttf | [Google Fonts Inter](https://github.com/google/fonts/tree/main/ofl/inter) | OFL-Inter.txt |
+| akzidenz_grotesk_bold | Inter_24pt-Medium.ttf | [Google Fonts Inter](https://github.com/google/fonts/tree/main/ofl/inter) | OFL-Inter.txt |
+| akzidenz_grotesk_regular | Inter_24pt-Medium.ttf | [Google Fonts Inter](https://github.com/google/fonts/tree/main/ofl/inter) | OFL-Inter.txt |
 | italianno_regular | Italianno-Regular.ttf | [Google Fonts Italianno](https://github.com/google/fonts/tree/main/ofl/italianno) | OFL-Italianno.txt |
 | great_vibes_regular | GreatVibes-Regular.ttf | [Google Fonts Great Vibes](https://github.com/google/fonts/tree/main/ofl/greatvibes) | OFL-GreatVibes.txt |
 | parisienne_regular | Parisienne-Regular.ttf | [Google Fonts Parisienne](https://github.com/google/fonts/tree/main/ofl/parisienne) | OFL-Parisienne.txt |

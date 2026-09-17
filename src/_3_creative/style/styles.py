@@ -22,7 +22,7 @@ from ..typography.font_profiles import resolve_font_profile
 from ..typography.typography import FONTS_DIR, FontPair, resolve_font_pair
 
 
-DEFAULT_NORMAL_FONT = "Space_Grotesk/static/SpaceGrotesk-Bold.ttf"
+DEFAULT_NORMAL_FONT = "Inter/static/Inter_24pt-Medium.ttf"
 DEFAULT_EDITORIAL_FONT = "Allura/Allura-Regular.ttf"
 DEFAULT_V1_NORMAL_FONT = "Montserrat/static/Montserrat-Bold.ttf"
 
@@ -384,7 +384,7 @@ def get_bundled_font_path(font_name: str) -> Path:
         akzidenz_matches = list(FONTS_DIR.glob("**/*[Aa]kzidenz*"))
         if akzidenz_matches:
             return akzidenz_matches[0]
-        return FONTS_DIR / "Space_Grotesk" / "static" / "SpaceGrotesk-Bold.ttf"
+        return FONTS_DIR / "Inter" / "static" / "Inter_24pt-Medium.ttf"
     fallback = FONTS_DIR / DEFAULT_NORMAL_FONT
     if fallback.is_file():
         return fallback

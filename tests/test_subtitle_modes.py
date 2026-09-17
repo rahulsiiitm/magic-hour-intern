@@ -116,7 +116,9 @@ def test_normal_subtitle_preset_properties():
 
     # Uses Akzidenz Grotesk typography for clean, neutral delivery
     assert preset.primary_font == "akzidenz_grotesk_medium"
-    assert preset.hero_font == "akzidenz_grotesk_bold"
+    assert preset.hero_font == "akzidenz_grotesk_medium"
+    assert preset.hero_scale == 1.00
+    assert preset.max_emphasis_words == 0
     assert FONT_FAMILY_BY_KEY[preset.primary_font] == "Akzidenz Grotesk"
 
 
@@ -130,11 +132,16 @@ def test_normal_mode_uses_akzidenz_grotesk_rather_than_montserrat():
 
     # Verify font metadata reports Akzidenz Grotesk
     from src._3_creative.style.caption_style_presets import caption_style_preset_metadata
+    from src._3_creative.typography.typography import FONT_REGISTRY
     style = StyleConfig(style_v3=True)
     meta = caption_style_preset_metadata(preset, style)
     assert meta["normal_font_family"] == "Akzidenz Grotesk"
     assert meta["hero_font_family"] == "Akzidenz Grotesk"
     assert "Montserrat" not in meta["normal_font_family"]
+    # Verify underlying file is Inter 24pt Medium (neutral Neo-Grotesque with weight 500, no bold)
+    primary_config = FONT_REGISTRY[preset.primary_font]
+    assert primary_config.path.name == "Inter_24pt-Medium.ttf"
+    assert primary_config.weight == 500
 
 
 # ---------------------------------------------------------------------------
