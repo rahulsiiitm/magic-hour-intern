@@ -1,2 +1,3 @@
 from .models import *
-from . import models
+from .contracts import *
+from . import models, contracts

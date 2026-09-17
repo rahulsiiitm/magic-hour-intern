@@ -8,7 +8,7 @@ from enum import Enum
 from typing import Protocol, Sequence
 
 from src.core.models import Word
-from src._3_creative.style.style_profiles import ContentCategory
+from src.core.contracts import ContentCategory
 
 
 MIN_CONTENT_CONFIDENCE = 0.60

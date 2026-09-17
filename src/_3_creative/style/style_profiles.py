@@ -7,41 +7,11 @@ from ..._4_layout.caption_composition import CaptionComposition
 from ..typography.font_profiles import FontCategory
 
 
-class ContentCategory(str, Enum):
-    PODCAST_INTERVIEW = "podcast-interview"
-    TALKING_HEAD = "talking-head"
-    EDUCATIONAL_TUTORIAL = "educational-tutorial"
-    PRODUCT_TECH = "product-tech"
-    SOCIAL_ENTERTAINMENT = "social-entertainment"
-    GAMING_STREAM = "gaming-stream"
-    SPORTS = "sports"
-    CINEMATIC_STORY = "cinematic-story"
-    OTHER = "other"
-    UNKNOWN = "unknown"
-
-
-class SubtitleMode(str, Enum):
-    """User-facing subtitle rendering mode.
-
-    CREATIVE  — Full creative engine: category-specific styling, semantic
-                phrase prominence (PRIMARY/KEYWORD roles), visual placement
-                analysis, and Universal Fallback for unrecognized content.
-
-    NORMAL    — Predictable, conventional rendering: fixed bottom-center-safe
-                placement, body-only typography, no creative role presentation.
-                Semantic analysis may still run internally for pipeline
-                compatibility, but visual output is never differentiated.
-    """
-    CREATIVE = "creative"
-    NORMAL = "normal"
-
-
-
-class PodcastFormat(str, Enum):
-    """Delivery format for a podcast/talking-head video."""
-
-    SHORT_CLIP = "short-clip"
-    LONG_FORM = "long-form"
+from src.core.contracts import (
+    ContentCategory,
+    PodcastFormat,
+    SubtitleMode,
+)
 
 
 PODCAST_SHORT_CLIP_MAX_SECONDS = 60.0

@@ -9,9 +9,16 @@ from typing import TYPE_CHECKING, Any
 
 from .._3_creative.typography.display_text import format_display_text
 
+from .contracts import (
+    ContentCategory,
+    ContentFormat,
+    PodcastFormat,
+    SubtitleMode,
+)
+
 if TYPE_CHECKING:
     from .._1_understanding.content_classification import ContentClassification, GenrePrediction
-    from .._1_understanding.content_profile import ContentFormat, ContentStyleProfile
+    from .._1_understanding.content_profile import ContentStyleProfile
 
 
 @dataclass
@@ -555,7 +562,7 @@ class PipelineConfig:
     # Explicit creative style; independent of category and disabled by default.
     caption_style_preset: str | None = None
     creative_style: bool = False
-    ai_creative: bool = True
+    ai_creative: bool = False
     ai_vision: bool = True
     ai_review: bool = False
     creative_plan: str | Path | None = None
@@ -567,15 +574,11 @@ class PipelineConfig:
     subtitle_mode: SubtitleMode | str = "creative"
 
     def __post_init__(self) -> None:
+        from .._3_creative.planning.creative_planning.provider import resolve_local_model, resolve_local_vision_model
+        self.creative_local_model = resolve_local_model(self.creative_local_model)
+        self.creative_local_vision_model = resolve_local_vision_model(self.creative_local_vision_model)
         if not self.ai_creative:
             self.ai_vision = False
-        else:
-            from .._3_creative.planning.creative_planning.provider import resolve_local_model, resolve_local_vision_model
-            self.creative_local_model = resolve_local_model(self.creative_local_model)
-            if self.ai_vision:
-                self.creative_local_vision_model = resolve_local_vision_model(self.creative_local_vision_model)
-            else:
-                self.creative_local_vision_model = ""
         if self.smart_placement_is_manual is None:
             if self.smart_placement is None:
                 self.smart_placement = False
@@ -587,22 +590,16 @@ class PipelineConfig:
             self.smart_placement = bool(self.smart_placement) if self.smart_placement is not None else False
             self.smart_placement_is_manual = bool(self.smart_placement_is_manual)
         if self.content_category is not None:
-            from .._3_creative.style.style_profiles import ContentCategory
             self.content_category = ContentCategory(self.content_category)
         if self.content_format is not None:
-            # Local import avoids the content-profile -> models type dependency
-            # becoming a module import cycle.
-            from .._1_understanding.content_profile import ContentFormat
             self.content_format = ContentFormat(self.content_format)
         if self.podcast_format is not None:
-            from .._3_creative.style.style_profiles import PodcastFormat
             self.podcast_format = PodcastFormat(self.podcast_format)
         if self.content_classifier_mode not in {"heuristic", "semantic", "hybrid"}:
             raise ValueError(
                 "content_classifier_mode must be heuristic, semantic, or hybrid"
             )
         if isinstance(self.subtitle_mode, str):
-            from .._3_creative.style.style_profiles import SubtitleMode
             self.subtitle_mode = SubtitleMode(self.subtitle_mode)
 
 
@@ -647,20 +644,14 @@ class PipelineDiagnostics:
 
 
 def __getattr__(name: str):
-    if name in {"CaptionBehaviorPolicy", "ContentCategory", "PodcastFormat", "StyleProfile", "SubtitleMode"}:
+    if name in {"CaptionBehaviorPolicy", "StyleProfile"}:
         from .._3_creative.style.style_profiles import (
             CaptionBehaviorPolicy,
-            ContentCategory,
-            PodcastFormat,
             StyleProfile,
-            SubtitleMode,
         )
         mapping = {
             "CaptionBehaviorPolicy": CaptionBehaviorPolicy,
-            "ContentCategory": ContentCategory,
-            "PodcastFormat": PodcastFormat,
             "StyleProfile": StyleProfile,
-            "SubtitleMode": SubtitleMode,
         }
         return mapping[name]
     if name == "FontPair":

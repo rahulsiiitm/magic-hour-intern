@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .content_classification import TranscriptGenreClassifier, VideoGenre, genre_to_content_category
-from src._3_creative.style.style_profiles import ContentCategory
+from src.core.contracts import ContentCategory
 
 
 @dataclass(frozen=True)

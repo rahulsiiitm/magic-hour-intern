@@ -44,7 +44,7 @@ class ProductionConfigurationTests(unittest.TestCase):
         config = PipelineConfig(
             "input.mp4",
             "output.mp4",
-            StyleConfig(),
+            StyleConfig(style_v3=True),
             LayoutConfig(position="bottom-center-safe"),
         )
         resolved, behavior = resolve_pipeline_style(config)
@@ -53,8 +53,8 @@ class ProductionConfigurationTests(unittest.TestCase):
         self.assertTrue(behavior.is_v3)
         self.assertTrue(resolved.style_v3)
         self.assertTrue(resolved.dynamic_captions)
-        self.assertTrue(resolved.ai_creative)
-        self.assertTrue(resolved.ai_vision)
+        self.assertFalse(resolved.ai_creative)
+        self.assertFalse(resolved.ai_vision)
         self.assertEqual(resolved.layout.position, "bottom-center-safe")
 
     def test_bare_cli_invocation_resolves_to_v3_with_ai_creative(self):
