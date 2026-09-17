@@ -1,7 +1,13 @@
 # Production Creative Caption System — Architecture & Implementation Plan
 
-**Status:** In implementation  
-**Date:** 15 September 2026  
+> [!WARNING]
+> **SUPERSEDED / HISTORICAL DESIGN DOCUMENT (15 September 2026)**  
+> This plan documented an interim 8-layer design (`src/policies/`, `src/planning/`, `src/rendering/`) that was subsequently refactored into the canonical 6-layer architecture (`_0_media` through `_5_render`).  
+> **Authoritative Current Contract:** See [docs/SYSTEM_ARCHITECTURE.md](docs/SYSTEM_ARCHITECTURE.md).  
+> **Canonical Target Architecture:** See [docs/CREATIVE_ENGINE_ARCHITECTURE.md](docs/CREATIVE_ENGINE_ARCHITECTURE.md).
+
+**Status:** Superseded / Historical Reference  
+**Original Date:** 15 September 2026  
 **Scope:** Layered, profile-driven creative captioning pipeline with modular per-genre style policies and deterministic rendering.  
 **Core Decision:** Multimodal models analyze and classify; bounded per-genre policies and deterministic compilers own typography, geometry, and final visual pixels.
 

@@ -18,7 +18,7 @@ Local, content-aware, production-grade subtitle generation for video. Magic Hour
 ## Visual Showcase & Architecture
 
 ### System Architecture Pipeline
-Magic Hour operates on a layered, unidirectional creative pipeline where multimodal models understand and rank, while deterministic code and bounded per-genre policies own the final visual result.
+Magic Hour operates on a modular, decoupled architecture where multimodal models understand and rank, while deterministic code and bounded policies own the final visual result.
 
 ![System Architecture Overview](docs/assets/architecture_overview.png)
 
@@ -119,6 +119,7 @@ python -m src input.mp4 -o output.mp4 \
 
 | Flag | Description |
 | --- | --- |
+| `--subtitle-mode <mode>` | Selects subtitle mode: `creative` (full dynamic engine) or `normal` (safe, conventional, bottom-center). |
 | `--style v3` | Selects the modern V3 rendering and styling engine (default recommended). |
 | `--dynamic-captions` | Enables dynamic progressive word reveals and animated caption states. |
 | `--phrase-aware-chunking` | Activates global phrase-aware chunking for natural linguistic pauses. |
@@ -141,28 +142,31 @@ python -m src --help
 
 ## Subsystem Architecture
 
+The codebase is organized into six decoupled domain layers defining modular ownership boundaries rather than a rigid numeric execution chain (runtime orchestration interleaves Layer 1 understanding and Layer 2 speech stages as needed):
+
 ```text
 src/
-├── _0_media/             # Layer 0: Media I/O (FFmpeg wrapper, probing, audio demuxing, compositing)
-├── _1_understanding/   # Layer 1: Multimodal Classification (semantic genre, CLIP visual genre, tone)
-├── _2_speech/            # Layer 2: Audio Pipeline (transcription, alignment, prosody, word prominence)
-├── policies/             # Layer 4: Per-Genre Style Policies (podcast, tech, educational, story, etc.)
-├── planning/             # Layer 3 & 5: Creative Planning (plan compiler, placement geometry, occlusion)
-├── rendering/            # Layer 6 & 7: Rasterization & Encoding (layout engine, Pillow renderer)
-└── pipeline.py           # Top-level pipeline orchestrator
+├── _0_media/          # Layer 0: Media I/O (FFmpeg probing, 16 kHz audio demuxing, frame sampling)
+├── _1_understanding/  # Layer 1: Multimodal Understanding (semantic genre, CLIP visual genre, vision evidence)
+├── _2_speech/         # Layer 2: Speech Pipeline (faster-whisper, acoustic alignment, phrase chunking, prosody)
+├── _3_creative/       # Layer 3: Creative Direction (phrase prominence, style profiles, presets, placement policies)
+├── _4_layout/         # Layer 4: Deterministic Layout (text measurement, line breaking, bounding boxes, safe margins)
+├── _5_render/         # Layer 5: Rasterization & Compositing (Pillow renderer, animation, compositing, FFmpeg export)
+├── core/              # Core data models, pipeline configuration, and diagnostic schemas
+└── pipeline.py        # Top-level pipeline orchestrator
 ```
 
 ### Module Responsibilities
 
 | Subsystem | Core Modules | Primary Responsibility |
 | --- | --- | --- |
-| **Media I/O (L0)** | `src/_0_media/` | Container probing, 16 kHz audio demuxing, frame sampling, video encoding, and atomic promotion. |
-| **Understanding (L1)** | `src/_1_understanding/` | Multimodal classification (`content_profile.py`, `semantic_genre.py`, `visual_genre.py`). |
-| **Speech (L2)** | `src/_2_speech/` | Audio demuxing, faster-whisper transcription, acoustic alignment, prosody, and word prominence scoring. |
-| **Policies (L4)** | `src/policies/`, `template_registry.py`, `palette_registry.py` | Per-genre design rules, curated font profiles, bounded color palettes, and motion bounds. |
-| **Planning (L3/L5)** | `caption_chunker_v2.py`, `placement.py`, `podcast_placement.py`, `occlusion.py` | Phrase chunking, spatial geometry envelope, safe margin enforcement, and plan compilation. |
-| **Rendering (L6/L7)** | `layout.py`, `renderer.py`, `typography.py` | State rasterization, progressive reveals, typography glyph validation. |
-| **Studio & CLI** | `web/server.py`, `cli.py`, `scripts/run_web.py` | REST APIs, HTTP Range streaming, CLI parameters, and developer diagnostics. |
+| **Media I/O (L0)** | `src/_0_media/` | Container probing, 16 kHz audio demuxing, frame sampling. Never composites video. |
+| **Understanding (L1)** | `src/_1_understanding/` | Content classification (`content_profile.py`, `semantic_genre.py`, `visual_genre.py`) and YOLO/YuNet vision evidence. |
+| **Speech (L2)** | `src/_2_speech/` | faster-whisper transcription, Wav2Vec2 acoustic alignment, normalizer, and phrase-aware chunker. |
+| **Creative (L3)** | `src/_3_creative/` | Semantic phrase prominence (`primary_span`), style profiles, category presets, placement policies, and visual candidate safety. |
+| **Layout (L4)** | `src/_4_layout/` | Deterministic typography measurement, line breaking, wrapping, bounding box containment, collision clamping. |
+| **Render (L5)** | `src/_5_render/` | State rasterization, animation execution, video compositing, FFmpeg multiplexing, export validation. |
+| **Studio & CLI** | `web/server.py`, `cli.py`, `scripts/run_web.py` | Browser studio, REST APIs, CLI parsing, and developer diagnostics. |
 
 ---
 
@@ -170,12 +174,13 @@ src/
 
 Magic Hour enforces strict invariant safety rules across all production rendering:
 
-1. **No Top Placements**: Normal production candidate generation excludes all top/upper anchors. Manual top requests resolve to `bottom-center-safe`.
-2. **Anchor Stability**: A continuously visible caption block keeps a single base anchor for its entire duration. Word animations alter opacity, scale, and reveals—never base spatial placement.
-3. **Cut-Aware Hold Trimming**: Continuous speech flows across camera cuts; only silent post-speech holds are trimmed at cut boundaries to prevent jarring jumps.
-4. **Subject Safety First**: Safe placement precedes occlusion compositing. Text is never shifted into illegible regions or placed over speaker faces.
-5. **Deterministic Precedence**: Explicit user flags (`--caption-style-preset`, `--content-format`) always take strict precedence over automated classification heuristics.
-6. **Transactional MP4 Promotion**: Renders stage to temporary files and atomically promote only upon verification; interrupted jobs never leave corrupt outputs.
+1. **NORMAL vs. CREATIVE Isolation**: Normal mode guarantees deterministic, conventional bottom-center-safe placement without creative word-by-word styling.
+2. **No Top Placements**: Normal production candidate generation excludes all top/upper anchors. Manual top requests resolve to `bottom-center-safe`.
+3. **Anchor Stability**: A continuously visible caption block keeps a single base anchor for its entire duration. Word animations alter opacity, scale, and reveals—never base spatial placement.
+4. **Cut-Aware Hold Trimming**: Continuous speech flows across camera cuts; only silent post-speech holds are trimmed at cut boundaries to prevent jarring jumps.
+5. **Subject Safety First**: Safe placement precedes occlusion compositing. Text is never shifted into illegible regions or placed over speaker faces.
+6. **Deterministic Precedence**: Explicit user flags (`--subtitle-mode`, `--caption-style-preset`, `--content-category`) always take strict precedence over automated heuristics.
+7. **Transactional MP4 Promotion**: Renders stage to temporary files and atomically promote only upon verification; interrupted jobs never leave corrupt outputs.
 
 ---
 
@@ -197,11 +202,10 @@ python scripts/evaluate_benchmarks.py --video-id asus_product_tech
 
 ## Detailed Documentation
 
-- [Production Architecture & Implementation Plan](PRODUCTION_ARCHITECTURE_PLAN.md) — Comprehensive design specifications, layer breakdown, and roadmap.
+- [System Architecture](docs/SYSTEM_ARCHITECTURE.md) — Implemented 6-layer architecture, runtime flow, and subsystem contracts.
+- [Canonical Creative Engine Architecture](docs/CREATIVE_ENGINE_ARCHITECTURE.md) — Target creative director, design system library, seeded determinism, and migration roadmap.
 - [Codebase Audit Report](CODEBASE_AUDIT.md) — Current state, risk register, and verified test metrics.
-- [Auto-Style Architecture](docs/AUTO_STYLE_ARCHITECTURE.md) — Classification, category, and typography systems.
-- [Podcast Placement Evaluation](docs/podcast-placement-v1.md) — Speaker-adjacent and short-clip placement behavior.
-- [Font Library & Typography Guide](docs/FONT_LIBRARY.md) — Bundled fonts, pairings, and licensing metadata.
+- [Font Library & Typography Guide](docs/FONT_LIBRARY.md) — Bundled 292 fonts, pairings, and licensing metadata.
 - [Interactive Colab Demo](notebooks/Magic_Hour_Dynamic_Subtitles_Demo.ipynb) — Cloud demonstration notebook.
 
 ---

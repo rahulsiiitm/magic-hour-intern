@@ -1,6 +1,13 @@
 # Production Creative Caption System — Implementation Plan
 
-**Status:** In implementation
+
+> [!WARNING]
+> **SUPERSEDED / HISTORICAL PLAN (15 September 2026)**  
+> This implementation plan documented an earlier 8-layer proposal and interim development milestone.  
+> **Canonical Target Architecture:** See [docs/CREATIVE_ENGINE_ARCHITECTURE.md](CREATIVE_ENGINE_ARCHITECTURE.md).  
+> **Current Subsystem Contract:** See [docs/SYSTEM_ARCHITECTURE.md](SYSTEM_ARCHITECTURE.md).
+
+**Status:** Superseded / Historical Reference
 **Date:** 15 September 2026
 **Scope:** Evolve the current local-first V3 pipeline into a production-accepted, profile-driven caption system.
 **Primary decision:** Models understand and rank bounded choices; deterministic code owns the final visual result.

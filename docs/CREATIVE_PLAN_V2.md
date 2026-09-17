@@ -1,7 +1,12 @@
 # Creative Plan V2 contract
 
-This document describes `creative-plan-2`, implemented in the current
-`src/creative_planning` package. It does not describe the older
+> [!NOTE]
+> **EXPERIMENTAL / HISTORICAL SPECIFICATION**  
+> This document describes the experimental V2 local contextual planner (`src/_3_creative/planning/creative_planning`).  
+> **Target Architecture Evolution:** In the canonical target architecture, LLM/VLM reasoning operates at the **Creative Director** level (evaluating context and ranking approved Design Systems) rather than line-by-line per-caption formatting. See [docs/CREATIVE_ENGINE_ARCHITECTURE.md](CREATIVE_ENGINE_ARCHITECTURE.md).
+
+This document describes `creative-plan-2`, implemented in the
+`src/_3_creative/planning/creative_planning` package. It does not describe the older
 experimental creative planners.
 
 ## Runtime

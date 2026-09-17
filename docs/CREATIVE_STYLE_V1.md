@@ -1,5 +1,12 @@
 # Creative Style Intelligence V1
 
+> [!NOTE]
+> **HISTORICAL FOUNDATION**  
+> This document details early heuristic category-based styling rules and font pairings.  
+> **Canonical Target Architecture:** See [docs/CREATIVE_ENGINE_ARCHITECTURE.md](CREATIVE_ENGINE_ARCHITECTURE.md).  
+> **Current Subsystem Contract:** See [docs/SYSTEM_ARCHITECTURE.md](SYSTEM_ARCHITECTURE.md).
+
+
 V3 production now resolves creative intent after the existing category, caption
 chunking, and semantic hero analysis. `CreativeProfiler` derives bounded intent
 from those words and category plus three reduced frames. `StyleSelector`

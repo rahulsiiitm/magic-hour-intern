@@ -1,5 +1,11 @@
 # Local LLM/VLM caption planning
 
+> [!NOTE]
+> **EXPERIMENTAL LOCAL PLANNING**  
+> This document details experimental local LLM/VLM per-caption formatting experiments.  
+> **Target Architecture Evolution:** In the canonical target architecture, multimodal AI operates at the **Creative Director** level (evaluating context and ranking approved Design Systems) rather than raw per-caption formatting. See [docs/CREATIVE_ENGINE_ARCHITECTURE.md](../CREATIVE_ENGINE_ARCHITECTURE.md).
+
+
 The V3 pipeline has an opt-in local planning path. It uses transcript
 context to propose a video-wide identity and per-caption treatments. Optional
 vision supplies timestamped scene descriptions/protected regions and reviews

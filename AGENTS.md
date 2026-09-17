@@ -611,15 +611,40 @@ Do not optimize the codebase for imagined future requirements.
 
 # 31. Permanent Caption Product Rules
 
-Normal production candidate generation must exclude all top/upper anchors.
-Manual top requests also resolve to `BOTTOM_CENTER_SAFE`. Legacy internal
-anchors may remain for compatibility, but cannot reach production placement.
+## 1. Subtitle Modes & Placement Contracts
+- **NORMAL Mode**: Rule-driven, conventional, and safe. Production candidate
+  generation excludes all top/upper anchors. Manual top requests resolve to
+  `BOTTOM_CENTER_SAFE`. NORMAL mode remains permanently anchored to bottom-center-safe.
+- **CREATIVE Mode**: Policy-driven and expressive. Creative placement belongs
+  to individual design systems via `CreativePolicy.allowed_placements`. While
+  current production enforces portrait restrictions (`BOTTOM_CENTER_SAFE`,
+  `MIDDLE_CENTER_SAFE`), creative placement vocabulary is owned by the resolved
+  policy, not a monolithic global aesthetic rule.
+- **Global Technical Safety Invariants**: Irrespective of mode or policy, the
+  engine enforces technical safety globally: captions must remain completely
+  within the renderable frame, never violate non-clipping geometry, and preserve
+  configured platform safe zones.
 
+## 2. Placement Safety Ownership
+- **Layer 3** owns policy-level and visual candidate safety: interpreting
+  Layer 1 visual evidence (faces, subjects, clutter), scoring candidate zones,
+  and selecting anchors within the policy's allowed vocabulary.
+- **Layer 4** owns deterministic geometry, containment, wrapping, and fitting:
+  text measurement, line breaking, bounding box resolution, and hard margin clamping.
+
+## 3. Anchor & Cut Stability
 One continuously visible caption block owns one base anchor and X/Y for its
 entire display segment. Local word animation may change opacity, scale, glow,
 or reveal; it must not change the base placement. Keep position across cuts
 during speech. Trim silent post-speech hold at a cut instead of moving it.
 
+## 4. Subsystem Ownership Boundaries
+Layers 0–5 define modular ownership boundaries rather than a rigid numeric
+sequential execution chain. Runtime pipeline orchestration may interleave
+Layer 1 (understanding/vision) and Layer 2 (speech/chunking) stages based on
+pipeline dependency needs, while preserving strict dependency and ownership direction.
+
+## 5. Production Renderer Authority
 Validated styling features belong in the normal pipeline and existing renderer.
 Comparison tooling may invoke that pipeline with feature flags, but must not
 implement a separate styling or subtitle rendering path.

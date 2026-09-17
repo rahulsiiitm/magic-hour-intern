@@ -1,115 +1,155 @@
-# System architecture and next-upgrade guide
+# System Architecture & Subsystem Contract
 
-## Purpose
+**Status:** Current Production Contract & Layer Specification  
+**Date:** September 2026  
+**Canonical Documentation Chain:** [README.md](../README.md) → [docs/SYSTEM_ARCHITECTURE.md](SYSTEM_ARCHITECTURE.md) → [docs/CREATIVE_ENGINE_ARCHITECTURE.md](CREATIVE_ENGINE_ARCHITECTURE.md)
 
-This is the handoff document for the next upgrade. It records the implemented system, its boundaries, configuration precedence, verification baseline, and the smallest high-value work that remains. It describes code inspected on 11 September 2026; historical experiment documents are evidence, not the current runtime contract.
+---
 
-## Runtime flow
+## 1. Purpose
 
-`run_pipeline()` in `src/pipeline.py` is the end-to-end product orchestrator.
+This document specifies the current production runtime flow, subsystem layer contracts, decision precedence, and invariants of the Magic Hour subtitle engine. It documents the implemented 6-layer architecture (`_0_media` through `_5_render`).
 
-1. Read `VideoInfo`, extract audio, and transcribe with local `faster-whisper`.
-2. Optionally align supplied transcript text; for V3 English, optionally refine words with Wav2Vec2 acoustic alignment. Normalize numeric and transcript tokens.
-3. Resolve content category: manual category wins; otherwise optional transcript and visual predictions are fused.
-4. For podcast/talking-head content, resolve delivery format after category resolution: at or below 60 seconds is `short-clip`; longer is `long-form`. Long-form side captions use speaker-adjacent geometry derived from person envelopes, while retaining the existing overlap checks, cut-lock, and bottom-safe fallback. Short clips retain previous geometry until their creative direction is specified. Resolve style behavior, visual defaults, category policies, and explicit V3 preset. Build captions with the greedy or V3 phrase-aware chunker, then analyze tone and semantic roles.
-5. When V3 creative style is active, profile captions and sampled visual intent; `CreativeDirector` assigns approved font/effect/motion/composition treatments. Prosody may change bounded visual motion only.
-6. Build geometry and caption states. When smart placement or foreground compositing is requested, sample frames with YOLO segmentation and calculate clutter, motion, and scene-cut evidence.
-7. Select the general production placement or podcast/interview planner. Enforce bottom-safe geometry. At cuts, trim silent post-speech tail rather than move active captions.
-8. Optionally decide foreground-over-text compositing at the chosen placement. Render PNG states with Pillow and assemble source-audio MP4 with FFmpeg. Optional SRT is written beside it.
+For the long-term target creative architecture, Design System specifications, and LLM/VLM Creative Director designs, see the canonical companion document: **[docs/CREATIVE_ENGINE_ARCHITECTURE.md](CREATIVE_ENGINE_ARCHITECTURE.md)**.
 
-## Decision precedence
+---
+
+## 2. Production Layer Architecture (Layers 0–5)
+
+The production codebase is strictly organized into six decoupled domain layers under `src/`. Layers 0–5 define modular ownership boundaries rather than a rigid numeric sequential execution chain; runtime orchestration may interleave Layer 1 (understanding/vision) and Layer 2 (speech/chunking) stages based on pipeline dependency needs, while preserving strict dependency and ownership direction.
 
 ```text
-manual style / caption preset / category / explicit layout or placement
-                            ↓
-                     automatic classification
-                            ↓
-                  category behavior and font policy
-                            ↓
-             safe production placement and rendering
+Layer 0 — _0_media
+Media I/O, container probing, 16 kHz audio extraction, frame sampling
+        │
+        ▼
+Layer 1 — _1_understanding
+Visual understanding, content classification, scene evidence,
+faces/persons/products, format/category analysis
+        │
+        ▼
+Layer 2 — _2_speech
+ASR (faster-whisper), acoustic alignment (Wav2Vec2), transcript normalization,
+phrase-aware chunking, prosodic pitch/energy/pause analysis
+        │
+        ▼
+Layer 3 — _3_creative
+Semantic prominence (primary_span/keyword_spans), creative direction,
+style selection, typography intent, policy/candidate visual safety, motion intent
+        │
+        ▼
+Layer 4 — _4_layout
+Deterministic geometry, text measurement, line breaking,
+wrapping, containment, bounding boxes, collision clamping
+        │
+        ▼
+Layer 5 — _5_render
+Deterministic rasterization (Pillow), animation execution,
+compositing, FFmpeg muxing, post-export validation
 ```
 
-Automatic analysis can choose among approved policies; it must not silently override an explicit user choice.
+---
 
-## Product boundaries
+## 3. Runtime Flow
 
-| Boundary | Owner | Contract |
-| --- | --- | --- |
-| Timed words | Transcription/alignment modules | Ordered `Word` values with source timing; display cleanup does not rewrite timing. |
-| Caption plans | Chunkers and caption analysis | Readable phrases plus tone, keyword, and role annotations. |
-| Visual policy | Profile, style, and content modules | Select approved policies only; do not render pixels or choose unsafe anchors. |
-| Caption geometry | Layout and placement modules | A visible caption block has one base anchor for its segment. |
-| Foreground interaction | Occlusion and compositor | Evaluate after placement; never turn overlap into a placement objective. |
-| Output encoding | Compositor and FFmpeg helpers | Produce MP4 with source audio; renderer does not classify content. |
-| Evidence | Tests and scripts | Benchmark product behavior; do not define it. |
+`run_pipeline()` in `src/pipeline.py` is the end-to-end product orchestrator:
 
-## Production invariants
+1. **Layer 0 (Media Ingest & Probe)**:
+   - Probes `VideoInfo` via FFmpeg (`src/_0_media/ffmpeg.py`).
+   - Extracts 16 kHz mono WAV audio.
+   - Extracts representative video frames for visual analysis.
+   - *Boundary Rule*: Layer 0 never composites subtitles and never makes styling decisions.
 
-1. Production placement excludes top/upper anchors; manual top/upper requests resolve to `bottom-center-safe`.
-2. Captions do not jump within a visible segment. Word animation can alter opacity, scale, glow, or reveal only.
-3. Captions remain through speech across a cut; silent post-speech hold may be trimmed at the cut.
-4. Placement comes before foreground compositing. A rejected occlusion decision leaves normal readable text.
-5. New visual styling belongs in the normal renderer/pipeline, not a comparison-only renderer.
+2. **Layer 2 (Speech ASR & Acoustic Alignment)**:
+   - Transcribes audio locally using `faster-whisper` (`src/_2_speech/transcription.py`).
+   - Optionally aligns words against supplied script text.
+   - For English V3, refines word timing using Wav2Vec2 CTC forced acoustic alignment (`src/_2_speech/alignment.py`).
+   - Normalizes numeric, abbreviation, and currency tokens (`src/_2_speech/transcript_normalizer.py`).
+   - Analyzes acoustic prosody (pitch $F_0$, RMS energy, pauses) to generate word prominence evidence (`src/_2_speech/prominence.py`).
 
-## Interfaces
+3. **Layer 1 (Multimodal Understanding & Scene Evidence)**:
+   - Resolves semantic genre from transcript cues (`src/_1_understanding/semantic_genre.py`).
+   - Optionally ranks visual category prototypes using local CLIP embeddings (`src/_1_understanding/visual_genre.py`).
+   - Fuses signals into a structured `ContentStyleProfile` (`src/_1_understanding/content_profile.py`).
+   - Detects persons, faces, and scene cuts using YOLO segmentation and YuNet face detection (`src/_1_understanding/vision.py`).
+   - *Hardening Rule*: Lower-body person segmentation components are filtered using relative fallback eligibility rules to prevent false head evidence.
 
-| Interface | Use | Notes |
-| --- | --- | --- |
-| CLI | `python -m src INPUT -o OUTPUT` | Standard product entry point; `cli.py` builds `PipelineConfig`. |
-| Python | `run_pipeline(config, ...)` | `PipelineDiagnostics` captures completed-run observations. |
-| Colab | `notebooks/Magic_Hour_Dynamic_Subtitles_Demo.ipynb` | Keep exposed controls aligned with CLI behavior. |
-| Benchmarks | `scripts/generate_baselines.py`, `scripts/evaluate_benchmarks.py` | Real-media review workflow; generated artifacts are ignored intentionally. |
+4. **Layer 2 (Phrase-Aware Caption Chunking)**:
+   - Chunks words into balanced phrases using the dynamic programming phrase chunker (`src/_2_speech/caption_chunker_v2.py`).
+   - Enforces natural syntactic pause boundaries and optical line widths.
 
-## Verification baseline
+5. **Layer 3 (Creative Intent, Candidate Visual Safety & Mode Resolution)**:
+   - Evaluates user-facing `SubtitleMode`:
+     - **NORMAL Mode Guard**: If `config.subtitle_mode == SubtitleMode.NORMAL`, forces the `NORMAL_SUBTITLE` preset, locks position to `bottom-center-safe`, suppresses creative styling (`editorial_word_limit = 0`), and bypasses all category-specific creative routing.
+     - **CREATIVE Mode**: Resolves content category to style profiles, selects category-aware presets (or `UNIVERSAL_FALLBACK` when unmapped), and resolves multi-token semantic phrase prominence (`primary_span`, `keyword_spans`).
+   - Resolves placement policies and candidate visual safety: scores candidate zones against Layer 1 person/face boxes within the allowed vocabulary (landscape side-placement archetypes or portrait safe anchors `PORTRAIT_CANDIDATE_ANCHORS = (BOTTOM_CENTER_SAFE, MIDDLE_CENTER_SAFE)`).
 
-- 690 unittest cases passed locally on 11 September 2026 using `python -m unittest discover -s tests -q` from the repository virtual environment.
-- CI installs and runs the suite on Windows, Linux, and macOS for Python 3.10 and 3.12.
-- Tests cover style resolution, chunking, normalization/alignment contracts, rendering state, production placement, podcast stability, category policy, Creative Director V2, and pipeline wiring.
+6. **Layer 4 (Deterministic Layout, Containment & Geometry Resolution)**:
+   - Measures font glyphs and calculates exact line breaks, wrapping, and fitting (`src/_4_layout/text_measurement.py`, `src/_4_layout/line_breaking.py`).
+   - Enforces deterministic frame containment, collision margins, and bounding box resolution (`src/_4_layout/geometry.py`).
+   - Compiles immutable `SubtitleState` frames.
 
-This audit did not re-render a fresh representative video. An encoded-output benchmark review is still the acceptance gate for rendering, model, timing, or visual-policy changes.
+7. **Layer 5 (Render, Composite & Export)**:
+   - Rasterizes typography states using Pillow with optical baseline and letter-spacing offsets (`src/_5_render/renderer.py`).
+   - Executes progressive word reveals, scale accents, and glow effects.
+   - Evaluates optional behind-subject occlusion compositing.
+   - Multiplexes rendered subtitle stream with original audio stream via FFmpeg (`src/_5_render/compositor.py`).
+   - Validates duration, dimensions, and container integrity (`src/_5_render/export.py`), atomically promoting the staged MP4.
 
-## Recommended upgrade sequence
+---
 
-### 1. Establish a current real-media release baseline
+## 4. Decision Precedence
 
-Run the tracked benchmark manifest with exact intended V3 options. Preserve metadata, inspect video, and write a small reviewed summary with source commit, command, runtime, and known visual failures.
+```text
+Manual User Flags (--subtitle-mode, --caption-style-preset, --content-category, --layout-position)
+                                    ↓
+                 SubtitleMode Resolution (NORMAL vs CREATIVE)
+                                    ↓
+              [NORMAL Mode: Fixed Bottom-Center-Safe & Normal Preset]
+                                    ↓
+              [CREATIVE Mode: Multimodal Classification & Profiling]
+                                    ↓
+              [Creative Policy: Category Presets / UNIVERSAL_FALLBACK]
+                                    ↓
+                    Layer 4 Safe Geometry & Collision Filtering
+                                    ↓
+                      Layer 5 Deterministic Render & Export
+```
 
-Acceptance: each selected clip has an MP4, diagnostics/metadata, and human review; no degraded vision/compositing fallback is silently accepted in benchmark mode.
+*Explicit user configuration always takes strict precedence over automated heuristics.*
 
-### 2. Make output artifact handling transactional
+---
 
-The compositor uses FFmpeg overwrite behavior, so an interrupted job can replace a successful output. Render to a sibling staging path and promote only after encoding and optional metadata/SRT writes complete.
+## 5. Subsystem Ownership Contracts
 
-Acceptance: a forced encoder/metadata failure preserves the previous MP4 and companion artifacts.
+| Subsystem | Owner Package | Authoritative Contract | Strictly Forbidden |
+|---|---|---|---|
+| **Media I/O (L0)** | `src/_0_media/` | Demuxes audio, probes video container, extracts frame buffers. | **Never composites video or subtitles.** |
+| **Understanding (L1)** | `src/_1_understanding/` | Emits factual evidence: detected boxes, scene cuts, genre classification. | **Never selects typography, colors, or layout coordinates.** |
+| **Speech (L2)** | `src/_2_speech/` | Emits source words, timestamps, chunked phrases, acoustic prominence scores. | **Never determines visual font size, margins, or rendering parameters.** |
+| **Creative (L3)** | `src/_3_creative/` | Emits creative intent: semantic phrase prominence, style preset, motion/palette rules, placement policies, and visual candidate safety (scoring candidate zones). | **Never calculates pixel coordinates or renders pixels.** |
+| **Layout (L4)** | `src/_4_layout/` | Calculates exact text measurements, line wrapping, safe spatial bounding boxes, frame containment, and collision clamping. | **Never chooses creative direction, font families, or color palettes.** |
+| **Render (L5)** | `src/_5_render/` | Rasterizes subtitle frames, executes animations, composites over video, encodes final MP4. | **Never makes placement decisions.** Draws exactly what Layer 4 specified. |
 
-### 3. Unify configuration construction and diagnostics
+---
 
-CLI, notebook, and several scripts have overlapping configuration logic. Extract only the shared resolution/reporting required to describe the actual final configuration. Preserve public options and style compatibility fields.
+## 6. Core Production Invariants
 
-Acceptance: CLI and benchmark metadata report identical resolved style/category/placement for the same input and flags.
+1. **NORMAL Mode Stability**: Normal mode guarantees deterministic, conventional bottom-center-safe placement and body-only typography without per-word styling.
+2. **Anchor Stability**: A continuously visible caption block maintains a single spatial anchor throughout its entire display segment. Animated word reveals alter opacity, scale, and glow—never the base coordinates.
+3. **No Top Anchors in Production**: Standard production candidate generation excludes all top/upper anchors. Any manual top anchor request normalizes safely to `bottom-center-safe`.
+4. **Cut-Aware Hold Trimming**: Continuous speech flows uninterrupted across camera cuts; only silent post-speech holds are cleanly trimmed at cut boundaries to prevent visual jumps.
+5. **Placement Precedes Occlusion**: Text is placed in safe visual regions before evaluating behind-subject occlusion. Overlap is never an optimization goal.
+6. **Universal Fallback vs. Normal**:
+   - `NORMAL` is an intentional user choice for conventional subtitles.
+   - `UNIVERSAL_FALLBACK` is an automated safety fallback within Creative mode when category confidence is low.
+7. **Transactional MP4 Promotion**: Video encodes to a temporary staging path and promotes only after container, audio, and duration validation succeed.
 
-### 4. Profile vision before optimising it
+---
 
-Vision samples frames, seeks repeatedly, runs segmentation, and retains maps. Historical runs suggest it is expensive, but the current release needs an apples-to-apples profile.
+## 7. Related Documentation
 
-Acceptance: an optimization improves measured cost on the current baseline without changing safety decisions or a reviewed visual output.
-
-### 5. Tighten edge-case media acceptance
-
-Add small encoded-output smoke fixtures for VFR, multiple video streams, no audio, long single words, rapid cuts, and model-unavailable fallback.
-
-Acceptance: supported inputs pass; unsupported inputs fail clearly and never leave a partial final artifact.
-
-## Do not start with
-
-- A renderer rewrite or a generic abstraction layer.
-- More style experiments without the production renderer and a reviewed baseline.
-- Placement changes intended to manufacture foreground effects.
-- Removing legacy styles/chunkers before a compatibility decision.
-
-## Related documents
-
-- [README](../README.md) — current product entry point.
-- [Current audit](../CODEBASE_AUDIT.md) — evidence and risk register.
-- [Benchmark workflow](../benchmarks/README.md) — comparable review artifacts.
-- [Automatic style architecture](AUTO_STYLE_ARCHITECTURE.md), [Creative Style Intelligence V1](CREATIVE_STYLE_V1.md), and [podcast placement V1.1](podcast-placement-v1.md) — subsystem detail and evaluation history.
+- **[README.md](../README.md)**: Product overview, quickstart CLI commands, and local Web Studio guide.
+- **[docs/CREATIVE_ENGINE_ARCHITECTURE.md](CREATIVE_ENGINE_ARCHITECTURE.md)**: Canonical target architecture, Design System specifications, seeded determinism, and migration roadmap.
+- **[docs/FONT_LIBRARY.md](FONT_LIBRARY.md)**: Bundled 292 font faces, licensing, and typography pairing guide.
+- **[CODEBASE_AUDIT.md](../CODEBASE_AUDIT.md)**: Repository verification metrics, test coverage, and risk register.

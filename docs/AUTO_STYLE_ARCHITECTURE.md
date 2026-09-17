@@ -1,5 +1,11 @@
 # Automatic Subtitle Style Architecture
 
+> [!NOTE]
+> **HISTORICAL FOUNDATION / DAY 4 & V2 SPECIFICATION**  
+> This document details the early automatic classification and category routing experiments.  
+> **Canonical Target Architecture:** See [docs/CREATIVE_ENGINE_ARCHITECTURE.md](CREATIVE_ENGINE_ARCHITECTURE.md).  
+> **Current Subsystem Contract:** See [docs/SYSTEM_ARCHITECTURE.md](SYSTEM_ARCHITECTURE.md).
+
 ## 1. Goal
 
 Extend the current subtitle pipeline so a video can eventually select an appropriate visual treatment without creating a renderer or template per content genre. The universal/base subtitle behavior must remain good enough for any video; automatic styling should apply bounded category and emotion adjustments on top of it.
