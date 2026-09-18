@@ -246,7 +246,7 @@ FONT_PAIRS = {
     "podcast_editorial": FontPair(
         "podcast_editorial", "Podcast Editorial",
         "montserrat_semibold", "allura_regular",
-        primary_scale=1.0, highlight_scale=1.35,
+        primary_scale=1.0, highlight_scale=1.45,
     ),
     "tech_geometric": FontPair(
         "tech_geometric", "Tech Geometric",

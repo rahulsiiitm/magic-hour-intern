@@ -189,6 +189,17 @@ class SubtitleRenderer:
         black_glow = black_glow.filter(ImageFilter.GaussianBlur(bg_blur))
         img.alpha_composite(black_glow, (left, top))
 
+        # Optical core glow when outline is disabled, providing soft edge definition without harsh stroke
+        if getattr(self.style, "outline_width", 5) == 0 or getattr(self.style, "outline_alpha", 255) == 0:
+            core_glow = Image.new("RGBA", shadow.size)
+            core_draw = ImageDraw.Draw(core_glow)
+            for word, run, x, y in runs:
+                core_alpha = round(220 * word.opacity)
+                run.draw(core_draw, (x - left, y - top), (0, 0, 0, core_alpha))
+            core_blur = max(1.0, round(self.style.font_size * 0.035, 2))
+            core_glow = core_glow.filter(ImageFilter.GaussianBlur(core_blur))
+            img.alpha_composite(core_glow, (left, top))
+
         img.alpha_composite(shadow, (left, top))
         layer = Image.new("RGBA", shadow.size)
         draw = ImageDraw.Draw(layer)

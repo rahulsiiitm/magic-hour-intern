@@ -54,6 +54,8 @@ class GenreDesignConfig:
     editorial_word_limit: int
     word_reveal_duration_ms: int
     description: str
+    outline_width: int = 4
+    editorial_scale: float | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -68,16 +70,18 @@ GENRE_DESIGN_SYSTEMS: dict[ContentCategory, GenreDesignConfig] = {
         placement_archetype="DIALOGUE_SIDE_AWARE",
         primary_color="#FFFFFF",
         highlight_color="#FFD700",  # Warm golden script accent
-        glow_color=(255, 255, 255),
-        glow_alpha=40,
-        shadow_alpha=160,
-        shadow_blur=0.04,
+        glow_color=None,
+        glow_alpha=0,
+        shadow_alpha=210,
+        shadow_blur=0.08,
         uppercase=False,
         font_size_landscape=46,
         font_size_portrait=54,
         editorial_word_limit=2,
         word_reveal_duration_ms=120,
-        description="Conversational warmth with Montserrat SemiBold body and natural-casing Allura script emphasis, speaker-relative placement avoiding mic/desk clutter.",
+        description="Conversational warmth with Montserrat SemiBold body and natural-casing Allura script emphasis with soft black glow and no harsh outline.",
+        outline_width=0,
+        editorial_scale=1.45,
     ),
     ContentCategory.PRODUCT_TECH: GenreDesignConfig(
         name="Product & Tech Demo",
@@ -249,6 +253,18 @@ def resolve_genre_design(
     design = get_genre_design(category)
     font_pair = resolve_font_pair(design.font_pair_key)
     font_size = design.font_size_portrait if is_portrait else design.font_size_landscape
+    outline_width = design.outline_width
+    outline_alpha = 0 if outline_width == 0 else 255
+    editorial_scale = (
+        design.editorial_scale
+        if design.editorial_scale is not None
+        else round(font_pair.highlight_scale, 3)
+    )
+    shadow_blur = (
+        round(font_size * design.shadow_blur, 2)
+        if design.shadow_blur < 1.0
+        else design.shadow_blur
+    )
 
     style = StyleConfig(
         font_path=str(font_pair.primary_font.path),
@@ -257,19 +273,23 @@ def resolve_genre_design(
         font_size=font_size,
         font_color=design.primary_color,
         highlight_color=design.highlight_color,
+        outline_width=outline_width,
+        outline_alpha=outline_alpha,
+        editorial_scale=editorial_scale,
         uppercase=design.uppercase,
         editorial_word_limit=design.editorial_word_limit,
         style_v3=True,
         word_reveal_duration_ms=design.word_reveal_duration_ms,
         word_reveal_delay_ms=0,
         shadow_alpha=design.shadow_alpha,
-        shadow_blur=design.shadow_blur,
+        shadow_blur=shadow_blur,
+        shadow_offset=0 if outline_width == 0 else 2,
         white_glow_enabled=(design.glow_color is not None and design.glow_alpha > 0),
         white_glow_alpha=design.glow_alpha,
     )
 
     margin_x = 48 if is_portrait else 80
-    margin_y = 175 if is_portrait else 60
+    margin_y = 175 if is_portrait else 75
     layout = LayoutConfig(
         margin_x=margin_x,
         margin_y=margin_y,

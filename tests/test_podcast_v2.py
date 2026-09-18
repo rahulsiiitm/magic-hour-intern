@@ -135,7 +135,7 @@ def test_typography_pair_podcast_editorial_registered():
     assert pair is not None
     assert pair.primary_font.key == "montserrat_semibold"
     assert pair.highlight_font.key == "allura_regular"
-    assert pair.pair.highlight_scale == 1.35
+    assert pair.pair.highlight_scale == 1.45
 
 
 def test_typography_contract_allura_fallback_on_long_span(video_info, layout_config):

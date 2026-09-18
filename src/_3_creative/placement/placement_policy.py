@@ -354,9 +354,9 @@ class HardSafetyFilter:
                 return False, f"severe_face_overlap:{head_occ:.3f}"
 
         # 4. Severe primary subject overlap check
-        # For BOTTOM_EDITORIAL (talking heads), bottom-center-safe is the intentional editorial anchor
-        # over the torso, so torso overlap does not hard-reject bottom-center-safe (face safety #3 strictly guards the head).
-        if archetype == PlacementArchetype.BOTTOM_EDITORIAL and candidate_anchor == BOTTOM_CENTER_SAFE:
+        # For BOTTOM_EDITORIAL (talking heads), bottom-center-safe and lower-center are intentional editorial anchors
+        # over the torso, so torso overlap does not hard-reject them (face safety #3 strictly guards the head).
+        if archetype == PlacementArchetype.BOTTOM_EDITORIAL and candidate_anchor in (BOTTOM_CENTER_SAFE, LOWER_CENTER):
             pass
         elif evidence.max_person_map is not None and evidence.max_person_map.size > 0:
             person_occ = self._measure_occupancy(evidence.max_person_map, x0, y0, x1, y1)
@@ -461,7 +461,24 @@ class AestheticScorer:
             return 1.0 if anchor == BOTTOM_CENTER_SAFE else 0.0
 
         if archetype == PlacementArchetype.BOTTOM_EDITORIAL:
-            # Highly favor bottom-center-safe
+            # Check bottom-center clutter (e.g. tabletop microphone or desk clutter in landscape explainer videos)
+            bottom_clutter = 0.0
+            if evidence.mean_clutter_map is not None and not evidence.is_portrait:
+                bottom_clutter = HardSafetyFilter._measure_occupancy(
+                    evidence.mean_clutter_map,
+                    *CANDIDATE_ZONES_PROPORTIONAL[BOTTOM_CENTER_SAFE],
+                )
+
+            # When tabletop clutter/mic is present (> 0.035 in bottom-center zone), elevate to LOWER_CENTER (y ~ 0.72*H)
+            if bottom_clutter > 0.035:
+                if anchor == LOWER_CENTER:
+                    return 0.40
+                elif anchor == BOTTOM_CENTER_SAFE:
+                    return 0.10
+                else:
+                    return 0.0
+
+            # Default clear view: highly favor bottom-center-safe
             if anchor == BOTTOM_CENTER_SAFE:
                 return 0.35
             elif anchor == LOWER_CENTER:

@@ -118,6 +118,7 @@ def render_podcast_clip(
     words_file: Path,
     output_dir: Path,
     *,
+    force: bool = False,
     render_comparison: bool = True,
 ) -> dict[str, Path]:
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -146,8 +147,14 @@ def render_podcast_clip(
         editorial_font_path=str(resolved.highlight_font.path),
         font_pair="podcast_editorial",
         font_size=46,
+        outline_width=0,
+        outline_alpha=0,
+        editorial_scale=1.45,
         editorial_word_limit=2,
         style_v3=True,
+        shadow_alpha=210,
+        shadow_blur=round(46 * 0.08, 2),
+        shadow_offset=0,
     )
     layout = LayoutConfig(margin_x=80, margin_y=60)
     engine = LayoutEngine(video_info, style, layout)
@@ -162,7 +169,7 @@ def render_podcast_clip(
     baseline_states = engine.build_dynamic_states(plans, baseline_placements)
 
     baseline_video_path = output_dir / f"{video_path.stem}_fixed_bottom.mp4"
-    if not baseline_video_path.exists():
+    if force or not baseline_video_path.exists():
         print(f"Compositing baseline (fixed bottom) video -> {baseline_video_path.name}...")
         t0 = time.perf_counter()
         compose(video_path, baseline_video_path, baseline_states, video_info, style)
@@ -180,7 +187,7 @@ def render_podcast_clip(
     v2_states = engine.build_dynamic_states(plans, v2_placements)
 
     v2_video_path = output_dir / f"{video_path.stem}_podcast_v2.mp4"
-    if not v2_video_path.exists():
+    if force or not v2_video_path.exists():
         print(f"Compositing V2 (speaker-relative) video -> {v2_video_path.name}...")
         t0 = time.perf_counter()
         compose(video_path, v2_video_path, v2_states, video_info, style)
@@ -190,7 +197,7 @@ def render_podcast_clip(
 
     # 8. Render Side-by-Side Comparison
     comparison_path = output_dir / f"{video_path.stem}_v2_vs_fixed_comparison.mp4"
-    if render_comparison and not comparison_path.exists():
+    if render_comparison and (force or not comparison_path.exists()):
         create_side_by_side_video(
             baseline_video_path,
             v2_video_path,
@@ -206,8 +213,8 @@ def render_podcast_clip(
     print(f"V2 Placements for {video_path.name}: {dist}")
 
     return {
-        "baseline": baseline_video_path,
-        "v2": v2_video_path,
+        "fixed_bottom": baseline_video_path,
+        "podcast_v2": v2_video_path,
         "comparison": comparison_path,
     }
 
@@ -216,6 +223,7 @@ def main():
     parser = argparse.ArgumentParser(description="Render Podcast Placement V2 Demonstration Videos")
     parser.add_argument("--tom-holland", action="store_true", default=True, help="Render Tom Holland clip")
     parser.add_argument("--smriti", action="store_true", default=True, help="Render Smriti Mandhana clip")
+    parser.add_argument("--force", action="store_true", default=False, help="Force re-rendering of existing videos")
     parser.add_argument("--output-dir", type=str, default="outputs/podcast_placement_v2")
     args = parser.parse_args()
 
@@ -226,13 +234,13 @@ def main():
         tom_video = Path("assets/inputs/tom_holland_social_anxiety_01.mp4")
         tom_words = Path("tests/fixtures/tom_holland_words.json")
         if tom_video.exists() and tom_words.exists():
-            results["tom_holland"] = render_podcast_clip(tom_video, tom_words, out_dir)
+            results["tom_holland"] = render_podcast_clip(tom_video, tom_words, out_dir, force=args.force)
 
     if args.smriti:
         smriti_video = Path("assets/inputs/smriti_mandhana_emotions_interview_clip.mp4")
         smriti_words = Path(".cache/smriti_words.json")
         if smriti_video.exists() and smriti_words.exists():
-            results["smriti"] = render_podcast_clip(smriti_video, smriti_words, out_dir)
+            results["smriti"] = render_podcast_clip(smriti_video, smriti_words, out_dir, force=args.force)
         else:
             print(f"Skipping Smriti Mandhana clip: words file {smriti_words} not found yet.")
 
