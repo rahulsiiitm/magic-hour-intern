@@ -23,6 +23,7 @@ from ..style.style_profiles import (
     PlacementPolicyType,
 )
 from src._1_understanding.vision import derive_upper_person_region
+from src._1_understanding.occupancy.track import OccupancyTrack, evaluate_candidate
 
 
 CANDIDATE_NAMES = (
@@ -184,11 +185,13 @@ class PlacementPlanner:
         reveal_offset: float = 0.0,
         preference: PlacementPreference | None = None,
         production: bool = False,
+        occupancy_track: OccupancyTrack | None = None,
     ) -> None:
         self.video = video
         self.layout = layout
         self.preference = preference
         self.production = production
+        self.occupancy_track = occupancy_track
         self.hysteresis = (
             preference.movement_threshold if preference is not None else hysteresis
         )
@@ -250,6 +253,15 @@ class PlacementPlanner:
                            if index + 1 < len(captions) else self.video.duration)
             if intervals is not None:
                 display_start, display_end = intervals[index]
+            # Occupancy pre-filter: remove hard-excluded candidates and
+            # record cost penalties for remaining costly ones, before scoring.
+            # When occupancy_track is None or empty this is a no-op.
+            candidates, by_name, occ_cost_map, is_degraded, degraded_reason = self._apply_occupancy_filter(
+                candidates, by_name, display_start, display_end
+            )
+            if persistent_anchor is not None and persistent_anchor not in by_name:
+                # The previously locked anchor was hard-excluded; release it.
+                persistent_anchor = None
             sampled = (self._sample_visible_frames(display_start, display_end, analyses, timestamps)
                        if self.adaptive else self._sample_caption_frames(caption, analyses, timestamps))
             # These maps depend on the sampled frame, not on the candidate.
@@ -283,14 +295,24 @@ class PlacementPlanner:
                 name: 1.0 - values["penalty"]
                 for name, values in metrics.items()
             }
+            # Apply occupancy cost penalties after normal scoring.
+            for name, penalty in occ_cost_map.items():
+                if name in qualities:
+                    qualities[name] = max(0.0, qualities[name] - penalty)
             no_person_context = max(
                 values["person"] for values in metrics.values()
             ) < NO_PERSON_CONTEXT_THRESHOLD
             portrait = self.video.height > self.video.width
             person_present = not no_person_context
             baseline_name = "bottom-center" if portrait else "scene-aware"
-            bottom_center_safe, _ = self._anchor_safety(
-                metrics["bottom-center"], self.person_safe_threshold, self.head_safe_threshold
+            bottom_center_available = "bottom-center" in by_name
+            bottom_center_safe, _ = (
+                self._anchor_safety(
+                    metrics["bottom-center"],
+                    self.person_safe_threshold, self.head_safe_threshold,
+                )
+                if bottom_center_available
+                else (False, "unavailable")
             )
             effective_hysteresis = self.hysteresis
             best_raw_name = max(qualities, key=qualities.get)
@@ -318,7 +340,7 @@ class PlacementPlanner:
                     else "baseline-bottom"
                 )
             elif persistent_anchor is None or scene_cut or (
-                portrait and persistent_anchor == "bottom-center"
+                portrait and (persistent_anchor == "bottom-center" or persistent_anchor not in by_name)
             ):
                 persistent_anchor, baseline_tiebreak_applied = (
                     self._new_anchor_choice(
@@ -331,20 +353,16 @@ class PlacementPlanner:
                 if scene_cut:
                     change_reason = "scene-cut"
                 elif portrait:
-                    change_reason = self._bottom_obstruction_reason(
-                        metrics["bottom-center"]
+                    change_reason = (
+                        self._bottom_obstruction_reason(metrics["bottom-center"])
+                        if "bottom-center" in metrics
+                        else "occupancy-avoidance"
                     )
                 else:
                     change_reason = "initial-anchor"
             else:
-                anchor_safe, unsafe_reason = self._anchor_safety(
-                    metrics[persistent_anchor], self.person_safe_threshold, self.head_safe_threshold
-                )
-                movement_improvement = (
-                    qualities[normal_choice] - qualities[persistent_anchor]
-                )
-                if not anchor_safe:
-                    replacement, baseline_tiebreak_applied = (
+                if persistent_anchor not in metrics:
+                    persistent_anchor, baseline_tiebreak_applied = (
                         self._new_anchor_choice(
                             metrics,
                             qualities,
@@ -352,36 +370,54 @@ class PlacementPlanner:
                             apply_portrait_tiebreak=portrait,
                         )
                     )
-                    if replacement != persistent_anchor:
-                        persistent_anchor = replacement
-                        change_reason = self._obstruction_reason(
-                            metrics[previous_anchor],
-                            fallback=unsafe_reason,
+                    change_reason = "anchor-unavailable"
+                else:
+                    anchor_safe, unsafe_reason = self._anchor_safety(
+                        metrics[persistent_anchor], self.person_safe_threshold, self.head_safe_threshold
+                    )
+                    movement_improvement = (
+                        qualities[normal_choice] - qualities[persistent_anchor]
+                    )
+                    if not anchor_safe:
+                        replacement, baseline_tiebreak_applied = (
+                            self._new_anchor_choice(
+                                metrics,
+                                qualities,
+                                normal_choice,
+                                apply_portrait_tiebreak=portrait,
+                            )
                         )
-                        safety_override = True
+                        if replacement != persistent_anchor:
+                            persistent_anchor = replacement
+                            change_reason = self._obstruction_reason(
+                                metrics.get(previous_anchor, next(iter(metrics.values()))),
+                                fallback=unsafe_reason,
+                            )
+                            safety_override = True
+                        else:
+                            anchor_retained = True
+                            change_reason = self._retained_reason(
+                                person_present,
+                                portrait=portrait,
+                            )
+                    elif self._should_change_anchor(movement_improvement):
+                        persistent_anchor = normal_choice
+                        change_reason = self._obstruction_reason(
+                            metrics.get("bottom-center", next(iter(metrics.values()))),
+                            fallback=self._quality_change_reason(
+                                metrics.get(previous_anchor, next(iter(metrics.values()))),
+                                metrics[persistent_anchor],
+                            ),
+                        )
                     else:
                         anchor_retained = True
                         change_reason = self._retained_reason(
                             person_present,
                             portrait=portrait,
                         )
-                elif self._should_change_anchor(movement_improvement):
-                    persistent_anchor = normal_choice
-                    change_reason = self._obstruction_reason(
-                        metrics["bottom-center"],
-                        fallback=self._quality_change_reason(
-                            metrics[previous_anchor],
-                            metrics[persistent_anchor],
-                        ),
-                    )
-                else:
-                    anchor_retained = True
-                    change_reason = self._retained_reason(
-                        person_present,
-                        portrait=portrait,
-                    )
 
-            assert persistent_anchor is not None
+            if persistent_anchor not in by_name:
+                persistent_anchor = normal_choice if normal_choice in by_name else next(iter(by_name))
             selected_name = persistent_anchor
 
             hysteresis_applied = (
@@ -446,6 +482,8 @@ class PlacementPlanner:
                     if self.preference is not None
                     else ()
                 ),
+                fallback_reason=degraded_reason if is_degraded else None,
+                degraded=is_degraded,
             ))
         return planned
 
@@ -780,6 +818,80 @@ class PlacementPlanner:
         comfortable = 0.08
         nearest = min(top_gap, bottom_gap)
         return max(0.0, min(1.0, (comfortable - nearest) / comfortable))
+
+    def _apply_occupancy_filter(
+        self,
+        candidates: list[Placement],
+        by_name: dict[str, Placement],
+        display_start: float,
+        display_end: float,
+    ) -> tuple[list[Placement], dict[str, Placement], dict[str, float], bool, str]:
+        """Filter candidates against the occupancy track before scoring.
+
+        Returns (filtered_candidates, filtered_by_name, occ_cost_map, is_degraded, degraded_reason)
+        where occ_cost_map maps candidate names to additive quality penalties.
+
+        When occupancy_track is None or empty, returns the inputs unchanged
+        with is_degraded=False and an empty penalty map.
+
+        If all candidates are hard-excluded (degenerate state), selects the
+        deterministic least-bad candidate as an explicit degraded fallback
+        with machine-readable reason 'all_candidates_forbidden_degraded'.
+        Never restores or automatically chooses hard-excluded candidates.
+        """
+        track = self.occupancy_track
+        if track is None or not track.regions:
+            return candidates, by_name, {}, False, ""
+
+        w = max(1, self.video.width)
+        h = max(1, self.video.height)
+        legal: list[Placement] = []
+        cost_map: dict[str, float] = {}
+        evaluations: dict[str, tuple[Any, tuple[float, float, float, float]]] = {}
+
+        for cand in candidates:
+            rect_norm = (
+                max(0.0, min(1.0, cand.x / w)),
+                max(0.0, min(1.0, cand.y / h)),
+                max(0.0, min(1.0, (cand.x + cand.width) / w)),
+                max(0.0, min(1.0, (cand.y + cand.height) / h)),
+            )
+            if rect_norm[2] <= rect_norm[0] or rect_norm[3] <= rect_norm[1]:
+                legal.append(cand)
+                continue
+            result = evaluate_candidate(rect_norm, display_start, display_end, track)
+            evaluations[cand.name] = (result, rect_norm)
+            if result.is_legal:
+                legal.append(cand)
+                if result.cost_penalty > 0.0:
+                    cost_map[cand.name] = result.cost_penalty
+
+        if not legal:
+            # Degenerate: every candidate is hard-excluded.
+            # Select the deterministic least-bad candidate only as an explicit degraded fallback.
+            def _candidate_overlap_severity(cand: Placement) -> tuple[float, float, str]:
+                eval_data = evaluations.get(cand.name)
+                if eval_data is None:
+                    return (0.0, 0.0, cand.name)
+                eval_res, r_norm = eval_data
+                cand_area = max(1e-6, (r_norm[2] - r_norm[0]) * (r_norm[3] - r_norm[1]))
+                severity = 0.0
+                for r in eval_res.hard_excluded_by:
+                    ix0 = max(r_norm[0], r.rect[0])
+                    iy0 = max(r_norm[1], r.rect[1])
+                    ix1 = min(r_norm[2], r.rect[2])
+                    iy1 = min(r_norm[3], r.rect[3])
+                    inter = max(0.0, ix1 - ix0) * max(0.0, iy1 - iy0)
+                    severity += r.confidence * (inter / cand_area)
+                # Deterministic least-bad: lowest overlap severity, then lowest cost_penalty, then candidate name
+                return (round(severity, 6), round(eval_res.cost_penalty, 6), cand.name)
+
+            least_bad = min(candidates, key=_candidate_overlap_severity)
+            filtered = [least_bad]
+            return filtered, {least_bad.name: least_bad}, {}, True, "all_candidates_forbidden_degraded"
+
+        filtered_by_name = {c.name: c for c in legal}
+        return legal, filtered_by_name, cost_map, False, ""
 
 
 
