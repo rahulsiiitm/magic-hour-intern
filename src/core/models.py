@@ -214,6 +214,10 @@ class FrameAnalysis:
     face_boxes: tuple[tuple[float, float, float, float], ...] = ()
     product_map: Any = None
     product_boxes: tuple[tuple[float, float, float, float], ...] = ()
+    # Grayscale luma at map resolution (uint8, same shape as person_map).
+    # Populated by VisionAnalyzer during the sampling pass.
+    # Occupancy detectors use this directly for flatness/gradient analysis.
+    gray_map: Any = None
 
 
 @dataclass(frozen=True)
@@ -265,6 +269,7 @@ class PlacementPlan:
     preferred_regions: tuple[str, ...] = ()
     candidate_anchors: tuple[str, ...] = ()
     fallback_reason: str | None = None
+    degraded: bool = False
 
 
 @dataclass(frozen=True)
