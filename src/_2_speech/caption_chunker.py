@@ -13,6 +13,7 @@ from .chunking_rules import (
     PREFERRED_MIN_CAPTION_DURATION,
     STRONG_END_RE,
     is_bound_pair,
+    is_strong_sentence_end,
     normalize_chunk_token,
 )
 from src.core.models import Caption, Word
@@ -69,7 +70,7 @@ def chunk_words(
             else 0.0
         )
 
-        is_strong = bool(STRONG_END_RE.search(word.text))
+        is_strong = is_strong_sentence_end(word.text)
         # Acoustic boundaries take precedence over avoiding short captions.
         pause_split = pause > PAUSE_BREAK_SECONDS
 
@@ -317,23 +318,22 @@ def _rebalance_trailing_single(
     max_words: int,
     max_duration: float,
 ) -> None:
-    if len(captions) < 2 or len(captions[-1].words) != 1:
-        return
-
-    previous = captions[-2]
-    trailing = captions[-1]
-    boundary_pause = trailing.start - previous.end
-    if (
-        STRONG_END_RE.search(previous.words[-1].text)
-        or boundary_pause > PAUSE_BREAK_SECONDS
-    ):
-        return
-
-    combined_count = len(previous.words) + 1
-    combined_duration = trailing.end - previous.start
-    if combined_count <= max_words and combined_duration <= max_duration + 0.4:
-        previous.words.append(trailing.words[0])
-        captions.pop()
+    i = len(captions) - 1
+    while i > 0:
+        trailing = captions[i]
+        if len(trailing.words) == 1:
+            previous = captions[i - 1]
+            boundary_pause = trailing.start - previous.end
+            if (
+                not is_strong_sentence_end(previous.words[-1].text)
+                and boundary_pause <= PAUSE_BREAK_SECONDS
+            ):
+                combined_count = len(previous.words) + 1
+                combined_duration = trailing.end - previous.start
+                if combined_count <= max_words and combined_duration <= max_duration + 0.4:
+                    previous.words.append(trailing.words[0])
+                    captions.pop(i)
+        i -= 1
 
 
 def _avoid_end(text: str) -> bool:

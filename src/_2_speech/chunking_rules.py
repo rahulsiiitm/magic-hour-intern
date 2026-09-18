@@ -72,6 +72,18 @@ def is_bound_pair(before: str, after: str) -> bool:
 STRONG_END_RE = re.compile(r"[.!?;][\"')\]]*$")
 COMMA_END_RE = re.compile(r",[\"')\]]*$")
 
+ABBREVIATIONS: frozenset[str] = frozenset({
+    "mr.", "mrs.", "ms.", "dr.", "prof.", "sr.", "jr.", "vs.", "etc.", "e.g.", "i.e.",
+})
+
+
+def is_strong_sentence_end(text: str) -> bool:
+    """Return True if text ends a sentence, excluding abbreviations like Mr. or Dr."""
+    clean = text.lower().strip().rstrip("\"')]} ")
+    if clean in ABBREVIATIONS:
+        return False
+    return bool(STRONG_END_RE.search(text))
+
 
 def normalize_chunk_token(text: str) -> str:
     """Lowercase a token and remove only surrounding punctuation."""

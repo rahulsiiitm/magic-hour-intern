@@ -1397,12 +1397,10 @@ class PodcastPlacementPlanner:
                 final, reason = candidate, "unsafe_escape"
             elif speaker_switched and speaker.confidence >= switch_threshold:
                 final, reason = candidate, "speaker_transition_follow"
-            elif held < v2_min_hold:
-                final, reason = previous, "minimum_hold"
-            elif metrics[previous]["score"] - metrics[candidate]["score"] < config.improvement_threshold:
-                final, reason = previous, "insufficient_improvement"
+            elif previous == BOTTOM_CENTER_SAFE and candidate != BOTTOM_CENTER_SAFE and speaker.confidence >= 0.70:
+                final, reason = candidate, "speaker_anchor_acquired"
             else:
-                final, reason = candidate, "meaningful_improvement"
+                final, reason = previous, "shot_anchor_sticky"
 
             improvement = metrics[previous]["score"] - metrics[candidate]["score"] if previous else 0.0
 

@@ -75,7 +75,7 @@ def resolve_placement_archetype(category: ContentCategory | str | None) -> Place
 
     if cat_str in ("podcast-interview", "podcast", "interview"):
         return PlacementArchetype.DIALOGUE_SIDE_AWARE
-    elif cat_str in ("social-entertainment", "talking-head", "reel", "shorts"):
+    elif cat_str in ("social-entertainment", "talking-head", "reel", "shorts", "educational-tutorial", "tutorial", "educational", "cinematic-story"):
         return PlacementArchetype.BOTTOM_EDITORIAL
     elif cat_str in ("product-tech", "product-promo", "tech", "product"):
         return PlacementArchetype.SUBJECT_OPPOSING
@@ -432,7 +432,8 @@ class AestheticScorer:
             prod_occ = HardSafetyFilter._measure_occupancy(evidence.max_product_map, x0, y0, x1, y1)
             product_penalty = 1.5 * prod_occ
 
-        negative_space_score = 1.0 - (clutter * 0.40 + motion * 0.20 + person * 0.40 + product_penalty)
+        clutter_weight = 0.85 if candidate_anchor == BOTTOM_CENTER_SAFE else 0.40
+        negative_space_score = 1.0 - (clutter * clutter_weight + motion * 0.20 + person * 0.40 + product_penalty)
 
         # Policy-specific composition bonus
         policy_bonus = self._policy_preference(candidate_anchor, evidence, archetype)

@@ -269,7 +269,7 @@ def resolve_genre_design(
     )
 
     margin_x = 48 if is_portrait else 80
-    margin_y = 120 if is_portrait else 60
+    margin_y = 175 if is_portrait else 60
     layout = LayoutConfig(
         margin_x=margin_x,
         margin_y=margin_y,

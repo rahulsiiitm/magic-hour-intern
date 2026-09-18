@@ -108,7 +108,7 @@ class GenreDesignSystemTests(unittest.TestCase):
         )
         self.assertEqual(style_port.font_size, design_port.font_size_portrait)
         self.assertEqual(layout_port.margin_x, 48)
-        self.assertEqual(layout_port.margin_y, 120)
+        self.assertEqual(layout_port.margin_y, 175)
 
     def test_genre_heuristic_classification(self):
         """Verify detect_video_genre correctly maps video names and text cues."""

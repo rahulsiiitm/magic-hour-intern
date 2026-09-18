@@ -383,6 +383,8 @@ class LayoutEngine:
     def _font_role(self, plan: CaptionPlan, word_index: int) -> FontRole:
         role = self._resolve_base_font_role(plan, word_index)
         if role == FontRole.HIGHLIGHT:
+            if self.composition_policy and self.composition_policy.hero_span:
+                return role
             highlight_font = getattr(self.style, "hero_font", "") or getattr(getattr(self.style, "font_pair", None), "highlight_font", "")
             if (
                 highlight_font == "allura_regular"

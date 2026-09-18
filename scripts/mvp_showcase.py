@@ -266,9 +266,8 @@ def run_genre_showcase(
             base_states = engine.build_dynamic_states(plans, base_placements)
             base_video_path = output_dir / f"{video_path.stem}_fixed_baseline.mp4"
 
-            if not base_video_path.exists():
-                print(f"  [Render] Compositing Baseline video -> {base_video_path.name}...")
-                compose(video_path, base_video_path, base_states, video_info, style)
+            print(f"  [Render] Compositing Baseline video -> {base_video_path.name}...")
+            compose(video_path, base_video_path, base_states, video_info, style)
 
             comp_video_path = output_dir / f"{video_path.stem}_{resolved_category.value}_comparison.mp4"
             print(f"  [Render] Creating Side-by-Side Comparison -> {comp_video_path.name}...")
