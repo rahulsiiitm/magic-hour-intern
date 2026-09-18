@@ -133,6 +133,14 @@ def run_pipeline(
         config.smart_placement or config.smart_placement_is_manual
     )
     config, style_behavior = resolve_pipeline_style(config)
+    design_policy = None
+    if config.design_system_evaluation is not None:
+        if config.subtitle_mode is SubtitleMode.NORMAL or not style_behavior.is_v3:
+            raise ValueError("DesignSystem evaluation requires CREATIVE mode and V3 rendering")
+        if config.ai_creative or config.creative_plan or config.behind_subject:
+            raise ValueError("DesignSystem evaluation cannot combine with AI planning or occlusion")
+        from src._3_creative.design_systems import resolve_design_system
+        design_policy = resolve_design_system(*config.design_system_evaluation, evaluation=True)
     if config.ai_vision or config.ai_review:
         if not config.ai_creative:
             raise ValueError("AI vision/review requires ai_creative; use --ai-creative.")
@@ -692,7 +700,7 @@ def run_pipeline(
         geometry_engines = [engine]
         treatments = []
         contextual_audio_cues = None
-        if style_behavior.is_v3 and config.caption_style_preset is None and short_form_preset is None and not is_normal_mode:
+        if design_policy is None and style_behavior.is_v3 and config.caption_style_preset is None and short_form_preset is None and not is_normal_mode:
             selected = select_creative_style(creative_profile)
             creative_style, creative_composition = resolve_creative_style(resolved_style,selected)
 
@@ -783,7 +791,7 @@ def run_pipeline(
             print(f"STYLE SELECTOR: {creative_diagnostics}")
         vision_summary: tuple[str, int, float] | None = None
         planner_type = "fixed"
-        if (config.smart_placement or config.behind_subject) and plans and not short_editorial:
+        if design_policy is None and (config.smart_placement or config.behind_subject) and plans and not short_editorial:
             _notify(progress_callback, "Analyzing video frames", 0, 1)
             try:
                 _release_gpu_cache()
@@ -861,7 +869,17 @@ def run_pipeline(
             finally:
                 _notify(progress_callback, "Analyzing video frames", 1, 1)
 
-        if short_editorial:
+        if design_policy is not None:
+            from src.core.design_system_execution import execute_design_system
+            if not analyses:
+                _notify(progress_callback, "Analyzing video frames", 0, 1)
+                analyses = VisionAnalyzer(config.vision).analyze(input_path, video_info)
+                _notify(progress_callback, "Analyzing video frames", 1, 1)
+            states, placement_plans, design_report, resolved_style = execute_design_system(
+                plans, design_policy, video_info, resolved_layout, analyses=analyses)
+            creative_diagnostics['design_system'] = design_report
+            planner_type = 'design-system-evaluation'
+        elif short_editorial:
             states, placement_plans, short_treatments = build_editorial_states(
                 plans, video_info, resolved_style, resolved_layout,
             )
@@ -889,7 +907,7 @@ def run_pipeline(
             if contextual_report["status"] == "fallback":
                 print("\nContextual planning retained the existing captions: " +
                       contextual_report.get("error", "no model treatments passed validation"))
-        if style_behavior.is_v3 and analyses:
+        if style_behavior.is_v3 and analyses and design_policy is None:
             cut_timestamps = sorted({
                 round(float(f.timestamp), 3)
                 for f in analyses
@@ -900,7 +918,11 @@ def run_pipeline(
                 if config.caption_diagnostics and _trim_records:
                     print(f"\nCUT TAIL TRIM: {len(_trim_records)} state(s) trimmed at cut boundaries")
 
-        if style_behavior.progressive_reveal:
+        if design_policy is not None:
+            # Coalesced beats are checked by source index in the executor; the
+            # production assertion of one state per onset does not apply.
+            pass
+        elif style_behavior.progressive_reveal:
             _validate_state_coverage(words, states, progressive=True)
         else:
             _validate_state_coverage(words, states)
@@ -922,7 +944,7 @@ def run_pipeline(
                     "\nBehind-subject decisions unavailable; "
                     f"using normal captions: {exc}"
                 )
-        if config.caption_diagnostics:
+        if config.caption_diagnostics and design_policy is None:
             _print_dynamic_stage_diagnostics(
                 words,
                 captions,
@@ -1078,7 +1100,7 @@ def run_pipeline(
     if diagnostics_callback is not None:
         creative_diagnostics["planner_type"] = planner_type if plans else "fixed"
         creative_diagnostics["placements"] = []
-        for placed in placement_plans:
+        for placed in (() if design_policy is not None else placement_plans):
             left, top, right, bottom = engine.measure_final_visual_bbox(
                 placed.caption_plan, placed.placement)
             creative_diagnostics["placements"].append({

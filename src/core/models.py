@@ -332,6 +332,14 @@ class RenderedWord:
     resolved_color: str | None = None
 
 
+@dataclass(frozen=True)
+class ResolvedWordStyle:
+    """Display-only font/scale/color, independent of semantic prominence."""
+    font_path: str
+    scale: float
+    color: str
+
+
 @dataclass
 class Line:
     """A line of words that fits within the subtitle area width."""
@@ -389,6 +397,8 @@ class SubtitleState:
     caption_enter_progress: float = 1.0
     # Optional resolved per-caption typography, shared by all its reveal states.
     visual_style: StyleConfig | None = None
+    # Explicit compositing intent; absent on all ordinary overlay states.
+    background_color: str | None = None
 
 
 @dataclass
@@ -572,6 +582,8 @@ class PipelineConfig:
     # User-facing mode: CREATIVE (default) preserves all existing behaviour;
     # NORMAL forces fixed bottom-center-safe and body-only rendering.
     subtitle_mode: SubtitleMode | str = "creative"
+    # Explicit evaluation selector (system ID, variant ID); never auto-routed.
+    design_system_evaluation: tuple[str, str] | None = None
 
     def __post_init__(self) -> None:
         from .._3_creative.planning.creative_planning.provider import resolve_local_model, resolve_local_vision_model

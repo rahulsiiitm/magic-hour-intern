@@ -86,7 +86,8 @@ class SubtitleRenderer:
                     self._caption_renderers.pop(next(iter(self._caption_renderers)))
                 self._caption_renderers[key] = SubtitleRenderer(self.video, state.visual_style)
             return self._caption_renderers[key].render(replace(state, visual_style=None))
-        img = Image.new("RGBA", (self.width, self.height), (0, 0, 0, 0))
+        background = _hex_to_rgba(state.background_color) if state.background_color else (0, 0, 0, 0)
+        img = Image.new("RGBA", (self.width, self.height), background)
         if not state.rendered_words:
             return img
 

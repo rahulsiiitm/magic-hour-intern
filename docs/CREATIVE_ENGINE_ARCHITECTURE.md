@@ -5,6 +5,8 @@
 **Applies to:** Entire Repository  
 **Document Authority:** Authoritative reference for subtitle modes, creative direction, design systems, placement, and system boundaries.
 
+**Implemented evaluation milestone:** `cinematic_kinetic_editorial_v1 / motorsport_red` now has immutable grammar, deterministic policy resolution, scoped composition/placement and existing Layer 4/5 execution. Selection is explicit and evaluation-only; no CreativeDirector or automatic category routing was added. See [Day 17 evidence and remaining tuning](DAY17_DESIGN_SYSTEM_EVALUATION.md).
+
 ---
 
 ## 1. Executive Summary & Core Philosophy

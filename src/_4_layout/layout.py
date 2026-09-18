@@ -47,7 +47,7 @@ from .._3_creative.style.styles import (
     resolve_style_fonts,
 )
 from .._3_creative.typography.typography import measure_word, shadow_padding
-from src.core.models import ResolvedCaptionLine
+from src.core.models import ResolvedCaptionLine, ResolvedWordStyle
 from .constraints import AvoidanceSeverity, AvoidanceZone, LayoutConstraints
 from .geometry import (
     BOTTOM_CENTER_SAFE,
@@ -204,6 +204,7 @@ class LayoutEngine:
         composition_policy: CaptionCompositionPolicy | None = None,
         resolved_lines: tuple[ResolvedCaptionLine, ...] = (),
         constraints: LayoutConstraints | None = None,
+        resolved_word_styles: tuple[ResolvedWordStyle, ...] = (),
     ) -> None:
         style = resolve_style_fonts(style)
         self.video = video
@@ -212,6 +213,7 @@ class LayoutEngine:
         self.layout = layout
         self.composition_policy = composition_policy
         self.resolved_lines = tuple(resolved_lines)
+        self.resolved_word_styles = tuple(resolved_word_styles)
         self.composition_diagnostics: dict[int, CompositionDiagnostics] = {}
         self.timing_diagnostics: list[WordTimingDiagnostic] = []
 
@@ -340,6 +342,8 @@ class LayoutEngine:
                      if line.word_start <= word_index < line.word_end), None)
 
     def _resolved_path(self, plan, word_index):
+        if self.resolved_word_styles:
+            return self.resolved_word_styles[word_index].font_path
         line = self._resolved_line(word_index)
         if line is None:
             return None
@@ -347,6 +351,8 @@ class LayoutEngine:
                 else line.primary_font_path)
 
     def _font_role(self, plan: CaptionPlan, word_index: int) -> FontRole:
+        if self.resolved_word_styles:
+            return FontRole.PRIMARY
         if self.resolved_lines:
             return FontRole.HIGHLIGHT if word_index in self._hero_indices(plan) else FontRole.PRIMARY
         if plan.treatment_plan is not None and self._is_creative_engine:
@@ -1379,6 +1385,8 @@ class LayoutEngine:
                         text=text,
                         resolved_font_path=self._resolved_path(plan, word_index),
                         resolved_color=(
+                            self.resolved_word_styles[word_index].color
+                            if self.resolved_word_styles else
                             (self._resolved_line(word_index).keyword_color if role == FontRole.HIGHLIGHT
                              else self._resolved_line(word_index).primary_color)
                             if self.resolved_lines else None),
@@ -1410,6 +1418,19 @@ class LayoutEngine:
             self._dynamic_caption_geometry(plan)
         )
         return (int(round(width)), int(round(height)))
+
+    def position_caption_snapshot(self, plan: CaptionPlan, placement: Placement) -> list[tuple[int, RenderedWord]]:
+        """Measured static slots for authored hard-cut states, with source timing."""
+        if self.resolved_word_styles and len(self.resolved_word_styles) != len(plan.caption.words):
+            raise ValueError("Resolved word typography must cover every source word")
+        return [(i, replace(rw, scale=self._dynamic_word_max_scale(plan, i),
+                            asr_start=plan.caption.words[i].raw_start, asr_end=plan.caption.words[i].raw_end,
+                            raw_start=plan.caption.words[i].raw_start, raw_end=plan.caption.words[i].raw_end,
+                            aligned_start=(plan.caption.words[i].aligned_start if plan.caption.words[i].aligned_start is not None else plan.caption.words[i].start),
+                            aligned_end=(plan.caption.words[i].aligned_end if plan.caption.words[i].aligned_end is not None else plan.caption.words[i].end),
+                            confidence=plan.caption.words[i].confidence,
+                            visual_reveal_time=plan.caption.words[i].start))
+                for i, rw in self._position_dynamic_caption(plan, placement)]
 
     def measure_final_visual_bbox(
         self,
@@ -1770,6 +1791,8 @@ class LayoutEngine:
         plan: CaptionPlan,
         word_index: int,
     ) -> float:
+        if self.resolved_word_styles:
+            return self.resolved_word_styles[word_index].scale
         line = self._resolved_line(word_index)
         if line is not None:
             return line.keyword_scale if word_index in self._hero_indices(plan) else line.primary_scale

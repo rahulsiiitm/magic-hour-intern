@@ -20,6 +20,7 @@ class PaletteId(str, Enum):
     TECHNICAL = "technical-blue"
     ENERGY = "energy-amber"
     DRAMATIC = "dramatic-gold"
+    MOTORSPORT_RED = "motorsport-red"
 
 
 @dataclass(frozen=True)
@@ -39,7 +40,15 @@ _PALETTES = {
     PaletteId.TECHNICAL: ("#FFFFFF", "#9BD8FF", (155, 216, 255)),
     PaletteId.ENERGY: ("#FFFFFF", "#FFCA5C", (255, 202, 92)),
     PaletteId.DRAMATIC: ("#FFFDF7", "#F4D6A0", (244, 214, 160)),
+    PaletteId.MOTORSPORT_RED: ("#FFFFFF", "#FD060A", (253, 6, 10)),
 }
+
+
+def resolve_palette(palette_id: PaletteId) -> PaletteSelection:
+    """Explicit palette lookup; does not change automatic profile routing."""
+    palette_id = PaletteId(palette_id)
+    primary, accent, glow_rgb = _PALETTES[palette_id]
+    return PaletteSelection(palette_id, primary, accent, glow_rgb, ("explicit-selection",))
 
 
 def resolve_profile_palette(profile: ContentStyleProfile) -> PaletteSelection:

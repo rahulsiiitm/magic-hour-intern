@@ -4,6 +4,8 @@
 **Date:** September 2026  
 **Canonical Documentation Chain:** [README.md](../README.md) → [docs/SYSTEM_ARCHITECTURE.md](SYSTEM_ARCHITECTURE.md) → [docs/CREATIVE_ENGINE_ARCHITECTURE.md](CREATIVE_ENGINE_ARCHITECTURE.md)
 
+**Explicit evaluation extension:** `PipelineConfig.design_system_evaluation` resolves the first deterministic Layer 3 DesignSystem through existing Layer 4/5 execution. Default production routing is unchanged. See [Day 17 implementation and measured limitations](DAY17_DESIGN_SYSTEM_EVALUATION.md); this entry remains evaluation-only and needs more tuning.
+
 ---
 
 ## 1. Purpose
