@@ -38,6 +38,28 @@ ALLOWED_PODCAST_PLACEMENTS = (
     BOTTOM_CENTER_SAFE,
 )
 
+# V2 Speaker-Relative Candidates
+FACE_LEFT = "FACE_LEFT"
+FACE_RIGHT = "FACE_RIGHT"
+FACE_LOWER_LEFT = "FACE_LOWER_LEFT"
+FACE_LOWER_RIGHT = "FACE_LOWER_RIGHT"
+TORSO_LEFT = "TORSO_LEFT"
+TORSO_RIGHT = "TORSO_RIGHT"
+BETWEEN_SPEAKERS = "BETWEEN_SPEAKERS"
+LOWER_ASSOCIATED = "LOWER_ASSOCIATED"
+
+ALLOWED_PODCAST_V2_PLACEMENTS = (
+    FACE_LEFT,
+    FACE_RIGHT,
+    FACE_LOWER_LEFT,
+    FACE_LOWER_RIGHT,
+    TORSO_LEFT,
+    TORSO_RIGHT,
+    BETWEEN_SPEAKERS,
+    LOWER_ASSOCIATED,
+    BOTTOM_CENTER_SAFE,
+)
+
 PODCAST_CATEGORIES = frozenset({
     "podcast-interview",
     "podcast",
@@ -52,6 +74,189 @@ def is_podcast_category(category: str | None) -> bool:
         return False
     normalized = category.lower().strip()
     return normalized in PODCAST_CATEGORIES or "podcast" in normalized or "interview" in normalized
+
+
+@dataclass(frozen=True)
+class FaceGeometryBands:
+    eye_band: tuple[float, float, float, float]    # (x0, y0, x1, y1) normalized
+    mouth_band: tuple[float, float, float, float]  # (x0, y0, x1, y1) normalized
+    face_core: tuple[float, float, float, float]   # (x0, y0, x1, y1) normalized
+
+
+def derive_face_bands(face_box: tuple[float, float, float, float]) -> FaceGeometryBands:
+    """Derive deterministic eye, mouth, and core face exclusion bands from a face box."""
+    x0, y0, x1, y1 = face_box
+    fw = max(1e-4, x1 - x0)
+    fh = max(1e-4, y1 - y0)
+    eye_band = (
+        x0 + 0.10 * fw,
+        y0 + 0.20 * fh,
+        x1 - 0.10 * fw,
+        y0 + 0.45 * fh,
+    )
+    mouth_band = (
+        x0 + 0.20 * fw,
+        y0 + 0.65 * fh,
+        x1 - 0.20 * fw,
+        y0 + 0.92 * fh,
+    )
+    face_core = (
+        x0 + 0.15 * fw,
+        y0 + 0.15 * fh,
+        x1 - 0.15 * fw,
+        y1 - 0.10 * fh,
+    )
+    return FaceGeometryBands(eye_band=eye_band, mouth_band=mouth_band, face_core=face_core)
+
+
+def _rects_overlap(r1: tuple[float, float, float, float], r2: tuple[float, float, float, float]) -> bool:
+    """True if normalized rectangles (x0, y0, x1, y1) overlap."""
+    ix0 = max(r1[0], r2[0])
+    iy0 = max(r1[1], r2[1])
+    ix1 = min(r1[2], r2[2])
+    iy1 = min(r1[3], r2[3])
+    return (ix1 > ix0) and (iy1 > iy0)
+
+
+@dataclass
+class SpeakerState:
+    """Tracks active speaker identity, spatial coordinates, and motion evidence."""
+    speaker_id: str  # "left", "right", "center", "two-shot", "unknown"
+    face_box: tuple[float, float, float, float] | None = None
+    person_box: tuple[float, float, float, float] | None = None
+    confidence: float = 0.0
+    lip_motion: float = 0.0
+
+
+def measure_box_motion(motion_map: np.ndarray, box: tuple[float, float, float, float]) -> float:
+    if motion_map is None or motion_map.size == 0 or not motion_map.any():
+        return 0.0
+    map_h, map_w = motion_map.shape[:2]
+    x0 = max(0, min(map_w - 1, int(box[0] * map_w)))
+    y0 = max(0, min(map_h - 1, int(box[1] * map_h)))
+    x1 = max(x0 + 1, min(map_w, int(np.ceil(box[2] * map_w))))
+    y1 = max(y0 + 1, min(map_h, int(np.ceil(box[3] * map_h))))
+    region = motion_map[y0:y1, x0:x1]
+    if region.size == 0:
+        return 0.0
+    maximum = 255.0 if np.issubdtype(region.dtype, np.integer) else 1.0
+    return float(np.clip(region.astype(np.float32).mean() / maximum, 0.0, 1.0))
+
+
+def resolve_active_speaker_v2(
+    sampled_frames: Sequence[FrameAnalysis],
+    previous_speaker: SpeakerState | None,
+    scene_cut_occurred: bool = False,
+) -> SpeakerState:
+    if not sampled_frames:
+        return SpeakerState(speaker_id="unknown", confidence=0.0)
+
+    if scene_cut_occurred:
+        previous_speaker = None
+
+    all_face_boxes: list[tuple[float, float, float, float]] = []
+    for f in sampled_frames:
+        for fb in getattr(f, "face_boxes", ()):
+            all_face_boxes.append(fb)
+
+    def _avg_box(boxes: list[tuple[float, float, float, float]]) -> tuple[float, float, float, float]:
+        return (
+            float(np.median([b[0] for b in boxes])),
+            float(np.median([b[1] for b in boxes])),
+            float(np.median([b[2] for b in boxes])),
+            float(np.median([b[3] for b in boxes])),
+        )
+
+    if all_face_boxes:
+        left_faces = [fb for fb in all_face_boxes if (fb[0] + fb[2]) / 2 < 0.50]
+        right_faces = [fb for fb in all_face_boxes if (fb[0] + fb[2]) / 2 >= 0.50]
+
+        if left_faces and right_faces:
+            l_box = _avg_box(left_faces)
+            r_box = _avg_box(right_faces)
+            l_lip = (
+                l_box[0] + 0.2 * (l_box[2] - l_box[0]),
+                l_box[1] + 0.65 * (l_box[3] - l_box[1]),
+                l_box[2] - 0.2 * (l_box[2] - l_box[0]),
+                l_box[3],
+            )
+            r_lip = (
+                r_box[0] + 0.2 * (r_box[2] - r_box[0]),
+                r_box[1] + 0.65 * (r_box[3] - r_box[1]),
+                r_box[2] - 0.2 * (r_box[2] - r_box[0]),
+                r_box[3],
+            )
+
+            l_motions = [
+                measure_box_motion(f.motion_map, l_lip)
+                for f in sampled_frames
+                if getattr(f, "motion_map", None) is not None
+            ]
+            r_motions = [
+                measure_box_motion(f.motion_map, r_lip)
+                for f in sampled_frames
+                if getattr(f, "motion_map", None) is not None
+            ]
+            l_motion = float(np.mean(l_motions)) if l_motions else 0.0
+            r_motion = float(np.mean(r_motions)) if r_motions else 0.0
+
+            if l_motion > r_motion * 1.25 + 0.005:
+                return SpeakerState(speaker_id="left", face_box=l_box, confidence=0.85, lip_motion=l_motion)
+            elif r_motion > l_motion * 1.25 + 0.005:
+                return SpeakerState(speaker_id="right", face_box=r_box, confidence=0.85, lip_motion=r_motion)
+            else:
+                if previous_speaker is not None and previous_speaker.speaker_id in ("left", "right"):
+                    box = l_box if previous_speaker.speaker_id == "left" else r_box
+                    mot = l_motion if previous_speaker.speaker_id == "left" else r_motion
+                    return SpeakerState(speaker_id=previous_speaker.speaker_id, face_box=box, confidence=0.75, lip_motion=mot)
+                return SpeakerState(speaker_id="two-shot", face_box=None, confidence=0.60, lip_motion=max(l_motion, r_motion))
+
+        elif left_faces:
+            l_box = _avg_box(left_faces)
+            l_lip = (
+                l_box[0] + 0.2 * (l_box[2] - l_box[0]),
+                l_box[1] + 0.65 * (l_box[3] - l_box[1]),
+                l_box[2] - 0.2 * (l_box[2] - l_box[0]),
+                l_box[3],
+            )
+            l_motions = [
+                measure_box_motion(f.motion_map, l_lip)
+                for f in sampled_frames
+                if getattr(f, "motion_map", None) is not None
+            ]
+            mot = float(np.mean(l_motions)) if l_motions else 0.0
+            spk_id = "left" if (l_box[0] + l_box[2]) / 2 < 0.45 else "center"
+            return SpeakerState(speaker_id=spk_id, face_box=l_box, confidence=0.90, lip_motion=mot)
+        else:
+            r_box = _avg_box(right_faces)
+            r_lip = (
+                r_box[0] + 0.2 * (r_box[2] - r_box[0]),
+                r_box[1] + 0.65 * (r_box[3] - r_box[1]),
+                r_box[2] - 0.2 * (r_box[2] - r_box[0]),
+                r_box[3],
+            )
+            r_motions = [
+                measure_box_motion(f.motion_map, r_lip)
+                for f in sampled_frames
+                if getattr(f, "motion_map", None) is not None
+            ]
+            mot = float(np.mean(r_motions)) if r_motions else 0.0
+            spk_id = "right" if (r_box[0] + r_box[2]) / 2 > 0.55 else "center"
+            return SpeakerState(speaker_id=spk_id, face_box=r_box, confidence=0.90, lip_motion=mot)
+
+    # Fallback to persons
+    all_persons: list[dict] = []
+    for f in sampled_frames:
+        all_persons.extend(extract_frame_persons(f.person_map))
+    if all_persons:
+        all_persons.sort(key=lambda p: p["area_ratio"], reverse=True)
+        primary = all_persons[0]
+        spk_id = "left" if primary["cx"] < 0.45 else ("right" if primary["cx"] > 0.55 else "center")
+        p_box = (primary["x0"], primary["y0"], primary["x1"], primary["y1"])
+        head_box = (primary["x0"], primary["y0"], primary["x1"], primary["y0"] + 0.25 * (primary["y1"] - primary["y0"]))
+        return SpeakerState(speaker_id=spk_id, face_box=head_box, person_box=p_box, confidence=0.70, lip_motion=0.0)
+
+    return SpeakerState(speaker_id="unknown", confidence=0.0)
 
 
 @dataclass(frozen=True)
@@ -76,11 +281,14 @@ class PodcastPlacementDecision:
     zero_sample_recovered: bool = False
     retained_during_uncertainty: bool = False
     stale_evidence_fallback: bool = False
+    active_speaker_id: str = ""
+    active_speaker_confidence: float = 0.0
+    lip_motion: float = 0.0
 
 
 @dataclass(frozen=True)
 class PodcastStabilityConfig:
-    """Opt-in V1/V1.1 thresholds; costs and overlaps are normalized, time is seconds."""
+    """Opt-in V1/V1.1/V2 thresholds; costs and overlaps are normalized, time is seconds."""
 
     min_hold_seconds: float = 3.0
     improvement_threshold: float = 0.20
@@ -92,6 +300,10 @@ class PodcastStabilityConfig:
     max_borrow_sample_distance_seconds: float = 0.50
     max_stale_evidence_seconds: float = 2.0
     clip_tails_at_cuts: bool = False
+    enable_v2: bool = False
+    v2_min_hold_seconds: float = 1.2
+    v2_speaker_switch_threshold: float = 0.60
+    v2_face_margin_px: float = 24.0
 
     def __post_init__(self):
         for name, value in self.__dict__.items():
@@ -99,7 +311,7 @@ class PodcastStabilityConfig:
                 continue
             if not np.isfinite(value) or value < 0:
                 raise ValueError(f"Invalid podcast stability {name}: {value}")
-            if name in ("improvement_threshold", "person_unsafe_threshold", "head_unsafe_threshold", "min_detection_confidence", "preference_bonus") and value > 1:
+            if name in ("improvement_threshold", "person_unsafe_threshold", "head_unsafe_threshold", "min_detection_confidence", "preference_bonus", "v2_speaker_switch_threshold") and value > 1:
                 raise ValueError(f"Invalid podcast stability {name}: {value}")
 
 
@@ -199,6 +411,104 @@ def compute_placement_coordinates(
         y=int(y),
         width=int(width),
         height=int(height),
+    )
+
+
+def compute_speaker_relative_coordinates(
+    placement_name: str,
+    video: VideoInfo,
+    layout: LayoutConfig,
+    caption_size: tuple[int, int],
+    speaker: SpeakerState | None,
+    persons: list[dict],
+    face_margin: float = 24.0,
+) -> Placement:
+    """Compute exact pixel coordinates for speaker-relative placement candidates."""
+    width = min(max(1, int(caption_size[0])), video.width - 2 * layout.margin_x)
+    height = min(max(1, int(caption_size[1])), video.height - 2 * layout.margin_y)
+    y_min = max(layout.margin_y, int(0.30 * video.height))
+
+    fb = speaker.face_box if speaker and speaker.face_box else None
+    if fb:
+        fx0, fy0, fx1, fy1 = fb[0] * video.width, fb[1] * video.height, fb[2] * video.width, fb[3] * video.height
+    else:
+        if persons:
+            p = persons[0]
+            fx0, fx1 = p["x0"] * video.width, p["x1"] * video.width
+            fy0, fy1 = p["y0"] * video.height, (p["y0"] + 0.25 * (p["y1"] - p["y0"])) * video.height
+        else:
+            fx0, fx1 = video.width * 0.2, video.width * 0.4
+            fy0, fy1 = video.height * 0.35, video.height * 0.55
+    fc_x = (fx0 + fx1) / 2
+    fc_y = (fy0 + fy1) / 2
+
+    pb = speaker.person_box if speaker and speaker.person_box else None
+    if pb:
+        px0, py0, px1, py1 = pb[0] * video.width, pb[1] * video.height, pb[2] * video.width, pb[3] * video.height
+    elif persons:
+        px0, py0, px1, py1 = persons[0]["x0"] * video.width, persons[0]["y0"] * video.height, persons[0]["x1"] * video.width, persons[0]["y1"] * video.height
+    else:
+        px0, py0, px1, py1 = fx0 - 40, fy1, fx1 + 40, video.height * 0.85
+
+    alignment = "auto"
+
+    if placement_name == FACE_LEFT:
+        x = fx0 - width - face_margin
+        y = fc_y - height / 2
+        alignment = "right"
+    elif placement_name == FACE_RIGHT:
+        x = fx1 + face_margin
+        y = fc_y - height / 2
+        alignment = "left"
+    elif placement_name == FACE_LOWER_LEFT:
+        x = fx0 - width * 0.85
+        y = fy1 + face_margin * 0.8
+        alignment = "right"
+    elif placement_name == FACE_LOWER_RIGHT:
+        x = fx1 - width * 0.15
+        y = fy1 + face_margin * 0.8
+        alignment = "left"
+    elif placement_name == TORSO_LEFT:
+        x = px0 - width - face_margin
+        y = fy1 + 40
+        alignment = "right"
+    elif placement_name == TORSO_RIGHT:
+        x = px1 + face_margin
+        y = fy1 + 40
+        alignment = "left"
+    elif placement_name == BETWEEN_SPEAKERS:
+        x = (video.width - width) // 2
+        y = video.height * 0.52 - height / 2
+        alignment = "center"
+    elif placement_name == LOWER_ASSOCIATED:
+        y = video.height * 0.80 - height / 2
+        if fc_x < video.width * 0.45:
+            target_cx = max(width / 2 + layout.margin_x, fc_x)
+            x = target_cx - width / 2
+            alignment = "left"
+        elif fc_x > video.width * 0.55:
+            target_cx = min(video.width - width / 2 - layout.margin_x, fc_x)
+            x = target_cx - width / 2
+            alignment = "right"
+        else:
+            x = (video.width - width) // 2
+            alignment = "center"
+    else:  # BOTTOM_CENTER_SAFE
+        x = (video.width - width) // 2
+        bottom_center_y = int(round(video.height * BOTTOM_CENTER_SAFE_ANCHOR_Y - height / 2))
+        y = bottom_center_y
+        alignment = "center"
+
+    x_clamped = max(layout.margin_x, min(int(round(x)), video.width - layout.margin_x - width))
+    y_clamped = max(y_min, min(int(round(y)), video.height - layout.margin_y - height))
+
+    return Placement(
+        name=placement_name,
+        x=int(x_clamped),
+        y=int(y_clamped),
+        width=int(width),
+        height=int(height),
+        text_alignment=alignment,
     )
 
 
@@ -455,6 +765,8 @@ class PodcastPlacementPlanner:
     ) -> tuple[list[PlacementPlan], list[PodcastPlacementDecision]]:
         """Plan V1/V1.1 hysteresis when configured, otherwise preserve legacy modes."""
         if self.stability is not None:
+            if getattr(self.stability, "enable_v2", False):
+                return self._plan_v2(plans, frame_analyses, layout_engine)
             if self.stability.enable_v1_1:
                 return self._plan_v1_1(plans, frame_analyses, layout_engine)
             return self._plan_v1(plans, frame_analyses, layout_engine)
@@ -856,6 +1168,278 @@ class PodcastPlacementPlanner:
             if final != previous:
                 switched_at = start
             previous, previous_start = final, start
+
+        return results, decisions
+
+    def v2_metrics(
+        self,
+        sampled: Sequence[FrameAnalysis],
+        caption_size: tuple[int, int],
+        speaker: SpeakerState,
+        majority_persons: list[dict],
+        face_margin: float = 24.0,
+    ) -> tuple[dict[str, Placement], dict[str, dict[str, float]]]:
+        """Compute exact coordinates and safety scores for all V2 speaker-relative candidates."""
+        config = self.stability or PodcastStabilityConfig()
+        coordinates: dict[str, Placement] = {}
+        metrics: dict[str, dict[str, float]] = {}
+
+        W, H = self.video.width, self.video.height
+
+        for name in ALLOWED_PODCAST_V2_PLACEMENTS:
+            coord = compute_speaker_relative_coordinates(
+                name, self.video, self.layout, caption_size, speaker, majority_persons, face_margin
+            )
+            coordinates[name] = coord
+
+            body = [measure_region_occupancy(f.person_map, coord, self.video) for f in sampled]
+            faces = [
+                measure_region_occupancy(f.face_map, coord, self.video)
+                for f in sampled
+                if getattr(f, "face_map", None) is not None
+            ]
+            fg = [
+                measure_region_occupancy(f.foreground_map, coord, self.video)
+                for f in sampled
+                if getattr(f, "foreground_map", None) is not None
+            ]
+
+            person = float(np.median(body)) if body else 0.0
+            face = float(np.max(faces)) if faces else 0.0
+            subject = float(np.median(fg)) if fg else 0.0
+
+            clearance = min(
+                coord.x - self.layout.margin_x,
+                coord.y - self.layout.margin_y,
+                W - self.layout.margin_x - coord.x - coord.width,
+                H - self.layout.margin_y - coord.y - coord.height,
+            )
+
+            # Face geometry bands protection (eyes, mouth, face core)
+            norm_coord = (
+                coord.x / W,
+                coord.y / H,
+                (coord.x + coord.width) / W,
+                (coord.y + coord.height) / H,
+            )
+            band_violation = False
+            for f in sampled:
+                for fb in getattr(f, "face_boxes", ()):
+                    bands = derive_face_bands(fb)
+                    if (
+                        _rects_overlap(norm_coord, bands.eye_band)
+                        or _rects_overlap(norm_coord, bands.mouth_band)
+                        or _rects_overlap(norm_coord, bands.face_core)
+                    ):
+                        band_violation = True
+                        break
+                if band_violation:
+                    break
+
+            association_bonus = 0.0
+            spk_id = speaker.speaker_id
+            if spk_id == "left":
+                if name in (FACE_RIGHT, TORSO_RIGHT, FACE_LOWER_RIGHT):
+                    association_bonus = -0.15
+                elif name == LOWER_ASSOCIATED:
+                    association_bonus = -0.08
+                elif name in (FACE_LEFT, TORSO_LEFT):
+                    association_bonus = -0.02
+            elif spk_id == "right":
+                if name in (FACE_LEFT, TORSO_LEFT, FACE_LOWER_LEFT):
+                    association_bonus = -0.15
+                elif name == LOWER_ASSOCIATED:
+                    association_bonus = -0.08
+                elif name in (FACE_RIGHT, TORSO_RIGHT):
+                    association_bonus = -0.02
+            elif spk_id == "two-shot":
+                if name == BETWEEN_SPEAKERS:
+                    association_bonus = -0.12
+                elif name == LOWER_ASSOCIATED:
+                    association_bonus = -0.06
+
+            risk = (
+                person * 2.5
+                + face * 5.0
+                + subject * 0.2
+                + (100.0 if band_violation else 0.0)
+                + (50.0 if clearance < 0 else 0.0)
+            )
+            score = risk + association_bonus
+
+            unsafe = bool(
+                person > config.person_unsafe_threshold
+                or face > 0.02
+                or band_violation
+                or clearance < 0
+            )
+
+            metrics[name] = {
+                "person": person,
+                "head": face,
+                "subject": subject,
+                "clearance": clearance,
+                "band_violation": float(band_violation),
+                "risk": risk,
+                "score": score,
+                "unsafe": unsafe,
+            }
+
+        return coordinates, metrics
+
+    def _plan_v2(
+        self,
+        plans: list[CaptionPlan],
+        frame_analyses: Sequence[FrameAnalysis] | None,
+        layout_engine: LayoutEngine | None,
+    ) -> tuple[list[PlacementPlan], list[PodcastPlacementDecision]]:
+        """Plan speaker-relative caption placement with bounded O(1) state and scene-cut invalidation."""
+        config = self.stability
+        assert config is not None
+        v2_min_hold = getattr(config, "v2_min_hold_seconds", 1.2)
+        switch_threshold = getattr(config, "v2_speaker_switch_threshold", 0.60)
+        face_margin = getattr(config, "v2_face_margin_px", 24.0)
+
+        analyses = sorted(frame_analyses or [], key=lambda f: f.timestamp)
+        results: list[PlacementPlan] = []
+        decisions: list[PodcastPlacementDecision] = []
+
+        previous: str | None = None
+        previous_start: float | None = None
+        previous_speaker: SpeakerState | None = None
+        switched_at: float = 0.0
+        shot_id: int = 0
+
+        for plan in plans:
+            start = plan.caption.start
+            end = plan.caption.end
+            size = (
+                layout_engine.measure_dynamic_caption(plan)
+                if layout_engine
+                else (int(self.video.width * 0.32), int(self.video.height * 0.08))
+            )
+
+            sampled = self.v1_samples(plan, analyses)
+            if not sampled and analyses:
+                midpoint = (start + end) / 2
+                nearest = min(analyses, key=lambda f: abs(f.timestamp - midpoint))
+                if abs(nearest.timestamp - midpoint) <= config.max_borrow_sample_distance_seconds:
+                    sampled = [nearest]
+
+            cut_in_interval = (
+                previous_start is not None
+                and any(previous_start < f.timestamp <= start and getattr(f, "scene_cut", False) for f in analyses)
+            )
+            if previous_start is None or cut_in_interval:
+                shot_id += 1
+                previous = None
+                previous_speaker = None
+                held = 0.0
+
+            if not self.is_podcast or not sampled:
+                candidate = final = BOTTOM_CENTER_SAFE
+                reason = "non_podcast_category" if not self.is_podcast else "no_visual_samples"
+                coord = compute_speaker_relative_coordinates(
+                    BOTTOM_CENTER_SAFE, self.video, self.layout, size, None, []
+                )
+                results.append(PlacementPlan(caption_plan=plan, placement=coord))
+                decisions.append(PodcastPlacementDecision(
+                    timestamp=round(start, 3),
+                    detected_person_count=0,
+                    coarse_person_centers=[],
+                    center_gap_safe=True,
+                    candidate_placement=candidate,
+                    previous_placement=previous,
+                    final_placement=final,
+                    confidence=0.0,
+                    fallback_reason=reason,
+                    shot_id=shot_id,
+                    shot_locked_placement=final,
+                    selection_reason=reason,
+                    held_seconds=0.0,
+                    active_speaker_id="none",
+                ))
+                previous, previous_start = final, start
+                continue
+
+            per_frame_persons = [extract_frame_persons(f.person_map) for f in sampled]
+            majority_persons = per_frame_persons[0] if per_frame_persons else []
+
+            speaker = resolve_active_speaker_v2(sampled, previous_speaker, scene_cut_occurred=cut_in_interval)
+            speaker_switched = (
+                previous_speaker is not None
+                and speaker.speaker_id != previous_speaker.speaker_id
+                and speaker.speaker_id in ("left", "right")
+                and previous_speaker.speaker_id in ("left", "right")
+            )
+
+            coordinates, metrics = self.v2_metrics(
+                sampled, size, speaker, majority_persons, face_margin
+            )
+
+            safe = [n for n in ALLOWED_PODCAST_V2_PLACEMENTS if not metrics[n]["unsafe"]]
+            eligible = safe or [BOTTOM_CENTER_SAFE]
+
+            order = [
+                FACE_RIGHT, FACE_LEFT, TORSO_RIGHT, TORSO_LEFT,
+                FACE_LOWER_RIGHT, FACE_LOWER_LEFT, BETWEEN_SPEAKERS,
+                LOWER_ASSOCIATED, BOTTOM_CENTER_SAFE
+            ]
+            candidate = min(eligible, key=lambda n: (metrics[n]["score"], order.index(n) if n in order else 99))
+
+            held = max(0.0, start - switched_at) if previous else 0.0
+
+            if previous is None:
+                final, reason = candidate, "initial_selection" if shot_id == 1 else "scene_cut_reset"
+            elif candidate == previous:
+                final, reason = previous, "current_best"
+            elif metrics[previous]["unsafe"]:
+                final, reason = candidate, "unsafe_escape"
+            elif speaker_switched and speaker.confidence >= switch_threshold:
+                final, reason = candidate, "speaker_transition_follow"
+            elif held < v2_min_hold:
+                final, reason = previous, "minimum_hold"
+            elif metrics[previous]["score"] - metrics[candidate]["score"] < config.improvement_threshold:
+                final, reason = previous, "insufficient_improvement"
+            else:
+                final, reason = candidate, "meaningful_improvement"
+
+            improvement = metrics[previous]["score"] - metrics[candidate]["score"] if previous else 0.0
+
+            results.append(PlacementPlan(
+                caption_plan=plan,
+                placement=coordinates[final],
+                scores={n: m["score"] for n, m in metrics.items()},
+                person_overlaps={n: m["person"] for n, m in metrics.items()},
+                head_overlaps={n: m["head"] for n, m in metrics.items()},
+            ))
+
+            decisions.append(PodcastPlacementDecision(
+                timestamp=round(start, 3),
+                detected_person_count=len(majority_persons),
+                coarse_person_centers=[p["cx"] for p in majority_persons],
+                center_gap_safe=not metrics.get(BETWEEN_SPEAKERS, {}).get("unsafe", False),
+                candidate_placement=candidate,
+                previous_placement=previous,
+                final_placement=final,
+                confidence=speaker.confidence,
+                fallback_reason="" if final != BOTTOM_CENTER_SAFE else ("safety_fallback" if candidate != BOTTOM_CENTER_SAFE else ""),
+                shot_id=shot_id,
+                shot_locked_placement=final,
+                candidate_metrics=metrics,
+                selection_reason=reason,
+                score_improvement=improvement,
+                held_seconds=held,
+                active_speaker_id=speaker.speaker_id,
+                active_speaker_confidence=speaker.confidence,
+                lip_motion=speaker.lip_motion,
+            ))
+
+            if final != previous:
+                switched_at = start
+            previous = final
+            previous_speaker = speaker
+            previous_start = start
 
         return results, decisions
 

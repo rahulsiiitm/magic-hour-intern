@@ -50,6 +50,7 @@ tmp/
 temp/
 .tmp/
 scratch/
+.cache/
 
 # Logs
 *.log

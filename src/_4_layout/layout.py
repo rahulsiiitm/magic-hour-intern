@@ -350,7 +350,7 @@ class LayoutEngine:
         return (line.keyword_font_path if word_index in self._hero_indices(plan)
                 else line.primary_font_path)
 
-    def _font_role(self, plan: CaptionPlan, word_index: int) -> FontRole:
+    def _resolve_base_font_role(self, plan: CaptionPlan, word_index: int) -> FontRole:
         if self.resolved_word_styles:
             return FontRole.PRIMARY
         if self.resolved_lines:
@@ -379,6 +379,24 @@ class LayoutEngine:
         ):
             return FontRole.HIGHLIGHT
         return get_word_font_role(plan, word_index, self.style)
+
+    def _font_role(self, plan: CaptionPlan, word_index: int) -> FontRole:
+        role = self._resolve_base_font_role(plan, word_index)
+        if role == FontRole.HIGHLIGHT:
+            highlight_font = getattr(self.style, "hero_font", "") or getattr(getattr(self.style, "font_pair", None), "highlight_font", "")
+            if (
+                highlight_font == "allura_regular"
+                or "allura" in str(getattr(self, "editorial_font", "")).lower()
+                or "allura" in str(getattr(self.style, "editorial_font_path", "")).lower()
+            ):
+                hero_span = self._hero_indices(plan)
+                # Never use Allura for the entire caption; fall back to primary
+                if len(hero_span) >= len(plan.caption.words):
+                    return FontRole.PRIMARY
+                # Never use for long multi-word lines (> 2 words); fall back to primary
+                if len(hero_span) > 2:
+                    return FontRole.PRIMARY
+        return role
 
     def get_composition_diagnostics(
         self,
@@ -474,7 +492,8 @@ class LayoutEngine:
                         words, caption_end_bound, plans, plan_index,
                     )
                 else:
-                    delay = max(0.0, getattr(self.style, "word_reveal_delay_ms", 0) / 1000.0)
+                    raw_delay = getattr(self.style, "word_reveal_delay_ms", 0)
+                    delay = max(0.0, (raw_delay if raw_delay is not None else 0) / 1000.0)
                     legacy_intervals = self._v3_calibrated_intervals(words, caption_end_bound, delay)
                     calibrated_intervals = []
                     for act_i, c_s, c_e, eff_d, is_cl in legacy_intervals:
@@ -503,9 +522,9 @@ class LayoutEngine:
                         reveal_animation_duration=round(anim_dur, 4),
                         animation_status=anim_status,
                         desired_visual_start=aligned_s + (
-                            self.style.perceptual_word_offset_ms if is_anchored
-                            else self.style.word_reveal_delay_ms
-                        ) / 1000.0,
+                            (self.style.perceptual_word_offset_ms if is_anchored
+                            else (self.style.word_reveal_delay_ms or 0)) / 1000.0
+                        ),
                         actual_visual_start=c_start,
                         effective_delay_ms=round((c_start - w.raw_start) * 1000.0, 2),
                         delay_clamped=clamped,
@@ -1911,6 +1930,17 @@ class LayoutEngine:
                 if index in hero_indices else token
                 for index, token in enumerate(tokens)
             ]
+        # Podcast Typography Contract: Allura preserves natural script-friendly casing rather than forcing ALL CAPS
+        highlight_font = getattr(self.style, "hero_font", "") or getattr(getattr(self.style, "font_pair", None), "highlight_font", "")
+        if (
+            highlight_font == "allura_regular"
+            or "allura" in str(getattr(self, "editorial_font", "")).lower()
+            or "allura" in str(getattr(self.style, "editorial_font_path", "")).lower()
+        ):
+            from .._3_creative.typography.display_text import _clean_token_text
+            for index, word in enumerate(plan.caption.words):
+                if index < len(tokens) and self._font_role(plan, index) == FontRole.HIGHLIGHT:
+                    tokens[index] = replace(tokens[index], text=_clean_token_text(word.text))
         return tokens
 
     def _dynamic_line_width(

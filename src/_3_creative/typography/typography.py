@@ -158,6 +158,7 @@ def _register_bundled_library():
         "montserrat_bold": ("library_montserrat_static_montserrat_bold", dict(display_name="Montserrat Bold", source="https://github.com/JulietaUla/Montserrat")),
         "montserrat_extra_bold": ("library_montserrat_static_montserrat_extrabold", dict(display_name="Montserrat ExtraBold", source="https://github.com/JulietaUla/Montserrat")),
         "montserrat_medium": ("library_montserrat_static_montserrat_medium", dict(display_name="Montserrat Medium", source="https://github.com/JulietaUla/Montserrat")),
+        "montserrat_semibold": ("library_montserrat_static_montserrat_semibold", dict(display_name="Montserrat SemiBold", source="https://github.com/JulietaUla/Montserrat")),
         "parisienne_regular": ("library_allura_allura_regular", dict(display_name="Parisienne", optical_scale=1.10, source="https://github.com/google/fonts/tree/main/ofl/parisienne")),
         "playfair_display_bold": ("library_playfair_display_static_playfairdisplay_bold", dict(display_name="Playfair Display Bold", source="https://github.com/google/fonts/tree/main/ofl/playfairdisplay")),
         "playfair_display_semibold": ("library_playfair_display_static_playfairdisplay_semibold", dict(display_name="Playfair Display SemiBold", source="https://github.com/google/fonts/tree/main/ofl/playfairdisplay")),
@@ -168,6 +169,8 @@ def _register_bundled_library():
         "roboto_bold": ("library_montserrat_static_montserrat_bold", dict(display_name="Roboto Bold", optical_scale=1.0, source="https://github.com/google/fonts/tree/main/ofl/roboto")),
         "space_grotesk_bold": ("library_space_grotesk_static_spacegrotesk_bold", dict(display_name="Space Grotesk Bold", source="https://github.com/google/fonts/tree/main/ofl/spacegrotesk")),
         "space_grotesk_medium": ("library_space_grotesk_static_spacegrotesk_medium", dict(display_name="Space Grotesk Medium", source="https://github.com/google/fonts/tree/main/ofl/spacegrotesk")),
+        "orbitron_bold": ("library_orbitron_static_orbitron_bold", dict(display_name="Orbitron Bold", source="https://github.com/google/fonts/tree/main/ofl/orbitron")),
+        "cinzel_bold": ("library_cinzel_static_cinzel_bold", dict(display_name="Cinzel Bold", source="https://github.com/google/fonts/tree/main/ofl/cinzel")),
     }
     for alias_key, (target_key, overrides) in compatibility_aliases.items():
         if target_key in FONT_REGISTRY:
@@ -239,6 +242,31 @@ FONT_PAIRS = {
         "modern_editorial", "Modern Editorial",
         "montserrat_extra_bold", "instrument_serif_italic",
         primary_scale=1.0, highlight_scale=1.12,
+    ),
+    "podcast_editorial": FontPair(
+        "podcast_editorial", "Podcast Editorial",
+        "montserrat_semibold", "allura_regular",
+        primary_scale=1.0, highlight_scale=1.35,
+    ),
+    "tech_geometric": FontPair(
+        "tech_geometric", "Tech Geometric",
+        "space_grotesk_medium", "orbitron_bold",
+        primary_scale=1.0, highlight_scale=1.22,
+    ),
+    "educational_focus": FontPair(
+        "educational_focus", "Educational Focus",
+        "inter_medium", "montserrat_extra_bold",
+        primary_scale=1.0, highlight_scale=1.18,
+    ),
+    "social_impact": FontPair(
+        "social_impact", "Social Impact",
+        "poppins_semibold", "anton_regular",
+        primary_scale=1.0, highlight_scale=1.38,
+    ),
+    "cinematic_story": FontPair(
+        "cinematic_story", "Cinematic Story",
+        "cormorant_garamond_semibold", "cinzel_bold",
+        primary_scale=1.0, highlight_scale=1.20,
     ),
 }
 
