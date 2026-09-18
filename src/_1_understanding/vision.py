@@ -290,6 +290,7 @@ class VisionAnalyzer:
                     face_boxes=face_boxes,
                     product_map=_reduce_map(product, map_width, map_height, cv2),
                     product_boxes=tuple(product_boxes),
+                    gray_map=_reduce_map(gray, map_width, map_height, cv2),
                 ))
         finally:
             capture.release()
