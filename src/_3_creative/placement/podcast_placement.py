@@ -26,7 +26,7 @@ import cv2
 import numpy as np
 
 from ..._4_layout.geometry import (BOTTOM_CENTER_SAFE, BOTTOM_CENTER_SAFE_ANCHOR_Y,
-                     LEFT_MIDDLE, RIGHT_MIDDLE, CENTER_MIDDLE)
+                     MIDDLE_CENTER_SAFE, LEFT_MIDDLE, RIGHT_MIDDLE, CENTER_MIDDLE)
 from src.core.models import (CaptionPlan, FrameAnalysis, LayoutConfig, Placement, PlacementPlan,
                      SubtitleState, VideoInfo)
 from src._1_understanding.vision import derive_upper_person_region
@@ -400,7 +400,7 @@ def compute_placement_coordinates(
         x = round(target_cx - width / 2)
         x = max(video.width // 2, min(x, video.width - layout.margin_x - width))
         y = middle_y
-    elif placement_name == CENTER_MIDDLE:
+    elif placement_name in (CENTER_MIDDLE, MIDDLE_CENTER_SAFE, "middle-center-safe", "middle-center"):
         x = center_x
         y = middle_y
     else:  # BOTTOM_CENTER_SAFE

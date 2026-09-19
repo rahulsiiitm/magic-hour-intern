@@ -407,3 +407,60 @@ def test_normal_mode_caption_plan_with_keyword_spans_renders_body_only():
     renderer = SubtitleRenderer(video, style)
     rendered_image = renderer.render(states[-1])
     assert rendered_image.size == (1080, 1920)
+
+
+def test_normal_mode_occupancy_escape():
+    """Verify that in NORMAL mode, a high-confidence FORBIDDEN collision triggers
+    an emergency escape to middle-center-safe while retaining body-only styling."""
+    from src._1_understanding.occupancy.track import (
+        OccupancyClass,
+        OccupancyRegion,
+        OccupancyTrack,
+        SCHEMA_VERSION,
+        make_evidence,
+    )
+    from src._3_creative.placement.placement import plan_normal_mode_placements
+
+    words = [
+        Word(w, i * 0.4, (i + 1) * 0.4, aligned_start=i * 0.4, aligned_end=(i + 1) * 0.4)
+        for i, w in enumerate("This is a critical broadcast update".split())
+    ]
+    caption = Caption(words)
+    plan = analyze_captions([caption])[0]
+
+    video = VideoInfo(1080, 1920, 30.0, 5.0)
+    layout = LayoutConfig(position=BOTTOM_CENTER_SAFE, max_lines=2)
+    preset = resolve_caption_style_preset(CaptionStylePresetName.NORMAL_SUBTITLE)
+    base_style, base_layout = resolve_visual_config(video, StyleConfig(style_v3=True), layout)
+    style = apply_caption_style_preset(base_style, preset)
+    style = replace(style, editorial_word_limit=0)
+    engine = LayoutEngine(video, style, base_layout)
+
+    # Modal covering bottom-center-safe
+    modal = OccupancyRegion(
+        rect=(0.15, 0.75, 0.85, 0.98),
+        kind="modal",
+        cls=OccupancyClass.FORBIDDEN,
+        confidence=0.92,
+        t_start=0.0,
+        t_end=4.0,
+        detector_id="transient_card.v1",
+        evidence=make_evidence(),
+    )
+    track = OccupancyTrack(schema_version=SCHEMA_VERSION, regions=(modal,))
+
+    placements = plan_normal_mode_placements([plan], video, base_layout, engine, occupancy_track=track)
+
+    assert len(placements) == 1
+    p = placements[0]
+    assert p.placement.name == MIDDLE_CENTER_SAFE
+    assert p.fallback_reason == "normal_mode_forbidden_escape"
+    assert p.safety_override is True
+    assert p.degraded is False
+
+    # Verify states built from this placement retain FontRole.PRIMARY and body-only rendering
+    states = engine.build_dynamic_states([plan], placements)
+    for state in states:
+        for rw in state.rendered_words:
+            assert rw.font_role == FontRole.PRIMARY
+            assert rw.scale == 1.0 or rw.scale <= 1.0

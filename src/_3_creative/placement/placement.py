@@ -918,3 +918,177 @@ def _foreground_type(frames: list[FrameAnalysis]) -> str:
     if any(np.any(frame.person_map) for frame in frames):
         return "person"
     return "none"
+
+
+def plan_normal_mode_placements(
+    plans: list[CaptionPlan],
+    video_info: VideoInfo,
+    layout: LayoutConfig,
+    placement_engine: Any,
+    occupancy_track: OccupancyTrack | None = None,
+) -> list[PlacementPlan]:
+    """Plan conservative placements for NORMAL subtitle mode with emergency occupancy escape.
+
+    NORMAL Mode Placement Contract:
+    1. Default anchor is BOTTOM_CENTER_SAFE for all captions.
+    2. If and only if the caption rectangle at BOTTOM_CENTER_SAFE intersects a high-confidence
+       FORBIDDEN occupancy region during that caption's visible interval (including hold tail):
+       - Attempt a restrained emergency placement to MIDDLE_CENTER_SAFE.
+       - Use only production-safe non-top anchors; prefer MIDDLE_CENTER_SAFE (smallest
+         displacement from conventional location, no creative side placement).
+       - Do not enable creative side placement, category styling, or dynamic motion.
+       - Record machine-readable reason: 'normal_mode_forbidden_escape'.
+    3. If MIDDLE_CENTER_SAFE is also hard-excluded (all safe candidates forbidden):
+       - Select the deterministic least-bad candidate between BOTTOM_CENTER_SAFE and
+         MIDDLE_CENTER_SAFE using candidate overlap severity.
+       - Mark degraded=True with fallback_reason='all_candidates_forbidden_degraded'.
+    4. Top/upper placements are strictly forbidden.
+    5. When occupancy_track is None or empty, all captions remain at BOTTOM_CENTER_SAFE.
+    """
+    from ..._4_layout.geometry import BOTTOM_CENTER_SAFE, MIDDLE_CENTER_SAFE
+    from .podcast_placement import compute_placement_coordinates
+
+    placement_plans: list[PlacementPlan] = []
+    w = max(1, video_info.width)
+    h = max(1, video_info.height)
+
+    for idx, plan in enumerate(plans):
+        caption_size = placement_engine.measure_dynamic_caption(plan)
+        display_start = plan.caption.start
+        display_end = (
+            plans[idx + 1].caption.start if idx + 1 < len(plans) else video_info.duration
+        )
+
+        default_cand = compute_placement_coordinates(
+            BOTTOM_CENTER_SAFE, video_info, layout, caption_size
+        )
+
+        if occupancy_track is None or not occupancy_track.regions:
+            placement_plans.append(
+                PlacementPlan(
+                    caption_plan=plan,
+                    placement=default_cand,
+                    scores={BOTTOM_CENTER_SAFE: 1.0},
+                    best_raw_candidate=BOTTOM_CENTER_SAFE,
+                    persistent_anchor=BOTTOM_CENTER_SAFE,
+                    change_reason="baseline-bottom",
+                    baseline_placement=BOTTOM_CENTER_SAFE,
+                    display_start=display_start,
+                    display_end=display_end,
+                    candidate_anchors=(BOTTOM_CENTER_SAFE,),
+                    fallback_reason=None,
+                    degraded=False,
+                )
+            )
+            continue
+
+        default_rect_norm = (
+            max(0.0, min(1.0, default_cand.x / w)),
+            max(0.0, min(1.0, default_cand.y / h)),
+            max(0.0, min(1.0, (default_cand.x + default_cand.width) / w)),
+            max(0.0, min(1.0, (default_cand.y + default_cand.height) / h)),
+        )
+        default_eval = evaluate_candidate(
+            default_rect_norm, display_start, display_end, occupancy_track
+        )
+
+        if default_eval.is_legal:
+            placement_plans.append(
+                PlacementPlan(
+                    caption_plan=plan,
+                    placement=default_cand,
+                    scores={BOTTOM_CENTER_SAFE: 1.0 - default_eval.cost_penalty},
+                    best_raw_candidate=BOTTOM_CENTER_SAFE,
+                    persistent_anchor=BOTTOM_CENTER_SAFE,
+                    change_reason="baseline-bottom",
+                    baseline_placement=BOTTOM_CENTER_SAFE,
+                    display_start=display_start,
+                    display_end=display_end,
+                    candidate_anchors=(BOTTOM_CENTER_SAFE,),
+                    fallback_reason=None,
+                    degraded=False,
+                )
+            )
+            continue
+
+        # Default bottom-center-safe is hard-excluded by a high-confidence FORBIDDEN region.
+        # Restrained emergency escape: evaluate middle-center-safe.
+        escape_cand = compute_placement_coordinates(
+            MIDDLE_CENTER_SAFE, video_info, layout, caption_size
+        )
+        escape_rect_norm = (
+            max(0.0, min(1.0, escape_cand.x / w)),
+            max(0.0, min(1.0, escape_cand.y / h)),
+            max(0.0, min(1.0, (escape_cand.x + escape_cand.width) / w)),
+            max(0.0, min(1.0, (escape_cand.y + escape_cand.height) / h)),
+        )
+        escape_eval = evaluate_candidate(
+            escape_rect_norm, display_start, display_end, occupancy_track
+        )
+
+        if escape_eval.is_legal:
+            placement_plans.append(
+                PlacementPlan(
+                    caption_plan=plan,
+                    placement=escape_cand,
+                    scores={
+                        BOTTOM_CENTER_SAFE: 0.0,
+                        MIDDLE_CENTER_SAFE: 1.0 - escape_eval.cost_penalty,
+                    },
+                    best_raw_candidate=BOTTOM_CENTER_SAFE,
+                    safety_override=True,
+                    persistent_anchor=MIDDLE_CENTER_SAFE,
+                    change_reason="normal_mode_forbidden_escape",
+                    baseline_placement=BOTTOM_CENTER_SAFE,
+                    display_start=display_start,
+                    display_end=display_end,
+                    candidate_anchors=(BOTTOM_CENTER_SAFE, MIDDLE_CENTER_SAFE),
+                    fallback_reason="normal_mode_forbidden_escape",
+                    degraded=False,
+                )
+            )
+            continue
+
+        # All safe candidates are hard-excluded (degenerate).
+        # Deterministic least-bad candidate as an explicit degraded fallback.
+        candidates_eval = [
+            (default_cand, default_eval, default_rect_norm),
+            (escape_cand, escape_eval, escape_rect_norm),
+        ]
+
+        def _severity(item: tuple[Placement, Any, tuple[float, float, float, float]]) -> tuple[float, float, str]:
+            c, ev, r_norm = item
+            cand_area = max(1e-6, (r_norm[2] - r_norm[0]) * (r_norm[3] - r_norm[1]))
+            sev = 0.0
+            for r in ev.hard_excluded_by:
+                ix0 = max(r_norm[0], r.rect[0])
+                iy0 = max(r_norm[1], r.rect[1])
+                ix1 = min(r_norm[2], r.rect[2])
+                iy1 = min(r_norm[3], r.rect[3])
+                inter = max(0.0, ix1 - ix0) * max(0.0, iy1 - iy0)
+                sev += r.confidence * (inter / cand_area)
+            return (round(sev, 6), round(ev.cost_penalty, 6), c.name)
+
+        least_bad_cand, least_bad_eval, _ = min(candidates_eval, key=_severity)
+        placement_plans.append(
+            PlacementPlan(
+                caption_plan=plan,
+                placement=least_bad_cand,
+                scores={
+                    BOTTOM_CENTER_SAFE: 0.0,
+                    MIDDLE_CENTER_SAFE: 0.0,
+                },
+                best_raw_candidate=BOTTOM_CENTER_SAFE,
+                safety_override=True,
+                persistent_anchor=least_bad_cand.name,
+                change_reason="all_candidates_forbidden_degraded",
+                baseline_placement=BOTTOM_CENTER_SAFE,
+                display_start=display_start,
+                display_end=display_end,
+                candidate_anchors=(BOTTOM_CENTER_SAFE, MIDDLE_CENTER_SAFE),
+                fallback_reason="all_candidates_forbidden_degraded",
+                degraded=True,
+            )
+        )
+
+    return placement_plans

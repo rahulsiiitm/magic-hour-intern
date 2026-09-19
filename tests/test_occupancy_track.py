@@ -906,3 +906,189 @@ class TestQAMetrics:
         assert ov.confidence == 0.92
         assert ov.detector_id == "test.v1"
 
+
+# ── Production Integration & NORMAL Mode Contract Tests ────────────────────────
+
+class TestOccupancyTrackProductionIntegration:
+    """Regression tests for Phase 0 OccupancyTrack production integration."""
+
+    def _setup_captions(self):
+        from src.core.models import (
+            Caption,
+            CaptionPlan,
+            CaptionStyle,
+            LayoutConfig,
+            Tone,
+            VideoInfo,
+            Word,
+        )
+        from src._4_layout.layout import LayoutEngine, resolve_visual_config
+
+        video = VideoInfo(width=1280, height=720, fps=30.0, duration=15.0)
+        layout = LayoutConfig(margin_x=40, margin_y=40)
+        style = CaptionStyle("#fff", "#ff0", "#ff0")
+
+        # Three captions:
+        # Cap 0: [1.0, 3.0]
+        # Cap 1: [5.0, 7.0] (will overlap modal [4.5, 7.5])
+        # Cap 2: [9.0, 11.0]
+        c0 = CaptionPlan(
+            caption=Caption([Word("First caption safe", 1.0, 3.0)]),
+            tone=Tone.NEUTRAL,
+            keyword_indices=(),
+            style=style,
+        )
+        c1 = CaptionPlan(
+            caption=Caption([Word("Second caption modal collision", 5.0, 7.0)]),
+            tone=Tone.NEUTRAL,
+            keyword_indices=(),
+            style=style,
+        )
+        c2 = CaptionPlan(
+            caption=Caption([Word("Third caption safe", 9.0, 11.0)]),
+            tone=Tone.NEUTRAL,
+            keyword_indices=(),
+            style=style,
+        )
+
+        from src.core.models import StyleConfig
+        resolved_style, resolved_layout = resolve_visual_config(
+            video, StyleConfig(style_v3=True, editorial_word_limit=0), layout
+        )
+        engine = LayoutEngine(video, resolved_style, resolved_layout)
+        return video, layout, [c0, c1, c2], engine
+
+    def test_empty_occupancy_equivalence_normal_mode(self):
+        from src._3_creative.placement.placement import plan_normal_mode_placements
+        from src._4_layout.geometry import BOTTOM_CENTER_SAFE
+
+        video, layout, plans, engine = self._setup_captions()
+
+        res_none = plan_normal_mode_placements(plans, video, layout, engine, occupancy_track=None)
+        res_empty = plan_normal_mode_placements(plans, video, layout, engine, occupancy_track=EMPTY_TRACK)
+
+        assert len(res_none) == len(res_empty) == 3
+        for p_none, p_empty in zip(res_none, res_empty):
+            assert p_none.placement.name == p_empty.placement.name == BOTTOM_CENTER_SAFE
+            assert p_none.placement.x == p_empty.placement.x
+            assert p_none.placement.y == p_empty.placement.y
+            assert p_none.fallback_reason is None
+            assert p_empty.fallback_reason is None
+            assert p_none.degraded is False
+            assert p_empty.degraded is False
+
+    def test_time_bounded_behavior(self):
+        from src._3_creative.placement.placement import plan_normal_mode_placements
+        from src._4_layout.geometry import BOTTOM_CENTER_SAFE, MIDDLE_CENTER_SAFE
+
+        video, layout, plans, engine = self._setup_captions()
+
+        # Modal only active from 5.2s to 6.8s, covering bottom area (y in [0.75, 1.0])
+        # Cap 0 has display interval [1.0, 5.0] (until Cap 1 onset at 5.0s) -> no overlap
+        # Cap 1 has display interval [5.0, 9.0] -> overlaps [5.2, 6.8]
+        # Cap 2 has display interval [9.0, 15.0] -> no overlap
+        modal = OccupancyRegion(
+            rect=(0.2, 0.75, 0.8, 0.98),
+            kind="modal",
+            cls=OccupancyClass.FORBIDDEN,
+            confidence=0.95,
+            t_start=5.2,
+            t_end=6.8,
+            detector_id="transient_card.v1",
+            evidence=make_evidence(),
+        )
+        track = OccupancyTrack(schema_version=SCHEMA_VERSION, regions=(modal,))
+
+        res = plan_normal_mode_placements(plans, video, layout, engine, occupancy_track=track)
+
+        # Cap 0 [1.0, 3.0] display [1.0, 5.0] is outside the modal interval -> remains BOTTOM_CENTER_SAFE
+        assert res[0].placement.name == BOTTOM_CENTER_SAFE
+        assert res[0].fallback_reason is None
+        assert res[0].safety_override is False
+
+        # Cap 1 [5.0, 7.0] intersects the modal -> emergency escape to MIDDLE_CENTER_SAFE
+        assert res[1].placement.name == MIDDLE_CENTER_SAFE
+        assert res[1].fallback_reason == "normal_mode_forbidden_escape"
+        assert res[1].safety_override is True
+        assert res[1].degraded is False
+
+        # Cap 2 [9.0, 11.0] is outside the modal interval -> remains BOTTOM_CENTER_SAFE
+        assert res[2].placement.name == BOTTOM_CENTER_SAFE
+        assert res[2].fallback_reason is None
+        assert res[2].safety_override is False
+
+    def test_hold_tail_behavior(self):
+        from src._3_creative.placement.placement import plan_normal_mode_placements
+        from src._4_layout.geometry import BOTTOM_CENTER_SAFE, MIDDLE_CENTER_SAFE
+
+        video, layout, plans, engine = self._setup_captions()
+
+        # Cap 0 is spoken at [1.0, 3.0], but its display hold interval extends until
+        # next caption start at 5.0s (i.e. display interval is [1.0, 5.0]).
+        # Place a modal at [3.5, 4.5] which only overlaps the hold tail.
+        tail_modal = OccupancyRegion(
+            rect=(0.2, 0.75, 0.8, 0.98),
+            kind="modal",
+            cls=OccupancyClass.FORBIDDEN,
+            confidence=0.90,
+            t_start=3.5,
+            t_end=4.5,
+            detector_id="transient_card.v1",
+            evidence=make_evidence(),
+        )
+        track = OccupancyTrack(schema_version=SCHEMA_VERSION, regions=(tail_modal,))
+
+        res = plan_normal_mode_placements(plans, video, layout, engine, occupancy_track=track)
+
+        # Cap 0 must be steered to MIDDLE_CENTER_SAFE because its hold tail overlaps the modal
+        assert res[0].placement.name == MIDDLE_CENTER_SAFE
+        assert res[0].fallback_reason == "normal_mode_forbidden_escape"
+
+    def test_normal_mode_all_candidates_forbidden_degraded(self):
+        from src._3_creative.placement.placement import plan_normal_mode_placements
+
+        video, layout, plans, engine = self._setup_captions()
+
+        # Entire screen forbidden during Cap 1
+        screen_modal = OccupancyRegion(
+            rect=(0.0, 0.0, 1.0, 1.0),
+            kind="modal",
+            cls=OccupancyClass.FORBIDDEN,
+            confidence=0.95,
+            t_start=4.0,
+            t_end=8.0,
+            detector_id="transient_card.v1",
+            evidence=make_evidence(),
+        )
+        track = OccupancyTrack(schema_version=SCHEMA_VERSION, regions=(screen_modal,))
+
+        res = plan_normal_mode_placements(plans, video, layout, engine, occupancy_track=track)
+
+        assert res[1].degraded is True
+        assert res[1].fallback_reason == "all_candidates_forbidden_degraded"
+        assert res[1].safety_override is True
+
+    def test_detector_failure_graceful(self):
+        from src.core.models import FrameAnalysis, VideoInfo
+        from src._1_understanding.occupancy.registry import (
+            OccupancyDetector,
+            OccupancyDetectorRegistry,
+        )
+
+        class BrokenDetector:
+            id = "broken.v1"
+            version = "1.0.0"
+
+            def detect(self, frames, video_info):
+                raise RuntimeError("Hardware/memory fault during detection!")
+
+        registry = OccupancyDetectorRegistry()
+        registry.register(BrokenDetector())
+
+        video = VideoInfo(width=1000, height=1000, fps=30.0, duration=5.0)
+        track = registry.run_all([], video)
+
+        # Fail-safe: broken detector produces empty track, does not raise
+        assert len(track.regions) == 0
+        assert track.schema_version == SCHEMA_VERSION
+

@@ -31,6 +31,7 @@ import numpy as np
 
 from src.core.models import CaptionPlan, ContentCategory, FrameAnalysis, LayoutConfig, Placement, PlacementPlan, VideoInfo, Word
 from src._1_understanding.vision import derive_upper_person_region
+from src._1_understanding.occupancy.track import OccupancyTrack, evaluate_candidate
 
 
 # ---------------------------------------------------------------------------
@@ -802,6 +803,7 @@ def plan_layer3_placements(
     placement_engine: Any,
     category: ContentCategory | str | None = None,
     config: PlacementPolicyConfig | None = None,
+    occupancy_track: OccupancyTrack | None = None,
 ) -> tuple[list[PlacementPlan], list[PlacementDecision]]:
     """Production Layer 3 Placement Planner.
     
@@ -850,6 +852,40 @@ def plan_layer3_placements(
             layout,
         )
 
+        fallback_reason = decision.fallback_reason
+        degraded = False
+        if occupancy_track is not None and occupancy_track.regions:
+            w = max(1, video_info.width)
+            h = max(1, video_info.height)
+            r_norm = (
+                max(0.0, min(1.0, placement.x / w)),
+                max(0.0, min(1.0, placement.y / h)),
+                max(0.0, min(1.0, (placement.x + placement.width) / w)),
+                max(0.0, min(1.0, (placement.y + placement.height) / h)),
+            )
+            ev = evaluate_candidate(r_norm, cap.start, cap.end, occupancy_track)
+            if not ev.is_legal:
+                legal_cand = None
+                for alt_anchor in (decision.ordered_candidates or ()):
+                    alt_placement = resolve_anchor_to_placement(
+                        alt_anchor, measured_size, video_info, layout
+                    )
+                    alt_r_norm = (
+                        max(0.0, min(1.0, alt_placement.x / w)),
+                        max(0.0, min(1.0, alt_placement.y / h)),
+                        max(0.0, min(1.0, (alt_placement.x + alt_placement.width) / w)),
+                        max(0.0, min(1.0, (alt_placement.y + alt_placement.height) / h)),
+                    )
+                    alt_ev = evaluate_candidate(alt_r_norm, cap.start, cap.end, occupancy_track)
+                    if alt_ev.is_legal:
+                        placement = alt_placement
+                        fallback_reason = "occupancy_hard_excluded"
+                        legal_cand = alt_anchor
+                        break
+                if legal_cand is None:
+                    degraded = True
+                    fallback_reason = "all_candidates_forbidden_degraded"
+
         placement_plans.append(
             PlacementPlan(
                 caption_plan=plan,
@@ -858,9 +894,10 @@ def plan_layer3_placements(
                 best_raw_candidate=decision.decision_metadata.get("best_raw", decision.selected_anchor),
                 hysteresis_applied=(decision.reason == "continuity_retained"),
                 hysteresis_reason=decision.reason,
-                safety_override=(decision.switch_type == "safety_escape"),
+                safety_override=(decision.switch_type == "safety_escape" or fallback_reason == "occupancy_hard_excluded"),
                 candidate_anchors=decision.ordered_candidates or (decision.selected_anchor,),
-                fallback_reason=decision.fallback_reason,
+                fallback_reason=fallback_reason,
+                degraded=degraded,
             )
         )
 

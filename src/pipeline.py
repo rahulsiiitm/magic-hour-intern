@@ -56,7 +56,17 @@ from src.core.models import (
     VideoInfo,
 )
 from src._3_creative.placement.occlusion_policy import OcclusionPlanner
-from src._3_creative.placement.placement import PlacementPlanner, resolve_placement_preference
+from src._3_creative.placement.placement import (
+    PlacementPlanner,
+    plan_normal_mode_placements,
+    resolve_placement_preference,
+)
+from src._1_understanding.occupancy import (
+    EMPTY_TRACK,
+    OccupancyClass,
+    OccupancyTrack,
+    build_default_registry,
+)
 from src.core.pipeline_support import (
     _export_srt,
     _notify,
@@ -413,43 +423,6 @@ def run_pipeline(
     elif config.smart_placement:
         placement_source = "existing-smart-placement"
 
-    short_editorial = (
-        podcast_format is PodcastFormat.SHORT_CLIP
-        and caption_style_preset is not None
-        and caption_style_preset.name in EDITORIAL_PRESETS
-    )
-    if short_editorial:
-        is_portrait_video = video_info.height > video_info.width
-        editorial_position = (
-            config.layout.position
-            if config.layout_position_is_manual or upper_requested
-            else ("middle-center-safe" if is_portrait_video else "center")
-        )
-        config = replace(
-            config, dynamic_captions=True, smart_placement=False,
-            layout=replace(config.layout,
-                           position=editorial_position,
-                           max_lines=min(2, config.layout.max_lines)),
-        )
-        placement_source = "manual" if config.layout_position_is_manual else "short-editorial"
-        smart_placement_auto_enabled = False
-        composition_policy = None
-
-    if style_behavior.progressive_reveal and words:
-        # Capitalize the first alphabetic character, preserving acronyms and
-        # punctuation. Plan the opening highlight before measuring any caption.
-        first = words[0].text
-        for index, character in enumerate(first):
-            if character.isalpha():
-                first = first[:index] + character.upper() + first[index + 1:]
-                break
-        words = [replace(words[0], text=first), *words[1:]]
-    analysis_options = (
-        {"opening_word": words[0]}
-        if style_behavior.progressive_reveal and words
-        else {}
-    )
-
     resolved_style, resolved_layout = resolve_visual_config(
         video_info,
         config.style,
@@ -485,7 +458,48 @@ def run_pipeline(
         placement_preference = None
         composition_policy = None
         short_form_preset = None
+        short_editorial = False
         placement_source = "normal-mode"
+    else:
+        short_editorial = (
+            not smart_placement_explicit
+            and not getattr(config, "layer3_placement", False)
+            and podcast_format is PodcastFormat.SHORT_CLIP
+            and caption_style_preset is not None
+            and caption_style_preset.name in EDITORIAL_PRESETS
+        )
+        if short_editorial:
+            is_portrait_video = video_info.height > video_info.width
+            editorial_position = (
+                config.layout.position
+                if config.layout_position_is_manual or upper_requested
+                else ("middle-center-safe" if is_portrait_video else "center")
+            )
+            config = replace(
+                config, dynamic_captions=True, smart_placement=False,
+                layout=replace(config.layout,
+                               position=editorial_position,
+                               max_lines=min(2, config.layout.max_lines)),
+            )
+            resolved_layout = replace(resolved_layout, position=editorial_position)
+            placement_source = "manual" if config.layout_position_is_manual else "short-editorial"
+            smart_placement_auto_enabled = False
+            composition_policy = None
+
+    if style_behavior.progressive_reveal and words:
+        # Capitalize the first alphabetic character, preserving acronyms and
+        # punctuation. Plan the opening highlight before measuring any caption.
+        first = words[0].text
+        for index, character in enumerate(first):
+            if character.isalpha():
+                first = first[:index] + character.upper() + first[index + 1:]
+                break
+        words = [replace(words[0], text=first), *words[1:]]
+    analysis_options = (
+        {"opening_word": words[0]}
+        if style_behavior.progressive_reveal and words
+        else {}
+    )
 
     if caption_style_preset is None:
         resolved_style = apply_style_profile(resolved_style, profile)
@@ -587,7 +601,7 @@ def run_pipeline(
     plans: list[CaptionPlan] = []
     placement_plans: list[PlacementPlan] = []
     occlusion_decisions: list[OcclusionDecision] = []
-    if config.dynamic_captions or config.smart_placement or config.behind_subject:
+    if config.dynamic_captions or config.smart_placement or config.behind_subject or is_normal_mode:
         if style_behavior.progressive_reveal and config.phrase_aware_chunking:
             # PHRASE_AWARE_CHUNKING_V2: global DP optimisation.
             from src._2_speech.caption_chunker_v2 import phrase_chunk_words
@@ -791,57 +805,83 @@ def run_pipeline(
             print(f"STYLE SELECTOR: {creative_diagnostics}")
         vision_summary: tuple[str, int, float] | None = None
         planner_type = "fixed"
-        if design_policy is None and (config.smart_placement or config.behind_subject) and plans and not short_editorial:
+        occupancy_track: OccupancyTrack = EMPTY_TRACK
+        if design_policy is None and (config.smart_placement or config.behind_subject or is_normal_mode) and plans and not short_editorial:
             _notify(progress_callback, "Analyzing video frames", 0, 1)
             try:
                 _release_gpu_cache()
                 analyzer = VisionAnalyzer(config.vision)
                 analyses = analyzer.analyze(input_path, video_info)
-                _is_podcast_v3 = (
-                    style_behavior.is_v3
-                    and podcast_format is not None
-                )
-                if _is_podcast_v3:
-                    podcast_planner = PodcastPlacementPlanner(
-                        video_info,
-                        resolved_layout,
-                        category=ContentCategory.PODCAST_INTERVIEW.value,
-                        stability=PodcastStabilityConfig(enable_v1_1=True),
-                        speaker_adjacent=podcast_format is PodcastFormat.LONG_FORM,
-                    )
-                    podcast_plans, _podcast_decisions = podcast_planner.plan_placements(
-                        plans, analyses, placement_engine
-                    )
-                    placement_plans = podcast_plans
-                    planner_type = "podcast-v1.1-long-form-adjacent" if podcast_format is PodcastFormat.LONG_FORM else "podcast-v1.1-short-form"
-                elif getattr(config, "layer3_placement", False):
-                    from src._3_creative import plan_layer3_placements
-                    effective_cat = semantic_category or layout_category
-                    placement_plans, _l3_decisions = plan_layer3_placements(
+
+                try:
+                    registry = build_default_registry()
+                    occupancy_track = registry.run_all(analyses, video_info)
+                except Exception as occ_exc:
+                    occupancy_track = EMPTY_TRACK
+                    if config.caption_diagnostics:
+                        print(f"\nOccupancy detection failed; using empty track: {occ_exc}")
+
+                if is_normal_mode:
+                    placement_plans = plan_normal_mode_placements(
                         plans,
-                        analyses,
                         video_info,
                         resolved_layout,
                         placement_engine,
-                        category=effective_cat,
+                        occupancy_track=occupancy_track,
                     )
-                    planner_type = f"layer3-{effective_cat.value if effective_cat else 'safe'}"
+                    planner_type = "normal-mode-occupancy" if occupancy_track.regions else "normal-mode"
                 else:
-                    planner_kwargs = {"hysteresis": config.vision.hysteresis, "production":True}
-                    if style_behavior.adaptive_placement:
-                        planner_kwargs["person_safe_threshold"] = (
-                            style_behavior.person_safe_threshold
+                    _is_podcast_v3 = (
+                        style_behavior.is_v3
+                        and podcast_format is not None
+                    )
+                    if _is_podcast_v3:
+                        podcast_planner = PodcastPlacementPlanner(
+                            video_info,
+                            resolved_layout,
+                            category=ContentCategory.PODCAST_INTERVIEW.value,
+                            stability=PodcastStabilityConfig(enable_v1_1=True),
+                            speaker_adjacent=podcast_format is PodcastFormat.LONG_FORM,
+                            occupancy_track=occupancy_track,
                         )
-                        # Superseded in restored production path: do not split captions into shifting cut sub-segments
-                        planner_kwargs["adaptive"] = False
-                    if placement_preference is not None:
-                        planner_kwargs["preference"] = placement_preference
-                    planner = PlacementPlanner(video_info, resolved_layout, **planner_kwargs)
-                    caption_sizes = [
-                        placement_engine.measure_dynamic_caption(plan) for plan in plans
-                    ]
-                    placement_plans = planner.plan(plans, analyses, caption_sizes)
-                    planner_type = "general"
+                        podcast_plans, _podcast_decisions = podcast_planner.plan_placements(
+                            plans, analyses, placement_engine
+                        )
+                        placement_plans = podcast_plans
+                        planner_type = "podcast-v1.1-long-form-adjacent" if podcast_format is PodcastFormat.LONG_FORM else "podcast-v1.1-short-form"
+                    elif getattr(config, "layer3_placement", False):
+                        from src._3_creative import plan_layer3_placements
+                        effective_cat = semantic_category or layout_category
+                        placement_plans, _l3_decisions = plan_layer3_placements(
+                            plans,
+                            analyses,
+                            video_info,
+                            resolved_layout,
+                            placement_engine,
+                            category=effective_cat,
+                            occupancy_track=occupancy_track,
+                        )
+                        planner_type = f"layer3-{effective_cat.value if effective_cat else 'safe'}"
+                    else:
+                        planner_kwargs = {
+                            "hysteresis": config.vision.hysteresis,
+                            "production": True,
+                            "occupancy_track": occupancy_track,
+                        }
+                        if style_behavior.adaptive_placement:
+                            planner_kwargs["person_safe_threshold"] = (
+                                style_behavior.person_safe_threshold
+                            )
+                            # Superseded in restored production path: do not split captions into shifting cut sub-segments
+                            planner_kwargs["adaptive"] = False
+                        if placement_preference is not None:
+                            planner_kwargs["preference"] = placement_preference
+                        planner = PlacementPlanner(video_info, resolved_layout, **planner_kwargs)
+                        caption_sizes = [
+                            placement_engine.measure_dynamic_caption(plan) for plan in plans
+                        ]
+                        placement_plans = planner.plan(plans, analyses, caption_sizes)
+                        planner_type = "general"
 
                 if placement_plans and (portrait or style_behavior.is_v3):
                     for geometry_engine in geometry_engines:
@@ -861,6 +901,7 @@ def run_pipeline(
             except Exception as exc:
                 placement_source = "fallback"
                 placement_fallback_reason = str(exc)
+                occupancy_track = EMPTY_TRACK
                 if not smart_placement_auto_enabled or config.caption_diagnostics:
                     print(
                         "\nSmart placement unavailable; using fixed caption position: "
@@ -1097,6 +1138,72 @@ def run_pipeline(
     if config.export_srt:
         _export_srt(words, output_path.with_suffix(".srt"), captions=captions if plans else None)
 
+    # Structured Occupancy Diagnostics
+    registry_detector_ids = sorted({r.detector_id for r in occupancy_track.regions})
+    if not registry_detector_ids and analyses:
+        try:
+            registry_detector_ids = build_default_registry().list_ids()
+        except Exception:
+            registry_detector_ids = []
+
+    affected_caption_count = 0
+    hard_excluded_candidate_count = 0
+    degraded_fallback_count = 0
+    normal_mode_escape_count = 0
+
+    for p in placement_plans:
+        cap_start = p.display_start if p.display_start is not None else p.caption_plan.caption.start
+        cap_end = p.display_end if p.display_end is not None else p.caption_plan.caption.end
+        if occupancy_track.active(cap_start, cap_end, min_cls=OccupancyClass.COSTLY):
+            affected_caption_count += 1
+        if p.fallback_reason == "normal_mode_forbidden_escape" or p.change_reason == "normal_mode_forbidden_escape":
+            normal_mode_escape_count += 1
+            hard_excluded_candidate_count += 1
+        elif p.fallback_reason == "occupancy_hard_excluded" or p.change_reason == "occupancy-avoidance":
+            hard_excluded_candidate_count += 1
+        elif p.fallback_reason == "all_candidates_forbidden_degraded":
+            degraded_fallback_count += 1
+            hard_excluded_candidate_count += len(p.candidate_anchors or (1,))
+        elif p.degraded:
+            degraded_fallback_count += 1
+
+    occupancy_diagnostics = {
+        "schema_version": occupancy_track.schema_version,
+        "detector_ids": registry_detector_ids,
+        "region_count": len(occupancy_track.regions),
+        "forbidden_region_count": sum(1 for r in occupancy_track.regions if r.cls == OccupancyClass.FORBIDDEN),
+        "costly_region_count": sum(1 for r in occupancy_track.regions if r.cls == OccupancyClass.COSTLY),
+        "regions": [
+            {
+                "kind": r.kind,
+                "class": r.cls.name,
+                "confidence": round(r.confidence, 4),
+                "t_start": round(r.t_start, 3),
+                "t_end": round(r.t_end, 3),
+                "rect": tuple(round(coord, 4) for coord in r.rect),
+                "detector_id": r.detector_id,
+            }
+            for r in occupancy_track.regions
+        ],
+        "affected_caption_count": affected_caption_count,
+        "hard_excluded_candidate_count": hard_excluded_candidate_count,
+        "degraded_fallback_count": degraded_fallback_count,
+        "normal_mode_escape_count": normal_mode_escape_count,
+    }
+    creative_diagnostics["occupancy"] = occupancy_diagnostics
+
+    if config.caption_diagnostics and occupancy_diagnostics["region_count"] > 0:
+        print(
+            f"\nOCCUPANCY: schema={occupancy_diagnostics['schema_version']}, "
+            f"regions={occupancy_diagnostics['region_count']} "
+            f"(forbidden={occupancy_diagnostics['forbidden_region_count']}, "
+            f"costly={occupancy_diagnostics['costly_region_count']}), "
+            f"affected_captions={affected_caption_count}, "
+            f"hard_excluded={hard_excluded_candidate_count}, "
+            f"normal_escapes={normal_mode_escape_count}, "
+            f"degraded={degraded_fallback_count}"
+        )
+
     if diagnostics_callback is not None:
         creative_diagnostics["planner_type"] = planner_type if plans else "fixed"
         creative_diagnostics["placements"] = []
@@ -1157,6 +1264,7 @@ def run_pipeline(
             renderer_style_version=style_behavior.version.value,
             podcast_format=podcast_format,
             podcast_format_source=podcast_format_source,
+            occupancy=occupancy_diagnostics,
         ))
 
     return output_path

@@ -658,6 +658,7 @@ class PipelineDiagnostics:
     podcast_format_source: str = "not-podcast"
     creative_diagnostics: dict[str, Any] = field(default_factory=dict)
     subtitle_states: tuple[SubtitleState, ...] = ()
+    occupancy: dict[str, Any] | None = None
 
 
 def __getattr__(name: str):
