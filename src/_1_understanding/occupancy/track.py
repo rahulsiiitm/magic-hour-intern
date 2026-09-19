@@ -274,3 +274,24 @@ def evaluate_candidate(
         soft_cost_by=tuple(soft_cost_by),
         cost_penalty=cost_penalty,
     )
+
+
+def candidate_overlap_severity(
+    rect: tuple[float, float, float, float],
+    evaluation: OccupancyEvaluation,
+) -> tuple[float, float]:
+    """Rank a hard-excluded candidate by normalized overlap, then soft cost.
+
+    Callers add their stable candidate identifier as the final tie-breaker.  This
+    keeps degraded fallback semantics identical across production planners.
+    """
+    area = max(1e-6, (rect[2] - rect[0]) * (rect[3] - rect[1]))
+    severity = 0.0
+    for region in evaluation.hard_excluded_by:
+        ix0 = max(rect[0], region.rect[0])
+        iy0 = max(rect[1], region.rect[1])
+        ix1 = min(rect[2], region.rect[2])
+        iy1 = min(rect[3], region.rect[3])
+        intersection = max(0.0, ix1 - ix0) * max(0.0, iy1 - iy0)
+        severity += region.confidence * (intersection / area)
+    return round(severity, 6), round(evaluation.cost_penalty, 6)

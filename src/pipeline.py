@@ -601,6 +601,10 @@ def run_pipeline(
     plans: list[CaptionPlan] = []
     placement_plans: list[PlacementPlan] = []
     occlusion_decisions: list[OcclusionDecision] = []
+    occupancy_track: OccupancyTrack = EMPTY_TRACK
+    vision_analysis_seconds = 0.0
+    occupancy_detection_seconds = 0.0
+    vision_cache_hit = False
     if config.dynamic_captions or config.smart_placement or config.behind_subject or is_normal_mode:
         if style_behavior.progressive_reveal and config.phrase_aware_chunking:
             # PHRASE_AWARE_CHUNKING_V2: global DP optimisation.
@@ -805,17 +809,25 @@ def run_pipeline(
             print(f"STYLE SELECTOR: {creative_diagnostics}")
         vision_summary: tuple[str, int, float] | None = None
         planner_type = "fixed"
-        occupancy_track: OccupancyTrack = EMPTY_TRACK
         if design_policy is None and (config.smart_placement or config.behind_subject or is_normal_mode) and plans and not short_editorial:
             _notify(progress_callback, "Analyzing video frames", 0, 1)
             try:
                 _release_gpu_cache()
                 analyzer = VisionAnalyzer(config.vision)
                 analyses = analyzer.analyze(input_path, video_info)
+                measured_vision_seconds = getattr(analyzer, "elapsed_seconds", 0.0)
+                vision_analysis_seconds = (
+                    float(measured_vision_seconds)
+                    if isinstance(measured_vision_seconds, (int, float))
+                    else 0.0
+                )
+                vision_cache_hit = getattr(analyzer, "cache_hit", False) is True
 
                 try:
                     registry = build_default_registry()
+                    occupancy_started = time.perf_counter()
                     occupancy_track = registry.run_all(analyses, video_info)
+                    occupancy_detection_seconds = time.perf_counter() - occupancy_started
                 except Exception as occ_exc:
                     occupancy_track = EMPTY_TRACK
                     if config.caption_diagnostics:
@@ -828,6 +840,11 @@ def run_pipeline(
                         resolved_layout,
                         placement_engine,
                         occupancy_track=occupancy_track,
+                        cut_timestamps=tuple(sorted({
+                            float(frame.timestamp)
+                            for frame in analyses
+                            if frame.scene_cut
+                        })),
                     )
                     planner_type = "normal-mode-occupancy" if occupancy_track.regions else "normal-mode"
                 else:
@@ -1146,26 +1163,22 @@ def run_pipeline(
         except Exception:
             registry_detector_ids = []
 
-    affected_caption_count = 0
-    hard_excluded_candidate_count = 0
-    degraded_fallback_count = 0
-    normal_mode_escape_count = 0
-
-    for p in placement_plans:
-        cap_start = p.display_start if p.display_start is not None else p.caption_plan.caption.start
-        cap_end = p.display_end if p.display_end is not None else p.caption_plan.caption.end
-        if occupancy_track.active(cap_start, cap_end, min_cls=OccupancyClass.COSTLY):
-            affected_caption_count += 1
-        if p.fallback_reason == "normal_mode_forbidden_escape" or p.change_reason == "normal_mode_forbidden_escape":
-            normal_mode_escape_count += 1
-            hard_excluded_candidate_count += 1
-        elif p.fallback_reason == "occupancy_hard_excluded" or p.change_reason == "occupancy-avoidance":
-            hard_excluded_candidate_count += 1
-        elif p.fallback_reason == "all_candidates_forbidden_degraded":
-            degraded_fallback_count += 1
-            hard_excluded_candidate_count += len(p.candidate_anchors or (1,))
-        elif p.degraded:
-            degraded_fallback_count += 1
+    affected_caption_count = sum(
+        1 for p in placement_plans if getattr(p, "occupancy_affected", False)
+    )
+    hard_excluded_candidate_count = sum(
+        len(getattr(p, "occupancy_hard_excluded_candidates", ()))
+        for p in placement_plans
+    )
+    degraded_fallback_count = sum(
+        1 for p in placement_plans if getattr(p, "degraded", False)
+    )
+    normal_mode_escape_count = sum(
+        1
+        for p in placement_plans
+        if getattr(p, "fallback_reason", None) == "normal_mode_forbidden_escape"
+        or getattr(p, "change_reason", None) == "normal_mode_forbidden_escape"
+    )
 
     occupancy_diagnostics = {
         "schema_version": occupancy_track.schema_version,
@@ -1189,6 +1202,9 @@ def run_pipeline(
         "hard_excluded_candidate_count": hard_excluded_candidate_count,
         "degraded_fallback_count": degraded_fallback_count,
         "normal_mode_escape_count": normal_mode_escape_count,
+        "vision_analysis_seconds": round(vision_analysis_seconds, 4),
+        "occupancy_detection_seconds": round(occupancy_detection_seconds, 4),
+        "vision_cache_hit": vision_cache_hit,
     }
     creative_diagnostics["occupancy"] = occupancy_diagnostics
 
@@ -1265,6 +1281,7 @@ def run_pipeline(
             podcast_format=podcast_format,
             podcast_format_source=podcast_format_source,
             occupancy=occupancy_diagnostics,
+            occupancy_track=occupancy_track,
         ))
 
     return output_path

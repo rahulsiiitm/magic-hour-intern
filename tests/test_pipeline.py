@@ -6,6 +6,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from src._1_understanding.occupancy import EMPTY_TRACK
 from src.core.models import (
     Caption,
     LayoutConfig,
@@ -272,6 +273,7 @@ class PipelineTests(unittest.TestCase):
             layout,
             hysteresis=config.vision.hysteresis,
             production=True,
+            occupancy_track=EMPTY_TRACK,
         )
         placement_planner.return_value.plan.assert_called_once_with(
             plans,
@@ -350,6 +352,7 @@ class PipelineTests(unittest.TestCase):
             layout,
             hysteresis=config.vision.hysteresis,
             production=True,
+            occupancy_track=EMPTY_TRACK,
         )
         occlusion_planner.return_value.plan.assert_called_once_with(
             positioned_plans,

@@ -92,7 +92,7 @@ class VisionAnalyzer:
             for frame in frames
             for frame_map in (frame.person_map, frame.foreground_map,
                               frame.clutter_map, frame.motion_map,
-                              frame.face_map, frame.product_map)
+                              frame.face_map, frame.product_map, frame.gray_map)
         )
         self._cache.pop(key, None)
         if size > self.CACHE_MAX_BYTES:
@@ -108,6 +108,7 @@ class VisionAnalyzer:
         self.config = config
         self.device = "unknown"
         self.elapsed_seconds = 0.0
+        self.cache_hit = False
 
     def analyze(
         self,
@@ -125,7 +126,10 @@ class VisionAnalyzer:
             frames, self.device, _size = cached
             self._cache.move_to_end(cache_key)
             self.elapsed_seconds = 0.0
+            self.cache_hit = True
             return frames
+
+        self.cache_hit = False
 
         try:
             import cv2

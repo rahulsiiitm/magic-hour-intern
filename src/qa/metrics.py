@@ -12,6 +12,7 @@ OccupancyTrack without modifying placement behavior.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Sequence
 
 from src.core.models import PlacementPlan, VideoInfo
@@ -79,8 +80,16 @@ def exact_forbidden_overlaps(
         if rect[2] <= rect[0] or rect[3] <= rect[1]:
             continue
 
-        t_start = plan.caption_plan.caption.start
-        t_end = plan.caption_plan.caption.end
+        t_start = (
+            plan.display_start
+            if plan.display_start is not None
+            else plan.caption_plan.caption.start
+        )
+        t_end = (
+            plan.display_end
+            if plan.display_end is not None
+            else plan.caption_plan.caption.end
+        )
 
         active_regions = occupancy_track.active(
             t_start, t_end, min_cls=OccupancyClass.FORBIDDEN
@@ -135,11 +144,14 @@ def forbidden_overlap_frames(
     occupancy_track: OccupancyTrack,
     video_info: VideoInfo,
     sample_interval: float = 0.25,
+    *,
+    video_path: str | Path | None = None,
 ) -> int:
     """Count sampled time-points where a placed caption overlaps a FORBIDDEN region.
 
-    This serves as RenderQA evidence: samples caption display at ``sample_interval``
-    seconds (default: 0.25s = 4 fps) to measure discretized frame-level collisions.
+    Samples caption display at ``sample_interval`` seconds (default: 0.25s).
+    When ``video_path`` is provided, every sampled timestamp is decoded from the
+    rendered export before its authoritative geometry is evaluated.
 
     Args:
         placement_plans:  Ordered sequence of PlacementPlan objects.
@@ -157,29 +169,62 @@ def forbidden_overlap_frames(
     count = 0
     w = max(1, video_info.width)
     h = max(1, video_info.height)
+    capture = None
+    if video_path is not None:
+        import cv2
 
-    for plan in placement_plans:
-        p = plan.placement
-        rect = (
-            max(0.0, min(1.0, p.x / w)),
-            max(0.0, min(1.0, p.y / h)),
-            max(0.0, min(1.0, (p.x + p.width) / w)),
-            max(0.0, min(1.0, (p.y + p.height) / h)),
-        )
-        if rect[2] <= rect[0] or rect[3] <= rect[1]:
-            continue
+        capture = cv2.VideoCapture(str(video_path))
+        if not capture.isOpened():
+            raise RuntimeError(f"RenderQA could not open rendered video: {video_path}")
 
-        t_start = plan.caption_plan.caption.start
-        t_end = plan.caption_plan.caption.end
+    try:
+        for plan in placement_plans:
+            p = plan.placement
+            rect = (
+                max(0.0, min(1.0, p.x / w)),
+                max(0.0, min(1.0, p.y / h)),
+                max(0.0, min(1.0, (p.x + p.width) / w)),
+                max(0.0, min(1.0, (p.y + p.height) / h)),
+            )
+            if rect[2] <= rect[0] or rect[3] <= rect[1]:
+                continue
 
-        t = t_start
-        while t <= t_end + 1e-9:
-            forbidden = occupancy_track.active(t, t, min_cls=OccupancyClass.FORBIDDEN)
-            for region in forbidden:
-                if region.confidence >= CONFIDENCE_HIGH and region.overlaps_rect(rect):
-                    count += 1
-                    break
-            t += sample_interval
+            t_start = (
+                plan.display_start
+                if plan.display_start is not None
+                else plan.caption_plan.caption.start
+            )
+            t_end = (
+                plan.display_end
+                if plan.display_end is not None
+                else plan.caption_plan.caption.end
+            )
+
+            t = t_start
+            while t <= t_end + 1e-9:
+                if capture is not None:
+                    import cv2
+
+                    capture.set(cv2.CAP_PROP_POS_MSEC, t * 1000.0)
+                    decoded, _ = capture.read()
+                    if not decoded:
+                        raise RuntimeError(
+                            f"RenderQA failed to decode {video_path} at {t:.3f}s"
+                        )
+                forbidden = occupancy_track.active(
+                    t, t, min_cls=OccupancyClass.FORBIDDEN
+                )
+                for region in forbidden:
+                    if (
+                        region.confidence >= CONFIDENCE_HIGH
+                        and region.overlaps_rect(rect)
+                    ):
+                        count += 1
+                        break
+                t += sample_interval
+    finally:
+        if capture is not None:
+            capture.release()
 
     return count
 
@@ -189,6 +234,8 @@ def occupancy_collision_rate(
     occupancy_track: OccupancyTrack,
     video_info: VideoInfo,
     sample_interval: float = 0.25,
+    *,
+    video_path: str | Path | None = None,
 ) -> float:
     """Return the fraction of caption-display samples that collide with FORBIDDEN regions.
 
@@ -199,8 +246,16 @@ def occupancy_collision_rate(
 
     total_samples = 0
     for plan in placement_plans:
-        t_start = plan.caption_plan.caption.start
-        t_end = plan.caption_plan.caption.end
+        t_start = (
+            plan.display_start
+            if plan.display_start is not None
+            else plan.caption_plan.caption.start
+        )
+        t_end = (
+            plan.display_end
+            if plan.display_end is not None
+            else plan.caption_plan.caption.end
+        )
         n = max(1, int((t_end - t_start) / sample_interval) + 1)
         total_samples += n
 
@@ -208,6 +263,10 @@ def occupancy_collision_rate(
         return 0.0
 
     collisions = forbidden_overlap_frames(
-        placement_plans, occupancy_track, video_info, sample_interval
+        placement_plans,
+        occupancy_track,
+        video_info,
+        sample_interval,
+        video_path=video_path,
     )
     return collisions / total_samples

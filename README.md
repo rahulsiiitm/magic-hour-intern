@@ -119,7 +119,7 @@ python -m src input.mp4 -o output.mp4 \
 
 | Flag | Description |
 | --- | --- |
-| `--subtitle-mode <mode>` | Selects subtitle mode: `creative` (full dynamic engine) or `normal` (safe, conventional, bottom-center). |
+| `--subtitle-mode <mode>` | Selects subtitle mode: `creative` (full dynamic engine) or `normal` (safe, conventional, bottom-center by default with a middle-center occupancy safety escape). |
 | `--style v3` | Selects the modern V3 rendering and styling engine (default recommended). |
 | `--dynamic-captions` | Enables dynamic progressive word reveals and animated caption states. |
 | `--phrase-aware-chunking` | Activates global phrase-aware chunking for natural linguistic pauses. |
@@ -161,7 +161,7 @@ src/
 | Subsystem | Core Modules | Primary Responsibility |
 | --- | --- | --- |
 | **Media I/O (L0)** | `src/_0_media/` | Container probing, 16 kHz audio demuxing, frame sampling. Never composites video. |
-| **Understanding (L1)** | `src/_1_understanding/` | Content classification (`content_profile.py`, `semantic_genre.py`, `visual_genre.py`) and YOLO/YuNet vision evidence. |
+| **Understanding (L1)** | `src/_1_understanding/` | Content classification, YOLO/YuNet vision evidence, and immutable sparse `OccupancyTrack` detection from the existing sampled `gray_map`. |
 | **Speech (L2)** | `src/_2_speech/` | faster-whisper transcription, Wav2Vec2 acoustic alignment, normalizer, and phrase-aware chunker. |
 | **Creative (L3)** | `src/_3_creative/` | Semantic phrase prominence (`primary_span`), style profiles, category presets, placement policies, and visual candidate safety. |
 | **Layout (L4)** | `src/_4_layout/` | Deterministic typography measurement, line breaking, wrapping, bounding box containment, collision clamping. |
@@ -174,7 +174,7 @@ src/
 
 Magic Hour enforces strict invariant safety rules across all production rendering:
 
-1. **NORMAL vs. CREATIVE Isolation**: Normal mode guarantees deterministic, conventional bottom-center-safe placement without creative word-by-word styling.
+1. **NORMAL vs. CREATIVE Isolation**: Normal mode uses deterministic, conventional `bottom-center-safe` placement and body-only styling. Its only automatic placement exception is a safety escape to `middle-center-safe` when high-confidence `FORBIDDEN` occupancy makes the default illegal; this never enables creative routing or side placement.
 2. **No Top Placements**: Normal production candidate generation excludes all top/upper anchors. Manual top requests resolve to `bottom-center-safe`.
 3. **Anchor Stability**: A continuously visible caption block keeps a single base anchor for its entire duration. Word animations alter opacity, scale, and reveals—never base spatial placement.
 4. **Cut-Aware Hold Trimming**: Continuous speech flows across camera cuts; only silent post-speech holds are trimmed at cut boundaries to prevent jarring jumps.

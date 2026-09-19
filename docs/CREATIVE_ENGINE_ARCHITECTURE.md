@@ -20,11 +20,11 @@ This document defines the production and target architecture for the Magic Hour 
 
 The engine serves two distinct user intents with fundamentally different contracts:
 
-1. **NORMAL Mode** is deterministic, safe, readable, stable, and conventional. It prioritizes consistency over originality, placing standard subtitles at `bottom-center-safe` with body-only typography, suppressed word-level prominence, and minimal motion. Normal mode is an explicit user choice; it does not depend on video genre.
+1. **NORMAL Mode** is deterministic, safe, readable, stable, and conventional. It prioritizes consistency over originality, placing standard subtitles at `bottom-center-safe` with body-only typography, suppressed word-level prominence, and minimal motion. Its sole automatic placement exception is a safety escape to `middle-center-safe` when high-confidence `FORBIDDEN` occupancy makes bottom illegal. Normal mode is an explicit user choice; it does not depend on video genre.
 2. **CREATIVE Mode** is expressive, content-aware, and policy-driven. Creativity is subjective and **cannot be globally constrained by one universal aesthetic rule set**. The engine does not assume `one genre → one style` or `portrait → one globally fixed placement vocabulary forever`. Instead, multimodal context determines which **Creative Design Systems** are compatible, and seeded, weighted selection resolves a coherent, reproducible **CreativePolicy**.
 
 ```text
-NORMAL   ───► Rule-Driven   ───► Safe, Conventional, Readable, Bottom-Center-Safe
+NORMAL   ───► Rule-Driven   ───► Bottom-Center Default, Middle Safety Escape Only
 CREATIVE ───► Policy-Driven ───► Expressive, Context-Aware, Seeded Design Systems
 ```
 
@@ -93,7 +93,7 @@ compositing, FFmpeg muxing, export validation
 | Layer | Package Path | Primary Responsibilities | Strict Non-Responsibilities |
 |---|---|---|---|
 | **Layer 0: Media** | `src/_0_media/` | Probing video containers (`ffmpeg.py`), extracting 16 kHz audio, extracting raw RGB frames. | **Never composites subtitles** (compositing is Layer 5). Never makes styling decisions. |
-| **Layer 1: Understanding** | `src/_1_understanding/` | Semantic transcript genre (`semantic_genre.py`), visual CLIP genre (`visual_genre.py`), content profiling (`content_profile.py`), YOLOv11 person/face segmentation, and scene-cut detection (`vision.py`). | **Never decides typography, colors, or placement.** Produces visual evidence only. |
+| **Layer 1: Understanding** | `src/_1_understanding/` | Semantic transcript genre (`semantic_genre.py`), visual CLIP genre (`visual_genre.py`), content profiling (`content_profile.py`), YOLOv11 person/face segmentation, scene-cut detection (`vision.py`), and immutable sparse `OccupancyTrack` detection from sampled luma maps. | **Never decides typography, colors, or placement.** Produces visual evidence only. |
 | **Layer 2: Speech** | `src/_2_speech/` | Local ASR (`transcription.py`), acoustic word alignment (`alignment.py`), token normalization (`transcript_normalizer.py`), phrase chunking (`caption_chunker_v2.py`), prosodic pitch/energy/pause analysis (`prosody.py`, `prominence.py`). | **Never decides visual styling or font sizing.** Produces speech timing and prominence evidence only. |
 | **Layer 3: Creative** | `src/_3_creative/` | Semantic phrase prominence (`semantics/phrase_prominence.py`), style profiles & presets (`style/`), placement policies (`placement/placement_policy.py`), policy-level & candidate visual safety (interpreting visual evidence, scoring candidate zones, selecting anchors within policy vocabulary), curated font profiles (`typography/`), motion intent (`motion/`). | **Never calculates pixel coordinates or draws frames.** Emits intent and policy only. |
 | **Layer 4: Layout** | `src/_4_layout/` | Deterministic geometry: text measurement with HarfBuzz/FreeType (`text_measurement.py`), balanced line breaking (`line_breaking.py`), wrapping, containment, fitting, bounding box calculations, collision margins, and hard clamping (`geometry.py`, `constraints.py`, `layout.py`). | **Never chooses artistic direction or colors.** Translates Layer 3 intent into exact pixel geometry. |
@@ -146,7 +146,7 @@ The engine exposes two explicit modes via `SubtitleMode` (`src/_3_creative/style
 
 #### NORMAL Mode
 * **Identity**: Uses the dedicated `NORMAL_SUBTITLE` preset.
-* **Placement**: Strictly locked to `bottom-center-safe`. Smart placement and side anchors are disabled.
+* **Placement**: Defaults to `bottom-center-safe`. Smart/creative placement and side anchors are disabled. High-confidence `FORBIDDEN` occupancy may trigger the sole safety escape to `middle-center-safe`; if both are forbidden, deterministic least-bad selection is marked degraded.
 * **Typography**: Clean, readable sans-serif body text (`Inter Regular/Medium`).
 * **Creative Suppression**: `editorial_word_limit = 0`. Semantic prominence roles (`PRIMARY`, `KEYWORD`) are completely suppressed; all words render uniformly in body style.
 * **Stability**: Minimal motion, zero translation, standard high-readability drop shadow.
@@ -186,7 +186,7 @@ flowchart TD
     %% NORMAL MODE
     ModeChoice -->|NORMAL| NormalPipeline[Normal Mode Engine]
     NormalPipeline --> NormalPolicy[Deterministic Safe Policy]
-    NormalPolicy --> NormalGeom[Bottom-Center-Safe Geometry]
+    NormalPolicy --> NormalGeom[Bottom-Center Default / Middle Safety Escape]
     NormalGeom --> L4_Normal[Layer 4 Layout]
     L4_Normal --> L5_Normal[Layer 5 Render]
 
@@ -301,7 +301,7 @@ DesignSystem
   * *Design System C (Dialogue Side-Aware)*: Uses speaker-adjacent lateral anchors.
   * *Design System D (Scene-Aware Minimal)*: Dynamically seeks negative visual space.
 * **Role of Aspect Ratio**: Aspect ratio remains critical input, but **informs policy eligibility and boundary geometry rather than globally dictating a single creative placement vocabulary**.
-* **Invariant**: NORMAL mode remains permanently anchored to `bottom-center-safe`.
+* **Invariant**: NORMAL mode uses `bottom-center-safe` by default. Only a high-confidence `FORBIDDEN` occupancy collision may move it to `middle-center-safe`; upper/top and creative side anchors remain prohibited.
 
 ### 7.3. Global Technical Safety vs. Policy-Owned Aesthetics
 

@@ -19,6 +19,7 @@ from .contracts import (
 if TYPE_CHECKING:
     from .._1_understanding.content_classification import ContentClassification, GenrePrediction
     from .._1_understanding.content_profile import ContentStyleProfile
+    from .._1_understanding.occupancy.track import OccupancyTrack
 
 
 @dataclass
@@ -270,6 +271,9 @@ class PlacementPlan:
     candidate_anchors: tuple[str, ...] = ()
     fallback_reason: str | None = None
     degraded: bool = False
+    occupancy_evaluated_candidate_count: int = 0
+    occupancy_hard_excluded_candidates: tuple[str, ...] = ()
+    occupancy_affected: bool = False
 
 
 @dataclass(frozen=True)
@@ -659,6 +663,7 @@ class PipelineDiagnostics:
     creative_diagnostics: dict[str, Any] = field(default_factory=dict)
     subtitle_states: tuple[SubtitleState, ...] = ()
     occupancy: dict[str, Any] | None = None
+    occupancy_track: OccupancyTrack | None = None
 
 
 def __getattr__(name: str):

@@ -21,7 +21,7 @@ Constraints:
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import Enum
 import math
 from typing import Any, Sequence
@@ -31,7 +31,12 @@ import numpy as np
 
 from src.core.models import CaptionPlan, ContentCategory, FrameAnalysis, LayoutConfig, Placement, PlacementPlan, VideoInfo, Word
 from src._1_understanding.vision import derive_upper_person_region
-from src._1_understanding.occupancy.track import OccupancyTrack, evaluate_candidate
+from src._1_understanding.occupancy.track import (
+    OccupancyTrack,
+    candidate_overlap_severity,
+    evaluate_candidate,
+)
+from .display_intervals import resolve_caption_display_intervals
 
 
 # ---------------------------------------------------------------------------
@@ -818,10 +823,19 @@ def plan_layer3_placements(
     placement_plans: list[PlacementPlan] = []
     prev_decision: PlacementDecision | None = None
     shot_id = 0
+    cut_timestamps = tuple(
+        sorted({float(frame.timestamp) for frame in analyses if frame.scene_cut})
+    )
+    display_intervals = resolve_caption_display_intervals(
+        plans, video_info.duration, cut_timestamps
+    )
 
     for idx, plan in enumerate(plans):
         cap = plan.caption
-        evidence = EvidenceAggregator.aggregate(analyses, cap.start, cap.end, video_info)
+        display_start, display_end = display_intervals[idx]
+        evidence = EvidenceAggregator.aggregate(
+            analyses, display_start, display_end, video_info
+        )
         if evidence.scene_cut:
             shot_id += 1
 
@@ -842,8 +856,6 @@ def plan_layer3_placements(
         )
 
         decision = engine.decide(cap_context, evidence, category)
-        decisions.append(decision)
-        prev_decision = decision
 
         placement = resolve_anchor_to_placement(
             decision.selected_anchor,
@@ -854,37 +866,103 @@ def plan_layer3_placements(
 
         fallback_reason = decision.fallback_reason
         degraded = False
+        evaluated_count = 0
+        hard_excluded_candidates: tuple[str, ...] = ()
+        occupancy_affected = False
         if occupancy_track is not None and occupancy_track.regions:
             w = max(1, video_info.width)
             h = max(1, video_info.height)
-            r_norm = (
-                max(0.0, min(1.0, placement.x / w)),
-                max(0.0, min(1.0, placement.y / h)),
-                max(0.0, min(1.0, (placement.x + placement.width) / w)),
-                max(0.0, min(1.0, (placement.y + placement.height) / h)),
+            policy_candidates = (
+                PORTRAIT_CANDIDATE_ANCHORS
+                if video_info.height > video_info.width
+                else V1_CANDIDATE_ANCHORS
             )
-            ev = evaluate_candidate(r_norm, cap.start, cap.end, occupancy_track)
-            if not ev.is_legal:
-                legal_cand = None
-                for alt_anchor in (decision.ordered_candidates or ()):
-                    alt_placement = resolve_anchor_to_placement(
-                        alt_anchor, measured_size, video_info, layout
+            candidate_names = tuple(dict.fromkeys(
+                (decision.selected_anchor,)
+                + tuple(decision.ordered_candidates or ())
+                + tuple(decision.candidate_scores)
+                + tuple(
+                    anchor
+                    for anchor in policy_candidates
+                    if anchor not in decision.hard_rejected
+                )
+            ))
+            evaluations: dict[str, tuple[Any, Placement, tuple[float, float, float, float]]] = {}
+            for anchor in candidate_names:
+                candidate_placement = resolve_anchor_to_placement(
+                    anchor, measured_size, video_info, layout
+                )
+                rect = (
+                    max(0.0, min(1.0, candidate_placement.x / w)),
+                    max(0.0, min(1.0, candidate_placement.y / h)),
+                    max(0.0, min(1.0, (candidate_placement.x + candidate_placement.width) / w)),
+                    max(0.0, min(1.0, (candidate_placement.y + candidate_placement.height) / h)),
+                )
+                evaluations[anchor] = (
+                    evaluate_candidate(
+                        rect, display_start, display_end, occupancy_track
+                    ),
+                    candidate_placement,
+                    rect,
+                )
+
+            evaluated_count = len(evaluations)
+            hard_excluded_candidates = tuple(
+                anchor for anchor in candidate_names
+                if not evaluations[anchor][0].is_legal
+            )
+            occupancy_affected = any(
+                ev.hard_excluded_by or ev.costly_by or ev.soft_cost_by
+                for ev, _, _ in evaluations.values()
+            )
+            selected_eval = evaluations[decision.selected_anchor][0]
+            if not selected_eval.is_legal:
+                legal_candidates = tuple(
+                    anchor for anchor in candidate_names
+                    if evaluations[anchor][0].is_legal
+                )
+                if legal_candidates:
+                    chosen_anchor = legal_candidates[0]
+                    placement = evaluations[chosen_anchor][1]
+                    fallback_reason = "occupancy_hard_excluded"
+                else:
+                    chosen_anchor = min(
+                        candidate_names,
+                        key=lambda anchor: (
+                            *candidate_overlap_severity(
+                                evaluations[anchor][2], evaluations[anchor][0]
+                            ),
+                            anchor,
+                        ),
                     )
-                    alt_r_norm = (
-                        max(0.0, min(1.0, alt_placement.x / w)),
-                        max(0.0, min(1.0, alt_placement.y / h)),
-                        max(0.0, min(1.0, (alt_placement.x + alt_placement.width) / w)),
-                        max(0.0, min(1.0, (alt_placement.y + alt_placement.height) / h)),
-                    )
-                    alt_ev = evaluate_candidate(alt_r_norm, cap.start, cap.end, occupancy_track)
-                    if alt_ev.is_legal:
-                        placement = alt_placement
-                        fallback_reason = "occupancy_hard_excluded"
-                        legal_cand = alt_anchor
-                        break
-                if legal_cand is None:
+                    placement = evaluations[chosen_anchor][1]
                     degraded = True
                     fallback_reason = "all_candidates_forbidden_degraded"
+
+        resolved_anchor = placement.name
+        if resolved_anchor != decision.selected_anchor:
+            hard_rejected = dict(decision.hard_rejected)
+            hard_rejected[decision.selected_anchor] = "occupancy_forbidden"
+            decision = replace(
+                decision,
+                selected_anchor=resolved_anchor,
+                hard_rejected=hard_rejected,
+                reason=fallback_reason or decision.reason,
+                previous_anchor=(
+                    prev_decision.selected_anchor if prev_decision is not None else None
+                ),
+                switched_anchor=(
+                    prev_decision is not None
+                    and prev_decision.selected_anchor != resolved_anchor
+                ),
+                switch_type="safety_escape",
+                fallback_reason=fallback_reason,
+            )
+        elif fallback_reason != decision.fallback_reason:
+            decision = replace(decision, fallback_reason=fallback_reason)
+
+        decisions.append(decision)
+        prev_decision = decision
 
         placement_plans.append(
             PlacementPlan(
@@ -895,9 +973,16 @@ def plan_layer3_placements(
                 hysteresis_applied=(decision.reason == "continuity_retained"),
                 hysteresis_reason=decision.reason,
                 safety_override=(decision.switch_type == "safety_escape" or fallback_reason == "occupancy_hard_excluded"),
-                candidate_anchors=decision.ordered_candidates or (decision.selected_anchor,),
+                candidate_anchors=candidate_names if evaluated_count else (
+                    decision.ordered_candidates or (decision.selected_anchor,)
+                ),
                 fallback_reason=fallback_reason,
                 degraded=degraded,
+                display_start=display_start,
+                display_end=display_end,
+                occupancy_evaluated_candidate_count=evaluated_count,
+                occupancy_hard_excluded_candidates=hard_excluded_candidates,
+                occupancy_affected=occupancy_affected,
             )
         )
 

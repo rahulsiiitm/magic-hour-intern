@@ -73,6 +73,7 @@ compositing, FFmpeg muxing, post-export validation
    - Resolves semantic genre from transcript cues (`src/_1_understanding/semantic_genre.py`).
    - Optionally ranks visual category prototypes using local CLIP embeddings (`src/_1_understanding/visual_genre.py`).
    - Fuses signals into a structured `ContentStyleProfile` (`src/_1_understanding/content_profile.py`).
+   - Runs `OccupancyDetectorRegistry` over the existing sampled `FrameAnalysis.gray_map` values to produce one immutable sparse `OccupancyTrack`; this performs no second video decode and loads no additional model.
    - Detects persons, faces, and scene cuts using YOLO segmentation and YuNet face detection (`src/_1_understanding/vision.py`).
    - *Hardening Rule*: Lower-body person segmentation components are filtered using relative fallback eligibility rules to prevent false head evidence.
 
@@ -82,9 +83,9 @@ compositing, FFmpeg muxing, post-export validation
 
 5. **Layer 3 (Creative Intent, Candidate Visual Safety & Mode Resolution)**:
    - Evaluates user-facing `SubtitleMode`:
-     - **NORMAL Mode Guard**: If `config.subtitle_mode == SubtitleMode.NORMAL`, forces the `NORMAL_SUBTITLE` preset, locks position to `bottom-center-safe`, suppresses creative styling (`editorial_word_limit = 0`), and bypasses all category-specific creative routing.
+     - **NORMAL Mode Guard**: If `config.subtitle_mode == SubtitleMode.NORMAL`, forces the `NORMAL_SUBTITLE` preset, defaults to `bottom-center-safe`, suppresses creative styling (`editorial_word_limit = 0`), and bypasses all category-specific creative routing. The sole automatic placement exception is a deterministic escape to `middle-center-safe` when high-confidence `FORBIDDEN` occupancy makes bottom illegal over the actual display interval.
      - **CREATIVE Mode**: Resolves content category to style profiles, selects category-aware presets (or `UNIVERSAL_FALLBACK` when unmapped), and resolves multi-token semantic phrase prominence (`primary_span`, `keyword_spans`).
-   - Resolves placement policies and candidate visual safety: scores candidate zones against Layer 1 person/face boxes within the allowed vocabulary (landscape side-placement archetypes or portrait safe anchors `PORTRAIT_CANDIDATE_ANCHORS = (BOTTOM_CENTER_SAFE, MIDDLE_CENTER_SAFE)`).
+   - Resolves placement policies and candidate visual safety: scores candidate zones against Layer 1 person/face evidence and the time-aware `OccupancyTrack` over the actual display interval (including hold tails), within the allowed vocabulary (landscape side-placement archetypes or portrait safe anchors `PORTRAIT_CANDIDATE_ANCHORS = (BOTTOM_CENTER_SAFE, MIDDLE_CENTER_SAFE)`).
 
 6. **Layer 4 (Deterministic Layout, Containment & Geometry Resolution)**:
    - Measures font glyphs and calculates exact line breaks, wrapping, and fitting (`src/_4_layout/text_measurement.py`, `src/_4_layout/line_breaking.py`).
@@ -107,7 +108,7 @@ Manual User Flags (--subtitle-mode, --caption-style-preset, --content-category, 
                                     ↓
                  SubtitleMode Resolution (NORMAL vs CREATIVE)
                                     ↓
-              [NORMAL Mode: Fixed Bottom-Center-Safe & Normal Preset]
+              [NORMAL Mode: Bottom-Center Default + Middle Safety Escape]
                                     ↓
               [CREATIVE Mode: Multimodal Classification & Profiling]
                                     ↓
@@ -137,7 +138,7 @@ Manual User Flags (--subtitle-mode, --caption-style-preset, --content-category, 
 
 ## 6. Core Production Invariants
 
-1. **NORMAL Mode Stability**: Normal mode guarantees deterministic, conventional bottom-center-safe placement and body-only typography without per-word styling.
+1. **NORMAL Mode Stability**: Normal mode guarantees deterministic, conventional `bottom-center-safe` placement and body-only typography. Only high-confidence `FORBIDDEN` occupancy can trigger a safety escape to `middle-center-safe`; this is not creative/adaptive placement, and an all-forbidden result is explicitly degraded with deterministic least-bad selection.
 2. **Anchor Stability**: A continuously visible caption block maintains a single spatial anchor throughout its entire display segment. Animated word reveals alter opacity, scale, and glow—never the base coordinates.
 3. **No Top Anchors in Production**: Standard production candidate generation excludes all top/upper anchors. Any manual top anchor request normalizes safely to `bottom-center-safe`.
 4. **Cut-Aware Hold Trimming**: Continuous speech flows uninterrupted across camera cuts; only silent post-speech holds are cleanly trimmed at cut boundaries to prevent visual jumps.

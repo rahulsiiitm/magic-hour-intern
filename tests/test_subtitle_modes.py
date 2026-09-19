@@ -312,8 +312,12 @@ def test_pipeline_normal_mode_bypasses_creative_routing(
     words = [Word("hello", 0.0, 0.5)]
     transcribe.return_value = words
     align_words.return_value = words
-    layout_engine.return_value.build_states.return_value = [SubtitleState(0.0, 0.5)]
-    layout_engine.return_value.build_dynamic_states.return_value = [SubtitleState(0.0, 0.5)]
+    layout_engine.return_value.build_states.return_value = [
+        SubtitleState(start=0.0, end=0.5)
+    ]
+    layout_engine.return_value.build_dynamic_states.return_value = [
+        SubtitleState(start=0.0, end=0.5)
+    ]
 
     config = _make_config(
         input_video=input_path,

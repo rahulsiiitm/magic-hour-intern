@@ -23,7 +23,11 @@ from ..style.style_profiles import (
     PlacementPolicyType,
 )
 from src._1_understanding.vision import derive_upper_person_region
-from src._1_understanding.occupancy.track import OccupancyTrack, evaluate_candidate
+from src._1_understanding.occupancy.track import (
+    OccupancyTrack,
+    candidate_overlap_severity,
+    evaluate_candidate,
+)
 
 
 CANDIDATE_NAMES = (
@@ -256,7 +260,16 @@ class PlacementPlanner:
             # Occupancy pre-filter: remove hard-excluded candidates and
             # record cost penalties for remaining costly ones, before scoring.
             # When occupancy_track is None or empty this is a no-op.
-            candidates, by_name, occ_cost_map, is_degraded, degraded_reason = self._apply_occupancy_filter(
+            (
+                candidates,
+                by_name,
+                occ_cost_map,
+                is_degraded,
+                degraded_reason,
+                occupancy_evaluated_count,
+                occupancy_hard_excluded,
+                occupancy_affected,
+            ) = self._apply_occupancy_filter(
                 candidates, by_name, display_start, display_end
             )
             if persistent_anchor is not None and persistent_anchor not in by_name:
@@ -475,8 +488,8 @@ class PlacementPlanner:
                 baseline_placement=baseline_name,
                 person_present=person_present,
                 bottom_center_safe=bottom_center_safe,
-                display_start=display_start if self.adaptive else None,
-                display_end=display_end if self.adaptive else None,
+                display_start=display_start,
+                display_end=display_end,
                 preferred_regions=(
                     self.preference.preferred_regions
                     if self.preference is not None
@@ -484,6 +497,9 @@ class PlacementPlanner:
                 ),
                 fallback_reason=degraded_reason if is_degraded else None,
                 degraded=is_degraded,
+                occupancy_evaluated_candidate_count=occupancy_evaluated_count,
+                occupancy_hard_excluded_candidates=occupancy_hard_excluded,
+                occupancy_affected=occupancy_affected,
             ))
         return planned
 
@@ -825,7 +841,16 @@ class PlacementPlanner:
         by_name: dict[str, Placement],
         display_start: float,
         display_end: float,
-    ) -> tuple[list[Placement], dict[str, Placement], dict[str, float], bool, str]:
+    ) -> tuple[
+        list[Placement],
+        dict[str, Placement],
+        dict[str, float],
+        bool,
+        str,
+        int,
+        tuple[str, ...],
+        bool,
+    ]:
         """Filter candidates against the occupancy track before scoring.
 
         Returns (filtered_candidates, filtered_by_name, occ_cost_map, is_degraded, degraded_reason)
@@ -841,7 +866,7 @@ class PlacementPlanner:
         """
         track = self.occupancy_track
         if track is None or not track.regions:
-            return candidates, by_name, {}, False, ""
+            return candidates, by_name, {}, False, "", 0, (), False
 
         w = max(1, self.video.width)
         h = max(1, self.video.height)
@@ -869,29 +894,53 @@ class PlacementPlanner:
         if not legal:
             # Degenerate: every candidate is hard-excluded.
             # Select the deterministic least-bad candidate only as an explicit degraded fallback.
-            def _candidate_overlap_severity(cand: Placement) -> tuple[float, float, str]:
+            def _candidate_rank(cand: Placement) -> tuple[float, float, str]:
                 eval_data = evaluations.get(cand.name)
                 if eval_data is None:
                     return (0.0, 0.0, cand.name)
                 eval_res, r_norm = eval_data
-                cand_area = max(1e-6, (r_norm[2] - r_norm[0]) * (r_norm[3] - r_norm[1]))
-                severity = 0.0
-                for r in eval_res.hard_excluded_by:
-                    ix0 = max(r_norm[0], r.rect[0])
-                    iy0 = max(r_norm[1], r.rect[1])
-                    ix1 = min(r_norm[2], r.rect[2])
-                    iy1 = min(r_norm[3], r.rect[3])
-                    inter = max(0.0, ix1 - ix0) * max(0.0, iy1 - iy0)
-                    severity += r.confidence * (inter / cand_area)
-                # Deterministic least-bad: lowest overlap severity, then lowest cost_penalty, then candidate name
-                return (round(severity, 6), round(eval_res.cost_penalty, 6), cand.name)
+                return (*candidate_overlap_severity(r_norm, eval_res), cand.name)
 
-            least_bad = min(candidates, key=_candidate_overlap_severity)
+            least_bad = min(candidates, key=_candidate_rank)
             filtered = [least_bad]
-            return filtered, {least_bad.name: least_bad}, {}, True, "all_candidates_forbidden_degraded"
+            hard_excluded = tuple(sorted(
+                name for name, (result, _) in evaluations.items()
+                if not result.is_legal
+            ))
+            affected = any(
+                result.hard_excluded_by or result.costly_by or result.soft_cost_by
+                for result, _ in evaluations.values()
+            )
+            return (
+                filtered,
+                {least_bad.name: least_bad},
+                {},
+                True,
+                "all_candidates_forbidden_degraded",
+                len(evaluations),
+                hard_excluded,
+                affected,
+            )
 
         filtered_by_name = {c.name: c for c in legal}
-        return legal, filtered_by_name, cost_map, False, ""
+        hard_excluded = tuple(sorted(
+            name for name, (result, _) in evaluations.items()
+            if not result.is_legal
+        ))
+        affected = any(
+            result.hard_excluded_by or result.costly_by or result.soft_cost_by
+            for result, _ in evaluations.values()
+        )
+        return (
+            legal,
+            filtered_by_name,
+            cost_map,
+            False,
+            "",
+            len(evaluations),
+            hard_excluded,
+            affected,
+        )
 
 
 
@@ -926,6 +975,7 @@ def plan_normal_mode_placements(
     layout: LayoutConfig,
     placement_engine: Any,
     occupancy_track: OccupancyTrack | None = None,
+    cut_timestamps: tuple[float, ...] = (),
 ) -> list[PlacementPlan]:
     """Plan conservative placements for NORMAL subtitle mode with emergency occupancy escape.
 
@@ -947,17 +997,18 @@ def plan_normal_mode_placements(
     """
     from ..._4_layout.geometry import BOTTOM_CENTER_SAFE, MIDDLE_CENTER_SAFE
     from .podcast_placement import compute_placement_coordinates
+    from .display_intervals import resolve_caption_display_intervals
 
     placement_plans: list[PlacementPlan] = []
     w = max(1, video_info.width)
     h = max(1, video_info.height)
+    display_intervals = resolve_caption_display_intervals(
+        plans, video_info.duration, cut_timestamps
+    )
 
     for idx, plan in enumerate(plans):
         caption_size = placement_engine.measure_dynamic_caption(plan)
-        display_start = plan.caption.start
-        display_end = (
-            plans[idx + 1].caption.start if idx + 1 < len(plans) else video_info.duration
-        )
+        display_start, display_end = display_intervals[idx]
 
         default_cand = compute_placement_coordinates(
             BOTTOM_CENTER_SAFE, video_info, layout, caption_size
@@ -978,6 +1029,7 @@ def plan_normal_mode_placements(
                     candidate_anchors=(BOTTOM_CENTER_SAFE,),
                     fallback_reason=None,
                     degraded=False,
+                    occupancy_evaluated_candidate_count=0,
                 )
             )
             continue
@@ -1007,6 +1059,10 @@ def plan_normal_mode_placements(
                     candidate_anchors=(BOTTOM_CENTER_SAFE,),
                     fallback_reason=None,
                     degraded=False,
+                    occupancy_evaluated_candidate_count=1,
+                    occupancy_affected=bool(
+                        default_eval.costly_by or default_eval.soft_cost_by
+                    ),
                 )
             )
             continue
@@ -1045,6 +1101,9 @@ def plan_normal_mode_placements(
                     candidate_anchors=(BOTTOM_CENTER_SAFE, MIDDLE_CENTER_SAFE),
                     fallback_reason="normal_mode_forbidden_escape",
                     degraded=False,
+                    occupancy_evaluated_candidate_count=2,
+                    occupancy_hard_excluded_candidates=(BOTTOM_CENTER_SAFE,),
+                    occupancy_affected=True,
                 )
             )
             continue
@@ -1058,16 +1117,7 @@ def plan_normal_mode_placements(
 
         def _severity(item: tuple[Placement, Any, tuple[float, float, float, float]]) -> tuple[float, float, str]:
             c, ev, r_norm = item
-            cand_area = max(1e-6, (r_norm[2] - r_norm[0]) * (r_norm[3] - r_norm[1]))
-            sev = 0.0
-            for r in ev.hard_excluded_by:
-                ix0 = max(r_norm[0], r.rect[0])
-                iy0 = max(r_norm[1], r.rect[1])
-                ix1 = min(r_norm[2], r.rect[2])
-                iy1 = min(r_norm[3], r.rect[3])
-                inter = max(0.0, ix1 - ix0) * max(0.0, iy1 - iy0)
-                sev += r.confidence * (inter / cand_area)
-            return (round(sev, 6), round(ev.cost_penalty, 6), c.name)
+            return (*candidate_overlap_severity(r_norm, ev), c.name)
 
         least_bad_cand, least_bad_eval, _ = min(candidates_eval, key=_severity)
         placement_plans.append(
@@ -1088,6 +1138,12 @@ def plan_normal_mode_placements(
                 candidate_anchors=(BOTTOM_CENTER_SAFE, MIDDLE_CENTER_SAFE),
                 fallback_reason="all_candidates_forbidden_degraded",
                 degraded=True,
+                occupancy_evaluated_candidate_count=2,
+                occupancy_hard_excluded_candidates=(
+                    BOTTOM_CENTER_SAFE,
+                    MIDDLE_CENTER_SAFE,
+                ),
+                occupancy_affected=True,
             )
         )
 

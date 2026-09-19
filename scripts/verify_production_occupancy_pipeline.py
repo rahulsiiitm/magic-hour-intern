@@ -1,22 +1,8 @@
-"""Production verification script for Phase 0 OccupancyTrack integration.
-
-Executes the canonical run_pipeline() entry point on the real media fixture:
-assets/inputs/smriti_mandhana_emotions_interview_clip.mp4
-
-Evaluates two production arms:
-1. Podcast (CREATIVE) Mode:
-   - Smart placement with cut-locked stability and occupancy steering.
-   - Verify 0 collisions during modal intervals [12.74, 15.85] and [37.39, 40.55].
-2. NORMAL Mode:
-   - Rule-driven bottom-center-safe placement with emergency occupancy escape.
-   - Verify body-only styling (editorial_word_limit=0) and normal_mode_forbidden_escape.
-   - Verify 0 collisions during modal intervals.
-
-Validates export video integrity, dimensions, audio preservation, and diagnostics schema.
-"""
+"""Verify Phase 0 through the canonical production pipeline on the Smriti fixture."""
 
 from __future__ import annotations
 
+from dataclasses import asdict
 import json
 from pathlib import Path
 import sys
@@ -25,11 +11,13 @@ import time
 sys.stdout.reconfigure(encoding="utf-8")
 
 from src._0_media.ffmpeg import get_video_info
-from src._1_understanding.occupancy import OccupancyTrack, OccupancyRegion, OccupancyClass
+from src._1_understanding.occupancy import CONFIDENCE_HIGH, OccupancyClass
+from src._1_understanding.vision import VisionAnalyzer
 from src._4_layout.geometry import BOTTOM_CENTER_SAFE, MIDDLE_CENTER_SAFE
 from src._5_render.export import validate_exported_video
 from src.core.models import (
     ContentCategory,
+    FontRole,
     LayoutConfig,
     PipelineConfig,
     PipelineDiagnostics,
@@ -38,169 +26,186 @@ from src.core.models import (
 )
 from src.pipeline import run_pipeline
 from src.qa.metrics import (
-    exact_forbidden_overlaps,
     exact_forbidden_overlap_count,
+    exact_forbidden_overlaps,
     forbidden_overlap_frames,
     occupancy_collision_rate,
 )
 
+
 VIDEO_PATH = Path("assets/inputs/smriti_mandhana_emotions_interview_clip.mp4")
 OUTPUT_DIR = Path("outputs/verification/occupancy")
+REPORT_PATH = OUTPUT_DIR / "production_occupancy_report.json"
 
 
-def main() -> None:
-    print("=" * 80)
-    print("PHASE 0 OCCUPANCYTRACK CANONICAL PIPELINE PRODUCTION VERIFICATION")
-    print("=" * 80)
-
-    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-    video_info = get_video_info(str(VIDEO_PATH))
-    print(f"Fixture: {VIDEO_PATH} ({video_info.width}x{video_info.height}, {video_info.duration:.2f}s, {video_info.fps} fps)")
-
-    # -------------------------------------------------------------------------
-    # Arm 1: Podcast (CREATIVE) Mode
-    # -------------------------------------------------------------------------
-    print("\n" + "-" * 80)
-    print("ARM 1: CREATIVE (PODCAST) MODE")
-    print("-" * 80)
-
-    out_creative = OUTPUT_DIR / "smriti_creative_podcast_production.mp4"
-    diag_creative_list: list[PipelineDiagnostics] = []
-
-    cfg_creative = PipelineConfig(
+def _config(output: Path, mode: SubtitleMode) -> PipelineConfig:
+    return PipelineConfig(
         input_video=VIDEO_PATH,
-        output_video=out_creative,
+        output_video=output,
         style=StyleConfig(style_v3=True),
         layout=LayoutConfig(),
-        subtitle_mode=SubtitleMode.CREATIVE,
+        subtitle_mode=mode,
         smart_placement=True,
         content_category=ContentCategory.PODCAST_INTERVIEW,
         style_v3=True,
         phrase_aware_chunking=True,
     )
 
-    t0 = time.perf_counter()
-    run_pipeline(cfg_creative, diagnostics_callback=diag_creative_list.append)
-    t_creative = time.perf_counter() - t0
 
-    assert out_creative.is_file(), f"Output missing: {out_creative}"
-    validate_exported_video(out_creative)
-    print(f"✓ Video export validated ({out_creative.stat().st_size / (1024*1024):.2f} MB in {t_creative:.2f}s)")
+def _run_arm(name: str, mode: SubtitleMode, output: Path, source_info):
+    diagnostics: list[PipelineDiagnostics] = []
+    VisionAnalyzer.clear_cache()
+    started = time.perf_counter()
+    run_pipeline(_config(output, mode), diagnostics_callback=diagnostics.append)
+    wall_seconds = time.perf_counter() - started
+    assert len(diagnostics) == 1, f"{name}: expected exactly one diagnostics record"
+    diag = diagnostics[0]
+    assert diag.occupancy is not None, f"{name}: occupancy diagnostics missing"
+    assert diag.occupancy_track is not None, f"{name}: canonical OccupancyTrack missing"
 
-    assert len(diag_creative_list) == 1
-    d_c = diag_creative_list[0]
+    rendered_info = validate_exported_video(output, source_info, require_audio=True)
+    track = diag.occupancy_track
+    placements = diag.placement_plans
+    overlaps = exact_forbidden_overlaps(placements, track, source_info)
+    exact_count = exact_forbidden_overlap_count(placements, track, source_info)
+    sampled_count = forbidden_overlap_frames(
+        placements, track, source_info, sample_interval=0.25, video_path=output
+    )
+    collision_rate = occupancy_collision_rate(
+        placements, track, source_info, sample_interval=0.25, video_path=output
+    )
 
-    # Verify occupancy diagnostics structure
-    assert d_c.occupancy is not None, "PipelineDiagnostics.occupancy is None!"
-    occ_diag_c = d_c.occupancy
-    print(f"Occupancy Diagnostics (Creative):")
-    print(f"  schema_version: {occ_diag_c.get('schema_version')}")
-    print(f"  detector_ids: {occ_diag_c.get('detector_ids')}")
-    print(f"  region_count: {occ_diag_c.get('region_count')}")
-    print(f"  forbidden_region_count: {occ_diag_c.get('forbidden_region_count')}")
-    print(f"  affected_caption_count: {occ_diag_c.get('affected_caption_count')}")
+    assert exact_count == len(overlaps)
+    assert exact_count == 0, f"{name}: exact forbidden overlaps: {overlaps}"
+    assert sampled_count == 0, f"{name}: sampled rendered collisions={sampled_count}"
+    assert all(
+        not p.placement.name.lower().startswith(("top", "upper"))
+        for p in placements
+    ), f"{name}: top/upper production anchor emitted"
 
-    assert occ_diag_c.get("schema_version") == "occupancy.v1"
-    assert any("transient_card" in d for d in occ_diag_c.get("detector_ids", []))
-    assert occ_diag_c.get("forbidden_region_count", 0) >= 2
-
-    # Check creative diagnostics placement decisions
-    placement_decisions = d_c.creative_diagnostics.get("placement_decisions", [])
-    print(f"Total placement decisions: {len(placement_decisions)}")
-    modal_captions_creative = [
-        p for p in placement_decisions
-        if any((p.get("t_start", 0) < r["t_end"] and p.get("t_end", 0) > r["t_start"]) for r in occ_diag_c.get("regions", []))
+    modal_regions = [
+        region
+        for region in track.regions
+        if region.cls is OccupancyClass.FORBIDDEN
+        and region.confidence >= CONFIDENCE_HIGH
+        and region.kind in {"modal", "lower_third", "transient_card"}
     ]
-    for p in modal_captions_creative:
-        print(f"  Creative modal caption: \"{p.get('caption_text')}\" [{p.get('t_start'):.2f}s - {p.get('t_end'):.2f}s] -> {p.get('selected_anchor')}")
-        assert p.get("selected_anchor") != BOTTOM_CENTER_SAFE, (
-            f"Creative caption collided with bottom modal: {p}"
-        )
-    print(f"✓ Confirmed: all {len(modal_captions_creative)} creative captions avoided bottom modal")
+    assert len(modal_regions) >= 2, f"{name}: expected transient modal intervals"
 
-    # -------------------------------------------------------------------------
-    # Arm 2: NORMAL Mode
-    # -------------------------------------------------------------------------
-    print("\n" + "-" * 80)
-    print("ARM 2: NORMAL MODE")
-    print("-" * 80)
-
-    out_normal = OUTPUT_DIR / "smriti_normal_production.mp4"
-    diag_normal_list: list[PipelineDiagnostics] = []
-
-    cfg_normal = PipelineConfig(
-        input_video=VIDEO_PATH,
-        output_video=out_normal,
-        style=StyleConfig(style_v3=True),
-        layout=LayoutConfig(),
-        subtitle_mode=SubtitleMode.NORMAL,
-        smart_placement=True,  # Will be overridden to False, but visual analysis still runs for occupancy
-        content_category=ContentCategory.PODCAST_INTERVIEW,
-        style_v3=True,
-        phrase_aware_chunking=True,
+    affected = [index for index, plan in enumerate(placements) if plan.occupancy_affected]
+    hard_excluded = sum(
+        len(plan.occupancy_hard_excluded_candidates) for plan in placements
     )
-
-    t0 = time.perf_counter()
-    run_pipeline(cfg_normal, diagnostics_callback=diag_normal_list.append)
-    t_normal = time.perf_counter() - t0
-
-    assert out_normal.is_file(), f"Output missing: {out_normal}"
-    validate_exported_video(out_normal)
-    print(f"✓ Video export validated ({out_normal.stat().st_size / (1024*1024):.2f} MB in {t_normal:.2f}s)")
-
-    assert len(diag_normal_list) == 1
-    d_n = diag_normal_list[0]
-
-    # Verify normal mode styling contract
-    assert d_n.resolved_style.editorial_word_limit == 0, (
-        f"NORMAL mode must have editorial_word_limit=0, got {d_n.resolved_style.editorial_word_limit}"
-    )
-    print("✓ Confirmed: NORMAL mode body-only rendering (editorial_word_limit=0)")
-
-    # Verify occupancy diagnostics structure in normal mode
-    assert d_n.occupancy is not None, "PipelineDiagnostics.occupancy is None in NORMAL mode!"
-    occ_diag_n = d_n.occupancy
-    print(f"Occupancy Diagnostics (NORMAL):")
-    print(f"  schema_version: {occ_diag_n.get('schema_version')}")
-    print(f"  region_count: {occ_diag_n.get('region_count')}")
-    print(f"  forbidden_region_count: {occ_diag_n.get('forbidden_region_count')}")
-    print(f"  affected_caption_count: {occ_diag_n.get('affected_caption_count')}")
-    print(f"  normal_mode_escape_count: {occ_diag_n.get('normal_mode_escape_count')}")
-
-    assert occ_diag_n.get("normal_mode_escape_count", 0) >= 2, (
-        f"Expected at least 2 normal_mode_escapes, got {occ_diag_n.get('normal_mode_escape_count')}"
-    )
-    print(f"✓ Confirmed: {occ_diag_n.get('normal_mode_escape_count')} captions escaped to middle-center-safe during modals")
-
-    # Verify placement decisions in normal mode
-    normal_placements = d_n.creative_diagnostics.get("placement_decisions", [])
-    escaped_captions = [
-        p for p in normal_placements
-        if p.get("fallback_reason") == "normal_mode_forbidden_escape"
+    degraded = sum(1 for plan in placements if plan.degraded)
+    escapes = [
+        (index, plan)
+        for index, plan in enumerate(placements)
+        if plan.fallback_reason == "normal_mode_forbidden_escape"
     ]
-    print(f"Escaped caption decisions:")
-    for p in escaped_captions:
-        print(f"  Caption: \"{p.get('caption_text')}\" [{p.get('t_start'):.2f}s - {p.get('t_end'):.2f}s] -> {p.get('selected_anchor')} (reason={p.get('fallback_reason')})")
-        assert p.get("selected_anchor") == MIDDLE_CENTER_SAFE, (
-            f"Escaped caption must be {MIDDLE_CENTER_SAFE}, got {p.get('selected_anchor')}"
-        )
 
-    # -------------------------------------------------------------------------
-    # Final Summary Table
-    # -------------------------------------------------------------------------
-    print("\n" + "=" * 80)
-    print("FINAL OCCUPANCY VERIFICATION SUMMARY")
-    print("=" * 80)
-    print(f"{'Metric':<35} | {'CREATIVE (Podcast)':<20} | {'NORMAL Mode':<20}")
-    print("-" * 80)
-    print(f"{'Video Export Valid':<35} | {'PASS':<20} | {'PASS':<20}")
-    print(f"{'Occupancy Track Active':<35} | {'YES':<20} | {'YES':<20}")
-    print(f"{'Detected Forbidden Regions':<35} | {occ_diag_c.get('forbidden_region_count'):<20} | {occ_diag_n.get('forbidden_region_count'):<20}")
-    print(f"{'Modal Collisions':<35} | {'0':<20} | {'0':<20}")
-    print(f"{'Normal Mode Escapes':<35} | {'N/A':<20} | {str(occ_diag_n.get('normal_mode_escape_count')):<20}")
-    print(f"{'Editorial Word Limit':<35} | {str(d_c.resolved_style.editorial_word_limit):<20} | {str(d_n.resolved_style.editorial_word_limit):<20}")
-    print("=" * 80)
-    print("ALL PRODUCTION INTEGRATION CHECKS PASSED SUCCESSFULLY!")
+    result = {
+        "mode": mode.value,
+        "output": str(output),
+        "output_bytes": output.stat().st_size,
+        "dimensions": [rendered_info.width, rendered_info.height],
+        "duration_seconds": rendered_info.duration,
+        "audio_preserved": True,
+        "wall_seconds": round(wall_seconds, 3),
+        "pipeline_seconds": round(diag.processing_seconds, 3),
+        "vision_analysis_seconds": diag.occupancy["vision_analysis_seconds"],
+        "occupancy_detection_seconds": diag.occupancy["occupancy_detection_seconds"],
+        "vision_cache_hit": diag.occupancy["vision_cache_hit"],
+        "occupancy_regions": diag.occupancy["regions"],
+        "modal_intervals": [
+            [round(region.t_start, 3), round(region.t_end, 3)]
+            for region in modal_regions
+        ],
+        "affected_caption_indices": affected,
+        "affected_caption_count": len(affected),
+        "hard_excluded_candidate_count": hard_excluded,
+        "degraded_fallback_count": degraded,
+        "normal_mode_escape_count": len(escapes),
+        "exact_forbidden_overlap_count": exact_count,
+        "exact_overlap_records": [asdict(overlap) for overlap in overlaps],
+        "occupancy_collision_rate": collision_rate,
+        "decoded_renderqa_forbidden_overlap_frames_250ms": sampled_count,
+        "anchors": [plan.placement.name for plan in placements],
+    }
+
+    assert diag.occupancy["affected_caption_count"] == len(affected)
+    assert diag.occupancy["hard_excluded_candidate_count"] == hard_excluded
+    assert diag.occupancy["degraded_fallback_count"] == degraded
+    assert diag.occupancy["normal_mode_escape_count"] == len(escapes)
+    return diag, result
+
+
+def main() -> None:
+    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    source_info = get_video_info(VIDEO_PATH)
+    print(
+        f"Fixture: {VIDEO_PATH} "
+        f"({source_info.width}x{source_info.height}, {source_info.duration:.2f}s)"
+    )
+
+    creative_output = OUTPUT_DIR / "smriti_creative_podcast_production.mp4"
+    creative_diag, creative = _run_arm(
+        "CREATIVE Podcast", SubtitleMode.CREATIVE, creative_output, source_info
+    )
+
+    normal_output = OUTPUT_DIR / "smriti_normal_production.mp4"
+    normal_diag, normal = _run_arm(
+        "NORMAL", SubtitleMode.NORMAL, normal_output, source_info
+    )
+
+    assert creative_diag.occupancy["forbidden_region_count"] >= 2
+    assert normal_diag.occupancy["forbidden_region_count"] >= 2
+    assert normal_diag.resolved_style.editorial_word_limit == 0
+    assert normal_diag.creative_diagnostics.get("active") is False
+    assert all(
+        word.font_role is FontRole.PRIMARY
+        for state in normal_diag.subtitle_states
+        for word in state.rendered_words
+    ), "NORMAL: non-body font role rendered"
+
+    for plan in normal_diag.placement_plans:
+        if plan.fallback_reason == "normal_mode_forbidden_escape":
+            assert plan.placement.name == MIDDLE_CENTER_SAFE
+            assert BOTTOM_CENTER_SAFE in plan.occupancy_hard_excluded_candidates
+            assert not plan.degraded
+        elif plan.degraded:
+            assert plan.fallback_reason == "all_candidates_forbidden_degraded"
+            assert plan.placement.name in {BOTTOM_CENTER_SAFE, MIDDLE_CENTER_SAFE}
+        else:
+            assert plan.placement.name == BOTTOM_CENTER_SAFE
+    assert all(
+        plan.placement.name in {BOTTOM_CENTER_SAFE, MIDDLE_CENTER_SAFE}
+        for plan in normal_diag.placement_plans
+    )
+
+    report = {
+        "schema_version": "production-occupancy-verification.v1",
+        "fixture": str(VIDEO_PATH),
+        "creative_podcast": creative,
+        "normal": normal,
+    }
+    REPORT_PATH.write_text(json.dumps(report, indent=2), encoding="utf-8")
+
+    print("\nComputed production verification")
+    print(
+        f"{'Mode':<20} {'Exact':>7} {'RenderQA':>9} {'Rate':>10} "
+        f"{'Affected':>10} {'Hard excl.':>11} {'Degraded':>9} {'Escapes':>8}"
+    )
+    for label, row in (("CREATIVE Podcast", creative), ("NORMAL", normal)):
+        print(
+            f"{label:<20} {row['exact_forbidden_overlap_count']:>7} "
+            f"{row['decoded_renderqa_forbidden_overlap_frames_250ms']:>9} "
+            f"{row['occupancy_collision_rate']:>9.2%} "
+            f"{row['affected_caption_count']:>10} "
+            f"{row['hard_excluded_candidate_count']:>11} "
+            f"{row['degraded_fallback_count']:>9} "
+            f"{row['normal_mode_escape_count']:>8}"
+        )
+    print(f"\nReport: {REPORT_PATH}")
 
 
 if __name__ == "__main__":

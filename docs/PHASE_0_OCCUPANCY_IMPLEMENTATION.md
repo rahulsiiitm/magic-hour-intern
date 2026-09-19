@@ -1,14 +1,18 @@
 # Phase 0 Implementation Report: OccupancyTrack & Modal Collision Avoidance
 
 **Authoritative Architecture Target:** `EMOTION_AND_PLACEMENT_REWIRE.md`  
-**Status:** **`PHASE 0 — COMPLETE`**  
-**Date:** September 18, 2026 (Day 17 Closeout)
+**Status:** **`PHASE 0 — PRODUCTION COMPLETE`**
+**Date:** September 19, 2026 (Day 18 canonical integration closeout)
 
 ---
 
 ## 1. Summary
 
 Phase 0 introduces the **`OccupancyTrack`** subsystem — the first architectural vertical slice defined in `EMOTION_AND_PLACEMENT_REWIRE.md`. Its purpose is to provide sparse, time-bounded visual occupancy evidence to Layer 3 placement planners, making modal and persistent overlay collisions structurally avoidable.
+
+Evidence is separated deliberately: Sections 2–4 describe detector/subsystem
+verification, Section 5 preserves historical isolated-placement verification,
+and Section 6 records the canonical production integration gate.
 
 ### Key Capabilities Introduced:
 1. **Time-Aware Occupancy Contracts**: Immutable `OccupancyRegion`, `OccupancyTrack`, `OccupancyEvaluation`, and `OccupancyClass` (`FREE`, `COSTLY`, `FORBIDDEN`) under `src/_1_understanding/occupancy/`.
@@ -21,7 +25,7 @@ Phase 0 introduces the **`OccupancyTrack`** subsystem — the first architectura
    - If all candidates are hard-excluded, planners fall back to the deterministic least-bad candidate with explicit `degraded=True` and machine-readable `fallback_reason="all_candidates_forbidden_degraded"`.
 4. **Dual-Tier QA Invariants**:
    - Authoritative analytical QA via exact polygon/interval intersection (`exact_forbidden_overlaps`).
-   - Visual RenderQA verification via 250 ms decoded-frame sampling (`forbidden_overlap_frames`).
+   - Analytical 250 ms sampling (`forbidden_overlap_frames`) plus optional decoded-export sampling when a rendered video path is supplied.
 
 ---
 
@@ -92,7 +96,13 @@ Layer QA Verification (exact interval intersection + 250 ms RenderQA)
 
 ---
 
-## 5. Real Fixture Evidence: Smriti Mandhana Podcast Clip
+## 5. Historical Detector and Isolated Placement Evidence
+
+The results in this section were measured before canonical `run_pipeline()`
+integration. They remain useful detector/subsystem and isolated-planner evidence,
+but are not the production completion gate.
+
+### Real Fixture: Smriti Mandhana Podcast Clip
 
 Evaluated against the dedicated fixture [assets/inputs/smriti_mandhana_emotions_interview_clip.mp4](file:///d:/magic-hour-intern/assets/inputs/smriti_mandhana_emotions_interview_clip.mp4) (1886x1060, 22.98 fps, 59.79s) using transcript [outputs/day17/smriti_final/source_words.json](file:///d:/magic-hour-intern/outputs/day17/smriti_final/source_words.json).
 
@@ -124,18 +134,69 @@ Inspected frames at $t = 14.00\text{s}$, $14.25\text{s}$, $38.25\text{s}$, and $
 
 ---
 
-## 6. Test Suite Results
+## 6. Canonical Production Integration Verification
 
-- **OccupancyTrack Unit & Integration Suite**:
-  - `tests/test_occupancy_track.py`: **56 passed in 0.49s**
-- **Placement & Podcast Suites**:
-  - `tests/test_occupancy_track.py` + `tests/test_podcast_placement.py` + `tests/test_phase3_placement.py` + `tests/test_placement_policy.py` + `tests/test_placement_preferences.py` + `tests/test_adaptive_placement.py`: **120 passed in 5.98s**
+`scripts/verify_production_occupancy_pipeline.py` ran the real canonical
+`run_pipeline()` path twice on
+`assets/inputs/smriti_mandhana_emotions_interview_clip.mp4`. Both arms cleared
+the in-memory vision cache before execution. The script retained the immutable
+`OccupancyTrack` in `PipelineDiagnostics`, computed exact overlap records from
+`placement_plans`, and decoded each rendered MP4 at 250 ms QA samples.
+
+### Detector Output
+
+Both cold-cache arms produced the same four high-confidence transient modal
+regions: `12.453–16.004s`, `12.453–12.885s`, `16.169–16.335s`, and
+`36.903–40.554s`. This is current production evidence and is intentionally kept
+separate from the earlier isolated detector intervals above.
+
+### CREATIVE / Podcast Arm
+
+- 8 occupancy-affected captions and 8 measured hard-excluded candidate evaluations.
+- 0 degraded fallbacks.
+- Exact forbidden overlap records: 0.
+- Occupancy collision rate: 0.00%.
+- Decoded 250 ms RenderQA forbidden-overlap frames: 0.
+- No top/upper anchors.
+- Valid 1886×1060 MP4, 59.83s, with audio preserved.
+- Total pipeline time: 251.214s; vision analysis: 77.782s; occupancy detection: 1.386s; vision cache hit: false.
+
+### NORMAL Arm
+
+- 7 occupancy-affected captions, 7 measured hard-excluded candidate evaluations, and 7 `normal_mode_forbidden_escape` transitions.
+- All unaffected captions remained `bottom-center-safe`; every escape used `middle-center-safe`.
+- Body-only typography remained active (`editorial_word_limit = 0`, all rendered words `PRIMARY`); creative routing remained inactive.
+- 0 degraded fallbacks.
+- Exact forbidden overlap records: 0.
+- Occupancy collision rate: 0.00%.
+- Decoded 250 ms RenderQA forbidden-overlap frames: 0.
+- No top/upper anchors.
+- Valid 1886×1060 MP4, 59.83s, with audio preserved.
+- Total pipeline time: 211.892s; vision analysis: 73.014s; occupancy detection: 1.622s; vision cache hit: false.
+
+The historical fixed-NORMAL path did not run visual analysis, so an exact
+same-checkout incremental baseline is not reproducible without disabling the
+new production contract. The measured cold NORMAL vision cost (73.014s on this
+machine) is therefore recorded as a Phase 1 optimization target. Occupancy
+itself reused sampled `FrameAnalysis.gray_map`, performed no extra video decode,
+loaded no model, and added 1.622s.
+
+The existing three-arm `scripts/verify_production_exports.py` regression also
+passed: NORMAL portrait (63.24s), CREATIVE portrait (32.84s), and CREATIVE
+landscape (87.36s).
+
+## 7. Test Suite Results
+
+- **Focused occupancy, subtitle-mode, podcast, and placement suites**:
+  - **142 passed, 8 subtests passed in 7.24s**.
+- **Affected pipeline integration suites**:
+  - **91 passed, 42 subtests passed in 18.97s**.
 - **Full Repository Regression Suite**:
-  - Total: **1361 passed, 0 failures, 161 subtests passed in 33.55s** (2 existing Pillow deprecation warnings from legacy tests).
+  - **1370 passed, 0 failures, 161 subtests passed in 34.13s** (2 existing Pillow deprecation warnings). The earlier Day 17 baseline was 1361 passed and is not reused as completion evidence.
 
 ---
 
-## 7. Production Impact & Compatibility
+## 8. Production Impact & Compatibility
 
 1. **No-Op Preservation**: When no occupancy regions are detected (or `OccupancyTrack` is empty), placement planning behavior and candidate scores are identical to baseline.
 2. **Zero Extra Decode Overhead**: `gray_map` is extracted by downsampling the Pillow frames already decoded during the existing 2.0 fps analysis pass. Zero additional video decodes were introduced.
@@ -144,9 +205,9 @@ Inspected frames at $t = 14.00\text{s}$, $14.25\text{s}$, $38.25\text{s}$, and $
 
 ---
 
-## 8. Status & Next Architectural Phase
+## 9. Status & Next Architectural Phase
 
-### **Status: `PHASE 0 — COMPLETE`**
+### **Status: `PHASE 0 — PRODUCTION COMPLETE`**
 
 ### Next Phase (Deliberately Deferred to Phase 1):
 Per `EMOTION_AND_PLACEMENT_REWIRE.md`:

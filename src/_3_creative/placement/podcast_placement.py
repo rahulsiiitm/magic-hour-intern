@@ -30,7 +30,12 @@ from ..._4_layout.geometry import (BOTTOM_CENTER_SAFE, BOTTOM_CENTER_SAFE_ANCHOR
 from src.core.models import (CaptionPlan, FrameAnalysis, LayoutConfig, Placement, PlacementPlan,
                      SubtitleState, VideoInfo)
 from src._1_understanding.vision import derive_upper_person_region
-from src._1_understanding.occupancy.track import OccupancyTrack, evaluate_candidate
+from src._1_understanding.occupancy.track import (
+    OccupancyTrack,
+    candidate_overlap_severity,
+    evaluate_candidate,
+)
+from .display_intervals import resolve_caption_display_intervals
 
 ALLOWED_PODCAST_PLACEMENTS = (
     LEFT_MIDDLE,
@@ -562,6 +567,7 @@ class PodcastPlacementPlanner:
         self.stability = stability
         self.speaker_adjacent = speaker_adjacent
         self.occupancy_track = occupancy_track
+        self._display_intervals_by_plan: dict[int, tuple[float, float]] = {}
 
     def _resolve_occupancy(
         self,
@@ -572,7 +578,7 @@ class PodcastPlacementPlanner:
         fallback_reason: str = "",
         allowed_placements: Sequence[str] | None = None,
         candidate_coords: dict[str, Placement] | None = None,
-    ) -> tuple[str, str, bool]:
+    ) -> tuple[str, str, bool, int, tuple[str, ...], bool]:
         """Verify candidate_placement against occupancy_track.
 
         If candidate_placement is legal, returns (candidate_placement, fallback_reason, False).
@@ -584,10 +590,11 @@ class PodcastPlacementPlanner:
         """
         track = self.occupancy_track
         if track is None or not track.regions:
-            return candidate_placement, fallback_reason, False
+            return candidate_placement, fallback_reason, False, 0, (), False
 
-        t_start = plan.caption.start
-        t_end = plan.caption.end
+        t_start, t_end = self._display_intervals_by_plan.get(
+            id(plan), (plan.caption.start, plan.caption.end)
+        )
         w = max(1, self.video.width)
         h = max(1, self.video.height)
 
@@ -615,8 +622,22 @@ class PodcastPlacementPlanner:
             evals[c] = (ev, coord, r_norm)
 
         first_ev = evals[candidate_placement][0]
+        hard_excluded = tuple(
+            candidate for candidate in cands if not evals[candidate][0].is_legal
+        )
+        affected = any(
+            ev.hard_excluded_by or ev.costly_by or ev.soft_cost_by
+            for ev, _, _ in evals.values()
+        )
         if first_ev.is_legal:
-            return candidate_placement, fallback_reason, False
+            return (
+                candidate_placement,
+                fallback_reason,
+                False,
+                len(evals),
+                hard_excluded,
+                affected,
+            )
 
         # candidate_placement is hard-excluded. Find legal alternatives.
         legal = [c for c in cands if evals[c][0].is_legal]
@@ -629,25 +650,30 @@ class PodcastPlacementPlanner:
                 return (round(ev.cost_penalty + 2.0 * p_occ, 4), pool_prio, c)
 
             chosen = min(legal, key=_legal_rank)
-            return chosen, "occupancy_hard_excluded", False
+            return (
+                chosen,
+                "occupancy_hard_excluded",
+                False,
+                len(evals),
+                hard_excluded,
+                affected,
+            )
 
         # All candidates are hard-excluded (degenerate).
         # Deterministic least-bad candidate as an explicit degraded fallback.
         def _least_bad_severity(c: str) -> tuple[float, float, str]:
             ev, _, r_norm = evals[c]
-            area = max(1e-6, (r_norm[2] - r_norm[0]) * (r_norm[3] - r_norm[1]))
-            sev = 0.0
-            for r in ev.hard_excluded_by:
-                ix0 = max(r_norm[0], r.rect[0])
-                iy0 = max(r_norm[1], r.rect[1])
-                ix1 = min(r_norm[2], r.rect[2])
-                iy1 = min(r_norm[3], r.rect[3])
-                inter = max(0.0, ix1 - ix0) * max(0.0, iy1 - iy0)
-                sev += r.confidence * (inter / area)
-            return (round(sev, 6), round(ev.cost_penalty, 6), c)
+            return (*candidate_overlap_severity(r_norm, ev), c)
 
         least_bad = min(cands, key=_least_bad_severity)
-        return least_bad, "all_candidates_forbidden_degraded", True
+        return (
+            least_bad,
+            "all_candidates_forbidden_degraded",
+            True,
+            len(evals),
+            hard_excluded,
+            affected,
+        )
 
     def _speaker_adjacent_coordinate(
         self,
@@ -854,6 +880,18 @@ class PodcastPlacementPlanner:
         layout_engine: LayoutEngine | None = None,
     ) -> tuple[list[PlacementPlan], list[PodcastPlacementDecision]]:
         """Plan V1/V1.1 hysteresis when configured, otherwise preserve legacy modes."""
+        analyses_for_intervals = list(frame_analyses or [])
+        cut_timestamps = tuple(sorted({
+            float(frame.timestamp)
+            for frame in analyses_for_intervals
+            if frame.scene_cut
+        }))
+        intervals = resolve_caption_display_intervals(
+            plans, self.video.duration, cut_timestamps
+        )
+        self._display_intervals_by_plan = {
+            id(plan): interval for plan, interval in zip(plans, intervals)
+        }
         if self.stability is not None:
             if getattr(self.stability, "enable_v2", False):
                 return self._plan_v2(plans, frame_analyses, layout_engine)
@@ -886,7 +924,7 @@ class PodcastPlacementPlanner:
 
             # 1. Non-podcast category check
             if not self.is_podcast:
-                final_placement, occ_reason, is_deg = self._resolve_occupancy(
+                final_placement, occ_reason, is_deg, occ_count, occ_hard, occ_affected = self._resolve_occupancy(
                     BOTTOM_CENTER_SAFE, plan, caption_size, sampled=None, fallback_reason="non_podcast_category"
                 )
                 placement = compute_placement_coordinates(
@@ -906,7 +944,18 @@ class PodcastPlacementPlanner:
                     shot_locked_placement=final_placement,
                     degraded=is_deg,
                 )
-                placement_plans.append(PlacementPlan(caption_plan=plan, placement=placement, fallback_reason=decision.fallback_reason, degraded=is_deg))
+                display_start, display_end = self._display_intervals_by_plan[id(plan)]
+                placement_plans.append(PlacementPlan(
+                    caption_plan=plan,
+                    placement=placement,
+                    fallback_reason=decision.fallback_reason,
+                    degraded=is_deg,
+                    display_start=display_start,
+                    display_end=display_end,
+                    occupancy_evaluated_candidate_count=occ_count,
+                    occupancy_hard_excluded_candidates=occ_hard,
+                    occupancy_affected=occ_affected,
+                ))
                 decisions.append(decision)
                 prev_placement = final_placement
                 prev_plan = plan
@@ -915,7 +964,7 @@ class PodcastPlacementPlanner:
             # 2. Sample ~3 frames for this caption
             sampled = self.sample_caption_analyses(plan, analyses)
             if not sampled:
-                final_placement, occ_reason, is_deg = self._resolve_occupancy(
+                final_placement, occ_reason, is_deg, occ_count, occ_hard, occ_affected = self._resolve_occupancy(
                     BOTTOM_CENTER_SAFE, plan, caption_size, sampled=None, fallback_reason="no_visual_samples"
                 )
                 placement = compute_placement_coordinates(
@@ -935,7 +984,18 @@ class PodcastPlacementPlanner:
                     shot_locked_placement=final_placement,
                     degraded=is_deg,
                 )
-                placement_plans.append(PlacementPlan(caption_plan=plan, placement=placement, fallback_reason=decision.fallback_reason, degraded=is_deg))
+                display_start, display_end = self._display_intervals_by_plan[id(plan)]
+                placement_plans.append(PlacementPlan(
+                    caption_plan=plan,
+                    placement=placement,
+                    fallback_reason=decision.fallback_reason,
+                    degraded=is_deg,
+                    display_start=display_start,
+                    display_end=display_end,
+                    occupancy_evaluated_candidate_count=occ_count,
+                    occupancy_hard_excluded_candidates=occ_hard,
+                    occupancy_affected=occ_affected,
+                ))
                 decisions.append(decision)
                 prev_placement = final_placement
                 prev_plan = plan
@@ -1004,7 +1064,7 @@ class PodcastPlacementPlanner:
                 else:
                     final_placement = BOTTOM_CENTER_SAFE
             # Occupancy post-filter: never choose or restore a hard-excluded candidate
-            final_placement, occ_reason, is_deg = self._resolve_occupancy(
+            final_placement, occ_reason, is_deg, occ_count, occ_hard, occ_affected = self._resolve_occupancy(
                 final_placement, plan, caption_size, sampled=sampled, fallback_reason=fallback_reason
             )
             if occ_reason:
@@ -1013,7 +1073,18 @@ class PodcastPlacementPlanner:
             final_coord = compute_placement_coordinates(
                 final_placement, self.video, self.layout, caption_size
             )
-            placement_plans.append(PlacementPlan(caption_plan=plan, placement=final_coord, fallback_reason=fallback_reason if fallback_reason else None, degraded=is_deg))
+            display_start, display_end = self._display_intervals_by_plan[id(plan)]
+            placement_plans.append(PlacementPlan(
+                caption_plan=plan,
+                placement=final_coord,
+                fallback_reason=fallback_reason if fallback_reason else None,
+                degraded=is_deg,
+                display_start=display_start,
+                display_end=display_end,
+                occupancy_evaluated_candidate_count=occ_count,
+                occupancy_hard_excluded_candidates=occ_hard,
+                occupancy_affected=occ_affected,
+            ))
 
             decision = PodcastPlacementDecision(
                 timestamp=round(plan.caption.start, 3),
@@ -1125,7 +1196,7 @@ class PodcastPlacementPlanner:
             else:
                 final, reason = select_stable_anchor(metrics, candidate, previous, held, config)
 
-            final, occ_reason, is_deg = self._resolve_occupancy(
+            final, occ_reason, is_deg, occ_count, occ_hard, occ_affected = self._resolve_occupancy(
                 final, plan, size, sampled, reason
             )
             if occ_reason:
@@ -1136,7 +1207,12 @@ class PodcastPlacementPlanner:
             results.append(PlacementPlan(caption_plan=plan, placement=final_coord,
                                          scores={n: m["score"] for n, m in metrics.items()},
                                          fallback_reason=reason if (is_deg or occ_reason) else None,
-                                         degraded=is_deg))
+                                         degraded=is_deg,
+                                         display_start=self._display_intervals_by_plan[id(plan)][0],
+                                         display_end=self._display_intervals_by_plan[id(plan)][1],
+                                         occupancy_evaluated_candidate_count=occ_count,
+                                         occupancy_hard_excluded_candidates=occ_hard,
+                                         occupancy_affected=occ_affected))
             decisions.append(PodcastPlacementDecision(
                 timestamp=round(start, 3), detected_person_count=count,
                 coarse_person_centers=centers, center_gap_safe=not metrics[CENTER_MIDDLE]["unsafe"] if CENTER_MIDDLE in metrics else False,
@@ -1261,7 +1337,7 @@ class PodcastPlacementPlanner:
                 if zero_sample_recovered and reason in ("current_best", "initial_selection"):
                     reason = "borrowed_sample_selection"
 
-            final, occ_reason, is_deg = self._resolve_occupancy(
+            final, occ_reason, is_deg, occ_count, occ_hard, occ_affected = self._resolve_occupancy(
                 final, plan, size, sampled, reason, allowed_placements=ALLOWED_PODCAST_PLACEMENTS, candidate_coords=coordinates
             )
             if occ_reason:
@@ -1277,7 +1353,12 @@ class PodcastPlacementPlanner:
             results.append(PlacementPlan(caption_plan=plan, placement=final_coord,
                                          scores={n: m["score"] for n, m in metrics.items()},
                                          fallback_reason=reason if (is_deg or occ_reason) else None,
-                                         degraded=is_deg))
+                                         degraded=is_deg,
+                                         display_start=self._display_intervals_by_plan[id(plan)][0],
+                                         display_end=self._display_intervals_by_plan[id(plan)][1],
+                                         occupancy_evaluated_candidate_count=occ_count,
+                                         occupancy_hard_excluded_candidates=occ_hard,
+                                         occupancy_affected=occ_affected))
             decisions.append(PodcastPlacementDecision(
                 timestamp=round(start, 3), detected_person_count=count,
                 coarse_person_centers=centers, center_gap_safe=not metrics[CENTER_MIDDLE]["unsafe"] if CENTER_MIDDLE in metrics else False,
@@ -1464,10 +1545,26 @@ class PodcastPlacementPlanner:
             if not self.is_podcast or not sampled:
                 candidate = final = BOTTOM_CENTER_SAFE
                 reason = "non_podcast_category" if not self.is_podcast else "no_visual_samples"
-                coord = compute_speaker_relative_coordinates(
-                    BOTTOM_CENTER_SAFE, self.video, self.layout, size, None, []
+                final, occ_reason, is_deg, occ_count, occ_hard, occ_affected = self._resolve_occupancy(
+                    final, plan, size, sampled=None, fallback_reason=reason
                 )
-                results.append(PlacementPlan(caption_plan=plan, placement=coord))
+                if occ_reason:
+                    reason = occ_reason
+                coord = compute_speaker_relative_coordinates(
+                    final, self.video, self.layout, size, None, []
+                )
+                display_start, display_end = self._display_intervals_by_plan[id(plan)]
+                results.append(PlacementPlan(
+                    caption_plan=plan,
+                    placement=coord,
+                    fallback_reason=reason,
+                    degraded=is_deg,
+                    display_start=display_start,
+                    display_end=display_end,
+                    occupancy_evaluated_candidate_count=occ_count,
+                    occupancy_hard_excluded_candidates=occ_hard,
+                    occupancy_affected=occ_affected,
+                ))
                 decisions.append(PodcastPlacementDecision(
                     timestamp=round(start, 3),
                     detected_person_count=0,
@@ -1529,7 +1626,7 @@ class PodcastPlacementPlanner:
 
             improvement = metrics[previous]["score"] - metrics[candidate]["score"] if previous and previous in metrics and candidate in metrics else 0.0
 
-            final, occ_reason, is_deg = self._resolve_occupancy(
+            final, occ_reason, is_deg, occ_count, occ_hard, occ_affected = self._resolve_occupancy(
                 final, plan, size, sampled, reason, allowed_placements=order, candidate_coords=coordinates
             )
             if occ_reason:
@@ -1544,6 +1641,11 @@ class PodcastPlacementPlanner:
                 head_overlaps={n: m["head"] for n, m in metrics.items()},
                 fallback_reason=reason if (is_deg or occ_reason) else None,
                 degraded=is_deg,
+                display_start=self._display_intervals_by_plan[id(plan)][0],
+                display_end=self._display_intervals_by_plan[id(plan)][1],
+                occupancy_evaluated_candidate_count=occ_count,
+                occupancy_hard_excluded_candidates=occ_hard,
+                occupancy_affected=occ_affected,
             ))
 
             decisions.append(PodcastPlacementDecision(

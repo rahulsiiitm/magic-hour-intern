@@ -9,6 +9,7 @@ from .track import (
     OccupancyEvaluation,
     OccupancyRegion,
     OccupancyTrack,
+    candidate_overlap_severity,
     evaluate_candidate,
     make_evidence,
 )
@@ -27,6 +28,7 @@ __all__ = [
     "OccupancyEvaluation",
     "OccupancyRegion",
     "OccupancyTrack",
+    "candidate_overlap_severity",
     "evaluate_candidate",
     "make_evidence",
     "OccupancyDetector",

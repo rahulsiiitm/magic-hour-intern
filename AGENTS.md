@@ -614,7 +614,12 @@ Do not optimize the codebase for imagined future requirements.
 ## 1. Subtitle Modes & Placement Contracts
 - **NORMAL Mode**: Rule-driven, conventional, and safe. Production candidate
   generation excludes all top/upper anchors. Manual top requests resolve to
-  `BOTTOM_CENTER_SAFE`. NORMAL mode remains permanently anchored to bottom-center-safe.
+  `BOTTOM_CENTER_SAFE`. NORMAL uses `BOTTOM_CENTER_SAFE` by default. Its sole
+  automatic placement exception is a deterministic safety escape to
+  `MIDDLE_CENTER_SAFE` when high-confidence `FORBIDDEN` occupancy makes the
+  default anchor illegal over the actual display interval. This exception does
+  not enable creative/adaptive placement. If both candidates are forbidden,
+  select the deterministic least-bad candidate and mark the result degraded.
 - **CREATIVE Mode**: Policy-driven and expressive. Creative placement belongs
   to individual design systems via `CreativePolicy.allowed_placements`. While
   current production enforces portrait restrictions (`BOTTOM_CENTER_SAFE`,
@@ -665,4 +670,3 @@ Always use the dedicated videos located in `assets/inputs/`:
   - `assets/inputs/smriti_mandhana_emotions_interview_clip.mp4` (1886x1060)
   - `assets/inputs/breaking_habits_neural_trick_clip.mp4` (1886x1060)
   - `assets/inputs/you_are_not_lazy_motivation_clip.mp4` (1886x1060)
-
