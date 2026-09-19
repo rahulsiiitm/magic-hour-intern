@@ -114,6 +114,7 @@ from src._2_speech.transcript_normalizer import (
     normalize_numeric_words,
     normalize_transcript_words,
 )
+from src._1_understanding.analysis_cache import MANIFEST_SCHEMA_VERSION
 from src._1_understanding.vision import VisionAnalyzer, smart_placement_dependencies_available
 
 
@@ -605,6 +606,16 @@ def run_pipeline(
     vision_analysis_seconds = 0.0
     occupancy_detection_seconds = 0.0
     vision_cache_hit = False
+    analysis_cache_diagnostics = {
+        "schema_version": MANIFEST_SCHEMA_VERSION,
+        "key": "",
+        "hit": False,
+        "path": "",
+        "load_seconds": 0.0,
+        "write_seconds": 0.0,
+        "invalidation_reason": "not_run",
+        "frame_count": 0,
+    }
     if config.dynamic_captions or config.smart_placement or config.behind_subject or is_normal_mode:
         if style_behavior.progressive_reveal and config.phrase_aware_chunking:
             # PHRASE_AWARE_CHUNKING_V2: global DP optimisation.
@@ -822,6 +833,11 @@ def run_pipeline(
                     else 0.0
                 )
                 vision_cache_hit = getattr(analyzer, "cache_hit", False) is True
+                measured_cache = getattr(
+                    analyzer, "analysis_cache_diagnostics", None
+                )
+                if isinstance(measured_cache, dict):
+                    analysis_cache_diagnostics = dict(measured_cache)
 
                 try:
                     registry = build_default_registry()
@@ -931,7 +947,20 @@ def run_pipeline(
             from src.core.design_system_execution import execute_design_system
             if not analyses:
                 _notify(progress_callback, "Analyzing video frames", 0, 1)
-                analyses = VisionAnalyzer(config.vision).analyze(input_path, video_info)
+                analyzer = VisionAnalyzer(config.vision)
+                analyses = analyzer.analyze(input_path, video_info)
+                measured_vision_seconds = getattr(analyzer, "elapsed_seconds", 0.0)
+                vision_analysis_seconds = (
+                    float(measured_vision_seconds)
+                    if isinstance(measured_vision_seconds, (int, float))
+                    else 0.0
+                )
+                vision_cache_hit = getattr(analyzer, "cache_hit", False) is True
+                measured_cache = getattr(
+                    analyzer, "analysis_cache_diagnostics", None
+                )
+                if isinstance(measured_cache, dict):
+                    analysis_cache_diagnostics = dict(measured_cache)
                 _notify(progress_callback, "Analyzing video frames", 1, 1)
             states, placement_plans, design_report, resolved_style = execute_design_system(
                 plans, design_policy, video_info, resolved_layout, analyses=analyses)
@@ -1203,10 +1232,18 @@ def run_pipeline(
         "degraded_fallback_count": degraded_fallback_count,
         "normal_mode_escape_count": normal_mode_escape_count,
         "vision_analysis_seconds": round(vision_analysis_seconds, 4),
+        "vision_compute_seconds": round(vision_analysis_seconds, 4),
+        "analysis_cache_load_seconds": round(
+            float(analysis_cache_diagnostics.get("load_seconds", 0.0)), 4
+        ),
+        "analysis_cache_write_seconds": round(
+            float(analysis_cache_diagnostics.get("write_seconds", 0.0)), 4
+        ),
         "occupancy_detection_seconds": round(occupancy_detection_seconds, 4),
         "vision_cache_hit": vision_cache_hit,
     }
     creative_diagnostics["occupancy"] = occupancy_diagnostics
+    creative_diagnostics["analysis_cache"] = analysis_cache_diagnostics
 
     if config.caption_diagnostics and occupancy_diagnostics["region_count"] > 0:
         print(
@@ -1282,6 +1319,7 @@ def run_pipeline(
             podcast_format_source=podcast_format_source,
             occupancy=occupancy_diagnostics,
             occupancy_track=occupancy_track,
+            analysis_cache=analysis_cache_diagnostics,
         ))
 
     return output_path

@@ -73,6 +73,10 @@ compositing, FFmpeg muxing, post-export validation
    - Resolves semantic genre from transcript cues (`src/_1_understanding/semantic_genre.py`).
    - Optionally ranks visual category prototypes using local CLIP embeddings (`src/_1_understanding/visual_genre.py`).
    - Fuses signals into a structured `ContentStyleProfile` (`src/_1_understanding/content_profile.py`).
+   - Resolves an immutable content/config `AnalysisManifest` and replays complete
+     `FrameAnalysis[]` evidence from the safe persistent Layer 1 cache when the
+     key matches (`src/_1_understanding/analysis_cache.py`). A miss or invalid
+     artifact recomputes through `VisionAnalyzer` and atomically replaces it.
    - Runs `OccupancyDetectorRegistry` over the existing sampled `FrameAnalysis.gray_map` values to produce one immutable sparse `OccupancyTrack`; this performs no second video decode and loads no additional model.
    - Detects persons, faces, and scene cuts using YOLO segmentation and YuNet face detection (`src/_1_understanding/vision.py`).
    - *Hardening Rule*: Lower-body person segmentation components are filtered using relative fallback eligibility rules to prevent false head evidence.
@@ -128,7 +132,7 @@ Manual User Flags (--subtitle-mode, --caption-style-preset, --content-category, 
 | Subsystem | Owner Package | Authoritative Contract | Strictly Forbidden |
 |---|---|---|---|
 | **Media I/O (L0)** | `src/_0_media/` | Demuxes audio, probes video container, extracts frame buffers. | **Never composites video or subtitles.** |
-| **Understanding (L1)** | `src/_1_understanding/` | Emits factual evidence: detected boxes, scene cuts, genre classification. | **Never selects typography, colors, or layout coordinates.** |
+| **Understanding (L1)** | `src/_1_understanding/` | Emits factual evidence: detected boxes, scene cuts, genre classification; owns content-addressed persistence and replay of that evidence. | **Never selects typography, colors, or layout coordinates.** |
 | **Speech (L2)** | `src/_2_speech/` | Emits source words, timestamps, chunked phrases, acoustic prominence scores. | **Never determines visual font size, margins, or rendering parameters.** |
 | **Creative (L3)** | `src/_3_creative/` | Emits creative intent: semantic phrase prominence, style preset, motion/palette rules, placement policies, and visual candidate safety (scoring candidate zones). | **Never calculates pixel coordinates or renders pixels.** |
 | **Layout (L4)** | `src/_4_layout/` | Calculates exact text measurements, line wrapping, safe spatial bounding boxes, frame containment, and collision clamping. | **Never chooses creative direction, font families, or color palettes.** |
@@ -154,5 +158,6 @@ Manual User Flags (--subtitle-mode, --caption-style-preset, --content-category, 
 
 - **[README.md](../README.md)**: Product overview, quickstart CLI commands, and local Web Studio guide.
 - **[docs/CREATIVE_ENGINE_ARCHITECTURE.md](CREATIVE_ENGINE_ARCHITECTURE.md)**: Canonical target architecture, Design System specifications, seeded determinism, and migration roadmap.
+- **[docs/PHASE_1A_ANALYSIS_CACHE.md](PHASE_1A_ANALYSIS_CACHE.md)**: Implemented manifest, persistent replay contract, invalidation behavior, diagnostics, and measured cold/warm performance.
 - **[docs/FONT_LIBRARY.md](FONT_LIBRARY.md)**: Bundled 292 font faces, licensing, and typography pairing guide.
 - **[CODEBASE_AUDIT.md](../CODEBASE_AUDIT.md)**: Repository verification metrics, test coverage, and risk register.

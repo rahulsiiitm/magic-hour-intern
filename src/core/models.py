@@ -664,6 +664,7 @@ class PipelineDiagnostics:
     subtitle_states: tuple[SubtitleState, ...] = ()
     occupancy: dict[str, Any] | None = None
     occupancy_track: OccupancyTrack | None = None
+    analysis_cache: dict[str, Any] | None = None
 
 
 def __getattr__(name: str):

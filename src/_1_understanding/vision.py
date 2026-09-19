@@ -10,6 +10,11 @@ from collections import OrderedDict
 from pathlib import Path
 from typing import Any
 
+from src._1_understanding.analysis_cache import (
+    MANIFEST_SCHEMA_VERSION,
+    AnalysisCache,
+    build_analysis_manifest,
+)
 from src.core.models import FrameAnalysis, VideoInfo, VisionConfig
 
 
@@ -104,11 +109,27 @@ class VisionAnalyzer:
             self._cache.popitem(last=False)
         self._cache[key] = (frames, self.device, size)
 
-    def __init__(self, config: VisionConfig) -> None:
+    def __init__(
+        self,
+        config: VisionConfig,
+        *,
+        analysis_cache: AnalysisCache | None = None,
+    ) -> None:
         self.config = config
         self.device = "unknown"
         self.elapsed_seconds = 0.0
         self.cache_hit = False
+        self.analysis_cache = analysis_cache or AnalysisCache()
+        self.analysis_cache_diagnostics: dict[str, Any] = {
+            "schema_version": MANIFEST_SCHEMA_VERSION,
+            "key": "",
+            "hit": False,
+            "path": "",
+            "load_seconds": 0.0,
+            "write_seconds": 0.0,
+            "invalidation_reason": "not_run",
+            "frame_count": 0,
+        }
 
     def analyze(
         self,
@@ -116,17 +137,46 @@ class VisionAnalyzer:
         video_info: VideoInfo,
     ) -> list[FrameAnalysis]:
         path = Path(video_path)
-        stat = path.stat()
-        cache_key = (
-            str(path.resolve()), stat.st_mtime_ns, stat.st_size,
-            video_info.width, video_info.height, self.config,
-        )
+        manifest = build_analysis_manifest(path, video_info, self.config)
+        cache_key = (manifest.key,)
+        cache_path = self.analysis_cache.data_path(manifest.key)
         cached = self._cache.get(cache_key)
         if cached is not None:
             frames, self.device, _size = cached
             self._cache.move_to_end(cache_key)
             self.elapsed_seconds = 0.0
             self.cache_hit = True
+            self.analysis_cache_diagnostics = {
+                "schema_version": manifest.schema_version,
+                "key": manifest.key,
+                "hit": True,
+                "path": str(cache_path.resolve()),
+                "load_seconds": 0.0,
+                "write_seconds": 0.0,
+                "invalidation_reason": None,
+                "frame_count": len(frames),
+                "source": "memory",
+            }
+            return frames
+
+        persistent = self.analysis_cache.load(manifest)
+        if persistent.hit:
+            frames = list(persistent.frames or ())
+            self.device = persistent.producer_device
+            self.elapsed_seconds = 0.0
+            self.cache_hit = True
+            self._remember(cache_key, frames)
+            self.analysis_cache_diagnostics = {
+                "schema_version": manifest.schema_version,
+                "key": manifest.key,
+                "hit": True,
+                "path": str(persistent.path.resolve()),
+                "load_seconds": round(persistent.load_seconds, 6),
+                "write_seconds": 0.0,
+                "invalidation_reason": None,
+                "frame_count": len(frames),
+                "source": "persistent",
+            }
             return frames
 
         self.cache_hit = False
@@ -307,6 +357,22 @@ class VisionAnalyzer:
             raise RuntimeError("Visual analysis produced no sampled frames.")
         self.elapsed_seconds = time.perf_counter() - started
         self._remember(cache_key, analyses)
+        written = self.analysis_cache.write(
+            manifest, analyses, producer_device=self.device
+        )
+        self.analysis_cache_diagnostics = {
+            "schema_version": manifest.schema_version,
+            "key": manifest.key,
+            "hit": False,
+            "path": str(written.path.resolve()),
+            "load_seconds": round(persistent.load_seconds, 6),
+            "write_seconds": round(written.write_seconds, 6),
+            "invalidation_reason": persistent.invalidation_reason,
+            "frame_count": len(analyses),
+            "source": "computed",
+        }
+        if written.error is not None:
+            self.analysis_cache_diagnostics["write_error"] = written.error
         return analyses
 
 

@@ -61,6 +61,7 @@ Tested against industry baselines across diverse lighting conditions, aspect rat
 - 🧠 **Multi-Axis Content Profiling**: Analyzes format, tone, pace, camera mode, and visual density independently rather than forcing a single genre tag.
 - 🎨 **Per-Genre Style Policies**: Modular design policies (`podcast`, `product_tech`, `educational`, `story`, `entertainment`, `sports`, `cinematic`) providing curated typography, palettes, and motion rules.
 - 🛡️ **Vision-Aware Safe Placement**: Computer vision (YOLO segmentation, clutter detection, motion analysis) protects speaker faces and upper-body regions.
+- 💾 **Persistent Vision Replay**: Content-addressed Layer 1 caching reuses complete `FrameAnalysis` evidence across processes without rerunning video decode or visual inference; corrupt or incompatible entries safely recompute.
 - ✂️ **Scene Cut Stability**: Captions maintain placement across cuts during continuous speech; silent post-speech holds are cleanly trimmed at cut boundaries.
 - 🌐 **Interactive Web Studio**: Built-in local browser studio with live progress tracking, HTTP Range video streaming, and non-destructive preview controls.
 - ⚡ **Zero Cloud Dependencies**: Runs completely locally on CPU or CUDA GPU.
@@ -161,7 +162,7 @@ src/
 | Subsystem | Core Modules | Primary Responsibility |
 | --- | --- | --- |
 | **Media I/O (L0)** | `src/_0_media/` | Container probing, 16 kHz audio demuxing, frame sampling. Never composites video. |
-| **Understanding (L1)** | `src/_1_understanding/` | Content classification, YOLO/YuNet vision evidence, and immutable sparse `OccupancyTrack` detection from the existing sampled `gray_map`. |
+| **Understanding (L1)** | `src/_1_understanding/` | Content classification, content-addressed `FrameAnalysis` replay, YOLO/YuNet vision evidence, and immutable sparse `OccupancyTrack` detection from the existing sampled `gray_map`. |
 | **Speech (L2)** | `src/_2_speech/` | faster-whisper transcription, Wav2Vec2 acoustic alignment, normalizer, and phrase-aware chunker. |
 | **Creative (L3)** | `src/_3_creative/` | Semantic phrase prominence (`primary_span`), style profiles, category presets, placement policies, and visual candidate safety. |
 | **Layout (L4)** | `src/_4_layout/` | Deterministic typography measurement, line breaking, wrapping, bounding box containment, collision clamping. |

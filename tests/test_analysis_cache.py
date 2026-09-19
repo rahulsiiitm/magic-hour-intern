@@ -1,0 +1,167 @@
+from __future__ import annotations
+
+import json
+from dataclasses import replace
+
+import numpy as np
+
+from src._1_understanding.analysis_cache import (
+    AnalysisCache,
+    build_analysis_manifest,
+)
+from src._1_understanding.vision import VisionAnalyzer
+from src.core.models import FrameAnalysis, StyleConfig, VideoInfo, VisionConfig
+
+
+def _frame() -> FrameAnalysis:
+    base = np.arange(24, dtype=np.uint8).reshape(4, 6)
+    return FrameAnalysis(
+        timestamp=1.25,
+        frame_index=38,
+        map_width=6,
+        map_height=4,
+        person_map=base,
+        clutter_map=base + 1,
+        motion_map=base + 2,
+        foreground_map=base + 3,
+        foreground_type="mixed",
+        person_confidence=0.875,
+        scene_cut=True,
+        face_map=base + 4,
+        face_boxes=((0.1, 0.2, 0.3, 0.4),),
+        product_map=base + 5,
+        product_boxes=((0.5, 0.6, 0.7, 0.8),),
+        gray_map=base + 6,
+    )
+
+
+def _source_and_manifest(tmp_path, config: VisionConfig | None = None):
+    source = tmp_path / "source.mp4"
+    source.write_bytes(b"representative-media-content")
+    video = VideoInfo(1920, 1080, 30.0, 12.5)
+    config = config or VisionConfig()
+    return source, video, config, build_analysis_manifest(source, video, config)
+
+
+def test_frame_analysis_round_trip_preserves_all_evidence_and_gray_map(tmp_path):
+    _source, _video, _config, manifest = _source_and_manifest(tmp_path)
+    cache = AnalysisCache(tmp_path / "cache")
+    original = _frame()
+
+    written = cache.write(manifest, [original], producer_device="cpu")
+    loaded = cache.load(manifest)
+
+    assert written.error is None
+    assert loaded.hit
+    assert loaded.producer_device == "cpu"
+    replay = loaded.frames[0]
+    for field in (
+        "person_map",
+        "clutter_map",
+        "motion_map",
+        "foreground_map",
+        "face_map",
+        "product_map",
+        "gray_map",
+    ):
+        assert np.array_equal(getattr(replay, field), getattr(original, field))
+    assert replay.timestamp == original.timestamp
+    assert replay.frame_index == original.frame_index
+    assert replay.foreground_type == original.foreground_type
+    assert replay.person_confidence == original.person_confidence
+    assert replay.scene_cut is original.scene_cut
+    assert replay.face_boxes == original.face_boxes
+    assert replay.product_boxes == original.product_boxes
+
+
+def test_same_input_and_config_replays_without_vision_inference(tmp_path):
+    source, video, config, manifest = _source_and_manifest(tmp_path)
+    cache = AnalysisCache(tmp_path / "cache")
+    cache.write(manifest, [_frame()], producer_device="cpu")
+    VisionAnalyzer.clear_cache()
+
+    analyzer = VisionAnalyzer(config, analysis_cache=cache)
+    replay = analyzer.analyze(source, video)
+
+    assert analyzer.cache_hit
+    assert analyzer.elapsed_seconds == 0.0
+    assert analyzer.analysis_cache_diagnostics["source"] == "persistent"
+    assert np.array_equal(replay[0].gray_map, _frame().gray_map)
+
+
+def test_changed_source_invalidates_cache_key(tmp_path):
+    source, video, config, manifest = _source_and_manifest(tmp_path)
+    source.write_bytes(b"changed-media-content")
+    changed = build_analysis_manifest(source, video, config)
+    assert changed.key != manifest.key
+    assert AnalysisCache(tmp_path / "cache").load(changed).invalidation_reason == "not_found"
+
+
+def test_same_content_at_another_path_reuses_identity(tmp_path):
+    source, video, config, manifest = _source_and_manifest(tmp_path)
+    copy = tmp_path / "renamed.mp4"
+    copy.write_bytes(source.read_bytes())
+
+    assert build_analysis_manifest(copy, video, config).key == manifest.key
+
+
+def test_changed_analysis_fps_invalidates_but_style_does_not(tmp_path):
+    source, video, config, manifest = _source_and_manifest(tmp_path)
+    changed_fps = build_analysis_manifest(
+        source, video, replace(config, analysis_fps=config.analysis_fps + 1.0)
+    )
+    assert changed_fps.key != manifest.key
+
+    # Typography is not an input to Layer 1 cache identity.
+    style_a = StyleConfig(font_path="Montserrat.ttf")
+    style_b = replace(style_a, font_path="Inter.ttf")
+    assert style_a != style_b
+    assert build_analysis_manifest(source, video, config).key == manifest.key
+    assert build_analysis_manifest(
+        source, video, replace(config, device="cpu", hysteresis=0.25)
+    ).key == manifest.key
+
+
+def test_corrupted_cache_is_a_graceful_miss_and_is_discarded(tmp_path):
+    _source, _video, _config, manifest = _source_and_manifest(tmp_path)
+    cache = AnalysisCache(tmp_path / "cache")
+    path = cache.data_path(manifest.key)
+    path.parent.mkdir(parents=True)
+    path.write_bytes(b"not-an-npz")
+
+    loaded = cache.load(manifest)
+
+    assert not loaded.hit
+    assert loaded.invalidation_reason == "corrupt_cache"
+    assert not path.exists()
+
+
+def test_schema_mismatch_is_a_graceful_invalidation(tmp_path):
+    _source, _video, _config, manifest = _source_and_manifest(tmp_path)
+    cache = AnalysisCache(tmp_path / "cache")
+    cache.write(manifest, [_frame()], producer_device="cpu")
+    path = cache.data_path(manifest.key)
+    with np.load(path, allow_pickle=False) as payload:
+        arrays = {name: np.array(payload[name], copy=True) for name in payload.files}
+    metadata = json.loads(str(arrays["metadata"].item()))
+    metadata["manifest"]["schema_version"] = "analysis-manifest.old"
+    arrays["metadata"] = np.asarray(json.dumps(metadata))
+    with path.open("wb") as handle:
+        np.savez_compressed(handle, **arrays)
+
+    loaded = cache.load(manifest)
+
+    assert not loaded.hit
+    assert loaded.invalidation_reason == "schema_version_mismatch"
+    assert not path.exists()
+
+
+def test_empty_analysis_round_trip_is_deterministic(tmp_path):
+    _source, _video, _config, manifest = _source_and_manifest(tmp_path)
+    cache = AnalysisCache(tmp_path / "cache")
+    written = cache.write(manifest, [], producer_device="cpu")
+    loaded = cache.load(manifest)
+
+    assert written.error is None
+    assert loaded.hit
+    assert loaded.frames == ()

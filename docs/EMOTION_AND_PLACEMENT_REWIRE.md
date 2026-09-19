@@ -235,6 +235,13 @@ Every entry is *evidence*, never a styling decision.
 
 ### 4.2 AnalysisManifest and cache key
 
+> **Implemented Phase 1A subset:** production now has a Layer 1
+> `AnalysisManifest` and content-addressed, safe NPZ replay for the existing
+> `FrameAnalysis[]`. It deliberately does not introduce the future
+> `AnalysisBundle` or any other Phase 1B architecture. See
+> [PHASE_1A_ANALYSIS_CACHE.md](PHASE_1A_ANALYSIS_CACHE.md) for the exact current
+> manifest, invalidation rules, diagnostics, and measured benchmark.
+
 Caching by `sha256(source) + analysis_version` is not sufficient; it silently serves stale evidence when a detector config changes.
 
 ```python
