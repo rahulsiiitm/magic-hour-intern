@@ -12,6 +12,7 @@ from typing import Any
 
 from src._1_understanding.analysis_cache import (
     MANIFEST_SCHEMA_VERSION,
+    AnalysisManifest,
     AnalysisCache,
     build_analysis_manifest,
 )
@@ -125,6 +126,7 @@ class VisionAnalyzer:
         self.elapsed_seconds = 0.0
         self.cache_hit = False
         self.analysis_cache = analysis_cache or AnalysisCache()
+        self.analysis_manifest: AnalysisManifest | None = None
         self.analysis_cache_diagnostics: dict[str, Any] = {
             "schema_version": MANIFEST_SCHEMA_VERSION,
             "key": "",
@@ -143,6 +145,7 @@ class VisionAnalyzer:
     ) -> list[FrameAnalysis]:
         path = Path(video_path)
         manifest = build_analysis_manifest(path, video_info, self.config)
+        self.analysis_manifest = manifest
         cache_key = (manifest.key,)
         cache_path = self.analysis_cache.data_path(manifest.key)
         cached = self._cache.get(cache_key)

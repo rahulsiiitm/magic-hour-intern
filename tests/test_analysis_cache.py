@@ -11,7 +11,14 @@ from src._1_understanding.analysis_cache import (
     build_analysis_manifest,
 )
 from src._1_understanding.vision import VisionAnalyzer
-from src.core.models import FrameAnalysis, StyleConfig, VideoInfo, VisionConfig
+from src.core.models import (
+    FrameAnalysis,
+    LayoutConfig,
+    PipelineConfig,
+    StyleConfig,
+    VideoInfo,
+    VisionConfig,
+)
 
 
 def _frame() -> FrameAnalysis:
@@ -157,8 +164,18 @@ def test_changed_analysis_fps_invalidates_but_style_does_not(tmp_path):
     # Typography is not an input to Layer 1 cache identity.
     style_a = StyleConfig(font_path="Montserrat.ttf")
     style_b = replace(style_a, font_path="Inter.ttf")
+    layout_a = LayoutConfig(position="bottom-center-safe")
+    layout_b = replace(layout_a, position="middle-center-safe")
     assert style_a != style_b
-    assert build_analysis_manifest(source, video, config).key == manifest.key
+    assert layout_a != layout_b
+    pipeline_a = PipelineConfig(
+        source, tmp_path / "a.mp4", style_a, layout_a, vision=config
+    )
+    pipeline_b = PipelineConfig(
+        source, tmp_path / "b.mp4", style_b, layout_b, vision=config
+    )
+    assert build_analysis_manifest(source, video, pipeline_a.vision).key == manifest.key
+    assert build_analysis_manifest(source, video, pipeline_b.vision).key == manifest.key
     assert build_analysis_manifest(
         source, video, replace(config, device="cpu", hysteresis=0.25)
     ).key == manifest.key

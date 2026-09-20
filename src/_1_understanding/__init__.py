@@ -1,6 +1,7 @@
 """Multimodal content understanding, vision analysis, and classification."""
 
 from . import (
+    analysis_bundle,
     analysis_cache,
     classification_evaluation,
     content_classification,
@@ -11,6 +12,7 @@ from . import (
 )
 
 __all__ = [
+    "analysis_bundle",
     "analysis_cache",
     "classification_evaluation",
     "content_classification",

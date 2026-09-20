@@ -65,8 +65,8 @@ from src._1_understanding.occupancy import (
     EMPTY_TRACK,
     OccupancyClass,
     OccupancyTrack,
-    build_default_registry,
 )
+from src._1_understanding.analysis_bundle import AnalysisBundle, build_analysis_bundle
 from src.core.pipeline_support import (
     _export_srt,
     _notify,
@@ -598,6 +598,7 @@ def run_pipeline(
     )
     _notify(progress_callback, "Calculating layout", 0, 1)
     analyses: list[FrameAnalysis] = []
+    analysis_bundle: AnalysisBundle | None = None
     captions = []
     plans: list[CaptionPlan] = []
     placement_plans: list[PlacementPlan] = []
@@ -825,29 +826,25 @@ def run_pipeline(
             try:
                 _release_gpu_cache()
                 analyzer = VisionAnalyzer(config.vision)
-                analyses = analyzer.analyze(input_path, video_info)
-                measured_vision_seconds = getattr(analyzer, "elapsed_seconds", 0.0)
-                vision_analysis_seconds = (
-                    float(measured_vision_seconds)
-                    if isinstance(measured_vision_seconds, (int, float))
-                    else 0.0
+                analysis_result = build_analysis_bundle(
+                    input_path,
+                    video_info,
+                    config.vision,
+                    analyzer=analyzer,
                 )
-                vision_cache_hit = getattr(analyzer, "cache_hit", False) is True
-                measured_cache = getattr(
-                    analyzer, "analysis_cache_diagnostics", None
+                analysis_bundle = analysis_result.bundle
+                # Preserve the existing mutable-list contract for current
+                # downstream consumers while the bundle owns immutable evidence.
+                analyses = list(analysis_bundle.frame_analysis)
+                occupancy_track = analysis_bundle.occupancy_track
+                vision_analysis_seconds = analysis_result.vision_analysis_seconds
+                occupancy_detection_seconds = (
+                    analysis_result.occupancy_detection_seconds
                 )
-                if isinstance(measured_cache, dict):
-                    analysis_cache_diagnostics = dict(measured_cache)
-
-                try:
-                    registry = build_default_registry()
-                    occupancy_started = time.perf_counter()
-                    occupancy_track = registry.run_all(analyses, video_info)
-                    occupancy_detection_seconds = time.perf_counter() - occupancy_started
-                except Exception as occ_exc:
-                    occupancy_track = EMPTY_TRACK
-                    if config.caption_diagnostics:
-                        print(f"\nOccupancy detection failed; using empty track: {occ_exc}")
+                analysis_cache_diagnostics = dict(
+                    analysis_result.cache_diagnostics
+                )
+                vision_cache_hit = analysis_cache_diagnostics.get("hit") is True
 
                 if is_normal_mode:
                     placement_plans = plan_normal_mode_placements(
@@ -927,9 +924,9 @@ def run_pipeline(
                     placement_source = "fallback"
                     placement_fallback_reason = "visual analysis returned no usable placement"
                 vision_summary = (
-                    analyzer.device,
+                    analysis_result.device,
                     len(analyses),
-                    analyzer.elapsed_seconds,
+                    analysis_result.vision_analysis_seconds,
                 )
             except Exception as exc:
                 placement_source = "fallback"
@@ -1185,12 +1182,11 @@ def run_pipeline(
         _export_srt(words, output_path.with_suffix(".srt"), captions=captions if plans else None)
 
     # Structured Occupancy Diagnostics
-    registry_detector_ids = sorted({r.detector_id for r in occupancy_track.regions})
-    if not registry_detector_ids and analyses:
-        try:
-            registry_detector_ids = build_default_registry().list_ids()
-        except Exception:
-            registry_detector_ids = []
+    registry_detector_ids = (
+        [detector_id for detector_id, _version in analysis_bundle.occupancy_detectors]
+        if analysis_bundle is not None
+        else sorted({r.detector_id for r in occupancy_track.regions})
+    )
 
     affected_caption_count = sum(
         1 for p in placement_plans if getattr(p, "occupancy_affected", False)
@@ -1320,6 +1316,7 @@ def run_pipeline(
             occupancy=occupancy_diagnostics,
             occupancy_track=occupancy_track,
             analysis_cache=analysis_cache_diagnostics,
+            analysis_bundle=analysis_bundle,
         ))
 
     return output_path

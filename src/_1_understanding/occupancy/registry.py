@@ -70,6 +70,13 @@ class OccupancyDetectorRegistry:
     def list_ids(self) -> list[str]:
         return sorted(self._detectors)
 
+    def detector_identities(self) -> tuple[tuple[str, str], ...]:
+        """Return stable detector provenance ordered by detector id."""
+        return tuple(
+            (detector_id, self._detectors[detector_id].version)
+            for detector_id in sorted(self._detectors)
+        )
+
     def run_all(
         self,
         frames: Sequence[FrameAnalysis],

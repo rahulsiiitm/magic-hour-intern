@@ -66,6 +66,10 @@ def _run_arm(name: str, mode: SubtitleMode, output: Path, source_info):
     diag = diagnostics[0]
     assert diag.occupancy is not None, f"{name}: occupancy diagnostics missing"
     assert diag.occupancy_track is not None, f"{name}: canonical OccupancyTrack missing"
+    assert diag.analysis_bundle is not None, f"{name}: AnalysisBundle missing"
+    assert diag.analysis_bundle.occupancy_track is diag.occupancy_track
+    assert diag.analysis_cache is not None, f"{name}: cache diagnostics missing"
+    assert diag.analysis_bundle.frame_manifest.key == diag.analysis_cache["key"]
 
     rendered_info = validate_exported_video(output, source_info, require_audio=True)
     track = diag.occupancy_track
@@ -119,6 +123,8 @@ def _run_arm(name: str, mode: SubtitleMode, output: Path, source_info):
         "vision_analysis_seconds": diag.occupancy["vision_analysis_seconds"],
         "occupancy_detection_seconds": diag.occupancy["occupancy_detection_seconds"],
         "vision_cache_hit": diag.occupancy["vision_cache_hit"],
+        "analysis_bundle_schema": diag.analysis_bundle.schema_version,
+        "analysis_bundle_frame_count": len(diag.analysis_bundle.frame_analysis),
         "occupancy_regions": diag.occupancy["regions"],
         "modal_intervals": [
             [round(region.t_start, 3), round(region.t_end, 3)]

@@ -359,7 +359,7 @@ class PipelineTests(unittest.TestCase):
             states,
         )
         self.assertTrue(compose.call_args.kwargs["behind_subject"])
-        self.assertIs(compose.call_args.kwargs["frame_analyses"], analyses)
+        self.assertEqual(compose.call_args.kwargs["frame_analyses"], analyses)
         self.assertIs(compose.call_args.kwargs["occlusion_decisions"], decisions)
 
 

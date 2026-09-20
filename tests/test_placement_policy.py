@@ -251,6 +251,7 @@ def test_resolve_anchor_to_placement():
 # ---------------------------------------------------------------------------
 def test_pipeline_layer3_placement_routing(tmp_path):
     from unittest.mock import patch
+    from src._1_understanding.analysis_cache import build_analysis_manifest
     from src.core.models import PipelineConfig, StyleConfig, Word
     from src.pipeline import run_pipeline
 
@@ -259,6 +260,10 @@ def test_pipeline_layer3_placement_routing(tmp_path):
     source = tmp_path / "in.mp4"
     source.write_bytes(b"dummy")
     output = tmp_path / "out.mp4"
+
+    def analyze_empty(analyzer, path, info):
+        analyzer.analysis_manifest = build_analysis_manifest(path, info, analyzer.config)
+        return []
 
     # 1. With layer3_placement=True
     cfg_l3 = PipelineConfig(
@@ -270,7 +275,7 @@ def test_pipeline_layer3_placement_routing(tmp_path):
     with patch("src.pipeline.extract_audio"), \
          patch("src.pipeline.transcribe", return_value=words), \
          patch("src.pipeline.align_words", return_value=words), \
-         patch("src.pipeline.VisionAnalyzer.analyze", return_value=[]), \
+         patch("src.pipeline.VisionAnalyzer.analyze", autospec=True, side_effect=analyze_empty), \
          patch("src.pipeline.compose"):
         run_pipeline(cfg_l3, video_info=video, diagnostics_callback=diagnostics.append)
     assert len(diagnostics) == 1
@@ -286,7 +291,7 @@ def test_pipeline_layer3_placement_routing(tmp_path):
     with patch("src.pipeline.extract_audio"), \
          patch("src.pipeline.transcribe", return_value=words), \
          patch("src.pipeline.align_words", return_value=words), \
-         patch("src.pipeline.VisionAnalyzer.analyze", return_value=[]), \
+         patch("src.pipeline.VisionAnalyzer.analyze", autospec=True, side_effect=analyze_empty), \
          patch("src.pipeline.compose"):
         run_pipeline(cfg_default, video_info=video, diagnostics_callback=diagnostics_default.append)
     assert len(diagnostics_default) == 1

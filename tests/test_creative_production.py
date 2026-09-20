@@ -9,6 +9,7 @@ import pytest
 
 from src._3_creative.semantics.creative_profile import *
 from src._3_creative.style.style_library import *
+from src._1_understanding.analysis_cache import build_analysis_manifest
 from src.core.models import (Caption, FrameAnalysis, PipelineConfig, LayoutConfig, StyleConfig,
                                         VideoInfo, FontRole)
 from src._3_creative.planning.caption_analysis import analyze_captions
@@ -116,9 +117,14 @@ def run_real_components(tmp_path,category,text,creative=True,auto=False,position
         content_category=None if auto else category,auto_classify_content=auto,creative_style=creative,
         smart_placement=True,caption_diagnostics=False)
     captured={}; diagnostic=[]
+
+    def analyze_frames(analyzer, path, info):
+        analyzer.analysis_manifest = build_analysis_manifest(path, info, analyzer.config)
+        return frames
+
     with patch("src.pipeline.transcribe",return_value=data), \
          patch("src.pipeline.align_words",side_effect=lambda _,w,**kw:w), \
-         patch("src.pipeline.VisionAnalyzer.analyze",return_value=frames), \
+         patch("src.pipeline.VisionAnalyzer.analyze",autospec=True,side_effect=analyze_frames), \
          patch("src.pipeline.sample_visual_intent",return_value=(VisualDensity.MEDIUM,VisualCharacter.SOFT)), \
          patch("src.pipeline.compose",side_effect=lambda **kw:captured.update(kw)), \
          patch("src.pipeline.build_transcript_classifier") as transcript, \

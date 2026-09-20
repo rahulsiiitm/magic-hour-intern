@@ -213,5 +213,5 @@ landscape (87.36s).
 
 - **Phase 0 — production complete.**
 - **Phase 1A — persistent Layer 1 analysis cache complete.**
-- **Phase 1B — `AnalysisBundle` is next.**
+- **Phase 1B — minimal `AnalysisBundle` contract complete.**
 - `CreativeContext`, `CreativePlan`, `LayoutPlan`, affect, speaker tracking, and related creative architecture remain deferred.
