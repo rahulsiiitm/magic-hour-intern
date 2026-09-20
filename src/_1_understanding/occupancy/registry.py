@@ -144,13 +144,11 @@ def _rect_iou(rect_a: tuple[float, ...], rect_b: tuple[float, ...]) -> float:
 
 
 def build_default_registry() -> OccupancyDetectorRegistry:
-    """Build the default production registry with all built-in detectors."""
+    """Build the default production registry with validated detectors."""
     from .detectors.transient_card import TransientCardDetector
     from .detectors.persistent_overlay import PersistentOverlayDetector
-    from .detectors.source_text import SourceTextRegionDetector
 
     registry = OccupancyDetectorRegistry()
     registry.register(TransientCardDetector())
     registry.register(PersistentOverlayDetector())
-    registry.register(SourceTextRegionDetector())
     return registry

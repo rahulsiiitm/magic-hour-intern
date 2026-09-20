@@ -159,8 +159,14 @@ def test_region_ordering_is_deterministic():
     assert first == sorted(first, key=lambda region: (region.t_start, region.rect))
 
 
-def test_default_registry_provenance_contains_source_text_detector():
-    assert (DETECTOR_ID, "1.0.0") in build_default_registry().detector_identities()
+def test_source_text_detector_can_be_registered_explicitly():
+    registry = OccupancyDetectorRegistry()
+    registry.register(SourceTextRegionDetector())
+    assert registry.detector_identities() == ((DETECTOR_ID, "1.0.0"),)
+
+
+def test_default_production_registry_excludes_source_text_detector():
+    assert DETECTOR_ID not in build_default_registry().list_ids()
 
 
 def test_detector_failure_remains_isolated():
