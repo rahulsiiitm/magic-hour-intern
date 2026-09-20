@@ -113,7 +113,7 @@ class AuditFixTests(unittest.TestCase):
             self.assertEqual(list(analyzer._cache), [('a',), ('c',)])
             analyzer._remember(('large',), [frame] * 3)
             self.assertNotIn(('large',), analyzer._cache)
-            analyzer.clear_cache()
+            analyzer.clear_memory_cache()
             self.assertFalse(analyzer._cache)
 
     def test_pause_boundary_wins_over_single_word_and_connector_polish(self):

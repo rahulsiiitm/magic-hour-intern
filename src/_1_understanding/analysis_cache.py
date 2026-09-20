@@ -6,6 +6,7 @@ import hashlib
 import importlib.metadata
 import json
 import os
+import re
 import time
 import uuid
 from dataclasses import asdict, dataclass
@@ -21,6 +22,8 @@ MANIFEST_SCHEMA_VERSION = "analysis-manifest.v1"
 CACHE_FORMAT_VERSION = "frame-analysis-npz.v1"
 VISION_ANALYZER_VERSION = "vision-analyzer.v1"
 DEFAULT_CACHE_DIR = Path(".cache/vision_analyses")
+_CACHE_ARTIFACT_PATTERN = re.compile(r"[0-9a-f]{64}\.(?:npz|json)")
+_CACHE_KEY_PATTERN = re.compile(r"[0-9a-f]{64}")
 
 _MAP_FIELDS = (
     "person_map",
@@ -132,6 +135,7 @@ def build_analysis_manifest(
         ("vision_analyzer", VISION_ANALYZER_VERSION),
         ("numpy", np.__version__),
         ("opencv", _package_version("opencv-python-headless")),
+        ("torch", _package_version("torch")),
         ("ultralytics", _package_version("ultralytics")),
     )
     model_identities = (
@@ -196,6 +200,36 @@ class AnalysisCache:
 
     def manifest_path(self, key: str) -> Path:
         return self.root / f"{key}.json"
+
+    def clear(self, key: str | None = None) -> int:
+        """Deliberately remove persistent artifacts owned by this cache.
+
+        Passing a key purges only that analysis entry. Omitting it purges all
+        content-addressed NPZ/manifest pairs while preserving unrelated files
+        and the cache directory itself. A missing cache is a harmless no-op.
+        """
+
+        if key is not None:
+            if _CACHE_KEY_PATTERN.fullmatch(key) is None:
+                raise ValueError("analysis cache key must be a 64-character hex digest")
+            paths = (self.data_path(key), self.manifest_path(key))
+        else:
+            if not self.root.is_dir():
+                return 0
+            paths = tuple(
+                path
+                for path in self.root.iterdir()
+                if path.is_file() and _CACHE_ARTIFACT_PATTERN.fullmatch(path.name)
+            )
+
+        removed = 0
+        for path in paths:
+            try:
+                path.unlink()
+                removed += 1
+            except FileNotFoundError:
+                pass
+        return removed
 
     def load(self, manifest: AnalysisManifest) -> CacheLoadResult:
         started = time.perf_counter()
@@ -357,8 +391,7 @@ class AnalysisCache:
         return None
 
     def _discard(self, key: str) -> None:
-        for path in (self.data_path(key), self.manifest_path(key)):
-            try:
-                path.unlink(missing_ok=True)
-            except OSError:
-                pass
+        try:
+            self.clear(key)
+        except OSError:
+            pass

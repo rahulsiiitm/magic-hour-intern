@@ -11,6 +11,7 @@ import time
 sys.stdout.reconfigure(encoding="utf-8")
 
 from src._0_media.ffmpeg import get_video_info
+from src._1_understanding.analysis_cache import AnalysisCache, build_analysis_manifest
 from src._1_understanding.occupancy import CONFIDENCE_HIGH, OccupancyClass
 from src._1_understanding.vision import VisionAnalyzer
 from src._4_layout.geometry import BOTTOM_CENTER_SAFE, MIDDLE_CENTER_SAFE
@@ -54,9 +55,12 @@ def _config(output: Path, mode: SubtitleMode) -> PipelineConfig:
 
 def _run_arm(name: str, mode: SubtitleMode, output: Path, source_info):
     diagnostics: list[PipelineDiagnostics] = []
-    VisionAnalyzer.clear_cache()
+    config = _config(output, mode)
+    manifest = build_analysis_manifest(VIDEO_PATH, source_info, config.vision)
+    VisionAnalyzer.clear_memory_cache()
+    AnalysisCache().clear(manifest.key)
     started = time.perf_counter()
-    run_pipeline(_config(output, mode), diagnostics_callback=diagnostics.append)
+    run_pipeline(config, diagnostics_callback=diagnostics.append)
     wall_seconds = time.perf_counter() - started
     assert len(diagnostics) == 1, f"{name}: expected exactly one diagnostics record"
     diag = diagnostics[0]

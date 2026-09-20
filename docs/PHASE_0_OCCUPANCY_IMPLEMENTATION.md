@@ -209,10 +209,9 @@ landscape (87.36s).
 
 ### **Status: `PHASE 0 — PRODUCTION COMPLETE`**
 
-### Next Phase (Deliberately Deferred to Phase 1):
-Per `EMOTION_AND_PLACEMENT_REWIRE.md`:
-- **Phase 1**:
-  - `AnalysisManifest` and content-addressed analysis caching.
-  - `AnalysisBundle` unifying Layer 1 signals.
-  - Initial `CreativeContext`, `CreativePlan`, and `LayoutPlan` contract foundations.
-- *(Do NOT implement until Phase 1 kickoff).*
+### Phase Status and Next Step:
+
+- **Phase 0 — production complete.**
+- **Phase 1A — persistent Layer 1 analysis cache complete.**
+- **Phase 1B — `AnalysisBundle` is next.**
+- `CreativeContext`, `CreativePlan`, `LayoutPlan`, affect, speaker tracking, and related creative architecture remain deferred.

@@ -87,9 +87,14 @@ class VisionAnalyzer:
     CACHE_MAX_ENTRIES = 3
 
     @classmethod
-    def clear_cache(cls) -> None:
-        """Release analysis results retained across runs."""
+    def clear_memory_cache(cls) -> None:
+        """Release only process-local analysis results; disk replay is untouched."""
         cls._cache.clear()
+
+    @classmethod
+    def clear_cache(cls) -> None:
+        """Backward-compatible MEMORY-ONLY alias for :meth:`clear_memory_cache`."""
+        cls.clear_memory_cache()
 
     def _remember(self, key: tuple, frames: list[FrameAnalysis]) -> None:
         size = sum(

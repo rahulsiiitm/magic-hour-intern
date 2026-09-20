@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import importlib.metadata
 import json
 from dataclasses import replace
 
@@ -78,7 +79,7 @@ def test_same_input_and_config_replays_without_vision_inference(tmp_path):
     source, video, config, manifest = _source_and_manifest(tmp_path)
     cache = AnalysisCache(tmp_path / "cache")
     cache.write(manifest, [_frame()], producer_device="cpu")
-    VisionAnalyzer.clear_cache()
+    VisionAnalyzer.clear_memory_cache()
 
     analyzer = VisionAnalyzer(config, analysis_cache=cache)
     replay = analyzer.analyze(source, video)
@@ -87,6 +88,47 @@ def test_same_input_and_config_replays_without_vision_inference(tmp_path):
     assert analyzer.elapsed_seconds == 0.0
     assert analyzer.analysis_cache_diagnostics["source"] == "persistent"
     assert np.array_equal(replay[0].gray_map, _frame().gray_map)
+
+
+def test_memory_clear_preserves_persistent_replay_and_alias_is_memory_only(tmp_path):
+    source, video, config, manifest = _source_and_manifest(tmp_path)
+    cache = AnalysisCache(tmp_path / "cache")
+    cache.write(manifest, [_frame()], producer_device="cpu")
+    VisionAnalyzer._cache[("sentinel",)] = [_frame()]
+
+    VisionAnalyzer.clear_cache()
+
+    assert not VisionAnalyzer._cache
+    assert cache.data_path(manifest.key).is_file()
+    analyzer = VisionAnalyzer(config, analysis_cache=cache)
+    assert analyzer.analyze(source, video)
+    assert analyzer.analysis_cache_diagnostics["source"] == "persistent"
+
+
+def test_deliberate_persistent_purge_removes_only_owned_artifacts(tmp_path):
+    _source, _video, _config, manifest = _source_and_manifest(tmp_path)
+    cache = AnalysisCache(tmp_path / "cache")
+    cache.write(manifest, [_frame()], producer_device="cpu")
+    unrelated = cache.root / "keep.txt"
+    unrelated.write_text("unrelated", encoding="utf-8")
+
+    assert cache.clear(manifest.key) == 2
+    assert not cache.data_path(manifest.key).exists()
+    assert not cache.manifest_path(manifest.key).exists()
+    assert unrelated.is_file()
+
+
+def test_missing_persistent_cache_purge_is_harmless(tmp_path):
+    cache = AnalysisCache(tmp_path / "missing")
+
+    assert cache.clear() == 0
+    assert cache.clear("0" * 64) == 0
+
+
+def test_manifest_runtime_identity_includes_installed_torch(tmp_path):
+    _source, _video, _config, manifest = _source_and_manifest(tmp_path)
+
+    assert dict(manifest.detector_versions)["torch"] == importlib.metadata.version("torch")
 
 
 def test_changed_source_invalidates_cache_key(tmp_path):

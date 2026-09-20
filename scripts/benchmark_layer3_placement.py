@@ -51,7 +51,16 @@ from src._3_creative import (
     resolve_placement_archetype,
 )
 from src.transcript_normalizer import normalize_numeric_words, normalize_transcript_words
+from src._1_understanding.analysis_cache import AnalysisCache, build_analysis_manifest
 from src.vision import VisionAnalyzer
+
+
+def _clear_analysis_cache(video_path: str, config: VisionConfig) -> None:
+    """Force a genuinely cold analysis for one benchmark input/configuration."""
+    video_info = get_video_info(video_path)
+    manifest = build_analysis_manifest(video_path, video_info, config)
+    VisionAnalyzer.clear_memory_cache()
+    AnalysisCache().clear(manifest.key)
 
 
 BENCHMARK_TARGETS = [
@@ -485,8 +494,8 @@ def run_full_benchmark_suite() -> dict[str, Any]:
     for cfg_name, v_cfg in exp1_configs.items():
         print(f"\n--- Running Config: {cfg_name} ---")
         cfg_runs = []
-        VisionAnalyzer.clear_cache()
         for target in BENCHMARK_TARGETS:
+            _clear_analysis_cache(target["video_path"], v_cfg)
             res = evaluate_run(
                 target, v_cfg, policy_config,
                 cached_captions=cached_captions[target["video_id"]],
@@ -536,8 +545,8 @@ def run_full_benchmark_suite() -> dict[str, Any]:
     for cfg_name, v_cfg in exp2_configs.items():
         print(f"\n--- Running Config: {cfg_name} ---")
         cfg_runs = []
-        VisionAnalyzer.clear_cache()
         for target in BENCHMARK_TARGETS:
+            _clear_analysis_cache(target["video_path"], v_cfg)
             res = evaluate_run(
                 target, v_cfg, policy_config,
                 cached_captions=cached_captions[target["video_id"]],
@@ -578,8 +587,8 @@ def run_full_benchmark_suite() -> dict[str, Any]:
     for cfg_name, v_cfg in exp3_configs.items():
         print(f"\n--- Running Config: {cfg_name} ---")
         cfg_runs = []
-        VisionAnalyzer.clear_cache()
         for target in BENCHMARK_TARGETS:
+            _clear_analysis_cache(target["video_path"], v_cfg)
             res = evaluate_run(
                 target, v_cfg, policy_config,
                 cached_captions=cached_captions[target["video_id"]],
