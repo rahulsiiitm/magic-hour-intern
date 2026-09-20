@@ -33,7 +33,7 @@ class WordRevealTimingTests(unittest.TestCase):
     def test_01_delay_zero_preserves_existing_behavior(self):
         style_zero = replace(self.style, word_reveal_delay_ms=0, speech_anchored_reveal=False)
         engine_zero = LayoutEngine(self.video, style_zero, self.layout)
-        plan = _make_plan("So we had this amazing")
+        plan = _make_plan("Build robust systems today")
         states = engine_zero.build_dynamic_states([plan])
         # With delay=0 and speech_anchored_reveal=False, each word's visual appearance starts at raw start
         first_states = {}
@@ -72,7 +72,7 @@ class WordRevealTimingTests(unittest.TestCase):
             )
 
     def test_05_normal_word_receives_approx_requested_delay(self):
-        plan = _make_plan("So we had this amazing", duration=0.40)
+        plan = _make_plan("Build robust systems today", duration=0.40)
         _ = self.engine.build_dynamic_states([plan])
         for diag in self.engine.timing_diagnostics:
             self.assertFalse(diag.delay_clamped)
@@ -104,7 +104,7 @@ class WordRevealTimingTests(unittest.TestCase):
             self.assertTrue(all(s.end > s.start for s in states))
 
     def test_09_reveal_animation_starts_at_calibrated_start_never_before(self):
-        plan = _make_plan("So we had this amazing", duration=0.35)
+        plan = _make_plan("Build robust systems today", duration=0.35)
         states = self.engine.build_dynamic_states([plan])
         diag_map = {d.word: d for d in self.engine.timing_diagnostics}
         for w in plan.caption.words:
@@ -115,7 +115,7 @@ class WordRevealTimingTests(unittest.TestCase):
             self.assertGreaterEqual(first_state.start, d.raw_start)
 
     def test_10_cumulative_reveal_remains_unchanged(self):
-        plan = _make_plan("So we had this amazing", duration=0.35)
+        plan = _make_plan("Build robust systems today", duration=0.35)
         states = self.engine.build_dynamic_states([plan])
         token_sequences = []
         for s in states:
@@ -123,11 +123,10 @@ class WordRevealTimingTests(unittest.TestCase):
             if not token_sequences or seq != token_sequences[-1]:
                 token_sequences.append(seq)
         expected = [
-            ["So"],
-            ["So", "we"],
-            ["So", "we", "had"],
-            ["So", "we", "had", "this"],
-            ["So", "we", "had", "this", "amazing"],
+            ["Build"],
+            ["Build", "robust"],
+            ["Build", "robust", "systems"],
+            ["Build", "robust", "systems", "today"],
         ]
         self.assertEqual(token_sequences, expected)
 

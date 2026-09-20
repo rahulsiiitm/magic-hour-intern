@@ -155,11 +155,11 @@ class StyleV3Tests(unittest.TestCase):
                                 for i in range(len(plan.caption.words))))
 
     def test_cumulative_reveal_spoken_visible_future_hidden_stable_coordinates(self):
-        plan = plan_for('So we had this amazing')
+        plan = plan_for('Build robust systems today')
         states = self.engine.build_dynamic_states([plan])
         final = states[-1].rendered_words
         self.assertEqual(len(states[0].rendered_words), 1)
-        self.assertEqual(len(final), 5)
+        self.assertEqual(len(final), 4)
         for state in states:
             active = max(i for i,w in enumerate(plan.caption.words) if w.start <= state.start+1e-8)
             self.assertEqual([w.text for w in state.rendered_words], [w.text for w in final[:active+1]])
@@ -217,7 +217,7 @@ class StyleV3Tests(unittest.TestCase):
 
     def test_timing_positive_bounded_short_and_disabled(self):
         for duration in (.01, .04, .08, .12, .15, .3):
-            plan = plan_for('a massive machine', duration)
+            plan = plan_for('build massive machine', duration)
             states = self.engine.build_dynamic_states([plan])
             for state in states:
                 self.assertGreater(state.end, state.start)
@@ -230,7 +230,7 @@ class StyleV3Tests(unittest.TestCase):
             self.assertEqual(states[-1].end, self.video.duration)
             self.assertTrue(all(a.end == b.start for a, b in zip(states, states[1:])))
         engine = LayoutEngine(self.video, replace(self.style, enable_animation=False), self.layout)
-        self.assertEqual(len(engine.build_dynamic_states([plan_for('a massive machine')])), 3)
+        self.assertEqual(len(engine.build_dynamic_states([plan_for('build massive machine')])), 3)
 
     def test_zero_length_and_equal_timestamp_words_never_cross_boundaries(self):
         plan = analyze_captions([Caption([Word('So', 0, 0), Word('we', 0, .2), Word('amazing', .2, .2)])])[0]
@@ -242,7 +242,7 @@ class StyleV3Tests(unittest.TestCase):
         _validate_state_coverage(plan.caption.words, states, progressive=True)
 
     def test_soft_reveal_has_gradual_opacity_and_keeps_spoken_words_settled(self):
-        plan = plan_for('So we had this amazing', duration=.4, start=.5)
+        plan = plan_for('Build robust systems today', duration=.4, start=.5)
         states = self.engine.build_dynamic_states([plan])
         self.assertGreaterEqual(states[0].start, .5)
         for count in range(1, len(plan.caption.words) + 1):
@@ -282,7 +282,7 @@ class StyleV3Tests(unittest.TestCase):
                 self.assertEqual([(w.x,w.y) for w in state.rendered_words], expected[:len(state.rendered_words)])
 
     def test_shadow_only_rgba_and_actual_placement_bounds(self):
-        plan = plan_for('So we had this amazing')
+        plan = plan_for('Build robust systems today')
         width,height = self.engine.measure_dynamic_caption(plan)
         placement = Placement('test', 150, 100, width, height)
         states = self.engine.build_dynamic_states([plan], [PlacementPlan(plan,placement)])

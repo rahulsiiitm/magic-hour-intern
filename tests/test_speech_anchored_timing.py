@@ -127,16 +127,16 @@ class SpeechAnchoredTimingTests(unittest.TestCase):
         entrance_states = [s for s in states if getattr(s, "is_caption_entrance", False)]
         self.assertGreater(len(entrance_states), 0, "No caption entrance states generated")
 
-        # Entrance states must all occur at the very beginning of the caption
-        first_word_end = plan.caption.words[0].end
+        # The weak opening is coalesced, so entrance applies to the first
+        # speech-safe visible prefix rather than emitting "So" alone.
+        first_visible_end = plan.caption.words[1].end
         for s in entrance_states:
-            self.assertLessEqual(s.start, first_word_end + 0.15)
-            # Must only show the first word
+            self.assertLessEqual(s.start, first_visible_end + 0.15)
             rendered_texts = [w.text for w in s.rendered_words]
-            self.assertEqual(rendered_texts, ["So"])
+            self.assertEqual(rendered_texts, ["So", "we"])
 
-        # States containing subsequent words must NOT be caption entrance states
-        subsequent_states = [s for s in states if len(s.rendered_words) > 1]
+        # States that reveal beyond the first accepted prefix must not restart it.
+        subsequent_states = [s for s in states if len(s.rendered_words) > 2]
         for s in subsequent_states:
             self.assertFalse(
                 getattr(s, "is_caption_entrance", False),

@@ -243,12 +243,11 @@ def _validate_plan_coverage(words: list[Word], plans: list[CaptionPlan]) -> None
 
 def _validate_state_coverage(words: list[Word], states: list, *, progressive: bool = False) -> None:
     if progressive:
-        # Coincident arrivals share one visible state; zero-length tail tokens
-        # cannot extend the chunk. Keep the old count invariant for older styles.
+        # Coincident arrivals and semantic prefix coalescing may share one
+        # visible state; validate timeline coverage rather than state count.
         timed_words = [word for word in words if word.end > word.start]
         if timed_words:
             assert states, "Progressive layout produced no states for timed words."
-            assert len(states) >= len({word.start for word in timed_words})
             assert states[0].start <= timed_words[0].start + 0.150
             assert states[-1].end >= timed_words[-1].end - 0.050
         assert all(state.end > state.start for state in states)
