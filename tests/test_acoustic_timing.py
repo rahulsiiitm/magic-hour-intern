@@ -120,16 +120,24 @@ class AcousticTimingTests(unittest.TestCase):
             source = Path(temp) / 'in.mp4'
             source.write_bytes(b'video')
             config = PipelineConfig(source, Path(temp) / 'out.mp4', StyleConfig(), LayoutConfig(), ai_creative=False, style_v3=True)
+            diagnostics = []
             with patch('src.pipeline.transcribe', return_value=words), \
                  patch('src.pipeline.align_words', return_value=words) as align, \
                  patch('src.pipeline.VisionAnalyzer.analyze', return_value=[]), \
                  patch('src.pipeline.compose') as render:
-                run_pipeline(config, video_info=VideoInfo(640, 360, 30, 1))
+                run_pipeline(config, video_info=VideoInfo(640, 360, 30, 1),
+                             diagnostics_callback=diagnostics.append)
             first = render.call_args.kwargs['states'][0].rendered_words[0]
             self.assertEqual(first.text, 'Close')
             self.assertEqual(first.font_role, FontRole.HIGHLIGHT)
             self.assertEqual(align.call_args.args[1][0].text, 'close')
             self.assertEqual(words[0].text, 'close')
+            self.assertEqual(diagnostics[0].words[0].text, 'Close')
+            self.assertEqual(diagnostics[0].speech_plan.words[0].text, 'close')
+            self.assertEqual(
+                [(word.start, word.end) for word in diagnostics[0].words],
+                [(word.start, word.end) for word in diagnostics[0].speech_plan.words],
+            )
 
         opening = analyze_captions([Caption(words)], opening_word=words[0])[0]
         later = analyze_captions([Caption([Word('close', 2, 2.3), Word('to', 2.4, 2.5), Word('them', 2.6, 2.8)])],

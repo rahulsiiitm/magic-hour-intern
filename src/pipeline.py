@@ -40,6 +40,10 @@ from src._1_understanding.content_profile import (
 from src._0_media import extract_audio, get_video_info
 from src._3_creative.typography.font_profiles import font_profile_metadata
 from src._2_speech.alignment import align_words
+from src._2_speech.canonical_speech import (
+    CanonicalSpeechPlan,
+    build_canonical_speech_plan,
+)
 from src._4_layout.layout import (
     LayoutEngine,
     is_portrait,
@@ -110,10 +114,6 @@ from src._1_understanding.semantic_genre import build_transcript_classifier
 from src._2_speech.prominence import analyze_word_prominence
 from src._1_understanding.visual_genre import classify_video_visual
 from src._2_speech.transcription import transcribe
-from src._2_speech.transcript_normalizer import (
-    normalize_numeric_words,
-    normalize_transcript_words,
-)
 from src._1_understanding.analysis_cache import MANIFEST_SCHEMA_VERSION
 from src._1_understanding.vision import VisionAnalyzer, smart_placement_dependencies_available
 
@@ -215,6 +215,7 @@ def run_pipeline(
         style_behavior.progressive_reveal
         and config.style.speech_anchored_reveal is not False
     )
+    speech_plan: CanonicalSpeechPlan | None = None
     with tempfile.TemporaryDirectory(prefix="src_") as tmp:
         if speech_timing:
             # PyAV decodes the original audio directly. Re-encoding to MP3
@@ -226,37 +227,36 @@ def run_pipeline(
             extract_audio(input_path, audio_path)
             _notify(progress_callback, "Extracting audio", 1, 1)
 
-        _notify(progress_callback, "Transcribing with faster-whisper", 0, 1)
-        words = transcribe(
+        speech_stage_labels = {
+            "transcription": "Transcribing with faster-whisper",
+            "script_alignment": "Aligning to transcript",
+            "acoustic_alignment": "Aligning words to audio",
+        }
+
+        def speech_stage(stage: str, done: bool) -> None:
+            _notify(progress_callback, speech_stage_labels[stage], int(done), 1)
+
+        speech_plan = build_canonical_speech_plan(
             audio_path,
+            input_path,
             language=config.language,
             prompt=config.whisper_prompt,
             model_size=config.whisper_model,
             device=config.whisper_device,
             compute_type=config.whisper_compute_type,
             cpu_model_size=config.cpu_model,
-            **({"speech_timing": True} if speech_timing else {}),
+            speech_timing=speech_timing,
+            transcript_path=config.transcript_path,
+            transcribe_fn=transcribe,
+            align_words_fn=align_words,
+            stage_callback=speech_stage,
+            transcription_callback=(
+                lambda raw_words: _print_word_stage("TRANSCRIBED", list(raw_words))
+                if config.caption_diagnostics
+                else None
+            ),
         )
-        _notify(progress_callback, "Transcribing with faster-whisper", 1, 1)
-
-    if config.caption_diagnostics:
-        _print_word_stage("TRANSCRIBED", words)
-
-    if config.transcript_path and words:
-        from src._2_speech.alignment import align_to_script
-
-        _notify(progress_callback, "Aligning to transcript", 0, 1)
-        words = align_to_script(words, config.transcript_path)
-        _notify(progress_callback, "Aligning to transcript", 1, 1)
-
-    words = normalize_numeric_words(words)
-
-    if speech_timing and words:
-        _notify(progress_callback, "Aligning words to audio", 0, 1)
-        words = align_words(input_path, words, language=config.language)
-        _notify(progress_callback, "Aligning words to audio", 1, 1)
-
-    words = normalize_transcript_words(words)
+        words = speech_plan.to_legacy_words()
 
     if getattr(config, "content_format", None) is not None:
         effective_format = ContentFormat(config.content_format)
@@ -1317,6 +1317,7 @@ def run_pipeline(
             occupancy_track=occupancy_track,
             analysis_cache=analysis_cache_diagnostics,
             analysis_bundle=analysis_bundle,
+            speech_plan=speech_plan,
         ))
 
     return output_path

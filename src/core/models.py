@@ -18,6 +18,7 @@ from .contracts import (
 
 if TYPE_CHECKING:
     from .._1_understanding.analysis_bundle import AnalysisBundle
+    from .._2_speech.canonical_speech import CanonicalSpeechPlan
     from .._1_understanding.content_classification import ContentClassification, GenrePrediction
     from .._1_understanding.content_profile import ContentStyleProfile
     from .._1_understanding.occupancy.track import OccupancyTrack
@@ -667,6 +668,7 @@ class PipelineDiagnostics:
     occupancy_track: OccupancyTrack | None = None
     analysis_cache: dict[str, Any] | None = None
     analysis_bundle: AnalysisBundle | None = None
+    speech_plan: CanonicalSpeechPlan | None = None
 
 
 def __getattr__(name: str):

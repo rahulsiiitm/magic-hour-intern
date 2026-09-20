@@ -82,7 +82,9 @@ class PipelineTests(unittest.TestCase):
         plans = [SimpleNamespace(caption=captions[0])]
         states = [SubtitleState(start=0.0, end=0.5)]
         transcribe.return_value = words
-        chunk_words.return_value = captions
+        chunk_words.side_effect = lambda incoming, **_kwargs: (
+            setattr(captions[0], "words", list(incoming)) or captions
+        )
         analyze_captions.return_value = plans
         layout_engine.return_value.build_dynamic_states.return_value = states
 
@@ -137,7 +139,9 @@ class PipelineTests(unittest.TestCase):
         plans = [SimpleNamespace(caption=captions[0])]
         states = [SubtitleState(start=0.0, end=0.5)]
         transcribe.return_value = words
-        chunk_words.return_value = captions
+        chunk_words.side_effect = lambda incoming, **_kwargs: (
+            setattr(captions[0], "words", list(incoming)) or captions
+        )
         analyze_captions.return_value = plans
         layout_engine.return_value.dynamic_line_count.return_value = 1
         layout_engine.return_value.build_dynamic_states.return_value = states
@@ -187,7 +191,9 @@ class PipelineTests(unittest.TestCase):
         plans = [SimpleNamespace(caption=captions[0])]
         states = [SubtitleState(start=0.0, end=0.5)]
         transcribe.return_value = words
-        chunk_words.return_value = captions
+        chunk_words.side_effect = lambda incoming, **_kwargs: (
+            setattr(captions[0], "words", list(incoming)) or captions
+        )
         analyze_captions.return_value = plans
         vision_analyzer.return_value.analyze.side_effect = RuntimeError("no vision")
         layout_engine.return_value.build_dynamic_states.return_value = states
@@ -239,7 +245,9 @@ class PipelineTests(unittest.TestCase):
         positioned_plans = [object()]
         states = [SubtitleState(start=0.0, end=0.5)]
         transcribe.return_value = words
-        chunk_words.return_value = captions
+        chunk_words.side_effect = lambda incoming, **_kwargs: (
+            setattr(captions[0], "words", list(incoming)) or captions
+        )
         analyze_captions.return_value = plans
         vision_analyzer.return_value.analyze.return_value = analyses
         layout_engine.return_value.measure_dynamic_caption.return_value = (120, 50)
@@ -315,7 +323,9 @@ class PipelineTests(unittest.TestCase):
         decisions = [object()]
         states = [SubtitleState(start=0.0, end=0.5)]
         transcribe.return_value = words
-        chunk_words.return_value = captions
+        chunk_words.side_effect = lambda incoming, **_kwargs: (
+            setattr(captions[0], "words", list(incoming)) or captions
+        )
         analyze_captions.return_value = plans
         vision_analyzer.return_value.analyze.return_value = analyses
         layout_engine.return_value.measure_dynamic_caption.return_value = (120, 50)

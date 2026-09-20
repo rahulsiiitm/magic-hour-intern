@@ -3,6 +3,7 @@
 from . import (
     acronyms,
     alignment,
+    canonical_speech,
     caption_chunker,
     caption_chunker_v2,
     chunking_rules,
@@ -13,6 +14,12 @@ from . import (
     transcript_normalizer,
 )
 from .alignment import align_to_script, align_words
+from .canonical_speech import (
+    CanonicalSpeechPlan,
+    CanonicalWord,
+    SpeechProvenance,
+    build_canonical_speech_plan,
+)
 from .caption_chunker import chunk_words, fit_captions_to_line_limit, merge_micro_captions
 from .caption_chunker_v2 import phrase_chunk_words
 from .pause_analyzer import analyze_speech_pauses, classify_pause
@@ -29,7 +36,10 @@ from .transcript_normalizer import normalize_transcript_words
 
 __all__ = [
     "CaptionMotionFactors",
+    "CanonicalSpeechPlan",
+    "CanonicalWord",
     "ProsodyProfile",
+    "SpeechProvenance",
     "WordProminence",
     "WordProsody",
     "acronyms",
@@ -39,6 +49,8 @@ __all__ = [
     "analyze_speech_pauses",
     "analyze_word_prominence",
     "apply_word_prominence",
+    "build_canonical_speech_plan",
+    "canonical_speech",
     "caption_chunker",
     "caption_chunker_v2",
     "chunk_words",
