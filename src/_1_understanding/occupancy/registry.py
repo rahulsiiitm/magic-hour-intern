@@ -101,6 +101,7 @@ class OccupancyDetectorRegistry:
                     detector.id,
                     exc_info=True,
                 )
+        all_regions = _deduplicate_source_text_regions(all_regions)
         # Deterministic sort: (t_start, detector_id, rect)
         all_regions.sort(key=lambda r: (r.t_start, r.detector_id, r.rect))
         return OccupancyTrack(
@@ -109,12 +110,47 @@ class OccupancyDetectorRegistry:
         )
 
 
+def _deduplicate_source_text_regions(
+    regions: list[OccupancyRegion],
+) -> list[OccupancyRegion]:
+    """Drop only near-identical source-text evidence already protected elsewhere."""
+    retained: list[OccupancyRegion] = []
+    for region in regions:
+        if region.kind != "source_text":
+            retained.append(region)
+            continue
+        duplicate = any(
+            other.kind != "source_text"
+            and other.t_start <= region.t_end
+            and other.t_end >= region.t_start
+            and other.cls >= region.cls
+            and other.confidence >= region.confidence - 0.10
+            and _rect_iou(other.rect, region.rect) >= 0.70
+            for other in regions
+        )
+        if not duplicate:
+            retained.append(region)
+    return retained
+
+
+def _rect_iou(rect_a: tuple[float, ...], rect_b: tuple[float, ...]) -> float:
+    ix0, iy0 = max(rect_a[0], rect_b[0]), max(rect_a[1], rect_b[1])
+    ix1, iy1 = min(rect_a[2], rect_b[2]), min(rect_a[3], rect_b[3])
+    intersection = max(0.0, ix1 - ix0) * max(0.0, iy1 - iy0)
+    area_a = (rect_a[2] - rect_a[0]) * (rect_a[3] - rect_a[1])
+    area_b = (rect_b[2] - rect_b[0]) * (rect_b[3] - rect_b[1])
+    union = area_a + area_b - intersection
+    return intersection / union if union > 0 else 0.0
+
+
 def build_default_registry() -> OccupancyDetectorRegistry:
     """Build the default production registry with all built-in detectors."""
     from .detectors.transient_card import TransientCardDetector
     from .detectors.persistent_overlay import PersistentOverlayDetector
+    from .detectors.source_text import SourceTextRegionDetector
 
     registry = OccupancyDetectorRegistry()
     registry.register(TransientCardDetector())
     registry.register(PersistentOverlayDetector())
+    registry.register(SourceTextRegionDetector())
     return registry
