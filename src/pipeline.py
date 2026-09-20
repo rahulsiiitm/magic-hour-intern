@@ -621,6 +621,22 @@ def run_pipeline(
         "invalidation_reason": "not_run",
         "frame_count": 0,
     }
+    creative_context: CreativeContext | None = None
+
+    def make_creative_context() -> CreativeContext | None:
+        return (
+            CreativeContext(
+                schema_version=CREATIVE_CONTEXT_SCHEMA_VERSION,
+                video_info=video_info,
+                speech=speech_plan,
+                analysis=analysis_bundle,
+                classification=content_classification,
+                content_profile=content_style_profile,
+            )
+            if not is_normal_mode and speech_plan is not None
+            else None
+        )
+
     if config.dynamic_captions or config.smart_placement or config.behind_subject or is_normal_mode:
         if style_behavior.progressive_reveal and config.phrase_aware_chunking:
             # PHRASE_AWARE_CHUNKING_V2: global DP optimisation.
@@ -978,11 +994,13 @@ def run_pipeline(
         else:
             states = engine.build_dynamic_states(plans)
 
+        creative_context = make_creative_context()
         if config.ai_creative or config.creative_plan:
             from src._3_creative.planning.creative_planning.runtime import run_contextual_planning
             states, placement_plans, contextual_report = run_contextual_planning(
                 config, input_path, video_info, plans, states, placement_plans,
                 resolved_style, resolved_layout, analyses=analyses,
+                creative_context=creative_context,
                 category=getattr(semantic_category, "value", None),
                 content_profile=(
                     asdict(content_style_profile)
@@ -1068,6 +1086,7 @@ def run_pipeline(
                 )
     else:
         states = engine.build_states(words)
+        creative_context = make_creative_context()
     _notify(progress_callback, "Calculating layout", 1, 1)
 
     if config.caption_diagnostics and placement_preference is not None:
@@ -1256,19 +1275,6 @@ def run_pipeline(
             f"normal_escapes={normal_mode_escape_count}, "
             f"degraded={degraded_fallback_count}"
         )
-
-    creative_context = (
-        CreativeContext(
-            schema_version=CREATIVE_CONTEXT_SCHEMA_VERSION,
-            video_info=video_info,
-            speech=speech_plan,
-            analysis=analysis_bundle,
-            classification=content_classification,
-            content_profile=content_style_profile,
-        )
-        if not is_normal_mode and speech_plan is not None
-        else None
-    )
 
     if diagnostics_callback is not None:
         creative_diagnostics["planner_type"] = planner_type if plans else "fixed"

@@ -12,6 +12,7 @@ from .contracts import VERSION, ANCHORS, Treatment, VideoDirection, parse_observ
 from .planner import DATA_RULE, TREATMENT_PROMPT, plan_creative
 from .provider import LocalJsonProvider, PlanningUnavailable
 from .rendering import apply_treatments
+from ...creative_context import CreativeContext
 from ...._4_layout.layout import LayoutEngine, POSITION_ANCHORS
 from ....core.models import Placement, PlacementPlan
 
@@ -149,7 +150,19 @@ def _finalize_diagnostics(report, plans, validation=None):
 
 def run_contextual_planning(config, path, video, plans, states, placements, base, layout,
                             *, analyses=(), category=None, content_profile=None,
-                            audio_cues=None, notify=None):
+                            audio_cues=None, notify=None,
+                            creative_context: CreativeContext | None = None):
+    if creative_context is not None:
+        analyses = (
+            creative_context.analysis.frame_analysis
+            if creative_context.analysis is not None
+            else ()
+        )
+        content_profile = (
+            asdict(creative_context.content_profile)
+            if creative_context.content_profile is not None
+            else None
+        )
     started = time.monotonic()
     baseline_states, baseline_placements = states, placements
     report = {"version": VERSION, "status": "fallback"}

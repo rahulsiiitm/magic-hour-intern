@@ -1,6 +1,7 @@
 """Contextual planning contract, offline integration, and failure-isolation tests."""
-from dataclasses import asdict, replace
+from dataclasses import asdict, dataclass, replace
 import json
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
@@ -13,9 +14,18 @@ from src._3_creative.planning.creative_planning.planner import plan_creative
 from src._3_creative.planning.creative_planning.provider import LocalJsonProvider, PlanningUnavailable, _json_object
 from src._3_creative.planning.creative_planning.rendering import apply_treatments
 from src._3_creative.planning.creative_planning.runtime import fixed_placements, run_contextual_planning
+from src._3_creative.creative_context import (
+    CREATIVE_CONTEXT_SCHEMA_VERSION,
+    CreativeContext,
+)
 
 
 DIRECTION = dict(fonts=["manrope_extra_bold", "italianno_regular"], palette=["#FFFFFF", "#EADC52"], mood="reflective")
+
+
+@dataclass(frozen=True)
+class _ContextProfile:
+    label: str
 
 
 def proposal(index=0, **changes):
@@ -144,6 +154,83 @@ def test_missing_local_model_preserves_baseline(setup):
         states, placements, report = run_contextual_planning(*setup)
     assert states is setup[4] and placements is setup[5]
     assert report["status"] == "fallback"
+
+
+def test_runtime_context_evidence_overrides_legacy_inputs_and_keeps_category(setup):
+    frames = (object(), object())
+    profile = _ContextProfile("context-profile")
+    context = CreativeContext(
+        CREATIVE_CONTEXT_SCHEMA_VERSION,
+        setup[2],
+        object(),
+        SimpleNamespace(frame_analysis=frames),
+        None,
+        profile,
+    )
+    provider = SimpleNamespace(vision_model="fixture", events=[])
+
+    with patch(
+        "src._3_creative.planning.creative_planning.runtime.LocalJsonProvider",
+        return_value=provider,
+    ), patch(
+        "src._3_creative.planning.creative_planning.runtime.sample_frames",
+        return_value=[],
+    ) as sample, patch(
+        "src._3_creative.planning.creative_planning.runtime.plan_creative",
+        return_value=({}, {"status": "fallback", "observations": []}),
+    ) as planner:
+        run_contextual_planning(
+            replace(setup[0], ai_vision=True),
+            *setup[1:],
+            analyses=("legacy-frame",),
+            content_profile={"label": "legacy-profile"},
+            category="explicit-category",
+            creative_context=context,
+        )
+
+    assert sample.call_args.args[2] is frames
+    assert planner.call_args.kwargs["content_profile"] == asdict(profile)
+    assert planner.call_args.kwargs["category"] == "explicit-category"
+
+
+@pytest.mark.parametrize("with_context", (False, True))
+def test_runtime_empty_context_evidence_matches_legacy_empty_inputs(setup, with_context):
+    context = (
+        CreativeContext(
+            CREATIVE_CONTEXT_SCHEMA_VERSION,
+            setup[2],
+            object(),
+            None,
+            None,
+            None,
+        )
+        if with_context
+        else None
+    )
+    provider = SimpleNamespace(vision_model="fixture", events=[])
+
+    with patch(
+        "src._3_creative.planning.creative_planning.runtime.LocalJsonProvider",
+        return_value=provider,
+    ), patch(
+        "src._3_creative.planning.creative_planning.runtime.sample_frames",
+        return_value=[],
+    ) as sample, patch(
+        "src._3_creative.planning.creative_planning.runtime.plan_creative",
+        return_value=({}, {"status": "fallback", "observations": []}),
+    ) as planner:
+        run_contextual_planning(
+            replace(setup[0], ai_vision=True),
+            *setup[1:],
+            analyses=(),
+            content_profile=None,
+            category="explicit-category",
+            creative_context=context,
+        )
+
+    assert sample.call_args.args[2] == ()
+    assert planner.call_args.kwargs["content_profile"] is None
+    assert planner.call_args.kwargs["category"] == "explicit-category"
 
 
 def test_placement_and_visual_conflicts_retain_baseline(setup):

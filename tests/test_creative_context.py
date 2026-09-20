@@ -122,7 +122,7 @@ def test_pipeline_exposes_context_only_for_creative_without_extra_work(
         style=StyleConfig(font_path="font.ttf", font_size=40, style_v3=True),
         layout=LayoutConfig(),
         subtitle_mode=mode,
-        ai_creative=False,
+        ai_creative=expects_context,
         style_v3=True,
         smart_placement=False,
     )
@@ -137,12 +137,19 @@ def test_pipeline_exposes_context_only_for_creative_without_extra_work(
         "src.pipeline.build_transcript_classifier"
     ) as build_classifier, patch(
         "src.pipeline.classify_video_visual"
-    ) as classify_visual:
+    ) as classify_visual, patch(
+        "src._3_creative.planning.creative_planning.runtime.run_contextual_planning"
+    ) as contextual_planning:
         build_analysis.side_effect = RuntimeError("analysis unavailable")
         sample_visual.return_value = (VisualDensity.MEDIUM, VisualCharacter.NEUTRAL)
         layout_engine.return_value.build_dynamic_states.return_value = [
             SubtitleState(start=0.0, end=0.5)
         ]
+        contextual_planning.return_value = (
+            [SubtitleState(start=0.0, end=0.5)],
+            [],
+            {"status": "applied"},
+        )
         run_pipeline(
             config,
             video_info=VideoInfo(640, 360, 30.0, 1.0),
@@ -163,8 +170,10 @@ def test_pipeline_exposes_context_only_for_creative_without_extra_work(
         assert diagnostic.creative_context.analysis is diagnostic.analysis_bundle
         assert diagnostic.creative_context.classification is diagnostic.content_classification
         assert diagnostic.creative_context.content_profile is diagnostic.content_style_profile
+        assert contextual_planning.call_args.kwargs["creative_context"] is diagnostic.creative_context
         build_analysis.assert_not_called()
     else:
         assert diagnostic.creative_context is None
+        contextual_planning.assert_not_called()
         # NORMAL retains its existing visual-analysis path; context adds no pass.
         assert build_analysis.call_count == 1
