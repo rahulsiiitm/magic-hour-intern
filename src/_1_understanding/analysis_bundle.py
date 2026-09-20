@@ -9,6 +9,7 @@ from typing import Any
 
 from src._1_understanding.analysis_cache import AnalysisManifest
 from src._1_understanding.occupancy import (
+    EMPTY_TRACK,
     OccupancyDetectorRegistry,
     OccupancyTrack,
     build_default_registry,
@@ -48,6 +49,7 @@ class AnalysisBuildResult:
     vision_analysis_seconds: float
     occupancy_detection_seconds: float
     device: str
+    occupancy_error: str | None = None
 
 
 def build_analysis_bundle(
@@ -66,9 +68,19 @@ def build_analysis_bundle(
     if manifest is None:
         raise RuntimeError("VisionAnalyzer did not expose its analysis manifest")
 
-    registry = registry or build_default_registry()
     occupancy_started = time.perf_counter()
-    occupancy_track = registry.run_all(frames, video_info)
+    occupancy_track = EMPTY_TRACK
+    occupancy_detectors: tuple[tuple[str, str], ...] = ()
+    occupancy_error = None
+    try:
+        if registry is None:
+            registry = build_default_registry()
+        occupancy_track = registry.run_all(frames, video_info)
+        occupancy_detectors = registry.detector_identities()
+    except Exception as exc:
+        occupancy_track = EMPTY_TRACK
+        occupancy_detectors = ()
+        occupancy_error = f"{type(exc).__name__}: {exc}"
     occupancy_seconds = time.perf_counter() - occupancy_started
 
     bundle = AnalysisBundle(
@@ -76,7 +88,7 @@ def build_analysis_bundle(
         frame_manifest=manifest,
         frame_analysis=frames,
         occupancy_track=occupancy_track,
-        occupancy_detectors=registry.detector_identities(),
+        occupancy_detectors=occupancy_detectors,
     )
     return AnalysisBuildResult(
         bundle=bundle,
@@ -84,4 +96,5 @@ def build_analysis_bundle(
         vision_analysis_seconds=float(analyzer.elapsed_seconds),
         occupancy_detection_seconds=occupancy_seconds,
         device=analyzer.device,
+        occupancy_error=occupancy_error,
     )

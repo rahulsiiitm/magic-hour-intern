@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from contextlib import nullcontext
 from dataclasses import FrozenInstanceError, fields
 from unittest.mock import patch
 
@@ -69,6 +70,21 @@ class _RecordingDetector:
         return ()
 
 
+class _FailingRegistry:
+    def __init__(self, stage: str) -> None:
+        self.stage = stage
+
+    def run_all(self, frames, video_info):
+        if self.stage == "execution":
+            raise RuntimeError("registry execution failed")
+        return EMPTY_TRACK
+
+    def detector_identities(self):
+        if self.stage == "provenance":
+            raise RuntimeError("detector provenance failed")
+        return ()
+
+
 def test_bundle_is_frozen_and_normalizes_tuple_evidence(tmp_path):
     _source, _video, _config, manifest, _analyzer = _cached_analyzer(tmp_path)
     bundle = AnalysisBundle(
@@ -106,6 +122,43 @@ def test_builder_reuses_exact_manifest_hash_and_frames_for_occupancy(tmp_path):
     assert result.bundle.occupancy_track is EMPTY_TRACK or not result.bundle.occupancy_track.regions
     assert result.bundle.occupancy_detectors == ((detector.id, detector.version),)
     assert result.cache_diagnostics["source"] == "persistent"
+    assert result.occupancy_error is None
+
+
+@pytest.mark.parametrize("stage", ("setup", "execution", "provenance"))
+def test_occupancy_failure_preserves_valid_vision_evidence(tmp_path, stage):
+    source, video, config, manifest, analyzer = _cached_analyzer(tmp_path)
+    registry = None if stage == "setup" else _FailingRegistry(stage)
+    setup = (
+        patch(
+            "src._1_understanding.analysis_bundle.build_default_registry",
+            side_effect=RuntimeError("registry setup failed"),
+        )
+        if stage == "setup"
+        else nullcontext()
+    )
+
+    with setup:
+        result = build_analysis_bundle(
+            source, video, config, analyzer=analyzer, registry=registry
+        )
+
+    assert result.bundle.frame_manifest is analyzer.analysis_manifest
+    assert result.bundle.frame_manifest == manifest
+    assert len(result.bundle.frame_analysis) == 1
+    assert np.array_equal(result.bundle.frame_analysis[0].gray_map, _frame().gray_map)
+    assert result.bundle.occupancy_track == EMPTY_TRACK
+    assert result.bundle.occupancy_detectors == ()
+    assert result.occupancy_error is not None
+    assert "RuntimeError" in result.occupancy_error
+
+
+def test_vision_failure_remains_fatal(tmp_path):
+    source, video, config, _manifest, analyzer = _cached_analyzer(tmp_path)
+
+    with patch.object(analyzer, "analyze", side_effect=RuntimeError("vision failed")):
+        with pytest.raises(RuntimeError, match="vision failed"):
+            build_analysis_bundle(source, video, config, analyzer=analyzer)
 
 
 def test_empty_registry_and_runtime_metadata_contract(tmp_path):
@@ -126,6 +179,7 @@ def test_empty_registry_and_runtime_metadata_contract(tmp_path):
         "vision_analysis_seconds",
         "occupancy_detection_seconds",
         "device",
+        "occupancy_error",
     } & bundle_fields
 
 
@@ -181,3 +235,55 @@ def test_pipeline_diagnostics_expose_bundle_track_by_identity(tmp_path):
     assert diagnostics[0].analysis_bundle.frame_manifest == manifest
     assert diagnostics[0].analysis_cache["source"] == "persistent"
     assert diagnostics[0].occupancy["vision_cache_hit"] is True
+
+
+def test_pipeline_preserves_vision_when_occupancy_setup_fails(tmp_path):
+    source = tmp_path / "source.mp4"
+    source.write_bytes(b"video")
+    video = VideoInfo(640, 360, 30.0, 1.0)
+    config = VisionConfig()
+    manifest = build_analysis_manifest(source, video, config)
+    cache = AnalysisCache(tmp_path / "pipeline-cache")
+    cache.write(manifest, [_frame()], producer_device="cpu")
+    VisionAnalyzer.clear_memory_cache()
+    diagnostics = []
+    pipeline_config = PipelineConfig(
+        input_video=source,
+        output_video=tmp_path / "output.mp4",
+        style=StyleConfig(style_v3=True),
+        layout=LayoutConfig(),
+        subtitle_mode=SubtitleMode.NORMAL,
+        smart_placement=True,
+        ai_creative=False,
+        style_v3=True,
+        vision=config,
+    )
+    words = [Word("hello", 0.0, 0.5)]
+
+    with patch("src.pipeline.extract_audio"), patch(
+        "src.pipeline.transcribe", return_value=words
+    ), patch("src.pipeline.align_words", return_value=words), patch(
+        "src._1_understanding.vision.AnalysisCache", return_value=cache
+    ), patch(
+        "src._1_understanding.analysis_bundle.build_default_registry",
+        side_effect=RuntimeError("registry setup failed"),
+    ), patch("src.pipeline.compose"):
+        from src.pipeline import run_pipeline
+
+        run_pipeline(
+            pipeline_config,
+            video_info=video,
+            diagnostics_callback=diagnostics.append,
+        )
+
+    assert diagnostics[0].analysis_bundle is not None
+    assert diagnostics[0].analysis_bundle.frame_manifest == manifest
+    assert len(diagnostics[0].analysis_bundle.frame_analysis) == 1
+    assert np.array_equal(
+        diagnostics[0].analysis_bundle.frame_analysis[0].gray_map,
+        _frame().gray_map,
+    )
+    assert diagnostics[0].analysis_bundle.occupancy_track == EMPTY_TRACK
+    assert diagnostics[0].analysis_bundle.occupancy_detectors == ()
+    assert diagnostics[0].analysis_cache["source"] == "persistent"
+    assert diagnostics[0].placement_source != "fallback"
