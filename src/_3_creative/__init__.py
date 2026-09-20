@@ -3,6 +3,8 @@
 __all__ = [
     "BOTTOM_CENTER_SAFE",
     "CANDIDATE_ZONES_PROPORTIONAL",
+    "CREATIVE_CONTEXT_SCHEMA_VERSION",
+    "CreativeContext",
     "FORBIDDEN_PRODUCTION_PREFIXES",
     "LOWER_CENTER",
     "LOWER_LEFT",
@@ -26,6 +28,9 @@ __all__ = [
 
 
 def __getattr__(name: str):
+    if name in {"CREATIVE_CONTEXT_SCHEMA_VERSION", "CreativeContext"}:
+        from . import creative_context
+        return getattr(creative_context, name)
     if name == "placement_policy":
         from . import placement_policy
         return placement_policy

@@ -44,6 +44,10 @@ from src._2_speech.canonical_speech import (
     CanonicalSpeechPlan,
     build_canonical_speech_plan,
 )
+from src._3_creative.creative_context import (
+    CREATIVE_CONTEXT_SCHEMA_VERSION,
+    CreativeContext,
+)
 from src._4_layout.layout import (
     LayoutEngine,
     is_portrait,
@@ -1253,6 +1257,19 @@ def run_pipeline(
             f"degraded={degraded_fallback_count}"
         )
 
+    creative_context = (
+        CreativeContext(
+            schema_version=CREATIVE_CONTEXT_SCHEMA_VERSION,
+            video_info=video_info,
+            speech=speech_plan,
+            analysis=analysis_bundle,
+            classification=content_classification,
+            content_profile=content_style_profile,
+        )
+        if not is_normal_mode and speech_plan is not None
+        else None
+    )
+
     if diagnostics_callback is not None:
         creative_diagnostics["planner_type"] = planner_type if plans else "fixed"
         creative_diagnostics["placements"] = []
@@ -1318,6 +1335,7 @@ def run_pipeline(
             analysis_cache=analysis_cache_diagnostics,
             analysis_bundle=analysis_bundle,
             speech_plan=speech_plan,
+            creative_context=creative_context,
         ))
 
     return output_path
