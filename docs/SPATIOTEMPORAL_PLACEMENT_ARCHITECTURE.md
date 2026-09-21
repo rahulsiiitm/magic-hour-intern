@@ -628,3 +628,24 @@ and all production integration. No contradiction requiring an architectural or
 production change was found. The first Stage C task should be one evaluation-only
 legacy-seed adapter using existing candidate geometry and Layer 4 measurement,
 recording these contracts and proving parity before further mechanism extraction.
+
+## 14. Stage C1 implementation record (measurement only)
+
+`src/_3_creative/placement/compatibility.py` adds
+`measure_legacy_placement(plan, placement, engine, *, candidate_id, source,
+geometry_revision) -> PlacementCandidate`. It calls the supplied LayoutEngine's
+`measure_final_visual_bbox(plan, placement)` once, retaining its exact bounds and
+the original Placement reference. Identity, provenance and revision are supplied
+by the caller. No production caller imports this adapter.
+
+The adapter performs no generation, selection, safety evaluation, occupancy
+evaluation or geometry repair. Existing Layer 4 positioning remains authoritative;
+negative or out-of-frame bounds returned by it remain observations, not certified
+safe placements. No finalization or final revalidation is implemented in C1.
+
+Eighteen focused cases verify direct measurement parity, unchanged inputs,
+determinism, coordinate remeasurement, independent identity/revision, portrait and
+landscape bottom/center/side fixtures, V3 shadow envelopes and absence of decoding,
+vision, ASR, analysis-cache writes, planner selection and bottom-margin repair.
+Stage B and relevant layout/V3/pipeline tests passed (133 combined); the full
+suite passed with 1520 tests and 161 subtests, with two existing Pillow warnings.
