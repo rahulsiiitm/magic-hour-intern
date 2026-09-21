@@ -4,6 +4,8 @@
 **Status:** **`PHASE 0 — PRODUCTION COMPLETE`**
 **Date:** September 19, 2026 (Day 18 canonical integration closeout)
 
+**Subsequent placement design:** [Spatiotemporal placement migration](SPATIOTEMPORAL_PLACEMENT_ARCHITECTURE.md) reuses these occupancy contracts. This Phase 0 report remains historical implementation evidence; the new engine is not yet production-authoritative.
+
 ---
 
 ## 1. Summary

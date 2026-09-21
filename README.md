@@ -8,6 +8,8 @@
 
 Local, content-aware, production-grade subtitle generation for video. Magic Hour automatically analyzes video & audio, transcribes speech with word-level acoustic alignment, applies bounded per-genre creative styling, protects faces and critical visual regions, and renders broadcast-quality MP4s with original audio preserved.
 
+**Placement architecture work:** [Repository audit and staged spatiotemporal placement design](docs/SPATIOTEMPORAL_PLACEMENT_ARCHITECTURE.md). Stage A documentation only; current production placement is unchanged.
+
 **100% private and offline:** runs entirely on your local machine with zero external API keys or cloud dependencies.
 
 > **Production CLI:** `python -m src input.mp4 -o output.mp4 --style v3 --dynamic-captions`  

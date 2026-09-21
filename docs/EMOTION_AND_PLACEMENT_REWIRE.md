@@ -1,6 +1,8 @@
 # Magic Hour Captions — Authoritative Architecture and Migration Plan
 
 **Status:** proposed, awaiting approval
+
+**Placement follow-up:** [Scene-aware spatiotemporal placement migration](SPATIOTEMPORAL_PLACEMENT_ARCHITECTURE.md) now specifies the focused placement target and audits the current implementation. This document remains the earlier broader proposal; its future tracks and phases must not be read as implemented behavior.
 **Supersedes:** all previous versions of this document
 **Scope:** the complete caption intelligence, creative planning, layout, QA and rendering architecture for arbitrary video content, of arbitrary duration, on arbitrary delivery targets.
 
