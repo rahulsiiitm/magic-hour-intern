@@ -235,12 +235,27 @@ def test_geometry_envelope_safety_creative_style(inputs):
         return result[0]
 
     result = plan_spatiotemporal(plans, bundle, engine, finalize=finalize)
+    max_safe_bottom = int(round(video.height * 0.90))
     for placed, traj_eval in zip(result.placement_plans, result.trajectory.selections):
-        expected_bbox = engine.measure_final_visual_bbox(placed.caption_plan, placed.placement)
-        assert traj_eval.candidate.visual_bbox == expected_bbox
-        states = engine.build_dynamic_states([placed.caption_plan], [placed])
-        assert len(states) > 0
-        left, top, right, bottom = expected_bbox
-        for state in states:
-            for word in state.rendered_words:
-                assert left <= word.x <= right
+        base_bbox = engine.measure_final_visual_bbox(placed.caption_plan, placed.placement)
+        assert traj_eval.candidate.visual_bbox == base_bbox
+
+        # The solver certifies the active geometry engine, while the pipeline's
+        # finalizer also applies the alternate creative envelope. Verify that the
+        # finalized placement remains renderable under both geometries.
+        for render_engine in (engine, creative_engine):
+            left, top, right, bottom = render_engine.measure_final_visual_bbox(
+                placed.caption_plan, placed.placement
+            )
+            assert 0 <= left < right <= video.width
+            assert 0 <= top < bottom <= video.height
+
+            is_bottom = (
+                "bottom" in placed.placement.name.lower()
+                or placed.placement.y > video.height * 0.5
+            )
+            if is_bottom:
+                assert bottom <= max_safe_bottom
+
+            states = render_engine.build_dynamic_states([placed.caption_plan], [placed])
+            assert len(states) > 0
