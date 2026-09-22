@@ -209,6 +209,10 @@ def _default_font_path() -> str:
     ),
 )
 @click.version_option(__version__, prog_name="magic-hour-subtitles")
+@click.option("--placement-engine", type=click.Choice(["legacy", "spatiotemporal"]), default="legacy", show_default=True,
+              help="Opt in to measured spatiotemporal placement; NORMAL keeps its existing route.")
+@click.option("--placement-selector", type=click.Choice(["greedy", "temporal"]), default="temporal", show_default=True)
+@click.option("--experimental-portrait-candidates", is_flag=True, help="Evaluation only: permit non-upper portrait side/relational proposals.")
 def main(
     input_video: str,
     output_video: str | None,
@@ -256,6 +260,9 @@ def main(
     caption_style_preset: str | None,
     preset: str | None,
     subtitle_mode: str,
+    placement_engine: str,
+    placement_selector: str,
+    experimental_portrait_candidates: bool,
 ) -> None:
     """Generate TikTok-style subtitles for a video.
 
@@ -437,6 +444,9 @@ def main(
         podcast_format=podcast_format,
         caption_style_preset=caption_style_preset,
         subtitle_mode=subtitle_mode,
+        placement_engine=placement_engine,
+        placement_selector=placement_selector,
+        experimental_portrait_candidates=experimental_portrait_candidates,
     )
 
     # -- Pipeline ---------------------------------------------------

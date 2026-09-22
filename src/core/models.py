@@ -591,6 +591,10 @@ class PipelineConfig:
     creative_local_model: str | None = None
     creative_local_vision_model: str | None = None
     layer3_placement: bool = False
+    # Explicit migration route; the existing production selector remains default.
+    placement_engine: str = "legacy"
+    placement_selector: str = "temporal"
+    experimental_portrait_candidates: bool = False
     # User-facing mode: CREATIVE (default) preserves all existing behaviour;
     # NORMAL forces fixed bottom-center-safe and body-only rendering.
     subtitle_mode: SubtitleMode | str = "creative"
@@ -599,6 +603,10 @@ class PipelineConfig:
 
     def __post_init__(self) -> None:
         from .._3_creative.planning.creative_planning.provider import resolve_local_model, resolve_local_vision_model
+        if self.placement_engine not in {"legacy", "spatiotemporal"}:
+            raise ValueError("placement_engine must be legacy or spatiotemporal")
+        if self.placement_selector not in {"greedy", "temporal"}:
+            raise ValueError("placement_selector must be greedy or temporal")
         self.creative_local_model = resolve_local_model(self.creative_local_model)
         self.creative_local_vision_model = resolve_local_vision_model(self.creative_local_vision_model)
         if not self.ai_creative:

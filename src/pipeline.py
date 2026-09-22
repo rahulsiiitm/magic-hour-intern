@@ -148,6 +148,17 @@ def run_pipeline(
         config.smart_placement or config.smart_placement_is_manual
     )
     config, style_behavior = resolve_pipeline_style(config)
+    spatiotemporal_requested = (
+        config.placement_engine == "spatiotemporal"
+        and config.subtitle_mode is not SubtitleMode.NORMAL
+    )
+    if spatiotemporal_requested:
+        if config.design_system_evaluation or config.ai_creative or config.creative_plan:
+            raise ValueError("Spatiotemporal placement cannot combine with a separate placement-replacing creative route")
+        if config.layout_position_is_manual:
+            raise ValueError("Spatiotemporal placement requires automatic placement; remove the manual position override")
+        config = replace(config, dynamic_captions=True, smart_placement=True, smart_placement_is_manual=True)
+        smart_placement_explicit = True
     design_policy = None
     if config.design_system_evaluation is not None:
         if config.subtitle_mode is SubtitleMode.NORMAL or not style_behavior.is_v3:
@@ -201,6 +212,12 @@ def run_pipeline(
     visual_prediction = None
     creative_diagnostics = {"active":False,"prosody_active":False,
                             "prosody_status":"inactive: audio adapter remains evaluation-only"}
+    placement_route = {
+        "requested_engine": config.placement_engine,
+        "effective_engine": "normal" if config.subtitle_mode is SubtitleMode.NORMAL else "legacy",
+        "fallback_reason": None,
+    }
+    creative_diagnostics["placement_route"] = placement_route
     input_path = Path(config.input_video)
     output_path = Path(config.output_video)
 
@@ -943,12 +960,44 @@ def run_pipeline(
                 if not placement_plans:
                     placement_source = "fallback"
                     placement_fallback_reason = "visual analysis returned no usable placement"
+                if spatiotemporal_requested:
+                    from src._3_creative.placement.engine import plan_spatiotemporal
+
+                    def finalize_placement(placed):
+                        result = [placed]
+                        if portrait or style_behavior.is_v3:
+                            for final_engine in geometry_engines:
+                                result = _enforce_bottom_safe_margin(
+                                    result, final_engine, video_info, safe_fraction=0.90,
+                                )
+                        return result[0]
+
+                    placement_result = plan_spatiotemporal(
+                        plans, analysis_bundle, engine,
+                        context=make_creative_context(),
+                        selector=config.placement_selector,
+                        experimental_portrait_candidates=config.experimental_portrait_candidates,
+                        finalize=finalize_placement,
+                    )
+                    placement_plans = list(placement_result.placement_plans)
+                    creative_diagnostics["spatiotemporal"] = placement_result.diagnostics
+                    placement_route["effective_engine"] = "spatiotemporal"
+                    placement_source = "spatiotemporal"
+                    planner_type = f"spatiotemporal-{config.placement_selector}"
                 vision_summary = (
                     analysis_result.device,
                     len(analyses),
                     analysis_result.vision_analysis_seconds,
                 )
             except Exception as exc:
+                if spatiotemporal_requested:
+                    # The old fixed fallback has not passed the new safety gate.
+                    # Fail closed rather than rendering it as a successful route.
+                    placement_route["fallback_reason"] = f"{type(exc).__name__}: {exc}"
+                    raise RuntimeError(
+                        "Spatiotemporal placement failed before rendering; "
+                        "no certified legacy fallback is available: " + str(exc)
+                    ) from exc
                 placement_source = "fallback"
                 placement_fallback_reason = str(exc)
                 occupancy_track = EMPTY_TRACK
