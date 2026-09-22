@@ -265,7 +265,7 @@ def main():
             print('FAILED', stem, reports[stem]['error'], flush=True)
         (args.output_dir/'report.json').write_text(json.dumps(reports, indent=2, allow_nan=False), encoding='utf-8')
     print(args.output_dir.resolve()/'report.json', flush=True)
-    return int(any(r['status'] == 'failed' for r in reports.values()))
+    return int(any(r.get('status') in {'failed', 'failed_gate'} for r in reports.values()))
 
 
 if __name__ == '__main__':
