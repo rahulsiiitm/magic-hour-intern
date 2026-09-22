@@ -62,6 +62,7 @@ def plan_spatiotemporal(
     fixed-position fallback. Rejected candidates retain absent optimization cost.
     """
     started = perf_counter()
+    creative_proposals = tuple(creative_proposals)
     scenes = build_placement_scenes(plans, analysis)
     intent = resolve_placement_intent(context)
     config = candidate_config or CandidateConfig(

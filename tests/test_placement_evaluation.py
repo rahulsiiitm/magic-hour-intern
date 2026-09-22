@@ -249,3 +249,19 @@ def test_zero_acquisition_cache_writes_selection_and_buffer_mutation():
     assert buffer is bundle.frame_analysis[0].person_map
     assert buffer.flags.writeable
     np.testing.assert_array_equal(buffer, original)
+
+
+def test_evaluate_script_failure_statuses_include_missing():
+    from scripts.evaluate_spatiotemporal_placement import FAILURE_STATUSES
+    assert "missing" in FAILURE_STATUSES
+    assert "failed" in FAILURE_STATUSES
+    assert "failed_gate" in FAILURE_STATUSES
+
+    for status in FAILURE_STATUSES:
+        reports = {"test_video": {"status": status}}
+        exit_code = int(any(r.get("status") in FAILURE_STATUSES for r in reports.values()))
+        assert exit_code == 1
+
+    complete_reports = {"test_video": {"status": "complete"}}
+    exit_code = int(any(r.get("status") in FAILURE_STATUSES for r in complete_reports.values()))
+    assert exit_code == 0

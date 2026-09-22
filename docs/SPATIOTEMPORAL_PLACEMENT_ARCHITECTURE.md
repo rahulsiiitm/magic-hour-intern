@@ -1,9 +1,11 @@
 # Scene-aware spatiotemporal placement migration
 
-Status: Stage A frozen design and repository audit. No production routing change.
-Audited: 2026-09-21, local `main` at `9d0359e2b70c83f584be1f75c406470846a03ba6`.
-This document defines the proposed placement migration; it does not describe an
-implemented new engine. Existing production contracts remain in force.
+Status: Stage F controlled opt-in pipeline integration implemented; validation in progress.
+Audited: 2026-09-21, updated 2026-09-22.
+This document defines the spatiotemporal placement architecture and migration status.
+`placement_engine="legacy"` remains the production default.
+`placement_engine="spatiotemporal"` is an explicit opt-in evaluation and migration route.
+Existing production contracts remain in force.
 
 ## 1. Decision and boundaries
 
@@ -455,27 +457,20 @@ CreativeCandidateProposer and other future concepts get no empty modules.
 
 ## 10. Migration gates and rollback
 
-| Stage | Concrete change | Required gate | Rollback |
-|---|---|---|---|
-| A | Audit, research and this design | Review consistency with actual routing; record baseline results | Documentation only |
-| B | Minimum contracts for the first executable migration step + focused validation/serialization tests | Identify the next consumer for each contract/field; no new runtime route; immutable metadata/reference identity tests | Revert the isolated contract addition |
-| C | Extract one proven shared primitive at a time with old wrappers | Exact old output parity, including rounding and fallback ties | Revert individual extraction |
-| D | Evaluation engine, legacy seeds then bounded dynamic candidates, explicit feature diagnostics | Same evidence/timeline/measurement for both arms; no extra analysis; safety metrics | Disable evaluation entry; production unchanged |
-| E | Introduce PlacementTrajectory when consumed; DP selector over proven candidate evaluations | Compare identical candidates with hysteresis, test cuts/unsafe escape/window seams | Select legacy/hysteresis evaluator |
-| F | Generic engine on interview evidence, controlled opt-in pipeline integration only after evaluation | Full suite plus dedicated real-video/render/audio checks | Route switch back to prior planner with original config |
-| G | Gradual production ownership, then remove unused legacy geometry | Per-archetype safety/stability gates; NORMAL identical; no top anchors; valid exports/audio | Retain legacy route until rollout proven; additive revert, no history rewrite |
+| Stage | Concrete change | Required gate | Rollback | Status |
+|---|---|---|---|---|
+| A | Audit, research and this design | Review consistency with actual routing; record baseline results | Documentation only | COMPLETE |
+| B | Minimum contracts for the first executable migration step + focused validation/serialization tests | Identify the next consumer for each contract/field; no new runtime route; immutable metadata/reference identity tests | Revert the isolated contract addition | COMPLETE |
+| C | Compatibility / Layer 4 measurement adapters: extract shared primitives with old wrappers | Exact old output parity, including rounding and fallback ties | Revert individual extraction | COMPLETE |
+| D | Candidate generation, constraints and scoring: evaluation engine, legacy seeds then bounded dynamic candidates, explicit feature diagnostics | Same evidence/timeline/measurement for both arms; no extra analysis; safety metrics | Disable evaluation entry; production unchanged | IMPLEMENTED |
+| E | Greedy + temporal trajectory selection: PlacementTrajectory, DP selector over candidate evaluations | Compare identical candidates with hysteresis, test cuts/unsafe escape/window seams | Select legacy/hysteresis evaluator | IMPLEMENTED |
+| F | Controlled opt-in pipeline integration: generic engine on interview/genre evidence, pipeline routing flag | Full suite plus dedicated real-video/render/audio checks | Route switch back to prior planner with original config | IMPLEMENTED (VALIDATION IN PROGRESS / PENDING REAL-VIDEO ACCEPTANCE) |
+| G | Default production ownership / legacy removal | Per-archetype safety/stability gates; NORMAL identical; no top anchors; valid exports/audio | Retain legacy route until rollout proven; additive revert, no history rewrite | NOT STARTED |
 
-The first code phase is B only, followed by independently reviewable C changes.
-Recommended first task: define the minimal PlacementIntent, PlacementScene,
-PlacementCandidate and CandidateEvaluation contracts needed by the first
-legacy-seed measurement/evaluation adapter, documenting each next consumer.
-Add focused immutability, reference-preservation, validation and necessary
-serialization tests. Defer any of these contracts or fields without that concrete
-use. Do not implement the adapter, engine, creative proposer or production routing
-in this contracts-only task. Defer PlacementTrajectory until temporal selection
-consumes it unless a concrete earlier serialization/evaluation need is recorded.
-Stages are not permission prompts; failed evidence gates prevent promotion.
-No default production switch occurs merely because the engine exists.
+Current production routing:
+- `placement_engine="legacy"` remains the production default.
+- `placement_engine="spatiotemporal"` is an explicit opt-in evaluation and migration route.
+No default production switch occurs merely because the engine exists. Stage F validation must pass real-video matrix gates before any production promotion consideration.
 
 ## 11. Tests and real-video evaluation
 
@@ -649,3 +644,9 @@ landscape bottom/center/side fixtures, V3 shadow envelopes and absence of decodi
 vision, ASR, analysis-cache writes, planner selection and bottom-margin repair.
 Stage B and relevant layout/V3/pipeline tests passed (133 combined); the full
 suite passed with 1520 tests and 161 subtests, with two existing Pillow warnings.
+
+## 15. Stages D, E, and F implementation record
+
+- **Stage D (Candidate generation, constraints, scoring):** Implemented in `src/_3_creative/placement/` across `candidates.py` (bounded seed/relational/free-space proposals), `constraints.py` (Layer 4 margin, frame containment, forbidden occupancy checks), and `scoring.py` (explicit feature extraction and linear cost calculation). Zero extra vision inference or ASR calls.
+- **Stage E (Greedy and dynamic-programming temporal selection):** Implemented in `temporal.py` and `engine.py`. Provides both greedy and Viterbi dynamic programming trajectory selection with transition cost optimization, lookahead, and cut-relaxation. Captions maintain stable base anchors across display intervals.
+- **Stage F (Controlled opt-in pipeline integration):** Integrated in `src/pipeline.py` and `src/cli.py` via `placement_engine="spatiotemporal"`. Production default remains `placement_engine="legacy"`. Real-video evaluation harness provided in `scripts/evaluate_spatiotemporal_placement.py` comparing legacy, greedy, and temporal arms on shared evidence.

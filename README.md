@@ -8,7 +8,7 @@
 
 Local, content-aware, production-grade subtitle generation for video. Magic Hour automatically analyzes video & audio, transcribes speech with word-level acoustic alignment, applies bounded per-genre creative styling, protects faces and critical visual regions, and renders broadcast-quality MP4s with original audio preserved.
 
-**Placement architecture work:** [Repository audit and staged spatiotemporal placement design](docs/SPATIOTEMPORAL_PLACEMENT_ARCHITECTURE.md). Stage A documentation only; current production placement is unchanged.
+**Placement architecture:** [Scene-aware spatiotemporal placement architecture and migration status](docs/SPATIOTEMPORAL_PLACEMENT_ARCHITECTURE.md). Stages A–E are complete and implemented; Stage F controlled opt-in pipeline integration is implemented with validation in progress. Production default remains `placement_engine="legacy"`, with `placement_engine="spatiotemporal"` available as an explicit opt-in evaluation and migration route.
 
 **100% private and offline:** runs entirely on your local machine with zero external API keys or cloud dependencies.
 
@@ -132,6 +132,7 @@ python -m src input.mp4 -o output.mp4 \
 | `--content-format <fmt>` | Manually overrides format (`podcast-interview`, `product-demo`, `educational-tutorial`, etc.). |
 | `--content-category <cat>` | Manually overrides category (`podcast-interview`, `product-tech`, etc.). |
 | `--podcast-format <fmt>` | Sets podcast geometry: `short-clip` (<= 60s) or `long-form` (> 60s side-placement). |
+| `--placement-engine <engine>` | Placement engine: `legacy` (production default) or `spatiotemporal` (opt-in candidate generation, scoring, and temporal trajectory optimization). |
 | `--caption-style-preset <name>`| Selects an explicit creative preset (e.g. `creator-social`, `cinematic-serif`, `tech-premium`). |
 | `--export-srt` | Exports an `.srt` subtitle file alongside the rendered MP4. |
 | `--caption-diagnostics` | Emits detailed timing, placement, and classification JSON logs. |

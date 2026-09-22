@@ -52,6 +52,8 @@ VIDEOS = {
     'you_are_not_lazy_motivation_clip': 'talking-head',
 }
 
+FAILURE_STATUSES = {'failed', 'failed_gate', 'missing'}
+
 
 def audio_comparison(source, output):
     """Report decoded audio similarity; the existing exporter encodes AAC."""
@@ -265,7 +267,7 @@ def main():
             print('FAILED', stem, reports[stem]['error'], flush=True)
         (args.output_dir/'report.json').write_text(json.dumps(reports, indent=2, allow_nan=False), encoding='utf-8')
     print(args.output_dir.resolve()/'report.json', flush=True)
-    return int(any(r.get('status') in {'failed', 'failed_gate'} for r in reports.values()))
+    return int(any(r.get('status') in FAILURE_STATUSES for r in reports.values()))
 
 
 if __name__ == '__main__':

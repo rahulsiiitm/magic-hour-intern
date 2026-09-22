@@ -158,3 +158,89 @@ def test_config_validation_and_cli_help():
     result = CliRunner().invoke(main, ['--help'])
     assert result.exit_code == 0
     assert '--placement-engine' in result.output
+
+
+def test_spatiotemporal_pipeline_routing_isolation(inputs, tmp_path):
+    from src.pipeline import run_pipeline
+    plans, bundle, engine = inputs
+    source = tmp_path / 'source.mp4'
+    source.write_bytes(b'fixture')
+    words = [word for plan in plans for word in plan.caption.words]
+    build_result = SimpleNamespace(
+        bundle=bundle,
+        vision_analysis_seconds=0,
+        occupancy_detection_seconds=0,
+        cache_diagnostics={},
+        device='cpu',
+    )
+    config = PipelineConfig(
+        source,
+        tmp_path / 'spatiotemporal.mp4',
+        StyleConfig(style_v3=True),
+        LayoutConfig(),
+        dynamic_captions=True,
+        smart_placement=True,
+        placement_engine='spatiotemporal',
+        subtitle_mode='creative',
+    )
+    with patch('src.pipeline.transcribe', return_value=words), \
+         patch('src.pipeline.align_words', side_effect=lambda _p, ws, **kw: ws), \
+         patch('src.pipeline.extract_audio'), \
+         patch('src.pipeline.build_analysis_bundle', return_value=build_result), \
+         patch('src.pipeline.PlacementPlanner.plan', side_effect=AssertionError('PlacementPlanner.plan must not be called')), \
+         patch('src.pipeline.PodcastPlacementPlanner.plan_placements', side_effect=AssertionError('PodcastPlacementPlanner.plan_placements must not be called')), \
+         patch('src._3_creative.placement.placement_policy.plan_layer3_placements', side_effect=AssertionError('plan_layer3_placements must not be called')), \
+         patch('src.pipeline.compose') as compose, \
+         patch('src._3_creative.placement.engine.plan_spatiotemporal', wraps=plan_spatiotemporal) as spatiotemporal_spy:
+        captured = []
+        run_pipeline(config, video_info=engine.video, diagnostics_callback=captured.append)
+        spatiotemporal_spy.assert_called_once()
+        compose.assert_called_once()
+        assert len(captured) == 1
+        assert captured[0].creative_diagnostics['placement_route']['effective_engine'] == 'spatiotemporal'
+
+
+def test_creative_proposals_generator_reused_across_all_captions(inputs):
+    from src._3_creative.placement.candidates import CandidateProposal
+    plans, bundle, engine = inputs
+    assert len(plans) >= 3
+
+    def generate_proposals():
+        yield CandidateProposal('custom_prop', 'user', 0.5, 0.75, 'center')
+
+    prop_gen = generate_proposals()
+    result = plan_spatiotemporal(plans, bundle, engine, creative_proposals=prop_gen)
+    assert len(result.diagnostics['segments']) == len(plans)
+    for seg in result.diagnostics['segments']:
+        candidate_ids = [c['candidate']['candidate_id'] for c in seg['candidates']]
+        assert 'custom_prop' in candidate_ids
+
+
+def test_geometry_envelope_safety_creative_style(inputs):
+    from src.core.pipeline_support import _enforce_bottom_safe_margin
+    plans, bundle, engine = inputs
+    video = engine.video
+
+    creative_style, creative_layout = resolve_visual_config(
+        video,
+        StyleConfig(style_v3=True, font_size=60),
+        LayoutConfig(margin_y=100),
+    )
+    creative_engine = LayoutEngine(video, creative_style, creative_layout)
+
+    def finalize(placed):
+        result = [placed]
+        for eng in [engine, creative_engine]:
+            result = _enforce_bottom_safe_margin(result, eng, video, safe_fraction=0.90)
+        return result[0]
+
+    result = plan_spatiotemporal(plans, bundle, engine, finalize=finalize)
+    for placed, traj_eval in zip(result.placement_plans, result.trajectory.selections):
+        expected_bbox = engine.measure_final_visual_bbox(placed.caption_plan, placed.placement)
+        assert traj_eval.candidate.visual_bbox == expected_bbox
+        states = engine.build_dynamic_states([placed.caption_plan], [placed])
+        assert len(states) > 0
+        left, top, right, bottom = expected_bbox
+        for state in states:
+            for word in state.rendered_words:
+                assert left <= word.x <= right
