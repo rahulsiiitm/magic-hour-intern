@@ -897,6 +897,33 @@ def run_pipeline(
                         })),
                     )
                     planner_type = "normal-mode-occupancy" if occupancy_track.regions else "normal-mode"
+                elif spatiotemporal_requested:
+                    # Spatiotemporal path: skip all legacy planners entirely.
+                    # plan_spatiotemporal owns candidate selection, scoring, and
+                    # temporal smoothing; legacy planners must not run.
+                    from src._3_creative.placement.engine import plan_spatiotemporal
+
+                    def finalize_placement(placed):
+                        result = [placed]
+                        if portrait or style_behavior.is_v3:
+                            for final_engine in geometry_engines:
+                                result = _enforce_bottom_safe_margin(
+                                    result, final_engine, video_info, safe_fraction=0.90,
+                                )
+                        return result[0]
+
+                    placement_result = plan_spatiotemporal(
+                        plans, analysis_bundle, engine,
+                        context=make_creative_context(),
+                        selector=config.placement_selector,
+                        experimental_portrait_candidates=config.experimental_portrait_candidates,
+                        finalize=finalize_placement,
+                    )
+                    placement_plans = list(placement_result.placement_plans)
+                    creative_diagnostics["spatiotemporal"] = placement_result.diagnostics
+                    placement_route["effective_engine"] = "spatiotemporal"
+                    placement_source = "spatiotemporal"
+                    planner_type = f"spatiotemporal-{config.placement_selector}"
                 else:
                     _is_podcast_v3 = (
                         style_behavior.is_v3
@@ -950,40 +977,17 @@ def run_pipeline(
                         placement_plans = planner.plan(plans, analyses, caption_sizes)
                         planner_type = "general"
 
-                if placement_plans and (portrait or style_behavior.is_v3):
-                    for geometry_engine in geometry_engines:
-                        placement_plans = _enforce_bottom_safe_margin(
-                            placement_plans,geometry_engine,video_info,safe_fraction=0.90,
-                            diagnostics=config.caption_diagnostics,
-                        )
+                    # Legacy-path only: apply bottom-safe-margin after planner.
+                    if placement_plans and (portrait or style_behavior.is_v3):
+                        for geometry_engine in geometry_engines:
+                            placement_plans = _enforce_bottom_safe_margin(
+                                placement_plans,geometry_engine,video_info,safe_fraction=0.90,
+                                diagnostics=config.caption_diagnostics,
+                            )
 
-                if not placement_plans:
+                if not placement_plans and not spatiotemporal_requested:
                     placement_source = "fallback"
                     placement_fallback_reason = "visual analysis returned no usable placement"
-                if spatiotemporal_requested:
-                    from src._3_creative.placement.engine import plan_spatiotemporal
-
-                    def finalize_placement(placed):
-                        result = [placed]
-                        if portrait or style_behavior.is_v3:
-                            for final_engine in geometry_engines:
-                                result = _enforce_bottom_safe_margin(
-                                    result, final_engine, video_info, safe_fraction=0.90,
-                                )
-                        return result[0]
-
-                    placement_result = plan_spatiotemporal(
-                        plans, analysis_bundle, engine,
-                        context=make_creative_context(),
-                        selector=config.placement_selector,
-                        experimental_portrait_candidates=config.experimental_portrait_candidates,
-                        finalize=finalize_placement,
-                    )
-                    placement_plans = list(placement_result.placement_plans)
-                    creative_diagnostics["spatiotemporal"] = placement_result.diagnostics
-                    placement_route["effective_engine"] = "spatiotemporal"
-                    placement_source = "spatiotemporal"
-                    planner_type = f"spatiotemporal-{config.placement_selector}"
                 vision_summary = (
                     analysis_result.device,
                     len(analyses),
