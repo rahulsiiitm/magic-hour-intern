@@ -62,6 +62,11 @@ class PlacementIntent:
     """
 
     protected_targets: tuple[str, ...] = ("face",)
+    association_target: str = "none"
+    association_preference: float = 0.3
+    readability_priority: float = 0.8
+    center_emphasis: float = 0.3
+    stability_preference: float = 0.7
 
     def __post_init__(self) -> None:
         targets = tuple(self.protected_targets)
@@ -70,9 +75,16 @@ class PlacementIntent:
         if len(set(targets)) != len(targets):
             raise ValueError("protected_targets must be unique")
         object.__setattr__(self, "protected_targets", tuple(sorted(targets)))
+        if self.association_target not in ("none", "subject", "product"):
+            raise ValueError("association_target must be none, subject or product")
+        for field in ("association_preference", "readability_priority", "center_emphasis", "stability_preference"):
+            value = getattr(self, field)
+            _number(value, field)
+            if not 0 <= value <= 1:
+                raise ValueError(f"{field} must be in [0, 1]")
 
     def to_dict(self) -> dict:
-        return {"protected_targets": list(self.protected_targets)}
+        return {**asdict(self), "protected_targets": list(self.protected_targets)}
 
     def to_json(self) -> str:
         return _json(self.to_dict())
@@ -94,6 +106,11 @@ class PlacementScene:
     display_end: float
     analysis: AnalysisBundle
     sample_indices: tuple[int, ...] = ()
+    evidence_coverage: float = 0.0
+    evidence_source: str = "unavailable"
+    shot_id: int = 0
+    cut_before: bool = False
+    cuts_within: tuple[float, ...] = ()
 
     def __post_init__(self) -> None:
         _index(self.caption_index, "caption_index")
@@ -111,6 +128,22 @@ class PlacementScene:
         if len(set(indices)) != len(indices):
             raise ValueError("sample indices must be unique")
         object.__setattr__(self, "sample_indices", tuple(sorted(indices)))
+        _number(self.evidence_coverage, "evidence_coverage")
+        if not 0 <= self.evidence_coverage <= 1:
+            raise ValueError("evidence_coverage must be in [0, 1]")
+        if self.evidence_source not in ("direct", "nearest", "unavailable"):
+            raise ValueError("unsupported evidence_source")
+        _index(self.shot_id, "shot_id")
+        if type(self.cut_before) is not bool:
+            raise ValueError("cut_before must be boolean")
+        cuts = tuple(self.cuts_within)
+        for cut in cuts:
+            _number(cut, "cut timestamp")
+            if not self.display_start < cut < self.display_end:
+                raise ValueError("cuts_within must lie inside the display interval")
+        if len(set(cuts)) != len(cuts):
+            raise ValueError("cuts_within must be unique")
+        object.__setattr__(self, "cuts_within", tuple(sorted(cuts)))
 
     def to_dict(self) -> dict:
         """Diagnostic reference projection, not a standalone evidence archive.
@@ -127,6 +160,11 @@ class PlacementScene:
             "analysis_schema_version": self.analysis.schema_version,
             "occupancy_detectors": [list(item) for item in self.analysis.occupancy_detectors],
             "sample_indices": list(self.sample_indices),
+            "evidence_coverage": self.evidence_coverage,
+            "evidence_source": self.evidence_source,
+            "shot_id": self.shot_id,
+            "cut_before": self.cut_before,
+            "cuts_within": list(self.cuts_within),
             "source_frame_indices": [
                 self.analysis.frame_analysis[i].frame_index for i in self.sample_indices
             ],
