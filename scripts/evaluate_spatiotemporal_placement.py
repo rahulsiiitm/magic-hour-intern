@@ -73,7 +73,7 @@ def audio_comparison(source, output):
 
 def measure_metrics(placements, diagnostic, engine, runtime, records=()):
     scenes = build_placement_scenes(diagnostic.caption_plans, diagnostic.analysis_bundle)
-    constraints = ConstraintEngine(engine.layout)
+    constraints = ConstraintEngine(engine.layout, experimental_portrait_candidates=True)
     intent = resolve_placement_intent(diagnostic.creative_context)
     extractor = FeatureExtractor()
     visual_plans, boxes, reasons, observations = [], [], Counter(), []

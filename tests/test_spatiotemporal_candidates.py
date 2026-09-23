@@ -109,16 +109,15 @@ def test_landscape_relationships_use_actual_subject_and_product_evidence():
     assert not any("speaker" in candidate.candidate_id for candidate in result)
 
 
-def test_current_portrait_vocabulary_and_explicit_experiment():
+def test_portrait_candidate_generation_is_first_class():
     plan, scene, engine = fixture_scene(720, 1280)
     proposal = CandidateProposal("editorial:side", "editorial", .3, .7)
-    current = generate_placement_candidates(plan, scene, engine, creative_proposals=(proposal,))
-    assert {candidate.placement.name for candidate in current} == {
-        "bottom-center-safe", "middle-center-safe"}
-    expanded = generate_placement_candidates(plan, scene, engine,
-        config=CandidateConfig(experimental_portrait_candidates=True), creative_proposals=(proposal,))
-    assert len(expanded) > len(current)
-    assert any(candidate.candidate_id == "editorial:side" for candidate in expanded)
+    candidates = generate_placement_candidates(plan, scene, engine, creative_proposals=(proposal,))
+    ids = {candidate.candidate_id for candidate in candidates}
+    assert any(candidate.candidate_id == "editorial:side" or "editorial" in candidate.source for candidate in candidates)
+    assert any(candidate.candidate_id.startswith("free-space:") for candidate in candidates)
+    assert {"legacy:bottom-center-safe", "legacy:middle-center-safe"} <= ids
+
 
 
 def test_portrait_middle_center_regions_preserve_ink_based_safety_escape():

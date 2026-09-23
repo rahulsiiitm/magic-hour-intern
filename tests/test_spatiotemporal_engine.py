@@ -259,3 +259,153 @@ def test_geometry_envelope_safety_creative_style(inputs):
 
             states = render_engine.build_dynamic_states([placed.caption_plan], [placed])
             assert len(states) > 0
+
+
+def test_portrait_relational_and_free_space_candidates_exist():
+    from src._3_creative.placement.candidates import generate_placement_candidates, CandidateConfig
+    from src._3_creative.placement.scene import build_placement_scenes
+    video = VideoInfo(720, 1280, 30, 2)
+    style, layout = resolve_visual_config(video, StyleConfig(style_v3=True), LayoutConfig())
+    engine = LayoutEngine(video, style, layout)
+    plan = CaptionPlan(Caption([Word("Portrait", 0, .5), Word("Test", .5, 1.0)]), Tone.NEUTRAL, (),
+                       CaptionStyle('#FFFFFF', '#FFFFFF', '#FFFFFF'))
+    person = np.zeros((64, 36), dtype=np.uint8)
+    person[10:45, 8:28] = 255
+    empty = np.zeros_like(person)
+    frame = FrameAnalysis(0.5, 15, 36, 64, person, empty, empty, person_confidence=0.9)
+    manifest = AnalysisManifest('test', 'test', 'test', 1, 720, 1280, 2, 30, (), (), ())
+    bundle = AnalysisBundle('test', manifest, (frame,), EMPTY_TRACK, ())
+    scenes = build_placement_scenes([plan], bundle)
+
+    candidates = generate_placement_candidates(plan, scenes[0], engine, config=CandidateConfig())
+    cand_ids = [c.candidate_id for c in candidates]
+
+    relational = [cid for cid in cand_ids if cid.startswith("relational:")]
+    free_space = [cid for cid in cand_ids if cid.startswith("free-space:")]
+    assert len(relational) > 0, "Portrait must generate relational candidates"
+    assert len(free_space) > 0, "Portrait must generate free-space candidates"
+
+
+def test_proposal_near_edges_adjusted_and_never_escapes():
+    from src._3_creative.placement.candidates import CandidateProposal, generate_placement_candidates
+    from src._3_creative.placement.scene import build_placement_scenes
+    video = VideoInfo(1280, 720, 30, 1)
+    style, layout = resolve_visual_config(video, StyleConfig(style_v3=True), LayoutConfig())
+    engine = LayoutEngine(video, style, layout)
+    plan = CaptionPlan(Caption([Word("Edge", 0, .5), Word("Adjustment", .5, 1.0)]), Tone.NEUTRAL, (),
+                       CaptionStyle('#FFFFFF', '#FFFFFF', '#FFFFFF'))
+    empty = np.zeros((36, 64), dtype=np.uint8)
+    frame = FrameAnalysis(0.5, 15, 64, 36, empty, empty, empty)
+    manifest = AnalysisManifest('test', 'test', 'test', 1, 1280, 720, 1, 30, (), (), ())
+    bundle = AnalysisBundle('test', manifest, (frame,), EMPTY_TRACK, ())
+    scenes = build_placement_scenes([plan], bundle)
+
+    proposals = [
+        CandidateProposal("edge:far-left", "test", 0.01, 0.70),
+        CandidateProposal("edge:far-right", "test", 0.99, 0.70),
+        CandidateProposal("edge:far-bottom", "test", 0.50, 0.99),
+    ]
+    candidates = generate_placement_candidates(plan, scenes[0], engine, creative_proposals=proposals)
+    by_id = {c.candidate_id: c for c in candidates}
+
+    for prop_id in ("edge:far-left", "edge:far-right", "edge:far-bottom"):
+        assert prop_id in by_id
+        cand = by_id[prop_id]
+        assert "adjusted:clamped" in cand.source
+        left, top, right, bottom = cand.visual_bbox
+        assert 0 <= left < right <= video.width
+        assert 0 <= top < bottom <= video.height
+        assert cand.visual_bbox == engine.measure_final_visual_bbox(plan, cand.placement)
+
+
+def test_subpixel_numerical_margin_tolerance():
+    from src._3_creative.placement.constraints import ConstraintEngine
+    from src._3_creative.placement.contracts import PlacementCandidate, PlacementScene
+    from src.core.models import Placement
+    video = VideoInfo(1280, 720, 30, 1)
+    style, layout = resolve_visual_config(video, StyleConfig(style_v3=True), LayoutConfig(margin_x=80, margin_y=80))
+    constraints = ConstraintEngine(layout)
+    manifest = AnalysisManifest('test', 'test', 'test', 1, 1280, 720, 1, 30, (), (), ())
+    bundle = AnalysisBundle('test', manifest, (), EMPTY_TRACK, ())
+    scene = PlacementScene(0, 0, 1, bundle, ())
+
+    # Visual bbox exactly 1px outside margin (79 vs 80), but within eps=2.0px
+    cand = PlacementCandidate(
+        candidate_id="subpixel:test",
+        source="test",
+        placement=Placement("subpixel:test", 79, 500, 300, 60, "center"),
+        visual_bbox=(79, 500, 379, 560),
+        geometry_revision="test.v1",
+    )
+    eval_res = constraints.evaluate(cand, scene)
+    rejection_keys = [k for k, _ in eval_res.rejections]
+    assert "safe_margin_violation" not in rejection_keys, "Subpixel 1px intrusion must not trigger safe_margin_violation"
+
+
+def test_temporal_face_evidence_sustained_vs_transient():
+    from src._3_creative.placement.constraints import ConstraintEngine
+    from src._3_creative.placement.contracts import PlacementCandidate, PlacementScene
+    from src.core.models import Placement
+    video = VideoInfo(1280, 720, 30, 3)
+    style, layout = resolve_visual_config(video, StyleConfig(style_v3=True), LayoutConfig())
+    constraints = ConstraintEngine(layout)
+
+    # Candidate placed in the middle
+    cand = PlacementCandidate(
+        candidate_id="face:test",
+        source="test",
+        placement=Placement("face:test", 500, 450, 280, 80, "center"),
+        visual_bbox=(500, 450, 780, 530),
+        geometry_revision="test.v1",
+    )
+
+    # Scene 1: Transient face overlap (1 frame out of 5 has face overlap)
+    frames_transient = []
+    for i in range(5):
+        empty = np.zeros((36, 64), dtype=np.uint8)
+        if i == 0:
+            # Overlap in first frame only: center at 500..780, 450..530
+            # Normalized: x ~ [0.39, 0.61], y ~ [0.62, 0.74]
+            # Grid: 64x36 -> x in [25, 39], y in [22, 27]
+            empty[22:27, 25:39] = 255
+        frames_transient.append(FrameAnalysis(i*0.2, i*6, 64, 36, empty, empty, empty, face_map=empty))
+    manifest = AnalysisManifest('test', 'test', 'test', 1, 1280, 720, 1, 30, (), (), ())
+    bundle_transient = AnalysisBundle('test', manifest, tuple(frames_transient), EMPTY_TRACK, ())
+    scene_transient = PlacementScene(0, 0, 1, bundle_transient, (0, 1, 2, 3, 4))
+
+    eval_transient = constraints.evaluate(cand, scene_transient)
+    rejection_dict = dict(eval_transient.rejections)
+    assert "transient_face_overlap" in rejection_dict
+    assert "unacceptable_face_overlap" not in rejection_dict
+
+    features = dict(eval_transient.features)
+    assert features["face_persistence"] < 0.40
+    assert features["face_weighted_overlap"] <= 0.20
+
+
+def test_degradation_ladder_tier_selection(inputs):
+    from src._1_understanding.occupancy.track import OccupancyClass, OccupancyRegion, OccupancyTrack
+    plans, bundle, engine = inputs
+
+    # 1. Normal: Tier 1 selected
+    res_tier1 = plan_spatiotemporal(plans, bundle, engine)
+    assert all(not p.degraded for p in res_tier1.placement_plans)
+    assert all(s.cost is not None for s in res_tier1.trajectory.selections)
+
+    # 2. Occupancy overlap: Tier 1 fails, Tier 2 selects degraded candidate
+    track = OccupancyTrack('test', (OccupancyRegion((0, 0, 1, 1), 'modal',
+        OccupancyClass.FORBIDDEN, .8, 0, 3, 'test', ()),))
+    res_tier2 = plan_spatiotemporal(plans, replace(bundle, occupancy_track=track), engine)
+    assert all(p.degraded for p in res_tier2.placement_plans)
+    assert all(s.cost is None for s in res_tier2.trajectory.selections)
+    for seg in res_tier2.diagnostics['segments']:
+        assert seg['final_revalidation'] in ('occupancy_degraded', 'degraded')
+        assert seg['fallback_reason'] is not None
+
+
+def test_hard_impossibility_raises_placement_failure(inputs):
+    plans, bundle, engine = inputs
+    from unittest.mock import patch
+    with patch.object(engine, 'measure_final_visual_bbox', return_value=(-500, -500, -100, -100)):
+        with pytest.raises(PlacementFailure, match='No legal'):
+            plan_spatiotemporal(plans, bundle, engine)

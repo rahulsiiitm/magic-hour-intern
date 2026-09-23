@@ -68,8 +68,9 @@ class ConstraintEngine:
             return replace(result, rejections=tuple(rejections.items()), cost=None)
         if left < 0 or top < 0 or right > width or bottom > height:
             rejections["frame_containment"] = "measured visual footprint leaves the renderable frame"
-        if (left < self.layout.margin_x or right > width - self.layout.margin_x or
-                top < self.layout.margin_y or bottom > height - self.layout.margin_y):
+        eps = 2.0
+        if (left < self.layout.margin_x - eps or right > width - self.layout.margin_x + eps or
+                top < self.layout.margin_y - eps or bottom > height - self.layout.margin_y + eps):
             rejections["safe_margin_violation"] = "measured visual footprint violates configured layout margins"
         if candidate.placement.name.lower().startswith(("top", "upper")) or (top + bottom) / (2 * height) < self.config.minimum_center_y:
             rejections["prohibited_production_region"] = "top/upper production placement is prohibited"
@@ -99,7 +100,21 @@ class ConstraintEngine:
         features["face_evidence_available"] = float(bool(overlaps))
         features["evidence_coverage"] = scene.evidence_coverage
         if overlaps:
-            features["face_interference"] = max(overlaps)
-            if max(overlaps) > self.config.max_face_overlap:
-                rejections["unacceptable_face_overlap"] = f"peak measured overlap {max(overlaps):.6f} exceeds {self.config.max_face_overlap}"
+            peak_overlap = float(max(overlaps))
+            weighted_overlap = float(sum(overlaps) / len(overlaps))
+            persistence = float(sum(1 for o in overlaps if o > self.config.max_face_overlap) / len(overlaps))
+            features["face_interference"] = peak_overlap
+            features["face_peak_overlap"] = peak_overlap
+            features["face_weighted_overlap"] = weighted_overlap
+            features["face_persistence"] = persistence
+            if peak_overlap > self.config.max_face_overlap:
+                is_sustained = (
+                    weighted_overlap > self.config.max_face_overlap
+                    or (persistence >= .40 and peak_overlap > .35)
+                    or (len(overlaps) == 1 and peak_overlap > .35)
+                )
+                if is_sustained:
+                    rejections["unacceptable_face_overlap"] = f"peak measured overlap {peak_overlap:.6f} exceeds {self.config.max_face_overlap}"
+                else:
+                    rejections["transient_face_overlap"] = f"transient measured overlap peak={peak_overlap:.4f}, weighted={weighted_overlap:.4f}, persistence={persistence:.2f}"
         return replace(result, rejections=tuple(rejections.items()), features=tuple(features.items()), cost=None)

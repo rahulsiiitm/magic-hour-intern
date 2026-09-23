@@ -109,13 +109,32 @@ class PlacementTrajectory:
         return json.dumps(self.to_dict(), sort_keys=True, separators=(",", ":"), allow_nan=False)
 
 
+HARD_VIOLATIONS = frozenset({
+    "invalid_geometry", "frame_containment",
+    "prohibited_production_region", "unacceptable_face_overlap",
+})
+ALLOWED_DEGRADATIONS = frozenset({
+    "forbidden_occupancy_overlap", "transient_face_overlap",
+    "safe_margin_violation", "platform_ui_exclusion",
+})
+
+
 def _validate_selection(evaluation: CandidateEvaluation, degraded: bool) -> None:
     if degraded:
-        if (tuple(code for code, _ in evaluation.rejections) != ("forbidden_occupancy_overlap",)
-                or evaluation.cost is not None or evaluation.occupancy_severity is None):
-            raise ValueError("forced degraded state must have only forbidden occupancy rejection and severity")
+        rejection_codes = set(code for code, _ in evaluation.rejections)
+        if not rejection_codes:
+            raise ValueError("forced degraded state must have rejections")
+        if any(code in HARD_VIOLATIONS for code in rejection_codes):
+            raise ValueError("forced degraded state cannot contain hard violations")
+        if not rejection_codes.issubset(ALLOWED_DEGRADATIONS):
+            raise ValueError(f"forced degraded state contains disallowed rejections: {rejection_codes - ALLOWED_DEGRADATIONS}")
+        if "forbidden_occupancy_overlap" in rejection_codes and evaluation.occupancy_severity is None:
+            raise ValueError("forced degraded state must have occupancy_severity for forbidden occupancy")
+        if evaluation.cost is not None:
+            raise ValueError("forced degraded state cannot have an optimization cost")
     elif not evaluation.accepted or evaluation.cost is None:
         raise ValueError("normal temporal states must be accepted and scored")
+
 
 
 class TemporalOptimizer:
@@ -220,7 +239,11 @@ class TemporalOptimizer:
         reasons = []
         for index, selection in enumerate(selected):
             if index in forced:
-                reason = "all_candidates_forbidden_degraded"
+                rejection_codes = {code for code, _ in selection.rejections}
+                if rejection_codes == {"forbidden_occupancy_overlap"}:
+                    reason = "all_candidates_forbidden_degraded"
+                else:
+                    reason = f"degraded_{'_'.join(sorted(rejection_codes))}"
             elif index == 0:
                 reason = "initial_selection"
             else:

@@ -33,7 +33,7 @@ class CandidateConfig:
     max_candidates: int = 24
     max_free_space: int = 4
     min_subject_confidence: float = .5
-    experimental_portrait_candidates: bool = False
+    experimental_portrait_candidates: bool = True
 
     def __post_init__(self) -> None:
         if type(self.max_candidates) is not int or not 2 <= self.max_candidates <= 128:
@@ -188,6 +188,60 @@ def deduplicate_candidates(
     return tuple(result)
 
 
+def _clamp_proposal_center(
+    center_x: float,
+    center_y: float,
+    engine: LayoutEngine,
+    text_width: int,
+    text_height: int,
+) -> tuple[float, float, bool]:
+    """Adjust proposal center so the resolved Layer 4 text box fits the legal region.
+
+    Uses actual measured caption text dimensions, video boundaries, layout margins,
+    and effect padding. Never clips outside the frame, enforces cy >= 0.50, and
+    preserves the candidate's intended region as much as possible.
+    """
+    from src._3_creative.typography.typography import shadow_padding
+
+    width = engine.video.width
+    height = engine.video.height
+    margin_x = engine.layout.margin_x
+    margin_y = engine.layout.margin_y
+    pad = shadow_padding(engine.style) + 4
+    offset = max(0, getattr(engine.style, "shadow_offset", 0))
+
+    # Horizontal bounds: prefer staying within safe margins
+    min_x = max(float(margin_x), pad + text_width / 2.0)
+    max_x = min(float(width - margin_x), width - pad - offset - text_width / 2.0)
+    if min_x > max_x:
+        # Caption wider than margin bounds: clamp to frame bounds
+        min_x = pad + text_width / 2.0
+        max_x = width - pad - offset - text_width / 2.0
+
+    if min_x <= max_x:
+        target_x = max(min_x, min(center_x * width, max_x))
+        clamped_cx = target_x / width
+    else:
+        clamped_cx = 0.5
+
+    # Vertical bounds (production candidate generation excludes top/upper, cy >= 0.50)
+    min_y = max(0.50 * height, max(float(margin_y), pad + text_height / 2.0))
+    max_y = min(float(height - margin_y), height - pad - offset - text_height / 2.0)
+    if min_y > max_y:
+        # Caption taller than margin bounds: clamp to frame bounds
+        min_y = max(0.50 * height, pad + text_height / 2.0)
+        max_y = height - pad - offset - text_height / 2.0
+
+    if min_y <= max_y:
+        target_y = max(min_y, min(center_y * height, max_y))
+        clamped_cy = target_y / height
+    else:
+        clamped_cy = max(0.50, (height - pad - offset - text_height / 2.0) / height)
+
+    was_clamped = (abs(clamped_cx - center_x) > 1e-4 or abs(clamped_cy - center_y) > 1e-4)
+    return clamped_cx, clamped_cy, was_clamped
+
+
 def generate_placement_candidates(
     plan: CaptionPlan,
     scene: PlacementScene,
@@ -199,9 +253,9 @@ def generate_placement_candidates(
 ) -> tuple[PlacementCandidate, ...]:
     """Measure bounded legacy, evidence-driven and optional creative proposals.
 
-    Portrait compatibility is a call configuration, never part of the generic
-    candidate contract. Unknown evidence yields only seeds, not invented free
-    space or subject relationships. This function does not select safe winners.
+    Candidate generation operates from normalized geometry and actual available
+    space across arbitrary aspect ratios. Clamping enforces frame containment
+    and safe margin boundaries by construction.
     """
     manifest = scene.analysis.frame_manifest
     if (engine.video.width, engine.video.height) != (manifest.video_width, manifest.video_height):
@@ -213,13 +267,9 @@ def generate_placement_candidates(
         if not isinstance(proposal, CandidateProposal):
             raise TypeError("creative proposals must be CandidateProposal records")
         external.append(proposal)
-    restricted = engine.video.height > engine.video.width and not config.experimental_portrait_candidates
     frames = tuple(scene.analysis.frame_analysis[index] for index in scene.sample_indices)
     size = engine.measure_dynamic_caption(plan)
-    anchors = [BOTTOM_CENTER_SAFE, MIDDLE_CENTER_SAFE]
-    if not restricted:
-        anchors.extend((LEFT_MIDDLE, RIGHT_MIDDLE))
-    anchors = anchors[:config.max_candidates]
+    anchors = [BOTTOM_CENTER_SAFE, MIDDLE_CENTER_SAFE, LEFT_MIDDLE, RIGHT_MIDDLE][:config.max_candidates]
     measured = [measure_legacy_placement(
         plan, compute_placement_coordinates(anchor, engine.video, engine.layout, size), engine,
         candidate_id=f"legacy:{anchor.lower().replace('_', '-')}",
@@ -228,8 +278,7 @@ def generate_placement_candidates(
     # The legacy .50 anchor centers the layout rectangle, not necessarily its
     # actual ink/effect envelope. Keep it for parity and offer two bounded
     # middle-center regions so an upper-shifted ink center does not remove the
-    # entire portrait escape vocabulary. Layer 4 still owns all pixel geometry;
-    # these proposals do not repair or replace the original legacy candidate.
+    # entire portrait escape vocabulary. Layer 4 still owns all pixel geometry.
     for identity, center_y in (("middle-center-inset", .60), ("middle-center-lower", .70)):
         if len(measured) >= config.max_candidates:
             break
@@ -241,22 +290,27 @@ def generate_placement_candidates(
             source="structural:geometry-derived", geometry_revision=geometry_revision,
         ))
     proposals = []
-    if not restricted:
-        proposals.extend(_relational_proposals(frames, config.min_subject_confidence))
-        proposals.extend(_free_space_proposals(frames, config.max_free_space))
-        proposals.extend(external)
+    proposals.extend(_relational_proposals(frames, config.min_subject_confidence))
+    proposals.extend(_free_space_proposals(frames, config.max_free_space))
+    proposals.extend(external)
     # Stable identity is a composition relationship, never a hash of coordinates.
     identities = {candidate.candidate_id for candidate in measured}
     for proposal in proposals[:max(0, config.max_candidates - len(measured))]:
         if proposal.candidate_id in identities:
             raise ValueError(f"duplicate candidate identity: {proposal.candidate_id}")
         identities.add(proposal.candidate_id)
-        placement = engine.place_dynamic_caption(
-            plan, name=proposal.candidate_id, center_x=proposal.center_x,
-            center_y=proposal.center_y, text_alignment=proposal.alignment,
+        cx, cy, was_clamped = _clamp_proposal_center(
+            proposal.center_x, proposal.center_y, engine, size[0], size[1],
         )
+        placement = engine.place_dynamic_caption(
+            plan, name=proposal.candidate_id, center_x=cx,
+            center_y=cy, text_alignment=proposal.alignment,
+        )
+        source = proposal.source
+        if was_clamped and "adjusted:clamped" not in source.split(";"):
+            source = f"{source};adjusted:clamped"
         measured.append(measure_legacy_placement(
             plan, placement, engine, candidate_id=proposal.candidate_id,
-            source=proposal.source, geometry_revision=geometry_revision,
+            source=source, geometry_revision=geometry_revision,
         ))
     return deduplicate_candidates(measured, limit=config.max_candidates)

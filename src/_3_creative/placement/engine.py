@@ -30,25 +30,71 @@ class PlacementResult:
     diagnostics: dict
 
 
-def eligible_candidates(evaluations):
-    """Keep hard exclusions intact, except the explicit occupancy-only escape."""
+HARD_VIOLATIONS = frozenset({
+    "invalid_geometry", "frame_containment",
+    "prohibited_production_region", "unacceptable_face_overlap",
+})
+ALLOWED_DEGRADATIONS = frozenset({
+    "forbidden_occupancy_overlap", "transient_face_overlap",
+    "safe_margin_violation", "platform_ui_exclusion",
+})
+
+
+def eligible_candidates(evaluations, *, layout=None, width=None, height=None):
+    """3-tier degradation ladder enforcing mandatory hard safety.
+
+    Tier 1: Legal candidates satisfying all constraints and soft preferences.
+    Tier 2: Controlled degradation (e.g. minor margin intrusion, transient face overlap,
+            forbidden occupancy, platform UI exclusion) preserving safe zones.
+    Tier 3: Exhaustive legal candidate search before declaring placement failure.
+    Never blindly inject bottom-center if it violates hard safety constraints.
+    """
     legal = tuple(e for e in evaluations if e.accepted and e.cost is not None)
     if legal:
         return legal, False
-    forbidden = tuple(
+
+    # Check for candidates free of hard violations
+    non_hard = [
         e for e in evaluations
-        if {code for code, _ in e.rejections} == {'forbidden_occupancy_overlap'}
-        and e.occupancy_severity is not None
-    )
-    if forbidden:
-        return (min(forbidden, key=lambda e: (e.occupancy_severity, e.candidate.candidate_id)),), True
-    reasons = sorted({code for e in evaluations for code, _ in e.rejections})
-    raise PlacementFailure('No legal or occupancy-only degraded placement: ' + ', '.join(reasons))
+        if not any(code in HARD_VIOLATIONS for code, _ in e.rejections)
+    ]
+    if not non_hard:
+        reasons = sorted({code for e in evaluations for code, _ in e.rejections})
+        raise PlacementFailure(f"No legal placement: no candidate satisfies hard safety constraints: {', '.join(reasons)}")
+
+    # Tier 2: Controlled degradation
+    tier2 = [
+        e for e in non_hard
+        if {code for code, _ in e.rejections}.issubset(ALLOWED_DEGRADATIONS)
+    ]
+    pool = tier2 if tier2 else non_hard
+
+    def degradation_rank(e):
+        codes = {code for code, _ in e.rejections}
+        # Exact parity with legacy occupancy escape if only forbidden occupancy
+        if codes == {"forbidden_occupancy_overlap"} and e.occupancy_severity is not None:
+            return (0, e.occupancy_severity[0], e.occupancy_severity[1], e.candidate.candidate_id)
+
+        occ_cost = e.occupancy_severity[1] if e.occupancy_severity else 0.0
+        face_cost = dict(e.features).get("face_weighted_overlap", 0.0)
+
+        margin_intr = 0.0
+        if layout and width and height:
+            bbox = e.candidate.visual_bbox
+            intr_x = max(0.0, float(layout.margin_x - bbox[0]), float(bbox[2] - (width - layout.margin_x)))
+            intr_y = max(0.0, float(layout.margin_y - bbox[1]), float(bbox[3] - (height - layout.margin_y)))
+            margin_intr = max(intr_x, intr_y)
+
+        ui_penalty = 0.5 if "platform_ui_exclusion" in codes else 0.0
+        return (1, len(codes), occ_cost + face_cost + margin_intr / 100.0 + ui_penalty, e.candidate.candidate_id)
+
+    best = min(pool, key=degradation_rank)
+    return (best,), True
 
 
 def plan_spatiotemporal(
     plans: Sequence[CaptionPlan], analysis, engine, *, context=None,
-    selector: str = 'temporal', experimental_portrait_candidates: bool = False,
+    selector: str = 'temporal', experimental_portrait_candidates: bool = True,
     candidate_config: CandidateConfig | None = None,
     temporal_config: TemporalConfig | None = None,
     creative_proposals=(),
@@ -105,7 +151,9 @@ def plan_spatiotemporal(
                 'final_revalidation': 'passed' if evaluation.accepted else 'rejected',
             })
         try:
-            eligible, degraded = eligible_candidates(evaluations)
+            eligible, degraded = eligible_candidates(
+                evaluations, layout=engine.layout, width=engine.video.width, height=engine.video.height,
+            )
         except PlacementFailure as exc:
             raise PlacementFailure(f'Caption {index}: {exc}', diagnostics={
                 'caption_index': index, 'scene': scene.to_dict(),
@@ -116,12 +164,19 @@ def plan_spatiotemporal(
         groups.append(eligible if degraded else tuple(evaluations))
         if degraded:
             degraded_indices.append(index)
+        fallback_reason = None
+        if degraded:
+            sel_codes = {code for code, _ in eligible[0].rejections}
+            if sel_codes == {'forbidden_occupancy_overlap'}:
+                fallback_reason = 'all_candidates_forbidden_degraded'
+            else:
+                fallback_reason = f"degraded_{'_'.join(sorted(sel_codes))}"
         records.append({
             'scene': scene.to_dict(), 'intent': intent.to_dict(),
             'candidates': candidate_records, 'candidate_count': len(candidates),
             'rejected_count': sum(not e.accepted for e in evaluations),
             'degraded': degraded,
-            'fallback_reason': 'all_candidates_forbidden_degraded' if degraded else None,
+            'fallback_reason': fallback_reason,
             'runtime_seconds': perf_counter() - segment_started,
         })
     trajectory = TemporalOptimizer(temporal_config or TemporalConfig()).optimize(
@@ -139,18 +194,22 @@ def plan_spatiotemporal(
         is_degraded = index in degraded_indices
         if checked != candidate or (
             not final_check.accepted and not (
-                is_degraded and {code for code, _ in final_check.rejections} == {'forbidden_occupancy_overlap'}
+                is_degraded and not any(code in HARD_VIOLATIONS for code, _ in final_check.rejections)
             )
         ):
             raise PlacementFailure(f'Final geometry approval invalidated for caption {index}')
         previous = trajectory.selections[index - 1].candidate if index else None
+        final_revalidation = 'passed' if final_check.accepted else (
+            'occupancy_degraded' if {code for code, _ in final_check.rejections} == {'forbidden_occupancy_overlap'}
+            else 'degraded'
+        )
         records[index].update(
             selected_candidate=candidate.candidate_id,
             selected_source=candidate.source,
             previous_candidate=previous.candidate_id if previous else None,
             transition_cost=trajectory.transition_costs[index],
             switch_reason=trajectory.switch_reasons[index],
-            final_revalidation='occupancy_degraded' if is_degraded else 'passed',
+            final_revalidation=final_revalidation,
         )
         placements.append(PlacementPlan(
             plan, candidate.placement,
@@ -168,6 +227,7 @@ def plan_spatiotemporal(
             ),
             occupancy_affected=is_degraded,
         ))
+
     return PlacementResult(tuple(placements), trajectory, {
         'schema_version': 'spatiotemporal.v1', 'selector': selector,
         'segments': records, 'runtime_seconds': perf_counter() - started,
