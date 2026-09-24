@@ -98,7 +98,8 @@ def test_allow_edge_strengthening_false_prevents_tier_2_mutation():
     assert resolved_all_forbidden.adaptation_tier == 0
 
 
-def test_allow_backing_false_prevents_tier_3_backplate_activation():
+def test_allow_backing_true_activates_tier_3_backplate_on_extreme_bright():
+    """Production decision: allow_backing=True — Tier 3 backplate activates on extreme bright bg."""
     video = VideoInfo(1920, 1080, 30.0, 5.0)
     base_plan = resolve_visual_style_plan(video, StyleConfig(style_v3=True))
     base_style = StyleConfig(style_v3=True, font_size=50, backplate_enabled=False)
@@ -107,19 +108,19 @@ def test_allow_backing_false_prevents_tier_3_backplate_activation():
     # Frame with luma = 235 (Tier 3 range: L >= 225)
     frames = [_make_dummy_frame(1.5, 235)]
 
-    # 1. Default policy (allow_backing=False): Backplate activation is PREVENTED
-    assert base_plan.contrast_policy.allow_backing is False
+    # 1. Default V3 policy (allow_backing=True): Tier 3 backplate ACTIVATES
+    assert base_plan.contrast_policy.allow_backing is True
     adapter_default = ContrastSafetyAdapter(base_plan, analyses=frames, video_size=(1920, 1080))
     resolved_default = adapter_default.resolve_caption_style(base_style, geom)
-    assert resolved_default.backplate_enabled is False
-    assert resolved_default.adaptation_tier != 3  # Falls back to Tier 2 edge strengthening
+    assert resolved_default.adaptation_tier == 3
+    assert resolved_default.backplate_enabled is True
+    assert resolved_default.backplate_color == "#000000"
+    assert resolved_default.backplate_alpha >= 125
 
-    # 2. With allow_backing=True: Tier 3 backplate activates
-    policy_backing = replace(base_plan.contrast_policy, allow_backing=True)
-    plan_backing = replace(base_plan, contrast_policy=policy_backing)
-    adapter_backing = ContrastSafetyAdapter(plan_backing, analyses=frames, video_size=(1920, 1080))
-    resolved_backing = adapter_backing.resolve_caption_style(base_style, geom)
-    assert resolved_backing.adaptation_tier == 3
-    assert resolved_backing.backplate_enabled is True
-    assert resolved_backing.backplate_color == "#000000"
-    assert resolved_backing.backplate_alpha >= 125
+    # 2. With allow_backing=False explicitly: falls back to Tier 2 edge strengthening
+    policy_no_backing = replace(base_plan.contrast_policy, allow_backing=False)
+    plan_no_backing = replace(base_plan, contrast_policy=policy_no_backing)
+    adapter_no_backing = ContrastSafetyAdapter(plan_no_backing, analyses=frames, video_size=(1920, 1080))
+    resolved_no_backing = adapter_no_backing.resolve_caption_style(base_style, geom)
+    assert resolved_no_backing.backplate_enabled is False
+    assert resolved_no_backing.adaptation_tier != 3  # Falls back to Tier 2 edge strengthening

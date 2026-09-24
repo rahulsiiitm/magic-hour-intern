@@ -316,7 +316,10 @@ def resolve_visual_style_plan(
         target_contrast_ratio=4.5,
         allow_shadow_strengthening=True,
         allow_edge_strengthening=True,
-        allow_backing=False,
+        # Tier 3 emergency backing: enabled for extreme bright / blown-out backgrounds
+        # (mean_luma >= 225 or worst_luma >= 245). Activates a subtle dark backplate
+        # to restore readability when Tier 0-2 adaptations are insufficient.
+        allow_backing=True,
         allow_foreground_flip=False,
     )
 
