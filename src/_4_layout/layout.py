@@ -483,6 +483,17 @@ class LayoutEngine:
             if not plan.caption.words:
                 continue
 
+            # If plan does not already carry an authoritative MotionStylePlan, resolve one for this engine's style
+            engine_motion_plan = getattr(plan, "motion_style_plan", None)
+            if engine_motion_plan is None or (
+                hasattr(self.style, "caption_enter_y_offset_ratio")
+                and engine_motion_plan.caption_enter_y_offset_ratio != self.style.caption_enter_y_offset_ratio
+            ):
+                from .._3_creative.motion.motion_style_plan import resolve_motion_style_plan
+                engine_motion_plan = resolve_motion_style_plan(
+                    plan, self.style, is_creative_engine=self._is_creative_engine,
+                )
+
             positioned = self._position_dynamic_caption(
                 plan,
                 placements.get(id(plan)),
@@ -560,6 +571,7 @@ class LayoutEngine:
                         word_states, anim_dur, anim_status = self._v3_word_states(
                             plan, positioned, active_index, c_start, c_end,
                             caption_entrance=(active_index == first_emitted_index),
+                            motion_plan=engine_motion_plan,
                         )
                         states.extend(word_states)
                         state_plans.extend([plan] * len(word_states))
@@ -943,7 +955,7 @@ class LayoutEngine:
         return intervals
 
     def _v3_word_states(
-        self, plan, positioned, active_index, start, end, *, caption_entrance=False,
+        self, plan, positioned, active_index, start, end, *, caption_entrance=False, motion_plan=None,
     ) -> tuple[list[SubtitleState], float, str]:
         """Reveal into final slots; the initial visible prefix owns the entrance."""
         duration = end - start
@@ -952,38 +964,28 @@ class LayoutEngine:
         definition = MAGIC_HOUR_STYLE_V3
         role = self._font_role(plan, active_index)
         highlight = role in (FontRole.HIGHLIGHT, FontRole.NUMERIC)
+        # Phase 2D: Consume resolved MotionStylePlan from Layer 3
+        if motion_plan is None:
+            motion_plan = getattr(plan, "motion_style_plan", None)
+        if motion_plan is None or motion_plan.enable_animation != self.style.enable_animation:
+            from .._3_creative.motion.motion_style_plan import resolve_motion_style_plan
+            motion_plan = resolve_motion_style_plan(plan, self.style, is_creative_engine=self._is_creative_engine)
+
         nominal_reveal = (
-            self.style.highlight_reveal_duration_ms / 1000.0
+            motion_plan.highlight_reveal_duration_ms / 1000.0
             if highlight
-            else self.style.word_reveal_duration_ms / 1000.0
+            else motion_plan.word_reveal_duration_ms / 1000.0
         )
         scale_start = (
-            self.style.highlight_reveal_scale_start
-            if highlight and self.style.highlight_reveal_scale_start is not None
-            else definition.highlight_reveal_scale if highlight
-            else definition.normal_reveal_scale
+            motion_plan.highlight_reveal_scale
+            if highlight
+            else motion_plan.normal_reveal_scale
         )
 
-        caption_enter = caption_entrance and getattr(self.style, "caption_enter_enabled", False)
-        nominal_enter = self.style.caption_enter_duration_ms / 1000.0
-        intent = getattr(plan, "emphasis_intent", None)
-        tp = getattr(plan, "treatment_plan", None)
-        if tp is not None and self._is_creative_engine:
-            from .._3_creative.planning.caption_treatment_director import AnimationProfileId
-            if tp.animation_profile == AnimationProfileId.EMOTIONAL_LAND:
-                nominal_enter = min(0.260, nominal_enter * 1.15)
-                nominal_reveal = min(0.200, nominal_reveal * 1.15)
-            elif tp.animation_profile == AnimationProfileId.TECH_SPEC:
-                nominal_enter = max(0.120, nominal_enter * 0.85)
-                nominal_reveal = max(0.090, nominal_reveal * 0.85)
-            elif tp.animation_profile == AnimationProfileId.IMPACT:
-                nominal_enter = max(0.130, nominal_enter * 0.90)
-        elif intent in ("emotional", "reflective", "soft"):
-            nominal_enter = min(0.260, nominal_enter * 1.15)
-        elif intent in ("confident", "impact", "excited"):
-            nominal_enter = max(0.130, nominal_enter * 0.90)
+        caption_enter = caption_entrance and motion_plan.caption_enter_enabled
+        nominal_enter = motion_plan.caption_enter_duration_ms / 1000.0
 
-        if (not self.style.enable_animation or duration < 0.10
+        if (not motion_plan.enable_animation or duration < 0.10
                 or (nominal_enter if caption_enter else nominal_reveal) <= 0):
             steps = [(start, end, 1.0, 1.0, 0, False, 1.0)]
             anim_dur = 0.0
@@ -992,9 +994,9 @@ class LayoutEngine:
             nominal = nominal_enter if caption_enter else nominal_reveal
             anim_dur = min(nominal, duration * .75)
             anim_status = "full" if anim_dur >= nominal - 1e-4 else "shortened"
-            initial_scale = self.style.caption_enter_scale_start if caption_enter else scale_start
-            max_y_shift = (max(2, round(self.style.font_size * self.style.caption_enter_y_offset_ratio))
-                           if caption_enter and self.style.caption_enter_y_offset_ratio > 0 else 0)
+            initial_scale = motion_plan.caption_enter_scale_start if caption_enter else scale_start
+            max_y_shift = (max(2, round(self.style.font_size * motion_plan.caption_enter_y_offset_ratio))
+                           if caption_enter and motion_plan.caption_enter_y_offset_ratio > 0 else 0)
             # Ease through intermediate frames instead of jumping from a dim
             # image to full opacity. The next word's onset remains unchanged.
             count = max(3, ceil(anim_dur * max(30, self.video.fps)))
@@ -1016,20 +1018,7 @@ class LayoutEngine:
         phrase_span_indices = set(phrase_span)
         is_phrase_completing = bool(phrase_span) and active_index == phrase_span[-1]
 
-        if tp is not None and self._is_creative_engine:
-            from .._3_creative.planning.caption_treatment_director import AnimationProfileId
-            if tp.animation_profile == AnimationProfileId.EMOTIONAL_LAND:
-                settle_rate = 0.45
-            elif tp.animation_profile in (AnimationProfileId.TECH_SPEC, AnimationProfileId.IMPACT):
-                settle_rate = 0.75
-            else:
-                settle_rate = 0.60
-        else:
-            settle_rate = (
-                0.45 if intent in ("emotional", "reflective", "soft")
-                else 0.70 if intent in ("confident", "impact", "excited")
-                else 0.60
-            )
+        settle_rate = motion_plan.settle_rate
 
         result = []
         for sub_start, sub_end, factor, opacity, y_shift, is_enter, progress in steps:

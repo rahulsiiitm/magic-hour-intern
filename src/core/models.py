@@ -157,6 +157,7 @@ class CaptionPlan:
     primary_span: tuple[int, ...] = ()
     keyword_spans: tuple[tuple[int, ...], ...] = ()
     prominence_reasons: tuple[str, ...] = ()
+    motion_style_plan: Any | None = None
 
     @property
     def keywords(self) -> list[str]:

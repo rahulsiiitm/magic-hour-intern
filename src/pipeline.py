@@ -882,6 +882,18 @@ def run_pipeline(
                     if i < len(treatments) else plans[i]
                     for i in range(len(plans))
                 ]
+                from src._3_creative.motion.motion_style_plan import resolve_motion_style_plan
+                plans = [
+                    replace(
+                        plan,
+                        motion_style_plan=resolve_motion_style_plan(
+                            plan,
+                            creative_style if config.creative_style else resolved_style,
+                            is_creative_engine=True,
+                        ),
+                    )
+                    for plan in plans
+                ]
 
             if bible.numeric_font and bible.numeric_font in FONT_REGISTRY:
                 num_path = str(FONT_REGISTRY[bible.numeric_font].path)
