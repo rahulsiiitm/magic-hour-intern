@@ -169,7 +169,7 @@ CAPTION_STYLE_PRESETS.update({
         CAPTION_STYLE_PRESETS[CaptionStylePresetName.EDUCATIONAL_FOCUS],
         name=CaptionStylePresetName.PODCAST_SHORT_CLEAN,
         primary_font="inter_bold", hero_font="montserrat_extra_bold",
-        font_size_multiplier=0.85, hero_scale=1.48, hero_color="#FFFFFF",
+        font_size_multiplier=1.00, hero_scale=1.20, hero_color="#FFFFFF",
         primary_tracking_em=-0.015, highlight_tracking_em=-0.020,
         caption_enter_y_offset_ratio=0.0, caption_enter_scale_start=1.0,
         word_reveal_duration_ms=80, highlight_reveal_duration_ms=110,
@@ -178,12 +178,13 @@ CAPTION_STYLE_PRESETS.update({
     CaptionStylePresetName.PODCAST_SHORT_EDITORIAL: replace(
         CAPTION_STYLE_PRESETS[CaptionStylePresetName.CREATOR_STORY],
         name=CaptionStylePresetName.PODCAST_SHORT_EDITORIAL,
-        primary_font="manrope_extra_bold", hero_font="italianno_regular",
-        font_size_multiplier=1.50, hero_scale=1.48, hero_color="#FFF9EF",
+        primary_font="montserrat_semibold", hero_font="italianno_regular",
+        font_size_multiplier=1.00, hero_scale=1.45, hero_color="#FFF9EF",
         caption_enter_y_offset_ratio=0.0, caption_enter_scale_start=1.0,
         word_reveal_duration_ms=100, highlight_reveal_duration_ms=140,
         hero_reveal_scale_start=0.98, glow_enabled=False,
     ),
+
 })
 
 for name, font in (
@@ -194,6 +195,7 @@ for name, font in (
         CAPTION_STYLE_PRESETS[CaptionStylePresetName.PODCAST_SHORT_EDITORIAL],
         name=name, hero_font=font,
     )
+
 
 CAPTION_STYLE_PRESETS[CaptionStylePresetName.UNIVERSAL_FALLBACK] = CaptionStylePreset(
     CaptionStylePresetName.UNIVERSAL_FALLBACK,
@@ -452,16 +454,31 @@ def caption_style_preset_metadata(
         "font_profile": pair.key,
         "normal_font_category": resolved_category.value,
         "normal_font_key": primary.key,
-        "normal_font_family": FONT_FAMILY_BY_KEY[primary.key],
-        "normal_typography_class": FONT_TYPOGRAPHY_CLASS_BY_KEY[primary.key],
+        "normal_font_family": FONT_FAMILY_BY_KEY.get(primary.key, primary.family),
+        "normal_requested_family": primary.requested_family or FONT_FAMILY_BY_KEY.get(primary.key, primary.family),
+        "normal_resolved_family": primary.family,
+        "normal_typography_class": FONT_TYPOGRAPHY_CLASS_BY_KEY.get(primary.key, primary.category),
         "normal_font_file": str(primary.path),
-        "normal_weight": FONT_STYLE_BY_KEY[primary.key],
+        "normal_actual_file": str(primary.path),
+        "normal_weight": FONT_STYLE_BY_KEY.get(primary.key, str(primary.weight)),
+        "normal_requested_weight": primary.requested_weight or primary.weight,
+        "normal_resolved_weight": primary.weight,
+        "normal_is_alias": primary.is_alias,
+        "normal_fallback_reason": primary.fallback_reason,
         "hero_font_category": resolved_category.value,
         "hero_font_key": hero.key,
-        "hero_font_family": FONT_FAMILY_BY_KEY[hero.key],
-        "hero_typography_class": FONT_TYPOGRAPHY_CLASS_BY_KEY[hero.key],
+        "hero_font_family": FONT_FAMILY_BY_KEY.get(hero.key, hero.family),
+        "hero_requested_family": hero.requested_family or FONT_FAMILY_BY_KEY.get(hero.key, hero.family),
+        "hero_resolved_family": hero.family,
+        "hero_typography_class": FONT_TYPOGRAPHY_CLASS_BY_KEY.get(hero.key, hero.category),
         "hero_font_file": str(hero.path),
-        "hero_weight": FONT_STYLE_BY_KEY[hero.key],
+        "hero_actual_file": str(hero.path),
+        "hero_weight": FONT_STYLE_BY_KEY.get(hero.key, str(hero.weight)),
+        "hero_requested_weight": hero.requested_weight or hero.weight,
+        "hero_resolved_weight": hero.weight,
+        "hero_is_alias": hero.is_alias,
+        "hero_fallback_reason": hero.fallback_reason,
+        "optical_diagnostics": typography.optical_diagnostics,
         "body_scale": style.normal_scale,
         "base_size_multiplier": preset.font_size_multiplier,
         "font_size": style.font_size,
@@ -477,6 +494,7 @@ def caption_style_preset_metadata(
         "max_emphasis_words": style.editorial_word_limit,
         "fallback_used": fallback_used,
         "fallback_reason": fallback_reason,
+
         "animation_policy": preset.animation_policy.value,
         "animation": {
             "enabled": style.enable_animation,

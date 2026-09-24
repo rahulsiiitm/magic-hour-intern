@@ -144,6 +144,6 @@ def select_short_form_preset(
     """Use format routing after classification and preserve explicit typography."""
     if not is_v3 or manual_preset is not None or podcast_format is not PodcastFormat.SHORT_CLIP:
         return None
-    if category in (ContentCategory.PODCAST_INTERVIEW, ContentCategory.TALKING_HEAD):
+    if category is ContentCategory.PODCAST_INTERVIEW:
         return resolve_caption_style_preset(CaptionStylePresetName.PODCAST_SHORT_EDITORIAL)
     return None

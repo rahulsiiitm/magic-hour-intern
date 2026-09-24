@@ -12,7 +12,7 @@ from src._3_creative.style.style_profiles import ContentCategory, resolve_podcas
 
 @pytest.mark.parametrize("category,duration,v3,manual,expected", [
     (ContentCategory.PODCAST_INTERVIEW, 19.733, True, None, "podcast-short-editorial"),
-    (ContentCategory.TALKING_HEAD, 24.9, True, None, "podcast-short-editorial"),
+    (ContentCategory.TALKING_HEAD, 24.9, True, None, None),
     (ContentCategory.PODCAST_INTERVIEW, 60, True, None, "podcast-short-editorial"),
     (ContentCategory.PODCAST_INTERVIEW, 60.01, True, None, None),
     (ContentCategory.PRODUCT_TECH, 20, True, None, None),
@@ -27,7 +27,6 @@ def test_routing(category, duration, v3, manual, expected):
 
 @pytest.mark.parametrize("category,expected", [
     (ContentCategory.PODCAST_INTERVIEW, "podcast-short-editorial"),
-    (ContentCategory.TALKING_HEAD, "podcast-short-editorial"),
 ])
 def test_pipeline_keeps_reference_style_out_of_generic_creative_director(tmp_path, category, expected):
     source = tmp_path / "input.mp4"
