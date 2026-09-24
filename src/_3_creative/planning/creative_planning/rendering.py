@@ -37,7 +37,14 @@ def compile_treatment(treatment, original, base, *, manual_style=False):
         caption_enter_enabled=treatment.animation != "none",
         creative_accent_roles=(),
     ))
-    plan = replace(original, treatment_plan=None, v3_hero_index=treatment.emphasis[0] if treatment.emphasis else None)
+    from ...motion.motion_style_plan import resolve_motion_style_plan
+    motion_plan = resolve_motion_style_plan(original, style, is_creative_engine=False)
+    plan = replace(
+        original,
+        treatment_plan=None,
+        v3_hero_index=treatment.emphasis[0] if treatment.emphasis else None,
+        motion_style_plan=motion_plan,
+    )
     policy = CaptionCompositionPolicy(composition=CaptionComposition.INLINE,
                                        hero_span=treatment.emphasis, hero_uppercase=treatment.uppercase)
     if not style.style_v3:

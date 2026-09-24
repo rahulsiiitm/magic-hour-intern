@@ -1679,51 +1679,5 @@ class PodcastPlacementPlanner:
         return results, decisions
 
 
-def trim_post_speech_tails_at_cuts(
-    states: list[SubtitleState],
-    plans: list[CaptionPlan],
-    cut_timestamps: Sequence[float],
-) -> tuple[list[SubtitleState], list[dict]]:
-    """Expire silent visual holds at cut boundaries; speech is never truncated."""
-    if not states or not plans or not cut_timestamps:
-        return states, []
-
-    owners = {(w.start, w.end): i for i, p in enumerate(plans) for w in p.caption.words}
-    speech_ends = {
-        i: max((w.end for w in p.caption.words), default=p.caption.end)
-        for i, p in enumerate(plans)
-    }
-
-    cuts = sorted(cut_timestamps)
-    trimmed_states: list[SubtitleState] = []
-    trim_records: list[dict] = []
-
-    for state in states:
-        indices = {owners[(w.raw_start, w.raw_end)] for w in state.rendered_words if (w.raw_start, w.raw_end) in owners}
-        if len(indices) != 1:
-            trimmed_states.append(state)
-            continue
-
-        plan_idx = indices.pop()
-        speech_end = speech_ends[plan_idx]
-
-        if state.end > speech_end:
-            post_cut = next((c for c in cuts if speech_end <= c < state.end), None)
-            if post_cut is not None:
-                if state.start < post_cut:
-                    trimmed_states.append(replace(state, end=post_cut))
-                    trim_records.append({
-                        "plan_index": plan_idx,
-                        "caption_text": plans[plan_idx].caption.text,
-                        "speech_end": speech_end,
-                        "original_state_start": state.start,
-                        "original_state_end": state.end,
-                        "trimmed_end": post_cut,
-                        "cut_timestamp": post_cut,
-                        "clipped_duration": state.end - post_cut,
-                    })
-                continue
-
-        trimmed_states.append(state)
-
-    return trimmed_states, trim_records
+# Re-export from canonical Layer 4 temporal layout module for backward compatibility
+from ..._4_layout.temporal import trim_post_speech_tails_at_cuts

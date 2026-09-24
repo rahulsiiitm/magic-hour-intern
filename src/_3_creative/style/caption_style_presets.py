@@ -427,6 +427,7 @@ def apply_caption_style_preset(
         white_glow_alpha=preset.glow_alpha,
         white_glow_highlight_alpha=preset.glow_highlight_alpha,
         white_glow_blur_ratio=preset.glow_blur_ratio,
+        caption_style_preset_source=preset.name.value,
     )
 
 

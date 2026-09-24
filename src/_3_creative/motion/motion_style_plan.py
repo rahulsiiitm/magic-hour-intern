@@ -13,14 +13,31 @@ from src.core.models import CaptionPlan, StyleConfig
 from ..style.styles import MAGIC_HOUR_STYLE_V3
 
 
+from enum import Enum
+
 MOTION_STYLE_PLAN_SCHEMA_VERSION = "motion-style-plan.v1"
+
+
+class MotionResolutionSource(str, Enum):
+    """Canonical classification of motion configuration authority."""
+
+    STYLE_DEFAULT = "style_default"
+    PRESET = "preset"
+    GENRE_DEFAULT = "genre_default"
+    CREATIVE_STYLE = "creative_style"
+    TREATMENT_PLAN = "treatment_plan"
+    EMPHASIS_INTENT = "emphasis_intent"
+    DESIGN_SYSTEM = "design_system"
+    CONTEXTUAL_PLANNING = "contextual_planning"
+    MANUAL_OVERRIDE = "manual_override"
+    FALLBACK = "fallback"
 
 
 @dataclass(frozen=True)
 class MotionProvenance:
     """Audit trail for motion parameter resolution."""
 
-    source: str  # "treatment_plan" | "emphasis_intent" | "style_default" | "fallback"
+    source: str  # MotionResolutionSource value
     animation_profile: str | None = None
     emphasis_intent: str | None = None
     duration_multiplier: float = 1.0
@@ -57,6 +74,7 @@ class MotionStylePlan:
     # Safety & Constraints
     enable_animation: bool = True
     perceptual_word_offset_ms: int = 30
+    word_reveal_delay_ms: int = 0
     minimum_state_duration_ms: float = 30.0
 
     # Provenance
@@ -71,6 +89,7 @@ def resolve_motion_style_plan(
     style: StyleConfig,
     *,
     is_creative_engine: bool | None = None,
+    source: MotionResolutionSource | str | None = None,
 ) -> MotionStylePlan:
     """Resolve an explicit, immutable MotionStylePlan for one caption.
 
@@ -96,6 +115,7 @@ def resolve_motion_style_plan(
     )
 
     perceptual_offset = getattr(style, "perceptual_word_offset_ms", 30)
+    word_reveal_delay_ms = int(getattr(style, "word_reveal_delay_ms", 0) or 0)
     enable_animation = getattr(style, "enable_animation", True)
 
     if is_creative_engine is None:
@@ -104,19 +124,28 @@ def resolve_motion_style_plan(
     intent = getattr(plan, "emphasis_intent", None)
     tp = getattr(plan, "treatment_plan", None)
 
-    source = "style_default"
+    explicit_source = source.value if isinstance(source, MotionResolutionSource) else (str(source) if source else None)
+    resolved_source = explicit_source or MotionResolutionSource.STYLE_DEFAULT.value
     profile_id = None
     mult = 1.0
     prosody_applied = False
     reasons: list[str] = []
 
+    preset_source = getattr(style, "caption_style_preset_source", None)
+    if preset_source and preset_source != "none":
+        reasons.append(f"preset:{preset_source}")
+        if explicit_source is None:
+            resolved_source = MotionResolutionSource.PRESET.value
+
     if tp is not None and is_creative_engine:
         from ..planning.caption_treatment_director import AnimationProfileId
         ap = getattr(tp, "animation_profile", None)
         profile_id = getattr(ap, "value", str(ap)) if ap is not None else None
-        source = "treatment_plan"
+        if explicit_source is None:
+            resolved_source = MotionResolutionSource.TREATMENT_PLAN.value
         if getattr(tp, "motion_factors", None) is not None:
             prosody_applied = True
+            reasons.append("prosody:active")
 
         if ap == AnimationProfileId.EMOTIONAL_LAND:
             nominal_enter = min(0.260, nominal_enter * 1.15)
@@ -143,21 +172,28 @@ def resolve_motion_style_plan(
     elif intent in ("emotional", "reflective", "soft"):
         nominal_enter = min(0.260, nominal_enter * 1.15)
         settle_rate = 0.45
-        source = "emphasis_intent"
+        if explicit_source is None:
+            resolved_source = MotionResolutionSource.EMPHASIS_INTENT.value
         mult = 1.15
         reasons.append(f"intent:{intent}")
     elif intent in ("confident", "impact", "excited"):
         nominal_enter = max(0.130, nominal_enter * 0.90)
         settle_rate = 0.70
-        source = "emphasis_intent"
+        if explicit_source is None:
+            resolved_source = MotionResolutionSource.EMPHASIS_INTENT.value
         mult = 0.90
         reasons.append(f"intent:{intent}")
     else:
         settle_rate = 0.60
         reasons.append("default_v3")
 
+    if not enable_animation:
+        reasons.append("motion:disabled")
+    if caption_enter_enabled:
+        reasons.append("entrance:enabled")
+
     provenance = MotionProvenance(
-        source=source,
+        source=resolved_source,
         animation_profile=profile_id,
         emphasis_intent=intent,
         duration_multiplier=mult,
@@ -178,6 +214,7 @@ def resolve_motion_style_plan(
         settle_rate=settle_rate,
         enable_animation=enable_animation,
         perceptual_word_offset_ms=perceptual_offset,
+        word_reveal_delay_ms=word_reveal_delay_ms,
         minimum_state_duration_ms=30.0,
         provenance=provenance,
     )

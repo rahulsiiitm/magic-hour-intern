@@ -511,6 +511,7 @@ class StyleConfig:
     optical_core_glow_alpha: int = 220
     optical_core_glow_blur_ratio: float = 0.035
     visual_style_plan: Any = None
+    caption_style_preset_source: str = "none"
 
 
 @dataclass

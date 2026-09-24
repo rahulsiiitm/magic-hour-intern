@@ -26,8 +26,8 @@ from src._2_speech.caption_chunker import (
 from src._3_creative.placement.podcast_placement import (
     PodcastPlacementPlanner,
     PodcastStabilityConfig,
-    trim_post_speech_tails_at_cuts,
 )
+from src._4_layout.temporal import trim_post_speech_tails_at_cuts
 from src._5_render import compose
 from src._1_understanding.content_classification import (
     GenreFusion,

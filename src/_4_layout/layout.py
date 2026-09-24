@@ -483,30 +483,14 @@ class LayoutEngine:
             if not plan.caption.words:
                 continue
 
-            # If plan does not already carry an authoritative MotionStylePlan matching this engine's style, resolve one
-            engine_motion_plan = getattr(plan, "motion_style_plan", None)
-            if (
-                engine_motion_plan is None
-                or (
-                    hasattr(self.style, "highlight_reveal_scale_start")
-                    and self.style.highlight_reveal_scale_start is not None
-                    and engine_motion_plan.highlight_reveal_scale != self.style.highlight_reveal_scale_start
-                )
-                or (
-                    hasattr(self.style, "caption_enter_y_offset_ratio")
-                    and engine_motion_plan.caption_enter_y_offset_ratio != self.style.caption_enter_y_offset_ratio
-                )
-                or (
-                    hasattr(self.style, "enable_animation")
-                    and engine_motion_plan.enable_animation != self.style.enable_animation
-                )
-            ):
-                from .._3_creative.motion.motion_style_plan import resolve_motion_style_plan
-                engine_motion_plan = resolve_motion_style_plan(
-                    plan, self.style, is_creative_engine=self._is_creative_engine,
-                )
-            if getattr(plan, "motion_style_plan", None) is None:
-                object.__setattr__(plan, "motion_style_plan", engine_motion_plan)
+            # Phase 2D: Always resolve a fresh MotionStylePlan against this engine's
+            # final effective style. self.style is frozen at engine construction time
+            # and is the authoritative source for all motion parameters. No partial
+            # field comparison is needed — resolution is always deterministic and cheap.
+            from .._3_creative.motion.motion_style_plan import resolve_motion_style_plan
+            engine_motion_plan = resolve_motion_style_plan(
+                plan, self.style, is_creative_engine=self._is_creative_engine,
+            )
 
             positioned = self._position_dynamic_caption(
                 plan,
@@ -544,7 +528,7 @@ class LayoutEngine:
                         perceptual_offset_ms=engine_motion_plan.perceptual_word_offset_ms,
                     )
                 else:
-                    raw_delay = getattr(self.style, "word_reveal_delay_ms", 0)
+                    raw_delay = engine_motion_plan.word_reveal_delay_ms
                     delay = max(0.0, (raw_delay if raw_delay is not None else 0) / 1000.0)
                     legacy_intervals = self._v3_calibrated_intervals(
                         words, caption_end_bound, delay,
@@ -613,8 +597,8 @@ class LayoutEngine:
                         reveal_animation_duration=round(anim_dur, 4),
                         animation_status=anim_status,
                         desired_visual_start=aligned_s + (
-                            (self.style.perceptual_word_offset_ms if is_anchored
-                            else (self.style.word_reveal_delay_ms or 0)) / 1000.0
+                            (engine_motion_plan.perceptual_word_offset_ms if is_anchored
+                            else (engine_motion_plan.word_reveal_delay_ms or 0)) / 1000.0
                         ),
                         actual_visual_start=actual_visual_start,
                         effective_delay_ms=round((actual_visual_start - w.raw_start) * 1000.0, 2),
@@ -989,10 +973,11 @@ class LayoutEngine:
         definition = MAGIC_HOUR_STYLE_V3
         role = self._font_role(plan, active_index)
         highlight = role in (FontRole.HIGHLIGHT, FontRole.NUMERIC)
-        # Phase 2D: Consume resolved MotionStylePlan from Layer 3
+        # Phase 2D: Consume resolved MotionStylePlan from Layer 3.
+        # If motion_plan was not passed in by the caller, resolve unconditionally
+        # from self.style (the engine's final effective style). No partial field
+        # comparison — resolution is deterministic and always reads the full style.
         if motion_plan is None:
-            motion_plan = getattr(plan, "motion_style_plan", None)
-        if motion_plan is None or motion_plan.enable_animation != self.style.enable_animation:
             from .._3_creative.motion.motion_style_plan import resolve_motion_style_plan
             motion_plan = resolve_motion_style_plan(plan, self.style, is_creative_engine=self._is_creative_engine)
 
@@ -1071,7 +1056,9 @@ class LayoutEngine:
                 w_aligned_s = w_obj.aligned_start if w_obj.aligned_start is not None else w_raw_s
                 w_aligned_e = w_obj.aligned_end if w_obj.aligned_end is not None else w_raw_e
                 w_conf = getattr(w_obj, "confidence", 1.0)
-                offset_ms = getattr(self.style, "perceptual_word_offset_ms", 30)
+                # Phase 2D: consume perceptual_word_offset_ms from the resolved
+                # MotionStylePlan so execution truth matches the motion authority.
+                offset_ms = motion_plan.perceptual_word_offset_ms
                 w_rev_t = w_obj.visual_reveal_time(offset_ms) if hasattr(w_obj, "visual_reveal_time") else (w_aligned_s + offset_ms / 1000.0)
 
                 if is_phrase_completing and index in phrase_span_indices:
@@ -1167,14 +1154,20 @@ class LayoutEngine:
         pct_preserved = (pauses_preserved / len(pauses_gt_200) * 100.0) if pauses_gt_200 else 100.0
 
         clamped_words = [d for d in self.timing_diagnostics if d.was_clamped]
-        mean_clamp = statistics.mean([abs(d.visual_start - (d.aligned_start + getattr(self.style, "perceptual_word_offset_ms", 30)/1000.0)) * 1000.0 for d in clamped_words]) if clamped_words else 0.0
+        # Phase 2D: Use the engine's resolved motion values for diagnostic truth.
+        # perceptual_word_offset_ms and word_reveal_delay_ms are read from the
+        # engine's own StyleConfig (the same input used by resolve_motion_style_plan),
+        # preserving diagnostic consistency without requiring per-word motion plan refs.
+        _diag_perceptual_ms = getattr(self.style, "perceptual_word_offset_ms", 30)
+        _diag_delay_ms = getattr(self.style, "word_reveal_delay_ms", 0)
+        mean_clamp = statistics.mean([abs(d.visual_start - (d.aligned_start + _diag_perceptual_ms / 1000.0)) * 1000.0 for d in clamped_words]) if clamped_words else 0.0
 
         shortened = sum(1 for d in self.timing_diagnostics if d.animation_status == "shortened")
         skipped = sum(1 for d in self.timing_diagnostics if d.animation_status == "skipped")
         full = sum(1 for d in self.timing_diagnostics if d.animation_status == "full")
 
         return {
-            "requested_delay_ms": getattr(self.style, "perceptual_word_offset_ms", 30) if getattr(self.style, "speech_anchored_reveal", False) else getattr(self.style, "word_reveal_delay_ms", 0),
+            "requested_delay_ms": _diag_perceptual_ms if getattr(self.style, "speech_anchored_reveal", False) else _diag_delay_ms,
             "total_words": len(self.timing_diagnostics),
             "mean_visual_offset_ms": round(mean_offset, 2),
             "median_visual_offset_ms": round(median_offset, 2),

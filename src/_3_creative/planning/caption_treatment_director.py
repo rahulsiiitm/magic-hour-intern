@@ -114,6 +114,7 @@ class CaptionTreatmentPlan:
     color_role: ColorRole
     intensity: float = 1.0
     confidence: float = 1.0
+    motion_factors: Any | None = None
 
 
 @dataclass(frozen=True)
@@ -453,6 +454,7 @@ class CaptionTreatmentDirector:
                 color_role=ColorRole.BASE_WHITE,
                 intensity=1.0,
                 confidence=0.95,
+                motion_factors=prosody_factors,
             )
 
         # Reflective & Emotional Intents
@@ -474,6 +476,7 @@ class CaptionTreatmentDirector:
                 color_role=ColorRole.WARM_WHITE,
                 intensity=intensity * (1.10 if intent == CaptionIntent.EMOTIONAL_CONFESSION else 1.05),
                 confidence=0.90,
+                motion_factors=prosody_factors,
             )
 
         # Technical Specifications & Numbers
@@ -494,6 +497,7 @@ class CaptionTreatmentDirector:
                 color_role=ColorRole.ACCENT_TECH if not is_podcast else ColorRole.BASE_WHITE,
                 intensity=intensity * 1.12,
                 confidence=0.95,
+                motion_factors=prosody_factors,
             )
 
         if intent in (CaptionIntent.TECHNICAL_SPEC, CaptionIntent.PRODUCT_FEATURE, CaptionIntent.PRODUCT_NAME):
@@ -513,6 +517,7 @@ class CaptionTreatmentDirector:
                 color_role=ColorRole.COOL_WHITE,
                 intensity=intensity * 1.08,
                 confidence=0.90,
+                motion_factors=prosody_factors,
             )
 
         # High Energy / Impact
@@ -528,6 +533,7 @@ class CaptionTreatmentDirector:
                 color_role=ColorRole.ACCENT_WARM,
                 intensity=intensity * 1.15,
                 confidence=0.88,
+                motion_factors=prosody_factors,
             )
 
         # Fallback quiet treatment
@@ -542,4 +548,5 @@ class CaptionTreatmentDirector:
             color_role=ColorRole.BASE_WHITE,
             intensity=1.0,
             confidence=0.80,
+            motion_factors=prosody_factors,
         )
