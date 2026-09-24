@@ -200,6 +200,17 @@ class VisionConfig:
 
 
 @dataclass(frozen=True)
+class FrameChromaticEvidence:
+    """Compact color and perceptual evidence for one sampled video frame."""
+
+    mean_lightness: float  # 0.0 - 100.0 (perceptual L* from Lab)
+    mean_saturation: float  # 0.0 - 1.0 (from HSV S channel)
+    warm_cool_score: float  # -1.0 (cool/blue) to +1.0 (warm/amber-red)
+    colorfulness: float  # >= 0.0 (Hasler-Süsstrunk metric)
+    dominant_colors: tuple[str, ...] = ()  # Top dominant hex colors e.g. ("#1A2B3C", ...)
+
+
+@dataclass(frozen=True)
 class FrameAnalysis:
     """Reduced occupancy/statistic maps for one sampled video frame."""
 
@@ -222,6 +233,7 @@ class FrameAnalysis:
     # Populated by VisionAnalyzer during the sampling pass.
     # Occupancy detectors use this directly for flatness/gradient analysis.
     gray_map: Any = None
+    chroma: FrameChromaticEvidence | None = None
 
 
 @dataclass(frozen=True)

@@ -16,7 +16,7 @@ from src._1_understanding.analysis_cache import (
     AnalysisCache,
     build_analysis_manifest,
 )
-from src.core.models import FrameAnalysis, VideoInfo, VisionConfig
+from src.core.models import FrameAnalysis, FrameChromaticEvidence, VideoInfo, VisionConfig
 
 
 def derive_upper_person_region(person_map: Any) -> Any:
@@ -331,6 +331,8 @@ class VisionAnalyzer:
                     motion = cv2.absdiff(gray, previous_sampled_gray)
                 previous_sampled_gray = gray
 
+                chroma = _extract_chromatic_evidence(reduced, person, cv2, np)
+
                 analyses.append(FrameAnalysis(
                     timestamp=timestamp,
                     frame_index=frame_index,
@@ -353,6 +355,7 @@ class VisionAnalyzer:
                     product_map=_reduce_map(product, map_width, map_height, cv2),
                     product_boxes=tuple(product_boxes),
                     gray_map=_reduce_map(gray, map_width, map_height, cv2),
+                    chroma=chroma,
                 ))
         finally:
             capture.release()
@@ -790,3 +793,90 @@ def composite_text_behind_subject(
     ).astype(np.uint8)
 
     return composite
+
+
+def _extract_chromatic_evidence(
+    reduced_bgr: Any,
+    person_mask: Any | None,
+    cv2: Any,
+    np: Any,
+) -> FrameChromaticEvidence:
+    """Extract compact perceptual color and saturation evidence from reduced frame."""
+    h, w = reduced_bgr.shape[:2]
+    target_w, target_h = 160, 90
+    if (w, h) != (target_w, target_h):
+        small = cv2.resize(reduced_bgr, (target_w, target_h), interpolation=cv2.INTER_AREA)
+    else:
+        small = reduced_bgr
+
+    # 1. Perceptual Lightness & Warm/Cool tendency via CIE Lab
+    lab = cv2.cvtColor(small, cv2.COLOR_BGR2LAB)
+    l_channel = lab[:, :, 0].astype(np.float32)
+    a_channel = lab[:, :, 1].astype(np.float32) - 128.0
+    b_channel = lab[:, :, 2].astype(np.float32) - 128.0
+
+    mean_lightness = float(np.mean(l_channel)) * (100.0 / 255.0)
+    # b > 0 is yellow/amber (warm), b < 0 is blue (cool); a > 0 is magenta/red (warm)
+    warm_signal = np.mean(b_channel * 0.75 + a_channel * 0.25)
+    warm_cool_score = float(np.clip(warm_signal / 35.0, -1.0, 1.0))
+
+    # 2. Saturation via HSV
+    hsv = cv2.cvtColor(small, cv2.COLOR_BGR2HSV)
+    s_channel = hsv[:, :, 1].astype(np.float32) / 255.0
+    mean_saturation = float(np.mean(s_channel))
+
+    # 3. Colorfulness (Hasler-Süsstrunk metric)
+    r = small[:, :, 2].astype(np.float32)
+    g = small[:, :, 1].astype(np.float32)
+    b = small[:, :, 0].astype(np.float32)
+    rg = np.abs(r - g)
+    yb = np.abs(0.5 * (r + g) - b)
+    colorfulness = float(
+        np.sqrt(np.var(rg) + np.var(yb)) + 0.3 * np.sqrt(np.mean(rg)**2 + np.mean(yb)**2)
+    )
+
+    # 4. Dominant Colors (Background-prioritized, quantized)
+    if person_mask is not None:
+        person_small = cv2.resize(person_mask, (target_w, target_h), interpolation=cv2.INTER_NEAREST)
+        valid_mask = (person_small == 0) & (l_channel > 20) & (l_channel < 240)
+    else:
+        valid_mask = (l_channel > 20) & (l_channel < 240)
+
+    if np.count_nonzero(valid_mask) < 200:
+        valid_mask = (l_channel > 15) & (l_channel < 245)
+
+    if np.count_nonzero(valid_mask) < 50:
+        pixels = small.reshape(-1, 3)
+    else:
+        pixels = small[valid_mask]
+
+    # Deterministic color quantization (4-bit per channel: 16 bins per channel = 4096 bins)
+    r_pix = pixels[:, 2] // 16
+    g_pix = pixels[:, 1] // 16
+    b_pix = pixels[:, 0] // 16
+    bin_ids = (r_pix.astype(np.int32) << 8) | (g_pix.astype(np.int32) << 4) | b_pix.astype(np.int32)
+    counts = np.bincount(bin_ids, minlength=4096)
+    top_bins = np.argsort(counts)[::-1]
+
+    dominant_colors: list[str] = []
+    for bin_id in top_bins:
+        if counts[bin_id] == 0:
+            break
+        in_bin = (bin_ids == bin_id)
+        if not np.any(in_bin):
+            continue
+        bin_pixels = pixels[in_bin]
+        med_bgr = np.median(bin_pixels, axis=0).astype(int)
+        hex_code = f"#{med_bgr[2]:02x}{med_bgr[1]:02x}{med_bgr[0]:02x}".upper()
+        if not any(hex_code == d for d in dominant_colors):
+            dominant_colors.append(hex_code)
+        if len(dominant_colors) >= 4:
+            break
+
+    return FrameChromaticEvidence(
+        mean_lightness=round(mean_lightness, 2),
+        mean_saturation=round(mean_saturation, 4),
+        warm_cool_score=round(warm_cool_score, 4),
+        colorfulness=round(colorfulness, 2),
+        dominant_colors=tuple(dominant_colors),
+    )

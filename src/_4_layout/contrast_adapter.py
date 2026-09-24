@@ -8,7 +8,7 @@ placement, anchors, line breaking, or the video-wide creative palette.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, TYPE_CHECKING
+from typing import Any, Sequence, TYPE_CHECKING
 
 from src.core.models import StyleConfig
 
@@ -46,6 +46,7 @@ class ResolvedCaptionStyle:
     backplate_enabled: bool
     backplate_color: str
     backplate_alpha: int
+    adaptation_tier: int = 0
     measured_background_luma: float | None = None
     measured_background_variance: float | None = None
     wcag_contrast_ratio: float | None = None
@@ -53,20 +54,26 @@ class ResolvedCaptionStyle:
 
 
 class ContrastSafetyAdapter:
-    """Scaffold for post-layout contrast safety and local readability adaptation.
+    """Post-layout contrast safety and local readability adaptation.
 
-    In Stage 2, establishes the clean architectural dependency direction:
-    Layer 3 (VisualStylePlan) -> Layer 4 (Geometry) -> ContrastSafetyAdapter -> ResolvedCaptionStyle -> Layer 5 (Renderer).
-    Produces visually equivalent styling without aggressive dynamic mutation.
+    Follows the deterministic minimal-intervention ladder:
+    Tier 0: Normal background (L < 165) -> baseline styling
+    Tier 1: Moderately bright / cluttered (165 <= L < 195) -> shadow strengthening
+    Tier 2: High brightness (195 <= L < 225) -> optical edge & core glow strengthening
+    Tier 3: Extreme bright / blown out (L >= 225) -> subtle backing reinforcement
     """
 
     def __init__(
         self,
         plan: Any = None,
         analysis_bundle: Any = None,
+        analyses: Sequence[Any] | None = None,
+        video_size: tuple[int, int] = (1920, 1080),
     ) -> None:
         self.plan = plan
         self.analysis_bundle = analysis_bundle
+        self.analyses = analyses or (analysis_bundle.frames if analysis_bundle and hasattr(analysis_bundle, "frames") else None)
+        self.video_size = video_size
 
     def measure_background_luminance(
         self,
@@ -77,7 +84,7 @@ class ContrastSafetyAdapter:
     ) -> tuple[float, float]:
         """Compute mean luminance and variance for a caption bounding box on gray_map.
 
-        Zero-decode WCAG-informed signal helper available for Stage 3 adaptation.
+        Zero-decode WCAG-informed signal helper.
         """
         if gray_map is None:
             return 128.0, 0.0
@@ -88,10 +95,7 @@ class ContrastSafetyAdapter:
             if not isinstance(gray_map, np.ndarray) or gray_map.size == 0:
                 return 128.0, 0.0
 
-            vx, vy, vw, vh = video_size
-            if vw <= 0 or vh <= 0:
-                return float(gray_map.mean()), float(gray_map.std())
-
+            vw, vh = video_size if video_size[0] > 0 else (1920, 1080)
             mw, mh = map_size
             bx, by, bw, bh = bbox
 
@@ -116,45 +120,131 @@ class ContrastSafetyAdapter:
     ) -> ResolvedCaptionStyle:
         """Resolve concrete post-layout styling directives for one caption interval."""
         plan = self.plan
-        if plan is None:
-            return ResolvedCaptionStyle(
-                font_color=base_style.font_color,
-                highlight_color=base_style.highlight_color,
-                shadow_offset=base_style.shadow_offset,
-                shadow_blur=base_style.shadow_blur,
-                shadow_alpha=base_style.shadow_alpha,
-                shadow_color=base_style.shadow_color,
-                white_glow_enabled=bool(base_style.white_glow_enabled),
-                white_glow_alpha=base_style.white_glow_alpha,
-                white_glow_highlight_alpha=base_style.white_glow_highlight_alpha,
-                black_glow_enabled=getattr(base_style, "black_glow_enabled", True),
-                black_glow_alpha=getattr(base_style, "black_glow_alpha", 215),
-                optical_core_glow_enabled=getattr(base_style, "optical_core_glow_enabled", True),
-                optical_core_glow_alpha=getattr(base_style, "optical_core_glow_alpha", 220),
-                backplate_enabled=bool(base_style.backplate_enabled),
-                backplate_color=base_style.backplate_color,
-                backplate_alpha=base_style.backplate_alpha,
-                provenance="base_style_fallback",
-            )
+
+        # Extract baseline parameters from plan or base_style
+        if plan is not None:
+            font_color = plan.palette.primary
+            highlight_color = plan.palette.accent
+            shadow_offset = plan.shadow.offset_x
+            shadow_blur = plan.shadow.blur_radius
+            shadow_alpha = plan.shadow.color_rgba[3]
+            shadow_color = f"#{plan.shadow.color_rgba[0]:02x}{plan.shadow.color_rgba[1]:02x}{plan.shadow.color_rgba[2]:02x}"
+            white_glow_enabled = plan.backing.white_glow_enabled
+            white_glow_alpha = plan.backing.white_glow_alpha
+            white_glow_highlight_alpha = plan.backing.white_glow_highlight_alpha
+            black_glow_enabled = plan.backing.black_glow_enabled
+            black_glow_alpha = plan.backing.black_glow_alpha
+            optical_core_glow_enabled = (plan.edge.treatment == "optical_core_glow")
+            optical_core_glow_alpha = plan.edge.core_alpha
+            backplate_enabled = plan.backing.backplate_enabled
+            backplate_color = plan.backing.backplate_color
+            backplate_alpha = plan.backing.backplate_alpha
+        else:
+            font_color = base_style.font_color
+            highlight_color = base_style.highlight_color
+            shadow_offset = base_style.shadow_offset
+            shadow_blur = base_style.shadow_blur
+            shadow_alpha = base_style.shadow_alpha
+            shadow_color = base_style.shadow_color
+            white_glow_enabled = bool(base_style.white_glow_enabled)
+            white_glow_alpha = base_style.white_glow_alpha
+            white_glow_highlight_alpha = base_style.white_glow_highlight_alpha
+            black_glow_enabled = getattr(base_style, "black_glow_enabled", True)
+            black_glow_alpha = getattr(base_style, "black_glow_alpha", 215)
+            optical_core_glow_enabled = getattr(base_style, "optical_core_glow_enabled", True)
+            optical_core_glow_alpha = getattr(base_style, "optical_core_glow_alpha", 220)
+            backplate_enabled = bool(base_style.backplate_enabled)
+            backplate_color = base_style.backplate_color
+            backplate_alpha = base_style.backplate_alpha
+
+        # Measure background luminance over caption duration if analyses are available
+        mean_luma = 50.0
+        var_luma = 0.0
+        worst_luma = 50.0
+        tier = 0
+
+        if self.analyses:
+            import numpy as np
+            start_t = geometry.start_time - 0.05
+            end_t = geometry.end_time + 0.05
+            matching_frames = [
+                f for f in self.analyses
+                if start_t <= f.timestamp <= end_t and getattr(f, "gray_map", None) is not None
+            ]
+            if matching_frames:
+                frame_lumas: list[float] = []
+                frame_stds: list[float] = []
+                for f in matching_frames:
+                    luma, std = self.measure_background_luminance(
+                        f.gray_map,
+                        geometry.rectangle,
+                        (f.map_width, f.map_height),
+                        self.video_size,
+                    )
+                    frame_lumas.append(luma)
+                    frame_stds.append(std)
+
+                mean_luma = float(np.median(frame_lumas))
+                worst_luma = float(np.max(frame_lumas))
+                var_luma = float(np.median(frame_stds))
+
+        # Estimated WCAG-informed relative luminance contrast ratio
+        bg_rel_luma = (mean_luma / 255.0) ** 2.2
+        wcag_ratio = (1.0 + 0.05) / (bg_rel_luma + 0.05)
+
+        # Escalation Ladder
+        if mean_luma >= 225.0 or worst_luma >= 245.0:
+            # Tier 3: Extreme bright / washed out background -> Subtle backing plate
+            tier = 3
+            backplate_enabled = True
+            backplate_color = "#000000"
+            backplate_alpha = max(backplate_alpha, 125)
+            black_glow_alpha = min(255, black_glow_alpha + 30)
+            optical_core_glow_alpha = min(255, optical_core_glow_alpha + 30)
+        elif mean_luma >= 195.0:
+            # Tier 2: High brightness -> Strengthen edge & optical core glow
+            tier = 2
+            optical_core_glow_alpha = min(255, max(optical_core_glow_alpha, 245))
+            black_glow_alpha = min(255, max(black_glow_alpha, 240))
+            shadow_alpha = min(255, max(shadow_alpha, 200))
+        elif mean_luma >= 165.0 or var_luma >= 45.0:
+            # Tier 1: Moderate brightness / high clutter -> Strengthen shadow
+            tier = 1
+            shadow_alpha = min(255, max(shadow_alpha, 205))
+            shadow_offset = shadow_offset + 1
+            shadow_blur = round(shadow_blur * 1.25, 2)
+        else:
+            # Tier 0: Normal dark/balanced background
+            tier = 0
+
+        provenance = (
+            f"contrast_safety:tier_{tier}"
+            if tier > 0
+            else "visual_style_plan"
+        )
 
         return ResolvedCaptionStyle(
-            font_color=plan.palette.primary,
-            highlight_color=plan.palette.accent,
-            shadow_offset=plan.shadow.offset_x,
-            shadow_blur=plan.shadow.blur_radius,
-            shadow_alpha=plan.shadow.color_rgba[3],
-            shadow_color=f"#{plan.shadow.color_rgba[0]:02x}{plan.shadow.color_rgba[1]:02x}{plan.shadow.color_rgba[2]:02x}",
-            white_glow_enabled=plan.backing.white_glow_enabled,
-            white_glow_alpha=plan.backing.white_glow_alpha,
-            white_glow_highlight_alpha=plan.backing.white_glow_highlight_alpha,
-            black_glow_enabled=plan.backing.black_glow_enabled,
-            black_glow_alpha=plan.backing.black_glow_alpha,
-            optical_core_glow_enabled=(plan.edge.treatment == "optical_core_glow"),
-            optical_core_glow_alpha=plan.edge.core_alpha,
-            backplate_enabled=plan.backing.backplate_enabled,
-            backplate_color=plan.backing.backplate_color,
-            backplate_alpha=plan.backing.backplate_alpha,
-            provenance="visual_style_plan",
+            font_color=font_color,
+            highlight_color=highlight_color,
+            shadow_offset=shadow_offset,
+            shadow_blur=shadow_blur,
+            shadow_alpha=shadow_alpha,
+            shadow_color=shadow_color,
+            white_glow_enabled=white_glow_enabled,
+            white_glow_alpha=white_glow_alpha,
+            white_glow_highlight_alpha=white_glow_highlight_alpha,
+            black_glow_enabled=black_glow_enabled,
+            black_glow_alpha=black_glow_alpha,
+            optical_core_glow_enabled=optical_core_glow_enabled,
+            optical_core_glow_alpha=optical_core_glow_alpha,
+            backplate_enabled=backplate_enabled,
+            backplate_color=backplate_color,
+            backplate_alpha=backplate_alpha,
+            adaptation_tier=tier,
+            measured_background_luma=round(mean_luma, 2),
+            measured_background_variance=round(var_luma, 2),
+            wcag_contrast_ratio=round(wcag_ratio, 2),
+            provenance=provenance,
         )
 
     def adapt_caption_style(
@@ -162,12 +252,24 @@ class ContrastSafetyAdapter:
         base_style: StyleConfig,
         geometry: CaptionGeometryContext,
     ) -> StyleConfig:
-        """In Stage 2: Return base_style configured with explicit visual style directives.
+        """Apply resolved post-layout readability adaptations to StyleConfig."""
+        resolved = self.resolve_caption_style(base_style, geometry)
+        from dataclasses import replace
 
-        Maintains exact visual equivalence with existing production rendering.
-        """
-        if self.plan is None:
-            return base_style
-
-        # In Stage 2, preserves explicit VisualStylePlan parameters without dynamic overrides
-        return base_style
+        return replace(
+            base_style,
+            shadow_offset=resolved.shadow_offset,
+            shadow_blur=resolved.shadow_blur,
+            shadow_alpha=resolved.shadow_alpha,
+            shadow_color=resolved.shadow_color,
+            white_glow_enabled=resolved.white_glow_enabled,
+            white_glow_alpha=resolved.white_glow_alpha,
+            white_glow_highlight_alpha=resolved.white_glow_highlight_alpha,
+            black_glow_enabled=resolved.black_glow_enabled,
+            black_glow_alpha=resolved.black_glow_alpha,
+            optical_core_glow_enabled=resolved.optical_core_glow_enabled,
+            optical_core_glow_alpha=resolved.optical_core_glow_alpha,
+            backplate_enabled=resolved.backplate_enabled,
+            backplate_color=resolved.backplate_color,
+            backplate_alpha=resolved.backplate_alpha,
+        )

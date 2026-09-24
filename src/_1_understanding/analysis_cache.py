@@ -314,6 +314,7 @@ class AnalysisCache:
                     "scene_cut": frame.scene_cut,
                     "face_boxes": frame.face_boxes,
                     "product_boxes": frame.product_boxes,
+                    "chroma": asdict(frame.chroma) if getattr(frame, "chroma", None) is not None else None,
                 }
                 rows.append(_canonical(row))
                 for field in _MAP_FIELDS:
@@ -363,6 +364,19 @@ class AnalysisCache:
         values["product_boxes"] = tuple(
             tuple(box) for box in values["product_boxes"]
         )
+        chroma_raw = values.pop("chroma", None)
+        if chroma_raw is not None and isinstance(chroma_raw, dict):
+            from src.core.models import FrameChromaticEvidence
+            values["chroma"] = FrameChromaticEvidence(
+                mean_lightness=float(chroma_raw.get("mean_lightness", 50.0)),
+                mean_saturation=float(chroma_raw.get("mean_saturation", 0.0)),
+                warm_cool_score=float(chroma_raw.get("warm_cool_score", 0.0)),
+                colorfulness=float(chroma_raw.get("colorfulness", 0.0)),
+                dominant_colors=tuple(chroma_raw.get("dominant_colors", ())),
+            )
+        else:
+            values["chroma"] = None
+
         for field in _MAP_FIELDS:
             key = f"frame_{index}_{field}"
             values[field] = np.array(payload[key], copy=True) if key in payload else None

@@ -103,6 +103,9 @@ class VisualStyleProvenance:
     preset_name: str | None = None
     palette_id: str | None = None
     reasons: tuple[str, ...] = ()
+    candidate_scores: dict[str, float] = field(default_factory=dict)
+    evidence_confidence: float = 1.0
+    fallback_reason: str = "none"
 
 
 @dataclass(frozen=True)
@@ -132,11 +135,14 @@ def resolve_visual_style_plan(
     preset_source: str | None = None,
     palette_selection: Any = None,
     category: str | None = None,
+    video_chromatic_profile: Any = None,
+    visual_intelligence: bool = True,
+    is_script_emphasis: bool = False,
 ) -> VisualStylePlan:
     """Resolve explicit, immutable video-wide visual styling with complete provenance.
 
-    In Stage 2, faithfully encapsulates current effective production visual behavior
-    into explicit typed contracts without altering pixel appearance.
+    In Stage 3, deterministically scores canonical palettes against semantic category,
+    content style profile, and video-wide chromatic evidence.
     """
     font_size = style.font_size
     if font_size <= 0:
@@ -158,6 +164,55 @@ def resolve_visual_style_plan(
             palette_id=palette_id,
             reasons=palette_selection.reason_codes,
         )
+    elif caption_style_preset is not None and preset_source == "normal-mode":
+        palette = ColorPalette(
+            primary=style.font_color or "#FFFFFF",
+            accent=style.highlight_color or "#FFFFFF",
+            secondary=style.font_color or "#FFFFFF",
+            muted=style.font_color or "#FFFFFF",
+            glow_rgb=style.white_glow_color or (255, 255, 255),
+        )
+        provenance = VisualStyleProvenance(
+            source="caption_style_preset",
+            preset_name="normal_subtitle",
+            reasons=("normal_mode_safe", "preset:normal_subtitle"),
+        )
+    elif style.style_v1 or style.style_v2:
+        palette = ColorPalette(
+            primary=style.font_color or "#FFFFFF",
+            accent=style.highlight_color or "#FFD700",
+            secondary=style.font_color or "#FFFFFF",
+            muted=style.font_color or "#FFFFFF",
+            glow_rgb=style.white_glow_color or (255, 255, 255),
+        )
+        provenance = VisualStyleProvenance(
+            source="compatibility_default",
+            reasons=("version:v1" if style.style_v1 else "version:v2",),
+        )
+    elif visual_intelligence and (category is not None or content_style_profile is not None or video_chromatic_profile is not None):
+        # Stage 3 Deterministic Canonical Palette Scoring
+        from src._3_creative.palette.palette_registry import score_palette_candidates
+        scoring_result = score_palette_candidates(
+            category=category,
+            profile=content_style_profile,
+            chroma=video_chromatic_profile,
+            is_script_emphasis=is_script_emphasis,
+        )
+        cpal = scoring_result.selected_palette
+        palette = ColorPalette(
+            primary=cpal.primary,
+            accent=cpal.accent,
+            secondary=cpal.secondary,
+            muted=cpal.muted,
+            glow_rgb=cpal.glow_rgb,
+        )
+        provenance = VisualStyleProvenance(
+            source="palette_registry",
+            palette_id=cpal.palette_id.value,
+            reasons=scoring_result.winning_reasons,
+            candidate_scores=scoring_result.candidate_scores,
+            evidence_confidence=scoring_result.evidence_confidence,
+        )
     elif caption_style_preset is not None:
         if hasattr(caption_style_preset, "name"):
             preset_name = getattr(caption_style_preset.name, "value", str(caption_style_preset.name))
@@ -174,18 +229,6 @@ def resolve_visual_style_plan(
             source="caption_style_preset",
             preset_name=preset_name,
             reasons=(f"preset:{preset_name}", f"source:{preset_source or 'preset'}"),
-        )
-    elif style.style_v1 or style.style_v2:
-        palette = ColorPalette(
-            primary=style.font_color or "#FFFFFF",
-            accent=style.highlight_color or "#FFD700",
-            secondary=style.font_color or "#FFFFFF",
-            muted=style.font_color or "#FFFFFF",
-            glow_rgb=style.white_glow_color or (255, 255, 255),
-        )
-        provenance = VisualStyleProvenance(
-            source="compatibility_default",
-            reasons=("version:v1" if style.style_v1 else "version:v2",),
         )
     else:
         # Style V3 Default

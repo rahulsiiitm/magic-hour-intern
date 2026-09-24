@@ -899,6 +899,29 @@ def run_pipeline(
                 # downstream consumers while the bundle owns immutable evidence.
                 analyses = list(analysis_bundle.frame_analysis)
                 occupancy_track = analysis_bundle.occupancy_track
+                from src._1_understanding.chromatic_profile import build_video_chromatic_profile
+                video_chromatic_profile = build_video_chromatic_profile(analyses)
+                if visual_style_plan is not None and not is_normal_mode and not (style_behavior.is_v1 or style_behavior.is_v2):
+                    is_script = (
+                        typography_selection.get("hero_font_category") == "script"
+                        or "italianno" in str(resolved_style.editorial_font_path or "").lower()
+                        if "typography_selection" in locals() and typography_selection is not None
+                        else False
+                    )
+                    visual_style_plan = resolve_visual_style_plan(
+                        video_info,
+                        resolved_style,
+                        content_style_profile=content_style_profile,
+                        caption_style_preset=caption_style_preset,
+                        preset_source=caption_style_preset_source,
+                        category=getattr(semantic_category, "value", None),
+                        video_chromatic_profile=video_chromatic_profile,
+                        is_script_emphasis=is_script,
+                        visual_intelligence=True,
+                    )
+                    resolved_style = apply_visual_style_plan_to_style(resolved_style, visual_style_plan)
+                    creative_diagnostics["visual_style_plan"] = asdict(visual_style_plan)
+                    creative_diagnostics["video_chromatic_profile"] = asdict(video_chromatic_profile)
                 vision_analysis_seconds = analysis_result.vision_analysis_seconds
                 occupancy_detection_seconds = (
                     analysis_result.occupancy_detection_seconds
@@ -1072,25 +1095,58 @@ def run_pipeline(
         else:
             states = engine.build_dynamic_states(plans)
 
+        contrast_records: list[dict[str, Any]] = []
         if visual_style_plan is not None:
             contrast_adapter = ContrastSafetyAdapter(
                 visual_style_plan,
                 analysis_bundle=analysis_bundle if "analysis_bundle" in locals() else None,
+                analyses=analyses if "analyses" in locals() else None,
+                video_size=(video_info.width, video_info.height),
             )
-            if placement_plans:
-                for p_plan in placement_plans:
-                    if (
-                        hasattr(p_plan, "placement")
-                        and hasattr(getattr(p_plan, "placement", None), "x")
-                        and hasattr(p_plan, "caption_plan")
-                        and hasattr(getattr(p_plan, "caption_plan", None), "caption")
-                    ):
-                        geo = CaptionGeometryContext(
-                            rectangle=(p_plan.placement.x, p_plan.placement.y, p_plan.placement.width, p_plan.placement.height),
-                            start_time=p_plan.caption_plan.caption.start,
-                            end_time=p_plan.caption_plan.caption.end,
+            if placement_plans and states:
+                new_states: list[SubtitleState] = []
+                for state in states:
+                    matching_plan = None
+                    for p_plan in placement_plans:
+                        if (
+                            hasattr(p_plan, "caption_plan")
+                            and hasattr(getattr(p_plan, "caption_plan", None), "caption")
+                            and p_plan.caption_plan.caption.start - 0.05 <= state.start <= p_plan.caption_plan.caption.end + 0.05
+                        ):
+                            matching_plan = p_plan
+                            break
+                    if matching_plan is not None and hasattr(matching_plan, "placement"):
+                        rect = (
+                            int(matching_plan.placement.x),
+                            int(matching_plan.placement.y),
+                            int(matching_plan.placement.width),
+                            int(matching_plan.placement.height),
                         )
-                        contrast_adapter.adapt_caption_style(resolved_style, geo)
+                        geo = CaptionGeometryContext(
+                            rectangle=rect,
+                            start_time=state.start,
+                            end_time=state.end,
+                        )
+                        resolved_cap_style = contrast_adapter.resolve_caption_style(resolved_style, geo)
+                        contrast_records.append({
+                            "state_index": len(new_states),
+                            "start_time": round(state.start, 3),
+                            "end_time": round(state.end, 3),
+                            "tier": resolved_cap_style.adaptation_tier,
+                            "bg_luma": resolved_cap_style.measured_background_luma,
+                            "bg_var": resolved_cap_style.measured_background_variance,
+                            "wcag_ratio": resolved_cap_style.wcag_contrast_ratio,
+                            "provenance": resolved_cap_style.provenance,
+                        })
+                        if resolved_cap_style.adaptation_tier > 0:
+                            adapted_style = contrast_adapter.adapt_caption_style(resolved_style, geo)
+                            new_states.append(replace(state, visual_style=adapted_style))
+                        else:
+                            new_states.append(state)
+                    else:
+                        new_states.append(state)
+                states = new_states
+            creative_diagnostics["contrast_adaptations"] = contrast_records
 
         creative_context = make_creative_context()
         if config.ai_creative or config.creative_plan:
