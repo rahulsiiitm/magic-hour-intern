@@ -411,14 +411,11 @@ class LayoutEngine:
         if role == FontRole.HIGHLIGHT:
             if self.composition_policy and self.composition_policy.hero_span:
                 return role
+            from .._3_creative.typography.typography import is_script_font
             highlight_font = getattr(self.style, "hero_font", "") or getattr(getattr(self.style, "font_pair", None), "highlight_font", "")
-            if (
-                highlight_font == "allura_regular"
-                or "allura" in str(getattr(self, "editorial_font", "")).lower()
-                or "allura" in str(getattr(self.style, "editorial_font_path", "")).lower()
-            ):
+            if is_script_font(highlight_font) or is_script_font(getattr(self.style, "editorial_font_path", "")):
                 hero_span = self._hero_indices(plan)
-                # Never use Allura for the entire caption; fall back to primary
+                # Never use script for the entire caption; fall back to primary
                 if len(hero_span) >= len(plan.caption.words):
                     return FontRole.PRIMARY
                 # Never use for long multi-word lines (> 2 words); fall back to primary
@@ -2046,13 +2043,10 @@ class LayoutEngine:
                 if index in hero_indices else token
                 for index, token in enumerate(tokens)
             ]
-        # Podcast Typography Contract: Allura preserves natural script-friendly casing rather than forcing ALL CAPS
+        # Script Typography Contract: script fonts preserve natural casing rather than forcing ALL CAPS
+        from .._3_creative.typography.typography import is_script_font
         highlight_font = getattr(self.style, "hero_font", "") or getattr(getattr(self.style, "font_pair", None), "highlight_font", "")
-        if (
-            highlight_font == "allura_regular"
-            or "allura" in str(getattr(self, "editorial_font", "")).lower()
-            or "allura" in str(getattr(self.style, "editorial_font_path", "")).lower()
-        ):
+        if is_script_font(highlight_font) or is_script_font(getattr(self.style, "editorial_font_path", "")):
             from .._3_creative.typography.display_text import _clean_token_text
             for index, word in enumerate(plan.caption.words):
                 if index < len(tokens) and self._font_role(plan, index) == FontRole.HIGHLIGHT:
@@ -2189,3 +2183,74 @@ class LayoutEngine:
             0,
             ((highlight_asc + highlight_desc) - (normal_asc + normal_desc)) // 2,
         )
+
+def fit_caption_font_size(
+    video: VideoInfo,
+    style: StyleConfig,
+    layout: LayoutConfig,
+    plan: CaptionPlan,
+    *,
+    min_font_size: int | None = None,
+    max_font_size: int | None = None,
+    composition_policy: Any | None = None,
+) -> tuple[int, dict[str, Any]]:
+    """Deterministic fit-to-layout: measures actual text with actual font and fits available geometry.
+
+    Layer 3 produces preferred size, bounds, and roles.
+    Layer 4 owns exact measurement, reducing size within allowed bounds if text overflows
+    line limits or available width, or scaling up bounded punchy short captions.
+    """
+    preferred_size = style.font_size
+    min_size = min_font_size if min_font_size is not None else max(14, int(round(preferred_size * 0.75)))
+    max_size = max_font_size if max_font_size is not None else int(round(preferred_size * 1.15))
+
+    current_size = preferred_size
+    diagnostics = {
+        "preferred_font_size": preferred_size,
+        "min_font_size": min_size,
+        "max_font_size": max_size,
+        "final_font_size": preferred_size,
+        "fit_scale_ratio": 1.0,
+        "overflow_reduced": False,
+        "lines_count": 1,
+    }
+
+    # Deterministic step-down iteration
+    for _ in range(16):
+        test_style = replace(style, font_size=current_size)
+        engine = LayoutEngine(
+            video,
+            test_style,
+            layout,
+            composition_policy=composition_policy,
+        )
+        lines, _, _, width, height = engine._dynamic_caption_geometry(plan)
+        available_width = (
+            engine.area_width - 2 * shadow_padding(test_style)
+            if engine.style_behavior.is_v3
+            else engine.area_width * 0.95
+        )
+        available_height = video.height - 2 * layout.margin_y
+
+        overflow_lines = len(lines) > layout.max_lines
+        overflow_width = width > available_width
+        overflow_height = height > available_height
+
+        if not (overflow_lines or overflow_width or overflow_height) or current_size <= min_size:
+            diagnostics["final_font_size"] = current_size
+            diagnostics["fit_scale_ratio"] = round(current_size / preferred_size, 3)
+            diagnostics["lines_count"] = len(lines)
+            diagnostics["overflow_reduced"] = current_size < preferred_size
+            return current_size, diagnostics
+
+        # Deterministic reduction step
+        reduction = min(available_width / max(1.0, width), 0.92)
+        next_size = max(min_size, int(round(current_size * reduction)))
+        if next_size >= current_size:
+            next_size = current_size - 2
+        current_size = max(min_size, next_size)
+
+    diagnostics["final_font_size"] = current_size
+    diagnostics["fit_scale_ratio"] = round(current_size / preferred_size, 3)
+    diagnostics["overflow_reduced"] = current_size < preferred_size
+    return current_size, diagnostics
