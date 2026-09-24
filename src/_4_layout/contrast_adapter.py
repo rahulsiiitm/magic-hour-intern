@@ -192,29 +192,68 @@ class ContrastSafetyAdapter:
         bg_rel_luma = (mean_luma / 255.0) ** 2.2
         wcag_ratio = (1.0 + 0.05) / (bg_rel_luma + 0.05)
 
-        # Escalation Ladder
-        if mean_luma >= 225.0 or worst_luma >= 245.0:
-            # Tier 3: Extreme bright / washed out background -> Subtle backing plate
-            tier = 3
-            backplate_enabled = True
-            backplate_color = "#000000"
-            backplate_alpha = max(backplate_alpha, 125)
-            black_glow_alpha = min(255, black_glow_alpha + 30)
-            optical_core_glow_alpha = min(255, optical_core_glow_alpha + 30)
+        # ContrastPolicy enforcement
+        policy = getattr(plan, "contrast_policy", None)
+        allow_shadow = policy.allow_shadow_strengthening if policy is not None else True
+        allow_edge = policy.allow_edge_strengthening if policy is not None else True
+        allow_backing = policy.allow_backing if policy is not None else False
+        target_ratio = policy.target_contrast_ratio if policy is not None else 4.5
+
+        # If WCAG contrast ratio already satisfies or exceeds target_contrast_ratio,
+        # text has sufficient contrast and no adaptation is needed.
+        if wcag_ratio >= target_ratio:
+            tier = 0
+        elif mean_luma >= 225.0 or worst_luma >= 245.0:
+            # Extreme bright / washed out background
+            if allow_backing:
+                tier = 3
+                backplate_enabled = True
+                backplate_color = "#000000"
+                backplate_alpha = max(backplate_alpha, 125)
+                if allow_edge:
+                    black_glow_alpha = min(255, black_glow_alpha + 30)
+                    optical_core_glow_alpha = min(255, optical_core_glow_alpha + 30)
+            elif allow_edge:
+                # Backplate disallowed by policy; fall back to Tier 2 edge strengthening
+                tier = 2
+                optical_core_glow_alpha = min(255, max(optical_core_glow_alpha, 245))
+                black_glow_alpha = min(255, max(black_glow_alpha, 240))
+                if allow_shadow:
+                    shadow_alpha = min(255, max(shadow_alpha, 200))
+            elif allow_shadow:
+                # Edge disallowed; fall back to Tier 1 shadow strengthening
+                tier = 1
+                shadow_alpha = min(255, max(shadow_alpha, 205))
+                shadow_offset = shadow_offset + 1
+                shadow_blur = round(shadow_blur * 1.25, 2)
+            else:
+                tier = 0
         elif mean_luma >= 195.0:
-            # Tier 2: High brightness -> Strengthen edge & optical core glow
-            tier = 2
-            optical_core_glow_alpha = min(255, max(optical_core_glow_alpha, 245))
-            black_glow_alpha = min(255, max(black_glow_alpha, 240))
-            shadow_alpha = min(255, max(shadow_alpha, 200))
+            # High brightness
+            if allow_edge:
+                tier = 2
+                optical_core_glow_alpha = min(255, max(optical_core_glow_alpha, 245))
+                black_glow_alpha = min(255, max(black_glow_alpha, 240))
+                if allow_shadow:
+                    shadow_alpha = min(255, max(shadow_alpha, 200))
+            elif allow_shadow:
+                # Edge disallowed; fall back to Tier 1 shadow strengthening
+                tier = 1
+                shadow_alpha = min(255, max(shadow_alpha, 205))
+                shadow_offset = shadow_offset + 1
+                shadow_blur = round(shadow_blur * 1.25, 2)
+            else:
+                tier = 0
         elif mean_luma >= 165.0 or (mean_luma >= 135.0 and var_luma >= 45.0):
-            # Tier 1: Moderate brightness / high clutter -> Strengthen shadow
-            tier = 1
-            shadow_alpha = min(255, max(shadow_alpha, 205))
-            shadow_offset = shadow_offset + 1
-            shadow_blur = round(shadow_blur * 1.25, 2)
+            # Moderate brightness / high clutter
+            if allow_shadow:
+                tier = 1
+                shadow_alpha = min(255, max(shadow_alpha, 205))
+                shadow_offset = shadow_offset + 1
+                shadow_blur = round(shadow_blur * 1.25, 2)
+            else:
+                tier = 0
         else:
-            # Tier 0: Normal dark/balanced background
             tier = 0
 
         provenance = (

@@ -568,6 +568,7 @@ def run_pipeline(
     if composition_policy is not None and style_behavior.is_v3:
         resolved_style = apply_composition_effects(resolved_style, composition_policy)
 
+    visual_style_updated = False
     visual_style_plan = None
     if (
         config.dynamic_captions
@@ -663,6 +664,53 @@ def run_pipeline(
         "invalidation_reason": "not_run",
         "frame_count": 0,
     }
+    visual_evidence_required = bool(
+        config.smart_placement
+        or config.behind_subject
+        or is_normal_mode
+        or (
+            style_behavior.is_v3
+            and not (style_behavior.is_v1 or style_behavior.is_v2)
+        )
+    )
+
+    analysis_attempted = False
+
+    def _ensure_analysis_bundle() -> tuple[AnalysisBundle | None, list[FrameAnalysis]]:
+        nonlocal analysis_bundle, analyses, occupancy_track
+        nonlocal vision_analysis_seconds, occupancy_detection_seconds
+        nonlocal analysis_cache_diagnostics, vision_cache_hit, analysis_attempted
+        if analysis_attempted or analysis_bundle is not None:
+            return analysis_bundle, analyses
+        if not visual_evidence_required or design_policy is not None or short_editorial:
+            return None, []
+        analysis_attempted = True
+        _notify(progress_callback, "Analyzing video frames", 0, 1)
+        try:
+            _release_gpu_cache()
+            analyzer = VisionAnalyzer(config.vision)
+            analysis_result = build_analysis_bundle(
+                input_path,
+                video_info,
+                config.vision,
+                analyzer=analyzer,
+            )
+            analysis_bundle = analysis_result.bundle
+            analyses = list(analysis_bundle.frame_analysis)
+            occupancy_track = analysis_bundle.occupancy_track
+            vision_analysis_seconds = analysis_result.vision_analysis_seconds
+            occupancy_detection_seconds = analysis_result.occupancy_detection_seconds
+            analysis_cache_diagnostics = dict(analysis_result.cache_diagnostics)
+            vision_cache_hit = analysis_cache_diagnostics.get("hit") is True
+            _notify(progress_callback, "Analyzing video frames", 1, 1)
+            return analysis_bundle, analyses
+        except Exception as exc:
+            print(f"\nSmart placement unavailable; using fixed caption position: {exc}")
+            analyses = []
+            analysis_bundle = None
+            occupancy_track = EMPTY_TRACK
+            return None, []
+
     creative_context: CreativeContext | None = None
 
     def make_creative_context() -> CreativeContext | None:
@@ -738,7 +786,10 @@ def run_pipeline(
         word_prominence = ()
         if style_behavior.is_v3:
             if creative_profile is None and short_form_preset is None:
-                density, character = sample_visual_intent(input_path, video_info.duration)
+                _ensure_analysis_bundle()
+                density, character = sample_visual_intent(
+                    input_path, video_info.duration, analyses=analyses if analyses else None
+                )
                 creative_profile = CreativeProfiler().profile(
                     words,
                     semantic_category,
@@ -883,53 +934,34 @@ def run_pipeline(
             print(f"STYLE SELECTOR: {creative_diagnostics}")
         vision_summary: tuple[str, int, float] | None = None
         planner_type = "fixed"
-        if design_policy is None and (config.smart_placement or config.behind_subject or is_normal_mode) and plans and not short_editorial:
-            _notify(progress_callback, "Analyzing video frames", 0, 1)
+        if design_policy is None and visual_evidence_required and plans and not short_editorial:
             try:
-                _release_gpu_cache()
-                analyzer = VisionAnalyzer(config.vision)
-                analysis_result = build_analysis_bundle(
-                    input_path,
-                    video_info,
-                    config.vision,
-                    analyzer=analyzer,
-                )
-                analysis_bundle = analysis_result.bundle
-                # Preserve the existing mutable-list contract for current
-                # downstream consumers while the bundle owns immutable evidence.
-                analyses = list(analysis_bundle.frame_analysis)
-                occupancy_track = analysis_bundle.occupancy_track
-                from src._1_understanding.chromatic_profile import build_video_chromatic_profile
-                video_chromatic_profile = build_video_chromatic_profile(analyses)
-                if visual_style_plan is not None and not is_normal_mode and not (style_behavior.is_v1 or style_behavior.is_v2):
-                    is_script = (
-                        typography_selection.get("hero_font_category") == "script"
-                        or "italianno" in str(resolved_style.editorial_font_path or "").lower()
-                        if "typography_selection" in locals() and typography_selection is not None
-                        else False
-                    )
-                    visual_style_plan = resolve_visual_style_plan(
-                        video_info,
-                        resolved_style,
-                        content_style_profile=content_style_profile,
-                        caption_style_preset=caption_style_preset,
-                        preset_source=caption_style_preset_source,
-                        category=getattr(semantic_category, "value", None),
-                        video_chromatic_profile=video_chromatic_profile,
-                        is_script_emphasis=is_script,
-                        visual_intelligence=True,
-                    )
-                    resolved_style = apply_visual_style_plan_to_style(resolved_style, visual_style_plan)
-                    creative_diagnostics["visual_style_plan"] = asdict(visual_style_plan)
-                    creative_diagnostics["video_chromatic_profile"] = asdict(video_chromatic_profile)
-                vision_analysis_seconds = analysis_result.vision_analysis_seconds
-                occupancy_detection_seconds = (
-                    analysis_result.occupancy_detection_seconds
-                )
-                analysis_cache_diagnostics = dict(
-                    analysis_result.cache_diagnostics
-                )
-                vision_cache_hit = analysis_cache_diagnostics.get("hit") is True
+                _ensure_analysis_bundle()
+                if analyses:
+                    from src._1_understanding.chromatic_profile import build_video_chromatic_profile
+                    video_chromatic_profile = build_video_chromatic_profile(analyses)
+                    if visual_style_plan is not None and not is_normal_mode and not (style_behavior.is_v1 or style_behavior.is_v2):
+                        is_script = (
+                            typography_selection.get("hero_font_category") == "script"
+                            or "italianno" in str(resolved_style.editorial_font_path or "").lower()
+                            if "typography_selection" in locals() and typography_selection is not None
+                            else False
+                        )
+                        visual_style_plan = resolve_visual_style_plan(
+                            video_info,
+                            resolved_style,
+                            content_style_profile=content_style_profile,
+                            caption_style_preset=caption_style_preset,
+                            preset_source=caption_style_preset_source,
+                            category=getattr(semantic_category, "value", None),
+                            video_chromatic_profile=video_chromatic_profile,
+                            is_script_emphasis=is_script,
+                            visual_intelligence=True,
+                        )
+                        resolved_style = apply_visual_style_plan_to_style(resolved_style, visual_style_plan)
+                        visual_style_updated = True
+                        creative_diagnostics["visual_style_plan"] = asdict(visual_style_plan)
+                        creative_diagnostics["video_chromatic_profile"] = asdict(video_chromatic_profile)
 
                 if is_normal_mode:
                     placement_plans = plan_normal_mode_placements(
@@ -945,101 +977,107 @@ def run_pipeline(
                         })),
                     )
                     planner_type = "normal-mode-occupancy" if occupancy_track.regions else "normal-mode"
-                elif spatiotemporal_requested:
-                    # Spatiotemporal path: skip all legacy planners entirely.
-                    # plan_spatiotemporal owns candidate selection, scoring, and
-                    # temporal smoothing; legacy planners must not run.
-                    from src._3_creative.placement.engine import plan_spatiotemporal
+                elif config.smart_placement or config.behind_subject:
+                    if spatiotemporal_requested:
+                        # Spatiotemporal path: skip all legacy planners entirely.
+                        # plan_spatiotemporal owns candidate selection, scoring, and
+                        # temporal smoothing; legacy planners must not run.
+                        from src._3_creative.placement.engine import plan_spatiotemporal
 
-                    def finalize_placement(placed):
-                        result = [placed]
-                        if portrait or style_behavior.is_v3:
-                            for final_engine in geometry_engines:
-                                result = _enforce_bottom_safe_margin(
-                                    result, final_engine, video_info, safe_fraction=0.90,
-                                )
-                        return result[0]
+                        def finalize_placement(placed):
+                            result = [placed]
+                            if portrait or style_behavior.is_v3:
+                                for final_engine in geometry_engines:
+                                    result = _enforce_bottom_safe_margin(
+                                        result, final_engine, video_info, safe_fraction=0.90,
+                                    )
+                            return result[0]
 
-                    placement_result = plan_spatiotemporal(
-                        plans, analysis_bundle, engine,
-                        context=make_creative_context(),
-                        selector=config.placement_selector,
-                        experimental_portrait_candidates=config.experimental_portrait_candidates,
-                        finalize=finalize_placement,
-                    )
-                    placement_plans = list(placement_result.placement_plans)
-                    creative_diagnostics["spatiotemporal"] = placement_result.diagnostics
-                    placement_route["effective_engine"] = "spatiotemporal"
-                    placement_source = "spatiotemporal"
-                    planner_type = f"spatiotemporal-{config.placement_selector}"
-                else:
-                    _is_podcast_v3 = (
-                        style_behavior.is_v3
-                        and podcast_format is not None
-                    )
-                    if _is_podcast_v3:
-                        podcast_planner = PodcastPlacementPlanner(
-                            video_info,
-                            resolved_layout,
-                            category=ContentCategory.PODCAST_INTERVIEW.value,
-                            stability=PodcastStabilityConfig(enable_v1_1=True),
-                            speaker_adjacent=podcast_format is PodcastFormat.LONG_FORM,
-                            occupancy_track=occupancy_track,
+                        placement_result = plan_spatiotemporal(
+                            plans, analysis_bundle, engine,
+                            context=make_creative_context(),
+                            selector=config.placement_selector,
+                            experimental_portrait_candidates=config.experimental_portrait_candidates,
+                            finalize=finalize_placement,
                         )
-                        podcast_plans, _podcast_decisions = podcast_planner.plan_placements(
-                            plans, analyses, placement_engine
-                        )
-                        placement_plans = podcast_plans
-                        planner_type = "podcast-v1.1-long-form-adjacent" if podcast_format is PodcastFormat.LONG_FORM else "podcast-v1.1-short-form"
-                    elif getattr(config, "layer3_placement", False):
-                        from src._3_creative import plan_layer3_placements
-                        effective_cat = semantic_category or layout_category
-                        placement_plans, _l3_decisions = plan_layer3_placements(
-                            plans,
-                            analyses,
-                            video_info,
-                            resolved_layout,
-                            placement_engine,
-                            category=effective_cat,
-                            occupancy_track=occupancy_track,
-                        )
-                        planner_type = f"layer3-{effective_cat.value if effective_cat else 'safe'}"
+                        placement_plans = list(placement_result.placement_plans)
+                        creative_diagnostics["spatiotemporal"] = placement_result.diagnostics
+                        placement_route["effective_engine"] = "spatiotemporal"
+                        placement_source = "spatiotemporal"
+                        planner_type = f"spatiotemporal-{config.placement_selector}"
                     else:
-                        planner_kwargs = {
-                            "hysteresis": config.vision.hysteresis,
-                            "production": True,
-                            "occupancy_track": occupancy_track,
-                        }
-                        if style_behavior.adaptive_placement:
-                            planner_kwargs["person_safe_threshold"] = (
-                                style_behavior.person_safe_threshold
+                        _is_podcast_v3 = (
+                            style_behavior.is_v3
+                            and podcast_format is not None
+                        )
+                        if _is_podcast_v3:
+                            podcast_planner = PodcastPlacementPlanner(
+                                video_info,
+                                resolved_layout,
+                                category=ContentCategory.PODCAST_INTERVIEW.value,
+                                stability=PodcastStabilityConfig(enable_v1_1=True),
+                                speaker_adjacent=podcast_format is PodcastFormat.LONG_FORM,
+                                occupancy_track=occupancy_track,
                             )
-                            # Superseded in restored production path: do not split captions into shifting cut sub-segments
-                            planner_kwargs["adaptive"] = False
-                        if placement_preference is not None:
-                            planner_kwargs["preference"] = placement_preference
-                        planner = PlacementPlanner(video_info, resolved_layout, **planner_kwargs)
-                        caption_sizes = [
-                            placement_engine.measure_dynamic_caption(plan) for plan in plans
-                        ]
-                        placement_plans = planner.plan(plans, analyses, caption_sizes)
-                        planner_type = "general"
-
-                    # Legacy-path only: apply bottom-safe-margin after planner.
-                    if placement_plans and (portrait or style_behavior.is_v3):
-                        for geometry_engine in geometry_engines:
-                            placement_plans = _enforce_bottom_safe_margin(
-                                placement_plans,geometry_engine,video_info,safe_fraction=0.90,
-                                diagnostics=config.caption_diagnostics,
+                            podcast_plans, _podcast_decisions = podcast_planner.plan_placements(
+                                plans, analyses, placement_engine
                             )
+                            placement_plans = podcast_plans
+                            planner_type = "podcast-v1.1-long-form-adjacent" if podcast_format is PodcastFormat.LONG_FORM else "podcast-v1.1-short-form"
+                        elif getattr(config, "layer3_placement", False):
+                            from src._3_creative import plan_layer3_placements
+                            effective_cat = semantic_category or layout_category
+                            placement_plans, _l3_decisions = plan_layer3_placements(
+                                plans,
+                                analyses,
+                                video_info,
+                                resolved_layout,
+                                placement_engine,
+                                category=effective_cat,
+                                occupancy_track=occupancy_track,
+                            )
+                            planner_type = f"layer3-{effective_cat.value if effective_cat else 'safe'}"
+                        else:
+                            planner_kwargs = {
+                                "hysteresis": config.vision.hysteresis,
+                                "production": True,
+                                "occupancy_track": occupancy_track,
+                            }
+                            if style_behavior.adaptive_placement:
+                                planner_kwargs["person_safe_threshold"] = (
+                                    style_behavior.person_safe_threshold
+                                )
+                                # Superseded in restored production path: do not split captions into shifting cut sub-segments
+                                planner_kwargs["adaptive"] = False
+                            if placement_preference is not None:
+                                planner_kwargs["preference"] = placement_preference
+                            planner = PlacementPlanner(video_info, resolved_layout, **planner_kwargs)
+                            caption_sizes = [
+                                placement_engine.measure_dynamic_caption(plan) for plan in plans
+                            ]
+                            placement_plans = planner.plan(plans, analyses, caption_sizes)
+                            planner_type = "general"
 
-                if not placement_plans and not spatiotemporal_requested:
+                        # Legacy-path only: apply bottom-safe-margin after planner.
+                        if placement_plans and (portrait or style_behavior.is_v3):
+                            for geometry_engine in geometry_engines:
+                                placement_plans = _enforce_bottom_safe_margin(
+                                    placement_plans,geometry_engine,video_info,safe_fraction=0.90,
+                                    diagnostics=config.caption_diagnostics,
+                                )
+                else:
+                    placement_plans = []
+                    planner_type = "fixed"
+                    placement_source = "manual" if config.layout_position_is_manual else "fixed"
+
+                if not placement_plans and (config.smart_placement or config.behind_subject) and not spatiotemporal_requested:
                     placement_source = "fallback"
                     placement_fallback_reason = "visual analysis returned no usable placement"
+                device_name = getattr(analysis_bundle, "device", "cpu") if analysis_bundle is not None else "cpu"
                 vision_summary = (
-                    analysis_result.device,
+                    device_name,
                     len(analyses),
-                    analysis_result.vision_analysis_seconds,
+                    vision_analysis_seconds,
                 )
             except Exception as exc:
                 if spatiotemporal_requested:
@@ -1091,9 +1129,33 @@ def run_pipeline(
             planner_type = "podcast-short-editorial"
             creative_diagnostics.update(planner_type=planner_type, short_treatments=short_treatments)
         elif placement_plans:
-            states = engine.build_dynamic_states(plans, placement_plans)
+            state_engine = (
+                LayoutEngine(
+                    video_info,
+                    resolved_style,
+                    resolved_layout,
+                    composition_policy=engine.composition_policy,
+                    resolved_lines=engine.resolved_lines,
+                    resolved_word_styles=engine.resolved_word_styles,
+                )
+                if visual_style_updated
+                else engine
+            )
+            states = state_engine.build_dynamic_states(plans, placement_plans)
         else:
-            states = engine.build_dynamic_states(plans)
+            state_engine = (
+                LayoutEngine(
+                    video_info,
+                    resolved_style,
+                    resolved_layout,
+                    composition_policy=engine.composition_policy,
+                    resolved_lines=engine.resolved_lines,
+                    resolved_word_styles=engine.resolved_word_styles,
+                )
+                if visual_style_updated
+                else engine
+            )
+            states = state_engine.build_dynamic_states(plans)
 
         contrast_records: list[dict[str, Any]] = []
         if visual_style_plan is not None:
@@ -1103,18 +1165,19 @@ def run_pipeline(
                 analyses=analyses if "analyses" in locals() else None,
                 video_size=(video_info.width, video_info.height),
             )
-            if placement_plans and states:
+            if states:
                 new_states: list[SubtitleState] = []
                 for state in states:
                     matching_plan = None
-                    for p_plan in placement_plans:
-                        if (
-                            hasattr(p_plan, "caption_plan")
-                            and hasattr(getattr(p_plan, "caption_plan", None), "caption")
-                            and p_plan.caption_plan.caption.start - 0.05 <= state.start <= p_plan.caption_plan.caption.end + 0.05
-                        ):
-                            matching_plan = p_plan
-                            break
+                    if placement_plans:
+                        for p_plan in placement_plans:
+                            if (
+                                hasattr(p_plan, "caption_plan")
+                                and hasattr(getattr(p_plan, "caption_plan", None), "caption")
+                                and p_plan.caption_plan.caption.start - 0.05 <= state.start <= p_plan.caption_plan.caption.end + 0.05
+                            ):
+                                matching_plan = p_plan
+                                break
                     if matching_plan is not None and hasattr(matching_plan, "placement"):
                         rect = (
                             int(matching_plan.placement.x),
@@ -1122,6 +1185,28 @@ def run_pipeline(
                             int(matching_plan.placement.width),
                             int(matching_plan.placement.height),
                         )
+                    elif state.rendered_words:
+                        min_x = min(w.x for w in state.rendered_words)
+                        min_y = min(w.y for w in state.rendered_words)
+                        matching_cap_plan = next(
+                            (
+                                p for p in plans
+                                if getattr(p, "caption", None) is not None
+                                and p.caption.start - 0.05 <= state.start <= p.caption.end + 0.05
+                            ),
+                            None,
+                        )
+                        if matching_cap_plan is not None:
+                            w, h = engine.measure_dynamic_caption(matching_cap_plan)
+                        else:
+                            font_sz = getattr(resolved_style, "font_size", 40)
+                            w = max(100, font_sz * 5)
+                            h = max(40, font_sz * 2)
+                        rect = (int(min_x), int(min_y), int(w), int(h))
+                    else:
+                        rect = None
+
+                    if rect is not None:
                         geo = CaptionGeometryContext(
                             rectangle=rect,
                             start_time=state.start,
@@ -1434,8 +1519,12 @@ def run_pipeline(
         creative_diagnostics["planner_type"] = planner_type if plans else "fixed"
         creative_diagnostics["placements"] = []
         for placed in (() if design_policy is not None else placement_plans):
-            left, top, right, bottom = engine.measure_final_visual_bbox(
+            bbox = engine.measure_final_visual_bbox(
                 placed.caption_plan, placed.placement)
+            if isinstance(bbox, (list, tuple)) and len(bbox) == 4:
+                left, top, right, bottom = bbox
+            else:
+                left = top = right = bottom = 0
             creative_diagnostics["placements"].append({
                 "text": placed.caption_plan.caption.text,
                 "anchor": placed.placement.name,

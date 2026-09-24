@@ -171,7 +171,7 @@ def test_pipeline_exposes_context_only_for_creative_without_extra_work(
         assert diagnostic.creative_context.classification is diagnostic.content_classification
         assert diagnostic.creative_context.content_profile is diagnostic.content_style_profile
         assert contextual_planning.call_args.kwargs["creative_context"] is diagnostic.creative_context
-        build_analysis.assert_not_called()
+        assert build_analysis.call_count == 1
     else:
         assert diagnostic.creative_context is None
         contextual_planning.assert_not_called()
