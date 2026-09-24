@@ -207,7 +207,7 @@ class ContrastSafetyAdapter:
             optical_core_glow_alpha = min(255, max(optical_core_glow_alpha, 245))
             black_glow_alpha = min(255, max(black_glow_alpha, 240))
             shadow_alpha = min(255, max(shadow_alpha, 200))
-        elif mean_luma >= 165.0 or var_luma >= 45.0:
+        elif mean_luma >= 165.0 or (mean_luma >= 135.0 and var_luma >= 45.0):
             # Tier 1: Moderate brightness / high clutter -> Strengthen shadow
             tier = 1
             shadow_alpha = min(255, max(shadow_alpha, 205))

@@ -206,6 +206,46 @@ CANONICAL_PALETTES: dict[PaletteId, CanonicalPaletteDefinition] = {
 }
 
 
+SEMANTIC_COMPATIBILITY_PRIORS: dict[str, dict[PaletteId, float]] = {
+    "talking-head": {
+        PaletteId.ENERGY: 0.80,         # Punchy warm amber gold
+        PaletteId.NEUTRAL: 0.65,        # Clean refined slate silver
+        PaletteId.WARM: 0.60,           # Restrained champagne
+        PaletteId.DRAMATIC: 0.50,       # Cinematic warm gold
+        PaletteId.TECHNICAL: 0.40,      # Modern tech cyan
+        PaletteId.HUMAN: 0.35,          # Terracotta rose
+        PaletteId.MOTORSPORT_RED: 0.10, # Racing red (incompatible)
+    },
+    "podcast": {
+        PaletteId.WARM: 0.85,           # Restrained champagne gold
+        PaletteId.NEUTRAL: 0.70,        # Clean slate silver
+        PaletteId.HUMAN: 0.55,          # Personal conversational rose
+        PaletteId.DRAMATIC: 0.45,       # Intimate cinematic gold
+        PaletteId.TECHNICAL: 0.30,      # Cool electric cyan
+        PaletteId.ENERGY: 0.25,         # High-energy punch
+        PaletteId.MOTORSPORT_RED: 0.10, # Racing red
+    },
+    "product-tech": {
+        PaletteId.TECHNICAL: 0.80,      # Electric cyan
+        PaletteId.NEUTRAL: 0.70,        # Minimal monochrome silver
+        PaletteId.ENERGY: 0.55,         # Hardware power amber
+        PaletteId.DRAMATIC: 0.50,       # Premium luxury gold
+        PaletteId.WARM: 0.35,           # Champagne editorial
+        PaletteId.HUMAN: 0.20,          # Coral rose
+        PaletteId.MOTORSPORT_RED: 0.20, # Bold crimson
+    },
+    "cinematic-story": {
+        PaletteId.DRAMATIC: 0.85,       # Deep cinematic gold
+        PaletteId.WARM: 0.65,           # Narrative champagne
+        PaletteId.HUMAN: 0.60,          # Emotional terracotta
+        PaletteId.NEUTRAL: 0.50,        # Muted slate
+        PaletteId.ENERGY: 0.35,         # High-energy amber
+        PaletteId.TECHNICAL: 0.25,      # Electric cyan
+        PaletteId.MOTORSPORT_RED: 0.15, # Racing red
+    },
+}
+
+
 @dataclass(frozen=True)
 class PaletteScoringResult:
     selected_palette: CanonicalPaletteDefinition
@@ -222,7 +262,8 @@ def score_palette_candidates(
 ) -> PaletteScoringResult:
     """Deterministically score canonical palette candidates against semantic and visual evidence.
 
-    Formula: score = 0.50 * semantic_fit + 0.35 * chromatic_fit + 0.15 * readability_prior
+    Calibrated Formula: score = 0.35 * semantic_fit + 0.50 * chromatic_fit + 0.15 * readability_prior
+    Uses graded semantic suitability matrix and continuous chromatic harmony.
     """
     cat_str = (category or "").lower()
     tone_str = (profile.tone.value if profile and hasattr(profile.tone, "value") else "").lower()
@@ -233,52 +274,57 @@ def score_palette_candidates(
     for pid, cpal in CANONICAL_PALETTES.items():
         score = 0.0
 
-        # 1. Semantic Fit (Weight: 0.50)
-        semantic_score = 0.20  # Base compatibility
-        if any(cat in cat_str for cat in cpal.appropriate_categories):
-            semantic_score += 0.55
-            reasons[pid.value].append(f"category_match:{cat_str}")
+        # 1. Semantic Prior (Weight: 0.35)
+        # Look up graded suitability
+        semantic_prior = 0.40
+        matched_genre = None
+        for g_key, p_map in SEMANTIC_COMPATIBILITY_PRIORS.items():
+            if g_key in cat_str:
+                semantic_prior = p_map.get(pid, 0.35)
+                matched_genre = g_key
+                break
+        if matched_genre:
+            reasons[pid.value].append(f"genre_suitability:{matched_genre}={semantic_prior:.2f}")
+
+        # Minor tone bonus
         if tone_str and any(t in tone_str for t in cpal.appropriate_tones):
-            semantic_score += 0.25
-            reasons[pid.value].append(f"tone_match:{tone_str}")
-        score += min(1.0, semantic_score) * 0.50
+            semantic_prior = min(1.0, semantic_prior + 0.10)
+            reasons[pid.value].append(f"tone_bonus:{tone_str}")
 
-        # 2. Chromatic Fit (Weight: 0.35)
-        chromatic_score = 0.30
+        score += semantic_prior * 0.35
+
+        # 2. Chromatic Fit (Weight: 0.50)
+        chromatic_score = 0.35
         if chroma is not None:
-            # Warmth harmony
-            v_warmth = getattr(chroma, "warmth_character", "neutral")
-            if v_warmth == cpal.warmth:
-                chromatic_score += 0.35
-                reasons[pid.value].append(f"warmth_harmony:{v_warmth}")
-            elif v_warmth == "neutral" or cpal.warmth == "neutral":
-                chromatic_score += 0.20
+            # Continuous warmth harmony (-1.0 to +1.0)
+            target_w = 0.8 if cpal.warmth == "warm" else (-0.8 if cpal.warmth == "cool" else 0.0)
+            cur_w = getattr(chroma, "warm_cool_score", 0.0)
+            warmth_diff = abs(cur_w - target_w)
+            warmth_harmony = max(0.0, 1.0 - (warmth_diff / 1.6))
 
-            # Saturation harmony
-            v_sat = getattr(chroma, "saturation_character", "moderate")
-            if v_sat == cpal.saturation_tier:
-                chromatic_score += 0.20
-                reasons[pid.value].append(f"saturation_harmony:{v_sat}")
-            elif v_sat == "moderate":
-                chromatic_score += 0.10
+            # Continuous saturation harmony (0.0 to 1.0)
+            target_s = 0.75 if cpal.saturation_tier == "vibrant" else (0.25 if cpal.saturation_tier == "muted" else 0.50)
+            cur_s = getattr(chroma, "mean_saturation", 0.5)
+            sat_diff = abs(cur_s - target_s)
+            sat_harmony = max(0.0, 1.0 - (sat_diff / 0.8))
 
-            # Confidence weighting
             conf = getattr(chroma, "confidence", 1.0)
-            chromatic_score *= (0.5 + 0.5 * conf)
-        score += min(1.0, chromatic_score) * 0.35
+            chromatic_score = (0.60 * warmth_harmony + 0.40 * sat_harmony) * (0.60 + 0.40 * conf)
+            reasons[pid.value].append(f"chroma_harmony:w={warmth_harmony:.2f},s={sat_harmony:.2f}")
+
+        score += min(1.0, chromatic_score) * 0.50
 
         # 3. Readability Prior (Weight: 0.15)
-        # All canonical palettes are designed for high separation from body text and dark backing
         readability_score = 0.85
         score += readability_score * 0.15
 
         # 4. Editorial / Script Restraint Rule (Section 15)
         if is_script_emphasis or "podcast" in cat_str:
             if pid == PaletteId.WARM:
-                score += 0.35
+                score += 0.15
                 reasons[pid.value].append("script_restraint_champagne_boost")
             elif pid in (PaletteId.MOTORSPORT_RED, PaletteId.ENERGY):
-                score -= 0.40
+                score -= 0.25
 
         scores[pid.value] = round(score, 4)
 
