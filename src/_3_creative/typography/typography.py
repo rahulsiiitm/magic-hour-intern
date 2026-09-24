@@ -37,6 +37,11 @@ class FontConfig:
     italic: bool = False
     # Variable files render their built-in defaults; no arbitrary axes reach the LLM.
     variable_axes: tuple[tuple[str, float, float, float], ...] = ()
+    requested_family: str | None = None
+    requested_weight: int | None = None
+    is_alias: bool = False
+    alias_target: str | None = None
+    fallback_reason: str | None = None
 
     def __post_init__(self):
         if not (-0.03 <= self.optical_center_x_offset_frac <= 0.03):
@@ -84,6 +89,11 @@ def _register_bundled_library():
             weight=row["weight"],
             italic=row["italic"],
             variable_axes=tuple((a["tag"], a["minimum"], a["default"], a["maximum"]) for a in row["axes"]),
+            requested_family=row["family"],
+            requested_weight=row["weight"],
+            is_alias=False,
+            alias_target=None,
+            fallback_reason=None,
         )
         FONT_REGISTRY[key] = FontConfig(
             key,
@@ -95,11 +105,13 @@ def _register_bundled_library():
             **metadata,
         )
 
+    # Truthful compatibility aliases: legacy keys remain functional as entry points,
+    # but underlying family and weight reflect the real bundled target, while requested
+    # metadata is explicitly recorded.
     compatibility_aliases = {
         "akzidenz_grotesk_bold": (
             "library_inter_static_inter_24pt_medium",
             dict(
-                family="Akzidenz Grotesk",
                 display_name="Akzidenz Grotesk Medium",
                 category="grotesque",
                 semantic_tags=("neutral", "clean", "classic", "editorial", "subtitle"),
@@ -111,7 +123,6 @@ def _register_bundled_library():
         "akzidenz_grotesk_medium": (
             "library_inter_static_inter_24pt_medium",
             dict(
-                family="Akzidenz Grotesk",
                 display_name="Akzidenz Grotesk Medium",
                 category="grotesque",
                 semantic_tags=("neutral", "clean", "classic", "editorial", "subtitle"),
@@ -123,7 +134,6 @@ def _register_bundled_library():
         "akzidenz_grotesk_regular": (
             "library_inter_static_inter_24pt_medium",
             dict(
-                family="Akzidenz Grotesk",
                 display_name="Akzidenz Grotesk Regular",
                 category="grotesque",
                 semantic_tags=("neutral", "clean", "classic", "editorial", "subtitle"),
@@ -172,12 +182,65 @@ def _register_bundled_library():
         "orbitron_bold": ("library_orbitron_static_orbitron_bold", dict(display_name="Orbitron Bold", source="https://github.com/google/fonts/tree/main/ofl/orbitron")),
         "cinzel_bold": ("library_cinzel_static_cinzel_bold", dict(display_name="Cinzel Bold", source="https://github.com/google/fonts/tree/main/ofl/cinzel")),
     }
+
+    alias_requested_info = {
+        "akzidenz_grotesk_bold": ("Akzidenz Grotesk", 700),
+        "akzidenz_grotesk_medium": ("Akzidenz Grotesk", 500),
+        "akzidenz_grotesk_regular": ("Akzidenz Grotesk", 400),
+        "allura_regular": ("Allura", 400),
+        "anton_regular": ("Anton", 400),
+        "barlow_condensed_bold": ("Barlow Condensed", 700),
+        "barlow_condensed_semibold": ("Barlow Condensed", 600),
+        "caveat_bold": ("Caveat", 700),
+        "cormorant_garamond_bold": ("Cormorant Garamond", 700),
+        "cormorant_garamond_semibold": ("Cormorant Garamond", 600),
+        "great_vibes_regular": ("Great Vibes", 400),
+        "instrument_serif_italic": ("Instrument Serif", 400),
+        "inter_bold": ("Inter", 700),
+        "inter_medium": ("Inter", 500),
+        "italianno_regular": ("Italianno", 400),
+        "manrope_extra_bold": ("Manrope", 800),
+        "manrope_medium": ("Manrope", 500),
+        "montserrat_bold": ("Montserrat", 700),
+        "montserrat_extra_bold": ("Montserrat", 800),
+        "montserrat_medium": ("Montserrat", 500),
+        "montserrat_semibold": ("Montserrat", 600),
+        "parisienne_regular": ("Parisienne", 400),
+        "playfair_display_bold": ("Playfair Display", 700),
+        "playfair_display_semibold": ("Playfair Display", 600),
+        "poppins_extra_bold": ("Poppins", 800),
+        "poppins_semibold": ("Poppins", 600),
+        "rajdhani_bold": ("Rajdhani", 700),
+        "rajdhani_semibold": ("Rajdhani", 600),
+        "roboto_bold": ("Roboto", 700),
+        "space_grotesk_bold": ("Space Grotesk", 700),
+        "space_grotesk_medium": ("Space Grotesk", 500),
+        "orbitron_bold": ("Orbitron", 700),
+        "cinzel_bold": ("Cinzel", 700),
+    }
+
     for alias_key, (target_key, overrides) in compatibility_aliases.items():
         if target_key in FONT_REGISTRY:
-            FONT_REGISTRY[alias_key] = replace(FONT_REGISTRY[target_key], key=alias_key, **overrides)
-
-
+            target = FONT_REGISTRY[target_key]
+            req_family, req_weight = alias_requested_info.get(alias_key, (target.family, target.weight))
+            is_cross_family = (target.family.lower() != req_family.lower())
+            reason = (
+                f"Bundled family '{req_family}' unavailable; resolved via compatibility alias to '{target.family}'"
+                if is_cross_family else None
+            )
+            clean_overrides = {k: v for k, v in overrides.items() if k != "family"}
+            FONT_REGISTRY[alias_key] = replace(
+                target,
+                key=alias_key,
+                requested_family=req_family,
+                requested_weight=req_weight,
+                is_alias=is_cross_family,
+                alias_target=target_key,
+                fallback_reason=reason,
+                **clean_overrides,
+            )
 _register_bundled_library()
+
 
 
 def creative_font_catalog():
@@ -271,11 +334,62 @@ FONT_PAIRS = {
 }
 
 
+def measure_apparent_font_metric(font_path: str | Path, nominal_size: int = 1000) -> tuple[float, str]:
+    """Measure apparent optical size using representative glyph bounds (x-height and cap-height)."""
+    try:
+        font = load_font(str(font_path), nominal_size)
+        bbox_H = font.getbbox("H", anchor="ls")
+        cap_height = float(-bbox_H[1]) if bbox_H else 0.0
+
+        bbox_x = font.getbbox("x", anchor="ls")
+        x_height = float(-bbox_x[1]) if bbox_x and -bbox_x[1] > 0 else 0.0
+        if x_height <= 0.0:
+            bbox_o = font.getbbox("o", anchor="ls")
+            x_height = float(-bbox_o[1]) if bbox_o and -bbox_o[1] > 0 else 0.0
+        if x_height <= 0.0:
+            x_height = cap_height * 0.70
+
+        apparent = 0.65 * x_height + 0.35 * cap_height
+        if apparent <= 0.0:
+            return float(nominal_size * 0.55), "fallback_nominal_estimate"
+        return apparent, "measured_glyph_bounds"
+    except Exception:
+        return float(nominal_size * 0.55), "fallback_on_error"
+
+
+def compute_optical_scale_ratio(
+    primary_font_path: str | Path,
+    highlight_font_path: str | Path,
+    *,
+    base_hierarchy_scale: float = 1.0,
+    min_scale: float = 0.85,
+    max_scale: float = 1.65,
+) -> tuple[float, dict]:
+    """Compute metric-driven optical scale ratio without font-name hardcoding."""
+    primary_metric, primary_method = measure_apparent_font_metric(primary_font_path)
+    highlight_metric, highlight_method = measure_apparent_font_metric(highlight_font_path)
+
+    optical_compensation = primary_metric / max(1.0, highlight_metric)
+    raw_scale = optical_compensation * base_hierarchy_scale
+    clamped_scale = max(min_scale, min(max_scale, round(raw_scale, 3)))
+
+    diagnostics = {
+        "optical_measurement_method": f"primary:{primary_method};highlight:{highlight_method}",
+        "primary_apparent_metric": round(primary_metric, 2),
+        "highlight_apparent_metric": round(highlight_metric, 2),
+        "optical_compensation_factor": round(optical_compensation, 3),
+        "base_hierarchy_scale": round(base_hierarchy_scale, 3),
+        "resolved_optical_scale": clamped_scale,
+    }
+    return clamped_scale, diagnostics
+
+
 @dataclass(frozen=True)
 class ResolvedTypography:
     pair: FontPair
     primary_font: FontConfig
     highlight_font: FontConfig
+    optical_diagnostics: dict | None = None
 
     @property
     def primary_scale(self) -> float:
@@ -288,14 +402,27 @@ class ResolvedTypography:
     def to_metadata(self) -> dict:
         """JSON-safe, fixed-order metadata without timestamps or object reprs."""
         def font_metadata(font: FontConfig) -> dict:
-            return {"key": font.key, "display_name": font.display_name,
-                    "path": str(font.path), "license": font.license,
-                    "optical_scale": font.optical_scale,
-                    "baseline_shift_em": font.baseline_shift_em,
-                    "source": font.source, "license_file": font.license_file}
+            return {
+                "key": font.key,
+                "display_name": font.display_name,
+                "family": font.family,
+                "requested_family": font.requested_family or font.family,
+                "weight": font.weight,
+                "requested_weight": font.requested_weight or font.weight,
+                "is_alias": font.is_alias,
+                "fallback_status": "alias" if font.is_alias else "native",
+                "fallback_reason": font.fallback_reason,
+                "path": str(font.path),
+                "license": font.license,
+                "optical_scale": font.optical_scale,
+                "baseline_shift_em": font.baseline_shift_em,
+                "source": font.source,
+                "license_file": font.license_file,
+            }
 
-        return {
-            "key": self.pair.key, "display_name": self.pair.display_name,
+        data = {
+            "key": self.pair.key,
+            "display_name": self.pair.display_name,
             "primary_font": font_metadata(self.primary_font),
             "highlight_font": font_metadata(self.highlight_font),
             "primary_scale": self.primary_scale,
@@ -303,6 +430,9 @@ class ResolvedTypography:
             "pair_primary_scale": self.pair.primary_scale,
             "pair_highlight_scale": self.pair.highlight_scale,
         }
+        if self.optical_diagnostics:
+            data["optical_diagnostics"] = self.optical_diagnostics
+        return data
 
 
 def resolve_font_pair(pair: str | FontPair) -> ResolvedTypography:
@@ -348,7 +478,14 @@ def resolve_font_pair(pair: str | FontPair) -> ResolvedTypography:
             raise ValueError(
                 f"Font pair {definition.key!r}: {role} baseline shift must be finite."
             )
-    return ResolvedTypography(definition, fonts[0], fonts[1])
+
+    # Compute metric-driven optical diagnostics
+    _, opt_diag = compute_optical_scale_ratio(
+        fonts[0].path, fonts[1].path,
+        base_hierarchy_scale=definition.highlight_scale,
+    )
+    return ResolvedTypography(definition, fonts[0], fonts[1], optical_diagnostics=opt_diag)
+
 
 
 @lru_cache(maxsize=256)
@@ -465,3 +602,19 @@ def shadow_padding(style) -> int:
         )
         pad = max(pad, plate_pad + 2)
     return pad
+
+
+def is_script_font(font_key_or_path: str | Path | None) -> bool:
+    """Return True if the font is categorized as script or handwritten in the catalog."""
+    if not font_key_or_path:
+        return False
+    key_str = str(font_key_or_path)
+    cfg = FONT_REGISTRY.get(key_str)
+    if cfg is not None:
+        return cfg.category in ("script", "handwritten")
+    target_norm = key_str.replace("\\", "/").lower()
+    for font_cfg in FONT_REGISTRY.values():
+        if font_cfg.category in ("script", "handwritten"):
+            if font_cfg.path.name.lower() in target_norm or font_cfg.key.lower() in target_norm:
+                return True
+    return False
