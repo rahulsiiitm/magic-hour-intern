@@ -483,16 +483,30 @@ class LayoutEngine:
             if not plan.caption.words:
                 continue
 
-            # If plan does not already carry an authoritative MotionStylePlan, resolve one for this engine's style
+            # If plan does not already carry an authoritative MotionStylePlan matching this engine's style, resolve one
             engine_motion_plan = getattr(plan, "motion_style_plan", None)
-            if engine_motion_plan is None or (
-                hasattr(self.style, "caption_enter_y_offset_ratio")
-                and engine_motion_plan.caption_enter_y_offset_ratio != self.style.caption_enter_y_offset_ratio
+            if (
+                engine_motion_plan is None
+                or (
+                    hasattr(self.style, "highlight_reveal_scale_start")
+                    and self.style.highlight_reveal_scale_start is not None
+                    and engine_motion_plan.highlight_reveal_scale != self.style.highlight_reveal_scale_start
+                )
+                or (
+                    hasattr(self.style, "caption_enter_y_offset_ratio")
+                    and engine_motion_plan.caption_enter_y_offset_ratio != self.style.caption_enter_y_offset_ratio
+                )
+                or (
+                    hasattr(self.style, "enable_animation")
+                    and engine_motion_plan.enable_animation != self.style.enable_animation
+                )
             ):
                 from .._3_creative.motion.motion_style_plan import resolve_motion_style_plan
                 engine_motion_plan = resolve_motion_style_plan(
                     plan, self.style, is_creative_engine=self._is_creative_engine,
                 )
+            if getattr(plan, "motion_style_plan", None) is None:
+                object.__setattr__(plan, "motion_style_plan", engine_motion_plan)
 
             positioned = self._position_dynamic_caption(
                 plan,
@@ -514,7 +528,7 @@ class LayoutEngine:
                     # A single-letter CTC span may be only 20 ms. Give the final
                     # word a visible video frame after its onset; never move its
                     # onset earlier just to fit the acoustic end of the caption.
-                    offset = max(0, self.style.perceptual_word_offset_ms) / 1000.0
+                    offset = max(0, engine_motion_plan.perceptual_word_offset_ms) / 1000.0
                     caption_end_bound = min(self.video.duration, max(
                         plan.caption.end,
                         last_word.start + offset + max(.04, 1 / self.video.fps),
@@ -526,11 +540,16 @@ class LayoutEngine:
                 if is_anchored:
                     calibrated_intervals = self._v3_speech_anchored_intervals(
                         words, caption_end_bound, plans, plan_index,
+                        min_duration=engine_motion_plan.minimum_state_duration_ms / 1000.0,
+                        perceptual_offset_ms=engine_motion_plan.perceptual_word_offset_ms,
                     )
                 else:
                     raw_delay = getattr(self.style, "word_reveal_delay_ms", 0)
                     delay = max(0.0, (raw_delay if raw_delay is not None else 0) / 1000.0)
-                    legacy_intervals = self._v3_calibrated_intervals(words, caption_end_bound, delay)
+                    legacy_intervals = self._v3_calibrated_intervals(
+                        words, caption_end_bound, delay,
+                        min_duration=engine_motion_plan.minimum_state_duration_ms / 1000.0,
+                    )
                     calibrated_intervals = []
                     for act_i, c_s, c_e, eff_d, is_cl in legacy_intervals:
                         calibrated_intervals.append((
@@ -884,13 +903,19 @@ class LayoutEngine:
         plans: list[CaptionPlan],
         plan_index: int,
         min_duration: float = 0.030,
+        perceptual_offset_ms: float | None = None,
     ) -> list[tuple[int, float, float, float, float, float, float, bool, str]]:
         """Speech-anchored visual timing preserving genuine acoustic pauses."""
         M = len(words)
         if M == 0:
             return []
 
-        perceptual_offset = getattr(self.style, "perceptual_word_offset_ms", 30) / 1000.0
+        offset_ms = (
+            perceptual_offset_ms
+            if perceptual_offset_ms is not None
+            else getattr(self.style, "perceptual_word_offset_ms", 30)
+        )
+        perceptual_offset = offset_ms / 1000.0
         total_avail = caption_end_bound - words[0].start
         effective_min_dur = min(min_duration, total_avail / (M + 1)) if total_avail < M * min_duration else min_duration
 

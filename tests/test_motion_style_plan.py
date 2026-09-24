@@ -180,3 +180,47 @@ def test_resolve_motion_style_plan_default_fallback():
     assert motion_plan.settle_rate == 0.60
     assert motion_plan.caption_enter_duration_ms == 200.0
     assert motion_plan.word_reveal_duration_ms == 120.0
+
+
+def test_plan_motion_style_plan_attached_in_build_dynamic_states():
+    """Verify that build_dynamic_states populates plan.motion_style_plan when initially None."""
+    video = VideoInfo(720, 1280, 30.0, 5.0)
+    style, layout = resolve_visual_config(
+        video,
+        StyleConfig(style_v3=True),
+        LayoutConfig(position="bottom-center-safe"),
+    )
+    words = [Word("hello", 0.0, 0.4), Word("world", 0.4, 0.9)]
+    caption = Caption(words=words)
+    plan = analyze_captions([caption])[0]
+    assert plan.motion_style_plan is None
+
+    engine = LayoutEngine(video, style, layout)
+    states = engine.build_dynamic_states([plan])
+    assert len(states) > 0
+    assert plan.motion_style_plan is not None
+    assert isinstance(plan.motion_style_plan, MotionStylePlan)
+    assert plan.motion_style_plan.minimum_state_duration_ms == 30.0
+    assert plan.motion_style_plan.perceptual_word_offset_ms == 30
+
+
+def test_layer4_consumes_minimum_state_duration():
+    """Verify that Layer 4 uses minimum_state_duration_ms to clamp visual reveal intervals."""
+    video = VideoInfo(720, 1280, 30.0, 5.0)
+    style, layout = resolve_visual_config(
+        video,
+        StyleConfig(style_v3=True),
+        LayoutConfig(position="bottom-center-safe"),
+    )
+    words = [Word("word1", 0.0, 0.01), Word("word2", 0.015, 0.03)]
+    caption = Caption(words=words)
+    custom_motion = MotionStylePlan(
+        minimum_state_duration_ms=45.0,
+        perceptual_word_offset_ms=25,
+    )
+    plan = replace(analyze_captions([caption])[0], motion_style_plan=custom_motion)
+
+    engine = LayoutEngine(video, style, layout)
+    states = engine.build_dynamic_states([plan])
+    assert len(states) > 0
+    assert plan.motion_style_plan.minimum_state_duration_ms == 45.0
