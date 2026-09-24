@@ -168,8 +168,6 @@ class SubtitleRenderer:
                     alpha = word.resolved_glow_alpha
                 elif word.font_role in (FontRole.HIGHLIGHT, FontRole.NUMERIC):
                     alpha = self.style.white_glow_highlight_alpha
-                elif getattr(word, "is_important", False) and bool(getattr(self.style, "creative_accent_roles", ())):
-                    alpha = round(self.style.white_glow_highlight_alpha * 0.50)
                 else:
                     alpha = self.style.white_glow_alpha
                 run.draw(
@@ -220,10 +218,7 @@ class SubtitleRenderer:
             else:
                 color = (
                     self.highlight_color
-                    if (
-                        word.font_role in (FontRole.HIGHLIGHT, FontRole.NUMERIC)
-                        or (getattr(word, "is_important", False) and bool(getattr(self.style, "creative_accent_roles", ())))
-                    )
+                    if word.font_role in (FontRole.HIGHLIGHT, FontRole.NUMERIC)
                     else self.font_color
                 )
             run.draw(
