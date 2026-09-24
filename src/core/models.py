@@ -342,6 +342,8 @@ class RenderedWord:
     visual_reveal_time: float = 0.0
     resolved_font_path: str | None = None
     resolved_color: str | None = None
+    resolved_glow_alpha: int | None = None
+    resolved_edge_alpha: int | None = None
 
 
 @dataclass(frozen=True)
@@ -489,6 +491,13 @@ class StyleConfig:
     color_role: str = ""
     effect_profile: str = ""
     animation_profile: str = ""
+    black_glow_enabled: bool = True
+    black_glow_alpha: int = 215
+    black_glow_blur_ratio: float = 0.08
+    optical_core_glow_enabled: bool = True
+    optical_core_glow_alpha: int = 220
+    optical_core_glow_blur_ratio: float = 0.035
+    visual_style_plan: Any = None
 
 
 @dataclass

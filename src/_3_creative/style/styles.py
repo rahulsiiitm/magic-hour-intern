@@ -427,6 +427,7 @@ def resolve_style_v1_config(
         outline_width=outline_width,
         shadow_color=definition.shadow_color,
         shadow_offset=shadow_offset,
+        shadow_alpha=definition.shadow_alpha,
         uppercase=base_style.uppercase,
         highlight_size=0,
         style_v1=True,

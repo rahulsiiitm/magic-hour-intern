@@ -12,6 +12,8 @@ from src._3_creative.planning.caption_analysis import analyze_captions
 from src._3_creative.semantics.creative_profile import CreativeProfiler, assign_semantic_roles, sample_visual_intent
 from src._3_creative.semantics import resolve_phrase_prominence
 from src._3_creative.palette.palette_registry import apply_profile_palette, resolve_profile_palette
+from src._3_creative.style.visual_style_plan import resolve_visual_style_plan, apply_visual_style_plan_to_style
+from src._4_layout.contrast_adapter import ContrastSafetyAdapter, CaptionGeometryContext
 from src._3_creative.style.style_library import select_creative_style, resolve_creative_style, FONT_PAIRINGS, PlacementGeometryEnvelope
 from src._3_creative.style.podcast_short_form import select_short_form_preset, EDITORIAL_PRESETS, build_editorial_states
 from src._4_layout.caption_composition import CaptionCompositionPolicy, apply_composition_effects
@@ -565,6 +567,29 @@ def run_pipeline(
         }
     if composition_policy is not None and style_behavior.is_v3:
         resolved_style = apply_composition_effects(resolved_style, composition_policy)
+
+    visual_style_plan = None
+    if (
+        config.dynamic_captions
+        or style_behavior.is_v3
+        or style_behavior.is_v1
+        or style_behavior.is_v2
+        or config.ai_creative
+        or bool(config.creative_plan)
+        or caption_style_preset is not None
+        or content_style_profile is not None
+    ):
+        visual_style_plan = resolve_visual_style_plan(
+            video_info,
+            resolved_style,
+            content_style_profile=content_style_profile,
+            caption_style_preset=caption_style_preset,
+            preset_source=caption_style_preset_source,
+            category=getattr(semantic_category, "value", None),
+        )
+        resolved_style = apply_visual_style_plan_to_style(resolved_style, visual_style_plan)
+        creative_diagnostics["visual_style_plan"] = asdict(visual_style_plan)
+
     portrait = is_portrait(video_info)
     if config.caption_diagnostics:
         print(
@@ -1046,6 +1071,26 @@ def run_pipeline(
             states = engine.build_dynamic_states(plans, placement_plans)
         else:
             states = engine.build_dynamic_states(plans)
+
+        if visual_style_plan is not None:
+            contrast_adapter = ContrastSafetyAdapter(
+                visual_style_plan,
+                analysis_bundle=analysis_bundle if "analysis_bundle" in locals() else None,
+            )
+            if placement_plans:
+                for p_plan in placement_plans:
+                    if (
+                        hasattr(p_plan, "placement")
+                        and hasattr(getattr(p_plan, "placement", None), "x")
+                        and hasattr(p_plan, "caption_plan")
+                        and hasattr(getattr(p_plan, "caption_plan", None), "caption")
+                    ):
+                        geo = CaptionGeometryContext(
+                            rectangle=(p_plan.placement.x, p_plan.placement.y, p_plan.placement.width, p_plan.placement.height),
+                            start_time=p_plan.caption_plan.caption.start,
+                            end_time=p_plan.caption_plan.caption.end,
+                        )
+                        contrast_adapter.adapt_caption_style(resolved_style, geo)
 
         creative_context = make_creative_context()
         if config.ai_creative or config.creative_plan:

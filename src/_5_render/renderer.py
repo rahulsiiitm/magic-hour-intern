@@ -70,8 +70,8 @@ class SubtitleRenderer:
         self.outline_color = _hex_to_rgba(style.outline_color)
         shadow_alpha = (
             style.shadow_alpha
-            if self.style_behavior.is_v2
-            else 140 if self.style_behavior.is_v1 else 160
+            if style.shadow_alpha > 0
+            else (140 if self.style_behavior.is_v1 else 160)
         )
         self.shadow_color = _hex_to_rgba(style.shadow_color, alpha=shadow_alpha)
 
@@ -164,7 +164,9 @@ class SubtitleRenderer:
             glow = Image.new("RGBA", shadow.size)
             glow_draw = ImageDraw.Draw(glow)
             for word, run, x, y in runs:
-                if word.font_role in (FontRole.HIGHLIGHT, FontRole.NUMERIC):
+                if getattr(word, "resolved_glow_alpha", None) is not None:
+                    alpha = word.resolved_glow_alpha
+                elif word.font_role in (FontRole.HIGHLIGHT, FontRole.NUMERIC):
                     alpha = self.style.white_glow_highlight_alpha
                 elif getattr(word, "is_important", False) and bool(getattr(self.style, "creative_accent_roles", ())):
                     alpha = round(self.style.white_glow_highlight_alpha * 0.50)
@@ -179,24 +181,33 @@ class SubtitleRenderer:
             glow = glow.filter(ImageFilter.GaussianBlur(glow_blur))
             img.alpha_composite(glow, (left, top))
 
-        # Centered black glow for high-contrast visibility against bright or complex video backgrounds
-        black_glow = Image.new("RGBA", shadow.size)
-        bg_draw = ImageDraw.Draw(black_glow)
-        for word, run, x, y in runs:
-            bg_alpha = round(215 * word.opacity)
-            run.draw(bg_draw, (x - left, y - top), (0, 0, 0, bg_alpha))
-        bg_blur = max(1.5, round(self.style.font_size * 0.08, 2))
-        black_glow = black_glow.filter(ImageFilter.GaussianBlur(bg_blur))
-        img.alpha_composite(black_glow, (left, top))
+        # Centered black glow: explicitly configured from Layer 3 styling directives
+        if getattr(self.style, "black_glow_enabled", True):
+            black_glow = Image.new("RGBA", shadow.size)
+            bg_draw = ImageDraw.Draw(black_glow)
+            bg_alpha_base = getattr(self.style, "black_glow_alpha", 215)
+            bg_blur_ratio = getattr(self.style, "black_glow_blur_ratio", 0.08)
+            for word, run, x, y in runs:
+                bg_alpha = round(bg_alpha_base * word.opacity)
+                run.draw(bg_draw, (x - left, y - top), (0, 0, 0, bg_alpha))
+            bg_blur = max(1.5, round(self.style.font_size * bg_blur_ratio, 2))
+            black_glow = black_glow.filter(ImageFilter.GaussianBlur(bg_blur))
+            img.alpha_composite(black_glow, (left, top))
 
-        # Optical core glow when outline is disabled, providing soft edge definition without harsh stroke
-        if getattr(self.style, "outline_width", 5) == 0 or getattr(self.style, "outline_alpha", 255) == 0:
+        # Optical core glow: explicitly configured from Layer 3 edge treatment directives
+        core_glow_enabled = getattr(self.style, "optical_core_glow_enabled", None)
+        if core_glow_enabled is None:
+            core_glow_enabled = (getattr(self.style, "outline_width", 5) == 0 or getattr(self.style, "outline_alpha", 255) == 0)
+
+        if core_glow_enabled:
             core_glow = Image.new("RGBA", shadow.size)
             core_draw = ImageDraw.Draw(core_glow)
+            core_alpha_base = getattr(self.style, "optical_core_glow_alpha", 220)
+            core_blur_ratio = getattr(self.style, "optical_core_glow_blur_ratio", 0.035)
             for word, run, x, y in runs:
-                core_alpha = round(220 * word.opacity)
+                core_alpha = round(core_alpha_base * word.opacity)
                 run.draw(core_draw, (x - left, y - top), (0, 0, 0, core_alpha))
-            core_blur = max(1.0, round(self.style.font_size * 0.035, 2))
+            core_blur = max(1.0, round(self.style.font_size * core_blur_ratio, 2))
             core_glow = core_glow.filter(ImageFilter.GaussianBlur(core_blur))
             img.alpha_composite(core_glow, (left, top))
 
@@ -204,16 +215,17 @@ class SubtitleRenderer:
         layer = Image.new("RGBA", shadow.size)
         draw = ImageDraw.Draw(layer)
         for word, run, x, y in runs:
-            color = (
-                self.highlight_color
-                if (
-                    word.font_role in (FontRole.HIGHLIGHT, FontRole.NUMERIC)
-                    or (word.is_important and bool(getattr(self.style, "creative_accent_roles", ())))
-                )
-                else self.font_color
-            )
-            if word.resolved_color is not None:
+            if getattr(word, "resolved_color", None) is not None:
                 color = _hex_to_rgba(word.resolved_color)
+            else:
+                color = (
+                    self.highlight_color
+                    if (
+                        word.font_role in (FontRole.HIGHLIGHT, FontRole.NUMERIC)
+                        or (getattr(word, "is_important", False) and bool(getattr(self.style, "creative_accent_roles", ())))
+                    )
+                    else self.font_color
+                )
             run.draw(
                 draw,
                 (x - left, y - top),

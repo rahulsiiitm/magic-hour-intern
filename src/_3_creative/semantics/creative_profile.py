@@ -197,29 +197,52 @@ class CreativeProfiler:
                                density,confidence)
 
 
-def sample_visual_intent(path, duration):
-    """Three reduced frames; bounded lighting/density signals, no model download."""
+def sample_visual_intent(path, duration, analyses=None):
+    """Three reduced frames; bounded lighting/density signals, no model download.
+
+    If existing Layer 1 analyses are provided, reuses their cached gray_maps
+    without a redundant video decode pass.
+    """
     try:
         import cv2
         import numpy as np
     except ImportError:
         # Creative typography must also work without optional vision extras.
         return VisualDensity.MEDIUM, VisualCharacter.NEUTRAL
-    capture=cv2.VideoCapture(str(path)); edges=[]; light=[]; contrast=[]
-    try:
-        for fraction in (.2,.5,.8):
-            capture.set(cv2.CAP_PROP_POS_MSEC,duration*fraction*1000)
-            ok,frame=capture.read()
-            if not ok: continue
-            gray=cv2.cvtColor(cv2.resize(frame,(160,90)),cv2.COLOR_BGR2GRAY)
-            edges.append(float(np.mean(cv2.Canny(gray,80,160)>0)))
-            light.append(float(gray.mean())); contrast.append(float(gray.std()))
-    finally:
-        capture.release()
-    if not edges: return VisualDensity.MEDIUM,VisualCharacter.NEUTRAL
-    density=VisualDensity.HIGH if np.median(edges)>.16 else VisualDensity.LOW if np.median(edges)<.07 else VisualDensity.MEDIUM
-    character=VisualCharacter.DARK if np.median(light)<65 else VisualCharacter.SOFT if np.median(contrast)<55 else VisualCharacter.CRISP
-    return density,character
+
+    edges, light, contrast = [], [], []
+
+    if analyses:
+        frames_with_gray = [f for f in analyses if getattr(f, "gray_map", None) is not None]
+        if frames_with_gray:
+            for fraction in (0.2, 0.5, 0.8):
+                target_t = duration * fraction
+                closest_f = min(frames_with_gray, key=lambda f: abs(f.timestamp - target_t))
+                gm = closest_f.gray_map
+                edges.append(float(np.mean(cv2.Canny(gm, 80, 160) > 0)))
+                light.append(float(gm.mean()))
+                contrast.append(float(gm.std()))
+
+    if not edges:
+        capture = cv2.VideoCapture(str(path))
+        try:
+            for fraction in (0.2, 0.5, 0.8):
+                capture.set(cv2.CAP_PROP_POS_MSEC, duration * fraction * 1000)
+                ok, frame = capture.read()
+                if not ok:
+                    continue
+                gray = cv2.cvtColor(cv2.resize(frame, (160, 90)), cv2.COLOR_BGR2GRAY)
+                edges.append(float(np.mean(cv2.Canny(gray, 80, 160) > 0)))
+                light.append(float(gray.mean()))
+                contrast.append(float(gray.std()))
+        finally:
+            capture.release()
+
+    if not edges:
+        return VisualDensity.MEDIUM, VisualCharacter.NEUTRAL
+    density = VisualDensity.HIGH if np.median(edges) > 0.16 else VisualDensity.LOW if np.median(edges) < 0.07 else VisualDensity.MEDIUM
+    character = VisualCharacter.DARK if np.median(light) < 65 else VisualCharacter.SOFT if np.median(contrast) < 55 else VisualCharacter.CRISP
+    return density, character
 
 
 def classify_caption_emphasis_intent(

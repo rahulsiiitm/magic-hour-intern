@@ -1,0 +1,322 @@
+"""Video-wide creative visual styling plan and provenance (Layer 3 Creative Direction).
+
+Owns video-level creative visual identity (palette, shadow intent, edge treatment,
+backing treatment, emphasis policy, contrast policy, and provenance).
+Does not perform layout geometry or pixel rendering.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field, replace
+from enum import Enum
+from typing import Any, TYPE_CHECKING
+
+from src.core.models import StyleConfig, VideoInfo
+
+if TYPE_CHECKING:
+    from src._1_understanding.content_profile import ContentStyleProfile
+    from src._3_creative.palette.palette_registry import PaletteSelection
+
+
+VISUAL_STYLE_PLAN_SCHEMA_VERSION = "visual-style-plan.v1"
+
+
+@dataclass(frozen=True)
+class ColorPalette:
+    """Video-wide palette colors."""
+
+    primary: str
+    accent: str
+    secondary: str = ""
+    muted: str = ""
+    glow_rgb: tuple[int, int, int] = (255, 255, 255)
+
+
+@dataclass(frozen=True)
+class ShadowSpecification:
+    """Shadow styling directives."""
+
+    offset_x: int
+    offset_y: int
+    blur_radius: float
+    color_rgba: tuple[int, int, int, int]
+
+
+@dataclass(frozen=True)
+class EdgeTreatmentSpecification:
+    """Edge definition directives (stroke, optical core blur)."""
+
+    treatment: str = "none"  # "none" | "stroke" | "optical_core_glow"
+    width_px: int = 0
+    color_rgba: tuple[int, int, int, int] = (0, 0, 0, 255)
+    core_alpha: int = 0
+    core_blur_px: float = 0.0
+
+
+@dataclass(frozen=True)
+class BackingSpecification:
+    """Background and glow separation directives."""
+
+    white_glow_enabled: bool = False
+    white_glow_alpha: int = 55
+    white_glow_highlight_alpha: int = 75
+    white_glow_blur_ratio: float = 0.08
+    white_glow_color: tuple[int, int, int] = (255, 255, 255)
+    black_glow_enabled: bool = False
+    black_glow_alpha: int = 215
+    black_glow_blur_ratio: float = 0.08
+    backplate_enabled: bool = False
+    backplate_color: str = "#000000"
+    backplate_alpha: int = 0
+    backplate_padding_ratio: float = 0.10
+    backplate_radius_ratio: float = 0.08
+
+
+@dataclass(frozen=True)
+class EmphasisAppearancePolicy:
+    """Policy mapping semantic word roles to visual appearance."""
+
+    hero_role: str = "accent"
+    numeric_role: str = "accent"
+    keyword_role: str = "primary"
+    important_role: str = "accent"
+
+
+@dataclass(frozen=True)
+class ContrastPolicy:
+    """Contract describing permitted readability adaptations post-layout."""
+
+    mode: str = "safety_only"
+    target_contrast_ratio: float = 4.5
+    allow_shadow_strengthening: bool = True
+    allow_edge_strengthening: bool = True
+    allow_backing: bool = False
+    allow_foreground_flip: bool = False
+    temporal_hysteresis_frames: int = 15
+
+
+@dataclass(frozen=True)
+class VisualStyleProvenance:
+    """Audit trail for every visual styling choice."""
+
+    source: str  # "style_v3_default" | "caption_style_preset" | "content_style_profile" | "palette_registry" | "compatibility_default"
+    preset_name: str | None = None
+    palette_id: str | None = None
+    reasons: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class VisualStylePlan:
+    """Immutable Layer 3 video-wide visual styling contract."""
+
+    schema_version: str
+    palette: ColorPalette
+    shadow: ShadowSpecification
+    edge: EdgeTreatmentSpecification
+    backing: BackingSpecification
+    emphasis: EmphasisAppearancePolicy
+    contrast_policy: ContrastPolicy
+    provenance: VisualStyleProvenance
+
+    def to_dict(self) -> dict[str, Any]:
+        from dataclasses import asdict
+        return asdict(self)
+
+
+def resolve_visual_style_plan(
+    video_info: VideoInfo,
+    style: StyleConfig,
+    *,
+    content_style_profile: Any = None,
+    caption_style_preset: Any = None,
+    preset_source: str | None = None,
+    palette_selection: Any = None,
+    category: str | None = None,
+) -> VisualStylePlan:
+    """Resolve explicit, immutable video-wide visual styling with complete provenance.
+
+    In Stage 2, faithfully encapsulates current effective production visual behavior
+    into explicit typed contracts without altering pixel appearance.
+    """
+    font_size = style.font_size
+    if font_size <= 0:
+        ratio = 0.043 if video_info.height > video_info.width else 0.060
+        font_size = max(1, round(video_info.height * ratio))
+
+    # 1. Palette & Provenance Resolution
+    if palette_selection is not None:
+        palette_id = getattr(palette_selection.palette_id, "value", str(palette_selection.palette_id))
+        palette = ColorPalette(
+            primary=palette_selection.primary,
+            accent=palette_selection.accent,
+            secondary=palette_selection.primary,
+            muted=palette_selection.primary,
+            glow_rgb=palette_selection.glow_rgb,
+        )
+        provenance = VisualStyleProvenance(
+            source="palette_registry",
+            palette_id=palette_id,
+            reasons=palette_selection.reason_codes,
+        )
+    elif caption_style_preset is not None:
+        if hasattr(caption_style_preset, "name"):
+            preset_name = getattr(caption_style_preset.name, "value", str(caption_style_preset.name))
+        else:
+            preset_name = getattr(caption_style_preset, "value", str(caption_style_preset))
+        palette = ColorPalette(
+            primary=style.font_color or "#FFFFFF",
+            accent=getattr(caption_style_preset, "hero_color", style.highlight_color or "#FFF9EF"),
+            secondary=style.font_color or "#FFFFFF",
+            muted=style.font_color or "#FFFFFF",
+            glow_rgb=style.white_glow_color or (255, 255, 255),
+        )
+        provenance = VisualStyleProvenance(
+            source="caption_style_preset",
+            preset_name=preset_name,
+            reasons=(f"preset:{preset_name}", f"source:{preset_source or 'preset'}"),
+        )
+    elif style.style_v1 or style.style_v2:
+        palette = ColorPalette(
+            primary=style.font_color or "#FFFFFF",
+            accent=style.highlight_color or "#FFD700",
+            secondary=style.font_color or "#FFFFFF",
+            muted=style.font_color or "#FFFFFF",
+            glow_rgb=style.white_glow_color or (255, 255, 255),
+        )
+        provenance = VisualStyleProvenance(
+            source="compatibility_default",
+            reasons=("version:v1" if style.style_v1 else "version:v2",),
+        )
+    else:
+        # Style V3 Default
+        palette = ColorPalette(
+            primary=style.font_color or "#FFFFFF",
+            accent=style.highlight_color or "#FFFFFF",
+            secondary=style.font_color or "#FFFFFF",
+            muted=style.font_color or "#FFFFFF",
+            glow_rgb=style.white_glow_color or (255, 255, 255),
+        )
+        cat_reason = f"category:{category}" if category else "category:unknown"
+        provenance = VisualStyleProvenance(
+            source="style_v3_default",
+            reasons=("v3_optical_defaults", cat_reason),
+        )
+
+    # 2. Shadow Resolution
+    shadow_offset = style.shadow_offset if style.shadow_offset > 0 else max(1, round(font_size * 0.04))
+    if style.style_v3:
+        shadow_blur = style.shadow_blur if style.shadow_blur > 0 else round(font_size * 0.06, 2)
+        shadow_alpha = style.shadow_alpha if style.shadow_alpha > 0 else 160
+    elif style.style_v1:
+        shadow_blur = style.shadow_blur
+        shadow_alpha = 140
+    else:
+        shadow_blur = style.shadow_blur
+        shadow_alpha = style.shadow_alpha
+
+    shadow = ShadowSpecification(
+        offset_x=shadow_offset,
+        offset_y=shadow_offset,
+        blur_radius=shadow_blur,
+        color_rgba=(0, 0, 0, shadow_alpha),
+    )
+
+    # 3. Edge Treatment Resolution
+    # In V3, when outline_width == 0, optical core glow is the explicit active edge treatment
+    effective_outline_width = 0 if (style.style_v3 and style.outline_width == 5) else style.outline_width
+    if effective_outline_width > 0 and getattr(style, "outline_alpha", 255) > 0:
+        edge = EdgeTreatmentSpecification(
+            treatment="stroke",
+            width_px=effective_outline_width,
+            color_rgba=(0, 0, 0, getattr(style, "outline_alpha", 255)),
+            core_alpha=0,
+            core_blur_px=0.0,
+        )
+    else:
+        core_blur = max(1.0, round(font_size * getattr(style, "optical_core_glow_blur_ratio", 0.035), 2))
+        edge = EdgeTreatmentSpecification(
+            treatment="optical_core_glow",
+            width_px=0,
+            color_rgba=(0, 0, 0, 0),
+            core_alpha=getattr(style, "optical_core_glow_alpha", 220),
+            core_blur_px=core_blur,
+        )
+
+    # 4. Backing Resolution
+    white_glow_enabled = bool(style.white_glow_enabled)
+    backing = BackingSpecification(
+        white_glow_enabled=white_glow_enabled,
+        white_glow_alpha=style.white_glow_alpha,
+        white_glow_highlight_alpha=style.white_glow_highlight_alpha,
+        white_glow_blur_ratio=style.white_glow_blur_ratio,
+        white_glow_color=palette.glow_rgb,
+        black_glow_enabled=getattr(style, "black_glow_enabled", True),
+        black_glow_alpha=getattr(style, "black_glow_alpha", 215),
+        black_glow_blur_ratio=getattr(style, "black_glow_blur_ratio", 0.08),
+        backplate_enabled=bool(style.backplate_enabled),
+        backplate_color=style.backplate_color,
+        backplate_alpha=style.backplate_alpha,
+        backplate_padding_ratio=style.backplate_padding_ratio,
+        backplate_radius_ratio=style.backplate_radius_ratio,
+    )
+
+    # 5. Emphasis & Contrast Policy
+    emphasis = EmphasisAppearancePolicy(
+        hero_role="accent",
+        numeric_role="accent",
+        keyword_role="primary",
+        important_role="accent",
+    )
+
+    contrast_policy = ContrastPolicy(
+        mode="safety_only",
+        target_contrast_ratio=4.5,
+        allow_shadow_strengthening=True,
+        allow_edge_strengthening=True,
+        allow_backing=False,
+        allow_foreground_flip=False,
+    )
+
+    return VisualStylePlan(
+        schema_version=VISUAL_STYLE_PLAN_SCHEMA_VERSION,
+        palette=palette,
+        shadow=shadow,
+        edge=edge,
+        backing=backing,
+        emphasis=emphasis,
+        contrast_policy=contrast_policy,
+        provenance=provenance,
+    )
+
+
+def apply_visual_style_plan_to_style(style: StyleConfig, plan: VisualStylePlan) -> StyleConfig:
+    """Synchronize a StyleConfig object with a resolved VisualStylePlan."""
+    return replace(
+        style,
+        font_color=plan.palette.primary,
+        highlight_color=plan.palette.accent,
+        white_glow_color=plan.palette.glow_rgb,
+        shadow_offset=plan.shadow.offset_x,
+        shadow_blur=plan.shadow.blur_radius,
+        shadow_alpha=plan.shadow.color_rgba[3],
+        white_glow_enabled=plan.backing.white_glow_enabled,
+        white_glow_alpha=plan.backing.white_glow_alpha,
+        white_glow_highlight_alpha=plan.backing.white_glow_highlight_alpha,
+        white_glow_blur_ratio=plan.backing.white_glow_blur_ratio,
+        black_glow_enabled=plan.backing.black_glow_enabled,
+        black_glow_alpha=plan.backing.black_glow_alpha,
+        black_glow_blur_ratio=plan.backing.black_glow_blur_ratio,
+        optical_core_glow_enabled=(plan.edge.treatment == "optical_core_glow"),
+        optical_core_glow_alpha=plan.edge.core_alpha,
+        optical_core_glow_blur_ratio=(
+            plan.edge.core_blur_px / style.font_size
+            if style.font_size > 0 and plan.edge.core_blur_px > 0
+            else 0.035
+        ),
+        backplate_enabled=plan.backing.backplate_enabled,
+        backplate_color=plan.backing.backplate_color,
+        backplate_alpha=plan.backing.backplate_alpha,
+        backplate_padding_ratio=plan.backing.backplate_padding_ratio,
+        backplate_radius_ratio=plan.backing.backplate_radius_ratio,
+        visual_style_plan=plan,
+    )

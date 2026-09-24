@@ -5,6 +5,11 @@ from .caption_composition import (
     PRESET_COMPOSITION_PREFERENCES,
     apply_composition_effects,
 )
+from .contrast_adapter import (
+    CaptionGeometryContext,
+    ContrastSafetyAdapter,
+    ResolvedCaptionStyle,
+)
 
 __all__ = [
     "CaptionComposition",
@@ -12,6 +17,9 @@ __all__ = [
     "CompositionDiagnostics",
     "PRESET_COMPOSITION_PREFERENCES",
     "apply_composition_effects",
+    "CaptionGeometryContext",
+    "ContrastSafetyAdapter",
+    "ResolvedCaptionStyle",
     "LayoutEngine",
     "resolve_visual_config",
     "resolve_caption_style",

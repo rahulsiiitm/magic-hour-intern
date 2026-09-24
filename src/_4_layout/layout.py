@@ -1478,31 +1478,51 @@ class LayoutEngine:
                 word_y = int(line_y + (baseline_y_offset if role == FontRole.HIGHLIGHT else 0))
                 if self.style_behavior.paired_geometry:
                     word_y = int(line_y)  # Typography metadata supplies optical shifts.
+                is_important = (
+                    word_index in plan.keyword_indices
+                    or any(word_index in sp for sp in getattr(plan, "keyword_spans", ()))
+                    or (word_index == 0 and bool(self.style.creative_accent_roles))
+                    or (word_index < len(plan.semantic_font_roles)
+                        and plan.semantic_font_roles[word_index] in (
+                            SemanticFontRole.KEYWORD, SemanticFontRole.NUMERIC
+                        ))
+                    or plan.expression_for(word_index)
+                    is not ExpressionType.NONE
+                )
+
+                if self.resolved_word_styles:
+                    resolved_fill = self.resolved_word_styles[word_index].color
+                elif self.resolved_lines:
+                    resolved_fill = (
+                        self._resolved_line(word_index).keyword_color
+                        if role == FontRole.HIGHLIGHT
+                        else self._resolved_line(word_index).primary_color
+                    )
+                else:
+                    is_accent = (
+                        role in (FontRole.HIGHLIGHT, FontRole.NUMERIC)
+                        or (is_important and bool(getattr(self.style, "creative_accent_roles", ())))
+                    )
+                    resolved_fill = self.style.highlight_color if is_accent else self.style.font_color
+
+                if role in (FontRole.HIGHLIGHT, FontRole.NUMERIC):
+                    resolved_glow = self.style.white_glow_highlight_alpha
+                elif is_important and bool(getattr(self.style, "creative_accent_roles", ())):
+                    resolved_glow = round(self.style.white_glow_highlight_alpha * 0.50)
+                else:
+                    resolved_glow = self.style.white_glow_alpha
+
                 positioned.append((
                     word_index,
                     RenderedWord(
                         text=text,
                         resolved_font_path=self._resolved_path(plan, word_index),
-                        resolved_color=(
-                            self.resolved_word_styles[word_index].color
-                            if self.resolved_word_styles else
-                            (self._resolved_line(word_index).keyword_color if role == FontRole.HIGHLIGHT
-                             else self._resolved_line(word_index).primary_color)
-                            if self.resolved_lines else None),
+                        resolved_color=resolved_fill,
+                        resolved_glow_alpha=resolved_glow,
                         x=(int(cursor_x + slot_width / 2) if self.style_behavior.paired_geometry
                            else int(cursor_x + (slot_width - normal_width) / 2)),
                         y=word_y,
-                        is_important=(
-                            word_index in plan.keyword_indices
-                            or any(word_index in sp for sp in getattr(plan, "keyword_spans", ()))
-                            or (word_index == 0 and bool(self.style.creative_accent_roles))
-                            or (word_index < len(plan.semantic_font_roles)
-                                and plan.semantic_font_roles[word_index] in (
-                                    SemanticFontRole.KEYWORD, SemanticFontRole.NUMERIC
-                                ))
-                            or plan.expression_for(word_index)
-                            is not ExpressionType.NONE
-                        ),
+                        is_important=is_important,
                         expression=plan.expression_for(word_index),
                         font_role=role,
                     ),
