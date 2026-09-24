@@ -20,7 +20,7 @@ from src.core.models import FrameAnalysis, VideoInfo, VisionConfig
 
 MANIFEST_SCHEMA_VERSION = "analysis-manifest.v1"
 CACHE_FORMAT_VERSION = "frame-analysis-npz.v1"
-VISION_ANALYZER_VERSION = "vision-analyzer.v1"
+VISION_ANALYZER_VERSION = "vision-analyzer.v2"
 DEFAULT_CACHE_DIR = Path(".cache/vision_analyses")
 _CACHE_ARTIFACT_PATTERN = re.compile(r"[0-9a-f]{64}\.(?:npz|json)")
 _CACHE_KEY_PATTERN = re.compile(r"[0-9a-f]{64}")
@@ -254,6 +254,8 @@ class AnalysisCache:
                     raise ValueError("frame metadata is missing")
                 if metadata.get("frame_count") != len(rows):
                     raise ValueError("frame count does not match metadata")
+                if any("chroma" not in r for r in rows):
+                    raise _ManifestMismatch("missing_chromatic_evidence")
 
                 frames = tuple(
                     self._decode_frame(index, row, payload)
