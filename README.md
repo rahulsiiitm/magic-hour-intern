@@ -2,7 +2,7 @@
 
 [![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Tests: Passing](https://img.shields.io/badge/tests-1169%2B%20passed-brightgreen.svg)](tests/)
+[![Tests: Passing](https://img.shields.io/badge/tests-1725%2B%20passed-brightgreen.svg)](tests/)
 [![Architecture: V3 Profile--Driven](https://img.shields.io/badge/pipeline-V3%20Dynamic-purple.svg)](PRODUCTION_ARCHITECTURE_PLAN.md)
 [![Zero API Keys](https://img.shields.io/badge/offline-100%25%20local-success.svg)](#features)
 
@@ -62,6 +62,7 @@ Tested against industry baselines across diverse lighting conditions, aspect rat
 - 🎵 **Acoustic Prominence & Prosody**: Word-level scoring combining pitch ($F_0$), RMS energy, pauses, and speech rates to naturally highlight spoken emphasis ($\le 45\%$ of captions).
 - 🧠 **Multi-Axis Content Profiling**: Analyzes format, tone, pace, camera mode, and visual density independently rather than forcing a single genre tag.
 - 🎨 **Per-Genre Style Policies**: Modular design policies (`podcast`, `product_tech`, `educational`, `story`, `entertainment`, `sports`, `cinematic`) providing curated typography, palettes, and motion rules.
+- 🎬 **Deterministic Motion Intelligence & Sequence Coherence**: Inter-caption cadence classification (`rapid_continuation`, `normal_cadence`, `reset_boundary`, `scene_cut_reset`), bounded non-compounding temporal modulation ([0.94, 1.06]), and immutable Layer 3 plan resolution without Layer 4 semantic recomputation.
 - 🛡️ **Vision-Aware Safe Placement**: Computer vision (YOLO segmentation, clutter detection, motion analysis) protects speaker faces and upper-body regions.
 - 💾 **Persistent Vision Replay**: Content-addressed Layer 1 caching reuses complete `FrameAnalysis` evidence across processes without rerunning video decode or visual inference; corrupt or incompatible entries safely recompute.
 - ✂️ **Scene Cut Stability**: Captions maintain placement across cuts during continuous speech; silent post-speech holds are cleanly trimmed at cut boundaries.
@@ -190,7 +191,7 @@ Magic Hour enforces strict invariant safety rules across all production renderin
 
 ## Testing & Benchmarks
 
-The regression test suite contains **1,169 automated test cases and 153 subtests** covering deterministic chunking, safe placement, typography metrics, and end-to-end pipeline execution.
+The regression test suite contains **1,725+ automated test cases** covering deterministic chunking, safe placement, typography metrics, motion sequence coherence, and end-to-end pipeline execution.
 
 ```powershell
 # Run all unit tests
