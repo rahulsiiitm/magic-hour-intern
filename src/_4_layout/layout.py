@@ -897,7 +897,7 @@ class LayoutEngine:
         offset_ms = (
             perceptual_offset_ms
             if perceptual_offset_ms is not None
-            else getattr(self.style, "perceptual_word_offset_ms", 30)
+            else 30
         )
         perceptual_offset = offset_ms / 1000.0
         total_avail = caption_end_bound - words[0].start
@@ -1154,20 +1154,22 @@ class LayoutEngine:
         pct_preserved = (pauses_preserved / len(pauses_gt_200) * 100.0) if pauses_gt_200 else 100.0
 
         clamped_words = [d for d in self.timing_diagnostics if d.was_clamped]
-        # Phase 2D: Use the engine's resolved motion values for diagnostic truth.
-        # perceptual_word_offset_ms and word_reveal_delay_ms are read from the
-        # engine's own StyleConfig (the same input used by resolve_motion_style_plan),
-        # preserving diagnostic consistency without requiring per-word motion plan refs.
-        _diag_perceptual_ms = getattr(self.style, "perceptual_word_offset_ms", 30)
-        _diag_delay_ms = getattr(self.style, "word_reveal_delay_ms", 0)
-        mean_clamp = statistics.mean([abs(d.visual_start - (d.aligned_start + _diag_perceptual_ms / 1000.0)) * 1000.0 for d in clamped_words]) if clamped_words else 0.0
+        # Phase 2D Stage 3: Use executed diagnostic records for true clamp calculation.
+        # Desired visual start already encodes each caption's resolved motion plan offset.
+        mean_clamp = statistics.mean([abs(d.visual_start - d.desired_visual_start) * 1000.0 for d in clamped_words]) if clamped_words else 0.0
 
         shortened = sum(1 for d in self.timing_diagnostics if d.animation_status == "shortened")
         skipped = sum(1 for d in self.timing_diagnostics if d.animation_status == "skipped")
         full = sum(1 for d in self.timing_diagnostics if d.animation_status == "full")
 
+        requested_delay_ms = (
+            round(statistics.mean([abs(d.desired_visual_start - d.aligned_start) * 1000.0 for d in self.timing_diagnostics]), 2)
+            if self.timing_diagnostics
+            else (getattr(self.style, "perceptual_word_offset_ms", 30) if getattr(self.style, "speech_anchored_reveal", False) else getattr(self.style, "word_reveal_delay_ms", 0))
+        )
+
         return {
-            "requested_delay_ms": _diag_perceptual_ms if getattr(self.style, "speech_anchored_reveal", False) else _diag_delay_ms,
+            "requested_delay_ms": requested_delay_ms,
             "total_words": len(self.timing_diagnostics),
             "mean_visual_offset_ms": round(mean_offset, 2),
             "median_visual_offset_ms": round(median_offset, 2),

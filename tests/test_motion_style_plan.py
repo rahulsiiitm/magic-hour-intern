@@ -225,18 +225,25 @@ def test_layer4_consumes_minimum_state_duration():
         StyleConfig(style_v3=True),
         LayoutConfig(position="bottom-center-safe"),
     )
-    words = [Word("word1", 0.0, 0.01), Word("word2", 0.015, 0.03)]
+    words = [Word("word1", 0.0, 0.20), Word("word2", 0.015, 0.50)]
     caption = Caption(words=words)
-    custom_motion = MotionStylePlan(
-        minimum_state_duration_ms=45.0,
-        perceptual_word_offset_ms=25,
-    )
-    plan = replace(analyze_captions([caption])[0], motion_style_plan=custom_motion)
+    plan = analyze_captions([caption])[0]
 
+    # Verify canonical resolver invariant
+    resolved = resolve_motion_style_plan(plan, style)
+    assert resolved.minimum_state_duration_ms == 30.0
+
+    # Layer 4 canonical execution resolves and enforces minimum_state_duration_ms
     engine = LayoutEngine(video, style, layout)
     states = engine.build_dynamic_states([plan])
     assert len(states) > 0
-    assert plan.motion_style_plan.minimum_state_duration_ms == 45.0
+
+    diag = engine.timing_diagnostics
+    assert len(diag) == 2
+    assert diag[1].was_clamped is True
+    # Word onsets were 15 ms apart, so visual starts must be clamped to at least min_duration (30 ms)
+    interval = diag[1].visual_start - diag[0].visual_start
+    assert interval >= (resolved.minimum_state_duration_ms / 1000.0) - 1e-6
 
 
 # =========================================================================
@@ -382,7 +389,7 @@ def test_v3_layer4_architecture_guard_no_direct_motion_style_reads():
     assert layout_py.exists()
     lines = layout_py.read_text(encoding="utf-8").splitlines()
 
-    # Locate _render_dynamic_caption_states and _v3_word_states
+    # Locate build_dynamic_states (V3 block) and _v3_word_states
     v3_forbidden_prefixes = (
         "self.style.caption_enter_duration_ms",
         "self.style.word_reveal_duration_ms",
@@ -390,20 +397,21 @@ def test_v3_layer4_architecture_guard_no_direct_motion_style_reads():
         "self.style.caption_enter_scale_start",
         "self.style.caption_enter_y_offset_ratio",
         "self.style.perceptual_word_offset_ms",
+        "self.style.word_reveal_delay_ms",
     )
 
-    in_v3_dynamic = False
+    in_build_dynamic_v3 = False
     in_v3_word = False
     violations = []
 
     for line_no, line in enumerate(lines, start=1):
         stripped = line.strip()
-        if "def _render_dynamic_caption_states(" in stripped:
-            in_v3_dynamic = True
+        if "if self.style_behavior.is_v3:" in stripped and not in_build_dynamic_v3:
+            in_build_dynamic_v3 = True
+        elif in_build_dynamic_v3 and (stripped.startswith("for active_index, active_word in enumerate(words):") or stripped.startswith("def ") or stripped.startswith("class ")):
+            in_build_dynamic_v3 = False
         elif "def _v3_word_states(" in stripped:
             in_v3_word = True
-        elif in_v3_dynamic and (stripped.startswith("def ") or stripped.startswith("class ")):
-            in_v3_dynamic = False
         elif in_v3_word and (stripped.startswith("def ") or stripped.startswith("class ")):
             in_v3_word = False
 
@@ -412,12 +420,9 @@ def test_v3_layer4_architecture_guard_no_direct_motion_style_reads():
                 if forbidden in stripped:
                     violations.append(f"Line {line_no} in _v3_word_states: {stripped}")
 
-        if in_v3_dynamic:
-            # Check after is_v3 check
-            if "if self.style_behavior.is_v3:" in stripped:
-                pass
+        if in_build_dynamic_v3:
             for forbidden in v3_forbidden_prefixes:
                 if forbidden in stripped:
-                    violations.append(f"Line {line_no} in _render_dynamic_caption_states: {stripped}")
+                    violations.append(f"Line {line_no} in build_dynamic_states (V3): {stripped}")
 
     assert not violations, f"Architecture Guard Violations: V3 Layer 4 directly read motion fields from self.style:\n" + "\n".join(violations)
