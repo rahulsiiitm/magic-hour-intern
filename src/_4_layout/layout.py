@@ -483,14 +483,14 @@ class LayoutEngine:
             if not plan.caption.words:
                 continue
 
-            # Phase 2D: Always resolve a fresh MotionStylePlan against this engine's
-            # final effective style. self.style is frozen at engine construction time
-            # and is the authoritative source for all motion parameters. No partial
-            # field comparison is needed — resolution is always deterministic and cheap.
-            from .._3_creative.motion.motion_style_plan import resolve_motion_style_plan
-            engine_motion_plan = resolve_motion_style_plan(
-                plan, self.style, is_creative_engine=self._is_creative_engine,
-            )
+            # Phase 2D: Consume resolved MotionStylePlan from Layer 3 if already present.
+            # If not present, resolve deterministically against this engine's final effective style.
+            engine_motion_plan = getattr(plan, "motion_style_plan", None)
+            if engine_motion_plan is None:
+                from .._3_creative.motion.motion_style_plan import resolve_motion_style_plan
+                engine_motion_plan = resolve_motion_style_plan(
+                    plan, self.style, is_creative_engine=self._is_creative_engine,
+                )
 
             positioned = self._position_dynamic_caption(
                 plan,
@@ -974,9 +974,10 @@ class LayoutEngine:
         role = self._font_role(plan, active_index)
         highlight = role in (FontRole.HIGHLIGHT, FontRole.NUMERIC)
         # Phase 2D: Consume resolved MotionStylePlan from Layer 3.
-        # If motion_plan was not passed in by the caller, resolve unconditionally
-        # from self.style (the engine's final effective style). No partial field
-        # comparison — resolution is deterministic and always reads the full style.
+        # If motion_plan was not passed in, consume plan.motion_style_plan if available,
+        # otherwise resolve deterministically from self.style.
+        if motion_plan is None:
+            motion_plan = getattr(plan, "motion_style_plan", None)
         if motion_plan is None:
             from .._3_creative.motion.motion_style_plan import resolve_motion_style_plan
             motion_plan = resolve_motion_style_plan(plan, self.style, is_creative_engine=self._is_creative_engine)

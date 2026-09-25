@@ -7,7 +7,7 @@ layout geometry and rendering execution.
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
-from typing import Any
+from typing import Any, Sequence
 
 from src.core.models import CaptionPlan, StyleConfig
 from ..style.styles import MAGIC_HOUR_STYLE_V3
@@ -54,6 +54,15 @@ class MotionProvenance:
     prosody_settle_multiplier: float = 1.0
     clamped_fields: tuple[str, ...] = ()
 
+    # Stage 4 sequence provenance
+    sequence_applied: bool = False
+    sequence_enter_multiplier: float = 1.0
+    sequence_reveal_multiplier: float = 1.0
+    sequence_settle_multiplier: float = 1.0
+    sequence_transition_kind: str | None = None
+    sequence_run_length: int = 0
+    sequence_gap_ms: float = 0.0
+
 
 @dataclass(frozen=True)
 class MotionStylePlan:
@@ -99,12 +108,19 @@ def resolve_motion_style_plan(
     *,
     is_creative_engine: bool | None = None,
     source: MotionResolutionSource | str | None = None,
+    sequence_enter_multiplier: float = 1.0,
+    sequence_reveal_multiplier: float = 1.0,
+    sequence_settle_multiplier: float = 1.0,
+    sequence_transition_kind: str | None = None,
+    sequence_run_length: int = 0,
+    sequence_gap_ms: float = 0.0,
+    sequence_reasons: Sequence[str] = (),
 ) -> MotionStylePlan:
     """Resolve an explicit, immutable MotionStylePlan for one caption.
 
     Extracts creative motion intent from CaptionTreatmentPlan, emphasis_intent,
-    prosody motion factors, and style defaults into explicit numerical durations,
-    scales, and settle rates bounded by strict safety envelopes.
+    prosody motion factors, sequence coherence, and style defaults into explicit
+    numerical durations, scales, and settle rates bounded by strict safety envelopes.
     Layer 4 consumes the resulting plan directly without semantic introspection.
     """
     definition = MAGIC_HOUR_STYLE_V3
@@ -242,13 +258,30 @@ def resolve_motion_style_plan(
         reasons.append(f"prosody:reveal_mult={prosody_reveal_mult:.3f}")
         reasons.append(f"prosody:settle_mult={prosody_settle_mult:.3f}")
 
-    # Step 3: Modulated Values (continuous refinement)
-    mod_enter_ms = semantic_enter * 1000.0 * prosody_enter_mult
-    mod_word_reveal_ms = semantic_word_reveal * 1000.0 * prosody_reveal_mult
-    mod_highlight_reveal_ms = semantic_highlight_reveal * 1000.0 * prosody_reveal_mult
-    mod_settle_rate = semantic_settle_rate * prosody_settle_mult
+    # Step 3: Bounded Sequence Coherence Modulation (Stage 4)
+    # Strict safety envelopes: enter [0.94, 1.06], reveal [0.96, 1.04], settle [0.95, 1.05]
+    seq_enter_clamped = max(0.94, min(1.06, float(sequence_enter_multiplier)))
+    seq_reveal_clamped = max(0.96, min(1.04, float(sequence_reveal_multiplier)))
+    seq_settle_clamped = max(0.95, min(1.05, float(sequence_settle_multiplier)))
 
-    # Step 4: Hard Safety Clamps
+    sequence_applied = (
+        abs(seq_enter_clamped - 1.0) > 1e-4
+        or abs(seq_reveal_clamped - 1.0) > 1e-4
+        or abs(seq_settle_clamped - 1.0) > 1e-4
+        or sequence_transition_kind is not None
+    )
+    if sequence_applied:
+        reasons.append("sequence:active")
+        for sr in sequence_reasons:
+            reasons.append(sr)
+
+    # Step 4: Modulated Values (continuous refinement)
+    mod_enter_ms = semantic_enter * 1000.0 * prosody_enter_mult * seq_enter_clamped
+    mod_word_reveal_ms = semantic_word_reveal * 1000.0 * prosody_reveal_mult * seq_reveal_clamped
+    mod_highlight_reveal_ms = semantic_highlight_reveal * 1000.0 * prosody_reveal_mult * seq_reveal_clamped
+    mod_settle_rate = semantic_settle_rate * prosody_settle_mult * seq_settle_clamped
+
+    # Step 5: Hard Safety Clamps
     # - caption_enter_duration_ms: [100.0, 300.0] ms
     # - word_reveal_duration_ms: [70.0, 220.0] ms
     # - highlight_reveal_duration_ms: [70.0, 240.0] ms
@@ -279,7 +312,7 @@ def resolve_motion_style_plan(
     if caption_enter_enabled:
         reasons.append("entrance:enabled")
 
-    duration_mult = round(semantic_enter_mult * prosody_enter_mult, 4)
+    duration_mult = round(semantic_enter_mult * prosody_enter_mult * seq_enter_clamped, 4)
 
     provenance = MotionProvenance(
         source=resolved_source,
@@ -295,6 +328,13 @@ def resolve_motion_style_plan(
         semantic_settle_rate=round(semantic_settle_rate, 4),
         prosody_settle_multiplier=round(prosody_settle_mult, 4),
         clamped_fields=tuple(clamped_fields),
+        sequence_applied=sequence_applied,
+        sequence_enter_multiplier=round(seq_enter_clamped, 4),
+        sequence_reveal_multiplier=round(seq_reveal_clamped, 4),
+        sequence_settle_multiplier=round(seq_settle_clamped, 4),
+        sequence_transition_kind=sequence_transition_kind,
+        sequence_run_length=sequence_run_length,
+        sequence_gap_ms=round(sequence_gap_ms, 2),
     )
 
     return MotionStylePlan(
