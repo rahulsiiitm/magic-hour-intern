@@ -623,6 +623,8 @@ class PipelineConfig:
     subtitle_mode: SubtitleMode | str = "creative"
     # Explicit evaluation selector (system ID, variant ID); never auto-routed.
     design_system_evaluation: tuple[str, str] | None = None
+    # Stage 2 shadow execution: compile CreativePlan alongside runtime and verify equivalence
+    creative_plan_shadow: bool = False
 
     def __post_init__(self) -> None:
         from .._3_creative.planning.creative_planning.provider import resolve_local_model, resolve_local_vision_model

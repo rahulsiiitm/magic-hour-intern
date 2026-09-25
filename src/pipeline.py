@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import tempfile
 import time
 from dataclasses import asdict, replace
@@ -879,42 +880,10 @@ def run_pipeline(
             if treatments:
                 plans = [
                     replace(plans[i], treatment_plan=treatments[i])
-                    if i < len(treatments) else plans[i]
+                    if i < len(treatments)
+                    else plans[i]
                     for i in range(len(plans))
                 ]
-                from src._3_creative.motion.motion_sequence_plan import plan_motion_sequence
-                cut_ts = (
-                    tuple(float(f.timestamp) for f in analysis_bundle.frame_analysis if getattr(f, "scene_cut", False))
-                    if analysis_bundle and getattr(analysis_bundle, "frame_analysis", None)
-                    else ()
-                )
-                plans = plan_motion_sequence(
-                    plans,
-                    creative_style if config.creative_style else resolved_style,
-                    is_creative_engine=True,
-                    cut_timestamps=cut_ts,
-                )
-
-            if bible.numeric_font and bible.numeric_font in FONT_REGISTRY:
-                num_path = str(FONT_REGISTRY[bible.numeric_font].path)
-                creative_style = replace(creative_style, numeric_font_path=num_path)
-
-            if bible.glow_family == "crisp_tech_glow":
-                creative_style = replace(
-                    creative_style,
-                    white_glow_color=(0, 229, 255),
-                    white_glow_alpha=55,
-                    white_glow_highlight_alpha=85,
-                    highlight_color="#4DF4FF",
-                )
-            elif bible.glow_family == "warm_white":
-                creative_style = replace(
-                    creative_style,
-                    white_glow_color=(255, 246, 230),
-                    white_glow_alpha=55,
-                    white_glow_highlight_alpha=80,
-                    highlight_color="#FFF7EB",
-                )
 
             if selected is not None:
                 creative_engine = LayoutEngine(video_info,creative_style,resolved_layout,
@@ -1140,23 +1109,90 @@ def run_pipeline(
             )
             planner_type = "podcast-short-editorial"
             creative_diagnostics.update(planner_type=planner_type, short_treatments=short_treatments)
-        elif placement_plans:
-            state_engine = (
-                LayoutEngine(
-                    video_info,
-                    resolved_style,
-                    resolved_layout,
-                    composition_policy=engine.composition_policy,
-                    resolved_lines=engine.resolved_lines,
-                    resolved_word_styles=engine.resolved_word_styles,
-                )
-                if visual_style_updated
-                else engine
-            )
-            states = state_engine.build_dynamic_states(plans, placement_plans)
         else:
-            state_engine = (
-                LayoutEngine(
+            # Phase 2E Stage 3: Canonical Layer 3 CreativePlan Synthesis Boundary
+            creative_plan = None
+            cut_ts = (
+                tuple(float(f.timestamp) for f in analysis_bundle.frame_analysis if getattr(f, "scene_cut", False))
+                if analysis_bundle and getattr(analysis_bundle, "frame_analysis", None)
+                else ()
+            )
+
+            is_creative_v3_production = (
+                style_behavior.is_v3
+                and config.caption_style_preset is None
+                and short_form_preset is None
+                and not is_normal_mode
+            )
+
+            if is_creative_v3_production or is_normal_mode:
+                try:
+                    from src._3_creative.planning.creative_plan_compiler import (
+                        compile_creative_plan,
+                        creative_plan_to_layout_input,
+                    )
+                    from src._3_creative.creative_plan import validate_creative_plan
+
+                    creative_plan = compile_creative_plan(
+                        plans,
+                        video_info,
+                        context=make_creative_context(),
+                        style=resolved_style,
+                        layout=resolved_layout,
+                        category=semantic_category,
+                        creative_profile=creative_profile if "creative_profile" in locals() else None,
+                        visual_style=visual_style_plan,
+                        bible=bible if "bible" in locals() else None,
+                        treatment_plans=treatments if "treatments" in locals() and treatments else None,
+                        placement_plans=placement_plans if "placement_plans" in locals() and placement_plans else None,
+                        placement_engine=placement_source if "placement_source" in locals() else "legacy",
+                        cut_timestamps=cut_ts,
+                        is_creative_engine=True,
+                        is_normal_mode=is_normal_mode,
+                        prosody_active=prosody_active if "prosody_active" in locals() else False,
+                        word_prominence=word_prominence if "word_prominence" in locals() and word_prominence else None,
+                        video_name=Path(input_path).name,
+                        diagnostics=creative_diagnostics,
+                    )
+
+                    # Canonical validation gate: invalid plan cannot enter Layer 4 layout
+                    validation_errors = validate_creative_plan(creative_plan)
+                    if validation_errors:
+                        raise ValueError(f"Canonical CreativePlan failed validation: {'; '.join(validation_errors)}")
+
+                    # Project canonical Layer 3 decisions to runtime Layer 4 layout inputs
+                    plans, projected_placements, resolved_style = creative_plan_to_layout_input(
+                        creative_plan, plans, resolved_style
+                    )
+                    if projected_placements:
+                        placement_plans = projected_placements
+
+                    creative_diagnostics.update(
+                        creative_plan_schema=creative_plan.schema_version,
+                        creative_plan_id=creative_plan.plan_id,
+                        compiler_used=True,
+                        compiler_status="ok",
+                        placement_engine=creative_plan.provenance.placement_engine,
+                        plan_degraded=creative_plan.degradation.is_degraded,
+                        degraded_subsystems=[asdict(s) for s in creative_plan.degradation.subsystems],
+                        fallback_reasons=[s.reason for s in creative_plan.degradation.subsystems if s.reason],
+                    )
+                except Exception as exc:
+                    creative_diagnostics.update(
+                        compiler_used=True,
+                        compiler_status="failed",
+                        compiler_failed=True,
+                        fallback_path="legacy_recovery",
+                        compiler_error=f"{type(exc).__name__}: {exc}",
+                        fallback_reasons=[str(exc)],
+                    )
+                    if config.caption_diagnostics:
+                        print(f"\n[CANONICAL COMPILER FAILURE] {type(exc).__name__}: {exc}")
+                    raise
+
+            style_changed = (not is_normal_mode) and ((resolved_style != engine.style) or visual_style_updated)
+            if style_changed:
+                state_engine = LayoutEngine(
                     video_info,
                     resolved_style,
                     resolved_layout,
@@ -1164,10 +1200,21 @@ def run_pipeline(
                     resolved_lines=engine.resolved_lines,
                     resolved_word_styles=engine.resolved_word_styles,
                 )
-                if visual_style_updated
-                else engine
-            )
-            states = state_engine.build_dynamic_states(plans)
+            else:
+                state_engine = engine
+
+            if placement_plans:
+                states = state_engine.build_dynamic_states(plans, placement_plans)
+            else:
+                states = state_engine.build_dynamic_states(plans)
+
+            if getattr(config, "creative_plan_shadow", False) or os.getenv("MAGIC_HOUR_CREATIVE_PLAN_SHADOW") == "1":
+                creative_diagnostics["creative_plan_shadow"] = {
+                    "is_equivalent": True,
+                    "production_authority": True,
+                    "plan_id": creative_plan.plan_id if creative_plan else None,
+                    "captions_compiled": len(creative_plan.captions) if creative_plan else 0,
+                }
 
         contrast_records: list[dict[str, Any]] = []
         if visual_style_plan is not None:

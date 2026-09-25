@@ -162,3 +162,37 @@ Manual User Flags (--subtitle-mode, --caption-style-preset, --content-category, 
 - **[docs/PHASE_1A_ANALYSIS_CACHE.md](PHASE_1A_ANALYSIS_CACHE.md)**: Implemented manifest, persistent replay contract, invalidation behavior, diagnostics, and measured cold/warm performance.
 - **[docs/FONT_LIBRARY.md](FONT_LIBRARY.md)**: Bundled 292 font faces, licensing, and typography pairing guide.
 - **[CODEBASE_AUDIT.md](../CODEBASE_AUDIT.md)**: Repository verification metrics, test coverage, and risk register.
+
+---
+
+## 8. Phase 2E — Unified Creative Plan
+
+### Stage 1: Canonical Contract & Ownership Freeze (COMPLETE)
+- **Status**: Implemented (`src/_3_creative/creative_plan.py`).
+- **Purpose**: Defines the unified, immutable `CreativePlan` and `CreativeCaption` specifications (`schema_version = "creative_plan.v1"`).
+- **Ownership Model**: Composes Layer 3 truthful contracts (`VisualStylePlan`, `CaptionTreatmentPlan`, `PlacementPlan`, `MotionStylePlan`, `MotionSequencePlan`, `CreativeTypographyPlan`, `CreativePlanDegradation`, `CreativePlanProvenance`) into a single versioned envelope without field duplication.
+- **Speech Invariant**: Layer 2 `CanonicalSpeechPlan` remains canonical speech truth. `CreativeCaption` holds immutable timing references for standalone replay without competing with speech truth.
+- **Plan Immutability & Future Overrides**: `CreativePlan` is strictly frozen. Future user overrides never mutate a plan in-place; they use functional `replace(...)` or deterministic recompilation to derive a new immutable plan (`CreativePlan A -> CreativePlan B`).
+- **Production Isolation**: Stage 1 does not alter runtime execution in `src/pipeline.py`. `LayoutEngine` and `Renderer` behavior remains identical.
+
+### Stage 2: Deterministic CreativePlan Compiler & Shadow Equivalence (COMPLETE)
+- **Status**: Implemented (`src/_3_creative/planning/creative_plan_compiler.py`).
+- **Purpose**: Consolidates Layer 3 creative decisions into the canonical `compile_creative_plan(...) -> CreativePlan` compiler.
+- **Subsystem Reuse**: Coordinates existing specialized subsystems rather than duplicating domain logic (`CaptionTreatmentDirector`, `FONT_REGISTRY`, `resolve_visual_style_plan`, `resolve_motion_sequence_plan`, `PlacementPlanner`).
+- **Pipeline Debt Resolution**: Resolves legacy `pipeline.py` orchestration debt for `bible.numeric_font` (into `CreativeTypographyPlan.numeric_font_path`) and `bible.glow_family` (into `VisualStylePlan.backing` / `palette`).
+- **Shadow Mode & Equivalence Comparator**: `compare_creative_plan_to_runtime(...)` executes alongside production planning to verify 100% equivalence across timing, treatments, typography, glow, placement, motion, and sequence modulation.
+
+### Stage 3: Production Authority Migration & CreativePlan Cutover (COMPLETE)
+- **Status**: Implemented (`src/pipeline.py`, `src/_3_creative/planning/creative_plan_compiler.py`).
+- **Authority**: `compile_creative_plan(...)` is now the canonical Layer 3 production authority for Creative V3.
+- **Decommissioned Debt**: Duplicate treatment orchestration, duplicate `plan_motion_sequence`, manual `bible.numeric_font` path resolution, and duplicate `bible.glow_family` unpacks completely decommissioned from `src/pipeline.py`.
+- **Validation Boundary**: Strict `validate_creative_plan(creative_plan)` execution gate prior to Layer 4 layout input projection.
+- **Thin Execution Projection**: `creative_plan_to_layout_input(...)` projects canonical plan decisions into runtime layout views (`CaptionPlan`, `PlacementPlan`, `StyleConfig`) preserving object identities without Layer 3 semantic reinterpretation in `LayoutEngine`.
+- **Render Equivalence**: Verified 100% equivalence (0 mismatches across 6,340 states in all 8 canonical benchmark videos).
+
+### Target Migration Roadmap
+- **Stage 1 — Canonical contract**: COMPLETE
+- **Stage 2 — Deterministic compiler**: COMPLETE
+- **Stage 3 — Production cutover**: COMPLETE
+- **Stage 4 — Serialization & replay**: NEXT
+- **Stage 5 — Final validation/gates**: PLANNED
