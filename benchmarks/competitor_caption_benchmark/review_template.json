@@ -1,0 +1,43 @@
+{
+  "placement": {
+    "readability": null,
+    "distance_from_active_subject": null,
+    "proximity_to_face_or_mouth_level": null,
+    "negative_space_use": null,
+    "face_or_person_overlap": null,
+    "important_object_overlap": null,
+    "background_clutter": null,
+    "safe_margin_behavior": null,
+    "notes": ""
+  },
+  "predictability": {
+    "unnecessary_caption_movement": null,
+    "spatial_stability": null,
+    "expected_location": null,
+    "speaker_specific_consistency": null,
+    "notes": ""
+  },
+  "timing": {
+    "speech_to_caption_lag": null,
+    "word_reveal_latency": null,
+    "early_or_late_appearance": null,
+    "real_time_feel": null,
+    "notes": ""
+  },
+  "emphasis": {
+    "emphasized_word_count": null,
+    "semantic_importance": null,
+    "unnecessary_noun_emphasis": null,
+    "missed_power_words": null,
+    "emphasis_frequency": null,
+    "notes": ""
+  },
+  "style": {
+    "animation_restraint": null,
+    "text_hierarchy": null,
+    "readability": null,
+    "masking_or_text_behind_subject": null,
+    "notes": ""
+  },
+  "reviewer_notes": ""
+}

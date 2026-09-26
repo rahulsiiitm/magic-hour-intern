@@ -1,0 +1,44 @@
+{
+  "schema_version": "competitor-caption-benchmark.v1",
+  "description": "Evaluation-only comparison set. External vendor exports are optional and matched by clip id.",
+  "source_root": "assets/inputs",
+  "competitor_root": "benchmarks/competitor_outputs",
+  "clips": [
+    {
+      "id": "asus_product_tech",
+      "source": "asus_product_tech.mp4",
+      "case": "product_object_heavy",
+      "why": "Portrait product demonstration with a visually important laptop/object region and a speaking presenter."
+    },
+    {
+      "id": "smriti_mandhana_emotions_interview_clip",
+      "source": "smriti_mandhana_emotions_interview_clip.mp4",
+      "case": "interview_conversation",
+      "why": "Interview footage useful for checking conversation stability, subject proximity, and speaker ownership limits."
+    },
+    {
+      "id": "tom_holland_social_anxiety_01",
+      "source": "tom_holland_social_anxiety_01.mp4",
+      "case": "off_center_negative_space",
+      "why": "Landscape interview clip with changing subject geometry and useful negative-space placement questions."
+    },
+    {
+      "id": "breaking_habits_neural_trick_clip",
+      "source": "breaking_habits_neural_trick_clip.mp4",
+      "case": "busy_educational",
+      "why": "Fast educational speech and visually active content for timing, clutter, and emphasis review."
+    },
+    {
+      "id": "you_are_not_lazy_motivation_clip",
+      "source": "you_are_not_lazy_motivation_clip.mp4",
+      "case": "motivational_speech",
+      "why": "Motivational speech for semantic emphasis, perceived reveal latency, and restrained animation review."
+    },
+    {
+      "id": "dying_father_promise_story_clip",
+      "source": "dying_father_promise_story_clip.mp4",
+      "case": "emotional_narrative",
+      "why": "Portrait emotional narrative for safe margins, subject overlap, and cinematic caption behavior."
+    }
+  ]
+}

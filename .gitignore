@@ -85,6 +85,12 @@ benchmarks/reports/layer3_placement_data/debug_visualizations/
 benchmarks/**/*.tmp
 benchmarks/baseline_states/
 benchmarks/visual_style_evaluation/
+benchmarks/competitor_outputs/*
+!benchmarks/competitor_outputs/.gitkeep
+benchmarks/competitor_caption_benchmark/reports/*
+!benchmarks/competitor_caption_benchmark/reports/.gitkeep
+benchmarks/competitor_caption_benchmark/comparisons/*
+!benchmarks/competitor_caption_benchmark/comparisons/.gitkeep
 *.zip
 !benchmarks/inputs/.gitkeep
 !benchmarks/inputs/asus_product_tech.mp4
