@@ -169,30 +169,108 @@ Manual User Flags (--subtitle-mode, --caption-style-preset, --content-category, 
 
 ### Stage 1: Canonical Contract & Ownership Freeze (COMPLETE)
 - **Status**: Implemented (`src/_3_creative/creative_plan.py`).
-- **Purpose**: Defines the unified, immutable `CreativePlan` and `CreativeCaption` specifications (`schema_version = "creative_plan.v1"`).
-- **Ownership Model**: Composes Layer 3 truthful contracts (`VisualStylePlan`, `CaptionTreatmentPlan`, `PlacementPlan`, `MotionStylePlan`, `MotionSequencePlan`, `CreativeTypographyPlan`, `CreativePlanDegradation`, `CreativePlanProvenance`) into a single versioned envelope without field duplication.
-- **Speech Invariant**: Layer 2 `CanonicalSpeechPlan` remains canonical speech truth. `CreativeCaption` holds immutable timing references for standalone replay without competing with speech truth.
-- **Plan Immutability & Future Overrides**: `CreativePlan` is strictly frozen. Future user overrides never mutate a plan in-place; they use functional `replace(...)` or deterministic recompilation to derive a new immutable plan (`CreativePlan A -> CreativePlan B`).
-- **Production Isolation**: Stage 1 does not alter runtime execution in `src/pipeline.py`. `LayoutEngine` and `Renderer` behavior remains identical.
+- **Purpose**: Defines unified, immutable `CreativePlan` specifications (`schema_version = "creative_plan.v1"`).
 
 ### Stage 2: Deterministic CreativePlan Compiler & Shadow Equivalence (COMPLETE)
 - **Status**: Implemented (`src/_3_creative/planning/creative_plan_compiler.py`).
-- **Purpose**: Consolidates Layer 3 creative decisions into the canonical `compile_creative_plan(...) -> CreativePlan` compiler.
-- **Subsystem Reuse**: Coordinates existing specialized subsystems rather than duplicating domain logic (`CaptionTreatmentDirector`, `FONT_REGISTRY`, `resolve_visual_style_plan`, `resolve_motion_sequence_plan`, `PlacementPlanner`).
-- **Pipeline Debt Resolution**: Resolves legacy `pipeline.py` orchestration debt for `bible.numeric_font` (into `CreativeTypographyPlan.numeric_font_path`) and `bible.glow_family` (into `VisualStylePlan.backing` / `palette`).
-- **Shadow Mode & Equivalence Comparator**: `compare_creative_plan_to_runtime(...)` executes alongside production planning to verify 100% equivalence across timing, treatments, typography, glow, placement, motion, and sequence modulation.
+- **Purpose**: Consolidates Layer 3 creative decisions into canonical `compile_creative_plan(...) -> CreativePlan` compiler.
 
 ### Stage 3: Production Authority Migration & CreativePlan Cutover (COMPLETE)
 - **Status**: Implemented (`src/pipeline.py`, `src/_3_creative/planning/creative_plan_compiler.py`).
-- **Authority**: `compile_creative_plan(...)` is now the canonical Layer 3 production authority for Creative V3.
-- **Decommissioned Debt**: Duplicate treatment orchestration, duplicate `plan_motion_sequence`, manual `bible.numeric_font` path resolution, and duplicate `bible.glow_family` unpacks completely decommissioned from `src/pipeline.py`.
-- **Validation Boundary**: Strict `validate_creative_plan(creative_plan)` execution gate prior to Layer 4 layout input projection.
-- **Thin Execution Projection**: `creative_plan_to_layout_input(...)` projects canonical plan decisions into runtime layout views (`CaptionPlan`, `PlacementPlan`, `StyleConfig`) preserving object identities without Layer 3 semantic reinterpretation in `LayoutEngine`.
-- **Render Equivalence**: Verified 100% equivalence (0 mismatches across 6,340 states in all 8 canonical benchmark videos).
+- **Authority**: `compile_creative_plan(...)` promoted to canonical Layer 3 production authority for Creative V3.
+
+### Stage 4: Deterministic Serialization, Portable Assets & Offline Replay (COMPLETE)
+- **Status**: Implemented (`src/_3_creative/creative_plan_io.py`, `src/_3_creative/creative_plan_replay.py`).
+- **Serialization Contract**:
+  - Deterministic JSON serializer (`save_creative_plan`, `creative_plan_to_dict`) with canonical key ordering, UTF-8 encoding, and SHA-256 fingerprint verification (`compute_plan_fingerprint`).
+  - Strict schema gating (`schema_version = "creative_plan.v1"`). Future or unknown schemas fail immediately with `CreativePlanSchemaError`.
+  - Machine-local font paths are excluded from serialization in favor of portable `FONT_REGISTRY` keys.
+  - Runtime Layer 2 speech objects in `PlacementPlan.caption_plan` and acoustic `motion_factors` are excluded; all execution-affecting attributes are serialized directly.
+- **Offline Replay Authority**:
+  - `build_states_from_creative_plan(...)` and `render_from_creative_plan(...)` execute Layer 4 Layout and Layer 5 Rendering from a serialized or in-memory `CreativePlan` without invoking Whisper ASR, Wav2Vec2 CTC alignment, YOLO/CLIP vision models, or LLM planning.
+  - Verified 100% round-trip execution equivalence across all 8 canonical benchmark videos (413 captions, 6,413 states, 0 direct-vs-replay mismatches).
+
+### Stage 5: Finalization, Freeze & Production Readiness (COMPLETE)
+- **Status**: Verified and Frozen (`tests/test_creative_plan_stage5_audit.py`).
+- **Production Audit**: Full architectural audit confirming unidirectional data flow and zero post-compilation mutations. All dataclasses (`CreativePlan`, `CreativeCaption`, `CreativeTypographyPlan`, `CreativePlanDegradation`, `CreativePlanProvenance`, `VisualStylePlan`, `CaptionTreatmentPlan`, `VideoStyleBible`, `MotionStylePlan`, `MotionSequencePlan`, `PlacementPlan`) are strictly `frozen=True`.
+- **Determinism**: Verified bit-for-bit repeatability across repeated plan compilation, serialization, and layout state generation.
+- **Fresh-Process Isolation**: Verified that saved `CreativePlan` JSON artifacts replay in completely independent subprocesses without loading ML/intelligence libraries (`torch`, `whisper`, `transformers`).
+- **Full Regression Health**: 1,816 tests passing across entire repository test suite (0 failures).
+
+---
+
+## 9. CreativePlan Production Contracts & Invariants
+
+### 1. CreativePlan Lifecycle
+```text
+Layer 0 Media Probe + Layer 1 Vision Evidence + Layer 2 Speech Prominence
+                              │
+                              ▼
+                       CreativeContext
+                              │
+                              ▼
+                  compile_creative_plan()
+                              │
+                              ▼
+            Immutable CreativePlan (schema: creative_plan.v1)
+                  │                       │
+      [Optional Serialization]            │ [Direct Execution]
+                  │                       │
+         save_creative_plan()             │
+                  │                       │
+         load_creative_plan()             │
+                  │                       │
+      validate_creative_plan() ◄──────────┘ (Validation Gate)
+                  │
+     resolve_creative_plan_assets() (Font Registry Check)
+                  │
+                  ▼
+    creative_plan_to_layout_input() (Thin Runtime Adapter)
+                  │
+                  ▼
+         Layer 4: LayoutEngine (build_dynamic_states)
+                  │
+                  ▼
+         Layer 5: Renderer / compose()
+```
+
+- **Layer 1 (Understanding)** owns factual scene evidence (faces, persons, cuts, occupancy).
+- **Layer 2 (Speech)** owns acoustic timing, transcription words, and acoustic prosody.
+- **Layer 3 (Creative)** owns semantic prominence, styling bible, typography pairing, spatiotemporal placement policies, and motion sequences. `compile_creative_plan()` is the sole creator of the plan.
+- **Layer 4 (Layout)** owns geometric line breaks, text bounding boxes, spatial containment, and margin collision clamping. Layout NEVER invents fonts, colors, or animations.
+- **Layer 5 (Render)** owns pixel rasterization, progressive reveals, glow blits, and video muxing. Render NEVER modifies layout coordinates or styles.
+
+### 2. Replay Contract
+- **Guaranteed**:
+  - Bit-for-bit deterministic `SubtitleState` reproduction across time, coordinate space (X/Y), word boundaries, typography roles, colors, glows, and motion profiles.
+  - Zero calls to ML inference models (Whisper, Wav2Vec2, YOLO, YuNet, CLIP, LLMs).
+  - Source media identity guarding: source video duration must match `plan.video_duration` within tolerance ($\Delta \le 2.0s$).
+- **NOT Guaranteed**:
+  - Independent media transcoding or frame rate changes (composite depends on original video frames).
+  - Replay across environments where required font assets are absent from `FONT_REGISTRY`.
+
+### 3. Asset Contract & Fallback Transparency
+- `CreativeTypographyPlan` records both the requested font identity (`pairing_key`, `primary_font_key`, `highlight_font_key`, `numeric_font_key`) and the resolved local filesystem paths.
+- `resolve_creative_plan_assets(plan)` verifies asset presence prior to execution. If an asset is missing or unresolved, it raises `MissingCreativePlanAssetError` with full role and key diagnostics.
+- The system NEVER silently substitutes a fallback font while falsely claiming the requested font was used.
+
+### 4. Remaining Legacy Paths & Rationale
+1. `execute_design_system()`: Explicit evaluation selector (`PipelineConfig.design_system_evaluation`) for isolated design system benchmarking.
+2. `build_editorial_states()`: Dedicated preset path for short-form podcast editorial formats.
+3. `placement_engine="legacy"`: Safe conventional fallback for legacy/non-spatiotemporal pipelines.
+4. `creative_plan_to_layout_input()`: Internal compatibility bridge between canonical Layer 3 `CreativePlan` dataclasses and existing Layer 4 `LayoutEngine` inputs (`CaptionPlan`, `PlacementPlan`, `StyleConfig`).
+
+### 5. Freeze Boundary
+After Phase 2E:
+- `CreativePlan` is the authoritative creative execution contract for dynamic subtitles.
+- Downstream execution layers (`LayoutEngine`, `Renderer`) MUST consume pre-compiled creative decisions from `CreativePlan` without inventing, modifying, or reinterpreting creative intent.
+- Any future creative adaptation (e.g. adaptive aesthetic typography or color selection) must happen upstream during Layer 3 planning prior to `compile_creative_plan()`, preserving `CreativePlan` as the immutable execution authority.
+
+---
 
 ### Target Migration Roadmap
 - **Stage 1 — Canonical contract**: COMPLETE
 - **Stage 2 — Deterministic compiler**: COMPLETE
 - **Stage 3 — Production cutover**: COMPLETE
-- **Stage 4 — Serialization & replay**: NEXT
-- **Stage 5 — Final validation/gates**: PLANNED
+- **Stage 4 — Serialization & replay**: COMPLETE
+- **Stage 5 — Finalization & freeze**: COMPLETE
