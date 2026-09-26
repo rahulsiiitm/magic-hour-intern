@@ -41,8 +41,8 @@ from src.core.models import (
 )
 from .._3_creative.style.style_resolver import resolve_style_behavior
 from .._3_creative.style.styles import (
-    MAGIC_HOUR_STYLE_V2,
-    MAGIC_HOUR_STYLE_V3,
+    DYNAMIC_STYLE_DEFAULTS,
+    POLISHED_STYLE_DEFAULTS,
     get_word_font_role,
     resolve_style_config,
     resolve_style_fonts,
@@ -274,20 +274,20 @@ class LayoutEngine:
             self.numeric_font = self.font
         self._dynamic_numeric_fonts: dict[int, ImageFont.FreeTypeFont] = {}
         self.space_width = self.font.getlength(" ")
-        if self.style_behavior.is_v2:
-            self.space_width = self._dynamic_font(style.normal_scale).getlength(" ") * MAGIC_HOUR_STYLE_V2.word_spacing
+        if self.style_behavior.is_polished:
+            self.space_width = self._dynamic_font(style.normal_scale).getlength(" ") * POLISHED_STYLE_DEFAULTS.word_spacing
 
-        if self.style_behavior.is_v3:
-            self.space_width = measure_word(style, " ", FontRole.PRIMARY, style.normal_scale).advance * MAGIC_HOUR_STYLE_V3.word_spacing
+        if self.style_behavior.is_dynamic:
+            self.space_width = measure_word(style, " ", FontRole.PRIMARY, style.normal_scale).advance * DYNAMIC_STYLE_DEFAULTS.word_spacing
 
         # Subtitle area
         self.area_width = video.width - 2 * layout.margin_x
-        if self.style_behavior.is_v3 and video.width > video.height:
+        if self.style_behavior.is_dynamic and video.width > video.height:
             # Compact blocks can fit beside a speaker; full-width phrases
             # leave the placement policy no clear space to choose.
-            self.area_width = min(self.area_width, round(video.width * MAGIC_HOUR_STYLE_V3.landscape_caption_width_ratio))
+            self.area_width = min(self.area_width, round(video.width * DYNAMIC_STYLE_DEFAULTS.landscape_caption_width_ratio))
         self.area_x_start = layout.margin_x
-        if self.style_behavior.is_v3:
+        if self.style_behavior.is_dynamic:
             self.area_x_start = (video.width - self.area_width) // 2
 
         # Vertical anchor with explicit fallback reason for forbidden anchors
@@ -354,9 +354,9 @@ class LayoutEngine:
             if span[-1] < len(plan.caption.words):
                 return span
             return ()
-        if self.style_behavior.is_v3 and getattr(plan, "primary_span", ()):
+        if self.style_behavior.is_dynamic and getattr(plan, "primary_span", ()):
             return plan.primary_span
-        candidate = plan.v3_hero_index if self.style_behavior.is_v3 else None
+        candidate = plan.v3_hero_index if self.style_behavior.is_dynamic else None
         return (candidate,) if candidate is not None else ()
 
     @property
@@ -399,7 +399,7 @@ class LayoutEngine:
         ):
             return FontRole.HIGHLIGHT
         if (
-            self.style_behavior.is_v3
+            self.style_behavior.is_dynamic
             and word_index in self._hero_indices(plan)
             and self.style.editorial_word_limit > 0
         ):
@@ -499,7 +499,7 @@ class LayoutEngine:
             keywords = set(plan.keyword_indices)
             words = plan.caption.words
 
-            if self.style_behavior.is_v3:
+            if self.style_behavior.is_dynamic:
                 next_cap_start = self._next_caption_start(plans, plan_index)
                 last_word = words[-1]
                 nominal_last_end = next_cap_start if next_cap_start is not None else last_word.end
@@ -620,13 +620,13 @@ class LayoutEngine:
                     next_start,
                 )
 
-                if self.style_behavior.is_v2:
+                if self.style_behavior.is_polished:
                     if next_start is not None:
                         end = min(end, next_start)
                     states.extend(self._v2_word_states(
                         plan, positioned, active_index, active_word.start, end,
                     ))
-                elif self.style_behavior.is_v1:
+                elif self.style_behavior.is_editorial:
                     duration = max(0.0, end - active_word.start)
                     # Discrete micro-states during word onset:
                     # 1.00 -> 1.035 -> 1.065 -> 1.05 settled over ~120-180ms
@@ -726,7 +726,7 @@ class LayoutEngine:
                         end=end,
                         caption_style=plan.style,
                     ))
-        if self.style_behavior.is_v3 and states:
+        if self.style_behavior.is_dynamic and states:
             # Hold only revealed text until the next aligned caption appears.
             # Leave the initial silence intact and hold the last caption to EOF.
             states = [replace(state, end=states[index + 1].start)
@@ -970,7 +970,7 @@ class LayoutEngine:
         duration = end - start
         if duration <= 0:
             return [], 0.0, "skipped"
-        definition = MAGIC_HOUR_STYLE_V3
+        definition = DYNAMIC_STYLE_DEFAULTS
         role = self._font_role(plan, active_index)
         highlight = role in (FontRole.HIGHLIGHT, FontRole.NUMERIC)
         # Phase 2D: Consume resolved MotionStylePlan from Layer 3.
@@ -1042,7 +1042,7 @@ class LayoutEngine:
                     base = self.style.editorial_scale
                 elif template.font_role is FontRole.NUMERIC:
                     base = min(self.style.editorial_scale, self.style.normal_scale * 1.15)
-                elif template.is_important and self.style_behavior.is_v3 and bool(self.style.creative_accent_roles):
+                elif template.is_important and self.style_behavior.is_dynamic and bool(self.style.creative_accent_roles):
                     base = min(self.style.editorial_scale, self.style.normal_scale * 1.25)
                 else:
                     base = self.style.normal_scale
@@ -1117,7 +1117,7 @@ class LayoutEngine:
         """
         policy = self.composition_policy
         if (
-            not self.style_behavior.is_v3
+            not self.style_behavior.is_dynamic
             or policy is None
             or not policy.phrase_accumulate
             or not self.style.enable_animation
@@ -1200,13 +1200,13 @@ class LayoutEngine:
             highlight_start = (
                 self.style.highlight_reveal_scale_start
                 if self.style.highlight_reveal_scale_start is not None
-                else MAGIC_HOUR_STYLE_V3.highlight_reveal_scale
+                else DYNAMIC_STYLE_DEFAULTS.highlight_reveal_scale
             )
             for factor in (
                 1.0,
                 highlight_start
                 if role is FontRole.HIGHLIGHT
-                else MAGIC_HOUR_STYLE_V3.normal_reveal_scale,
+                else DYNAMIC_STYLE_DEFAULTS.normal_reveal_scale,
             ):
                 bounds.append(measure_word(self.style, token.text, role, base * factor, self._resolved_path(plan, index)).bbox)
         return floor(min(b[1] for b in bounds)), ceil(max(b[3] for b in bounds)), shadow_padding(self.style)
@@ -1374,7 +1374,7 @@ class LayoutEngine:
         )
         display_tokens = self._dynamic_display_tokens(plan)
 
-        if not self.style_behavior.is_v3:
+        if not self.style_behavior.is_dynamic:
             if placement is not None:
                 block_left = placement.x
                 block_top = placement.y
@@ -1407,10 +1407,10 @@ class LayoutEngine:
         normal_total = sum(self.font.getmetrics())
         reserve_total = sum(reserve_font.getmetrics())
         vertical_padding = max(0, (reserve_total - normal_total) // 2)
-        if self.style_behavior.is_v3:
+        if self.style_behavior.is_dynamic:
             top, _bottom, padding = self._v3_vertical_bounds(plan)
             vertical_padding = padding - top
-        elif self.style_behavior.is_v2:
+        elif self.style_behavior.is_polished:
             top, _bottom, padding = self._v2_vertical_bounds(plan)
             vertical_padding = padding - top
         positioned: list[tuple[int, RenderedWord]] = []
@@ -1432,7 +1432,7 @@ class LayoutEngine:
             ]
             line_width = sum(widths) + sum(gaps)
 
-            if not self.style_behavior.is_v3:
+            if not self.style_behavior.is_dynamic:
                 cursor_x = block_left + (block_width - line_width) / 2
             elif is_center_anchor:
                 line_cursor_x = anchor_center_x - line_width / 2.0
@@ -1761,7 +1761,7 @@ class LayoutEngine:
         # extra 5% reserve would unnecessarily split valid two-line phrases.
         available_width = (
             self.area_width - 2 * shadow_padding(self.style)
-            if self.style_behavior.is_v3
+            if self.style_behavior.is_dynamic
             else self.area_width * 0.95
         )
         indexed_words = list(enumerate(plan.caption.words))
@@ -1861,7 +1861,7 @@ class LayoutEngine:
         offset_room = abs(int(self.style.font_size * plan.style.active_y_offset_frac))
         line_height += offset_room
         block_height = len(lines) * line_height
-        if self.style_behavior.is_v3:
+        if self.style_behavior.is_dynamic:
             top, bottom, padding = self._v3_vertical_bounds(plan)
             ink_height = bottom - top
             line_gap_multiplier = (
@@ -1870,14 +1870,14 @@ class LayoutEngine:
             )
             line_height = ink_height + max(1, round(
                 self.style.font_size
-                * MAGIC_HOUR_STYLE_V3.line_gap_frac
+                * DYNAMIC_STYLE_DEFAULTS.line_gap_frac
                 * line_gap_multiplier
             ))
             block_height = ink_height + (len(lines) - 1) * line_height + 2 * padding
-        elif self.style_behavior.is_v2:
+        elif self.style_behavior.is_polished:
             top, bottom, padding = self._v2_vertical_bounds(plan)
             ink_height = bottom - top
-            line_height = ink_height + max(1, round(self.style.font_size * MAGIC_HOUR_STYLE_V2.line_gap_frac))
+            line_height = ink_height + max(1, round(self.style.font_size * POLISHED_STYLE_DEFAULTS.line_gap_frac))
             block_height = ink_height + (len(lines) - 1) * line_height + 2 * padding
         line_widths = [
             self._dynamic_line_width(
@@ -1888,7 +1888,7 @@ class LayoutEngine:
             for line in lines
         ]
         block_width = max(line_widths, default=1.0)
-        if self.style_behavior.is_v3:
+        if self.style_behavior.is_dynamic:
             block_width += 2 * shadow_padding(self.style)
         if self.composition_policy is not None and resolved_composition is not None:
             block_left = self.area_x_start + (self.area_width - block_width) / 2
@@ -1935,12 +1935,12 @@ class LayoutEngine:
         word_index: int,
     ) -> float:
         role = self._font_role(plan, word_index)
-        if self.style_behavior.is_v3:
+        if self.style_behavior.is_dynamic:
             return measure_word(self.style, text, role, self._dynamic_word_max_scale(plan, word_index), self._resolved_path(plan, word_index)).width
         base_font = self.editorial_font if role == FontRole.HIGHLIGHT else self.font
         max_scale = self._dynamic_word_max_scale(plan, word_index)
         scaled_font = self._dynamic_font(max_scale, font_role=role)
-        if self.style_behavior.is_v2:
+        if self.style_behavior.is_polished:
             bbox = scaled_font.getbbox(text, anchor="ls")
             return max(scaled_font.getlength(text), bbox[2] - bbox[0])
         return max(
@@ -1958,7 +1958,7 @@ class LayoutEngine:
         line = self._resolved_line(word_index)
         if line is not None:
             return line.keyword_scale if word_index in self._hero_indices(plan) else line.primary_scale
-        if self.style_behavior.is_v3:
+        if self.style_behavior.is_dynamic:
             role = self._font_role(plan, word_index)
             if role is FontRole.HIGHLIGHT:
                 return self.style.editorial_scale
@@ -1973,15 +1973,15 @@ class LayoutEngine:
             ):
                 return min(self.style.editorial_scale, self.style.normal_scale * 1.25)
             return self.style.normal_scale
-        if self.style_behavior.is_v1 or self.style_behavior.is_v2:
+        if self.style_behavior.is_editorial or self.style_behavior.is_polished:
             role = self._font_role(plan, word_index)
             base_scale = (
                 self.style.editorial_scale
                 if role == FontRole.HIGHLIGHT
-                else (self.style.normal_scale if self.style_behavior.is_v2 else 1.0)
+                else (self.style.normal_scale if self.style_behavior.is_polished else 1.0)
             )
             delta = self.style.active_scale_delta
-            if self.style_behavior.is_v2:
+            if self.style_behavior.is_polished:
                 word = plan.caption.words[word_index]
                 boundary = (plan.caption.words[word_index + 1].start
                             if word_index + 1 < len(plan.caption.words) else word.end)
@@ -2257,7 +2257,7 @@ def fit_caption_font_size(
         lines, _, _, width, height = engine._dynamic_caption_geometry(plan)
         available_width = (
             engine.area_width - 2 * shadow_padding(test_style)
-            if engine.style_behavior.is_v3
+            if engine.style_behavior.is_dynamic
             else engine.area_width * 0.95
         )
         available_height = video.height - 2 * layout.margin_y

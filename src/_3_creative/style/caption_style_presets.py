@@ -8,8 +8,8 @@ from enum import Enum
 from ..typography.font_profiles import FontCategory, resolve_font_profile
 from src.core.models import StyleConfig
 from .style_profiles import StyleFamily
-from .style_resolver import StyleVersion, select_style_version
-from .styles import MAGIC_HOUR_STYLE_V3, resolve_style_fonts
+from .style_resolver import CaptionStyleMode, select_caption_style_mode
+from .styles import DYNAMIC_STYLE_DEFAULTS, resolve_style_fonts
 from ..typography.typography import FONT_REGISTRY, FontPair, resolve_font_pair
 
 
@@ -362,7 +362,7 @@ def _resolve_preset_font_pair(
             highlight_scale=(
                 preset.hero_scale
                 / hero.optical_scale
-                / MAGIC_HOUR_STYLE_V3.highlight_scale_multiplier
+                / DYNAMIC_STYLE_DEFAULTS.highlight_scale_multiplier
             ),
             highlight_baseline_shift_em=preset.hero_baseline_adjustment_em,
         ),
@@ -394,7 +394,7 @@ def apply_caption_style_preset(
         if isinstance(preset, CaptionStylePreset)
         else resolve_caption_style_preset(preset)
     )
-    if select_style_version(style) is not StyleVersion.V3:
+    if select_caption_style_mode(style) is not CaptionStyleMode.DYNAMIC:
         raise ValueError("Caption style presets currently require the V3 renderer.")
     pair, _fallback_used, _fallback_reason, _resolved_category = (
         _resolve_preset_font_pair(preset)

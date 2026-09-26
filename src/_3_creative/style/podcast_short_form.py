@@ -11,7 +11,7 @@ import re
 from src._4_layout.caption_composition import CaptionComposition, CaptionCompositionPolicy
 from src._4_layout.layout import LayoutEngine, POSITION_ANCHORS
 from src.core.models import CaptionPlan, Placement, PlacementPlan, StyleConfig, SubtitleState
-from src._3_creative.style.styles import resolve_style_fonts, MAGIC_HOUR_STYLE_V3
+from src._3_creative.style.styles import DYNAMIC_STYLE_DEFAULTS, resolve_style_fonts
 from src._3_creative.typography.typography import FontPair, FONT_REGISTRY
 
 
@@ -63,7 +63,7 @@ def editorial_treatment(plan: CaptionPlan, base: StyleConfig):
     target_scale = 1.65 if impact else 1.95
     pair = FontPair("short-editorial-impact" if impact else base.font_pair.key,
                     "Short editorial", "manrope_extra_bold", highlight_font,
-                    highlight_scale=target_scale / (MAGIC_HOUR_STYLE_V3.highlight_scale_multiplier * FONT_REGISTRY[highlight_font].optical_scale))
+                    highlight_scale=target_scale / (DYNAMIC_STYLE_DEFAULTS.highlight_scale_multiplier * FONT_REGISTRY[highlight_font].optical_scale))
     style = resolve_style_fonts(replace(
         base, font_pair=pair,
         highlight_color="#EADC52" if impact and not statement else "#FFF9EF",

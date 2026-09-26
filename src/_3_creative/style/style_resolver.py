@@ -1,8 +1,8 @@
-"""Resolve legacy style flags into one current runtime behavior description.
+"""Resolve semantic caption style modes and legacy flags into runtime behavior.
 
 The public configuration still exposes ``style_v1``/``style_v2``/``style_v3``
-for compatibility.  Internal orchestration should use this module so precedence
-and cross-stage behavior are defined once.
+as deprecated compatibility fields. Internal orchestration uses semantic modes
+so precedence and cross-stage behavior are defined once.
 """
 
 from __future__ import annotations
@@ -13,7 +13,39 @@ from enum import Enum
 from src.core.models import PipelineConfig, StyleConfig
 
 
+class CaptionStyleMode(str, Enum):
+    """Canonical renderer/layout behavior families.
+
+    Historical strings remain accepted by ``_missing_`` and the member aliases
+    below. They are adapters, not the preferred internal vocabulary.
+    """
+
+    CLASSIC = "classic"
+    EDITORIAL = "editorial"
+    POLISHED = "polished"
+    DYNAMIC = "dynamic"
+
+    @classmethod
+    def _missing_(cls, value: object) -> CaptionStyleMode | None:
+        if isinstance(value, str):
+            return LEGACY_STYLE_MODES.get(value.lower())
+        return None
+
+
+LEGACY_STYLE_MODES: dict[str, CaptionStyleMode] = {
+    "baseline": CaptionStyleMode.CLASSIC,
+    "v1": CaptionStyleMode.EDITORIAL,
+    "v2": CaptionStyleMode.POLISHED,
+    "v3": CaptionStyleMode.DYNAMIC,
+}
+
+LEGACY_STYLE_IDENTIFIERS: dict[CaptionStyleMode, str] = {
+    mode: legacy for legacy, mode in LEGACY_STYLE_MODES.items()
+}
+
 class StyleVersion(str, Enum):
+    """Deprecated legacy enum retained with unchanged values."""
+
     BASELINE = "baseline"
     V1 = "v1"
     V2 = "v2"
@@ -22,9 +54,9 @@ class StyleVersion(str, Enum):
 
 @dataclass(frozen=True)
 class StyleBehavior:
-    """Current cross-stage behavior for one resolved style version."""
+    """Current cross-stage behavior for one resolved semantic style mode."""
 
-    version: StyleVersion
+    mode: CaptionStyleMode
     paired_geometry: bool = False
     phrase_polish: bool = False
     progressive_reveal: bool = False
@@ -36,31 +68,41 @@ class StyleBehavior:
     person_safe_threshold: float | None = None
 
     @property
-    def is_v1(self) -> bool:
-        return self.version is StyleVersion.V1
+    def version(self) -> StyleVersion:
+        """Deprecated attribute alias retained for source compatibility."""
+        return StyleVersion(legacy_style_identifier(self.mode))
 
     @property
-    def is_v2(self) -> bool:
-        return self.version is StyleVersion.V2
+    def is_editorial(self) -> bool:
+        return self.mode is CaptionStyleMode.EDITORIAL
 
     @property
-    def is_v3(self) -> bool:
-        return self.version is StyleVersion.V3
+    def is_polished(self) -> bool:
+        return self.mode is CaptionStyleMode.POLISHED
+
+    @property
+    def is_dynamic(self) -> bool:
+        return self.mode is CaptionStyleMode.DYNAMIC
+
+    # Deprecated property aliases retained for source compatibility.
+    is_v1 = property(lambda self: self.is_editorial)
+    is_v2 = property(lambda self: self.is_polished)
+    is_v3 = property(lambda self: self.is_dynamic)
 
 
 STYLE_BEHAVIORS = {
-    StyleVersion.BASELINE: StyleBehavior(StyleVersion.BASELINE),
-    StyleVersion.V1: StyleBehavior(StyleVersion.V1),
-    StyleVersion.V2: StyleBehavior(
-        StyleVersion.V2,
+    CaptionStyleMode.CLASSIC: StyleBehavior(CaptionStyleMode.CLASSIC),
+    CaptionStyleMode.EDITORIAL: StyleBehavior(CaptionStyleMode.EDITORIAL),
+    CaptionStyleMode.POLISHED: StyleBehavior(
+        CaptionStyleMode.POLISHED,
         paired_geometry=True,
         phrase_polish=True,
         allows_behind_subject=False,
         force_dynamic_captions=True,
         max_layout_lines=2,
     ),
-    StyleVersion.V3: StyleBehavior(
-        StyleVersion.V3,
+    CaptionStyleMode.DYNAMIC: StyleBehavior(
+        CaptionStyleMode.DYNAMIC,
         paired_geometry=True,
         phrase_polish=True,
         progressive_reveal=True,
@@ -73,33 +115,40 @@ STYLE_BEHAVIORS = {
 }
 
 
-def select_style_version(
+def select_caption_style_mode(
     style: StyleConfig | None = None,
     *,
     style_v1: bool = False,
     style_v2: bool = False,
     style_v3: bool = False,
-) -> StyleVersion:
-    """Return the active version using the established V3 > V2 > V1 order."""
+) -> CaptionStyleMode:
+    """Return the active mode using the established dynamic precedence."""
 
     if style_v3 or (style is not None and style.style_v3):
-        return StyleVersion.V3
+        return CaptionStyleMode.DYNAMIC
     if style_v2 or (style is not None and style.style_v2):
-        return StyleVersion.V2
+        return CaptionStyleMode.POLISHED
     if style_v1 or (style is not None and style.style_v1):
-        return StyleVersion.V1
-    return StyleVersion.BASELINE
+        return CaptionStyleMode.EDITORIAL
+    return CaptionStyleMode.CLASSIC
 
 
-def style_flags(version: StyleVersion | str) -> dict[str, bool]:
-    """Return compatibility booleans for an already-selected version."""
+def style_flags(mode: CaptionStyleMode | StyleVersion | str) -> dict[str, bool]:
+    """Return deprecated compatibility booleans for a selected mode."""
 
-    version = StyleVersion(version)
+    mode = CaptionStyleMode(mode.value if isinstance(mode, StyleVersion) else mode)
     return {
-        "style_v1": version is StyleVersion.V1,
-        "style_v2": version is StyleVersion.V2,
-        "style_v3": version is StyleVersion.V3,
+        "style_v1": mode is CaptionStyleMode.EDITORIAL,
+        "style_v2": mode is CaptionStyleMode.POLISHED,
+        "style_v3": mode is CaptionStyleMode.DYNAMIC,
     }
+
+
+def legacy_style_identifier(mode: CaptionStyleMode | StyleVersion | str) -> str:
+    """Serialize a mode with the unchanged historical identifier."""
+    if isinstance(mode, StyleVersion):
+        return mode.value
+    return LEGACY_STYLE_IDENTIFIERS[CaptionStyleMode(mode)]
 
 
 def resolve_style_behavior(
@@ -109,13 +158,13 @@ def resolve_style_behavior(
     style_v2: bool = False,
     style_v3: bool = False,
 ) -> StyleBehavior:
-    version = select_style_version(
+    mode = select_caption_style_mode(
         style,
         style_v1=style_v1,
         style_v2=style_v2,
         style_v3=style_v3,
     )
-    return STYLE_BEHAVIORS[version]
+    return STYLE_BEHAVIORS[mode]
 
 
 def resolve_pipeline_style(config: PipelineConfig) -> tuple[PipelineConfig, StyleBehavior]:
@@ -143,7 +192,7 @@ def resolve_pipeline_style(config: PipelineConfig) -> tuple[PipelineConfig, Styl
         style_v2=config.style_v2,
         style_v3=effective_style_v3,
     )
-    flags = style_flags(behavior.version)
+    flags = style_flags(behavior.mode)
     resolved_style = replace(config.style, **flags)
     resolved = replace(
         config,
@@ -160,3 +209,20 @@ def resolve_pipeline_style(config: PipelineConfig) -> tuple[PipelineConfig, Styl
         ),
     )
     return resolved, behavior
+
+
+def select_style_version(
+    style: StyleConfig | None = None,
+    *,
+    style_v1: bool = False,
+    style_v2: bool = False,
+    style_v3: bool = False,
+) -> StyleVersion:
+    """Deprecated resolver returning the unchanged historical enum."""
+    mode = select_caption_style_mode(
+        style,
+        style_v1=style_v1,
+        style_v2=style_v2,
+        style_v3=style_v3,
+    )
+    return StyleVersion(legacy_style_identifier(mode))

@@ -5,7 +5,7 @@ import unicodedata
 from ...._4_layout.caption_composition import CaptionComposition, CaptionCompositionPolicy
 from ...._4_layout.layout import LayoutEngine, POSITION_ANCHORS
 from ....core.models import Placement, PlacementPlan, ResolvedCaptionLine
-from ...style.styles import MAGIC_HOUR_STYLE_V3, resolve_style_fonts
+from ...style.styles import DYNAMIC_STYLE_DEFAULTS, resolve_style_fonts
 from ...typography.typography import FONT_REGISTRY, FontPair, load_font
 from .contracts import ANCHORS
 from .context import observations_for_caption
@@ -23,7 +23,7 @@ def compile_treatment(treatment, original, base, *, manual_style=False):
     first = treatment.lines[0]
     accent = FONT_REGISTRY[first.keyword_font]
     pair = FontPair("contextual", "Contextual", first.primary_font, first.keyword_font,
-                    highlight_scale=first.keyword_scale / (accent.optical_scale * MAGIC_HOUR_STYLE_V3.highlight_scale_multiplier))
+                    highlight_scale=first.keyword_scale / (accent.optical_scale * DYNAMIC_STYLE_DEFAULTS.highlight_scale_multiplier))
     style = base if manual_style else resolve_style_fonts(replace(
         base, font_pair=pair, font_color=_legible_color(first.primary_color),
         highlight_color=_legible_color(first.keyword_color),

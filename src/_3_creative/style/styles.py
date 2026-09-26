@@ -10,7 +10,7 @@ from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
 from src.core.models import CaptionPlan, CaptionStyle, FontRole, StyleConfig, Tone, VideoInfo
-from .style_resolver import StyleVersion, select_style_version
+from .style_resolver import CaptionStyleMode, select_caption_style_mode
 from .style_profiles import (
     CaptionBehaviorPolicy,
     EditorialAllowance,
@@ -24,7 +24,9 @@ from ..typography.typography import FONTS_DIR, FontPair, resolve_font_pair
 
 DEFAULT_NORMAL_FONT = "Inter/static/Inter_24pt-Medium.ttf"
 DEFAULT_EDITORIAL_FONT = "Allura/Allura-Regular.ttf"
-DEFAULT_V1_NORMAL_FONT = "Montserrat/static/Montserrat-Bold.ttf"
+DEFAULT_EDITORIAL_NORMAL_FONT = "Montserrat/static/Montserrat-Bold.ttf"
+# Deprecated constant alias.
+DEFAULT_V1_NORMAL_FONT = DEFAULT_EDITORIAL_NORMAL_FONT
 
 
 TONE_STYLES: dict[Tone, CaptionStyle] = {
@@ -51,10 +53,10 @@ TONE_STYLES: dict[Tone, CaptionStyle] = {
 
 
 @dataclass(frozen=True)
-class StyleV1Definition:
-    """Centralized parameters for MAGIC_HOUR_STYLE_V1."""
+class EditorialStyleDefinition:
+    """Centralized parameters for the editorial style family."""
 
-    normal_font_name: str = DEFAULT_V1_NORMAL_FONT
+    normal_font_name: str = DEFAULT_EDITORIAL_NORMAL_FONT
     editorial_font_name: str = DEFAULT_EDITORIAL_FONT
 
     font_color: str = "#FFFFFF"
@@ -74,12 +76,12 @@ class StyleV1Definition:
     editorial_word_limit: int = 1
 
 
-MAGIC_HOUR_STYLE_V1 = StyleV1Definition()
+EDITORIAL_STYLE_DEFAULTS = EditorialStyleDefinition()
 
 
 @dataclass(frozen=True)
-class StyleV2Definition:
-    """Restrained refinement; V1's definition and resolution stay unchanged."""
+class PolishedStyleDefinition:
+    """Restrained paired-typography style defaults."""
 
     font_pair: str = "modern_editorial"
     font_color: str = "#FFFFFF"
@@ -98,11 +100,11 @@ class StyleV2Definition:
     line_gap_frac: float = 0.18
 
 
-MAGIC_HOUR_STYLE_V2 = StyleV2Definition()
+POLISHED_STYLE_DEFAULTS = PolishedStyleDefinition()
 
 
 @dataclass(frozen=True)
-class StyleV3Definition:
+class DynamicStyleDefinition:
     font_pair: str = "veed_script"
     landscape_caption_width_ratio: float = 0.42
     highlight_scale_multiplier: float = 1.12
@@ -135,7 +137,15 @@ class StyleV3Definition:
     opening_fade_duration_ms: int = 600
 
 
-MAGIC_HOUR_STYLE_V3 = StyleV3Definition()
+DYNAMIC_STYLE_DEFAULTS = DynamicStyleDefinition()
+
+# Deprecated source compatibility aliases.
+StyleV1Definition = EditorialStyleDefinition
+StyleV2Definition = PolishedStyleDefinition
+StyleV3Definition = DynamicStyleDefinition
+MAGIC_HOUR_STYLE_V1 = EDITORIAL_STYLE_DEFAULTS
+MAGIC_HOUR_STYLE_V2 = POLISHED_STYLE_DEFAULTS
+MAGIC_HOUR_STYLE_V3 = DYNAMIC_STYLE_DEFAULTS
 
 
 def apply_style_profile(style: StyleConfig, profile: StyleProfile | None) -> StyleConfig:
@@ -143,8 +153,8 @@ def apply_style_profile(style: StyleConfig, profile: StyleProfile | None) -> Sty
     if profile is None:
         return style
     multiplier = (
-        MAGIC_HOUR_STYLE_V3.highlight_scale_multiplier
-        if select_style_version(style) is StyleVersion.V3
+        DYNAMIC_STYLE_DEFAULTS.highlight_scale_multiplier
+        if select_caption_style_mode(style) is CaptionStyleMode.DYNAMIC
         else 1.0
     )
     font_profile = resolve_font_profile(profile.font_category)
@@ -227,7 +237,7 @@ def apply_caption_behavior_to_plans(
     return resolved
 
 
-def resolve_style_v3_config(
+def resolve_dynamic_style(
     video: VideoInfo,
     base_style: StyleConfig,
     *,
@@ -242,7 +252,7 @@ def resolve_style_v3_config(
     word_reveal_duration_ms: int | None = None,
     highlight_reveal_duration_ms: int | None = None,
 ) -> StyleConfig:
-    definition = MAGIC_HOUR_STYLE_V3
+    definition = DYNAMIC_STYLE_DEFAULTS
     ratio = definition.portrait_font_size_ratio if video.height > video.width else definition.font_size_ratio
     size = max(1, round(video.height * ratio))
     if base_style.font_size > 0:
@@ -279,9 +289,9 @@ def resolve_style_v3_config(
     ))
 
 
-def resolve_style_v2_config(video: VideoInfo, base_style: StyleConfig) -> StyleConfig:
-    """Resolve V2 optical sizing and contrast without mutating caller settings."""
-    definition = MAGIC_HOUR_STYLE_V2
+def resolve_polished_style(video: VideoInfo, base_style: StyleConfig) -> StyleConfig:
+    """Resolve polished optical sizing and contrast without mutating settings."""
+    definition = POLISHED_STYLE_DEFAULTS
     ratio = (definition.portrait_font_size_ratio
              if video.height > video.width else definition.font_size_ratio)
     size = max(1, round(video.height * ratio))
@@ -304,13 +314,13 @@ def resolve_style_v2_config(video: VideoInfo, base_style: StyleConfig) -> StyleC
 def resolve_style_config(video: VideoInfo, base_style: StyleConfig) -> StyleConfig:
     """Resolve the active version's declarative values in one place."""
 
-    version = select_style_version(base_style)
-    if version is StyleVersion.V3:
-        return resolve_style_v3_config(video, base_style)
-    if version is StyleVersion.V2:
-        return resolve_style_v2_config(video, base_style)
-    if version is StyleVersion.V1:
-        return resolve_style_v1_config(video, base_style)
+    mode = select_caption_style_mode(base_style)
+    if mode is CaptionStyleMode.DYNAMIC:
+        return resolve_dynamic_style(video, base_style)
+    if mode is CaptionStyleMode.POLISHED:
+        return resolve_polished_style(video, base_style)
+    if mode is CaptionStyleMode.EDITORIAL:
+        return resolve_editorial_style(video, base_style)
     return resolve_style_fonts(base_style)
 
 
@@ -320,8 +330,8 @@ def resolve_style_fonts(style: StyleConfig) -> StyleConfig:
     The path fields remain compatibility outputs for existing consumers; for
     paired typography the registry, not those fields, is the source of truth.
     """
-    version = select_style_version(style)
-    if version in {StyleVersion.V1, StyleVersion.V2}:
+    mode = select_caption_style_mode(style)
+    if mode in {CaptionStyleMode.EDITORIAL, CaptionStyleMode.POLISHED}:
         style = replace(
             style,
             word_reveal_delay_ms=0 if style.word_reveal_delay_ms is None else style.word_reveal_delay_ms,
@@ -330,10 +340,10 @@ def resolve_style_fonts(style: StyleConfig) -> StyleConfig:
             caption_enter_enabled=False if style.caption_enter_enabled is None else style.caption_enter_enabled,
         )
     pair = style.font_pair
-    if pair is None and version is StyleVersion.V3:
-        pair = MAGIC_HOUR_STYLE_V3.font_pair
-    if pair is None and version is StyleVersion.V2:
-        pair = MAGIC_HOUR_STYLE_V2.font_pair
+    if pair is None and mode is CaptionStyleMode.DYNAMIC:
+        pair = DYNAMIC_STYLE_DEFAULTS.font_pair
+    if pair is None and mode is CaptionStyleMode.POLISHED:
+        pair = POLISHED_STYLE_DEFAULTS.font_pair
     if pair is None:
         return style
     typography = resolve_font_pair(pair)
@@ -343,8 +353,8 @@ def resolve_style_fonts(style: StyleConfig) -> StyleConfig:
         editorial_font_path=str(typography.highlight_font.path),
         normal_scale=typography.primary_scale,
         editorial_scale=typography.highlight_scale * (
-            MAGIC_HOUR_STYLE_V3.highlight_scale_multiplier
-            if version is StyleVersion.V3
+            DYNAMIC_STYLE_DEFAULTS.highlight_scale_multiplier
+            if mode is CaptionStyleMode.DYNAMIC
             else 1.0
         ),
         primary_baseline_shift_em=(
@@ -396,13 +406,13 @@ def get_bundled_font_path(font_name: str) -> Path:
     )
 
 
-def resolve_style_v1_config(
+def resolve_editorial_style(
     video: VideoInfo,
     base_style: StyleConfig,
     *,
-    definition: StyleV1Definition = MAGIC_HOUR_STYLE_V1,
+    definition: EditorialStyleDefinition = EDITORIAL_STYLE_DEFAULTS,
 ) -> StyleConfig:
-    """Create a resolved StyleConfig for MAGIC_HOUR_STYLE_V1 with responsive sizing."""
+    """Create a resolved editorial StyleConfig with responsive sizing."""
     normal_path = get_bundled_font_path(definition.normal_font_name)
     try:
         editorial_path = get_bundled_font_path(definition.editorial_font_name)
@@ -438,6 +448,12 @@ def resolve_style_v1_config(
     ))
 
 
+# Deprecated function aliases retained for external callers and historical tests.
+resolve_style_v1_config = resolve_editorial_style
+resolve_style_v2_config = resolve_polished_style
+resolve_style_v3_config = resolve_dynamic_style
+
+
 
 def get_word_font_role(
     plan: CaptionPlan,
@@ -445,11 +461,11 @@ def get_word_font_role(
     style: StyleConfig,
 ) -> FontRole:
     """Map a semantic caption plan candidate to a visual FontRole."""
-    version = select_style_version(style)
-    if version is StyleVersion.BASELINE:
+    mode = select_caption_style_mode(style)
+    if mode is CaptionStyleMode.CLASSIC:
         return FontRole.PRIMARY
 
-    if version is StyleVersion.V3:
+    if mode is CaptionStyleMode.DYNAMIC:
         if (
             getattr(plan, "primary_span", ())
             and word_index in plan.primary_span
@@ -462,7 +478,7 @@ def get_word_font_role(
                 return FontRole.PRIMARY
             return FontRole.HIGHLIGHT
         candidate = plan.v3_hero_index
-    elif version is StyleVersion.V2:
+    elif mode is CaptionStyleMode.POLISHED:
         candidate = plan.confident_emphasis_index
     else:
         candidate = plan.hero_emphasis_index

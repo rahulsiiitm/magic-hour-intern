@@ -11,7 +11,9 @@ from src._3_creative.style.presets import (
     resolve_preset,
 )
 from src._3_creative.style.style_resolver import (
+    CaptionStyleMode,
     StyleVersion,
+    legacy_style_identifier,
     resolve_pipeline_style,
     resolve_style_behavior,
     select_style_version,
@@ -21,6 +23,28 @@ from scripts.benchmark_utils import resolve_benchmark_style_variant
 
 
 class StyleResolutionTests(unittest.TestCase):
+    def test_semantic_modes_are_canonical_and_legacy_strings_still_parse(self):
+        expected = {
+            "baseline": CaptionStyleMode.CLASSIC,
+            "v1": CaptionStyleMode.EDITORIAL,
+            "v2": CaptionStyleMode.POLISHED,
+            "v3": CaptionStyleMode.DYNAMIC,
+        }
+        self.assertEqual(
+            [mode.value for mode in CaptionStyleMode],
+            ["classic", "editorial", "polished", "dynamic"],
+        )
+        for legacy, mode in expected.items():
+            with self.subTest(legacy=legacy):
+                self.assertIs(CaptionStyleMode(legacy), mode)
+                self.assertEqual(legacy_style_identifier(mode), legacy)
+
+    def test_deprecated_version_enum_retains_legacy_values(self):
+        self.assertEqual(
+            [version.value for version in StyleVersion],
+            ["baseline", "v1", "v2", "v3"],
+        )
+
     def test_version_precedence_matches_legacy_pipeline(self):
         style = StyleConfig(style_v1=True, style_v2=True)
         self.assertIs(select_style_version(style), StyleVersion.V2)

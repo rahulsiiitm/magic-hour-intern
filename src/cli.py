@@ -274,7 +274,7 @@ def main(
     from src.core.models import LayoutConfig, PipelineConfig, StyleConfig
     from .pipeline import run_pipeline
     from src._3_creative.style.presets import resolve_preset
-    from src._3_creative.style.style_resolver import StyleVersion, style_flags
+    from src._3_creative.style.style_resolver import CaptionStyleMode, style_flags
 
     if phrase_aware_chunking and style_version != "v3":
         raise click.ClickException("--phrase-aware-chunking requires --style v3.")
@@ -332,14 +332,14 @@ def main(
             return explicit
         return defaults.get(key, fallback)
 
-    selected_style = StyleVersion(effective_style_version)
+    selected_style = CaptionStyleMode(effective_style_version)
     selected_style_flags = style_flags(selected_style)
     resolved_font = font_path or _default_font_path()
     resolved_font_size = max(
         1,
         _val(font_size, "font_size", int(video_info.height * 0.05)),
     )
-    if selected_style is StyleVersion.V3 and font_size is None and not preset:
+    if selected_style is CaptionStyleMode.DYNAMIC and font_size is None and not preset:
         resolved_font_size = 0  # Use V3's responsive size instead of the baseline cap.
 
     style = StyleConfig(
@@ -419,7 +419,7 @@ def main(
         transcript_path=transcript_path,
         export_srt=export_srt,
         dynamic_captions=(
-            dynamic_captions or selected_style is not StyleVersion.BASELINE
+            dynamic_captions or selected_style is not CaptionStyleMode.CLASSIC
         ),
         **selected_style_flags,
         phrase_aware_chunking=phrase_aware_chunking,

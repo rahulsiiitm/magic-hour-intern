@@ -94,7 +94,7 @@ from src.core.pipeline_support import (
     _enforce_bottom_safe_margin,
     _print_per_plan_diagnostics,
 )
-from src._3_creative.style.style_resolver import resolve_pipeline_style
+from src._3_creative.style.style_resolver import legacy_style_identifier, resolve_pipeline_style
 from src._3_creative.style.style_selector import STYLE_SELECTOR
 from src._3_creative.style.template_registry import resolve_production_template
 from src._3_creative.style.style_profiles import (
@@ -164,7 +164,7 @@ def run_pipeline(
         smart_placement_explicit = True
     design_policy = None
     if config.design_system_evaluation is not None:
-        if config.subtitle_mode is SubtitleMode.NORMAL or not style_behavior.is_v3:
+        if config.subtitle_mode is SubtitleMode.NORMAL or not style_behavior.is_dynamic:
             raise ValueError("DesignSystem evaluation requires CREATIVE mode and V3 rendering")
         if config.ai_creative or config.creative_plan or config.behind_subject:
             raise ValueError("DesignSystem evaluation cannot combine with AI planning or occlusion")
@@ -174,7 +174,7 @@ def run_pipeline(
         if not config.ai_creative:
             raise ValueError("AI vision/review requires ai_creative; use --ai-creative.")
     if config.ai_creative or config.creative_plan:
-        if not style_behavior.is_v3:
+        if not style_behavior.is_dynamic:
             raise ValueError("Contextual creative planning requires V3.")
         config = replace(config, dynamic_captions=True)
     # Global production rule, including explicit legacy/manual upper positions.
@@ -186,7 +186,7 @@ def run_pipeline(
         if config.caption_style_preset is not None
         else None
     )
-    if explicit_caption_style_preset is not None and not style_behavior.is_v3:
+    if explicit_caption_style_preset is not None and not style_behavior.is_dynamic:
         raise ValueError("Caption style presets currently require the V3 renderer.")
     caption_style_preset = explicit_caption_style_preset
     caption_style_preset_source = (
@@ -366,14 +366,14 @@ def run_pipeline(
         profile = STYLE_SELECTOR.select(semantic_category)
         if profile.placement_policy is not PlacementPolicyType.BOTTOM_CENTER_SAFE:
             raise ValueError(f"Placement policy not implemented: {profile.placement_policy.value}")
-        if style_behavior.is_v3 and profile.composition_policy is not None:
+        if style_behavior.is_dynamic and profile.composition_policy is not None:
             composition_policy = CaptionCompositionPolicy(
                 composition=profile.composition_policy,
             )
         if (
             (config.auto_classify_content or effective_format is not None)
             and caption_style_preset is None
-            and style_behavior.is_v3
+            and style_behavior.is_dynamic
         ):
             template_selection = resolve_production_template(
                 content_style_profile,
@@ -385,7 +385,7 @@ def run_pipeline(
             )
             creative_diagnostics["template_selection"] = asdict(template_selection)
     short_form_preset = select_short_form_preset(
-        semantic_category, podcast_format, is_v3=style_behavior.is_v3,
+        semantic_category, podcast_format, is_v3=style_behavior.is_dynamic,
         manual_preset=explicit_caption_style_preset,
     )
     if short_form_preset is not None:
@@ -566,16 +566,16 @@ def run_pipeline(
             "font_size": resolved_style.font_size,
             "hero_scale": resolved_style.editorial_scale,
         }
-    if composition_policy is not None and style_behavior.is_v3:
+    if composition_policy is not None and style_behavior.is_dynamic:
         resolved_style = apply_composition_effects(resolved_style, composition_policy)
 
     visual_style_updated = False
     visual_style_plan = None
     if (
         config.dynamic_captions
-        or style_behavior.is_v3
-        or style_behavior.is_v1
-        or style_behavior.is_v2
+        or style_behavior.is_dynamic
+        or style_behavior.is_editorial
+        or style_behavior.is_polished
         or config.ai_creative
         or bool(config.creative_plan)
         or caption_style_preset is not None
@@ -670,8 +670,8 @@ def run_pipeline(
         or config.behind_subject
         or is_normal_mode
         or (
-            style_behavior.is_v3
-            and not (style_behavior.is_v1 or style_behavior.is_v2)
+            style_behavior.is_dynamic
+            and not (style_behavior.is_editorial or style_behavior.is_polished)
         )
     )
 
@@ -785,7 +785,7 @@ def run_pipeline(
         plans = apply_caption_behavior_to_plans(plans, behavior_policy)
         _validate_plan_coverage(words, plans)
         word_prominence = ()
-        if style_behavior.is_v3:
+        if style_behavior.is_dynamic:
             if creative_profile is None and short_form_preset is None:
                 _ensure_analysis_bundle()
                 density, character = sample_visual_intent(
@@ -844,7 +844,7 @@ def run_pipeline(
         geometry_engines = [engine]
         treatments = []
         contextual_audio_cues = None
-        if design_policy is None and style_behavior.is_v3 and config.caption_style_preset is None and short_form_preset is None and not is_normal_mode:
+        if design_policy is None and style_behavior.is_dynamic and config.caption_style_preset is None and short_form_preset is None and not is_normal_mode:
             selected = select_creative_style(creative_profile)
             creative_style, creative_composition = resolve_creative_style(resolved_style,selected)
 
@@ -910,7 +910,7 @@ def run_pipeline(
                 )
             else:
                 creative_diagnostics.update(profile=asdict(creative_profile),selected="magic-hour-v3-safe")
-        if config.caption_diagnostics and style_behavior.is_v3:
+        if config.caption_diagnostics and style_behavior.is_dynamic:
             print(f"\nCREATIVE PROFILE: {creative_diagnostics.get('profile', 'manual style override')}")
             print(f"STYLE SELECTOR: {creative_diagnostics}")
         vision_summary: tuple[str, int, float] | None = None
@@ -921,7 +921,7 @@ def run_pipeline(
                 if analyses:
                     from src._1_understanding.chromatic_profile import build_video_chromatic_profile
                     video_chromatic_profile = build_video_chromatic_profile(analyses)
-                    if visual_style_plan is not None and not is_normal_mode and not (style_behavior.is_v1 or style_behavior.is_v2):
+                    if visual_style_plan is not None and not is_normal_mode and not (style_behavior.is_editorial or style_behavior.is_polished):
                         is_script = (
                             typography_selection.get("hero_font_category") == "script"
                             or "italianno" in str(resolved_style.editorial_font_path or "").lower()
@@ -967,7 +967,7 @@ def run_pipeline(
 
                         def finalize_placement(placed):
                             result = [placed]
-                            if portrait or style_behavior.is_v3:
+                            if portrait or style_behavior.is_dynamic:
                                 for final_engine in geometry_engines:
                                     result = _enforce_bottom_safe_margin(
                                         result, final_engine, video_info, safe_fraction=0.90,
@@ -988,7 +988,7 @@ def run_pipeline(
                         planner_type = f"spatiotemporal-{config.placement_selector}"
                     else:
                         _is_podcast_v3 = (
-                            style_behavior.is_v3
+                            style_behavior.is_dynamic
                             and podcast_format is not None
                         )
                         if _is_podcast_v3:
@@ -1040,7 +1040,7 @@ def run_pipeline(
                             planner_type = "general"
 
                         # Legacy-path only: apply bottom-safe-margin after planner.
-                        if placement_plans and (portrait or style_behavior.is_v3):
+                        if placement_plans and (portrait or style_behavior.is_dynamic):
                             for geometry_engine in geometry_engines:
                                 placement_plans = _enforce_bottom_safe_margin(
                                     placement_plans,geometry_engine,video_info,safe_fraction=0.90,
@@ -1119,7 +1119,7 @@ def run_pipeline(
             )
 
             is_creative_v3_production = (
-                style_behavior.is_v3
+                style_behavior.is_dynamic
                 and config.caption_style_preset is None
                 and short_form_preset is None
                 and not is_normal_mode
@@ -1311,7 +1311,7 @@ def run_pipeline(
             if contextual_report["status"] == "fallback":
                 print("\nContextual planning retained the existing captions: " +
                       contextual_report.get("error", "no model treatments passed validation"))
-        if style_behavior.is_v3 and analyses and design_policy is None:
+        if style_behavior.is_dynamic and analyses and design_policy is None:
             cut_timestamps = sorted({
                 round(float(f.timestamp), 3)
                 for f in analyses
@@ -1405,13 +1405,13 @@ def run_pipeline(
     animation_policy = None
     if caption_style_preset is not None:
         animation_policy = caption_style_preset.animation_policy.value
-    elif style_behavior.is_v3:
+    elif style_behavior.is_dynamic:
         animation_policy = "v3-base" + (
             f"/{behavior_policy.motion_intensity.value}"
             if behavior_policy is not None else ""
         )
     elif semantic_category is not None:
-        animation_policy = style_behavior.version.value
+        animation_policy = legacy_style_identifier(style_behavior.mode)
 
     if config.auto_classify_content:
         print("\n## AUTO STYLE")
@@ -1453,7 +1453,7 @@ def run_pipeline(
             f"({'smart' if config.smart_placement else resolved_layout.position})"
         )
         print(f"Animation policy: {animation_policy or 'legacy'}")
-        print(f"Renderer: {style_behavior.version.value}")
+        print(f"Renderer: {legacy_style_identifier(style_behavior.mode)}")
         plan_status = (
             creative_diagnostics.get("contextual", {}).get("status")
             if (config.ai_creative or config.creative_plan)
@@ -1464,7 +1464,7 @@ def run_pipeline(
         comp_name = composition_policy.composition.value if composition_policy else "default"
         place_name = "smart" if config.smart_placement else resolved_layout.position
         anim_name = animation_policy or "legacy"
-        rend_name = style_behavior.version.value
+        rend_name = legacy_style_identifier(style_behavior.mode)
         norm_font = Path(resolved_style.font_path).stem if resolved_style.font_path else "default"
         hero_font = Path(resolved_style.editorial_font_path).stem if resolved_style.editorial_font_path else norm_font
         print(
@@ -1635,7 +1635,7 @@ def run_pipeline(
                 profile.placement_policy.value if profile is not None else None
             ),
             animation_policy=animation_policy,
-            renderer_style_version=style_behavior.version.value,
+            renderer_style_version=legacy_style_identifier(style_behavior.mode),
             podcast_format=podcast_format,
             podcast_format_source=podcast_format_source,
             occupancy=occupancy_diagnostics,

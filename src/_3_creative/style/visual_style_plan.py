@@ -12,6 +12,7 @@ from enum import Enum
 from typing import Any, TYPE_CHECKING
 
 from src.core.models import StyleConfig, VideoInfo
+from src._3_creative.style.style_resolver import resolve_style_behavior
 
 if TYPE_CHECKING:
     from src._1_understanding.content_profile import ContentStyleProfile
@@ -149,6 +150,8 @@ def resolve_visual_style_plan(
         ratio = 0.043 if video_info.height > video_info.width else 0.060
         font_size = max(1, round(video_info.height * ratio))
 
+    behavior = resolve_style_behavior(style)
+
     # 1. Palette & Provenance Resolution
     if palette_selection is not None:
         palette_id = getattr(palette_selection.palette_id, "value", str(palette_selection.palette_id))
@@ -187,6 +190,7 @@ def resolve_visual_style_plan(
         )
         provenance = VisualStyleProvenance(
             source="compatibility_default",
+            # Historical reason codes are serialized compatibility values.
             reasons=("version:v1" if style.style_v1 else "version:v2",),
         )
     elif visual_intelligence and (category is not None or content_style_profile is not None or video_chromatic_profile is not None):
@@ -231,7 +235,7 @@ def resolve_visual_style_plan(
             reasons=(f"preset:{preset_name}", f"source:{preset_source or 'preset'}"),
         )
     else:
-        # Style V3 Default
+        # Dynamic style default. Source/reason strings remain wire-compatible.
         palette = ColorPalette(
             primary=style.font_color or "#FFFFFF",
             accent=style.highlight_color or "#FFFFFF",
@@ -247,10 +251,10 @@ def resolve_visual_style_plan(
 
     # 2. Shadow Resolution
     shadow_offset = style.shadow_offset if style.shadow_offset > 0 else max(1, round(font_size * 0.04))
-    if style.style_v3:
+    if behavior.is_dynamic:
         shadow_blur = style.shadow_blur if style.shadow_blur > 0 else round(font_size * 0.06, 2)
         shadow_alpha = style.shadow_alpha if style.shadow_alpha > 0 else 160
-    elif style.style_v1:
+    elif behavior.is_editorial:
         shadow_blur = style.shadow_blur
         shadow_alpha = 140
     else:
@@ -265,8 +269,8 @@ def resolve_visual_style_plan(
     )
 
     # 3. Edge Treatment Resolution
-    # In V3, when outline_width == 0, optical core glow is the explicit active edge treatment
-    effective_outline_width = 0 if (style.style_v3 and style.outline_width == 5) else style.outline_width
+    # Dynamic mode uses optical core glow as the active edge treatment.
+    effective_outline_width = 0 if (behavior.is_dynamic and style.outline_width == 5) else style.outline_width
     if effective_outline_width > 0 and getattr(style, "outline_alpha", 255) > 0:
         edge = EdgeTreatmentSpecification(
             treatment="stroke",

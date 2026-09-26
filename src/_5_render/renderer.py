@@ -71,7 +71,7 @@ class SubtitleRenderer:
         shadow_alpha = (
             style.shadow_alpha
             if style.shadow_alpha > 0
-            else (140 if self.style_behavior.is_v1 else 160)
+            else (140 if self.style_behavior.is_editorial else 160)
         )
         self.shadow_color = _hex_to_rgba(style.shadow_color, alpha=shadow_alpha)
 
@@ -91,10 +91,10 @@ class SubtitleRenderer:
         if not state.rendered_words:
             return img
 
-        if self.style_behavior.is_v3:
+        if self.style_behavior.is_dynamic:
             return self._render_v3(state, img)
 
-        if self.style_behavior.is_v2 and state.caption_style is not None:
+        if self.style_behavior.is_polished and state.caption_style is not None:
             return self._render_v2(state, img)
 
         draw = ImageDraw.Draw(img)
@@ -339,7 +339,7 @@ class SubtitleRenderer:
         word: RenderedWord,
         caption_style: CaptionStyle,
     ) -> tuple[int, int, int, int]:
-        if self.style_behavior.is_v1:
+        if self.style_behavior.is_editorial:
             return self.font_color
 
         if word.is_current:
@@ -386,7 +386,7 @@ class SubtitleRenderer:
         x = word.x - int((scaled_width - normal_width) / 2)
         y = word.y - (scaled_total - normal_total) // 2 + word.y_offset
 
-        if self.style_behavior.is_v1:
+        if self.style_behavior.is_editorial:
             outline_width = self.style.outline_width
         else:
             outline_width = max(

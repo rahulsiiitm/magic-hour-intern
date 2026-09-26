@@ -442,8 +442,9 @@ class VideoInfo:
 class StyleConfig:
     """Visual styling parameters consumed after style resolution.
 
-    The version booleans remain serialized compatibility fields. Internal code
-    resolves them through :mod:`src.style_resolver`.
+    ``style_v1``/``style_v2``/``style_v3`` are deprecated serialized
+    compatibility fields. Internal code resolves them to semantic modes through
+    :mod:`src._3_creative.style.style_resolver`.
     """
 
     font_path: str = ""
@@ -487,11 +488,11 @@ class StyleConfig:
     caption_enter_y_offset_ratio: float = 0.015
     word_reveal_duration_ms: int = 120
     highlight_reveal_duration_ms: int = 160
-    # None preserves the V3 definition; presets may opt into stronger hero pop.
+    # None preserves the dynamic style definition; presets may opt into stronger hero pop.
     highlight_reveal_scale_start: float | None = None
     # None selects the style default; zero disables the opening picture fade.
     opening_fade_duration_ms: int | None = None
-    # Evaluation-friendly V3 readability effects; inert by default.
+    # Evaluation-friendly dynamic-style readability effects; inert by default.
     outline_alpha: int = 255
     backplate_enabled: bool = False
     backplate_color: str = "#000000"
@@ -721,4 +722,3 @@ def __getattr__(name: str):
         from .._3_creative.typography.typography import FontPair
         return FontPair
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-

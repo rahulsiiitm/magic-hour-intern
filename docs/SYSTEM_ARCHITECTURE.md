@@ -188,7 +188,7 @@ Manual User Flags (--subtitle-mode, --caption-style-preset, --content-category, 
   - Runtime Layer 2 speech objects in `PlacementPlan.caption_plan` and acoustic `motion_factors` are excluded; all execution-affecting attributes are serialized directly.
 - **Offline Replay Authority**:
   - `build_states_from_creative_plan(...)` and `render_from_creative_plan(...)` execute Layer 4 Layout and Layer 5 Rendering from a serialized or in-memory `CreativePlan` without invoking Whisper ASR, Wav2Vec2 CTC alignment, YOLO/CLIP vision models, or LLM planning.
-  - Verified 100% round-trip execution equivalence across all 8 canonical benchmark videos (413 captions, 6,413 states, 0 direct-vs-replay mismatches).
+  - Verified 100% round-trip execution equivalence across all 8 canonical benchmark videos (413 captions, 6,412 states, 0 direct-vs-replay mismatches).
 
 ### Stage 5: Finalization, Freeze & Production Readiness (COMPLETE)
 - **Status**: Verified and Frozen (`tests/test_creative_plan_stage5_audit.py`).

@@ -25,7 +25,9 @@ from src._3_creative.style.style_profiles import (
     resolve_caption_behavior_policy,
 )
 from src._3_creative.style.style_resolver import (
+    LEGACY_STYLE_MODES,
     StyleVersion,
+    legacy_style_identifier,
     resolve_style_behavior,
     select_style_version,
 )
@@ -50,7 +52,7 @@ CONFIGURATIONS = (
     "behind-subject",
 )
 DEFAULT_CONFIGURATIONS = ("control", "category-policy")
-STYLE_VERSIONS = tuple(version.value for version in StyleVersion)
+STYLE_VERSIONS = tuple(LEGACY_STYLE_MODES)
 
 
 @dataclass(frozen=True)
@@ -359,7 +361,9 @@ def serialize_diagnostics(
         ),
         "behavior_policy": _json_value(asdict(policy)) if policy else None,
         "placement_preference": _json_value(asdict(preference)) if preference else None,
-        "style_version": select_style_version(diagnostics.resolved_style).value,
+        "style_version": legacy_style_identifier(
+            select_style_version(diagnostics.resolved_style)
+        ),
         "manual_overrides": {
             "content_category": spec.forced_category.value if spec.forced_category else None,
             "smart_placement": True if spec.configuration == "smart-placement" else None,
@@ -494,7 +498,7 @@ def write_review_sheet(path: Path, records: Iterable[dict[str, Any]]) -> None:
 
 def render_category_policy_summary() -> str:
     availability = ", ".join(
-        version.value
+        legacy_style_identifier(version)
         for version in StyleVersion
         if resolve_style_behavior(**_style_flags(version)).allows_behind_subject
     )
@@ -631,7 +635,7 @@ def run_evaluation(
     )
     write_json(output_root / "run_summary.json", {
         "schema_version": 1,
-        "style_version": style_version.value,
+        "style_version": legacy_style_identifier(style_version),
         "sample_count": len(samples),
         "render_count": len(records),
         "successful_render_count": sum(
