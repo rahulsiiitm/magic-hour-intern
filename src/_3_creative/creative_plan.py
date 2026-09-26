@@ -164,8 +164,19 @@ class CreativePlan:
         return len(self.captions)
 
     def to_dict(self) -> dict[str, Any]:
-        """Convert the plan to a structured dictionary ready for serialization."""
-        return _normalize_serializable_value(asdict(self))
+        """Convert the plan to the canonical portable serialization dictionary.
+
+        Delegates to creative_plan_io.creative_plan_to_dict() which handles:
+        - Font portability: registry keys, not machine-local paths
+        - Layer 2 boundary: CaptionPlan objects excluded from PlacementPlan
+        - motion_factors exclusion: runtime acoustic object, not needed for replay
+        - Deterministic key ordering for stable JSON output
+
+        For persistence, prefer save_creative_plan() / load_creative_plan() from
+        creative_plan_io which also manage fingerprinting and validation gating.
+        """
+        from src._3_creative.creative_plan_io import creative_plan_to_dict
+        return creative_plan_to_dict(self)
 
 
 def _normalize_serializable_value(val: Any) -> Any:

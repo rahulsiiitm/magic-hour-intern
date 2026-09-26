@@ -15,6 +15,16 @@ __all__ = [
     "deterministic_caption_id",
     "deterministic_plan_id",
     "validate_creative_plan",
+    # Stage 4: Serialization / Persistence API
+    "creative_plan_to_dict",
+    "creative_plan_from_dict",
+    "save_creative_plan",
+    "load_creative_plan",
+    "compute_plan_fingerprint",
+    "resolve_creative_plan_assets",
+    "CreativePlanSchemaError",
+    "MissingCreativePlanAssetError",
+    "CreativePlanFingerprintError",
     "FORBIDDEN_PRODUCTION_PREFIXES",
     "LOWER_CENTER",
     "LOWER_LEFT",
@@ -40,6 +50,11 @@ __all__ = [
     "EquivalenceReport",
     "EquivalenceLevel",
     "MismatchRecord",
+    # Stage 4: Offline Replay API
+    "reconstruct_caption_plans_from_creative_plan",
+    "build_states_from_creative_plan",
+    "render_from_creative_plan",
+    "replay_creative_plan",
 ]
 
 
@@ -61,6 +76,27 @@ def __getattr__(name: str):
     }:
         from . import creative_plan
         return getattr(creative_plan, name)
+    if name in {
+        "creative_plan_to_dict",
+        "creative_plan_from_dict",
+        "save_creative_plan",
+        "load_creative_plan",
+        "compute_plan_fingerprint",
+        "resolve_creative_plan_assets",
+        "CreativePlanSchemaError",
+        "MissingCreativePlanAssetError",
+        "CreativePlanFingerprintError",
+    }:
+        from . import creative_plan_io
+        return getattr(creative_plan_io, name)
+    if name in {
+        "reconstruct_caption_plans_from_creative_plan",
+        "build_states_from_creative_plan",
+        "render_from_creative_plan",
+        "replay_creative_plan",
+    }:
+        from . import creative_plan_replay
+        return getattr(creative_plan_replay, name)
     if name in {
         "compile_creative_plan",
         "creative_plan_to_layout_input",

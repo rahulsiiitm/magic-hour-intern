@@ -267,7 +267,7 @@ def test_validation_detects_contract_violations():
 
 
 def test_serialization_readiness():
-    """Verify to_dict produces a valid recursive dictionary structure."""
+    """Verify to_dict produces a valid recursive, JSON-native dictionary structure."""
     plan = _sample_creative_plan()
     data = plan.to_dict()
 
@@ -275,4 +275,5 @@ def test_serialization_readiness():
     assert data["schema_version"] == CREATIVE_PLAN_SCHEMA_VERSION
     assert len(data["captions"]) == 2
     assert data["captions"][0]["caption_id"].startswith("cap_")
-    assert isinstance(data["captions"][0]["words"], tuple)
+    # The canonical serializer emits lists (not tuples): JSON has no tuple type.
+    assert isinstance(data["captions"][0]["words"], list)

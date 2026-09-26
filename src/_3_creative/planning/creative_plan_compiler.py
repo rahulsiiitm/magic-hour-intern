@@ -965,6 +965,10 @@ def creative_plan_to_layout_input(
             typo_updates["editorial_font_path"] = plan.typography.highlight_font_path
         if plan.typography.numeric_font_path:
             typo_updates["numeric_font_path"] = plan.typography.numeric_font_path
+        if plan.typography.font_size:
+            typo_updates["font_size"] = plan.typography.font_size
+        if plan.typography.editorial_scale:
+            typo_updates["editorial_scale"] = plan.typography.editorial_scale
     if typo_updates:
         projected_style = replace(projected_style, **typo_updates)
 
