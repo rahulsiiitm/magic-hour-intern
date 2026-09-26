@@ -1,6 +1,6 @@
 # Phase 0 Implementation Report: OccupancyTrack & Modal Collision Avoidance
 
-**Authoritative Architecture Target:** `EMOTION_AND_PLACEMENT_REWIRE.md`  
+**Architecture context:** `SPATIOTEMPORAL_PLACEMENT_ARCHITECTURE.md`
 **Status:** **`PHASE 0 — PRODUCTION COMPLETE`**
 **Date:** September 19, 2026 (Day 18 canonical integration closeout)
 
@@ -10,7 +10,7 @@
 
 ## 1. Summary
 
-Phase 0 introduces the **`OccupancyTrack`** subsystem — the first architectural vertical slice defined in `EMOTION_AND_PLACEMENT_REWIRE.md`. Its purpose is to provide sparse, time-bounded visual occupancy evidence to Layer 3 placement planners, making modal and persistent overlay collisions structurally avoidable.
+Phase 0 introduces the **`OccupancyTrack`** subsystem as an architectural vertical slice. Its purpose is to provide sparse, time-bounded visual occupancy evidence to Layer 3 placement planners, making modal and persistent overlay collisions structurally avoidable.
 
 Evidence is separated deliberately: Sections 2–4 describe detector/subsystem
 verification, Section 5 preserves historical isolated-placement verification,

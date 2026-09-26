@@ -4,7 +4,7 @@ Detects transient modal/card overlays (subscribe buttons, lower-thirds,
 sponsor bugs, call-to-action cards) using a five-signal conjunction.
 All evidence comes from gray_map on FrameAnalysis; no second video decode.
 
-Five-signal conjunction (§5.4 of EMOTION_AND_PLACEMENT_REWIRE):
+Five-signal conjunction from the historical occupancy design:
   1. Flat interior:     low mean Sobel gradient over the candidate region
   2. Rectangular:      bounding-box fill ratio >= RECT_THRESHOLD (0.82)
   3. Plausible geometry: normalized area [AREA_MIN, AREA_MAX], aspect [ASPECT_MIN, ASPECT_MAX]
@@ -505,4 +505,3 @@ def _track_to_region(track: dict) -> OccupancyRegion | None:
             size_score=round(size_score, 4),
         ),
     )
-

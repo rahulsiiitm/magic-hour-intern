@@ -12,14 +12,29 @@ import numpy as np
 
 from src.compositor import compose
 from src.ffmpeg import get_video_info, run_ffmpeg
-from src._4_layout.layout import LayoutEngine
-from src.core.models import Caption, CaptionPlan, CaptionStyle, FrameAnalysis, Tone, VisionConfig, Word
+from src._4_layout.layout import LayoutEngine, resolve_visual_config
+from src.core.models import Caption, CaptionPlan, CaptionStyle, FrameAnalysis, LayoutConfig, StyleConfig, Tone, VisionConfig, Word
 from src._3_creative.placement.podcast_placement import BOTTOM_CENTER_SAFE, PodcastPlacementPlanner, PodcastStabilityConfig
 from src._3_creative.placement.podcast_placement import measure_region_occupancy
 from src._1_understanding.vision import derive_upper_person_region
+from src._3_creative.style.caption_style_presets import apply_caption_style_preset
 from src.vision import VisionAnalyzer
 from scripts.evaluate_benchmarks import create_comparison_video
-from scripts.evaluate_creative_motion import _style_and_layout
+
+
+def _style_and_layout(video, preset: str):
+    """Resolve the canonical style and layout used by this evaluation."""
+    style, layout = resolve_visual_config(
+        video,
+        StyleConfig(
+            style_v3=True,
+            enable_animation=True,
+            perceptual_word_offset_ms=30,
+            opening_fade_duration_ms=0,
+        ),
+        LayoutConfig(position="bottom-center-safe", max_lines=2),
+    )
+    return apply_caption_style_preset(style, preset), layout
 
 
 def probe_plans(duration):

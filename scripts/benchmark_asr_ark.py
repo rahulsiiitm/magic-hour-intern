@@ -38,7 +38,6 @@ from src.core.models import Word
 from src.transcript_normalizer import normalize_numeric_words, normalize_transcript_words
 from src.caption_chunker import chunk_words
 from src.caption_chunker_v2 import phrase_chunk_words
-from scripts.creative_planner_v2 import CreativePlannerV2
 from src.ffmpeg import get_video_info
 
 

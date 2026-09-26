@@ -4,7 +4,7 @@ Detects persistent overlays that appear across multiple camera shots:
 disclosure cards, sponsor/branding bugs, channel branding, watermarks.
 All evidence comes from gray_map on FrameAnalysis; no second video decode.
 
-Shot-aware confidence ladder (§5.3 of EMOTION_AND_PLACEMENT_REWIRE):
+Shot-aware confidence ladder from the historical occupancy design:
   High confidence (>= 0.80, FORBIDDEN):
       Stable geometry (IoU >= 0.70) across >= 2 distinct camera shots,
       with strong flatness + luminance discontinuity.

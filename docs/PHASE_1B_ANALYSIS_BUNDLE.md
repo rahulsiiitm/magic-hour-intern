@@ -18,6 +18,7 @@ Occupancy remains cheap derived evidence and is not persisted in Phase 1B.
 Cache observations, timings, and device identity remain outside the evidence
 bundle in `AnalysisBuildResult` and existing pipeline diagnostics.
 
-The broader future bundle in `EMOTION_AND_PLACEMENT_REWIRE.md` remains deferred.
+The broader future bundle remains deferred; the current placement authority is
+`SPATIOTEMPORAL_PLACEMENT_ARCHITECTURE.md`.
 Phase 1B does not add speech, transcript, content-style, affect, speaker, shot,
 person, face, camera, color, audio-scene, creative, layout, or typography data.

@@ -13,7 +13,7 @@ _LEGACY_MODULE_MAP = {
     "src.caption_composition": "src._4_layout.caption_composition",
     "src.renderer": "src._5_render.renderer",
     "src.caption_style_presets": "src._3_creative.style.caption_style_presets",
-    "src.creative_style": "src._3_creative.style.creative_style",
+
     "src.presets": "src._3_creative.style.presets",
     "src.styles": "src._3_creative.style.styles",
     "src.style_library": "src._3_creative.style.style_library",
@@ -25,8 +25,7 @@ _LEGACY_MODULE_MAP = {
     "src.display_text": "src._3_creative.typography.display_text",
     "src.font_profiles": "src._3_creative.typography.font_profiles",
     "src.typography": "src._3_creative.typography.typography",
-    "src.creative_motion": "src._3_creative.motion.creative_motion",
-    "src.creative_intent": "src._3_creative.semantics.creative_intent",
+
     "src.creative_profile": "src._3_creative.semantics.creative_profile",
     "src.semantic_rules": "src._3_creative.semantics.semantic_rules",
     "src.caption_analysis": "src._3_creative.planning.caption_analysis",

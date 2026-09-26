@@ -130,12 +130,13 @@ Other selection implementations that must be included in a future migration:
 - `src/_3_creative/planning/creative_planning/runtime.py:run_contextual_planning`
   and rendering.py can replace placements for AI/replayed plans.
 - Short-editorial state construction bypasses these three planners.
-- `src/_3_creative/placement_policy.py` is a compatibility re-export, not a fourth solver.
-- Evaluation callers: benchmark_layer3_placement.py,
+- `src/_3_creative/placement/placement_policy.py` is the canonical policy module,
+  not a fourth solver.
+- Evaluation callers: evaluate_spatiotemporal_placement.py,
   evaluate_visual_analysis_accuracy.py, evaluate_podcast_placement.py,
   evaluate_podcast_placement_v2.py, evaluate_podcast_speech.py,
   podcast_stability_evaluation.py, verify_smriti_occupancy.py,
-  generate_v2_visual_previews.py, render_podcast_v2_video.py and mvp_showcase.py.
+  generate_v2_visual_previews.py and render_podcast_v2_video.py.
   They select engines independently; they do not establish production authority.
 
 ## 4. External research and its limits
@@ -551,8 +552,8 @@ be set from measured baselines, not invented in this design.
 - This file is the placement migration reference, explicitly stage-labeled.
 - CREATIVE_ENGINE_ARCHITECTURE.md should link here as the target placement
   specialization; do not claim the new engine is implemented.
-- EMOTION_AND_PLACEMENT_REWIRE.md remains historical/proposed context. Add a
-  placement-scope pointer rather than rewrite its earlier plan.
+- Earlier placement-rewire proposals are archived in Git history; this file is
+  the current placement migration reference.
 - PHASE_0_OCCUPANCY_IMPLEMENTATION.md remains the historical implementation report;
   shared occupancy semantics remain authoritative for compatibility.
 - README receives a migration reference without advertising unshipped features.
