@@ -261,6 +261,9 @@ def _detect_text_blocks(frame: FrameAnalysis) -> list[dict]:
         area_ratio = ((x1 - x0) * (y1 - y0)) / max(1, width * height)
         if not MIN_BLOCK_AREA_RATIO <= area_ratio <= MAX_BLOCK_AREA_RATIO:
             continue
+        block_height_ratio = (y1 - y0) / max(1, height)
+        if len(group) == 1 and block_height_ratio < 0.13 and (x1 - x0) / max(1, y1 - y0) < 3.0:
+            continue
         person_overlap = 0.0
         if person is not None and person.shape[:2] == gray.shape[:2]:
             person_region = person[y0:y1, x0:x1]
@@ -313,9 +316,17 @@ def _line_compatible(
     horizontal_overlap = max(0, min(px1, cx1) - max(px0, cx0))
     min_width = max(1, min(px1 - px0, cx1 - cx0))
     centers_close = abs((px0 + px1) / 2 - (cx0 + cx1) / 2) <= frame_width * 0.18
+    horizontal_gap = max(0, max(cx0 - px1, px0 - cx1))
+    same_band = (
+        min(py1, cy1) - max(py0, cy0) >= max(1, int(round(max_height * 0.35)))
+        and horizontal_gap <= max(4, int(round(frame_width * 0.10)))
+    )
     return (
-        0 <= vertical_gap <= max(3, int(round(max_height * 1.8)))
-        and (horizontal_overlap / min_width >= 0.20 or centers_close)
+        same_band
+        or (
+            0 <= vertical_gap <= max(3, int(round(max_height * 1.8)))
+            and (horizontal_overlap / min_width >= 0.20 or centers_close)
+        )
     )
 
 
@@ -422,7 +433,7 @@ def _track_to_region(track: dict) -> OccupancyRegion | None:
         and (aspect_ratio >= 2.2 or line_count >= 2)
     )
     stable_temporal = longest_run >= 2 and stability >= 0.45
-    meaningful_size = area_ratio >= FORBIDDEN_MIN_AREA_RATIO
+    meaningful_size = area_ratio >= 0.06
     forbidden = (
         confidence >= CONFIDENCE_HIGH
         and support >= 2

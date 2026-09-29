@@ -166,6 +166,11 @@ def compose(
                 if style_behavior.progressive_reveal
                 else None
             ),
+            output_fps=(
+                video_info.fps
+                if abs(video_info.fps - round(video_info.fps)) > 0.01
+                else None
+            ),
         )
         _notify(progress_callback, "Compositing final video", 1, 1)
         staged_output.replace(output_path)
@@ -188,6 +193,7 @@ def _compose_final(
     occlusion_diagnostics: bool = False,
     opening_fade_seconds: float = 0.0,
     render_fps: float | None = None,
+    output_fps: float | None = None,
 ) -> None:
     use_foreground = (
         behind_subject
@@ -219,8 +225,14 @@ def _compose_final(
             if occlusion_diagnostics:
                 print(f"OCCLUSION FINAL: mode=fallback, fallback_reason={exc}")
     if opening_fade_seconds > 0 or render_fps is not None:
-        _compose_normal(source_video, overlay_video, output_path,
-                        opening_fade_seconds=opening_fade_seconds, render_fps=render_fps)
+        _compose_normal(
+            source_video,
+            overlay_video,
+            output_path,
+            opening_fade_seconds=opening_fade_seconds,
+            render_fps=render_fps,
+            output_fps=output_fps,
+        )
     else:
         _compose_normal(source_video, overlay_video, output_path)
 
@@ -232,6 +244,7 @@ def _compose_normal(
     *,
     opening_fade_seconds: float = 0.0,
     render_fps: float | None = None,
+    output_fps: float | None = None,
 ) -> None:
     # Fade the source picture only. Caption onsets and the audio clock remain
     # untouched, and text can reveal over the opening just as in the reference.
@@ -261,7 +274,15 @@ def _compose_normal(
         "-c:a", "aac",
         "-b:a", "192k",
         "-map_metadata", "0",
-        *(["-fps_mode", "cfr", "-r", f"{render_fps:g}"] if render_fps is not None else []),
+        *(
+            ["-fps_mode", "cfr", "-r", f"{output_fps:g}"]
+            if output_fps is not None
+            else (
+                ["-fps_mode", "cfr", "-r", f"{render_fps:g}"]
+                if render_fps is not None
+                else []
+            )
+        ),
         str(output_path),
     )
 
