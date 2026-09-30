@@ -46,12 +46,13 @@ responses are token-bounded. No additional model downloads are configured here.
 
 The final accent is applied after contextual treatment planning so successful,
 rejected and omitted captions do not drift into different palettes. Body text
-stays unchanged. A dark support edge is retained and an overly dark requested
-accent is minimally lightened to reach 4.5:1 against black. The stacked dark
-glows and dark shadow are disabled for this palette treatment, leaving a thin
-white edge. Automatically selected chromatic hues are brightened without washing
-them toward white. This is a backing
-contrast safeguard, not a guarantee of contrast against every source pixel.
+stays unchanged. The selected chromatic hue is retained while its saturation is
+raised and its brightness is brought to full value; these adjustments derive
+from the measured LLM-selected color rather than a hardcoded red. Accent words
+also step up one available weight in the same font family. If the bundled family
+has no heavier face, a one-pixel expansion using the glyph's own fill provides
+the next weight without adding a visible outline. Glows, outlines, and drop
+shadows remain disabled; no placement or timing changes are made.
 
 ## Diagnostics and limitations
 

@@ -1325,16 +1325,15 @@ def run_pipeline(
                 resolved_style = replace(resolved_style, highlight_color=palette_report["accent"],
                     white_glow_enabled=False, black_glow_enabled=False,
                     optical_core_glow_enabled=False, outline_color="#FFFFFF",
-                    outline_width=max(1, resolved_style.outline_width),
-                    outline_alpha=min(180, resolved_style.outline_alpha), shadow_alpha=0)
+                    outline_width=0, outline_alpha=0, shadow_alpha=0, shadow_blur=0)
                 if visual_style_plan is not None:
                     visual_style_plan = replace(
                         visual_style_plan,
                         palette=replace(visual_style_plan.palette, accent=palette_report["accent"]),
                         shadow=replace(visual_style_plan.shadow,
                             color_rgba=(0, 0, 0, 0)),
-                        edge=replace(visual_style_plan.edge, treatment="stroke",
-                            width_px=resolved_style.outline_width,
+                        edge=replace(visual_style_plan.edge, treatment="none",
+                            width_px=0,
                             color_rgba=(255, 255, 255, resolved_style.outline_alpha), core_alpha=0,
                             core_blur_px=0),
                         backing=replace(visual_style_plan.backing,

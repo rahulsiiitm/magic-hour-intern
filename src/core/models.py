@@ -359,6 +359,7 @@ class RenderedWord:
     resolved_glow_alpha: int | None = None
     resolved_edge_alpha: int | None = None
     visible_characters: int | None = None
+    resolved_weight_boost: int = 0
 
 
 @dataclass(frozen=True)

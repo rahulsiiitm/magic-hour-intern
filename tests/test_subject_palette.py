@@ -1,17 +1,20 @@
 """Model stubs exercise decisions; pixel fixtures remain real and deterministic."""
 import base64
+import colorsys
 from dataclasses import replace
 from io import BytesIO
-from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 import pytest
 from PIL import Image, ImageDraw
 
 from src._3_creative.palette.subject_palette import (
-    apply_subject_accent, readable_accent, resolve_subject_palette, run_subject_palette, vivid_accent,
+    _step_up_font_weight, apply_subject_accent, resolve_subject_palette,
+    run_subject_palette, vivid_accent,
 )
-from src.core.models import Caption, FontRole, LayoutConfig, PipelineConfig, RenderedWord, StyleConfig, SubtitleState, VideoInfo, Word
+from src._3_creative.typography.typography import FONT_REGISTRY
+from src.core.models import (Caption, FontRole, LayoutConfig, PipelineConfig, RenderedWord,
+                             StyleConfig, SubtitleState, VideoInfo, Word)
 from src._3_creative.planning.caption_analysis import analyze_captions
 
 
@@ -126,11 +129,13 @@ def test_explicit_preference_does_not_need_a_model(tmp_path):
         _, report = run_subject_palette(config, config.input_video, None, [], [], StyleConfig())
     provider.assert_not_called()
     assert report["source"] == "user_override"
-    assert report["accent"] == readable_accent("#E31B23")
+    assert report["accent"] == "#E31B23"
 
 
 def test_accent_application_preserves_timing_positions_body_and_animation():
-    style = StyleConfig(highlight_color="#9BD8FF")
+    style = StyleConfig(highlight_color="#9BD8FF",
+        font_path=str(FONT_REGISTRY["space_grotesk_medium"].path),
+        editorial_font_path=str(FONT_REGISTRY["space_grotesk_bold"].path))
     words = [RenderedWord("ASUS", 100, 200, font_role=FontRole.HIGHLIGHT, scale=.95,
                           visible_characters=2, resolved_color="#9BD8FF"),
              RenderedWord("laptop", 200, 200, resolved_color="#FFFFFF")]
@@ -138,12 +143,47 @@ def test_accent_application_preserves_timing_positions_body_and_animation():
     result = apply_subject_accent([state], style, "#E31B23")[0]
     assert (result.start, result.end) == (1, 2)
     assert result.rendered_words[1] == words[1]
-    assert replace(result.rendered_words[0], resolved_color=words[0].resolved_color) == words[0]
-    assert result.rendered_words[0].resolved_color == readable_accent("#E31B23")
+    assert (result.rendered_words[0].x, result.rendered_words[0].y,
+            result.rendered_words[0].scale) == (words[0].x, words[0].y, words[0].scale)
+    assert result.rendered_words[0].resolved_color == "#E31B23"
+    assert result.rendered_words[0].resolved_font_path == str(FONT_REGISTRY["space_grotesk_bold"].path)
+    assert result.rendered_words[0].resolved_weight_boost == 1
     assert not result.visual_style.black_glow_enabled
     assert not result.visual_style.optical_core_glow_enabled
-    assert result.visual_style.outline_color == "#FFFFFF"
+    assert result.visual_style.outline_width == 0
+    assert result.visual_style.outline_alpha == 0
     assert result.visual_style.shadow_alpha == 0
+
+
+def test_font_weight_steps_up_within_the_same_bundled_family():
+    medium = FONT_REGISTRY["space_grotesk_medium"]
+    stepped_path, pixel_boost = _step_up_font_weight(medium.path)
+    semibold = next(font for font in FONT_REGISTRY.values()
+                    if not font.is_alias and font.family == medium.family and font.weight == 600)
+    assert stepped_path == str(semibold.path)
+    assert pixel_boost == 0
+
+    bold_path, pixel_boost = _step_up_font_weight(FONT_REGISTRY["space_grotesk_bold"].path)
+    assert bold_path == str(FONT_REGISTRY["space_grotesk_bold"].path)
+    assert pixel_boost == 1
+
+
+def test_renderer_weight_boost_expands_solid_glyph_without_outline():
+    import numpy as np
+    from src._5_render.renderer import SubtitleRenderer
+
+    path = str(FONT_REGISTRY["space_grotesk_bold"].path)
+    style = StyleConfig(style_v3=True, font_path=path, editorial_font_path=path,
+        font_size=52, outline_width=0, outline_alpha=0, shadow_alpha=0,
+        shadow_blur=0, white_glow_enabled=False, black_glow_enabled=False,
+        optical_core_glow_enabled=False)
+    renderer = SubtitleRenderer(VideoInfo(320, 240, 30, 2), style)
+    word = RenderedWord("ASUS", 160, 120, font_role=FontRole.HIGHLIGHT,
+        resolved_font_path=path, resolved_color="#FF1F3F")
+    regular = renderer.render(SubtitleState(rendered_words=[word]))
+    heavier = renderer.render(SubtitleState(rendered_words=[
+        replace(word, resolved_weight_boost=1)]))
+    assert np.count_nonzero(np.asarray(heavier)[:, :, 3]) > np.count_nonzero(np.asarray(regular)[:, :, 3])
 
 
 @pytest.mark.parametrize("value", ["red", "#FFF", "#GG0000", "javascript:bad"])
@@ -174,11 +214,11 @@ def test_real_pipeline_delivers_authoritative_accent_to_renderer(tmp_path, manua
         run_pipeline(config, video_info=VideoInfo(720, 1280, 30., 3.), diagnostics_callback=diagnostics.append)
     report = diagnostics[0].creative_diagnostics["subject_palette"]
     assert report["source"] == ("user_override" if manual else "llm_scene_palette")
-    expected = readable_accent("#E31B23") if manual else vivid_accent("#D82030")
+    expected = "#E31B23" if manual else vivid_accent("#D82030")
     visual = diagnostics[0].creative_diagnostics["visual_style_plan"]
     assert visual["palette"]["accent"] == expected
-    assert visual["edge"]["treatment"] == "stroke"
-    assert visual["edge"]["color_rgba"][:3] == (255, 255, 255)
+    assert visual["edge"]["treatment"] == "none"
+    assert visual["edge"]["width_px"] == 0
     assert visual["backing"]["black_glow_enabled"] is False
     assert visual["shadow"]["color_rgba"][3] == 0
     accent_words = [word for state in captured[0]["states"] for word in state.rendered_words
@@ -188,3 +228,16 @@ def test_real_pipeline_delivers_authoritative_accent_to_renderer(tmp_path, manua
     final = captured[0]["states"][-1]
     rendered = SubtitleRenderer(VideoInfo(720, 1280, 30., 3.), captured[0]["style"]).render(final)
     assert rendered.getbbox() is not None
+
+
+def test_vivid_accent_uses_selected_hue_and_increases_brightness():
+    source = "#A44B58"
+    result = vivid_accent(source)
+    rgb = lambda value: tuple(int(value[i:i + 2], 16) / 255 for i in (1, 3, 5))
+    source_hue = colorsys.rgb_to_hsv(*rgb(source))[0]
+    result_hue, result_saturation, result_value = colorsys.rgb_to_hsv(*rgb(result))
+    assert abs(source_hue - result_hue) < .01
+    assert result_saturation >= .87  # RGB quantization after HSV conversion
+    assert result_value == 1.0
+    assert vivid_accent("#185BD0").startswith("#")
+    assert vivid_accent("#185BD0") != result

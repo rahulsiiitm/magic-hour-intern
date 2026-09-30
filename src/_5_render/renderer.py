@@ -230,10 +230,12 @@ class SubtitleRenderer:
                 draw,
                 (x - left, y - top),
                 (*color[:3], round(255 * word.opacity)),
-                stroke_width=max(0, self.style.outline_width),
-                stroke_fill=(*self.outline_color[:3], round(
-                    self.style.outline_alpha * word.opacity
-                )),
+                stroke_width=max(0, self.style.outline_width, word.resolved_weight_boost),
+                stroke_fill=(
+                    (*color[:3], round(255 * word.opacity))
+                    if word.resolved_weight_boost
+                    else (*self.outline_color[:3], round(self.style.outline_alpha * word.opacity))
+                ),
             )
         img.alpha_composite(layer, (left, top))
         return img

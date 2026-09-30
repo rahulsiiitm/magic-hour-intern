@@ -10,6 +10,7 @@ import base64
 import colorsys
 import os
 import math
+from functools import lru_cache
 from pathlib import Path
 import re
 import time
@@ -19,6 +20,7 @@ import numpy as np
 from PIL import Image
 
 from src.core.models import FontRole
+from ..typography.typography import FONT_REGISTRY
 from ..planning.creative_planning.context import sample_frames
 from ..planning.creative_planning.provider import (
     CANONICAL_LOCAL_VISION_MODEL, LocalJsonProvider, PlanningUnavailable,
@@ -55,30 +57,14 @@ def _confidence(value):
     return float(value)
 
 
-def readable_accent(value):
-    """Keep the selected hue while meeting a 4.5:1 floor against black backing."""
-    value = color(value)
-    rgb = [int(value[i:i+2], 16) for i in (1, 3, 5)]
-    for step in range(101):
-        adjusted = [round(v + (255-v)*step/100) for v in rgb]
-        linear = [v/255/12.92 if v/255 <= .04045 else ((v/255+.055)/1.055)**2.4 for v in adjusted]
-        if (sum(v*w for v, w in zip(linear, (.2126, .7152, .0722))) + .05)/.05 >= 4.5:
-            return "#" + "".join(f"{v:02X}" for v in adjusted)
-    return "#FFFFFF"
-
-
 def vivid_accent(value):
-    """Brighten a measured chromatic hue without washing it toward white."""
+    """Brighten a measured accent while preserving its model-selected hue."""
     value = color(value)
     rgb = tuple(int(value[i:i+2], 16) / 255 for i in (1, 3, 5))
     hue, saturation, brightness = colorsys.rgb_to_hsv(*rgb)
-    saturation = max(saturation, .7)
-    for step in range(101):
-        trial = colorsys.hsv_to_rgb(hue, saturation, brightness + (1-brightness)*step/100)
-        linear = [v/12.92 if v <= .04045 else ((v+.055)/1.055)**2.4 for v in trial]
-        if (sum(v*w for v, w in zip(linear, (.2126, .7152, .0722))) + .05)/.05 >= 4.5:
-            return "#" + "".join(f"{round(v*255):02X}" for v in trial)
-    return readable_accent(value)
+    saturation = max(saturation, .88)
+    trial = colorsys.hsv_to_rgb(hue, saturation, 1.0)
+    return "#" + "".join(f"{round(v*255):02X}" for v in trial)
 
 
 def _scene_colors(sample):
@@ -190,7 +176,7 @@ def resolve_subject_palette(provider, plans, samples, *, default_accent):
 
 def apply_subject_accent(states, base, accent):
     """One authoritative accent including fallback captions; no geometry changes."""
-    accent = readable_accent(accent)
+    accent = color(accent)
     result = []
     for state in states:
         style = state.visual_style or base
@@ -198,14 +184,53 @@ def apply_subject_accent(states, base, accent):
         for word in state.rendered_words:
             is_accent = (word.font_role in (FontRole.HIGHLIGHT, FontRole.NUMERIC)
                          or (word.resolved_color == style.highlight_color and style.highlight_color != style.font_color))
-            words.append(replace(word, resolved_color=accent) if is_accent else word)
-        # A light hairline separates chromatic text without the dark halo.
+            if is_accent:
+                font_path = word.resolved_font_path
+                if font_path is None:
+                    font_path = (style.numeric_font_path if word.font_role == FontRole.NUMERIC
+                                 else style.editorial_font_path if word.font_role == FontRole.HIGHLIGHT
+                                 else style.font_path)
+                heavier_path, weight_boost = _step_up_font_weight(font_path)
+                words.append(replace(word, resolved_color=accent,
+                                     resolved_font_path=heavier_path,
+                                     resolved_weight_boost=weight_boost))
+            else:
+                words.append(word)
+        # Use fully filled glyphs; no glow, outline, or drop shadow.
         styled = replace(style, highlight_color=accent, white_glow_enabled=False,
                          black_glow_enabled=False, optical_core_glow_enabled=False,
-                         outline_color="#FFFFFF", outline_width=max(1, style.outline_width),
-                         outline_alpha=min(180, style.outline_alpha), shadow_alpha=0)
+                         outline_color="#FFFFFF", outline_width=0,
+                         outline_alpha=0, shadow_alpha=0, shadow_blur=0)
         result.append(replace(state, rendered_words=words, visual_style=styled))
     return result
+
+
+def _step_up_font_weight(font_path):
+    """Use the next bundled weight in-family, or a same-fill pixel step at max weight."""
+    if not font_path:
+        return None, 1
+    return _resolve_heavier_font(str(font_path))
+
+
+@lru_cache(maxsize=128)
+def _resolve_heavier_font(font_path):
+    from pathlib import Path
+
+    resolved = Path(font_path).resolve()
+    current = next((font for font in FONT_REGISTRY.values()
+                    if not font.is_alias and font.path.resolve() == resolved), None)
+    if current is not None:
+        heavier = [font for font in FONT_REGISTRY.values()
+                   if not font.is_alias and font.family == current.family
+                   and font.italic == current.italic
+                   and not font.variable_axes and font.weight > current.weight
+                   and font.path.is_file()]
+        if heavier:
+            next_weight = min(font.weight for font in heavier)
+            selected = next(font for font in heavier if font.weight == next_weight)
+            return str(selected.path), 0
+    # Pillow expands with the glyph's own fill; this thickens, it does not outline.
+    return str(resolved), 1
 
 
 def _palette_vision_model(configured):
@@ -228,7 +253,7 @@ def run_subject_palette(config, path, video, plans, states, base, *, analyses=()
     try:
         if config.caption_accent_color:
             report.update(source="user_override", status="applied", raw_accent=config.caption_accent_color,
-                          accent=readable_accent(config.caption_accent_color), reason="Explicit caption accent preference")
+                          accent=color(config.caption_accent_color), reason="Explicit caption accent preference")
         elif config.caption_style_preset:
             report.update(source="manual_preset", status="preserved", reason="Explicit style preset has palette authority")
         elif not config.ai_vision:
@@ -250,7 +275,7 @@ def run_subject_palette(config, path, video, plans, states, base, *, analyses=()
         # Free-form caption treatment colors are not subject evidence. Even
         # rejected/omitted captions must share the same selected fallback.
         report.setdefault("raw_accent", report["accent"])
-        report["accent"] = readable_accent(report["accent"])
+        report["accent"] = color(report["accent"])
         states = apply_subject_accent(states, base, report["accent"])
         report["applied_to_states"] = True
     report["requests"] = provider.events if provider else []
