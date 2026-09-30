@@ -193,6 +193,25 @@ def resolve_visual_style_plan(
             # Historical reason codes are serialized compatibility values.
             reasons=("version:v1" if style.style_v1 else "version:v2",),
         )
+    elif (
+        caption_style_preset is not None
+        and getattr(getattr(caption_style_preset, "name", None), "value", None) == "tech-premium"
+    ):
+        # The tech treatment uses one persistent accent for specifications and
+        # product names; background sampling must not wash it back to white.
+        accent = caption_style_preset.hero_color
+        palette = ColorPalette(
+            primary=style.font_color or "#FFFFFF",
+            accent=accent,
+            secondary=accent,
+            muted="#94A3B8",
+            glow_rgb=tuple(int(accent[index:index + 2], 16) for index in (1, 3, 5)),
+        )
+        provenance = VisualStyleProvenance(
+            source="caption_style_preset",
+            preset_name="tech-premium",
+            reasons=("preset:tech-premium", "stable_technical_accent"),
+        )
     elif visual_intelligence and (category is not None or content_style_profile is not None or video_chromatic_profile is not None):
         # Stage 3 Deterministic Canonical Palette Scoring
         from src._3_creative.palette.palette_registry import score_palette_candidates

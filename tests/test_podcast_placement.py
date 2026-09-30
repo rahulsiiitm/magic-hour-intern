@@ -1,4 +1,5 @@
 import unittest
+from dataclasses import replace
 import numpy as np
 
 from src.core.models import (
@@ -257,6 +258,107 @@ class TestPodcastPlacement(unittest.TestCase):
         self.assertEqual(baseline_decisions[0].final_placement, RIGHT_MIDDLE)
         self.assertEqual(adjacent_decisions[0].final_placement, RIGHT_MIDDLE)
         self.assertLess(adjacent[0].placement.x, baseline[0].placement.x)
+
+    def test_long_form_centered_speaker_uses_clear_adjacent_space(self):
+        plan = _make_plan("Centered speaker with room", 1.0, 3.0)
+        frames = [
+            _make_frame_analysis(t, i, [(0.50, 0.5, 0.30, 0.70)])
+            for i, t in enumerate((1.5, 2.0, 2.5))
+        ]
+        planner = PodcastPlacementPlanner(
+            self.video, self.layout, category="podcast-interview",
+            stability=PodcastStabilityConfig(enable_v1_1=True),
+            speaker_adjacent=True,
+        )
+        placements, decisions = planner.plan_placements([plan], frames)
+        self.assertIn(decisions[0].final_placement, (LEFT_MIDDLE, RIGHT_MIDDLE))
+        self.assertFalse(decisions[0].candidate_metrics[decisions[0].final_placement]["unsafe"])
+        self.assertLess(placements[0].placement.y, self.video.height * 0.70)
+
+    def test_long_form_stable_moderate_detection_uses_clear_side(self):
+        plan = _make_plan("A speaker beside free space", 1.0, 3.0)
+        frames = [
+            replace(
+                _make_frame_analysis(t, i, [(0.62, 0.5, 0.30, 0.70)]),
+                person_confidence=0.60,
+            )
+            for i, t in enumerate((1.5, 2.0, 2.5))
+        ]
+        planner = PodcastPlacementPlanner(
+            self.video, self.layout, category="podcast-interview",
+            stability=PodcastStabilityConfig(enable_v1_1=True),
+            speaker_adjacent=True,
+        )
+        _, decisions = planner.plan_placements([plan], frames)
+        self.assertEqual(decisions[0].final_placement, LEFT_MIDDLE)
+
+    def test_long_form_face_evidence_sets_speaker_adjacent_height(self):
+        frames = [
+            replace(
+                _make_frame_analysis(t, i, [(0.60, 0.5, 0.30, 0.70)]),
+                face_boxes=((0.52, 0.18, 0.67, 0.42),),
+            )
+            for i, t in enumerate((1.5, 2.0, 2.5))
+        ]
+        planner = PodcastPlacementPlanner(
+            self.video, self.layout, category="podcast-interview",
+            stability=PodcastStabilityConfig(enable_v1_1=True),
+            speaker_adjacent=True,
+        )
+        near_face = planner._speaker_adjacent_coordinate(LEFT_MIDDLE, (280, 70), frames)
+        without_faces = [replace(frame, face_boxes=()) for frame in frames]
+        body_proxy = planner._speaker_adjacent_coordinate(LEFT_MIDDLE, (280, 70), without_faces)
+        self.assertLess(near_face.y, body_proxy.y)
+        self.assertAlmostEqual(
+            near_face.y + near_face.height / 2,
+            (0.18 + (0.42 - 0.18) * 0.73) * self.video.height,
+            delta=2,
+        )
+
+    def test_long_form_face_box_rejects_held_side_anchor(self):
+        plans = [
+            _make_plan("Speaker on left", 1.0, 3.0),
+            _make_plan("Face enters caption region", 3.0, 5.0),
+        ]
+        first = [
+            _make_frame_analysis(t, i, [(0.25, 0.5, 0.30, 0.70)])
+            for i, t in enumerate((1.5, 2.0, 2.5))
+        ]
+        second = [
+            replace(
+                _make_frame_analysis(t, i + 3, [(0.25, 0.5, 0.30, 0.70)]),
+                face_boxes=((0.68, 0.34, 0.82, 0.54),),
+            )
+            for i, t in enumerate((3.5, 4.0, 4.5))
+        ]
+        planner = PodcastPlacementPlanner(
+            self.video, self.layout, category="podcast-interview",
+            stability=PodcastStabilityConfig(enable_v1_1=True),
+            speaker_adjacent=True,
+        )
+        _, decisions = planner.plan_placements(plans, first + second)
+        self.assertEqual(decisions[0].final_placement, RIGHT_MIDDLE)
+        self.assertTrue(decisions[1].candidate_metrics[RIGHT_MIDDLE]["unsafe"])
+        self.assertNotEqual(decisions[1].final_placement, RIGHT_MIDDLE)
+
+    def test_long_form_acquires_clear_side_after_bottom_fallback(self):
+        plans = [
+            _make_plan("No speaker yet", 1.0, 2.0),
+            _make_plan("Speaker appears", 2.0, 3.0),
+        ]
+        frames = [
+            _make_frame_analysis(t, i, [(0.50, 0.5, 0.30, 0.70)])
+            for i, t in enumerate((2.2, 2.5, 2.8))
+        ]
+        planner = PodcastPlacementPlanner(
+            self.video, self.layout, category="podcast-interview",
+            stability=PodcastStabilityConfig(enable_v1_1=True),
+            speaker_adjacent=True,
+        )
+        _, decisions = planner.plan_placements(plans, frames)
+        self.assertEqual(decisions[0].final_placement, BOTTOM_CENTER_SAFE)
+        self.assertIn(decisions[1].final_placement, (LEFT_MIDDLE, RIGHT_MIDDLE))
+        self.assertEqual(decisions[1].selection_reason, "speaker_anchor_acquired")
 
     def test_talking_head_is_routed_by_the_dedicated_planner(self):
         self.assertTrue(PodcastPlacementPlanner(

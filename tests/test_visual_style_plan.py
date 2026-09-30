@@ -34,6 +34,21 @@ from src.core.models import (
 
 
 class TestVisualStylePlan(unittest.TestCase):
+    def test_tech_accent_survives_visual_palette_resolution(self):
+        from src._3_creative.style.caption_style_presets import (
+            apply_caption_style_preset, resolve_caption_style_preset,
+        )
+        preset = resolve_caption_style_preset("tech-premium")
+        style = apply_caption_style_preset(StyleConfig(style_v3=True), preset)
+        plan = resolve_visual_style_plan(
+            VideoInfo(720, 1280, 30, 10), style,
+            caption_style_preset=preset, preset_source="automatic",
+            category="product-tech", visual_intelligence=True,
+        )
+        self.assertEqual(plan.palette.accent, preset.hero_color)
+        self.assertNotEqual(plan.palette.primary, plan.palette.accent)
+        self.assertFalse(plan.backing.white_glow_enabled)
+
     def setUp(self):
         self.video = VideoInfo(1280, 720, 30, 10)
 

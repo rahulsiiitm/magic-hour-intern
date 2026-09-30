@@ -120,6 +120,11 @@ class SubtitleRenderer:
             # Slot centers are fixed, including left/right script overhangs.
             x = word.x - (min(0, run.bbox[0]) + max(run.advance, run.bbox[2])) / 2
             y = word.y + getattr(word, "y_offset", 0)
+            if word.visible_characters is not None:
+                # Compute x from the complete word before drawing its prefix.
+                # This preserves kerning-aware slot placement during typing.
+                run = measure_word(self.style, word.text[:word.visible_characters],
+                                   word.font_role, word.scale, word.resolved_font_path)
             runs.append((word, run, x, y))
         if not runs:
             return img

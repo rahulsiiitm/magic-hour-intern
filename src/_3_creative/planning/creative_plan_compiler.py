@@ -258,6 +258,11 @@ def _resolve_glow_debt_in_visual_style(
     """Resolve pipeline glow debt (formerly in pipeline.py ~902-918) into VisualStylePlan."""
     if visual_style is None or bible is None or not bible.glow_family:
         return visual_style
+    if (visual_style.provenance.source == "caption_style_preset"
+            and visual_style.provenance.preset_name == "tech-premium"):
+        # The resolved technical identity owns both accent and glow; the
+        # legacy bible default must not recolor it during compilation.
+        return visual_style
 
     # Palette registry scored palettes (e.g. chromatic evidence) are authoritative over default glow accent
     palette_has_authority = (

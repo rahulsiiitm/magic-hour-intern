@@ -129,7 +129,8 @@ def test_pipeline_with_manual_content_format(tmp_path):
         assert diag.caption_style_preset == CaptionStylePresetName.TECH_PREMIUM.value
         assert diag.caption_style_preset_source == "manual_profile"
         assert prominence.called
-        assert diag.caption_plans[0].v3_hero_index == 0
+        # Acoustic stress on "this" must not outrank the technical subject.
+        assert diag.caption_plans[0].v3_hero_index == 3
         assert diag.creative_diagnostics["prominent_words"]
 
 

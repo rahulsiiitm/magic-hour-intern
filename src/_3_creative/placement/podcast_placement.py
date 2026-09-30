@@ -302,6 +302,7 @@ class PodcastStabilityConfig:
     person_unsafe_threshold: float = 0.15
     head_unsafe_threshold: float = 0.05
     min_detection_confidence: float = 0.66
+    speaker_adjacent_min_detection_confidence: float = 0.55
     preference_bonus: float = 0.04
     enable_v1_1: bool = False
     max_borrow_sample_distance_seconds: float = 0.50
@@ -318,7 +319,7 @@ class PodcastStabilityConfig:
                 continue
             if not np.isfinite(value) or value < 0:
                 raise ValueError(f"Invalid podcast stability {name}: {value}")
-            if name in ("improvement_threshold", "person_unsafe_threshold", "head_unsafe_threshold", "min_detection_confidence", "preference_bonus", "v2_speaker_switch_threshold") and value > 1:
+            if name in ("improvement_threshold", "person_unsafe_threshold", "head_unsafe_threshold", "min_detection_confidence", "speaker_adjacent_min_detection_confidence", "preference_bonus", "v2_speaker_switch_threshold") and value > 1:
                 raise ValueError(f"Invalid podcast stability {name}: {value}")
 
 
@@ -683,10 +684,10 @@ class PodcastPlacementPlanner:
     ) -> Placement:
         """Place a long-form side caption beside the detected speaker.
 
-        Segmentation provides a person envelope, not face or mouth landmarks.
-        This deliberately uses the upper-middle portion of that envelope as a
-        conservative proximity target. The returned rectangle is subsequently
-        scored against person and upper-person maps before it can be selected.
+        Stable detected face boxes provide an approximate mouth-height target;
+        otherwise use the upper-middle person envelope as a conservative proxy.
+        The returned rectangle is subsequently scored against person and face
+        evidence before it can be selected.
         """
 
         fallback = compute_placement_coordinates(
@@ -734,6 +735,16 @@ class PodcastPlacementPlanner:
         if head_envelopes:
             x0 = float(np.median([envelope[0] for envelope in head_envelopes])) * self.video.width
             x1 = float(np.median([envelope[1] for envelope in head_envelopes])) * self.video.width
+        face_targets = []
+        for frame, person in people:
+            for fx0, fy0, fx1, fy1 in getattr(frame, "face_boxes", ()):
+                face_cx = (fx0 + fx1) / 2
+                if (fy1 - fy0 <= 0.50 and person["x0"] - 0.05 <= face_cx <= person["x1"] + 0.05
+                        and fy0 <= person["y0"] + person["h"] * 0.60):
+                    face_targets.append((fx0, fx1, fy0 + (fy1 - fy0) * 0.73))
+        if len(face_targets) >= 2:
+            x0 = float(np.median([face[0] for face in face_targets])) * self.video.width
+            x1 = float(np.median([face[1] for face in face_targets])) * self.video.width
         width, height = fallback.width, fallback.height
         gap = max(24, round(self.video.width * 0.025))
 
@@ -746,7 +757,11 @@ class PodcastPlacementPlanner:
         # authoritative if this would intrude into a person/head region.
         # A speaking mouth sits below the head's visual midpoint. Keep the
         # caption centered near that level rather than floating by the hairline.
-        target_center_y = y0 + self.video.height * height_fraction * 0.42
+        target_center_y = (
+            float(np.median([face[2] for face in face_targets])) * self.video.height
+            if len(face_targets) >= 2
+            else y0 + self.video.height * height_fraction * 0.42
+        )
         y = round(target_center_y - height / 2)
         x = max(self.layout.margin_x, min(x, self.video.width - self.layout.margin_x - width))
         y = max(self.layout.margin_y, min(y, self.video.height - self.layout.margin_y - height))
@@ -1140,15 +1155,30 @@ class PodcastPlacementPlanner:
             person = float(np.median(body)) if body else 0.0
             head = max(heads, default=0.0)
             subject = float(np.median(foreground)) if foreground else 0.0
+            face = max((
+                measure_region_occupancy(f.face_map, coord, self.video)
+                for f in sampled if getattr(f, "face_map", None) is not None
+            ), default=0.0)
+            face_box_intrusion = any(
+                _rects_overlap(
+                    ((x - self.video.width * 0.01) / self.video.width,
+                     (y - self.video.height * 0.01) / self.video.height,
+                     (x + width + self.video.width * 0.01) / self.video.width,
+                     (y + height + self.video.height * 0.01) / self.video.height),
+                    box,
+                )
+                for f in sampled for box in getattr(f, "face_boxes", ())
+            )
             clearance = min(x-self.layout.margin_x, y-self.layout.margin_y,
                             self.video.width-self.layout.margin_x-x-width,
                             self.video.height-self.layout.margin_y-y-height)
-            risk = person + 3 * head + 0.25 * subject + (10 if clearance < 0 else 0)
-            metrics[name] = dict(person=person, head_proxy=head, subject=subject,
+            risk = person + 3 * head + 3 * face + 0.25 * subject + (10 if clearance < 0 else 0)
+            metrics[name] = dict(person=person, head_proxy=head, face=face, subject=subject,
                                  peak_person=max(body, default=0.0), edge_clearance_px=clearance,
                                  risk=risk, score=risk-config.preference_bonus*(name == preferred),
                                  unsafe=bool(person > config.person_unsafe_threshold or
-                                             head > config.head_unsafe_threshold or clearance < 0))
+                                             head > config.head_unsafe_threshold or face > 0.02 or
+                                             face_box_intrusion or clearance < 0))
         return coordinates, metrics
 
     def _plan_v1(
@@ -1272,7 +1302,12 @@ class PodcastPlacementPlanner:
                 agreement = counts.count(count) / len(counts) if counts else 0.0
                 detection_confidence = float(np.median([f.person_confidence for f in sampled])) if sampled else 0.0
                 confidence = min(agreement, detection_confidence)
-                uncertain = (confidence < config.min_detection_confidence or count not in (1, 2))
+                detection_threshold = (
+                    config.speaker_adjacent_min_detection_confidence
+                    if self.speaker_adjacent and count == 1 and len(sampled) >= 2
+                    else config.min_detection_confidence
+                )
+                uncertain = (confidence < detection_threshold or count not in (1, 2))
                 coordinates, metrics = self.v1_metrics(sampled, size, preferred)
             else:
                 preferred, centers, count, agreement, detection_confidence, confidence = BOTTOM_CENTER_SAFE, [], 0, 0.0, 0.0, 0.0
@@ -1286,6 +1321,15 @@ class PodcastPlacementPlanner:
             eligible = safe or list(ALLOWED_PODCAST_PLACEMENTS)
             order = list(dict.fromkeys([BOTTOM_CENTER_SAFE, preferred, *ALLOWED_PODCAST_PLACEMENTS]))
             candidate = min(eligible, key=lambda n: (metrics[n]["score"], order.index(n)))
+            if self.speaker_adjacent and not uncertain and count == 1:
+                # In long-form speaker-adjacent mode, a clear side slot is
+                # preferable to a distant bottom template, including for a
+                # centered speaker. Never promote a slot rejected by safety.
+                adjacent = [n for n in (LEFT_MIDDLE, RIGHT_MIDDLE) if n in safe]
+                if adjacent:
+                    nearby = min(adjacent, key=lambda n: (metrics[n]["score"], n != previous, n))
+                    if metrics[nearby]["risk"] <= metrics[BOTTOM_CENTER_SAFE]["risk"] + 0.15:
+                        candidate = nearby
             held = max(0.0, start - switched_at) if previous else 0.0
 
             staleness = (start - last_reliable_time) if last_reliable_time is not None else 999.0
@@ -1334,6 +1378,10 @@ class PodcastPlacementPlanner:
                     reason = "uncertain_detection"
             else:
                 final, reason = select_stable_anchor(metrics, candidate, previous, held, config)
+                if (self.speaker_adjacent and previous == BOTTOM_CENTER_SAFE
+                        and candidate in (LEFT_MIDDLE, RIGHT_MIDDLE)
+                        and not metrics[candidate]["unsafe"]):
+                    final, reason = candidate, "speaker_anchor_acquired"
                 if zero_sample_recovered and reason in ("current_best", "initial_selection"):
                     reason = "borrowed_sample_selection"
 

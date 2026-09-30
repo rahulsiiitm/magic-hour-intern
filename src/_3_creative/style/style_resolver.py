@@ -181,7 +181,7 @@ def resolve_pipeline_style(config: PipelineConfig) -> tuple[PipelineConfig, Styl
         or (config.style is not None and getattr(config.style, "style_v3", False))
     )
 
-    if not has_v1_or_v2 and not has_v3 and (config.ai_creative or config.creative_plan):
+    if not has_v1_or_v2 and not has_v3 and (config.ai_creative or config.creative_plan or config.ai_palette or config.caption_accent_color):
         effective_style_v3 = True
     else:
         effective_style_v3 = config.style_v3

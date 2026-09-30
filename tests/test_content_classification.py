@@ -290,7 +290,7 @@ class PipelineClassificationTests(unittest.TestCase):
             )
             self.assertEqual(
                 rendered_style.editorial_font_path,
-                str(FONT_REGISTRY["rajdhani_bold"].path),
+                str(FONT_REGISTRY["space_grotesk_bold"].path),
             )
 
     def test_low_confidence_auto_classification_uses_safe_other_profile(self):

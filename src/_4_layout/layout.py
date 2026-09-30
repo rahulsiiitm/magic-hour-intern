@@ -9,7 +9,6 @@ from __future__ import annotations
 
 from dataclasses import replace
 from math import ceil
-import re
 
 from PIL import ImageFont
 
@@ -73,31 +72,6 @@ PORTRAIT_MAX_LINES = 2
 PORTRAIT_KEYWORD_SCALE_MAX = 1.08
 PORTRAIT_ACTIVE_SCALE_MAX = 1.10
 PORTRAIT_COMBINED_SCALE_MAX = 1.15
-
-_V3_WEAK_INITIAL_TOKENS = frozenset({
-    "and", "but", "or", "a", "an", "the", "to", "of", "in", "at", "for",
-    "with", "i", "you", "he", "she", "we", "they", "it", "this", "that",
-    "what", "like", "is", "are", "was", "were", "have", "has", "had",
-    "very", "really", "just", "so", "now",
-})
-_V3_WEAK_PREFIX_END_TOKENS = frozenset({
-    "a", "an", "the", "and", "or", "but", "to", "of", "in", "at", "for",
-    "with", "this", "that", "is", "are", "was", "were", "very", "really",
-    "just", "what", "now",
-})
-_V3_TECHNICAL_UNITS = frozenset({
-    "hz", "khz", "mhz", "ghz", "w", "watt", "watts", "gb", "tb", "mb",
-    "kb", "inch", "inches", "core", "cores", "fps", "mah",
-})
-_V3_SPEC_PREFIXES = frozenset({"rtx", "gtx", "rx"})
-
-
-def _v3_reveal_token(text: str) -> str:
-    return re.sub(r"^[^a-z0-9]+|[^a-z0-9]+$", "", text.lower())
-
-
-def _v3_is_numeric_token(token: str) -> bool:
-    return bool(token) and token.replace(",", "").replace(".", "", 1).isdigit()
 
 
 def is_portrait(video: VideoInfo) -> bool:
@@ -541,48 +515,16 @@ class LayoutEngine:
                             "delay_clamped" if is_cl else ""
                         ))
 
-                emitted_indices = {
-                    interval[0]
-                    for interval in calibrated_intervals
-                    if self._emit_v3_prefix(words, interval[0])
-                }
-                first_emitted_index = min(emitted_indices) if emitted_indices else None
-                visible_starts: dict[int, float] = {}
-                next_visible_start = caption_end_bound
-                for interval in reversed(calibrated_intervals):
-                    if interval[0] in emitted_indices:
-                        next_visible_start = interval[1]
-                    visible_starts[interval[0]] = next_visible_start
-
-                if calibrated_intervals and calibrated_intervals[0][0] not in emitted_indices:
-                    # Clear any held prior caption at the new speech onset, even
-                    # when the first useful prefix is intentionally delayed.
-                    empty_start = calibrated_intervals[0][3]
-                    first_visible_start = visible_starts[calibrated_intervals[0][0]]
-                    if first_visible_start > empty_start:
-                        states.append(SubtitleState(
-                            rendered_words=[],
-                            start=empty_start,
-                            end=first_visible_start,
-                            caption_style=plan.style,
-                        ))
-                        state_plans.append(plan)
-
+                first_emitted_index = calibrated_intervals[0][0] if calibrated_intervals else None
                 for active_index, c_start, c_end, aligned_s, prev_e, gap, _offset, clamped, clamp_reason in calibrated_intervals:
-                    actual_visual_start = visible_starts[active_index]
-                    if active_index in emitted_indices:
-                        word_states, anim_dur, anim_status = self._v3_word_states(
-                            plan, positioned, active_index, c_start, c_end,
-                            caption_entrance=(active_index == first_emitted_index),
-                            motion_plan=engine_motion_plan,
-                        )
-                        states.extend(word_states)
-                        state_plans.extend([plan] * len(word_states))
-                    else:
-                        anim_dur = 0.0
-                        anim_status = "prefix_coalesced"
-                        clamped = True
-                        clamp_reason = "semantic_prefix_coalesced"
+                    actual_visual_start = c_start
+                    word_states, anim_dur, anim_status = self._v3_word_states(
+                        plan, positioned, active_index, c_start, c_end,
+                        caption_entrance=(active_index == first_emitted_index),
+                        motion_plan=engine_motion_plan,
+                    )
+                    states.extend(word_states)
+                    state_plans.extend([plan] * len(word_states))
                     w = words[active_index]
                     self.timing_diagnostics.append(WordTimingDiagnostic(
                         word=w.text,
@@ -754,27 +696,6 @@ class LayoutEngine:
                         replace(w, x=w.x + dx, y=w.y + dy) for w in state.rendered_words]))
             states = moved
         return states
-
-    def _emit_v3_prefix(self, words: list[Word], active_index: int) -> bool:
-        """Suppress only bounded incomplete V3 prefixes; the final state always wins."""
-        if len(words) <= 1 or active_index == len(words) - 1:
-            return True
-        # NORMAL's dedicated preset preserves its established conventional reveal.
-        pair_key = getattr(getattr(self.style, "font_pair", None), "key", "")
-        if pair_key == "caption-preset:normal-subtitle":
-            return True
-
-        token = _v3_reveal_token(words[active_index].text)
-        next_token = _v3_reveal_token(words[active_index + 1].text)
-        if active_index == 0 and token in _V3_WEAK_INITIAL_TOKENS:
-            return False
-        if token in _V3_WEAK_PREFIX_END_TOKENS:
-            return False
-        if _v3_is_numeric_token(token) and next_token in _V3_TECHNICAL_UNITS:
-            return False
-        if token in _V3_SPEC_PREFIXES and _v3_is_numeric_token(next_token):
-            return False
-        return True
 
     def _v2_word_states(
         self, plan: CaptionPlan, positioned: list[tuple[int, RenderedWord]],
@@ -995,6 +916,11 @@ class LayoutEngine:
 
         caption_enter = caption_entrance and motion_plan.caption_enter_enabled
         nominal_enter = motion_plan.caption_enter_duration_ms / 1000.0
+        reveal_kind = motion_plan.highlight_reveal_kind if highlight else "fade"
+        # Character slicing is limited to simple Latin text; shaped scripts
+        # retain whole-word reveals so combining marks and ligatures stay intact.
+        if reveal_kind == "typewriter" and not plan.caption.words[active_index].text.isascii():
+            reveal_kind = "fade"
 
         if (not motion_plan.enable_animation or duration < 0.10
                 or (nominal_enter if caption_enter else nominal_reveal) <= 0):
@@ -1003,7 +929,10 @@ class LayoutEngine:
             anim_status = "skipped"
         else:
             nominal = nominal_enter if caption_enter else nominal_reveal
-            anim_dur = min(nominal, duration * .75)
+            # Speech-aligned words need to be readable on their onset frame;
+            # a long fade makes correctly timed reveals look late.
+            max_reveal = 0.09 if self.style.speech_anchored_reveal else nominal
+            anim_dur = min(nominal, max_reveal, duration * .75)
             anim_status = "full" if anim_dur >= nominal - 1e-4 else "shortened"
             initial_scale = motion_plan.caption_enter_scale_start if caption_enter else scale_start
             max_y_shift = (max(2, round(self.style.font_size * motion_plan.caption_enter_y_offset_ratio))
@@ -1015,11 +944,21 @@ class LayoutEngine:
             for index in range(count):
                 progress = index / count
                 eased = 1 - (1 - progress) ** 2
+                scale_factor = initial_scale + (1 - initial_scale) * eased
+                if reveal_kind == "bounce":
+                    # Two-stage settle stays within the measured final slot.
+                    scale_factor = (0.90 + 0.10 * min(1.0, progress / 0.45)
+                                    if progress < 0.45 else 0.97 + 0.03 * eased)
+                elif reveal_kind == "typewriter":
+                    scale_factor = 1.0
+                elif reveal_kind == "pop":
+                    scale_factor = scale_start + (1 - scale_start) * eased
                 steps.append((
                     start + anim_dur * progress,
                     start + anim_dur * (index + 1) / count,
-                    initial_scale + (1 - initial_scale) * eased,
-                    .25 + .75 * eased,
+                    scale_factor,
+                    (0.65 + 0.35 * eased) if self.style.speech_anchored_reveal
+                    else (.25 + .75 * eased),
                     round(max_y_shift * (1 - eased)),
                     caption_enter, progress,
                 ))
@@ -1048,7 +987,7 @@ class LayoutEngine:
                     base = self.style.normal_scale
 
 
-                if self.resolved_lines:
+                if self.resolved_lines or self.resolved_word_styles:
                     base = self._dynamic_word_max_scale(plan, index)
 
                 w_obj = plan.caption.words[index]
@@ -1097,6 +1036,11 @@ class LayoutEngine:
                     aligned_end=w_aligned_e,
                     confidence=w_conf,
                     visual_reveal_time=w_rev_t,
+                    visible_characters=(
+                        max(1, ceil(len(template.text) * progress))
+                        if active and reveal_kind == "typewriter" and progress < 1.0
+                        else None
+                    ),
                 ))
             result.append(SubtitleState(
                 rendered_words=visible,
@@ -1967,9 +1911,11 @@ class LayoutEngine:
             if bool(self.style.creative_accent_roles) and (
                 word_index == 0
                 or word_index in plan.keyword_indices
+                or any(word_index in span for span in plan.keyword_spans)
                 or (word_index < len(plan.semantic_font_roles) and plan.semantic_font_roles[word_index] in (
                     SemanticFontRole.KEYWORD, SemanticFontRole.NUMERIC
                 ))
+                or plan.expression_for(word_index) is not ExpressionType.NONE
             ):
                 return min(self.style.editorial_scale, self.style.normal_scale * 1.25)
             return self.style.normal_scale

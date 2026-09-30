@@ -85,6 +85,8 @@ class MotionStylePlan:
     highlight_reveal_duration_ms: float = 160.0
     normal_reveal_scale: float = 0.98
     highlight_reveal_scale: float = 0.97
+    # Executable reveal vocabulary; geometry is reserved before animation.
+    highlight_reveal_kind: str = "fade"
 
     # Dynamics & Settle
     settle_rate: float = 0.60
@@ -347,6 +349,12 @@ def resolve_motion_style_plan(
         highlight_reveal_duration_ms=round(final_highlight_reveal_ms, 4),
         normal_reveal_scale=normal_reveal_scale,
         highlight_reveal_scale=highlight_reveal_scale,
+        highlight_reveal_kind=(
+            ("typewriter" if any(char.isdigit() for word in plan.caption.words for char in word.text)
+             else "pop") if preset_source == "tech-premium"
+            else "bounce" if intent in ("impact", "excited")
+            else "fade"
+        ),
         settle_rate=round(final_settle_rate, 4),
         enable_animation=enable_animation,
         perceptual_word_offset_ms=perceptual_offset,

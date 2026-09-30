@@ -119,6 +119,20 @@ class SpeechAnchoredTimingTests(unittest.TestCase):
         # Under 100ms duration, animations should be skipped or shortened
         self.assertTrue(any(s in ("shortened", "skipped") for s in statuses))
 
+    def test_reveal_is_legible_at_word_onset_without_long_fade(self):
+        plan = _make_plan("Every word appears promptly", duration=0.35)
+        states = self.engine.build_dynamic_states([plan])
+        for word in plan.caption.words:
+            first = next(state for state in states if any(
+                rendered.text == word.text for rendered in state.rendered_words
+            ))
+            revealed = next(rendered for rendered in first.rendered_words if rendered.text == word.text)
+            self.assertGreaterEqual(revealed.opacity, 0.65)
+        self.assertTrue(all(
+            diagnostic.reveal_animation_duration <= 0.09 + 1e-6
+            for diagnostic in self.engine.timing_diagnostics
+        ))
+
     def test_05_caption_entrance_happens_once_per_caption(self):
         """Caption-level entrance applies ONLY to the first visible state and not subsequent words."""
         plan = _make_plan("So we had this amazing", duration=0.30)
@@ -127,16 +141,15 @@ class SpeechAnchoredTimingTests(unittest.TestCase):
         entrance_states = [s for s in states if getattr(s, "is_caption_entrance", False)]
         self.assertGreater(len(entrance_states), 0, "No caption entrance states generated")
 
-        # The weak opening is coalesced, so entrance applies to the first
-        # speech-safe visible prefix rather than emitting "So" alone.
-        first_visible_end = plan.caption.words[1].end
+        # Entrance belongs to the first word, without holding it for the next.
+        first_visible_end = plan.caption.words[0].end
         for s in entrance_states:
             self.assertLessEqual(s.start, first_visible_end + 0.15)
             rendered_texts = [w.text for w in s.rendered_words]
-            self.assertEqual(rendered_texts, ["So", "we"])
+            self.assertEqual(rendered_texts, ["So"])
 
         # States that reveal beyond the first accepted prefix must not restart it.
-        subsequent_states = [s for s in states if len(s.rendered_words) > 2]
+        subsequent_states = [s for s in states if len(s.rendered_words) > 1]
         for s in subsequent_states:
             self.assertFalse(
                 getattr(s, "is_caption_entrance", False),

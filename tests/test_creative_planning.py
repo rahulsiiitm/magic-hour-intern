@@ -660,10 +660,11 @@ def test_vision_chunking_handles_large_batches(tmp_path):
     call_counts = []
     def fake_urlopen(req, timeout=None):
         req_data = json.loads(req.data.decode("utf-8"))
-        imgs = req_data["messages"][0]["images"]
+        assert req.full_url.endswith("/api/generate")
+        imgs = req_data["images"]
         call_counts.append(len(imgs))
         obs = [{"frame_id": i, "description": "speaker"} for i in range(len(imgs))]
-        resp = {"message": {"content": json.dumps({"observations": obs})}}
+        resp = {"response": json.dumps({"observations": obs})}
         bio = io.BytesIO(json.dumps(resp).encode("utf-8"))
         return bio
 

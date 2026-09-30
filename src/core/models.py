@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
+import re
 from typing import TYPE_CHECKING, Any
 
 from .._3_creative.typography.display_text import format_display_text
@@ -357,6 +358,7 @@ class RenderedWord:
     resolved_color: str | None = None
     resolved_glow_alpha: int | None = None
     resolved_edge_alpha: int | None = None
+    visible_characters: int | None = None
 
 
 @dataclass(frozen=True)
@@ -609,6 +611,9 @@ class PipelineConfig:
     caption_style_preset: str | None = None
     creative_style: bool = False
     ai_creative: bool = False
+    # Evidence-based accent only; does not enable free-form layout or animation.
+    ai_palette: bool = False
+    caption_accent_color: str | None = None
     ai_vision: bool = True
     ai_review: bool = False
     creative_plan: str | Path | None = None
@@ -629,13 +634,17 @@ class PipelineConfig:
 
     def __post_init__(self) -> None:
         from .._3_creative.planning.creative_planning.provider import resolve_local_model, resolve_local_vision_model
+        if self.caption_accent_color is not None:
+            if not isinstance(self.caption_accent_color, str) or not re.fullmatch(r"#[0-9a-fA-F]{6}", self.caption_accent_color):
+                raise ValueError("caption_accent_color must be #RRGGBB")
+            self.caption_accent_color = self.caption_accent_color.upper()
         if self.placement_engine not in {"legacy", "spatiotemporal"}:
             raise ValueError("placement_engine must be legacy or spatiotemporal")
         if self.placement_selector not in {"greedy", "temporal"}:
             raise ValueError("placement_selector must be greedy or temporal")
         self.creative_local_model = resolve_local_model(self.creative_local_model)
         self.creative_local_vision_model = resolve_local_vision_model(self.creative_local_vision_model)
-        if not self.ai_creative:
+        if not (self.ai_creative or self.ai_palette):
             self.ai_vision = False
         if self.smart_placement_is_manual is None:
             if self.smart_placement is None:

@@ -151,7 +151,7 @@ class CaptionStylePresetTests(unittest.TestCase):
     def test_revised_primary_and_hero_pairings_are_deterministic(self):
         expected = {
             "clean-editorial": ("inter_medium", "playfair_display_bold", 1.22),
-            "tech-premium": ("space_grotesk_medium", "rajdhani_bold", 1.27),
+            "tech-premium": ("space_grotesk_medium", "space_grotesk_bold", 1.12),
             "educational-focus": ("inter_medium", "montserrat_extra_bold", 1.18),
             "social-punch": ("poppins_semibold", "anton_regular", 1.40),
             "sports-hype": ("barlow_condensed_semibold", "anton_regular", 1.48),

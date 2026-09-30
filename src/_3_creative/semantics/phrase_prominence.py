@@ -89,7 +89,7 @@ EVALUATIVE_ADJECTIVES = frozenset({
 
 # Supporting lexical cues (supporting signals, not exhaustive dictionaries)
 TECHNICAL_CUES = frozenset({
-    "oled", "rtx", "gpu", "cpu", "processor", "display", "laptop", "gaming",
+    "asus", "rog", "keyboard", "oled", "rtx", "gpu", "cpu", "processor", "display", "laptop", "gaming",
     "screen", "graphics", "resolution", "hz", "hertz", "gb", "ssd", "performance",
     "battery", "zephyrus", "refresh", "intel", "amd", "nvidia", "ryzen", "core",
     "ultra", "chassis", "aluminum", "cooling", "thermal", "watt", "watts", "nits",
@@ -353,6 +353,10 @@ def generate_phrase_candidates(
         if not tok:
             continue
 
+        # A unit without a quantity is often a conversational intensifier.
+        if tok in {"ton", "tons"} and (i == 0 or not is_numeric_token(tokens[i - 1])):
+            continue
+
         # Check acoustic prominence signal
         is_acoustic_selected = False
         wp_score = 0.0
@@ -496,6 +500,13 @@ def score_phrase_candidate(
             score += bonus
             reasons.append(f"acoustic prominence synergy (+{bonus:.1f})")
 
+    if (("product" in cat_val or "tech" in cat_val)
+            and candidate.pattern == "single_word"
+            and candidate.tokens[0] not in TECHNICAL_CUES
+            and not is_numeric_token(candidate.tokens[0])):
+        # Loudness alone should not turn a filler or generic verb into a spec.
+        score = min(score, 6.0)
+        reasons.append("technical emphasis requires a subject or specification")
     return score, reasons
 
 
@@ -637,7 +648,9 @@ def resolve_phrase_prominence(
         hero_reason = res.hero_reason
 
         # Preserve progressive reveal opening word highlight if no phrase met primary_threshold
-        if not primary_span and getattr(plan, "hero_reason", "") == "opening-word":
+        cat_value = getattr(category, "value", str(category or ""))
+        if (not primary_span and getattr(plan, "hero_reason", "") == "opening-word"
+                and "tech" not in cat_value and "product" not in cat_value):
             primary_span = (0,)
             compat_hero_index = 0
             hero_reason = "opening-word"

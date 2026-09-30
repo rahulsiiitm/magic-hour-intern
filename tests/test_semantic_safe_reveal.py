@@ -51,27 +51,25 @@ def _sequences(states):
     return result
 
 
-def test_weak_initial_tokens_do_not_appear_alone():
+def test_weak_initial_tokens_reveal_individually():
     engine = _engine()
     for tokens in (["You", "can", "win"], ["at", "that", "age"]):
         sequences = _sequences(engine.build_dynamic_states([_plan(tokens)]))
-        assert (tokens[0],) not in sequences
+        assert sequences == [tuple(tokens[:i]) for i in range(1, len(tokens) + 1)]
 
 
-def test_and_what_prefix_waits_for_content_word():
+def test_and_what_prefix_reveals_word_by_word():
     sequences = _sequences(
         _engine().build_dynamic_states([_plan(["and", "what", "changed"])] )
     )
-    assert ("and",) not in sequences
-    assert ("and", "what") not in sequences
-    assert sequences[0] == ("and", "what", "changed")
+    assert sequences == [("and",), ("and", "what"), ("and", "what", "changed")]
 
 
-def test_numeric_unit_pair_appears_only_at_unit_onset():
+def test_numeric_unit_pair_reveals_at_each_word_onset():
     plan = _plan(["16", "inch", "display"])
     states = _engine().build_dynamic_states([plan])
     sequences = _sequences(states)
-    assert ("16",) not in sequences
+    assert sequences[0] == ("16",)
     pair_state = next(
         state for state in states
         if tuple(word.text for word in state.rendered_words) == ("16", "inch")
@@ -79,24 +77,18 @@ def test_numeric_unit_pair_appears_only_at_unit_onset():
     assert pair_state.start >= plan.caption.words[1].aligned_start
 
 
-def test_bounded_spec_prefix_waits_for_model_number():
+def test_bounded_spec_prefix_reveals_before_model_number():
     plan = _plan(["RTX", "5090"])
     states = _engine().build_dynamic_states([plan])
-    assert _sequences(states) == [("RTX", "5090")]
-    assert states[0].rendered_words == []
+    assert _sequences(states) == [("RTX",), ("RTX", "5090")]
     first_visible = next(state for state in states if state.rendered_words)
-    assert first_visible.start >= plan.caption.words[1].aligned_start
+    assert first_visible.start >= plan.caption.words[0].aligned_start
 
 
-def test_incomplete_glue_prefixes_wait_for_meaningful_continuation():
+def test_incomplete_glue_prefixes_do_not_accumulate_hidden_words():
     tokens = ["Now", "this", "is", "a", "very", "powerful", "laptop"]
     sequences = _sequences(_engine().build_dynamic_states([_plan(tokens)]))
-    assert sequences[0] == tuple(tokens[:6])
-    assert all(
-        sequence[-1].lower().strip(".,!?")
-        not in {"now", "this", "is", "a", "very"}
-        for sequence in sequences
-    )
+    assert sequences == [tuple(tokens[:i]) for i in range(1, len(tokens) + 1)]
 
 
 def test_single_word_caption_remains_visible_normally():
@@ -126,16 +118,13 @@ def test_no_word_is_early_final_geometry_and_source_words_are_unchanged():
     assert plan.caption.words == before
 
 
-def test_delayed_caption_opening_clears_previous_caption():
+def test_next_caption_opens_at_its_first_word():
     first = _plan(["Strong", "finish"], start=0.2)
     second = _plan(["and", "what", "changed"], start=2.0)
     states = _engine().build_dynamic_states([first, second])
-    empty = next(state for state in states if not state.rendered_words and state.start >= 2.0)
-    previous = states[states.index(empty) - 1]
-    assert empty.start == second.caption.words[0].aligned_start
-    assert previous.end == empty.start
-    assert empty.end > empty.start
-    assert next(state for state in states if state.start == empty.end).rendered_words
+    opening = next(state for state in states if state.start >= 2.0)
+    assert [word.text for word in opening.rendered_words] == ["and"]
+    assert opening.start >= second.caption.words[0].aligned_start
 
 
 def test_progressive_timeline_and_coverage_remain_valid():

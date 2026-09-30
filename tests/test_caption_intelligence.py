@@ -34,12 +34,14 @@ from src.core.models import (
     LayoutConfig,
     Placement,
     PlacementPlan,
+    SemanticFontRole,
     StyleConfig,
     Tone,
     VideoInfo,
     Word,
 )
 from src._5_render.renderer import SubtitleRenderer
+from src._3_creative.typography.typography import measure_word
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -608,6 +610,48 @@ class CaptionAnalysisTests(unittest.TestCase):
             ["4,000", "", "people.", ""],
         )
         self.assertEqual([word.text for word in caption.words], source)
+
+    def test_dynamic_layout_reserves_rendered_keyword_span_scale(self):
+        caption = Caption(timed_words(["neural", "networks", "before,"]))
+        plan = replace(
+            analyze_captions([caption])[0],
+            keyword_indices=(),
+            keyword_spans=((1,),),
+            v3_hero_index=None,
+            primary_span=(),
+        )
+        style = StyleConfig(
+            font_path=str(FONT_PATH), font_size=40, style_v3=True,
+            normal_scale=1.0, editorial_scale=1.25,
+            creative_accent_roles=(SemanticFontRole.KEYWORD,),
+        )
+        engine = LayoutEngine(
+            VideoInfo(1886, 1060, 30.0, 2.0), style,
+            LayoutConfig(margin_x=40, margin_y=20),
+        )
+        positioned = engine._position_dynamic_caption(plan)
+        final_state = engine._v3_word_states(
+            plan, positioned, 2, 0.5, 0.6,
+        )[0][-1]
+
+        for index, word in enumerate(final_state.rendered_words):
+            self.assertLessEqual(
+                word.scale, engine._dynamic_word_max_scale(plan, index),
+            )
+        self.assertEqual(final_state.rendered_words[1].y, final_state.rendered_words[2].y)
+        previous, current = final_state.rendered_words[1:3]
+        previous_run = measure_word(style, previous.text, previous.font_role, previous.scale)
+        current_run = measure_word(style, current.text, current.font_role, current.scale)
+        previous_left = previous.x - (
+            min(0, previous_run.bbox[0]) + max(previous_run.advance, previous_run.bbox[2])
+        ) / 2
+        current_left = current.x - (
+            min(0, current_run.bbox[0]) + max(current_run.advance, current_run.bbox[2])
+        ) / 2
+        self.assertGreaterEqual(
+            current_left + current_run.bbox[0] - previous_left - previous_run.bbox[2],
+            4.0,
+        )
 
     def test_portrait_visual_config_is_conservative_and_two_lines(self):
         video = VideoInfo(1080, 1920, 30.0, 2.0)

@@ -251,6 +251,8 @@ class PlacementPlanner:
                 width,height=candidates[0].width,candidates[0].height
                 candidates.append(Placement("middle-center",(self.video.width-width)//2,
                                              (self.video.height-height)//2,width,height))
+                if self.video.height > self.video.width:
+                    candidates = [p for p in candidates if p.name in {"bottom-center", "middle-center"}]
             by_name = {candidate.name: candidate for candidate in candidates}
             display_start = caption.caption.start + self.reveal_offset
             display_end = (captions[index + 1].caption.start + self.reveal_offset
@@ -337,7 +339,18 @@ class PlacementPlanner:
             change_reason = "initial-anchor"
             anchor_retained = False
 
-            if portrait and bottom_center_safe:
+            # Keep a safe reading zone across adjacent phrases. A cut alone
+            # does not justify asking the viewer to search for the next line.
+            retained_safe = (
+                self.production and portrait and persistent_anchor in metrics
+                and self._anchor_safety(
+                    metrics[persistent_anchor], self.person_safe_threshold, self.head_safe_threshold
+                )[0]
+            )
+            if retained_safe:
+                anchor_retained = True
+                change_reason = "stable-reading-zone"
+            elif portrait and bottom_center_safe:
                 persistent_anchor = "bottom-center"
                 anchor_retained = previous_anchor == "bottom-center"
                 movement_improvement = (
