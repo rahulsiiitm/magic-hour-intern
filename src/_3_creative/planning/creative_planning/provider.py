@@ -111,6 +111,7 @@ class LocalJsonProvider:
         backend = "ollama" if self._is_ollama(target_model) else "transformers-local"
         material = json.dumps(
             dict(version=VERSION, backend=backend, model=target_model,
+                 vision_transport=("completion-v1" if images and self._clean_model_name(target_model or "").split(":")[0] == "moondream" else "chat"),
                  stage=stage, instruction=instruction, payload=payload, images=list(images)),
             sort_keys=True,
         )
@@ -486,7 +487,7 @@ class LocalJsonProvider:
         generated = output[0, inputs["input_ids"].shape[1]:]
         return tokenizer.decode(generated, skip_special_tokens=True)
 
-    def _generate_vision(self, instruction, payload, images):
+    def _generate_vision(self, instruction, payload, images, *, max_new_tokens=768):
         import torch
         processor, model = self._load_vision()
         decoded = self._decode_images(images)
@@ -497,7 +498,7 @@ class LocalJsonProvider:
         inputs = processor(text=prompt, images=decoded, return_tensors="pt")
         inputs = {k: v.to(model.device) for k, v in inputs.items()}
         with torch.inference_mode():
-            output = model.generate(**inputs, max_new_tokens=768, do_sample=False,
+            output = model.generate(**inputs, max_new_tokens=max_new_tokens, do_sample=False,
                                     temperature=None, top_p=None, top_k=None)
         generated = output[0, inputs["input_ids"].shape[1]:]
         return processor.decode(generated, skip_special_tokens=True)
@@ -605,14 +606,14 @@ class LocalJsonProvider:
                 f"Ollama text generation failed for {self.model}: {exc}. Using deterministic V3 fallback."
             ) from exc
 
-    def _generate_vision_ollama(self, instruction, payload, images):
+    def _generate_vision_ollama(self, instruction, payload, images, *, max_new_tokens=768):
         import urllib.request
         if len(images) > 2 and isinstance(payload, list) and len(payload) == len(images):
             combined_observations = []
             for offset in range(0, len(images), 2):
                 chunk_images = images[offset : offset + 2]
                 chunk_payload = payload[offset : offset + 2]
-                chunk_text = self._generate_vision_ollama(instruction, chunk_payload, chunk_images)
+                chunk_text = self._generate_vision_ollama(instruction, chunk_payload, chunk_images, max_new_tokens=max_new_tokens)
                 try:
                     chunk_json = _json_object(chunk_text)
                     if isinstance(chunk_json, dict) and "observations" in chunk_json:
@@ -630,7 +631,7 @@ class LocalJsonProvider:
             for offset in range(0, len(images), 2):
                 chunk_images = images[offset : offset + 2]
                 chunk_payload = dict(payload, caption_ids=ids[offset : offset + 2])
-                chunk_text = self._generate_vision_ollama(instruction, chunk_payload, chunk_images)
+                chunk_text = self._generate_vision_ollama(instruction, chunk_payload, chunk_images, max_new_tokens=max_new_tokens)
                 try:
                     chunk_json = _json_object(chunk_text)
                     if isinstance(chunk_json, dict) and "flagged" in chunk_json:
@@ -660,8 +661,15 @@ class LocalJsonProvider:
             "options": {
                 "num_ctx": 2048,
                 "temperature": 0.0,
+                "num_predict": max_new_tokens,
             },
         }
+        # Moondream's installed completion template uses .Prompt, not chat
+        # roles. Send its image question through the completion endpoint.
+        if self._clean_model_name(self.vision_model).split(":")[0] == "moondream":
+            endpoint = f"{ollama_url.rstrip('/')}/api/generate"
+            req_payload.pop("messages")
+            req_payload.update(prompt=content, images=b64_images)
         data = json.dumps(req_payload).encode("utf-8")
         req = urllib.request.Request(endpoint, data=data, headers={"Content-Type": "application/json"})
         try:
@@ -671,7 +679,7 @@ class LocalJsonProvider:
                     self._stage_stats["prompt_chars"] += len(content)
                     self._stage_stats["input_tokens"] += resp_json.get("prompt_eval_count") or 0
                     self._stage_stats["output_tokens"] += resp_json.get("eval_count") or 0
-                return resp_json.get("message", {}).get("content", "")
+                return resp_json.get("response", resp_json.get("message", {}).get("content", ""))
         except Exception as exc:
             raise PlanningUnavailable(
                 f"Ollama vision generation failed for {self.vision_model}: {exc}. Using deterministic V3 fallback."
@@ -726,15 +734,21 @@ class LocalJsonProvider:
         try:
             resolved_max_tokens = max_tokens if max_tokens is not None else (256 if stage == "direction" else 4096)
             if is_vision:
-                text = (self._generate_vision_ollama(instruction, payload, images)
+                text = (self._generate_vision_ollama(instruction, payload, images,
+                            max_new_tokens=resolved_max_tokens if max_tokens is not None else 768)
                         if is_ollama else
-                        self._generate_vision(instruction, payload, images))
+                        self._generate_vision(instruction, payload, images,
+                            max_new_tokens=resolved_max_tokens if max_tokens is not None else 768))
             else:
                 text = (self._generate_text_ollama(instruction, payload, max_new_tokens=resolved_max_tokens)
                         if is_ollama else
                         self._generate_text(instruction, payload, max_new_tokens=resolved_max_tokens))
             try:
-                raw_json = _json_object(text)
+                # Small VLMs can describe visual facts but cannot reliably emit
+                # nested schemas. The text planner structures this source data
+                # separately; never manufacture evidence from a parse failure.
+                raw_json = ({"description": text.strip()[:1200]} if stage == "palette_observation"
+                            else _json_object(text))
             except PlanningUnavailable:
                 if stage == "vision":
                     desc = text.strip() or "Visual context frame"

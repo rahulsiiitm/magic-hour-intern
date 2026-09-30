@@ -177,9 +177,11 @@ def _default_font_path() -> str:
 @click.option("--behind-subject", is_flag=True, default=False, help="Enable foreground-aware behind-subject compositing.")
 @click.option("--caption-diagnostics", is_flag=True, default=False, help="Print caption tone, keywords, and timing.")
 @click.option("--creative-style/--no-creative-style", default=True, help="Enable approved creative style intelligence for V3.")
-@click.option("--ai-creative/--no-ai-creative", default=True, show_default=True, help="Use local contextual caption planning (V3); disabling also disables AI vision.")
+@click.option("--ai-creative/--no-ai-creative", default=True, show_default=True, help="Use local contextual caption planning (V3); --ai-palette can use vision independently.")
 @click.option("--ai-vision/--no-ai-vision", default=True, show_default=True, help="Analyze sampled video frames with the local vision model.")
 @click.option("--ai-review", is_flag=True, help="Review sampled rendered captions with the vision model; one repair pass.")
+@click.option("--ai-palette", is_flag=True, help="Choose a subject-aware accent from verified visual evidence without changing caption geometry.")
+@click.option("--caption-accent-color", default=None, metavar="#RRGGBB", help="Explicit caption accent; takes priority over inferred palettes.")
 @click.option("--ai-audio", is_flag=True, help="Include local acoustic prosody evidence in creative planning.")
 @click.option("--creative-plan", type=click.Path(exists=True, dir_okay=False), default=None, help="Replay a saved creative plan without model calls.")
 @click.option("--local-creative-model", default=None, metavar="MODEL", help="Local text model (Ollama model tag or Hugging Face ID; default: llama3.2).")
@@ -253,6 +255,8 @@ def main(
     ai_creative: bool,
     ai_vision: bool,
     ai_review: bool,
+    ai_palette: bool,
+    caption_accent_color: str | None,
     ai_audio: bool,
     creative_plan: str | None,
     local_creative_model: str | None,
@@ -429,6 +433,8 @@ def main(
         caption_diagnostics=caption_diagnostics,
         creative_style=creative_style,
         ai_creative=ai_creative,
+        ai_palette=ai_palette,
+        caption_accent_color=caption_accent_color,
         ai_vision=ai_vision,
         ai_review=ai_review,
         prosody_enabled=ai_audio,

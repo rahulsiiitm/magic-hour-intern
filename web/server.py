@@ -108,7 +108,8 @@ def build_pipeline_config(
 
     Creative V2 is the production profile-driven path. It intentionally does
     not enable the legacy free-form contextual planner; model output may
-    classify content, while renderer choices remain bounded and deterministic.
+    classify content and select a pixel-verified subject accent, while layout
+    and animation remain bounded and deterministic.
     """
     engine = params.get("engine", "creative_v2")
     preset = params.get("preset", "auto")
@@ -131,7 +132,9 @@ def build_pipeline_config(
         content_format=content_format,
         creative_style=profile_driven,
         ai_creative=False,
-        ai_vision=False,
+        ai_palette=profile_driven and params.get("ai_palette", True),
+        caption_accent_color=params.get("caption_accent_color") or None,
+        ai_vision=profile_driven and params.get("ai_palette", True),
         caption_style_preset=chosen_preset,
         caption_diagnostics=True,
     )
@@ -312,6 +315,7 @@ def run_pipeline_worker(job_id: str, params: dict) -> None:
             })
 
         summary = creative_data.get("summary", {})
+        subject_palette = captured_diag.get("creative", {}).get("subject_palette", {})
 
         result_payload = {
             "output_video_url": f"/media/outputs/web_studio/{final_mp4.name}",
@@ -321,7 +325,8 @@ def run_pipeline_worker(job_id: str, params: dict) -> None:
             "preset": preset,
             "direction": {
                 "mood": direction.get("mood", content_profile.get("tone", "standard")),
-                "palette": direction.get(
+                "palette_decision": subject_palette,
+                "palette": captured_diag.get("resolved_palette") if subject_palette else direction.get(
                     "palette",
                     captured_diag.get("resolved_palette", ["#FFFFFF", "#B11313"]),
                 ),

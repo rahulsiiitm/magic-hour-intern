@@ -2,7 +2,7 @@
 import base64
 
 
-def sample_frames(path, video, analyses=(), limit=8):
+def sample_frames(path, video, analyses=(), limit=8, *, include_intro=False):
     import cv2
     if limit <= 0 or video.duration <= 0:
         return []
@@ -10,6 +10,8 @@ def sample_frames(path, video, analyses=(), limit=8):
                    if f.scene_cut and 0 < f.timestamp < video.duration)})
     scenes = list(zip(cuts, cuts[1:]))
     timestamps = {video.duration * (i + .5) / limit for i in range(limit)}
+    if include_intro:
+        timestamps.add(min(.5, video.duration / 2))
     # Add bounded shot representatives without sacrificing global coverage.
     scene_limit = 16
     chosen = scenes if len(scenes) <= scene_limit else [scenes[int(i*len(scenes)/scene_limit)] for i in range(scene_limit)]

@@ -170,10 +170,11 @@ def run_pipeline(
             raise ValueError("DesignSystem evaluation cannot combine with AI planning or occlusion")
         from src._3_creative.design_systems import resolve_design_system
         design_policy = resolve_design_system(*config.design_system_evaluation, evaluation=True)
-    if config.ai_vision or config.ai_review:
-        if not config.ai_creative:
-            raise ValueError("AI vision/review requires ai_creative; use --ai-creative.")
-    if config.ai_creative or config.creative_plan:
+    if config.ai_vision and not (config.ai_creative or config.ai_palette):
+        raise ValueError("AI vision requires ai_creative or ai_palette.")
+    if config.ai_review and not config.ai_creative:
+        raise ValueError("AI review requires ai_creative; use --ai-creative.")
+    if config.ai_creative or config.creative_plan or config.ai_palette or config.caption_accent_color:
         if not style_behavior.is_dynamic:
             raise ValueError("Contextual creative planning requires V3.")
         config = replace(config, dynamic_captions=True)
@@ -1311,6 +1312,38 @@ def run_pipeline(
             if contextual_report["status"] == "fallback":
                 print("\nContextual planning retained the existing captions: " +
                       contextual_report.get("error", "no model treatments passed validation"))
+        if (not is_normal_mode and design_policy is None
+                and any(state.rendered_words for state in states)
+                and (config.ai_palette or config.caption_accent_color
+                     or (config.ai_creative and not config.creative_plan))):
+            from src._3_creative.palette.subject_palette import run_subject_palette
+            _notify(progress_callback, "Resolving subject-aware caption palette", 0, 1)
+            states, palette_report = run_subject_palette(
+                config, input_path, video_info, plans, states, resolved_style, analyses=analyses)
+            creative_diagnostics["subject_palette"] = palette_report
+            if palette_report.get("applied_to_states"):
+                resolved_style = replace(resolved_style, highlight_color=palette_report["accent"],
+                    white_glow_enabled=False, black_glow_enabled=False,
+                    optical_core_glow_enabled=False, outline_color="#FFFFFF",
+                    outline_width=max(1, resolved_style.outline_width),
+                    outline_alpha=min(180, resolved_style.outline_alpha), shadow_alpha=0)
+                if visual_style_plan is not None:
+                    visual_style_plan = replace(
+                        visual_style_plan,
+                        palette=replace(visual_style_plan.palette, accent=palette_report["accent"]),
+                        shadow=replace(visual_style_plan.shadow,
+                            color_rgba=(0, 0, 0, 0)),
+                        edge=replace(visual_style_plan.edge, treatment="stroke",
+                            width_px=resolved_style.outline_width,
+                            color_rgba=(255, 255, 255, resolved_style.outline_alpha), core_alpha=0,
+                            core_blur_px=0),
+                        backing=replace(visual_style_plan.backing,
+                            white_glow_enabled=False, black_glow_enabled=False),
+                        provenance=replace(visual_style_plan.provenance, source="subject_palette",
+                            reasons=(f"authority:{palette_report['source']}",)),
+                    )
+                    creative_diagnostics["visual_style_plan"] = asdict(visual_style_plan)
+            _notify(progress_callback, "Resolving subject-aware caption palette", 1, 1)
         if style_behavior.is_dynamic and analyses and design_policy is None:
             cut_timestamps = sorted({
                 round(float(f.timestamp), 3)

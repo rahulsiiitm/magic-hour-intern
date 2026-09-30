@@ -16,7 +16,8 @@ def test_creative_v2_uses_profile_routing_without_free_form_planner(tmp_path):
     assert config.creative_style is True
     assert config.dynamic_captions is True
     assert config.ai_creative is False
-    assert config.ai_vision is False
+    assert config.ai_vision is True
+    assert config.ai_palette is True
     assert config.caption_style_preset is None
 
 
@@ -43,6 +44,7 @@ def test_standard_v3_does_not_enable_profile_routing(tmp_path):
     )
 
     assert config.auto_classify_content is False
+    assert config.ai_palette is False
     assert config.creative_style is False
     assert config.dynamic_captions is True
     assert config.ai_creative is False
