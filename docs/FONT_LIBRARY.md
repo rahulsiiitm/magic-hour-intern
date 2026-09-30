@@ -44,17 +44,15 @@ face, a searchable `index.html`, paginated contact sheets and `validation.json`.
 Each preview uses the existing caption planner, layout and subtitle renderer;
 the additional character specimen is measured using the shared typography tools.
 
-## Validation results
+## Catalog validation snapshot
 
 - 292/292 faces loaded and rendered; no failed subtitle samples.
 - Eight faces have partial ASCII coverage: seven Orbitron variants lack `^`;
   Rubik Mono One lacks the backtick. Extended sample coverage is recorded too.
   These fonts remain usable for supported text; existing per-caption glyph
   validation rejects unsupported speech. This is not full Unicode certification.
-- Full suite: 1,145 tests and 147 subtests passed; two existing Pillow deprecation
-  warnings. Focused pre-change and post-change suites each passed 79 tests.
-- Built wheel: all 292 fonts and all 348 required font/catalog/license assets
-  present. Recursive package data includes the nested directories.
+- Test counts and packaging outcomes from the original catalog change are not
+  current guarantees. Run the repository's current test suite after changes.
 - Individual previews are generated for every face; contact sheets were sampled
   visually. Optical compensation has not been manually calibrated for new fonts.
 

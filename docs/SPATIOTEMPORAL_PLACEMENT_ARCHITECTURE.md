@@ -1,7 +1,8 @@
 # Scene-aware spatiotemporal placement migration
 
 Status: Stage F controlled opt-in pipeline integration implemented; validation in progress.
-Audited: 2026-09-21, updated 2026-09-22.
+Status reviewed: 2026-09-30. Earlier implementation notes below retain their
+original dated context; verify current behavior against source and tests.
 This document defines the spatiotemporal placement architecture and migration status.
 `placement_engine="legacy"` remains the production default.
 `placement_engine="spatiotemporal"` is an explicit opt-in evaluation and migration route.
@@ -573,14 +574,13 @@ checks, structural dependency tests and staged opt-in routing. Keep legacy plann
 until callers and artifacts no longer depend on them. No algorithm is retired
 solely because this document proposes its replacement.
 
-## 13. Stage B implementation record (contracts only)
+## 13. Stage B implementation record (historical contract snapshot)
 
-The Stage A design above remains frozen. Stage B adds only
-`src/_3_creative/placement/contracts.py` and focused contract tests. Nothing imports
-these contracts into the production path. The next consumer is a future
-evaluation-only legacy-seed measurement/evaluation adapter, not a new planner.
+This section records the initial Stage B contract design. The proposed consumers
+below are planning notes from that checkpoint, not current routing: the opt-in
+spatiotemporal engine now uses these contracts as described in Stage F.
 
-| Contract / exact fields | Concrete next consumer and ownership |
+| Contract / exact fields | Original planned consumer and ownership |
 |---|---|
 | PlacementIntent.protected_targets | Adapter evaluation records which existing face/person/product evidence channels the semantic request protects. Owns a sorted unique tuple of semantic labels; no new thresholds or weights. Safety requirements remain independent of this request. |
 | PlacementScene.caption_index | Adapter diagnostics correlate with the existing ordered CaptionPlans; no duplicate caption text or speech plan. Owns only the nonnegative index. |
@@ -617,22 +617,27 @@ validation does not implement spatial safety policy. Evidence buffers retain the
 identity, contents and original writable flags. Scene equality is identity-based
 to avoid comparing borrowed NumPy arrays by value.
 
-Deferred: association/speaker identity, preference weights, shot state, additional
+Deferred at the Stage B/C1 checkpoint: association/speaker identity, preference weights, shot state, additional
 confidence/provenance models (existing evidence retains its confidence), new
 occupancy result types, trajectories, generators, scorers, constraints, adapters
-and all production integration. No contradiction requiring an architectural or
-production change was found. The first Stage C task should be one evaluation-only
-legacy-seed adapter using existing candidate geometry and Layer 4 measurement,
-recording these contracts and proving parity before further mechanism extraction.
+and production integration were deferred at that checkpoint. The subsequent
+Stage C1 adapter and Stages D–F are recorded below. Production integration is
+now opt-in; real-video acceptance remains outstanding and legacy remains default.
 
-## 14. Stage C1 implementation record (measurement only)
+## 14. Stage C1 implementation record (historical milestone)
+
+The notes and test counts in this section describe the original Stage C1
+implementation checkpoint. The adapter is now consumed by the opt-in placement
+engine; the following “no production caller” statements refer only to the
+pre-integration checkpoint, not current Stage F routing.
 
 `src/_3_creative/placement/compatibility.py` adds
 `measure_legacy_placement(plan, placement, engine, *, candidate_id, source,
 geometry_revision) -> PlacementCandidate`. It calls the supplied LayoutEngine's
 `measure_final_visual_bbox(plan, placement)` once, retaining its exact bounds and
 the original Placement reference. Identity, provenance and revision are supplied
-by the caller. No production caller imports this adapter.
+by the caller. At the time of this checkpoint, no production caller imported
+this adapter.
 
 The adapter performs no generation, selection, safety evaluation, occupancy
 evaluation or geometry repair. Existing Layer 4 positioning remains authoritative;

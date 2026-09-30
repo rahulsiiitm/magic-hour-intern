@@ -1,10 +1,15 @@
 # Codebase audit — 15 September 2026
 
+> Historical snapshot of commit `71e6b24`, not a current repository audit.
+> Inventory, test counts, risk status, and recommendations below describe that
+> inspected revision only. See the root README and `docs/README.md` for current
+> entry points; verify current behavior against source and tests.
+
 ## Executive assessment
 
 Magic Hour is a substantial local video-captioning application, not a caption-rendering prototype. The tracked product path now includes transcription and acoustic alignment, deterministic and contextual caption planning, content-aware style policy, scene-aware placement, optional foreground compositing, transactional MP4 generation, replayable creative plans, a local browser studio, benchmark tooling, and a large deterministic regression suite.
 
-The codebase is currently healthy at the unit/integration-test level: **1,169 pytest tests and 153 unittest subtests pass** on the inspected Windows environment. The production safety invariants for upper placements, stable anchors, and cut-tail trimming are covered. Output promotion is now transactional. The main engineering risks have shifted to:
+At the inspected revision, **1,169 pytest tests and 153 unittest subtests passed** on that Windows environment. The production safety invariants for upper placements, stable anchors, and cut-tail trimming were covered. Output promotion was transactional. The risks identified at that revision were:
 
 1. absence of a current automated CI gate;
 2. release evidence that is local, ignored, and partly older than the latest implementation;

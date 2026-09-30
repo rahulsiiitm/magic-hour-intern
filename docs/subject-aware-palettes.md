@@ -1,7 +1,7 @@
-# Subject-aware caption palettes
+# Subject-aware palettes and accent styling
 
-This path changes the video-wide accent only. It does not introduce new
-animation, choose fonts, move captions, or change speech timing.
+This path selects a video-wide accent and strengthens emphasized words. It does
+not choose a font family, move captions, or change speech timing.
 
 ## Use
 
@@ -37,9 +37,9 @@ of that hue belongs to the product. Model confidence is not a calibrated proof
 of semantic correctness.
 
 Both models reuse the existing provider and response cache. The palette path
-prefers an already cached SmolVLM-256M vision model when the default Moondream
-model is configured; an explicit vision-model override is respected. No model
-is downloaded by this selection. Requests have a
+uses the configured local provider and may reuse an already available vision
+model; an explicit vision-model override is respected. No model is downloaded
+solely by palette selection. Requests have a
 45-second timeout and a 180-second stage budget checked before inference; an
 in-flight request may extend past that stage budget by up to its timeout. Vision
 responses are token-bounded. No additional model downloads are configured here.
@@ -48,7 +48,7 @@ The final accent is applied after contextual treatment planning so successful,
 rejected and omitted captions do not drift into different palettes. Body text
 stays unchanged. The selected chromatic hue is retained while its saturation is
 raised and its brightness is brought to full value; these adjustments derive
-from the measured LLM-selected color rather than a hardcoded red. Accent words
+from the measured LLM-selected color rather than a hardcoded hue. Accent words
 also step up one available weight in the same font family. If the bundled family
 has no heavier face, a one-pixel expansion using the glyph's own fill provides
 the next weight without adding a visible outline. Glows, outlines, and drop

@@ -195,7 +195,8 @@ Manual User Flags (--subtitle-mode, --caption-style-preset, --content-category, 
 - **Production Audit**: Full architectural audit confirming unidirectional data flow and zero post-compilation mutations. All dataclasses (`CreativePlan`, `CreativeCaption`, `CreativeTypographyPlan`, `CreativePlanDegradation`, `CreativePlanProvenance`, `VisualStylePlan`, `CaptionTreatmentPlan`, `VideoStyleBible`, `MotionStylePlan`, `MotionSequencePlan`, `PlacementPlan`) are strictly `frozen=True`.
 - **Determinism**: Verified bit-for-bit repeatability across repeated plan compilation, serialization, and layout state generation.
 - **Fresh-Process Isolation**: Verified that saved `CreativePlan` JSON artifacts replay in completely independent subprocesses without loading ML/intelligence libraries (`torch`, `whisper`, `transformers`).
-- **Full Regression Health**: 1,816 tests passing across entire repository test suite (0 failures).
+- **Historical Regression Snapshot**: The count recorded during this audit is
+  not a current health metric. Run `python -m pytest -q` for the current result.
 
 ---
 
@@ -264,7 +265,12 @@ Layer 0 Media Probe + Layer 1 Vision Evidence + Layer 2 Speech Prominence
 After Phase 2E:
 - `CreativePlan` is the authoritative creative execution contract for dynamic subtitles.
 - Downstream execution layers (`LayoutEngine`, `Renderer`) MUST consume pre-compiled creative decisions from `CreativePlan` without inventing, modifying, or reinterpreting creative intent.
-- Any future creative adaptation (e.g. adaptive aesthetic typography or color selection) must happen upstream during Layer 3 planning prior to `compile_creative_plan()`, preserving `CreativePlan` as the immutable execution authority.
+- The subject-aware palette is a documented, bounded post-planning exception:
+  Layer 3 selects an accent and applies accent/weight styling to resolved states
+  before rasterization. It does not alter timing, placement, or geometry. Other
+  downstream layers must not reinterpret creative intent. Integrating this
+  palette decision into the immutable `CreativePlan` remains a consistency goal;
+  see [palette behavior](subject-aware-palettes.md).
 
 ---
 

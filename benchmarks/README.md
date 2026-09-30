@@ -4,7 +4,12 @@ This benchmark runs the current Magic Hour pipeline and compares its output with
 
 Run all commands from the repository root. Use `python` on Windows, or replace it with `python3` on systems where that is the Python command.
 
-## Recommended first-video workflow
+## Legacy Veed manifest workflow
+
+The commands in this section operate on the repository's existing historical
+benchmark manifest. They are not the workflow for new video evaluations: use
+the dedicated `assets/inputs/` clips listed below, and do not add new clips to
+`benchmarks/inputs/`.
 
 Check Python, FFmpeg, required packages, CUDA, the bundled font, benchmark directories, the manifest, and expected media files:
 
@@ -34,9 +39,21 @@ python scripts/evaluate_benchmarks.py --video-id talking_head_01 --comparison-vi
 
 Benchmark artifacts are written through temporary files and promoted only after successful completion, so a failed rerun preserves the previous successful artifact.
 
-## 1. Add raw videos
+## 1. Select evaluation videos
 
-Copy each raw video into `benchmarks/inputs/`.
+For new evaluation runs, use the dedicated files under `assets/inputs/` listed
+below. Do not use `benchmarks/inputs/` for new evaluations, exports, or
+benchmarks; that directory only contains legacy benchmark fixtures.
+
+- Portrait: `asus_product_tech.mp4`, `dying_father_promise_story_clip.mp4`
+- Landscape: `tom_holland_social_anxiety_01.mp4`,
+  `how_to_speak_better_clip.mp4`, `psychology_of_discipline_clip.mp4`,
+  `smriti_mandhana_emotions_interview_clip.mp4`,
+  `breaking_habits_neural_trick_clip.mp4`,
+  `you_are_not_lazy_motivation_clip.mp4`
+
+Use the existing manifest workflow only for its documented historical fixture
+set; do not add new evaluation inputs there.
 
 ## 2. Add manifest entries
 
@@ -47,7 +64,7 @@ Edit `benchmarks/benchmark_manifest.json`:
   "videos": [
     {
       "id": "talking_head_01",
-      "input": "benchmarks/inputs/talking_head_01.mp4",
+      "input": "assets/inputs/tom_holland_social_anxiety_01.mp4",
       "category": "talking_head",
       "notes": "single centered speaker, clean background"
     }
@@ -156,7 +173,8 @@ placement, so comparison reports must distinguish typography from those differen
 
 ## Complete workflow
 
-1. Put raw videos in `inputs/`.
+1. Select a dedicated source video from `assets/inputs/`; do not add new
+   evaluation media under `benchmarks/inputs/`.
 2. Add them to `benchmark_manifest.json`.
 3. Run baseline generation.
 4. Upload the same raw videos to Veed.

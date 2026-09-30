@@ -106,7 +106,10 @@ but are not the production completion gate.
 
 ### Real Fixture: Smriti Mandhana Podcast Clip
 
-Evaluated against the dedicated fixture [assets/inputs/smriti_mandhana_emotions_interview_clip.mp4](file:///d:/magic-hour-intern/assets/inputs/smriti_mandhana_emotions_interview_clip.mp4) (1886x1060, 22.98 fps, 59.79s) using transcript [outputs/day17/smriti_final/source_words.json](file:///d:/magic-hour-intern/outputs/day17/smriti_final/source_words.json).
+Evaluated against the dedicated fixture
+[`assets/inputs/smriti_mandhana_emotions_interview_clip.mp4`](../assets/inputs/smriti_mandhana_emotions_interview_clip.mp4)
+(1886x1060, 22.98 fps, 59.79s) using the generated transcript
+`outputs/day17/smriti_final/source_words.json`.
 
 ### Detected Modal Occurrences:
 | Event | Detected Interval | Confidence | Class | Geometry $[x_1, y_1, x_2, y_2]$ |

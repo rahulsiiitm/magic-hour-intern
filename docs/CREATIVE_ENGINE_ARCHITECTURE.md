@@ -5,7 +5,7 @@
 **Applies to:** Entire Repository  
 **Document Authority:** Authoritative reference for subtitle modes, creative direction, design systems, placement, and system boundaries.
 
-**Placement migration status:** [Scene-aware spatiotemporal placement architecture](SPATIOTEMPORAL_PLACEMENT_ARCHITECTURE.md) records the spatiotemporal placement engine migration. Stages A–E are complete and implemented; Stage F controlled opt-in pipeline integration is implemented with validation in progress. Production default remains `placement_engine="legacy"`, with `placement_engine="spatiotemporal"` available as an explicit opt-in migration and evaluation route.
+**Placement migration status (reviewed 2026-09-30):** [Scene-aware spatiotemporal placement architecture](SPATIOTEMPORAL_PLACEMENT_ARCHITECTURE.md) records the implemented opt-in engine and remaining real-video acceptance. Production default remains `placement_engine="legacy"`; `placement_engine="spatiotemporal"` is an explicit evaluation route, not yet accepted as the default.
 
 **Implemented evaluation milestone:** `cinematic_kinetic_editorial_v1 / motorsport_red` now has immutable grammar, deterministic policy resolution, scoped composition/placement and existing Layer 4/5 execution. Selection is explicit and evaluation-only; no CreativeDirector or automatic category routing was added. See [Day 17 evidence and remaining tuning](DAY17_DESIGN_SYSTEM_EVALUATION.md).
 

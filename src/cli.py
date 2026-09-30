@@ -268,10 +268,10 @@ def main(
     placement_selector: str,
     experimental_portrait_candidates: bool,
 ) -> None:
-    """Generate TikTok-style subtitles for a video.
+    """Generate animated subtitles for a video.
 
-    Transcribes INPUT_VIDEO using local faster-whisper, then renders animated
-    subtitles with thick outlines, shadows, and word highlighting.
+    Transcribes INPUT_VIDEO locally, resolves caption styling and placement,
+    then renders subtitles with the selected typography and animation options.
     """
     from src._0_media.ffmpeg import get_ffmpeg_exe, get_ffmpeg_version, get_video_info
     from src._4_layout.layout import resolve_visual_config

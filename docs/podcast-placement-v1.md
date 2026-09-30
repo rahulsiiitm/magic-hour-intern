@@ -1,32 +1,21 @@
-# Podcast Placement V1
+# Podcast Placement V1 evaluation record
 
-> **Current long-form extension (11 September 2026):** after podcast/talking-head
-> classification, videos longer than 60 seconds enable speaker-adjacent side
-> geometry. It derives a safe upper-middle proximity target from the existing
-> person envelope; it is not face or mouth tracking. Person/head overlap checks,
-> cut-locked stability, and the bottom-safe fallback remain authoritative. Short
-> clips use the separate centered
-> [short-form editorial policy](podcast-short-form/README.md). Explicit legacy
-> clean presets can still use the existing safe middle/side geometry.
+> Historical experiment and measurements from September 2026. This document is
+> not the production placement contract. The production V3 pipeline currently
+> routes podcast short-form through its dedicated editorial policy and long-form
+> through the configured legacy podcast placement behavior. The separate
+> spatiotemporal engine remains an explicit opt-in; see
+> [current placement status](SPATIOTEMPORAL_PLACEMENT_ARCHITECTURE.md).
 
-## Scope and activation
+The V1 policy and results below are retained for reproducibility and comparison.
+They do not imply that V1 is the current runtime path. Its source module is
+`src/_3_creative/placement/podcast_placement.py`; historical results refer only
+to the clips, probes, and code revision used at the time.
 
-V1 is an opt-in, evaluation-only policy in `PodcastPlacementPlanner`. Production
-`pipeline.py` still uses its existing general `PlacementPlanner`. No transcript,
-classification, fusion, typography, chunking, hero, animation, or font logic changes.
+## Original V1 decision policy
 
-```python
-from src.podcast_placement import (
-    PodcastPlacementPlanner, PodcastStabilityConfig,
-)
-
-planner = PodcastPlacementPlanner(
-    video, layout, category="podcast-interview",
-    stability=PodcastStabilityConfig(),
-)
-placements, decisions = planner.plan_placements(caption_plans, analyses, layout_engine)
-states = layout_engine.build_dynamic_states(caption_plans, placements)
-```
+The following settings and behavior describe the historical V1 planner when
+configured with a `PodcastStabilityConfig`.
 
 Omitting `stability` preserves yesterday's behavior, including `cut_locked=False`.
 When provided, V1 supersedes `cut_locked`. Category gating is unchanged. The four
