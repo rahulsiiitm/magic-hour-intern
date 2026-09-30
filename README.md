@@ -203,6 +203,51 @@ python scripts/evaluate_production_profiles.py
 python scripts/evaluate_benchmarks.py --video-id asus_product_tech
 ```
 
+### Cross-product caption comparison
+
+Place each source and its available rendered outputs in a case directory. Output
+filenames are used as labels, so the number of products is unrestricted and
+missing products require no placeholder files.
+
+```text
+benchmark_inputs/
+  breaking_habits/
+    source.mp4
+    magic_hour.mp4
+    veed.mp4
+    opusclip.mp4
+```
+
+```powershell
+python scripts/create_caption_comparison.py `
+  --input-dir benchmark_inputs `
+  --output-dir benchmark_outputs `
+  --frames 10
+```
+
+Use `--timestamps 4.2 8.75 14.4` for exact source timestamps, or pass
+`--config benchmark_config.json` with per-case timestamp lists. The command
+writes `alignment_report.json`, `benchmark_manifest.json`, a static
+`benchmark_report.html`, full-resolution comparisons, and readable paginated
+contact sheets. When files are named `magic_hour.mp4`, `veed.mp4`,
+`opusclip.mp4`, and `submagic.mp4`, it also produces a fixed 2x2 competitor
+grid; missing files appear as `NOT PROVIDED` and are never inferred from image
+content. Source videos and rendered outputs are read-only.
+
+Proposal-specific factual observations can be attached without affecting frame
+selection or rendering:
+
+```json
+{
+  "breaking_habits": {
+    "timestamps": [4.2],
+    "observations": {
+      "4.2": ["Source text occupies the lower center."]
+    }
+  }
+}
+```
+
 ---
 
 ## Detailed Documentation

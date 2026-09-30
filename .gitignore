@@ -45,6 +45,7 @@ coverage.xml
 *.srt
 *.pt
 *.onnx
+!assets/models/face_detection_yunet_2023mar.onnx
 test_frame.png
 tmp/
 temp/
