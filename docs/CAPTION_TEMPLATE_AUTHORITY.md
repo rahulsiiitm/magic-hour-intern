@@ -202,3 +202,33 @@ Finalization seals actual casing, reveal, color, placement, fit and readability 
 approved execution states. Replay never reselects treatments, consults the current
 catalog or reruns inference. Layer 4 remains measurement authority and Layer 5 is
 unchanged.
+
+
+### Handwritten visual verification
+
+Engineering visual verdict: VISUALLY ACCEPTABLE. Reviewed production exports,
+selected BASE/ACCENT/HERO frames and progressive motion strips against the frozen
+reference. This is an engineering review, not an assumption of user acceptance.
+
+| Source | Blocks | BASE | ACCENT | HERO | HERO % | Lime blocks |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Breaking Habits | 81 | 59 | 14 | 8 | 9.9 | 22 |
+| ASUS | 30 | 21 | 6 | 3 | 10.0 | 9 |
+| Smriti | 44 | 35 | 5 | 4 | 9.1 | 9 |
+| Tom Holland | 29 | 20 | 7 | 2 | 6.9 | 9 |
+
+All sources had zero adjacent HERO/strong treatments and zero degraded fallbacks.
+Sealed states, sampled rendered pixels and speech words/timings matched saved-plan
+replay on all four. Full ASUS replay with inference disabled also matched decoded
+sample frames. Each MP4 passed existing export validation. Long hero ink containment
+and fixed reveal slots are additionally tested on padded portrait/landscape canvases,
+after the same execution-geometry approval used by production.
+
+Remaining fidelity differences: Kalam is more slanted than the reference handwriting;
+hero-only single-word emphasis is deliberately more selective than some reference
+multiword builds; normal foreground placement does not reproduce behind-subject/top
+compositions. Reveals use existing opacity rather than the reference's occasional
+blurred arrival. Baked-in source graphics remain an existing obstruction limitation.
+Long portrait heroes reduce support size during fitting; smaller playback remains
+an optical limitation. Generated comparisons, motion strips and detailed diagnostics
+are kept outside Git in the designated local artifact directory.

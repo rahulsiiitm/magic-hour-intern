@@ -2,6 +2,7 @@
 from dataclasses import replace
 from math import floor
 from unittest.mock import patch
+import pytest
 
 from src.core.models import Caption, Word, StyleConfig, LayoutConfig, VideoInfo, ContentCategory
 from src._3_creative.style.template_registry import resolve_production_template, TEMPLATE_CATALOG, LAUNCH_TEMPLATE_IDS
@@ -131,3 +132,38 @@ def test_saved_legacy_plan_keeps_original_design_after_catalog_migration(tmp_pat
     assert loaded.template_id == 'tech-premium' and loaded.template_revision == 1
     assert loaded.execution_style.highlight_color == style.highlight_color != '#ADFF00'
     assert build_states_from_creative_plan(loaded,video) == list(final.approved_states)
+
+
+@pytest.mark.parametrize('dimensions', [(720,1280), (1886,1060)])
+def test_long_hero_footprint_is_contained_and_reveals_keep_fixed_slots(dimensions):
+    from src.core.models import Placement, PlacementPlan
+    from src._4_layout.layout import approve_execution_geometry
+    from src._5_render.renderer import SubtitleRenderer
+    template, _, _, _, plans = fixture()
+    video = VideoInfo(*dimensions,30.,61.)
+    style, layout = resolve_visual_config(video,StyleConfig(style_v3=True),LayoutConfig(margin_x=48))
+    style = apply_caption_style_preset(style,template.preset)
+    style, layout = apply_template_execution_settings(style,layout,template,video)
+    caption = Caption([Word('A',0.,.3), Word('Transformation',.3,.8), Word('matters',.8,1.2)])
+    selected = replace(plans[0],caption=caption,primary_span=(1,),hero_score=99.)
+    # A full video budget allows this long hero; no speech is dropped to fit it.
+    plan = compile_handwritten_treatments([selected,*plans[1:]],template)[0]
+    assert plan.design_intensity == 'HERO'
+    engine = LayoutEngine(video,style,layout,composition_policy=template.composition)
+    width,height = engine.measure_dynamic_caption(plan)
+    proposed = Placement('middle-right',video.width-width,450,width,height)
+    states = engine.build_dynamic_states([plan],[PlacementPlan(plan,proposed)])
+    states, _ = approve_execution_geometry(states,[plan],video,style,layout)
+    positions = {}
+    for state in states:
+        for word in state.rendered_words:
+            assert positions.setdefault(word.raw_start,(word.x,word.y)) == (word.x,word.y)
+    # Padded render reveals overflowing ink which ordinary frame clipping hides.
+    pad = 100
+    renderer = SubtitleRenderer(replace(video,width=video.width+pad*2,height=video.height+pad*2),style)
+    settled = max(states,key=lambda s:(len(s.rendered_words),sum(w.opacity for w in s.rendered_words)))
+    shifted = replace(settled,rendered_words=[replace(w,x=w.x+pad,y=w.y+pad) for w in settled.rendered_words])
+    ink = renderer.render(shifted).getchannel('A').getbbox()
+    assert ink and pad+layout.margin_x <= ink[0] < ink[2] <= pad+video.width-layout.margin_x
+    assert pad <= ink[1] < ink[3] <= pad+video.height
+    assert {w.text for w in settled.rendered_words} == {'A','TRANSFORMATION','matters'}
