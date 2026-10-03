@@ -190,9 +190,11 @@ class PlacementPlanner:
         preference: PlacementPreference | None = None,
         production: bool = False,
         occupancy_track: OccupancyTrack | None = None,
+        allowed_placements: tuple[str, ...] = (),
     ) -> None:
         self.video = video
         self.layout = layout
+        self.allowed_placements = tuple(allowed_placements)
         self.preference = preference
         self.production = production
         self.occupancy_track = occupancy_track
@@ -253,6 +255,12 @@ class PlacementPlanner:
                                              (self.video.height-height)//2,width,height))
                 if self.video.height > self.video.width:
                     candidates = [p for p in candidates if p.name in {"bottom-center", "middle-center"}]
+            if self.allowed_placements:
+                # Authored design vocabulary only narrows existing candidates;
+                # scoring, occupancy gates and degraded fallback remain shared.
+                candidates = [p for p in candidates if p.name in self.allowed_placements]
+                if not candidates:
+                    raise ValueError("Template placement vocabulary has no supported candidates")
             by_name = {candidate.name: candidate for candidate in candidates}
             display_start = caption.caption.start + self.reveal_offset
             display_end = (captions[index + 1].caption.start + self.reveal_offset

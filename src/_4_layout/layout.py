@@ -1090,7 +1090,7 @@ class LayoutEngine:
                 for row in self.resolved_lines]
         all_bounds = [b for group in rows for b in group]
         center = (min(b[0] for b in all_bounds) + max(b[2] for b in all_bounds))/2
-        available = self.area_width
+        available = min(self.area_width, self.constraints.safe_area.width - 2*shadow_padding(self.style))
         decorations = []
         for i,row in enumerate(self.resolved_lines[:-1]):
             if not row.divider_after:
@@ -1964,8 +1964,8 @@ class LayoutEngine:
         ]
         block_width = max(line_widths, default=1.0)
         if self.resolved_lines:
-            block_width = max(block_width, max((available_width * row.divider_width_ratio
-                              for row in self.resolved_lines if row.divider_after), default=0.))
+            block_width = max(block_width, max((min(available_width, self.constraints.safe_area.width - 2*shadow_padding(self.style))
+                              * row.divider_width_ratio for row in self.resolved_lines if row.divider_after), default=0.))
         if self.style_behavior.is_dynamic:
             block_width += 2 * shadow_padding(self.style)
         if self.composition_policy is not None and resolved_composition is not None:

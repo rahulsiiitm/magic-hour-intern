@@ -1,7 +1,7 @@
 # Manual caption template authority
 
 Manual and Auto are separate experiences. The six launch manual IDs are
-inline_accent, clean-editorial, stacked_condensed, handwritten_hero,
+inline_accent, serif_rail, stacked_condensed, handwritten_hero,
 redline_kinetic and monochrome_microtype. Existing additional preset IDs remain
 accepted for CLI compatibility; they are not launch catalog entries.
 
@@ -55,8 +55,9 @@ compiler. Finalization seals all resolved state colors, geometry, support and
 motion. Replay consumes approved execution without consulting the catalog or
 repeating inference. The renderer is unchanged.
 
-The remaining launch entry retains its previous implementation until
-migrated to its frozen reference family. It is not claimed to be a finished design.
+All six launch catalog identities now use their frozen design-family names.
+Engineering implementation does not imply visual acceptance; individual status
+is recorded below and remains subject to user review.
 
 ## monochrome_microtype (revision 2)
 
@@ -374,3 +375,82 @@ including skin, wood and light panels. Restrained local edge support can remain 
 on low-contrast midtones; gray-map evidence is conservative. Safe side placement still
 differs from the reference's unrestricted subject overlap. No new obstruction detector,
 segmentation system or template-specific pixel operation was added.
+
+
+## serif_rail (revision 2)
+
+`clean-editorial` is now an explicit alias to the sole canonical `serif_rail`
+identity. Its legacy preset remains an implementation/CLI compatibility primitive;
+finalized historical plans retain their saved execution rather than being restyled.
+
+Reference evidence: `breaking_habits_neural_trick_clip (5).mp4` shows intermittent
+uppercase serif headlines with a static thin horizontal rail below, a much smaller
+sans support zone lower in frame, progressive support, and support-only recovery
+blocks. No animated line drawing, bounce, scale pulsing or additional color is used.
+
+Registered `cormorant_garamond_semibold` resolves to bundled Cormorant Garamond
+SemiBold 600 for the headline. `inter_medium` resolves to Inter_24pt-Medium.ttf,
+Inter 500 for support. Both display roles use uppercase without changing canonical
+words. Cormorant is the closest verified bundled approximation, not an assertion of
+the original font's identity. Default support is 0.52 of the resolved base size,
+with a 24 px planning floor; headline starts at 1.7. Long titles wrap into at most two measured rows, then
+fit independently before complete-group measurement so support is not shrunk by
+a long name. Titles that cannot retain a 2.2:1 role-scale contrast fall back to
+support-only. Base
+size is capped at 64 px and automatic enlargement is disabled.
+
+Existing phrase prominence runs with category=None and threshold 11. A maximum
+floor(block_count * .45) of blocks may have transcript-derived 1–3 word headline
+spans, leaving at least one source word in support. Generic connective/adjectival
+headings do not spend this budget. Strongest scores win deterministically; selected
+blocks cannot be adjacent and must start at least two seconds apart. There is no
+HERO ladder, keyword color, category routing or AI. Every source word remains
+covered once with its original timing; the headline span occupies the upper zone
+and surrounding speech occupies support. Support-only blocks have no divider.
+
+Composition vocabulary is centered headline/rail/support or centered support-only.
+The headline appears at block onset; support accumulates in fixed speech-aligned
+slots with a 60 ms fade. All scales are fixed and Y offsets are zero. The static
+rail is measured before finalization; its width is .94 of the measured safe available
+width, with a .9 frame-width landscape cap and platform margins. Thickness is
+.025 base em (at least one pixel). Rail sits just below headline ink; the reserved
+headline/support gap is .20 frame height, bounded at 12 base em. Headline uses one or, only when fitting requires it, two rows. Support uses one
+line where measured width permits, otherwise two balanced measured rows. A complete
+composition has at most four rows across its two distinct zones. The
+complete group participates in the existing placement and containment authority.
+
+Canonical neutral-white supplies white text and a white rail with normal blending.
+Subject palettes cannot replace this identity. Existing shadow/edge/readability
+adaptations are resolved before final approval. Palette and decoration geometry,
+casing, row grouping, reveal, safety and template revision are all persisted in
+CreativePlan; replay never selects them again. Renderer only executes approved
+word/decoration states. Historical states default to no decoration.
+
+Visual review found middle-position foreground titles crossing faces on Smriti
+and Tom Holland. The existing planner averages occupancy over the complete group;
+a wide rail and reserved negative space dilute that score. This design therefore
+narrows the existing production candidate vocabulary to bottom-center, with the
+same scoring, occupancy exclusions, degraded fallback, containment and block
+stability. Other templates retain their unrestricted existing vocabulary. The
+resolved placement is saved before finalization; no renderer-side avoidance is
+introduced. Ordinary foreground is used and no masking is forced. The reference's
+upper/head-level typography and foreground occlusion are a known fidelity gap.
+No new placement algorithm or segmentation architecture was added.
+
+Engineering visual review: VISUALLY ACCEPTABLE for the bounded foreground design,
+with remaining reference-fidelity and source-graphic limitations. Four full exports
+(Breaking Habits, ASUS, Smriti, Tom Holland) were reviewed using contact sheets,
+motion strips, reference comparison and degraded-placement frames. Headline rates
+were 30.9%, 27.6%, 20.0% and 34.5%; no adjacent headline events. All approved
+geometry passed collision, clipping, stable-position and minimum-support-size checks.
+Existing occupancy marked 4, 4, 6 and 0 blocks degraded respectively: source
+subscription/player graphics can still obscure support. This is not a claim of
+perfect visual obstruction safety. The reference font is approximated by the
+bundled Cormorant face; support uses word fades rather than partial-character
+reveal. The thin white rail can lose contrast on bright footage.
+
+Verification: 869 tests and 65 subtests passed. All four saved executions replayed
+equivalent states and sampled overlay pixels; five decoded ASUS full-replay frames
+matched exactly, with inference guards and export validation passing. Historical
+regression covered 20 plans / 178 sampled states across the other five templates,
+with unchanged rendered pixels. No Auto implementation was added.

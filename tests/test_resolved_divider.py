@@ -1,11 +1,9 @@
 """Resolved groups/decorations remain measured, stable and replay-only."""
 from dataclasses import replace
-from pathlib import Path
 import pytest
 from src.core.models import Caption, Word, StyleConfig, LayoutConfig, VideoInfo, ResolvedCaptionLine, ResolvedWordStyle, ResolvedDecorationLine, SubtitleState
 from src._3_creative.planning.caption_analysis import analyze_captions
-from src._3_creative.style.template_registry import TEMPLATE_CATALOG
-from src._3_creative.style.caption_style_presets import apply_caption_style_preset
+from src._3_creative.style.caption_style_presets import apply_caption_style_preset, CAPTION_STYLE_PRESETS, CaptionStylePresetName
 from src._3_creative.planning.creative_plan_compiler import compile_creative_plan, creative_plan_to_layout_input, finalize_creative_plan
 from src._3_creative.creative_plan_io import save_creative_plan, load_creative_plan, _execution_decode
 from src._3_creative.creative_plan_replay import build_states_from_creative_plan
@@ -17,7 +15,7 @@ from src._5_render.renderer import SubtitleRenderer
 def fixture():
     video = VideoInfo(1280,720,30,5.)
     style,layout = resolve_visual_config(video,StyleConfig(style_v3=True),LayoutConfig())
-    style = apply_caption_style_preset(style,TEMPLATE_CATALOG['clean-editorial'].preset)
+    style = apply_caption_style_preset(style,CAPTION_STYLE_PRESETS[CaptionStylePresetName.CLEAN_EDITORIAL])
     style = replace(style, creative_accent_roles=(), active_scale_delta=0., white_glow_enabled=False,
                     black_glow_enabled=False, optical_core_glow_enabled=False)
     plan=analyze_captions([Caption([Word('Your',.1,.4),Word('promise',.4,.8),Word('is',.8,1.),Word('powerful',1.,1.4)])])[0]

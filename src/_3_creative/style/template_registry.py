@@ -37,10 +37,12 @@ class CaptionTemplateSpec:
     emphasis_fraction: float = 1.0
     emphasis_gap_seconds: float = 0.0
     preferred_regions: tuple[str, ...] = ()
+    allowed_placements: tuple[str, ...] = ()
     quiet_typography: bool = False
     kinetic_grammar: bool = False
     handwritten_grammar: bool = False
     stack_grammar: bool = False
+    rail_grammar: bool = False
     text_blend_mode: str = "normal"
     hero_threshold: float = 15.0
     hero_fraction: float = .10
@@ -48,14 +50,14 @@ class CaptionTemplateSpec:
 
 
 LAUNCH_TEMPLATE_IDS = (
-    "inline_accent", "clean-editorial",
+    "inline_accent", "serif_rail",
     "stacked_condensed", "handwritten_hero", "redline_kinetic",
     "monochrome_microtype",
 )
 TEMPLATE_CATALOG = {
     name.value: CaptionTemplateSpec(name.value, preset, listed=name.value in LAUNCH_TEMPLATE_IDS)
     for name, preset in CAPTION_STYLE_PRESETS.items()
-    if name not in (CaptionStylePresetName.PODCAST_SHORT_CLEAN, CaptionStylePresetName.CINEMATIC_MINIMAL,
+    if name not in (CaptionStylePresetName.CLEAN_EDITORIAL, CaptionStylePresetName.PODCAST_SHORT_CLEAN, CaptionStylePresetName.CINEMATIC_MINIMAL,
                     CaptionStylePresetName.SOCIAL_PUNCH, CaptionStylePresetName.TECH_PREMIUM,
                     CaptionStylePresetName.EDUCATIONAL_FOCUS)
 }
@@ -128,7 +130,22 @@ TEMPLATE_CATALOG["stacked_condensed"] = CaptionTemplateSpec(
         highlight_reveal_kind="fade", word_reveal_delay_ms=0,
         provenance=MotionProvenance(source="preset", reasons=("template:stacked_condensed",))),
 )
-TEMPLATE_ALIASES = {"podcast-short-clean": "inline_accent", "cinematic-minimal": "monochrome_microtype",
+TEMPLATE_CATALOG["serif_rail"] = CaptionTemplateSpec(
+    "serif_rail", CAPTION_STYLE_PRESETS[CaptionStylePresetName.SERIF_RAIL],
+    version=2, listed=True, palette_id=PaletteId.NEUTRAL, max_lines=4,
+    composition=CaptionCompositionPolicy(caption_width_ratio=.9),
+    default_placement=PlacementPolicyType.BOTTOM_CENTER_SAFE,
+    preferred_regions=("bottom-center",), allowed_placements=("bottom-center",),
+    rail_grammar=True, emphasis_threshold=11., emphasis_fraction=.45, emphasis_gap_seconds=2.,
+    motion=MotionStylePlan(caption_enter_enabled=False,
+        caption_enter_scale_start=1., caption_enter_y_offset_ratio=0.,
+        word_reveal_duration_ms=60., highlight_reveal_duration_ms=60.,
+        normal_reveal_scale=1., highlight_reveal_scale=1.,
+        highlight_reveal_kind="fade", word_reveal_delay_ms=0,
+        provenance=MotionProvenance(source="preset", reasons=("template:serif_rail",))),
+)
+
+TEMPLATE_ALIASES = {"clean-editorial": "serif_rail", "podcast-short-clean": "inline_accent", "cinematic-minimal": "monochrome_microtype",
                     "social-punch": "redline_kinetic", "tech-premium": "handwritten_hero", "educational-focus": "stacked_condensed"}
 FALLBACK_TEMPLATE_ID = "normal-subtitle"
 

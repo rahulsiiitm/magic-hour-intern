@@ -1039,6 +1039,8 @@ def run_pipeline(
                                 )
                                 # Superseded in restored production path: do not split captions into shifting cut sub-segments
                                 planner_kwargs["adaptive"] = False
+                            if template_selection is not None and template_selection.template.allowed_placements:
+                                planner_kwargs["allowed_placements"] = template_selection.template.allowed_placements
                             if placement_preference is not None:
                                 planner_kwargs["preference"] = placement_preference
                             planner = PlacementPlanner(video_info, resolved_layout, **planner_kwargs)

@@ -34,6 +34,7 @@ class CaptionStylePresetName(str, Enum):
     REDLINE_KINETIC = "redline_kinetic"
     HANDWRITTEN_HERO = "handwritten_hero"
     STACKED_CONDENSED = "stacked_condensed"
+    SERIF_RAIL = "serif_rail"
 
 
 class AnimationPolicy(str, Enum):
@@ -313,6 +314,19 @@ CAPTION_STYLE_PRESETS[CaptionStylePresetName.STACKED_CONDENSED] = replace(
     word_reveal_duration_ms=60, highlight_reveal_duration_ms=60,
     hero_reveal_scale_start=1., shadow_alpha=140,
     shadow_offset_ratio=.01, shadow_blur_ratio=.02, glow_enabled=False,
+)
+
+CAPTION_STYLE_PRESETS[CaptionStylePresetName.SERIF_RAIL] = replace(
+    CAPTION_STYLE_PRESETS[CaptionStylePresetName.CLEAN_EDITORIAL],
+    name=CaptionStylePresetName.SERIF_RAIL,
+    primary_font="inter_medium", hero_font="cormorant_garamond_semibold",
+    font_size_multiplier=1., hero_scale=1., hero_color=resolve_palette(PaletteId.NEUTRAL).primary,
+    uppercase=False, primary_tracking_em=0., highlight_tracking_em=0.,
+    hero_baseline_adjustment_em=0., max_emphasis_words=0,
+    animation_policy=AnimationPolicy.RESTRAINED,
+    caption_enter_enabled=False, caption_enter_scale_start=1., caption_enter_y_offset_ratio=0.,
+    word_reveal_duration_ms=60, highlight_reveal_duration_ms=60, hero_reveal_scale_start=1.,
+    shadow_alpha=140, shadow_offset_ratio=.01, shadow_blur_ratio=.025, glow_enabled=False,
 )
 
 FONT_FAMILY_BY_KEY = {
