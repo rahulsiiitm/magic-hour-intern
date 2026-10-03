@@ -44,6 +44,10 @@ def _measure_local_evidence(state, style, video, boxes, frame, policy):
         # Existing dark backing already supplies separation; do not stack support.
         if style.backplate_enabled:
             pixels = pixels * (1 - style.backplate_alpha / 255) + int(style.backplate_color[1:3], 16) * style.backplate_alpha / 255
+        if style.text_blend_mode == "difference":
+            rgb = np.array([int(color[i:i + 2], 16) for i in (1, 3, 5)])
+            # Existing gray-map evidence is a luminance proxy, not RGB inference.
+            foreground = _relative_luma(np.abs(pixels[:, None] - rgb)) @ np.array((.2126, .7152, .0722))
         background = _relative_luma(pixels)
         ratio = (np.maximum(foreground, background) + .05) / (np.minimum(foreground, background) + .05)
         samples.extend(pixels); contrasts.extend(ratio); colors.append(color)
@@ -94,7 +98,7 @@ def apply_local_readability_support(
             result.append(state); records.append(record)
             continue
         bright = [e for e in measured if e[2]["local_luma_p90"] >= 135]
-        samples, colors, evidence = max(bright or measured, key=lambda e: e[2]["poor_contrast_fraction"])
+        samples, colors, evidence = max(measured if style.text_blend_mode == "difference" else (bright or measured), key=lambda e: e[2]["poor_contrast_fraction"])
         record.update(evidence)
         poor_fraction = evidence["poor_contrast_fraction"]
         p10 = evidence["contrast_p10"]
@@ -102,7 +106,7 @@ def apply_local_readability_support(
                               and _color_luma(style.outline_color) < .05
                               and all(not w.resolved_weight_boost or w.resolved_edge_alpha is not None
                                       for w in state.rendered_words))
-        if record["local_luma_p90"] < 135:
+        if style.text_blend_mode == "normal" and record["local_luma_p90"] < 135:
             record["reason"] = "outside_bright_background_scope"
             result.append(state); records.append(record)
             continue
@@ -117,7 +121,10 @@ def apply_local_readability_support(
         # Smallest opacity meeting the permitted contrast target against local
         # bright evidence. Bound both opacity and width; never change the hue.
         background = float(np.percentile(samples, 90))
-        foreground = min(_color_luma(color) for color in colors)
+        foreground = (min(float(_relative_luma(np.abs(background - np.array([int(color[i:i + 2], 16)
+                         for i in (1, 3, 5)]))) @ np.array((.2126, .7152, .0722))) for color in colors)
+                      if style.text_blend_mode == "difference"
+                      else min(_color_luma(color) for color in colors))
         alpha = next((a for a in range(1, MAX_SUPPORT_EDGE_ALPHA + 1)
                       if (foreground + .05) / (float(_relative_luma(background * (1 - a / 255))) + .05)
                       >= policy.target_contrast_ratio), MAX_SUPPORT_EDGE_ALPHA)

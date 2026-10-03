@@ -1220,7 +1220,9 @@ def run_pipeline(
                 }
 
         contrast_records: list[dict[str, Any]] = []
-        if visual_style_plan is not None:
+        # Bright-background support assumes normal light text; Difference
+        # contrast is evaluated per pixel by the local readability pass below.
+        if visual_style_plan is not None and resolved_style.text_blend_mode == "normal":
             contrast_adapter = ContrastSafetyAdapter(
                 visual_style_plan,
                 analysis_bundle=analysis_bundle if "analysis_bundle" in locals() else None,
@@ -1293,7 +1295,7 @@ def run_pipeline(
                     else:
                         new_states.append(state)
                 states = new_states
-            creative_diagnostics["contrast_adaptations"] = contrast_records
+        creative_diagnostics["contrast_adaptations"] = contrast_records
 
         creative_context = make_creative_context()
         if template_selection is None and (config.ai_creative or config.creative_plan):

@@ -96,9 +96,22 @@ def compose(
         # Render subtitle PNGs.
         _notify(progress_callback, "Rendering subtitle frames", 0, len(states))
         png_paths: list[Path] = []
+        glyph_paths: list[Path] = []
+        blend_glyphs = any((state.visual_style or style).text_blend_mode == "difference" for state in states)
         for i, state in enumerate(states):
             png_path = tmp / f"state_{i:05d}.png"
-            renderer.render_to_file(state, png_path)
+            if blend_glyphs:
+                glyph_path = tmp / f"glyph_{i:05d}.png"
+                if (state.visual_style or style).text_blend_mode == "difference":
+                    support, glyphs = renderer.render_layers(state)
+                else:
+                    from PIL import Image
+                    support, glyphs = renderer.render(state), Image.new("RGBA", (video_info.width, video_info.height))
+                support.save(png_path, "PNG")
+                glyphs.save(glyph_path, "PNG")
+                glyph_paths.append(glyph_path)
+            else:
+                renderer.render_to_file(state, png_path)
             png_paths.append(png_path)
             _notify(progress_callback, "Rendering subtitle frames", i + 1, len(states))
 
@@ -149,6 +162,15 @@ def compose(
         )
         _notify(progress_callback, "Creating subtitle overlay", 1, 1)
 
+        glyph_video = None
+        if blend_glyphs:
+            validate_timeline_assets(states, glyph_paths)
+            glyph_concat = tmp / "glyph_concat.txt"
+            _write_concat_file(glyph_concat, states, glyph_paths, video_info.duration)
+            glyph_video = tmp / "glyph_overlay.mkv"
+            run_ffmpeg("-y", "-f", "concat", "-safe", "0", "-i", str(glyph_concat),
+                       "-fps_mode", "vfr", "-c:v", "png", "-pix_fmt", "rgba", str(glyph_video))
+
         # Final overlay, optionally restoring foreground person pixels.
         _notify(progress_callback, "Compositing final video", 0, 1)
         _compose_final(
@@ -157,6 +179,7 @@ def compose(
             staged_output,
             tmp,
             video_info,
+            glyph_video=glyph_video,
             behind_subject=behind_subject and style_behavior.allows_behind_subject,
             strict_execution=strict_execution,
             frame_analyses=frame_analyses or [],
@@ -203,6 +226,7 @@ def _compose_final(
     render_fps: float | None = None,
     output_fps: float | None = None,
     strict_execution: bool = False,
+    glyph_video: Path | None = None,
 ) -> None:
     use_foreground = (
         behind_subject
@@ -222,6 +246,7 @@ def _compose_final(
                 mask_dilate,
                 mask_blur,
                 occlusion_diagnostics,
+                glyph_video=glyph_video,
             )
             if occlusion_diagnostics:
                 print("OCCLUSION FINAL: mode=behind-subject, fallback_reason=none")
@@ -235,14 +260,16 @@ def _compose_final(
             )
             if occlusion_diagnostics:
                 print(f"OCCLUSION FINAL: mode=fallback, fallback_reason={exc}")
-    if opening_fade_seconds > 0 or render_fps is not None:
+    if opening_fade_seconds > 0 or render_fps is not None or glyph_video is not None:
         _compose_normal(
             source_video,
             overlay_video,
             output_path,
             opening_fade_seconds=opening_fade_seconds,
-            render_fps=render_fps,
+            render_fps=render_fps or (video_info.fps if glyph_video is not None else None),
             output_fps=output_fps,
+            glyph_video=glyph_video,
+            duration_seconds=video_info.duration if glyph_video is not None else None,
         )
     else:
         _compose_normal(source_video, overlay_video, output_path)
@@ -256,6 +283,8 @@ def _compose_normal(
     opening_fade_seconds: float = 0.0,
     render_fps: float | None = None,
     output_fps: float | None = None,
+    glyph_video: Path | None = None,
+    duration_seconds: float | None = None,
 ) -> None:
     # Fade the source picture only. Caption onsets and the audio clock remain
     # untouched, and text can reveal over the opening just as in the reference.
@@ -275,8 +304,9 @@ def _compose_normal(
         "-y",
         "-i", str(source_video),
         "-i", str(overlay_video),
+        *(["-i", str(glyph_video)] if glyph_video is not None else []),
         "-filter_complex",
-        preparation + source + "[1:v:0]overlay=0:0:eof_action=pass:repeatlast=0[vout]",
+        preparation + _text_composite_filter(source, "[1:v:0]", "[2:v:0]" if glyph_video is not None else None, "[vout]", glyph_fps=render_fps),
         "-map", "[vout]",
         "-map", "0:a?",
         "-c:v", "libx264",
@@ -294,6 +324,9 @@ def _compose_normal(
                 else []
             )
         ),
+        # Sparse alpha assets may carry a final packet longer than the source.
+        # The approved source clock, never an auxiliary stream, owns the end.
+        *(["-t", f"{duration_seconds:.6f}"] if duration_seconds is not None else []),
         str(output_path),
     )
 
@@ -309,6 +342,7 @@ def _compose_behind_subject(
     mask_dilate: int,
     mask_blur: int,
     occlusion_diagnostics: bool,
+    *, glyph_video: Path | None = None,
 ) -> None:
     from PIL import Image
 
@@ -358,9 +392,11 @@ def _compose_behind_subject(
         "-i", str(source_video),
         "-i", str(overlay_video),
         "-i", str(mask_video),
+        *(["-i", str(glyph_video)] if glyph_video is not None else []),
         "-filter_complex",
-        "[0:v:0]split=2[base][foreground];"
-        "[base][1:v:0]overlay=0:0:eof_action=pass:repeatlast=0[captioned];"
+        (f"[0:v:0]fps={mask_fps:g},split=2[base][foreground];" if glyph_video is not None
+         else "[0:v:0]split=2[base][foreground];")
+        + _text_composite_filter("[base]", "[1:v:0]", "[3:v:0]" if glyph_video is not None else None, "[captioned]", glyph_fps=mask_fps) + ";"
         "[captioned]format=gbrp[captioned_rgb];"
         "[foreground]format=gbrp[foreground_rgb];"
         "[2:v:0]format=gbrp[mask_rgb];"
@@ -374,8 +410,33 @@ def _compose_behind_subject(
         "-c:a", "aac",
         "-b:a", "192k",
         "-map_metadata", "0",
+        *(["-t", f"{video_info.duration:.6f}"] if glyph_video is not None else []),
         str(output_path),
     )
+
+
+def _text_composite_filter(source, support, glyphs, output, *, glyph_fps=None):
+    """Execute resolved RGB Difference through only the glyph alpha mask.
+
+    Support uses ordinary alpha overlay. Difference is abs(B-F) in RGB, then
+    alpha interpolation: supported_B*(1-a) + abs(original_B-F)*a.
+    Support cannot change the source pixels used by Difference.
+    """
+    normal = source + support + "overlay=0:0:eof_action=pass:repeatlast=0"
+    if glyphs is None:
+        return normal + output
+    # Color and mask must reach framesync on the same clock. Round sparse
+    # onsets upward so resampling cannot reveal a future caption early.
+    clock = f"fps={glyph_fps:g}:round=up," if glyph_fps is not None else ""
+    return (source + "split=2[raw_base][support_base];"
+            "[support_base]" + support + "overlay=0:0:eof_action=pass:repeatlast=0:format=rgb[supported];"
+            "[supported]format=gbrp[merge_base];"
+            "[raw_base]format=gbrp[blend_base];"
+            + glyphs + clock + "split=2[glyph_color][glyph_alpha];"
+            "[glyph_alpha]alphaextract,format=gbrp[glyph_mask];"
+            "[glyph_color]format=gbrp[glyph_rgb];"
+            "[blend_base][glyph_rgb]blend=all_mode=difference:eof_action=pass:repeatlast=0[blended];"
+            "[merge_base][blended][glyph_mask]maskedmerge" + output)
 
 
 def restore_foreground_pixels(original, captioned, mask):

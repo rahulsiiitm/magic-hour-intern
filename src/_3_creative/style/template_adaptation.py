@@ -10,6 +10,7 @@ from ..palette.palette_registry import resolve_palette
 
 def apply_template_execution_settings(style, layout, template, video_info=None):
     """Resolve reusable palette/layout controls, never source-derived styling."""
+    style = replace(style, text_blend_mode=template.text_blend_mode)
     if template.palette_id is not None:
         palette = resolve_palette(template.palette_id)
         style = replace(style, font_color=palette.primary, highlight_color=palette.accent,
@@ -45,7 +46,9 @@ def apply_template_execution_settings(style, layout, template, video_info=None):
                         creative_accent_roles=(), numeric_font_path=style.font_path,
                         opening_fade_duration_ms=0, black_glow_enabled=False,
                         optical_core_glow_enabled=False, accent_active_only=False,
-                        highlight_color=style.font_color)
+                        highlight_color=style.font_color, shadow_alpha=0,
+                        outline_width=0, outline_alpha=0, white_glow_enabled=False,
+                        backplate_enabled=False, backplate_alpha=0)
         layout = replace(layout, max_lines=4, max_scale=1.)
     return style, layout
 

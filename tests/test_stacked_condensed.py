@@ -29,10 +29,11 @@ def fixture():
 
 def test_canonical_identity_alias_face_and_no_semantic_hero():
     template,video,style,layout,plans=fixture()
-    assert len(LAUNCH_TEMPLATE_IDS)==6 and template.version==2
+    assert len(LAUNCH_TEMPLATE_IDS)==6 and template.version==3
     assert 'educational-focus' not in TEMPLATE_CATALOG
     assert resolve_production_template(explicit_template='educational-focus').template is template
     assert FONT_REGISTRY[template.preset.primary_font].path.name=='Anton-Regular.ttf'
+    assert style.text_blend_mode == "difference" and style.shadow_alpha == 0
     assert style.uppercase and style.font_path==style.editorial_font_path
     assert style.font_color==style.highlight_color=='#FFFFFF'
     assert layout.max_lines==4 and layout.max_scale==1
@@ -90,8 +91,9 @@ def test_category_independence_and_immutable_replay(tmp_path):
     source=tmp_path/'source.mp4';source.write_bytes(b'identity')
     final=finalize_creative_plan(a,states=states,plans=projected,style=style,layout=layout,video_info=video,source_video=source,composition=template.composition)
     path=tmp_path/'plan.json';save_creative_plan(final,path);loaded=load_creative_plan(path)
-    assert loaded.template_id=='stacked_condensed' and loaded.template_revision==2
+    assert loaded.template_id=='stacked_condensed' and loaded.template_revision==3
     assert loaded.captions==final.captions
+    assert loaded.execution_data["execution_style"].text_blend_mode == "difference"
     assert loaded.execution_data['execution_composition'].whole_caption_reveal
     with patch('src._3_creative.style.template_registry.TEMPLATE_CATALOG',{}),patch('src._4_layout.balanced_stack.measure_balanced_stack',side_effect=AssertionError('regroup')),patch('src._3_creative.style.template_adaptation.adapt_template_plans',side_effect=AssertionError('adapt')):
         assert build_states_from_creative_plan(loaded,video)==list(final.approved_states)

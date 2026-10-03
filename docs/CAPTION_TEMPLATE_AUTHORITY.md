@@ -233,7 +233,7 @@ an optical limitation. Generated comparisons, motion strips and detailed diagnos
 are kept outside Git in the designated local artifact directory.
 
 
-## stacked_condensed (revision 2)
+## stacked_condensed (revision 2, initial iteration)
 
 The launch identity replaces educational-focus; the legacy name is an explicit
 selection alias, not another production identity. Saved finalized plans retain their
@@ -310,3 +310,67 @@ obstruction limitation. Selected-placement subject/head bounding-box overlaps ar
 heuristic evidence, not measured visible face occlusion. ASUS high-overlap product/hand
 frames exposed noisy head-region evidence and were reviewed explicitly. Generated
 media, detailed diagnostics and verification records remain outside Git.
+
+
+## stacked_condensed Difference correction (revision 3)
+
+The initial interpretation of blue/translucent glyph patches above is superseded.
+Reference frames at 12, 25, 35 and 42 seconds show spatial pixel inversion within
+letters: white over black, dark gray over paper and cyan over warm subject regions.
+White Difference and white Exclusion are mathematically identical (255 - background),
+so these references cannot identify the editor's original mode uniquely. The bounded
+production contract uses Difference; no separate Exclusion mode is needed.
+
+CaptionTemplateSpec resolves text_blend_mode="difference" into StyleConfig before
+measurement/finalization. White source glyphs, rows, scale, timing and placement retain
+the measured stack grammar. The catalog revision advances to 3. Other templates resolve
+normal blending. Finalized CreativePlan stores execution StyleConfig and per-state
+styles in its existing immutable payload; no additional plan object or schema is added.
+Missing fields in historical execution styles default to normal. Historical finalized
+plans are never consulted against the updated catalog or restyled on replay.
+
+The existing renderer rasterizes separate support and glyph layers using its same
+measured dynamic draw path. The compositor executes RGB abs(background - foreground),
+interpolated by only the glyph alpha. Support is ordinary alpha composition outside
+that mask. Transparent pixels and gaps are not inverted. Sparse glyph color and alpha
+are synchronized to the execution frame clock before splitting; upward onset rounding
+prevents revealing a future block early. The existing behind-subject merge can still
+restore foreground pixels after the resolved text blend. No masking is forced.
+
+This primitive initially supports measured dynamic states; unsupported legacy draw
+modes fail explicitly rather than silently changing the approved blend operation.
+The normal render/filter path is unchanged. No sampled text colors or background
+heuristics implement the blend, and Layer 5 never selects a creative treatment.
+
+Difference starts without authored shadow, glow, backing or outline. The normal-light
+bright-background contrast ladder is inapplicable and is skipped explicitly. Existing
+local evidence evaluates inverted foreground contrast instead. Dark/white extremes
+need no edge; low-contrast midtones may resolve existing bounded edge support before
+finalization. Support stays outside the blended fill and does not replace its color.
+The gray-map contrast estimate remains a luminance proxy; exact mid-gray inversion
+intrinsically has low contrast. Replay consumes the resolved support without inference.
+
+Pixel tests exercise opaque and fractional-alpha inversion, unchanged transparent
+pixels, antialiased glyph layers, support separation, historical defaults and normal
+path pixels. A sparse phrase-replacement fixture reproduces broken letters without
+clock synchronization and passes with it. Four production sources are rerendered and
+reviewed against the actual family reference, including light panels, wood, warm skin,
+dark space and multiple underlying colors inside the same word. Review media remains
+outside Git.
+
+
+Correction verification: 781 tests and 63 subtests passed in the complete relevant
+production suite; the additional real Difference export/replay case passed afterward.
+Legacy style/occlusion/pipeline checks passed 73 tests. Across 20 historical plans,
+178 sampled raster states match the pre-change renderer byte-for-byte and retain
+normal blending, including revision-2 stacked plans. All four new stacks preserve
+canonical speech, resolved rows, timing, scale, opacity and base coordinates exactly
+relative to the initial implementation. Each final MP4 passes export validation.
+The Difference-only auxiliary stream is bounded by the saved source duration.
+
+Visual correction verdict: **VISUALLY ACCEPTABLE** for engineering review. Actual
+reference/production close-ups show continuous image-dependent color within letters,
+including skin, wood and light panels. Restrained local edge support can remain visible
+on low-contrast midtones; gray-map evidence is conservative. Safe side placement still
+differs from the reference's unrestricted subject overlap. No new obstruction detector,
+segmentation system or template-specific pixel operation was added.

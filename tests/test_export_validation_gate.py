@@ -32,10 +32,11 @@ def test_invalid_render_export_does_not_publish(tmp_path):
     assert not output.exists()
 
 
-def test_real_short_export_and_saved_plan_replay_are_valid(tmp_path):
+@pytest.mark.parametrize("template_id", ["tech-premium", "stacked_condensed"])
+def test_real_short_export_and_saved_plan_replay_are_valid(tmp_path, template_id):
     from src.core.models import Caption, Word, LayoutConfig
     from src._3_creative.planning.caption_analysis import analyze_captions
-    from src._3_creative.style.template_registry import TEMPLATE_CATALOG
+    from src._3_creative.style.template_registry import resolve_production_template
     from src._3_creative.style.caption_style_presets import apply_caption_style_preset
     from src._3_creative.planning.creative_plan_compiler import (
         compile_creative_plan, creative_plan_to_layout_input, finalize_creative_plan)
@@ -47,15 +48,17 @@ def test_real_short_export_and_saved_plan_replay_are_valid(tmp_path):
                "-f", "lavfi", "-i", "anullsrc=r=44100:cl=mono", "-t", "0.6",
                "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", str(source))
     video = get_video_info(source)
-    template = TEMPLATE_CATALOG["tech-premium"]
+    template = resolve_production_template(explicit_template=template_id).template
     style, layout = resolve_visual_config(video, StyleConfig(style_v3=True), LayoutConfig())
     style = apply_caption_style_preset(style, template.preset)
+    from src._3_creative.style.template_adaptation import apply_template_execution_settings
+    style, layout = apply_template_execution_settings(style, layout, template, video)
     plans = analyze_captions([Caption([Word("Hello", .1, .3)])])
     draft = compile_creative_plan(plans, video, style=style, layout=layout, template=template)
     plans, _, style = creative_plan_to_layout_input(draft, plans, style)
-    states = LayoutEngine(video, style, layout).build_dynamic_states(plans)
+    states = LayoutEngine(video, style, layout, composition_policy=template.composition).build_dynamic_states(plans)
     final = finalize_creative_plan(draft, states=states, plans=plans, style=style, layout=layout,
-                                  video_info=video, source_video=source)
+                                  video_info=video, source_video=source, composition=template.composition)
     artifact = tmp_path / "plan.json"
     save_creative_plan(final, artifact)
     with patch("src._5_render.compositor.validate_exported_video", wraps=validate_exported_video) as gate:
@@ -65,6 +68,11 @@ def test_real_short_export_and_saved_plan_replay_are_valid(tmp_path):
     assert all(call.kwargs["require_audio"] for call in gate.call_args_list)
     assert validate_exported_video(initial, video, require_audio=True).width == 320
     assert validate_exported_video(replay, video, require_audio=True).height == 240
+    assert abs(get_video_info(initial).duration - video.duration) < .12
+    from PIL import Image
+    for name, path in (("initial", initial), ("replay", replay)):
+        run_ffmpeg("-y", "-ss", "0.2", "-i", str(path), "-frames:v", "1", str(tmp_path / (name + ".png")))
+    assert Image.open(tmp_path / "initial.png").tobytes() == Image.open(tmp_path / "replay.png").tobytes()
 
 
 def test_approved_occlusion_failure_cannot_silently_change_render_mode(tmp_path):

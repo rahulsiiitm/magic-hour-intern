@@ -41,6 +41,7 @@ class CaptionTemplateSpec:
     kinetic_grammar: bool = False
     handwritten_grammar: bool = False
     stack_grammar: bool = False
+    text_blend_mode: str = "normal"
     hero_threshold: float = 15.0
     hero_fraction: float = .10
     hero_gap_seconds: float = 6.0
@@ -115,11 +116,11 @@ TEMPLATE_CATALOG["handwritten_hero"] = CaptionTemplateSpec(
 )
 TEMPLATE_CATALOG["stacked_condensed"] = CaptionTemplateSpec(
     "stacked_condensed", CAPTION_STYLE_PRESETS[CaptionStylePresetName.STACKED_CONDENSED],
-    version=2, listed=True, palette_id=PaletteId.NEUTRAL, max_lines=4,
+    version=3, listed=True, palette_id=PaletteId.NEUTRAL, max_lines=4,
     composition=CaptionCompositionPolicy(line_gap_multiplier=.8,whole_caption_reveal=True,word_spacing_multiplier=2.4),
     default_placement=PlacementPolicyType.MIDDLE_CENTER_SAFE,
     preferred_regions=("middle-center", "middle-left", "middle-right", "bottom-center"),
-    stack_grammar=True, emphasis_fraction=0.,
+    stack_grammar=True, text_blend_mode="difference", emphasis_fraction=0.,
     motion=MotionStylePlan(caption_enter_enabled=True,caption_enter_duration_ms=60.,
         caption_enter_scale_start=1., caption_enter_y_offset_ratio=0.,
         word_reveal_duration_ms=60., highlight_reveal_duration_ms=60.,

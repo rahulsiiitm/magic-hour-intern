@@ -268,7 +268,13 @@ def test_saved_manual_plan_reproduces_initial_execution_without_inference(tmp_pa
     spec = resolve_production_template(explicit_template=template).template
     assert loaded.template_id == spec.template_id and loaded.template_revision == spec.version
     assert loaded.execution_safety["local_readability"]
-    assert loaded.execution_safety["contrast_adaptations"]
+    if spec.text_blend_mode == "difference":
+        # White source glyphs already invert bright pixels; the normal-light
+        # caption contrast ladder must not author backing over this treatment.
+        assert loaded.execution_safety["contrast_adaptations"] == []
+    else:
+        assert loaded.execution_safety["contrast_adaptations"]
+    assert loaded.execution_style.text_blend_mode == spec.text_blend_mode
     assert loaded.execution_safety["cut_tail_trimming"]["cut_timestamps"] == [2.5]
     assert loaded.execution_style.highlight_color == diagnostics.resolved_style.highlight_color
     replay_path = tmp_path / "replay.mp4"

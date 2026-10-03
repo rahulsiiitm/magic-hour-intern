@@ -109,7 +109,26 @@ class SubtitleRenderer:
 
         return img
 
-    def _render_v3(self, state: SubtitleState, img: Image.Image) -> Image.Image:
+    def render_layers(self, state: SubtitleState) -> tuple[Image.Image, Image.Image]:
+        """Rasterize approved support and glyphs separately for text blending.
+
+        Uses the same measured dynamic draw path. This method never selects a
+        blend mode or adapts styling; the compositor consumes resolved intent.
+        """
+        if state.visual_style is not None and state.visual_style != self.style:
+            key = repr(state.visual_style)
+            if key not in self._caption_renderers:
+                if len(self._caption_renderers) >= 16:
+                    self._caption_renderers.pop(next(iter(self._caption_renderers)))
+                self._caption_renderers[key] = SubtitleRenderer(self.video, state.visual_style)
+            return self._caption_renderers[key].render_layers(replace(state, visual_style=None))
+        if not self.style_behavior.is_dynamic:
+            raise ValueError("Text blending requires measured dynamic glyph states")
+        background = _hex_to_rgba(state.background_color) if state.background_color else (0, 0, 0, 0)
+        support = Image.new("RGBA", (self.width, self.height), background)
+        return self._render_v3(state, support, separate_layers=True)
+
+    def _render_v3(self, state: SubtitleState, img: Image.Image, *, separate_layers=False):
         """Shared measured runs, whole-word script shaping, and shadow-only contrast."""
         from math import floor, ceil
         runs = []
@@ -127,7 +146,7 @@ class SubtitleRenderer:
                                    word.font_role, word.scale, word.resolved_font_path)
             runs.append((word, run, x, y))
         if not runs:
-            return img
+            return (img, Image.new("RGBA", img.size)) if separate_layers else img
         ink_left = floor(min(x + r.bbox[0] for w, r, x, y in runs))
         ink_top = floor(min(y + r.bbox[1] for w, r, x, y in runs))
         ink_right = ceil(max(x + r.bbox[2] for w, r, x, y in runs))
@@ -226,7 +245,13 @@ class SubtitleRenderer:
                     if word.font_role in (FontRole.HIGHLIGHT, FontRole.NUMERIC)
                     else self.font_color
                 )
-            if (word.resolved_edge_alpha is not None and word.resolved_weight_boost and self.style.outline_width > 0
+            if separate_layers and self.style.outline_width > 0 and self.style.outline_alpha > 0:
+                # Ordinary support stays outside the blended fill mask.
+                run.draw(ImageDraw.Draw(img), (x, y), (0, 0, 0, 0),
+                         stroke_width=self.style.outline_width + word.resolved_weight_boost,
+                         stroke_fill=(*self.outline_color[:3], round((word.resolved_edge_alpha
+                             if word.resolved_edge_alpha is not None else self.style.outline_alpha) * word.opacity)))
+            if (not separate_layers and word.resolved_edge_alpha is not None and word.resolved_weight_boost and self.style.outline_width > 0
                     and self.style.outline_alpha > 0):
                 # Execute the edge outside the already resolved heavier fill;
                 # a weight boost must not replace a requested dark outline.
@@ -238,15 +263,19 @@ class SubtitleRenderer:
                 draw,
                 (x - left, y - top),
                 (*color[:3], round(255 * word.opacity)),
-                stroke_width=(word.resolved_weight_boost if word.resolved_edge_alpha is not None and word.resolved_weight_boost
+                stroke_width=(word.resolved_weight_boost if separate_layers else (word.resolved_weight_boost if word.resolved_edge_alpha is not None and word.resolved_weight_boost
                               and self.style.outline_alpha > 0 and self.style.outline_width > 0
-                              else max(0, self.style.outline_width, word.resolved_weight_boost)),
+                              else max(0, self.style.outline_width, word.resolved_weight_boost))),
                 stroke_fill=(
                     (*color[:3], round(255 * word.opacity))
                     if word.resolved_weight_boost
                     else (*self.outline_color[:3], round(self.style.outline_alpha * word.opacity))
                 ),
             )
+        if separate_layers:
+            glyphs = Image.new("RGBA", img.size)
+            glyphs.alpha_composite(layer, (left, top))
+            return img, glyphs
         img.alpha_composite(layer, (left, top))
         return img
 

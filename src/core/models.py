@@ -522,6 +522,12 @@ class StyleConfig:
     optical_core_glow_blur_ratio: float = 0.035
     visual_style_plan: Any = None
     caption_style_preset_source: str = "none"
+    # Resolved execution intent; historical plans default to ordinary overlay.
+    text_blend_mode: str = "normal"
+
+    def __post_init__(self):
+        if self.text_blend_mode not in ("normal", "difference"):
+            raise ValueError("text_blend_mode must be normal or difference")
 
 
 @dataclass
