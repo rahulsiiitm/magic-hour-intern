@@ -6,6 +6,9 @@ from dataclasses import dataclass
 
 from .caption_style_presets import (CaptionStylePresetName, CaptionStylePreset, CAPTION_STYLE_PRESETS)
 from src._4_layout.caption_composition import CaptionCompositionPolicy
+from ..palette.palette_registry import PaletteId
+from ..motion.motion_style_plan import MotionStylePlan, MotionProvenance
+from .style_profiles import PlacementPolicyType
 from ..._1_understanding.content_profile import ContentStyleProfile
 from src.core.contracts import PodcastFormat
 
@@ -25,6 +28,14 @@ class CaptionTemplateSpec:
     composition: CaptionCompositionPolicy = CaptionCompositionPolicy()
     version: int = TEMPLATE_REGISTRY_VERSION
     listed: bool = False
+    palette_id: PaletteId | None = None
+    motion: MotionStylePlan | None = None
+    max_lines: int | None = None
+    default_placement: PlacementPolicyType | None = None
+    accent_active_only: bool = False
+    emphasis_threshold: float | None = None
+    emphasis_fraction: float = 1.0
+    emphasis_gap_seconds: float = 0.0
 
 
 LAUNCH_TEMPLATE_IDS = (
@@ -37,6 +48,18 @@ TEMPLATE_CATALOG = {
     for name, preset in CAPTION_STYLE_PRESETS.items()
     if name is not CaptionStylePresetName.PODCAST_SHORT_CLEAN
 }
+TEMPLATE_CATALOG["inline_accent"] = CaptionTemplateSpec(
+    "inline_accent", CAPTION_STYLE_PRESETS[CaptionStylePresetName.INLINE_ACCENT],
+    version=2, listed=True, palette_id=PaletteId.INLINE_MINT, max_lines=2,
+    default_placement=PlacementPolicyType.BOTTOM_CENTER_SAFE, accent_active_only=True,
+    emphasis_threshold=11.0, emphasis_fraction=.45, emphasis_gap_seconds=1.4,
+    motion=MotionStylePlan(caption_enter_enabled=False,
+        caption_enter_scale_start=1., caption_enter_y_offset_ratio=0.,
+        word_reveal_duration_ms=80., highlight_reveal_duration_ms=80.,
+        normal_reveal_scale=1., highlight_reveal_scale=1.,
+        highlight_reveal_kind="fade", word_reveal_delay_ms=0,
+        provenance=MotionProvenance(source="preset", reasons=("template:inline_accent",))),
+)
 TEMPLATE_ALIASES = {"podcast-short-clean": "inline_accent"}
 FALLBACK_TEMPLATE_ID = "normal-subtitle"
 

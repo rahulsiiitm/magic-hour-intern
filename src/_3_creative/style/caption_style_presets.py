@@ -6,6 +6,7 @@ from dataclasses import dataclass, replace
 from enum import Enum
 
 from ..typography.font_profiles import FontCategory, resolve_font_profile
+from ..palette.palette_registry import PaletteId, resolve_palette
 from src.core.models import StyleConfig
 from .style_profiles import StyleFamily
 from .style_resolver import CaptionStyleMode, select_caption_style_mode
@@ -14,7 +15,6 @@ from ..typography.typography import FONT_REGISTRY, FontPair, resolve_font_pair
 
 
 class CaptionStylePresetName(str, Enum):
-    INLINE_ACCENT = "inline_accent"
     CLEAN_EDITORIAL = "clean-editorial"
     TECH_PREMIUM = "tech-premium"
     EDUCATIONAL_FOCUS = "educational-focus"
@@ -29,6 +29,7 @@ class CaptionStylePresetName(str, Enum):
     PODCAST_SHORT_SIGNATURE = "podcast-short-signature"
     UNIVERSAL_FALLBACK = "universal-fallback"
     NORMAL_SUBTITLE = "normal-subtitle"
+    INLINE_ACCENT = "inline_accent"
 
 
 class AnimationPolicy(str, Enum):
@@ -230,6 +231,16 @@ CAPTION_STYLE_PRESETS[CaptionStylePresetName.NORMAL_SUBTITLE] = CaptionStylePres
 CAPTION_STYLE_PRESETS[CaptionStylePresetName.INLINE_ACCENT] = replace(
     CAPTION_STYLE_PRESETS[CaptionStylePresetName.PODCAST_SHORT_CLEAN],
     name=CaptionStylePresetName.INLINE_ACCENT,
+    primary_font="inter_bold", hero_font="inter_bold",
+    font_size_multiplier=.82, hero_scale=1.0, hero_color=resolve_palette(PaletteId.INLINE_MINT).accent,
+    uppercase=True, primary_tracking_em=-.01, highlight_tracking_em=-.01,
+    hero_baseline_adjustment_em=0., max_emphasis_words=1,
+    animation_policy=AnimationPolicy.RESTRAINED,
+    caption_enter_enabled=False, caption_enter_scale_start=1.,
+    caption_enter_y_offset_ratio=0., word_reveal_duration_ms=80,
+    highlight_reveal_duration_ms=80, hero_reveal_scale_start=1.,
+    shadow_alpha=155, shadow_offset_ratio=.02, shadow_blur_ratio=.035,
+    glow_enabled=False,
 )
 
 FONT_FAMILY_BY_KEY = {

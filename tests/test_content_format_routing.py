@@ -126,8 +126,8 @@ def test_pipeline_with_manual_content_format(tmp_path):
         assert diag.content_style_profile is not None
         assert diag.content_style_profile.primary_format is ContentFormat.PRODUCT_DEMO
         assert diag.content_style_profile.category is ContentCategory.PRODUCT_TECH
-        assert diag.caption_style_preset == CaptionStylePresetName.TECH_PREMIUM.value
-        assert diag.caption_style_preset_source == "manual_profile"
+        assert diag.caption_style_preset is None  # Auto has no manual template identity
+        assert diag.caption_style_preset_source == "none"
         assert prominence.called
         # Acoustic stress on "this" must not outrank the technical subject.
         assert diag.caption_plans[0].v3_hero_index == 3
@@ -169,8 +169,8 @@ def test_manual_format_overrides_automatic_classification(tmp_path):
         diag = diagnostics.call_args.args[0]
         assert diag.content_format_source == "manual"
         assert diag.content_style_profile.primary_format is ContentFormat.EDUCATIONAL_TUTORIAL
-        assert diag.caption_style_preset == CaptionStylePresetName.EDUCATIONAL_FOCUS.value
-        assert diag.caption_style_preset_source == "manual_profile"
+        assert diag.caption_style_preset is None  # Format evidence does not select a design
+        assert diag.caption_style_preset_source == "none"
 
 
 def test_pipeline_routes_semantics_and_presentation_independently(tmp_path):
@@ -215,9 +215,13 @@ def test_pipeline_routes_semantics_and_presentation_independently(tmp_path):
     assert diag.content_style_profile.presentation_format is PresentationFormat.INTERVIEW
     assert diag.semantic_category is ContentCategory.EDUCATIONAL_TUTORIAL
     assert diag.layout_category is ContentCategory.PODCAST_INTERVIEW
-    assert diag.caption_style_preset == CaptionStylePresetName.EDUCATIONAL_FOCUS.value
+    assert diag.caption_style_preset is None  # Format evidence does not select a design
     assert diag.podcast_format is None
-    assert diag.creative_diagnostics["palette_selection"]["palette_id"].value == "warm-editorial"
+    # The existing Auto route scores a bounded palette; it does not inherit
+    # the old profile-selected manual template's palette.
+    provenance = diag.creative_diagnostics["visual_style_plan"]["provenance"]
+    assert provenance["source"] == "palette_registry"
+    assert provenance["candidate_scores"]
 
 
 def test_web_server_build_pipeline_config_content_format():

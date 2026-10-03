@@ -58,6 +58,7 @@ class CaptionStylePresetTests(unittest.TestCase):
             "podcast-short-signature",
             "universal-fallback",
             "normal-subtitle",
+            "inline_accent",
         )
         self.assertEqual(tuple(item.value for item in CaptionStylePresetName), expected)
         self.assertEqual(
@@ -80,6 +81,10 @@ class CaptionStylePresetTests(unittest.TestCase):
                     self.assertEqual(style.font_path, style.editorial_font_path)
                     self.assertEqual(style.editorial_scale, 1.00)
                     self.assertEqual(style.editorial_word_limit, 0)
+                elif name is CaptionStylePresetName.INLINE_ACCENT:
+                    self.assertEqual(style.font_path, style.editorial_font_path)
+                    self.assertEqual(style.editorial_scale, 1.00)
+                    self.assertEqual(style.editorial_word_limit, 1)
                 else:
                     self.assertNotEqual(style.font_path, style.editorial_font_path)
                     self.assertGreaterEqual(style.editorial_scale, 1.12)

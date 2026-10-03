@@ -1026,6 +1026,9 @@ class LayoutEngine:
                 visible.append(replace(
                     template,
                     is_current=active,
+                    resolved_color=(self.style.highlight_color
+                        if active and index in plan.primary_span else self.style.font_color)
+                        if self.style.accent_active_only else template.resolved_color,
                     scale=word_scale,
                     opacity=word_opacity,
                     y_offset=word_y_shift,

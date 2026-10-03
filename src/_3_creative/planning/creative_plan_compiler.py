@@ -350,6 +350,10 @@ def compile_creative_plan(
     if style is None:
         style = StyleConfig()
 
+    if template is not None:
+        from src._3_creative.style.template_adaptation import adapt_template_plans
+        plans = adapt_template_plans(plans, template, word_prominence)
+
     # 1. Deterministic Video & Plan ID
     v_name = video_name or (getattr(video_info, "path", None) or "video.mp4")
     plan_id = deterministic_plan_id(str(v_name), len(plans), video_info.duration)
@@ -422,7 +426,10 @@ def compile_creative_plan(
     resolved_motion_plans: tuple[MotionStylePlan, ...] = ()
     resolved_transitions: tuple[MotionTransition, ...] = ()
 
-    if is_normal_mode:
+    if template is not None and template.motion is not None:
+        resolved_seq_plan = None
+        resolved_motion_plans = tuple(template.motion for _ in plans)
+    elif is_normal_mode:
         # NORMAL mode: no creative motion modulation
         resolved_seq_plan = None
     else:
@@ -949,6 +956,9 @@ def creative_plan_to_layout_input(
                 orig_plan,
                 treatment_plan=c_cap.treatment,
                 motion_style_plan=c_cap.motion,
+                primary_span=c_cap.primary_span,
+                keyword_spans=c_cap.keyword_spans,
+                v3_hero_index=c_cap.primary_span[0] if c_cap.primary_span else None,
             )
         else:
             projected = orig_plan

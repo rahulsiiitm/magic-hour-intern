@@ -505,6 +505,8 @@ class StyleConfig:
     creative_accent_roles: tuple[SemanticFontRole, ...] = ()
     white_glow_color: tuple[int, int, int] = (255, 255, 255)
     numeric_font_path: str = ""
+    # Layout resolves this into per-state colors before execution is sealed.
+    accent_active_only: bool = False
     color_role: str = ""
     effect_profile: str = ""
     animation_profile: str = ""

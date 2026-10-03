@@ -363,11 +363,13 @@ class StyleV3Tests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             states=self.engine.build_dynamic_states([plan_for('amazing')])
             with patch('src.compositor.run_ffmpeg'), \
-                 patch('src.compositor._compose_final') as final:
+                 patch('src.compositor._compose_final') as final, \
+                 patch('src.compositor.validate_exported_video') as validate:
                 final.side_effect = lambda _source, _overlay, output, *_args, **_kwargs: output.write_bytes(b'video')
                 compose(Path(directory)/'in.mp4',Path(directory)/'out.mp4',states,
                         self.video,self.style,behind_subject=True)
                 self.assertFalse(final.call_args.kwargs['behind_subject'])
+                validate.assert_called_once()
 
 
 class V3BenchmarkTests(unittest.TestCase):

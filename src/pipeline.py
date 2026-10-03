@@ -197,6 +197,7 @@ def run_pipeline(
         resolve_production_template(explicit_template=config.caption_style_preset)
         if config.caption_style_preset is not None else None
     )
+    requested_template_layout = config.layout
     explicit_caption_style_preset = template_selection.template.preset if template_selection else None
     if explicit_caption_style_preset is not None and not style_behavior.is_dynamic:
         raise ValueError("Caption style presets currently require the V3 renderer.")
@@ -448,6 +449,16 @@ def run_pipeline(
     elif config.smart_placement:
         placement_source = "existing-smart-placement"
 
+    if template_selection is not None and template_selection.template.max_lines is not None:
+        config = replace(config, layout=replace(config.layout,
+            max_lines=min(requested_template_layout.max_lines, template_selection.template.max_lines),
+            position=(config.layout.position if config.layout_position_is_manual
+                      or template_selection.template.default_placement is None
+                      else template_selection.template.default_placement.value)),
+            smart_placement=config.smart_placement if smart_placement_explicit else False)
+        if not config.layout_position_is_manual and not config.smart_placement:
+            placement_source = "template-default"
+
     resolved_style, resolved_layout = resolve_visual_config(
         video_info,
         config.style,
@@ -512,6 +523,10 @@ def run_pipeline(
             resolved_style,
             caption_style_preset,
         )
+        if template_selection is not None:
+            from src._3_creative.style.template_adaptation import apply_template_execution_settings
+            resolved_style, resolved_layout = apply_template_execution_settings(
+                resolved_style, resolved_layout, template_selection.template)
         if is_normal_mode:
             resolved_style = replace(resolved_style, editorial_word_limit=0)
         if (
@@ -792,6 +807,9 @@ def run_pipeline(
                 category=semantic_category,
                 word_prominence=word_prominence if word_prominence else None,
             )
+            if template_selection is not None:
+                from src._3_creative.style.template_adaptation import adapt_template_plans
+                plans = adapt_template_plans(plans, template_selection.template, word_prominence)
             creative_diagnostics["prominent_words"] = [
                 {
                     "caption_index": caption_index,
