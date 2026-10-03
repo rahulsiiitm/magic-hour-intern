@@ -470,6 +470,7 @@ class LayoutEngine:
                 plan,
                 placements.get(id(plan)),
             )
+            positioned = self._contain_dynamic_caption(plan, positioned)
             keywords = set(plan.keyword_indices)
             words = plan.caption.words
 
@@ -1542,14 +1543,27 @@ class LayoutEngine:
         self,
         plan: CaptionPlan,
         placement: Placement,
+        *,
+        contain: bool = False,
     ) -> tuple[int, int, int, int]:
         """Compute the exact visual bounding box (left, top, right, bottom) of the positioned caption.
 
         Reuses the exact run measurement, slot positioning, and shadow padding
         as Renderer._render_v3 to eliminate any drift.
+        Proposal validation uses raw geometry by default; ``contain=True``
+        measures the geometry emitted by build_dynamic_states.
         """
-        from math import floor, ceil
         positioned = self._position_dynamic_caption(plan, placement)
+        if contain:
+            positioned = self._contain_dynamic_caption(plan, positioned)
+        if not positioned:
+            return (placement.x, placement.y, placement.x + placement.width, placement.y + placement.height)
+        return self._positioned_visual_bbox(plan, positioned)
+
+    def _positioned_visual_bbox(
+        self, plan: CaptionPlan, positioned: list[tuple[int, RenderedWord]],
+    ) -> tuple[int, int, int, int]:
+        from math import floor, ceil
         runs = []
         for word_index, rw in positioned:
             if not rw.text:
@@ -1560,7 +1574,7 @@ class LayoutEngine:
             y = rw.y
             runs.append((rw, run, x, y))
         if not runs:
-            return (placement.x, placement.y, placement.x + placement.width, placement.y + placement.height)
+            return (0, 0, 0, 0)
         ink_left = floor(min(x + r.bbox[0] for w, r, x, y in runs))
         ink_top = floor(min(y + r.bbox[1] for w, r, x, y in runs))
         ink_right = ceil(max(x + r.bbox[2] for w, r, x, y in runs))
@@ -1568,6 +1582,33 @@ class LayoutEngine:
         pad = shadow_padding(self.style)
         offset = max(0, getattr(self.style, "shadow_offset", 0))
         return (ink_left - pad, ink_top - pad, ink_right + pad + offset, ink_bottom + pad + offset)
+
+    def _contain_dynamic_caption(
+        self, plan: CaptionPlan, positioned: list[tuple[int, RenderedWord]],
+    ) -> list[tuple[int, RenderedWord]]:
+        """Clamp the complete landscape render envelope once, before reveal.
+
+        Slot widths are not ink bounds: overhang and effect padding can cross
+        an edge even when the placement rectangle fits. Keep proposal measurement
+        unmodified for Layer 3 validation; containment owns emitted geometry only.
+        Portrait uses its established placement contract unchanged.
+        """
+        if is_portrait(self.video) or not self.style_behavior.is_dynamic or not positioned:
+            return positioned
+        from math import ceil, floor
+
+        safe = self.constraints.safe_area
+        left = ceil(max(0, self.layout.margin_x, safe.left))
+        right = floor(min(self.video.width, self.video.width - self.layout.margin_x, safe.right))
+        top = ceil(max(0, self.layout.margin_y, safe.top))
+        bottom = floor(min(self.video.height, self.video.height - self.layout.margin_y, safe.bottom))
+        x0, y0, x1, y1 = self._positioned_visual_bbox(plan, positioned)
+        if x1 - x0 > right - left or y1 - y0 > bottom - top:
+            raise ValueError("Caption render envelope exceeds the available safe area; fit or wrap the caption before rendering")
+        dx = max(left - x0, min(0, right - x1))
+        dy = max(top - y0, min(0, bottom - y1))
+        return [(index, replace(word, x=word.x + dx, y=word.y + dy))
+                for index, word in positioned]
 
     def dynamic_line_count(self, plan: CaptionPlan) -> int:
         """Return the measured line count for a dynamic caption."""
@@ -2230,3 +2271,57 @@ def fit_caption_font_size(
     diagnostics["fit_scale_ratio"] = round(current_size / preferred_size, 3)
     diagnostics["overflow_reduced"] = current_size < preferred_size
     return current_size, diagnostics
+
+
+def approve_execution_geometry(states, plans, video, style, layout):
+    """Final Layer 4 measurement after late typography/weight decisions.
+
+    Layout states before this gate are provisional. One caption receives one
+    shared fit/translation across its full animated footprint, preserving anchor
+    stability. No placement candidate selection or creative decisions occur here.
+    """
+    from math import ceil, floor
+    from src._4_layout.text_measurement import measure_rendered_word_bounds
+    engine = LayoutEngine(video, style, layout)
+    safe = engine.constraints.safe_area
+    left = ceil(max(0, layout.margin_x, safe.left))
+    top = ceil(max(0, layout.margin_y, safe.top))
+    right = floor(min(video.width, video.width - layout.margin_x, safe.right))
+    bottom = floor(min(video.height, video.height - layout.margin_y, safe.bottom))
+    result = list(states)
+    groups = {}
+    for index, state in enumerate(result):
+        if not state.rendered_words:
+            continue
+        onset = min(word.raw_start for word in state.rendered_words)
+        caption_index = next((i for i, plan in enumerate(plans)
+                              if plan.caption.start - .001 <= onset <= plan.caption.end + .001), index)
+        groups.setdefault(caption_index, []).append(index)
+    records = []
+    for caption_index, indices in groups.items():
+        factor = 1.0
+        for attempt in range(4):
+            bounds = [measure_rendered_word_bounds(result[i].visual_style or style, word)
+                      for i in indices for word in result[i].rendered_words]
+            x0, y0 = min(b[0] for b in bounds), min(b[1] for b in bounds)
+            x1, y1 = max(b[2] for b in bounds), max(b[3] for b in bounds)
+            if x1 - x0 <= right - left and y1 - y0 <= bottom - top:
+                break
+            if attempt == 3 or right <= left or bottom <= top:
+                raise ValueError("Final caption glyph footprint cannot fit inside the configured safe area")
+            shrink = min((right - left) / max(1, x1 - x0),
+                         (bottom - top) / max(1, y1 - y0)) * .98
+            factor *= shrink
+            for i in indices:
+                result[i] = replace(result[i], rendered_words=[replace(word,
+                    scale=word.scale * shrink,
+                    x=round(x0 + (word.x - x0) * shrink),
+                    y=round(y0 + (word.y - y0) * shrink)) for word in result[i].rendered_words])
+        dx = max(left - x0, min(0, right - x1))
+        dy = max(top - y0, min(0, bottom - y1))
+        if dx or dy:
+            for i in indices:
+                result[i] = replace(result[i], rendered_words=[replace(word, x=word.x + dx, y=word.y + dy)
+                                                              for word in result[i].rendered_words])
+        records.append(dict(caption_index=caption_index, scale=factor, dx=dx, dy=dy))
+    return result, records

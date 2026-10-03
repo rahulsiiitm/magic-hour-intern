@@ -1,0 +1,133 @@
+"""Bounded Layer 3 readability support from final-region sampled evidence.
+
+Runs after creative and subject-palette styling. It may resolve an existing
+dark stroke, but never changes foreground colors, geometry or motion.
+"""
+from dataclasses import replace
+from math import ceil, floor
+
+import numpy as np
+
+from src.core.models import FontRole, StyleConfig, SubtitleState, VideoInfo, FrameAnalysis
+from .visual_style_plan import ContrastPolicy
+
+# Tiny highlights do not justify a caption-wide treatment. Broad failures do.
+MIN_POOR_CONTRAST_FRACTION = 0.20
+MAX_EVIDENCE_DISTANCE_SECONDS = 0.5
+MAX_SUPPORT_EDGE_WIDTH = 2
+MAX_SUPPORT_EDGE_ALPHA = 220
+
+
+def _relative_luma(values):
+    channel = np.asarray(values, dtype=float) / 255
+    return np.where(channel <= .04045, channel / 12.92, ((channel + .055) / 1.055) ** 2.4)
+
+
+def _color_luma(color):
+    rgb = [int(color[i:i + 2], 16) for i in (1, 3, 5)]
+    return float(np.dot(_relative_luma(rgb), (.2126, .7152, .0722)))
+
+
+def _measure_local_evidence(state, style, video, boxes, frame, policy):
+    height, width = frame.gray_map.shape[:2]
+    samples, contrasts, colors = [], [], []
+    for word, (left, top, right, bottom) in zip(state.rendered_words, boxes, strict=True):
+        if not word.text or word.opacity <= 0 or word.visible_characters == 0:
+            continue
+        x0, y0 = max(0, floor(left * width / video.width)), max(0, floor(top * height / video.height))
+        x1, y1 = min(width, ceil(right * width / video.width)), min(height, ceil(bottom * height / video.height))
+        pixels = frame.gray_map[y0:y1, x0:x1].astype(float).ravel()
+        if not pixels.size:
+            continue
+        color = word.resolved_color or (style.highlight_color if word.font_role in (FontRole.HIGHLIGHT, FontRole.NUMERIC) else style.font_color)
+        foreground = _color_luma(color)
+        # Existing dark backing already supplies separation; do not stack support.
+        if style.backplate_enabled:
+            pixels = pixels * (1 - style.backplate_alpha / 255) + int(style.backplate_color[1:3], 16) * style.backplate_alpha / 255
+        background = _relative_luma(pixels)
+        ratio = (np.maximum(foreground, background) + .05) / (np.minimum(foreground, background) + .05)
+        samples.extend(pixels); contrasts.extend(ratio); colors.append(color)
+    if not samples:
+        return None
+    poor_fraction = float(np.mean(np.asarray(contrasts) < policy.target_contrast_ratio))
+    p10 = float(np.percentile(contrasts, 10))
+    return samples, colors, {"sample_timestamp": frame.timestamp,
+        "local_luma_mean": round(float(np.mean(samples)), 3),
+        "local_luma_p90": round(float(np.percentile(samples, 90)), 3),
+        "contrast_p10": round(p10, 3),
+        "poor_contrast_fraction": round(poor_fraction, 3),
+        "foreground_colors": sorted(set(colors))}
+
+
+def apply_local_readability_support(
+    states: list[SubtitleState], base: StyleConfig, video: VideoInfo,
+    analyses: list[FrameAnalysis], regions: list[list[tuple[int, int, int, int]]],
+    policy: ContrastPolicy,
+) -> tuple[list[SubtitleState], list[dict]]:
+    """Resolve support using local gray-map pixels under final visible words.
+
+    Missing/distant evidence leaves styling unchanged. Existing scene-cut
+    evidence prevents borrowing a sample from the other side of a known cut.
+    Grayscale evidence yields a WCAG-informed luminance proxy, not RGB WCAG.
+    """
+    frames = [f for f in analyses if isinstance(f.gray_map, np.ndarray) and f.gray_map.size]
+    cuts = sorted(f.timestamp for f in analyses if f.scene_cut)
+    result, records = [], []
+    for index, (state, boxes) in enumerate(zip(states, regions, strict=True)):
+        style = state.visual_style or base
+        record = {"state_index": index, "start": state.start, "end": state.end,
+                  "regions": boxes, "treatment": "unchanged"}
+        frame = min(frames, key=lambda f: abs(f.timestamp - state.start)) if frames else None
+        if frame is None or abs(frame.timestamp - state.start) > MAX_EVIDENCE_DISTANCE_SECONDS or any(
+            min(frame.timestamp, state.start) < cut <= max(frame.timestamp, state.start) for cut in cuts
+        ):
+            record["reason"] = "local_evidence_unavailable"
+            result.append(state); records.append(record)
+            continue
+        # A held state can see moving imagery or a cut while its anchor stays
+        # fixed. Cover its entire display interval using existing samples.
+        candidates = [frame] + [f for f in frames if state.start < f.timestamp < state.end]
+        measured = [e for f in candidates
+                    if (e := _measure_local_evidence(state, style, video, boxes, f, policy)) is not None]
+        if not measured:
+            record["reason"] = "empty_visible_region"
+            result.append(state); records.append(record)
+            continue
+        bright = [e for e in measured if e[2]["local_luma_p90"] >= 135]
+        samples, colors, evidence = max(bright or measured, key=lambda e: e[2]["poor_contrast_fraction"])
+        record.update(evidence)
+        poor_fraction = evidence["poor_contrast_fraction"]
+        p10 = evidence["contrast_p10"]
+        existing_dark_edge = (style.outline_width >= 1 and style.outline_alpha >= 200
+                              and _color_luma(style.outline_color) < .05
+                              and all(not w.resolved_weight_boost or w.resolved_edge_alpha is not None
+                                      for w in state.rendered_words))
+        if record["local_luma_p90"] < 135:
+            record["reason"] = "outside_bright_background_scope"
+            result.append(state); records.append(record)
+            continue
+        if poor_fraction < MIN_POOR_CONTRAST_FRACTION or existing_dark_edge:
+            record["reason"] = "adequate_contrast" if not existing_dark_edge else "existing_dark_edge"
+            result.append(state); records.append(record)
+            continue
+        if not policy.allow_edge_strengthening:
+            record["reason"] = "edge_support_disallowed"
+            result.append(state); records.append(record)
+            continue
+        # Smallest opacity meeting the permitted contrast target against local
+        # bright evidence. Bound both opacity and width; never change the hue.
+        background = float(np.percentile(samples, 90))
+        foreground = min(_color_luma(color) for color in colors)
+        alpha = next((a for a in range(1, MAX_SUPPORT_EDGE_ALPHA + 1)
+                      if (foreground + .05) / (float(_relative_luma(background * (1 - a / 255))) + .05)
+                      >= policy.target_contrast_ratio), MAX_SUPPORT_EDGE_ALPHA)
+        width = 2 if poor_fraction >= .75 and p10 < 1.5 else 1
+        supported = replace(style, outline_color="#000000", outline_width=max(style.outline_width, min(width, MAX_SUPPORT_EDGE_WIDTH)),
+                            outline_alpha=min(MAX_SUPPORT_EDGE_ALPHA, max(style.outline_alpha if style.outline_width > 0 else 0, alpha)))
+        result.append(replace(state, visual_style=supported, rendered_words=[
+            replace(word, resolved_edge_alpha=supported.outline_alpha) for word in state.rendered_words
+        ]))
+        record.update(treatment="dark_edge", outline_width=supported.outline_width,
+                      outline_alpha=supported.outline_alpha, reason="local_low_contrast")
+        records.append(record)
+    return result, records

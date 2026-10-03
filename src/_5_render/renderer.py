@@ -226,11 +226,21 @@ class SubtitleRenderer:
                     if word.font_role in (FontRole.HIGHLIGHT, FontRole.NUMERIC)
                     else self.font_color
                 )
+            if (word.resolved_edge_alpha is not None and word.resolved_weight_boost and self.style.outline_width > 0
+                    and self.style.outline_alpha > 0):
+                # Execute the edge outside the already resolved heavier fill;
+                # a weight boost must not replace a requested dark outline.
+                run.draw(draw, (x - left, y - top),
+                         (*color[:3], round(255 * word.opacity)),
+                         stroke_width=word.resolved_weight_boost + self.style.outline_width,
+                         stroke_fill=(*self.outline_color[:3], round(word.resolved_edge_alpha * word.opacity)))
             run.draw(
                 draw,
                 (x - left, y - top),
                 (*color[:3], round(255 * word.opacity)),
-                stroke_width=max(0, self.style.outline_width, word.resolved_weight_boost),
+                stroke_width=(word.resolved_weight_boost if word.resolved_edge_alpha is not None and word.resolved_weight_boost
+                              and self.style.outline_alpha > 0 and self.style.outline_width > 0
+                              else max(0, self.style.outline_width, word.resolved_weight_boost)),
                 stroke_fill=(
                     (*color[:3], round(255 * word.opacity))
                     if word.resolved_weight_boost
