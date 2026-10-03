@@ -484,9 +484,9 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
     def handle_presets(self):
         from src._3_creative.style.template_registry import LAUNCH_TEMPLATE_IDS
         presets = [
-            {"id": "auto", "label": "Auto Profile (Transcript + Visual)",
-             "description": "Classify the content, then select a bounded production template"},
-            *[{"id": template_id, "label": template_id.replace("-", " ").title(),
+            {"id": "auto", "label": "Auto",
+             "description": "Independent caption design (existing creative route)"},
+            *[{"id": template_id, "label": template_id.replace("-", " ").replace("_", " ").title(),
                "description": "Renderer-backed caption template"}
               for template_id in LAUNCH_TEMPLATE_IDS],
         ]

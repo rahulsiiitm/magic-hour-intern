@@ -34,44 +34,21 @@ def profile(content_format, category, tone=ProfileTone.CALM):
     )
 
 
-@pytest.mark.parametrize("content_format,category,expected", [
-    (ContentFormat.EDUCATIONAL_TUTORIAL, ContentCategory.EDUCATIONAL_TUTORIAL, CaptionStylePresetName.EDUCATIONAL_FOCUS),
-    (ContentFormat.PRODUCT_DEMO, ContentCategory.PRODUCT_TECH, CaptionStylePresetName.TECH_PREMIUM),
-    (ContentFormat.HIGH_ENERGY_ENTERTAINMENT, ContentCategory.SOCIAL_ENTERTAINMENT, CaptionStylePresetName.SOCIAL_PUNCH),
-    (ContentFormat.HIGH_ENERGY_ENTERTAINMENT, ContentCategory.SPORTS, CaptionStylePresetName.SOCIAL_PUNCH),
-    (ContentFormat.CINEMATIC_EMOTIONAL, ContentCategory.CINEMATIC_STORY, CaptionStylePresetName.CINEMATIC_MINIMAL),
-])
-def test_profile_resolves_registered_renderer_template(content_format, category, expected):
-    selection = resolve_production_template(profile(content_format, category))
-    assert selection.preset is expected
-    assert selection.version == 1
-    assert selection.fallback is False
+@pytest.mark.parametrize("content_format", list(ContentFormat))
+def test_profiles_cannot_select_manual_designs(content_format):
+    context = profile(content_format, ContentCategory.OTHER)
+    assert resolve_production_template(context).fallback
+    selected = resolve_production_template(context, explicit_template="inline_accent")
+    assert selected.template_id == "inline_accent"
+    assert selected.preset is CaptionStylePresetName.INLINE_ACCENT
 
 
-def test_tone_changes_only_within_compatible_template_family():
-    base = profile(ContentFormat.PODCAST_INTERVIEW, ContentCategory.PODCAST_INTERVIEW)
-    assert resolve_production_template(base).preset is CaptionStylePresetName.PODCAST_SHORT_CLEAN
-    reflective = replace(base, tone=ProfileTone.REFLECTIVE)
-    assert resolve_production_template(reflective).preset is CaptionStylePresetName.PODCAST_SHORT_CLEAN
-
-
-def test_short_podcast_uses_standard_clean_template():
-    base = profile(ContentFormat.PODCAST_INTERVIEW, ContentCategory.PODCAST_INTERVIEW)
-    selection = resolve_production_template(
-        base, podcast_format=PodcastFormat.SHORT_CLIP
-    )
-    assert selection.preset is CaptionStylePresetName.PODCAST_SHORT_CLEAN
-    assert "delivery:short-clip" in selection.reason_codes
-
-
-def test_unknown_profile_uses_explicit_clean_fallback():
-    selection = resolve_production_template(
-        profile(ContentFormat.UNKNOWN, ContentCategory.OTHER)
-    )
-    # Unknown content uses the conventional safe template.
-    assert selection.preset is CaptionStylePresetName.NORMAL_SUBTITLE
-    assert selection.fallback is True
-    assert "fallback:unknown-profile" in selection.reason_codes
+def test_legacy_alias_has_one_canonical_identity():
+    alias = resolve_production_template(explicit_template="podcast-short-clean")
+    canonical = resolve_production_template(explicit_template="inline_accent")
+    assert alias.template is canonical.template
+    assert alias.template_id == "inline_accent"
+    assert "podcast-short-clean" not in TEMPLATE_CATALOG
 
 
 @pytest.mark.parametrize("template_id", TEMPLATE_CATALOG)

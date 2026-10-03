@@ -14,6 +14,7 @@ from ..typography.typography import FONT_REGISTRY, FontPair, resolve_font_pair
 
 
 class CaptionStylePresetName(str, Enum):
+    INLINE_ACCENT = "inline_accent"
     CLEAN_EDITORIAL = "clean-editorial"
     TECH_PREMIUM = "tech-premium"
     EDUCATIONAL_FOCUS = "educational-focus"
@@ -224,6 +225,12 @@ CAPTION_STYLE_PRESETS[CaptionStylePresetName.NORMAL_SUBTITLE] = CaptionStylePres
     True, 45, 60, 0.060, 0.94,
 )
 
+
+# Canonical design identity; the legacy ID remains an explicit input alias.
+CAPTION_STYLE_PRESETS[CaptionStylePresetName.INLINE_ACCENT] = replace(
+    CAPTION_STYLE_PRESETS[CaptionStylePresetName.PODCAST_SHORT_CLEAN],
+    name=CaptionStylePresetName.INLINE_ACCENT,
+)
 
 FONT_FAMILY_BY_KEY = {
     "akzidenz_grotesk_medium": "Akzidenz Grotesk",

@@ -1,7 +1,7 @@
 # Manual caption template authority
 
 Manual and Auto are separate experiences. The six launch manual IDs are
-podcast-short-clean, clean-editorial, educational-focus, tech-premium,
+inline_accent, clean-editorial, educational-focus, tech-premium,
 social-punch and cinematic-minimal. Existing additional preset IDs remain
 accepted for CLI compatibility; they are not launch catalog entries.
 
@@ -20,3 +20,7 @@ Geometry and approved contrast adaptations remain deterministic safety passes.
 
 Both inputs compile through CreativePlan. See DAY32_PLAN_BOUNDARY.md for draft,
 finalization, serialization, replay, source identity and export validation.
+
+`podcast-short-clean` is an explicit input alias for `inline_accent`, not a second
+production identity. Content profiles never select manual catalog designs. Saved
+finalized plans retain their original ID/revision and resolved execution values.
