@@ -482,14 +482,13 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
         self.send_json(samples)
 
     def handle_presets(self):
+        from src._3_creative.style.template_registry import LAUNCH_TEMPLATE_IDS
         presets = [
-            {"id": "auto", "label": "Auto Profile (Transcript + Visual)", "description": "Classify the content, then select a bounded production template"},
-            {"id": CaptionStylePresetName.CLEAN_EDITORIAL.value, "label": "Clean Editorial", "description": "High readability, elegant display serifs"},
-            {"id": CaptionStylePresetName.TECH_PREMIUM.value, "label": "Tech Premium", "description": "Modern technical sans with vibrant accents"},
-            {"id": CaptionStylePresetName.SOCIAL_PUNCH.value, "label": "Social Punch", "description": "High impact, energetic word reveals"},
-            {"id": CaptionStylePresetName.CINEMATIC_MINIMAL.value, "label": "Cinematic Minimal", "description": "Subtle italic accents and soft reveal"},
-            {"id": CaptionStylePresetName.EDUCATIONAL_FOCUS.value, "label": "Educational Focus", "description": "Clear structure and emphasized takeaways"},
-            {"id": CaptionStylePresetName.PODCAST_SHORT_CLEAN.value, "label": "Podcast Short Clean", "description": "Restrained conversational subtitles"},
+            {"id": "auto", "label": "Auto Profile (Transcript + Visual)",
+             "description": "Classify the content, then select a bounded production template"},
+            *[{"id": template_id, "label": template_id.replace("-", " ").title(),
+               "description": "Renderer-backed caption template"}
+              for template_id in LAUNCH_TEMPLATE_IDS],
         ]
         formats = [
             {"id": "auto", "label": "Auto Detect (Multimodal)", "description": "Infer content format from transcript and visual signals"},

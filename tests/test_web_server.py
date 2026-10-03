@@ -48,3 +48,13 @@ def test_standard_v3_does_not_enable_profile_routing(tmp_path):
     assert config.creative_style is False
     assert config.dynamic_captions is True
     assert config.ai_creative is False
+
+
+def test_studio_catalog_uses_production_template_ids():
+    from unittest.mock import Mock
+    from web.server import StudioRequestHandler
+    from src._3_creative.style.template_registry import LAUNCH_TEMPLATE_IDS
+    handler = Mock()
+    StudioRequestHandler.handle_presets(handler)
+    payload = handler.send_json.call_args.args[0]
+    assert [item["id"] for item in payload["presets"]] == ["auto", *LAUNCH_TEMPLATE_IDS]
