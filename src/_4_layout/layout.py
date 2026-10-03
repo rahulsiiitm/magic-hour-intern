@@ -518,6 +518,18 @@ class LayoutEngine:
                         ))
 
                 first_emitted_index = calibrated_intervals[0][0] if calibrated_intervals else None
+                if (engine.composition_policy is not None
+                        and engine.composition_policy.whole_caption_reveal
+                        and calibrated_intervals):
+                    # Reuse ordinary approved slots and V3 opacity execution;
+                    # displaying a phrase never changes its source word timings.
+                    block_states, _, _ = engine._v3_word_states(
+                        plan, positioned, len(words)-1,
+                        calibrated_intervals[0][1], caption_end_bound,
+                        caption_entrance=True, motion_plan=engine_motion_plan)
+                    states.extend(block_states)
+                    state_plans.extend([plan] * len(block_states))
+                    continue
                 for active_index, c_start, c_end, aligned_s, prev_e, gap, _offset, clamped, clamp_reason in calibrated_intervals:
                     actual_visual_start = c_start
                     word_states, anim_dur, anim_status = engine._v3_word_states(
@@ -1002,6 +1014,8 @@ class LayoutEngine:
                 # MotionStylePlan so execution truth matches the motion authority.
                 offset_ms = motion_plan.perceptual_word_offset_ms
                 w_rev_t = w_obj.visual_reveal_time(offset_ms) if hasattr(w_obj, "visual_reveal_time") else (w_aligned_s + offset_ms / 1000.0)
+                if self.composition_policy is not None and self.composition_policy.whole_caption_reveal:
+                    w_rev_t = plan.caption.start + max(0., offset_ms) / 1000.
 
                 if is_phrase_completing and index in phrase_span_indices:
                     # The final phrase token still owns its opacity clock. The
@@ -1964,7 +1978,8 @@ class LayoutEngine:
         padding = shadow_padding(self.style)
         cursor = padding
         offsets = []
-        gap = max(1, round(self.style.font_size * DYNAMIC_STYLE_DEFAULTS.line_gap_frac))
+        multiplier = self.composition_policy.line_gap_multiplier if self.composition_policy else 1.
+        gap = max(1, round(self.style.font_size * DYNAMIC_STYLE_DEFAULTS.line_gap_frac * multiplier))
         for line in lines:
             bounds = [measure_word(self.style, tokens[i].text, self._font_role(plan, i),
                       self._dynamic_word_max_scale(plan, i), self._resolved_path(plan, i)).bbox

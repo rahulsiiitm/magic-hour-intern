@@ -33,6 +33,8 @@ class CaptionCompositionPolicy:
     # same; LayoutEngine falls back to ordinary WORD reveal when the span or
     # resolved geometry is not safe for a shared settle.
     phrase_accumulate: bool = False
+    # Group reveal uses the already-measured complete caption at speech onset.
+    whole_caption_reveal: bool = False
 
     def __post_init__(self) -> None:
         span = self.hero_span
