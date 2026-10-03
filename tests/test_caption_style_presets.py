@@ -61,6 +61,7 @@ class CaptionStylePresetTests(unittest.TestCase):
             "inline_accent",
             "monochrome_microtype",
             "redline_kinetic",
+            "handwritten_hero",
         )
         self.assertEqual(tuple(item.value for item in CaptionStylePresetName), expected)
         self.assertEqual(
@@ -91,7 +92,7 @@ class CaptionStylePresetTests(unittest.TestCase):
                     self.assertEqual(style.font_path, style.editorial_font_path)
                     self.assertEqual(style.editorial_scale, 1.00)
                     self.assertEqual(style.editorial_word_limit, 0)
-                elif name is CaptionStylePresetName.REDLINE_KINETIC:
+                elif name in (CaptionStylePresetName.REDLINE_KINETIC, CaptionStylePresetName.HANDWRITTEN_HERO):
                     self.assertNotEqual(style.font_path, style.editorial_font_path)
                     self.assertEqual(style.editorial_scale, 1.00)
                     self.assertEqual(style.editorial_word_limit, 1)

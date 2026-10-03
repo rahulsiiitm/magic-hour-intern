@@ -14,6 +14,7 @@ PALETTE_REGISTRY_VERSION = 1
 
 
 class PaletteId(str, Enum):
+    HANDWRITTEN_LIME = "handwritten-neutral-lime"
     INLINE_MINT = "inline-neutral-mint"
     MICRO_MONO = "microtype-monochrome"
     MICRO_MONO_DARK = "microtype-monochrome-dark"
@@ -37,6 +38,7 @@ class PaletteSelection:
 
 
 _PALETTES = {
+    PaletteId.HANDWRITTEN_LIME: ("#FFFFFF", "#ADFF00", (173, 255, 0)),
     PaletteId.INLINE_MINT: ("#AEB4B2", "#77EAC4", (119, 234, 196)),
     PaletteId.MICRO_MONO: ("#D8D8D8", "#D8D8D8", (216, 216, 216)),
     PaletteId.MICRO_MONO_DARK: ("#252525", "#252525", (37, 37, 37)),

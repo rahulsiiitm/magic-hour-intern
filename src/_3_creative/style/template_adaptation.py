@@ -30,7 +30,7 @@ def apply_template_execution_settings(style, layout, template, video_info=None):
                         optical_core_glow_enabled=False, accent_active_only=False)
         layout = replace(layout, min_scale=1., max_scale=1.,
                          margin_x=max(layout.margin_x, round(video_info.width * .07)) if video_info else layout.margin_x)
-    if template.kinetic_grammar:
+    if template.kinetic_grammar or template.handwritten_grammar:
         style = replace(style, normal_scale=1., active_scale_delta=0.,
                         creative_accent_roles=(), opening_fade_duration_ms=0,
                         black_glow_enabled=False, optical_core_glow_enabled=False,
@@ -38,6 +38,8 @@ def apply_template_execution_settings(style, layout, template, video_info=None):
         # The grammar may have support/hero/support rows even when the caller
         # supplied the ordinary two-line default. All rows remain measured.
         layout = replace(layout, max_lines=3)
+    if template.handwritten_grammar:
+        layout = replace(layout, max_scale=1.)
     return style, layout
 
 
@@ -48,6 +50,10 @@ def adapt_template_plans(plans, template, word_prominence=None):
     The strongest eligible phrases win; accents never occupy adjacent blocks.
     """
     if template.kinetic_grammar and plans and all(p.design_intensity for p in plans):
+        return list(plans)
+    if template.handwritten_grammar and plans and all(
+            any(reason.startswith("handwritten:") for reason in p.prominence_reasons)
+            for p in plans):
         return list(plans)
     if template.emphasis_threshold is None:
         return list(plans)
@@ -83,6 +89,9 @@ def adapt_template_plans(plans, template, word_prominence=None):
         prominence_reasons=(*p.prominence_reasons,
             "template:accent-selected" if i in selected else "template:quiet-budget"))
         for i, p in enumerate(ranked)]
+    if template.handwritten_grammar:
+        from .handwritten_treatments import compile_handwritten_treatments
+        return compile_handwritten_treatments(adapted, template)
     if template.kinetic_grammar:
         from .redline_treatments import compile_redline_treatments
         return compile_redline_treatments(adapted, template)

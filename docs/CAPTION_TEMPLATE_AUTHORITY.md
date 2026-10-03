@@ -1,7 +1,7 @@
 # Manual caption template authority
 
 Manual and Auto are separate experiences. The six launch manual IDs are
-inline_accent, clean-editorial, educational-focus, tech-premium,
+inline_accent, clean-editorial, educational-focus, handwritten_hero,
 redline_kinetic and monochrome_microtype. Existing additional preset IDs remain
 accepted for CLI compatibility; they are not launch catalog entries.
 
@@ -55,7 +55,7 @@ compiler. Finalization seals all resolved state colors, geometry, support and
 motion. Replay consumes approved execution without consulting the catalog or
 repeating inference. The renderer is unchanged.
 
-The remaining three launch entries retain their previous implementations until
+The remaining two launch entries retain their previous implementations until
 individually migrated to the frozen reference families. They are not claimed to
 be finished designs.
 
@@ -153,3 +153,52 @@ unit reveal factors and direct block replacement. No bounce, rotation, base Y
 motion, zoom, AI calls or renderer-side creative decisions are added. The existing
 contrast/readability and cut-tail passes run before finalization. The renderer,
 compositor, ASR and alignment algorithms are unchanged.
+
+
+## handwritten_hero (revision 2)
+
+The launch catalog migrates tech-premium to this design identity; tech-premium
+remains an explicit selection alias. The original preset remains available as a
+low-level compatibility primitive. Saved finalized plans keep their historical
+identity, typography and approved execution; catalog migration never restyles them.
+
+Support uses the actual bundled Kalam Regular 400 (library_kalam_kalam_regular,
+Kalam-Regular.ttf). The registry's caveat_bold alias is actually Kalam Bold; it is
+not used or claimed as Caveat. Display uses Anton Regular 400 (anton_regular,
+Anton-Regular.ttf), a heavy condensed face. Kalam is a production-safe approximation:
+the reference handwriting is rounder and less slanted. Support retains transcript
+casing; only the selected display word is uppercased by the existing composition
+policy. Canonical speech words and timestamps are unchanged.
+
+Authored palette handwritten-neutral-lime owns white #FFFFFF support and
+fluorescent lime #ADFF00 display. Subject palettes cannot replace it. Existing
+outline/shadow/backing safety resolves before immutable plan finalization.
+
+Category-neutral prominence threshold 11 supplies at most floor(block_count * .35)
+strong blocks, never adjacent and at least 1.4 seconds apart. HERO additionally
+requires score 15, at most floor(block_count * .10), and six seconds between starts.
+Generic contextual connective words do not consume the hero budget. Budgets are
+ceilings, not quotas. BASE uses natural-case handwritten support at relative .95;
+ACCENT uses .78 support and 2.1 display; HERO uses .78 support and 3.25 display.
+All roles are measured and fitted; automatic enlargement is disabled.
+
+Ordered grammar supports support above hero, beside hero, hero leading support,
+two-line support/hero, support/hero/support and isolated display moments. Word order
+and timing determine the reveal order: a later hero arrives after earlier support;
+a leading hero arrives first. BASE and side-by-side phrases retain ordinary measured
+wrapping; authored rows remain within the existing three-row budget. Existing
+placement safety evaluates the complete footprint rather than inventing coordinates
+inside this grammar. Unsafe footprints use the existing fit/containment safeguards.
+
+Motion uses progressive speech-synchronized accumulation with a 70 ms opacity
+reveal, unit animation scale and no Y movement, entrance zoom or bounce. Every
+visible block retains measured base geometry. Existing middle-left/right/center and
+bottom-center preferences are scored against visual evidence; portrait retains the
+existing middle/bottom restriction. No new placement algorithm or masking behavior
+is introduced. Exact higher/behind-subject reference positioning is not guaranteed.
+
+The compiler persists design intensity/composition, resolved row and word roles.
+Finalization seals actual casing, reveal, color, placement, fit and readability in
+approved execution states. Replay never reselects treatments, consults the current
+catalog or reruns inference. Layer 4 remains measurement authority and Layer 5 is
+unchanged.
