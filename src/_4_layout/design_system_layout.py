@@ -32,19 +32,9 @@ def design_style(policy: CreativePolicy, video: VideoInfo) -> StyleConfig:
 
 
 def _rows(beat: EditorialBeat) -> tuple[tuple[int, ...], ...]:
-    words = beat.segment_words
-    heroes = [p.word_index for p in beat.presentation if p.role in (R.HERO, R.MEGA)]
-    intent = beat.composition
-    if intent is C.VERTICAL_BUILD:
-        return tuple((i,) for i in words)
-    if intent in (C.SUPPORT_HERO_STACK, C.HERO_SANDWICH) and heroes:
-        return tuple(row for row in (tuple(i for i in words if i < heroes[0]),
-                                    tuple(i for i in words if heroes[0] <= i <= heroes[-1]),
-                                    tuple(i for i in words if i > heroes[-1])) if row)
-    if intent is C.ASYMMETRIC_STACK:
-        split = words.index(heroes[0]) if heroes and heroes[0] != words[0] else max(1, len(words)//2)
-        return words[:split], words[split:]
-    return (words,)
+    from src.core.caption_rows import group_caption_rows
+    heroes = tuple(p.word_index for p in beat.presentation if p.role in (R.HERO, R.MEGA))
+    return group_caption_rows(beat.segment_words, heroes, beat.composition.value)
 
 
 def compile_beat_layout(plan: CaptionPlan, beat: EditorialBeat, policy: CreativePolicy,

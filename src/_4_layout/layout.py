@@ -8,7 +8,7 @@ for all three display modes (karaoke, word, chunk).
 from __future__ import annotations
 
 from dataclasses import replace
-from math import ceil
+from math import ceil, floor
 
 from PIL import ImageFont
 
@@ -216,7 +216,7 @@ class LayoutEngine:
         self.resolved_word_styles = tuple(resolved_word_styles)
         self.composition_diagnostics: dict[int, CompositionDiagnostics] = {}
         self.timing_diagnostics: list[WordTimingDiagnostic] = []
-        self._caption_engines: dict[int, LayoutEngine] = {}
+        self._caption_engines: dict[tuple, LayoutEngine] = {}
 
         self.font = ImageFont.truetype(style.font_path, style.font_size)
         highlight_size = (
@@ -1423,6 +1423,9 @@ class LayoutEngine:
                             left + width - inset - line_width if alignment == "right" else
                             left + (width - line_width) / 2)
             line_y = block_top + line_index * line_height + vertical_padding
+            if self.resolved_lines and self.style_behavior.is_dynamic:
+                row_offsets, _height = self._resolved_row_geometry(plan, lines)
+                line_y = block_top + row_offsets[line_index]
 
             normal_asc, normal_desc = self.font.getmetrics()
             ed_asc, ed_desc = self.editorial_font.getmetrics()
@@ -1546,7 +1549,7 @@ class LayoutEngine:
             covered = [i for row in plan.resolved_lines for i in range(row.word_start, row.word_end)]
             if covered != list(range(len(plan.caption.words))):
                 raise ValueError("Resolved caption rows must cover source words exactly once in order")
-        key = id(plan)
+        key = (plan.resolved_lines, plan.resolved_word_styles)
         if key not in self._caption_engines:
             self._caption_engines[key] = LayoutEngine(
                 self.video, self.style, self.layout,
@@ -1895,6 +1898,8 @@ class LayoutEngine:
                 * line_gap_multiplier
             ))
             block_height = ink_height + (len(lines) - 1) * line_height + 2 * padding
+            if self.resolved_lines:
+                _offsets, block_height = self._resolved_row_geometry(plan, lines)
         elif self.style_behavior.is_polished:
             top, bottom, padding = self._v2_vertical_bounds(plan)
             ink_height = bottom - top
@@ -1948,6 +1953,27 @@ class LayoutEngine:
                 clipping_prevention_triggered=clipping_prevention_triggered,
             )
         return lines, reserve_font, line_height, block_width, block_height
+
+    def _resolved_row_geometry(self, plan, lines):
+        """Compact measured row baselines for unequal support/display roles.
+
+        A hero's height must not become every support row's line height. This
+        same ink calculation is used by both candidate measurement and emission.
+        """
+        tokens = self._dynamic_display_tokens(plan)
+        padding = shadow_padding(self.style)
+        cursor = padding
+        offsets = []
+        gap = max(1, round(self.style.font_size * DYNAMIC_STYLE_DEFAULTS.line_gap_frac))
+        for line in lines:
+            bounds = [measure_word(self.style, tokens[i].text, self._font_role(plan, i),
+                      self._dynamic_word_max_scale(plan, i), self._resolved_path(plan, i)).bbox
+                      for i, _word in line]
+            top = floor(min(b[1] for b in bounds))
+            bottom = ceil(max(b[3] for b in bounds))
+            offsets.append(cursor-top)
+            cursor += bottom-top+gap
+        return offsets, cursor-gap+padding
 
     def _dynamic_slot_width(
         self,

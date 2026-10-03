@@ -13,7 +13,7 @@ from src._4_layout.layout import LayoutEngine, resolve_visual_config
 
 def test_compiled_roles_survive_plan_projection_measurement_and_saved_replay(tmp_path):
     video = VideoInfo(1886, 1060, 30, 5.)
-    template = TEMPLATE_CATALOG['social-punch']
+    template = TEMPLATE_CATALOG['clean-editorial']
     style, layout = resolve_visual_config(video, StyleConfig(style_v3=True), LayoutConfig())
     style = apply_caption_style_preset(style, template.preset)
     plans = analyze_captions([Caption([Word('A', .1, .4), Word('promise', .4, 1.)]),
@@ -30,6 +30,9 @@ def test_compiled_roles_survive_plan_projection_measurement_and_saved_replay(tmp
     engine = LayoutEngine(video, style, layout)
     direct = LayoutEngine(video, style, layout, resolved_lines=rows, resolved_word_styles=roles)
     assert engine.measure_dynamic_caption(projected[0]) == direct.measure_dynamic_caption(projected[0])
+    # A small support row does not reserve another full hero-height row.
+    single = replace(projected[0], resolved_lines=(), resolved_word_styles=roles)
+    assert engine.measure_dynamic_caption(projected[0])[1] < engine.measure_dynamic_caption(single)[1] * 2
     states = engine.build_dynamic_states(projected)
     assert states and any(w.resolved_font_path == style.editorial_font_path for s in states for w in s.rendered_words)
     next_reveal = min(s.start for s in states if s.start >= 2.)
