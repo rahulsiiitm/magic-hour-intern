@@ -17,7 +17,7 @@ def test_cut_trim_and_resolved_support_survive_finalization_and_serialization(tm
     video = VideoInfo(720, 1280, 30, 4)
     source = tmp_path / "source.mp4"
     source.write_bytes(b"stable media identity")
-    template = TEMPLATE_CATALOG["social-punch"]
+    template = TEMPLATE_CATALOG["redline_kinetic"]
     style, layout = resolve_visual_config(video, StyleConfig(style_v3=True), LayoutConfig())
     style = apply_caption_style_preset(style, template.preset)
     plans = analyze_captions([Caption([Word("A", .1, .5), Word("promise", .5, 1.)])])
@@ -60,7 +60,7 @@ def test_occlusion_masks_and_decisions_roundtrip_without_raw_analysis(tmp_path):
     video = VideoInfo(720, 1280, 30, 4)
     source = tmp_path / "source.mp4"
     source.write_bytes(b"stable source")
-    template = TEMPLATE_CATALOG["social-punch"]
+    template = TEMPLATE_CATALOG["redline_kinetic"]
     style, layout = resolve_visual_config(video, StyleConfig(style_v3=True), LayoutConfig())
     style = apply_caption_style_preset(style, template.preset)
     plans = analyze_captions([Caption([Word("Evidence", .1, 1.)])])

@@ -38,17 +38,22 @@ class CaptionTemplateSpec:
     emphasis_gap_seconds: float = 0.0
     preferred_regions: tuple[str, ...] = ()
     quiet_typography: bool = False
+    kinetic_grammar: bool = False
+    hero_threshold: float = 15.0
+    hero_fraction: float = .10
+    hero_gap_seconds: float = 6.0
 
 
 LAUNCH_TEMPLATE_IDS = (
     "inline_accent", "clean-editorial",
-    "educational-focus", "tech-premium", "social-punch",
+    "educational-focus", "tech-premium", "redline_kinetic",
     "monochrome_microtype",
 )
 TEMPLATE_CATALOG = {
     name.value: CaptionTemplateSpec(name.value, preset, listed=name.value in LAUNCH_TEMPLATE_IDS)
     for name, preset in CAPTION_STYLE_PRESETS.items()
-    if name not in (CaptionStylePresetName.PODCAST_SHORT_CLEAN, CaptionStylePresetName.CINEMATIC_MINIMAL)
+    if name not in (CaptionStylePresetName.PODCAST_SHORT_CLEAN, CaptionStylePresetName.CINEMATIC_MINIMAL,
+                    CaptionStylePresetName.SOCIAL_PUNCH)
 }
 TEMPLATE_CATALOG["inline_accent"] = CaptionTemplateSpec(
     "inline_accent", CAPTION_STYLE_PRESETS[CaptionStylePresetName.INLINE_ACCENT],
@@ -75,7 +80,22 @@ TEMPLATE_CATALOG["monochrome_microtype"] = CaptionTemplateSpec(
         highlight_reveal_kind="fade", word_reveal_delay_ms=0,
         provenance=MotionProvenance(source="preset", reasons=("template:monochrome_microtype",))),
 )
-TEMPLATE_ALIASES = {"podcast-short-clean": "inline_accent", "cinematic-minimal": "monochrome_microtype"}
+TEMPLATE_CATALOG["redline_kinetic"] = CaptionTemplateSpec(
+    "redline_kinetic", CAPTION_STYLE_PRESETS[CaptionStylePresetName.REDLINE_KINETIC],
+    version=2, listed=True, palette_id=PaletteId.MOTORSPORT_RED, max_lines=3,
+    default_placement=PlacementPolicyType.MIDDLE_CENTER_SAFE,
+    preferred_regions=("middle-left", "middle-right", "middle-center", "bottom-center"),
+    kinetic_grammar=True, emphasis_threshold=11., emphasis_fraction=.35,
+    emphasis_gap_seconds=1.4,
+    motion=MotionStylePlan(caption_enter_enabled=False,
+        caption_enter_scale_start=1., caption_enter_y_offset_ratio=0.,
+        word_reveal_duration_ms=60., highlight_reveal_duration_ms=60.,
+        normal_reveal_scale=1., highlight_reveal_scale=1.,
+        highlight_reveal_kind="fade", word_reveal_delay_ms=0,
+        provenance=MotionProvenance(source="preset", reasons=("template:redline_kinetic",))),
+)
+TEMPLATE_ALIASES = {"podcast-short-clean": "inline_accent", "cinematic-minimal": "monochrome_microtype",
+                    "social-punch": "redline_kinetic"}
 FALLBACK_TEMPLATE_ID = "normal-subtitle"
 
 

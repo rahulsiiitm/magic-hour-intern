@@ -64,7 +64,7 @@ def test_explicit_wins_over_auto_and_profile():
     selection = resolve_production_template(
         profile(ContentFormat.PRODUCT_DEMO, ContentCategory.PRODUCT_TECH),
         explicit_template="social-punch", auto_template="tech-premium")
-    assert selection.template_id == "social-punch"
+    assert selection.template_id == "redline_kinetic"
     assert selection.source == "manual"
 
 

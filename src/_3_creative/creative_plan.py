@@ -301,6 +301,19 @@ def validate_creative_plan(plan: CreativePlan) -> list[str]:
             errors.append(f"Caption {i} end {c.end:.3f}s precedes start {c.start:.3f}s")
 
         word_count = len(c.words)
+        import math
+        if c.resolved_word_styles and len(c.resolved_word_styles) != word_count:
+            errors.append(f"Caption {i} resolved typography must cover every source word")
+        for role in c.resolved_word_styles:
+            if not role.font_path or not math.isfinite(role.scale) or role.scale <= 0:
+                errors.append(f"Caption {i} has invalid resolved typography")
+        if c.resolved_lines:
+            covered = [k for row in c.resolved_lines for k in range(row.word_start, row.word_end)]
+            if covered != list(range(word_count)) or any(
+                row.word_end <= row.word_start or row.alignment not in ('left', 'right', 'center')
+                for row in c.resolved_lines
+            ):
+                errors.append(f"Caption {i} resolved rows must cover source words exactly once with valid alignment")
         if len(c.word_starts) != word_count or len(c.word_ends) != word_count:
             errors.append(
                 f"Caption {i} has mismatched word lengths: words={word_count}, "

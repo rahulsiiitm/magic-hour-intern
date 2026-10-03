@@ -252,7 +252,7 @@ def test_contextual_planning_cannot_override_template(tmp_path):
                side_effect=AssertionError("contextual replacement")):
         diagnostics, _ = run_real_components(tmp_path, ContentCategory.PRODUCT_TECH,
             "The display has incredible performance", template="social-punch")
-    assert diagnostics.caption_style_preset == "social-punch"
+    assert diagnostics.caption_style_preset == "redline_kinetic"
 
 
 @pytest.mark.parametrize("template", ["podcast-short-clean", "clean-editorial", "educational-focus",

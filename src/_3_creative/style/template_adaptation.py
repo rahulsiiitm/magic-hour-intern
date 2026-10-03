@@ -30,6 +30,14 @@ def apply_template_execution_settings(style, layout, template, video_info=None):
                         optical_core_glow_enabled=False, accent_active_only=False)
         layout = replace(layout, min_scale=1., max_scale=1.,
                          margin_x=max(layout.margin_x, round(video_info.width * .07)) if video_info else layout.margin_x)
+    if template.kinetic_grammar:
+        style = replace(style, normal_scale=1., active_scale_delta=0.,
+                        creative_accent_roles=(), opening_fade_duration_ms=0,
+                        black_glow_enabled=False, optical_core_glow_enabled=False,
+                        accent_active_only=False)
+        # The grammar may have support/hero/support rows even when the caller
+        # supplied the ordinary two-line default. All rows remain measured.
+        layout = replace(layout, max_lines=3)
     return style, layout
 
 
@@ -39,6 +47,8 @@ def adapt_template_plans(plans, template, word_prominence=None):
     Ranking is category-neutral. Selection cannot change speech or timing.
     The strongest eligible phrases win; accents never occupy adjacent blocks.
     """
+    if template.kinetic_grammar and plans and all(p.design_intensity for p in plans):
+        return list(plans)
     if template.emphasis_threshold is None:
         return list(plans)
     ranked = resolve_phrase_prominence(plans, category=None, word_prominence=word_prominence,
@@ -61,9 +71,10 @@ def adapt_template_plans(plans, template, word_prominence=None):
             # Existing acoustic prominence breaks ties within a semantic span.
             scores = word_prominence[i] if word_prominence and i < len(word_prominence) else ()
             selected[i] = max(candidates, key=lambda k: (
+                bool(template.kinetic_grammar and any(ch.isdigit() for ch in ranked[i].caption.words[k].text)),
                 getattr(scores[k], "score", 0.) if k < len(scores) else 0.,
                 len(clean_token(ranked[i].caption.words[k].text)), -k))
-    return [replace(p, primary_span=(selected[i],) if i in selected else (),
+    adapted = [replace(p, primary_span=(selected[i],) if i in selected else (),
         keyword_spans=(), keyword_indices=(),
         v3_hero_index=selected.get(i), hero_emphasis_index=selected.get(i),
         confident_emphasis_index=selected.get(i), semantic_font_roles=(),
@@ -72,6 +83,10 @@ def adapt_template_plans(plans, template, word_prominence=None):
         prominence_reasons=(*p.prominence_reasons,
             "template:accent-selected" if i in selected else "template:quiet-budget"))
         for i, p in enumerate(ranked)]
+    if template.kinetic_grammar:
+        from .redline_treatments import compile_redline_treatments
+        return compile_redline_treatments(adapted, template)
+    return adapted
 
 
 def resolve_monochrome_polarity(states, plans, style, video, analyses):

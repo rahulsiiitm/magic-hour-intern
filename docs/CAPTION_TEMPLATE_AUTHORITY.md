@@ -2,7 +2,7 @@
 
 Manual and Auto are separate experiences. The six launch manual IDs are
 inline_accent, clean-editorial, educational-focus, tech-premium,
-social-punch and cinematic-minimal. Existing additional preset IDs remain
+redline_kinetic and monochrome_microtype. Existing additional preset IDs remain
 accepted for CLI compatibility; they are not launch catalog entries.
 
 CaptionTemplateSpec composes existing CaptionStylePreset and
@@ -55,11 +55,14 @@ compiler. Finalization seals all resolved state colors, geometry, support and
 motion. Replay consumes approved execution without consulting the catalog or
 repeating inference. The renderer is unchanged.
 
-The remaining four launch entries retain their previous implementations until
+The remaining three launch entries retain their previous implementations until
 individually migrated to the frozen reference families. They are not claimed to
 be finished designs.
 
 ## monochrome_microtype (revision 2)
+
+Status: engineering implementation exists, but visual QA failed. This design is
+provisional and is not an accepted visual-quality baseline. Its styling is unchanged.
 
 The launch identity replaces cinematic-minimal; that old ID is an explicit alias.
 Saved finalized plans retain their original resolved execution and are not migrated
@@ -96,3 +99,57 @@ replacement. Still evidence does not establish any richer motion behavior.
 Finalized plans seal geometry, monochrome colors, support and placements. Replay
 consults neither the catalog nor creative/placement/polarity inference. Renderer
 and speech/alignment implementations are unchanged.
+
+## redline_kinetic (revision 2)
+
+Explicit manual identity replaces social-punch in the six-entry launch catalog.
+social-punch remains an input alias; its old preset primitive remains available
+for legacy callers. Saved finalized execution is never restyled by this migration.
+No content category selects this design or its composition grammar.
+
+Reference A (F1) owns white/red color, heavy display typography and sharp phrase
+builds. Reference B (the supplied grayscale Short) supplies condensed hero/support
+hierarchy, asymmetric stacks and optional subject interaction. Red is not observed
+in Reference B. Bundled Montserrat ExtraBold (800) is the body/support role; Anton
+Regular (400, intrinsically heavy condensed) is the key/hero role. Optional script
+variation is omitted. Neither role depends on a local installed font.
+
+The existing motorsport-red token supplies #FFFFFF body and #FD060A accent.
+Category-neutral prominence threshold 11 selects at most floor(blocks * .35)
+strong blocks, never neighbors, with at least 1.4 seconds between their starts.
+From those blocks, scores >=15 qualify for at most floor(blocks * .10) HERO events,
+separated by at least six seconds. Unselected blocks are BASE; remaining selected
+blocks are ACCENT. Generic context-only narration (such as represents/becoming)
+cannot consume the hero budget. There is no minimum quota or randomness. Meaningful numeric
+tokens are preferred within eligible semantic spans. One key word is selected.
+
+BASE uses white Montserrat at unit scale. ACCENT uses .85 support and 1.75 Anton
+key scale, with one red word. HERO uses .58 support and 3.1 Anton key scale;
+non-numeric heroes are white, quantified heroes may be red. These are relative
+roles before measured fitting, not fixed pixel geometry. The grammar supports
+inline progressive builds with measured wrapping, asymmetric two-row stacks,
+support/hero stacks, support/hero/support sandwiches and isolated single-word
+heroes. Every original speech word is retained once and in order.
+
+Ordered row grouping is shared with the existing authored-composition experiment,
+without importing its evaluation executor. LayoutEngine is still the only geometry
+authority. Per-row actual glyph bounds keep small support rows compact rather than
+reserving a hero-height gap. Placement measurement and emitted states use the same
+compiled rows and per-word font/scale/color values. CreativeCaption persists these
+roles, row boundaries, alignment, intensity and composition labels using existing
+portable content-verified font encoding. Approved states seal final fitting,
+containment, readability and motion; replay performs no adaptation.
+
+The existing placement planner prefers middle-left/right/center and bottom-center
+within its safety vocabulary. Portrait retains middle/bottom restrictions. Missing
+evidence falls back to middle-center-safe; explicit placement keeps existing safety
+rules. One visible block retains its base position. Optional behind-subject mode
+requires an already-approved occlusion opportunity, a HERO block, and at least two
+in-interval foreground samples with person confidence >=.8. Weak evidence falls
+back to normal foreground. Masks and decisions are sealed for replay.
+
+Motion uses existing progressive speech-onset accumulation, a 60 ms opacity reveal,
+unit reveal factors and direct block replacement. No bounce, rotation, base Y
+motion, zoom, AI calls or renderer-side creative decisions are added. The existing
+contrast/readability and cut-tail passes run before finalization. The renderer,
+compositor, ASR and alignment algorithms are unchanged.

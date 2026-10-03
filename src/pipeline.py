@@ -1404,6 +1404,9 @@ def run_pipeline(
                     min_overlap=config.behind_subject_min_overlap,
                     max_occlusion=config.behind_subject_max_occlusion,
                 ).plan(placement_plans, representative_states)
+                if template_selection is not None and template_selection.template.kinetic_grammar:
+                    from src._3_creative.style.redline_treatments import gate_redline_occlusion
+                    occlusion_decisions = gate_redline_occlusion(occlusion_decisions, analyses)
             except Exception as exc:
                 print(
                     "\nBehind-subject decisions unavailable; "
