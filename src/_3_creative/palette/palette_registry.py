@@ -15,6 +15,8 @@ PALETTE_REGISTRY_VERSION = 1
 
 class PaletteId(str, Enum):
     INLINE_MINT = "inline-neutral-mint"
+    MICRO_MONO = "microtype-monochrome"
+    MICRO_MONO_DARK = "microtype-monochrome-dark"
     NEUTRAL = "neutral-white"
     WARM = "warm-editorial"
     HUMAN = "human-rose"
@@ -36,6 +38,8 @@ class PaletteSelection:
 
 _PALETTES = {
     PaletteId.INLINE_MINT: ("#AEB4B2", "#77EAC4", (119, 234, 196)),
+    PaletteId.MICRO_MONO: ("#D8D8D8", "#D8D8D8", (216, 216, 216)),
+    PaletteId.MICRO_MONO_DARK: ("#252525", "#252525", (37, 37, 37)),
     PaletteId.NEUTRAL: ("#FFFFFF", "#E7ECF2", (231, 236, 242)),
     PaletteId.WARM: ("#FFFDF8", "#F2DFC2", (242, 223, 194)),
     PaletteId.HUMAN: ("#FFFDF9", "#F2C6B8", (242, 198, 184)),

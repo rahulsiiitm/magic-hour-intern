@@ -73,7 +73,8 @@ class StyleProfileTests(unittest.TestCase):
             'CINEMATIC_STORY', 'OTHER', 'UNKNOWN',
         })
         self.assertEqual(len(StyleFamily), 6)
-        self.assertEqual(len(PlacementPolicyType), 5)
+        self.assertEqual(len(PlacementPolicyType), 6)
+        self.assertEqual(PlacementPolicyType.MIDDLE_CENTER_SAFE.value, 'middle-center-safe')
         for category in ContentCategory:
             config = PipelineConfig('in.mp4', 'out.mp4', StyleConfig(), LayoutConfig(),
                                     ai_creative=False, content_category=category.value)

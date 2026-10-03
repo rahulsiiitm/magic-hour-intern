@@ -30,6 +30,7 @@ class CaptionStylePresetName(str, Enum):
     UNIVERSAL_FALLBACK = "universal-fallback"
     NORMAL_SUBTITLE = "normal-subtitle"
     INLINE_ACCENT = "inline_accent"
+    MONOCHROME_MICROTYPE = "monochrome_microtype"
 
 
 class AnimationPolicy(str, Enum):
@@ -240,6 +241,24 @@ CAPTION_STYLE_PRESETS[CaptionStylePresetName.INLINE_ACCENT] = replace(
     caption_enter_y_offset_ratio=0., word_reveal_duration_ms=80,
     highlight_reveal_duration_ms=80, hero_reveal_scale_start=1.,
     shadow_alpha=155, shadow_offset_ratio=.02, shadow_blur_ratio=.035,
+    glow_enabled=False,
+)
+
+CAPTION_STYLE_PRESETS[CaptionStylePresetName.MONOCHROME_MICROTYPE] = replace(
+    CAPTION_STYLE_PRESETS[CaptionStylePresetName.CINEMATIC_MINIMAL],
+    name=CaptionStylePresetName.MONOCHROME_MICROTYPE,
+    font_category=FontCategory.CLEAN_UI_SANS,
+    primary_font="library_inter_static_inter_18pt_regular",
+    hero_font="library_inter_static_inter_18pt_regular",
+    font_size_multiplier=.50, hero_scale=1.,
+    hero_color=resolve_palette(PaletteId.MICRO_MONO).accent,
+    uppercase=False, primary_tracking_em=0., highlight_tracking_em=0.,
+    hero_baseline_adjustment_em=0., max_emphasis_words=0,
+    animation_policy=AnimationPolicy.RESTRAINED,
+    caption_enter_enabled=False, caption_enter_scale_start=1.,
+    caption_enter_y_offset_ratio=0., word_reveal_duration_ms=40,
+    highlight_reveal_duration_ms=40, hero_reveal_scale_start=1.,
+    shadow_alpha=90, shadow_offset_ratio=.01, shadow_blur_ratio=.02,
     glow_enabled=False,
 )
 

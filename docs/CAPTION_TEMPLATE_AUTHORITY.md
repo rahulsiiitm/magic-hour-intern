@@ -55,6 +55,44 @@ compiler. Finalization seals all resolved state colors, geometry, support and
 motion. Replay consumes approved execution without consulting the catalog or
 repeating inference. The renderer is unchanged.
 
-The remaining five launch entries retain their previous implementations until
+The remaining four launch entries retain their previous implementations until
 individually migrated to the frozen reference families. They are not claimed to
 be finished designs.
+
+## monochrome_microtype (revision 2)
+
+The launch identity replaces cinematic-minimal; that old ID is an explicit alias.
+Saved finalized plans retain their original resolved execution and are not migrated
+or restyled. The catalog still exposes exactly six launch designs.
+
+The bundled registry face library_inter_static_inter_18pt_regular resolves to
+Inter 18pt Regular, weight 400. Both typography roles use this face, unit scale,
+ordinary tracking and original transcript casing. Canonical words and timings are
+unchanged. The preset uses half the ordinary base size; adaptation bounds it to
+24-36 pixels with an aspect-aware upper bound of 3.5% of the shorter frame edge
+(minimum 24). Layout requests unit scale, two measured lines at most and a 7%
+horizontal frame inset. Existing hard containment remains the final safety gate.
+No automatic enlargement or semantic hero substitution is enabled.
+
+Palette tokens microtype-monochrome (#D8D8D8) and microtype-monochrome-dark
+(#252525) use equal body/accent values. Semantic emphasis is suppressed. Existing
+sampled luminance over the measured caption region selects dark text only when
+all available interval samples exceed 170; otherwise it retains light gray and
+existing readability support. Polarity is stable within each caption block and
+is resolved before finalization. This does not desaturate the source video.
+
+The design supplies existing middle-left, middle-right, middle-center and
+bottom-center preferences. The normal production planner scores these against
+face/person/object/clutter and occupancy evidence; preference only breaks safe
+near-ties. Portrait retains its existing middle/bottom candidate restriction.
+The existing portrait planner now honors non-bottom design preferences instead
+of forcing a bottom tie-break. Existing bottom-first category policies are
+unchanged. Category-specific podcast/layer3 planners cannot replace this design's
+placement preference. Missing vision or explicit smart-placement opt-out falls
+back to middle-center-safe; explicit user placement remains respected.
+
+Motion is only a 40 ms opacity reveal, unit scale, zero Y offset and direct phrase
+replacement. Still evidence does not establish any richer motion behavior.
+Finalized plans seal geometry, monochrome colors, support and placements. Replay
+consults neither the catalog nor creative/placement/polarity inference. Renderer
+and speech/alignment implementations are unchanged.

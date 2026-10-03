@@ -350,7 +350,10 @@ class PlacementPlanner:
             if retained_safe:
                 anchor_retained = True
                 change_reason = "stable-reading-zone"
-            elif portrait and bottom_center_safe:
+            elif portrait and bottom_center_safe and (
+                self.preference is None or not self.preference.preferred_regions
+                or self.preference.preferred_regions[0] == "bottom-center"
+            ):
                 persistent_anchor = "bottom-center"
                 anchor_retained = previous_anchor == "bottom-center"
                 movement_improvement = (
@@ -614,7 +617,10 @@ class PlacementPlanner:
         *,
         apply_portrait_tiebreak: bool,
     ) -> tuple[str, bool]:
-        if not apply_portrait_tiebreak:
+        if not apply_portrait_tiebreak or (
+            self.preference is not None and self.preference.preferred_regions
+            and self.preference.preferred_regions[0] != "bottom-center"
+        ):
             return normal_choice, False
         return self._baseline_choice(
             qualities,

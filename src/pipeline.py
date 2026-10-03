@@ -68,6 +68,7 @@ from src.core.models import (
 from src._3_creative.placement.occlusion_policy import OcclusionPlanner
 from src._3_creative.placement.placement import (
     PlacementPlanner,
+    PlacementPreference,
     plan_normal_mode_placements,
     resolve_placement_preference,
 )
@@ -455,7 +456,14 @@ def run_pipeline(
             position=(config.layout.position if config.layout_position_is_manual
                       or template_selection.template.default_placement is None
                       else template_selection.template.default_placement.value)),
-            smart_placement=config.smart_placement if smart_placement_explicit else False)
+            smart_placement=(config.smart_placement if smart_placement_explicit else
+                bool(not config.layout_position_is_manual and template_selection.template.preferred_regions
+                     and smart_placement_dependencies_available())))
+        if template_selection.template.preferred_regions:
+            from src._3_creative.style.style_profiles import CaptionStability
+            placement_preference = PlacementPreference(
+                template_selection.template.preferred_regions, CaptionStability.HIGH,
+                True, config.vision.hysteresis, template_selection.template.default_placement)
         if not config.layout_position_is_manual and not config.smart_placement:
             placement_source = "template-default"
 
@@ -526,7 +534,7 @@ def run_pipeline(
         if template_selection is not None:
             from src._3_creative.style.template_adaptation import apply_template_execution_settings
             resolved_style, resolved_layout = apply_template_execution_settings(
-                resolved_style, resolved_layout, template_selection.template)
+                resolved_style, resolved_layout, template_selection.template, video_info)
         if is_normal_mode:
             resolved_style = replace(resolved_style, editorial_word_limit=0)
         if (
@@ -987,6 +995,7 @@ def run_pipeline(
                         _is_podcast_v3 = (
                             style_behavior.is_dynamic
                             and podcast_format is not None
+                            and not (template_selection and template_selection.template.preferred_regions)
                         )
                         if _is_podcast_v3:
                             podcast_planner = PodcastPlacementPlanner(
@@ -1002,7 +1011,9 @@ def run_pipeline(
                             )
                             placement_plans = podcast_plans
                             planner_type = "podcast-v1.1-long-form-adjacent" if podcast_format is PodcastFormat.LONG_FORM else "podcast-v1.1-short-form"
-                        elif getattr(config, "layer3_placement", False):
+                        elif getattr(config, "layer3_placement", False) and not (
+                            template_selection and template_selection.template.preferred_regions
+                        ):
                             from src._3_creative import plan_layer3_placements
                             effective_cat = semantic_category or layout_category
                             placement_plans, _l3_decisions = plan_layer3_placements(
@@ -1333,6 +1344,11 @@ def run_pipeline(
                     )
                     creative_diagnostics["visual_style_plan"] = asdict(visual_style_plan)
             _notify(progress_callback, "Resolving subject-aware caption palette", 1, 1)
+        if template_selection is not None and template_selection.template.quiet_typography:
+            from src._3_creative.style.template_adaptation import resolve_monochrome_polarity
+            states, polarity_records = resolve_monochrome_polarity(
+                states, plans, resolved_style, video_info, analyses)
+            creative_diagnostics["monochrome_polarity"] = polarity_records
         if (design_policy is None and template_selection is None
                 and (creative_diagnostics.get("contextual")
                      or creative_diagnostics.get("subject_palette", {}).get("applied_to_states"))):

@@ -8,7 +8,7 @@ from ..semantics.phrase_prominence import resolve_phrase_prominence, clean_token
 from ..palette.palette_registry import resolve_palette
 
 
-def apply_template_execution_settings(style, layout, template):
+def apply_template_execution_settings(style, layout, template, video_info=None):
     """Resolve reusable palette/layout controls, never source-derived styling."""
     if template.palette_id is not None:
         palette = resolve_palette(template.palette_id)
@@ -21,6 +21,15 @@ def apply_template_execution_settings(style, layout, template):
                         black_glow_enabled=False, optical_core_glow_enabled=False)
     if template.max_lines is not None:
         layout = replace(layout, max_lines=min(layout.max_lines, template.max_lines))
+    if template.quiet_typography:
+        size_cap = max(24, min(36, round(min(video_info.width, video_info.height) * .035))) if video_info else 36
+        style = replace(style, font_size=min(size_cap, max(24, round(style.font_size))),
+                        normal_scale=1., active_scale_delta=0.,
+                        creative_accent_roles=(), numeric_font_path=style.font_path,
+                        opening_fade_duration_ms=0, black_glow_enabled=False,
+                        optical_core_glow_enabled=False, accent_active_only=False)
+        layout = replace(layout, min_scale=1., max_scale=1.,
+                         margin_x=max(layout.margin_x, round(video_info.width * .07)) if video_info else layout.margin_x)
     return style, layout
 
 
@@ -63,3 +72,44 @@ def adapt_template_plans(plans, template, word_prominence=None):
         prominence_reasons=(*p.prominence_reasons,
             "template:accent-selected" if i in selected else "template:quiet-budget"))
         for i, p in enumerate(ranked)]
+
+
+def resolve_monochrome_polarity(states, plans, style, video, analyses):
+    """Choose one monochrome polarity per block from existing measured evidence.
+
+    This is a pre-finalization color adaptation, not a renderer decision. Geometry,
+    speech and motion stay unchanged; replay retains the approved state colors.
+    """
+    from ..palette.palette_registry import PaletteId
+    from src._4_layout.contrast_adapter import ContrastSafetyAdapter
+    from src._4_layout.text_measurement import measure_rendered_word_bounds
+
+    adapter = ContrastSafetyAdapter(analyses=analyses, video_size=(video.width, video.height))
+    result = list(states)
+    records = []
+    for caption_index, plan in enumerate(plans):
+        next_start = plans[caption_index + 1].caption.start if caption_index + 1 < len(plans) else float("inf")
+        indices = [i for i,s in enumerate(states) if plan.caption.start <= s.start < next_start]
+        bounds = [measure_rendered_word_bounds(s.visual_style or style,w)
+                  for i in indices for s in (states[i],) for w in s.rendered_words]
+        if not bounds:
+            continue
+        left,top = min(b[0] for b in bounds),min(b[1] for b in bounds)
+        right,bottom = max(b[2] for b in bounds),max(b[3] for b in bounds)
+        end = max(states[i].end for i in indices)
+        samples = [adapter.measure_background_luminance(
+            f.gray_map,(int(left),int(top),int(right-left),int(bottom-top)),
+            (f.map_width,f.map_height),(video.width,video.height))[0]
+            for f in analyses if plan.caption.start <= f.timestamp <= end and f.gray_map is not None]
+        # Require consistently bright sampled surroundings; mixed/dark evidence
+        # keeps light text and the existing bounded readability support.
+        palette = resolve_palette(PaletteId.MICRO_MONO_DARK if samples and min(samples)>170
+                                  else PaletteId.MICRO_MONO)
+        for i in indices:
+            state = states[i]
+            support = replace(state.visual_style or style, font_color=palette.primary,
+                              highlight_color=palette.accent)
+            result[i] = replace(state,visual_style=support,rendered_words=[
+                replace(w,resolved_color=palette.primary) for w in state.rendered_words])
+        records.append(dict(start=plan.caption.start,palette=palette.palette_id.value))
+    return result,records

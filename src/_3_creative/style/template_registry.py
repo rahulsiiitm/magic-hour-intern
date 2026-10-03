@@ -36,17 +36,19 @@ class CaptionTemplateSpec:
     emphasis_threshold: float | None = None
     emphasis_fraction: float = 1.0
     emphasis_gap_seconds: float = 0.0
+    preferred_regions: tuple[str, ...] = ()
+    quiet_typography: bool = False
 
 
 LAUNCH_TEMPLATE_IDS = (
     "inline_accent", "clean-editorial",
     "educational-focus", "tech-premium", "social-punch",
-    "cinematic-minimal",
+    "monochrome_microtype",
 )
 TEMPLATE_CATALOG = {
     name.value: CaptionTemplateSpec(name.value, preset, listed=name.value in LAUNCH_TEMPLATE_IDS)
     for name, preset in CAPTION_STYLE_PRESETS.items()
-    if name is not CaptionStylePresetName.PODCAST_SHORT_CLEAN
+    if name not in (CaptionStylePresetName.PODCAST_SHORT_CLEAN, CaptionStylePresetName.CINEMATIC_MINIMAL)
 }
 TEMPLATE_CATALOG["inline_accent"] = CaptionTemplateSpec(
     "inline_accent", CAPTION_STYLE_PRESETS[CaptionStylePresetName.INLINE_ACCENT],
@@ -60,7 +62,20 @@ TEMPLATE_CATALOG["inline_accent"] = CaptionTemplateSpec(
         highlight_reveal_kind="fade", word_reveal_delay_ms=0,
         provenance=MotionProvenance(source="preset", reasons=("template:inline_accent",))),
 )
-TEMPLATE_ALIASES = {"podcast-short-clean": "inline_accent"}
+TEMPLATE_CATALOG["monochrome_microtype"] = CaptionTemplateSpec(
+    "monochrome_microtype", CAPTION_STYLE_PRESETS[CaptionStylePresetName.MONOCHROME_MICROTYPE],
+    version=2, listed=True, palette_id=PaletteId.MICRO_MONO, max_lines=2,
+    default_placement=PlacementPolicyType.MIDDLE_CENTER_SAFE,
+    quiet_typography=True, emphasis_threshold=float("inf"), emphasis_fraction=0.,
+    preferred_regions=("middle-left", "middle-right", "middle-center", "bottom-center"),
+    motion=MotionStylePlan(caption_enter_enabled=False,
+        caption_enter_scale_start=1., caption_enter_y_offset_ratio=0.,
+        word_reveal_duration_ms=40., highlight_reveal_duration_ms=40.,
+        normal_reveal_scale=1., highlight_reveal_scale=1.,
+        highlight_reveal_kind="fade", word_reveal_delay_ms=0,
+        provenance=MotionProvenance(source="preset", reasons=("template:monochrome_microtype",))),
+)
+TEMPLATE_ALIASES = {"podcast-short-clean": "inline_accent", "cinematic-minimal": "monochrome_microtype"}
 FALLBACK_TEMPLATE_ID = "normal-subtitle"
 
 

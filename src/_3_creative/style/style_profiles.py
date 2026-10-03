@@ -56,6 +56,7 @@ class StyleFamily(str, Enum):
 
 class PlacementPolicyType(str, Enum):
     BOTTOM_CENTER_SAFE = "bottom-center-safe"
+    MIDDLE_CENTER_SAFE = "middle-center-safe"
     FACE_AWARE = "face-aware"
     CONTENT_AWARE = "content-aware"
     ACTION_AWARE = "action-aware"

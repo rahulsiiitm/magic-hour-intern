@@ -59,6 +59,7 @@ class CaptionStylePresetTests(unittest.TestCase):
             "universal-fallback",
             "normal-subtitle",
             "inline_accent",
+            "monochrome_microtype",
         )
         self.assertEqual(tuple(item.value for item in CaptionStylePresetName), expected)
         self.assertEqual(
@@ -85,6 +86,10 @@ class CaptionStylePresetTests(unittest.TestCase):
                     self.assertEqual(style.font_path, style.editorial_font_path)
                     self.assertEqual(style.editorial_scale, 1.00)
                     self.assertEqual(style.editorial_word_limit, 1)
+                elif name is CaptionStylePresetName.MONOCHROME_MICROTYPE:
+                    self.assertEqual(style.font_path, style.editorial_font_path)
+                    self.assertEqual(style.editorial_scale, 1.00)
+                    self.assertEqual(style.editorial_word_limit, 0)
                 else:
                     self.assertNotEqual(style.font_path, style.editorial_font_path)
                     self.assertGreaterEqual(style.editorial_scale, 1.12)
@@ -196,7 +201,7 @@ class CaptionStylePresetTests(unittest.TestCase):
                     if any(word.is_current and word.font_role.value == "editorial"
                            for word in state.rendered_words)
                 ]
-                if name is CaptionStylePresetName.NORMAL_SUBTITLE:
+                if name in (CaptionStylePresetName.NORMAL_SUBTITLE, CaptionStylePresetName.MONOCHROME_MICROTYPE):
                     self.assertEqual(hero_states, [])
                     bbox = SubtitleRenderer(self.video, style).render(states[-1]).getbbox()
                     self.assertIsNotNone(bbox)
