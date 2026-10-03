@@ -216,6 +216,7 @@ class LayoutEngine:
         self.resolved_word_styles = tuple(resolved_word_styles)
         self.composition_diagnostics: dict[int, CompositionDiagnostics] = {}
         self.timing_diagnostics: list[WordTimingDiagnostic] = []
+        self._caption_engines: dict[int, LayoutEngine] = {}
 
         self.font = ImageFont.truetype(style.font_path, style.font_size)
         highlight_size = (
@@ -456,48 +457,48 @@ class LayoutEngine:
         for plan_index, plan in enumerate(plans):
             if not plan.caption.words:
                 continue
-
+            engine = self._resolved_plan_engine(plan)
             # Phase 2D: Consume resolved MotionStylePlan from Layer 3 if already present.
             # If not present, resolve deterministically against this engine's final effective style.
             engine_motion_plan = getattr(plan, "motion_style_plan", None)
             if engine_motion_plan is None:
                 from .._3_creative.motion.motion_style_plan import resolve_motion_style_plan
                 engine_motion_plan = resolve_motion_style_plan(
-                    plan, self.style, is_creative_engine=self._is_creative_engine,
+                    plan, engine.style, is_creative_engine=engine._is_creative_engine,
                 )
 
-            positioned = self._position_dynamic_caption(
+            positioned = engine._position_dynamic_caption(
                 plan,
                 placements.get(id(plan)),
             )
-            positioned = self._contain_dynamic_caption(plan, positioned)
+            positioned = engine._contain_dynamic_caption(plan, positioned)
             keywords = set(plan.keyword_indices)
             words = plan.caption.words
 
-            if self.style_behavior.is_dynamic:
-                next_cap_start = self._next_caption_start(plans, plan_index)
+            if engine.style_behavior.is_dynamic:
+                next_cap_start = engine._next_caption_start(plans, plan_index)
                 last_word = words[-1]
                 nominal_last_end = next_cap_start if next_cap_start is not None else last_word.end
-                caption_end_bound = self._dynamic_state_end(last_word, nominal_last_end, next_cap_start)
+                caption_end_bound = engine._dynamic_state_end(last_word, nominal_last_end, next_cap_start)
                 caption_end_bound = min(caption_end_bound, plan.caption.end)
                 if next_cap_start is not None:
                     caption_end_bound = min(caption_end_bound, next_cap_start)
 
-                if self.style.speech_anchored_reveal and last_word.alignment_source == "wav2vec2-ctc":
+                if engine.style.speech_anchored_reveal and last_word.alignment_source == "wav2vec2-ctc":
                     # A single-letter CTC span may be only 20 ms. Give the final
                     # word a visible video frame after its onset; never move its
                     # onset earlier just to fit the acoustic end of the caption.
                     offset = max(0, engine_motion_plan.perceptual_word_offset_ms) / 1000.0
-                    caption_end_bound = min(self.video.duration, max(
+                    caption_end_bound = min(engine.video.duration, max(
                         plan.caption.end,
-                        last_word.start + offset + max(.04, 1 / self.video.fps),
+                        last_word.start + offset + max(.04, 1 / engine.video.fps),
                     ))
                     if next_cap_start is not None:
                         caption_end_bound = min(caption_end_bound, next_cap_start + offset)
 
-                is_anchored = getattr(self.style, "speech_anchored_reveal", False)
+                is_anchored = getattr(engine.style, "speech_anchored_reveal", False)
                 if is_anchored:
-                    calibrated_intervals = self._v3_speech_anchored_intervals(
+                    calibrated_intervals = engine._v3_speech_anchored_intervals(
                         words, caption_end_bound, plans, plan_index,
                         min_duration=engine_motion_plan.minimum_state_duration_ms / 1000.0,
                         perceptual_offset_ms=engine_motion_plan.perceptual_word_offset_ms,
@@ -505,7 +506,7 @@ class LayoutEngine:
                 else:
                     raw_delay = engine_motion_plan.word_reveal_delay_ms
                     delay = max(0.0, (raw_delay if raw_delay is not None else 0) / 1000.0)
-                    legacy_intervals = self._v3_calibrated_intervals(
+                    legacy_intervals = engine._v3_calibrated_intervals(
                         words, caption_end_bound, delay,
                         min_duration=engine_motion_plan.minimum_state_duration_ms / 1000.0,
                     )
@@ -519,7 +520,7 @@ class LayoutEngine:
                 first_emitted_index = calibrated_intervals[0][0] if calibrated_intervals else None
                 for active_index, c_start, c_end, aligned_s, prev_e, gap, _offset, clamped, clamp_reason in calibrated_intervals:
                     actual_visual_start = c_start
-                    word_states, anim_dur, anim_status = self._v3_word_states(
+                    word_states, anim_dur, anim_status = engine._v3_word_states(
                         plan, positioned, active_index, c_start, c_end,
                         caption_entrance=(active_index == first_emitted_index),
                         motion_plan=engine_motion_plan,
@@ -527,7 +528,7 @@ class LayoutEngine:
                     states.extend(word_states)
                     state_plans.extend([plan] * len(word_states))
                     w = words[active_index]
-                    self.timing_diagnostics.append(WordTimingDiagnostic(
+                    engine.timing_diagnostics.append(WordTimingDiagnostic(
                         word=w.text,
                         raw_start=w.raw_start,
                         aligned_start=aligned_s,
@@ -554,26 +555,26 @@ class LayoutEngine:
                 next_start = (
                     words[active_index + 1].start
                     if has_next_word
-                    else self._next_caption_start(plans, plan_index)
+                    else engine._next_caption_start(plans, plan_index)
                 )
                 nominal_end = next_start if has_next_word else active_word.end
-                end = self._dynamic_state_end(
+                end = engine._dynamic_state_end(
                     active_word,
                     nominal_end,
                     next_start,
                 )
 
-                if self.style_behavior.is_polished:
+                if engine.style_behavior.is_polished:
                     if next_start is not None:
                         end = min(end, next_start)
-                    states.extend(self._v2_word_states(
+                    states.extend(engine._v2_word_states(
                         plan, positioned, active_index, active_word.start, end,
                     ))
-                elif self.style_behavior.is_editorial:
+                elif engine.style_behavior.is_editorial:
                     duration = max(0.0, end - active_word.start)
                     # Discrete micro-states during word onset:
                     # 1.00 -> 1.035 -> 1.065 -> 1.05 settled over ~120-180ms
-                    if self.style.enable_animation and duration >= 0.16:
+                    if engine.style.enable_animation and duration >= 0.16:
                         t0 = active_word.start
                         t1 = min(end, t0 + 0.05)
                         t2 = min(end, t0 + 0.11)
@@ -582,7 +583,7 @@ class LayoutEngine:
                             (t1, t2, 1.00),
                             (t2, end, 0.70),
                         ]
-                    elif self.style.enable_animation and duration >= 0.09:
+                    elif engine.style.enable_animation and duration >= 0.09:
                         t0 = active_word.start
                         t1 = min(end, t0 + 0.05)
                         steps = [
@@ -599,12 +600,12 @@ class LayoutEngine:
                         for word_index, template in positioned:
                             current = word_index == active_index
                             base_scale = (
-                                self.style.editorial_scale
+                                engine.style.editorial_scale
                                 if template.font_role == FontRole.HIGHLIGHT
                                 else 1.0
                             )
                             if current:
-                                scale = base_scale + self.style.active_scale_delta * scale_factor
+                                scale = base_scale + engine.style.active_scale_delta * scale_factor
                             else:
                                 scale = base_scale
 
@@ -654,7 +655,7 @@ class LayoutEngine:
                             scale=scale,
                             y_offset=(
                                 int(round(
-                                    self.style.font_size
+                                    engine.style.font_size
                                     * plan.style.active_y_offset_frac
                                 ))
                                 if current
@@ -1416,7 +1417,7 @@ class LayoutEngine:
             if self.resolved_lines:
                 alignment = self.resolved_lines[line_index].alignment
                 inset = shadow_padding(self.style)
-                left = placement.x if placement is not None else block_left
+                left = placement.x if placement is not None else anchor_center_x - block_width / 2.
                 width = placement.width if placement is not None else block_width
                 cursor_x = (left + inset if alignment == "left" else
                             left + width - inset - line_width if alignment == "right" else
@@ -1491,6 +1492,9 @@ class LayoutEngine:
 
     def measure_dynamic_caption(self, plan: CaptionPlan) -> tuple[int, int]:
         """Measure the stable maximum-scale box used by every word state."""
+        engine = self._resolved_plan_engine(plan)
+        if engine is not self:
+            return engine.measure_dynamic_caption(plan)
         _lines, _font, _line_height, width, height = (
             self._dynamic_caption_geometry(plan)
         )
@@ -1529,8 +1533,34 @@ class LayoutEngine:
             width, height, text_alignment,
         )
 
+    def _resolved_plan_engine(self, plan: CaptionPlan) -> LayoutEngine:
+        """Measure and execute compiled typography with the same geometry authority."""
+        if not plan.resolved_lines and not plan.resolved_word_styles:
+            return self
+        if (self.resolved_lines == plan.resolved_lines
+                and self.resolved_word_styles == plan.resolved_word_styles):
+            return self
+        if plan.resolved_word_styles and len(plan.resolved_word_styles) != len(plan.caption.words):
+            raise ValueError("Resolved word typography must cover every source word")
+        if plan.resolved_lines:
+            covered = [i for row in plan.resolved_lines for i in range(row.word_start, row.word_end)]
+            if covered != list(range(len(plan.caption.words))):
+                raise ValueError("Resolved caption rows must cover source words exactly once in order")
+        key = id(plan)
+        if key not in self._caption_engines:
+            self._caption_engines[key] = LayoutEngine(
+                self.video, self.style, self.layout,
+                composition_policy=self.composition_policy,
+                resolved_lines=plan.resolved_lines, constraints=self.constraints,
+                resolved_word_styles=plan.resolved_word_styles)
+            self._caption_engines[key].timing_diagnostics = self.timing_diagnostics
+        return self._caption_engines[key]
+
     def position_caption_snapshot(self, plan: CaptionPlan, placement: Placement) -> list[tuple[int, RenderedWord]]:
         """Measured static slots for authored hard-cut states, with source timing."""
+        engine = self._resolved_plan_engine(plan)
+        if engine is not self:
+            return engine.position_caption_snapshot(plan, placement)
         if self.resolved_word_styles and len(self.resolved_word_styles) != len(plan.caption.words):
             raise ValueError("Resolved word typography must cover every source word")
         return [(i, replace(rw, scale=self._dynamic_word_max_scale(plan, i),
@@ -1556,6 +1586,9 @@ class LayoutEngine:
         Proposal validation uses raw geometry by default; ``contain=True``
         measures the geometry emitted by build_dynamic_states.
         """
+        engine = self._resolved_plan_engine(plan)
+        if engine is not self:
+            return engine.measure_final_visual_bbox(plan, placement, contain=contain)
         positioned = self._position_dynamic_caption(plan, placement)
         if contain:
             positioned = self._contain_dynamic_caption(plan, positioned)

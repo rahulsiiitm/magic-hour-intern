@@ -201,12 +201,16 @@ def test_resolved_template_blocks_late_creative_and_palette_replacement(tmp_path
         diagnostics, captured = run_real_components(
             tmp_path, ContentCategory.PODCAST_INTERVIEW, "Today we discuss the process and the report",
             auto=True, template=template, ai_palette=True)
-    assert diagnostics.caption_style_preset == template
-    assert diagnostics.resolved_style.caption_style_preset_source == template
-    assert diagnostics.creative_diagnostics["template_selection"]["template_id"] == template
+    from src._3_creative.style.template_registry import resolve_production_template
+    from src._3_creative.style.template_adaptation import apply_template_execution_settings
+    spec = resolve_production_template(explicit_template=template).template
+    assert diagnostics.caption_style_preset == spec.template_id
+    assert diagnostics.resolved_style.caption_style_preset_source == spec.template_id
+    assert diagnostics.creative_diagnostics["template_selection"]["template_id"] == spec.template_id
     from src._3_creative.style.caption_style_presets import apply_caption_style_preset
     base, _ = resolve_visual_config(diagnostics.video_info, StyleConfig(style_v3=True), LayoutConfig())
-    expected = apply_caption_style_preset(base, template)
+    expected = apply_caption_style_preset(base, spec.preset)
+    expected, _ = apply_template_execution_settings(expected, LayoutConfig(), spec, diagnostics.video_info)
     assert diagnostics.resolved_style.font_pair == expected.font_pair
     assert diagnostics.resolved_style.editorial_scale == expected.editorial_scale
     assert diagnostics.resolved_style.highlight_color == expected.highlight_color
@@ -224,8 +228,8 @@ def test_manual_template_remains_authoritative_with_content_classification(tmp_p
     manual, rendered_manual = run_real_components(tmp_path, ContentCategory.PODCAST_INTERVIEW, text,
                                                 template="podcast-short-clean")
     assert classified.resolved_style == manual.resolved_style
-    assert classified.creative_plan.template_id == manual.creative_plan.template_id == "podcast-short-clean"
-    assert classified.creative_plan.template_revision == manual.creative_plan.template_revision == 1
+    assert classified.creative_plan.template_id == manual.creative_plan.template_id == "inline_accent"
+    assert classified.creative_plan.template_revision == manual.creative_plan.template_revision == 2
     assert rendered_classified["states"] == rendered_manual["states"]
 
 
@@ -260,7 +264,9 @@ def test_saved_manual_plan_reproduces_initial_execution_without_inference(tmp_pa
         "Today we discuss the process and the report", template=template, bright=True)
     artifact = Path(diagnostics.creative_diagnostics["execution_plan_path"])
     loaded = load_creative_plan(artifact)
-    assert loaded.template_id == template and loaded.template_revision == 1
+    from src._3_creative.style.template_registry import resolve_production_template
+    spec = resolve_production_template(explicit_template=template).template
+    assert loaded.template_id == spec.template_id and loaded.template_revision == spec.version
     assert loaded.execution_safety["local_readability"]
     assert loaded.execution_safety["contrast_adaptations"]
     assert loaded.execution_safety["cut_tail_trimming"]["cut_timestamps"] == [2.5]

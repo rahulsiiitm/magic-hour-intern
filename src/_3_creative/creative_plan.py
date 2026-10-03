@@ -11,7 +11,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Sequence
 
-from src.core.models import PlacementPlan, VideoInfo, StyleConfig, LayoutConfig, SubtitleState
+from src.core.models import PlacementPlan, VideoInfo, StyleConfig, LayoutConfig, SubtitleState, ResolvedCaptionLine, ResolvedWordStyle
 from src._3_creative.creative_context import CreativeContext
 from src._3_creative.motion.motion_sequence_plan import MotionSequencePlan, MotionTransition
 from src._3_creative.motion.motion_style_plan import MotionStylePlan
@@ -114,6 +114,10 @@ class CreativeCaption:
     motion: MotionStylePlan | None = None
     transition: MotionTransition | None = None
     word_roles: tuple[str, ...] = ()
+    resolved_lines: tuple[ResolvedCaptionLine, ...] = ()
+    resolved_word_styles: tuple[ResolvedWordStyle, ...] = ()
+    design_intensity: str = ""
+    design_composition: str = ""
     degraded: bool = False
     fallback_reason: str | None = None
 

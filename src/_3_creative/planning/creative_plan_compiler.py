@@ -517,6 +517,10 @@ def compile_creative_plan(
                 motion=motion,
                 transition=transition,
                 word_roles=tuple(word_roles),
+                resolved_lines=plan.resolved_lines,
+                resolved_word_styles=plan.resolved_word_styles,
+                design_intensity=plan.design_intensity,
+                design_composition=plan.design_composition,
                 degraded=caption_degraded,
                 fallback_reason=fallback_reason,
             )
@@ -959,6 +963,10 @@ def creative_plan_to_layout_input(
                 primary_span=c_cap.primary_span,
                 keyword_spans=c_cap.keyword_spans,
                 v3_hero_index=c_cap.primary_span[0] if c_cap.primary_span else None,
+                resolved_lines=c_cap.resolved_lines,
+                resolved_word_styles=c_cap.resolved_word_styles,
+                design_intensity=c_cap.design_intensity,
+                design_composition=c_cap.design_composition,
             )
         else:
             projected = orig_plan

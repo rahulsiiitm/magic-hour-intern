@@ -379,6 +379,10 @@ def _caption_to_dict(c: CreativeCaption) -> dict[str, Any]:
         "keyword_spans": [list(s) for s in c.keyword_spans],
         "prominence_reasons": list(c.prominence_reasons),
         "word_roles": list(c.word_roles),
+        "resolved_lines": _execution_encode(c.resolved_lines),
+        "resolved_word_styles": _execution_encode(c.resolved_word_styles),
+        "design_intensity": c.design_intensity,
+        "design_composition": c.design_composition,
         "degraded": c.degraded,
         "fallback_reason": c.fallback_reason,
         "treatment": _treatment_to_dict(c.treatment) if c.treatment is not None else None,
@@ -408,7 +412,8 @@ def _execution_types() -> dict[str, type]:
     from src._3_creative.typography.typography import FontPair
     core_names = ("StyleConfig", "LayoutConfig", "VideoInfo", "SubtitleState", "RenderedWord",
                   "CaptionStyle", "CaptionPlan", "Caption", "Word", "Placement", "OcclusionDecision",
-                  "FrameAnalysis", "Tone", "ExpressionType", "FontRole", "SemanticFontRole")
+                  "FrameAnalysis", "Tone", "ExpressionType", "FontRole", "SemanticFontRole",
+                  "ResolvedCaptionLine", "ResolvedWordStyle")
     classes = [getattr(models, name) for name in core_names] + [FontPair]
     for module in (visual_style_plan, motion_style_plan, motion_sequence_plan,
                    caption_treatment_director, caption_composition):
@@ -939,6 +944,10 @@ def _from_caption(d: dict[str, Any]) -> CreativeCaption:
         keyword_spans=tuple(tuple(s) for s in d.get("keyword_spans", [])),
         prominence_reasons=tuple(d.get("prominence_reasons", ())),
         word_roles=tuple(d.get("word_roles", ())),
+        resolved_lines=_execution_decode(d["resolved_lines"]) if "resolved_lines" in d else (),
+        resolved_word_styles=_execution_decode(d["resolved_word_styles"]) if "resolved_word_styles" in d else (),
+        design_intensity=d.get("design_intensity", ""),
+        design_composition=d.get("design_composition", ""),
         degraded=bool(d.get("degraded", False)),
         fallback_reason=d.get("fallback_reason"),
         treatment=treatment,
