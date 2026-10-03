@@ -334,6 +334,43 @@ class ResolvedCaptionLine:
     primary_color: str
     keyword_color: str
     alignment: str
+    # Explicit groups may move a transcript span into a separate visual zone;
+    # source indices (and clocks) remain intact and each word is covered once.
+    word_indices: tuple[int, ...] = ()
+    gap_after_em: float = 0.
+    divider_after: bool = False
+    divider_width_ratio: float = .9
+    divider_thickness_em: float = .025
+    reveal_at_block_start: bool = False
+
+    @property
+    def indices(self) -> tuple[int, ...]:
+        return self.word_indices or tuple(range(self.word_start, self.word_end))
+
+    def __post_init__(self):
+        from math import isfinite
+        if (not isfinite(self.gap_after_em) or not 0 <= self.gap_after_em <= 24
+                or not 0 < self.divider_width_ratio <= 1
+                or not .01 <= self.divider_thickness_em <= .1):
+            raise ValueError("Invalid bounded row gap/divider configuration")
+        if self.word_indices and (min(self.word_indices) < 0 or
+                tuple(sorted(set(self.word_indices))) != self.word_indices):
+            raise ValueError("Row source indices must be unique and ordered")
+
+
+@dataclass(frozen=True)
+class ResolvedDecorationLine:
+    """Layer 4 approved horizontal divider; Layer 5 only draws these pixels."""
+    x1: int
+    x2: int
+    y: int
+    thickness: int
+    color: str
+    opacity: float = 1.
+
+    def __post_init__(self):
+        if self.x2 <= self.x1 or self.thickness < 1 or not 0 <= self.opacity <= 1:
+            raise ValueError("Invalid resolved divider geometry/opacity")
 
 
 @dataclass
@@ -372,6 +409,7 @@ class ResolvedWordStyle:
     font_path: str
     scale: float
     color: str
+    uppercase: bool = False
 
 
 @dataclass
@@ -433,6 +471,7 @@ class SubtitleState:
     visual_style: StyleConfig | None = None
     # Explicit compositing intent; absent on all ordinary overlay states.
     background_color: str | None = None
+    decoration_lines: tuple[ResolvedDecorationLine, ...] = ()
 
 
 @dataclass

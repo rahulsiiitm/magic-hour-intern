@@ -64,3 +64,16 @@ active-speaker work or spatiotemporal research was added. Evaluation-only design
 systems and legacy non-dynamic styles retain their compatibility paths.
 
 Next: explicitly authorize Stage 2.5 design/polish of the six launch templates.
+
+## Resolved group decorations
+
+Compiled rows may explicitly group source indices into visual zones, reserve a
+measured gap, and request one thin divider after a row. Every source word must
+still occur exactly once, with its original speech clock; only display ordering
+may differ. Display casing and block-onset group reveal are resolved properties.
+Layer 4 measures the complete group, resolves divider endpoints/thickness/color,
+and includes the line in shared containment transforms before finalization.
+Approved SubtitleState.decoration_lines carry ResolvedDecorationLine values.
+Layer 5 draws those values without layout or design decisions. Historical states
+default to no decorations. An optional bounded composition width overrides the
+ordinary compact landscape width only for explicitly authored wide groups.

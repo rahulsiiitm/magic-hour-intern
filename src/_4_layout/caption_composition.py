@@ -36,8 +36,12 @@ class CaptionCompositionPolicy:
     # Group reveal uses the already-measured complete caption at speech onset.
     whole_caption_reveal: bool = False
     word_spacing_multiplier: float = 1.
+    # Explicit measured group width; ordinary captions retain their compact cap.
+    caption_width_ratio: float | None = None
 
     def __post_init__(self) -> None:
+        if self.caption_width_ratio is not None and not .2 <= self.caption_width_ratio <= 1.:
+            raise ValueError("caption width ratio must be between 0.2 and 1.0")
         span = self.hero_span
         if len(span) > 3:
             raise ValueError("hero span supports at most three words")

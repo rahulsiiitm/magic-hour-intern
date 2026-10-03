@@ -47,7 +47,7 @@ from .._3_creative.style.styles import (
     resolve_style_fonts,
 )
 from .._3_creative.typography.typography import measure_word, shadow_padding
-from src.core.models import ResolvedCaptionLine, ResolvedWordStyle
+from src.core.models import ResolvedCaptionLine, ResolvedWordStyle, ResolvedDecorationLine
 from .constraints import AvoidanceSeverity, AvoidanceZone, LayoutConstraints
 from .geometry import (
     BOTTOM_CENTER_SAFE,
@@ -263,7 +263,10 @@ class LayoutEngine:
         if self.style_behavior.is_dynamic and video.width > video.height:
             # Compact blocks can fit beside a speaker; full-width phrases
             # leave the placement policy no clear space to choose.
-            self.area_width = min(self.area_width, round(video.width * DYNAMIC_STYLE_DEFAULTS.landscape_caption_width_ratio))
+            self.area_width = min(self.area_width, round(video.width * (
+                composition_policy.caption_width_ratio if composition_policy is not None
+                and composition_policy.caption_width_ratio is not None
+                else DYNAMIC_STYLE_DEFAULTS.landscape_caption_width_ratio)))
         self.area_x_start = layout.margin_x
         if self.style_behavior.is_dynamic:
             self.area_x_start = (video.width - self.area_width) // 2
@@ -343,7 +346,7 @@ class LayoutEngine:
 
     def _resolved_line(self, word_index):
         return next((line for line in self.resolved_lines
-                     if line.word_start <= word_index < line.word_end), None)
+                     if word_index in line.indices), None)
 
     def _resolved_path(self, plan, word_index):
         if self.resolved_word_styles:
@@ -987,13 +990,16 @@ class LayoutEngine:
 
         settle_rate = motion_plan.settle_rate
 
+        decorations = self._position_dividers(plan, positioned)
         result = []
         for sub_start, sub_end, factor, opacity, y_shift, is_enter, progress in steps:
             visible = []
             for index, template in positioned:
-                if index > active_index:
+                row = self._resolved_line(index)
+                block_reveal = row is not None and row.reveal_at_block_start
+                if index > active_index and not block_reveal:
                     continue
-                active = (index == active_index)
+                active = (index == active_index) and not block_reveal
                 if template.font_role is FontRole.HIGHLIGHT:
                     base = self.style.editorial_scale
                 elif template.font_role is FontRole.NUMERIC:
@@ -1017,7 +1023,7 @@ class LayoutEngine:
                 # MotionStylePlan so execution truth matches the motion authority.
                 offset_ms = motion_plan.perceptual_word_offset_ms
                 w_rev_t = w_obj.visual_reveal_time(offset_ms) if hasattr(w_obj, "visual_reveal_time") else (w_aligned_s + offset_ms / 1000.0)
-                if self.composition_policy is not None and self.composition_policy.whole_caption_reveal:
+                if block_reveal or (self.composition_policy is not None and self.composition_policy.whole_caption_reveal):
                     w_rev_t = plan.caption.start + max(0., offset_ms) / 1000.
 
                 if is_phrase_completing and index in phrase_span_indices:
@@ -1071,8 +1077,34 @@ class LayoutEngine:
                 caption_style=plan.style,
                 is_caption_entrance=is_enter,
                 caption_enter_progress=progress,
+                decoration_lines=decorations,
             ))
         return result, anim_dur, anim_status
+
+    def _position_dividers(self, plan, positioned):
+        if not any(row.divider_after for row in self.resolved_lines):
+            return ()
+        from .text_measurement import measure_rendered_word_bounds
+        slots = {i: replace(w, scale=self._dynamic_word_max_scale(plan, i)) for i,w in positioned}
+        rows = [tuple(measure_rendered_word_bounds(self.style, slots[i]) for i in row.indices)
+                for row in self.resolved_lines]
+        all_bounds = [b for group in rows for b in group]
+        center = (min(b[0] for b in all_bounds) + max(b[2] for b in all_bounds))/2
+        available = self.area_width
+        decorations = []
+        for i,row in enumerate(self.resolved_lines[:-1]):
+            if not row.divider_after:
+                continue
+            width = min(available * row.divider_width_ratio, self.video.width-2*self.layout.margin_x)
+            upper = max(b[3] for b in rows[i])
+            lower = min(b[1] for b in rows[i+1])
+            # Keep the structural rail immediately below the headline, reserving
+            # the remainder of the gap as intentional negative space.
+            y = round(upper + min((lower-upper)*.25, self.style.font_size*.55))
+            decorations.append(ResolvedDecorationLine(round(center-width/2), round(center+width/2),
+                               y, max(1,round(self.style.font_size*row.divider_thickness_em)),
+                               row.primary_color))
+        return tuple(decorations)
 
     def _phrase_accumulation_span(self, plan: CaptionPlan) -> tuple[int, ...]:
         """Return a safe phrase span, or empty to preserve WORD reveal.
@@ -1563,9 +1595,9 @@ class LayoutEngine:
         if plan.resolved_word_styles and len(plan.resolved_word_styles) != len(plan.caption.words):
             raise ValueError("Resolved word typography must cover every source word")
         if plan.resolved_lines:
-            covered = [i for row in plan.resolved_lines for i in range(row.word_start, row.word_end)]
-            if covered != list(range(len(plan.caption.words))):
-                raise ValueError("Resolved caption rows must cover source words exactly once in order")
+            covered = [i for row in plan.resolved_lines for i in row.indices]
+            if sorted(covered) != list(range(len(plan.caption.words))):
+                raise ValueError("Resolved caption rows must cover source words exactly once")
         key = (plan.resolved_lines, plan.resolved_word_styles)
         if key not in self._caption_engines:
             self._caption_engines[key] = LayoutEngine(
@@ -1842,7 +1874,7 @@ class LayoutEngine:
         fallback_composition = None
         clipping_prevention_triggered = False
         if self.resolved_lines:
-            lines = [indexed_words[line.word_start:line.word_end] for line in self.resolved_lines]
+            lines = [[indexed_words[i] for i in line.indices] for line in self.resolved_lines]
         elif self.composition_policy is not None:
             (
                 lines,
@@ -1931,6 +1963,9 @@ class LayoutEngine:
             for line in lines
         ]
         block_width = max(line_widths, default=1.0)
+        if self.resolved_lines:
+            block_width = max(block_width, max((available_width * row.divider_width_ratio
+                              for row in self.resolved_lines if row.divider_after), default=0.))
         if self.style_behavior.is_dynamic:
             block_width += 2 * shadow_padding(self.style)
         if self.composition_policy is not None and resolved_composition is not None:
@@ -1983,15 +2018,16 @@ class LayoutEngine:
         offsets = []
         multiplier = self.composition_policy.line_gap_multiplier if self.composition_policy else 1.
         gap = max(1, round(self.style.font_size * DYNAMIC_STYLE_DEFAULTS.line_gap_frac * multiplier))
-        for line in lines:
+        for row_index, line in enumerate(lines):
             bounds = [measure_word(self.style, tokens[i].text, self._font_role(plan, i),
                       self._dynamic_word_max_scale(plan, i), self._resolved_path(plan, i)).bbox
                       for i, _word in line]
             top = floor(min(b[1] for b in bounds))
             bottom = ceil(max(b[3] for b in bounds))
             offsets.append(cursor-top)
-            cursor += bottom-top+gap
-        return offsets, cursor-gap+padding
+            row_gap = max(gap, round(self.style.font_size * self.resolved_lines[row_index].gap_after_em))
+            cursor += bottom-top + (row_gap if row_index < len(lines)-1 else 0)
+        return offsets, cursor+padding
 
     def _dynamic_slot_width(
         self,
@@ -2140,6 +2176,9 @@ class LayoutEngine:
                 if index in hero_indices else token
                 for index, token in enumerate(tokens)
             ]
+        if self.resolved_word_styles:
+            tokens = [replace(token, text=token.text.upper()) if self.resolved_word_styles[i].uppercase
+                      else token for i, token in enumerate(tokens)]
         # Script Typography Contract: script fonts preserve natural casing rather than forcing ALL CAPS
         from .._3_creative.typography.typography import is_script_font
         highlight_font = getattr(self.style, "hero_font", "") or getattr(getattr(self.style, "font_pair", None), "highlight_font", "")
@@ -2389,6 +2428,8 @@ def approve_execution_geometry(states, plans, video, style, layout):
                               round(effective.font_size * effective.backplate_padding_ratio)
                               if effective.backplate_enabled else 0,
                               effective.outline_width)
+                for line in result[i].decoration_lines:
+                    bounds.append((line.x1, line.y-line.thickness/2, line.x2, line.y+line.thickness/2))
                 for word in result[i].rendered_words:
                     b = measure_rendered_word_bounds(effective, word)
                     bounds.append((b[0] - support, b[1] - support,
@@ -2406,12 +2447,18 @@ def approve_execution_geometry(states, plans, video, style, layout):
                 result[i] = replace(result[i], rendered_words=[replace(word,
                     scale=word.scale * shrink,
                     x=round(x0 + (word.x - x0) * shrink),
-                    y=round(y0 + (word.y - y0) * shrink)) for word in result[i].rendered_words])
+                    y=round(y0 + (word.y - y0) * shrink)) for word in result[i].rendered_words],
+                    decoration_lines=tuple(replace(line,
+                        x1=round(x0+(line.x1-x0)*shrink), x2=round(x0+(line.x2-x0)*shrink),
+                        y=round(y0+(line.y-y0)*shrink), thickness=max(1,round(line.thickness*shrink)))
+                        for line in result[i].decoration_lines))
         dx = max(left - x0, min(0, right - x1))
         dy = max(top - y0, min(0, bottom - y1))
         if dx or dy:
             for i in indices:
                 result[i] = replace(result[i], rendered_words=[replace(word, x=word.x + dx, y=word.y + dy)
-                                                              for word in result[i].rendered_words])
+                                                              for word in result[i].rendered_words],
+                    decoration_lines=tuple(replace(line, x1=line.x1+dx, x2=line.x2+dx, y=line.y+dy)
+                                           for line in result[i].decoration_lines))
         records.append(dict(caption_index=caption_index, scale=factor, dx=dx, dy=dy))
     return result, records

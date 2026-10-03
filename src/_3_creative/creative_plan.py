@@ -308,8 +308,8 @@ def validate_creative_plan(plan: CreativePlan) -> list[str]:
             if not role.font_path or not math.isfinite(role.scale) or role.scale <= 0:
                 errors.append(f"Caption {i} has invalid resolved typography")
         if c.resolved_lines:
-            covered = [k for row in c.resolved_lines for k in range(row.word_start, row.word_end)]
-            if covered != list(range(word_count)) or any(
+            covered = [k for row in c.resolved_lines for k in row.indices]
+            if sorted(covered) != list(range(word_count)) or any(
                 row.word_end <= row.word_start or row.alignment not in ('left', 'right', 'center')
                 for row in c.resolved_lines
             ):

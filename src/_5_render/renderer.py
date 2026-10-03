@@ -88,6 +88,7 @@ class SubtitleRenderer:
             return self._caption_renderers[key].render(replace(state, visual_style=None))
         background = _hex_to_rgba(state.background_color) if state.background_color else (0, 0, 0, 0)
         img = Image.new("RGBA", (self.width, self.height), background)
+        self._draw_decorations(img, state)
         if not state.rendered_words:
             return img
 
@@ -126,7 +127,18 @@ class SubtitleRenderer:
             raise ValueError("Text blending requires measured dynamic glyph states")
         background = _hex_to_rgba(state.background_color) if state.background_color else (0, 0, 0, 0)
         support = Image.new("RGBA", (self.width, self.height), background)
+        self._draw_decorations(support, state)
         return self._render_v3(state, support, separate_layers=True)
+
+    def _draw_decorations(self, image, state):
+        if not state.decoration_lines:
+            return
+        layer = Image.new("RGBA", image.size)
+        draw = ImageDraw.Draw(layer)
+        for line in state.decoration_lines:
+            draw.line((line.x1, line.y, line.x2, line.y),
+                      fill=_hex_to_rgba(line.color, round(255*line.opacity)), width=line.thickness)
+        image.alpha_composite(layer)
 
     def _render_v3(self, state: SubtitleState, img: Image.Image, *, separate_layers=False):
         """Shared measured runs, whole-word script shaping, and shadow-only contrast."""
