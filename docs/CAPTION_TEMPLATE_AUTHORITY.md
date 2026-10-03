@@ -1,7 +1,7 @@
 # Manual caption template authority
 
 Manual and Auto are separate experiences. The six launch manual IDs are
-inline_accent, clean-editorial, educational-focus, handwritten_hero,
+inline_accent, clean-editorial, stacked_condensed, handwritten_hero,
 redline_kinetic and monochrome_microtype. Existing additional preset IDs remain
 accepted for CLI compatibility; they are not launch catalog entries.
 
@@ -55,9 +55,8 @@ compiler. Finalization seals all resolved state colors, geometry, support and
 motion. Replay consumes approved execution without consulting the catalog or
 repeating inference. The renderer is unchanged.
 
-The remaining two launch entries retain their previous implementations until
-individually migrated to the frozen reference families. They are not claimed to
-be finished designs.
+The remaining launch entry retains its previous implementation until
+migrated to its frozen reference family. It is not claimed to be a finished design.
 
 ## monochrome_microtype (revision 2)
 
@@ -232,3 +231,82 @@ blurred arrival. Baked-in source graphics remain an existing obstruction limitat
 Long portrait heroes reduce support size during fitting; smaller playback remains
 an optical limitation. Generated comparisons, motion strips and detailed diagnostics
 are kept outside Git in the designated local artifact directory.
+
+
+## stacked_condensed (revision 2)
+
+The launch identity replaces educational-focus; the legacy name is an explicit
+selection alias, not another production identity. Saved finalized plans retain their
+original identity and execution. Manual selection is independent of content genre.
+
+Both roles use the actual bundled Anton Regular 400 (anton_regular, Anton-Regular.ttf),
+a heavy condensed display face. Canonical speech text is unchanged; display tokens
+are uppercase. Semantic primary spans, numeric roles, keyword color and HERO scale
+logic are disabled. Every word in a block uses the same font, color and fitted scale.
+The stack is the design event.
+
+Generic Layer 4 measured row grouping considers glyph-slot widths and legal word
+boundaries. Dynamic programming minimizes row-width variance with a preference for
+up to four rows; a short single word may use one. Attached punctuation cannot start
+a new row. All words remain ordered and intact. Longer phrases group into a bounded
+stack rather than creating more rows. Actual widest-row width and full measured
+stack height fit one relative scale (authored maximum 3.4), within the production
+horizontal area and a frame-height budget of 54 percent landscape / 46 percent
+portrait. Existing placement and execution-geometry approval enforce final safety. No automatic enlargement is used.
+
+Resolved rows now honor the existing composition line-gap multiplier. This design
+uses 0.8: the positive gap is calculated from the existing base-size gap token, while
+each row's visible glyph bounds determine its baseline. Default gap behavior remains
+unchanged for other production designs. A bounded word-spacing multiplier of 2.4
+preserves separation in multi-word rows whose display scale is larger than the ordinary base font. The same spaces enter
+row balancing, footprint measurement and emitted slots. Strong visible weight comes
+from the actual face, not a semantic weight boost.
+
+Palette uses existing neutral-white: actual authored word fills remain white with
+no saturated accent. Existing deterministic outline, shadow and backing support may
+adapt for readability before finalization. The reference's cool/blue-looking patches
+within glyphs are not interpreted as a new keyword or row-color mechanism; uniform
+neutral foreground text is the supported initial identity.
+
+Reference motion samples favor complete phrase appearance, hold and replacement.
+The generic whole-caption reveal policy uses the already-measured full stack at the
+first speech onset, with a shared 60 ms opacity entrance, unit animation scale and
+zero movement. It does not retime canonical words. The existing word accumulation
+primitive remains available but is not selected for this design. All display slots
+are known before reveal. Middle-center, then side-middle and bottom-center preferences
+use existing visual safety evidence. Portrait retains the production middle/bottom
+restriction. Ordinary foreground rendering is the fallback; no masking is forced.
+
+Rows, uniform roles, casing, motion and placement resolve before immutable CreativePlan
+finalization. Approved execution persists actual safety/readability changes. Replay
+neither calls measured grouping nor consults the current catalog. Layer 5 is unchanged.
+
+
+### Verification and visual review
+
+Engineering visual verdict: **VISUALLY ACCEPTABLE**. User acceptance remains separate.
+Final reference comparison, contact sheets and motion strips were inspected after
+portrait fitting, header balancing and word-spacing iterations.
+
+| Source | Blocks | 1 row | 2 rows | 3 rows | 4 rows |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| ASUS | 29 | 0 | 4 | 12 | 13 |
+| Breaking Habits | 83 | 8 | 19 | 30 | 26 |
+| Smriti | 46 | 3 | 8 | 14 | 21 |
+| Tom Holland | 29 | 0 | 5 | 9 | 15 |
+
+All four exported videos passed validation. Approved states and sampled rendered
+pixels match saved-plan replay; canonical speech is unchanged. Full ASUS replay
+with inference guarded also matched sampled decoded MP4 frames. The final relevant
+regression suite passed 769 tests and 63 subtests. All sources had zero row
+collisions, clipped glyphs, unstable block positions, forced minimum-font fallbacks,
+four-row cap fallbacks, degraded placement fallbacks and masking usage.
+
+Remaining reference differences are partial blue/translucent glyph regions, dark-gray
+whiteboard polarity and unrestricted central subject overlap. Existing safe placement
+and uniform white text preserve the supported identity. Large stacks can intersect
+noncritical subject/product regions; baked-in source graphics remain an existing
+obstruction limitation. Selected-placement subject/head bounding-box overlaps are
+heuristic evidence, not measured visible face occlusion. ASUS high-overlap product/hand
+frames exposed noisy head-region evidence and were reviewed explicitly. Generated
+media, detailed diagnostics and verification records remain outside Git.

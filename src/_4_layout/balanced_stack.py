@@ -33,7 +33,11 @@ def balanced_rows(widths, spaces, max_rows=4):
                     table[row,end] = min(choices)
         if (depth,n) in table:
             cost, rows = table[depth,n]
-            candidate = (3*cost/depth + .25*(desired-depth)**2, rows)
+            measured = [sum(widths[r[0]:r[-1]+1])+sum(spaces[r[0]+1:r[-1]+1]) for r in rows]
+            # Avoid a wide header sitting on tiny lower rows when an ordered
+            # split can instead put the long word inside the column.
+            header_penalty = max(0.,measured[0]/max(1.,max(measured[1:],default=measured[0]))-1.8)**2
+            candidate = (3*cost/depth + .25*(desired-depth)**2 + header_penalty, rows)
             best = min(best,candidate)
     # Attached tokens can leave fewer legal boundaries than the desired depth.
     return best[1] or (tuple(range(n)),)

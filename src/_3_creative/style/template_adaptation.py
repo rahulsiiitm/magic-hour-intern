@@ -40,15 +40,31 @@ def apply_template_execution_settings(style, layout, template, video_info=None):
         layout = replace(layout, max_lines=3)
     if template.handwritten_grammar:
         layout = replace(layout, max_scale=1.)
+    if template.stack_grammar:
+        style = replace(style, normal_scale=1., active_scale_delta=0.,
+                        creative_accent_roles=(), numeric_font_path=style.font_path,
+                        opening_fade_duration_ms=0, black_glow_enabled=False,
+                        optical_core_glow_enabled=False, accent_active_only=False,
+                        highlight_color=style.font_color)
+        layout = replace(layout, max_lines=4, max_scale=1.)
     return style, layout
 
 
-def adapt_template_plans(plans, template, word_prominence=None):
+def adapt_template_plans(plans, template, word_prominence=None, *, style=None, layout=None, video_info=None):
     """Reuse semantic evidence with a video-wide calm emphasis budget.
 
     Ranking is category-neutral. Selection cannot change speech or timing.
     The strongest eligible phrases win; accents never occupy adjacent blocks.
     """
+    if template.stack_grammar:
+        if plans and all("stack:resolved" in p.prominence_reasons for p in plans):
+            return list(plans)
+        if not plans:
+            return []
+        if style is None or layout is None or video_info is None:
+            raise ValueError("Stack planning requires resolved style, layout and video dimensions")
+        from .stacked_treatments import compile_stacked_treatments
+        return compile_stacked_treatments(plans,template,style,layout,video_info)
     if template.kinetic_grammar and plans and all(p.design_intensity for p in plans):
         return list(plans)
     if template.handwritten_grammar and plans and all(

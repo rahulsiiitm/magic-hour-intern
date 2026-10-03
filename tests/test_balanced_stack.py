@@ -15,6 +15,7 @@ def test_ordered_measured_balance_depth_and_attached_tokens():
     a=balanced_rows(widths,spaces)
     assert a == balanced_rows(widths,spaces)
     assert 2 <= len(a) <= 4 and [i for r in a for i in r] == list(range(6))
+    assert balanced_rows([90.,800.,250.],[0.,10.,10.]) == ((0,),(1,),(2,))
     assert balanced_rows([20.],[0.]) == ((0,),)
     assert balanced_rows([50.,10.,60.],[0.,0.,10.])[0] == (0,1)
     # Equal character counts do not imply equal glyph widths.

@@ -255,6 +255,9 @@ class LayoutEngine:
         if self.style_behavior.is_dynamic:
             self.space_width = measure_word(style, " ", FontRole.PRIMARY, style.normal_scale).advance * DYNAMIC_STYLE_DEFAULTS.word_spacing
 
+        if composition_policy is not None:
+            self.space_width *= composition_policy.word_spacing_multiplier
+
         # Subtitle area
         self.area_width = video.width - 2 * layout.margin_x
         if self.style_behavior.is_dynamic and video.width > video.height:

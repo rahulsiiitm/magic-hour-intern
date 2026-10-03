@@ -352,7 +352,8 @@ def compile_creative_plan(
 
     if template is not None:
         from src._3_creative.style.template_adaptation import adapt_template_plans
-        plans = adapt_template_plans(plans, template, word_prominence)
+        plans = adapt_template_plans(plans, template, word_prominence,
+                                     style=style, layout=layout or LayoutConfig(), video_info=video_info)
 
     # 1. Deterministic Video & Plan ID
     v_name = video_name or (getattr(video_info, "path", None) or "video.mp4")

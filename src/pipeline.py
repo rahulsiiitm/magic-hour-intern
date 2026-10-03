@@ -817,7 +817,8 @@ def run_pipeline(
             )
             if template_selection is not None:
                 from src._3_creative.style.template_adaptation import adapt_template_plans
-                plans = adapt_template_plans(plans, template_selection.template, word_prominence)
+                plans = adapt_template_plans(plans, template_selection.template, word_prominence,
+                    style=resolved_style, layout=resolved_layout, video_info=video_info)
             creative_diagnostics["prominent_words"] = [
                 {
                     "caption_index": caption_index,

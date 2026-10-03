@@ -35,6 +35,7 @@ class CaptionCompositionPolicy:
     phrase_accumulate: bool = False
     # Group reveal uses the already-measured complete caption at speech onset.
     whole_caption_reveal: bool = False
+    word_spacing_multiplier: float = 1.
 
     def __post_init__(self) -> None:
         span = self.hero_span
@@ -58,6 +59,8 @@ class CaptionCompositionPolicy:
             and self.backplate_radius_ratio < 0
         ):
             raise ValueError("backplate ratios cannot be negative")
+        if not .5 <= self.word_spacing_multiplier <= 3.:
+            raise ValueError("word spacing multiplier must be between 0.5 and 3.0")
         if not 0.8 <= self.line_gap_multiplier <= 2.0:
             raise ValueError("line gap multiplier must be between 0.8 and 2.0")
 
