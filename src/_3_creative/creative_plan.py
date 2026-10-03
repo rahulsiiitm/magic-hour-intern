@@ -11,7 +11,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Sequence
 
-from src.core.models import PlacementPlan, VideoInfo
+from src.core.models import PlacementPlan, VideoInfo, StyleConfig, LayoutConfig, SubtitleState
 from src._3_creative.creative_context import CreativeContext
 from src._3_creative.motion.motion_sequence_plan import MotionSequencePlan, MotionTransition
 from src._3_creative.motion.motion_style_plan import MotionStylePlan
@@ -155,6 +155,46 @@ class CreativePlan:
     degradation: CreativePlanDegradation = field(default_factory=CreativePlanDegradation)
     provenance: CreativePlanProvenance = field(default_factory=CreativePlanProvenance)
 
+    # Only deterministic finalization creates this immutable execution payload.
+    # Accessors return detached primitives; callers cannot mutate the saved contract.
+    template_id: str | None = None
+    template_revision: int | None = None
+    source_sha256: str | None = None
+    execution_payload: bytes | None = field(default=None, repr=False)
+    final_fingerprint: str | None = field(default=None, repr=False, compare=False)
+
+    @property
+    def execution_data(self) -> dict[str, Any]:
+        if self.execution_payload is None:
+            return {}
+        import json
+        from src._3_creative.creative_plan_io import _execution_decode
+        return _execution_decode(json.loads(self.execution_payload))
+
+    @property
+    def approved_states(self):
+        return self.execution_data.get("approved_states")
+
+    @property
+    def execution_style(self):
+        return self.execution_data.get("execution_style")
+
+    @property
+    def execution_layout(self):
+        return self.execution_data.get("execution_layout")
+
+    @property
+    def execution_video_info(self):
+        return self.execution_data.get("execution_video_info")
+
+    @property
+    def execution_compositor(self):
+        return self.execution_data.get("execution_compositor", {})
+
+    @property
+    def execution_safety(self):
+        return self.execution_data.get("execution_safety", {})
+
     def __post_init__(self) -> None:
         if not isinstance(self.captions, tuple):
             object.__setattr__(self, "captions", tuple(self.captions))
@@ -207,6 +247,31 @@ def validate_creative_plan(plan: CreativePlan) -> list[str]:
             f"Unsupported schema_version: {plan.schema_version!r} (expected {CREATIVE_PLAN_SCHEMA_VERSION!r})"
         )
 
+    if plan.final_fingerprint is not None:
+        from src._3_creative.creative_plan_io import compute_plan_fingerprint
+        if compute_plan_fingerprint(plan) != plan.final_fingerprint:
+            errors.append("Finalized CreativePlan was modified after approval")
+    execution = plan.execution_data
+    approved_states = execution.get("approved_states")
+    if approved_states is not None:
+        if (plan.template_id != execution.get("template_id")
+                or plan.template_revision != execution.get("template_revision")
+                or plan.source_sha256 != execution.get("source_sha256")):
+            errors.append("Final execution identity differs from CreativePlan identity")
+        import math
+        import re
+        if not plan.source_sha256 or not re.fullmatch(r"[0-9a-f]{64}", plan.source_sha256):
+            errors.append("Execution plan requires a SHA-256 source identity")
+        if execution.get("execution_style") is None or execution.get("execution_layout") is None or execution.get("execution_video_info") is None:
+            errors.append("Execution plan requires resolved style, layout and video metadata")
+        if plan.template_id is not None and (plan.template_revision is None or plan.template_revision < 1):
+            errors.append("Execution template requires a positive revision")
+        for i, state in enumerate(approved_states):
+            if (not math.isfinite(state.start) or not math.isfinite(state.end)
+                    or state.start < 0 or state.end <= state.start):
+                errors.append(f"Execution state {i} has invalid timing")
+        if not plan.captions and not approved_states:
+            return errors  # Valid no-speech production output.
     if not plan.captions:
         errors.append("CreativePlan has empty captions tuple; at least one caption is required.")
         return errors

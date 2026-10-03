@@ -140,12 +140,13 @@ def _sample_treatment() -> CaptionTreatmentPlan:
     )
 
 
-def _sample_motion() -> MotionStylePlan:
+def _sample_motion(highlight_reveal_kind: str = "fade") -> MotionStylePlan:
     return MotionStylePlan(
         caption_enter_enabled=True,
         caption_enter_duration_ms=185.0,
         word_reveal_duration_ms=102.0,
         highlight_reveal_duration_ms=136.0,
+        highlight_reveal_kind=highlight_reveal_kind,
         settle_rate=0.637,
         provenance=MotionProvenance(
             source="treatment_plan",
@@ -262,9 +263,9 @@ def _sample_bible() -> VideoStyleBible:
     )
 
 
-def _build_full_plan() -> CreativePlan:
+def _build_full_plan(highlight_reveal_kind: str = "fade") -> CreativePlan:
     treatment = _sample_treatment()
-    motion = _sample_motion()
+    motion = _sample_motion(highlight_reveal_kind)
     cap0 = _sample_caption(0, _sample_words(), treatment=treatment, motion=motion)
     cap1 = _sample_caption(1, _sample_words2(), treatment=treatment, motion=motion)
 
@@ -409,6 +410,30 @@ def test_round_trip_dict_identity():
     data_b = creative_plan_to_dict(plan_b)
 
     assert data == data_b, "Round-trip dict identity failed"
+
+
+@pytest.mark.parametrize("reveal_kind", ["fade", "pop", "bounce", "typewriter"])
+def test_highlight_reveal_kind_survives_creative_plan_round_trip(reveal_kind: str):
+    plan = _build_full_plan(highlight_reveal_kind=reveal_kind)
+
+    loaded = creative_plan_from_dict(creative_plan_to_dict(plan))
+
+    assert loaded.captions[0].motion.highlight_reveal_kind == reveal_kind
+    assert loaded.sequence_plan.plans[0].highlight_reveal_kind == reveal_kind
+
+
+def test_missing_highlight_reveal_kind_defaults_to_fade():
+    data = creative_plan_to_dict(_build_full_plan(highlight_reveal_kind="typewriter"))
+    for caption in data["captions"]:
+        if caption["motion"] is not None:
+            caption["motion"].pop("highlight_reveal_kind")
+    for motion in data["sequence_plan"]["plans"]:
+        motion.pop("highlight_reveal_kind")
+
+    loaded = creative_plan_from_dict(data)
+
+    assert loaded.captions[0].motion.highlight_reveal_kind == "fade"
+    assert loaded.sequence_plan.plans[0].highlight_reveal_kind == "fade"
 
 
 # ---------------------------------------------------------------------------

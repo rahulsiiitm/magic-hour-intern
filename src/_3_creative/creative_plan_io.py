@@ -215,6 +215,7 @@ def _motion_style_to_dict(m: MotionStylePlan) -> dict[str, Any]:
         "caption_enter_y_offset_ratio": m.caption_enter_y_offset_ratio,
         "word_reveal_duration_ms": m.word_reveal_duration_ms,
         "highlight_reveal_duration_ms": m.highlight_reveal_duration_ms,
+        "highlight_reveal_kind": m.highlight_reveal_kind,
         "normal_reveal_scale": m.normal_reveal_scale,
         "highlight_reveal_scale": m.highlight_reveal_scale,
         "settle_rate": m.settle_rate,
@@ -391,6 +392,118 @@ def _caption_to_dict(c: CreativeCaption) -> dict[str, Any]:
 # Public serialization API
 # ---------------------------------------------------------------------------
 
+from functools import lru_cache
+
+
+@lru_cache(maxsize=1)
+def _execution_types() -> dict[str, type]:
+    """Closed set of trusted execution primitives; never import types from JSON."""
+    from dataclasses import is_dataclass
+    from enum import Enum
+    from src.core import models
+    from src._3_creative.style import visual_style_plan
+    from src._3_creative.motion import motion_style_plan, motion_sequence_plan
+    from src._3_creative.planning import caption_treatment_director
+    from src._4_layout import caption_composition
+    from src._3_creative.typography.typography import FontPair
+    core_names = ("StyleConfig", "LayoutConfig", "VideoInfo", "SubtitleState", "RenderedWord",
+                  "CaptionStyle", "CaptionPlan", "Caption", "Word", "Placement", "OcclusionDecision",
+                  "FrameAnalysis", "Tone", "ExpressionType", "FontRole", "SemanticFontRole")
+    classes = [getattr(models, name) for name in core_names] + [FontPair]
+    for module in (visual_style_plan, motion_style_plan, motion_sequence_plan,
+                   caption_treatment_director, caption_composition):
+        classes.extend(value for value in vars(module).values() if isinstance(value, type)
+                       and value.__module__ == module.__name__
+                       and (is_dataclass(value) or issubclass(value, Enum)))
+    return {cls.__name__: cls for cls in classes}
+
+
+def _execution_encode(value: Any, assets: dict[str, Any] | None = None) -> Any:
+    """Lossless execution encoding, with portable, content-verified font assets."""
+    from dataclasses import fields, is_dataclass
+    from enum import Enum
+    from src._0_media.identity import media_sha256
+    from src._3_creative.typography.typography import FONT_REGISTRY
+    if assets is None:
+        assets = {}
+    if isinstance(value, Enum):
+        return {"$enum": type(value).__name__, "value": value.value}
+    if is_dataclass(value):
+        if type(value).__name__ not in _execution_types():
+            raise CreativePlanSchemaError(f"Unsupported execution primitive: {type(value).__name__}")
+        data = {}
+        for field in fields(value):
+            item = getattr(value, field.name)
+            if field.name == "motion_factors":
+                item = None  # Runtime acoustic evidence is not an execution decision.
+            if field.name.endswith("font_path") and item:
+                path = str(Path(item).resolve())
+                if path not in assets:
+                    key = next((key for key, font in FONT_REGISTRY.items()
+                                if str(font.path.resolve()) == path), None)
+                    if key is None:
+                        raise MissingCreativePlanAssetError(f"Execution font is not registered: {item}")
+                    assets[path] = {"$font": key, "sha256": media_sha256(Path(item))}
+                data[field.name] = assets[path]
+            else:
+                data[field.name] = _execution_encode(item, assets)
+        return {"$type": type(value).__name__, "fields": data}
+    if isinstance(value, tuple):
+        return {"$tuple": [_execution_encode(item, assets) for item in value]}
+    if isinstance(value, list):
+        return [_execution_encode(item, assets) for item in value]
+    if isinstance(value, dict):
+        return {key: _execution_encode(item, assets) for key, item in sorted(value.items())}
+    # Only compositing masks need sampled evidence; raw model results are excluded.
+    import numpy as np
+    if isinstance(value, np.ndarray):
+        import base64, zlib
+        if value.dtype != np.uint8 or value.ndim != 2:
+            raise CreativePlanSchemaError("Execution masks must be two-dimensional uint8 arrays")
+        return {"$mask": base64.b64encode(zlib.compress(value.tobytes())).decode("ascii"),
+                "shape": list(value.shape)}
+    if value is None or isinstance(value, (str, bool, int, float)):
+        return value
+    raise CreativePlanSchemaError(f"Unsupported execution value: {type(value).__name__}")
+
+
+def _execution_decode(value: Any, assets: dict[str, str] | None = None) -> Any:
+    from src._0_media.identity import media_sha256
+    from src._3_creative.typography.typography import FONT_REGISTRY
+    if assets is None:
+        assets = {}
+    if isinstance(value, list):
+        return [_execution_decode(item, assets) for item in value]
+    if not isinstance(value, dict):
+        return value
+    if "$font" in value:
+        key = value["$font"]
+        if key not in assets:
+            font = FONT_REGISTRY.get(key)
+            if font is None or not font.path.is_file():
+                raise MissingCreativePlanAssetError(f"Execution font unavailable: {key}")
+            if media_sha256(font.path) != value["sha256"]:
+                raise MissingCreativePlanAssetError(f"Execution font content changed: {key}")
+            assets[key] = str(font.path)
+        return assets[key]
+    if "$enum" in value or "$type" in value:
+        classes = _execution_types()
+        name = value.get("$enum", value.get("$type"))
+        if name not in classes:
+            raise CreativePlanSchemaError(f"Unknown execution primitive: {name}")
+        if "$enum" in value:
+            return classes[name](value["value"])
+        return classes[name](**{key: _execution_decode(item, assets)
+                                for key, item in value["fields"].items()})
+    if "$tuple" in value:
+        return tuple(_execution_decode(item, assets) for item in value["$tuple"])
+    if "$mask" in value:
+        import base64, zlib, numpy as np
+        raw = zlib.decompress(base64.b64decode(value["$mask"], validate=True))
+        return np.frombuffer(raw, dtype=np.uint8).reshape(value["shape"]).copy()
+    return {key: _execution_decode(item, assets) for key, item in value.items()}
+
+
 def creative_plan_to_dict(plan: CreativePlan) -> dict[str, Any]:
     """Convert a CreativePlan to a canonical, JSON-native, deterministic dictionary.
 
@@ -410,7 +523,7 @@ def creative_plan_to_dict(plan: CreativePlan) -> dict[str, Any]:
         "schema_version": plan.schema_version,
         "plan_id": plan.plan_id,
         "video_id": plan.video_id,
-        "video_duration": plan.video_duration,
+        "video_duration": float(plan.video_duration),
         "provenance": {
             "schema_version": prov.schema_version,
             "generator": prov.generator,
@@ -440,6 +553,8 @@ def creative_plan_to_dict(plan: CreativePlan) -> dict[str, Any]:
         "sequence_plan": _sequence_plan_to_dict(plan.sequence_plan) if plan.sequence_plan is not None else None,
         "captions": [_caption_to_dict(c) for c in plan.captions],
     }
+    if plan.execution_payload is not None:
+        data["execution"] = json.loads(plan.execution_payload)
     return data
 
 
@@ -481,7 +596,11 @@ def save_creative_plan(
     The saved file is deterministic: saving the same plan twice produces the
     same canonical JSON bytes (modulo filesystem metadata).
     """
+    errors = validate_creative_plan(plan)
+    if errors:
+        raise ValueError("Cannot save invalid CreativePlan: " + "; ".join(errors))
     target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
     data = creative_plan_to_dict(plan)
     if include_fingerprint:
         # Hash the content without the fingerprint field itself, then add it.
@@ -621,6 +740,7 @@ def _from_motion_style(d: dict[str, Any]) -> MotionStylePlan:
         caption_enter_y_offset_ratio=float(d.get("caption_enter_y_offset_ratio", 0.015)),
         word_reveal_duration_ms=float(d["word_reveal_duration_ms"]),
         highlight_reveal_duration_ms=float(d.get("highlight_reveal_duration_ms", 160.0)),
+        highlight_reveal_kind=d.get("highlight_reveal_kind", "fade"),
         normal_reveal_scale=float(d.get("normal_reveal_scale", 0.98)),
         highlight_reveal_scale=float(d.get("highlight_reveal_scale", 0.97)),
         settle_rate=float(d.get("settle_rate", 0.60)),
@@ -910,7 +1030,11 @@ def creative_plan_from_dict(data: Mapping[str, Any]) -> CreativePlan:
 
     captions = tuple(_from_caption(c) for c in data.get("captions", []))
 
-    return CreativePlan(
+    execution_raw = data.get("execution")
+    execution = _execution_decode(execution_raw) if execution_raw is not None else {}
+    if execution and execution.get("version") != 1:
+        raise CreativePlanSchemaError("Unsupported CreativePlan execution version")
+    plan = CreativePlan(
         schema_version=str(data["schema_version"]),
         plan_id=str(data["plan_id"]),
         video_id=str(data["video_id"]),
@@ -922,7 +1046,15 @@ def creative_plan_from_dict(data: Mapping[str, Any]) -> CreativePlan:
         sequence_plan=sequence_plan,
         degradation=degradation,
         provenance=provenance,
+        template_id=execution.get("template_id"),
+        template_revision=execution.get("template_revision"),
+        source_sha256=execution.get("source_sha256"),
+        execution_payload=_canonical_json_bytes(execution_raw) if execution_raw is not None else None,
     )
+    if execution_raw is not None:
+        from dataclasses import replace
+        plan = replace(plan, final_fingerprint=compute_plan_fingerprint(plan))
+    return plan
 
 
 def load_creative_plan(

@@ -16,7 +16,7 @@ Core Invariants:
 - Asset safety:
     Validates required font assets exist in local FONT_REGISTRY before replay.
 - Source media identity:
-    Validates source video duration against plan.video_duration.
+    Validates source SHA-256 for production execution plans (legacy plans retain duration checks).
 """
 from __future__ import annotations
 
@@ -129,6 +129,14 @@ def build_states_from_creative_plan(
 
     resolve_creative_plan_assets(plan)
 
+    if plan.approved_states is not None:
+        from copy import deepcopy
+        if video_info != plan.execution_video_info:
+            raise ValueError("Execution video metadata mismatch; approved geometry cannot be rescaled")
+        if base_style is not None or base_layout is not None or cut_timestamps is not None:
+            raise ValueError("Saved execution settings are authoritative; replay overrides are not allowed")
+        return list(deepcopy(plan.approved_states))
+
     caption_plans = reconstruct_caption_plans_from_creative_plan(plan)
 
     if base_style is None:
@@ -174,6 +182,26 @@ def build_states_from_creative_plan(
         states, _ = trim_post_speech_tails_at_cuts(states, projected_plans, sorted_cuts)
 
     return states
+
+
+def compose_creative_plan(
+    plan: CreativePlan, source_path: Path, output_path: Path,
+    video_info: VideoInfo, *, progress_callback=None, compose_fn=None,
+) -> Path:
+    """Shared production/replay export boundary using the existing compositor."""
+    if plan.execution_payload is None or plan.final_fingerprint is None:
+        raise ValueError("CreativePlan has not completed Layer 4 approval")
+    from src._0_media.identity import media_sha256
+    if media_sha256(source_path) != plan.source_sha256:
+        raise ValueError("Source video content mismatch for CreativePlan execution (SHA-256)")
+    from copy import deepcopy
+    states = build_states_from_creative_plan(plan, video_info)
+    compositor = deepcopy(plan.execution_compositor)
+    (compose_fn or compose)(source_video=source_path, output_path=output_path,
+                           states=states, video_info=video_info,
+                           style=deepcopy(plan.execution_style),
+                           progress_callback=progress_callback, **compositor)
+    return output_path
 
 
 def render_from_creative_plan(
@@ -222,6 +250,16 @@ def render_from_creative_plan(
 
     if video_info is None:
         video_info = get_video_info(source_path)
+
+    if loaded_plan.source_sha256 is not None:
+        from src._0_media.identity import media_sha256
+        if media_sha256(source_path) != loaded_plan.source_sha256:
+            raise ValueError("Source video content mismatch for CreativePlan replay (SHA-256)")
+    if loaded_plan.approved_states is not None:
+        if cut_timestamps is not None:
+            raise ValueError("Saved cut decisions are authoritative; replay overrides are not allowed")
+        return compose_creative_plan(loaded_plan, source_path, Path(output_path), video_info,
+                                     progress_callback=progress_callback)
 
     # Source Media Identity verification (Section 18)
     dur_delta = abs(video_info.duration - loaded_plan.video_duration)

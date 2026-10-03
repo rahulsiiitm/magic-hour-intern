@@ -16,7 +16,6 @@ from src._3_creative.palette.palette_registry import apply_profile_palette, reso
 from src._3_creative.style.visual_style_plan import resolve_visual_style_plan, apply_visual_style_plan_to_style
 from src._4_layout.contrast_adapter import ContrastSafetyAdapter, CaptionGeometryContext
 from src._3_creative.style.style_library import select_creative_style, resolve_creative_style, FONT_PAIRINGS, PlacementGeometryEnvelope
-from src._3_creative.style.podcast_short_form import select_short_form_preset, EDITORIAL_PRESETS, build_editorial_states
 from src._4_layout.caption_composition import CaptionCompositionPolicy, apply_composition_effects
 from src._2_speech.caption_chunker import (
     chunk_words,
@@ -137,6 +136,17 @@ def run_pipeline(
     diagnostics_callback: DiagnosticsCallback | None = None,
 ) -> Path:
     """Run the configured pipeline and return the final captioned MP4 path."""
+    # Canonical replay is detected before models, ASR, or alignment are touched.
+    # Legacy contextual-plan files retain their existing compatibility route.
+    if config.creative_plan:
+        import json
+        from src._3_creative.creative_plan import CREATIVE_PLAN_SCHEMA_VERSION
+        artifact = json.loads(Path(config.creative_plan).read_text(encoding="utf-8"))
+        if artifact.get("schema_version") == CREATIVE_PLAN_SCHEMA_VERSION:
+            from src._3_creative.creative_plan_replay import render_from_creative_plan
+            return render_from_creative_plan(config.creative_plan, config.input_video,
+                                            config.output_video, video_info=video_info,
+                                            progress_callback=progress_callback)
     pipeline_started = time.perf_counter()
     try:
         import torch
@@ -182,17 +192,16 @@ def run_pipeline(
     upper_requested = config.layout.position.lower().startswith(("top", "upper"))
     if upper_requested:
         config = replace(config,layout=replace(config.layout,position="bottom-center-safe"))
-    explicit_caption_style_preset = (
-        resolve_caption_style_preset(config.caption_style_preset)
-        if config.caption_style_preset is not None
-        else None
+    creative_plan = None
+    template_selection = (
+        resolve_production_template(explicit_template=config.caption_style_preset)
+        if config.caption_style_preset is not None else None
     )
+    explicit_caption_style_preset = template_selection.template.preset if template_selection else None
     if explicit_caption_style_preset is not None and not style_behavior.is_dynamic:
         raise ValueError("Caption style presets currently require the V3 renderer.")
     caption_style_preset = explicit_caption_style_preset
-    caption_style_preset_source = (
-        "manual" if explicit_caption_style_preset is not None else "none"
-    )
+    caption_style_preset_source = template_selection.source if template_selection else "none"
     composition_policy = None
     if config.layout_position_is_manual:
         config = replace(config, smart_placement=False)
@@ -211,7 +220,6 @@ def run_pipeline(
     content_style_profile = None
     semantic_category = None
     layout_category = None
-    template_selection = None
     transcript_prediction = None
     visual_prediction = None
     creative_diagnostics = {"active":False,"prosody_active":False,
@@ -371,29 +379,19 @@ def run_pipeline(
             composition_policy = CaptionCompositionPolicy(
                 composition=profile.composition_policy,
             )
-        if (
-            (config.auto_classify_content or effective_format is not None)
-            and caption_style_preset is None
-            and style_behavior.is_dynamic
-        ):
-            template_selection = resolve_production_template(
-                content_style_profile,
-                podcast_format=podcast_format,
-            )
-            caption_style_preset = resolve_caption_style_preset(template_selection.preset)
-            caption_style_preset_source = (
-                "manual_profile" if effective_format is not None else "automatic"
-            )
-            creative_diagnostics["template_selection"] = asdict(template_selection)
-    short_form_preset = select_short_form_preset(
-        semantic_category, podcast_format, is_v3=style_behavior.is_dynamic,
-        manual_preset=explicit_caption_style_preset,
-    )
-    if short_form_preset is not None:
-        caption_style_preset = short_form_preset
-        caption_style_preset_source = "podcast-short-form"
-        # The measured reference treatment owns typography and local motion.
-        composition_policy = None
+    if template_selection is not None:
+        caption_style_preset = template_selection.template.preset
+        composition_policy = template_selection.template.composition
+        creative_diagnostics["template_selection"] = asdict(template_selection)
+        creative_diagnostics["template_authority"] = {
+            "styling": "resolved-template",
+            "adaptations": "geometry-and-local-contrast-safety-only",
+            "suppressed": [name for name, enabled in (
+                ("creative_style", config.creative_style),
+                ("contextual_planning", config.ai_creative or config.creative_plan),
+                ("subject_palette", config.ai_palette or config.caption_accent_color),
+            ) if enabled],
+        }
     if behavior_policy is not None:
         placement_preference = resolve_placement_preference(
             behavior_policy,
@@ -435,7 +433,8 @@ def run_pipeline(
             placement_source = "category-policy"
         config = replace(
             config,
-            style=apply_caption_behavior_defaults(config.style, behavior_policy),
+            style=(config.style if template_selection is not None else
+                   apply_caption_behavior_defaults(config.style, behavior_policy)),
             layout=replace(config.layout, position=position, max_lines=max_lines),
             smart_placement=smart_placement,
         )
@@ -464,6 +463,8 @@ def run_pipeline(
     # ------------------------------------------------------------------
     is_normal_mode = config.subtitle_mode is SubtitleMode.NORMAL
     if is_normal_mode:
+        template_selection = resolve_production_template(explicit_template="normal-subtitle")
+        creative_diagnostics["template_selection"] = asdict(template_selection)
         normal_preset = resolve_caption_style_preset(
             CaptionStylePresetName.NORMAL_SUBTITLE.value
         )
@@ -483,35 +484,7 @@ def run_pipeline(
         behavior_policy = None
         placement_preference = None
         composition_policy = None
-        short_form_preset = None
-        short_editorial = False
         placement_source = "normal-mode"
-    else:
-        short_editorial = (
-            not smart_placement_explicit
-            and not getattr(config, "layer3_placement", False)
-            and podcast_format is PodcastFormat.SHORT_CLIP
-            and caption_style_preset is not None
-            and caption_style_preset.name in EDITORIAL_PRESETS
-        )
-        if short_editorial:
-            is_portrait_video = video_info.height > video_info.width
-            editorial_position = (
-                config.layout.position
-                if config.layout_position_is_manual or upper_requested
-                else ("middle-center-safe" if is_portrait_video else "center")
-            )
-            config = replace(
-                config, dynamic_captions=True, smart_placement=False,
-                layout=replace(config.layout,
-                               position=editorial_position,
-                               max_lines=min(2, config.layout.max_lines)),
-            )
-            resolved_layout = replace(resolved_layout, position=editorial_position)
-            placement_source = "manual" if config.layout_position_is_manual else "short-editorial"
-            smart_placement_auto_enabled = False
-            composition_policy = None
-
     if style_behavior.progressive_reveal and words:
         # Capitalize the first alphabetic character, preserving acronyms and
         # punctuation. Plan the opening highlight before measuring any caption.
@@ -531,7 +504,7 @@ def run_pipeline(
         resolved_style = apply_style_profile(resolved_style, profile)
     resolved_style = apply_caption_behavior_to_style(
         resolved_style,
-        behavior_policy,
+        behavior_policy if template_selection is None else None,
         editorial_limit_is_manual=(config.style.editorial_word_limit != 1),
     )
     if caption_style_preset is not None:
@@ -542,7 +515,8 @@ def run_pipeline(
         if is_normal_mode:
             resolved_style = replace(resolved_style, editorial_word_limit=0)
         if (
-            caption_style_preset_source in ("automatic", "manual_profile")
+            template_selection is None
+            and caption_style_preset_source in ("automatic", "manual_profile")
             and content_style_profile is not None
         ):
             palette_selection = resolve_profile_palette(content_style_profile)
@@ -587,8 +561,10 @@ def run_pipeline(
             resolved_style,
             content_style_profile=content_style_profile,
             caption_style_preset=caption_style_preset,
-            preset_source=caption_style_preset_source,
+            preset_source=("template" if template_selection is not None and not is_normal_mode
+                          else caption_style_preset_source),
             category=getattr(semantic_category, "value", None),
+            visual_intelligence=template_selection is None,
         )
         resolved_style = apply_visual_style_plan_to_style(resolved_style, visual_style_plan)
         creative_diagnostics["visual_style_plan"] = asdict(visual_style_plan)
@@ -684,7 +660,7 @@ def run_pipeline(
         nonlocal analysis_cache_diagnostics, vision_cache_hit, analysis_attempted
         if analysis_attempted or analysis_bundle is not None:
             return analysis_bundle, analyses
-        if not visual_evidence_required or design_policy is not None or short_editorial:
+        if not visual_evidence_required or design_policy is not None:
             return None, []
         analysis_attempted = True
         _notify(progress_callback, "Analyzing video frames", 0, 1)
@@ -783,11 +759,12 @@ def run_pipeline(
                 else plan
                 for plan in plans
             ]
-        plans = apply_caption_behavior_to_plans(plans, behavior_policy)
+        plans = apply_caption_behavior_to_plans(
+            plans, behavior_policy if template_selection is None else None)
         _validate_plan_coverage(words, plans)
         word_prominence = ()
         if style_behavior.is_dynamic:
-            if creative_profile is None and short_form_preset is None:
+            if creative_profile is None:
                 _ensure_analysis_bundle()
                 density, character = sample_visual_intent(
                     input_path, video_info.duration, analyses=analyses if analyses else None
@@ -845,7 +822,7 @@ def run_pipeline(
         geometry_engines = [engine]
         treatments = []
         contextual_audio_cues = None
-        if design_policy is None and style_behavior.is_dynamic and config.caption_style_preset is None and short_form_preset is None and not is_normal_mode:
+        if design_policy is None and style_behavior.is_dynamic and template_selection is None and not is_normal_mode:
             selected = select_creative_style(creative_profile)
             creative_style, creative_composition = resolve_creative_style(resolved_style,selected)
 
@@ -916,7 +893,7 @@ def run_pipeline(
             print(f"STYLE SELECTOR: {creative_diagnostics}")
         vision_summary: tuple[str, int, float] | None = None
         planner_type = "fixed"
-        if design_policy is None and visual_evidence_required and plans and not short_editorial:
+        if design_policy is None and visual_evidence_required and plans:
             try:
                 _ensure_analysis_bundle()
                 if analyses:
@@ -934,11 +911,12 @@ def run_pipeline(
                             resolved_style,
                             content_style_profile=content_style_profile,
                             caption_style_preset=caption_style_preset,
-                            preset_source=caption_style_preset_source,
+                            preset_source=("template" if template_selection is not None and not is_normal_mode
+                                           else caption_style_preset_source),
                             category=getattr(semantic_category, "value", None),
                             video_chromatic_profile=video_chromatic_profile,
                             is_script_emphasis=is_script,
-                            visual_intelligence=True,
+                            visual_intelligence=template_selection is None,
                         )
                         resolved_style = apply_visual_style_plan_to_style(resolved_style, visual_style_plan)
                         visual_style_updated = True
@@ -1104,12 +1082,6 @@ def run_pipeline(
                 plans, design_policy, video_info, resolved_layout, analyses=analyses)
             creative_diagnostics['design_system'] = design_report
             planner_type = 'design-system-evaluation'
-        elif short_editorial:
-            states, placement_plans, short_treatments = build_editorial_states(
-                plans, video_info, resolved_style, resolved_layout,
-            )
-            planner_type = "podcast-short-editorial"
-            creative_diagnostics.update(planner_type=planner_type, short_treatments=short_treatments)
         else:
             # Phase 2E Stage 3: Canonical Layer 3 CreativePlan Synthesis Boundary
             creative_plan = None
@@ -1121,8 +1093,6 @@ def run_pipeline(
 
             is_creative_v3_production = (
                 style_behavior.is_dynamic
-                and config.caption_style_preset is None
-                and short_form_preset is None
                 and not is_normal_mode
             )
 
@@ -1154,17 +1124,19 @@ def run_pipeline(
                         word_prominence=word_prominence if "word_prominence" in locals() and word_prominence else None,
                         video_name=Path(input_path).name,
                         diagnostics=creative_diagnostics,
+                        template=template_selection.template if template_selection is not None else None,
                     )
 
                     # Canonical validation gate: invalid plan cannot enter Layer 4 layout
-                    validation_errors = validate_creative_plan(creative_plan)
+                    validation_errors = validate_creative_plan(creative_plan) if plans else []
                     if validation_errors:
                         raise ValueError(f"Canonical CreativePlan failed validation: {'; '.join(validation_errors)}")
 
                     # Project canonical Layer 3 decisions to runtime Layer 4 layout inputs
-                    plans, projected_placements, resolved_style = creative_plan_to_layout_input(
+                    projected_plans, projected_placements, projected_style = creative_plan_to_layout_input(
                         creative_plan, plans, resolved_style
                     )
+                    plans, resolved_style = projected_plans, projected_style
                     if projected_placements:
                         placement_plans = projected_placements
 
@@ -1294,7 +1266,7 @@ def run_pipeline(
             creative_diagnostics["contrast_adaptations"] = contrast_records
 
         creative_context = make_creative_context()
-        if config.ai_creative or config.creative_plan:
+        if template_selection is None and (config.ai_creative or config.creative_plan):
             from src._3_creative.planning.creative_planning.runtime import run_contextual_planning
             states, placement_plans, contextual_report = run_contextual_planning(
                 config, input_path, video_info, plans, states, placement_plans,
@@ -1312,7 +1284,7 @@ def run_pipeline(
             if contextual_report["status"] == "fallback":
                 print("\nContextual planning retained the existing captions: " +
                       contextual_report.get("error", "no model treatments passed validation"))
-        if (not is_normal_mode and design_policy is None
+        if (template_selection is None and not is_normal_mode and design_policy is None
                 and any(state.rendered_words for state in states)
                 and (config.ai_palette or config.caption_accent_color
                      or (config.ai_creative and not config.creative_plan))):
@@ -1343,16 +1315,39 @@ def run_pipeline(
                     )
                     creative_diagnostics["visual_style_plan"] = asdict(visual_style_plan)
             _notify(progress_callback, "Resolving subject-aware caption palette", 1, 1)
-        if style_behavior.is_dynamic and analyses and design_policy is None:
+        if (design_policy is None and template_selection is None
+                and (creative_diagnostics.get("contextual")
+                     or creative_diagnostics.get("subject_palette", {}).get("applied_to_states"))):
+            from src._4_layout.layout import approve_execution_geometry
+            states, geometry_records = approve_execution_geometry(
+                states, plans, video_info, resolved_style, resolved_layout)
+            creative_diagnostics["final_geometry"] = geometry_records
+        if style_behavior.is_dynamic and design_policy is None and analyses:
             cut_timestamps = sorted({
                 round(float(f.timestamp), 3)
                 for f in analyses
                 if getattr(f, "scene_cut", False)
             })
+            _trim_records = []
             if cut_timestamps:
                 states, _trim_records = trim_post_speech_tails_at_cuts(states, plans, cut_timestamps)
                 if config.caption_diagnostics and _trim_records:
                     print(f"\nCUT TAIL TRIM: {len(_trim_records)} state(s) trimmed at cut boundaries")
+            creative_diagnostics["cut_tail_trimming"] = {
+                "source": "frame_analysis", "cut_timestamps": cut_timestamps,
+                "trim_records": _trim_records,
+            }
+
+        if style_behavior.is_dynamic and visual_style_plan is not None and analyses:
+            from src._4_layout.text_measurement import measure_rendered_word_bounds
+            from src._3_creative.style.readability import apply_local_readability_support
+            regions = [[measure_rendered_word_bounds(state.visual_style or resolved_style, word)
+                        for word in state.rendered_words] for state in states]
+            states, readability_records = apply_local_readability_support(
+                states, resolved_style, video_info, analyses, regions,
+                visual_style_plan.contrast_policy,
+            )
+            creative_diagnostics["local_readability"] = readability_records
 
         if design_policy is not None:
             # Coalesced beats are checked by source index in the executor; the
@@ -1506,6 +1501,40 @@ def run_pipeline(
             f"-> Composition [{comp_name}] -> Placement [{place_name}] -> Animation [{anim_name}] -> Renderer [{rend_name}]"
         )
 
+    if style_behavior.is_dynamic and design_policy is None:
+        from src._3_creative.creative_plan_io import save_creative_plan
+        from src._3_creative.planning.creative_plan_compiler import compile_creative_plan
+        if creative_plan is None:
+            creative_plan = compile_creative_plan(
+                plans, video_info, style=resolved_style, layout=resolved_layout,
+                visual_style=visual_style_plan, placement_plans=placement_plans,
+                is_normal_mode=is_normal_mode, video_name=input_path.name,
+                template=template_selection.template if template_selection is not None else None)
+        compositor_settings = {}
+        if config.behind_subject:
+            # Persist only compositor-consumed masks/decisions, not inference evidence.
+            compositor_settings = dict(
+                behind_subject=True,
+                frame_analyses=[replace(frame, clutter_map=None, motion_map=None,
+                    gray_map=None, chroma=None, face_map=None, face_boxes=(),
+                    product_map=None, product_boxes=()) for frame in analyses],
+                occlusion_decisions=occlusion_decisions,
+                mask_dilate=config.behind_subject_mask_dilate,
+                mask_blur=config.behind_subject_mask_blur,
+                occlusion_diagnostics=config.caption_diagnostics)
+        from src._3_creative.planning.creative_plan_compiler import finalize_creative_plan
+        creative_plan = finalize_creative_plan(creative_plan,
+            states=states, plans=plans, style=resolved_style, layout=resolved_layout,
+            video_info=video_info, source_video=input_path, composition=composition_policy,
+            safety={key: creative_diagnostics[key] for key in
+                ("contrast_adaptations", "local_readability", "cut_tail_trimming", "subject_palette", "final_geometry")
+                if key in creative_diagnostics}, compositor=compositor_settings, visual_style=visual_style_plan)
+        states = list(creative_plan.approved_states)
+        plan_path = output_path.with_suffix(".creative-plan.json")
+        save_creative_plan(creative_plan, plan_path)
+        creative_diagnostics["execution_plan_path"] = str(plan_path)
+        creative_diagnostics["execution_plan_approved"] = True
+
     compose_kwargs = dict(
         source_video=input_path,
         output_path=output_path,
@@ -1523,7 +1552,12 @@ def run_pipeline(
             "mask_blur": config.behind_subject_mask_blur,
             "occlusion_diagnostics": config.caption_diagnostics,
         })
-    compose(**compose_kwargs)
+    if creative_plan is not None and creative_plan.approved_states is not None:
+        from src._3_creative.creative_plan_replay import compose_creative_plan
+        compose_creative_plan(creative_plan, input_path, output_path, video_info,
+                              progress_callback=progress_callback, compose_fn=compose)
+    else:
+        compose(**compose_kwargs)
 
     if config.caption_diagnostics:
         print(
@@ -1611,7 +1645,7 @@ def run_pipeline(
         creative_diagnostics["placements"] = []
         for placed in (() if design_policy is not None else placement_plans):
             bbox = engine.measure_final_visual_bbox(
-                placed.caption_plan, placed.placement)
+                placed.caption_plan, placed.placement, contain=True)
             if isinstance(bbox, (list, tuple)) and len(bbox) == 4:
                 left, top, right, bottom = bbox
             else:
@@ -1676,6 +1710,7 @@ def run_pipeline(
             analysis_bundle=analysis_bundle,
             speech_plan=speech_plan,
             creative_context=creative_context,
+            creative_plan=creative_plan,
         ))
 
     return output_path

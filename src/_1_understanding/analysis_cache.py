@@ -11,6 +11,7 @@ import time
 import uuid
 from dataclasses import asdict, dataclass
 from pathlib import Path
+from src._0_media.identity import media_sha256 as _sha256_file
 from typing import Any, Sequence
 
 import numpy as np
@@ -51,13 +52,6 @@ _ANALYSIS_CONFIG_FIELDS = (
     "face_margin_y",
 )
 
-
-def _sha256_file(path: Path, chunk_size: int = 4 * 1024 * 1024) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        while chunk := handle.read(chunk_size):
-            digest.update(chunk)
-    return digest.hexdigest()
 
 
 def _package_version(name: str) -> str:

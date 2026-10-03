@@ -2301,8 +2301,18 @@ def approve_execution_geometry(states, plans, video, style, layout):
     for caption_index, indices in groups.items():
         factor = 1.0
         for attempt in range(4):
-            bounds = [measure_rendered_word_bounds(result[i].visual_style or style, word)
-                      for i in indices for word in result[i].rendered_words]
+            from src._3_creative.typography.typography import shadow_padding
+            bounds = []
+            for i in indices:
+                effective = result[i].visual_style or style
+                support = max(shadow_padding(effective),
+                              round(effective.font_size * effective.backplate_padding_ratio)
+                              if effective.backplate_enabled else 0,
+                              effective.outline_width)
+                for word in result[i].rendered_words:
+                    b = measure_rendered_word_bounds(effective, word)
+                    bounds.append((b[0] - support, b[1] - support,
+                                   b[2] + support, b[3] + support))
             x0, y0 = min(b[0] for b in bounds), min(b[1] for b in bounds)
             x1, y1 = max(b[2] for b in bounds), max(b[3] for b in bounds)
             if x1 - x0 <= right - left and y1 - y0 <= bottom - top:

@@ -55,3 +55,34 @@ def trim_post_speech_tails_at_cuts(
         trimmed_states.append(state)
 
     return trimmed_states, trim_records
+
+
+def normalise_timeline(
+    states: list[SubtitleState],
+    video_duration: float,
+) -> list[SubtitleState]:
+    """Sort and clamp states into a non-overlapping absolute timeline."""
+    if video_duration <= 0:
+        return []
+
+    ordered = sorted(states, key=lambda state: state.start)
+    normalised: list[SubtitleState] = []
+
+    for index, state in enumerate(ordered):
+        start = max(0.0, state.start)
+        end = min(video_duration, state.end)
+
+        if index + 1 < len(ordered):
+            next_start = max(0.0, ordered[index + 1].start)
+            end = min(end, next_start)
+
+        if end <= start:
+            continue
+
+        normalised.append(replace(state, start=start, end=end))
+
+    return normalised
+
+
+# Backward-compatible private name used by existing callers and tests.
+_normalise_timeline = normalise_timeline

@@ -28,7 +28,7 @@ def test_routing(category, duration, v3, manual, expected):
 @pytest.mark.parametrize("category,expected", [
     (ContentCategory.PODCAST_INTERVIEW, "podcast-short-editorial"),
 ])
-def test_pipeline_keeps_reference_style_out_of_generic_creative_director(tmp_path, category, expected):
+def test_pipeline_short_podcast_uses_standard_production_route(tmp_path, category, expected):
     source = tmp_path / "input.mp4"
     source.touch()
     config = PipelineConfig(
@@ -37,25 +37,25 @@ def test_pipeline_keeps_reference_style_out_of_generic_creative_director(tmp_pat
     )
     words = [Word("Anything", 0, .4), Word("is", .4, .6), Word("possible", .6, 1.2)]
     diagnostics = []
+    from src._3_creative.semantics.creative_profile import VisualDensity, VisualCharacter
     with patch("src.pipeline.extract_audio"), \
          patch("src.pipeline.transcribe", return_value=words), \
          patch("src.pipeline.align_words", return_value=words), \
          patch("src.pipeline.smart_placement_dependencies_available", return_value=False), \
-         patch("src.pipeline.sample_visual_intent") as creative_probe, \
+         patch("src.pipeline.sample_visual_intent", return_value=(VisualDensity.MEDIUM, VisualCharacter.NEUTRAL)) as creative_probe, \
          patch("src.pipeline.compose") as compose:
         run_pipeline(config, video_info=VideoInfo(1280, 720, 30, 20), diagnostics_callback=diagnostics.append)
     result = diagnostics[0]
-    assert result.caption_style_preset == expected
-    assert result.caption_style_preset_source == "podcast-short-form"
-    assert result.resolved_style.caption_enter_y_offset_ratio == 0
-    assert result.resolved_style.white_glow_enabled is False
+    assert result.caption_style_preset != expected
+    assert result.caption_style_preset_source != "podcast-short-form"
     assert Path(result.resolved_style.font_path).is_file()
     assert Path(result.resolved_style.editorial_font_path).is_file()
-    creative_probe.assert_not_called()
+    creative_probe.assert_called_once()
     compose.assert_called_once()
-    assert result.resolved_layout.position == "center"
-    assert result.creative_diagnostics["planner_type"] == "podcast-short-editorial"
-    assert all(p.placement.name == "center" for p in result.placement_plans)
+    assert result.resolved_layout.position != "center"
+    assert result.creative_diagnostics["planner_type"] != "podcast-short-editorial"
+    assert result.creative_diagnostics["compiler_used"] is True
+    assert all(p.placement.name != "center" for p in result.placement_plans)
 
 
 @pytest.mark.parametrize("preset", ["podcast-short-editorial", "podcast-short-calligraphy", "podcast-short-signature"])

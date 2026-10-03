@@ -46,12 +46,16 @@ roles; they are not claims about the original fonts.
 - Later close-ups put some text near head height. The reference is not uniformly
   face-safe; those positions are not authorized production upper anchors.
 
-## Current implementation: Shamani-first short clips
+## Production routing
 
-The user selected Raj/Shamani as the main direction. Both podcast-interview and
-talking-head short clips now default to `podcast-short-editorial`. This replaces
-the earlier inferred Tom/interview mapping. The old clean preset remains an
-explicit option; it is no longer the automatic short-clip treatment.
+Short clips use the standard production analysis, planning, compiler and layout
+path. The automatic short-editorial override and its dedicated centered renderer
+route have been removed. Standard scene-cut evidence feeds silent-tail trimming.
+The preset definitions and reference tooling below remain available for explicit
+configuration compatibility and reference evaluation; they do not select a
+special production route.
+
+## Historical reference implementation: Shamani-first short clips
 
 ### Placement and composition
 

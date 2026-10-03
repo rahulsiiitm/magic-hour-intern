@@ -40,6 +40,10 @@ from src._3_creative.placement.occlusion_policy import (
 from src._3_creative.style.style_resolver import resolve_style_behavior
 from .export import validate_timeline_assets
 from .renderer import SubtitleRenderer
+from src._4_layout.temporal import normalise_timeline
+
+# Historical public import compatibility.
+_normalise_timeline = normalise_timeline
 
 
 def compose(
@@ -56,6 +60,7 @@ def compose(
     mask_dilate: int = 2,
     mask_blur: int = 5,
     occlusion_diagnostics: bool = False,
+    strict_execution: bool = False,
 ) -> Path:
     """Render subtitle states and burn them onto the source video.
 
@@ -152,6 +157,7 @@ def compose(
             tmp,
             video_info,
             behind_subject=behind_subject and style_behavior.allows_behind_subject,
+            strict_execution=strict_execution,
             frame_analyses=frame_analyses or [],
             occlusion_decisions=occlusion_decisions or [],
             mask_dilate=mask_dilate,
@@ -194,6 +200,7 @@ def _compose_final(
     opening_fade_seconds: float = 0.0,
     render_fps: float | None = None,
     output_fps: float | None = None,
+    strict_execution: bool = False,
 ) -> None:
     use_foreground = (
         behind_subject
@@ -218,6 +225,8 @@ def _compose_final(
                 print("OCCLUSION FINAL: mode=behind-subject, fallback_reason=none")
             return
         except Exception as exc:
+            if strict_execution:
+                raise RuntimeError("Approved behind-subject execution failed; refusing to change the saved compositing decision") from exc
             print(
                 "\nBehind-subject compositing unavailable; "
                 f"using normal captions: {exc}"
@@ -381,36 +390,6 @@ def restore_foreground_pixels(original, captioned, mask):
     )
     return np.rint(restored).clip(0, 255).astype(np.uint8)
 
-
-def normalise_timeline(
-    states: list[SubtitleState],
-    video_duration: float,
-) -> list[SubtitleState]:
-    """Sort and clamp states into a non-overlapping absolute timeline."""
-    if video_duration <= 0:
-        return []
-
-    ordered = sorted(states, key=lambda state: state.start)
-    normalised: list[SubtitleState] = []
-
-    for index, state in enumerate(ordered):
-        start = max(0.0, state.start)
-        end = min(video_duration, state.end)
-
-        if index + 1 < len(ordered):
-            next_start = max(0.0, ordered[index + 1].start)
-            end = min(end, next_start)
-
-        if end <= start:
-            continue
-
-        normalised.append(replace(state, start=start, end=end))
-
-    return normalised
-
-
-# Backward-compatible private name used by existing callers and tests.
-_normalise_timeline = normalise_timeline
 
 
 def _write_concat_file(

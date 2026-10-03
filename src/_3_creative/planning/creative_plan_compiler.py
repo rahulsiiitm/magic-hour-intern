@@ -321,6 +321,7 @@ def compile_creative_plan(
     word_prominence: Sequence[Sequence[Any]] | None = None,
     video_name: str | None = None,
     diagnostics: dict[str, Any] | None = None,
+    template: Any = None,
 ) -> CreativePlan:
     """Compile canonical Layer 3 CreativePlan from truthful subsystem inputs.
 
@@ -372,7 +373,8 @@ def compile_creative_plan(
     resolved_treatments: list[CaptionTreatmentPlan] | None = None
     resolved_bible: VideoStyleBible | None = bible
 
-    if is_normal_mode:
+    if is_normal_mode or template is not None:
+        # Resolved templates own styling; category direction must not replace it.
         # NORMAL mode: conventional, safe, fixed rendering. Creative treatments bypassed.
         resolved_treatments = None
         resolved_bible = None
@@ -401,6 +403,7 @@ def compile_creative_plan(
         if resolved_bible
         else getattr(style, "font_pair", None)
     )
+    pairing_key = getattr(pairing_key, "key", pairing_key)
     typography_plan, typo_deg = _resolve_typography_plan(
         pairing_key,
         style,
@@ -561,10 +564,12 @@ def compile_creative_plan(
         sequence_plan=resolved_seq_plan,
         degradation=plan_degradation,
         provenance=plan_provenance,
+        template_id=template.template_id if template is not None else None,
+        template_revision=template.version if template is not None else None,
     )
 
     errors = validate_creative_plan(plan)
-    if errors:
+    if errors and plans:
         raise ValueError(f"Compiled CreativePlan failed validation: {'; '.join(errors)}")
 
     return plan
@@ -979,3 +984,51 @@ def creative_plan_to_layout_input(
 
     return projected_plans, projected_placements, projected_style
 
+
+
+def finalize_creative_plan(draft, *, states, plans, style, layout, video_info,
+                           source_video, composition=None, safety=None, compositor=None, visual_style=None):
+    """Seal the one canonical contract after deterministic Layer 4 approval.
+
+    Compilation produces a draft. All adaptation/measurement remains upstream
+    of this boundary. Execution and replay only consume detached approved data.
+    """
+    from src._0_media.identity import media_sha256
+    from src._3_creative.creative_plan_io import (
+        _execution_encode, _canonical_json_bytes, compute_plan_fingerprint)
+    from src._4_layout.temporal import normalise_timeline
+    if draft.execution_payload is not None:
+        raise ValueError("CreativePlan is already finalized; compile a new draft to change decisions")
+    safety = dict(safety or {})
+    if "subject_palette" in safety:
+        palette = safety["subject_palette"]
+        safety["subject_palette"] = {key: palette[key] for key in
+            ("source", "status", "accent", "applied_to_states", "fallback_reason") if key in palette}
+    from src._4_layout.layout import approve_execution_geometry
+    style = replace(style, visual_style_plan=visual_style or style.visual_style_plan)
+    states, geometry = approve_execution_geometry(states, plans, video_info, style, layout)
+    safety["approved_geometry"] = geometry
+    source_hash = media_sha256(source_video)
+    compositor = dict(compositor or {}, strict_execution=True)
+    execution = dict(version=1, template_id=draft.template_id,
+        template_revision=draft.template_revision, source_sha256=source_hash,
+        caption_mode="manual" if draft.template_id else "auto",
+        execution_style=style, execution_layout=layout, execution_video_info=video_info,
+        execution_composition=composition, approved_states=tuple(normalise_timeline(states, video_info.duration)),
+        execution_safety=safety, execution_compositor=compositor or {})
+    typography, _ = _resolve_typography_plan(getattr(style.font_pair, "key", style.font_pair), style)
+    captions = tuple(replace(c, treatment=plans[i].treatment_plan,
+                             motion=plans[i].motion_style_plan,
+                             placement=(replace(c.placement, caption_plan=plans[i]) if c.placement else None))
+                     for i, c in enumerate(draft.captions))
+    final = replace(draft, captions=captions, typography=typography,
+        visual_style=style.visual_style_plan or draft.visual_style,
+        source_sha256=source_hash, execution_payload=_canonical_json_bytes(_execution_encode(execution)),
+        provenance=replace(draft.provenance, diagnostics={
+            "caption_mode": execution["caption_mode"],
+            "cut_timestamps": safety.get("cut_tail_trimming", {}).get("cut_timestamps", []),
+            "finalized_by": "deterministic-layout-safety"}))
+    errors = validate_creative_plan(final)
+    if errors:
+        raise ValueError("Execution finalization failed: " + "; ".join(errors))
+    return replace(final, final_fingerprint=compute_plan_fingerprint(final))

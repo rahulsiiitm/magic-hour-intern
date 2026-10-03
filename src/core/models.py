@@ -715,6 +715,7 @@ class PipelineDiagnostics:
     analysis_bundle: AnalysisBundle | None = None
     speech_plan: CanonicalSpeechPlan | None = None
     creative_context: CreativeContext | None = None
+    creative_plan: Any = None
 
 
 def __getattr__(name: str):
