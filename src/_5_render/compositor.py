@@ -38,7 +38,7 @@ from src._3_creative.placement.occlusion_policy import (
     iter_dense_masks,
 )
 from src._3_creative.style.style_resolver import resolve_style_behavior
-from .export import validate_timeline_assets
+from .export import validate_timeline_assets, validate_exported_video, check_has_audio
 from .renderer import SubtitleRenderer
 from src._4_layout.temporal import normalise_timeline
 
@@ -122,6 +122,7 @@ def compose(
                     "-map_metadata", "0",
                     str(staged_output),
                 )
+            validate_exported_video(staged_output, video_info, require_audio=check_has_audio(source_video))
             staged_output.replace(output_path)
             return output_path
 
@@ -179,6 +180,7 @@ def compose(
             ),
         )
         _notify(progress_callback, "Compositing final video", 1, 1)
+        validate_exported_video(staged_output, video_info, require_audio=check_has_audio(source_video))
         staged_output.replace(output_path)
 
     return output_path
