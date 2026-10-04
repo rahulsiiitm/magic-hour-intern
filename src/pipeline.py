@@ -1579,7 +1579,7 @@ def run_pipeline(
                 occlusion_diagnostics=config.caption_diagnostics)
         if template_selection is not None and template_selection.template.rail_grammar:
             from src._3_creative.style.serif_occlusion import compile_headline_occlusion
-            compositor_settings = compile_headline_occlusion(states, plans, video_info, analyses)
+            compositor_settings = compile_headline_occlusion(states, plans, video_info, analyses, subject_records)
         from src._3_creative.planning.creative_plan_compiler import finalize_creative_plan
         creative_plan = finalize_creative_plan(creative_plan,
             states=states, plans=plans, style=resolved_style, layout=resolved_layout,

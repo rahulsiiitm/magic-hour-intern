@@ -9,7 +9,7 @@ from src._3_creative.placement.occlusion_policy import TemporalMaskProvider, ite
 from .serif_subject import MIN_CONFIDENCE
 
 
-def compile_headline_occlusion(states, plans, video, analyses):
+def compile_headline_occlusion(states, plans, video, analyses, subject_records=None):
     fps = max(30, round(video.fps))
     provider = TemporalMaskProvider(analyses, output_width=video.width,
         output_height=video.height, mask_kind="person", min_confidence=MIN_CONFIDENCE)
@@ -34,6 +34,10 @@ def compile_headline_occlusion(states, plans, video, analyses):
             for _ in masks:
                 pass
         except ValueError:
+            mode = "FOREGROUND"
+        if not any(
+                r['start']==start and r['reason']=='approved' and r.get('occlusion_allowed',False)
+                for r in (subject_records or ())):
             mode = "FOREGROUND"
         blocks.append(dict(start=start,end=finish,mode=mode,states=rows))
     return dict(behind_subject=any(b['mode']=="BEHIND_SUBJECT" for b in blocks),

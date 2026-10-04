@@ -493,24 +493,31 @@ This is a confidence-gated editorial capability, not guaranteed occlusion on eve
 video. Existing baked-in graphic obstruction and segmentation-edge limitations
 remain. Generated review material stays outside Git.
 
-### Serif complete headline block execution
+### Serif editorial pocket execution
 
-New Serif executions seal headline_blocks in the existing compositor payload.
-Each block owns its BEHIND_SUBJECT or FOREGROUND mode, its exact state onsets and
-headline word indices. This decision is independent of placement-candidate
-approval: already-approved positions are never changed by occlusion compilation.
-Body intersection is intentional, not a reason to bypass the mask.
+The Serif adapter scores a bounded left pocket, right pocket and upper-shoulder
+placement; a contained safe top composition is considered before retaining the
+original conventional fallback. Candidates use measured glyph rectangles, free
+area across the block, subject distance, contrast and containment. A pocket that
+does not fit is rejected rather than clamped through the person. The existing
+one/two-row headline grammar can rebalance a phrase without changing its fonts,
+weight, scale, word order, reveal or timing. Support never moves.
 
-The existing renderer finishes glyph fill, edges, shadows and decorations on one
-headline RGBA layer, and support on an independent foreground layer. Layer 5
-multiplies the complete headline alpha by (1 - person mask), then adds support.
-There is no later text rasterization. No font, palette, timing, placement gate,
-geometry or CreativePlan schema change.
+Face/head maps and existing normalized face boxes form a padded exclusion area.
+No headline rectangle may intersect it. Subject overlap is limited to 15 percent
+of total glyph alpha and 25 percent of each word width; scoring strongly favors
+clear negative space. Rail alignment follows the chosen keyword.
 
-Mask continuity is checked before sealing. Confidence threshold and bounded
-two-frame retention are saved execution settings. Brief low-confidence/missing
-frames reuse the last valid mask; unreliable blocks retain their original safe
-foreground composition. Approved blocks never silently switch foreground during
-a dropout; unexpected execution failures fail export. Historical plans without
-headline_blocks retain their original compositor route, including prior regional
-alpha-clipping plans.
+Overlap requires stable existing person masks (minimum consecutive IoU .85 and
+confidence .9). Weaker evidence may still approve a wholly nonoverlapping pocket,
+with a short foreground divider. Failed evidence/candidates retain the original
+safe composition. Only approved pockets may opt into block occlusion; reliable
+masks alone cannot enable masking a rejected headline placement.
+
+New executions seal headline_blocks and their exact state membership/mask settings
+in the existing CreativePlan execution payload. The existing renderer finishes
+all headline glyphs, edges and decorations on one RGBA layer. Final alpha clipping
+precedes support compositing; no later text pass occurs. Bounded mask retention
+preserves approved block mode and unexpected failures fail export. No schema,
+font, palette, motion, speech or other-template change. Historical saved plans
+keep their saved positions and original compositor operations.

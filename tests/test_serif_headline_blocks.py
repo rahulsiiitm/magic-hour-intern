@@ -63,13 +63,17 @@ def test_long_dropout_cannot_turn_an_approved_block_foreground():
         list(masks)
 
 
-def test_compilation_does_not_move_anything_and_does_not_depend_on_placement_acceptance():
+def test_compilation_does_not_move_anything_and_requires_approved_pocket():
+    from src._3_creative.style.serif_subject import resolve_subject_regions
     v,t,s,l,plans,states,frames=fixture()
+    states,_,records=resolve_subject_regions(states,plans,v,s,l,frames,t.composition)
     before=list(states)
-    execution=compile_headline_occlusion(states,plans,v,frames)
+    execution=compile_headline_occlusion(states,plans,v,frames,records)
     assert states==before
     assert execution['headline_blocks']
     assert all(b['mode']=='BEHIND_SUBJECT' for b in execution['headline_blocks'])
+    unapproved=compile_headline_occlusion(states,plans,v,frames)
+    assert all(b['mode']=='FOREGROUND' for b in unapproved['headline_blocks'])
     # Low-confidence evidence rejects the entire block, retaining original safe
     # positions. There is no independently switched per-frame mode.
     failed=compile_headline_occlusion(states,plans,v,[replace(f,person_confidence=.1) for f in frames])
@@ -109,11 +113,13 @@ def test_public_export_has_no_unmasked_keyword_pass(tmp_path):
 
 
 def test_block_modes_and_membership_survive_saved_plan_without_replanning(tmp_path):
+    from src._3_creative.style.serif_subject import resolve_subject_regions
     from src._3_creative.planning.creative_plan_compiler import compile_creative_plan,finalize_creative_plan
     from src._3_creative.creative_plan_io import save_creative_plan,load_creative_plan
     from src._3_creative.creative_plan_replay import compose_creative_plan
     v,t,s,l,plans,states,frames=fixture()
-    execution=compile_headline_occlusion(states,plans,v,frames)
+    states,_,records=resolve_subject_regions(states,plans,v,s,l,frames,t.composition)
+    execution=compile_headline_occlusion(states,plans,v,frames,records)
     draft=compile_creative_plan(plans,v,style=s,layout=l,template=t)
     source=tmp_path/'source.mp4';source.write_bytes(b'identity')
     final=finalize_creative_plan(draft,states=states,plans=plans,style=s,layout=l,

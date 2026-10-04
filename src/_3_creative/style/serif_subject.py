@@ -14,13 +14,14 @@ from src._1_understanding.vision import derive_upper_person_region
 from src._3_creative.placement.occlusion_policy import TemporalMaskProvider
 from src._4_layout.layout import LayoutEngine, approve_execution_geometry
 from src._4_layout.text_measurement import measure_rendered_word_bounds
+from src._4_layout.balanced_stack import balanced_rows
 from src._5_render.renderer import SubtitleRenderer
 from .readability import _relative_luma, _color_luma, MIN_POOR_CONTRAST_FRACTION
 
 
 MIN_CONFIDENCE = .75
-MAX_HIDDEN_GLYPHS = .30
-MAX_HIDDEN_WORD = .40
+MAX_HIDDEN_GLYPHS = .15
+MAX_HIDDEN_WORD = .25
 
 
 def resolve_subject_regions(states, plans, video, style, layout, analyses, composition):
@@ -71,6 +72,10 @@ def resolve_subject_regions(states, plans, video, style, layout, analyses, compo
         # samples at its threshold. Gate that envelope as well, not only the
         # endpoint masks, so moving silhouettes cannot hide most of a word.
         mask_envelope=np.maximum.reduce(masks)
+        binary_masks=[m>=128 for m in masks]
+        stability=min((float((a&b).sum())/max(1,int((a|b).sum()))
+                       for a,b in zip(binary_masks,binary_masks[1:])),default=1.)
+        overlap_allowed=stability>=.85 and min(f.person_confidence for f in sampled)>=.9
         # Primary person = largest connected component of the middle sample.
         mask = masks[len(masks)//2]
         count, labels, stats, _ = cv2.connectedComponentsWithStats((mask >= 128).astype('uint8'))
@@ -81,6 +86,15 @@ def resolve_subject_regions(states, plans, video, style, layout, analyses, compo
         head_maps = [cv2.resize(f.face_map if isinstance(f.face_map,np.ndarray) and f.face_map.any()
                               else derive_upper_person_region(f.person_map),
                               (video.width,video.height)) for f in sampled]
+        # Exclude the complete padded head/face region, not merely glyph ink
+        # touching eyes. Conservative upper-person evidence is the fallback.
+        pad = max(3, round(.018*video.height))
+        for f,h in zip(sampled,head_maps):
+            for x0,y0,x1,y1 in f.face_boxes:
+                h[max(0,floor(y0*video.height)):min(video.height,ceil(y1*video.height)),
+                  max(0,floor(x0*video.width)):min(video.width,ceil(x1*video.width))]=255
+        head_maps = [cv2.dilate((h > 0).astype('uint8')*255,
+                    np.ones((2*pad+1,2*pad+1),dtype='uint8')) for h in head_maps]
         full = max(block, key=lambda s: len(s.rendered_words))
         # Resolved typography roles distinguish regions even when two speech
         # words share a timestamp. Never infer region membership from clocks.
@@ -92,31 +106,68 @@ def resolve_subject_regions(states, plans, video, style, layout, analyses, compo
         if not headline or not full.decoration_lines:
             continue
         bounds = [measure_rendered_word_bounds(full.visual_style or style,w) for w in headline]
+        # Reuse Serif's existing one/two-row grammar when a phrase cannot fit
+        # either pocket. Font face, weight and scale remain exactly unchanged.
+        if len(headline)>1 and len({w.y for w in headline})==1:
+            widths=[b[2]-b[0] for b in bounds]
+            spaces=[0.]+[max(1.,bounds[j][0]-bounds[j-1][2]) for j in range(1,len(bounds))]
+            rows=balanced_rows(widths,spaces,max_rows=2)
+            stride=max(b[3]-b[1] for b in bounds)+max(8,round(style.font_size*.12))
+            origin=min(b[0] for b in bounds)
+            offsets={}
+            for row_index,row in enumerate(rows):
+                cursor=origin
+                for j in row:
+                    word=headline[j]
+                    offsets[(word.text,word.raw_start,word.raw_end)]=(round(cursor-bounds[j][0]),round(row_index*stride))
+                    cursor+=widths[j]+spaces[j]
+            block=[replace(s,rendered_words=[replace(w,x=w.x+offsets[(w.text,w.raw_start,w.raw_end)][0],
+                    y=w.y+offsets[(w.text,w.raw_start,w.raw_end)][1]) if w.resolved_font_path in headline_fonts else w
+                    for w in s.rendered_words],decoration_lines=tuple(replace(d,y=d.y+round((len(rows)-1)*stride))
+                    for d in s.decoration_lines)) for s in block]
+            full=max(block,key=lambda s:len(s.rendered_words))
+            headline=[w for w in full.rendered_words if w.resolved_font_path in headline_fonts]
+            bounds=[measure_rendered_word_bounds(full.visual_style or style,w) for w in headline]
         left = min(b[0] for b in bounds)
         top = min(b[1] for b in bounds)
         right = max(b[2] for b in bounds)
         bottom = max(max(b[3] for b in bounds),max(d.y+d.thickness for d in full.decoration_lines))
         width, height = right-left, bottom-top
         face_bottom = max((np.where(h > 128)[0].max() for h in head_maps if (h > 128).any()), default=py)
-        # A full-width rail keeps its measured horizontal alignment. Short
-        # titles can sit beside the protected head, with the rail below it.
-        # This avoids interpreting a conservative head/upper-body map as a
-        # reason to place every title down on the subject's chest.
-        side_y=face_bottom-height+.035*video.height
-        candidates = (("shoulder",px+pw/2,face_bottom+.025*video.height),
-                      ("subject-left",px-width/2+.05*pw,side_y),
-                      ("subject-right",px+pw+width/2-.05*pw,side_y))
+        face_top = min((np.where(h > 128)[0].min() for h in head_maps if (h > 128).any()), default=py)
+        # Pockets are referenced to the protected head envelope and actual
+        # free glyph rectangles, rather than the center of the torso.
+        side_y=max(safe.top+8,face_top+.20*(face_bottom-face_top))
+        glyph_height=max(b[3] for b in bounds)-top
+        face_left=min((np.where(h>0)[1].min() for h in head_maps if (h>0).any()),default=px)
+        face_right=max((np.where(h>0)[1].max()+1 for h in head_maps if (h>0).any()),default=px+pw)
+        gap=.015*video.width
+        candidates = (("left-pocket",face_left-gap-width/2,side_y),
+                      ("right-pocket",face_right+gap+width/2,side_y),
+                      ("upper-shoulder",px+pw/2,face_top-glyph_height-12),
+                      ("safe-top",(safe.left+safe.right)/2,safe.top+8))
         accepted = None
+        candidate_records=[]
         for name,cx,y in candidates:
-            dx = round(np.clip(cx-width/2,safe.left+8,safe.right-width-8)-left)
+            if cx-width/2 < safe.left+8 or cx+width/2 > safe.right-8 or y < safe.top+8:
+                candidate_records.append(dict(composition=name,status='rejected',reason='containment'))
+                continue
+            # Clamping an unavailable pocket through the person creates a
+            # collision. Reject it instead; only the authored top fallback fits
+            # horizontally within the frame independently of the subject.
+            dx = round(cx-width/2-left)
             dy = round(y-top)
-            moved = [replace(s,rendered_words=[replace(w,x=w.x+dx,y=w.y+dy) if w.resolved_font_path in headline_fonts else w
+            row_shift={w.y:round(right-max(b[2] for q,b in zip(headline,bounds) if q.y==w.y))
+                       if name=='left-pocket' else 0 for w in headline}
+            moved = [replace(s,rendered_words=[replace(w,x=w.x+dx+row_shift[w.y],y=w.y+dy) if w.resolved_font_path in headline_fonts else w
                                               for w in s.rendered_words],
-                             decoration_lines=tuple(replace(d,y=d.y+dy)
+                             decoration_lines=tuple(replace(d,y=d.y+dy,x1=ceil(left+dx))
                                                     for d in s.decoration_lines)) for s in block]
-            title = replace(full,rendered_words=[replace(w,x=w.x+dx,y=w.y+dy,opacity=1.) for w in headline],
+            title = replace(full,rendered_words=[replace(w,x=w.x+dx+row_shift[w.y],y=w.y+dy,opacity=1.) for w in headline],
                             decoration_lines=())
             shifted = [measure_rendered_word_bounds(title.visual_style or style,w) for w in title.rendered_words]
+            candidate_record=dict(composition=name,bounds=tuple(shifted),status='rejected')
+            candidate_records.append(candidate_record)
             x0 = floor(min(min(b[0] for b in shifted),min(d.x1 for d in moved[-1].decoration_lines)))-8
             x1 = ceil(max(max(b[2] for b in shifted),max(d.x2 for d in moved[-1].decoration_lines)))+8
             y0,y1 = floor(top+dy)-8,ceil(bottom+dy)+8
@@ -136,21 +187,35 @@ def resolve_subject_regions(states, plans, video, style, layout, analyses, compo
             envelope_coverage=alpha*(mask_envelope/255)
             if envelope_coverage.sum()/ink > MAX_HIDDEN_GLYPHS:
                 continue
+            if not overlap_allowed and envelope_coverage.sum()>0:
+                continue
+            # Most of the headline rectangle must be actual negative space,
+            # including whitespace between words; silhouettes cannot bisect it.
+            free=[]
             for bx0,by0,bx1,by1 in shifted:
                 sl=np.s_[max(0,floor(by0)):ceil(by1),max(0,floor(bx0)):ceil(bx1)]
+                occupied=mask_envelope[sl] > 64
+                free.append(1-float(occupied.mean()) if occupied.size else 0.)
+                if occupied.size and float(occupied.any(axis=0).mean()) > MAX_HIDDEN_WORD:
+                    rejected=True; break
                 if envelope_coverage[sl].sum()/max(1,alpha[sl].sum()) > MAX_HIDDEN_WORD:
                     rejected=True; break
             if rejected:
                 continue
+            if not overlap_allowed:
+                # Weak masks cannot justify even a rail crossing the person.
+                # A short divider stays entirely within the measured pocket.
+                moved=[replace(s,decoration_lines=tuple(replace(d,x2=ceil(max(b[2] for b in shifted)))
+                       for d in s.decoration_lines)) for s in moved]
+                x1=ceil(max(b[2] for b in shifted))+8
             for f,m,h in zip(sampled,masks,head_maps):
                 coverage = alpha*(m/255)
                 fraction = float(coverage.sum()/ink)
                 hidden.append(fraction)
-                if fraction > MAX_HIDDEN_GLYPHS or (alpha*(h/255)).sum()/ink > .01:
+                if fraction > MAX_HIDDEN_GLYPHS:
                     rejected=True; break
-                # Rail itself may not cross protected facial pixels either.
-                if any(h[max(0,d.y-d.thickness):d.y+d.thickness+1,d.x1:d.x2].any()
-                       for d in moved[-1].decoration_lines):
+                if any(h[max(0,floor(b[1])):ceil(b[3]),max(0,floor(b[0])):ceil(b[2])].any()
+                       for b in shifted):
                     rejected=True; break
                 if isinstance(f.product_map,np.ndarray) and f.product_map.any():
                     objects=cv2.resize(f.product_map,(video.width,video.height))
@@ -179,21 +244,29 @@ def resolve_subject_regions(states, plans, video, style, layout, analyses, compo
             approved, corrections = approve_execution_geometry(moved,[plan],video,style,layout)
             if any(c['scale'] < .999 or c['dx'] or c['dy'] for c in corrections):
                 continue
-            accepted=(approved,(start,finish,x0,y0,x1,y1),max(hidden),name)
-            break
+            distance=min(abs(cx-px),abs(cx-(px+pw)))/video.width
+            score=6*min(free)-3*max(hidden)-distance-(1. if name=='safe-top' else 0.)
+            candidate_record.update(status='approved',score=score,hidden_fraction=max(hidden),free_area=min(free))
+            if accepted is None or score > accepted[-1]:
+                accepted=(approved,(start,finish,x0,y0,x1,y1),max(hidden),name,score)
+        record['candidates']=candidate_records
+        record['face_safe_boxes']=[(int(np.where(h>0)[1].min()),int(np.where(h>0)[0].min()),
+                                  int(np.where(h>0)[1].max())+1,int(np.where(h>0)[0].max())+1)
+                                 for h in head_maps if (h>0).any()]
         if accepted is None:
             record['reason']='visibility-face-containment-or-readability'
             continue
-        approved,region,hidden,name=accepted
+        approved,region,hidden,name,score=accepted
         for j,s in zip(indices,approved):
             result[j]=s
         # The clip is applied after temporal smoothing; support is never masked.
         regions.append(region)
-        decisions.append(OcclusionDecision(plan,True,hidden,hidden,'approved-subject-region'))
-        record.update(composition=name,reason='approved',hidden_fraction=hidden,region=region)
+        decisions.append(OcclusionDecision(plan,overlap_allowed,hidden,hidden,'approved-subject-region'))
+        record.update(composition=name,reason='approved',hidden_fraction=hidden,region=region,score=score,
+                      mask_stability=stability,occlusion_allowed=overlap_allowed)
     compositor = {}
     if regions:
-        compositor=dict(behind_subject=True,frame_analyses=[replace(f,foreground_map=f.person_map,
+        compositor=dict(behind_subject=any(d.enabled for d in decisions),frame_analyses=[replace(f,foreground_map=f.person_map,
                         clutter_map=None,motion_map=None,gray_map=None,chroma=None,face_map=None,
                         face_boxes=(),product_map=None,product_boxes=()) for f in frames],
                         occlusion_decisions=decisions,foreground_regions=tuple(regions),mask_dilate=2,mask_blur=5)

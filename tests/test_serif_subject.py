@@ -19,8 +19,10 @@ def fixture(dimensions=(960,540)):
     plans=adapt_template_plans(plans,t,style=s,layout=l,video_info=v)
     states=LayoutEngine(v,s,l,composition_policy=t.composition).build_dynamic_states(plans)
     states,_=approve_execution_geometry(states,plans,v,s,l)
-    person=np.zeros((90,160),dtype='uint8');person[12:80,75:85]=255
-    face=np.zeros_like(person);face[12:25,75:85]=255
+    # A genuine left pocket: the new policy rejects center collisions instead
+    # of clamping a wide headline onto a centered subject.
+    person=np.zeros((90,160),dtype='uint8');person[12:80,125:135]=255
+    face=np.zeros_like(person);face[12:25,125:135]=255
     frames=[FrameAnalysis(float(time),i,160,90,person,person*0,person*0,
                          person_confidence=.95,face_map=face,gray_map=person*0+35)
             for i,time in enumerate(np.arange(0,20.1,.5))]
@@ -33,7 +35,12 @@ def test_subject_regions_are_deterministic_contained_and_support_is_unchanged(di
     moved,compositor,records=resolve_subject_regions(states,plans,v,s,l,frames,t.composition)
     again,_,records2=resolve_subject_regions(states,plans,v,s,l,frames,t.composition)
     assert moved==again and records==records2
-    assert compositor['foreground_regions'] and any(r['composition']!='safe' for r in records)
+    if dimensions[0] >= dimensions[1]:
+        assert compositor['foreground_regions'] and any(r['composition']!='safe' for r in records)
+    else:
+        # This narrow portrait fixture has no pocket for the unchanged large
+        # face. Earlier code forced/clamped one; early fallback is now intended.
+        assert compositor=={} and moved==states
     for old,new in zip(states,moved):
         # Display fonts distinguish the roles without changing canonical speech.
         support=lambda state:[w for w in state.rendered_words if 'Inter' in w.resolved_font_path]
@@ -68,6 +75,54 @@ def test_foreground_clip_never_restores_support_and_has_exact_interval():
     assert clipped[10:40,20:180].min()==255 and not clipped[40:].any()
     assert not _clip_foreground_regions(mask,.5,regions).any()
     with pytest.raises(ValueError): _clip_foreground_regions(mask,.2,((0,1,-1,0,200,100),))
+
+
+def test_best_scored_pocket_has_strict_padded_face_exclusion():
+    v,t,s,l,plans,states,frames=fixture()
+    moved,_,records=resolve_subject_regions(states,plans,v,s,l,frames,t.composition)
+    approved=[r for r in records if r['reason']=='approved']
+    assert approved
+    for r in approved:
+        candidates=[c for c in r['candidates'] if c['status']=='approved']
+        assert r['score']==max(c['score'] for c in candidates)
+        chosen=next(c for c in candidates if c['composition']==r['composition'])
+        assert r['composition'] in ('left-pocket','right-pocket','upper-shoulder','safe-top')
+        assert r['hidden_fraction']<=.15
+        for x0,y0,x1,y1 in chosen['bounds']:
+            for a,b,c,d in r['face_safe_boxes']:
+                assert x1<=a or c<=x0 or y1<=b or d<=y0
+    # Face boxes protect the full padded region even with an incomplete map.
+    covered=[replace(f,face_boxes=((0.,0.,1.,.8),)) for f in frames]
+    fallback,compositor,_=resolve_subject_regions(states,plans,v,s,l,covered,t.composition)
+    assert fallback==states and not compositor
+
+
+@pytest.mark.parametrize('weakness',['confidence','stability'])
+def test_weak_masks_keep_a_nonoverlapping_pocket_and_short_foreground_rail(weakness):
+    from src._3_creative.style.serif_occlusion import compile_headline_occlusion
+    v,t,s,l,plans,states,frames=fixture()
+    if weakness=='confidence':
+        frames=[replace(f,person_confidence=.82) for f in frames]
+    else:
+        frames=[replace(f,person_map=np.roll(f.person_map,15 if i%2 else 0,axis=1))
+                for i,f in enumerate(frames)]
+    moved,_,records=resolve_subject_regions(states,plans,v,s,l,frames,t.composition)
+    approved=[r for r in records if r['reason']=='approved']
+    assert approved and all(not r['occlusion_allowed'] and r['hidden_fraction']==0 for r in approved)
+    execution=compile_headline_occlusion(moved,plans,v,frames,records)
+    assert not execution['behind_subject']
+    assert all(b['mode']=='FOREGROUND' for b in execution['headline_blocks'])
+
+
+def test_rejected_placement_cannot_receive_blanket_headline_occlusion():
+    from src._3_creative.style.serif_occlusion import compile_headline_occlusion
+    v,t,s,l,plans,states,frames=fixture()
+    records=[dict(start=state.start,reason='rejected') for state in states]
+    execution=compile_headline_occlusion(states,plans,v,frames,records)
+    assert all(b['mode']=='FOREGROUND' for b in execution['headline_blocks'])
+    unchecked=[dict(start=state.start,reason='approved') for state in states]
+    execution=compile_headline_occlusion(states,plans,v,frames,unchecked)
+    assert all(b['mode']=='FOREGROUND' for b in execution['headline_blocks'])
 
 
 def test_region_membership_uses_resolved_roles_not_shared_word_clocks():
