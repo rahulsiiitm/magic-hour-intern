@@ -492,3 +492,14 @@ headline and masked rail; the other two samples deliberately retain fallback.
 This is a confidence-gated editorial capability, not guaranteed occlusion on every
 video. Existing baked-in graphic obstruction and segmentation-edge limitations
 remain. Generated review material stays outside Git.
+
+### Serif final headline alpha execution
+
+New approved subject-aware Serif executions seal foreground_alpha_clipping=true
+in the existing compositor payload. After the existing renderer finishes glyphs,
+edges, shadows and the rail, Layer 5 splits the final RGBA raster by the approved
+headline regions and multiplies that layer alpha by (1 - person mask). Support
+pixels remain untouched and composite last. The saved operation executes even
+when a legacy style-family capability flag disallows whole-caption occlusion.
+No placement gates, roles, geometry, timing or CreativePlan schema change.
+Historical executions omit the opt-in and retain the original compositor route.

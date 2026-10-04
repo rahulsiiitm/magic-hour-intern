@@ -62,6 +62,7 @@ def compose(
     occlusion_diagnostics: bool = False,
     strict_execution: bool = False,
     foreground_regions: tuple[tuple[float, float, int, int, int, int], ...] | None = None,
+    foreground_alpha_clipping: bool = False,
 ) -> Path:
     """Render subtitle states and burn them onto the source video.
 
@@ -181,9 +182,16 @@ def compose(
             tmp,
             video_info,
             glyph_video=glyph_video,
-            behind_subject=behind_subject and style_behavior.allows_behind_subject,
+            # Finalized region clipping is an approved execution operation, not
+            # the legacy style family's whole-caption occlusion capability.
+            behind_subject=behind_subject and (
+                style_behavior.allows_behind_subject or foreground_alpha_clipping
+            ),
             strict_execution=strict_execution,
             foreground_regions=foreground_regions,
+            foreground_alpha_clipping=foreground_alpha_clipping,
+            raster_states=states,
+            raster_paths=png_paths,
             frame_analyses=frame_analyses or [],
             occlusion_decisions=occlusion_decisions or [],
             mask_dilate=mask_dilate,
@@ -230,6 +238,9 @@ def _compose_final(
     strict_execution: bool = False,
     glyph_video: Path | None = None,
     foreground_regions=None,
+    foreground_alpha_clipping: bool = False,
+    raster_states=None,
+    raster_paths=None,
 ) -> None:
     use_foreground = (
         behind_subject
@@ -238,6 +249,15 @@ def _compose_final(
     )
     if use_foreground:
         try:
+            if foreground_alpha_clipping:
+                if glyph_video is not None or not foreground_regions or not raster_states or not raster_paths:
+                    raise ValueError("Final headline alpha clipping requires approved normal RGBA rasters and regions")
+                _compose_headline_alpha(source_video, output_path, temp_dir, video_info,
+                    frame_analyses, occlusion_decisions, foreground_regions,
+                    raster_states, raster_paths, mask_dilate, mask_blur,
+                    render_fps=render_fps, output_fps=output_fps,
+                    opening_fade_seconds=opening_fade_seconds)
+                return
             _compose_behind_subject(
                 source_video,
                 overlay_video,
@@ -421,6 +441,75 @@ def _compose_behind_subject(
         *(["-t", f"{video_info.duration:.6f}"] if glyph_video is not None else []),
         str(output_path),
     )
+
+
+def _clip_final_headline_raster(raster, foreground_mask, region_mask):
+    """Split a FINAL RGBA raster; clip every headline pixel, then leave front intact.
+
+    No text is shaped or drawn after this operation. Region masks select the
+    approved headline/decoration layer, not a new placement or styling decision.
+    """
+    import numpy as np
+    from PIL import Image
+    pixels = np.asarray(raster.convert("RGBA"))
+    if foreground_mask.shape != pixels.shape[:2] or region_mask.shape != pixels.shape[:2]:
+        raise ValueError("Headline raster and approved masks must have matching dimensions")
+    headline, front = pixels.copy(), pixels.copy()
+    alpha = pixels[..., 3].astype(np.uint16)
+    selected = region_mask != 0
+    headline[..., 3] = np.where(selected,
+        (alpha * (255 - foreground_mask.astype(np.uint16)) + 127) // 255, 0).astype(np.uint8)
+    front[..., 3] = np.where(selected, 0, pixels[..., 3])
+    return Image.fromarray(headline), Image.fromarray(front)
+
+
+def _compose_headline_alpha(source_video, output_path, temp_dir, video_info,
+                            analyses, decisions, regions, states, raster_paths,
+                            mask_dilate, mask_blur, *, render_fps, output_fps,
+                            opening_fade_seconds):
+    """Clip cached final rasters at the frame clock, then execute normal overlay.
+
+    Uses the same renderer-produced PNGs. Foreground support is added last.
+    """
+    from bisect import bisect_right
+    import numpy as np
+    from PIL import Image
+    fps = render_fps or min(30., max(1.,video_info.fps))
+    provider = TemporalMaskProvider(analyses, output_width=video_info.width,
+        output_height=video_info.height, dilate=mask_dilate, blur=mask_blur,
+        mask_kind="person")
+    _, count, masks = iter_dense_masks(provider, decisions, replace(video_info,fps=fps),
+        max_fps=fps, active_intervals=[(r[0],r[1]) for r in regions])
+    folder = temp_dir / "clipped_caption_rasters"
+    folder.mkdir()
+    onsets = [s.start for s in states]
+    full = np.full((video_info.height,video_info.width),255,dtype=np.uint8)
+    blank = Image.new("RGBA",(video_info.width,video_info.height))
+    previous_index, raster = None, blank
+    for frame, mask in enumerate(masks):
+        time = frame / fps
+        index = bisect_right(onsets,time+1e-9)-1
+        if index < 0 or time >= states[index].end:
+            current = blank
+        else:
+            if index != previous_index:
+                with Image.open(raster_paths[index]) as image:
+                    raster = image.convert("RGBA")
+                previous_index = index
+            current = raster
+        region = _clip_foreground_regions(full,time,regions)
+        if region.any():
+            headline, front = _clip_final_headline_raster(current,mask,region)
+            # Nothing can redraw glyphs after this matte; support has never
+            # been multiplied by the foreground mask and is composited last.
+            current = Image.alpha_composite(headline,front)
+        current.save(folder / f"caption_{frame:06d}.png","PNG")
+    overlay = temp_dir / "clipped_caption_overlay.mkv"
+    run_ffmpeg("-y","-framerate",f"{fps:g}","-i",str(folder / "caption_%06d.png"),
+        "-frames:v",str(count),"-c:v","png","-pix_fmt","rgba",str(overlay))
+    _compose_normal(source_video,overlay,output_path,render_fps=fps,
+        output_fps=output_fps,opening_fade_seconds=opening_fade_seconds,
+        duration_seconds=video_info.duration)
 
 
 def _clip_foreground_regions(mask, timestamp, regions):
