@@ -1578,11 +1578,8 @@ def run_pipeline(
                 mask_blur=config.behind_subject_mask_blur,
                 occlusion_diagnostics=config.caption_diagnostics)
         if template_selection is not None and template_selection.template.rail_grammar:
-            compositor_settings = serif_compositor
-            if serif_compositor:
-                # Seal the execution operation. Older saved plans omit this
-                # opt-in and keep their historical compositor behavior.
-                compositor_settings = dict(serif_compositor, foreground_alpha_clipping=True)
+            from src._3_creative.style.serif_occlusion import compile_headline_occlusion
+            compositor_settings = compile_headline_occlusion(states, plans, video_info, analyses)
         from src._3_creative.planning.creative_plan_compiler import finalize_creative_plan
         creative_plan = finalize_creative_plan(creative_plan,
             states=states, plans=plans, style=resolved_style, layout=resolved_layout,

@@ -63,6 +63,9 @@ def compose(
     strict_execution: bool = False,
     foreground_regions: tuple[tuple[float, float, int, int, int, int], ...] | None = None,
     foreground_alpha_clipping: bool = False,
+    headline_blocks: tuple[dict, ...] | None = None,
+    headline_mask_min_confidence: float = .75,
+    headline_mask_max_dropout_frames: int = 2,
 ) -> Path:
     """Render subtitle states and burn them onto the source video.
 
@@ -99,10 +102,20 @@ def compose(
         _notify(progress_callback, "Rendering subtitle frames", 0, len(states))
         png_paths: list[Path] = []
         glyph_paths: list[Path] = []
+        headline_paths, front_paths = {}, {}
+        headline_membership = {start: indices for block in (headline_blocks or ())
+                               if block['mode'] == 'BEHIND_SUBJECT' for start,indices in block['states']}
         blend_glyphs = any((state.visual_style or style).text_blend_mode == "difference" for state in states)
         for i, state in enumerate(states):
             png_path = tmp / f"state_{i:05d}.png"
-            if blend_glyphs:
+            if state.start in headline_membership:
+                from PIL import Image
+                head, front = renderer.render_headline_layers(state, headline_membership[state.start])
+                headline_paths[i], front_paths[i] = tmp / f"head_{i:05d}.png", tmp / f"front_{i:05d}.png"
+                head.save(headline_paths[i], "PNG")
+                front.save(front_paths[i], "PNG")
+                Image.alpha_composite(head, front).save(png_path, "PNG")
+            elif blend_glyphs:
                 glyph_path = tmp / f"glyph_{i:05d}.png"
                 if (state.visual_style or style).text_blend_mode == "difference":
                     support, glyphs = renderer.render_layers(state)
@@ -185,13 +198,18 @@ def compose(
             # Finalized region clipping is an approved execution operation, not
             # the legacy style family's whole-caption occlusion capability.
             behind_subject=behind_subject and (
-                style_behavior.allows_behind_subject or foreground_alpha_clipping
+                style_behavior.allows_behind_subject or foreground_alpha_clipping or bool(headline_blocks)
             ),
             strict_execution=strict_execution,
             foreground_regions=foreground_regions,
             foreground_alpha_clipping=foreground_alpha_clipping,
             raster_states=states,
             raster_paths=png_paths,
+            headline_blocks=headline_blocks,
+            headline_paths=headline_paths,
+            front_paths=front_paths,
+            headline_mask_min_confidence=headline_mask_min_confidence,
+            headline_mask_max_dropout_frames=headline_mask_max_dropout_frames,
             frame_analyses=frame_analyses or [],
             occlusion_decisions=occlusion_decisions or [],
             mask_dilate=mask_dilate,
@@ -241,14 +259,30 @@ def _compose_final(
     foreground_alpha_clipping: bool = False,
     raster_states=None,
     raster_paths=None,
+    headline_blocks=None,
+    headline_paths=None,
+    front_paths=None,
+    headline_mask_min_confidence=.75,
+    headline_mask_max_dropout_frames=2,
 ) -> None:
+    if headline_blocks and behind_subject and not frame_analyses:
+        raise ValueError("Approved headline occlusion requires its saved person masks")
     use_foreground = (
         behind_subject
         and bool(frame_analyses)
-        and any(decision.enabled for decision in occlusion_decisions)
+        and (any(decision.enabled for decision in occlusion_decisions) or bool(headline_blocks))
     )
     if use_foreground:
         try:
+            if headline_blocks:
+                _compose_headline_alpha(source_video, output_path, temp_dir, video_info,
+                    frame_analyses, occlusion_decisions, None, raster_states, raster_paths,
+                    mask_dilate, mask_blur, render_fps=render_fps, output_fps=output_fps,
+                    opening_fade_seconds=opening_fade_seconds, headline_blocks=headline_blocks,
+                    headline_paths=headline_paths, front_paths=front_paths,
+                    headline_mask_min_confidence=headline_mask_min_confidence,
+                    headline_mask_max_dropout_frames=headline_mask_max_dropout_frames)
+                return
             if foreground_alpha_clipping:
                 if glyph_video is not None or not foreground_regions or not raster_states or not raster_paths:
                     raise ValueError("Final headline alpha clipping requires approved normal RGBA rasters and regions")
@@ -276,7 +310,7 @@ def _compose_final(
                 print("OCCLUSION FINAL: mode=behind-subject, fallback_reason=none")
             return
         except Exception as exc:
-            if strict_execution:
+            if strict_execution or headline_blocks:
                 raise RuntimeError("Approved behind-subject execution failed; refusing to change the saved compositing decision") from exc
             print(
                 "\nBehind-subject compositing unavailable; "
@@ -466,7 +500,10 @@ def _clip_final_headline_raster(raster, foreground_mask, region_mask):
 def _compose_headline_alpha(source_video, output_path, temp_dir, video_info,
                             analyses, decisions, regions, states, raster_paths,
                             mask_dilate, mask_blur, *, render_fps, output_fps,
-                            opening_fade_seconds):
+                            opening_fade_seconds, headline_blocks=None,
+                            headline_paths=None, front_paths=None,
+                            headline_mask_min_confidence=.75,
+                            headline_mask_max_dropout_frames=2):
     """Clip cached final rasters at the frame clock, then execute normal overlay.
 
     Uses the same renderer-produced PNGs. Foreground support is added last.
@@ -477,15 +514,19 @@ def _compose_headline_alpha(source_video, output_path, temp_dir, video_info,
     fps = render_fps or min(30., max(1.,video_info.fps))
     provider = TemporalMaskProvider(analyses, output_width=video_info.width,
         output_height=video_info.height, dilate=mask_dilate, blur=mask_blur,
-        mask_kind="person")
+        mask_kind="person", min_confidence=headline_mask_min_confidence if headline_blocks else 0.)
+    intervals = ([(b['start'], b['end']) for b in headline_blocks if b['mode']=='BEHIND_SUBJECT']
+                 if headline_blocks else [(r[0],r[1]) for r in regions])
     _, count, masks = iter_dense_masks(provider, decisions, replace(video_info,fps=fps),
-        max_fps=fps, active_intervals=[(r[0],r[1]) for r in regions])
+        max_fps=fps, active_intervals=intervals, require_continuity=bool(headline_blocks),
+        max_dropout_frames=headline_mask_max_dropout_frames)
     folder = temp_dir / "clipped_caption_rasters"
     folder.mkdir()
     onsets = [s.start for s in states]
     full = np.full((video_info.height,video_info.width),255,dtype=np.uint8)
     blank = Image.new("RGBA",(video_info.width,video_info.height))
     previous_index, raster = None, blank
+    head, front = blank, blank
     for frame, mask in enumerate(masks):
         time = frame / fps
         index = bisect_right(onsets,time+1e-9)-1
@@ -495,10 +536,21 @@ def _compose_headline_alpha(source_video, output_path, temp_dir, video_info,
             if index != previous_index:
                 with Image.open(raster_paths[index]) as image:
                     raster = image.convert("RGBA")
+                if headline_blocks and index in headline_paths:
+                    with Image.open(headline_paths[index]) as image:
+                        head = image.convert("RGBA")
+                    with Image.open(front_paths[index]) as image:
+                        front = image.convert("RGBA")
                 previous_index = index
             current = raster
-        region = _clip_foreground_regions(full,time,regions)
-        if region.any():
+        if headline_blocks:
+            active = any(start <= time < end for start,end in intervals)
+            if active and current is not blank:
+                if index not in headline_paths:
+                    raise ValueError("Approved behind-subject block lacks its complete headline raster")
+                clipped, _ = _clip_final_headline_raster(head, mask, full)
+                current = Image.alpha_composite(clipped, front)
+        elif (region := _clip_foreground_regions(full,time,regions)).any():
             headline, front = _clip_final_headline_raster(current,mask,region)
             # Nothing can redraw glyphs after this matte; support has never
             # been multiplied by the foreground mask and is composited last.

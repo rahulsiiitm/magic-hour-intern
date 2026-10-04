@@ -173,6 +173,7 @@ class TemporalMaskProvider:
         dilate: int = 2,
         blur: int = 5,
         mask_kind: str = "foreground",
+        min_confidence: float = 0.0,
     ) -> None:
         self.analyses = sorted(analyses, key=lambda frame: frame.timestamp)
         self.timestamps = [frame.timestamp for frame in self.analyses]
@@ -181,6 +182,7 @@ class TemporalMaskProvider:
         self.dilate = max(0, int(dilate))
         self.blur = max(0, int(blur))
         self.mask_kind = mask_kind
+        self.min_confidence = min_confidence
 
     def reduced_mask_at(self, timestamp: float) -> np.ndarray | None:
         if not self.analyses:
@@ -242,6 +244,9 @@ class TemporalMaskProvider:
         return any(frame.scene_cut for frame in self.analyses[first:last])
 
     def _frame_mask(self, frame: FrameAnalysis):
+        if self.min_confidence and (not np.isfinite(frame.person_confidence)
+                                   or frame.person_confidence < self.min_confidence):
+            return None
         if self.mask_kind == "person":
             return frame.person_map
         foreground = frame.foreground_map
@@ -417,6 +422,7 @@ def iter_dense_masks(
     max_dropout_frames: int = MAX_DROPOUT_FRAMES,
     stats: MaskStabilizationStats | None = None,
     active_intervals: list[tuple[float, float]] | None = None,
+    require_continuity: bool = False,
 ) -> tuple[float, int, Iterator[np.ndarray]]:
     """Return dense masks with smoothing and a bounded two-frame hold."""
     fps = min(max(1.0, video.fps), max_fps)
@@ -456,6 +462,8 @@ def iter_dense_masks(
                     previous_timestamp = timestamp
                     yield previous.copy()
                     continue
+                if active and require_continuity:
+                    raise ValueError("Approved headline block has an unbounded foreground-mask dropout")
                 previous = None
                 dropout_frames = 0
                 if stats is not None and active:

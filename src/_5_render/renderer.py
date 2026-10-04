@@ -110,6 +110,21 @@ class SubtitleRenderer:
 
         return img
 
+    def render_headline_layers(self, state: SubtitleState, headline_indices) -> tuple[Image.Image, Image.Image]:
+        """Finish all headline drawing on one RGBA layer; support is independent.
+
+        Membership is sealed by planning. This executor does not select roles.
+        All decorations belong to the headline; no glyph pass follows masking.
+        """
+        indices = set(headline_indices)
+        if any(i < 0 or i >= len(state.rendered_words) for i in indices):
+            raise ValueError("Approved headline word index is outside the rendered state")
+        headline = self.render(replace(state, background_color=None,
+            rendered_words=[w for i,w in enumerate(state.rendered_words) if i in indices]))
+        support = self.render(replace(state, decoration_lines=(),
+            rendered_words=[w for i,w in enumerate(state.rendered_words) if i not in indices]))
+        return headline, support
+
     def render_layers(self, state: SubtitleState) -> tuple[Image.Image, Image.Image]:
         """Rasterize approved support and glyphs separately for text blending.
 

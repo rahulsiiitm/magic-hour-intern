@@ -493,13 +493,24 @@ This is a confidence-gated editorial capability, not guaranteed occlusion on eve
 video. Existing baked-in graphic obstruction and segmentation-edge limitations
 remain. Generated review material stays outside Git.
 
-### Serif final headline alpha execution
+### Serif complete headline block execution
 
-New approved subject-aware Serif executions seal foreground_alpha_clipping=true
-in the existing compositor payload. After the existing renderer finishes glyphs,
-edges, shadows and the rail, Layer 5 splits the final RGBA raster by the approved
-headline regions and multiplies that layer alpha by (1 - person mask). Support
-pixels remain untouched and composite last. The saved operation executes even
-when a legacy style-family capability flag disallows whole-caption occlusion.
-No placement gates, roles, geometry, timing or CreativePlan schema change.
-Historical executions omit the opt-in and retain the original compositor route.
+New Serif executions seal headline_blocks in the existing compositor payload.
+Each block owns its BEHIND_SUBJECT or FOREGROUND mode, its exact state onsets and
+headline word indices. This decision is independent of placement-candidate
+approval: already-approved positions are never changed by occlusion compilation.
+Body intersection is intentional, not a reason to bypass the mask.
+
+The existing renderer finishes glyph fill, edges, shadows and decorations on one
+headline RGBA layer, and support on an independent foreground layer. Layer 5
+multiplies the complete headline alpha by (1 - person mask), then adds support.
+There is no later text rasterization. No font, palette, timing, placement gate,
+geometry or CreativePlan schema change.
+
+Mask continuity is checked before sealing. Confidence threshold and bounded
+two-frame retention are saved execution settings. Brief low-confidence/missing
+frames reuse the last valid mask; unreliable blocks retain their original safe
+foreground composition. Approved blocks never silently switch foreground during
+a dropout; unexpected execution failures fail export. Historical plans without
+headline_blocks retain their original compositor route, including prior regional
+alpha-clipping plans.
