@@ -651,6 +651,7 @@ def run_pipeline(
     plans: list[CaptionPlan] = []
     placement_plans: list[PlacementPlan] = []
     occlusion_decisions: list[OcclusionDecision] = []
+    serif_compositor: dict[str, Any] = {}
     occupancy_track: OccupancyTrack = EMPTY_TRACK
     vision_analysis_seconds = 0.0
     occupancy_detection_seconds = 0.0
@@ -1388,6 +1389,17 @@ def run_pipeline(
             )
             creative_diagnostics["local_readability"] = readability_records
 
+        # Regional placement consumes the already-resolved typography/support
+        # treatment. It is still provisional: measurement approval and plan
+        # sealing follow. No later creative styling can resize these regions.
+        if template_selection is not None and template_selection.template.rail_grammar:
+            from src._3_creative.style.serif_subject import resolve_subject_regions
+            states, serif_compositor, subject_records = resolve_subject_regions(
+                states, plans, video_info, resolved_style, resolved_layout, analyses,
+                composition_policy)
+            occlusion_decisions = serif_compositor.get("occlusion_decisions", [])
+            creative_diagnostics["serif_subject_regions"] = subject_records
+
         if design_policy is not None:
             # Coalesced beats are checked by source index in the executor; the
             # production assertion of one state per onset does not apply.
@@ -1396,7 +1408,8 @@ def run_pipeline(
             _validate_state_coverage(words, states, progressive=True)
         else:
             _validate_state_coverage(words, states)
-        if config.behind_subject and analyses and placement_plans:
+        if (config.behind_subject and analyses and placement_plans
+                and not (template_selection is not None and template_selection.template.rail_grammar)):
             try:
                 representative_states = _representative_caption_states(
                     plans,
@@ -1564,12 +1577,14 @@ def run_pipeline(
                 mask_dilate=config.behind_subject_mask_dilate,
                 mask_blur=config.behind_subject_mask_blur,
                 occlusion_diagnostics=config.caption_diagnostics)
+        if template_selection is not None and template_selection.template.rail_grammar:
+            compositor_settings = serif_compositor
         from src._3_creative.planning.creative_plan_compiler import finalize_creative_plan
         creative_plan = finalize_creative_plan(creative_plan,
             states=states, plans=plans, style=resolved_style, layout=resolved_layout,
             video_info=video_info, source_video=input_path, composition=composition_policy,
             safety={key: creative_diagnostics[key] for key in
-                ("contrast_adaptations", "local_readability", "cut_tail_trimming", "subject_palette", "final_geometry")
+                ("contrast_adaptations", "local_readability", "cut_tail_trimming", "subject_palette", "final_geometry", "serif_subject_regions")
                 if key in creative_diagnostics}, compositor=compositor_settings, visual_style=visual_style_plan)
         states = list(creative_plan.approved_states)
         plan_path = output_path.with_suffix(".creative-plan.json")

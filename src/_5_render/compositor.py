@@ -61,6 +61,7 @@ def compose(
     mask_blur: int = 5,
     occlusion_diagnostics: bool = False,
     strict_execution: bool = False,
+    foreground_regions: tuple[tuple[float, float, int, int, int, int], ...] | None = None,
 ) -> Path:
     """Render subtitle states and burn them onto the source video.
 
@@ -182,6 +183,7 @@ def compose(
             glyph_video=glyph_video,
             behind_subject=behind_subject and style_behavior.allows_behind_subject,
             strict_execution=strict_execution,
+            foreground_regions=foreground_regions,
             frame_analyses=frame_analyses or [],
             occlusion_decisions=occlusion_decisions or [],
             mask_dilate=mask_dilate,
@@ -227,6 +229,7 @@ def _compose_final(
     output_fps: float | None = None,
     strict_execution: bool = False,
     glyph_video: Path | None = None,
+    foreground_regions=None,
 ) -> None:
     use_foreground = (
         behind_subject
@@ -247,6 +250,7 @@ def _compose_final(
                 mask_blur,
                 occlusion_diagnostics,
                 glyph_video=glyph_video,
+                foreground_regions=foreground_regions,
             )
             if occlusion_diagnostics:
                 print("OCCLUSION FINAL: mode=behind-subject, fallback_reason=none")
@@ -342,7 +346,7 @@ def _compose_behind_subject(
     mask_dilate: int,
     mask_blur: int,
     occlusion_diagnostics: bool,
-    *, glyph_video: Path | None = None,
+    *, glyph_video: Path | None = None, foreground_regions=None,
 ) -> None:
     from PIL import Image
 
@@ -359,10 +363,14 @@ def _compose_behind_subject(
         decisions,
         video_info,
         stats=mask_stats,
+        active_intervals=([(r[0],r[1]) for r in foreground_regions]
+                          if foreground_regions is not None else None),
     )
     mask_dir = temp_dir / "foreground_masks"
     mask_dir.mkdir(parents=True, exist_ok=True)
     for frame_index, mask in enumerate(masks):
+        if foreground_regions is not None:
+            mask = _clip_foreground_regions(mask, frame_index / mask_fps, foreground_regions)
         Image.fromarray(mask, mode="L").save(
             mask_dir / f"mask_{frame_index:06d}.png",
             "PNG",
@@ -413,6 +421,19 @@ def _compose_behind_subject(
         *(["-t", f"{video_info.duration:.6f}"] if glyph_video is not None else []),
         str(output_path),
     )
+
+
+def _clip_foreground_regions(mask, timestamp, regions):
+    """Execute approved timed clips after smoothing; other text stays foreground."""
+    import numpy as np
+    clipped = np.zeros_like(mask)
+    height, width = mask.shape
+    for start,end,x0,y0,x1,y1 in regions:
+        if not (0 <= x0 < x1 <= width and 0 <= y0 < y1 <= height and start < end):
+            raise ValueError("Invalid approved foreground region")
+        if start <= timestamp < end:
+            clipped[y0:y1,x0:x1] = mask[y0:y1,x0:x1]
+    return clipped
 
 
 def _text_composite_filter(source, support, glyphs, output, *, glyph_fps=None):

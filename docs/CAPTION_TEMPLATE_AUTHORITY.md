@@ -428,7 +428,7 @@ word/decoration states. Historical states default to no decoration.
 
 Visual review found middle-position foreground titles crossing faces on Smriti
 and Tom Holland. The existing planner averages occupancy over the complete group;
-a wide rail and reserved negative space dilute that score. This design therefore
+a wide rail and reserved negative space dilute that score. The safe fallback therefore
 narrows the existing production candidate vocabulary to bottom-center, with the
 same scoring, occupancy exclusions, degraded fallback, containment and block
 stability. Other templates retain their unrestricted existing vocabulary. The
@@ -454,3 +454,41 @@ equivalent states and sampled overlay pixels; five decoded ASUS full-replay fram
 matched exactly, with inference guards and export validation passing. Historical
 regression covered 20 plans / 178 sampled states across the other five templates,
 with unchanged rendered pixels. No Auto implementation was added.
+
+
+### Subject-relative headline regions
+
+Only new serif_rail production runs resolve this optional behavior. Typography,
+headline selection/budgets, palette, reveal and support styling are unchanged.
+Support keeps its existing measured lower safe slots. After existing style and
+readability resolution, the deterministic manual adapter evaluates three authored
+headline candidates: shoulder, subject-left, subject-right. Short titles can sit
+beside the protected head; the measured full-width rail retains horizontal
+alignment and moves vertically with the headline. Every visible block holds one
+resolved geometry. No subject chasing, new detector, or free-form coordinates.
+
+Existing person masks must be available at confidence >= .75 throughout the
+sampled display interval, with endpoint evidence within one second and no cut.
+Candidates must remain within Layer 4 safe bounds, clear protected facial pixels
+and critical-object glyph intersections, and keep at least 70% total glyph alpha
+and 60% of every word visible. The moving-mask union envelope is checked too.
+Visible-pixel contrast uses the existing readability math/policy. If these gates
+or unmodified support/geometry approval fail, retain the current safe composition.
+The foreground mask is the existing person map, not unrelated product occupancy.
+
+The existing compositor accepts optional approved foreground_regions tuples
+(start, end, left, top, right, bottom). After temporal mask smoothing, restoration
+is clipped to those timed headline/rail regions. The source picture is restored
+above the background text through the person mask; support remains foreground.
+Approved region activation spans the actual visible hold without modifying speech
+or OcclusionDecision timing. Masks, clip regions, decisions and exact measured
+states are sealed in the existing execution payload; no CreativePlan schema or
+semantic change and no second renderer. Historical plans omit the optional clips
+and execute their original saved settings. Replay does not invoke this adapter.
+
+Validated with model-free unit/integration tests and portrait/landscape excerpts
+from ASUS, Breaking Habits and Smriti. The Smriti sample demonstrates a subject-left
+headline and masked rail; the other two samples deliberately retain fallback.
+This is a confidence-gated editorial capability, not guaranteed occlusion on every
+video. Existing baked-in graphic obstruction and segmentation-edge limitations
+remain. Generated review material stays outside Git.

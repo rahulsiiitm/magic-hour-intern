@@ -416,6 +416,7 @@ def iter_dense_masks(
     stabilization: float = 0.15,
     max_dropout_frames: int = MAX_DROPOUT_FRAMES,
     stats: MaskStabilizationStats | None = None,
+    active_intervals: list[tuple[float, float]] | None = None,
 ) -> tuple[float, int, Iterator[np.ndarray]]:
     """Return dense masks with smoothing and a bounded two-frame hold."""
     fps = min(max(1.0, video.fps), max_fps)
@@ -428,10 +429,11 @@ def iter_dense_masks(
         dropout_frames = 0
         for frame_index in range(frame_count):
             timestamp = frame_index / fps
-            active = any(
+            active = (any(start <= timestamp < end for start,end in active_intervals)
+                      if active_intervals is not None else any(
                 decision.start <= timestamp <= decision.end
                 for decision in enabled
-            )
+            ))
             if stats is not None and active:
                 stats.requested_frames += 1
             if (
