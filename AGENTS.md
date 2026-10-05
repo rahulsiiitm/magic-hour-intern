@@ -1,672 +1,393 @@
-# AGENTS.md
-
-## Purpose
-
-This file defines repository-wide instructions for coding agents working in this project.
-
-These rules are intentionally general.
-
-Do not treat current experiments, temporary priorities, active milestones,
-or future ideas as permanent architectural requirements unless they are
-documented in the relevant task or design document.
-
-When instructions conflict, follow this order:
-
-1. Explicit user/task instructions
-2. More specific nested `AGENTS.md`
-3. Repository documentation
-4. Existing code and tests
-5. This root `AGENTS.md`
-
----
-
-# 1. Scope
-
-These instructions apply to the entire repository unless overridden by a
-more specific `AGENTS.md` in a subdirectory.
-
-Do not assume that an instruction about one subsystem applies to another.
-
-Examples:
-
-- rendering rules belong to rendering code
-- caption rules belong to caption-processing code
-- benchmark rules belong to benchmark tooling
-- model rules belong to model/inference code
-
-Respect module boundaries.
-
----
-
-# 2. Understand Before Editing
-
-Before making non-trivial changes:
-
-1. inspect the relevant files
-2. identify callers and dependencies
-3. inspect relevant tests
-4. understand existing behavior
-5. determine whether the requested change is local or architectural
-
-Do not modify code based only on filenames or assumptions.
-
-Prefer understanding the current implementation before proposing a replacement.
-
----
-
-# 3. Do Not Infer Unstated Requirements
-
-Do not invent requirements from:
-
-- old comments
-- abandoned experiments
-- previous implementation versions
-- filenames
-- TODOs without context
-- benchmark artifacts
-- speculative future architecture
-
-Do not assume a future feature should be implemented unless the current task
-explicitly requests it.
-
-If a future system is documented, treat it as design context, not an automatic
-implementation request.
-
----
-
-# 4. Task Boundaries
-
-Implement only what is required to complete the current task correctly.
-
-Do not combine unrelated work such as:
-
-- feature implementation + broad refactor
-- bug fix + architecture redesign
-- cleanup + dependency migration
-- performance work + visual redesign
-
-unless explicitly requested or strictly necessary.
-
-When additional work is useful but not required, report it separately rather
-than implementing it automatically.
-
----
-
-# 5. Preserve Existing Behavior
-
-Unless the task explicitly requests a behavior change, treat existing behavior
-as the regression baseline.
-
-Preserve where applicable:
-
-- public APIs
-- CLI behavior
-- configuration formats
-- serialized data
-- output paths
-- benchmark conventions
-- rendering behavior
-- caption timing
-- placement behavior
-
-Do not make compatibility-breaking changes casually.
-
-If compatibility must be broken, document exactly:
-
-- what changed
-- why
-- affected callers
-- required migration
-
----
-
-# 6. Refactoring
-
-Refactor only when it provides a concrete benefit.
-
-Good reasons include:
-
-- removing real duplication
-- clarifying responsibility
-- reducing coupling
-- fixing a correctness problem
-- enabling the requested feature
-- improving testability
-
-Avoid speculative abstractions.
-
-Do not create unused:
-
-- factories
-- registries
-- protocols
-- interfaces
-- managers
-- service layers
-- wrapper classes
-- packages
-
-solely because they might be useful later.
-
-Prefer small, coherent changes over large structural rewrites.
-
----
-
-# 7. Architecture
-
-Respect existing ownership boundaries.
-
-A module should primarily own one domain responsibility.
-
-Prefer dependency direction from:
-
-data/models/utilities
-    ->
-domain logic
-    ->
-higher-level orchestration
-
-Avoid circular dependencies.
-
-Avoid having low-level components depend on high-level orchestration.
-
-Examples of undesirable coupling:
-
-- renderer importing pipeline
-- utility code importing CLI
-- domain logic depending on benchmark scripts
-- tests becoming required runtime dependencies
-
-Keep orchestration separate from implementation logic where practical.
-
----
-
-# 8. Configuration
-
-Prefer explicit configuration over hidden behavior.
-
-Avoid:
-
-- duplicated configuration values
-- unexplained magic numbers
-- environment-specific behavior without documentation
-- mutable global configuration
-
-Keep configuration close to the domain that owns it.
-
-Do not create a giant generic constants module unless values are genuinely
-shared across domains.
-
----
-
-# 9. Data Models
-
-Use typed data structures where they improve clarity.
-
-Prefer:
-
-- dataclasses
-- enums
-- typed dictionaries
-- protocols where genuinely needed
-- explicit function signatures
-
-Avoid excessive object hierarchies.
-
-Prefer composition over deep inheritance.
-
-Do not introduce new models merely to rename existing dictionaries unless
-there is a meaningful correctness or maintainability benefit.
-
----
-
-# 10. Error Handling
-
-Fail clearly.
-
-Error messages should explain:
-
-- what failed
-- relevant input or context
-- what the user/developer can do next
-
-Do not silently swallow unexpected exceptions.
-
-Use fallback behavior only when fallback is intentional and documented.
-
-Avoid catching broad `Exception` unless re-raising with context or operating at
-an appropriate application boundary.
-
----
-
-# 11. Logging and Diagnostics
-
-Keep debugging information useful and intentional.
-
-Do not commit temporary:
-
-- print statements
-- debug dumps
-- local file paths
-- experimental logs
-- profiling output
-
-Prefer structured or existing logging mechanisms.
-
-Diagnostics should not alter production behavior.
-
----
-
-# 12. Performance
-
-Do not optimize without evidence.
-
-Preserve clear code unless profiling or task requirements justify complexity.
-
-Pay attention to expensive operations such as:
-
-- repeated video decoding
-- repeated model loading
-- unnecessary frame copies
-- repeated font loading
-- repeated serialization
-- redundant subprocess execution
-
-Reuse expensive resources when safe and appropriate.
-
-Do not sacrifice correctness for micro-optimizations.
-
----
-
-# 13. Dependencies
-
-Do not add dependencies unnecessarily.
-
-Before adding a package, determine whether:
-
-- existing dependencies already provide the capability
-- the standard library is sufficient
-- the dependency introduces heavy runtime or deployment cost
-
-Avoid adding heavyweight ML dependencies for small utility tasks.
-
-When adding a dependency:
-
-- use a maintained package
-- update dependency files
-- document why it is required
-
-Do not change dependency versions unrelated to the task.
-
----
-
-# 14. Tests
-
-Production-code changes should be accompanied by appropriate validation.
-
-Prefer:
-
-- deterministic unit tests for pure logic
-- integration tests for subsystem boundaries
-- regression tests for behavior-sensitive output
-
-Do not rewrite expected values merely to make tests pass.
-
-When a test fails, determine whether it is:
-
-- an actual regression
-- a pre-existing failure
-- a missing dependency
-- a missing fixture
-- platform/environment sensitivity
-- an intentional behavior change
-
-Document intentional behavior changes.
-
----
-
-# 15. Test Fixtures
-
-Tests should not depend on undocumented local files.
-
-Prefer version-controlled, minimal fixtures where appropriate.
-
-Large media assets should only be tracked when repository policy permits them.
-
-Do not make ordinary unit tests require:
-
-- GPU availability
-- external APIs
-- internet access
-- large model downloads
-- local-only benchmark videos
-
-unless the test is explicitly an integration or system test.
-
----
-
-# 16. Rendering and Media Changes
-
-Changes involving visual or media output require extra care.
-
-Where appropriate validate:
-
-- dimensions
-- timing
-- frame count
-- timestamps
-- layout states
-- visual output
-- encoding success
-
-Avoid assuming pixel-identical output across different:
-
-- operating systems
-- font installations
-- Pillow versions
-- FFmpeg versions
-- rendering backends
-
-Use deterministic comparisons where the environment supports them.
-
----
-
-# 17. Generated Files and Artifacts
-
-Do not commit generated artifacts unless they are intentionally part of the
-repository.
-
-Examples typically excluded:
-
-- temporary videos
-- rendered frames
-- caches
-- virtual environments
-- model weights
-- downloaded datasets
-- profiling dumps
-- scratch files
-
-Respect `.gitignore`.
-
-Do not delete tracked fixtures or benchmark references without verifying their
-purpose.
-
----
-
-# 18. Secrets and Privacy
-
-Never commit:
-
-- API keys
-- tokens
-- passwords
-- credentials
-- `.env` secrets
-- private URLs containing credentials
-
-Do not print secrets into logs or test output.
-
-Do not move secrets into source code as a workaround.
-
----
-
-# 19. Git Hygiene
-
-Keep changes focused.
-
-Do not modify unrelated files.
-
-Avoid formatting entire files unless formatting is part of the task.
-
-Before completion:
-
-- inspect the diff
-- remove temporary edits
-- ensure no debug artifacts remain
-- ensure generated files are not accidentally included
-
-Commit messages should describe the actual change.
-
-Do not rewrite repository history unless explicitly requested.
-
----
-
-# 20. Documentation
-
-Update documentation when behavior, APIs, configuration, or architecture
-meaningfully changes.
-
-Do not duplicate detailed architecture across many files.
-
-Use:
-
-- `AGENTS.md` for stable agent instructions
-- README for user/developer entry points
-- `docs/` for deeper technical design
-- code comments for local implementation reasoning
-
-Temporary plans and active-task notes should not be placed in this root file.
-
----
-
-# 21. Comments
-
-Write comments that explain WHY something exists when the reason is not obvious.
-
-Avoid comments that simply repeat the code.
-
-Document:
-
-- compatibility constraints
-- unusual algorithms
-- non-obvious performance choices
-- externally imposed behavior
-- fragile assumptions
-
-Remove outdated comments when implementation changes.
-
----
-
-# 22. Naming
-
-Prefer names that describe domain meaning rather than implementation history.
-
-Good:
-
-`resolve_style_behavior`
-`caption_timeline`
-`placement_score`
-
-Avoid unnecessary version-oriented or temporary names for new code unless the
-version itself is semantically important.
-
-Do not rename established public APIs solely for stylistic preference.
-
----
-
-# 23. Legacy Code
-
-Do not delete code merely because it looks old.
-
-Before removing legacy code:
-
-1. search for usages
-2. inspect tests
-3. inspect scripts and CLI paths
-4. inspect serialized/config compatibility
-5. verify whether external callers may rely on it
-
-If uncertain, preserve it or deprecate it explicitly.
-
----
-
-# 24. External Services and Models
-
-Do not add network calls, external APIs, or model downloads unless the task
-requires them.
-
-Keep integrations isolated behind clear boundaries.
-
-Do not make core deterministic logic dependent on network availability.
-
-When model inference is involved:
-
-- keep loading separate from business logic
-- avoid loading the same model repeatedly
-- make device/runtime assumptions explicit
-- fail clearly when optional dependencies are unavailable
-
----
-
-# 25. Scripts
-
-Scripts may orchestrate production modules but should avoid duplicating
-production logic.
-
-If a script and production code implement the same algorithm, prefer extracting
-shared logic into an appropriate module.
-
-Do not make the core package depend on scripts.
-
----
-
-# 26. CLI
-
-CLI code should:
-
-- parse arguments
-- validate user input
-- construct configuration
-- call application logic
-- report results/errors
-
-Avoid implementing substantial domain logic directly in CLI handlers.
-
-Preserve existing arguments unless a task explicitly changes them.
-
----
-
-# 27. Benchmarks
-
-Benchmark tooling should measure behavior, not define production behavior.
-
-Avoid production code depending on benchmark-specific paths or naming schemes.
-
-Keep benchmark metadata deterministic where possible.
-
-Do not overwrite reference results without explicitly confirming that the
-behavior change is intentional.
-
----
-
-# 28. Code Style
-
-Follow the existing project conventions.
-
-Prefer:
-
-- readable Python
-- clear typing
-- small focused functions
-- explicit data flow
-- straightforward control flow
-
-Avoid clever abstractions that make debugging harder.
-
-Do not introduce a new formatting/linting system unless requested.
-
----
-
-# 29. Completion Checklist
-
-Before declaring a task complete:
-
-1. Review the final diff.
-2. Confirm requested behavior is implemented.
-3. Confirm unrelated behavior was not changed.
-4. Run relevant tests.
-5. Run broader regression tests when warranted.
-6. Remove temporary/debug files.
-7. Check for accidental dependency changes.
-8. Check for secrets.
-9. Summarize files changed.
-10. State any known limitations or intentionally postponed issues.
-
----
-
-# 30. Default Engineering Principle
-
-When multiple solutions are valid, prefer the solution that:
-
-1. solves the current problem,
-2. preserves existing behavior,
-3. introduces the least unnecessary complexity,
-4. keeps responsibilities clear,
-5. remains easy to change later.
-
-Do not optimize the codebase for imagined future requirements.
-
----
-
-# 31. Permanent Caption Product Rules
-
-## 1. Subtitle Modes & Placement Contracts
-- **NORMAL Mode**: Rule-driven, conventional, and safe. Production candidate
-  generation excludes all top/upper anchors. Manual top requests resolve to
-  `BOTTOM_CENTER_SAFE`. NORMAL uses `BOTTOM_CENTER_SAFE` by default. Its sole
-  automatic placement exception is a deterministic safety escape to
-  `MIDDLE_CENTER_SAFE` when high-confidence `FORBIDDEN` occupancy makes the
-  default anchor illegal over the actual display interval. This exception does
-  not enable creative/adaptive placement. If both candidates are forbidden,
-  select the deterministic least-bad candidate and mark the result degraded.
-- **CREATIVE Mode**: Policy-driven and expressive. Creative placement belongs
-  to individual design systems via `CreativePolicy.allowed_placements`. While
-  current production enforces portrait restrictions (`BOTTOM_CENTER_SAFE`,
-  `MIDDLE_CENTER_SAFE`), creative placement vocabulary is owned by the resolved
-  policy, not a monolithic global aesthetic rule.
-- **Global Technical Safety Invariants**: Irrespective of mode or policy, the
-  engine enforces technical safety globally: captions must remain completely
-  within the renderable frame, never violate non-clipping geometry, and preserve
-  configured platform safe zones.
-
-## 2. Placement Safety Ownership
-- **Layer 3** owns policy-level and visual candidate safety: interpreting
-  Layer 1 visual evidence (faces, subjects, clutter), scoring candidate zones,
-  and selecting anchors within the policy's allowed vocabulary.
-- **Layer 4** owns deterministic geometry, containment, wrapping, and fitting:
-  text measurement, line breaking, bounding box resolution, and hard margin clamping.
-
-## 3. Anchor & Cut Stability
-One continuously visible caption block owns one base anchor and X/Y for its
-entire display segment. Local word animation may change opacity, scale, glow,
-or reveal; it must not change the base placement. Keep position across cuts
-during speech. Trim silent post-speech hold at a cut instead of moving it.
-
-## 4. Subsystem Ownership Boundaries
-Layers 0–5 define modular ownership boundaries rather than a rigid numeric
-sequential execution chain. Runtime pipeline orchestration may interleave
-Layer 1 (understanding/vision) and Layer 2 (speech/chunking) stages based on
-pipeline dependency needs, while preserving strict dependency and ownership direction.
-
-## 5. Production Renderer Authority
-Validated styling features belong in the normal pipeline and existing renderer.
-Comparison tooling may invoke that pipeline with feature flags, but must not
-implement a separate styling or subtitle rendering path.
-
----
-
-# 32. Dedicated Benchmark and Evaluation Inputs
-
-Do NOT use videos from `benchmarks/inputs/` for new evaluations, exports, or benchmarks.
-Always use the dedicated videos located in `assets/inputs/`:
-- Portrait videos:
-  - `assets/inputs/asus_product_tech.mp4` (720x1280)
-  - `assets/inputs/dying_father_promise_story_clip.mp4` (720x1280)
-- Landscape videos:
-  - `assets/inputs/tom_holland_social_anxiety_01.mp4` (1886x1060)
-  - `assets/inputs/how_to_speak_better_clip.mp4` (1886x1060)
-  - `assets/inputs/psychology_of_discipline_clip.mp4` (1886x1060)
-  - `assets/inputs/smriti_mandhana_emotions_interview_clip.mp4` (1886x1060)
-  - `assets/inputs/breaking_habits_neural_trick_clip.mp4` (1886x1060)
-  - `assets/inputs/you_are_not_lazy_motivation_clip.mp4` (1886x1060)
+# Repository operating policy
+
+## Purpose and authority
+
+This is the permanent operating manual for agents working anywhere in this
+repository: source, tests, tooling, benchmarks, documentation, assets, UI and Git.
+MUST and MUST NOT are requirements; SHOULD is the default unless the task gives
+a concrete reason to differ.
+
+- Follow platform instructions and explicit user/task instructions first.
+- Apply the most specific applicable AGENTS.md, then this root policy.
+- Use current documentation and verified code/tests as implementation evidence.
+  Historical notes, TODOs and filenames are not new requirements.
+- Resolve conflicting or stale evidence by tracing current behavior.
+- Keep feature contracts in their authoritative product/subsystem documentation.
+  Do not append milestones, experiment logs or cleanup results to this policy.
+
+**One obvious home per concept. Extend before creating. Git history preserves
+history; the working tree describes the supported product.**
+
+## 1. Start every substantial task with inspection
+
+1. Inspect git status, git diff --stat and git diff before editing.
+   Inspect git diff --cached as well when staged changes exist.
+2. Read applicable instructions, README and relevant current documentation.
+3. Inspect the implementation, its callers, dependencies and relevant tests.
+4. Identify the canonical owner and trace the actual runtime before changing it.
+5. Establish the regression baseline and the smallest coherent task boundary.
+
+**SEARCH BEFORE ASSUMING.** Use rg / rg --files first where available.
+Before claiming code is unused, search imports, symbol references, tests,
+scripts, docs, CLI/web callers, configuration and serialization/loading paths.
+Check external boundaries before declaring compatibility unnecessary.
+Do not infer runtime ownership from a filename or an abandoned experiment.
+
+## 2. Repository ownership
+
+| Location | Owns | Must not become |
+|---|---|---|
+| src/ | Supported product/runtime modules and shared contracts | Experiment archive, developer scripts or import-shim collection |
+| tests/ | Automated verification of current supported behavior and intentional fixtures | Preservation of obsolete internals |
+| benchmarks/ | Reproducible definitions, manifests, evaluation specifications and approved references | Development diary or generated-media store |
+| scripts/ | Reusable benchmark, diagnostic, maintenance and showcase tooling | Root-level pile of one-off helpers |
+| docs/ | A small set of authoritative current guides | Per-day notes or duplicate architecture descriptions |
+| assets/ | Required static assets with provenance/licenses | General file storage or generated preview gallery |
+| web/ | Studio/UI code and static UI resources | A second implementation of runtime domain logic |
+| Root files | Project configuration, packaging, entry guidance and this policy | Ad-hoc scripts, output media or scratch reports |
+
+Existing local evaluation media under assets/inputs/ is a deliberate exception
+to runtime-only assets. Use the dedicated inputs identified by current benchmark
+documentation/manifests; their presence does not authorize tracking private media.
+Numbered src layers are intentional ownership boundaries. Respect them without
+assuming the numbering dictates runtime sequence. Shared contracts belong in
+their existing owner; production MUST NOT depend on tests or developer scripts.
+
+## 3. Before creating any file
+
+Answer these questions before adding a file:
+
+- Does an existing module already own this concept?
+- Can that module be extended cleanly without mixing responsibilities?
+- Does the new file introduce a distinct, stable responsibility?
+- Would its name and purpose still make sense six months from now?
+- Is it source/reference material, or only an experiment/generated artifact?
+
+Default: **extend the existing owner before creating a new module**.
+Do not create unused interfaces, registries, factories, wrappers or service layers.
+A new file needs a concrete role and a justified canonical location.
+Do not add root-level convenience modules just to shorten imports.
+
+When replacing an internal implementation:
+**migrate callers → verify behavior → delete the superseded implementation**.
+Keep both only for an intentional supported runtime distinction, an evidenced
+external compatibility requirement, or a documented incomplete migration.
+
+## 4. Names and versions
+
+Names MUST describe responsibility or behavior, not development chronology.
+Do not introduce permanent names such as foo_v2.py, foo_new.py, foo_final.py,
+foo_updated.py, foo_backup.py, foo_old.py, foo_temp.py or foo_test2.py.
+The same rule applies to symbols, flags, test names, directories and doc titles.
+
+Version/phase/stage labels are permitted only for:
+
+- Externally defined protocols, schemas or APIs.
+- Required serialized compatibility.
+- Benchmark methodology that explicitly compares versions.
+- A temporary active migration that genuinely needs both implementations.
+
+Document the reason and boundary. Temporary migration names need a removal
+condition and MUST disappear when migration completes.
+Existing schema identifiers or deferred migrations are not authorization to
+spread version naming into new architecture.
+
+## 5. Canonical imports and dependency direction
+
+- Every module MUST have one canonical import location.
+- Import directly from its owner; migrate internal callers when files move.
+- Do not create convenience shims, redirect modules, duplicate exports or
+  sys.modules aliases merely to preserve old repository imports.
+- Avoid circular public-alias architectures and reverse dependencies.
+- Shared models/utilities support domain logic; orchestration coordinates it.
+- CLI/web handlers validate input, construct configuration and call domain logic.
+  Keep substantial algorithms in their existing runtime owner.
+
+An intentional package export is acceptable when it defines a supported API;
+it must not create a competing architecture or hide import-cycle problems.
+
+## 6. Compatibility and deprecation
+
+Before adding an alias, deprecated wrapper, compatibility flag or enum alias,
+identify the actual external consumer or saved-artifact contract requiring it.
+Repository tests alone do not justify an obsolete API.
+A supported runtime alternative is not automatically a compatibility shim.
+
+With no external requirement, migrate repository callers and remove the old API.
+Locate necessary compatibility at serialization, saved-artifact loading or
+external-input boundaries instead of spreading it through runtime modules.
+
+Every retained compatibility/deprecation mechanism MUST record:
+
+- The consumer/contract and reason it exists.
+- The owning boundary/module.
+- Its removal condition and how that condition will be verified.
+
+Avoid indefinite deprecation. Internal retirement means caller migration,
+verification and deletion. External API retirement may need a documented window.
+Do not delete a protective fallback or persisted-data adapter merely to reduce
+file count. If acceptance evidence is missing or regressions appear, defer with
+the exact blocker; do not invent proof that the migration is safe.
+
+## 7. Experiments have an exit
+
+Use purpose-based benchmark/evaluation areas, ignored local output directories,
+or an isolated branch/worktree for experiments.
+Do not create permanent production modules just to try an idea.
+Experimental definitions may be versioned when reproducible and reusable;
+experimental runtime/output scaffolding must not pollute production.
+
+Promote an experiment only after:
+
+1. Evidence/benchmarks demonstrate value without unacceptable regressions.
+2. The production owner and supported contract are identified.
+3. Appropriate production tests and integration are present.
+4. Superseded implementation and experimental scaffolding are removed.
+5. Current documentation is updated.
+
+At completion: **PROMOTE or DELETE**.
+A paused experiment requires an explicit owner, status and acceptance/removal
+condition in its evaluation context; it must not remain an unexplained runtime
+branch. Do not leave abandoned evaluation selectors in production orchestration.
+
+## 8. Generated artifacts and large files
+
+Generated output is not source. Keep rendered videos, screenshots, contact
+sheets, PDFs/DOCX reports, preview galleries, temporary CreativePlans, benchmark
+media, debug images, logs, profiles, local reports and JSON dumps untracked.
+
+Use existing ignored locations: benchmarks/generated/, outputs/, artifacts/
+or .tmp/ as appropriate. Check git check-ignore before generating new output;
+file extensions and directory names alone do not prove a file is ignored.
+Do not add source definitions to ignored output directories.
+
+Tracking exceptions must be intentional and documented: small golden fixtures,
+curated test references or explicitly approved benchmark reference material.
+Before adding a binary, verify runtime/test need, provenance, redistribution
+rights, repository size cost and whether external/local storage suffices.
+Large binaries require explicit justification; private media also requires
+explicit approval. Never weaken ignore rules to publish an incidental artifact.
+Do not delete tracked fixtures/references before identifying their consumers.
+
+Remove your disposable scratch files when finished. Retain only intentional
+ignored evidence useful for review, report its location, and preserve others'
+local files. Never treat all ignored files as disposable.
+
+## 9. Benchmark management
+
+Organize benchmarks by purpose, not day/phase/finality:
+
+| Area | Contents |
+|---|---|
+| benchmarks/datasets/ | Dataset metadata and provenance |
+| benchmarks/manifests/ | Reproducible run inputs, labels and configuration |
+| benchmarks/competitor/ | Curated comparison schemas and review guidance |
+| benchmarks/evaluations/ | Intentional evaluation specifications/reference metrics |
+| benchmarks/generated/ | Ignored generated results |
+
+Put reusable runners in scripts/benchmark/.
+Read docs/BENCHMARKING.md and the current manifest before running evaluations.
+Use dedicated assets/inputs/ media for new evaluations; do not use retired
+default datasets or silently transfer labels to different footage.
+Record input identity, configuration, environment and expected/measured metrics.
+Benchmarks measure production behavior; they MUST NOT define runtime behavior
+through benchmark paths or naming. Comparison tools must invoke production logic.
+Do not overwrite reference results without explicit authorization for that update.
+A zero exit code alone does not establish media quality or acceptance.
+
+## 10. Script management
+
+Use scripts/benchmark/, scripts/diagnostics/, scripts/maintenance/ or
+scripts/showcase/ for reusable tooling. Existing launchers such as
+scripts/run_web.py may stay at their established location.
+Do not add new one-off Python files directly under scripts/ or the repository root.
+
+Before adding a script, decide whether the task belongs in a test, an existing
+tool, or an ad-hoc local command.
+Scripts SHOULD expose clear inputs/output destinations and fail with context.
+Reuse production modules; do not duplicate algorithms or create alternate
+rendering/styling paths. Remove completed one-off helpers unless reuse is clear.
+
+## 11. Tests and behavior baselines
+
+Tests MUST protect current supported behavior, including external compatibility.
+Organize/name them by subsystem or product responsibility.
+During refactors, migrate useful assertions, preserve regression coverage and
+remove assertions whose sole purpose is protecting deleted internals.
+
+Behavior migration: **capture baseline → implement → compare → explain changes**.
+Do not rewrite expected results merely to make failures pass.
+Distinguish regressions, pre-existing failures, environment/fixture issues and
+intentional behavior changes; report each with evidence.
+
+Ordinary unit tests SHOULD be deterministic and require no GPU, network,
+external service, model download or undocumented local video.
+Keep fixtures minimal and versioned where appropriate; clearly separate
+integration/system tests with explicit environment requirements.
+
+Run checks proportionate to the change: targeted tests first, broader regression
+checks when shared contracts or ownership change. Use project-defined tools and
+the existing environment; do not introduce a lint/test system without need.
+Documentation-only edits need content/link/diff verification, not media exports.
+
+## 12. Documentation
+
+Update the authoritative document instead of creating a Markdown file for every
+day, experiment or refactor. README owns entry guidance; docs/ owns deeper guides.
+Current homes are [architecture](docs/ARCHITECTURE.md),
+[product/templates](docs/TEMPLATES.md), [benchmarking](docs/BENCHMARKING.md),
+[fonts/assets](docs/FONT_LIBRARY.md) and [placement](docs/PLACEMENT.md).
+Add a guide only for a distinct need.
+
+Architecture/API/configuration changes MUST update their documentation in the
+same work. Remove misleading duplicates and obsolete instructions.
+Git history or external reports preserve historical implementation narratives.
+Previously retained audit evidence does not establish a pattern for new diaries.
+AGENTS.md owns operating rules; it MUST NOT duplicate algorithms, thresholds,
+template catalogs, pipeline special cases or current benchmark scores.
+
+## 13. Refactors, scope and behavior changes
+
+Prefer the smallest coherent change. Do not combine feature work, architecture
+rewrites, cleanup, dependency upgrades, mass formatting and benchmark redesign
+unless they cannot reasonably be separated within the authorized task.
+
+Refactors should reduce duplication/concepts and clarify ownership, not merely
+move files while retaining every old wrapper.
+Verify output/API equivalence, migrate callers, remove superseded code and update
+tests/docs. Cleanup MUST NOT silently change pixels, timing, segmentation,
+placement, fonts, motion, serialization or public entry behavior.
+Make intentional differences explicit, test/benchmark them and document migration.
+Preserve verified CreativePlan serialization/replay contracts where applicable;
+schema compatibility belongs at the artifact boundary, not in product naming.
+Unrequested useful work should be reported separately, not implemented.
+
+## 14. Debugging and implementation discipline
+
+Reproduce, trace and isolate the root cause before patching a symptom.
+Check logs, types, state, APIs, dependencies, configuration and relevant callers.
+Reuse existing utilities; prefer explicit data flow and small focused functions.
+Keep configuration with its owner; avoid duplicated values and mutable globals.
+Use types when they improve correctness, not merely to add abstraction.
+Fail clearly with actionable context. Broad catches belong at deliberate
+application boundaries; documented fallbacks must expose their reason.
+Do not swallow unexpected failures or leave temporary debug prints/dumps.
+Preserve established UI design unless redesign is explicitly requested.
+
+## 15. Dependencies, services and assets
+
+Before adding dependencies, check existing packages/stdlib, maintenance,
+licensing, size, deployment, offline requirements and CPU/GPU implications.
+Do not add a heavyweight package for a tiny helper or upgrade unrelated versions.
+Update the repository's dependency declarations and justify necessary additions.
+
+Do not introduce network calls or model downloads unless the task requires them.
+Keep integrations/model loading separate from deterministic business logic.
+Make device assumptions, concurrency, timeouts, caching and fallbacks explicit;
+reuse expensive resources safely instead of repeatedly loading them.
+For AI work, consider deterministic alternatives, evaluation, latency, cost,
+retrieval/routing where relevant, hallucination control and failure behavior.
+Validate font/static-asset provenance and redistribution rights before adding.
+Do not assume local installed assets may be redistributed.
+
+## 16. Performance and visual/media verification
+
+Capture a baseline before optimizing. Report before/after measurements, hardware,
+input/configuration, memory/runtime tradeoffs and quality regressions.
+Do not trade correctness for speed or optimize based only on intuition.
+
+For visual/media changes, verify applicable dimensions, durations, frame counts,
+timestamps, layout states, encoding/audio and before/after output.
+Account for fonts, operating systems, library versions and rendering backends
+when judging pixel differences. Keep comparisons reproducible.
+Risky production migrations need benchmark acceptance; a smaller tree or faster
+run is not sufficient proof. Do not replace fallbacks with failing alternatives.
+
+## 17. Git safety and concurrent work
+
+Treat all pre-existing staged/unstaged/untracked work as potentially user-owned.
+Unexpected changes may belong to another agent; inspect and preserve them.
+Before editing an already modified file, inspect its diff and make the smallest
+compatible edit. Do not clean up work outside the assigned scope.
+When overlap cannot be resolved safely, stop the conflicting work and report it.
+
+MUST NOT discard unrelated changes, reset/switch over user work, mass-format
+unrelated files, or clean untracked files without inspection.
+git reset --hard, git clean -fd, git checkout -- ., git restore ., history
+rewriting and force pushes require explicit authorization for that action/scope.
+A request to fix code or commit does not authorize destructive Git operations.
+Recheck status/diff at completion; distinguish task edits from concurrent work.
+Do not claim a clean worktree when known pre-existing changes remain.
+
+## 18. Branches and worktrees
+
+Prefer isolation for large/risky experiments or overlapping work.
+Do not create branches for trivial changes.
+Inspect uncommitted work before switching; never strand, overwrite or silently
+move user changes. Confirm the actual starting ref rather than guessing.
+Branch names MUST describe intent. Use the configured codex/ prefix unless the
+user specifies another name, e.g. codex/fix-placement-safety.
+Retire task-owned temporary worktrees only after preserving required results;
+do not remove user-owned checkouts.
+
+## 19. Commits require explicit permission
+
+Default: **modify → verify → report → leave uncommitted**.
+Agents MUST NOT commit automatically because work is finished.
+Commit only when the user explicitly requests it; authorization to edit is not
+authorization to stage or commit. Do not alter an existing staging selection
+unless staging is requested or part of an explicitly requested commit.
+
+When authorized: use logical commits, one concern per commit, with corresponding
+tests/docs. Inspect git diff --cached and the staged file list before committing.
+Do not bundle unrelated user/concurrent work, even within an overlapping file.
+Use precise feat(...), fix(...), refactor(...), test(...), docs(...) or chore(...)
+messages; avoid updates, changes, final and fix stuff.
+
+## 20. Pushes and GitHub
+
+MUST NOT push or open a PR without explicit authorization for that action.
+Permission to commit does not authorize pushing; permission to push does not
+authorize opening a PR. Do not publish issues/comments or other GitHub messages
+without authorization to do so.
+Treat main as production history; do not use GitHub as an artifact dump.
+Never force-push shared branches without explicit authorization.
+
+Before publishing, inspect status, included commits and their diffs, target
+repository/remote and branch; run required checks; verify no secrets, generated
+junk or unrelated concurrent work is included.
+When asked to prepare a PR, provide the problem, approach, behavior impact,
+tests, benchmark impact and deferred issues. Keep durable collaboration context
+clear; preparation alone does not authorize publishing.
+For a PR actually created/updated, describe the final change and verified limits.
+
+## 21. Secrets, private data and licensing
+
+MUST NOT commit API keys, tokens, passwords, credentials, cookies, private keys,
+.env secrets, credential-bearing private URLs or unauthorized private media.
+Do not print secrets into logs or move them into source as a workaround.
+Check new/staged files for sensitive content before any authorized commit.
+Do not track assets without redistribution rights; runtime need does not grant
+a license. Source control is not general storage for models, datasets or media.
+
+## 22. Completion and self-cleanup
+
+Before declaring a substantial task complete:
+
+1. Review the final diff and confirm the requested result.
+2. Verify relevant behavior; report checks, failures and unverified paths.
+3. Inspect new files, artifacts, dependencies, secrets and documentation.
+4. Remove task-owned disposable files and accidental duplicate/old code.
+5. Recheck git status, including staged and untracked files.
+6. Preserve and explain unrelated/concurrent changes.
+7. Report what changed, files changed, tests/benchmarks, behavior impact,
+   remaining risks/deferred items, Git status and whether anything was
+   committed or pushed.
+
+Self-check: did I duplicate a concept, add an unnecessary file/wrapper, leave a
+superseded implementation, introduce chronological naming, leave stale docs,
+generate tracked junk, or mix in someone else's work?
+Fix unnecessary complexity within scope before finishing.
+Do not claim success with unresolved regressions or unexplained files.
+When an existing failure or acceptance blocker prevents completion, state it
+precisely instead of hiding it or forcing deletion.
