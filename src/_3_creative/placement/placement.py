@@ -191,10 +191,12 @@ class PlacementPlanner:
         production: bool = False,
         occupancy_track: OccupancyTrack | None = None,
         allowed_placements: tuple[str, ...] = (),
+        subject_reading_zone: bool = False,
     ) -> None:
         self.video = video
         self.layout = layout
         self.allowed_placements = tuple(allowed_placements)
+        self.subject_reading_zone = subject_reading_zone
         self.preference = preference
         self.production = production
         self.occupancy_track = occupancy_track
@@ -245,7 +247,22 @@ class PlacementPlanner:
         persistent_anchor: str | None = None
         planned: list[PlacementPlan] = []
         previous_start = 0.0
+        # Reserve the complete measured footprint within each shot. Changes in
+        # text hierarchy must not alone move the reading zone. This is opt-in;
+        # other templates keep their existing candidate/scoring behavior.
+        cuts = sorted({f.timestamp for f in analyses if f.scene_cut})
+        shot_ids = [bisect_right(cuts, p.caption.start) for p in captions]
+        envelopes = {}
+        shot_frames = {}
+        if self.subject_reading_zone:
+            for shot, size in zip(shot_ids, caption_sizes):
+                old = envelopes.get(shot, (0, 0))
+                envelopes[shot] = max(old[0], size[0]), max(old[1], size[1])
+            for f in analyses:
+                shot_frames.setdefault(bisect_right(cuts, f.timestamp), []).append(f)
         for index, (caption, size) in enumerate(zip(captions, caption_sizes)):
+            if self.subject_reading_zone:
+                size = envelopes[shot_ids[index]]
             candidates = (generate_adaptive_candidates if self.adaptive else generate_candidates)(
                 self.video, size, self.layout)
             if self.production:
@@ -255,6 +272,9 @@ class PlacementPlanner:
                                              (self.video.height-height)//2,width,height))
                 if self.video.height > self.video.width:
                     candidates = [p for p in candidates if p.name in {"bottom-center", "middle-center"}]
+            if self.subject_reading_zone:
+                candidates.extend(self._subject_candidates(
+                    size, shot_frames.get(shot_ids[index], [])))
             if self.allowed_placements:
                 # Authored design vocabulary only narrows existing candidates;
                 # scoring, occupancy gates and degraded fallback remain shared.
@@ -287,6 +307,8 @@ class PlacementPlanner:
                 persistent_anchor = None
             sampled = (self._sample_visible_frames(display_start, display_end, analyses, timestamps)
                        if self.adaptive else self._sample_caption_frames(caption, analyses, timestamps))
+            if self.subject_reading_zone:
+                sampled = shot_frames.get(shot_ids[index], sampled)
             # These maps depend on the sampled frame, not on the candidate.
             head_maps = {id(frame): derive_upper_person_region(frame.person_map) for frame in sampled}
             scene_cut = any(
@@ -299,6 +321,8 @@ class PlacementPlanner:
                 # the old anchor at the next phrase, too.
                 scene_cut = any(f.scene_cut for f in analyses[
                     bisect_right(timestamps, previous_start):bisect_right(timestamps, display_start)])
+            if self.subject_reading_zone:
+                scene_cut = index > 0 and shot_ids[index] != shot_ids[index - 1]
             previous_start = display_start
             anchor_placement = (
                 by_name[persistent_anchor]
@@ -350,7 +374,8 @@ class PlacementPlanner:
             # Keep a safe reading zone across adjacent phrases. A cut alone
             # does not justify asking the viewer to search for the next line.
             retained_safe = (
-                self.production and portrait and persistent_anchor in metrics
+                self.production and (portrait or self.subject_reading_zone)
+                and persistent_anchor in metrics
                 and self._anchor_safety(
                     metrics[persistent_anchor], self.person_safe_threshold, self.head_safe_threshold
                 )[0]
@@ -527,12 +552,56 @@ class PlacementPlanner:
             ))
         return planned
 
+    def _subject_candidates(self, size, frames):
+        """Reuse the existing face-relative geometry, with no speaker inference.
+
+        Only unambiguous, confident single-person shots qualify. A shot-wide
+        face envelope keeps candidates still and protects every observed face.
+        Unknown/multi-person footage retains the conventional safe vocabulary.
+        """
+        if (self.video.height > self.video.width or not frames
+                or any(len(f.face_boxes) > 1 for f in frames)):
+            return []
+        boxes = [f.face_boxes[0] for f in frames
+                 if len(f.face_boxes) == 1 and f.person_confidence >= .7]
+        if len(boxes) < 2 or len(boxes) / len(frames) < .6:
+            return []
+        from .podcast_placement import (
+            FACE_LEFT, FACE_RIGHT, SpeakerState, compute_speaker_relative_coordinates,
+        )
+        face = (min(b[0] for b in boxes), min(b[1] for b in boxes),
+                max(b[2] for b in boxes), max(b[3] for b in boxes))
+        speaker = SpeakerState("single-person", face_box=face, confidence=.7)
+        result = []
+        padding = min(self.video.width, self.video.height) * .025
+        for name in (FACE_LEFT, FACE_RIGHT):
+            p = compute_speaker_relative_coordinates(
+                name, self.video, self.layout, size, speaker, [], face_margin=padding)
+            # Coordinate clamping must not turn an aside into text across eyes.
+            if any(p.x < b[2]*self.video.width + padding
+                   and p.x+p.width > b[0]*self.video.width - padding
+                   and p.y < b[3]*self.video.height + padding
+                   and p.y+p.height > b[1]*self.video.height - padding for b in boxes):
+                continue
+            result.append(p)
+        return result
+
     def _safe_choice(
         self,
         metrics: dict[str, dict[str, float]],
         qualities: dict[str, float],
     ) -> str:
         eligible = self._eligible_anchor_names(metrics, self.person_safe_threshold, self.head_safe_threshold)
+        if self.subject_reading_zone:
+            # Face-adjacent candidates must pass all safety gates. Prefer them
+            # only near the best quality, never over an obstructed safe fallback.
+            best = max(qualities[name] for name in eligible)
+            adjacent = [name for name in eligible if name.startswith("FACE_")
+                        and self._anchor_safety(metrics[name], self.person_safe_threshold,
+                                                self.head_safe_threshold)[0]
+                        and best - qualities[name] <= self.hysteresis]
+            if adjacent:
+                return max(adjacent, key=lambda name: (qualities[name], name))
         if self.preference is not None:
             return self._preferred_choice(eligible, qualities)
         return max(eligible, key=lambda name: qualities[name])

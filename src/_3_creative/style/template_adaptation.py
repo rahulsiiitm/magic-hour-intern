@@ -47,6 +47,10 @@ def apply_template_execution_settings(style, layout, template, video_info=None):
         # The grammar may have support/hero/support rows even when the caller
         # supplied the ordinary two-line default. All rows remain measured.
         layout = replace(layout, max_lines=3)
+    if template.kinetic_grammar:
+        # Redline builds land on speech onset, including very short first words.
+        # This changes visual reveal only; canonical word times are untouched.
+        style = replace(style, perceptual_word_offset_ms=0)
     if template.handwritten_grammar:
         layout = replace(layout, max_scale=1.)
     if template.stack_grammar:
@@ -138,7 +142,7 @@ def adapt_template_plans(plans, template, word_prominence=None, *, style=None, l
         return compile_handwritten_treatments(adapted, template)
     if template.kinetic_grammar:
         from .redline_treatments import compile_redline_treatments
-        return compile_redline_treatments(adapted, template)
+        return compile_redline_treatments(adapted, template, style=style, layout=layout, video_info=video_info)
     return adapted
 
 

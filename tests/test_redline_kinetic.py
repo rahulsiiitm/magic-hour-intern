@@ -29,13 +29,15 @@ def fixture():
 
 def test_canonical_identity_faces_palette_and_no_genre_selection():
     template, _, style, layout, _ = fixture()
-    assert len(LAUNCH_TEMPLATE_IDS) == 6 and template.version == 2
+    assert len(LAUNCH_TEMPLATE_IDS) == 6 and template.version == 3
     assert 'social-punch' not in TEMPLATE_CATALOG
     assert resolve_production_template(explicit_template='social-punch').template is template
-    assert FONT_REGISTRY[template.preset.primary_font].family == 'Montserrat'
+    assert FONT_REGISTRY[template.preset.primary_font].family == 'Helvetica Now Display'
     assert FONT_REGISTRY[template.preset.primary_font].weight == 800
-    assert FONT_REGISTRY[template.preset.hero_font].family == 'Anton'
-    assert FONT_REGISTRY[template.preset.hero_font].path.name == 'Anton-Regular.ttf'
+    assert FONT_REGISTRY[template.preset.hero_font].family == 'Helvetica Now Display'
+    assert FONT_REGISTRY[template.preset.hero_font].path.name == 'HelveticaNowDisplay-ExtraBold.ttf'
+    assert template.preset.primary_font == template.preset.hero_font
+    assert not FONT_REGISTRY[template.preset.primary_font].is_alias
     assert style.uppercase and style.font_color == '#FFFFFF' and style.highlight_color == '#FD060A'
     assert layout.max_lines == 3
     assert not template.motion.caption_enter_enabled and template.motion.normal_reveal_scale == 1
@@ -66,7 +68,7 @@ def test_energy_budget_recovery_compositions_and_speech_integrity():
             assert [k for row in p.resolved_lines for k in range(row.word_start,row.word_end)] == list(range(len(p.caption.words)))
         assert sum(w.color == '#FD060A' for w in p.resolved_word_styles) <= 1
         if p.design_intensity == 'BASE':
-            assert all(w.color == '#FFFFFF' and w.scale == 1 for w in p.resolved_word_styles)
+            assert all(w.color == '#FFFFFF' and .72 <= w.scale <= 1 for w in p.resolved_word_styles)
 
 
 def test_manual_compilation_category_independence_and_final_replay(tmp_path):
@@ -83,7 +85,7 @@ def test_manual_compilation_category_independence_and_final_replay(tmp_path):
     final = finalize_creative_plan(a, states=states, plans=projected, style=style, layout=layout,
                                   video_info=video, source_video=source)
     path = tmp_path/'plan.json'; save_creative_plan(final,path); loaded = load_creative_plan(path)
-    assert loaded.template_id == 'redline_kinetic' and loaded.template_revision == 2
+    assert loaded.template_id == 'redline_kinetic' and loaded.template_revision == 3
     assert loaded.captions == final.captions
     with patch('src._3_creative.style.template_registry.TEMPLATE_CATALOG', {}), patch(
         'src._3_creative.style.template_adaptation.adapt_template_plans', side_effect=AssertionError('adaptation during replay')):
@@ -124,3 +126,76 @@ def test_plan_rejects_invalid_compiled_roles():
     errors = validate_creative_plan(replace(draft,captions=(bad,*draft.captions[1:])))
     assert any('cover every source word' in e for e in errors)
     assert any('invalid resolved typography' in e for e in errors)
+
+
+def test_quiet_beats_have_structural_variation_without_extra_semantic_emphasis():
+    from src._3_creative.style.redline_treatments import compile_redline_treatments
+    template, _, _, _, plans = fixture()
+    quiet = [replace(p, primary_span=(), hero_score=0.) for p in plans]
+    result = compile_redline_treatments(quiet, template)
+    assert result == compile_redline_treatments(quiet, template)
+    assert {p.design_composition for p in result} >= {'inline_build', 'support_leadin', 'asymmetric_stack'}
+    assert all(p.design_intensity == 'BASE' and not p.primary_span for p in result)
+    assert all(w.color == '#FFFFFF' for p in result for w in p.resolved_word_styles)
+    assert [p.caption for p in result] == [p.caption for p in quiet]
+    for p in result:
+        if p.resolved_lines:
+            assert [i for row in p.resolved_lines for i in range(row.word_start, row.word_end)] == list(range(len(p.caption.words)))
+    assert template.composition.caption_width_ratio == .24
+
+
+def test_hero_red_and_recovery_are_persisted_before_rendering():
+    from src._3_creative.style.redline_treatments import compile_redline_treatments
+    template, _, _, _, plans = fixture()
+    controlled = [replace(p, primary_span=(len(p.caption.words)-1,) if i == 0 else (),
+                          hero_score=30. if i == 0 else 0.) for i,p in enumerate(plans)]
+    result = compile_redline_treatments(controlled, template)
+    assert result[0].design_intensity == 'HERO'
+    assert result[0].resolved_word_styles[-1].color == '#FD060A'
+    assert result[1].design_intensity == 'BASE' and result[1].design_composition == 'inline_build'
+
+
+def test_real_helvetica_face_has_required_glyphs_and_stable_raster():
+    from fontTools.ttLib import TTFont
+    from PIL import ImageFont
+    import hashlib
+    template, _, _, _, _ = fixture()
+    font = FONT_REGISTRY[template.preset.primary_font]
+    face = TTFont(font.path)
+    assert face['OS/2'].usWeightClass == 800
+    assert face['name'].getDebugName(16) == 'Helvetica Now Display'
+    assert not font.variable_axes and not font.is_alias
+    assert font.license == 'Monotype proprietary'
+    specimen = 'CHANGED. ambition ASUS 144Hz 100% \u20b9 $ 3\u20135 \u201cINDIA\u201d it\u2019s (why?)'
+    cmap=face.getBestCmap()
+    assert all(ord(c) in cmap for c in specimen if not c.isspace())
+    def fingerprint():
+        mask=ImageFont.truetype(str(font.path),48).getmask(specimen)
+        return hashlib.sha256(bytes(mask)).hexdigest()
+    assert fingerprint() == fingerprint()
+
+
+def test_complete_role_geometry_fits_before_placement_without_changing_speech():
+    from src._3_creative.style.redline_treatments import compile_redline_treatments
+    template, video, style, layout, plans = fixture()
+    result=compile_redline_treatments(plans,template,style=style,layout=layout,video_info=video)
+    engine=LayoutEngine(video,style,layout,composition_policy=template.composition)
+    assert [p.caption for p in result]==[p.caption for p in plans]
+    for plan in result:
+        width,height=engine.measure_dynamic_caption(plan)
+        assert width <= engine.area_width
+        assert height <= video.height-2*layout.margin_y
+        assert {w.font_path for w in plan.resolved_word_styles} == {style.font_path}
+
+
+def test_short_first_word_is_visible_at_speech_onset_without_timing_rewrite():
+    template, video, style, layout, _ = fixture()
+    plans=analyze_captions([Caption([Word('To',.0855,.1255),Word('win.',.2055,.3655)])])
+    draft=compile_creative_plan(plans,video,style=style,layout=layout,template=template)
+    compiled,_,style=creative_plan_to_layout_input(draft,plans,style)
+    assert compiled[0].motion_style_plan.perceptual_word_offset_ms == 0
+    states=LayoutEngine(video,style,layout,composition_policy=template.composition).build_dynamic_states(compiled)
+    assert style.perceptual_word_offset_ms == 0
+    assert states[0].start == plans[0].caption.words[0].start
+    assert any(s.start <= .1055 < s.end and s.rendered_words for s in states)
+    assert compiled[0].caption == plans[0].caption

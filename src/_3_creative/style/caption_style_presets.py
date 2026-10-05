@@ -269,7 +269,8 @@ CAPTION_STYLE_PRESETS[CaptionStylePresetName.MONOCHROME_MICROTYPE] = replace(
 CAPTION_STYLE_PRESETS[CaptionStylePresetName.REDLINE_KINETIC] = replace(
     CAPTION_STYLE_PRESETS[CaptionStylePresetName.SOCIAL_PUNCH],
     name=CaptionStylePresetName.REDLINE_KINETIC,
-    primary_font="montserrat_extra_bold", hero_font="anton_regular",
+    primary_font="library_helvetica_now_display_extra_bold",
+    hero_font="library_helvetica_now_display_extra_bold",
     font_size_multiplier=1., hero_scale=1.,
     hero_color=resolve_palette(PaletteId.MOTORSPORT_RED).accent,
     uppercase=True, primary_tracking_em=-.015, highlight_tracking_em=0.,

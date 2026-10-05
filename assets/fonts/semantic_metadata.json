@@ -574,5 +574,19 @@
       "KEYWORD"
     ],
     "cautions": "Classic grotesque subtitle face for normal mode"
+  },
+  "Helvetica Now Display": {
+    "category": "display-sans",
+    "tags": [
+      "bold",
+      "neutral",
+      "editorial",
+      "grotesque"
+    ],
+    "recommended_roles": [
+      "PRIMARY",
+      "KEYWORD"
+    ],
+    "cautions": "Proprietary licensed face; retain Monotype agreement. ExtraBold only, no synthesized weights."
   }
 }

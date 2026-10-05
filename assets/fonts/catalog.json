@@ -3918,6 +3918,20 @@
       "license_file": "Yusei_Magic/OFL.txt",
       "source": "https://github.com/tanukifont/YuseiMagic",
       "sha256": "972e3a23b22a88f67f5ccd37ff6129fefa08cb689a65e8cb3e53425fa55bcac9"
+    },
+    {
+      "key": "library_helvetica_now_display_extra_bold",
+      "path": "Helvetica_Now_Display/HelveticaNowDisplay-ExtraBold.ttf",
+      "family": "Helvetica Now Display",
+      "display_name": "Helvetica Now Display ExtraBold",
+      "weight": 800,
+      "italic": false,
+      "axes": [],
+      "glyph_count": 825,
+      "license": "Monotype proprietary",
+      "license_file": "Helvetica_Now_Display/LICENSE.txt",
+      "source": "User-supplied licensed font; Monotype Imaging Inc.",
+      "sha256": "348a8a56b320afdff2e96fc6763cee0fb7db214ae959edec2e62a1932dcc9df8"
     }
   ]
 }

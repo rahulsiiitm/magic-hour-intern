@@ -1044,6 +1044,8 @@ def run_pipeline(
                                 planner_kwargs["allowed_placements"] = template_selection.template.allowed_placements
                             if placement_preference is not None:
                                 planner_kwargs["preference"] = placement_preference
+                            if template_selection is not None and template_selection.template.kinetic_grammar:
+                                planner_kwargs["subject_reading_zone"] = True
                             planner = PlacementPlanner(video_info, resolved_layout, **planner_kwargs)
                             caption_sizes = [
                                 placement_engine.measure_dynamic_caption(plan) for plan in plans
