@@ -33,7 +33,7 @@ from src._3_creative.style.style_resolver import (
     CaptionStyleMode,
     resolve_pipeline_style,
 )
-from scripts.generate_baselines import build_config as build_benchmark_config
+from scripts.benchmark.generate_reference_outputs import build_config as build_benchmark_config
 
 
 class ProductionConfigurationTests(unittest.TestCase):

@@ -18,7 +18,7 @@ from src._3_creative.style.style_resolver import (
     select_caption_style_mode,
     style_flags,
 )
-from scripts.benchmark_utils import resolve_benchmark_style_variant
+from scripts.benchmark.utils import resolve_benchmark_style_variant
 
 
 class StyleResolutionTests(unittest.TestCase):

@@ -19,7 +19,7 @@ from src._3_creative.style.styles import POLISHED_STYLE_DEFAULTS, resolve_style_
 from src._3_creative.typography.typography import (
     FONT_REGISTRY, FONT_PAIRS, FontPair, resolve_font_pair,
 )
-from scripts.benchmark_utils import diagnostics_to_metadata
+from scripts.benchmark.utils import diagnostics_to_metadata
 
 
 class TypographyTests(unittest.TestCase):

@@ -252,7 +252,7 @@ def test_zero_acquisition_cache_writes_selection_and_buffer_mutation():
 
 
 def test_evaluate_script_failure_statuses_include_missing():
-    from scripts.evaluate_spatiotemporal_placement import FAILURE_STATUSES
+    from scripts.benchmark.evaluate_spatiotemporal_placement import FAILURE_STATUSES
     assert "missing" in FAILURE_STATUSES
     assert "failed" in FAILURE_STATUSES
     assert "failed_gate" in FAILURE_STATUSES

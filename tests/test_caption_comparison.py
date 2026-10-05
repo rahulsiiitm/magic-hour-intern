@@ -8,7 +8,7 @@ import cv2
 import numpy as np
 import pytest
 
-from scripts.create_caption_comparison import (
+from scripts.showcase.create_caption_comparison import (
     _fit_frame,
     _face_count,
     _lagged_correlation,
@@ -76,7 +76,7 @@ def test_yunet_face_detector_is_available_without_haar_fallback():
 def test_audio_less_alignment_uses_measured_visual_offset():
     source_meta = VideoMetadata("source.mp4", 10.0, 30.0, 320, 180, 300, False)
     output_meta = VideoMetadata("vendor.mp4", 10.0, 30.0, 320, 180, 300, False)
-    with patch("scripts.create_caption_comparison.align_visual", return_value=(0.12, 0.91)):
+    with patch("scripts.showcase.create_caption_comparison.align_visual", return_value=(0.12, 0.91)):
         result = determine_alignment(
             Path("source.mp4"), Path("vendor.mp4"), source_meta, output_meta,
         )
@@ -90,7 +90,7 @@ def test_duration_mismatch_expands_alignment_search_window():
     source_meta = VideoMetadata("source.mp4", 119.645, 30.0, 320, 180, 3589, True)
     output_meta = VideoMetadata("vendor.mp4", 106.967, 30.0, 320, 180, 3209, True)
     with patch(
-        "scripts.create_caption_comparison.align_audio",
+        "scripts.showcase.create_caption_comparison.align_audio",
         return_value=(-9.14, 0.916),
     ) as align_audio_mock:
         result = determine_alignment(
@@ -133,7 +133,7 @@ def test_competitor_grid_uses_explicit_stems_and_marks_missing(tmp_path: Path):
     alignment = Alignment("VEED", 0.0, "test", 1.0, "aligned", 0.0, [])
     frame = np.full((180, 320, 3), 120, np.uint8)
     output = tmp_path / "grid.png"
-    with patch("scripts.create_caption_comparison.read_frame", return_value=frame):
+    with patch("scripts.showcase.create_caption_comparison.read_frame", return_value=frame):
         render_competitor_grid("case", 1, 1, 1.0, [veed], {veed.name: alignment}, output)
     rendered = cv2.imread(str(output))
     assert rendered is not None

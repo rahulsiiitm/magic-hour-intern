@@ -23,7 +23,7 @@ from src.core.models import (
 )
 from src._3_creative.style.style_profiles import ContentCategory
 from src._3_creative.style.style_resolver import CaptionStyleMode
-from scripts.evaluate_caption_visuals import (
+from scripts.benchmark.evaluate_caption_visuals import (
     RenderSpec,
     VisualSample,
     build_evaluation_config,
@@ -159,7 +159,7 @@ class DiscoveryAndPlanningTests(unittest.TestCase):
 
 
 class ConfigurationTests(unittest.TestCase):
-    @patch("scripts.evaluate_caption_visuals.build_baseline_config")
+    @patch("scripts.benchmark.evaluate_caption_visuals.build_baseline_config")
     def test_forced_category_uses_existing_pipeline_override(self, build_baseline):
         config = PipelineConfig("in.mp4", "out.mp4", StyleConfig(), LayoutConfig(), ai_creative=False)
         build_baseline.return_value = (config, VideoInfo(640, 360, 30, 1))
@@ -174,7 +174,7 @@ class ConfigurationTests(unittest.TestCase):
         self.assertEqual(resolved.content_category, ContentCategory.CINEMATIC_STORY)
         self.assertFalse(resolved.auto_classify_content)
 
-    @patch("scripts.evaluate_caption_visuals.build_baseline_config")
+    @patch("scripts.benchmark.evaluate_caption_visuals.build_baseline_config")
     def test_automatic_mode_preserves_normal_classification_routing(self, build_baseline):
         config = PipelineConfig("in.mp4", "out.mp4", StyleConfig(), LayoutConfig(), ai_creative=False)
         build_baseline.return_value = (config, VideoInfo(640, 360, 30, 1))
@@ -184,7 +184,7 @@ class ConfigurationTests(unittest.TestCase):
         self.assertIsNone(resolved.content_category)
         self.assertTrue(resolved.auto_classify_content)
 
-    @patch("scripts.evaluate_caption_visuals.build_baseline_config")
+    @patch("scripts.benchmark.evaluate_caption_visuals.build_baseline_config")
     def test_control_disables_category_automation(self, build_baseline):
         config = PipelineConfig("in.mp4", "out.mp4", StyleConfig(), LayoutConfig(), ai_creative=False)
         build_baseline.return_value = (config, VideoInfo(640, 360, 30, 1))
@@ -241,9 +241,9 @@ class ArtifactTests(unittest.TestCase):
         self.assertEqual(record["final_render_status"], "failed")
         self.assertIn("render broke", record["error"])
 
-    @patch("scripts.evaluate_caption_visuals.create_comparison_video", side_effect=OSError("ffmpeg absent"))
-    @patch("scripts.evaluate_caption_visuals.build_evaluation_config")
-    @patch("scripts.evaluate_caption_visuals.run_pipeline")
+    @patch("scripts.benchmark.evaluate_caption_visuals.create_comparison_video", side_effect=OSError("ffmpeg absent"))
+    @patch("scripts.benchmark.evaluate_caption_visuals.build_evaluation_config")
+    @patch("scripts.benchmark.evaluate_caption_visuals.run_pipeline")
     def test_render_artifacts_survive_comparison_unavailability(
         self, run_pipeline_mock, build_config_mock, _comparison_mock
     ):

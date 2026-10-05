@@ -30,7 +30,7 @@ from src._5_render.renderer import SubtitleRenderer
 from src._3_creative.style.style_resolver import resolve_pipeline_style
 from src._3_creative.style.style_profiles import ContentCategory
 from src._3_creative.typography.typography import FONT_REGISTRY, resolve_font_pair
-from scripts.evaluate_caption_style_presets import HERO_INDEX, SAMPLE_TEXT, shared_caption_plan
+from scripts.benchmark.evaluate_caption_style_presets import HERO_INDEX, SAMPLE_TEXT, shared_caption_plan
 
 
 class CaptionStylePresetTests(unittest.TestCase):

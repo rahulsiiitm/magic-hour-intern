@@ -1,4 +1,4 @@
-from scripts.evaluate_production_profiles import AXES, score_axes, summarize
+from scripts.benchmark.evaluate_production_profiles import AXES, score_axes, summarize
 
 
 def test_profile_evaluation_scores_each_axis_independently():

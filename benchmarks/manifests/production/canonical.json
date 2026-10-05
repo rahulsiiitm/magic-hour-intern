@@ -1,0 +1,52 @@
+{
+  "videos": [
+    {
+      "id": "asus_product_tech",
+      "input": "assets/inputs/asus_product_tech.mp4",
+      "category": "portrait",
+      "notes": "Dedicated current production evaluation input"
+    },
+    {
+      "id": "dying_father_promise_story_clip",
+      "input": "assets/inputs/dying_father_promise_story_clip.mp4",
+      "category": "portrait",
+      "notes": "Dedicated current production evaluation input"
+    },
+    {
+      "id": "tom_holland_social_anxiety_01",
+      "input": "assets/inputs/tom_holland_social_anxiety_01.mp4",
+      "category": "landscape",
+      "notes": "Dedicated current production evaluation input"
+    },
+    {
+      "id": "how_to_speak_better_clip",
+      "input": "assets/inputs/how_to_speak_better_clip.mp4",
+      "category": "landscape",
+      "notes": "Dedicated current production evaluation input"
+    },
+    {
+      "id": "psychology_of_discipline_clip",
+      "input": "assets/inputs/psychology_of_discipline_clip.mp4",
+      "category": "landscape",
+      "notes": "Dedicated current production evaluation input"
+    },
+    {
+      "id": "smriti_mandhana_emotions_interview_clip",
+      "input": "assets/inputs/smriti_mandhana_emotions_interview_clip.mp4",
+      "category": "landscape",
+      "notes": "Dedicated current production evaluation input"
+    },
+    {
+      "id": "breaking_habits_neural_trick_clip",
+      "input": "assets/inputs/breaking_habits_neural_trick_clip.mp4",
+      "category": "landscape",
+      "notes": "Dedicated current production evaluation input"
+    },
+    {
+      "id": "you_are_not_lazy_motivation_clip",
+      "input": "assets/inputs/you_are_not_lazy_motivation_clip.mp4",
+      "category": "landscape",
+      "notes": "Dedicated current production evaluation input"
+    }
+  ]
+}

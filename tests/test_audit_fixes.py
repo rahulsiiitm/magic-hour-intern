@@ -26,7 +26,7 @@ from src.core.models import (
 )
 from src._3_creative.planning.caption_analysis import analyze_captions
 from src._1_understanding.vision import VisionAnalyzer
-from scripts.benchmark_utils import diagnostics_to_metadata
+from scripts.benchmark.utils import diagnostics_to_metadata
 from src.pipeline import _export_srt, run_pipeline
 from src.cli import main
 from src._3_creative.style.styles import resolve_dynamic_style
@@ -45,7 +45,7 @@ class AuditFixTests(unittest.TestCase):
                  patch('src._0_media.ffmpeg.get_ffmpeg_version', return_value='test'), \
                  patch('src._0_media.ffmpeg.get_video_info', return_value=VideoInfo(320, 180, 30, 1)), \
                  patch('src.pipeline.run_pipeline') as pipeline:
-                result = CliRunner().invoke(main, [str(source), '--style', 'v3', '--phrase-aware-chunking'])
+                result = CliRunner().invoke(main, [str(source), '--phrase-aware-chunking'])
                 self.assertEqual(result.exit_code, 0, result.output)
                 config = pipeline.call_args.args[0]
                 self.assertTrue(config.style.style_v3)
@@ -54,9 +54,8 @@ class AuditFixTests(unittest.TestCase):
                 self.assertEqual(config.style.font_size, round(180 * .060))
                 pipeline.reset_mock()
                 result = CliRunner().invoke(main, [str(source), '--phrase-aware-chunking'])
-                self.assertNotEqual(result.exit_code, 0)
-                self.assertIn('requires --style v3', result.output)
-                pipeline.assert_not_called()
+                self.assertEqual(result.exit_code, 0, result.output)
+                pipeline.assert_called_once()
 
     def test_srt_uses_dynamic_caption_boundaries(self):
         words = [Word('First', 0, .3), Word('phrase', .3, .6), Word('Later', 2, 2.5)]

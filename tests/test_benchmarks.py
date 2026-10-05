@@ -9,10 +9,10 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from scripts.check_benchmark_environment import check_import, is_virtual_environment
-from scripts.evaluate_benchmarks import evaluate
-from scripts.generate_baselines import generate
-from scripts.benchmark_utils import (
+from scripts.diagnostics.check_benchmark_environment import check_import, is_virtual_environment
+from scripts.benchmark.evaluate_benchmarks import evaluate
+from scripts.benchmark.generate_reference_outputs import generate
+from scripts.benchmark.utils import (
     awkward_caption_ending,
     build_diagnostics,
     calculate_metrics,
@@ -179,8 +179,8 @@ class ScriptBehaviorTests(unittest.TestCase):
         path.write_text(json.dumps({"videos": videos}), encoding="utf-8")
         return path
 
-    @patch("scripts.generate_baselines.run_pipeline")
-    @patch("scripts.generate_baselines.build_config")
+    @patch("scripts.benchmark.generate_reference_outputs.run_pipeline")
+    @patch("scripts.benchmark.generate_reference_outputs.build_config")
     def test_dry_run_does_not_load_pipeline_and_honors_video_filter(
         self, build_config, run_pipeline
     ):
@@ -199,8 +199,8 @@ class ScriptBehaviorTests(unittest.TestCase):
         build_config.assert_not_called()
         run_pipeline.assert_not_called()
 
-    @patch("scripts.generate_baselines.run_pipeline", side_effect=RuntimeError("boom"))
-    @patch("scripts.generate_baselines.build_config")
+    @patch("scripts.benchmark.generate_reference_outputs.run_pipeline", side_effect=RuntimeError("boom"))
+    @patch("scripts.benchmark.generate_reference_outputs.build_config")
     def test_failed_baseline_preserves_existing_output(self, build_config, _run_pipeline):
         build_config.return_value = (SimpleNamespace(), SimpleNamespace())
         with tempfile.TemporaryDirectory() as directory:
@@ -216,7 +216,7 @@ class ScriptBehaviorTests(unittest.TestCase):
 
             self.assertEqual(output_path.read_bytes(), b"successful-output")
 
-    @patch("scripts.evaluate_benchmarks.create_comparison_video")
+    @patch("scripts.benchmark.evaluate_benchmarks.create_comparison_video")
     def test_missing_veed_output_warns_without_failing(self, create_comparison):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

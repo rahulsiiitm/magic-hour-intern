@@ -1,0 +1,30 @@
+{
+  "samples": [
+    {
+      "id": "asus-product-tech",
+      "video": "../../../assets/inputs/asus_product_tech.mp4",
+      "expected_category": "product-tech",
+      "expected_genres": [
+        "product-review",
+        "unboxing",
+        "tech-demo",
+        "product-showcase"
+      ],
+      "split": "dev",
+      "label_confidence": "moderate",
+      "notes": "Creator handles, reveals, and demonstrates a laptop; exact product genre overlaps."
+    },
+    {
+      "id": "tom-holland-interview",
+      "video": "../../../assets/inputs/tom_holland_social_anxiety_01.mp4",
+      "expected_category": "podcast-interview",
+      "expected_genres": [
+        "interview",
+        "podcast"
+      ],
+      "split": "dev",
+      "label_confidence": "clear",
+      "notes": "Guest answers personal questions in a two-person microphone interview."
+    }
+  ]
+}

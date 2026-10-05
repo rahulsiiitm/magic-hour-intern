@@ -320,7 +320,7 @@ def test_how_to_defaults_to_confident_delivery_without_stronger_tone_evidence():
 
 
 def test_production_profile_development_manifest_has_valid_axis_labels():
-    path = Path(__file__).parents[1] / "benchmarks/production_profiles/development_manifest.json"
+    path = Path(__file__).parents[1] / "benchmarks/manifests/production/profiles.json"
     manifest = json.loads(path.read_text(encoding="utf-8"))
     samples = manifest["samples"]
 
@@ -328,7 +328,7 @@ def test_production_profile_development_manifest_has_valid_axis_labels():
     assert len(samples) == 8
     assert len({sample["id"] for sample in samples}) == len(samples)
     for sample in samples:
-        assert sample["video"].startswith("../../assets/")
+        assert sample["video"].startswith("../../../assets/")
         ContentFormat(sample["expected_primary_format"])
         ContentCategory(sample["expected_category"])
         PresentationFormat(sample["expected_presentation_format"])
