@@ -18,7 +18,7 @@ TEMPLATE_REGISTRY_VERSION = 1
 
 @dataclass(frozen=True)
 class CaptionTemplateSpec:
-    """V1 styling authority composed from existing renderer primitives.
+    """Manual styling authority composed from existing renderer primitives.
 
     Frame containment, platform margins and aspect fitting remain LayoutConfig /
     LayoutEngine responsibilities. Local contrast support remains a safety pass.
@@ -57,9 +57,7 @@ LAUNCH_TEMPLATE_IDS = (
 TEMPLATE_CATALOG = {
     name.value: CaptionTemplateSpec(name.value, preset, listed=name.value in LAUNCH_TEMPLATE_IDS)
     for name, preset in CAPTION_STYLE_PRESETS.items()
-    if name not in (CaptionStylePresetName.CLEAN_EDITORIAL, CaptionStylePresetName.PODCAST_SHORT_CLEAN, CaptionStylePresetName.CINEMATIC_MINIMAL,
-                    CaptionStylePresetName.SOCIAL_PUNCH, CaptionStylePresetName.TECH_PREMIUM,
-                    CaptionStylePresetName.EDUCATIONAL_FOCUS)
+    if name.value in (*LAUNCH_TEMPLATE_IDS, "normal-subtitle")
 }
 TEMPLATE_CATALOG["inline_accent"] = CaptionTemplateSpec(
     "inline_accent", CAPTION_STYLE_PRESETS[CaptionStylePresetName.INLINE_ACCENT],
@@ -148,8 +146,6 @@ TEMPLATE_CATALOG["serif_rail"] = CaptionTemplateSpec(
         provenance=MotionProvenance(source="preset", reasons=("template:serif_rail",))),
 )
 
-TEMPLATE_ALIASES = {"clean-editorial": "serif_rail", "podcast-short-clean": "inline_accent", "cinematic-minimal": "monochrome_microtype",
-                    "social-punch": "redline_kinetic", "tech-premium": "handwritten_hero", "educational-focus": "stacked_condensed"}
 FALLBACK_TEMPLATE_ID = "normal-subtitle"
 
 
@@ -174,7 +170,7 @@ def resolve_production_template(
     explicit_template: str | CaptionStylePresetName | None = None,
     auto_template: str | CaptionStylePresetName | None = None,
 ) -> TemplateSelection:
-    """Resolve explicit selection (including legacy aliases) or safe fallback.
+    """Resolve a current manual design or the deterministic safe fallback.
 
     An invalid explicit request falls back; it never silently becomes Auto.
     Profile arguments are accepted for compatibility, but cannot select designs.
@@ -183,7 +179,7 @@ def resolve_production_template(
     requested = explicit_template if explicit_template is not None else auto_template
     if requested is not None:
         key = requested.value if isinstance(requested, CaptionStylePresetName) else requested
-        spec = TEMPLATE_CATALOG.get(TEMPLATE_ALIASES.get(key, key))
+        spec = TEMPLATE_CATALOG.get(key)
         if spec is not None:
             return TemplateSelection(spec.template_id, spec.preset.name, spec.version,
                                      ("selection:explicit" if explicit_template is not None else "selection:auto",),

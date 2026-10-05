@@ -194,7 +194,7 @@ def test_optional_visual_dependencies_do_not_block_creative_fallback():
             VisualDensity.MEDIUM, VisualCharacter.NEUTRAL)
 
 
-@pytest.mark.parametrize("template", ["podcast-short-clean", "tech-premium", "social-punch"])
+@pytest.mark.parametrize("template", ["inline_accent", "handwritten_hero", "redline_kinetic"])
 def test_resolved_template_blocks_late_creative_and_palette_replacement(tmp_path, template):
     with patch("src.pipeline.select_creative_style", side_effect=AssertionError("late style replacement")), \
          patch("src._3_creative.palette.subject_palette.run_subject_palette", side_effect=AssertionError("late palette replacement")):
@@ -224,9 +224,9 @@ def test_resolved_template_blocks_late_creative_and_palette_replacement(tmp_path
 def test_manual_template_remains_authoritative_with_content_classification(tmp_path):
     text = "Today we discuss the process and the report"
     classified, rendered_classified = run_real_components(tmp_path, ContentCategory.PODCAST_INTERVIEW,
-                                                        text, auto=True, template="podcast-short-clean")
+                                                        text, auto=True, template="inline_accent")
     manual, rendered_manual = run_real_components(tmp_path, ContentCategory.PODCAST_INTERVIEW, text,
-                                                template="podcast-short-clean")
+                                                template="inline_accent")
     assert classified.resolved_style == manual.resolved_style
     assert classified.creative_plan.template_id == manual.creative_plan.template_id == "inline_accent"
     assert classified.creative_plan.template_revision == manual.creative_plan.template_revision == 2
@@ -251,12 +251,12 @@ def test_contextual_planning_cannot_override_template(tmp_path):
          patch("src._3_creative.planning.creative_planning.runtime.run_contextual_planning",
                side_effect=AssertionError("contextual replacement")):
         diagnostics, _ = run_real_components(tmp_path, ContentCategory.PRODUCT_TECH,
-            "The display has incredible performance", template="social-punch")
+            "The display has incredible performance", template="redline_kinetic")
     assert diagnostics.caption_style_preset == "redline_kinetic"
 
 
-@pytest.mark.parametrize("template", ["podcast-short-clean", "clean-editorial", "educational-focus",
-                                      "tech-premium", "social-punch", "cinematic-minimal"])
+@pytest.mark.parametrize("template", ["inline_accent", "serif_rail", "stacked_condensed",
+                                      "handwritten_hero", "redline_kinetic", "monochrome_microtype"])
 def test_saved_manual_plan_reproduces_initial_execution_without_inference(tmp_path, template):
     from src._3_creative.creative_plan_io import load_creative_plan, save_creative_plan
     from src._3_creative.creative_plan_replay import render_from_creative_plan
@@ -309,7 +309,7 @@ def test_finalized_plan_is_detached_and_rejects_reinterpretation(tmp_path):
     from src._3_creative.creative_plan_replay import build_states_from_creative_plan
     from src._3_creative.planning.creative_plan_compiler import finalize_creative_plan
     diagnostics, initial = run_real_components(tmp_path, ContentCategory.PRODUCT_TECH,
-        "The display has incredible performance", template="tech-premium")
+        "The display has incredible performance", template="handwritten_hero")
     final = diagnostics.creative_plan
     copy = final.approved_states
     copy[0].rendered_words[0].x += 999
@@ -324,14 +324,14 @@ def test_finalized_plan_is_detached_and_rejects_reinterpretation(tmp_path):
         finalize_creative_plan(final, states=[], plans=[], style=diagnostics.resolved_style,
             layout=diagnostics.resolved_layout, video_info=diagnostics.video_info,
             source_video=tmp_path / "source.mp4")
-    bad = replace(final, template_id="social-punch")
+    bad = replace(final, template_id="redline_kinetic")
     with pytest.raises(ValueError, match="identity"):
         save_creative_plan(bad, tmp_path / "bad.json")
 
 
 def test_no_speech_still_finalizes_an_empty_execution_plan(tmp_path):
     diagnostics, captured = run_real_components(tmp_path, ContentCategory.OTHER,
-                                                "", template="tech-premium")
+                                                "", template="handwritten_hero")
     assert diagnostics.creative_plan.approved_states == ()
     assert captured["states"] == []
     assert diagnostics.creative_plan.source_sha256

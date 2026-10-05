@@ -29,6 +29,7 @@ from rich.progress import (
 
 from . import __version__
 from src._3_creative.style.caption_style_presets import CaptionStylePresetName
+from src._3_creative.style.template_registry import TEMPLATE_CATALOG
 from src._1_understanding.content_profile import ContentFormat
 from src._3_creative.style.style_profiles import ContentCategory, PodcastFormat
 from src._3_creative.typography.typography import FONTS_DIR
@@ -185,7 +186,7 @@ def _default_font_path() -> str:
 @click.option("--local-vision-model", default=None, metavar="MODEL", help="Local vision model (Ollama model tag or Hugging Face ID; default: moondream).")
 @click.option(
     "--caption-style-preset",
-    type=click.Choice([preset.value for preset in CaptionStylePresetName]),
+    type=click.Choice(list(TEMPLATE_CATALOG)),
     default=None,
     help="Select a current manual caption template.",
 )

@@ -95,6 +95,18 @@ class FontProfileTests(unittest.TestCase):
 
         documentation = (FONTS_DIR / 'SOURCES.md').read_text(encoding='utf-8')
         for key, font in FONT_REGISTRY.items():
+            if key == 'library_helvetica_now_display_extra_bold':
+                self.assertEqual(font.license, 'Monotype proprietary')
+                self.assertEqual(font.family, 'Helvetica Now Display')
+                self.assertFalse(font.is_alias)
+                self.assertEqual(font.license_file, 'Helvetica_Now_Display/LICENSE.txt')
+                notice = (FONTS_DIR / font.license_file).read_text(encoding='utf-8')
+                self.assertIn('Monotype Imaging Inc.', notice)
+                self.assertIn('You may not copy or distribute', notice)
+                provenance = (font.path.parent / 'README.md').read_text(encoding='utf-8')
+                self.assertIn('explicitly confirmed permission', provenance)
+                self.assertIn('User-supplied licensed font', font.source)
+                continue
             self.assertIn(font.license, ('OFL-1.1', 'Apache-2.0'))
             self.assertTrue(font.source)
             self.assertTrue(font.license_file)

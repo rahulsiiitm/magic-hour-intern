@@ -43,11 +43,12 @@ def test_profiles_cannot_select_manual_designs(content_format):
     assert selected.preset is CaptionStylePresetName.INLINE_ACCENT
 
 
-def test_legacy_alias_has_one_canonical_identity():
+def test_retired_alias_is_not_a_current_product_identity():
     alias = resolve_production_template(explicit_template="podcast-short-clean")
     canonical = resolve_production_template(explicit_template="inline_accent")
-    assert alias.template is canonical.template
-    assert alias.template_id == "inline_accent"
+    assert alias.fallback
+    assert alias.template_id == "normal-subtitle"
+    assert canonical.template_id == "inline_accent"
     assert "podcast-short-clean" not in TEMPLATE_CATALOG
 
 
@@ -63,12 +64,12 @@ def test_manual_and_auto_share_canonical_spec(template_id):
 def test_explicit_wins_over_auto_and_profile():
     selection = resolve_production_template(
         profile(ContentFormat.PRODUCT_DEMO, ContentCategory.PRODUCT_TECH),
-        explicit_template="social-punch", auto_template="tech-premium")
+        explicit_template="redline_kinetic", auto_template="handwritten_hero")
     assert selection.template_id == "redline_kinetic"
     assert selection.source == "manual"
 
 
-@pytest.mark.parametrize("kwargs", [dict(explicit_template="unknown", auto_template="tech-premium"),
+@pytest.mark.parametrize("kwargs", [dict(explicit_template="unknown", auto_template="handwritten_hero"),
                                     dict(auto_template="unknown"), dict()])
 def test_invalid_or_missing_template_has_deterministic_fallback(kwargs):
     first = resolve_production_template(**kwargs)
@@ -82,5 +83,5 @@ def test_resolution_preserves_speech_input():
     from dataclasses import asdict
     speech = [Word("unchanged", 0.1, 0.8, aligned_start=0.12, aligned_end=0.78)]
     before = [asdict(word) for word in speech]
-    resolve_production_template(explicit_template="tech-premium")
+    resolve_production_template(explicit_template="handwritten_hero")
     assert [asdict(word) for word in speech] == before

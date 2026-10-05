@@ -23,3 +23,8 @@ def test_product_cli_does_not_expose_renderer_generations():
     assert help_result.exit_code == 0
     assert '--style ' not in help_result.output
     assert '--subtitle-mode' in help_result.output
+
+
+def test_current_template_registry_has_only_product_ids():
+    from src._3_creative.style.template_registry import LAUNCH_TEMPLATE_IDS, TEMPLATE_CATALOG
+    assert set(TEMPLATE_CATALOG) == {'normal-subtitle', *LAUNCH_TEMPLATE_IDS}

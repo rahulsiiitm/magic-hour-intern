@@ -98,7 +98,12 @@ class CaptionStylePresetTests(unittest.TestCase):
                     self.assertNotEqual(style.font_path, style.editorial_font_path)
                     self.assertEqual(style.editorial_scale, 1.00)
                     self.assertEqual(style.editorial_word_limit, 0)
-                elif name in (CaptionStylePresetName.REDLINE_KINETIC, CaptionStylePresetName.HANDWRITTEN_HERO):
+                elif name is CaptionStylePresetName.REDLINE_KINETIC:
+                    self.assertEqual(style.font_path, style.editorial_font_path)
+                    self.assertEqual(style.font_path, str(FONT_REGISTRY["library_helvetica_now_display_extra_bold"].path))
+                    self.assertEqual(style.editorial_scale, 1.00)
+                    self.assertEqual(style.editorial_word_limit, 1)
+                elif name is CaptionStylePresetName.HANDWRITTEN_HERO:
                     self.assertNotEqual(style.font_path, style.editorial_font_path)
                     self.assertEqual(style.editorial_scale, 1.00)
                     self.assertEqual(style.editorial_word_limit, 1)
@@ -298,7 +303,7 @@ class CaptionStylePresetTests(unittest.TestCase):
                 StyleConfig(style_v3=True),
                 LayoutConfig(position="bottom-center-safe"),
                 ai_creative=False, content_category=ContentCategory.PRODUCT_TECH,
-                caption_style_preset="sports-hype",
+                caption_style_preset="redline_kinetic",
                 layout_position_is_manual=True,
             )
             with patch("src.pipeline.transcribe", return_value=words), \
@@ -312,12 +317,12 @@ class CaptionStylePresetTests(unittest.TestCase):
                 )
         self.assertEqual(len(captured), 1)
         diagnostics = captured[0]
-        self.assertEqual(diagnostics.caption_style_preset, "sports-hype")
+        self.assertEqual(diagnostics.caption_style_preset, "redline_kinetic")
         self.assertEqual(diagnostics.style_profile.style_family.value, "polished-promo")
-        self.assertEqual(diagnostics.typography_selection["style_family"], "high-energy")
+        self.assertEqual(diagnostics.typography_selection["style_family"], "social-energetic")
         self.assertEqual(
             diagnostics.resolved_style.font_path,
-            str(FONT_REGISTRY["barlow_condensed_semibold"].path),
+            str(FONT_REGISTRY["library_helvetica_now_display_extra_bold"].path),
         )
         self.assertEqual(config.content_category, ContentCategory.PRODUCT_TECH)
         self.assertFalse(config.auto_classify_content)
@@ -331,21 +336,19 @@ class CaptionStylePresetTests(unittest.TestCase):
                  patch("src._0_media.ffmpeg.get_video_info", return_value=self.video), \
                  patch("src.pipeline.run_pipeline") as pipeline:
                 result = CliRunner().invoke(main, [
-                    str(source), "--style", "v3",
-                    "--caption-style-preset", "creator-story",
+                    str(source), "--caption-style-preset", "inline_accent",
                 ])
                 self.assertEqual(result.exit_code, 0, result.output)
                 self.assertEqual(
                     pipeline.call_args.args[0].caption_style_preset,
-                    "creator-story",
+                    "inline_accent",
                 )
                 pipeline.reset_mock()
                 result = CliRunner().invoke(main, [
-                    str(source), "--caption-style-preset", "creator-story",
+                    str(source), "--caption-style-preset", "inline_accent",
                 ])
-                self.assertNotEqual(result.exit_code, 0)
-                self.assertIn("requires --style v3", result.output)
-                pipeline.assert_not_called()
+                self.assertEqual(result.exit_code, 0, result.output)
+                pipeline.assert_called_once()
 
 
 if __name__ == "__main__":

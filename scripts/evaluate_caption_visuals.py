@@ -25,7 +25,6 @@ from src._3_creative.style.style_profiles import (
     resolve_caption_behavior_policy,
 )
 from src._3_creative.style.style_resolver import (
-    LEGACY_STYLE_MODES,
     CaptionStyleMode,
     renderer_mode_identifier,
     resolve_style_behavior,
@@ -52,7 +51,7 @@ CONFIGURATIONS = (
     "behind-subject",
 )
 DEFAULT_CONFIGURATIONS = ("control", "category-policy")
-STYLE_VERSIONS = tuple(LEGACY_STYLE_MODES)
+STYLE_VERSIONS = tuple(mode.value for mode in CaptionStyleMode)
 
 
 @dataclass(frozen=True)
