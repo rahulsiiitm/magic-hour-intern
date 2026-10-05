@@ -5,13 +5,38 @@ from src.core.models import ResolvedCaptionLine, ResolvedWordStyle
 from src.core.caption_rows import group_caption_rows
 from ..typography.typography import FONT_REGISTRY
 from ..palette.palette_registry import resolve_palette
-from ..semantics.phrase_prominence import clean_token, STOPWORDS
+from ..semantics.phrase_prominence import (clean_token, STOPWORDS, CONTRAST_CUES,
+    EMOTIONAL_CUES, TECHNICAL_CUES, is_numeric_token, is_acronym_or_model)
 
 
 # High phrase scores can come from surrounding context. Generic narration
 # should not consume the rarer hero tier solely because it is a long word.
 HERO_CONTEXT_ONLY = frozenset({'represents', 'represent', 'becoming', 'becomes',
                                'specific', 'realized', 'realize'})
+
+
+def select_redline_focus(plan, candidates, acoustic=()):
+    """Choose the spoken information beat, never the longest word.
+
+    The reference colors corrections, stakes and specific entities; large white
+    typography also carries rhythm. Reuse existing semantic/acoustic evidence
+    rather than turning all visually large words red.
+    """
+    words = plan.caption.words
+    candidates = [k for k in candidates if clean_token(words[k].text) not in HERO_CONTEXT_ONLY]
+    if not candidates:
+        return None
+    def priority(k):
+        token = clean_token(words[k].text)
+        semantic = (4 if is_numeric_token(token) else
+                    3 if token in CONTRAST_CUES else
+                    2 if token in EMOTIONAL_CUES or token in TECHNICAL_CUES
+                         or is_acronym_or_model(words[k].text) else 0)
+        evidence = getattr(acoustic[k], 'score', 0.) if k < len(acoustic) else 0.
+        # End focus is a deterministic tie-break inside a selected phrase:
+        # "social ANXIETY", "neural NETWORKS", rather than string length.
+        return semantic, evidence, k
+    return max(candidates, key=priority)
 
 
 def compile_redline_treatments(plans, template, *, style=None, layout=None, video_info=None):
@@ -55,19 +80,19 @@ def compile_redline_treatments(plans, template, *, style=None, layout=None, vide
         rows = (((0,), tuple(range(1, count))) if composition == 'support_leadin' else
                 group_caption_rows(tuple(range(count)), (key,) if key is not None else (), composition))
         # Relative roles, never raw pixel sizes. Layer 4 fits their full footprint.
-        support_scale = .65 if intensity == 'HERO' else .85 if intensity == 'ACCENT' else 1.
-        key_scale = 2.5 if intensity == 'HERO' else 1.75
+        support_scale = .90 if intensity == 'HERO' else 1.
+        key_scale = 2.6 if intensity == 'HERO' else 1.9
         # Red is reserved for budgeted strong beats, including rare heroes.
         # Quiet and recovery captions stay white; no source-derived recoloring.
         key_color = palette.accent
         base_face = body
         roles = tuple(ResolvedWordStyle(hero if k == key else base_face,
-                      key_scale if k == key else .72 if composition == 'support_leadin' and k == 0 else support_scale,
+                      key_scale if k == key else .85 if composition == 'support_leadin' and k == 0 else support_scale,
                       key_color if k == key else palette.primary) for k in range(count))
         # Inline builds retain ordinary measured wrapping. Authored multi-row
         # treatments cover every speech word in order, including all support.
         lines = tuple(ResolvedCaptionLine(row[0], row[-1]+1, base_face, hero,
-                      (.72 if composition == 'support_leadin' and r == 0 else support_scale),
+                      (.85 if composition == 'support_leadin' and r == 0 else support_scale),
                       key_scale, palette.primary, key_color,
                       ('left' if r % 2 == 0 else 'right') if composition == 'asymmetric_stack' else 'center')
                       for r, row in enumerate(rows) if row) if composition != 'inline_build' else ()
@@ -76,7 +101,7 @@ def compile_redline_treatments(plans, template, *, style=None, layout=None, vide
                               prominence_reasons=(*plan.prominence_reasons, 'redline:'+intensity.lower())))
     if style is not None and layout is not None and video_info is not None:
         from src._4_layout.resolved_caption_fit import fit_resolved_caption
-        result = [fit_resolved_caption(p, video_info, style, layout, template.composition)
+        result = [fit_resolved_caption(p, video_info, style, layout, template.composition, allow_reflow=True)
                   for p in result]
     return result
 

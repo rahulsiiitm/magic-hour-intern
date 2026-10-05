@@ -44,6 +44,35 @@ to `normal-subtitle`. Approved plans replay resolved decisions independently of
 the catalog. Do not remap serialized legacy style values to current designs:
 their appearance can differ.
 
+## Redline production typography and focus
+
+`redline_kinetic` revision 4 uses genuine bundled Helvetica Now Display ExtraBold
+(800) for every word. Support/key contrast comes from size and white/red color,
+not font substitution, synthetic bold or stretching. Base typography increases
+30% over revision 3; accent/hero roles use relative scales 1.9/2.6 and hero support
+uses .90. Body and accent tracking match. The measured landscape group-width cap
+is 38%; stronger design/platform margins and portrait usable canvas still apply.
+
+Long authored support rows may regroup into at most three ordered measured rows
+before uniform shrinking. All measurement uses Layer 4; fitting, row grouping,
+font/color and placement resolve before CreativePlan finalization. Saved plans
+keep their approved execution rather than adopting these catalog defaults.
+
+Red focus reuses semantic spans, quantities, contrast, specific entities,
+emotional/domain terms and acoustic prominence. Equal evidence prefers phrase-end
+focus rather than the longest word; weak context narration cannot consume red
+focus. Large white typography and red information beats are independent. This is
+a bounded approximation of the supplied F1 reference's editorial choices, not
+knowledge of its private authoring process or an Auto designer. Accent/hero
+budgets and recovery rules remain unchanged.
+
+Redline's existing subject-reading mode also checks detected padded face boxes
+for conventional candidates: coarse person-map averages must not hide enlarged
+text crossing a face. If no aside pocket fits, conventional fallback is allowed.
+Hard occupancy evidence can still force block-boundary movement; this correction
+does not claim perfect placement around baked-in source graphics. Other templates
+retain their existing placement and rendering. No renderer primitive is added.
+
 Validate structural work with template tests, save/load/replay, containment and
 readability checks. `scripts/diagnostics/template_smoke.py` compares exact RGBA frame
 and approved-state hashes on fixed portrait/landscape speech, with optional sealed

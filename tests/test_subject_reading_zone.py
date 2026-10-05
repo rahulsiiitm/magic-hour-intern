@@ -92,3 +92,18 @@ def test_safe_reading_zone_is_not_released_just_for_a_cut():
     result=PlacementPlanner(video,layout,production=True,subject_reading_zone=True).plan(plans,frames,[(230,100)]*6)
     assert len({p.placement.name for p in result})==1
     assert result[3].scene_cut and result[3].anchor_retained
+
+
+def test_large_display_fallback_cannot_dilute_detected_face_safety():
+    video,layout,frames,plans,_ = fixture()
+    # Coarse occupancy evidence is deliberately blank: known face boxes still
+    # prevent the enlarged conventional middle candidate crossing the face.
+    frames = [replace(f,person_map=np.zeros_like(f.person_map)) for f in frames]
+    sizes = [(650,100)] * len(plans)
+    result = PlacementPlanner(video,layout,production=True,subject_reading_zone=True).plan(plans,frames,sizes)
+    pad = min(video.width,video.height)*.025
+    for item in result:
+        p=item.placement
+        assert not any(p.x < b[2]*video.width+pad and p.x+p.width > b[0]*video.width-pad
+                       and p.y < b[3]*video.height+pad and p.y+p.height > b[1]*video.height-pad
+                       for f in frames for b in f.face_boxes)

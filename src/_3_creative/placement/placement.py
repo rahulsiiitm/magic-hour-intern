@@ -816,6 +816,17 @@ class PlacementPlanner:
                          else derive_upper_person_region(frame.person_map), candidate, self.video)
             for frame in frames
         ])
+        if self.subject_reading_zone:
+            # Coarse person-map averages dilute a face intersection when a
+            # large display block grows. Apply the existing detected face
+            # exclusion to conventional candidates as well as face-aside ones.
+            pad = min(self.video.width, self.video.height) * .025
+            if any(candidate.x < b[2]*self.video.width + pad
+                   and candidate.x+candidate.width > b[0]*self.video.width - pad
+                   and candidate.y < b[3]*self.video.height + pad
+                   and candidate.y+candidate.height > b[1]*self.video.height - pad
+                   for f in frames if f.person_confidence >= .7 for b in f.face_boxes):
+                head = 1.
         clutter = self._robust([
             region_score(frame.clutter_map, candidate, self.video) for frame in frames
         ])

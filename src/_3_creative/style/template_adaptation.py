@@ -124,10 +124,15 @@ def adapt_template_plans(plans, template, word_prominence=None, *, style=None, l
         if candidates:
             # Existing acoustic prominence breaks ties within a semantic span.
             scores = word_prominence[i] if word_prominence and i < len(word_prominence) else ()
-            selected[i] = max(candidates, key=lambda k: (
-                bool(template.kinetic_grammar and any(ch.isdigit() for ch in ranked[i].caption.words[k].text)),
-                getattr(scores[k], "score", 0.) if k < len(scores) else 0.,
-                len(clean_token(ranked[i].caption.words[k].text)), -k))
+            if template.kinetic_grammar:
+                from .redline_treatments import select_redline_focus
+                focus = select_redline_focus(ranked[i], candidates, scores)
+                if focus is not None:
+                    selected[i] = focus
+            else:
+                selected[i] = max(candidates, key=lambda k: (
+                    getattr(scores[k], "score", 0.) if k < len(scores) else 0.,
+                    len(clean_token(ranked[i].caption.words[k].text)), -k))
     adapted = [replace(p, primary_span=(selected[i],) if i in selected else (),
         keyword_spans=(), keyword_indices=(),
         v3_hero_index=selected.get(i), hero_emphasis_index=selected.get(i),

@@ -29,7 +29,7 @@ def fixture():
 
 def test_canonical_identity_faces_palette_and_no_genre_selection():
     template, _, style, layout, _ = fixture()
-    assert len(LAUNCH_TEMPLATE_IDS) == 6 and template.version == 3
+    assert len(LAUNCH_TEMPLATE_IDS) == 6 and template.version == 4
     assert 'social-punch' not in TEMPLATE_CATALOG
     assert resolve_production_template(explicit_template='redline_kinetic').template is template
     assert FONT_REGISTRY[template.preset.primary_font].family == 'Helvetica Now Display'
@@ -68,7 +68,7 @@ def test_energy_budget_recovery_compositions_and_speech_integrity():
             assert [k for row in p.resolved_lines for k in range(row.word_start,row.word_end)] == list(range(len(p.caption.words)))
         assert sum(w.color == '#FD060A' for w in p.resolved_word_styles) <= 1
         if p.design_intensity == 'BASE':
-            assert all(w.color == '#FFFFFF' and .72 <= w.scale <= 1 for w in p.resolved_word_styles)
+            assert all(w.color == '#FFFFFF' and .85 <= w.scale <= 1 for w in p.resolved_word_styles)
 
 
 def test_manual_compilation_category_independence_and_final_replay(tmp_path):
@@ -85,7 +85,7 @@ def test_manual_compilation_category_independence_and_final_replay(tmp_path):
     final = finalize_creative_plan(a, states=states, plans=projected, style=style, layout=layout,
                                   video_info=video, source_video=source)
     path = tmp_path/'plan.json'; save_creative_plan(final,path); loaded = load_creative_plan(path)
-    assert loaded.template_id == 'redline_kinetic' and loaded.template_revision == 3
+    assert loaded.template_id == 'redline_kinetic' and loaded.template_revision == 4
     assert loaded.captions == final.captions
     with patch('src._3_creative.style.template_registry.TEMPLATE_CATALOG', {}), patch(
         'src._3_creative.style.template_adaptation.adapt_template_plans', side_effect=AssertionError('adaptation during replay')):
@@ -141,7 +141,7 @@ def test_quiet_beats_have_structural_variation_without_extra_semantic_emphasis()
     for p in result:
         if p.resolved_lines:
             assert [i for row in p.resolved_lines for i in range(row.word_start, row.word_end)] == list(range(len(p.caption.words)))
-    assert template.composition.caption_width_ratio == .24
+    assert template.composition.caption_width_ratio == .38
 
 
 def test_hero_red_and_recovery_are_persisted_before_rendering():
@@ -199,3 +199,41 @@ def test_short_first_word_is_visible_at_speech_onset_without_timing_rewrite():
     assert states[0].start == plans[0].caption.words[0].start
     assert any(s.start <= .1055 < s.end and s.rendered_words for s in states)
     assert compiled[0].caption == plans[0].caption
+
+
+def test_redline_focus_prefers_spoken_information_not_word_length():
+    from src._3_creative.style.redline_treatments import select_redline_focus
+    from types import SimpleNamespace
+    _, _, _, _, plans = fixture()
+    def phrase(text):
+        return replace(plans[0], caption=Caption([Word(w, i*.2, (i+1)*.2)
+                       for i,w in enumerate(text.split())]))
+    assert select_redline_focus(phrase('realized things changed'), [0, 2]) == 2
+    assert select_redline_focus(phrase('social anxiety'), [0, 1]) == 1
+    assert select_redline_focus(phrase('16 inch display'), [0, 2]) == 0
+    assert select_redline_focus(phrase('realized'), [0]) is None
+    # Spoken focus examples from the supplied F1 reference. These verify the
+    # general tie-break; production does not contain a list of trailer words.
+    assert select_redline_focus(phrase('missed his shot'), [0, 2]) == 2
+    assert select_redline_focus(phrase('teams better'), [0, 1]) == 1
+    assert select_redline_focus(phrase('for combat'), [1]) == 1
+    evidence = [SimpleNamespace(score=.9), SimpleNamespace(score=.2)]
+    assert select_redline_focus(phrase('meaningful action'), [0, 1], evidence) == 0
+
+
+def test_long_support_reflows_before_small_scale_and_keeps_real_weight():
+    from src._3_creative.style.redline_treatments import compile_redline_treatments
+    template, video, style, layout, plans = fixture()
+    phrase = Caption([Word(w, i*.2, (i+1)*.2) for i,w in enumerate(
+        'now than you were because'.split())])
+    plan = replace(plans[0],caption=phrase,primary_span=(),hero_score=0.)
+    resolved = compile_redline_treatments([plan], template,style=style,layout=layout,video_info=video)[0]
+    assert resolved.caption == phrase
+    assert min(w.scale for w in resolved.resolved_word_styles) >= .80
+    assert 1 < len(resolved.resolved_lines) <= 3
+    engine = LayoutEngine(video,style,layout,composition_policy=template.composition)
+    width, height = engine.measure_dynamic_caption(resolved)
+    assert width <= engine.area_width + 1
+    assert all(w.font_path == str(FONT_REGISTRY[template.preset.primary_font].path)
+               for w in resolved.resolved_word_styles)
+    assert FONT_REGISTRY[template.preset.primary_font].weight == 800
