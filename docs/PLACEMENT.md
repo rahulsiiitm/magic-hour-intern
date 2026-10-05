@@ -12,6 +12,11 @@ the deterministic least-bad candidate and record degradation.
 CREATIVE vocabulary belongs to the template/policy. Ordinary portrait candidates
 are bottom-center-safe and middle-center-safe. Redline additionally permits
 measured face-left/right pockets in portrait and landscape, using local detected
+face evidence. A safe face-side reading zone persists across small orientation
+changes. A scene cut, subject-center displacement greater than 12% in normalized
+frame coordinates, or a face-size ratio greater than 1.3 releases the old side;
+containment and occupancy can release it
+at any block boundary. This retention is opt-in for Redline only. Placement uses
 face direction and the existing safety/occupancy gates. Redline uses the existing
 30% general body-overlap budget for
 foreground face-asides instead of the dynamic style's 12% budget; padded face

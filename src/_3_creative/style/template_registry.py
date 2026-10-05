@@ -86,7 +86,7 @@ TEMPLATE_CATALOG["monochrome_microtype"] = CaptionTemplateSpec(
 )
 TEMPLATE_CATALOG["redline_kinetic"] = CaptionTemplateSpec(
     "redline_kinetic", CAPTION_STYLE_PRESETS[CaptionStylePresetName.REDLINE_KINETIC],
-    version=5, listed=True, palette_id=PaletteId.MOTORSPORT_RED, max_lines=3,
+    version=6, listed=True, palette_id=PaletteId.MOTORSPORT_RED, max_lines=3,
     composition=CaptionCompositionPolicy(caption_width_ratio=.38),
     default_placement=PlacementPolicyType.MIDDLE_CENTER_SAFE,
     preferred_regions=("middle-left", "middle-right", "middle-center", "bottom-center"),

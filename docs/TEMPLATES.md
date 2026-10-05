@@ -46,7 +46,7 @@ their appearance can differ.
 
 ## Redline production typography and focus
 
-`redline_kinetic` revision 5 uses genuine bundled Helvetica Now Display ExtraBold
+`redline_kinetic` revision 6 uses genuine bundled Helvetica Now Display ExtraBold
 (800) for every word. Support/key contrast comes from size and white/red color,
 not font substitution, synthetic bold or stretching. Base typography increases
 30% over revision 3; accent/hero roles use relative scales 1.9/2.6 and hero support
@@ -54,7 +54,12 @@ uses .90. Body and accent tracking match. The measured landscape group-width cap
 is 38%; stronger design/platform margins and portrait usable canvas still apply.
 
 Long authored support rows may regroup into at most three ordered measured rows
-before uniform shrinking. All measurement uses Layer 4; fitting, row grouping,
+before uniform shrinking. Fitting then recovers support scale around the fixed
+keyword where measured space allows, retaining at least 2:1 hero/support or 1.6:1
+accent/support contrast. Reflow protects compound-word boundaries and keeps
+the emphasized role on its own row when recovering support. Short filler beats
+use a compact inline build; longer lead-ins keep two words together rather than
+isolating an article. All measurement uses Layer 4; fitting, row grouping,
 font/color and placement resolve before CreativePlan finalization. Saved plans
 keep their approved execution rather than adopting these catalog defaults.
 
@@ -62,7 +67,9 @@ Red focus evaluates the complete spoken phrase, not just a previously selected
 span. It reuses quantities, contrast, specific entities,
 emotional/domain terms and acoustic prominence. Equal evidence prefers phrase-end
 focus rather than the longest word; weak context narration cannot consume red
-focus. Large white typography and red information beats are independent. This is
+focus. Generic labels (brand, laptop, feeling, listen) remain below the strong
+treatment threshold; meaningful neighboring words stay eligible. Large white
+typography and red information beats are independent. This is
 a bounded approximation of the supplied F1 reference's editorial choices, not
 knowledge of its private authoring process or an Auto designer. The eligible
 score floor is 7; strong treatments still occupy at most 35% of blocks, never
@@ -86,7 +93,10 @@ Support reveals use a 40ms opacity entrance. Power words use the existing 90ms
 eased scale settle from .96 to 1, with no overshoot, bounce or vertical motion.
 Redline forbids black stroke and optical edge glow, including local readability
 edge injection. Existing shadow and bounded local backing on bright low-contrast
-regions remain available; approved
+regions remain available. ExtraBold display text at 24px or larger uses a 3:1
+sampled luminance contrast target; smaller support retains 4.5:1. Emergency backing
+uses compact padding (.035em) and corner radius (.04em), rather than a wide box.
+This is a grayscale evidence proxy, not a guarantee of per-glyph RGB contrast. Approved
 replay retains the resolved treatment. The Black font face is not bundled:
 ExtraBold is the actual licensed face, without synthetic extra weight.
 

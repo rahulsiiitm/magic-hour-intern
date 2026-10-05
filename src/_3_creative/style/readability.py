@@ -54,7 +54,8 @@ def _measure_local_evidence(state, style, video, boxes, frame, policy):
         samples.extend(pixels); contrasts.extend(ratio); colors.append(color)
     if not samples:
         return None
-    poor_fraction = float(np.mean(np.asarray(contrasts) < policy.target_contrast_ratio))
+    target = _contrast_target(state, style, policy)
+    poor_fraction = float(np.mean(np.asarray(contrasts) < target))
     p10 = float(np.percentile(contrasts, 10))
     return samples, colors, {"sample_timestamp": frame.timestamp,
         "local_luma_mean": round(float(np.mean(samples)), 3),
@@ -62,6 +63,16 @@ def _measure_local_evidence(state, style, video, boxes, frame, policy):
         "contrast_p10": round(p10, 3),
         "poor_contrast_fraction": round(poor_fraction, 3),
         "foreground_colors": sorted(set(colors))}
+
+
+def _contrast_target(state, style, policy):
+    # The large-display policy is authored only for Redline's real ExtraBold
+    # face. Small support retains the ordinary contrast target; no other
+    # template changes its readability policy.
+    if policy.mode == 'large_display' and any(style.font_size*w.scale < 24
+            for w in state.rendered_words if w.text):
+        return 4.5
+    return policy.target_contrast_ratio
 
 
 def apply_local_readability_support(
@@ -124,9 +135,12 @@ def apply_local_readability_support(
                 foreground = min(_color_luma(color) for color in colors)
                 alpha = next((a for a in range(1, MAX_SUPPORT_BACKING_ALPHA + 1)
                     if (foreground + .05) / (float(_relative_luma(background*(1-a/255))) + .05)
-                    >= policy.target_contrast_ratio), MAX_SUPPORT_BACKING_ALPHA)
+                    >= _contrast_target(state, style, policy)), MAX_SUPPORT_BACKING_ALPHA)
                 supported = replace(style,backplate_enabled=True,
                                     backplate_alpha=max(style.backplate_alpha,alpha))
+                if policy.mode == 'large_display':
+                    supported = replace(supported, backplate_padding_ratio=.035,
+                                        backplate_radius_ratio=.04)
                 result.append(replace(state,visual_style=supported))
                 record.update(treatment="backing",reason="edge_disallowed_local_low_contrast",
                               backplate_alpha=supported.backplate_alpha)

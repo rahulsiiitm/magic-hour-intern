@@ -29,7 +29,7 @@ def fixture():
 
 def test_canonical_identity_faces_palette_and_no_genre_selection():
     template, _, style, layout, _ = fixture()
-    assert len(LAUNCH_TEMPLATE_IDS) == 6 and template.version == 5
+    assert len(LAUNCH_TEMPLATE_IDS) == 6 and template.version == 6
     assert 'social-punch' not in TEMPLATE_CATALOG
     assert resolve_production_template(explicit_template='redline_kinetic').template is template
     assert FONT_REGISTRY[template.preset.primary_font].family == 'Helvetica Now Display'
@@ -87,7 +87,7 @@ def test_manual_compilation_category_independence_and_final_replay(tmp_path):
     final = finalize_creative_plan(a, states=states, plans=projected, style=style, layout=layout,
                                   video_info=video, source_video=source)
     path = tmp_path/'plan.json'; save_creative_plan(final,path); loaded = load_creative_plan(path)
-    assert loaded.template_id == 'redline_kinetic' and loaded.template_revision == 5
+    assert loaded.template_id == 'redline_kinetic' and loaded.template_revision == 6
     assert loaded.captions == final.captions
     with patch('src._3_creative.style.template_registry.TEMPLATE_CATALOG', {}), patch(
         'src._3_creative.style.template_adaptation.adapt_template_plans', side_effect=AssertionError('adaptation during replay')):
@@ -283,6 +283,10 @@ def test_redline_readability_cannot_reintroduce_black_edge():
     assert not any(r.get('treatment')=='dark_edge' for r in records)
     assert all((s.visual_style or style).outline_width==0 for s in approved)
     assert any(r.get('treatment')=='backing' for r in records)
+    assert all((s.visual_style or style).backplate_padding_ratio==.035
+               for s,r in zip(approved,records) if r.get('treatment')=='backing')
+    assert all((s.visual_style or style).backplate_alpha <= 205
+               for s,r in zip(approved,records) if r.get('treatment')=='backing')
     assert all(w.resolved_color==v.resolved_color for s,t in zip(states,approved)
                for w,v in zip(s.rendered_words,t.rendered_words))
 
@@ -330,3 +334,65 @@ def test_subject_pocket_fitting_is_measured_before_plan_sealing():
     assert all(p.placement.name=='FACE_RIGHT' for p in placements)
     draft=compile_creative_plan(fitted,video,style=style,layout=layout,template=template,placement_plans=placements)
     assert all(c.resolved_word_styles==p.resolved_word_styles for c,p in zip(draft.captions,fitted))
+
+
+def test_compound_and_filler_grammar_preserves_speech():
+    from src._3_creative.style.redline_treatments import compile_redline_treatments
+    template,video,style,layout,plans=fixture()
+    inputs=[replace(plans[0],caption=Caption([Word(t,i*.2,(i+1)*.2)
+        for i,t in enumerate(text.split())]),primary_span=(),hero_score=0.)
+        for text in ('Self -worth what they believe','Yeah yeah I','Self -worth')]
+    result=compile_redline_treatments(inputs,template,style=style,layout=layout,video_info=video)
+    assert [p.caption for p in result]==[p.caption for p in inputs]
+    assert any(0 in r.indices and 1 in r.indices for r in result[0].resolved_lines)
+    assert result[1].design_composition=='inline_build'
+    assert len(result[2].resolved_lines)==1
+    assert result[2].resolved_lines[0].indices==tuple(range(2))
+
+
+def test_generic_label_does_not_outrank_meaningful_claim():
+    from src._3_creative.style.redline_treatments import recover_redline_focus,select_redline_focus
+    _,_,_,_,plans=fixture()
+    p=replace(plans[0],caption=Caption([Word('brand',0,.2),Word('power',.2,.4)]))
+    assert select_redline_focus(p,[0,1])==1
+    generic=replace(p,caption=Caption([Word('brand',0,.2)]),hero_score=9.)
+    assert recover_redline_focus([generic])[0].hero_score < 7
+
+
+def test_support_recovers_without_shrinking_measured_keyword():
+    from src._3_creative.style.redline_treatments import _fit_redline_block
+    from src.core.models import ResolvedWordStyle,ResolvedCaptionLine
+    template,video,style,layout,plans=fixture()
+    face=str(FONT_REGISTRY[template.preset.primary_font].path)
+    words=[Word(t,i*.2,(i+1)*.2) for i,t in enumerate('those things have not changed'.split())]
+    roles=tuple(ResolvedWordStyle(face,.3 if i<4 else .9,'#FFFFFF' if i<4 else '#FD060A') for i in range(5))
+    rows=(ResolvedCaptionLine(0,4,face,face,.3,.9,'#FFFFFF','#FD060A','center'),
+          ResolvedCaptionLine(4,5,face,face,.3,.9,'#FFFFFF','#FD060A','center'))
+    p=replace(plans[0],caption=Caption(words),primary_span=(4,),design_intensity='HERO',
+              resolved_word_styles=roles,resolved_lines=rows)
+    # Authored support is .9; the incoming complete block has not yet shrunk.
+    original=replace(p,resolved_word_styles=tuple(replace(w,scale=.9 if i<4 else 2.6)
+                                               for i,w in enumerate(roles)))
+    from src._4_layout.resolved_caption_fit import fit_resolved_caption
+    baseline=fit_resolved_caption(original,video,style,layout,template.composition,
+                                  allow_reflow=True,max_width=410)
+    fitted=_fit_redline_block(original,video,style,layout,template.composition,max_width=410)
+    assert fitted.caption==original.caption
+    assert min(w.scale for w in fitted.resolved_word_styles[:4]) > baseline.resolved_word_styles[0].scale
+    assert fitted.resolved_word_styles[4].scale >= baseline.resolved_word_styles[4].scale*.99
+    assert len(fitted.resolved_lines)<=3
+    engine=LayoutEngine(video,style,layout,composition_policy=template.composition)
+    assert engine.measure_dynamic_caption(fitted)[0]<=410
+
+
+def test_large_redline_backing_is_bounded_and_small_support_keeps_contrast():
+    from src._3_creative.style.readability import _contrast_target
+    from src._3_creative.style.visual_style_plan import resolve_visual_style_plan
+    from src.core.models import SubtitleState,RenderedWord,FontRole
+    template,video,style,layout,_=fixture()
+    policy=resolve_visual_style_plan(video,style,caption_style_preset=template.preset).contrast_policy
+    word=RenderedWord('TEXT',100,100,font_role=FontRole.PRIMARY,scale=1.)
+    state=SubtitleState(start=0,end=1,rendered_words=[word])
+    assert _contrast_target(state,style,policy)==3.
+    small=replace(state,rendered_words=[replace(word,scale=20/style.font_size)])
+    assert _contrast_target(small,style,policy)==4.5

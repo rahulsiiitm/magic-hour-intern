@@ -150,3 +150,32 @@ def test_large_display_fallback_cannot_dilute_detected_face_safety():
         assert not any(p.x < b[2]*video.width+pad and p.x+p.width > b[0]*video.width-pad
                        and p.y < b[3]*video.height+pad and p.y+p.height > b[1]*video.height-pad
                        for f in frames for b in f.face_boxes)
+
+
+def test_safe_face_side_survives_orientation_flicker_until_cut():
+    from src.core.models import FaceDirectionEvidence
+    video,layout,frames,plans,_=fixture()
+    empty=np.zeros_like(frames[0].person_map)
+    evidence=[replace(f,person_map=empty,face_map=empty,face_boxes=((.4,.2,.6,.4),),
+        face_directions=(FaceDirectionEvidence((.4,.2,.6,.4),'left' if i<2 else 'right',.95),),
+        scene_cut=i==4) for i,f in enumerate(frames)]
+    planner=PlacementPlanner(video,layout,production=True,subject_reading_zone=True)
+    result=planner.plan(plans,evidence,[(180,80)]*len(plans))
+    assert all(p.placement.name=='FACE_LEFT' for p in result[:4])
+    assert all(p.placement.name=='FACE_RIGHT' for p in result[4:])
+    assert result==planner.plan(plans,evidence,[(180,80)]*len(plans))
+
+
+def test_changed_subject_position_releases_side_without_cut_detection():
+    from src.core.models import FaceDirectionEvidence
+    video,layout,frames,plans,_=fixture()
+    empty=np.zeros_like(frames[0].person_map)
+    evidence=[]
+    for i,f in enumerate(frames):
+        box=(.3,.2,.5,.4) if i<3 else (.5,.2,.7,.4)
+        evidence.append(replace(f,person_map=empty,face_map=empty,face_boxes=(box,),
+            face_directions=(FaceDirectionEvidence(box,'right' if i<3 else 'left',.95),),scene_cut=False))
+    result=PlacementPlanner(video,layout,production=True,subject_reading_zone=True).plan(
+        plans,evidence,[(180,80)]*len(plans))
+    assert result[0].placement.name=='FACE_RIGHT'
+    assert result[-1].placement.name=='FACE_LEFT'

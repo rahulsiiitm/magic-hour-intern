@@ -1,6 +1,7 @@
 """Bounded manual Redline grammar; no genre, inference or pixel geometry."""
 from dataclasses import replace
 from math import floor
+import re
 from src.core.models import ResolvedCaptionLine, ResolvedWordStyle
 from src.core.caption_rows import group_caption_rows
 from ..typography.typography import FONT_REGISTRY
@@ -16,6 +17,7 @@ from ..semantics.semantic_rules import EMPHASIS_WORDS, TONE_ALIASES
 HERO_CONTEXT_ONLY = frozenset({'represents', 'represent', 'becoming', 'becomes',
                                'specific', 'realized', 'realize', 'keep', 'keeps',
                                'kept', 'happen', 'happens', 'happened'})
+GENERIC_LABELS = frozenset({'brand', 'laptop', 'feeling', 'listen'})
 
 
 def select_redline_focus(plan, candidates, acoustic=()):
@@ -32,7 +34,8 @@ def select_redline_focus(plan, candidates, acoustic=()):
     def priority(k):
         token = clean_token(words[k].text)
         tone_token = TONE_ALIASES.get(token, token)
-        semantic = (4 if is_numeric_token(token) else
+        semantic = (-1 if token in GENERIC_LABELS else
+                    4 if is_numeric_token(token) else
                     3 if token in CONTRAST_CUES else
                     2 if token in EMOTIONAL_CUES or token in TECHNICAL_CUES
                          or tone_token in EMPHASIS_WORDS
@@ -67,8 +70,14 @@ def recover_redline_focus(plans, word_prominence=None):
             # A real stakes/claim cue outranks the length-derived score of
             # generic narration. Aliases use the shared semantic vocabulary.
             score = max(score, 8.5) + 4.
+        score = max(plan.hero_score, score)
+        if token in GENERIC_LABELS:
+            # Phrase length/acoustic stress alone cannot turn a generic label
+            # into a stakes beat. Keep it white; meaningful neighboring words
+            # remain eligible through the full-phrase search above.
+            score = min(score, 6.)
         result.append(replace(plan, primary_span=(focus,) if focus is not None else (),
-                              hero_score=max(plan.hero_score, score) if focus is not None else 0.))
+                              hero_score=score if focus is not None else 0.))
     return result
 
 
@@ -98,8 +107,10 @@ def compile_redline_treatments(plans, template, *, style=None, layout=None, vide
         # shape. Recovery after a strong beat stays inline, avoiding constant
         # spectacle without making every ordinary phrase identical.
         recovery = bool(result and result[-1].design_intensity != 'BASE')
-        if intensity == 'BASE' and not recovery:
-            if count >= 3 and clean_token(plan.caption.words[0].text) in STOPWORDS:
+        quiet = count <= 3 and all(clean_token(w.text) in STOPWORDS | {'yeah', 'sure', 'probably'}
+                    for w in plan.caption.words)
+        if intensity == 'BASE' and not recovery and not quiet:
+            if count >= 4 and clean_token(plan.caption.words[0].text) in STOPWORDS:
                 composition = 'support_leadin'
             elif count >= 4:
                 composition = 'asymmetric_stack'
@@ -110,8 +121,16 @@ def compile_redline_treatments(plans, template, *, style=None, layout=None, vide
             composition = 'asymmetric_stack'
         elif intensity == 'ACCENT' and count == 3:
             composition = 'support_hero_stack'
-        rows = (((0,), tuple(range(1, count))) if composition == 'support_leadin' else
+        rows = ((tuple(range(2)), tuple(range(2, count))) if composition == 'support_leadin' else
                 group_caption_rows(tuple(range(count)), (key,) if key is not None else (), composition))
+        # A tokenizer can emit SELF / -WORTH. Keep that spoken compound on
+        # one row without changing either canonical token or its timing.
+        forbidden = _compound_breaks(plan)
+        rows = [list(row) for row in rows if row]
+        for r in range(1, len(rows)):
+            while rows[r] and rows[r][0] in forbidden:
+                rows[r-1].append(rows[r].pop(0))
+        rows = tuple(tuple(row) for row in rows if row)
         # Relative roles, never raw pixel sizes. Layer 4 fits their full footprint.
         support_scale = .90 if intensity == 'HERO' else 1.
         key_scale = 2.6 if intensity == 'HERO' else 1.9
@@ -120,7 +139,7 @@ def compile_redline_treatments(plans, template, *, style=None, layout=None, vide
         key_color = palette.accent
         base_face = body
         roles = tuple(ResolvedWordStyle(hero if k == key else base_face,
-                      key_scale if k == key else .85 if composition == 'support_leadin' and k == 0 else support_scale,
+                      key_scale if k == key else .85 if composition == 'support_leadin' and k < 2 else support_scale,
                       key_color if k == key else palette.primary) for k in range(count))
         # Inline builds retain ordinary measured wrapping. Authored multi-row
         # treatments cover every speech word in order, including all support.
@@ -128,15 +147,49 @@ def compile_redline_treatments(plans, template, *, style=None, layout=None, vide
                       (.85 if composition == 'support_leadin' and r == 0 else support_scale),
                       key_scale, palette.primary, key_color,
                       ('left' if r % 2 == 0 else 'right') if composition == 'asymmetric_stack' else 'center')
-                      for r, row in enumerate(rows) if row) if composition != 'inline_build' else ()
+                      for r, row in enumerate(rows) if row) if composition != 'inline_build' or forbidden else ()
         result.append(replace(plan, resolved_lines=lines, resolved_word_styles=roles,
                               design_intensity=intensity, design_composition=composition,
                               prominence_reasons=(*plan.prominence_reasons, 'redline:'+intensity.lower())))
     if style is not None and layout is not None and video_info is not None:
-        from src._4_layout.resolved_caption_fit import fit_resolved_caption
-        result = [fit_resolved_caption(p, video_info, style, layout, template.composition, allow_reflow=True)
+        result = [_fit_redline_block(p, video_info, style, layout, template.composition)
                   for p in result]
     return result
+
+
+def _compound_breaks(plan):
+    return tuple(i for i, word in enumerate(plan.caption.words) if i and (
+        re.match(r'^[-\u2010\u2011]\w', word.text.strip()) or
+        re.search(r'\w[-\u2010\u2011]$', plan.caption.words[i-1].text.strip())))
+
+
+def _fit_redline_block(plan, video, style, layout, composition, max_width=None):
+    """Fit the full block, then recover support legibility around a fixed key.
+
+    Role recovery remains bounded by the authored role and measured together
+    with the keyword. It cannot enlarge a keyword beyond the approved canvas.
+    """
+    from src._4_layout.resolved_caption_fit import fit_resolved_caption
+    kwargs = dict(allow_reflow=True, max_width=max_width, forbidden_breaks=_compound_breaks(plan),
+                  balance_rows=True)
+    fitted = fit_resolved_caption(plan, video, style, layout, composition, **kwargs)
+    if not plan.primary_span or len(plan.caption.words) == 1:
+        return fitted
+    key = plan.primary_span[0]
+    key_scale = fitted.resolved_word_styles[key].scale
+    # Keep visible hierarchy while avoiding microscopic support when one long
+    # display word, rather than the support row, limits the complete block.
+    contrast = 2. if plan.design_intensity == 'HERO' else 1.6
+    roles = tuple(w if i == key else replace(w, scale=max(w.scale, min(
+        plan.resolved_word_styles[i].scale, key_scale / contrast)))
+        for i, w in enumerate(fitted.resolved_word_styles))
+    breaks = tuple(i for i in (key, key+1) if 0 < i < len(roles))
+    if set(breaks).intersection(kwargs['forbidden_breaks']):
+        return fitted
+    recovered = fit_resolved_caption(replace(fitted, resolved_word_styles=roles),
+        video, style, layout, composition, required_breaks=breaks, **kwargs)
+    # Never trade away the keyword merely to enlarge support.
+    return recovered if recovered.resolved_word_styles[key].scale >= key_scale * .99 else fitted
 
 
 def gate_redline_occlusion(decisions, analyses):
@@ -160,7 +213,6 @@ def fit_redline_subject_pockets(plans, planner, analyses, video, style, layout, 
     pocket may not force support below 55% of its authored scale or 24px. Conventional
     safe placement remains available when a readable aside is impossible.
     """
-    from src._4_layout.resolved_caption_fit import fit_resolved_caption
     from ..typography.typography import shadow_padding
     analyses = sorted(analyses,key=lambda f:f.timestamp)
     timestamps = [f.timestamp for f in analyses]
@@ -173,8 +225,7 @@ def fit_redline_subject_pockets(plans, planner, analyses, video, style, layout, 
             result.append(plan)
             continue
         width -= 2*shadow_padding(style)
-        fitted = fit_resolved_caption(plan,video,style,layout,composition,
-                                      allow_reflow=True,max_width=width)
+        fitted = _fit_redline_block(plan,video,style,layout,composition,max_width=width)
         ratio = min((a.scale/b.scale for a,b in zip(fitted.resolved_word_styles,
                     plan.resolved_word_styles)), default=1.)
         readable = all(style.font_size*w.scale >= 24 for w in fitted.resolved_word_styles)

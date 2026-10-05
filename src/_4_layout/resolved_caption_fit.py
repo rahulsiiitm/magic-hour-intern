@@ -4,7 +4,8 @@ from itertools import combinations
 from src.core.models import ResolvedCaptionLine
 
 
-def fit_resolved_caption(plan, video, style, layout, composition, *, allow_reflow=False, max_width=None):
+def fit_resolved_caption(plan, video, style, layout, composition, *, allow_reflow=False, max_width=None,
+                         required_breaks=(), forbidden_breaks=(), balance_rows=False):
     """Fit one complete mixed-role block, preserving its relative hierarchy.
 
     No positioning or rendering occurs here. The measured cap is resolved
@@ -25,11 +26,13 @@ def fit_resolved_caption(plan, video, style, layout, composition, *, allow_reflo
         from .._3_creative.typography.display_text import format_display_tokens
         tokens = format_display_tokens([w.text for w in plan.caption.words])
         n = len(tokens)
-        boundaries = [i for i in range(1, n) if tokens[i].space_before]
+        boundaries = [i for i in range(1, n) if tokens[i].space_before and i not in forbidden_breaks]
         current_depth = len(plan.resolved_lines) or 1
         best_score = fit_factor(plan)
         for depth in range(2, min(layout.max_lines, n) + 1):
             for cuts in combinations(boundaries, depth - 1):
+                if not set(required_breaks).issubset(cuts):
+                    continue
                 limits = (0, *cuts, n)
                 rows = []
                 for start, end in zip(limits, limits[1:]):
@@ -41,7 +44,19 @@ def fit_resolved_caption(plan, video, style, layout, composition, *, allow_reflo
                 candidate = replace(plan, resolved_lines=tuple(rows))
                 # Additional rows must buy real legibility; fewer rows win ties.
                 score = fit_factor(candidate) - .035 * max(0, depth - current_depth)
-                if score > best_score + .01:
+                if balance_rows:
+                    # With an isolated display role, balance the surrounding
+                    # support rows using the same glyph advances as execution.
+                    resolved = engine._resolved_plan_engine(candidate)
+                    peak = max(w.scale for w in candidate.resolved_word_styles)
+                    widths = [resolved._dynamic_line_width(
+                        [(i, candidate.caption.words[i]) for i in row.indices], candidate,
+                        format_display_tokens([w.text for w in candidate.caption.words], uppercase=style.uppercase))
+                        for row in rows if not required_breaks or max(candidate.resolved_word_styles[i].scale
+                                               for i in row.indices) < peak]
+                    if len(widths) > 1:
+                        score -= .025 * (max(widths)-min(widths))/max(1., max(widths))
+                if score > best_score + (.001 if balance_rows else .01):
                     best_score, result = score, candidate
     for _ in range(4):
         width, height = engine.measure_dynamic_caption(result)

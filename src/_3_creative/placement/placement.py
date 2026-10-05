@@ -247,6 +247,8 @@ class PlacementPlanner:
         persistent_anchor: str | None = None
         planned: list[PlacementPlan] = []
         previous_start = 0.0
+        previous_subject_center = None
+        previous_subject_size = None
         # Evaluate the measured complete block and its local faces. Reserving
         # a long caption's width across every phrase erases useful side pockets.
         cuts = sorted({f.timestamp for f in analyses if f.scene_cut})
@@ -258,6 +260,19 @@ class PlacementPlanner:
             if intervals is not None:
                 display_start, display_end = intervals[index]
             block_frames = self._sample_visible_frames(display_start, display_end, analyses, timestamps)
+            subject_changed = False
+            center = None
+            subject_size = None
+            if self.subject_reading_zone:
+                boxes, _ = self._subject_evidence(block_frames)
+                center = (sum((b[0]+b[2])/2 for b in boxes)/len(boxes),
+                          sum((b[1]+b[3])/2 for b in boxes)/len(boxes)) if boxes else None
+                subject_size = (sum(b[2]-b[0] for b in boxes)/len(boxes),
+                                sum(b[3]-b[1] for b in boxes)/len(boxes)) if boxes else None
+                subject_changed = bool(center and previous_subject_center and
+                    (max(abs(a-b) for a,b in zip(center,previous_subject_center)) > .12
+                     or max((max(a/b,b/a) for a,b in zip(subject_size,previous_subject_size)
+                             if a>0 and b>0), default=1.) > 1.3))
             candidates = (generate_adaptive_candidates if self.adaptive else generate_candidates)(
                 self.video, size, self.layout)
             if self.production:
@@ -269,7 +284,8 @@ class PlacementPlanner:
                     candidates = [p for p in candidates if p.name in {"bottom-center", "middle-center"}]
             if self.subject_reading_zone:
                 candidates.extend(self._subject_candidates(
-                    size, block_frames))
+                    size, block_frames, retained_name=persistent_anchor
+                    if index and shot_ids[index] == shot_ids[index-1] and not subject_changed else None))
             if self.allowed_placements:
                 # Authored design vocabulary only narrows existing candidates;
                 # scoring, occupancy gates and degraded fallback remain shared.
@@ -366,7 +382,8 @@ class PlacementPlanner:
             retained_safe = (
                 self.production and (portrait or self.subject_reading_zone)
                 and not (self.subject_reading_zone and normal_choice.startswith("FACE_")
-                         and normal_choice != persistent_anchor)
+                         and normal_choice != persistent_anchor
+                         and (scene_cut or subject_changed or not (persistent_anchor or '').startswith('FACE_')))
                 and persistent_anchor in metrics
                 and self._anchor_safety(
                     metrics[persistent_anchor], self.person_safe_threshold, self.head_safe_threshold
@@ -476,6 +493,10 @@ class PlacementPlanner:
             if persistent_anchor not in by_name:
                 persistent_anchor = normal_choice if normal_choice in by_name else next(iter(by_name))
             selected_name = persistent_anchor
+            if self.subject_reading_zone and center and (previous_subject_center is None
+                    or subject_changed or previous_anchor != selected_name):
+                previous_subject_center = center
+                previous_subject_size = subject_size
 
             hysteresis_applied = (
                 anchor_retained
@@ -586,7 +607,7 @@ class PlacementPlanner:
         width = left if preferred == "FACE_LEFT" else right if preferred == "FACE_RIGHT" else max(left,right)
         return int(width) if width >= self.video.width*.20 else None
 
-    def _subject_candidates(self, size, frames):
+    def _subject_candidates(self, size, frames, *, retained_name=None):
         """Reuse existing face-relative geometry; no active-speaker inference."""
         boxes, preferred = self._subject_evidence(frames)
         if not boxes:
@@ -611,7 +632,7 @@ class PlacementPlanner:
             result.append(p)
         # Prefer head-facing space only when orientation agrees across the
         # visible block. Safety still wins if that side cannot contain the ink.
-        preferred_candidates = [p for p in result if p.name == preferred]
+        preferred_candidates = [p for p in result if p.name in (preferred, retained_name)]
         return preferred_candidates or result
 
     def _safe_choice(

@@ -341,8 +341,8 @@ def resolve_visual_style_plan(
         edge = replace(edge, treatment="stroke", width_px=0,
                        color_rgba=(0, 0, 0, 0), core_alpha=0)
     contrast_policy = ContrastPolicy(
-        mode="safety_only",
-        target_contrast_ratio=4.5,
+        mode="large_display" if no_edge else "safety_only",
+        target_contrast_ratio=3. if no_edge else 4.5,
         allow_shadow_strengthening=True,
         allow_edge_strengthening=not no_edge,
         # Tier 3 emergency backing: enabled for extreme bright / blown-out backgrounds
