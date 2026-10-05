@@ -11,7 +11,7 @@ The public renderer-generation selector has been removed.
 | `serif_rail` | Measured separated support/headline groups and subject-aware rail | Visual WIP |
 | `stacked_condensed` | Condensed stacked block, whole-caption reveal, difference blending | Current |
 | `handwritten_hero` | Handwritten support and bounded hero treatment | Current |
-| `redline_kinetic` | Measured kinetic support/hero treatment and red accent | Current |
+| `redline_kinetic` | Measured kinetic support/hero treatment and red accent | Revision 7 visually accepted / frozen |
 | `monochrome_microtype` | Quiet small typography and measured polarity protection | Visual WIP |
 
 `style/template_registry.py` owns identity, revisions, placement vocabulary,
@@ -45,6 +45,15 @@ the catalog. Do not remap serialized legacy style values to current designs:
 their appearance can differ.
 
 ## Redline production typography and focus
+
+Revision 7 is visually accepted and frozen after review of the matched ASUS,
+Smriti, Tom Holland, Breaking Habits, Motivation and Dying Father benchmark
+windows. Emphasis, hierarchy, placement, readability and motion were reviewed;
+approved-state replay and export validation passed. Acceptance does not promise
+perfect avoidance of burned-in captions/player graphics or false vision detections.
+Future changes require a demonstrated production regression or an explicitly
+requested redesign. This acceptance note does not advance the template revision
+or restyle historical finalized plans.
 
 `redline_kinetic` revision 7 uses genuine bundled Helvetica Now Display ExtraBold
 (800) for every word. Support/key contrast comes from size and white/red color,
