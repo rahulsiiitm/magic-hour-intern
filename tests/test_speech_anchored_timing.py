@@ -17,7 +17,7 @@ from src.core.models import (
     Word,
 )
 from src._5_render.renderer import SubtitleRenderer
-from src._3_creative.style.styles import resolve_style_v3_config
+from src._3_creative.style.styles import resolve_dynamic_style
 
 
 def _make_plan(text: str, duration: float = 0.35, start: float = 0.0) -> CaptionPlan:

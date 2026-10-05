@@ -1,4 +1,4 @@
-"""Tests for MAGIC_HOUR_STYLE_V1 typography, hybrid fonts, and micro-animation."""
+"""Tests for EDITORIAL_STYLE_DEFAULTS typography, hybrid fonts, and micro-animation."""
 
 import unittest
 from dataclasses import replace
@@ -28,10 +28,10 @@ from src.core.models import (
 )
 from src._5_render.renderer import SubtitleRenderer
 from src._3_creative.style.styles import (
-    MAGIC_HOUR_STYLE_V1,
+    EDITORIAL_STYLE_DEFAULTS,
     get_bundled_font_path,
     get_word_font_role,
-    resolve_style_v1_config,
+    resolve_editorial_style,
 )
 
 
@@ -198,7 +198,7 @@ class StyleV1Tests(unittest.TestCase):
     def test_resolve_style_v1_config_responsive_properties(self):
         """Verify responsive outline and shadow scaling with caps."""
         # Landscape
-        res_landscape = resolve_style_v1_config(self.video, self.base_style)
+        res_landscape = resolve_editorial_style(self.video, self.base_style)
         self.assertTrue(res_landscape.style_v1)
         self.assertEqual(res_landscape.font_color, "#FFFFFF")
         self.assertIn(res_landscape.outline_width, (2, 3, 4))

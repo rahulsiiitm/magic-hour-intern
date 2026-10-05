@@ -7,7 +7,6 @@ from . import (
     style_library,
     style_profiles,
     style_resolver,
-    style_selector,
     styles,
     template_registry,
 )
@@ -19,7 +18,6 @@ __all__ = [
     "style_library",
     "style_profiles",
     "style_resolver",
-    "style_selector",
     "styles",
     "template_registry",
 ]

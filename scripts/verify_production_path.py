@@ -163,7 +163,7 @@ def main():
         print(f"Placement Fallback:    {d.placement_fallback_reason or 'None (Optimal placement applied)'}")
         print(f"Occlusion Decisions:   {len(d.occlusion_decisions)}")
         print(f"Subtitle States:       {len(d.subtitle_states)}")
-        print(f"Renderer Version:      {d.renderer_style_version}")
+        print(f"Renderer Version:      {d.renderer_mode}")
 
     print("-" * 70)
     print("Per-Layer Runtime Estimates:")

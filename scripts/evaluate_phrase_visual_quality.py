@@ -44,8 +44,8 @@ from src._3_creative.semantics.phrase_prominence import (
     resolve_phrase_prominence,
 )
 from src._3_creative.style.style_profiles import ContentCategory
-from src._3_creative.style.styles import MAGIC_HOUR_STYLE_V3, FontRole
-from src._3_creative.style.style_resolver import resolve_pipeline_style, StyleVersion
+from src._3_creative.style.styles import DYNAMIC_STYLE_DEFAULTS, FontRole
+from src._3_creative.style.style_resolver import resolve_pipeline_style, CaptionStyleMode
 from src._3_creative.style.caption_style_presets import apply_caption_style_preset, resolve_caption_style_preset, CaptionStylePresetName
 from src._3_creative.typography.typography import FONT_REGISTRY, FONT_PAIRS
 from src._4_layout.layout import LayoutEngine, resolve_visual_config

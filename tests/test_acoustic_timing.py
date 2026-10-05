@@ -20,7 +20,7 @@ from src._4_layout.layout import LayoutEngine, resolve_visual_config
 from src.core.models import Caption, FontRole, LayoutConfig, PipelineConfig, StyleConfig, VideoInfo, Word
 from src._2_speech.alignment import _align_emissions, _alignment_text, _audio_time_offset, _ctc_path
 from src.pipeline import run_pipeline
-from src._3_creative.style.styles import resolve_style_v3_config
+from src._3_creative.style.styles import resolve_dynamic_style
 from src._2_speech.transcription import _transcribe_with_model, transcribe
 
 
@@ -111,8 +111,8 @@ class AcousticTimingTests(unittest.TestCase):
 
     def test_opening_fade_default_and_explicit_disable(self):
         video = VideoInfo(640, 360, 30, 3)
-        self.assertEqual(resolve_style_v3_config(video, StyleConfig()).opening_fade_duration_ms, 600)
-        self.assertEqual(resolve_style_v3_config(video, StyleConfig(opening_fade_duration_ms=0)).opening_fade_duration_ms, 0)
+        self.assertEqual(resolve_dynamic_style(video, StyleConfig()).opening_fade_duration_ms, 600)
+        self.assertEqual(resolve_dynamic_style(video, StyleConfig(opening_fade_duration_ms=0)).opening_fade_duration_ms, 0)
 
     def test_opening_word_is_capitalized_and_measured_as_a_highlight(self):
         words = [Word('close', .1, .4), Word('to', .45, .55), Word('them', .6, .8)]

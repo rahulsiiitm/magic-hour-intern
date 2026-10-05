@@ -30,7 +30,7 @@ from src.core.models import (
 )
 from src.pipeline import run_pipeline
 from src._3_creative.style.style_resolver import (
-    StyleVersion,
+    CaptionStyleMode,
     resolve_pipeline_style,
 )
 from scripts.generate_baselines import build_config as build_benchmark_config
@@ -49,8 +49,8 @@ class ProductionConfigurationTests(unittest.TestCase):
         )
         resolved, behavior = resolve_pipeline_style(config)
 
-        self.assertIs(behavior.version, StyleVersion.V3)
-        self.assertTrue(behavior.is_v3)
+        self.assertIs(behavior.mode, CaptionStyleMode.DYNAMIC)
+        self.assertTrue(behavior.is_dynamic)
         self.assertTrue(resolved.style_v3)
         self.assertTrue(resolved.dynamic_captions)
         self.assertFalse(resolved.ai_creative)
@@ -90,7 +90,7 @@ class ProductionConfigurationTests(unittest.TestCase):
                  patch("src.pipeline.run_pipeline") as mock_run, \
                  patch("src.cli._default_font_path", return_value="font.ttf"):
                 mock_info.return_value = VideoInfo(1920, 1080, 30.0, 10.0)
-                result = runner.invoke(main, [str(input_file), "-o", str(output_file), "--style", "v3"])
+                result = runner.invoke(main, [str(input_file), "-o", str(output_file), ])
 
                 self.assertEqual(result.exit_code, 0, msg=result.output)
                 mock_run.assert_called_once()
@@ -120,53 +120,7 @@ class ProductionConfigurationTests(unittest.TestCase):
                 self.assertTrue(passed_config.dynamic_captions)
                 self.assertTrue(passed_config.ai_creative)
 
-    def test_explicit_legacy_styles_run_deterministic_requested_style(self):
-        """Specifying --style baseline/v1/v2 without explicit --ai-creative disables AI creative."""
-        runner = CliRunner()
-        cases = [
-            ("baseline", lambda c: not c.style_v3 and not c.style_v1 and not c.style_v2),
-            ("v1", lambda c: c.style_v1 and not c.style_v3),
-            ("v2", lambda c: c.style_v2 and not c.style_v3),
-        ]
-        with tempfile.TemporaryDirectory() as tmpdir:
-            input_file = Path(tmpdir) / "test.mp4"
-            input_file.write_bytes(b"dummy")
-            output_file = Path(tmpdir) / "out.mp4"
 
-            for style_arg, check_fn in cases:
-                with self.subTest(style=style_arg):
-                    with patch("src._0_media.ffmpeg.get_video_info") as mock_info, \
-                         patch("src.pipeline.run_pipeline") as mock_run, \
-                         patch("src.cli._default_font_path", return_value="font.ttf"):
-                        mock_info.return_value = VideoInfo(1920, 1080, 30.0, 10.0)
-                        result = runner.invoke(
-                            main,
-                            [str(input_file), "-o", str(output_file), "--style", style_arg],
-                        )
-
-                        self.assertEqual(result.exit_code, 0, msg=result.output)
-                        mock_run.assert_called_once()
-                        passed_config = mock_run.call_args[0][0]
-                        self.assertTrue(check_fn(passed_config))
-                        self.assertFalse(passed_config.ai_creative)
-                        self.assertFalse(passed_config.ai_vision)
-
-    def test_explicit_legacy_styles_with_explicit_ai_creative_rejected(self):
-        """Explicitly combining --ai-creative with --style baseline/v1/v2 must be rejected early."""
-        runner = CliRunner()
-        with tempfile.TemporaryDirectory() as tmpdir:
-            input_file = Path(tmpdir) / "test.mp4"
-            input_file.write_bytes(b"dummy")
-            output_file = Path(tmpdir) / "out.mp4"
-
-            for style_arg in ("baseline", "v1", "v2"):
-                with self.subTest(style=style_arg):
-                    result = runner.invoke(
-                        main,
-                        [str(input_file), "-o", str(output_file), "--style", style_arg, "--ai-creative"],
-                    )
-                    self.assertNotEqual(result.exit_code, 0)
-                    self.assertIn(f"--ai-creative requires --style v3 (got --style {style_arg})", result.output)
 
     def test_baseline_benchmark_configs_do_not_enable_creative_planning(self):
         """Benchmark baseline generation config must explicitly disable AI creative."""
@@ -178,7 +132,7 @@ class ProductionConfigurationTests(unittest.TestCase):
         self.assertFalse(config.ai_vision)
 
         resolved, behavior = resolve_pipeline_style(config)
-        self.assertIs(behavior.version, StyleVersion.BASELINE)
+        self.assertIs(behavior.mode, CaptionStyleMode.CLASSIC)
         self.assertFalse(resolved.ai_creative)
 
     def test_v1_and_v2_benchmark_configs_remain_valid(self):
@@ -190,7 +144,7 @@ class ProductionConfigurationTests(unittest.TestCase):
         )
         self.assertFalse(config_v1.ai_creative)
         resolved_v1, behavior_v1 = resolve_pipeline_style(config_v1)
-        self.assertIs(behavior_v1.version, StyleVersion.V1)
+        self.assertIs(behavior_v1.mode, CaptionStyleMode.EDITORIAL)
 
         config_v2, _ = build_benchmark_config(
             Path("assets/inputs/asus_product_tech.mp4"),
@@ -199,7 +153,7 @@ class ProductionConfigurationTests(unittest.TestCase):
         )
         self.assertFalse(config_v2.ai_creative)
         resolved_v2, behavior_v2 = resolve_pipeline_style(config_v2)
-        self.assertIs(behavior_v2.version, StyleVersion.V2)
+        self.assertIs(behavior_v2.mode, CaptionStyleMode.POLISHED)
 
     def test_v3_with_creative_planning_remains_valid(self):
         """V3 style with AI creative must be accepted as valid."""
@@ -212,7 +166,7 @@ class ProductionConfigurationTests(unittest.TestCase):
             ai_creative=True,
         )
         resolved, behavior = resolve_pipeline_style(config)
-        self.assertIs(behavior.version, StyleVersion.V3)
+        self.assertIs(behavior.mode, CaptionStyleMode.DYNAMIC)
         self.assertTrue(resolved.ai_creative)
 
     def test_ai_creative_with_incompatible_style_rejected_by_pipeline(self):

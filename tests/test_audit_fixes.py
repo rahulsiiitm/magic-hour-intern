@@ -29,7 +29,7 @@ from src._1_understanding.vision import VisionAnalyzer
 from scripts.benchmark_utils import diagnostics_to_metadata
 from src.pipeline import _export_srt, run_pipeline
 from src.cli import main
-from src._3_creative.style.styles import resolve_style_v3_config
+from src._3_creative.style.styles import resolve_dynamic_style
 from src._2_speech.alignment import align_to_script
 
 
@@ -89,7 +89,7 @@ class AuditFixTests(unittest.TestCase):
         video = VideoInfo(320, 180, 30, 1)
         plan = analyze_captions([Caption([Word(text, i * .3, (i + 1) * .3)
                                         for i, text in enumerate('as a family'.split())])])[0]
-        style = resolve_style_v3_config(video, StyleConfig())
+        style = resolve_dynamic_style(video, StyleConfig())
         placement = PlacementPlan(plan, Placement('top-center', 30, 10, 100, 30),
                                   baseline_placement='scene-aware')
         diagnostics = PipelineDiagnostics(video, tuple(plan.caption.words), (plan,),
@@ -131,9 +131,9 @@ class AuditFixTests(unittest.TestCase):
                          highlight_reveal_duration_ms=0, caption_enter_duration_ms=0,
                          caption_enter_y_offset_ratio=0)
         unresolved = StyleConfig(style_v3=True, **overrides)
-        resolved = resolve_style_v3_config(video, unresolved)
-        self.assertEqual(resolve_style_v3_config(video, resolved), resolved)
-        defaults = resolve_style_v3_config(video, StyleConfig(style_v3=True))
+        resolved = resolve_dynamic_style(video, unresolved)
+        self.assertEqual(resolve_dynamic_style(video, resolved), resolved)
+        defaults = resolve_dynamic_style(video, StyleConfig(style_v3=True))
         self.assertTrue(defaults.white_glow_enabled)
         self.assertTrue(defaults.speech_anchored_reveal)
         self.assertEqual(defaults.word_reveal_delay_ms, 130)

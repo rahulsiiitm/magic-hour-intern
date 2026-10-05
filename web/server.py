@@ -106,18 +106,18 @@ def build_pipeline_config(
 ) -> PipelineConfig:
     """Translate the studio engine choice into explicit pipeline behavior.
 
-    Creative V2 is the production profile-driven path. It intentionally does
+    Creative is the production profile-driven path. It intentionally does
     not enable the legacy free-form contextual planner; model output may
     classify content and select a pixel-verified subject accent, while layout
     and animation remain bounded and deterministic.
     """
-    engine = params.get("engine", "creative_v2")
+    engine = params.get("engine", "creative")
     preset = params.get("preset", "auto")
     content_format = params.get("content_format")
     if content_format in ("auto", "", None):
         content_format = None
     chosen_preset = None if preset in ("auto", "", None) else preset
-    profile_driven = engine == "creative_v2"
+    profile_driven = engine == "creative"
 
     return PipelineConfig(
         input_video=input_path,
@@ -128,6 +128,7 @@ def build_pipeline_config(
         whisper_compute_type=compute_type,
         style_v3=True,
         dynamic_captions=True,
+        subtitle_mode="creative" if profile_driven else "normal",
         auto_classify_content=profile_driven,
         content_format=content_format,
         creative_style=profile_driven,
@@ -144,7 +145,7 @@ def run_pipeline_worker(job_id: str, params: dict) -> None:
     """Background worker executing the subtitle generation pipeline."""
     logger.info(f"Starting subtitle job: {job_id}")
     input_path = Path(params["input_video"])
-    engine = params.get("engine", "creative_v2")
+    engine = params.get("engine", "creative")
     preset = params.get("preset", "auto")
 
     timestamp = int(time.time())
@@ -153,7 +154,7 @@ def run_pipeline_worker(job_id: str, params: dict) -> None:
 
     update_job(job_id, status="running", stage="Initializing pipeline...", stage_detail="Initializing pipeline...", percent=5)
     append_job_log(job_id, f"Input video: {input_path.name}")
-    append_job_log(job_id, f"Engine: {engine} | Preset: {preset} | Profile routing: {engine == 'creative_v2'}")
+    append_job_log(job_id, f"Engine: {engine} | Preset: {preset} | Profile routing: {engine == 'creative'}")
 
     stop_heartbeat = threading.Event()
     current_step_info = {"stage": "Initializing pipeline", "start": time.time()}
@@ -310,7 +311,7 @@ def run_pipeline_worker(job_id: str, params: dict) -> None:
                 "anchor": getattr(t, "anchor", "bottom-center-safe"),
                 "animation": getattr(t, "animation", "none"),
                 "lines": lines_data,
-                "status": diag.get("final_status", "creative_v2"),
+                "status": diag.get("final_status", "creative"),
                 "validation_error": diag.get("validation_error", ""),
             })
 

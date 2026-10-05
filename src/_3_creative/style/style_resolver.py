@@ -14,42 +14,14 @@ from src.core.models import PipelineConfig, StyleConfig
 
 
 class CaptionStyleMode(str, Enum):
-    """Canonical renderer/layout behavior families.
-
-    Historical strings remain accepted by ``_missing_`` and the member aliases
-    below. They are adapters, not the preferred internal vocabulary.
-    """
+    """Internal renderer/layout capability families."""
 
     CLASSIC = "classic"
     EDITORIAL = "editorial"
     POLISHED = "polished"
     DYNAMIC = "dynamic"
 
-    @classmethod
-    def _missing_(cls, value: object) -> CaptionStyleMode | None:
-        if isinstance(value, str):
-            return LEGACY_STYLE_MODES.get(value.lower())
-        return None
 
-
-LEGACY_STYLE_MODES: dict[str, CaptionStyleMode] = {
-    "baseline": CaptionStyleMode.CLASSIC,
-    "v1": CaptionStyleMode.EDITORIAL,
-    "v2": CaptionStyleMode.POLISHED,
-    "v3": CaptionStyleMode.DYNAMIC,
-}
-
-LEGACY_STYLE_IDENTIFIERS: dict[CaptionStyleMode, str] = {
-    mode: legacy for legacy, mode in LEGACY_STYLE_MODES.items()
-}
-
-class StyleVersion(str, Enum):
-    """Deprecated legacy enum retained with unchanged values."""
-
-    BASELINE = "baseline"
-    V1 = "v1"
-    V2 = "v2"
-    V3 = "v3"
 
 
 @dataclass(frozen=True)
@@ -67,10 +39,6 @@ class StyleBehavior:
     max_layout_lines: int | None = None
     person_safe_threshold: float | None = None
 
-    @property
-    def version(self) -> StyleVersion:
-        """Deprecated attribute alias retained for source compatibility."""
-        return StyleVersion(legacy_style_identifier(self.mode))
 
     @property
     def is_editorial(self) -> bool:
@@ -84,10 +52,6 @@ class StyleBehavior:
     def is_dynamic(self) -> bool:
         return self.mode is CaptionStyleMode.DYNAMIC
 
-    # Deprecated property aliases retained for source compatibility.
-    is_v1 = property(lambda self: self.is_editorial)
-    is_v2 = property(lambda self: self.is_polished)
-    is_v3 = property(lambda self: self.is_dynamic)
 
 
 STYLE_BEHAVIORS = {
@@ -133,10 +97,10 @@ def select_caption_style_mode(
     return CaptionStyleMode.CLASSIC
 
 
-def style_flags(mode: CaptionStyleMode | StyleVersion | str) -> dict[str, bool]:
+def style_flags(mode: CaptionStyleMode | str) -> dict[str, bool]:
     """Return deprecated compatibility booleans for a selected mode."""
 
-    mode = CaptionStyleMode(mode.value if isinstance(mode, StyleVersion) else mode)
+    mode = CaptionStyleMode(mode)
     return {
         "style_v1": mode is CaptionStyleMode.EDITORIAL,
         "style_v2": mode is CaptionStyleMode.POLISHED,
@@ -144,11 +108,9 @@ def style_flags(mode: CaptionStyleMode | StyleVersion | str) -> dict[str, bool]:
     }
 
 
-def legacy_style_identifier(mode: CaptionStyleMode | StyleVersion | str) -> str:
-    """Serialize a mode with the unchanged historical identifier."""
-    if isinstance(mode, StyleVersion):
-        return mode.value
-    return LEGACY_STYLE_IDENTIFIERS[CaptionStyleMode(mode)]
+def renderer_mode_identifier(mode: CaptionStyleMode | str) -> str:
+    """Describe the selected runtime renderer capabilities."""
+    return CaptionStyleMode(mode).value
 
 
 def resolve_style_behavior(
@@ -209,20 +171,3 @@ def resolve_pipeline_style(config: PipelineConfig) -> tuple[PipelineConfig, Styl
         ),
     )
     return resolved, behavior
-
-
-def select_style_version(
-    style: StyleConfig | None = None,
-    *,
-    style_v1: bool = False,
-    style_v2: bool = False,
-    style_v3: bool = False,
-) -> StyleVersion:
-    """Deprecated resolver returning the unchanged historical enum."""
-    mode = select_caption_style_mode(
-        style,
-        style_v1=style_v1,
-        style_v2=style_v2,
-        style_v3=style_v3,
-    )
-    return StyleVersion(legacy_style_identifier(mode))

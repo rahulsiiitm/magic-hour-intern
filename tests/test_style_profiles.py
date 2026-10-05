@@ -28,7 +28,6 @@ from src._3_creative.style.styles import (
     apply_style_profile,
     get_word_font_role,
 )
-from src._3_creative.style.style_selector import StyleSelector
 from src._3_creative.style.style_profiles import (
     CaptionBehaviorPolicy,
     EditorialAllowance,
@@ -46,8 +45,7 @@ from src.core.models import FontRole
 
 
 class StyleProfileTests(unittest.TestCase):
-    def test_style_selector_reuses_existing_category_profiles(self):
-        selector = StyleSelector()
+    def test_resolver_reuses_existing_category_profiles(self):
         expected = {
             ContentCategory.PODCAST_INTERVIEW: ("clean-editorial", CaptionComposition.INLINE),
             ContentCategory.TALKING_HEAD: ("clean-editorial", CaptionComposition.INLINE),
@@ -61,7 +59,7 @@ class StyleProfileTests(unittest.TestCase):
         }
         for category, (preset, composition) in expected.items():
             with self.subTest(category=category):
-                profile = selector.select(category)
+                profile = resolve_style_profile(category)
                 self.assertIs(profile, resolve_style_profile(category))
                 self.assertEqual(profile.caption_style_preset, preset)
                 self.assertIs(profile.composition_policy, composition)

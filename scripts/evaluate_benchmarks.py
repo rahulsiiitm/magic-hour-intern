@@ -151,9 +151,9 @@ def parse_args() -> argparse.Namespace:
     )
     styles = parser.add_mutually_exclusive_group()
     styles.add_argument("--style-v3", action="store_true",
-                        help="Use MAGIC_HOUR_STYLE_V3 (script typography and cumulative reveal).")
+                        help="Use DYNAMIC_STYLE_DEFAULTS (script typography and cumulative reveal).")
     styles.add_argument("--style-v2", action="store_true",
-                        help="Use MAGIC_HOUR_STYLE_V2 (conventional compositing).")
+                        help="Use POLISHED_STYLE_DEFAULTS (conventional compositing).")
     styles.add_argument(
         "--style-v1",
         action="store_true",

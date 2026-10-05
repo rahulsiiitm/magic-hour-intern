@@ -18,9 +18,9 @@ from src.core.models import PipelineConfig, PipelineDiagnostics
 from src._3_creative.placement.placement import CANDIDATE_NAMES, HEAD_SAFE_THRESHOLD, ADAPTIVE_HEAD_SAFE_THRESHOLD
 from src._3_creative.style.styles import get_word_font_role, style_metadata
 from src._3_creative.style.style_resolver import (
-    StyleVersion,
+    CaptionStyleMode,
     resolve_style_behavior,
-    select_style_version,
+    select_caption_style_mode,
 )
 from src.core.models import FontRole
 from src._3_creative.typography.typography import resolve_font_pair
@@ -37,7 +37,7 @@ MANIFEST_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
 class BenchmarkStyleVariant:
     """Filesystem and display metadata for one existing benchmark variant."""
 
-    version: StyleVersion
+    version: CaptionStyleMode
     output_subfolder: str
     metadata_suffix: str
     report_suffix: str
@@ -50,22 +50,22 @@ class BenchmarkStyleVariant:
 
 
 BENCHMARK_STYLE_VARIANTS = {
-    StyleVersion.BASELINE: BenchmarkStyleVariant(
-        StyleVersion.BASELINE, "baseline_outputs", "_baseline.json", ".md",
+    CaptionStyleMode.CLASSIC: BenchmarkStyleVariant(
+        CaptionStyleMode.CLASSIC, "baseline_outputs", "_baseline.json", ".md",
         "_comparison.mp4", "summary.md", "Magic Hour", "Veed", "[DRY RUN]", "baseline",
     ),
-    StyleVersion.V1: BenchmarkStyleVariant(
-        StyleVersion.V1, "style_v1_outputs", "_style_v1.json", "_style_v1.md",
+    CaptionStyleMode.EDITORIAL: BenchmarkStyleVariant(
+        CaptionStyleMode.EDITORIAL, "style_v1_outputs", "_style_v1.json", "_style_v1.md",
         "_style_v1_comparison.mp4", "summary_style_v1.md", "Magic Hour V1", "Veed",
         "[DRY RUN STYLE V1]", "Style V1 output",
     ),
-    StyleVersion.V2: BenchmarkStyleVariant(
-        StyleVersion.V2, "style_v2_outputs", "_style_v2.json", "_style_v2.md",
+    CaptionStyleMode.POLISHED: BenchmarkStyleVariant(
+        CaptionStyleMode.POLISHED, "style_v2_outputs", "_style_v2.json", "_style_v2.md",
         "_style_v2_comparison.mp4", "summary_style_v2.md", "MAGIC HOUR STYLE V2", "Veed",
         "[DRY RUN STYLE V2]", "Style V2 output",
     ),
-    StyleVersion.V3: BenchmarkStyleVariant(
-        StyleVersion.V3, "style_v3_outputs", "_style_v3.json", "_style_v3.md",
+    CaptionStyleMode.DYNAMIC: BenchmarkStyleVariant(
+        CaptionStyleMode.DYNAMIC, "style_v3_outputs", "_style_v3.json", "_style_v3.md",
         "_style_v3_comparison.mp4", "summary_style_v3.md", "MAGIC HOUR STYLE V3", "VEED",
         "[DRY RUN STYLE V3]", "Style V3 output",
     ),
@@ -80,7 +80,7 @@ def resolve_benchmark_style_variant(
 ) -> BenchmarkStyleVariant:
     if sum((style_v1, style_v2, style_v3)) > 1:
         raise ValueError("Choose only one of --style-v1, --style-v2 and --style-v3.")
-    return BENCHMARK_STYLE_VARIANTS[select_style_version(
+    return BENCHMARK_STYLE_VARIANTS[select_caption_style_mode(
         style_v1=style_v1,
         style_v2=style_v2,
         style_v3=style_v3,

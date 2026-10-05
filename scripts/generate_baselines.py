@@ -20,7 +20,7 @@ from src.core.models import (
     VideoInfo,
 )
 from src.pipeline import run_pipeline
-from src._3_creative.style.style_resolver import StyleVersion, style_flags
+from src._3_creative.style.style_resolver import CaptionStyleMode, style_flags
 from scripts.benchmark_utils import (
     diagnostics_to_metadata,
     commit_staged_media,
@@ -59,7 +59,7 @@ def build_config(
         font_path=str(font_path),
         font_size=(
             0
-            if variant.version is StyleVersion.V3
+            if variant.version is CaptionStyleMode.DYNAMIC
             else max(1, int(video_info.height * 0.05))
         ),
         font_color="#FFFFFF",
@@ -84,7 +84,7 @@ def build_config(
         layout=layout,
         dynamic_captions=True,
         smart_placement=True,
-        behind_subject=variant.version in {StyleVersion.BASELINE, StyleVersion.V1},
+        behind_subject=variant.version in {CaptionStyleMode.CLASSIC, CaptionStyleMode.EDITORIAL},
         ai_creative=False,
         **flags,
     ), video_info
@@ -209,13 +209,13 @@ def parse_args() -> argparse.Namespace:
     )
     styles = parser.add_mutually_exclusive_group()
     styles.add_argument("--style-v3", action="store_true",
-                        help="Use MAGIC_HOUR_STYLE_V3 (script typography and cumulative reveal).")
+                        help="Use DYNAMIC_STYLE_DEFAULTS (script typography and cumulative reveal).")
     styles.add_argument("--style-v2", action="store_true",
-                        help="Use MAGIC_HOUR_STYLE_V2 (conventional compositing).")
+                        help="Use POLISHED_STYLE_DEFAULTS (conventional compositing).")
     styles.add_argument(
         "--style-v1",
         action="store_true",
-        help="Generate MAGIC_HOUR_STYLE_V1 outputs to benchmarks/style_v1_outputs/.",
+        help="Generate EDITORIAL_STYLE_DEFAULTS outputs to benchmarks/style_v1_outputs/.",
     )
     parser.add_argument(
         "--video-id",

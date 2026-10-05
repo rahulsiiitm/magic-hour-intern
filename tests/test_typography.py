@@ -15,7 +15,7 @@ from src.core.models import (
     StyleConfig, VideoInfo, Word,
 )
 from src._5_render.renderer import SubtitleRenderer
-from src._3_creative.style.styles import MAGIC_HOUR_STYLE_V2, resolve_style_fonts
+from src._3_creative.style.styles import POLISHED_STYLE_DEFAULTS, resolve_style_fonts
 from src._3_creative.typography.typography import (
     FONT_REGISTRY, FONT_PAIRS, FontPair, resolve_font_pair,
 )
@@ -75,7 +75,7 @@ class TypographyTests(unittest.TestCase):
         self.assertEqual(json.loads(json.dumps(first)), first)
 
     def test_v2_uses_pair_as_source_of_truth(self):
-        self.assertEqual(MAGIC_HOUR_STYLE_V2.font_pair, 'modern_editorial')
+        self.assertEqual(POLISHED_STYLE_DEFAULTS.font_pair, 'modern_editorial')
         source = StyleConfig(style_v2=True, font_path='ignored.ttf', editorial_font_path='ignored.ttf',
                              normal_scale=3, editorial_scale=3)
         resolved, _ = resolve_visual_config(VideoInfo(640, 360, 30, 1), source, LayoutConfig())

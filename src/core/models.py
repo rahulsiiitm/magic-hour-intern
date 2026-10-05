@@ -755,7 +755,7 @@ class PipelineDiagnostics:
     composition_policy: str | None = None
     placement_policy: str | None = None
     animation_policy: str | None = None
-    renderer_style_version: str = "baseline"
+    renderer_mode: str = "classic"
     podcast_format: PodcastFormat | None = None
     podcast_format_source: str = "not-podcast"
     creative_diagnostics: dict[str, Any] = field(default_factory=dict)

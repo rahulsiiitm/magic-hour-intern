@@ -144,11 +144,8 @@ def _default_font_path() -> str:
 @click.option("--export-srt", is_flag=True, default=False, help="Also export an .srt file.")
 @click.option("--no-highlight", is_flag=True, default=False, help="Disable current-word highlighting.")
 @click.option("--dynamic-captions", is_flag=True, default=False, help="Enable semantic caption chunking and tone-aware styling.")
-@click.option("--style", "style_version", type=click.Choice(["baseline", "v1", "v2", "v3"]),
-              default=None,
-              help="Select caption typography and animation [default: v3].")
 @click.option("--phrase-aware-chunking", is_flag=True, default=False,
-              help="Use the phrase-aware chunker with --style v3.")
+              help="Use phrase-aware speech chunking.")
 @click.option(
     "--smart-placement/--no-smart-placement",
     default=None,
@@ -176,8 +173,8 @@ def _default_font_path() -> str:
 )
 @click.option("--behind-subject", is_flag=True, default=False, help="Enable foreground-aware behind-subject compositing.")
 @click.option("--caption-diagnostics", is_flag=True, default=False, help="Print caption tone, keywords, and timing.")
-@click.option("--creative-style/--no-creative-style", default=True, help="Enable approved creative style intelligence for V3.")
-@click.option("--ai-creative/--no-ai-creative", default=True, show_default=True, help="Use local contextual caption planning (V3); --ai-palette can use vision independently.")
+@click.option("--creative-style/--no-creative-style", default=True, help="Enable approved creative style intelligence.")
+@click.option("--ai-creative/--no-ai-creative", default=True, show_default=True, help="Use local contextual caption planning; --ai-palette can use vision independently.")
 @click.option("--ai-vision/--no-ai-vision", default=True, show_default=True, help="Analyze sampled video frames with the local vision model.")
 @click.option("--ai-review", is_flag=True, help="Review sampled rendered captions with the vision model; one repair pass.")
 @click.option("--ai-palette", is_flag=True, help="Choose a subject-aware accent from verified visual evidence without changing caption geometry.")
@@ -190,7 +187,7 @@ def _default_font_path() -> str:
     "--caption-style-preset",
     type=click.Choice([preset.value for preset in CaptionStylePresetName]),
     default=None,
-    help="Apply an explicit V3 creative caption style preset.",
+    help="Select a current manual caption template.",
 )
 @click.option(
     "--preset",
@@ -241,7 +238,6 @@ def main(
     export_srt: bool,
     no_highlight: bool,
     dynamic_captions: bool,
-    style_version: str | None,
     phrase_aware_chunking: bool,
     smart_placement: bool | None,
     content_category: str | None,
@@ -280,25 +276,6 @@ def main(
     from src._3_creative.style.presets import resolve_preset
     from src._3_creative.style.style_resolver import CaptionStyleMode, style_flags
 
-    if phrase_aware_chunking and style_version != "v3":
-        raise click.ClickException("--phrase-aware-chunking requires --style v3.")
-    if caption_style_preset and style_version != "v3":
-        raise click.ClickException("--caption-style-preset requires --style v3.")
-
-    effective_style_version = style_version or "v3"
-    if effective_style_version != "v3":
-        ctx = click.get_current_context(silent=True)
-        is_explicit_ai_creative = (
-            ctx is not None
-            and ctx.get_parameter_source("ai_creative") == click.core.ParameterSource.COMMANDLINE
-        )
-        if is_explicit_ai_creative and ai_creative:
-            raise click.ClickException(
-                f"--ai-creative requires --style v3 (got --style {effective_style_version})."
-            )
-        ai_creative = False
-        ai_vision = False
-
     # -- Banner & FFmpeg check --------------------------------------
     console.print(
         f"\n[bold]Magic Hour Dynamic Subtitles[/bold] v{__version__}",
@@ -336,7 +313,7 @@ def main(
             return explicit
         return defaults.get(key, fallback)
 
-    selected_style = CaptionStyleMode(effective_style_version)
+    selected_style = CaptionStyleMode.DYNAMIC
     selected_style_flags = style_flags(selected_style)
     resolved_font = font_path or _default_font_path()
     resolved_font_size = max(
@@ -344,7 +321,7 @@ def main(
         _val(font_size, "font_size", int(video_info.height * 0.05)),
     )
     if selected_style is CaptionStyleMode.DYNAMIC and font_size is None and not preset:
-        resolved_font_size = 0  # Use V3's responsive size instead of the baseline cap.
+        resolved_font_size = 0  # Resolve typography responsively from video dimensions.
 
     style = StyleConfig(
         font_path=resolved_font,

@@ -26,10 +26,10 @@ from src._3_creative.style.style_profiles import (
 )
 from src._3_creative.style.style_resolver import (
     LEGACY_STYLE_MODES,
-    StyleVersion,
-    legacy_style_identifier,
+    CaptionStyleMode,
+    renderer_mode_identifier,
     resolve_style_behavior,
-    select_style_version,
+    select_caption_style_mode,
 )
 from scripts.benchmark_utils import (
     calculate_metrics,
@@ -211,15 +211,15 @@ def plan_renders(
     return tuple(specs)
 
 
-def _style_flags(version: StyleVersion) -> dict[str, bool]:
+def _style_flags(version: CaptionStyleMode) -> dict[str, bool]:
     return {
-        "style_v1": version is StyleVersion.V1,
-        "style_v2": version is StyleVersion.V2,
-        "style_v3": version is StyleVersion.V3,
+        "style_v1": version is CaptionStyleMode.EDITORIAL,
+        "style_v2": version is CaptionStyleMode.POLISHED,
+        "style_v3": version is CaptionStyleMode.DYNAMIC,
     }
 
 
-def build_evaluation_config(spec: RenderSpec, style_version: StyleVersion) -> tuple[PipelineConfig, Any]:
+def build_evaluation_config(spec: RenderSpec, style_version: CaptionStyleMode) -> tuple[PipelineConfig, Any]:
     flags = _style_flags(style_version)
     config, video_info = build_baseline_config(
         spec.sample.input_path,
@@ -361,8 +361,8 @@ def serialize_diagnostics(
         ),
         "behavior_policy": _json_value(asdict(policy)) if policy else None,
         "placement_preference": _json_value(asdict(preference)) if preference else None,
-        "style_version": legacy_style_identifier(
-            select_style_version(diagnostics.resolved_style)
+        "style_version": renderer_mode_identifier(
+            select_caption_style_mode(diagnostics.resolved_style)
         ),
         "manual_overrides": {
             "content_category": spec.forced_category.value if spec.forced_category else None,
@@ -498,8 +498,8 @@ def write_review_sheet(path: Path, records: Iterable[dict[str, Any]]) -> None:
 
 def render_category_policy_summary() -> str:
     availability = ", ".join(
-        legacy_style_identifier(version)
-        for version in StyleVersion
+        renderer_mode_identifier(version)
+        for version in CaptionStyleMode
         if resolve_style_behavior(**_style_flags(version)).allows_behind_subject
     )
     lines = [
@@ -554,14 +554,14 @@ def run_evaluation(
     output_root: Path,
     *,
     configurations: tuple[str, ...] = DEFAULT_CONFIGURATIONS,
-    style_version: StyleVersion = StyleVersion.V3,
+    style_version: CaptionStyleMode = CaptionStyleMode.DYNAMIC,
     forced_category: ContentCategory | None = None,
     force_manifest_categories: bool = False,
     preview_categories: tuple[ContentCategory, ...] = (),
     comparisons: bool = True,
 ) -> list[dict[str, Any]]:
     if "behind-subject" in configurations and style_version not in {
-        StyleVersion.BASELINE, StyleVersion.V1,
+        CaptionStyleMode.CLASSIC, CaptionStyleMode.EDITORIAL,
     }:
         raise ValueError("behind-subject evaluation requires --style baseline or v1")
     output_root = output_root.resolve()
@@ -635,7 +635,7 @@ def run_evaluation(
     )
     write_json(output_root / "run_summary.json", {
         "schema_version": 1,
-        "style_version": legacy_style_identifier(style_version),
+        "style_version": renderer_mode_identifier(style_version),
         "sample_count": len(samples),
         "render_count": len(records),
         "successful_render_count": sum(
@@ -668,7 +668,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "--configuration", action="append", choices=CONFIGURATIONS,
         dest="configurations",
     )
-    parser.add_argument("--style", choices=STYLE_VERSIONS, default=StyleVersion.V3.value)
+    parser.add_argument("--style", choices=STYLE_VERSIONS, default=CaptionStyleMode.DYNAMIC.value)
     parser.add_argument("--output-root", type=Path, default=DEFAULT_OUTPUT_ROOT)
     parser.add_argument("--no-comparisons", action="store_true")
     parser.add_argument("--dry-run", action="store_true")
@@ -713,7 +713,7 @@ def main(argv: list[str] | None = None) -> int:
             samples,
             args.output_root,
             configurations=configurations,
-            style_version=StyleVersion(args.style),
+            style_version=CaptionStyleMode(args.style),
             forced_category=forced,
             force_manifest_categories=args.force_manifest_categories,
             preview_categories=previews,

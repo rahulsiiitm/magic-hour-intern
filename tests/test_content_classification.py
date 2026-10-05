@@ -22,7 +22,7 @@ from src._1_understanding.content_classification import (
 from src.core.models import LayoutConfig, PipelineConfig, StyleConfig, VideoInfo, Word
 from src.pipeline import run_pipeline
 from src._3_creative.style.style_profiles import ContentCategory, StyleFamily
-from src._3_creative.style.style_selector import STYLE_SELECTOR
+from src._3_creative.style.style_profiles import resolve_style_profile
 from src._3_creative.typography.typography import FONT_REGISTRY
 
 
@@ -264,10 +264,9 @@ class PipelineClassificationTests(unittest.TestCase):
             with patch(
                 "src.pipeline.classify_video_visual",
                 return_value=GenrePrediction(VideoGenre.TECH_DEMO, .80),
-            ), patch.object(
-                STYLE_SELECTOR,
-                "select",
-                wraps=STYLE_SELECTOR.select,
+            ), patch(
+                "src.pipeline.resolve_style_profile",
+                wraps=resolve_style_profile,
             ) as select:
                 self._run(
                     config,
@@ -276,14 +275,16 @@ class PipelineClassificationTests(unittest.TestCase):
                 )
             select.assert_called_once_with(ContentCategory.PRODUCT_TECH)
             observed = diagnostics.call_args.args[0]
-            self.assertEqual(observed.caption_style_preset, "tech-premium")
-            self.assertEqual(observed.caption_style_preset_source, "automatic")
+            self.assertIsNone(observed.caption_style_preset)
+            self.assertEqual(observed.caption_style_preset_source, "none")
             self.assertEqual(observed.composition_policy, "inline")
-            self.assertEqual(observed.animation_policy, "restrained")
-            self.assertEqual(observed.renderer_style_version, "v3")
+            self.assertEqual(observed.animation_policy, "v3-base/low")
+            self.assertEqual(observed.renderer_mode, "dynamic")
             self.assertEqual(len(rendered), 1)
             rendered_style = rendered[0]["style"]
-            self.assertIs(rendered_style, observed.resolved_style)
+            # Execution may seal a copy after palette/geometry approval.
+            self.assertEqual(rendered_style.font_path, observed.resolved_style.font_path)
+            self.assertEqual(rendered_style.font_color, observed.resolved_style.font_color)
             self.assertEqual(
                 rendered_style.font_path,
                 str(FONT_REGISTRY["space_grotesk_medium"].path),
@@ -316,7 +317,7 @@ class PipelineClassificationTests(unittest.TestCase):
                 self._run(config, diagnostics)
             observed = diagnostics.call_args.args[0]
             self.assertIs(observed.content_classification.category, ContentCategory.OTHER)
-            self.assertEqual(observed.caption_style_preset, "universal-fallback")
+            self.assertIsNone(observed.caption_style_preset)
             self.assertEqual(observed.resolved_layout.position, "bottom-center-safe")
 
     def test_automatic_categories_produce_distinct_resolved_visual_styles(self):
@@ -350,7 +351,10 @@ class PipelineClassificationTests(unittest.TestCase):
         product, podcast = observed
         self.assertIs(product.content_classification.category, ContentCategory.PRODUCT_TECH)
         self.assertIs(podcast.content_classification.category, ContentCategory.PODCAST_INTERVIEW)
-        self.assertNotEqual(product.caption_style_preset, podcast.caption_style_preset)
+        # Classification may adapt typography, but cannot select a manual design.
+        self.assertIsNone(product.caption_style_preset)
+        self.assertIsNone(podcast.caption_style_preset)
+        self.assertNotEqual(product.style_profile, podcast.style_profile)
         self.assertNotEqual(product.resolved_style.font_path, podcast.resolved_style.font_path)
         self.assertNotEqual(
             product.resolved_style.editorial_font_path,
@@ -360,7 +364,7 @@ class PipelineClassificationTests(unittest.TestCase):
             product.resolved_style.highlight_color,
             podcast.resolved_style.highlight_color,
         )
-        self.assertNotEqual(
+        self.assertEqual(
             product.resolved_style.caption_enter_duration_ms,
             podcast.resolved_style.caption_enter_duration_ms,
         )
@@ -428,21 +432,6 @@ class PipelineClassificationTests(unittest.TestCase):
             self.assertTrue(config.style_v3)
             self.assertTrue(config.dynamic_captions)
 
-    def test_cli_explicit_style_overrides_automatic_v3_default(self):
-        with tempfile.TemporaryDirectory() as temp:
-            source = Path(temp) / "in.mp4"
-            source.touch()
-            with patch("src._0_media.ffmpeg.get_ffmpeg_exe", return_value="ffmpeg"), \
-                 patch("src._0_media.ffmpeg.get_ffmpeg_version", return_value="test"), \
-                 patch("src._0_media.ffmpeg.get_video_info", return_value=VideoInfo(640, 360, 30, 1)), \
-                 patch("src.pipeline.run_pipeline") as pipeline:
-                result = CliRunner().invoke(main, [
-                    str(source), "--auto-classify-content", "--style", "baseline",
-                ])
-            self.assertEqual(result.exit_code, 0, result.output)
-            config = pipeline.call_args.args[0]
-            self.assertFalse(config.style_v3)
-            self.assertFalse(config.dynamic_captions)
 
     def test_classifier_mode_validation(self):
         with tempfile.TemporaryDirectory() as temp:

@@ -12,18 +12,17 @@ from src._3_creative.style.presets import (
 )
 from src._3_creative.style.style_resolver import (
     CaptionStyleMode,
-    StyleVersion,
-    legacy_style_identifier,
+    renderer_mode_identifier,
     resolve_pipeline_style,
     resolve_style_behavior,
-    select_style_version,
+    select_caption_style_mode,
     style_flags,
 )
 from scripts.benchmark_utils import resolve_benchmark_style_variant
 
 
 class StyleResolutionTests(unittest.TestCase):
-    def test_semantic_modes_are_canonical_and_legacy_strings_still_parse(self):
+    def test_semantic_modes_are_canonical_and_retired_strings_are_rejected(self):
         expected = {
             "baseline": CaptionStyleMode.CLASSIC,
             "v1": CaptionStyleMode.EDITORIAL,
@@ -36,21 +35,18 @@ class StyleResolutionTests(unittest.TestCase):
         )
         for legacy, mode in expected.items():
             with self.subTest(legacy=legacy):
-                self.assertIs(CaptionStyleMode(legacy), mode)
-                self.assertEqual(legacy_style_identifier(mode), legacy)
+                with self.assertRaises(ValueError):
+                    CaptionStyleMode(legacy)
+                self.assertIs(CaptionStyleMode(mode.value), mode)
+                self.assertEqual(renderer_mode_identifier(mode), mode.value)
 
-    def test_deprecated_version_enum_retains_legacy_values(self):
-        self.assertEqual(
-            [version.value for version in StyleVersion],
-            ["baseline", "v1", "v2", "v3"],
-        )
 
     def test_version_precedence_matches_legacy_pipeline(self):
         style = StyleConfig(style_v1=True, style_v2=True)
-        self.assertIs(select_style_version(style), StyleVersion.V2)
+        self.assertIs(select_caption_style_mode(style), CaptionStyleMode.POLISHED)
         self.assertIs(
-            select_style_version(style, style_v3=True),
-            StyleVersion.V3,
+            select_caption_style_mode(style, style_v3=True),
+            CaptionStyleMode.DYNAMIC,
         )
 
     def test_pipeline_resolution_is_copy_on_write(self):
@@ -83,11 +79,11 @@ class StyleResolutionTests(unittest.TestCase):
         self.assertTrue(resolved.smart_placement)
 
     def test_flags_round_trip_all_current_versions(self):
-        for version in StyleVersion:
+        for version in CaptionStyleMode:
             with self.subTest(version=version):
                 flags = style_flags(version)
                 behavior = resolve_style_behavior(**flags)
-                self.assertIs(behavior.version, version)
+                self.assertIs(behavior.mode, version)
 
     def test_benchmark_variant_mapping_preserves_paths(self):
         variant = resolve_benchmark_style_variant(style_v3=True)

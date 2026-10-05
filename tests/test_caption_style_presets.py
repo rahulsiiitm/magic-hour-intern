@@ -242,7 +242,7 @@ class CaptionStylePresetTests(unittest.TestCase):
         self.assertIsNone(config.caption_style_preset)
         self.assertEqual(typography.primary_font.key, "montserrat_bold")
         self.assertEqual(typography.highlight_font.key, "allura_regular")
-        self.assertTrue(behavior.is_v3)
+        self.assertTrue(behavior.is_dynamic)
         with self.assertRaisesRegex(ValueError, "require the V3 renderer"):
             apply_caption_style_preset(StyleConfig(), "clean-editorial")
 

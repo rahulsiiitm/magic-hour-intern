@@ -21,7 +21,7 @@ from src.core.models import (Caption, FontRole, LayoutConfig, PipelineConfig,
 from src.pipeline import run_pipeline, _validate_state_coverage
 from src._5_render.renderer import SubtitleRenderer
 from src._3_creative.placement.placement import PlacementPlanner
-from src._3_creative.style.styles import MAGIC_HOUR_STYLE_V3, get_word_font_role
+from src._3_creative.style.styles import DYNAMIC_STYLE_DEFAULTS, get_word_font_role
 from src._3_creative.typography.typography import (FONT_REGISTRY, FontPair, measure_text, measure_word,
                                             resolve_font_pair)
 from scripts.generate_baselines import build_config, generate

@@ -3,11 +3,11 @@ from pathlib import Path
 from web.server import build_pipeline_config
 
 
-def test_creative_v2_uses_profile_routing_without_free_form_planner(tmp_path):
+def test_creative_uses_profile_routing_without_free_form_planner(tmp_path):
     config = build_pipeline_config(
         Path("input.mp4"),
         tmp_path / "output.mp4",
-        {"engine": "creative_v2", "preset": "auto"},
+        {"engine": "creative", "preset": "auto"},
         device="cpu",
         compute_type="int8",
     )
@@ -21,24 +21,24 @@ def test_creative_v2_uses_profile_routing_without_free_form_planner(tmp_path):
     assert config.caption_style_preset is None
 
 
-def test_manual_preset_overrides_creative_v2_auto_template(tmp_path):
+def test_manual_preset_overrides_creative_auto_template(tmp_path):
     config = build_pipeline_config(
         Path("input.mp4"),
         tmp_path / "output.mp4",
-        {"engine": "creative_v2", "preset": "tech-premium"},
+        {"engine": "creative", "preset": "handwritten_hero"},
         device="cpu",
         compute_type="int8",
     )
 
     assert config.auto_classify_content is True
-    assert config.caption_style_preset == "tech-premium"
+    assert config.caption_style_preset == "handwritten_hero"
 
 
-def test_standard_v3_does_not_enable_profile_routing(tmp_path):
+def test_normal_does_not_enable_profile_routing(tmp_path):
     config = build_pipeline_config(
         Path("input.mp4"),
         tmp_path / "output.mp4",
-        {"engine": "standard_v3", "preset": "auto"},
+        {"engine": "normal", "preset": "auto"},
         device="cpu",
         compute_type="int8",
     )

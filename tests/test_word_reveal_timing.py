@@ -7,9 +7,9 @@ from src.core.models import Caption, LayoutConfig, StyleConfig, VideoInfo, Word
 from src._3_creative.style.styles import (
     FontRole,
     get_word_font_role,
-    resolve_style_v1_config,
-    resolve_style_v2_config,
-    resolve_style_v3_config,
+    resolve_editorial_style,
+    resolve_polished_style,
+    resolve_dynamic_style,
 )
 
 
@@ -45,7 +45,7 @@ class WordRevealTimingTests(unittest.TestCase):
             self.assertAlmostEqual(first_states[w.text], w.start, places=4)
 
     def test_02_v3_resolves_to_130ms(self):
-        resolved = resolve_style_v3_config(self.video, StyleConfig())
+        resolved = resolve_dynamic_style(self.video, StyleConfig())
         self.assertEqual(resolved.word_reveal_delay_ms, 130)
 
     def test_03_raw_word_timestamps_remain_untouched(self):
@@ -152,8 +152,8 @@ class WordRevealTimingTests(unittest.TestCase):
                 )
 
     def test_13_legacy_styles_remain_unchanged(self):
-        v1 = resolve_style_v1_config(self.video, StyleConfig(style_v1=True))
-        v2 = resolve_style_v2_config(self.video, StyleConfig(style_v2=True))
+        v1 = resolve_editorial_style(self.video, StyleConfig(style_v1=True))
+        v2 = resolve_polished_style(self.video, StyleConfig(style_v2=True))
         default = StyleConfig()
         self.assertEqual(v1.word_reveal_delay_ms, 0)
         self.assertEqual(v2.word_reveal_delay_ms, 0)
@@ -194,11 +194,11 @@ class WordRevealTimingTests(unittest.TestCase):
     def test_17_white_glow_defaults_and_resolution(self):
         default = StyleConfig()
         self.assertFalse(default.white_glow_enabled)
-        v1 = resolve_style_v1_config(self.video, StyleConfig(style_v1=True))
+        v1 = resolve_editorial_style(self.video, StyleConfig(style_v1=True))
         self.assertFalse(v1.white_glow_enabled)
-        v2 = resolve_style_v2_config(self.video, StyleConfig(style_v2=True))
+        v2 = resolve_polished_style(self.video, StyleConfig(style_v2=True))
         self.assertFalse(v2.white_glow_enabled)
-        v3 = resolve_style_v3_config(self.video, StyleConfig(style_v3=True))
+        v3 = resolve_dynamic_style(self.video, StyleConfig(style_v3=True))
         self.assertTrue(v3.white_glow_enabled)
         self.assertEqual(v3.white_glow_alpha, 55)
         self.assertEqual(v3.white_glow_highlight_alpha, 75)

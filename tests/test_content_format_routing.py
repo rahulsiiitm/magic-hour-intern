@@ -226,7 +226,7 @@ def test_pipeline_routes_semantics_and_presentation_independently(tmp_path):
 
 def test_web_server_build_pipeline_config_content_format():
     params = {
-        "engine": "creative_v2",
+        "engine": "creative",
         "content_format": "educational-tutorial",
     }
     cfg = build_pipeline_config("in.mp4", "out.mp4", params, device="cpu", compute_type="int8")
@@ -236,7 +236,7 @@ def test_web_server_build_pipeline_config_content_format():
 
     # "auto" or empty normalizes to None
     params_auto = {
-        "engine": "creative_v2",
+        "engine": "creative",
         "content_format": "auto",
     }
     cfg_auto = build_pipeline_config("in.mp4", "out.mp4", params_auto, device="cpu", compute_type="int8")

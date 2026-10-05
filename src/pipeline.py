@@ -94,11 +94,11 @@ from src.core.pipeline_support import (
     _enforce_bottom_safe_margin,
     _print_per_plan_diagnostics,
 )
-from src._3_creative.style.style_resolver import legacy_style_identifier, resolve_pipeline_style
-from src._3_creative.style.style_selector import STYLE_SELECTOR
+from src._3_creative.style.style_resolver import renderer_mode_identifier, resolve_pipeline_style
 from src._3_creative.style.template_registry import resolve_production_template
 from src._3_creative.style.style_profiles import (
     ContentCategory,
+    resolve_style_profile,
     PlacementPolicyType,
     PodcastFormat,
     SubtitleMode,
@@ -374,7 +374,7 @@ def run_pipeline(
             "manual" if config.caption_behavior_override is not None else "category"
         )
     if semantic_category is not None:
-        profile = STYLE_SELECTOR.select(semantic_category)
+        profile = resolve_style_profile(semantic_category)
         if profile.placement_policy is not PlacementPolicyType.BOTTOM_CENTER_SAFE:
             raise ValueError(f"Placement policy not implemented: {profile.placement_policy.value}")
         if style_behavior.is_dynamic and profile.composition_policy is not None:
@@ -1126,12 +1126,12 @@ def run_pipeline(
                 else ()
             )
 
-            is_creative_v3_production = (
+            is_creative_production = (
                 style_behavior.is_dynamic
                 and not is_normal_mode
             )
 
-            if is_creative_v3_production or is_normal_mode:
+            if is_creative_production or is_normal_mode:
                 try:
                     from src._3_creative.planning.creative_plan_compiler import (
                         compile_creative_plan,
@@ -1495,7 +1495,7 @@ def run_pipeline(
             if behavior_policy is not None else ""
         )
     elif semantic_category is not None:
-        animation_policy = legacy_style_identifier(style_behavior.mode)
+        animation_policy = renderer_mode_identifier(style_behavior.mode)
 
     if config.auto_classify_content:
         print("\n## AUTO STYLE")
@@ -1537,7 +1537,7 @@ def run_pipeline(
             f"({'smart' if config.smart_placement else resolved_layout.position})"
         )
         print(f"Animation policy: {animation_policy or 'legacy'}")
-        print(f"Renderer: {legacy_style_identifier(style_behavior.mode)}")
+        print(f"Renderer: {renderer_mode_identifier(style_behavior.mode)}")
         plan_status = (
             creative_diagnostics.get("contextual", {}).get("status")
             if (config.ai_creative or config.creative_plan)
@@ -1548,7 +1548,7 @@ def run_pipeline(
         comp_name = composition_policy.composition.value if composition_policy else "default"
         place_name = "smart" if config.smart_placement else resolved_layout.position
         anim_name = animation_policy or "legacy"
-        rend_name = legacy_style_identifier(style_behavior.mode)
+        rend_name = renderer_mode_identifier(style_behavior.mode)
         norm_font = Path(resolved_style.font_path).stem if resolved_style.font_path else "default"
         hero_font = Path(resolved_style.editorial_font_path).stem if resolved_style.editorial_font_path else norm_font
         print(
@@ -1761,7 +1761,7 @@ def run_pipeline(
                 profile.placement_policy.value if profile is not None else None
             ),
             animation_policy=animation_policy,
-            renderer_style_version=legacy_style_identifier(style_behavior.mode),
+            renderer_mode=renderer_mode_identifier(style_behavior.mode),
             podcast_format=podcast_format,
             podcast_format_source=podcast_format_source,
             occupancy=occupancy_diagnostics,

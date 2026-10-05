@@ -139,13 +139,6 @@ class DynamicStyleDefinition:
 
 DYNAMIC_STYLE_DEFAULTS = DynamicStyleDefinition()
 
-# Deprecated source compatibility aliases.
-StyleV1Definition = EditorialStyleDefinition
-StyleV2Definition = PolishedStyleDefinition
-StyleV3Definition = DynamicStyleDefinition
-MAGIC_HOUR_STYLE_V1 = EDITORIAL_STYLE_DEFAULTS
-MAGIC_HOUR_STYLE_V2 = POLISHED_STYLE_DEFAULTS
-MAGIC_HOUR_STYLE_V3 = DYNAMIC_STYLE_DEFAULTS
 
 
 def apply_style_profile(style: StyleConfig, profile: StyleProfile | None) -> StyleConfig:
@@ -448,10 +441,6 @@ def resolve_editorial_style(
     ))
 
 
-# Deprecated function aliases retained for external callers and historical tests.
-resolve_style_v1_config = resolve_editorial_style
-resolve_style_v2_config = resolve_polished_style
-resolve_style_v3_config = resolve_dynamic_style
 
 
 

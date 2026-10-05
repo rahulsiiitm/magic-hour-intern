@@ -18,7 +18,7 @@ from src._4_layout.layout import LayoutEngine, resolve_visual_config
 from src.core.models import Caption, FontRole, LayoutConfig, PipelineConfig, StyleConfig, VideoInfo, Word
 from src.pipeline import run_pipeline
 from src._5_render.renderer import SubtitleRenderer
-from src._3_creative.style.styles import MAGIC_HOUR_STYLE_V1, MAGIC_HOUR_STYLE_V2, get_word_font_role
+from src._3_creative.style.styles import EDITORIAL_STYLE_DEFAULTS, POLISHED_STYLE_DEFAULTS, get_word_font_role
 from scripts.generate_baselines import build_config, generate
 from scripts.evaluate_benchmarks import evaluate
 
@@ -41,8 +41,8 @@ class StyleV2Tests(unittest.TestCase):
     def test_opt_in_and_v1_pixel_snapshot(self):
         self.assertFalse(StyleConfig().style_v2)
         self.assertFalse(self.style.style_v1)
-        self.assertEqual(MAGIC_HOUR_STYLE_V1.editorial_scale, 1.14)
-        self.assertEqual(MAGIC_HOUR_STYLE_V1.active_scale_delta, .05)
+        self.assertEqual(EDITORIAL_STYLE_DEFAULTS.editorial_scale, 1.14)
+        self.assertEqual(EDITORIAL_STYLE_DEFAULTS.active_scale_delta, .05)
         video = VideoInfo(640, 360, 30, 2)
         style, layout = resolve_visual_config(video, StyleConfig(style_v1=True), LayoutConfig(margin_x=64))
         plans = analyze_captions([Caption([Word('This', 0, .2), Word('massive', .2, .6), Word('machine', .6, 1)])])

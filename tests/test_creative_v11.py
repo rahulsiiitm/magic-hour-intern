@@ -62,7 +62,7 @@ from src._3_creative.style.style_library import (
     select_creative_style,
 )
 from src._3_creative.style.style_profiles import ContentCategory, MotionIntensity
-from src._3_creative.style.styles import get_word_font_role, resolve_style_v3_config
+from src._3_creative.style.styles import get_word_font_role, resolve_dynamic_style
 from src._3_creative.typography.typography import FONT_REGISTRY, FontConfig
 
 
@@ -199,7 +199,7 @@ def test_08_one_caption_does_not_use_multiple_decorative_fonts():
 
 def test_09_final_visual_block_is_correctly_centered():
     video = VideoInfo(width=1920, height=1080, fps=30, duration=10.0)
-    base_style = resolve_style_v3_config(video, StyleConfig(font_path="assets/fonts/Montserrat/static/Montserrat-Bold.ttf"))
+    base_style = resolve_dynamic_style(video, StyleConfig(font_path="assets/fonts/Montserrat/static/Montserrat-Bold.ttf"))
     profile = CreativeProfile(
         category=ContentCategory.PODCAST_INTERVIEW,
         mood=Mood.REFLECTIVE,
@@ -227,7 +227,7 @@ def test_09_final_visual_block_is_correctly_centered():
 
 def test_10_allura_containing_caption_remains_visually_centered():
     video = VideoInfo(width=1920, height=1080, fps=30, duration=10.0)
-    base_style = resolve_style_v3_config(video, StyleConfig(font_path="assets/fonts/Montserrat/static/Montserrat-Bold.ttf"))
+    base_style = resolve_dynamic_style(video, StyleConfig(font_path="assets/fonts/Montserrat/static/Montserrat-Bold.ttf"))
     profile = CreativeProfile(
         category=ContentCategory.PODCAST_INTERVIEW,
         mood=Mood.REFLECTIVE,
@@ -252,7 +252,7 @@ def test_10_allura_containing_caption_remains_visually_centered():
 
 def test_11_multiline_mixed_font_caption_remains_centered():
     video = VideoInfo(width=1920, height=1080, fps=30, duration=10.0)
-    base_style = resolve_style_v3_config(video, StyleConfig(font_path="assets/fonts/Montserrat/static/Montserrat-Bold.ttf"))
+    base_style = resolve_dynamic_style(video, StyleConfig(font_path="assets/fonts/Montserrat/static/Montserrat-Bold.ttf"))
     profile = CreativeProfile(
         category=ContentCategory.PODCAST_INTERVIEW,
         mood=Mood.REFLECTIVE,
@@ -312,7 +312,7 @@ def test_13_emotion_modulation_cannot_change_anchor():
 
 def test_14_emotion_modulation_cannot_change_base_xy():
     video = VideoInfo(width=1920, height=1080, fps=30, duration=10.0)
-    base_style = resolve_style_v3_config(video, StyleConfig(font_path="assets/fonts/Montserrat/static/Montserrat-Bold.ttf"))
+    base_style = resolve_dynamic_style(video, StyleConfig(font_path="assets/fonts/Montserrat/static/Montserrat-Bold.ttf"))
     profile = CreativeProfile(
         category=ContentCategory.PODCAST_INTERVIEW,
         mood=Mood.REFLECTIVE,

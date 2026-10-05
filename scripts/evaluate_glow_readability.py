@@ -21,7 +21,7 @@ if __package__ in {None, ""}:
 import src.pipeline as pipeline_module
 from src._4_layout.layout import BOTTOM_CENTER_SAFE
 from src.core.models import PipelineConfig, StyleConfig, VideoInfo
-from src._3_creative.style.style_resolver import StyleVersion, select_style_version
+from src._3_creative.style.style_resolver import CaptionStyleMode, select_caption_style_mode
 from scripts.benchmark_utils import write_json, write_text_atomic
 from scripts.evaluate_benchmarks import create_comparison_video
 from scripts.evaluate_caption_visuals import VisualSample, discover_manifest
@@ -77,7 +77,7 @@ def apply_glow_variant(style: StyleConfig, name: str) -> StyleConfig:
     variant = resolve_glow_variant(name)
     if variant.production_baseline:
         return style
-    if select_style_version(style) is not StyleVersion.V3:
+    if select_caption_style_mode(style) is not CaptionStyleMode.DYNAMIC:
         raise ValueError("glow readability variants require the V3 renderer")
     return replace(
         style,

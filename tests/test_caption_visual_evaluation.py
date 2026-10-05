@@ -22,7 +22,7 @@ from src.core.models import (
     Word,
 )
 from src._3_creative.style.style_profiles import ContentCategory
-from src._3_creative.style.style_resolver import StyleVersion
+from src._3_creative.style.style_resolver import CaptionStyleMode
 from scripts.evaluate_caption_visuals import (
     RenderSpec,
     VisualSample,
@@ -169,7 +169,7 @@ class ConfigurationTests(unittest.TestCase):
             Path("out.mp4"),
             ContentCategory.CINEMATIC_STORY,
         )
-        resolved, _ = build_evaluation_config(spec, StyleVersion.V3)
+        resolved, _ = build_evaluation_config(spec, CaptionStyleMode.DYNAMIC)
 
         self.assertEqual(resolved.content_category, ContentCategory.CINEMATIC_STORY)
         self.assertFalse(resolved.auto_classify_content)
@@ -179,7 +179,7 @@ class ConfigurationTests(unittest.TestCase):
         config = PipelineConfig("in.mp4", "out.mp4", StyleConfig(), LayoutConfig(), ai_creative=False)
         build_baseline.return_value = (config, VideoInfo(640, 360, 30, 1))
         spec = RenderSpec(_sample(Path("in.mp4")), "category-policy", Path("out.mp4"))
-        resolved, _ = build_evaluation_config(spec, StyleVersion.V3)
+        resolved, _ = build_evaluation_config(spec, CaptionStyleMode.DYNAMIC)
 
         self.assertIsNone(resolved.content_category)
         self.assertTrue(resolved.auto_classify_content)
@@ -189,7 +189,7 @@ class ConfigurationTests(unittest.TestCase):
         config = PipelineConfig("in.mp4", "out.mp4", StyleConfig(), LayoutConfig(), ai_creative=False)
         build_baseline.return_value = (config, VideoInfo(640, 360, 30, 1))
         spec = RenderSpec(_sample(Path("in.mp4")), "control", Path("out.mp4"))
-        resolved, _ = build_evaluation_config(spec, StyleVersion.V3)
+        resolved, _ = build_evaluation_config(spec, CaptionStyleMode.DYNAMIC)
 
         self.assertIsNone(resolved.content_category)
         self.assertFalse(resolved.auto_classify_content)

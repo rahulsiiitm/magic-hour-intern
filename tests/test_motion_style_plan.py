@@ -406,7 +406,7 @@ def test_v3_layer4_architecture_guard_no_direct_motion_style_reads():
 
     for line_no, line in enumerate(lines, start=1):
         stripped = line.strip()
-        if "if self.style_behavior.is_v3:" in stripped and not in_build_dynamic_v3:
+        if "if self.style_behavior.is_dynamic:" in stripped and not in_build_dynamic_v3:
             in_build_dynamic_v3 = True
         elif in_build_dynamic_v3 and (stripped.startswith("for active_index, active_word in enumerate(words):") or stripped.startswith("def ") or stripped.startswith("class ")):
             in_build_dynamic_v3 = False

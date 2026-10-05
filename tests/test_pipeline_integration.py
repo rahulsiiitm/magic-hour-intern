@@ -81,7 +81,7 @@ class PipelineIntegrationTests(unittest.TestCase):
             content_category="podcast-interview",
         )
         resolved_config, behavior = resolve_pipeline_style(config)
-        self.assertTrue(behavior.is_v3)
+        self.assertTrue(behavior.is_dynamic)
         policy = resolve_caption_behavior_policy(ContentCategory.PODCAST_INTERVIEW)
         self.assertTrue(policy.smart_placement_preferred)
 
@@ -290,8 +290,8 @@ class PipelineIntegrationTests(unittest.TestCase):
             layout=LayoutConfig(),
         )
         _res_config, behavior = resolve_pipeline_style(config)
-        self.assertTrue(behavior.is_v1)
-        self.assertFalse(behavior.is_v3)
+        self.assertTrue(behavior.is_editorial)
+        self.assertFalse(behavior.is_dynamic)
 
     # 23. Deterministic output for identical inputs
     def test_deterministic_output_for_identical_inputs(self):
