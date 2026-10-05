@@ -15,8 +15,8 @@ import json
 from collections import Counter
 from pathlib import Path
 
-from src.compositor import compose
-from src.ffmpeg import get_video_info
+from src._5_render.compositor import compose
+from src._0_media.ffmpeg import get_video_info
 from src._4_layout.layout import LayoutEngine
 from src.core.models import VisionConfig
 from src._3_creative.placement.podcast_placement import (
@@ -26,7 +26,7 @@ from src._3_creative.placement.podcast_placement import (
     RIGHT_MIDDLE,
     PodcastPlacementPlanner,
 )
-from src.vision import VisionAnalyzer
+from src._1_understanding.vision import VisionAnalyzer
 from scripts.evaluate_benchmarks import create_comparison_video
 from scripts.podcast_stability_evaluation import _style_and_layout
 from scripts.evaluate_mvp_candidates import prepare

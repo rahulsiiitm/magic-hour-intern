@@ -23,8 +23,8 @@ from src._3_creative.planning.caption_analysis import V3_HERO_REJECT, normalize_
 from src._4_layout.caption_composition import CaptionComposition as Composition
 from src._4_layout.caption_composition import CaptionCompositionPolicy
 from src._3_creative.style.caption_style_presets import apply_caption_style_preset, resolve_caption_style_preset
-from src.compositor import compose, normalise_timeline
-from src.ffmpeg import get_ffmpeg_exe, get_video_info, run_ffmpeg
+from src._5_render.compositor import compose, normalise_timeline
+from src._0_media.ffmpeg import get_ffmpeg_exe, get_video_info, run_ffmpeg
 from src._4_layout.layout import LayoutEngine
 from src.core.models import LayoutConfig, PipelineConfig, StyleConfig, Word
 from src.pipeline import run_pipeline

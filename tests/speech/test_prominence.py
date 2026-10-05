@@ -4,7 +4,7 @@ import numpy as np
 
 from src._3_creative.planning.caption_analysis import analyze_captions
 from src.core.models import Caption, SemanticFontRole, Word
-from src.speech.prominence import (
+from src._2_speech.prominence import (
     WordProminence,
     analyze_word_prominence,
     apply_word_prominence,

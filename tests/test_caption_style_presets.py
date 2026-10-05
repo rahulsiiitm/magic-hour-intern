@@ -326,9 +326,9 @@ class CaptionStylePresetTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             source = Path(temp) / "input.mp4"
             source.touch()
-            with patch("src.ffmpeg.get_ffmpeg_exe", return_value="ffmpeg"), \
-                 patch("src.ffmpeg.get_ffmpeg_version", return_value="test"), \
-                 patch("src.ffmpeg.get_video_info", return_value=self.video), \
+            with patch("src._0_media.ffmpeg.get_ffmpeg_exe", return_value="ffmpeg"), \
+                 patch("src._0_media.ffmpeg.get_ffmpeg_version", return_value="test"), \
+                 patch("src._0_media.ffmpeg.get_video_info", return_value=self.video), \
                  patch("src.pipeline.run_pipeline") as pipeline:
                 result = CliRunner().invoke(main, [
                     str(source), "--style", "v3",

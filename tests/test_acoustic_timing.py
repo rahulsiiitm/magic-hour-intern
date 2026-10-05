@@ -14,14 +14,14 @@ except ImportError:
 
 
 from src._3_creative.planning.caption_analysis import analyze_captions
-from src.compositor import _compose_normal, compose
-from src.ffmpeg import run_ffmpeg
+from src._5_render.compositor import _compose_normal, compose
+from src._0_media.ffmpeg import run_ffmpeg
 from src._4_layout.layout import LayoutEngine, resolve_visual_config
 from src.core.models import Caption, FontRole, LayoutConfig, PipelineConfig, StyleConfig, VideoInfo, Word
-from src.speech.alignment import _align_emissions, _alignment_text, _audio_time_offset, _ctc_path
+from src._2_speech.alignment import _align_emissions, _alignment_text, _audio_time_offset, _ctc_path
 from src.pipeline import run_pipeline
 from src._3_creative.style.styles import resolve_style_v3_config
-from src.speech.transcription import _transcribe_with_model, transcribe
+from src._2_speech.transcription import _transcribe_with_model, transcribe
 
 
 class AcousticTimingTests(unittest.TestCase):
@@ -92,9 +92,9 @@ class AcousticTimingTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             audio = Path(temp) / 'audio.mp3'
             audio.write_bytes(b'audio')
-            with patch('src.speech.transcription._cuda_available', return_value=False), \
-                 patch('src.speech.transcription._load_model'), \
-                 patch('src.speech.transcription._transcribe_with_model') as run:
+            with patch('src._2_speech.transcription._cuda_available', return_value=False), \
+                 patch('src._2_speech.transcription._load_model'), \
+                 patch('src._2_speech.transcription._transcribe_with_model') as run:
                 with self.assertWarns(RuntimeWarning):
                     transcribe(audio, speech_timing=True)
                 self.assertTrue(run.call_args.kwargs['speech_timing'])

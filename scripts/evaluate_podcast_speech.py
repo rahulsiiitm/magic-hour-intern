@@ -13,7 +13,7 @@ import cv2
 import numpy as np
 
 from src._4_layout.caption_composition import CaptionComposition, CaptionCompositionPolicy
-from src.compositor import compose, normalise_timeline
+from src._5_render.compositor import compose, normalise_timeline
 from src._4_layout.layout import LayoutEngine
 from src.core.models import Placement, VisionConfig
 from src._3_creative.placement.podcast_placement import (
@@ -22,7 +22,7 @@ from src._3_creative.placement.podcast_placement import (
 )
 from src._1_understanding.vision import derive_upper_person_region
 from src._5_render.renderer import SubtitleRenderer
-from src.vision import VisionAnalyzer
+from src._1_understanding.vision import VisionAnalyzer
 from scripts.evaluate_benchmarks import create_comparison_video
 from scripts.evaluate_mvp_candidates import prepare, fingerprint
 from scripts.podcast_stability_evaluation import probe_plans

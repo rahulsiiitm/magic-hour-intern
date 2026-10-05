@@ -7,20 +7,20 @@ import pytest
 from click.testing import CliRunner
 
 from src._3_creative.style.caption_style_presets import CaptionStylePresetName
-from src.classification_evaluation import (
+from src._1_understanding.classification_evaluation import (
     ClassificationMetrics,
     ClassificationSample,
     evaluate_classifier,
 )
 from src.cli import main
-from src.understanding.content_classification import (
+from src._1_understanding.content_classification import (
     ContentClassification,
     GenreCandidate,
     GenrePrediction,
     VideoGenre,
     genre_to_content_category,
 )
-from src.understanding.content_profile import (
+from src._1_understanding.content_profile import (
     ContentFormat,
     PresentationFormat,
     category_to_content_format,
@@ -30,7 +30,7 @@ from src.understanding.content_profile import (
 from src._3_creative.semantics.creative_profile import VisualCharacter, VisualDensity
 from src.core.models import LayoutConfig, PipelineConfig, StyleConfig, VideoInfo, Word
 from src.pipeline import run_pipeline
-from src.speech.prominence import WordProminence
+from src._2_speech.prominence import WordProminence
 from src._3_creative.style.style_profiles import ContentCategory
 from web.server import build_pipeline_config
 

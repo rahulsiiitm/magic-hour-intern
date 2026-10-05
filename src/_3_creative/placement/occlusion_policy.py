@@ -20,7 +20,6 @@ from src.core.models import (
     VideoInfo,
 )
 from .placement import region_score
-from ..._5_render.renderer import SubtitleRenderer
 
 
 MIN_TEXT_INTERSECTION = 0.02
@@ -268,6 +267,8 @@ class OcclusionPlanner:
         max_occlusion: float = 0.45,
     ) -> None:
         self.video = video
+        # Load rasterization only when planning occlusion, after module setup.
+        from ..._5_render.renderer import SubtitleRenderer
         self.renderer = SubtitleRenderer(video, style)
         self.analyses = analyses
         self.min_overlap = min_overlap

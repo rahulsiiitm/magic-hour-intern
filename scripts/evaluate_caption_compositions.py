@@ -24,7 +24,7 @@ from src._3_creative.style.caption_style_presets import (
     caption_style_preset_metadata,
     resolve_caption_style_preset,
 )
-from src.ffmpeg import get_video_info
+from src._0_media.ffmpeg import get_video_info
 from src._4_layout.layout import LayoutEngine, resolve_visual_config
 from src.core.models import Caption, LayoutConfig, StyleConfig, Word
 from src._5_render.renderer import SubtitleRenderer

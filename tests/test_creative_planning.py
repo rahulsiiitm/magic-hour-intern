@@ -129,14 +129,14 @@ def test_content_profile_reaches_direction_planning(setup):
 
 
 def test_runtime_applies_and_replays_without_network(setup):
-    with patch("src.creative_planning.runtime.LocalJsonProvider", return_value=OfflineProvider()):
+    with patch("src._3_creative.planning.creative_planning.runtime.LocalJsonProvider", return_value=OfflineProvider()):
         states, placements, report = run_contextual_planning(*setup)
     assert report["status"] == "applied"
     assert report["validation"]["applied"]
     assert any(s.visual_style is not None for s in states)
     path = setup[0].output_video.parent / "out.creative" / "plan.json"
     config = replace(setup[0], creative_plan=path)
-    with patch("src.creative_planning.runtime.LocalJsonProvider", side_effect=AssertionError("No model in replay")):
+    with patch("src._3_creative.planning.creative_planning.runtime.LocalJsonProvider", side_effect=AssertionError("No model in replay")):
         replay, _, replay_report = run_contextual_planning(config, *setup[1:])
     assert replay == states
     assert replay_report["status"] == "applied"
@@ -147,7 +147,7 @@ def test_runtime_applies_and_replays_without_network(setup):
 
 
 def test_missing_local_model_preserves_baseline(setup):
-    with patch("src.creative_planning.runtime.LocalJsonProvider") as provider:
+    with patch("src._3_creative.planning.creative_planning.runtime.LocalJsonProvider") as provider:
         provider.return_value.vision_model = "fixture"
         provider.return_value.events = []
         provider.return_value.request.side_effect = PlanningUnavailable("Local text model unavailable")
@@ -254,8 +254,8 @@ def test_one_review_and_one_repair(setup):
             calls.append(stage)
             return super().request(stage, instruction, payload, images)
     config = replace(setup[0], ai_review=True)
-    with patch("src.creative_planning.runtime.LocalJsonProvider", return_value=Reviewer()), \
-         patch("src.creative_planning.runtime.review_frames", return_value=(["data:image/jpeg;base64,test"], [0])):
+    with patch("src._3_creative.planning.creative_planning.runtime.LocalJsonProvider", return_value=Reviewer()), \
+         patch("src._3_creative.planning.creative_planning.runtime.review_frames", return_value=(["data:image/jpeg;base64,test"], [0])):
         _, _, report = run_contextual_planning(config, *setup[1:])
     assert calls.count("review") == 1 and calls.count("repair") == 1
     assert report["review"]["flagged"] == [0]
@@ -309,7 +309,7 @@ def test_normal_pipeline_calls_contextual_path_and_preserves_speech(setup):
     with patch("src.pipeline.transcribe", return_value=words), \
          patch("src.pipeline.align_words", side_effect=lambda _, w, **kw:w), \
          patch("src.pipeline.compose", side_effect=lambda **kw:captured.update(kw)), \
-         patch("src.creative_planning.runtime.LocalJsonProvider", return_value=OfflineProvider()):
+         patch("src._3_creative.planning.creative_planning.runtime.LocalJsonProvider", return_value=OfflineProvider()):
         run_pipeline(config, video_info=video, diagnostics_callback=diagnostics.append)
     report = diagnostics[0].creative_diagnostics["contextual"]
     assert report["status"] == "applied"
@@ -327,7 +327,7 @@ def test_disabled_pipeline_makes_no_creative_calls(setup):
     with patch("src.pipeline.transcribe", return_value=words), \
          patch("src.pipeline.align_words", side_effect=lambda _, w, **kw:w), \
          patch("src.pipeline.compose"), \
-         patch("src.creative_planning.runtime.LocalJsonProvider") as provider:
+         patch("src._3_creative.planning.creative_planning.runtime.LocalJsonProvider") as provider:
         run_pipeline(config, video_info=setup[2])
     provider.assert_not_called()
 
@@ -591,7 +591,7 @@ def test_v2_two_line_replay_is_deterministic(setup):
             if stage == "captions":
                 return {"treatments":[dict(two_lines(),caption_id=i) for i in payload["target_ids"]]}
             return super().request(stage,instruction,payload,images)
-    with patch("src.creative_planning.runtime.LocalJsonProvider",return_value=Lines()):
+    with patch("src._3_creative.planning.creative_planning.runtime.LocalJsonProvider",return_value=Lines()):
         original, places, report = run_contextual_planning(*setup)
     assert report["validation"]["applied"] == [0,1]
     path = setup[0].output_video.parent/"out.creative"/"plan.json"
@@ -618,8 +618,8 @@ def test_v2_missing_glyph_retains_baseline(setup):
 
 def test_enabled_vision_reaches_frame_sampler(setup):
     config = replace(setup[0], ai_vision=True)
-    with patch("src.creative_planning.runtime.LocalJsonProvider", return_value=OfflineProvider()), \
-         patch("src.creative_planning.runtime.sample_frames", return_value=[]) as sample:
+    with patch("src._3_creative.planning.creative_planning.runtime.LocalJsonProvider", return_value=OfflineProvider()), \
+         patch("src._3_creative.planning.creative_planning.runtime.sample_frames", return_value=[]) as sample:
         _, _, report = run_contextual_planning(config, *setup[1:])
     sample.assert_called_once()
     assert report["status"] == "applied"
@@ -782,7 +782,7 @@ def test_production_pipeline_works_when_ollama_unavailable(setup):
     words_list = [w for p in plans for w in p.caption.words]
     with patch("src.pipeline.transcribe", return_value=words_list), \
          patch("src.pipeline.align_words", side_effect=lambda _, w, **kw: w), \
-         patch("src.creative_planning.runtime.LocalJsonProvider") as mock_prov:
+         patch("src._3_creative.planning.creative_planning.runtime.LocalJsonProvider") as mock_prov:
         mock_prov.return_value.vision_model = "moondream"
         mock_prov.return_value.events = []
         mock_prov.return_value.request.side_effect = PlanningUnavailable("Connection refused: Ollama down")
@@ -915,7 +915,7 @@ def test_distributed_review_frame_sampling(setup):
     applied = list(range(10))
     with patch("cv2.VideoCapture") as mock_cap, \
          patch("PIL.Image.fromarray") as mock_img, \
-         patch("src.renderer.SubtitleRenderer.render"):
+         patch("src._5_render.renderer.SubtitleRenderer.render"):
         mock_cap.return_value.read.return_value = (False, None)
         _, ids = review_frames(source, video, many_plans, states, applied, base, limit=4)
         # Verify distributed indices: step = 9/3 = 3.0 -> [0, 3, 6, 9]

@@ -333,7 +333,7 @@ def test_14_emotion_modulation_cannot_change_base_xy():
 
 
 def test_15_prosody_inactive_status():
-    from src.speech import prosody
+    from src._2_speech import prosody
     # Prosody structures exist and are validated
     profile = prosody.ProsodyProfile(relative_energy=0.8)
     factors = prosody.compute_motion_factors(profile)

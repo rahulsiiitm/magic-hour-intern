@@ -40,7 +40,7 @@ def _load_words(video_id: str, style: str) -> list[dict]:
 
 
 def _run_legacy(words):
-    from src.caption_chunker import chunk_words, refine_phrase_boundaries
+    from src._2_speech.caption_chunker import chunk_words, refine_phrase_boundaries
     from src.core.models import Word
     word_objs = [Word(text=w["text"], start=w["start"], end=w["end"]) for w in words]
     captions = chunk_words(word_objs, phrase_polish=True)
@@ -49,7 +49,7 @@ def _run_legacy(words):
 
 
 def _run_v2(words, diagnostics: bool = False):
-    from src.caption_chunker_v2 import phrase_chunk_words
+    from src._2_speech.caption_chunker_v2 import phrase_chunk_words
     from src.core.models import Word
     word_objs = [Word(text=w["text"], start=w["start"], end=w["end"]) for w in words]
     return phrase_chunk_words(word_objs, diagnostics=diagnostics)

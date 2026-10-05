@@ -2,7 +2,7 @@ from dataclasses import replace
 
 import pytest
 
-from src.understanding.content_profile import (
+from src._1_understanding.content_profile import (
     CameraMode,
     ContentFormat,
     ContentStyleProfile,

@@ -1,12 +1,4 @@
 """Layer 3: Planning subsystem."""
-from .creative_plan_compiler import (
-    EquivalenceLevel,
-    EquivalenceReport,
-    MismatchRecord,
-    compare_creative_plan_to_runtime,
-    compile_creative_plan,
-    creative_plan_to_layout_input,
-)
 
 __all__ = [
     "compile_creative_plan",
@@ -16,3 +8,10 @@ __all__ = [
     "EquivalenceLevel",
     "MismatchRecord",
 ]
+
+
+def __getattr__(name: str):
+    if name in __all__:
+        from . import creative_plan_compiler
+        return getattr(creative_plan_compiler, name)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

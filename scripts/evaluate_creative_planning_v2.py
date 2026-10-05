@@ -40,7 +40,7 @@ if hasattr(sys.stdout, "reconfigure"):
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
 
-from src.ffmpeg import get_video_info
+from src._0_media.ffmpeg import get_video_info
 from src.core.models import (
     LayoutConfig,
     PipelineConfig,

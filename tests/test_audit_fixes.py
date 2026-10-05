@@ -16,21 +16,21 @@ except ImportError:
 from collections import OrderedDict
 from click.testing import CliRunner
 
-from src.caption_chunker import chunk_words
-from src.compositor import _normalise_timeline, compose
-from src.ffmpeg import run_ffmpeg
+from src._2_speech.caption_chunker import chunk_words
+from src._5_render.compositor import _normalise_timeline, compose
+from src._0_media.ffmpeg import run_ffmpeg
 from src.core.models import (
     Caption, FrameAnalysis, LayoutConfig, PipelineConfig, PipelineDiagnostics,
     Placement, PlacementPlan, RenderedWord, StyleConfig, SubtitleState,
     VideoInfo, VisionConfig, Word,
 )
 from src._3_creative.planning.caption_analysis import analyze_captions
-from src.vision import VisionAnalyzer
+from src._1_understanding.vision import VisionAnalyzer
 from scripts.benchmark_utils import diagnostics_to_metadata
 from src.pipeline import _export_srt, run_pipeline
 from src.cli import main
 from src._3_creative.style.styles import resolve_style_v3_config
-from src.speech.alignment import align_to_script
+from src._2_speech.alignment import align_to_script
 
 
 FONT = Path(__file__).resolve().parents[1] / 'assets/fonts/Montserrat/static/Montserrat-Bold.ttf'
@@ -41,9 +41,9 @@ class AuditFixTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory) / 'in.mp4'
             source.write_bytes(b'placeholder')
-            with patch('src.ffmpeg.get_ffmpeg_exe', return_value='ffmpeg'), \
-                 patch('src.ffmpeg.get_ffmpeg_version', return_value='test'), \
-                 patch('src.ffmpeg.get_video_info', return_value=VideoInfo(320, 180, 30, 1)), \
+            with patch('src._0_media.ffmpeg.get_ffmpeg_exe', return_value='ffmpeg'), \
+                 patch('src._0_media.ffmpeg.get_ffmpeg_version', return_value='test'), \
+                 patch('src._0_media.ffmpeg.get_video_info', return_value=VideoInfo(320, 180, 30, 1)), \
                  patch('src.pipeline.run_pipeline') as pipeline:
                 result = CliRunner().invoke(main, [str(source), '--style', 'v3', '--phrase-aware-chunking'])
                 self.assertEqual(result.exit_code, 0, result.output)
@@ -77,8 +77,8 @@ class AuditFixTests(unittest.TestCase):
             root = Path(directory)
             output = root / 'out.mp4'
             output.write_bytes(b'previous successful output')
-            with patch('src.compositor.run_ffmpeg'), \
-                 patch('src.compositor._compose_final', side_effect=fail_after_partial_write):
+            with patch('src._5_render.compositor.run_ffmpeg'), \
+                 patch('src._5_render.compositor._compose_final', side_effect=fail_after_partial_write):
                 with self.assertRaisesRegex(RuntimeError, 'encoder failed'):
                     compose(root / 'in.mp4', output, [SubtitleState([RenderedWord('hi', 10, 10)], 0, .5)],
                             VideoInfo(320, 180, 30, 1), StyleConfig(font_path=str(FONT), font_size=32))

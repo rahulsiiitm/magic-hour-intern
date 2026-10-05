@@ -130,7 +130,7 @@ def run_real_components(tmp_path,category,text,creative=True,auto=False,position
          patch("src.pipeline.build_transcript_classifier") as transcript, \
          patch("src.pipeline.classify_video_visual") as visual:
         if auto:
-            from src.understanding.content_classification import GenrePrediction,VideoGenre
+            from src._1_understanding.content_classification import GenrePrediction,VideoGenre
             prediction=GenrePrediction(VideoGenre.PODCAST,.95)
             transcript.return_value.classify.return_value=prediction
             visual.return_value=prediction

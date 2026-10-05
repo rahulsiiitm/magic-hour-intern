@@ -12,8 +12,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 from src._3_creative.planning.caption_analysis import analyze_captions, WEAK_EMPHASIS_WORDS
-from src.caption_chunker import chunk_words, refine_phrase_boundaries
-from src.compositor import compose
+from src._2_speech.caption_chunker import chunk_words, refine_phrase_boundaries
+from src._5_render.compositor import compose
 from src._4_layout.layout import LayoutEngine, resolve_visual_config
 from src.core.models import Caption, FontRole, LayoutConfig, PipelineConfig, StyleConfig, VideoInfo, Word
 from src.pipeline import run_pipeline
@@ -200,9 +200,9 @@ class StyleV2Tests(unittest.TestCase):
             video = VideoInfo(320, 240, 25, 1)
             style, layout = resolve_visual_config(video, StyleConfig(style_v2=True), LayoutConfig())
             states = LayoutEngine(video, style, layout).build_dynamic_states(plans_for('massive'))
-            with patch('src.compositor.run_ffmpeg'), \
-                 patch('src.compositor.validate_exported_video') as validate, \
-                 patch('src.compositor._compose_final') as final:
+            with patch('src._5_render.compositor.run_ffmpeg'), \
+                 patch('src._5_render.compositor.validate_exported_video') as validate, \
+                 patch('src._5_render.compositor._compose_final') as final:
                 final.side_effect = lambda _source, _overlay, output, *_args, **_kwargs: output.write_bytes(b'video')
                 compose(root/'input.mp4', root/'output.mp4', states, video, style, behind_subject=True)
                 validate.assert_called_once()

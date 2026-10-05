@@ -65,7 +65,7 @@ class ProductionConfigurationTests(unittest.TestCase):
             input_file.write_bytes(b"dummy")
             output_file = Path(tmpdir) / "out.mp4"
 
-            with patch("src.ffmpeg.get_video_info") as mock_info, \
+            with patch("src._0_media.ffmpeg.get_video_info") as mock_info, \
                  patch("src.pipeline.run_pipeline") as mock_run, \
                  patch("src.cli._default_font_path", return_value="font.ttf"):
                 mock_info.return_value = VideoInfo(1920, 1080, 30.0, 10.0)
@@ -86,7 +86,7 @@ class ProductionConfigurationTests(unittest.TestCase):
             input_file.write_bytes(b"dummy")
             output_file = Path(tmpdir) / "out.mp4"
 
-            with patch("src.ffmpeg.get_video_info") as mock_info, \
+            with patch("src._0_media.ffmpeg.get_video_info") as mock_info, \
                  patch("src.pipeline.run_pipeline") as mock_run, \
                  patch("src.cli._default_font_path", return_value="font.ttf"):
                 mock_info.return_value = VideoInfo(1920, 1080, 30.0, 10.0)
@@ -107,7 +107,7 @@ class ProductionConfigurationTests(unittest.TestCase):
             input_file.write_bytes(b"dummy")
             output_file = Path(tmpdir) / "out.mp4"
 
-            with patch("src.ffmpeg.get_video_info") as mock_info, \
+            with patch("src._0_media.ffmpeg.get_video_info") as mock_info, \
                  patch("src.pipeline.run_pipeline") as mock_run, \
                  patch("src.cli._default_font_path", return_value="font.ttf"):
                 mock_info.return_value = VideoInfo(1920, 1080, 30.0, 10.0)
@@ -135,7 +135,7 @@ class ProductionConfigurationTests(unittest.TestCase):
 
             for style_arg, check_fn in cases:
                 with self.subTest(style=style_arg):
-                    with patch("src.ffmpeg.get_video_info") as mock_info, \
+                    with patch("src._0_media.ffmpeg.get_video_info") as mock_info, \
                          patch("src.pipeline.run_pipeline") as mock_run, \
                          patch("src.cli._default_font_path", return_value="font.ttf"):
                         mock_info.return_value = VideoInfo(1920, 1080, 30.0, 10.0)
@@ -279,12 +279,12 @@ class ProductionConfigurationTests(unittest.TestCase):
 
             font_path = Path(__file__).resolve().parent.parent / "assets/fonts/Montserrat/static/Montserrat-Bold.ttf"
 
-            with patch("src.ffmpeg.get_video_info", return_value=VideoInfo(640, 360, 30.0, 1.0)), \
+            with patch("src._0_media.ffmpeg.get_video_info", return_value=VideoInfo(640, 360, 30.0, 1.0)), \
                  patch("src.pipeline.extract_audio"), \
                  patch("src.pipeline.transcribe", return_value=words), \
                  patch("src.pipeline.align_words", return_value=words), \
                  patch("src.pipeline.compose", return_value=output_file), \
-                 patch("src.creative_planning.runtime.LocalJsonProvider") as mock_provider_cls, \
+                 patch("src._3_creative.planning.creative_planning.runtime.LocalJsonProvider") as mock_provider_cls, \
                  patch("src.cli._default_font_path", return_value=str(font_path)):
                 mock_provider = MagicMock()
                 mock_provider.vision_model = None
@@ -326,7 +326,7 @@ class ProductionConfigurationTests(unittest.TestCase):
             input_file.write_bytes(b"dummy")
             output_file = Path(tmpdir) / "out.mp4"
 
-            with patch("src.ffmpeg.get_video_info") as mock_info, \
+            with patch("src._0_media.ffmpeg.get_video_info") as mock_info, \
                  patch("src.pipeline.run_pipeline") as mock_run, \
                  patch("src.cli._default_font_path", return_value="font.ttf"):
                 mock_info.return_value = VideoInfo(1920, 1080, 30.0, 10.0)

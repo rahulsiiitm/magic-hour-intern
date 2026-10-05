@@ -6,13 +6,13 @@ from pathlib import Path
 
 import pytest
 
-from src.understanding.content_classification import (
+from src._1_understanding.content_classification import (
     ContentClassification,
     GenrePrediction,
     VideoGenre,
     genre_to_content_category,
 )
-from src.understanding.content_profile import (
+from src._1_understanding.content_profile import (
     CameraMode,
     ContentFormat,
     ContentStyleProfile,

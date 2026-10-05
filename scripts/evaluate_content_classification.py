@@ -5,12 +5,12 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from src.classification_evaluation import (
+from src._1_understanding.classification_evaluation import (
     evaluate_classifier,
     load_classification_manifest,
 )
-from src.understanding.content_classification import HeuristicTranscriptGenreClassifier
-from src.understanding.semantic_genre import (
+from src._1_understanding.content_classification import HeuristicTranscriptGenreClassifier
+from src._1_understanding.semantic_genre import (
     HybridTranscriptGenreClassifier,
     SemanticTranscriptGenreClassifier,
     TransformersEmbeddingGenreModel,

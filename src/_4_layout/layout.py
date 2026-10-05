@@ -18,7 +18,7 @@ from .caption_composition import (
     CompositionDiagnostics,
 )
 from .._3_creative.typography.display_text import DisplayToken, format_display_tokens
-from ..chunking_rules import AVOID_END_WORDS
+from src._2_speech.chunking_rules import AVOID_END_WORDS
 from src.core.models import (
     CaptionPlan,
     CaptionStyle,

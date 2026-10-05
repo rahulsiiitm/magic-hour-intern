@@ -13,11 +13,11 @@ from PIL import Image, ImageDraw
 
 from src._3_creative.planning.caption_analysis import analyze_captions
 from src._3_creative.style.caption_style_presets import apply_caption_style_preset
-from src.compositor import compose
-from src.ffmpeg import run_ffmpeg
+from src._5_render.compositor import compose
+from src._0_media.ffmpeg import run_ffmpeg
 from src._4_layout.layout import resolve_visual_config
 from src.core.models import Caption, LayoutConfig, StyleConfig, VideoInfo, Word
-from src.podcast_short_form import select_short_form_preset, build_editorial_states
+from src._3_creative.style.podcast_short_form import select_short_form_preset, build_editorial_states
 from src._3_creative.style.style_profiles import ContentCategory, resolve_podcast_format
 
 

@@ -22,7 +22,7 @@ sys.path.insert(0, str(ROOT))
 from src.core.models import Word, Caption, VideoInfo, StyleConfig, LayoutConfig
 from src._4_layout.layout import LayoutEngine, resolve_visual_config
 from src._3_creative.planning.caption_analysis import analyze_captions
-from src.caption_chunker import chunk_words, refine_phrase_boundaries
+from src._2_speech.caption_chunker import chunk_words, refine_phrase_boundaries
 
 
 def diagnose_timing(video_id: str = "tom_holland_social_anxiety_01", style_key: str = "v3"):

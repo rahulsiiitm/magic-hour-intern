@@ -11,7 +11,7 @@ except ImportError:
     raise unittest.SkipTest("cv2 not installed")
 
 from src.core.models import VisionConfig
-from src.vision import VisionAnalyzer, _combined_foreground_masks
+from src._1_understanding.vision import VisionAnalyzer, _combined_foreground_masks
 
 
 class FakeTensor:
@@ -110,7 +110,7 @@ class ForegroundMaskTests(unittest.TestCase):
         )
 
     def test_product_channels_and_boxes_extracted(self):
-        from src.vision import _extract_foreground_and_products
+        from src._1_understanding.vision import _extract_foreground_and_products
         # 1 person, 1 laptop (class 63)
         masks = np.zeros((2, 20, 20), dtype=np.float32)
         masks[0, 2:8, 2:8] = 1.0     # person
@@ -130,7 +130,7 @@ class ForegroundMaskTests(unittest.TestCase):
         self.assertAlmostEqual(prod_boxes[0][1], 10 / 20)
 
     def test_hybrid_face_matching_and_fallback(self):
-        from src.vision import _extract_face_and_head_evidence
+        from src._1_understanding.vision import _extract_face_and_head_evidence
 
         # Create two people: Person A on left (x: 20..80, y: 20..180), Person B on right (x: 120..180, y: 20..180)
         person_mask = np.zeros((200, 200), dtype=np.uint8)
@@ -168,7 +168,7 @@ class ForegroundMaskTests(unittest.TestCase):
 
     def test_speaker_face_below_midpoint(self):
         """Speaker whose real face is below frame midpoint (e.g. y=120..140 in 200h) is fully preserved."""
-        from src.vision import _extract_face_and_head_evidence
+        from src._1_understanding.vision import _extract_face_and_head_evidence
 
         person_mask = np.zeros((200, 200), dtype=np.uint8)
         person_mask[110:190, 60:140] = 255  # Person in lower half of frame
@@ -193,7 +193,7 @@ class ForegroundMaskTests(unittest.TestCase):
 
     def test_seated_cropped_person_no_face(self):
         """Seated person whose upper body starts at y=110 (below midpoint) with no YuNet face still gets head fallback."""
-        from src.vision import _extract_face_and_head_evidence
+        from src._1_understanding.vision import _extract_face_and_head_evidence
 
         person_mask = np.zeros((200, 200), dtype=np.uint8)
         person_mask[110:195, 60:140] = 255  # Topmost component starts at y=110
@@ -215,7 +215,7 @@ class ForegroundMaskTests(unittest.TestCase):
 
     def test_disconnected_arm_knee_below_torso_no_face(self):
         """Torso component is above arm/knee; torso receives head fallback, arm/knee is disqualified."""
-        from src.vision import _extract_face_and_head_evidence
+        from src._1_understanding.vision import _extract_face_and_head_evidence
 
         person_mask = np.zeros((200, 200), dtype=np.uint8)
         person_mask[20:100, 60:140] = 255   # Torso component (y: 20..100)
@@ -239,7 +239,7 @@ class ForegroundMaskTests(unittest.TestCase):
         """Tom Holland reproduction: Real face at top, disconnected lap/knee at bottom.
         Real face is preserved; lower component produces ZERO false head boxes.
         """
-        from src.vision import _extract_face_and_head_evidence
+        from src._1_understanding.vision import _extract_face_and_head_evidence
 
         person_mask = np.zeros((200, 200), dtype=np.uint8)
         person_mask[10:110, 40:110] = 255   # Main upper body

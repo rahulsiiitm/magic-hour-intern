@@ -200,7 +200,7 @@ def _align_emissions(words, log_probs, frame_times, frame_duration, vocab, blank
 def align_words(audio_path: str | Path, words: list[Word], *, language: str = "en") -> list[Word]:
     if not words:
         return words
-    from ..transcript_normalizer import normalize_numeric_words
+    from src._2_speech.transcript_normalizer import normalize_numeric_words
 
     words = normalize_numeric_words(words)
     words = [w for w in words if any(c.isalnum() for c in w.text)]

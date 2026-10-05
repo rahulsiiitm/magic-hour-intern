@@ -14,7 +14,7 @@ from unittest.mock import patch
 from PIL import Image, ImageDraw
 
 from src._3_creative.planning.caption_analysis import analyze_captions, WEAK_EMPHASIS_WORDS
-from src.compositor import compose
+from src._5_render.compositor import compose
 from src._4_layout.layout import LayoutEngine, resolve_visual_config
 from src.core.models import (Caption, FontRole, LayoutConfig, PipelineConfig,
                                         Placement, PlacementPlan, StyleConfig, VideoInfo, Word)
@@ -362,9 +362,9 @@ class StyleV3Tests(unittest.TestCase):
     def test_direct_compositor_forces_conventional_overlay(self):
         with tempfile.TemporaryDirectory() as directory:
             states=self.engine.build_dynamic_states([plan_for('amazing')])
-            with patch('src.compositor.run_ffmpeg'), \
-                 patch('src.compositor._compose_final') as final, \
-                 patch('src.compositor.validate_exported_video') as validate:
+            with patch('src._5_render.compositor.run_ffmpeg'), \
+                 patch('src._5_render.compositor._compose_final') as final, \
+                 patch('src._5_render.compositor.validate_exported_video') as validate:
                 final.side_effect = lambda _source, _overlay, output, *_args, **_kwargs: output.write_bytes(b'video')
                 compose(Path(directory)/'in.mp4',Path(directory)/'out.mp4',states,
                         self.video,self.style,behind_subject=True)

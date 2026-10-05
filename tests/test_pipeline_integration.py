@@ -43,7 +43,7 @@ from src._3_creative.placement.podcast_placement import (
     is_podcast_category,
     trim_post_speech_tails_at_cuts,
 )
-from src.speech.prosody import (
+from src._2_speech.prosody import (
     CaptionMotionFactors,
     ProsodyProfile,
     compute_motion_factors,

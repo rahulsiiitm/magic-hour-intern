@@ -31,13 +31,13 @@ from src.core.models import (
     VideoInfo,
     Word,
 )
-from src.speech.prosody import (
+from src._2_speech.prosody import (
     CaptionMotionFactors,
     ProsodyProfile,
     compute_motion_factors,
     extract_audio_prosody,
 )
-from src.speech.prominence import WordProminence
+from src._2_speech.prominence import WordProminence
 from src._3_creative.typography.typography import FONT_REGISTRY, measure_word
 
 

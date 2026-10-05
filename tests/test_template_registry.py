@@ -5,7 +5,7 @@ from dataclasses import replace
 import pytest
 
 from src._3_creative.style.caption_style_presets import CaptionStylePresetName
-from src.understanding.content_profile import (
+from src._1_understanding.content_profile import (
     CameraMode,
     ContentFormat,
     ContentStyleProfile,

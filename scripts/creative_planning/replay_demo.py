@@ -9,10 +9,10 @@ import cv2
 from PIL import Image
 
 from src._3_creative.planning.caption_analysis import analyze_captions
-from src.compositor import compose
+from src._5_render.compositor import compose
 from src._3_creative.planning.creative_planning.contracts import VERSION
 from src._3_creative.planning.creative_planning.runtime import fingerprint, fixed_placements, run_contextual_planning
-from src.ffmpeg import run_ffmpeg
+from src._0_media.ffmpeg import run_ffmpeg
 from src._4_layout.layout import LayoutEngine, resolve_visual_config
 from src.core.models import Caption, LayoutConfig, PipelineConfig, StyleConfig, VideoInfo, Word
 

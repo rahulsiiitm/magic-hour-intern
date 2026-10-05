@@ -10,7 +10,7 @@ from dataclasses import asdict
 import json
 from pathlib import Path
 
-from src.ffmpeg import get_video_info
+from src._0_media.ffmpeg import get_video_info
 from src.core.models import LayoutConfig, PipelineConfig, StyleConfig
 from src.pipeline import run_pipeline
 from src._3_creative.style.style_profiles import ContentCategory, PodcastFormat

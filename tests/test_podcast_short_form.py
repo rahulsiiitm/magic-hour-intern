@@ -6,7 +6,7 @@ import pytest
 
 from src.core.models import LayoutConfig, PipelineConfig, StyleConfig, VideoInfo, Word
 from src.pipeline import run_pipeline
-from src.podcast_short_form import select_short_form_preset
+from src._3_creative.style.podcast_short_form import select_short_form_preset
 from src._3_creative.style.style_profiles import ContentCategory, resolve_podcast_format
 
 
@@ -65,7 +65,7 @@ def test_editorial_render_bounds_timing_and_fixed_word_slots(preset, size):
     from src._3_creative.planning.caption_analysis import analyze_captions
     from src._3_creative.style.caption_style_presets import apply_caption_style_preset
     from src._4_layout.layout import resolve_visual_config
-    from src.podcast_short_form import build_editorial_states
+    from src._3_creative.style.podcast_short_form import build_editorial_states
     from src._5_render.renderer import SubtitleRenderer
 
     video = VideoInfo(*size, 30, 8)
@@ -108,7 +108,7 @@ def test_per_caption_renderer_matches_direct_renderer():
     from src._3_creative.planning.caption_analysis import analyze_captions
     from src._3_creative.style.caption_style_presets import apply_caption_style_preset
     from src._4_layout.layout import resolve_visual_config
-    from src.podcast_short_form import build_editorial_states
+    from src._3_creative.style.podcast_short_form import build_editorial_states
     from src._5_render.renderer import SubtitleRenderer
     video = VideoInfo(1280, 720, 30, 3)
     base, layout = resolve_visual_config(video, StyleConfig(style_v3=True), LayoutConfig(position="center"))

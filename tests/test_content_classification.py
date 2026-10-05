@@ -8,7 +8,7 @@ from unittest.mock import Mock, patch
 from click.testing import CliRunner
 
 from src.cli import main
-from src.understanding.content_classification import (
+from src._1_understanding.content_classification import (
     CROSS_CATEGORY_DISAGREEMENT_PENALTY,
     MIN_CONTENT_CONFIDENCE,
     ContentClassification,
@@ -413,9 +413,9 @@ class PipelineClassificationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             source = Path(temp) / "in.mp4"
             source.touch()
-            with patch("src.ffmpeg.get_ffmpeg_exe", return_value="ffmpeg"), \
-                 patch("src.ffmpeg.get_ffmpeg_version", return_value="test"), \
-                 patch("src.ffmpeg.get_video_info", return_value=VideoInfo(640, 360, 30, 1)), \
+            with patch("src._0_media.ffmpeg.get_ffmpeg_exe", return_value="ffmpeg"), \
+                 patch("src._0_media.ffmpeg.get_ffmpeg_version", return_value="test"), \
+                 patch("src._0_media.ffmpeg.get_video_info", return_value=VideoInfo(640, 360, 30, 1)), \
                  patch("src.pipeline.run_pipeline") as pipeline:
                 result = CliRunner().invoke(main, [
                     str(source), "--auto-classify-content",
@@ -432,9 +432,9 @@ class PipelineClassificationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             source = Path(temp) / "in.mp4"
             source.touch()
-            with patch("src.ffmpeg.get_ffmpeg_exe", return_value="ffmpeg"), \
-                 patch("src.ffmpeg.get_ffmpeg_version", return_value="test"), \
-                 patch("src.ffmpeg.get_video_info", return_value=VideoInfo(640, 360, 30, 1)), \
+            with patch("src._0_media.ffmpeg.get_ffmpeg_exe", return_value="ffmpeg"), \
+                 patch("src._0_media.ffmpeg.get_ffmpeg_version", return_value="test"), \
+                 patch("src._0_media.ffmpeg.get_video_info", return_value=VideoInfo(640, 360, 30, 1)), \
                  patch("src.pipeline.run_pipeline") as pipeline:
                 result = CliRunner().invoke(main, [
                     str(source), "--auto-classify-content", "--style", "baseline",

@@ -15,12 +15,12 @@ from src._3_creative.planning.caption_analysis import (
     normalize_word,
     select_keyword_indices,
 )
-from src.caption_chunker import (
+from src._2_speech.caption_chunker import (
     chunk_words,
     fit_captions_to_line_limit,
     merge_micro_captions,
 )
-from src.compositor import _normalise_timeline
+from src._5_render.compositor import _normalise_timeline
 from src._3_creative.typography.display_text import format_display_text, format_display_tokens
 from src._4_layout.layout import (
     LayoutEngine,

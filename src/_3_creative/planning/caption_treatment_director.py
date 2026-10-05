@@ -20,7 +20,7 @@ from src.core.models import ContentCategory, SemanticFontRole, Word, CaptionPlan
 
 
 def _get_prosody_module():
-    return importlib.import_module("src.speech.prosody")
+    return importlib.import_module("src._2_speech.prosody")
 
 
 class CaptionIntent(str, Enum):

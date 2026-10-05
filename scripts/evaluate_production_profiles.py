@@ -11,9 +11,9 @@ from pathlib import Path
 from typing import Any
 
 from src._3_creative.planning.caption_analysis import analyze_captions
-from src.caption_chunker import chunk_words
-from src.understanding.content_classification import GenreFusion
-from src.understanding.content_profile import (
+from src._2_speech.caption_chunker import chunk_words
+from src._1_understanding.content_classification import GenreFusion
+from src._1_understanding.content_profile import (
     ContentFormat,
     ContentStyleProfiler,
     PresentationFormat,
@@ -28,18 +28,18 @@ from src._3_creative.semantics.creative_profile import (
     assign_semantic_roles,
     sample_visual_intent,
 )
-from src.ffmpeg import get_video_info
+from src._0_media.ffmpeg import get_video_info
 from src._3_creative.palette.palette_registry import resolve_profile_palette
-from src.understanding.semantic_genre import build_transcript_classifier
+from src._1_understanding.semantic_genre import build_transcript_classifier
 from src._3_creative.style.style_profiles import (
     ContentCategory,
     resolve_podcast_format,
 )
 from src._3_creative.style.template_registry import resolve_production_template
-from src.speech.prominence import analyze_word_prominence, apply_word_prominence
-from src.speech.transcription import transcribe
-from src.transcript_normalizer import normalize_transcript_words
-from src.understanding.visual_genre import (
+from src._2_speech.prominence import analyze_word_prominence, apply_word_prominence
+from src._2_speech.transcription import transcribe
+from src._2_speech.transcript_normalizer import normalize_transcript_words
+from src._1_understanding.visual_genre import (
     CategoryVisualGenreClassifier,
     classify_video_visual,
 )

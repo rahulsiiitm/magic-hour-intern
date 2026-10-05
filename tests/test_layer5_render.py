@@ -43,7 +43,7 @@ class TestLayer5Exports:
 
 
     def test_legacy_root_alias(self):
-        import src.compositor as legacy
+        import src._5_render.compositor as legacy
         assert legacy.compose is compose
         assert legacy.normalise_timeline is normalise_timeline
 

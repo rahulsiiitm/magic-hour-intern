@@ -11,7 +11,7 @@ from pathlib import Path
 if __package__ in {None, ""}:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from src.ffmpeg import get_video_info
+from src._0_media.ffmpeg import get_video_info
 from src.core.models import (
     LayoutConfig,
     PipelineConfig,

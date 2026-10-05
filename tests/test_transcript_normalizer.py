@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from src._3_creative.planning.caption_analysis import analyze_captions
-from src.caption_chunker import chunk_words
+from src._2_speech.caption_chunker import chunk_words
 from src.core.models import (
     Caption,
     LayoutConfig,
@@ -17,7 +17,7 @@ from src.core.models import (
     Word,
 )
 from src.pipeline import run_pipeline
-from src.transcript_normalizer import normalize_transcript_words
+from src._2_speech.transcript_normalizer import normalize_transcript_words
 
 
 def _words(*tokens: str, gap: float = 0.02) -> list[Word]:
@@ -241,7 +241,7 @@ class TranscriptNormalizerPipelineTests(unittest.TestCase):
     def test_preserves_raw_asr_provenance_and_outer_timing_on_numeric_merge(self):
         w1 = Word("14", 5.38, 5.84, confidence=0.92, asr_start=5.38, asr_end=5.84)
         w2 = Word(",000", 5.84, 6.32, confidence=0.88, asr_start=5.84, asr_end=6.32)
-        from src.transcript_normalizer import normalize_numeric_words
+        from src._2_speech.transcript_normalizer import normalize_numeric_words
         merged = normalize_numeric_words([w1, w2])
         self.assertEqual(len(merged), 1)
         m = merged[0]
@@ -255,13 +255,13 @@ class TranscriptNormalizerPipelineTests(unittest.TestCase):
     def test_numeric_gap_exceeded_does_not_merge(self):
         w1 = Word("14", 1.0, 1.5)
         w2 = Word(",000", 2.5, 3.0)  # 1.0s gap > 0.5s threshold
-        from src.transcript_normalizer import normalize_numeric_words
+        from src._2_speech.transcript_normalizer import normalize_numeric_words
         result = normalize_numeric_words([w1, w2])
         self.assertEqual(len(result), 2)
         self.assertEqual([w.text for w in result], ["14", ",000"])
 
     def test_isolated_comma_thousand_expands_in_alignment_text(self):
-        from src.speech.alignment import _alignment_text
+        from src._2_speech.alignment import _alignment_text
         self.assertEqual(_alignment_text(",000"), "thousand")
         self.assertEqual(_alignment_text("14,000"), "fourteen thousand")
 

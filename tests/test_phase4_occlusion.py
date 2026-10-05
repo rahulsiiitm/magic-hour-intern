@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from src.compositor import restore_foreground_pixels
+from src._5_render.compositor import restore_foreground_pixels
 from src.core.models import (
     Caption,
     CaptionPlan,
