@@ -1,6 +1,6 @@
 """Deterministic manual adaptation before measurement and plan finalization."""
 from dataclasses import replace
-from math import floor
+from math import ceil, floor
 
 from src.core.models import ExpressionType
 from ..planning.caption_analysis import V3_HERO_REJECT
@@ -8,8 +8,17 @@ from ..semantics.phrase_prominence import resolve_phrase_prominence, clean_token
 from ..palette.palette_registry import resolve_palette
 
 
+MANUAL_TEMPLATE_HORIZONTAL_INSET_RATIO = .08
+
+
 def apply_template_execution_settings(style, layout, template, video_info=None):
     """Resolve reusable palette/layout controls, never source-derived styling."""
+    if template.listed and video_info is not None:
+        # Resolve the usable canvas before chunk fitting, row measurement and
+        # placement. Final Layer 4 approval budgets visible ink/support inside
+        # this same inset. Stronger portrait/platform/user margins still win.
+        layout = replace(layout, margin_x=max(layout.margin_x,
+            ceil(video_info.width * MANUAL_TEMPLATE_HORIZONTAL_INSET_RATIO)))
     style = replace(style, text_blend_mode=template.text_blend_mode)
     if template.palette_id is not None:
         palette = resolve_palette(template.palette_id)
@@ -29,8 +38,7 @@ def apply_template_execution_settings(style, layout, template, video_info=None):
                         creative_accent_roles=(), numeric_font_path=style.font_path,
                         opening_fade_duration_ms=0, black_glow_enabled=False,
                         optical_core_glow_enabled=False, accent_active_only=False)
-        layout = replace(layout, min_scale=1., max_scale=1.,
-                         margin_x=max(layout.margin_x, round(video_info.width * .07)) if video_info else layout.margin_x)
+        layout = replace(layout, min_scale=1., max_scale=1.)
     if template.kinetic_grammar or template.handwritten_grammar:
         style = replace(style, normal_scale=1., active_scale_delta=0.,
                         creative_accent_roles=(), opening_fade_duration_ms=0,
