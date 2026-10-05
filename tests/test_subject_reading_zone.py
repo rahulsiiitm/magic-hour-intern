@@ -20,14 +20,18 @@ def fixture():
     return video,layout,frames,plans,sizes
 
 
-def test_shot_footprint_confidence_flicker_and_geometry_are_stable():
+def test_complete_block_footprint_confidence_flicker_and_geometry_are_stable():
     video,layout,frames,plans,sizes = fixture()
     planner = PlacementPlanner(video,layout,production=True,subject_reading_zone=True)
     a = planner.plan(plans,frames,sizes)
     assert a == planner.plan(plans,frames,sizes)
-    assert len({(p.placement.name,p.placement.x,p.placement.y,p.placement.width,p.placement.height) for p in a}) == 1
+    assert len({p.placement.name for p in a}) == 1
     assert a[0].placement.name.startswith('FACE_')
-    assert all(p.placement.width == 230 and p.placement.height == 100 for p in a)
+    assert [(p.placement.width,p.placement.height) for p in a] == sizes
+    # Right-aligned left-aside blocks retain a stable face-side edge even when
+    # their complete measured widths differ. No shot-wide maximum substitutes
+    # the current block's footprint.
+    assert len({p.placement.x+p.placement.width for p in a}) == 1
     assert all(p.caption_plan is plans[i] for i,p in enumerate(a))
     for p in a:
         q=p.placement
@@ -68,12 +72,51 @@ def test_scene_cut_releases_zone_only_at_next_caption_boundary():
                        if f.timestamp >= 3. else f)
     result=PlacementPlanner(video,layout,production=True,subject_reading_zone=True).plan(plans,flipped,sizes)
     assert len(result)==len(plans)
-    assert len({p.placement.name for p in result[:3]})==1
+    # Local evidence can release the old pocket before a detected cut if the
+    # next face already enters its visible interval. No face may be covered.
+    assert all(p.placement.name in ('FACE_LEFT','middle-left','bottom-center') for p in result[:3])
     assert len({p.placement.name for p in result[3:]})==1
-    assert result[3].scene_cut and result[3].change_reason in ('scene-cut','stable-reading-zone')
+    assert result[3].scene_cut and result[3].change_reason in (
+        'scene-cut','stable-reading-zone','face-facing-reading-zone')
 
 
-def test_authored_vocabulary_and_portrait_restrictions_still_win():
+def test_detected_head_direction_prefers_screen_facing_side():
+    from src.core.models import FaceDirectionEvidence
+    video,layout,frames,plans,sizes=fixture()
+    empty=np.zeros_like(frames[0].person_map)
+    planner=PlacementPlanner(video,layout,production=True,subject_reading_zone=True)
+    for facing,expected in [('left','FACE_LEFT'),('right','FACE_RIGHT')]:
+        evidence=[replace(f,person_map=empty,face_map=empty,
+                          face_directions=(FaceDirectionEvidence((.40,.2,.60,.4),facing,.95),))
+                  for f in frames]
+        result=planner.plan(plans,evidence,[(180,80)]*len(plans))
+        assert all(p.placement.name==expected for p in result)
+        assert result==planner.plan(plans,evidence,[(180,80)]*len(plans))
+
+
+def test_portrait_can_use_a_measured_face_aside_when_it_fits():
+    from src.core.models import FaceDirectionEvidence
+    video,layout,frames,plans,sizes=fixture()
+    video=replace(video,width=600,height=1000)
+    evidence=[replace(f,person_map=np.zeros_like(f.person_map),face_boxes=((.55,.2,.75,.4),),
+                      face_directions=(FaceDirectionEvidence((.55,.2,.75,.4),'left',.95),)) for f in frames]
+    result=PlacementPlanner(video,layout,production=True,subject_reading_zone=True).plan(
+        plans,evidence,[(150,80)]*len(plans))
+    assert all(p.placement.name=='FACE_LEFT' for p in result)
+    assert all(p.placement.x>=layout.margin_x and p.placement.x+p.placement.width<=video.width-layout.margin_x for p in result)
+
+
+def test_fractional_face_boundary_does_not_reject_the_facing_pocket():
+    from src.core.models import FaceDirectionEvidence
+    video,layout,frames,_,_=fixture()
+    box=(.4034,.2,.6034,.4)
+    evidence=[replace(f,face_directions=(FaceDirectionEvidence(box,'right',.95),)) for f in frames]
+    candidates=PlacementPlanner(video,layout,production=True,subject_reading_zone=True)._subject_candidates((180,80),evidence)
+    assert [p.name for p in candidates]==['FACE_RIGHT']
+    assert candidates[0].x >= box[2]*video.width+min(video.width,video.height)*.025
+
+
+def test_authored_vocabulary_and_measured_portrait_fallback_still_win():
     video,layout,frames,plans,sizes=fixture()
     result=PlacementPlanner(video,layout,production=True,subject_reading_zone=True,
                             allowed_placements=('bottom-center',)).plan(plans,frames,sizes)
@@ -82,7 +125,7 @@ def test_authored_vocabulary_and_portrait_restrictions_still_win():
     planner=PlacementPlanner(portrait,layout,production=True,subject_reading_zone=True)
     assert planner._subject_candidates((230,100),frames)==[]
     assert all(p.placement.name in ('middle-center','bottom-center')
-               for p in planner.plan(plans,frames,sizes))
+               for p in planner.plan(plans,frames,[(230,100)]*len(plans)))
 
 
 def test_safe_reading_zone_is_not_released_just_for_a_cut():

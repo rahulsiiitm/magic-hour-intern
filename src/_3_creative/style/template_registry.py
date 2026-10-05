@@ -86,19 +86,19 @@ TEMPLATE_CATALOG["monochrome_microtype"] = CaptionTemplateSpec(
 )
 TEMPLATE_CATALOG["redline_kinetic"] = CaptionTemplateSpec(
     "redline_kinetic", CAPTION_STYLE_PRESETS[CaptionStylePresetName.REDLINE_KINETIC],
-    version=4, listed=True, palette_id=PaletteId.MOTORSPORT_RED, max_lines=3,
+    version=5, listed=True, palette_id=PaletteId.MOTORSPORT_RED, max_lines=3,
     composition=CaptionCompositionPolicy(caption_width_ratio=.38),
     default_placement=PlacementPolicyType.MIDDLE_CENTER_SAFE,
     preferred_regions=("middle-left", "middle-right", "middle-center", "bottom-center"),
     allowed_placements=("FACE_LEFT", "FACE_RIGHT", "middle-left", "middle-right",
                         "middle-center", "bottom-center"),
-    kinetic_grammar=True, emphasis_threshold=11., emphasis_fraction=.35,
+    kinetic_grammar=True, emphasis_threshold=7., emphasis_fraction=.35,
     emphasis_gap_seconds=1.4,
     motion=MotionStylePlan(caption_enter_enabled=False,
         caption_enter_scale_start=1., caption_enter_y_offset_ratio=0.,
-        word_reveal_duration_ms=60., highlight_reveal_duration_ms=60.,
-        normal_reveal_scale=1., highlight_reveal_scale=1.,
-        highlight_reveal_kind="fade", word_reveal_delay_ms=0, perceptual_word_offset_ms=0,
+        word_reveal_duration_ms=40., highlight_reveal_duration_ms=90.,
+        normal_reveal_scale=1., highlight_reveal_scale=.96,
+        highlight_reveal_kind="pop", word_reveal_delay_ms=0, perceptual_word_offset_ms=0,
         provenance=MotionProvenance(source="preset", reasons=("template:redline_kinetic",))),
 )
 TEMPLATE_CATALOG["handwritten_hero"] = CaptionTemplateSpec(

@@ -4,7 +4,7 @@ from itertools import combinations
 from src.core.models import ResolvedCaptionLine
 
 
-def fit_resolved_caption(plan, video, style, layout, composition, *, allow_reflow=False):
+def fit_resolved_caption(plan, video, style, layout, composition, *, allow_reflow=False, max_width=None):
     """Fit one complete mixed-role block, preserving its relative hierarchy.
 
     No positioning or rendering occurs here. The measured cap is resolved
@@ -12,6 +12,8 @@ def fit_resolved_caption(plan, video, style, layout, composition, *, allow_reflo
     """
     from .layout import LayoutEngine
     engine = LayoutEngine(video, style, layout, composition_policy=composition)
+    if max_width is not None:
+        engine.area_width = min(engine.area_width, max(1, int(max_width)))
     result = plan
     def fit_factor(candidate):
         width, height = engine.measure_dynamic_caption(candidate)

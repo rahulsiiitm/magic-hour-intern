@@ -21,7 +21,7 @@ from src.core.models import FrameAnalysis, VideoInfo, VisionConfig
 
 MANIFEST_SCHEMA_VERSION = "analysis-manifest.v1"
 CACHE_FORMAT_VERSION = "frame-analysis-npz.v1"
-VISION_ANALYZER_VERSION = "vision-analyzer.v2"
+VISION_ANALYZER_VERSION = "vision-analyzer.v3"
 DEFAULT_CACHE_DIR = Path(".cache/vision_analyses")
 _CACHE_ARTIFACT_PATTERN = re.compile(r"[0-9a-f]{64}\.(?:npz|json)")
 _CACHE_KEY_PATTERN = re.compile(r"[0-9a-f]{64}")
@@ -309,6 +309,7 @@ class AnalysisCache:
                     "person_confidence": frame.person_confidence,
                     "scene_cut": frame.scene_cut,
                     "face_boxes": frame.face_boxes,
+                    "face_directions": [asdict(d) for d in frame.face_directions],
                     "product_boxes": frame.product_boxes,
                     "chroma": asdict(frame.chroma) if getattr(frame, "chroma", None) is not None else None,
                 }
@@ -357,6 +358,10 @@ class AnalysisCache:
     ) -> FrameAnalysis:
         values = dict(row)
         values["face_boxes"] = tuple(tuple(box) for box in values["face_boxes"])
+        from src.core.models import FaceDirectionEvidence
+        values["face_directions"] = tuple(FaceDirectionEvidence(
+            tuple(d["box"]), d["facing"], float(d["confidence"]))
+            for d in values.get("face_directions", ()))
         values["product_boxes"] = tuple(
             tuple(box) for box in values["product_boxes"]
         )

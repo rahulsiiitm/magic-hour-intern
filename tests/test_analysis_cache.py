@@ -54,7 +54,8 @@ def _source_and_manifest(tmp_path, config: VisionConfig | None = None):
 def test_frame_analysis_round_trip_preserves_all_evidence_and_gray_map(tmp_path):
     _source, _video, _config, manifest = _source_and_manifest(tmp_path)
     cache = AnalysisCache(tmp_path / "cache")
-    original = _frame()
+    from src.core.models import FaceDirectionEvidence
+    original = replace(_frame(),face_directions=(FaceDirectionEvidence((.1,.2,.3,.4),'right',.95),))
 
     written = cache.write(manifest, [original], producer_device="cpu")
     loaded = cache.load(manifest)
@@ -79,6 +80,7 @@ def test_frame_analysis_round_trip_preserves_all_evidence_and_gray_map(tmp_path)
     assert replay.person_confidence == original.person_confidence
     assert replay.scene_cut is original.scene_cut
     assert replay.face_boxes == original.face_boxes
+    assert replay.face_directions == original.face_directions
     assert replay.product_boxes == original.product_boxes
 
 

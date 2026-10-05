@@ -46,7 +46,7 @@ their appearance can differ.
 
 ## Redline production typography and focus
 
-`redline_kinetic` revision 4 uses genuine bundled Helvetica Now Display ExtraBold
+`redline_kinetic` revision 5 uses genuine bundled Helvetica Now Display ExtraBold
 (800) for every word. Support/key contrast comes from size and white/red color,
 not font substitution, synthetic bold or stretching. Base typography increases
 30% over revision 3; accent/hero roles use relative scales 1.9/2.6 and hero support
@@ -58,20 +58,37 @@ before uniform shrinking. All measurement uses Layer 4; fitting, row grouping,
 font/color and placement resolve before CreativePlan finalization. Saved plans
 keep their approved execution rather than adopting these catalog defaults.
 
-Red focus reuses semantic spans, quantities, contrast, specific entities,
+Red focus evaluates the complete spoken phrase, not just a previously selected
+span. It reuses quantities, contrast, specific entities,
 emotional/domain terms and acoustic prominence. Equal evidence prefers phrase-end
 focus rather than the longest word; weak context narration cannot consume red
 focus. Large white typography and red information beats are independent. This is
 a bounded approximation of the supplied F1 reference's editorial choices, not
-knowledge of its private authoring process or an Auto designer. Accent/hero
-budgets and recovery rules remain unchanged.
+knowledge of its private authoring process or an Auto designer. The eligible
+score floor is 7; strong treatments still occupy at most 35% of blocks, never
+adjacent blocks. Hero budget and recovery rules remain unchanged.
 
-Redline's existing subject-reading mode also checks detected padded face boxes
-for conventional candidates: coarse person-map averages must not hide enlarged
-text crossing a face. If no aside pocket fits, conventional fallback is allowed.
+Redline uses existing YuNet eye/nose landmarks for coarse screen-facing direction
+(not gaze or active-speaker inference). A 60% local consensus prefers that side;
+frontal/uncertain faces use safe available side space. Full measured blocks may
+reflow within the side pocket before placement, without changing speech. Support
+cannot shrink below 55% of its authored scale or 24px. One block retains one
+approved base position; the largest caption no longer reserves every other
+caption's width. Padded real faces supersede coarse upper-body head proxies;
+person/object/occupancy gates remain independent. A one-pixel clearance guard
+prevents rounding from rejecting an otherwise valid aside. If no legible aside
+fits, conventional fallback is allowed.
 Hard occupancy evidence can still force block-boundary movement; this correction
 does not claim perfect placement around baked-in source graphics. Other templates
 retain their existing placement and rendering. No renderer primitive is added.
+
+Support reveals use a 40ms opacity entrance. Power words use the existing 90ms
+eased scale settle from .96 to 1, with no overshoot, bounce or vertical motion.
+Redline forbids black stroke and optical edge glow, including local readability
+edge injection. Existing shadow and bounded local backing on bright low-contrast
+regions remain available; approved
+replay retains the resolved treatment. The Black font face is not bundled:
+ExtraBold is the actual licensed face, without synthetic extra weight.
 
 Validate structural work with template tests, save/load/replay, containment and
 readability checks. `scripts/diagnostics/template_smoke.py` compares exact RGBA frame

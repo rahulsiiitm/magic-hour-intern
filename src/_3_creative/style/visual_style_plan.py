@@ -334,11 +334,17 @@ def resolve_visual_style_plan(
         important_role="accent",
     )
 
+    # Redline's manual identity explicitly forbids a black edge. Resolve this
+    # before safety/finalization, rather than suppressing strokes in Layer 5.
+    no_edge = provenance.preset_name == "redline_kinetic"
+    if no_edge:
+        edge = replace(edge, treatment="stroke", width_px=0,
+                       color_rgba=(0, 0, 0, 0), core_alpha=0)
     contrast_policy = ContrastPolicy(
         mode="safety_only",
         target_contrast_ratio=4.5,
         allow_shadow_strengthening=True,
-        allow_edge_strengthening=True,
+        allow_edge_strengthening=not no_edge,
         # Tier 3 emergency backing: enabled for extreme bright / blown-out backgrounds
         # (mean_luma >= 225 or worst_luma >= 245). Activates a subtle dark backplate
         # to restore readability when Tier 0-2 adaptations are insufficient.

@@ -314,6 +314,7 @@ class VisionAnalyzer:
                         np,
                     )
                 )
+                face_directions = []
                 face_mask, face_boxes = _extract_face_and_head_evidence(
                     reduced,
                     person,
@@ -323,6 +324,7 @@ class VisionAnalyzer:
                     self.config.face_margin_y,
                     cv2,
                     np,
+                    face_directions_out=face_directions,
                 )
                 clutter = cv2.Canny(gray, 100, 200)
                 if previous_sampled_gray is None or scene_cut:
@@ -356,6 +358,7 @@ class VisionAnalyzer:
                     product_boxes=tuple(product_boxes),
                     gray_map=_reduce_map(gray, map_width, map_height, cv2),
                     chroma=chroma,
+                    face_directions=tuple(face_directions),
                 ))
         finally:
             capture.release()
@@ -519,6 +522,8 @@ def _extract_face_and_head_evidence(
     face_margin_y: float,
     cv2: Any,
     np: Any,
+    *,
+    face_directions_out: list | None = None,
 ) -> tuple[np.ndarray, tuple[tuple[float, float, float, float], ...]]:
     """Produce protected face evidence through per-person hybrid matching.
     
@@ -552,12 +557,19 @@ def _extract_face_and_head_evidence(
                         fcx = fx + fw / 2.0
                         fcy = fy + fh / 2.0
                         yunet_faces.append((ex0, ey0, ex1, ey1, fcx, fcy, score))
+                        if face_directions_out is not None and len(d) >= 15:
+                            from src.core.models import FaceDirectionEvidence
+                            facing = _face_facing_direction(d)
+                            face_directions_out.append(FaceDirectionEvidence(
+                                (ex0/w, ey0/h, ex1/w, ey1/h), facing, score))
         except Exception as exc:
             import logging
             logging.getLogger("src._1_understanding.vision").warning(
                 "YuNet face detection failed; using conservative fallback: %s", exc
             )
             yunet_faces.clear()
+            if face_directions_out is not None:
+                face_directions_out.clear()
 
     matched_face_indices: set[int] = set()
 
@@ -672,6 +684,25 @@ def _extract_face_and_head_evidence(
             protected_boxes.append((ex0 / w, ey0 / h, ex1 / w, ey1 / h))
 
     return face_mask, tuple(protected_boxes)
+
+
+def _face_facing_direction(detection):
+    """Coarse yaw from existing YuNet eye/nose landmarks in screen space.
+
+    Frontal/degenerate evidence stays unknown for side preference. This does
+    not estimate gaze, infer an active speaker, or run another model.
+    """
+    from math import hypot, isfinite
+    points = [float(v) for v in detection[4:10]]
+    if len(points) != 6 or not all(isfinite(v) for v in points):
+        return "front"
+    ax, ay, bx, by, nx, ny = points
+    eye_width = hypot(bx-ax, by-ay)
+    if eye_width < 2 or not (detection[0] <= nx <= detection[0]+detection[2]
+                            and detection[1] <= ny <= detection[1]+detection[3]):
+        return "front"
+    offset = (nx-(ax+bx)/2)/eye_width
+    return "right" if offset >= .15 else "left" if offset <= -.15 else "front"
 
 
 def _reduce_map(frame_map, width: int, height: int, cv2):

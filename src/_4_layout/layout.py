@@ -914,6 +914,11 @@ class LayoutEngine:
         definition = DYNAMIC_STYLE_DEFAULTS
         role = self._font_role(plan, active_index)
         highlight = role in (FontRole.HIGHLIGHT, FontRole.NUMERIC)
+        if self.resolved_word_styles and active_index in plan.primary_span:
+            # Explicit per-word typography intentionally bypasses font-role
+            # substitution. It must not also discard the approved emphasis
+            # reveal. Font/color/size still come solely from resolved styles.
+            highlight = True
         # Phase 2D: Consume resolved MotionStylePlan from Layer 3.
         # If motion_plan was not passed in, consume plan.motion_style_plan if available,
         # otherwise resolve deterministically from self.style.

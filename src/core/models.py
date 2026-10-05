@@ -217,6 +217,15 @@ class FrameChromaticEvidence:
 
 
 @dataclass(frozen=True)
+class FaceDirectionEvidence:
+    """Detected face box and coarse screen-facing direction, not eye gaze."""
+
+    box: tuple[float, float, float, float]
+    facing: str
+    confidence: float
+
+
+@dataclass(frozen=True)
 class FrameAnalysis:
     """Reduced occupancy/statistic maps for one sampled video frame."""
 
@@ -240,6 +249,7 @@ class FrameAnalysis:
     # Occupancy detectors use this directly for flatness/gradient analysis.
     gray_map: Any = None
     chroma: FrameChromaticEvidence | None = None
+    face_directions: tuple[FaceDirectionEvidence, ...] = ()
 
 
 @dataclass(frozen=True)

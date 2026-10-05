@@ -1,7 +1,7 @@
 """Bounded Layer 3 readability support from final-region sampled evidence.
 
 Runs after creative and subject-palette styling. It may resolve an existing
-dark stroke, but never changes foreground colors, geometry or motion.
+dark stroke or permitted backing, but never changes foreground colors or motion.
 """
 from dataclasses import replace
 from math import ceil, floor
@@ -16,6 +16,7 @@ MIN_POOR_CONTRAST_FRACTION = 0.20
 MAX_EVIDENCE_DISTANCE_SECONDS = 0.5
 MAX_SUPPORT_EDGE_WIDTH = 2
 MAX_SUPPORT_EDGE_ALPHA = 220
+MAX_SUPPORT_BACKING_ALPHA = 205
 
 
 def _relative_luma(values):
@@ -115,6 +116,22 @@ def apply_local_readability_support(
             result.append(state); records.append(record)
             continue
         if not policy.allow_edge_strengthening:
+            if policy.allow_backing:
+                # Use the existing backing primitive when the authored visual
+                # identity forbids an edge. Final geometry approval budgets its
+                # padding; replay persists this resolved support unchanged.
+                background = float(np.percentile(samples, 90))
+                foreground = min(_color_luma(color) for color in colors)
+                alpha = next((a for a in range(1, MAX_SUPPORT_BACKING_ALPHA + 1)
+                    if (foreground + .05) / (float(_relative_luma(background*(1-a/255))) + .05)
+                    >= policy.target_contrast_ratio), MAX_SUPPORT_BACKING_ALPHA)
+                supported = replace(style,backplate_enabled=True,
+                                    backplate_alpha=max(style.backplate_alpha,alpha))
+                result.append(replace(state,visual_style=supported))
+                record.update(treatment="backing",reason="edge_disallowed_local_low_contrast",
+                              backplate_alpha=supported.backplate_alpha)
+                records.append(record)
+                continue
             record["reason"] = "edge_support_disallowed"
             result.append(state); records.append(record)
             continue

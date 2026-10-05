@@ -9,8 +9,16 @@ Only high-confidence forbidden occupancy over the actual display interval permit
 the deterministic escape to `MIDDLE_CENTER_SAFE`. If both are forbidden, choose
 the deterministic least-bad candidate and record degradation.
 
-CREATIVE vocabulary belongs to the template/policy. Current portrait candidates
-are bottom-center-safe and middle-center-safe. Layer 3 interprets faces, subjects,
+CREATIVE vocabulary belongs to the template/policy. Ordinary portrait candidates
+are bottom-center-safe and middle-center-safe. Redline additionally permits
+measured face-left/right pockets in portrait and landscape, using local detected
+face direction and the existing safety/occupancy gates. Redline uses the existing
+30% general body-overlap budget for
+foreground face-asides instead of the dynamic style's 12% budget; padded face
+intersection still rejects a candidate outright. Direction comes from existing
+YuNet landmarks retained in analysis-cache version `vision-analyzer.v3`; fallback
+upper-person boxes do not claim a facing direction. Other templates retain their
+candidate vocabulary. Layer 3 interprets faces, subjects,
 clutter and occupancy, scores candidates and chooses anchors. Layer 4 owns text
 measurement, wrapping, fitting, non-clipping bounds and configured safe margins.
 

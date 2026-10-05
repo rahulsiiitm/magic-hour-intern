@@ -277,8 +277,8 @@ CAPTION_STYLE_PRESETS[CaptionStylePresetName.REDLINE_KINETIC] = replace(
     hero_baseline_adjustment_em=0., max_emphasis_words=1,
     animation_policy=AnimationPolicy.RESTRAINED,
     caption_enter_enabled=False, caption_enter_scale_start=1.,
-    caption_enter_y_offset_ratio=0., word_reveal_duration_ms=60,
-    highlight_reveal_duration_ms=60, hero_reveal_scale_start=1.,
+    caption_enter_y_offset_ratio=0., word_reveal_duration_ms=40,
+    highlight_reveal_duration_ms=90, hero_reveal_scale_start=.96,
     shadow_alpha=160, shadow_offset_ratio=.02, shadow_blur_ratio=.03,
     glow_enabled=False,
 )

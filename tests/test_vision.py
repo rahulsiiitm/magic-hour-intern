@@ -288,3 +288,15 @@ class ForegroundMaskTests(unittest.TestCase):
 if __name__ == "__main__":
     unittest.main()
 
+def test_existing_landmarks_resolve_coarse_screen_facing_not_gaze():
+    from src._1_understanding.vision import _face_facing_direction
+    # Box, right eye, left eye, nose, mouth corners, detector confidence.
+    row = [0,0,100,100,30,30,70,30,50,50,40,70,60,70,.95]
+    assert _face_facing_direction(row) == 'front'
+    row[8] = 62
+    assert _face_facing_direction(row) == 'right'
+    row[8] = 38
+    assert _face_facing_direction(row) == 'left'
+    row[8] = float('nan')
+    assert _face_facing_direction(row) == 'front'
+

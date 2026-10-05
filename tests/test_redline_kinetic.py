@@ -29,7 +29,7 @@ def fixture():
 
 def test_canonical_identity_faces_palette_and_no_genre_selection():
     template, _, style, layout, _ = fixture()
-    assert len(LAUNCH_TEMPLATE_IDS) == 6 and template.version == 4
+    assert len(LAUNCH_TEMPLATE_IDS) == 6 and template.version == 5
     assert 'social-punch' not in TEMPLATE_CATALOG
     assert resolve_production_template(explicit_template='redline_kinetic').template is template
     assert FONT_REGISTRY[template.preset.primary_font].family == 'Helvetica Now Display'
@@ -41,7 +41,9 @@ def test_canonical_identity_faces_palette_and_no_genre_selection():
     assert style.uppercase and style.font_color == '#FFFFFF' and style.highlight_color == '#FD060A'
     assert layout.max_lines == 3
     assert not template.motion.caption_enter_enabled and template.motion.normal_reveal_scale == 1
-    assert template.motion.highlight_reveal_scale == 1 and template.motion.caption_enter_y_offset_ratio == 0
+    assert template.motion.highlight_reveal_scale == .96 and template.motion.caption_enter_y_offset_ratio == 0
+    assert template.motion.highlight_reveal_kind == 'pop'
+    assert style.outline_width == 0 and style.outline_alpha == 0
     assert resolve_production_template().template_id == 'normal-subtitle'
 
 
@@ -85,7 +87,7 @@ def test_manual_compilation_category_independence_and_final_replay(tmp_path):
     final = finalize_creative_plan(a, states=states, plans=projected, style=style, layout=layout,
                                   video_info=video, source_video=source)
     path = tmp_path/'plan.json'; save_creative_plan(final,path); loaded = load_creative_plan(path)
-    assert loaded.template_id == 'redline_kinetic' and loaded.template_revision == 4
+    assert loaded.template_id == 'redline_kinetic' and loaded.template_revision == 5
     assert loaded.captions == final.captions
     with patch('src._3_creative.style.template_registry.TEMPLATE_CATALOG', {}), patch(
         'src._3_creative.style.template_adaptation.adapt_template_plans', side_effect=AssertionError('adaptation during replay')):
@@ -237,3 +239,94 @@ def test_long_support_reflows_before_small_scale_and_keeps_real_weight():
     assert all(w.font_path == str(FONT_REGISTRY[template.preset.primary_font].path)
                for w in resolved.resolved_word_styles)
     assert FONT_REGISTRY[template.preset.primary_font].weight == 800
+
+
+def test_complete_phrase_recovers_power_word_outside_generic_span():
+    from src._3_creative.style.redline_treatments import recover_redline_focus
+    template, _, _, _, plans = fixture()
+    source = replace(plans[0], caption=Caption([
+        Word('represents',0.,.3), Word('real',.3,.6), Word('power',.6,1.)]),
+        primary_span=(0,),hero_score=12.)
+    recovered = recover_redline_focus([source])[0]
+    assert recovered.primary_span == (2,)
+    assert recovered.caption == source.caption
+    # Full adaptation retains the video-wide rarity / separation budget.
+    inputs = [replace(source,caption=Caption([replace(w,start=w.start+i*3,end=w.end+i*3)
+               for w in source.caption.words])) for i in range(10)]
+    result = adapt_template_plans(inputs,template)
+    strong = [i for i,p in enumerate(result) if p.primary_span]
+    assert 1 <= len(strong) <= floor(10*.35)
+    assert all(result[i].primary_span == (2,) for i in strong)
+    assert all(b-a>1 for a,b in zip(strong,strong[1:]))
+
+
+def test_redline_readability_cannot_reintroduce_black_edge():
+    import numpy as np
+    from src.core.models import FrameAnalysis
+    from src._3_creative.style.visual_style_plan import resolve_visual_style_plan
+    from src._3_creative.style.readability import apply_local_readability_support
+    template,video,style,layout,plans = fixture()
+    visual = resolve_visual_style_plan(video,style,caption_style_preset=template.preset,
+                                      preset_source='template',visual_intelligence=False)
+    assert not visual.contrast_policy.allow_edge_strengthening
+    assert visual.edge.width_px == 0 and visual.edge.core_alpha == 0
+    draft = compile_creative_plan(plans,video,style=style,layout=layout,template=template)
+    projected,_,style = creative_plan_to_layout_input(draft,plans,style)
+    states = LayoutEngine(video,style,layout,composition_policy=template.composition).build_dynamic_states(projected)
+    gray = np.full((60,100),255,dtype=np.uint8)
+    evidence = [FrameAnalysis((s.start+s.end)/2,i,100,60,gray,gray,gray,gray_map=gray)
+                for i,s in enumerate(states)]
+    from src._4_layout.text_measurement import measure_rendered_word_bounds
+    regions = [[measure_rendered_word_bounds(s.visual_style or style,w) for w in s.rendered_words]
+               for s in states]
+    approved,records = apply_local_readability_support(states,style,video,evidence,regions,visual.contrast_policy)
+    assert not any(r.get('treatment')=='dark_edge' for r in records)
+    assert all((s.visual_style or style).outline_width==0 for s in approved)
+    assert any(r.get('treatment')=='backing' for r in records)
+    assert all(w.resolved_color==v.resolved_color for s,t in zip(states,approved)
+               for w,v in zip(s.rendered_words,t.rendered_words))
+
+
+def test_power_word_arrival_is_bounded_without_position_motion():
+    template,video,style,layout,plans = fixture()
+    draft = compile_creative_plan(plans,video,style=style,layout=layout,template=template)
+    projected,_,style = creative_plan_to_layout_input(draft,plans,style)
+    states = LayoutEngine(video,style,layout,composition_policy=template.composition).build_dynamic_states(projected)
+    assert any(w.opacity<1 for s in states for w in s.rendered_words)
+    assert all(w.y_offset==0 for s in states for w in s.rendered_words)
+    assert all(w.scale>0 for s in states for w in s.rendered_words)
+    power_scales=[]
+    for p in projected:
+        if not p.primary_span:
+            continue
+        source=p.caption.words[p.primary_span[0]]
+        sizes=[w.scale for s in states for w in s.rendered_words
+               if w.raw_start==source.start and w.raw_end==source.end]
+        assert min(sizes)<max(sizes)
+        assert min(sizes)/max(sizes) >= .959
+        power_scales.extend(sizes)
+    assert power_scales
+
+
+def test_subject_pocket_fitting_is_measured_before_plan_sealing():
+    import numpy as np
+    from src.core.models import FrameAnalysis,FaceDirectionEvidence
+    from src._3_creative.style.redline_treatments import fit_redline_subject_pockets
+    from src._3_creative.placement.placement import PlacementPlanner
+    template,video,style,layout,plans = fixture()
+    adapted = adapt_template_plans(plans,template,style=style,layout=layout,video_info=video)
+    empty=np.zeros((60,100),dtype=np.uint8)
+    frames=[FrameAnalysis(i*.25,i,100,60,empty,empty,empty,person_confidence=.95,
+            face_directions=(FaceDirectionEvidence((.30,.15,.55,.4),'right',.95),)) for i in range(240)]
+    planner=PlacementPlanner(video,layout,production=True,subject_reading_zone=True)
+    fitted=fit_redline_subject_pockets(adapted,planner,frames,video,style,layout,template.composition)
+    assert [p.caption for p in fitted]==[p.caption for p in adapted]
+    assert fitted==fit_redline_subject_pockets(adapted,planner,frames,video,style,layout,template.composition)
+    engine=LayoutEngine(video,style,layout,composition_policy=template.composition)
+    limit=planner.subject_width_limit(frames)
+    assert any(p!=q for p,q in zip(fitted,adapted))
+    assert all(engine.measure_dynamic_caption(p)[0]<=limit for p in fitted)
+    placements=planner.plan(fitted,frames,[engine.measure_dynamic_caption(p) for p in fitted])
+    assert all(p.placement.name=='FACE_RIGHT' for p in placements)
+    draft=compile_creative_plan(fitted,video,style=style,layout=layout,template=template,placement_plans=placements)
+    assert all(c.resolved_word_styles==p.resolved_word_styles for c,p in zip(draft.captions,fitted))
