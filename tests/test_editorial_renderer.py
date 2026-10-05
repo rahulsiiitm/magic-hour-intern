@@ -195,7 +195,7 @@ class StyleV1Tests(unittest.TestCase):
         # Total duration must equal the last word end
         self.assertAlmostEqual(states[-1].end, 0.50, places=2)
 
-    def test_resolve_style_v1_config_responsive_properties(self):
+    def test_resolve_editorial_style_responsive_properties(self):
         """Verify responsive outline and shadow scaling with caps."""
         # Landscape
         res_landscape = resolve_editorial_style(self.video, self.base_style)

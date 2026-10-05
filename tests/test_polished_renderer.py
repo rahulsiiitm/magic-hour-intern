@@ -19,8 +19,8 @@ from src.core.models import Caption, FontRole, LayoutConfig, PipelineConfig, Sty
 from src.pipeline import run_pipeline
 from src._5_render.renderer import SubtitleRenderer
 from src._3_creative.style.styles import EDITORIAL_STYLE_DEFAULTS, POLISHED_STYLE_DEFAULTS, get_word_font_role
-from scripts.generate_baselines import build_config, generate
-from scripts.evaluate_benchmarks import evaluate
+from scripts.benchmark.generate_reference_outputs import build_config, generate
+from scripts.benchmark.evaluate_benchmarks import evaluate
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -211,7 +211,7 @@ class StyleV2Tests(unittest.TestCase):
 
 class StyleV2BenchmarkTests(unittest.TestCase):
     def test_build_config_v2_only_disables_compositing(self):
-        with patch('scripts.generate_baselines.get_video_info', return_value=VideoInfo(1080, 1920, 30, 2)):
+        with patch('scripts.benchmark.generate_reference_outputs.get_video_info', return_value=VideoInfo(1080, 1920, 30, 2)):
             for v1, v2 in [(False, False), (True, False), (False, True)]:
                 config, _ = build_config(Path('in.mp4'), Path('out.mp4'), style_v1=v1, style_v2=v2)
                 self.assertTrue(config.smart_placement)
@@ -236,8 +236,8 @@ class StyleV2BenchmarkTests(unittest.TestCase):
             for folder in ('style_v2_outputs','veed_outputs'):
                 (bench/folder).mkdir(exist_ok=True)
                 (bench/folder/'one.mp4').write_bytes(b'video')
-            with patch('scripts.evaluate_benchmarks.create_comparison_video') as comparison, \
-                 patch('scripts.evaluate_benchmarks.commit_staged_media') as commit, redirect_stdout(io.StringIO()):
+            with patch('scripts.benchmark.evaluate_benchmarks.create_comparison_video') as comparison, \
+                 patch('scripts.benchmark.evaluate_benchmarks.commit_staged_media') as commit, redirect_stdout(io.StringIO()):
                 self.assertEqual(evaluate(manifest, style_v2=True, comparison_videos=True), 0)
                 self.assertEqual(comparison.call_args.kwargs['left_label'], 'MAGIC HOUR STYLE V2')
                 self.assertEqual(commit.call_args.args[1].name, 'one_style_v2_comparison.mp4')
@@ -245,7 +245,7 @@ class StyleV2BenchmarkTests(unittest.TestCase):
             self.assertFalse((bench/'reports'/'one_style_v1.md').exists())
 
     def test_real_cli_accepts_v2_and_rejects_conflicting_styles(self):
-        result = subprocess.run([sys.executable, str(ROOT/'scripts/generate_baselines.py'), '--style-v2',
+        result = subprocess.run([sys.executable, str(ROOT/'scripts/benchmark/generate_reference_outputs.py'), '--style-v2',
                                  '--video-id', 'asus_product_tech', '--dry-run'], capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         for script in ('generate_baselines.py','evaluate_benchmarks.py'):

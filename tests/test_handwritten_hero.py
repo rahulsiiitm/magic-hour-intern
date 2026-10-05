@@ -34,7 +34,7 @@ def test_identity_registered_faces_no_genre_routing_and_restrained_motion():
     template, _, style, layout, _ = fixture()
     assert len(LAUNCH_TEMPLATE_IDS) == 6 and template.version == 2
     assert 'tech-premium' not in TEMPLATE_CATALOG
-    assert resolve_production_template(explicit_template='tech-premium').template is template
+    assert resolve_production_template(explicit_template='handwritten_hero').template is template
     support = FONT_REGISTRY[template.preset.primary_font]
     assert (support.family, support.weight, support.path.name) == ('Kalam', 400, 'Kalam-Regular.ttf')
     assert FONT_REGISTRY[template.preset.hero_font].path.name == 'Anton-Regular.ttf'

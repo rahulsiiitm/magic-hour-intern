@@ -30,7 +30,7 @@ def context(video=None):
 def test_canonical_identity_alias_and_verified_fonts():
     assert len(LAUNCH_TEMPLATE_IDS)==6 and 'serif_rail' in LAUNCH_TEMPLATE_IDS
     assert 'clean-editorial' not in TEMPLATE_CATALOG
-    selected=resolve_production_template(explicit_template='clean-editorial')
+    selected=resolve_production_template(explicit_template='serif_rail')
     assert selected.template is TEMPLATE_CATALOG['serif_rail'] and selected.version==2
     assert FONT_REGISTRY[selected.template.preset.hero_font].family=='Cormorant Garamond'
     assert FONT_REGISTRY[selected.template.preset.hero_font].weight==600

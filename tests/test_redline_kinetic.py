@@ -31,7 +31,7 @@ def test_canonical_identity_faces_palette_and_no_genre_selection():
     template, _, style, layout, _ = fixture()
     assert len(LAUNCH_TEMPLATE_IDS) == 6 and template.version == 3
     assert 'social-punch' not in TEMPLATE_CATALOG
-    assert resolve_production_template(explicit_template='social-punch').template is template
+    assert resolve_production_template(explicit_template='redline_kinetic').template is template
     assert FONT_REGISTRY[template.preset.primary_font].family == 'Helvetica Now Display'
     assert FONT_REGISTRY[template.preset.primary_font].weight == 800
     assert FONT_REGISTRY[template.preset.hero_font].family == 'Helvetica Now Display'

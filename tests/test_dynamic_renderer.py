@@ -24,8 +24,8 @@ from src._3_creative.placement.placement import PlacementPlanner
 from src._3_creative.style.styles import DYNAMIC_STYLE_DEFAULTS, get_word_font_role
 from src._3_creative.typography.typography import (FONT_REGISTRY, FontPair, measure_text, measure_word,
                                             resolve_font_pair)
-from scripts.generate_baselines import build_config, generate
-from scripts.evaluate_benchmarks import evaluate
+from scripts.benchmark.generate_reference_outputs import build_config, generate
+from scripts.benchmark.evaluate_benchmarks import evaluate
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -388,21 +388,21 @@ class V3BenchmarkTests(unittest.TestCase):
             (bench/'metadata/one_style_v3.json').write_text(json.dumps({'width':1280,'height':720,'words':[],'captions':[]}))
             for folder in ('style_v3_outputs','veed_outputs'):
                 (bench/folder).mkdir(exist_ok=True);(bench/folder/'one.mp4').write_bytes(b'video')
-            with patch('scripts.evaluate_benchmarks.create_comparison_video') as comparison, \
-                 patch('scripts.evaluate_benchmarks.commit_staged_media') as commit, redirect_stdout(io.StringIO()):
+            with patch('scripts.benchmark.evaluate_benchmarks.create_comparison_video') as comparison, \
+                 patch('scripts.benchmark.evaluate_benchmarks.commit_staged_media') as commit, redirect_stdout(io.StringIO()):
                 self.assertEqual(evaluate(manifest,style_v3=True,comparison_videos=True),0)
                 self.assertEqual(comparison.call_args.kwargs['left_label'],'MAGIC HOUR STYLE V3')
                 self.assertEqual(commit.call_args.args[1].name,'one_style_v3_comparison.mp4')
-            for script in ('generate_baselines.py','evaluate_benchmarks.py'):
+            for script in ('generate_reference_outputs.py','evaluate_benchmarks.py'):
                 args=['--style-v3','--manifest',str(manifest)]
-                if script=='generate_baselines.py':args+=['--dry-run']
-                result=subprocess.run([sys.executable,str(ROOT/'scripts'/script),*args],capture_output=True,text=True)
+                if script=='generate_reference_outputs.py':args+=['--dry-run']
+                result=subprocess.run([sys.executable,str(ROOT/'scripts'/'benchmark'/script),*args],capture_output=True,text=True)
                 self.assertEqual(result.returncode,0,result.stderr)
-                result=subprocess.run([sys.executable,str(ROOT/'scripts'/script),'--style-v3','--style-v2'],capture_output=True,text=True)
+                result=subprocess.run([sys.executable,str(ROOT/'scripts'/'benchmark'/script),'--style-v3','--style-v2'],capture_output=True,text=True)
                 self.assertEqual(result.returncode,2)
 
     def test_benchmark_flags_and_sizing(self):
-        with patch('scripts.generate_baselines.get_video_info',return_value=VideoInfo(1280,720,30,2)):
+        with patch('scripts.benchmark.generate_reference_outputs.get_video_info',return_value=VideoInfo(1280,720,30,2)):
             config,video=build_config(Path('in.mp4'),Path('out.mp4'),style_v3=True)
         style,_=resolve_visual_config(video,config.style,config.layout)
         self.assertEqual(style.font_size,43)

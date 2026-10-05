@@ -238,7 +238,7 @@ def test_preset_compatibility(mock_pipeline_environment):
             output_video=output_mp4,
             style=StyleConfig(style_v3=True),
             layout=LayoutConfig(),
-            caption_style_preset="clean-editorial",
+            caption_style_preset="serif_rail",
             style_v3=True,
             dynamic_captions=True,
         )
@@ -249,8 +249,8 @@ def test_preset_compatibility(mock_pipeline_environment):
             assert mock_compose.called
 
 
-def test_short_editorial_compatibility(mock_pipeline_environment):
-    """Podcast short editorial path is isolated and executes cleanly without regression."""
+def test_manual_template_execution(mock_pipeline_environment):
+    """Manual templates execute through the canonical compiler and renderer."""
     words, video_info = mock_pipeline_environment
     with tempfile.TemporaryDirectory() as tmp_dir:
         input_mp4 = Path(tmp_dir) / "in.mp4"
@@ -262,7 +262,7 @@ def test_short_editorial_compatibility(mock_pipeline_environment):
             output_video=output_mp4,
             style=StyleConfig(style_v3=True),
             layout=LayoutConfig(),
-            caption_style_preset="podcast-short-editorial",
+            caption_style_preset="inline_accent",
             style_v3=True,
             dynamic_captions=True,
         )
