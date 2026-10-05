@@ -65,9 +65,12 @@ logs/
 .ruff_cache/
 
 # Experiment and diagnostic outputs
-outputs/*
-!outputs/font_profile_preview/
-!outputs/font_profile_preview/**
+/output/
+/outputs/
+/artifacts/
+/benchmarks/generated/*
+!/benchmarks/generated/.gitkeep
+*.creative-plan.json
 results/
 runs/
 
@@ -75,7 +78,13 @@ runs/
 .cursor/
 TimelineScript.txt
 
-# Benchmark inputs and generated artifacts (keep directory skeletons)
+# Retired benchmark output locations remain ignored during tooling migration.
+benchmarks/baseline_outputs/
+benchmarks/style_v3_outputs/
+benchmarks/veed_outputs/
+benchmarks/competitor_outputs/
+benchmarks/competitor_caption_benchmark/
+benchmarks/reports/
 benchmarks/metadata/*_baseline.json
 benchmarks/metadata/*.json
 benchmarks/reports/*.md
@@ -86,18 +95,4 @@ benchmarks/reports/layer3_placement_data/debug_visualizations/
 benchmarks/**/*.tmp
 benchmarks/baseline_states/
 benchmarks/visual_style_evaluation/
-benchmarks/competitor_outputs/*
-!benchmarks/competitor_outputs/.gitkeep
-benchmarks/competitor_caption_benchmark/reports/*
-!benchmarks/competitor_caption_benchmark/reports/.gitkeep
-benchmarks/competitor_caption_benchmark/comparisons/*
-!benchmarks/competitor_caption_benchmark/comparisons/.gitkeep
 *.zip
-!benchmarks/inputs/.gitkeep
-!benchmarks/inputs/asus_product_tech.mp4
-!benchmarks/inputs/asus_*.mp4
-!benchmarks/baseline_outputs/.gitkeep
-!benchmarks/veed_outputs/.gitkeep
-!benchmarks/metadata/.gitkeep
-!benchmarks/reports/.gitkeep
-!benchmarks/reports/media/.gitkeep
