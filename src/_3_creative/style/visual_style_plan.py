@@ -334,15 +334,16 @@ def resolve_visual_style_plan(
         important_role="accent",
     )
 
-    # Redline's manual identity explicitly forbids a black edge. Resolve this
+    # Redline and Handwritten explicitly forbid a black edge. Resolve this
     # before safety/finalization, rather than suppressing strokes in Layer 5.
-    no_edge = provenance.preset_name == "redline_kinetic"
+    large_display = provenance.preset_name == "redline_kinetic"
+    no_edge = large_display or provenance.preset_name == "handwritten_hero"
     if no_edge:
         edge = replace(edge, treatment="stroke", width_px=0,
                        color_rgba=(0, 0, 0, 0), core_alpha=0)
     contrast_policy = ContrastPolicy(
-        mode="large_display" if no_edge else "safety_only",
-        target_contrast_ratio=3. if no_edge else 4.5,
+        mode="large_display" if large_display else "safety_only",
+        target_contrast_ratio=3. if large_display else 4.5,
         allow_shadow_strengthening=True,
         allow_edge_strengthening=not no_edge,
         # Tier 3 emergency backing: enabled for extreme bright / blown-out backgrounds

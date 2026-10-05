@@ -10,7 +10,7 @@ The public renderer-generation selector has been removed.
 | `inline_accent` | Inline typography with bounded active-word accent | Current |
 | `serif_rail` | Measured separated support/headline groups and subject-aware rail | Visual WIP |
 | `stacked_condensed` | Condensed stacked block, whole-caption reveal, difference blending | Current |
-| `handwritten_hero` | Handwritten support and bounded hero treatment | Current |
+| `handwritten_hero` | Handwritten body with rare lime display-script HERO | Revision 3 visually accepted / frozen; revision 2 rejected |
 | `redline_kinetic` | Measured kinetic support/hero treatment and red accent | Revision 7 visually accepted / frozen |
 | `monochrome_microtype` | Quiet small typography and measured polarity protection | Visual WIP |
 
@@ -43,6 +43,54 @@ unavailable IDs; programmatic unknown-ID selection records a deterministic fallb
 to `normal-subtitle`. Approved plans replay resolved decisions independently of
 the catalog. Do not remap serialized legacy style values to current designs:
 their appearance can differ.
+
+## Handwritten production roles
+
+`handwritten_hero` revision 3 is visually accepted and frozen after the six-window
+phrase-ranking and production replay acceptance pass. Future production changes
+require a demonstrated regression or an intentional redesign. This acceptance
+note does not advance the revision.
+BASE uses bundled Kalam Regular (400), white, at the resolved body scale.
+ACCENT keeps Kalam with a bounded 1.45 relative focal scale and lime emphasis.
+Only HERO uses bundled Dancing Script Bold (700), lime `#ADFF00`, at 2.484
+relative scale with .95 Kalam support. These are the selected all-handwritten
+composition-proof roles; no synthetic weight is used. Natural display casing is
+preserved. Whole-block fitting may reduce authored scales together, preserving
+relative hierarchy. Face-pocket fitting must retain at least 75% of authored
+scale and a 24px minimum; script HERO retains a minimum 2.0 base-relative scale
+unless its original measured canvas fit is already smaller. If no safe pocket
+can preserve these bounds, the original fitted group uses safe fallback.
+The existing 70ms opacity reveals remain unchanged.
+
+Meaningful semantic spans are constructed before token focus is chosen. Existing
+phrase extraction supplies domain, quantity and idiom candidates; bounded lexical
+compound, verb-particle and proper-name structure preserves cohesive units.
+Candidates retain independent semantic, structural and dedicated acoustic evidence.
+Combined prominence and inherited hero scores never count as acoustic evidence.
+Repetition requires meaningful context; acknowledgements cannot earn a beat from
+repetition or loudness alone. Acoustic evidence strengthens eligible meaning.
+
+The smallest meaningful visual span is selected after phrase ranking. Domain,
+compound and action units remain intact; a recognized idiom can expose its explicit
+focal cue. ACCENT spans contain at most three tokens. Script HERO spans contain at
+most two, and contextual/domain eligibility alone remains below the HERO threshold.
+Strong blocks occupy at most 35%, with no adjacency and a 1.4s gap; script HERO
+blocks occupy at most 15%, with a 6s gap. These are caps, not quotas. Inline body,
+clean focal rows and script above/below/between support use the existing measured
+fitter. Speech words, timings and established segmentation are unchanged: chunk
+measurements retain the template's prior font roles, while final layout measures
+the approved roles. Selection and resolved execution are finalized before replay.
+
+Handwritten alone opts into 4.5%-of-short-side detected-face clearance, full
+visible-interval evidence, existing lower-interior anchors and safe reading-zone
+retention. Reliable single-face direction prefers the existing FACE_LEFT/FACE_RIGHT
+reading zones. Full groups reflow before placement; insufficient face evidence or
+unsafe side space uses conventional safe fallback. Black edges are disabled before
+finalization; 4.5:1 sampled contrast, shadows and emergency backing remain enabled.
+Backing padding/radius are .04/.05 relative to font size. Finalized plans persist
+all resolved roles, geometry and support; historical revision 2 plans retain their
+original appearance. Source subtitles/graphics and false detector boxes remain
+known evidence limits. No renderer or CreativePlan schema change is introduced.
 
 ## Redline production typography and focus
 

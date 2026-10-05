@@ -103,12 +103,12 @@ TEMPLATE_CATALOG["redline_kinetic"] = CaptionTemplateSpec(
 )
 TEMPLATE_CATALOG["handwritten_hero"] = CaptionTemplateSpec(
     "handwritten_hero", CAPTION_STYLE_PRESETS[CaptionStylePresetName.HANDWRITTEN_HERO],
-    version=2, listed=True, palette_id=PaletteId.HANDWRITTEN_LIME, max_lines=3,
-    composition=CaptionCompositionPolicy(hero_uppercase=True),
+    version=3, listed=True, palette_id=PaletteId.HANDWRITTEN_LIME, max_lines=3,
+    composition=CaptionCompositionPolicy(hero_uppercase=False),
     default_placement=PlacementPolicyType.MIDDLE_CENTER_SAFE,
     preferred_regions=("middle-left", "middle-right", "middle-center", "bottom-center"),
     handwritten_grammar=True, emphasis_threshold=11., emphasis_fraction=.35,
-    emphasis_gap_seconds=1.4, hero_threshold=15., hero_fraction=.10,
+    emphasis_gap_seconds=1.4, hero_threshold=15., hero_fraction=.15,
     hero_gap_seconds=6.,
     motion=MotionStylePlan(caption_enter_enabled=False,
         caption_enter_scale_start=1., caption_enter_y_offset_ratio=0.,

@@ -722,17 +722,27 @@ def run_pipeline(
         )
 
     if config.dynamic_captions or config.smart_placement or config.behind_subject or is_normal_mode:
+        chunk_engine = engine
+        if template_selection is not None and template_selection.template.handwritten_grammar:
+            # Typography redesign must not retokenize/resegment existing speech.
+            # Preserve this template's established chunk measurement contract;
+            # final treatment measurement uses the new resolved roles below.
+            chunk_preset = replace(template_selection.template.preset,
+                primary_font="library_kalam_kalam_regular", hero_font="anton_regular")
+            chunk_style = apply_caption_style_preset(replace(resolved_style,numeric_font_path=""),chunk_preset)
+            chunk_engine = LayoutEngine(video_info,chunk_style,resolved_layout,
+                composition_policy=replace(composition_policy,hero_uppercase=True))
         if style_behavior.progressive_reveal and config.phrase_aware_chunking:
             # PHRASE_AWARE_CHUNKING_V2: global DP optimisation.
             from src._2_speech.caption_chunker_v2 import phrase_chunk_words
-            line_count = lambda caption: engine.dynamic_line_count(
+            line_count = lambda caption: chunk_engine.dynamic_line_count(
                 analyze_captions([caption], **analysis_options)[0]
             )
             captions = phrase_chunk_words(
                 words,
                 portrait=portrait,
-                measure_width=engine.measure_words_width,
-                safe_width=float(engine.area_width),
+                measure_width=chunk_engine.measure_words_width,
+                safe_width=float(chunk_engine.area_width),
                 line_count=line_count,
                 max_lines=resolved_layout.max_lines,
             )
@@ -749,7 +759,7 @@ def run_pipeline(
             if style_behavior.phrase_polish:
                 captions = refine_phrase_boundaries(captions, portrait=portrait)
             if portrait or style_behavior.phrase_polish:
-                line_count = lambda caption: engine.dynamic_line_count(
+                line_count = lambda caption: chunk_engine.dynamic_line_count(
                     analyze_captions([caption], **analysis_options)[0]
                 )
                 captions = fit_captions_to_line_limit(
@@ -1043,10 +1053,21 @@ def run_pipeline(
                                 # cross a hand/shoulder within the existing
                                 # general body budget, never a padded face.
                                 planner_kwargs["person_safe_threshold"] = PERSON_SAFE_THRESHOLD
+                            if template_selection is not None and template_selection.template.handwritten_grammar:
+                                # Decorative script needs breathing room around the complete head.
+                                # Reuse the existing stable face-side reading-zone primitive.
+                                from src._3_creative.placement.placement import PERSON_SAFE_THRESHOLD
+                                planner_kwargs["face_clearance_ratio"] = .045
+                                planner_kwargs["subject_reading_zone"] = True
+                                planner_kwargs["person_safe_threshold"] = PERSON_SAFE_THRESHOLD
                             planner = PlacementPlanner(video_info, resolved_layout, **planner_kwargs)
                             if template_selection is not None and template_selection.template.kinetic_grammar:
                                 from src._3_creative.style.redline_treatments import fit_redline_subject_pockets
                                 plans = fit_redline_subject_pockets(plans,planner,analyses,video_info,
+                                    resolved_style,resolved_layout,template_selection.template.composition)
+                            if template_selection is not None and template_selection.template.handwritten_grammar:
+                                from src._3_creative.style.handwritten_treatments import fit_handwritten_subject_pockets
+                                plans = fit_handwritten_subject_pockets(plans,planner,analyses,video_info,
                                     resolved_style,resolved_layout,template_selection.template.composition)
                             caption_sizes = [
                                 placement_engine.measure_dynamic_caption(plan) for plan in plans

@@ -192,11 +192,13 @@ class PlacementPlanner:
         occupancy_track: OccupancyTrack | None = None,
         allowed_placements: tuple[str, ...] = (),
         subject_reading_zone: bool = False,
+        face_clearance_ratio: float = 0.,
     ) -> None:
         self.video = video
         self.layout = layout
         self.allowed_placements = tuple(allowed_placements)
         self.subject_reading_zone = subject_reading_zone
+        self.face_clearance_ratio = max(0., face_clearance_ratio)
         self.preference = preference
         self.production = production
         self.occupancy_track = occupancy_track
@@ -282,6 +284,12 @@ class PlacementPlanner:
                                              (self.video.height-height)//2,width,height))
                 if self.video.height > self.video.width:
                     candidates = [p for p in candidates if p.name in {"bottom-center", "middle-center"}]
+            if self.face_clearance_ratio:
+                # Reuse bounded interior anchors when a tall decorative group
+                # conflicts with a head or lower source graphics. No face chasing.
+                candidates.extend(p for p in generate_adaptive_candidates(self.video,size,self.layout)
+                                  if p.name.startswith("lower-")
+                                  and (self.video.width >= self.video.height or p.name == "lower-center"))
             if self.subject_reading_zone:
                 candidates.extend(self._subject_candidates(
                     size, block_frames, retained_name=persistent_anchor
@@ -313,7 +321,7 @@ class PlacementPlanner:
                 persistent_anchor = None
             sampled = (self._sample_visible_frames(display_start, display_end, analyses, timestamps)
                        if self.adaptive else self._sample_caption_frames(caption, analyses, timestamps))
-            if self.subject_reading_zone:
+            if self.subject_reading_zone or self.face_clearance_ratio:
                 sampled = block_frames
             # These maps depend on the sampled frame, not on the candidate.
             head_maps = {id(frame): derive_upper_person_region(frame.person_map) for frame in sampled}
@@ -380,7 +388,7 @@ class PlacementPlanner:
             # Keep a safe reading zone across adjacent phrases. A cut alone
             # does not justify asking the viewer to search for the next line.
             retained_safe = (
-                self.production and (portrait or self.subject_reading_zone)
+                self.production and (portrait or self.subject_reading_zone or self.face_clearance_ratio)
                 and not (self.subject_reading_zone and normal_choice.startswith("FACE_")
                          and normal_choice != persistent_anchor
                          and (scene_cut or subject_changed or not (persistent_anchor or '').startswith('FACE_')))
@@ -601,7 +609,7 @@ class PlacementPlanner:
         boxes, preferred = self._subject_evidence(frames)
         if not boxes:
             return None
-        padding = min(self.video.width, self.video.height) * .025
+        padding = min(self.video.width, self.video.height) * (self.face_clearance_ratio or .025)
         left = min(b[0] for b in boxes)*self.video.width-self.layout.margin_x-padding
         right = self.video.width-self.layout.margin_x-max(b[2] for b in boxes)*self.video.width-padding
         width = (left if preferred == "FACE_LEFT" else right if preferred == "FACE_RIGHT" else max(left,right))
@@ -621,10 +629,10 @@ class PlacementPlanner:
                 max(b[2] for b in boxes), max(b[3] for b in boxes))
         speaker = SpeakerState("single-person", face_box=face, confidence=.7)
         result = []
-        padding = min(self.video.width, self.video.height) * .025
+        padding = min(self.video.width, self.video.height) * (self.face_clearance_ratio or .025)
         for name in (FACE_LEFT, FACE_RIGHT):
             p = compute_speaker_relative_coordinates(
-                name, self.video, self.layout, size, speaker, [], face_margin=padding+1)
+                name, self.video, self.layout, size, speaker, [], face_margin=padding+(2 if self.face_clearance_ratio else 1))
             # Coordinate clamping must not turn an aside into text across eyes.
             if any(p.x < b[2]*self.video.width + padding
                    and p.x+p.width > b[0]*self.video.width - padding
@@ -866,11 +874,11 @@ class PlacementPlanner:
                          else derive_upper_person_region(frame.person_map), candidate, self.video)
             for frame in frames
         ])
-        if self.subject_reading_zone:
+        if self.subject_reading_zone or self.face_clearance_ratio:
             # Coarse person-map averages dilute a face intersection when a
             # large display block grows. Apply the existing detected face
             # exclusion to conventional candidates as well as face-aside ones.
-            pad = min(self.video.width, self.video.height) * .025
+            pad = min(self.video.width, self.video.height) * (self.face_clearance_ratio or .025)
             # Reliable detected faces supersede the coarse upper-body proxy.
             # Otherwise shoulders can incorrectly veto genuine face-side space.
             # Person/foreground/occupancy gates still apply independently.

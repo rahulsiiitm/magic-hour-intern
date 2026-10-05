@@ -53,6 +53,9 @@ def apply_template_execution_settings(style, layout, template, video_info=None):
         style = replace(style, perceptual_word_offset_ms=0,
                         outline_width=0, outline_alpha=0)
     if template.handwritten_grammar:
+        style = replace(style, outline_width=0, outline_alpha=0,
+                        numeric_font_path=style.font_path,
+                        backplate_padding_ratio=.04, backplate_radius_ratio=.05)
         layout = replace(layout, max_scale=1.)
     if template.stack_grammar:
         style = replace(style, normal_scale=1., active_scale_delta=0.,
@@ -104,6 +107,10 @@ def adapt_template_plans(plans, template, word_prominence=None, *, style=None, l
             any(reason.startswith("handwritten:") for reason in p.prominence_reasons)
             for p in plans):
         return list(plans)
+    if template.handwritten_grammar:
+        from .handwritten_treatments import compile_handwritten_treatments
+        return compile_handwritten_treatments(plans, template, word_prominence=word_prominence,
+            style=style, layout=layout, video_info=video_info)
     if template.emphasis_threshold is None:
         return list(plans)
     ranked = resolve_phrase_prominence(plans, category=None, word_prominence=word_prominence,
@@ -146,9 +153,6 @@ def adapt_template_plans(plans, template, word_prominence=None, *, style=None, l
         prominence_reasons=(*p.prominence_reasons,
             "template:accent-selected" if i in selected else "template:quiet-budget"))
         for i, p in enumerate(ranked)]
-    if template.handwritten_grammar:
-        from .handwritten_treatments import compile_handwritten_treatments
-        return compile_handwritten_treatments(adapted, template)
     if template.kinetic_grammar:
         from .redline_treatments import compile_redline_treatments
         return compile_redline_treatments(adapted, template, style=style, layout=layout, video_info=video_info)
