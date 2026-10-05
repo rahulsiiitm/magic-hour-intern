@@ -25,7 +25,7 @@ def resolve_podcast_format(
 ) -> tuple[PodcastFormat | None, str]:
     """Classify only podcast/talking-head content as short or long form.
 
-    Short-clip reference styling is owned by podcast_short_form; this resolver
+    Manual template styling is owned by template_registry; this resolver
     only owns category, duration, and explicit format-override precedence.
     """
 

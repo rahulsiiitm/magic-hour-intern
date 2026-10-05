@@ -31,7 +31,6 @@ from src._3_creative.style.caption_style_presets import (
     caption_style_preset_metadata,
     resolve_caption_style_preset,
 )
-from src._3_creative.style.podcast_short_form import select_short_form_preset
 from src._3_creative.style.style_profiles import ContentCategory, PodcastFormat, resolve_podcast_format
 from src._3_creative.typography.typography import (
     FONT_REGISTRY,
@@ -44,24 +43,8 @@ from src._3_creative.typography.typography import (
 from src._4_layout.layout import LayoutEngine, fit_caption_font_size
 
 
-def test_short_talking_head_not_hijacked_by_podcast_editorial():
-    """Requirement 1: Talking-head clip (<60s) is NOT hijacked by podcast-short-editorial."""
-    format_type, _ = resolve_podcast_format(ContentCategory.TALKING_HEAD, 24.5)
-    preset = select_short_form_preset(
-        ContentCategory.TALKING_HEAD,
-        format_type,
-        is_v3=True,
-    )
-    assert preset is None, "Talking-head should not be hijacked by podcast short-form preset"
 
 
-def test_duration_alone_does_not_override_style_family():
-    """Requirement 2: Duration does not arbitrarily switch typography family for non-podcasts."""
-    fmt_short, _ = resolve_podcast_format(ContentCategory.TALKING_HEAD, 30.0)
-    fmt_long, _ = resolve_podcast_format(ContentCategory.TALKING_HEAD, 120.0)
-    p_short = select_short_form_preset(ContentCategory.TALKING_HEAD, fmt_short, is_v3=True)
-    p_long = select_short_form_preset(ContentCategory.TALKING_HEAD, fmt_long, is_v3=True)
-    assert p_short == p_long is None
 
 
 def test_truthful_metadata_reporting():
