@@ -46,7 +46,7 @@ their appearance can differ.
 
 ## Redline production typography and focus
 
-`redline_kinetic` revision 6 uses genuine bundled Helvetica Now Display ExtraBold
+`redline_kinetic` revision 7 uses genuine bundled Helvetica Now Display ExtraBold
 (800) for every word. Support/key contrast comes from size and white/red color,
 not font substitution, synthetic bold or stretching. Base typography increases
 30% over revision 3; accent/hero roles use relative scales 1.9/2.6 and hero support
@@ -99,6 +99,14 @@ uses compact padding (.035em) and corner radius (.04em), rather than a wide box.
 This is a grayscale evidence proxy, not a guarantee of per-glyph RGB contrast. Approved
 replay retains the resolved treatment. The Black font face is not bundled:
 ExtraBold is the actual licensed face, without synthetic extra weight.
+
+Subject-pocket fitting cannot shrink a HERO key below 1.35 times the resolved
+base display size. Facing-side space is tried first, then the existing opposite
+face-side pocket; both remain subject to normal face, containment and occupancy
+gates. If neither can preserve that size, the complete canvas-fitted block goes
+to the existing safe-placement resolver instead of being shrunk into the pocket.
+Exceptionally long words remain bounded by the original measured canvas fit:
+the size floor never permits overflow. ACCENT and BASE fitting are unchanged.
 
 Validate structural work with template tests, save/load/replay, containment and
 readability checks. `scripts/diagnostics/template_smoke.py` compares exact RGBA frame

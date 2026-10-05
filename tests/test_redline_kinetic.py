@@ -29,7 +29,7 @@ def fixture():
 
 def test_canonical_identity_faces_palette_and_no_genre_selection():
     template, _, style, layout, _ = fixture()
-    assert len(LAUNCH_TEMPLATE_IDS) == 6 and template.version == 6
+    assert len(LAUNCH_TEMPLATE_IDS) == 6 and template.version == 7
     assert 'social-punch' not in TEMPLATE_CATALOG
     assert resolve_production_template(explicit_template='redline_kinetic').template is template
     assert FONT_REGISTRY[template.preset.primary_font].family == 'Helvetica Now Display'
@@ -87,7 +87,7 @@ def test_manual_compilation_category_independence_and_final_replay(tmp_path):
     final = finalize_creative_plan(a, states=states, plans=projected, style=style, layout=layout,
                                   video_info=video, source_video=source)
     path = tmp_path/'plan.json'; save_creative_plan(final,path); loaded = load_creative_plan(path)
-    assert loaded.template_id == 'redline_kinetic' and loaded.template_revision == 6
+    assert loaded.template_id == 'redline_kinetic' and loaded.template_revision == 7
     assert loaded.captions == final.captions
     with patch('src._3_creative.style.template_registry.TEMPLATE_CATALOG', {}), patch(
         'src._3_creative.style.template_adaptation.adapt_template_plans', side_effect=AssertionError('adaptation during replay')):
@@ -329,9 +329,9 @@ def test_subject_pocket_fitting_is_measured_before_plan_sealing():
     engine=LayoutEngine(video,style,layout,composition_policy=template.composition)
     limit=planner.subject_width_limit(frames)
     assert any(p!=q for p,q in zip(fitted,adapted))
-    assert all(engine.measure_dynamic_caption(p)[0]<=limit for p in fitted)
+    assert all(engine.measure_dynamic_caption(p)[0]<=limit for p in fitted if p.design_intensity!='HERO')
     placements=planner.plan(fitted,frames,[engine.measure_dynamic_caption(p) for p in fitted])
-    assert all(p.placement.name=='FACE_RIGHT' for p in placements)
+    assert all(p.placement.name=='FACE_RIGHT' for p in placements if p.caption_plan.design_intensity!='HERO')
     draft=compile_creative_plan(fitted,video,style=style,layout=layout,template=template,placement_plans=placements)
     assert all(c.resolved_word_styles==p.resolved_word_styles for c,p in zip(draft.captions,fitted))
 
@@ -396,3 +396,51 @@ def test_large_redline_backing_is_bounded_and_small_support_keeps_contrast():
     assert _contrast_target(state,style,policy)==3.
     small=replace(state,rendered_words=[replace(word,scale=20/style.font_size)])
     assert _contrast_target(small,style,policy)==4.5
+
+
+def test_hero_tries_opposite_pocket_before_losing_display_hierarchy():
+    import numpy as np
+    from src.core.models import FrameAnalysis,FaceDirectionEvidence
+    from src._3_creative.placement.placement import PlacementPlanner
+    from src._3_creative.style.redline_treatments import (compile_redline_treatments,
+        fit_redline_subject_pockets,MIN_HERO_DISPLAY_SCALE)
+    template,video,style,layout,plans=fixture()
+    style=replace(style,font_size=83)
+    source=replace(plans[0],caption=Caption([Word(t,.1+i*.3,.4+i*.3)
+        for i,t in enumerate('those things have not changed.'.split())]),primary_span=(4,),hero_score=30.)
+    quiet=[replace(p,primary_span=(),hero_score=0.) for p in plans[1:]]
+    hero=compile_redline_treatments([source,*quiet],template,style=style,layout=layout,video_info=video)[0]
+    empty=np.zeros((60,100),dtype=np.uint8)
+    frames=[FrameAnalysis(i*.25,i,100,60,empty,empty,empty,person_confidence=.95,
+        face_directions=(FaceDirectionEvidence((.335,.10,.56,.67),'left',.95),)) for i in range(240)]
+    planner=PlacementPlanner(video,layout,production=True,subject_reading_zone=True)
+    fitted=fit_redline_subject_pockets([hero],planner,frames,video,style,layout,template.composition)[0]
+    assert fitted.design_intensity=='HERO' and fitted.caption==source.caption
+    assert fitted.resolved_word_styles[4].scale >= MIN_HERO_DISPLAY_SCALE
+    assert fitted==fit_redline_subject_pockets([hero],planner,frames,video,style,layout,template.composition)[0]
+    engine=LayoutEngine(video,style,layout,composition_policy=template.composition)
+    placements=planner.plan([fitted],frames,[engine.measure_dynamic_caption(fitted)])
+    assert placements[0].placement.name=='FACE_RIGHT'
+    assert placements[0].placement.x>=.56*video.width
+    assert placements[0].placement.x+placements[0].placement.width <= video.width-layout.margin_x
+
+
+def test_hero_keeps_canvas_size_when_neither_side_meets_floor():
+    import numpy as np
+    from src.core.models import FrameAnalysis,FaceDirectionEvidence
+    from src._3_creative.placement.placement import PlacementPlanner
+    from src._3_creative.style.redline_treatments import compile_redline_treatments,fit_redline_subject_pockets
+    template,video,style,layout,plans=fixture()
+    hero_source=replace(plans[0],caption=Caption([Word('changed.',.1,1.)]),primary_span=(0,),hero_score=30.)
+    hero=compile_redline_treatments([hero_source,*[replace(p,primary_span=(),hero_score=0.)
+        for p in plans[1:]]],template,style=style,layout=layout,video_info=video)[0]
+    empty=np.zeros((60,100),dtype=np.uint8)
+    frames=[FrameAnalysis(i*.25,i,100,60,empty,empty,empty,person_confidence=.95,
+        face_directions=(FaceDirectionEvidence((.30,.15,.70,.50),'left',.95),)) for i in range(240)]
+    planner=PlacementPlanner(video,layout,production=True,subject_reading_zone=True)
+    fitted=fit_redline_subject_pockets([hero],planner,frames,video,style,layout,template.composition)[0]
+    assert fitted.resolved_word_styles==hero.resolved_word_styles
+    assert 'redline:hero-size-safe-fallback' in fitted.prominence_reasons
+    engine=LayoutEngine(video,style,layout,composition_policy=template.composition)
+    placements=planner.plan([fitted],frames,[engine.measure_dynamic_caption(fitted)])
+    assert not placements[0].placement.name.startswith('FACE_')

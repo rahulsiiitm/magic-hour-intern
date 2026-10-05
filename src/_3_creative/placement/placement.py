@@ -596,7 +596,7 @@ class PlacementPlanner:
                      "FACE_RIGHT" if directions and right / len(directions) >= .6 else None)
         return boxes, preferred
 
-    def subject_width_limit(self, frames):
+    def subject_width_limit(self, frames, *, facing_side_only=True):
         """Measured usable side pocket for pre-placement text fitting."""
         boxes, preferred = self._subject_evidence(frames)
         if not boxes:
@@ -604,7 +604,9 @@ class PlacementPlanner:
         padding = min(self.video.width, self.video.height) * .025
         left = min(b[0] for b in boxes)*self.video.width-self.layout.margin_x-padding
         right = self.video.width-self.layout.margin_x-max(b[2] for b in boxes)*self.video.width-padding
-        width = left if preferred == "FACE_LEFT" else right if preferred == "FACE_RIGHT" else max(left,right)
+        width = (left if preferred == "FACE_LEFT" else right if preferred == "FACE_RIGHT" else max(left,right))
+        if not facing_side_only:
+            width = max(left, right)
         return int(width) if width >= self.video.width*.20 else None
 
     def _subject_candidates(self, size, frames, *, retained_name=None):

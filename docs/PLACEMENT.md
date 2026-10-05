@@ -17,6 +17,9 @@ changes. A scene cut, subject-center displacement greater than 12% in normalized
 frame coordinates, or a face-size ratio greater than 1.3 releases the old side;
 containment and occupancy can release it
 at any block boundary. This retention is opt-in for Redline only. Placement uses
+facing-side space first. A Redline HERO whose facing pocket would destroy its
+minimum display hierarchy can try the opposite existing face-side pocket, then
+ordinary safe fallback; no face/occupancy/containment gate is relaxed. Placement uses
 face direction and the existing safety/occupancy gates. Redline uses the existing
 30% general body-overlap budget for
 foreground face-asides instead of the dynamic style's 12% budget; padded face

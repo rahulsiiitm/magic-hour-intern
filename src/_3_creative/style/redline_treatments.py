@@ -18,6 +18,9 @@ HERO_CONTEXT_ONLY = frozenset({'represents', 'represent', 'becoming', 'becomes',
                                'specific', 'realized', 'realize', 'keep', 'keeps',
                                'kept', 'happen', 'happens', 'happened'})
 GENERIC_LABELS = frozenset({'brand', 'laptop', 'feeling', 'listen'})
+# Relative to the resolved base display size, not a hardcoded pixel size.
+# Frame fitting remains authoritative for exceptionally long hero words.
+MIN_HERO_DISPLAY_SCALE = 1.35
 
 
 def select_redline_focus(plan, candidates, acoustic=()):
@@ -210,8 +213,10 @@ def fit_redline_subject_pockets(plans, planner, analyses, video, style, layout, 
     """Resolve legible rows inside existing face-side space before placement.
 
     The canonical fitter measures all glyphs and preserves speech/order. A
-    pocket may not force support below 55% of its authored scale or 24px. Conventional
-    safe placement remains available when a readable aside is impossible.
+    pocket may not force support below 55% of its authored scale or 24px.
+    HERO additionally retains a minimum display scale, trying the existing
+    opposite-side pocket before conventional safe placement. No placement
+    safety gate is relaxed; finalized replay retains the approved result.
     """
     from ..typography.typography import shadow_padding
     analyses = sorted(analyses,key=lambda f:f.timestamp)
@@ -220,14 +225,36 @@ def fit_redline_subject_pockets(plans, planner, analyses, video, style, layout, 
     for i, plan in enumerate(plans):
         end = plans[i+1].caption.start if i+1<len(plans) else video.duration
         frames = planner._sample_visible_frames(plan.caption.start,end,analyses,timestamps)
-        width = planner.subject_width_limit(frames)
-        if width is None:
-            result.append(plan)
-            continue
-        width -= 2*shadow_padding(style)
-        fitted = _fit_redline_block(plan,video,style,layout,composition,max_width=width)
-        ratio = min((a.scale/b.scale for a,b in zip(fitted.resolved_word_styles,
-                    plan.resolved_word_styles)), default=1.)
-        readable = all(style.font_size*w.scale >= 24 for w in fitted.resolved_word_styles)
-        result.append(fitted if ratio >= .55 and readable else plan)
+        widths = [planner.subject_width_limit(frames)]
+        key = plan.primary_span[0] if plan.primary_span else None
+        hero = plan.design_intensity == 'HERO' and key is not None
+        if hero:
+            widths.append(planner.subject_width_limit(frames, facing_side_only=False))
+        chosen = plan
+        accepted = False
+        for width in dict.fromkeys(widths):
+            if width is None:
+                continue
+            width -= 2*shadow_padding(style)
+            fitted = _fit_redline_block(plan,video,style,layout,composition,max_width=width)
+            ratio = min((a.scale/b.scale for a,b in zip(fitted.resolved_word_styles,
+                        plan.resolved_word_styles)), default=1.)
+            readable = all(style.font_size*w.scale >= 24 for w in fitted.resolved_word_styles)
+            floor = min(MIN_HERO_DISPLAY_SCALE, plan.resolved_word_styles[key].scale) if hero else 0.
+            if ratio < .55 or not readable or (hero and fitted.resolved_word_styles[key].scale < floor):
+                continue
+            # Opposite-side width is an option only when it actually yields an
+            # existing face-safe candidate. Occupancy/scoring still run later.
+            if hero:
+                from src._4_layout.layout import LayoutEngine
+                size = LayoutEngine(video,style,layout,composition_policy=composition).measure_dynamic_caption(fitted)
+                if not planner._subject_candidates(size, frames):
+                    continue
+            chosen = fitted
+            accepted = True
+            break
+        if hero and not accepted and 'redline:hero-size-safe-fallback' not in plan.prominence_reasons:
+            chosen = replace(plan, prominence_reasons=(*plan.prominence_reasons,
+                                                       'redline:hero-size-safe-fallback'))
+        result.append(chosen)
     return result
