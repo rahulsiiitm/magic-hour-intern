@@ -1,0 +1,38 @@
+# Placement contracts and acceptance status
+
+`legacy` is the production default; `spatiotemporal` is pending cross-video
+acceptance. Both are Layer 3 implementations selected by
+`PipelineConfig.placement_engine`, within the common production pipeline.
+
+NORMAL defaults to `BOTTOM_CENTER_SAFE`; top/upper requests resolve there.
+Only high-confidence forbidden occupancy over the actual display interval permits
+the deterministic escape to `MIDDLE_CENTER_SAFE`. If both are forbidden, choose
+the deterministic least-bad candidate and record degradation.
+
+CREATIVE vocabulary belongs to the template/policy. Current portrait candidates
+are bottom-center-safe and middle-center-safe. Layer 3 interprets faces, subjects,
+clutter and occupancy, scores candidates and chooses anchors. Layer 4 owns text
+measurement, wrapping, fitting, non-clipping bounds and configured safe margins.
+
+`placement/placement.py` and `podcast_placement.py` own default and active
+speaker/stability policies. Podcast content uses the common pipeline without a
+separate renderer. `engine.py`, `candidates.py`, `constraints.py`, `scoring.py`,
+`scene.py` and `temporal.py` implement measured spatiotemporal selection.
+`compatibility.py` certifies fallback interoperability; uncertified failures
+cannot silently replace a plan. Layer 1 occupancy supplies independent evidence.
+
+One continuously visible block owns one base anchor/X/Y across its display
+segment. Word opacity/scale/reveal cannot move that base. Preserve position through
+cuts during speech; `layout/temporal.py` trims silent post-speech hold at cuts.
+Approved placement and cut decisions are sealed into CreativePlan.
+
+Promotion requires all dedicated clips, portrait/landscape stability, face/subject
+safety, legal containment, useful negative-space selection and certified fallback.
+The greedy/temporal selector diagnostic distinction remains pending acceptance.
+Keep placement regression tests and diagnostics during this deferred migration.
+
+The cleanup comparison on dedicated ASUS portrait and Tom Holland landscape
+clips validated repeatability and exports. ASUS recorded one forbidden collision
+for each spatiotemporal selector versus zero for legacy; Tom Holland recorded zero
+for all three. This is evidence against deleting the current default. Full metrics
+are generated locally under `benchmarks/generated/placement-cleanup/`.

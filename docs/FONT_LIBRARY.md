@@ -18,7 +18,7 @@ requires only the existing standard library and Pillow. No runtime discovery,
 font downloads, arbitrary axis control or alternate renderer is added.
 Variable files use their built-in default axes. Every static face is selectable.
 
-Creative Planning V2 receives all available registered keys with their actual
+Contextual creative planning receives all available registered keys with their actual
 face/weight descriptions and shared semantic guidance per family. Metadata is
 sent once per family rather than repeated for each weight. Existing per-video
 font-count limits, treatment validation and missing-glyph fallback still apply.
@@ -29,9 +29,9 @@ The optional `font-tools` dependency group supplies FontTools for discovery and
 validation; it is not required for subtitle rendering.
 
 ```powershell
-.venv/Scripts/python.exe -m scripts.register_font_library
-.venv/Scripts/python.exe -m scripts.register_font_library --check
-.venv/Scripts/python.exe -m scripts.preview_font_library --output outputs/font_library
+.venv/Scripts/python.exe -m scripts.maintenance.register_font_library
+.venv/Scripts/python.exe -m scripts.maintenance.register_font_library --check
+.venv/Scripts/python.exe -m scripts.showcase.preview_font_library --output outputs/font_library
 ```
 
 Add semantic metadata for a new family before discovery. Unknown families and

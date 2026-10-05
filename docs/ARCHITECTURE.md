@@ -1,0 +1,105 @@
+# Caption engine architecture
+
+`src/pipeline.py:run_pipeline` is the production orchestrator. `src/cli.py`,
+`src/__main__.py` and `web/server.py` construct configuration and call it.
+The numbered layers define ownership; understanding and speech work may be
+interleaved as dependencies require.
+
+```mermaid
+flowchart TD
+    Video --> Media[Layer 0: _0_media]
+    Media --> Understanding[Layer 1: _1_understanding]
+    Media --> Speech[Layer 2: _2_speech]
+    Understanding --> Creative[Layer 3: _3_creative]
+    Speech --> Creative
+    Creative --> Normal[Normal contract]
+    Creative --> Manual[Selected manual template]
+    Normal --> Plan[CreativePlan]
+    Manual --> Plan
+    Plan --> Layout[Layer 4: _4_layout]
+    Layout --> Approved[Approved execution states]
+    Approved --> Render[Layer 5: _5_render]
+    Render --> Output
+```
+
+Auto Designer is future work. It has no implementation or selection route.
+Magic Hour HQ integration is outside this repository cleanup.
+
+## Ownership and actual runtime path
+
+| Boundary | Modules and responsibility |
+|---|---|
+| Media | `_0_media/ffmpeg.py`: probing, extraction, encoding helpers; `identity.py`: source fingerprints |
+| Understanding | `analysis_bundle.py`, `analysis_cache.py`, `vision.py`, `occupancy/`: shared evidence, subjects, faces, source text and forbidden regions |
+| Speech | `transcription.py`, `alignment.py`, `transcript_normalizer.py`, `canonical_speech.py`, chunkers and prominence/prosody: timed words and segmentation |
+| Creative | `planning/caption_analysis.py`, `style/template_registry.py`, `style/template_adaptation.py`, `placement/`, `palette/`, `motion/`: semantic/design decisions and policy safety |
+| Plan | `creative_plan.py`, `planning/creative_plan_compiler.py`, `creative_plan_io.py`: canonical decision contract, projection, sealing, save/load |
+| Layout | `layout.py`, `geometry.py`, `line_breaking.py`, `text_measurement.py`, `contrast_adapter.py`, `temporal.py`: measurement, fitting, containment and approved geometry |
+| Render | `renderer.py`, `compositor.py`, `export.py`: deterministic rasterization, compositing, encoding and validation |
+| Shared | `core/models.py`, `core/contracts.py`, `core/caption_rows.py`, `core/pipeline_support.py`: shared data and orchestration support |
+
+Manual CREATIVE prepares media, builds the analysis bundle and canonical speech
+plan, analyzes captions, resolves the explicit template, adapts its grammar with
+measured context, and calls `compile_creative_plan`. Decisions are projected through
+`creative_plan_to_layout_input`. Layout builds states; contrast/readability, subject
+regions, cut-tail trimming and containment approval complete before
+`finalize_creative_plan` seals execution. `compose_creative_plan` executes those
+approved states through the normal compositor.
+
+NORMAL follows the same media/speech/analysis foundation. It suppresses creative
+style/category overrides, uses `normal-subtitle`, produces the current plan/layout
+execution contract, and uses the existing renderer. Its forbidden-occupancy safety
+escape is described in [PLACEMENT.md](PLACEMENT.md).
+
+## Plan authority and replay
+
+`creative_plan.v1` is a persisted schema identifier, not a product generation.
+Approved artifacts retain typography, motion, layout, intervals, safety records
+and applicable compositing evidence. Bundled registered fonts are fingerprinted
+and validated. Source identity and artifact checksum are checked.
+
+At pipeline entry, canonical saved plans are detected before ASR, alignment,
+vision or inference. `creative_plan_replay.py:render_from_creative_plan` validates
+the artifact, restores states and calls the same compositor. It does not select
+a new template or restyle captions. Missing fonts, changed source content,
+tampering and unsupported execution primitives fail clearly.
+Unsealed older canonical plans retain reconstruction compatibility. Older contextual
+files retain a loading adapter and may require ordinary speech preparation; they
+are not sealed execution artifacts.
+
+## Existing optional contextual planning
+
+CREATIVE without a manual template may use `planning/creative_planning/` for
+bounded local model treatments and `palette/subject_palette.py` for measured
+accent selection. They feed the existing plan/layout/render foundation and cannot
+replace manual-template or NORMAL styling. Unavailable/invalid responses retain
+deterministic treatments. Review permits a bounded repair pass.
+
+The CLI enables contextual planning and vision by default; Python configuration
+and Studio use explicit defaults. For deterministic CLI execution use
+`--no-ai-creative --no-ai-vision`. Model defaults are `llama3.2` and `moondream`;
+CLI overrides and `CREATIVE_LOCAL_MODEL` / `CREATIVE_LOCAL_VISION_MODEL` select
+providers. Caches and `.creative/` artifacts are generated local data.
+
+Palette authority is explicit user accent, explicit template, measured subject
+evidence, then deterministic fallback. Selection cannot change speech timing or
+base placement. Existing provider/cache budgets bound inference; model confidence
+does not establish ownership of every matching-color pixel.
+
+## Protected migrations
+
+There is one production orchestrator and renderer. Internal classic/editorial/
+polished behavior remains for compatibility/regression coverage; consolidation
+requires old unsealed replay and output-equivalence proof. `style_v1/style_v2/style_v3`
+remain in persisted snapshots/configuration adapters. The duplicate `StyleVersion`
+enum and root aliases are removed. `CaptionStyleMode` names runtime capabilities;
+product modes are `SubtitleMode.NORMAL` and `SubtitleMode.CREATIVE`.
+
+The selectable catalog has seven current IDs. Older preset definitions remain
+construction/compatibility data, not selectable templates; materializing their
+inherited fields and isolating legacy loading requires more persisted-artifact
+coverage. Both chunkers and placement engines remain pending separate acceptance.
+
+The retired short-form renderer and evaluation-only DesignSystem executor are
+removed. Active podcast format/placement/stability policies remain in the common
+pipeline. `src/qa` holds evaluation metrics; production does not depend on scripts.
