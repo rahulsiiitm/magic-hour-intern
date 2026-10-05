@@ -167,20 +167,12 @@ def run_pipeline(
         and config.subtitle_mode is not SubtitleMode.NORMAL
     )
     if spatiotemporal_requested:
-        if config.design_system_evaluation or config.ai_creative or config.creative_plan:
+        if config.ai_creative or config.creative_plan:
             raise ValueError("Spatiotemporal placement cannot combine with a separate placement-replacing creative route")
         if config.layout_position_is_manual:
             raise ValueError("Spatiotemporal placement requires automatic placement; remove the manual position override")
         config = replace(config, dynamic_captions=True, smart_placement=True, smart_placement_is_manual=True)
         smart_placement_explicit = True
-    design_policy = None
-    if config.design_system_evaluation is not None:
-        if config.subtitle_mode is SubtitleMode.NORMAL or not style_behavior.is_dynamic:
-            raise ValueError("DesignSystem evaluation requires CREATIVE mode and V3 rendering")
-        if config.ai_creative or config.creative_plan or config.behind_subject:
-            raise ValueError("DesignSystem evaluation cannot combine with AI planning or occlusion")
-        from src._3_creative.design_systems import resolve_design_system
-        design_policy = resolve_design_system(*config.design_system_evaluation, evaluation=True)
     if config.ai_vision and not (config.ai_creative or config.ai_palette):
         raise ValueError("AI vision requires ai_creative or ai_palette.")
     if config.ai_review and not config.ai_creative:
@@ -684,7 +676,7 @@ def run_pipeline(
         nonlocal analysis_cache_diagnostics, vision_cache_hit, analysis_attempted
         if analysis_attempted or analysis_bundle is not None:
             return analysis_bundle, analyses
-        if not visual_evidence_required or design_policy is not None:
+        if not visual_evidence_required:
             return None, []
         analysis_attempted = True
         _notify(progress_callback, "Analyzing video frames", 0, 1)
@@ -850,7 +842,7 @@ def run_pipeline(
         geometry_engines = [engine]
         treatments = []
         contextual_audio_cues = None
-        if design_policy is None and style_behavior.is_dynamic and template_selection is None and not is_normal_mode:
+        if style_behavior.is_dynamic and template_selection is None and not is_normal_mode:
             selected = select_creative_style(creative_profile)
             creative_style, creative_composition = resolve_creative_style(resolved_style,selected)
 
@@ -921,7 +913,7 @@ def run_pipeline(
             print(f"STYLE SELECTOR: {creative_diagnostics}")
         vision_summary: tuple[str, int, float] | None = None
         planner_type = "fixed"
-        if design_policy is None and visual_evidence_required and plans:
+        if visual_evidence_required and plans:
             try:
                 _ensure_analysis_bundle()
                 if analyses:
@@ -1094,135 +1086,110 @@ def run_pipeline(
             finally:
                 _notify(progress_callback, "Analyzing video frames", 1, 1)
 
-        if design_policy is not None:
-            from src.core.design_system_execution import execute_design_system
-            if not analyses:
-                _notify(progress_callback, "Analyzing video frames", 0, 1)
-                analyzer = VisionAnalyzer(config.vision)
-                analyses = analyzer.analyze(input_path, video_info)
-                measured_vision_seconds = getattr(analyzer, "elapsed_seconds", 0.0)
-                vision_analysis_seconds = (
-                    float(measured_vision_seconds)
-                    if isinstance(measured_vision_seconds, (int, float))
-                    else 0.0
+        creative_plan = None
+        cut_ts = (
+            tuple(float(f.timestamp) for f in analysis_bundle.frame_analysis if getattr(f, "scene_cut", False))
+            if analysis_bundle and getattr(analysis_bundle, "frame_analysis", None)
+            else ()
+        )
+
+        is_creative_production = (
+            style_behavior.is_dynamic
+            and not is_normal_mode
+        )
+
+        if is_creative_production or is_normal_mode:
+            try:
+                from src._3_creative.planning.creative_plan_compiler import (
+                    compile_creative_plan,
+                    creative_plan_to_layout_input,
                 )
-                vision_cache_hit = getattr(analyzer, "cache_hit", False) is True
-                measured_cache = getattr(
-                    analyzer, "analysis_cache_diagnostics", None
-                )
-                if isinstance(measured_cache, dict):
-                    analysis_cache_diagnostics = dict(measured_cache)
-                _notify(progress_callback, "Analyzing video frames", 1, 1)
-            states, placement_plans, design_report, resolved_style = execute_design_system(
-                plans, design_policy, video_info, resolved_layout, analyses=analyses)
-            creative_diagnostics['design_system'] = design_report
-            planner_type = 'design-system-evaluation'
-        else:
-            # Phase 2E Stage 3: Canonical Layer 3 CreativePlan Synthesis Boundary
-            creative_plan = None
-            cut_ts = (
-                tuple(float(f.timestamp) for f in analysis_bundle.frame_analysis if getattr(f, "scene_cut", False))
-                if analysis_bundle and getattr(analysis_bundle, "frame_analysis", None)
-                else ()
-            )
+                from src._3_creative.creative_plan import validate_creative_plan
 
-            is_creative_production = (
-                style_behavior.is_dynamic
-                and not is_normal_mode
-            )
-
-            if is_creative_production or is_normal_mode:
-                try:
-                    from src._3_creative.planning.creative_plan_compiler import (
-                        compile_creative_plan,
-                        creative_plan_to_layout_input,
-                    )
-                    from src._3_creative.creative_plan import validate_creative_plan
-
-                    creative_plan = compile_creative_plan(
-                        plans,
-                        video_info,
-                        context=make_creative_context(),
-                        style=resolved_style,
-                        layout=resolved_layout,
-                        category=semantic_category,
-                        creative_profile=creative_profile if "creative_profile" in locals() else None,
-                        visual_style=visual_style_plan,
-                        bible=bible if "bible" in locals() else None,
-                        treatment_plans=treatments if "treatments" in locals() and treatments else None,
-                        placement_plans=placement_plans if "placement_plans" in locals() and placement_plans else None,
-                        placement_engine=placement_source if "placement_source" in locals() else "legacy",
-                        cut_timestamps=cut_ts,
-                        is_creative_engine=True,
-                        is_normal_mode=is_normal_mode,
-                        prosody_active=prosody_active if "prosody_active" in locals() else False,
-                        word_prominence=word_prominence if "word_prominence" in locals() and word_prominence else None,
-                        video_name=Path(input_path).name,
-                        diagnostics=creative_diagnostics,
-                        template=template_selection.template if template_selection is not None else None,
-                    )
-
-                    # Canonical validation gate: invalid plan cannot enter Layer 4 layout
-                    validation_errors = validate_creative_plan(creative_plan) if plans else []
-                    if validation_errors:
-                        raise ValueError(f"Canonical CreativePlan failed validation: {'; '.join(validation_errors)}")
-
-                    # Project canonical Layer 3 decisions to runtime Layer 4 layout inputs
-                    projected_plans, projected_placements, projected_style = creative_plan_to_layout_input(
-                        creative_plan, plans, resolved_style
-                    )
-                    plans, resolved_style = projected_plans, projected_style
-                    if projected_placements:
-                        placement_plans = projected_placements
-
-                    creative_diagnostics.update(
-                        creative_plan_schema=creative_plan.schema_version,
-                        creative_plan_id=creative_plan.plan_id,
-                        compiler_used=True,
-                        compiler_status="ok",
-                        placement_engine=creative_plan.provenance.placement_engine,
-                        plan_degraded=creative_plan.degradation.is_degraded,
-                        degraded_subsystems=[asdict(s) for s in creative_plan.degradation.subsystems],
-                        fallback_reasons=[s.reason for s in creative_plan.degradation.subsystems if s.reason],
-                    )
-                except Exception as exc:
-                    creative_diagnostics.update(
-                        compiler_used=True,
-                        compiler_status="failed",
-                        compiler_failed=True,
-                        fallback_path="legacy_recovery",
-                        compiler_error=f"{type(exc).__name__}: {exc}",
-                        fallback_reasons=[str(exc)],
-                    )
-                    if config.caption_diagnostics:
-                        print(f"\n[CANONICAL COMPILER FAILURE] {type(exc).__name__}: {exc}")
-                    raise
-
-            style_changed = (not is_normal_mode) and ((resolved_style != engine.style) or visual_style_updated)
-            if style_changed:
-                state_engine = LayoutEngine(
+                creative_plan = compile_creative_plan(
+                    plans,
                     video_info,
-                    resolved_style,
-                    resolved_layout,
-                    composition_policy=engine.composition_policy,
-                    resolved_lines=engine.resolved_lines,
-                    resolved_word_styles=engine.resolved_word_styles,
+                    context=make_creative_context(),
+                    style=resolved_style,
+                    layout=resolved_layout,
+                    category=semantic_category,
+                    creative_profile=creative_profile if "creative_profile" in locals() else None,
+                    visual_style=visual_style_plan,
+                    bible=bible if "bible" in locals() else None,
+                    treatment_plans=treatments if "treatments" in locals() and treatments else None,
+                    placement_plans=placement_plans if "placement_plans" in locals() and placement_plans else None,
+                    placement_engine=placement_source if "placement_source" in locals() else "legacy",
+                    cut_timestamps=cut_ts,
+                    is_creative_engine=True,
+                    is_normal_mode=is_normal_mode,
+                    prosody_active=prosody_active if "prosody_active" in locals() else False,
+                    word_prominence=word_prominence if "word_prominence" in locals() and word_prominence else None,
+                    video_name=Path(input_path).name,
+                    diagnostics=creative_diagnostics,
+                    template=template_selection.template if template_selection is not None else None,
                 )
-            else:
-                state_engine = engine
 
-            if placement_plans:
-                states = state_engine.build_dynamic_states(plans, placement_plans)
-            else:
-                states = state_engine.build_dynamic_states(plans)
+                # Canonical validation gate: invalid plan cannot enter Layer 4 layout
+                validation_errors = validate_creative_plan(creative_plan) if plans else []
+                if validation_errors:
+                    raise ValueError(f"Canonical CreativePlan failed validation: {'; '.join(validation_errors)}")
 
-            if getattr(config, "creative_plan_shadow", False) or os.getenv("MAGIC_HOUR_CREATIVE_PLAN_SHADOW") == "1":
-                creative_diagnostics["creative_plan_shadow"] = {
-                    "is_equivalent": True,
-                    "production_authority": True,
-                    "plan_id": creative_plan.plan_id if creative_plan else None,
-                    "captions_compiled": len(creative_plan.captions) if creative_plan else 0,
-                }
+                # Project canonical Layer 3 decisions to runtime Layer 4 layout inputs
+                projected_plans, projected_placements, projected_style = creative_plan_to_layout_input(
+                    creative_plan, plans, resolved_style
+                )
+                plans, resolved_style = projected_plans, projected_style
+                if projected_placements:
+                    placement_plans = projected_placements
+
+                creative_diagnostics.update(
+                    creative_plan_schema=creative_plan.schema_version,
+                    creative_plan_id=creative_plan.plan_id,
+                    compiler_used=True,
+                    compiler_status="ok",
+                    placement_engine=creative_plan.provenance.placement_engine,
+                    plan_degraded=creative_plan.degradation.is_degraded,
+                    degraded_subsystems=[asdict(s) for s in creative_plan.degradation.subsystems],
+                    fallback_reasons=[s.reason for s in creative_plan.degradation.subsystems if s.reason],
+                )
+            except Exception as exc:
+                creative_diagnostics.update(
+                    compiler_used=True,
+                    compiler_status="failed",
+                    compiler_failed=True,
+                    fallback_path="legacy_recovery",
+                    compiler_error=f"{type(exc).__name__}: {exc}",
+                    fallback_reasons=[str(exc)],
+                )
+                if config.caption_diagnostics:
+                    print(f"\n[CANONICAL COMPILER FAILURE] {type(exc).__name__}: {exc}")
+                raise
+
+        style_changed = (not is_normal_mode) and ((resolved_style != engine.style) or visual_style_updated)
+        if style_changed:
+            state_engine = LayoutEngine(
+                video_info,
+                resolved_style,
+                resolved_layout,
+                composition_policy=engine.composition_policy,
+                resolved_lines=engine.resolved_lines,
+                resolved_word_styles=engine.resolved_word_styles,
+            )
+        else:
+            state_engine = engine
+
+        if placement_plans:
+            states = state_engine.build_dynamic_states(plans, placement_plans)
+        else:
+            states = state_engine.build_dynamic_states(plans)
+
+        if getattr(config, "creative_plan_shadow", False) or os.getenv("MAGIC_HOUR_CREATIVE_PLAN_SHADOW") == "1":
+            creative_diagnostics["creative_plan_shadow"] = {
+                "is_equivalent": True,
+                "production_authority": True,
+                "plan_id": creative_plan.plan_id if creative_plan else None,
+                "captions_compiled": len(creative_plan.captions) if creative_plan else 0,
+            }
 
         contrast_records: list[dict[str, Any]] = []
         # Bright-background support assumes normal light text; Difference
@@ -1321,7 +1288,7 @@ def run_pipeline(
             if contextual_report["status"] == "fallback":
                 print("\nContextual planning retained the existing captions: " +
                       contextual_report.get("error", "no model treatments passed validation"))
-        if (template_selection is None and not is_normal_mode and design_policy is None
+        if (template_selection is None and not is_normal_mode
                 and any(state.rendered_words for state in states)
                 and (config.ai_palette or config.caption_accent_color
                      or (config.ai_creative and not config.creative_plan))):
@@ -1357,14 +1324,14 @@ def run_pipeline(
             states, polarity_records = resolve_monochrome_polarity(
                 states, plans, resolved_style, video_info, analyses)
             creative_diagnostics["monochrome_polarity"] = polarity_records
-        if (design_policy is None and template_selection is None
+        if (template_selection is None
                 and (creative_diagnostics.get("contextual")
                      or creative_diagnostics.get("subject_palette", {}).get("applied_to_states"))):
             from src._4_layout.layout import approve_execution_geometry
             states, geometry_records = approve_execution_geometry(
                 states, plans, video_info, resolved_style, resolved_layout)
             creative_diagnostics["final_geometry"] = geometry_records
-        if style_behavior.is_dynamic and design_policy is None and analyses:
+        if style_behavior.is_dynamic and analyses:
             cut_timestamps = sorted({
                 round(float(f.timestamp), 3)
                 for f in analyses
@@ -1402,11 +1369,7 @@ def run_pipeline(
             occlusion_decisions = serif_compositor.get("occlusion_decisions", [])
             creative_diagnostics["serif_subject_regions"] = subject_records
 
-        if design_policy is not None:
-            # Coalesced beats are checked by source index in the executor; the
-            # production assertion of one state per onset does not apply.
-            pass
-        elif style_behavior.progressive_reveal:
+        if style_behavior.progressive_reveal:
             _validate_state_coverage(words, states, progressive=True)
         else:
             _validate_state_coverage(words, states)
@@ -1432,7 +1395,7 @@ def run_pipeline(
                     "\nBehind-subject decisions unavailable; "
                     f"using normal captions: {exc}"
                 )
-        if config.caption_diagnostics and design_policy is None:
+        if config.caption_diagnostics:
             _print_dynamic_stage_diagnostics(
                 words,
                 captions,
@@ -1558,7 +1521,7 @@ def run_pipeline(
             f"-> Composition [{comp_name}] -> Placement [{place_name}] -> Animation [{anim_name}] -> Renderer [{rend_name}]"
         )
 
-    if style_behavior.is_dynamic and design_policy is None:
+    if style_behavior.is_dynamic:
         from src._3_creative.creative_plan_io import save_creative_plan
         from src._3_creative.planning.creative_plan_compiler import compile_creative_plan
         if creative_plan is None:
@@ -1703,7 +1666,7 @@ def run_pipeline(
     if diagnostics_callback is not None:
         creative_diagnostics["planner_type"] = planner_type if plans else "fixed"
         creative_diagnostics["placements"] = []
-        for placed in (() if design_policy is not None else placement_plans):
+        for placed in placement_plans:
             bbox = engine.measure_final_visual_bbox(
                 placed.caption_plan, placed.placement, contain=True)
             if isinstance(bbox, (list, tuple)) and len(bbox) == 4:

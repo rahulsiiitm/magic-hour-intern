@@ -679,8 +679,6 @@ class PipelineConfig:
     # User-facing mode: CREATIVE (default) preserves all existing behaviour;
     # NORMAL forces fixed bottom-center-safe and body-only rendering.
     subtitle_mode: SubtitleMode | str = "creative"
-    # Explicit evaluation selector (system ID, variant ID); never auto-routed.
-    design_system_evaluation: tuple[str, str] | None = None
     # Stage 2 shadow execution: compile CreativePlan alongside runtime and verify equivalence
     creative_plan_shadow: bool = False
 
