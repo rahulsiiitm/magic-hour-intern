@@ -461,6 +461,10 @@ def _execution_encode(value: Any, assets: dict[str, Any] | None = None) -> Any:
         return {key: _execution_encode(item, assets) for key, item in sorted(value.items())}
     # Only compositing masks need sampled evidence; raw model results are excluded.
     import numpy as np
+    if isinstance(value, np.bool_):
+        # Geometry/occupancy comparisons can produce NumPy booleans. Persist
+        # the same JSON boolean contract as Python comparisons.
+        return bool(value)
     if isinstance(value, np.ndarray):
         import base64, zlib
         if value.dtype != np.uint8 or value.ndim != 2:

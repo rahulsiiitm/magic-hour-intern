@@ -19,6 +19,15 @@ Validates:
 """
 from __future__ import annotations
 
+
+def test_execution_numpy_boolean_round_trip():
+    import numpy as np
+    from src._3_creative.creative_plan_io import _execution_encode, _execution_decode
+    for value in (np.bool_(True), np.bool_(False)):
+        encoded = _execution_encode(value)
+        assert type(encoded) is bool
+        assert _execution_decode(encoded) is bool(value)
+
 import json
 import hashlib
 import tempfile
