@@ -17,11 +17,14 @@ import threading
 import time
 import traceback
 import uuid
+import tempfile
 from dataclasses import asdict
 from datetime import datetime
+from email.message import Message
+from email.parser import BytesHeaderParser
 from http import HTTPStatus
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
-from urllib.parse import urlparse
+from urllib.parse import quote, unquote, urlparse
 
 # Ensure repository root is on sys.path
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -48,6 +51,26 @@ OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 # In-memory job store
 JOBS: dict[str, dict] = {}
 JOBS_LOCK = threading.Lock()
+
+
+def _media_path(path: Path) -> Path:
+    """Resolve only Studio inputs/exports, including the dedicated sample assets."""
+    resolved = path.resolve()
+    roots = (UPLOAD_DIR, OUTPUT_DIR, BENCHMARKS_DIR, REPO_ROOT / "assets" / "inputs")
+    media_type = mimetypes.guess_type(resolved.name)[0] or ""
+    if (not resolved.is_relative_to(REPO_ROOT.resolve())
+            or not any(resolved.is_relative_to(root.resolve()) for root in roots)
+            or not media_type.startswith("video/") or not resolved.is_file()):
+        raise ValueError("Choose a Studio upload or sample video inside the supported media folders")
+    return resolved
+
+
+def _media_url(path: Path) -> str:
+    return "/media/" + quote(path.resolve().relative_to(REPO_ROOT.resolve()).as_posix())
+
+
+def _job_output_path(job_id: str, input_path: Path, engine: str) -> Path:
+    return OUTPUT_DIR / f"{input_path.stem}_{engine}_{job_id}.mp4"
 
 
 def get_job(job_id: str) -> dict | None:
@@ -112,6 +135,8 @@ def build_pipeline_config(
     and animation remain bounded and deterministic.
     """
     engine = params.get("engine", "creative")
+    if engine not in ("creative", "normal"):
+        raise ValueError("engine must be creative or normal")
     preset = params.get("preset", "auto")
     content_format = params.get("content_format")
     if content_format in ("auto", "", None):
@@ -144,17 +169,7 @@ def build_pipeline_config(
 def run_pipeline_worker(job_id: str, params: dict) -> None:
     """Background worker executing the subtitle generation pipeline."""
     logger.info(f"Starting subtitle job: {job_id}")
-    input_path = Path(params["input_video"])
-    engine = params.get("engine", "creative")
-    preset = params.get("preset", "auto")
-
-    timestamp = int(time.time())
-    output_filename = f"{input_path.stem}_{engine}_{timestamp}.mp4"
-    output_path = OUTPUT_DIR / output_filename
-
     update_job(job_id, status="running", stage="Initializing pipeline...", stage_detail="Initializing pipeline...", percent=5)
-    append_job_log(job_id, f"Input video: {input_path.name}")
-    append_job_log(job_id, f"Engine: {engine} | Preset: {preset} | Profile routing: {engine == 'creative'}")
 
     stop_heartbeat = threading.Event()
     current_step_info = {"stage": "Initializing pipeline", "start": time.time()}
@@ -189,25 +204,6 @@ def run_pipeline_worker(job_id: str, params: dict) -> None:
                     append_job_log(job_id, f"Analyzing visual evidence and negative space ({elapsed}s elapsed)...", "VISION")
                 elif "render" in s_low:
                     append_job_log(job_id, f"FFmpeg & Pillow subtitle overlay rendering ({elapsed}s elapsed)...", "RENDER")
-
-    hb_thread = threading.Thread(target=heartbeat_loop, daemon=True)
-    hb_thread.start()
-
-    try:
-        import torch
-        device = "cuda" if torch.cuda.is_available() else "cpu"
-        compute_type = "float16" if torch.cuda.is_available() else "int8"
-    except Exception:
-        device = "cpu"
-        compute_type = "int8"
-
-    config = build_pipeline_config(
-        input_path,
-        output_path,
-        params,
-        device=device,
-        compute_type=compute_type,
-    )
 
     stage_weights = [
         (("metadata",), 5, 10),
@@ -274,7 +270,25 @@ def run_pipeline_worker(job_id: str, params: dict) -> None:
             logger.warning(f"Error reading diagnostics: {e}")
 
     start_time = time.perf_counter()
+    hb_thread = None
     try:
+        input_path = _media_path(Path(params["input_video"]))
+        engine = params.get("engine", "creative")
+        preset = params.get("preset", "auto")
+        output_path = _job_output_path(job_id, input_path, engine)
+        try:
+            import torch
+            device = "cuda" if torch.cuda.is_available() else "cpu"
+            compute_type = "float16" if device == "cuda" else "int8"
+        except Exception:
+            device, compute_type = "cpu", "int8"
+        config = build_pipeline_config(
+            input_path, output_path, params, device=device, compute_type=compute_type,
+        )
+        append_job_log(job_id, f"Input video: {input_path.name}")
+        append_job_log(job_id, f"Engine: {engine} | Preset: {preset} | Profile routing: {engine == 'creative'}")
+        hb_thread = threading.Thread(target=heartbeat_loop, daemon=True)
+        hb_thread.start()
         final_mp4 = run_pipeline(
             config,
             progress_callback=progress_callback,
@@ -319,8 +333,8 @@ def run_pipeline_worker(job_id: str, params: dict) -> None:
         subject_palette = captured_diag.get("creative", {}).get("subject_palette", {})
 
         result_payload = {
-            "output_video_url": f"/media/outputs/web_studio/{final_mp4.name}",
-            "input_video_url": f"/media/{input_path.relative_to(REPO_ROOT).as_posix()}",
+            "output_video_url": _media_url(final_mp4),
+            "input_video_url": _media_url(input_path),
             "elapsed_s": elapsed,
             "engine": engine,
             "preset": preset,
@@ -365,6 +379,8 @@ def run_pipeline_worker(job_id: str, params: dict) -> None:
         )
     finally:
         stop_heartbeat.set()
+        if hb_thread is not None and hb_thread.is_alive():
+            hb_thread.join(timeout=1.0)
 
 
 class StudioRequestHandler(BaseHTTPRequestHandler):
@@ -393,12 +409,12 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         parsed = urlparse(self.path)
-        path = parsed.path
+        path = unquote(parsed.path)
 
         if path == "/" or path == "/index.html":
             return self.serve_file(WEB_DIR / "index.html", "text/html")
         elif path.startswith("/static/"):
-            rel_path = path.replace("/static/", "")
+            rel_path = path.removeprefix("/static/")
             file_path = WEB_DIR / rel_path
             return self.serve_file(file_path)
         elif path == "/api/active-job":
@@ -413,7 +429,7 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
             job_id = path.replace("/api/jobs/", "").strip()
             return self.handle_job_status(job_id)
         elif path.startswith("/media/"):
-            return self.handle_media_stream(path.replace("/media/", ""))
+            return self.handle_media_stream(path.removeprefix("/media/"))
         else:
             self.send_error(404, "Not Found")
 
@@ -525,84 +541,142 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
             return self.send_error(404, "Job not found")
         self.send_json(job)
 
-    def handle_upload(self):
-        """Handle video file upload via multipart/form-data or raw stream."""
-        content_type = self.headers.get("Content-Type", "")
-        content_length = int(self.headers.get("Content-Length", 0))
+    def _content_length(self, maximum: int) -> int:
+        length = int(self.headers.get("Content-Length", 0))
+        if length <= 0:
+            raise ValueError("A positive Content-Length is required")
+        if length > maximum:
+            raise OverflowError("Request body exceeds the size limit")
+        return length
 
-        if content_length > 250 * 1024 * 1024:
-            return self.send_error(413, "Video file too large (max 250MB)")
+    def _receive_multipart(self, length: int, boundary: bytes, output) -> str:
+        """Stream one file part; retain only a chunk and the trailing CRLF."""
+        remaining = length
+        delimiter = b"--" + boundary
+        filename = None
 
-        if "multipart/form-data" in content_type:
-            boundary = content_type.split("boundary=")[-1].strip().encode("utf-8")
-            remain_bytes = content_length
-            line = self.rfile.readline()
-            remain_bytes -= len(line)
-            if boundary not in line:
-                return self.send_error(400, "Content NOT begin with boundary")
+        def read_line(limit=64 * 1024):
+            nonlocal remaining
+            line = self.rfile.readline(min(limit, remaining))
+            remaining -= len(line)
+            if not line:
+                raise ValueError("Truncated multipart upload")
+            return line
 
-            line = self.rfile.readline()
-            remain_bytes -= len(line)
-            fn_match = re.search(r'filename="([^"]+)"', line.decode("utf-8", errors="ignore"))
-            filename = fn_match.group(1) if fn_match else f"upload_{uuid.uuid4().hex[:8]}.mp4"
-            filename = re.sub(r'[^a-zA-Z0-9_.-]', '_', filename)
-
-            # Skip header lines until empty line
-            while line and line.strip():
-                line = self.rfile.readline()
-                remain_bytes -= len(line)
-
-            target_path = UPLOAD_DIR / filename
-            with open(target_path, "wb") as out:
-                # Read payload until next boundary
-                buffer_size = 64 * 1024
-                while remain_bytes > 0:
-                    read_len = min(remain_bytes, buffer_size)
-                    chunk = self.rfile.read(read_len)
+        if read_line() != delimiter + b"\r\n":
+            raise ValueError("Invalid multipart opening boundary")
+        while True:
+            headers = bytearray()
+            while True:
+                line = read_line(8192)
+                headers.extend(line)
+                if len(headers) > 64 * 1024 or not line.endswith(b"\r\n"):
+                    raise ValueError("Invalid or oversized multipart headers")
+                if line == b"\r\n":
+                    break
+            part = BytesHeaderParser().parsebytes(bytes(headers))
+            if part.get_content_disposition() != "form-data":
+                raise ValueError("Invalid multipart disposition")
+            part_filename = part.get_filename()
+            is_file = part_filename is not None
+            if is_file:
+                if filename is not None:
+                    raise ValueError("Upload exactly one video file")
+                filename = part_filename
+            held = b""
+            line_start = True
+            while True:
+                line = read_line()
+                marker = line.rstrip(b"\r\n")
+                if line_start and held == b"\r\n" and marker in (delimiter, delimiter + b"--"):
+                    closing = marker == delimiter + b"--"
+                    break
+                data = held + line
+                if is_file:
+                    output.write(data[:-2])
+                held = data[-2:]
+                line_start = line.endswith(b"\n")
+            if closing:
+                if filename is None:
+                    raise ValueError("No video file in multipart upload")
+                # Drain the optional epilogue without ever writing it to media.
+                while remaining:
+                    chunk = self.rfile.read(min(remaining, 64 * 1024))
                     if not chunk:
-                        break
-                    remain_bytes -= len(chunk)
-                    out.write(chunk)
-        else:
-            filename = f"upload_{uuid.uuid4().hex[:8]}.mp4"
-            target_path = UPLOAD_DIR / filename
-            with open(target_path, "wb") as out:
-                data = self.rfile.read(content_length)
-                out.write(data)
+                        raise ValueError("Truncated multipart epilogue")
+                    remaining -= len(chunk)
+                return filename
 
+    def handle_upload(self):
+        """Publish a unique upload only after complete receipt and media validation."""
+        temporary = None
+        error = None
         try:
-            info = get_video_info(str(target_path))
-            duration_s = round(info.duration, 1)
-            res = f"{info.width}x{info.height}"
-        except Exception:
-            duration_s = 0.0
-            res = "unknown"
-
-        rel_media = target_path.relative_to(REPO_ROOT).as_posix()
+            content_length = self._content_length(250 * 1024 * 1024)
+            content_type = Message()
+            content_type["Content-Type"] = self.headers.get("Content-Type", "")
+            with tempfile.NamedTemporaryFile(dir=UPLOAD_DIR, suffix=".upload", delete=False) as out:
+                temporary = Path(out.name)
+                if content_type.get_content_type() == "multipart/form-data":
+                    boundary = (content_type.get_boundary() or "").encode("ascii")
+                    if not 1 <= len(boundary) <= 70 or any(c < 32 or c > 126 for c in boundary):
+                        raise ValueError("Invalid multipart boundary")
+                    filename = self._receive_multipart(content_length, boundary, out)
+                else:
+                    filename = "upload.mp4"
+                    remaining = content_length
+                    while remaining:
+                        chunk = self.rfile.read(min(remaining, 64 * 1024))
+                        if not chunk:
+                            raise ValueError("Truncated video upload")
+                        out.write(chunk)
+                        remaining -= len(chunk)
+            filename = re.sub(r"[^a-zA-Z0-9_.-]", "_", filename)[-160:]
+            if not (mimetypes.guess_type(filename)[0] or "").startswith("video/"):
+                raise ValueError("Upload a video file")
+            info = get_video_info(str(temporary))
+            if info.width <= 0 or info.height <= 0 or info.duration <= 0:
+                raise ValueError("Upload does not contain a valid video")
+            target_path = UPLOAD_DIR / f"{uuid.uuid4().hex}_{filename}"
+            media_url = _media_url(target_path)
+            temporary.replace(target_path)
+        except OverflowError as exc:
+            error = (413, str(exc))
+        except (ValueError, OSError, RuntimeError) as exc:
+            error = (400, f"Invalid video upload: {exc}")
+        finally:
+            if temporary is not None:
+                temporary.unlink(missing_ok=True)
+        if error is not None:
+            return self.send_error(*error)
         self.send_json({
             "success": True,
             "filename": filename,
             "path": str(target_path),
-            "media_url": f"/media/{rel_media}",
-            "duration_s": duration_s,
-            "resolution": res,
+            "media_url": media_url,
+            "duration_s": round(info.duration, 1),
+            "resolution": f"{info.width}x{info.height}",
             "size_mb": round(target_path.stat().st_size / (1024 * 1024), 2),
         })
 
     def handle_generate(self):
         """Handle request to launch subtitle generation."""
-        content_length = int(self.headers.get("Content-Length", 0))
-        body = self.rfile.read(content_length).decode("utf-8")
         try:
-            params = json.loads(body)
-        except Exception:
-            return self.send_error(400, "Invalid JSON payload")
-
-        input_video = params.get("input_video")
-        if not input_video or not Path(input_video).exists():
-            return self.send_error(400, "Invalid or missing input_video path")
-
-        job_id = uuid.uuid4().hex[:12]
+            length = self._content_length(64 * 1024)
+            params = json.loads(self.rfile.read(length).decode("utf-8"))
+            if not isinstance(params, dict) or not isinstance(params.get("input_video"), str):
+                raise ValueError("A JSON object with input_video is required")
+            input_path = _media_path(Path(params["input_video"]))
+            job_id = uuid.uuid4().hex[:12]
+            build_pipeline_config(
+                input_path, _job_output_path(job_id, input_path, params.get("engine", "creative")),
+                params, device="cpu", compute_type="int8",
+            )
+            params["input_video"] = str(input_path)
+        except OverflowError as exc:
+            return self.send_error(413, str(exc))
+        except (ValueError, TypeError, OSError) as exc:
+            return self.send_error(400, str(exc))
         with JOBS_LOCK:
             JOBS[job_id] = {
                 "job_id": job_id,
@@ -628,6 +702,12 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
 
     def serve_file(self, file_path: Path, content_type: str | None = None):
         """Serve a static file."""
+        try:
+            file_path = file_path.resolve()
+            if not file_path.is_relative_to(WEB_DIR.resolve()):
+                return self.send_error(404, "Static file not found")
+        except (ValueError, OSError):
+            return self.send_error(404, "Static file not found")
         if not file_path.is_file():
             return self.send_error(404, f"File not found: {file_path.name}")
 
@@ -652,8 +732,9 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
 
     def handle_media_stream(self, rel_path: str):
         """Stream video files supporting HTTP 206 Partial Content byte ranges."""
-        file_path = (REPO_ROOT / rel_path).resolve()
-        if not str(file_path).startswith(str(REPO_ROOT)) or not file_path.is_file():
+        try:
+            file_path = _media_path(REPO_ROOT / rel_path)
+        except (ValueError, OSError):
             return self.send_error(404, "Media file not found")
 
         file_size = file_path.stat().st_size
@@ -673,14 +754,27 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
                     self.wfile.write(chunk)
             return
 
-        range_match = re.match(r"bytes=(\d+)-(\d*)", range_header)
-        if not range_match:
-            self.send_error(416, "Requested Range Not Satisfiable")
+        try:
+            match = re.fullmatch(r"bytes=(\d*)-(\d*)", range_header.strip())
+            if not match or not any(match.groups()) or file_size == 0:
+                raise ValueError("Invalid byte range")
+            first, last = match.groups()
+            if first:
+                start = int(first)
+                end = min(int(last) if last else file_size - 1, file_size - 1)
+            else:
+                suffix = int(last)
+                if suffix <= 0:
+                    raise ValueError("Invalid suffix range")
+                start, end = max(0, file_size - suffix), file_size - 1
+            if start >= file_size or end < start:
+                raise ValueError("Unsatisfiable byte range")
+        except ValueError:
+            self.send_response(HTTPStatus.REQUESTED_RANGE_NOT_SATISFIABLE)
+            self.send_header("Content-Range", f"bytes */{file_size}")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
             return
-
-        start = int(range_match.group(1))
-        end = int(range_match.group(2)) if range_match.group(2) else file_size - 1
-        end = min(end, file_size - 1)
         length = end - start + 1
 
         self.send_response(HTTPStatus.PARTIAL_CONTENT)

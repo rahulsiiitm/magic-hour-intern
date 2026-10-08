@@ -2,6 +2,7 @@
 import base64
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -68,12 +69,23 @@ class LocalJsonProvider:
     def __init__(self, cache_dir, *, model=None, vision_model=None, timeout=180):
         self.model = resolve_local_model(model)
         self.vision_model = resolve_local_vision_model(vision_model)
-        self.timeout = timeout
+        self.timeout = float(timeout)
+        if not math.isfinite(self.timeout) or self.timeout <= 0:
+            raise ValueError("Provider timeout must be a positive finite number")
         self.cache_dir = Path(cache_dir)
         self.events = []
         self.deadline = time.monotonic() + 1800
         self._text_runtime = None
         self._vision_runtime = None
+        self._request_deadline = None
+
+    def _remaining_time(self):
+        now = time.monotonic()
+        deadline = min(self.deadline, self._request_deadline or now + self.timeout)
+        remaining = deadline - now
+        if remaining <= 0:
+            raise PlanningUnavailable("Local creative inference time budget exhausted")
+        return remaining
 
     @staticmethod
     def _is_ollama(model_name: str | None) -> bool:
@@ -115,11 +127,20 @@ class LocalJsonProvider:
                  stage=stage, instruction=instruction, payload=payload, images=list(images)),
             sort_keys=True,
         )
+        if stage == "review":
+            # Prior cache entries may contain approvals manufactured from parse
+            # failures. Keep persisted plan versions and other stage caches intact.
+            material += "\nstrict-review-json"
         return self.cache_dir / stage / f"{hashlib.sha256(material.encode()).hexdigest()}.json"
 
     @staticmethod
     def _constrain_result(stage, result, payload):
         """Apply simple cardinality limits before the strict domain parser."""
+        if stage == "review":
+            ids = payload.get("caption_ids", [])
+            flagged = result.get("flagged")
+            if not isinstance(flagged, list) or any(type(i) is not int or i not in ids for i in flagged):
+                raise PlanningUnavailable("Review must return valid supplied caption IDs in flagged")
         if stage in ("captions", "repair"):
             direction = payload.get("direction", {}) if isinstance(payload, dict) else {}
             fonts = direction.get("fonts", [])
@@ -483,7 +504,8 @@ class LocalJsonProvider:
         inputs = {k: v.to(model.device) for k, v in inputs.items()}
         with torch.inference_mode():
             output = model.generate(**inputs, max_new_tokens=max_new_tokens, do_sample=False,
-                                    temperature=None, top_p=None, top_k=None)
+                                    temperature=None, top_p=None, top_k=None,
+                                    max_time=self._remaining_time())
         generated = output[0, inputs["input_ids"].shape[1]:]
         return tokenizer.decode(generated, skip_special_tokens=True)
 
@@ -499,7 +521,8 @@ class LocalJsonProvider:
         inputs = {k: v.to(model.device) for k, v in inputs.items()}
         with torch.inference_mode():
             output = model.generate(**inputs, max_new_tokens=max_new_tokens, do_sample=False,
-                                    temperature=None, top_p=None, top_k=None)
+                                    temperature=None, top_p=None, top_k=None,
+                                    max_time=self._remaining_time())
         generated = output[0, inputs["input_ids"].shape[1]:]
         return processor.decode(generated, skip_special_tokens=True)
 
@@ -594,7 +617,7 @@ class LocalJsonProvider:
         data = json.dumps(req_payload).encode("utf-8")
         req = urllib.request.Request(endpoint, data=data, headers={"Content-Type": "application/json"})
         try:
-            with urllib.request.urlopen(req, timeout=self.timeout) as response:
+            with urllib.request.urlopen(req, timeout=self._remaining_time()) as response:
                 resp_json = json.loads(response.read().decode("utf-8"))
                 if hasattr(self, "_stage_stats") and self._stage_stats is not None:
                     self._stage_stats["prompt_chars"] += len(instruction) + len(user_content)
@@ -632,12 +655,8 @@ class LocalJsonProvider:
                 chunk_images = images[offset : offset + 2]
                 chunk_payload = dict(payload, caption_ids=ids[offset : offset + 2])
                 chunk_text = self._generate_vision_ollama(instruction, chunk_payload, chunk_images, max_new_tokens=max_new_tokens)
-                try:
-                    chunk_json = _json_object(chunk_text)
-                    if isinstance(chunk_json, dict) and "flagged" in chunk_json:
-                        combined_flagged.extend(chunk_json["flagged"])
-                except Exception:
-                    pass
+                chunk_json = self._constrain_result("review", _json_object(chunk_text), chunk_payload)
+                combined_flagged.extend(chunk_json["flagged"])
             return json.dumps({"flagged": combined_flagged})
         ollama_url = os.environ.get("OLLAMA_HOST", "http://localhost:11434")
         if not ollama_url.startswith("http"):
@@ -673,7 +692,7 @@ class LocalJsonProvider:
         data = json.dumps(req_payload).encode("utf-8")
         req = urllib.request.Request(endpoint, data=data, headers={"Content-Type": "application/json"})
         try:
-            with urllib.request.urlopen(req, timeout=self.timeout) as response:
+            with urllib.request.urlopen(req, timeout=self._remaining_time()) as response:
                 resp_json = json.loads(response.read().decode("utf-8"))
                 if hasattr(self, "_stage_stats") and self._stage_stats is not None:
                     self._stage_stats["prompt_chars"] += len(content)
@@ -730,6 +749,7 @@ class LocalJsonProvider:
         if time.monotonic() >= self.deadline:
             raise PlanningUnavailable("Local creative planning time budget exhausted")
         started = time.monotonic()
+        self._request_deadline = min(self.deadline, started + self.timeout)
         self._stage_stats = {"prompt_chars": 0, "input_tokens": 0, "output_tokens": 0}
         try:
             resolved_max_tokens = max_tokens if max_tokens is not None else (256 if stage == "direction" else 4096)
@@ -767,15 +787,18 @@ class LocalJsonProvider:
                             for i, p in enumerate(frames)
                         ]
                     }
-                elif stage == "review":
-                    raw_json = {"flagged": []}
                 else:
                     raise
             result = self._constrain_result(stage, raw_json, payload)
+            # Also reject overruns during loading/preprocessing or runtimes that
+            # cannot stop until their current generation step has finished.
+            self._remaining_time()
         except PlanningUnavailable:
             raise
         except (OSError, RuntimeError, ValueError, TypeError, KeyError) as exc:
             raise PlanningUnavailable(f"Local model inference failed: {exc}") from exc
+        finally:
+            self._request_deadline = None
         self._write_cache(path, result)
         self.events.append(dict(
             stage=stage,
