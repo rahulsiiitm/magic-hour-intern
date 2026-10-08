@@ -36,6 +36,34 @@ per-clip errors: process exit zero alone does not prove export success. Offline
 frame checks use fixed speech and the production compiler/layout/replay/compositor;
 they do not replace the full benchmark.
 
+## Template visual evaluation
+
+Template revisions and commercial references are compared on fixed windows in
+`benchmarks/manifests/visual/template_windows.json` (source and cut SHA-256,
+known burned-in overlays, aligned vendor exports). Every render uses the
+production CLI; `--code-ref` renders another git revision's runtime code for
+matched before/after media. Outputs go to `benchmarks/generated/template-windows/`.
+
+```powershell
+python -m scripts.benchmark.evaluate_template_windows prepare
+python -m scripts.benchmark.evaluate_template_windows render --label before --code-ref <commit>
+python -m scripts.benchmark.evaluate_template_windows render --label after
+python -m scripts.benchmark.evaluate_template_windows sheets --label after
+python -m scripts.benchmark.evaluate_template_windows compare --before before --after after
+python -m scripts.benchmark.evaluate_template_windows accents --labels before after
+python -m scripts.benchmark.evaluate_template_windows --window habits_12s competitors --label after --times 1.4 3.5 5.6 9.4
+python -m scripts.benchmark.evaluate_template_windows probe --label after
+```
+
+Acceptance is a human review of phone-size sheets and full playable videos for
+readability, position stability, hierarchy, accent naturalness, safe areas,
+phrase integrity and consistency; passing tests, hashes or geometry checks alone
+is not acceptance. Record each evaluation's inputs, environment, measurements
+and verdicts in `benchmarks/evaluations/captions/` (Redline revision 8:
+`redline_kinetic_rev8.json`). Reference observations for template selection live
+in `benchmarks/competitor/reviews/` and separate observed behavior from
+assumptions.
+
 Scripts are grouped into benchmark, diagnostics, maintenance and showcase.
 `scripts/run_web.py` remains the Studio launcher. Prefer `python -m scripts.…` for
 package imports. Historical one-off podcast renderers and contextual-evaluation

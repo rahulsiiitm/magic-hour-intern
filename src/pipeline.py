@@ -526,7 +526,8 @@ def run_pipeline(
         if template_selection is not None:
             from src._3_creative.style.template_adaptation import apply_template_execution_settings
             resolved_style, resolved_layout = apply_template_execution_settings(
-                resolved_style, resolved_layout, template_selection.template, video_info)
+                resolved_style, resolved_layout, template_selection.template, video_info,
+                platform=config.platform)
         if is_normal_mode:
             resolved_style = replace(resolved_style, editorial_word_limit=0)
         if (
@@ -757,7 +758,10 @@ def run_pipeline(
                 **({"phrase_polish": True} if style_behavior.phrase_polish else {}),
             )
             if style_behavior.phrase_polish:
-                captions = refine_phrase_boundaries(captions, portrait=portrait)
+                captions = refine_phrase_boundaries(
+                    captions, portrait=portrait,
+                    extra_weak_end=(template_selection.template.weak_boundary_words
+                                    if template_selection is not None else ()))
             if portrait or style_behavior.phrase_polish:
                 line_count = lambda caption: chunk_engine.dynamic_line_count(
                     analyze_captions([caption], **analysis_options)[0]
@@ -773,6 +777,11 @@ def run_pipeline(
                     max_lines=resolved_layout.max_lines,
                     **({"max_words": 6} if style_behavior.phrase_polish else {}),
                 )
+                if template_selection is not None and template_selection.template.release_hanging_words:
+                    from src._2_speech.caption_chunker import release_hanging_words
+                    captions = release_hanging_words(
+                        captions, line_count=line_count,
+                        max_lines=resolved_layout.max_lines, max_words=6)
         _validate_caption_coverage(words, captions)
         plans = analyze_captions(captions, **analysis_options)
         if portrait:
@@ -1046,13 +1055,6 @@ def run_pipeline(
                                 planner_kwargs["allowed_placements"] = template_selection.template.allowed_placements
                             if placement_preference is not None:
                                 planner_kwargs["preference"] = placement_preference
-                            if template_selection is not None and template_selection.template.kinetic_grammar:
-                                from src._3_creative.placement.placement import PERSON_SAFE_THRESHOLD
-                                planner_kwargs["subject_reading_zone"] = True
-                                # Redline's face-side foreground treatment may
-                                # cross a hand/shoulder within the existing
-                                # general body budget, never a padded face.
-                                planner_kwargs["person_safe_threshold"] = PERSON_SAFE_THRESHOLD
                             if template_selection is not None and template_selection.template.handwritten_grammar:
                                 # Decorative script needs breathing room around the complete head.
                                 # Reuse the existing stable face-side reading-zone primitive.
@@ -1061,10 +1063,6 @@ def run_pipeline(
                                 planner_kwargs["subject_reading_zone"] = True
                                 planner_kwargs["person_safe_threshold"] = PERSON_SAFE_THRESHOLD
                             planner = PlacementPlanner(video_info, resolved_layout, **planner_kwargs)
-                            if template_selection is not None and template_selection.template.kinetic_grammar:
-                                from src._3_creative.style.redline_treatments import fit_redline_subject_pockets
-                                plans = fit_redline_subject_pockets(plans,planner,analyses,video_info,
-                                    resolved_style,resolved_layout,template_selection.template.composition)
                             if template_selection is not None and template_selection.template.handwritten_grammar:
                                 from src._3_creative.style.handwritten_treatments import fit_handwritten_subject_pockets
                                 plans = fit_handwritten_subject_pockets(plans,planner,analyses,video_info,
@@ -1072,8 +1070,16 @@ def run_pipeline(
                             caption_sizes = [
                                 placement_engine.measure_dynamic_caption(plan) for plan in plans
                             ]
-                            placement_plans = planner.plan(plans, analyses, caption_sizes)
-                            planner_type = "general"
+                            if template_selection is not None and template_selection.template.reading_line_placement:
+                                from src._3_creative.style.presets import resolve_platform_safe_area
+                                placement_plans = planner.plan_reading_line(
+                                    plans, analyses, caption_sizes,
+                                    safe_area=resolve_platform_safe_area(
+                                        config.platform, video_info.width, video_info.height))
+                                planner_type = "reading-line"
+                            else:
+                                placement_plans = planner.plan(plans, analyses, caption_sizes)
+                                planner_type = "general"
 
                         # Legacy-path only: apply bottom-safe-margin after planner.
                         if placement_plans and (portrait or style_behavior.is_dynamic):
@@ -1387,6 +1393,16 @@ def run_pipeline(
                 visual_style_plan.contrast_policy,
             )
             creative_diagnostics["local_readability"] = readability_records
+        if (template_selection is not None and template_selection.template.block_readability
+                and visual_style_plan is not None):
+            # Contrast tiers and local readability decide support per reveal
+            # state; resolve one treatment per caption block so it cannot flicker.
+            from src._3_creative.style.readability import unify_block_readability_support
+            starts = [plan.caption.start for plan in plans] + [float("inf")]
+            blocks = [[i for i, state in enumerate(states) if starts[b] <= state.start < starts[b + 1]]
+                      for b in range(len(plans))]
+            states, creative_diagnostics["block_readability"] = unify_block_readability_support(
+                states, resolved_style, blocks)
 
         # Regional placement consumes the already-resolved typography/support
         # treatment. It is still provisional: measurement approval and plan
@@ -1580,7 +1596,8 @@ def run_pipeline(
             states=states, plans=plans, style=resolved_style, layout=resolved_layout,
             video_info=video_info, source_video=input_path, composition=composition_policy,
             safety={key: creative_diagnostics[key] for key in
-                ("contrast_adaptations", "local_readability", "cut_tail_trimming", "subject_palette", "final_geometry", "serif_subject_regions")
+                ("contrast_adaptations", "local_readability", "block_readability", "cut_tail_trimming",
+                 "subject_palette", "final_geometry", "serif_subject_regions")
                 if key in creative_diagnostics}, compositor=compositor_settings, visual_style=visual_style_plan)
         states = list(creative_plan.approved_states)
         plan_path = output_path.with_suffix(".creative-plan.json")

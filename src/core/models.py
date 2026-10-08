@@ -573,6 +573,9 @@ class StyleConfig:
     caption_style_preset_source: str = "none"
     # Resolved execution intent; historical plans default to ordinary overlay.
     text_blend_mode: str = "normal"
+    # Leading/trailing punctuation of an accent-colored word keeps the base
+    # font color ("CHANGED" red, "." white). Historical plans default to off.
+    neutral_accent_punctuation: bool = False
 
     def __post_init__(self):
         if self.text_blend_mode not in ("normal", "difference"):
@@ -671,6 +674,9 @@ class PipelineConfig:
     podcast_format: PodcastFormat | str | None = None
     # Explicit creative style; independent of category and disabled by default.
     caption_style_preset: str | None = None
+    # Vertical-feed safe area for reading-line templates (tiktok/reels/shorts).
+    # None keeps captions inside all supported platform safe areas at once.
+    platform: str | None = None
     creative_style: bool = False
     ai_creative: bool = False
     # Evidence-based accent only; does not enable free-form layout or animation.
@@ -702,6 +708,11 @@ class PipelineConfig:
             raise ValueError("placement_engine must be legacy or spatiotemporal")
         if self.placement_selector not in {"greedy", "temporal"}:
             raise ValueError("placement_selector must be greedy or temporal")
+        if self.platform is not None:
+            from .._3_creative.style.presets import PLATFORM_SAFE_AREAS
+            self.platform = self.platform.lower()
+            if self.platform not in PLATFORM_SAFE_AREAS:
+                raise ValueError(f"platform must be one of: {', '.join(PLATFORM_SAFE_AREAS)}")
         self.creative_local_model = resolve_local_model(self.creative_local_model)
         self.creative_local_vision_model = resolve_local_vision_model(self.creative_local_vision_model)
         if not (self.ai_creative or self.ai_palette):

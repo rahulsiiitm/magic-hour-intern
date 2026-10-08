@@ -521,6 +521,31 @@ class TextRun:
                       font=self.font, anchor="ls", fill=fill,
                       stroke_width=stroke_width, stroke_fill=stroke_fill)
 
+    def draw_edge_punctuation(self, draw, xy, fill, punctuation_fill, *,
+                              stroke_width: int = 0, stroke_fill=None) -> None:
+        """Draw like :meth:`draw`, but leading/trailing punctuation in its own fill.
+
+        Origins come from the same measured run; the word core keeps its
+        shaped glyph positions and punctuation is placed at its advance offset.
+        """
+        text = "".join(chunk for chunk, _ in self.glyphs)
+        punctuation = [unicodedata.category(ch).startswith("P") for ch in text]
+        start = next((i for i, p in enumerate(punctuation) if not p), len(text))
+        end = len(text) - next((i for i, p in enumerate(reversed(punctuation)) if not p), len(text))
+        if start >= end or (start == 0 and end == len(text)):
+            self.draw(draw, xy, fill, stroke_width=stroke_width, stroke_fill=stroke_fill)
+            return
+        index = 0
+        for chunk, offset in self.glyphs:
+            # Cut this glyph chunk only at the word-core boundaries.
+            cuts = sorted({0, len(chunk), *(b - index for b in (start, end) if index < b < index + len(chunk))})
+            for a, b in zip(cuts, cuts[1:]):
+                x = xy[0] + offset + (self.font.getlength(chunk[:a]) if a else 0.)
+                draw.text((x, xy[1] + self.baseline_shift), chunk[a:b], font=self.font, anchor="ls",
+                          fill=fill if start <= index + a < end else punctuation_fill,
+                          stroke_width=stroke_width, stroke_fill=stroke_fill)
+            index += len(chunk)
+
 
 @lru_cache(maxsize=8192)
 def measure_text(path: str, size: int, text: str, tracking_em: float = 0.0,

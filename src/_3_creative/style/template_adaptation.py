@@ -9,16 +9,33 @@ from ..palette.palette_registry import resolve_palette
 
 
 MANUAL_TEMPLATE_HORIZONTAL_INSET_RATIO = .08
+# Redline: constant thin dark edge under the existing soft shadow, relative to
+# the resolved base size so it stays proportionate at every resolution. At
+# this opacity local readability treats it as an existing dark edge and does
+# not add per-caption backing boxes.
+REDLINE_OUTLINE_RATIO = .04
+REDLINE_OUTLINE_ALPHA = 200
 
 
-def apply_template_execution_settings(style, layout, template, video_info=None):
-    """Resolve reusable palette/layout controls, never source-derived styling."""
+def apply_template_execution_settings(style, layout, template, video_info=None, *, platform=None):
+    """Resolve reusable palette/layout controls, never source-derived styling.
+
+    ``platform`` names a vertical-feed safe area (tiktok/reels/shorts); None
+    satisfies all of them. Only reading-line templates consume it.
+    """
     if template.listed and video_info is not None:
         # Resolve the usable canvas before chunk fitting, row measurement and
         # placement. Final Layer 4 approval budgets visible ink/support inside
         # this same inset. Stronger portrait/platform/user margins still win.
         layout = replace(layout, margin_x=max(layout.margin_x,
             ceil(video_info.width * MANUAL_TEMPLATE_HORIZONTAL_INSET_RATIO)))
+    if template.reading_line_placement and video_info is not None:
+        from .presets import resolve_platform_safe_area
+        area = resolve_platform_safe_area(platform, video_info.width, video_info.height)
+        # Centered text needs symmetric clearance from the wider side inset
+        # (the action rail), so wrapping and fitting see the true canvas.
+        layout = replace(layout, margin_x=max(layout.margin_x,
+            ceil(video_info.width * max(area.left, area.right))))
     style = replace(style, text_blend_mode=template.text_blend_mode)
     if template.palette_id is not None:
         palette = resolve_palette(template.palette_id)
@@ -50,8 +67,12 @@ def apply_template_execution_settings(style, layout, template, video_info=None):
     if template.kinetic_grammar:
         # Redline builds land on speech onset, including very short first words.
         # This changes visual reveal only; canonical word times are untouched.
-        style = replace(style, perceptual_word_offset_ms=0,
-                        outline_width=0, outline_alpha=0)
+        # A constant thin dark edge plus the soft shadow keeps white and red
+        # legible over bright or busy frames without per-caption backing boxes.
+        style = replace(style, perceptual_word_offset_ms=0, outline_color="#000000",
+                        neutral_accent_punctuation=True,
+                        outline_width=max(1, round(style.font_size * REDLINE_OUTLINE_RATIO)),
+                        outline_alpha=REDLINE_OUTLINE_ALPHA)
     if template.handwritten_grammar:
         style = replace(style, outline_width=0, outline_alpha=0,
                         numeric_font_path=style.font_path,

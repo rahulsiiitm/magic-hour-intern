@@ -24,6 +24,7 @@ from ..style.style_profiles import (
 )
 from src._1_understanding.vision import derive_upper_person_region
 from src._1_understanding.occupancy.track import (
+    CONFIDENCE_MEDIUM,
     OccupancyTrack,
     candidate_overlap_severity,
     evaluate_candidate,
@@ -46,6 +47,29 @@ NO_PERSON_QUALITY_TIE_BAND = 0.025
 FOREGROUND_SAFE_THRESHOLD = 0.35
 CLUTTER_UNSAFE_THRESHOLD = 0.65
 MOTION_UNSAFE_THRESHOLD = 0.60
+# Centered reading line: block center as a fraction of frame height. Portrait
+# sits above the vertical-feed UI band; landscape uses the lower third.
+READING_LINE_PORTRAIT = .64
+READING_LINE_LANDSCAPE = .76
+# A face must be present over this share of a block's visible frames before
+# the block moves; brief detections and hand false positives do not qualify.
+READING_LINE_FACE_PRESENCE = .35
+READING_LINE_FACE_PADDING = .01
+# Share of the (already margin-expanded) face box the block must cover.
+READING_LINE_FACE_OVERLAP = .20
+# Only confident detector faces count (YuNet), never coarse upper-person proxies.
+READING_LINE_FACE_CONFIDENCE = .7
+# Vertical search step for the smallest shift that clears a conflict.
+READING_LINE_STEP = .02
+# Clearance (fraction of frame height) between a block and occupied regions.
+READING_LINE_OCCUPANCY_CLEARANCE = .025
+# Any medium-confidence ("strong cost") occupancy region, such as a burned-in
+# card or lower third, is a verified conflict for text; soft costs are not.
+# evaluate_candidate scores a strong-cost region as 0.35 x confidence.
+READING_LINE_COST_CONFLICT = .35 * CONFIDENCE_MEDIUM
+# After moving away, return to the primary line only after this many
+# consecutive blocks in which it is clear (prevents ping-pong).
+READING_LINE_RETURN_BLOCKS = 2
 NO_PERSON_BASELINE_PRIORITY = {
     "bottom-center": 0,
     "top-center": 1,
@@ -575,6 +599,137 @@ class PlacementPlanner:
                 occupancy_affected=occupancy_affected,
             ))
         return planned
+
+    def plan_reading_line(self, captions, analyses, caption_sizes, *, safe_area):
+        """Hold every block on one horizontally centered reading line.
+
+        The primary position centers each block on a lower-middle line inside
+        ``safe_area`` (normalized platform insets). A block moves only for a
+        verified conflict: a detected face across its visible interval, hard
+        occupancy, or high occupancy cost. It then takes the smallest vertical
+        shift on the same centered axis that clears the conflict, keeps that
+        line while it stays clear, and returns to the primary line only after
+        consecutive clear blocks. Deterministic; no face chasing.
+        """
+        if len(captions) != len(caption_sizes):
+            raise ValueError("Every caption must have one measured bounding box.")
+        analyses = sorted(analyses, key=lambda frame: frame.timestamp)
+        timestamps = [frame.timestamp for frame in analyses]
+        portrait = self.video.height > self.video.width
+        line = (READING_LINE_PORTRAIT if portrait else READING_LINE_LANDSCAPE) * self.video.height
+        top = int(np.ceil(self.video.height * safe_area.top))
+        bottom = self.video.height - int(np.ceil(self.video.height * safe_area.bottom))
+        step = max(1, round(READING_LINE_STEP * self.video.height))
+        held, clear_streak, previous, planned = None, 0, None, []
+        for index, (caption, (width, height)) in enumerate(zip(captions, caption_sizes)):
+            start = caption.caption.start
+            end = captions[index + 1].caption.start if index + 1 < len(captions) else self.video.duration
+            frames = self._sample_visible_frames(start, end, analyses, timestamps) if analyses else []
+            width = min(int(width), self.video.width - 2 * self.layout.margin_x)
+            height = min(int(height), bottom - top)
+            x = (self.video.width - width) // 2
+            low, high = top + height / 2, bottom - height / 2
+            primary_center = max(low, min(high, line))
+            evaluated = {}
+
+            def evaluate(center):
+                center = max(low, min(high, center))
+                if center not in evaluated:
+                    name = "lower-center" if center == primary_center else "offset-center"
+                    placement = Placement(name, x, round(center - height / 2), width, height)
+                    # Visible ink (edge, shadow) extends past the measured block;
+                    # keep a breathing gap from cards and burned-in text.
+                    gap = round(READING_LINE_OCCUPANCY_CLEARANCE * self.video.height)
+                    probe = Placement(name, x - gap, placement.y - gap, width + 2 * gap, height + 2 * gap)
+                    (_, _, cost_map, excluded, _, count, hard, affected) = self._apply_occupancy_filter(
+                        [probe], {name: probe}, start, end)
+                    face = self._face_presence(placement, frames)
+                    cost = cost_map.get(name, 0.)
+                    blocked = ("hard-occupancy" if excluded else "occupancy-cost"
+                               if cost >= READING_LINE_COST_CONFLICT else "face-occlusion"
+                               if face >= READING_LINE_FACE_PRESENCE else None)
+                    evaluated[center] = (placement, blocked, face, cost, count, hard, affected)
+                return evaluated[center]
+
+            primary = evaluate(primary_center)
+            clear_streak = clear_streak + 1 if primary[1] is None else 0
+            degraded = False
+            if held is None and primary[1] is None:
+                chosen, reason = primary, "initial-reading-line" if previous is None else "stable-reading-line"
+            elif held is not None and primary[1] is None and clear_streak >= READING_LINE_RETURN_BLOCKS:
+                chosen, reason, held = primary, "return-to-reading-line", None
+            elif held is not None and evaluate(held)[1] is None:
+                chosen, reason = evaluate(held), "stable-offset-line"
+            else:
+                blocked = (evaluate(held)[1] if held is not None else None) or primary[1]
+                # Smallest shift first; on equal distance prefer moving down,
+                # away from faces and toward the conventional caption area.
+                offsets = sorted({k * step * sign for k in range(1, int((high - low) / step) + 2)
+                                  for sign in (1, -1)}, key=lambda d: (abs(d), d < 0))
+                centers = [c for c in dict.fromkeys(max(low, min(high, primary_center + d)) for d in offsets)
+                           if c != primary_center]
+                clear = next((c for c in centers if evaluate(c)[1] is None), None)
+                if clear is not None:
+                    chosen, reason, held = evaluate(clear), f"{blocked}-shift", clear
+                else:
+                    # Every position conflicts: prefer no hard occupancy, then
+                    # least face presence and cost, then the smallest shift.
+                    least = min([primary_center, *centers], key=lambda c: (
+                        evaluate(c)[1] == "hard-occupancy", evaluate(c)[2], evaluate(c)[3],
+                        abs(c - primary_center)))
+                    chosen, reason, degraded = evaluate(least), f"{blocked}-least-bad", True
+                    held = None if least == primary_center else least
+            placement, _, face, cost, count, hard, affected = chosen
+            planned.append(PlacementPlan(
+                caption_plan=caption, placement=placement,
+                scores={"primary": round(1. - primary[2] - primary[3], 4),
+                        "selected": round(1. - face - cost, 4)},
+                best_raw_candidate=primary[0].name,
+                # Held off the primary line although it is clear this block.
+                hysteresis_applied=placement.name != primary[0].name and primary[1] is None,
+                hysteresis_reason=f"return after {READING_LINE_RETURN_BLOCKS} clear blocks",
+                safety_override=placement.name != primary[0].name,
+                effective_hysteresis=float(READING_LINE_RETURN_BLOCKS),
+                persistent_anchor=placement.name, previous_anchor=previous.name if previous else "",
+                anchor_retained=previous is not None and (
+                    previous.y + previous.height / 2 == placement.y + placement.height / 2),
+                change_reason=reason, baseline_placement=primary[0].name,
+                person_present=any(self._verified_faces(f) for f in frames),
+                display_start=start, display_end=end,
+                fallback_reason="all_reading_line_positions_conflict" if degraded else None,
+                degraded=degraded, occupancy_evaluated_candidate_count=count,
+                occupancy_hard_excluded_candidates=hard, occupancy_affected=affected,
+            ))
+            previous = placement
+        return planned
+
+    @staticmethod
+    def _verified_faces(frame):
+        """Confident detector faces only; never coarse upper-person proxies."""
+        return [d.box for d in getattr(frame, "face_directions", ())
+                if d.confidence >= READING_LINE_FACE_CONFIDENCE]
+
+    def _face_presence(self, placement, frames):
+        """Share of frames in which the padded block covers a verified face.
+
+        Detector boxes already include a forehead/chin margin, so grazing that
+        margin is not occlusion: the block must cover READING_LINE_FACE_OVERLAP
+        of the face box.
+        """
+        if not frames:
+            return 0.
+        pad = READING_LINE_FACE_PADDING * min(self.video.width, self.video.height)
+        x0, y0 = placement.x - pad, placement.y - pad
+        x1, y1 = placement.x + placement.width + pad, placement.y + placement.height + pad
+
+        def covered(box):
+            bx0, by0 = box[0] * self.video.width, box[1] * self.video.height
+            bx1, by1 = box[2] * self.video.width, box[3] * self.video.height
+            overlap = max(0., min(x1, bx1) - max(x0, bx0)) * max(0., min(y1, by1) - max(y0, by0))
+            return overlap >= READING_LINE_FACE_OVERLAP * max(1., (bx1 - bx0) * (by1 - by0))
+
+        hits = sum(any(covered(box) for box in self._verified_faces(frame)) for frame in frames)
+        return hits / len(frames)
 
     def _subject_evidence(self, frames):
         """Resolve one local face envelope and a stable facing preference.

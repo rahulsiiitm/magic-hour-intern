@@ -32,7 +32,8 @@ def test_invalid_render_export_does_not_publish(tmp_path):
     assert not output.exists()
 
 
-@pytest.mark.parametrize("template_id", ["tech-premium", "stacked_condensed", "serif_rail"])
+@pytest.mark.parametrize("template_id", ["tech-premium", "stacked_condensed", "serif_rail",
+                                         "redline_kinetic", "normal-subtitle"])
 def test_real_short_export_and_saved_plan_replay_are_valid(tmp_path, template_id):
     from src.core.models import Caption, Word, LayoutConfig
     from src._3_creative.planning.caption_analysis import analyze_captions
@@ -80,6 +81,67 @@ def test_real_short_export_and_saved_plan_replay_are_valid(tmp_path, template_id
     for name, path in (("initial", initial), ("replay", replay)):
         run_ffmpeg("-y", "-ss", "0.2", "-i", str(path), "-frames:v", "1", str(tmp_path / (name + ".png")))
     assert Image.open(tmp_path / "initial.png").tobytes() == Image.open(tmp_path / "replay.png").tobytes()
+    from src._0_media.ffmpeg import get_video_stream_format
+    for path in (initial, replay):
+        stream = get_video_stream_format(path)
+        assert (stream.codec, stream.profile, stream.pixel_format) == ("h264", "High", "yuv420p")
+
+
+@pytest.mark.parametrize(("line", "expected"), [
+    ("Stream #0:0[0x1](und): Video: h264 (High 4:4:4 Predictive) (avc1 / 0x31637661), "
+     "yuv444p(progressive), 720x1280, 29.97 fps", ("h264", "High 4:4:4 Predictive", "yuv444p")),
+    ("Stream #0:0[0x1](eng): Video: h264 (High) (avc1 / 0x31637661), "
+     "yuv420p(tv, bt709, progressive), 1886x1060 [SAR 1:1 DAR 943:530], 22.98 fps",
+     ("h264", "High", "yuv420p")),
+    ("Stream #0:0: Video: png (MPNG / 0x474E504D), rgba(pc, gbr/unknown/unknown), 320x240",
+     ("png", None, "rgba")),
+])
+def test_video_stream_format_parsing(line, expected):
+    from src._0_media.ffmpeg import _parse_video_stream_format
+    stream = _parse_video_stream_format("Input #0, mov,mp4\n  " + line + "\n")
+    assert (stream.codec, stream.profile, stream.pixel_format) == expected
+
+
+def test_validation_rejects_unplayable_pixel_format(tmp_path):
+    unplayable = tmp_path / "yuv444.mp4"
+    run_ffmpeg("-y", "-f", "lavfi", "-i", "color=c=red:s=320x240:r=15:d=0.4",
+               "-c:v", "libx264", "-pix_fmt", "yuv444p", str(unplayable))
+    with pytest.raises(ValueError, match="yuv420p"):
+        validate_exported_video(unplayable, VideoInfo(320, 240, 15, .4))
+    assert validate_exported_video(unplayable, require_playable_format=False).width == 320
+
+
+def test_captionless_export_converts_unplayable_source(tmp_path):
+    source = tmp_path / "yuv444.mp4"
+    run_ffmpeg("-y", "-f", "lavfi", "-i", "color=c=blue:s=320x240:r=15:d=0.6",
+               "-f", "lavfi", "-i", "anullsrc=r=44100:cl=mono", "-t", "0.6",
+               "-c:v", "libx264", "-pix_fmt", "yuv444p", "-c:a", "aac", str(source))
+    font = Path(__file__).resolve().parents[1] / "assets/fonts/Inter/static/Inter_24pt-Medium.ttf"
+    output = compose(source, tmp_path / "out.mp4", [], get_video_info(source),
+                     StyleConfig(font_path=str(font), font_size=18))
+    from src._0_media.ffmpeg import get_video_stream_format
+    assert get_video_stream_format(output).pixel_format == "yuv420p"
+
+
+def test_odd_dimensions_fail_before_rendering(tmp_path):
+    state = SubtitleState([RenderedWord("Test", 10, 10)], start=.1, end=.3)
+    with patch("src._5_render.compositor.run_ffmpeg") as encoder, \
+         pytest.raises(ValueError, match="even"):
+        compose(tmp_path / "source.mp4", tmp_path / "out.mp4", [state],
+                VideoInfo(321, 240, 15, .6), StyleConfig(font_size=18, style_v3=True))
+    encoder.assert_not_called()
+
+
+def test_masked_composite_uses_playable_encoder_settings(tmp_path):
+    from src._5_render.compositor import _compose_behind_subject
+    with patch("src._5_render.compositor.iter_dense_masks", return_value=(15., 0, iter(()))), \
+         patch("src._5_render.compositor.run_ffmpeg") as encoder:
+        _compose_behind_subject(tmp_path / "source.mp4", tmp_path / "overlay.mkv", tmp_path / "out.mp4",
+                                tmp_path, VideoInfo(320, 240, 15, .6), [], [], 2, 5, False)
+    final = encoder.call_args_list[-1].args
+    assert final[final.index("-pix_fmt") + 1] == "yuv420p"
+    assert final[final.index("-profile:v") + 1] == "high"
+    assert "+faststart" in final
 
 
 def test_approved_occlusion_failure_cannot_silently_change_render_mode(tmp_path):

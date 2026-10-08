@@ -45,6 +45,15 @@ from src._4_layout.temporal import normalise_timeline
 # Historical public import compatibility.
 _normalise_timeline = normalise_timeline
 
+# Every final export uses broadly playable 8-bit 4:2:0 H.264 High profile with
+# the index at the front of the file. Filter graphs that composite in RGB
+# (Difference blending, masked merges) would otherwise negotiate yuv444p.
+H264_EXPORT_ARGS = (
+    "-c:v", "libx264", "-preset", "medium", "-crf", "18",
+    "-pix_fmt", "yuv420p", "-profile:v", "high", "-movflags", "+faststart",
+)
+AAC_EXPORT_ARGS = ("-c:a", "aac", "-b:a", "192k")
+
 
 def compose(
     source_video: str | Path,
@@ -88,6 +97,11 @@ def compose(
     output_path = Path(output_path)
     if source_video.resolve() == output_path.resolve():
         raise ValueError("Input and output video paths must be different.")
+    if video_info.width % 2 or video_info.height % 2:
+        raise ValueError(
+            f"Cannot export {video_info.width}x{video_info.height} as yuv420p H.264: "
+            "both dimensions must be even. Re-encode the source to an even size first."
+        )
     output_path.parent.mkdir(parents=True, exist_ok=True)
     states = normalise_timeline(states, video_info.duration)
     style_behavior = resolve_style_behavior(style)
@@ -131,9 +145,14 @@ def compose(
             _notify(progress_callback, "Rendering subtitle frames", i + 1, len(states))
 
         if not png_paths:
-            # No subtitles -- preserve the source when possible, otherwise
-            # convert it so the requested output extension matches its data.
-            if source_video.suffix.lower() == output_path.suffix.lower():
+            # No subtitles -- preserve an already playable source; otherwise
+            # convert it so the output meets the same export contract.
+            from src._0_media.ffmpeg import get_video_stream_format
+            from .export import PLAYABLE_PIXEL_FORMAT, PLAYABLE_VIDEO_CODEC
+            source_format = get_video_stream_format(source_video)
+            if (source_video.suffix.lower() == output_path.suffix.lower()
+                    and source_format.codec == PLAYABLE_VIDEO_CODEC
+                    and source_format.pixel_format == PLAYABLE_PIXEL_FORMAT):
                 import shutil
                 shutil.copy2(str(source_video), str(staged_output))
             else:
@@ -142,11 +161,8 @@ def compose(
                     "-i", str(source_video),
                     "-map", "0:v:0",
                     "-map", "0:a?",
-                    "-c:v", "libx264",
-                    "-preset", "medium",
-                    "-crf", "18",
-                    "-c:a", "aac",
-                    "-b:a", "192k",
+                    *H264_EXPORT_ARGS,
+                    *AAC_EXPORT_ARGS,
                     "-map_metadata", "0",
                     str(staged_output),
                 )
@@ -367,11 +383,8 @@ def _compose_normal(
         preparation + _text_composite_filter(source, "[1:v:0]", "[2:v:0]" if glyph_video is not None else None, "[vout]", glyph_fps=render_fps),
         "-map", "[vout]",
         "-map", "0:a?",
-        "-c:v", "libx264",
-        "-preset", "medium",
-        "-crf", "18",
-        "-c:a", "aac",
-        "-b:a", "192k",
+        *H264_EXPORT_ARGS,
+        *AAC_EXPORT_ARGS,
         "-map_metadata", "0",
         *(
             ["-fps_mode", "cfr", "-r", f"{output_fps:g}"]
@@ -466,11 +479,8 @@ def _compose_behind_subject(
         "format=yuv420p[vout]",
         "-map", "[vout]",
         "-map", "0:a?",
-        "-c:v", "libx264",
-        "-preset", "medium",
-        "-crf", "18",
-        "-c:a", "aac",
-        "-b:a", "192k",
+        *H264_EXPORT_ARGS,
+        *AAC_EXPORT_ARGS,
         "-map_metadata", "0",
         *(["-t", f"{video_info.duration:.6f}"] if glyph_video is not None else []),
         str(output_path),

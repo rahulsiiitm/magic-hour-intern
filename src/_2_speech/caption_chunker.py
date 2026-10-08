@@ -143,14 +143,20 @@ def fit_captions_to_line_limit(
     return fitted
 
 
-def refine_phrase_boundaries(captions: list[Caption], *, portrait: bool) -> list[Caption]:
-    """Locally repair hanging connectors without retiming or crossing a pause."""
+def refine_phrase_boundaries(
+    captions: list[Caption], *, portrait: bool, extra_weak_end: tuple[str, ...] | frozenset[str] = (),
+) -> list[Caption]:
+    """Locally repair hanging connectors without retiming or crossing a pause.
+
+    ``extra_weak_end`` lets a template treat more function words (modals,
+    clause-opening pronouns) as poor block endings; words keep their timing.
+    """
     result = [Caption(list(c.words)) for c in captions]
     weak_end = AVOID_END_WORDS | {
         "than", "that", "because", "which", "our", "my", "your", "their",
         "is", "was", "were", "had", "have", "would", "could", "so",
         "this", "no", "a", "an", "on", "at", "by", "from",
-    }
+    } | frozenset(extra_weak_end)
     limit = (PORTRAIT_MAX_WORDS + 1) if portrait else 7
     for index in range(len(result) - 1):
         left, right = result[index:index + 2]
@@ -182,6 +188,41 @@ def refine_phrase_boundaries(captions: list[Caption], *, portrait: bool) -> list
         if choices:
             split = min(choices)[1]
             result[index:index + 2] = [Caption(combined[:split]), Caption(combined[split:])]
+    return result
+
+
+def release_hanging_words(
+    captions: list[Caption],
+    *,
+    line_count: Callable[[Caption], int],
+    max_lines: int,
+    max_words: int,
+) -> list[Caption]:
+    """Move phrase-opening words that dangle at a block end into the next block.
+
+    Runs after visual line fitting, so it sees the final segmentation. A block
+    ending in e.g. "because" or "for" (without punctuation) hands that word
+    to the following block when the result still fits its rows and word
+    budget and the source block keeps at least one word. Word objects and
+    timestamps are unchanged; each word still reveals at its own onset.
+    """
+    from .chunking_rules import PHRASE_OPENING_WORDS
+
+    result = [Caption(list(c.words)) for c in captions]
+    for index in range(len(result) - 1):
+        left, right = result[index], result[index + 1]
+        moved = 0
+        while (len(left.words) - moved > 1 and moved < 2
+               and normalize_chunk_token(left.words[-1 - moved].text) in PHRASE_OPENING_WORDS
+               and not STRONG_END_RE.search(left.words[-1 - moved].text)
+               and not COMMA_END_RE.search(left.words[-1 - moved].text)):
+            moved += 1
+        if not moved:
+            continue
+        receiving = Caption(left.words[-moved:] + right.words)
+        if len(receiving.words) > max_words or line_count(receiving) > max_lines:
+            continue
+        result[index:index + 2] = [Caption(left.words[:-moved]), receiving]
     return result
 
 

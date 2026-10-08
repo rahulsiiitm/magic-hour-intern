@@ -18,6 +18,15 @@ AVOID_END_WORDS = frozenset({
 
 AVOID_START_WORDS = frozenset({"of", "than", "nor", "at"})
 
+# Function words that open the phrase which follows them. Left dangling at the
+# end of a caption block they read as a cut-off thought ("...because" / "you
+# must have realized"), even across a hesitation pause.
+PHRASE_OPENING_WORDS = frozenset({
+    "a", "an", "the", "and", "or", "but", "nor", "so", "because", "if", "than",
+    "of", "to", "in", "on", "for", "with", "at", "by", "from", "into", "about", "as",
+    "my", "your", "our", "their", "his", "her", "its",
+})
+
 BOUND_PAIRS = frozenset({
     ("kind", "of"),
     ("sort", "of"),

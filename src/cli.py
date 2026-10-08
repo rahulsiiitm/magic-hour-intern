@@ -194,7 +194,8 @@ def _default_font_path() -> str:
     "--preset",
     type=click.Choice(["tiktok", "reels", "shorts"], case_sensitive=False),
     default=None,
-    help="Apply a platform preset (overrides style defaults).",
+    help="Apply a platform preset (overrides style defaults); reading-line templates "
+         "also keep captions inside that platform's UI safe area.",
 )
 @click.option(
     "--subtitle-mode",
@@ -427,6 +428,7 @@ def main(
         content_classifier_mode=content_classifier_mode,
         podcast_format=podcast_format,
         caption_style_preset=caption_style_preset,
+        platform=preset,
         subtitle_mode=subtitle_mode,
         placement_engine=placement_engine,
         placement_selector=placement_selector,
