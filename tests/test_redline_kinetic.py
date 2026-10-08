@@ -29,7 +29,7 @@ def fixture():
 
 def test_canonical_identity_faces_palette_and_no_genre_selection():
     template, _, style, layout, _ = fixture()
-    assert len(LAUNCH_TEMPLATE_IDS) == 6 and template.version == 7
+    assert len(LAUNCH_TEMPLATE_IDS) == 6 and template.version == 8
     assert 'social-punch' not in TEMPLATE_CATALOG
     assert resolve_production_template(explicit_template='redline_kinetic').template is template
     assert FONT_REGISTRY[template.preset.primary_font].family == 'Helvetica Now Display'
@@ -43,7 +43,13 @@ def test_canonical_identity_faces_palette_and_no_genre_selection():
     assert not template.motion.caption_enter_enabled and template.motion.normal_reveal_scale == 1
     assert template.motion.highlight_reveal_scale == .96 and template.motion.caption_enter_y_offset_ratio == 0
     assert template.motion.highlight_reveal_kind == 'pop'
-    assert style.outline_width == 0 and style.outline_alpha == 0
+    # Revision 8: one constant thin dark edge relative to the base size.
+    assert style.outline_color == '#000000' and style.outline_alpha == 200
+    assert style.outline_width == max(1, round(apply_caption_style_preset(
+        resolve_visual_config(VideoInfo(1886, 1060, 30, 61.), StyleConfig(style_v3=True), LayoutConfig())[0],
+        template.preset).font_size * .04))
+    assert template.reading_line_placement and template.block_readability
+    assert not template.allowed_placements
     assert resolve_production_template().template_id == 'normal-subtitle'
 
 
@@ -87,7 +93,7 @@ def test_manual_compilation_category_independence_and_final_replay(tmp_path):
     final = finalize_creative_plan(a, states=states, plans=projected, style=style, layout=layout,
                                   video_info=video, source_video=source)
     path = tmp_path/'plan.json'; save_creative_plan(final,path); loaded = load_creative_plan(path)
-    assert loaded.template_id == 'redline_kinetic' and loaded.template_revision == 7
+    assert loaded.template_id == 'redline_kinetic' and loaded.template_revision == 8
     assert loaded.captions == final.captions
     with patch('src._3_creative.style.template_registry.TEMPLATE_CATALOG', {}), patch(
         'src._3_creative.style.template_adaptation.adapt_template_plans', side_effect=AssertionError('adaptation during replay')):
@@ -219,8 +225,18 @@ def test_redline_focus_prefers_spoken_information_not_word_length():
     assert select_redline_focus(phrase('missed his shot'), [0, 2]) == 2
     assert select_redline_focus(phrase('teams better'), [0, 1]) == 1
     assert select_redline_focus(phrase('for combat'), [1]) == 1
-    evidence = [SimpleNamespace(score=.9), SimpleNamespace(score=.2)]
-    assert select_redline_focus(phrase('meaningful action'), [0, 1], evidence) == 0
+    # Revision 8: end focus is the default; topic lexicons no longer outrank it.
+    assert select_redline_focus(phrase('the power of ambition'), [1, 3]) == 3
+    assert select_redline_focus(phrase('my mom was pretty'), [1, 3]) == 1
+    # Only measured acoustic stress may move focus, and only by a clear margin.
+    # The combined prominence score (semantics + phrase position) is not acoustic.
+    combined_only = [SimpleNamespace(score=.9, acoustic_score=.5), SimpleNamespace(score=.2, acoustic_score=.5)]
+    assert select_redline_focus(phrase('meaningful action'), [0, 1], combined_only) == 1
+    stressed = [SimpleNamespace(score=.5, acoustic_score=.69), SimpleNamespace(score=.5, acoustic_score=.5),
+                SimpleNamespace(score=.5, acoustic_score=.48)]
+    assert select_redline_focus(phrase('double 16 inch'), [0, 1, 2], stressed) == 0
+    slight = [SimpleNamespace(score=.5, acoustic_score=.61), SimpleNamespace(score=.5, acoustic_score=.57)]
+    assert select_redline_focus(phrase('meaningful action'), [0, 1], slight) == 1
 
 
 def test_long_support_reflows_before_small_scale_and_keeps_real_weight():
@@ -269,7 +285,8 @@ def test_redline_readability_cannot_reintroduce_black_edge():
     visual = resolve_visual_style_plan(video,style,caption_style_preset=template.preset,
                                       preset_source='template',visual_intelligence=False)
     assert not visual.contrast_policy.allow_edge_strengthening
-    assert visual.edge.width_px == 0 and visual.edge.core_alpha == 0
+    # The authored constant edge is described truthfully; no optical glow.
+    assert visual.edge.width_px == style.outline_width > 0 and visual.edge.core_alpha == 0
     draft = compile_creative_plan(plans,video,style=style,layout=layout,template=template)
     projected,_,style = creative_plan_to_layout_input(draft,plans,style)
     states = LayoutEngine(video,style,layout,composition_policy=template.composition).build_dynamic_states(projected)
@@ -281,12 +298,18 @@ def test_redline_readability_cannot_reintroduce_black_edge():
                for s in states]
     approved,records = apply_local_readability_support(states,style,video,evidence,regions,visual.contrast_policy)
     assert not any(r.get('treatment')=='dark_edge' for r in records)
-    assert all((s.visual_style or style).outline_width==0 for s in approved)
-    assert any(r.get('treatment')=='backing' for r in records)
-    assert all((s.visual_style or style).backplate_padding_ratio==.035
-               for s,r in zip(approved,records) if r.get('treatment')=='backing')
-    assert all((s.visual_style or style).backplate_alpha <= 205
-               for s,r in zip(approved,records) if r.get('treatment')=='backing')
+    # Readability never strengthens the authored edge.
+    assert all((s.visual_style or style).outline_width==style.outline_width for s in approved)
+    assert all((s.visual_style or style).outline_alpha==style.outline_alpha for s in approved)
+    # Revision 8: the constant edge already separates text from bright frames,
+    # so local readability adds no per-caption backing box over it.
+    assert not any(r.get('treatment')=='backing' for r in records)
+    assert any(r.get('reason')=='existing_dark_edge' for r in records)
+    # Without the authored edge, bounded compact backing remains the fallback.
+    bare = replace(style, outline_width=0, outline_alpha=0)
+    _, bare_records = apply_local_readability_support(
+        [replace(s, visual_style=None) for s in states], bare, video, evidence, regions, visual.contrast_policy)
+    assert any(r.get('treatment')=='backing' and r.get('backplate_alpha', 0) <= 205 for r in bare_records)
     assert all(w.resolved_color==v.resolved_color for s,t in zip(states,approved)
                for w,v in zip(s.rendered_words,t.rendered_words))
 
@@ -310,30 +333,6 @@ def test_power_word_arrival_is_bounded_without_position_motion():
         assert min(sizes)/max(sizes) >= .959
         power_scales.extend(sizes)
     assert power_scales
-
-
-def test_subject_pocket_fitting_is_measured_before_plan_sealing():
-    import numpy as np
-    from src.core.models import FrameAnalysis,FaceDirectionEvidence
-    from src._3_creative.style.redline_treatments import fit_redline_subject_pockets
-    from src._3_creative.placement.placement import PlacementPlanner
-    template,video,style,layout,plans = fixture()
-    adapted = adapt_template_plans(plans,template,style=style,layout=layout,video_info=video)
-    empty=np.zeros((60,100),dtype=np.uint8)
-    frames=[FrameAnalysis(i*.25,i,100,60,empty,empty,empty,person_confidence=.95,
-            face_directions=(FaceDirectionEvidence((.30,.15,.55,.4),'right',.95),)) for i in range(240)]
-    planner=PlacementPlanner(video,layout,production=True,subject_reading_zone=True)
-    fitted=fit_redline_subject_pockets(adapted,planner,frames,video,style,layout,template.composition)
-    assert [p.caption for p in fitted]==[p.caption for p in adapted]
-    assert fitted==fit_redline_subject_pockets(adapted,planner,frames,video,style,layout,template.composition)
-    engine=LayoutEngine(video,style,layout,composition_policy=template.composition)
-    limit=planner.subject_width_limit(frames)
-    assert any(p!=q for p,q in zip(fitted,adapted))
-    assert all(engine.measure_dynamic_caption(p)[0]<=limit for p in fitted if p.design_intensity!='HERO')
-    placements=planner.plan(fitted,frames,[engine.measure_dynamic_caption(p) for p in fitted])
-    assert all(p.placement.name=='FACE_RIGHT' for p in placements if p.caption_plan.design_intensity!='HERO')
-    draft=compile_creative_plan(fitted,video,style=style,layout=layout,template=template,placement_plans=placements)
-    assert all(c.resolved_word_styles==p.resolved_word_styles for c,p in zip(draft.captions,fitted))
 
 
 def test_compound_and_filler_grammar_preserves_speech():
@@ -398,49 +397,243 @@ def test_large_redline_backing_is_bounded_and_small_support_keeps_contrast():
     assert _contrast_target(small,style,policy)==4.5
 
 
-def test_hero_tries_opposite_pocket_before_losing_display_hierarchy():
+def _reading_line_frames(video, face=None, *, count=12, duration=12.):
+    """Synthetic evidence: optional normalized detector face in every frame."""
     import numpy as np
-    from src.core.models import FrameAnalysis,FaceDirectionEvidence
-    from src._3_creative.placement.placement import PlacementPlanner
-    from src._3_creative.style.redline_treatments import (compile_redline_treatments,
-        fit_redline_subject_pockets,MIN_HERO_DISPLAY_SCALE)
-    template,video,style,layout,plans=fixture()
-    style=replace(style,font_size=83)
-    source=replace(plans[0],caption=Caption([Word(t,.1+i*.3,.4+i*.3)
-        for i,t in enumerate('those things have not changed.'.split())]),primary_span=(4,),hero_score=30.)
-    quiet=[replace(p,primary_span=(),hero_score=0.) for p in plans[1:]]
-    hero=compile_redline_treatments([source,*quiet],template,style=style,layout=layout,video_info=video)[0]
-    empty=np.zeros((60,100),dtype=np.uint8)
-    frames=[FrameAnalysis(i*.25,i,100,60,empty,empty,empty,person_confidence=.95,
-        face_directions=(FaceDirectionEvidence((.335,.10,.56,.67),'left',.95),)) for i in range(240)]
-    planner=PlacementPlanner(video,layout,production=True,subject_reading_zone=True)
-    fitted=fit_redline_subject_pockets([hero],planner,frames,video,style,layout,template.composition)[0]
-    assert fitted.design_intensity=='HERO' and fitted.caption==source.caption
-    assert fitted.resolved_word_styles[4].scale >= MIN_HERO_DISPLAY_SCALE
-    assert fitted==fit_redline_subject_pockets([hero],planner,frames,video,style,layout,template.composition)[0]
-    engine=LayoutEngine(video,style,layout,composition_policy=template.composition)
-    placements=planner.plan([fitted],frames,[engine.measure_dynamic_caption(fitted)])
-    assert placements[0].placement.name=='FACE_RIGHT'
-    assert placements[0].placement.x>=.56*video.width
-    assert placements[0].placement.x+placements[0].placement.width <= video.width-layout.margin_x
+    from src.core.models import FrameAnalysis, FaceDirectionEvidence
+    empty = np.zeros((60, 100), dtype=np.uint8)
+    return [FrameAnalysis(i * duration / count, i, 100, 60, empty, empty, empty, empty,
+                          person_confidence=.9 if face else 0., face_boxes=(face,) if face else (),
+                          face_directions=(FaceDirectionEvidence(face, 'frontal', .9),) if face else ())
+            for i in range(count)]
 
 
-def test_hero_keeps_canvas_size_when_neither_side_meets_floor():
-    import numpy as np
-    from src.core.models import FrameAnalysis,FaceDirectionEvidence
+def _reading_line_plans(count=6, spacing=2.):
+    return analyze_captions([Caption([Word('steady', i*spacing, i*spacing+.4),
+                                      Word('words', i*spacing+.4, i*spacing+.8)]) for i in range(count)])
+
+
+def test_reading_line_is_centered_stable_and_inside_platform_safe_area():
+    from src._3_creative.placement.placement import PlacementPlanner, READING_LINE_PORTRAIT
+    from src._3_creative.style.presets import resolve_platform_safe_area, SOCIAL_SAFE_AREA
+    video = VideoInfo(1080, 1920, 30, 12.)
+    layout = LayoutConfig(margin_x=130, margin_y=0)
+    plans = _reading_line_plans()
+    sizes = [(500 + 40*i, 120 + 60*(i % 3)) for i in range(len(plans))]
+    area = resolve_platform_safe_area(None, video.width, video.height)
+    assert area == SOCIAL_SAFE_AREA and area.bottom >= .2 and area.right >= .12
+    placed = PlacementPlanner(video, layout, production=True).plan_reading_line(
+        plans, _reading_line_frames(video), sizes, safe_area=area)
+    assert {p.placement.name for p in placed} == {'lower-center'}
+    for plan in placed:
+        p = plan.placement
+        assert abs((p.x + p.width / 2) - video.width / 2) <= 1  # horizontally centered
+        assert abs((p.y + p.height / 2) - READING_LINE_PORTRAIT * video.height) <= 1  # one reading line
+        assert p.y >= area.top * video.height and p.y + p.height <= (1 - area.bottom) * video.height
+    # Deterministic: identical inputs give identical decisions.
+    again = PlacementPlanner(video, layout, production=True).plan_reading_line(
+        plans, _reading_line_frames(video), sizes, safe_area=area)
+    assert [p.placement for p in again] == [p.placement for p in placed]
+
+
+def test_reading_line_moves_only_for_sustained_face_and_returns_with_hysteresis():
+    from dataclasses import replace as dc_replace
+    from src.core.models import FaceDirectionEvidence
     from src._3_creative.placement.placement import PlacementPlanner
-    from src._3_creative.style.redline_treatments import compile_redline_treatments,fit_redline_subject_pockets
-    template,video,style,layout,plans=fixture()
-    hero_source=replace(plans[0],caption=Caption([Word('changed.',.1,1.)]),primary_span=(0,),hero_score=30.)
-    hero=compile_redline_treatments([hero_source,*[replace(p,primary_span=(),hero_score=0.)
-        for p in plans[1:]]],template,style=style,layout=layout,video_info=video)[0]
-    empty=np.zeros((60,100),dtype=np.uint8)
-    frames=[FrameAnalysis(i*.25,i,100,60,empty,empty,empty,person_confidence=.95,
-        face_directions=(FaceDirectionEvidence((.30,.15,.70,.50),'left',.95),)) for i in range(240)]
-    planner=PlacementPlanner(video,layout,production=True,subject_reading_zone=True)
-    fitted=fit_redline_subject_pockets([hero],planner,frames,video,style,layout,template.composition)[0]
-    assert fitted.resolved_word_styles==hero.resolved_word_styles
-    assert 'redline:hero-size-safe-fallback' in fitted.prominence_reasons
-    engine=LayoutEngine(video,style,layout,composition_policy=template.composition)
-    placements=planner.plan([fitted],frames,[engine.measure_dynamic_caption(fitted)])
-    assert not placements[0].placement.name.startswith('FACE_')
+    from src._3_creative.style.presets import resolve_platform_safe_area
+    video = VideoInfo(1886, 1060, 30, 12.)
+    layout = LayoutConfig(margin_x=151, margin_y=0)
+    plans = _reading_line_plans()
+    sizes = [(600, 150)] * len(plans)
+    area = resolve_platform_safe_area(None, video.width, video.height)
+    planner = PlacementPlanner(video, layout, production=True)
+    # A face across the lower-middle line during blocks 1-2 only.
+    face = (.40, .62, .60, .90)
+    detected = FaceDirectionEvidence(face, 'frontal', .9)
+    frames = [dc_replace(f, person_confidence=.9, face_directions=(detected,)) if 2. <= f.timestamp < 6. else f
+              for f in _reading_line_frames(video)]
+    names = [p.placement.name for p in planner.plan_reading_line(plans, frames, sizes, safe_area=area)]
+    placed = planner.plan_reading_line(plans, frames, sizes, safe_area=area)
+    assert names[0] == 'lower-center' and names[1] == 'offset-center'
+    assert placed[1].placement == placed[2].placement  # smallest shift, then held
+    assert placed[1].change_reason == 'face-occlusion-shift' and placed[2].change_reason == 'stable-offset-line'
+    assert abs(placed[1].placement.x + placed[1].placement.width / 2 - video.width / 2) <= 1
+    # Primary is clear again at block 3, but return waits for two clear blocks.
+    assert names[3] == names[2] and names[4] == 'lower-center' and names[5] == 'lower-center'
+    assert placed[4].change_reason == 'return-to-reading-line'
+    # Coarse upper-person proxy boxes alone are not verified faces.
+    proxies = [dc_replace(f, person_confidence=.9, face_boxes=(face,)) for f in _reading_line_frames(video)]
+    assert {p.placement.name for p in planner.plan_reading_line(plans, proxies, sizes, safe_area=area)} == {'lower-center'}
+    # A single-frame (brief/false) detection never moves a block.
+    blip = [dc_replace(f, person_confidence=.9, face_directions=(detected,)) if i == 3 else f
+            for i, f in enumerate(_reading_line_frames(video, count=36))]
+    assert {p.placement.name for p in planner.plan_reading_line(plans, blip, sizes, safe_area=area)} == {'lower-center'}
+
+
+def test_reading_line_respects_named_platform_and_hard_occupancy():
+    import pytest
+    from src._3_creative.placement.placement import PlacementPlanner
+    from src._3_creative.style.presets import resolve_platform_safe_area, PLATFORM_SAFE_AREAS
+    from src._1_understanding.occupancy import OccupancyTrack
+    from src._1_understanding.occupancy.track import OccupancyRegion, OccupancyClass, make_evidence, SCHEMA_VERSION
+    video = VideoInfo(1080, 1920, 30, 12.)
+    layout = LayoutConfig(margin_x=130, margin_y=0)
+    plans = _reading_line_plans(count=3)
+    assert resolve_platform_safe_area('reels', 1080, 1920) == PLATFORM_SAFE_AREAS['reels']
+    with pytest.raises(ValueError):
+        resolve_platform_safe_area('myspace', 1080, 1920)
+    region = OccupancyRegion(kind='source_text', cls=OccupancyClass.FORBIDDEN, rect=(.1, .55, .9, .72),
+                             t_start=0., t_end=12., confidence=.95, detector_id='test',
+                             evidence=make_evidence())
+    track = OccupancyTrack(schema_version=SCHEMA_VERSION, regions=(region,))
+    placed = PlacementPlanner(video, layout, production=True, occupancy_track=track).plan_reading_line(
+        plans, _reading_line_frames(video), [(500, 150)] * 3,
+        safe_area=resolve_platform_safe_area('tiktok', 1080, 1920))
+    assert all(p.placement.name != 'lower-center' for p in placed)
+    assert len({p.placement for p in placed}) == 1  # moved once, then stable
+    assert all(p.change_reason.startswith(('hard-occupancy', 'stable')) for p in placed)
+
+
+def test_block_readability_support_never_flickers_within_a_caption():
+    from src.core.models import RenderedWord, SubtitleState
+    from src._3_creative.style.readability import unify_block_readability_support
+    base = StyleConfig(style_v3=True, font_size=60, shadow_alpha=160, shadow_blur=2.)
+    states = [SubtitleState([RenderedWord('A', 10, 10)], start=i*.2, end=(i+1)*.2) for i in range(6)]
+    backed = replace(base, backplate_enabled=True, backplate_alpha=120,
+                     backplate_padding_ratio=.035, backplate_radius_ratio=.04)
+    shadowed = replace(base, shadow_alpha=205, shadow_blur=2.5)
+    mixed = [replace(s, visual_style=backed if i in (1, 2, 4) else shadowed if i == 3 else None)
+             for i, s in enumerate(states)]
+    # Block A (0-2): backed 2/3 of the time -> every state backed identically.
+    # Block B (3-5): backed 1/3 (>= 30%) -> backed, and shares the strongest shadow.
+    unified, records = unify_block_readability_support(mixed, base, [[0, 1, 2], [3, 4, 5]])
+    assert all(s.visual_style.backplate_enabled and s.visual_style.backplate_alpha == 120 for s in unified)
+    assert {s.visual_style.shadow_alpha for s in unified[3:]} == {205}
+    assert [r['backing'] for r in records] == [True, True]
+    # A brief need (< 30% of the block) leaves the whole block without a box.
+    sparse = [replace(s, visual_style=backed) if i == 5 else s for i, s in enumerate(states)]
+    unified, records = unify_block_readability_support(sparse, base, [[0, 1, 2, 3, 4, 5]])
+    assert all(s.visual_style is None for s in unified) and records[0]['backing'] is False
+    assert [w.text for s in unified for w in s.rendered_words] == ['A'] * 6
+
+
+def test_redline_boundary_words_move_without_retiming_speech():
+    from src._2_speech.caption_chunker import refine_phrase_boundaries
+    template = resolve_production_template(explicit_template='redline_kinetic').template
+    words = [Word(t, i*.3, i*.3+.25) for i, t in enumerate(
+        'Those things, ambition will keep probably more ambitious'.split())]
+    captions = [Caption(words[:4]), Caption(words[4:])]
+    default = refine_phrase_boundaries(captions, portrait=False)
+    revised = refine_phrase_boundaries(captions, portrait=False, extra_weak_end=template.weak_boundary_words)
+    assert [w.text for w in default[0].words][-1] == 'will'
+    assert [w.text for w in revised[0].words] == ['Those', 'things,', 'ambition']
+    assert [w for c in revised for w in c.words] == words  # same Word objects and timing
+    # Other templates keep the established boundary vocabulary.
+    assert all(not resolve_production_template(explicit_template=t).template.weak_boundary_words
+               for t in LAUNCH_TEMPLATE_IDS if t != 'redline_kinetic')
+
+
+def test_reading_line_avoids_medium_confidence_card_but_not_soft_cost():
+    from src._3_creative.placement.placement import PlacementPlanner
+    from src._3_creative.style.presets import resolve_platform_safe_area
+    from src._1_understanding.occupancy import OccupancyTrack
+    from src._1_understanding.occupancy.track import OccupancyRegion, OccupancyClass, make_evidence, SCHEMA_VERSION
+    video = VideoInfo(1886, 1060, 30, 12.)
+    layout = LayoutConfig(margin_x=151, margin_y=0)
+    plans = _reading_line_plans(count=3)
+    area = resolve_platform_safe_area(None, video.width, video.height)
+
+    def plan_with(confidence):
+        # A burned-in lower-third card measured just below the hard-exclusion cutoff.
+        card = OccupancyRegion(kind='modal', cls=OccupancyClass.COSTLY, rect=(.33, .78, .66, .97),
+                               t_start=0., t_end=12., confidence=confidence, detector_id='test',
+                               evidence=make_evidence())
+        track = OccupancyTrack(schema_version=SCHEMA_VERSION, regions=(card,))
+        return PlacementPlanner(video, layout, production=True, occupancy_track=track).plan_reading_line(
+            plans, _reading_line_frames(video), [(600, 150)] * 3, safe_area=area)
+
+    strong = plan_with(.79)
+    assert all(p.placement.name == 'offset-center' for p in strong)
+    assert all(p.placement.y + p.placement.height <= .78 * video.height for p in strong)
+    assert strong[0].change_reason == 'occupancy-cost-shift'
+    assert {p.placement.name for p in plan_with(.3)} == {'lower-center'}
+
+
+def test_accent_color_never_reaches_edge_punctuation():
+    import numpy as np
+    from src.core.models import RenderedWord, SubtitleState, FontRole
+    from src._5_render.renderer import SubtitleRenderer
+    from src._3_creative.typography.typography import measure_text
+    template, video, style, layout, _ = fixture()
+    assert style.neutral_accent_punctuation
+    font = str(FONT_REGISTRY[template.preset.hero_font].path)
+    word = RenderedWord('CHANGED.', 900, 500, font_role=FontRole.HIGHLIGHT, scale=1.9,
+                        resolved_font_path=font, resolved_color=style.highlight_color)
+    state = SubtitleState([word], start=0., end=1.)
+    size = max(1, round(style.font_size * 1.9))
+    core = measure_text(font, size, 'CHANGED')
+    full = measure_text(font, size, 'CHANGED.')
+    left = 900 - (min(0, full.bbox[0]) + max(full.advance, full.bbox[2])) / 2
+    split = int(left + core.advance)  # first column of the period glyph
+
+    def red_and_white(image):
+        pixels = np.asarray(image)[300:700]
+        red = (pixels[..., 0] > 200) & (pixels[..., 1] < 80) & (pixels[..., 3] > 200)
+        white = (pixels[..., 0] > 200) & (pixels[..., 1] > 200) & (pixels[..., 3] > 200)
+        return red, white
+
+    red, white = red_and_white(SubtitleRenderer(video, style).render(state))
+    assert red[:, :split].sum() > 1000          # letters keep the accent
+    assert red[:, split + 2:].sum() == 0        # the period never turns red
+    assert white[:, split + 2:].sum() > 20      # it uses the base white
+    # Historical behavior (flag off) is unchanged: punctuation shares the accent.
+    legacy_red, _ = red_and_white(SubtitleRenderer(video, replace(style, neutral_accent_punctuation=False)).render(state))
+    assert legacy_red[:, split + 2:].sum() > 20
+    # Words without edge punctuation render exactly as before.
+    plain = replace(state, rendered_words=[replace(word, text='CHANGED')])
+    assert (SubtitleRenderer(video, style).render(plain).tobytes()
+            == SubtitleRenderer(video, replace(style, neutral_accent_punctuation=False)).render(plain).tobytes())
+
+
+def test_hanging_phrase_openers_move_forward_without_retiming():
+    from src._2_speech.caption_chunker import release_hanging_words
+    words = [Word(t, i * .3, i * .3 + .25) for i, t in enumerate(
+        'now than you were because you must have realized'.split())]
+    captions = [Caption(words[:5]), Caption(words[5:])]
+    fits = lambda caption: 1 + (len(caption.words) > 5)
+    moved = release_hanging_words(captions, line_count=fits, max_lines=3, max_words=6)
+    assert [w.text for w in moved[0].words] == ['now', 'than', 'you', 'were']
+    assert [w.text for w in moved[1].words] == ['because', 'you', 'must', 'have', 'realized']
+    assert [w for c in moved for w in c.words] == words  # same objects and timestamps
+    # A move that would overflow the receiving block's rows is not made.
+    assert release_hanging_words(captions, line_count=lambda c: 4 if len(c.words) > 4 else 1,
+                                 max_lines=3, max_words=6) == captions
+    # Punctuated endings are complete and stay.
+    done = [Caption([Word('to', 0, .2), Word('crave', .2, .4), Word('anymore.', .4, .6)]),
+            Caption([Word('and', .7, .9), Word('then', .9, 1.1)])]
+    assert release_hanging_words(done, line_count=fits, max_lines=3, max_words=6) == done
+    template = resolve_production_template(explicit_template='redline_kinetic').template
+    assert template.release_hanging_words
+    assert all(not resolve_production_template(explicit_template=t).template.release_hanging_words
+               for t in LAUNCH_TEMPLATE_IDS if t != 'redline_kinetic')
+
+
+def test_reading_line_keeps_clearance_from_card_edges():
+    from src._3_creative.placement.placement import PlacementPlanner, READING_LINE_OCCUPANCY_CLEARANCE
+    from src._3_creative.style.presets import resolve_platform_safe_area
+    from src._1_understanding.occupancy import OccupancyTrack
+    from src._1_understanding.occupancy.track import OccupancyRegion, OccupancyClass, make_evidence, SCHEMA_VERSION
+    video = VideoInfo(1886, 1060, 30, 12.)
+    layout = LayoutConfig(margin_x=151, margin_y=0)
+    plans = _reading_line_plans(count=4)
+    area = resolve_platform_safe_area(None, video.width, video.height)
+    # A card whose top edge sits just below the primary block's measured bottom.
+    primary_bottom = (.76 * video.height + 75) / video.height
+    card = OccupancyRegion(kind='modal', cls=OccupancyClass.COSTLY, rect=(.33, primary_bottom + .005, .66, .97),
+                           t_start=0., t_end=12., confidence=.79, detector_id='test', evidence=make_evidence())
+    track = OccupancyTrack(schema_version=SCHEMA_VERSION, regions=(card,))
+    placed = PlacementPlanner(video, layout, production=True, occupancy_track=track).plan_reading_line(
+        plans, _reading_line_frames(video), [(600, 150)] * 4, safe_area=area)
+    gap = READING_LINE_OCCUPANCY_CLEARANCE * video.height
+    assert all(p.placement.y + p.placement.height + gap <= card.rect[1] * video.height for p in placed)
+    assert len({p.placement for p in placed}) == 1  # one shift, held: no oscillation

@@ -7,18 +7,46 @@ The public renderer-generation selector has been removed.
 | ID | Grammar | Status |
 |---|---|---|
 | `normal-subtitle` | Restrained body typography and conventional safe placement | Normal mode |
-| `inline_accent` | Inline typography with bounded active-word accent | Current |
-| `serif_rail` | Measured separated support/headline groups and subject-aware rail | Visual WIP |
-| `stacked_condensed` | Condensed stacked block, whole-caption reveal, difference blending | Current |
-| `handwritten_hero` | Handwritten body with rare lime display-script HERO | Revision 3 visually accepted / frozen; revision 2 rejected |
-| `redline_kinetic` | Measured kinetic support/hero treatment and red accent | Revision 7 visually accepted / frozen |
-| `monochrome_microtype` | Quiet small typography and measured polarity protection | Visual WIP |
+| `inline_accent` | Inline typography with bounded active-word accent | Draft |
+| `serif_rail` | Measured separated support/headline groups and subject-aware rail | Draft |
+| `stacked_condensed` | Condensed stacked block, whole-caption reveal, difference blending | Draft |
+| `handwritten_hero` | Handwritten body with rare lime display-script HERO | Draft (revision 3) |
+| `redline_kinetic` | Centered reading line, kinetic support/hero treatment and red accent | Final candidate (revision 8); founder approval pending; revision 7 rejected |
+| `monochrome_microtype` | Quiet small typography and measured polarity protection | Draft |
 
 `style/template_registry.py` owns identity, revisions, placement vocabulary,
 composition and motion. `style/caption_style_presets.py` supplies font/style
 primitives. `style/template_adaptation.py` applies bounded emphasis and grammar;
 specialized treatment modules own measured group planning. The compiler records
 the selected identity/revision in CreativePlan.
+
+Status is documentation, not runtime behavior: Draft templates keep their
+implementations, tests, catalog entries and sealed CreativePlans unchanged.
+Redline revision 8 is the accepted engineering baseline; changing it requires a
+demonstrated regression or founder feedback.
+
+## Template development strategy
+
+New templates are not invented designs. Each recreates one proven commercial
+caption template (for example from Submagic, Captiks, OpusClip or VEED) with high
+fidelity: font family/weight/proportions, hierarchy and line arrangement, palette
+and keyword highlighting, spacing, position and alignment, entrance/reveal/exit
+timing and easing, word grouping and rhythm, and outlines/shadows/backgrounds.
+The reference is not reinterpreted or mixed with other styles.
+
+Magic Hour adapts only the engineering needed to run it on real content: ASR
+timing and alignment, phrase-aware chunking, text measurement and fitting,
+resolution/aspect handling, playable export, platform safe areas, deterministic
+CreativePlans/replay, and necessary readability/collision safeguards. Smart
+placement stays available but does not override the reference's composition.
+
+Workflow per template: (A) research actual reference footage, screenshots,
+exports and documentation, never properties from memory; (B) reverse-engineer it
+frame by frame, separating observed behavior from assumptions; (C) implement it
+as a separate versioned template on existing infrastructure; (D) render matched
+windows and compare against the reference at the same timestamps for design,
+animation, timing, readability and playback, correcting differences rather than
+redesigning.
 
 Explicit templates suppress category-driven design replacement, contextual
 replacement and subject palette overrides. Layout still enforces containment and
@@ -46,10 +74,9 @@ their appearance can differ.
 
 ## Handwritten production roles
 
-`handwritten_hero` revision 3 is visually accepted and frozen after the six-window
-phrase-ranking and production replay acceptance pass. Future production changes
-require a demonstrated regression or an intentional redesign. This acceptance
-note does not advance the revision.
+`handwritten_hero` revision 3 is a Draft template. Its earlier six-window
+phrase-ranking and production replay review remains engineering evidence, not
+product acceptance. This note does not change the revision or its behavior.
 BASE uses bundled Kalam Regular (400), white, at the resolved body scale.
 ACCENT keeps Kalam with a bounded 1.45 relative focal scale and lime emphasis.
 Only HERO uses bundled Dancing Script Bold (700), lime `#ADFF00`, at 2.484
@@ -92,78 +119,83 @@ all resolved roles, geometry and support; historical revision 2 plans retain the
 original appearance. Source subtitles/graphics and false detector boxes remain
 known evidence limits. No renderer or CreativePlan schema change is introduced.
 
-## Redline production typography and focus
+## Redline production typography, placement and focus
 
-Revision 7 is visually accepted and frozen after review of the matched ASUS,
-Smriti, Tom Holland, Breaking Habits, Motivation and Dying Father benchmark
-windows. Emphasis, hierarchy, placement, readability and motion were reviewed;
-approved-state replay and export validation passed. Acceptance does not promise
-perfect avoidance of burned-in captions/player graphics or false vision detections.
-Future changes require a demonstrated production regression or an explicitly
-requested redesign. This acceptance note does not advance the template revision
-or restyle historical finalized plans.
+Revision 8 is the provisionally final candidate and accepted engineering baseline;
+founder approval is pending. It replaces revision 7 after founder review rejected
+face-side pocket hopping, unnatural emphasis and per-caption backing boxes. Sealed
+revision 7 plans replay their approved states unchanged; the catalog no longer
+selects revision 7.
+The revision 8 evaluation record (windows, environment, measurements and
+verdicts) is `benchmarks/evaluations/captions/redline_kinetic_rev8.json`;
+reproduce it with `scripts/benchmark/evaluate_template_windows.py`.
 
-`redline_kinetic` revision 7 uses genuine bundled Helvetica Now Display ExtraBold
-(800) for every word. Support/key contrast comes from size and white/red color,
-not font substitution, synthetic bold or stretching. Base typography increases
-30% over revision 3; accent/hero roles use relative scales 1.9/2.6 and hero support
-uses .90. Body and accent tracking match. The measured landscape group-width cap
-is 38%; stronger design/platform margins and portrait usable canvas still apply.
+**Typography.** Genuine bundled Helvetica Now Display ExtraBold (800) for every
+word; support/key contrast comes from size and white/red color, not font
+substitution, synthetic bold or stretching. Accent/hero relative scales 1.9/2.6,
+hero support .90, landscape group-width cap 38%. Long support rows may regroup
+into at most three measured rows before uniform shrinking, retaining at least
+2:1 hero/support or 1.6:1 accent/support contrast. Every row is centered on the
+block's axis (revision 7 alternated left/right rows).
 
-Long authored support rows may regroup into at most three ordered measured rows
-before uniform shrinking. Fitting then recovers support scale around the fixed
-keyword where measured space allows, retaining at least 2:1 hero/support or 1.6:1
-accent/support contrast. Reflow protects compound-word boundaries and keeps
-the emphasized role on its own row when recovering support. Short filler beats
-use a compact inline build; longer lead-ins keep two words together rather than
-isolating an article. All measurement uses Layer 4; fitting, row grouping,
-font/color and placement resolve before CreativePlan finalization. Saved plans
-keep their approved execution rather than adopting these catalog defaults.
+**Placement.** One horizontally centered reading line: block center at 64% of
+frame height in portrait and 76% in landscape, clamped inside the platform safe
+area (`style/presets.py`). Portrait uses the union of TikTok, Reels and Shorts
+insets unless `--preset tiktok|reels|shorts` (`PipelineConfig.platform`) names
+one; landscape keeps a title-safe border. Insets are conservative approximations
+of published guidance, and the wider side inset becomes the symmetric
+horizontal margin for wrapping. A block moves only for a verified conflict: a
+confident detector face (not an upper-person proxy) covering at least 20% of
+the face box in at least 35% of its visible frames, hard occupancy, or a
+medium-confidence ("strong cost") occupancy region such as a burned-in card,
+evaluated with a 2.5%-of-height clearance so edge and shadow ink never touch it.
+It then takes the smallest vertical shift on the same centered axis that clears
+the conflict, keeps it while it stays clear, and returns after two consecutive
+clear blocks. One block keeps one base position; word animation cannot move it.
+No candidate passes when every position conflicts: the least-bad position is
+recorded as degraded.
 
-Red focus evaluates the complete spoken phrase, not just a previously selected
-span. It reuses quantities, contrast, specific entities,
-emotional/domain terms and acoustic prominence. Equal evidence prefers phrase-end
-focus rather than the longest word; weak context narration cannot consume red
-focus. Generic labels (brand, laptop, feeling, listen) remain below the strong
-treatment threshold; meaningful neighboring words stay eligible. Large white
-typography and red information beats are independent. This is
-a bounded approximation of the supplied F1 reference's editorial choices, not
-knowledge of its private authoring process or an Auto designer. The eligible
-score floor is 7; strong treatments still occupy at most 35% of blocks, never
-adjacent blocks. Hero budget and recovery rules remain unchanged.
+**Emphasis.** Focus defaults to the phrase's last eligible content word (English
+end focus: "the power of AMBITION"). Quantities and contrast/negation cues
+override it; topic lexicons (emotional, technical, emphasis words) only make a
+word eligible. Measured acoustic stress overrides both only when an eligible
+word's `acoustic_score` is at least .60 and .08 above the default ("DOUBLE 16
+inch"); the combined prominence score is not acoustic evidence. Degree words and
+honorifics (pretty, same, exact, Mam) never take focus. Generic labels stay
+below the strong threshold. The eligible score floor is 7; strong treatments
+occupy at most 35% of blocks, never adjacent blocks; hero budget and recovery
+rules are unchanged. Known limit: noun-noun compounds can take end focus where
+English stresses the first element ("nerve CELLS"); no part-of-speech model is
+used.
 
-Redline uses existing YuNet eye/nose landmarks for coarse screen-facing direction
-(not gaze or active-speaker inference). A 60% local consensus prefers that side;
-frontal/uncertain faces use safe available side space. Full measured blocks may
-reflow within the side pocket before placement, without changing speech. Support
-cannot shrink below 55% of its authored scale or 24px. One block retains one
-approved base position; the largest caption no longer reserves every other
-caption's width. Padded real faces supersede coarse upper-body head proxies;
-person/object/occupancy gates remain independent. A one-pixel clearance guard
-prevents rounding from rejecting an otherwise valid aside. If no legible aside
-fits, conventional fallback is allowed.
-Hard occupancy evidence can still force block-boundary movement; this correction
-does not claim perfect placement around baked-in source graphics. Other templates
-retain their existing placement and rendering. No renderer primitive is added.
+**Segmentation.** The established greedy chunker runs unchanged. Redline adds
+modals and clause-opening pronouns (`weak_boundary_words`) to the boundary
+repair, so blocks do not end on "will", "can" or "you" when the next block
+follows without a pause. After line fitting, a block that still ends on a
+phrase-opening word (article, preposition, conjunction, "than", possessive) hands
+it to the next block when that block still fits its rows and six-word budget
+("your craving | for something you don't want"). Word objects and timestamps
+never change and each word reveals at its own onset; no block is lengthened,
+delayed or merged across a pause to meet a duration target.
 
-Support reveals use a 40ms opacity entrance. Power words use the existing 90ms
+**Readability.** A constant dark edge (4% of base size, alpha 200) sits under
+the existing soft shadow; it is authored, not a safety injection, and local
+readability does not strengthen it or add backing over it. Emergency backing
+from extreme-brightness contrast tiers and shadow strengthening are resolved
+once per caption block: a block keeps backing only when backed states cover 30%
+of its display time, so support never flickers mid-caption. No Difference
+blending or color inversion. Accent red colors the word only: leading/trailing
+punctuation keeps the base white ("CHANGED" red, "." white). This is a grayscale evidence proxy, not a
+per-glyph RGB contrast guarantee.
+
+**Motion.** Support reveals use a 40ms opacity entrance; power words use the 90ms
 eased scale settle from .96 to 1, with no overshoot, bounce or vertical motion.
-Redline forbids black stroke and optical edge glow, including local readability
-edge injection. Existing shadow and bounded local backing on bright low-contrast
-regions remain available. ExtraBold display text at 24px or larger uses a 3:1
-sampled luminance contrast target; smaller support retains 4.5:1. Emergency backing
-uses compact padding (.035em) and corner radius (.04em), rather than a wide box.
-This is a grayscale evidence proxy, not a guarantee of per-glyph RGB contrast. Approved
-replay retains the resolved treatment. The Black font face is not bundled:
-ExtraBold is the actual licensed face, without synthetic extra weight.
+Reveal follows speech onset with no perceptual delay; source word timestamps
+never change.
 
-Subject-pocket fitting cannot shrink a HERO key below 1.35 times the resolved
-base display size. Facing-side space is tried first, then the existing opposite
-face-side pocket; both remain subject to normal face, containment and occupancy
-gates. If neither can preserve that size, the complete canvas-fitted block goes
-to the existing safe-placement resolver instead of being shrunk into the pocket.
-Exceptionally long words remain bounded by the original measured canvas fit:
-the size floor never permits overflow. ACCENT and BASE fitting are unchanged.
+Resolved rows, fonts, colors, support, reveal and placement are sealed through
+the normal CreativePlan path. Replay consumes approved execution and never
+reruns this grammar or placement. No renderer primitive is added.
 
 Validate structural work with template tests, save/load/replay, containment and
 readability checks. `scripts/diagnostics/template_smoke.py` compares exact RGBA frame

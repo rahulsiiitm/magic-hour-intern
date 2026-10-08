@@ -10,22 +10,27 @@ the deterministic escape to `MIDDLE_CENTER_SAFE`. If both are forbidden, choose
 the deterministic least-bad candidate and record degradation.
 
 CREATIVE vocabulary belongs to the template/policy. Ordinary portrait candidates
-are bottom-center-safe and middle-center-safe. Redline additionally permits
-measured face-left/right pockets in portrait and landscape, using local detected
+are bottom-center-safe and middle-center-safe.
+
+Redline revision 8 uses `PlacementPlanner.plan_reading_line`: one horizontally
+centered reading line inside the platform safe area from `style/presets.py`
+(TikTok/Reels/Shorts union by default, or the `--preset` platform). A block moves
+only for a verified conflict (confident detector face covering at least 20% of
+the face box in 35% of its visible frames, hard occupancy, or medium-confidence
+strong-cost occupancy), takes the smallest vertical shift on the same axis, and
+returns after two consecutive clear blocks. Upper-person proxy boxes are not
+verified faces. See [TEMPLATES.md](TEMPLATES.md) for the full contract.
+
+Handwritten opts into measured face-left/right reading zones using local detected
 face evidence. A safe face-side reading zone persists across small orientation
 changes. A scene cut, subject-center displacement greater than 12% in normalized
 frame coordinates, or a face-size ratio greater than 1.3 releases the old side;
-containment and occupancy can release it
-at any block boundary. This retention is opt-in for Redline only. Placement uses
-facing-side space first. A Redline HERO whose facing pocket would destroy its
-minimum display hierarchy can try the opposite existing face-side pocket, then
-ordinary safe fallback; no face/occupancy/containment gate is relaxed. Placement uses
-face direction and the existing safety/occupancy gates. Redline uses the existing
-30% general body-overlap budget for
-foreground face-asides instead of the dynamic style's 12% budget; padded face
-intersection still rejects a candidate outright. Direction comes from existing
-YuNet landmarks retained in analysis-cache version `vision-analyzer.v3`; fallback
-upper-person boxes do not claim a facing direction. Other templates retain their
+containment and occupancy can release it at any block boundary. Placement uses
+facing-side space first and ordinary safe fallback when legible script cannot
+fit; no face/occupancy/containment gate is relaxed. Padded face intersection
+rejects a candidate outright. Direction comes from existing YuNet landmarks
+retained in analysis-cache version `vision-analyzer.v3`; fallback upper-person
+boxes do not claim a facing direction. Other templates retain their
 candidate vocabulary. Layer 3 interprets faces, subjects,
 clutter and occupancy, scores candidates and chooses anchors. Layer 4 owns text
 measurement, wrapping, fitting, non-clipping bounds and configured safe margins.

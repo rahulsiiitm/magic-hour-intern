@@ -1,0 +1,64 @@
+{
+  "schema_version": "reference-observations.v1",
+  "purpose": "Stage A evidence for choosing a commercial caption template to reproduce. Observed facts come from local exports; assumptions and unknowns are listed separately. No property is taken from memory or vendor marketing.",
+  "window": "habits_12s (benchmarks/manifests/visual/template_windows.json)",
+  "method": "Frames extracted at matched source timestamps (alignment offsets from the manifest) and as 10 fps strips across one caption onset (source 32.9-34.1 s); colors sampled from the full-resolution OpusClip frame at source 33.3 s.",
+  "reproduce": "python -m scripts.benchmark.evaluate_template_windows --window habits_12s competitors --label <render label> --times 1.4 3.5 5.6 9.4",
+  "evidence_limits": [
+    "One 2-minute 16:9 export per vendor of the same source; no 9:16 exports.",
+    "All exports carry vendor watermarks; Submagic is a 596x336 'Low res preview' trimmed to 106.97 s with a low-confidence alignment offset.",
+    "The preset/template name used in each vendor editor is not recorded.",
+    "10 fps strips cannot resolve sub-100 ms easing; full-frame-rate analysis is still required.",
+    "No Captiks export or other evidence exists locally."
+  ],
+  "vendors": {
+    "opusclip": {
+      "observed": [
+        "Single centered line of about four words, mid-frame in 16:9.",
+        "Uppercase bold sans-serif.",
+        "Inactive words are dimmed grey; the currently spoken word is mint. Sampled mint about #69F3C4; inactive grey about #9B999D (after compression).",
+        "The highlight moves word to word; no transition visible between consecutive 10 fps frames.",
+        "Line content persists while the highlight advances."
+      ],
+      "assumptions": [
+        "Inactive words may be white at reduced opacity rather than a solid grey."
+      ],
+      "unknown": ["font family and weight", "entrance/exit animation", "line-break and grouping rules", "behavior in 9:16"],
+      "existing_template_overlap": "inline_accent's palette (base #AEB4B2, accent #77EAC4) is close to these samples; its derivation is not documented."
+    },
+    "submagic": {
+      "observed": [
+        "Two-word groups, uppercase, heavy condensed sans-serif.",
+        "White text with one keyword in red-orange ('CRAVING').",
+        "Centered, lower-middle in 16:9.",
+        "Groups replace each other with a hard cut at 10 fps."
+      ],
+      "assumptions": ["Small dark shadow; not resolvable at preview resolution."],
+      "unknown": ["font family", "exact colors at full resolution", "entrance animation at full frame rate", "keyword selection rule", "behavior in 9:16"]
+    },
+    "veed": {
+      "observed": [
+        "Very large uppercase condensed text stacked on two lines, centered.",
+        "Some letters show image/texture (blue) instead of white fill.",
+        "Captions end with a hard cut."
+      ],
+      "assumptions": ["The textured letters come from either an image fill or text placed behind the subject with a mask; not determined."],
+      "unknown": ["font family", "fill mechanism", "entrance animation", "grouping rules", "behavior in 9:16"]
+    }
+  },
+  "existing_template_reference_artifacts": {
+    "redline_kinetic": "assets/inputs/f1_cinematic_editorial_reference.mp4 (film trailer editorial reference, not a caption-editor template; revision 8 intentionally departs from its face-side placement).",
+    "inline_accent": "OpusClip export above is directly comparable (palette match measured); provenance undocumented.",
+    "stacked_condensed": "Only loosely comparable to the VEED export (different fill/blend mechanism).",
+    "serif_rail": null,
+    "monochrome_microtype": null,
+    "handwritten_hero": null,
+    "not_usable": "benchmarks/inputs/creative_reference.mp4 is a fan edit of copyrighted film footage with unknown provenance, not a caption-editor export."
+  },
+  "needed_before_implementation": [
+    "Clean, full-resolution, unwatermarked export of the chosen template (9:16 and 16:9) on a manifest window source.",
+    "The vendor preset/template name.",
+    "Editor screenshots of font, size, color, spacing and animation settings.",
+    "Full-frame-rate frame extraction of entrance, highlight transition and exit."
+  ]
+}

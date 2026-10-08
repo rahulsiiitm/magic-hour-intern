@@ -245,3 +245,21 @@ class ScriptBehaviorTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_template_window_manifest_is_reproducible_and_self_consistent():
+    """Template evaluation windows reference approved inputs with recorded identities."""
+    from scripts.benchmark.evaluate_template_windows import MANIFEST, windows
+    data, selected = windows(MANIFEST, None)
+    ids = [w["id"] for w in selected]
+    assert len(ids) == len(set(ids))
+    assert data["cut"]["video"][data["cut"]["video"].index("-pix_fmt") + 1] == "yuv420p"
+    for w in selected:
+        assert w["source"].startswith("assets/inputs/")
+        assert len(w["source_sha256"]) == 64 and len(w["window_sha256"]) == 64
+        assert w["orientation"] in ("portrait", "landscape")
+        for export in w.get("competitor_exports", ()):
+            assert {"vendor", "path", "sha256", "offset_seconds"} <= export.keys()
+    record = json.loads((MANIFEST.parents[2] / "evaluations/captions/redline_kinetic_rev8.json").read_text(encoding="utf-8"))
+    assert record["template_id"] == "redline_kinetic" and record["revision"] == 8
+    assert set(record["inputs"]["windows"]) == set(ids)

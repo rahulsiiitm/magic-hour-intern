@@ -1,0 +1,246 @@
+"""Matched-window visual evaluation for one caption template across revisions.
+
+Evaluation-only tooling; production never imports it. Windows come from
+``benchmarks/manifests/visual/template_windows.json``. Every render goes through
+the production CLI, optionally from another git revision (``--code-ref``), so
+before/after comparisons use the real pipeline of each revision. Outputs stay
+under the ignored ``benchmarks/generated/`` tree.
+
+    python -m scripts.benchmark.evaluate_template_windows prepare
+    python -m scripts.benchmark.evaluate_template_windows render --label rev7 --code-ref 9b1a578
+    python -m scripts.benchmark.evaluate_template_windows render --label rev8
+    python -m scripts.benchmark.evaluate_template_windows sheets --label rev8
+    python -m scripts.benchmark.evaluate_template_windows compare --before rev7 --after rev8
+    python -m scripts.benchmark.evaluate_template_windows accents --labels rev7 rev8
+    python -m scripts.benchmark.evaluate_template_windows competitors --label rev8 --times 1.4 3.5 5.6 9.4
+    python -m scripts.benchmark.evaluate_template_windows probe --label rev8
+
+A zero exit code is not visual acceptance; review the sheets and videos.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = next(p for p in Path(__file__).resolve().parents if (p / "pyproject.toml").is_file())
+sys.path.insert(0, str(ROOT))
+
+from src._0_media.ffmpeg import get_ffmpeg_exe, get_video_info, get_video_stream_format, run_ffmpeg  # noqa: E402
+from src._0_media.identity import media_sha256  # noqa: E402
+
+MANIFEST = ROOT / "benchmarks/manifests/visual/template_windows.json"
+OUTPUT = ROOT / "benchmarks/generated/template-windows"
+PHONE_WIDTH = {"portrait": 220, "landscape": 390}  # approximate on-phone display width
+
+
+def windows(manifest: Path, only: list[str] | None):
+    data = json.loads(manifest.read_text(encoding="utf-8"))
+    selected = [w for w in data["windows"] if not only or w["id"] in only]
+    if only and len(selected) != len(set(only)):
+        raise SystemExit(f"Unknown window id in {only}")
+    return data, selected
+
+
+def prepare(args):
+    data, selected = windows(args.manifest, args.window)
+    folder = args.output / "inputs"
+    folder.mkdir(parents=True, exist_ok=True)
+    for w in selected:
+        source = ROOT / w["source"]
+        if media_sha256(source) != w["source_sha256"]:
+            raise SystemExit(f"{w['id']}: source content differs from manifest ({source})")
+        if not w["start"] and not w["duration"]:
+            shutil.copy2(source, folder / f"{w['id']}.mp4")  # whole source, unchanged
+        else:
+            seek = ["-ss", f"{w['start']}"] if w["start"] else []
+            length = ["-t", f"{w['duration']}"] if w["duration"] else []
+            run_ffmpeg("-y", *seek, "-i", str(source), *length, *data["cut"]["video"], *data["cut"]["audio"],
+                       str(folder / f"{w['id']}.mp4"))
+        digest = media_sha256(folder / f"{w['id']}.mp4")
+        expected = w.get("window_sha256")
+        print(w["id"], digest, "" if expected in (None, digest) else
+              "WARNING: differs from the recorded cut (encoder build?); results may not match recorded evaluations")
+
+
+def _code_tree(ref: str, tmp: Path) -> Path:
+    """Export a git revision's runtime tree; reuse the local YOLO weights (no download)."""
+    archive = subprocess.run(["git", "archive", ref, "src", "assets/fonts", "assets/models", "pyproject.toml"],
+                             cwd=ROOT, check=True, capture_output=True).stdout
+    subprocess.run(["tar", "-x", "-C", str(tmp)], input=archive, check=True)
+    weights = ROOT / "yolo11n-seg.pt"
+    if not weights.is_file():
+        raise SystemExit("yolo11n-seg.pt is required in the checkout root; refusing a model download")
+    shutil.copy2(weights, tmp / weights.name)
+    return tmp
+
+
+def render(args):
+    _, selected = windows(args.manifest, args.window)
+    out = args.output / args.label
+    out.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory() as tmp:
+        cwd = _code_tree(args.code_ref, Path(tmp)) if args.code_ref else ROOT
+        for w in selected:
+            source = (args.output / "inputs" / f"{w['id']}.mp4").resolve()
+            if not source.is_file():
+                raise SystemExit(f"{w['id']}: run 'prepare' first")
+            target = (out / f"{w['id']}.mp4").resolve()
+            command = [sys.executable, "-m", "src", str(source), "-o", str(target), "--subtitle-mode", "creative",
+                       "--caption-style-preset", args.template, "--no-ai-creative", "--no-ai-vision",
+                       "--caption-diagnostics", *(["--preset", args.platform] if args.platform else [])]
+            with (out / f"{w['id']}.log").open("w", encoding="utf-8") as log:
+                code = subprocess.run(command, cwd=cwd, stdout=log, stderr=subprocess.STDOUT).returncode
+            print(w["id"], "exit", code)
+            if code:
+                raise SystemExit(f"{w['id']}: render failed; see {out / (w['id'] + '.log')}")
+
+
+def _frame(video: Path, time: float, width: int):
+    from PIL import Image
+    with tempfile.TemporaryDirectory() as tmp:
+        png = Path(tmp) / "f.png"
+        subprocess.run([get_ffmpeg_exe(), "-loglevel", "error", "-y", "-ss", f"{max(0., time):.3f}", "-i", str(video),
+                        "-frames:v", "1", "-vf", f"scale={width}:-2:flags=area", str(png)], check=True)
+        return Image.open(png).convert("RGB")
+
+
+def _tile(images, columns, path):
+    from PIL import Image
+    w, h = images[0].size
+    rows = (len(images) + columns - 1) // columns
+    sheet = Image.new("RGB", (columns * (w + 4), rows * (h + 4)), (40, 40, 40))
+    for i, image in enumerate(images):
+        sheet.paste(image, ((i % columns) * (w + 4), (i // columns) * (h + 4)))
+    sheet.save(path)
+    print(path)
+
+
+def sheets(args):
+    from PIL import ImageDraw
+    _, selected = windows(args.manifest, args.window)
+    folder = args.output / args.label
+    for w in selected:
+        captions = json.loads((folder / f"{w['id']}.creative-plan.json").read_text(encoding="utf-8"))["captions"]
+        tiles = []
+        for i, c in enumerate(captions):
+            # Just before the block's last word ends: the caption is fully revealed.
+            time = max(c["start"], c["word_ends"][-1] - .02)
+            image = _frame(folder / f"{w['id']}.mp4", time, PHONE_WIDTH[w["orientation"]])
+            draw = ImageDraw.Draw(image)
+            draw.rectangle((0, 0, image.width, 14), fill=(0, 0, 0))
+            draw.text((3, 1), f"#{i} {time:.2f}s {' '.join(c['words'])[:50]}", fill=(255, 255, 0))
+            tiles.append(image)
+        _tile(tiles, 9 if w["orientation"] == "portrait" else 4, folder / f"{w['id']}_sheet.png")
+
+
+def compare(args):
+    _, selected = windows(args.manifest, args.window)
+    out = args.output / "compare"
+    out.mkdir(parents=True, exist_ok=True)
+    font = str(ROOT / "assets/fonts/Inter/static/Inter_24pt-Bold.ttf").replace("\\", "/").replace(":", "\\:")
+    for w in selected:
+        width = 540 if w["orientation"] == "portrait" else 960
+        label = (f"scale={width}:-2,drawtext=fontfile='{font}':text='%s':x=16:y=16:fontsize=28:"
+                 "fontcolor=yellow:box=1:boxcolor=black@0.6:boxborderw=8")
+        stack = "hstack" if w["orientation"] == "portrait" else "vstack"
+        graph = (f"[0:v]{label % args.before.upper()}[a];[1:v]{label % args.after.upper()}[b];"
+                 f"[a][b]{stack}=inputs=2[v]")
+        target = out / f"{w['id']}_{args.before}_vs_{args.after}.mp4"
+        run_ffmpeg("-y", "-i", str(args.output / args.before / f"{w['id']}.mp4"),
+                   "-i", str(args.output / args.after / f"{w['id']}.mp4"), "-filter_complex", graph,
+                   "-map", "[v]", "-map", "1:a?", "-c:v", "libx264", "-crf", "18", "-pix_fmt", "yuv420p",
+                   "-profile:v", "high", "-movflags", "+faststart", "-c:a", "aac", "-b:a", "160k", str(target))
+        print(target)
+
+
+def accents(args):
+    from src.core.models import Caption, Word
+    from src._3_creative.planning.caption_analysis import analyze_captions
+    from src._2_speech.prominence import analyze_word_prominence
+    _, selected = windows(args.manifest, args.window)
+    report = {}
+    for w in selected:
+        report[w["id"]] = {}
+        for label in args.labels:
+            caps = json.loads((args.output / label / f"{w['id']}.creative-plan.json").read_text(encoding="utf-8"))["captions"]
+            plans = analyze_captions([Caption([Word(t, s, e) for t, s, e in zip(c["words"], c["word_starts"], c["word_ends"])])
+                                      for c in caps])
+            stress = analyze_word_prominence(args.output / "inputs" / f"{w['id']}.mp4", plans)
+            report[w["id"]][label] = [
+                dict(text=" ".join(c["words"]), accent=c["words"][c["primary_span"][0]],
+                     accent_stress=round(row[c["primary_span"][0]].acoustic_score, 2),
+                     loudest=max(row, key=lambda p: p.acoustic_score).text)
+                for c, row in zip(caps, stress) if c["primary_span"]]
+            print(w["id"], label, [(r["accent"], r["accent_stress"]) for r in report[w["id"]][label]])
+    path = args.output / f"accents_{'_vs_'.join(args.labels)}.json"
+    path.write_text(json.dumps(report, indent=1), encoding="utf-8")
+    print(path)
+
+
+def competitors(args):
+    from PIL import ImageDraw
+    _, selected = windows(args.manifest, args.window)
+    for w in selected:
+        exports = w.get("competitor_exports")
+        if not exports:
+            continue
+        columns = [(args.label, args.output / args.label / f"{w['id']}.mp4", lambda t: t)]
+        columns += [(e["vendor"], ROOT / e["path"], lambda t, o=e["offset_seconds"]: w["start"] + t + o)
+                    for e in exports if (ROOT / e["path"]).is_file()]
+        tiles = []
+        for time in args.times:
+            for name, path, clock in columns:
+                image = _frame(path, clock(time), PHONE_WIDTH[w["orientation"]])
+                draw = ImageDraw.Draw(image)
+                draw.rectangle((0, 0, image.width, 14), fill=(0, 0, 0))
+                draw.text((3, 1), f"{name}  source {w['start'] + time:.2f}s", fill=(255, 255, 0))
+                tiles.append(image)
+        _tile(tiles, len(columns), args.output / f"{w['id']}_{args.label}_competitors.png")
+
+
+def probe(args):
+    from src._5_render.export import validate_exported_video
+    _, selected = windows(args.manifest, args.window)
+    for w in selected:
+        video = args.output / args.label / f"{w['id']}.mp4"
+        info, stream = get_video_info(video), get_video_stream_format(video)
+        validate_exported_video(video, require_audio=True)
+        data = video.read_bytes()
+        print(w["id"], stream.codec, stream.profile, stream.pixel_format, f"{info.width}x{info.height}",
+              f"{info.duration:.2f}s", "faststart" if data.find(b"moov") < data.find(b"mdat") else "moov-at-end")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--manifest", type=Path, default=MANIFEST)
+    parser.add_argument("--output", type=Path, default=OUTPUT)
+    parser.add_argument("--window", action="append", help="Limit to one window id (repeatable)")
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("prepare", help="Cut manifest windows from verified sources")
+    p = commands.add_parser("render", help="Render windows through the production CLI")
+    p.add_argument("--label", required=True)
+    p.add_argument("--template", default="redline_kinetic")
+    p.add_argument("--code-ref", help="Render with another git revision's runtime code")
+    p.add_argument("--platform", choices=["tiktok", "reels", "shorts"])
+    for name in ("sheets", "probe"):
+        commands.add_parser(name).add_argument("--label", required=True)
+    p = commands.add_parser("compare", help="Labelled side-by-side videos")
+    p.add_argument("--before", required=True)
+    p.add_argument("--after", required=True)
+    commands.add_parser("accents", help="Accent words per caption with measured stress").add_argument(
+        "--labels", nargs="+", required=True)
+    p = commands.add_parser("competitors", help="Matched-timestamp sheets against local vendor exports")
+    p.add_argument("--label", required=True)
+    p.add_argument("--times", nargs="+", type=float, required=True, help="Window-relative seconds")
+    args = parser.parse_args()
+    {"prepare": prepare, "render": render, "sheets": sheets, "compare": compare, "accents": accents,
+     "competitors": competitors, "probe": probe}[args.command](args)
+
+
+if __name__ == "__main__":
+    main()

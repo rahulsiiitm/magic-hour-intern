@@ -7,8 +7,7 @@ from src.core.caption_rows import group_caption_rows
 from ..typography.typography import FONT_REGISTRY
 from ..palette.palette_registry import resolve_palette
 from ..semantics.phrase_prominence import (clean_token, STOPWORDS, CONTRAST_CUES,
-    EMOTIONAL_CUES, TECHNICAL_CUES, is_numeric_token, is_acronym_or_model,
-    generate_phrase_candidates)
+    is_numeric_token, generate_phrase_candidates)
 from ..semantics.semantic_rules import EMPHASIS_WORDS, TONE_ALIASES
 
 
@@ -18,36 +17,48 @@ HERO_CONTEXT_ONLY = frozenset({'represents', 'represent', 'becoming', 'becomes',
                                'specific', 'realized', 'realize', 'keep', 'keeps',
                                'kept', 'happen', 'happens', 'happened'})
 GENERIC_LABELS = frozenset({'brand', 'laptop', 'feeling', 'listen'})
-# Relative to the resolved base display size, not a hardcoded pixel size.
-# Frame fitting remains authoritative for exceptionally long hero words.
-MIN_HERO_DISPLAY_SCALE = 1.35
+# Degree/determiner words and honorifics never carry the information beat,
+# even when a caption block happens to end on them ("my mom was pretty",
+# "at the same", "Amritha Mam").
+NON_FOCUS_WORDS = frozenset({'pretty', 'very', 'really', 'quite', 'same', 'exact',
+                             'mam', "ma'am", 'sir', 'mr', 'mrs', 'ms'})
+# Measured word stress (energy/pitch/duration, confidence-weighted; 0.5 is
+# neutral) may move focus off the phrase end only when it is clearly stronger.
+ACOUSTIC_FOCUS_FLOOR = .60
+ACOUSTIC_FOCUS_MARGIN = .08
 
 
 def select_redline_focus(plan, candidates, acoustic=()):
-    """Choose the spoken information beat, never the longest word.
+    """Choose the word a listener hears as the information beat.
 
-    The reference colors corrections, stakes and specific entities; large white
-    typography also carries rhythm. Reuse existing semantic/acoustic evidence
-    rather than turning all visually large words red.
+    Neutral English phrasing places nuclear stress on the last content word
+    ("the power of AMBITION", "social ANXIETY"), so end focus is the default.
+    Quantities and contrast/negation cues genuinely move focus and override
+    it. Topic lexicons (emotional, technical, emphasis words) only make a word
+    eligible; they no longer outrank end focus. Clearly stronger measured
+    acoustic stress ("DOUBLE 16 inch") overrides both. The combined prominence
+    score mixes semantics and phrase position, so only ``acoustic_score``
+    counts as acoustic evidence.
     """
     words = plan.caption.words
-    candidates = [k for k in candidates if clean_token(words[k].text) not in HERO_CONTEXT_ONLY]
+    candidates = [k for k in candidates
+                  if clean_token(words[k].text) not in HERO_CONTEXT_ONLY | NON_FOCUS_WORDS]
     if not candidates:
         return None
-    def priority(k):
+
+    def marked(k):
         token = clean_token(words[k].text)
-        tone_token = TONE_ALIASES.get(token, token)
-        semantic = (-1 if token in GENERIC_LABELS else
-                    4 if is_numeric_token(token) else
-                    3 if token in CONTRAST_CUES else
-                    2 if token in EMOTIONAL_CUES or token in TECHNICAL_CUES
-                         or tone_token in EMPHASIS_WORDS
-                         or is_acronym_or_model(words[k].text) else 0)
-        evidence = getattr(acoustic[k], 'score', 0.) if k < len(acoustic) else 0.
-        # End focus is a deterministic tie-break inside a selected phrase:
-        # "social ANXIETY", "neural NETWORKS", rather than string length.
-        return semantic, evidence, k
-    return max(candidates, key=priority)
+        return 2 if is_numeric_token(token) else 1 if token in CONTRAST_CUES else 0
+
+    def stress(k):
+        return getattr(acoustic[k], 'acoustic_score', .5) if k < len(acoustic) else .5
+
+    focus = max(candidates, key=lambda k: (marked(k), k))
+    challenger = max(candidates, key=lambda k: (stress(k), k))
+    if (challenger != focus and stress(challenger) >= ACOUSTIC_FOCUS_FLOOR
+            and stress(challenger) - stress(focus) >= ACOUSTIC_FOCUS_MARGIN):
+        return challenger
+    return focus
 
 
 def recover_redline_focus(plans, word_prominence=None):
@@ -146,10 +157,11 @@ def compile_redline_treatments(plans, template, *, style=None, layout=None, vide
                       key_color if k == key else palette.primary) for k in range(count))
         # Inline builds retain ordinary measured wrapping. Authored multi-row
         # treatments cover every speech word in order, including all support.
+        # Every row is centered on the block's reading axis: alternating
+        # left/right rows read as a zig-zag on a centered reading line.
         lines = tuple(ResolvedCaptionLine(row[0], row[-1]+1, base_face, hero,
                       (.85 if composition == 'support_leadin' and r == 0 else support_scale),
-                      key_scale, palette.primary, key_color,
-                      ('left' if r % 2 == 0 else 'right') if composition == 'asymmetric_stack' else 'center')
+                      key_scale, palette.primary, key_color, 'center')
                       for r, row in enumerate(rows) if row) if composition != 'inline_build' or forbidden else ()
         result.append(replace(plan, resolved_lines=lines, resolved_word_styles=roles,
                               design_intensity=intensity, design_composition=composition,
@@ -206,55 +218,4 @@ def gate_redline_occlusion(decisions, analyses):
         result.append(replace(decision, enabled=False, reason='redline:foreground-fallback',
                               rejection_code='redline_confidence_gate')
                       if decision.enabled and not allowed else decision)
-    return result
-
-
-def fit_redline_subject_pockets(plans, planner, analyses, video, style, layout, composition):
-    """Resolve legible rows inside existing face-side space before placement.
-
-    The canonical fitter measures all glyphs and preserves speech/order. A
-    pocket may not force support below 55% of its authored scale or 24px.
-    HERO additionally retains a minimum display scale, trying the existing
-    opposite-side pocket before conventional safe placement. No placement
-    safety gate is relaxed; finalized replay retains the approved result.
-    """
-    from ..typography.typography import shadow_padding
-    analyses = sorted(analyses,key=lambda f:f.timestamp)
-    timestamps = [f.timestamp for f in analyses]
-    result = []
-    for i, plan in enumerate(plans):
-        end = plans[i+1].caption.start if i+1<len(plans) else video.duration
-        frames = planner._sample_visible_frames(plan.caption.start,end,analyses,timestamps)
-        widths = [planner.subject_width_limit(frames)]
-        key = plan.primary_span[0] if plan.primary_span else None
-        hero = plan.design_intensity == 'HERO' and key is not None
-        if hero:
-            widths.append(planner.subject_width_limit(frames, facing_side_only=False))
-        chosen = plan
-        accepted = False
-        for width in dict.fromkeys(widths):
-            if width is None:
-                continue
-            width -= 2*shadow_padding(style)
-            fitted = _fit_redline_block(plan,video,style,layout,composition,max_width=width)
-            ratio = min((a.scale/b.scale for a,b in zip(fitted.resolved_word_styles,
-                        plan.resolved_word_styles)), default=1.)
-            readable = all(style.font_size*w.scale >= 24 for w in fitted.resolved_word_styles)
-            floor = min(MIN_HERO_DISPLAY_SCALE, plan.resolved_word_styles[key].scale) if hero else 0.
-            if ratio < .55 or not readable or (hero and fitted.resolved_word_styles[key].scale < floor):
-                continue
-            # Opposite-side width is an option only when it actually yields an
-            # existing face-safe candidate. Occupancy/scoring still run later.
-            if hero:
-                from src._4_layout.layout import LayoutEngine
-                size = LayoutEngine(video,style,layout,composition_policy=composition).measure_dynamic_caption(fitted)
-                if not planner._subject_candidates(size, frames):
-                    continue
-            chosen = fitted
-            accepted = True
-            break
-        if hero and not accepted and 'redline:hero-size-safe-fallback' not in plan.prominence_reasons:
-            chosen = replace(plan, prominence_reasons=(*plan.prominence_reasons,
-                                                       'redline:hero-size-safe-fallback'))
-        result.append(chosen)
     return result

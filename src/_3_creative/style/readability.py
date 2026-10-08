@@ -17,6 +17,10 @@ MAX_EVIDENCE_DISTANCE_SECONDS = 0.5
 MAX_SUPPORT_EDGE_WIDTH = 2
 MAX_SUPPORT_EDGE_ALPHA = 220
 MAX_SUPPORT_BACKING_ALPHA = 205
+# Block-consistent support: a caption block keeps backing only when backed
+# states cover this share of its display time; then every state of the block
+# uses the same (strongest) backing, so it never flickers mid-caption.
+MIN_BLOCK_SUPPORT_FRACTION = 0.30
 
 
 def _relative_luma(values):
@@ -168,4 +172,45 @@ def apply_local_readability_support(
         record.update(treatment="dark_edge", outline_width=supported.outline_width,
                       outline_alpha=supported.outline_alpha, reason="local_low_contrast")
         records.append(record)
+    return result, records
+
+
+def unify_block_readability_support(states, base, blocks):
+    """Resolve one support treatment per caption block (backing and shadow).
+
+    Contrast tiers and local readability decide support per reveal state;
+    within one caption that would make a backing box or a heavier shadow
+    switch on and off as words appear. blocks lists the state indices of
+    each caption block. A block keeps backing only when backed states cover
+    MIN_BLOCK_SUPPORT_FRACTION of its display time (then all states share the
+    strongest backing); otherwise no state in it is backed. Shadow uses the
+    block's strongest resolved shadow. Speech, geometry, glyph colors and the
+    authored edge are untouched.
+    """
+    result, records = list(states), []
+    for block in blocks:
+        if not block:
+            continue
+        styles = [states[i].visual_style or base for i in block]
+        durations = [max(0., states[i].end - states[i].start) for i in block]
+        backed = [s for s in styles if s.backplate_enabled]
+        share = (sum(d for d, s in zip(durations, styles) if s.backplate_enabled)
+                 / max(sum(durations), 1e-9))
+        keep = bool(backed) and share >= MIN_BLOCK_SUPPORT_FRACTION
+        strongest = max(backed, key=lambda s: s.backplate_alpha) if keep else None
+        shadow = max(styles, key=lambda s: (s.shadow_alpha, s.shadow_blur, s.shadow_offset))
+        for i, style in zip(block, styles):
+            unified = replace(style, backplate_enabled=keep,
+                              shadow_alpha=shadow.shadow_alpha, shadow_blur=shadow.shadow_blur,
+                              shadow_offset=shadow.shadow_offset)
+            source = strongest if keep else base
+            unified = replace(unified, backplate_alpha=source.backplate_alpha,
+                              backplate_color=source.backplate_color,
+                              backplate_padding_ratio=source.backplate_padding_ratio,
+                              backplate_radius_ratio=source.backplate_radius_ratio)
+            result[i] = replace(states[i], visual_style=None if unified == base else unified)
+        records.append(dict(start=round(states[block[0]].start, 3), states=len(block),
+                            backing=keep, backing_share=round(share, 3),
+                            backplate_alpha=strongest.backplate_alpha if keep else 0,
+                            shadow_alpha=shadow.shadow_alpha))
     return result, records

@@ -1,0 +1,184 @@
+{
+  "schema_version": "template-evaluation.v1",
+  "template_id": "redline_kinetic",
+  "revision": 8,
+  "baseline_revision": 7,
+  "status": "Final candidate; founder approval pending",
+  "evaluated_on": "2026-10-08",
+  "code": {
+    "baseline": "git 9b1a578e7e2b4e02b58ac3e11e399997cad5491e (revision 7)",
+    "candidate": "working tree on top of 9b1a578 (revision 8, uncommitted at evaluation time)"
+  },
+  "inputs": {
+    "manifest": "benchmarks/manifests/visual/template_windows.json",
+    "windows": [
+      "smriti_12s",
+      "tom_12s",
+      "asus_12s",
+      "asus_motion_12s",
+      "habits_12s"
+    ],
+    "notes": "Window sources and cut SHA-256 are in the manifest. tom_12s contains burned-in source subtitles and player chrome; smriti_12s and habits_12s contain burned-in subscribe cards. asus_motion_12s has object/hand motion but no person in shot (the only clean 9:16 approved input)."
+  },
+  "configuration": {
+    "command": "python -m src <window>.mp4 -o <out>.mp4 --subtitle-mode creative --caption-style-preset redline_kinetic --no-ai-creative --no-ai-vision --caption-diagnostics",
+    "platform_safe_area": "default (union of TikTok, Reels and Shorts insets)",
+    "contextual_llm_planning": "disabled (deterministic)"
+  },
+  "environment": {
+    "os": "Windows-11-10.0.26200",
+    "python": "3.12.14",
+    "gpu": "NVIDIA GeForce RTX 3050 Laptop GPU (CUDA)",
+    "torch": "2.6.0+cu124",
+    "faster_whisper": "1.2.1 (distil-large-v3)",
+    "transformers": "4.57.6",
+    "pillow": "12.3.0",
+    "numpy": "2.5.2",
+    "opencv": "4.11.0",
+    "ffmpeg": "7.1-essentials_build-www.gyan.dev (imageio-ffmpeg)",
+    "models": {
+      "alignment": "facebook/wav2vec2-base-960h @ 22aad52d435eb6dbaf354bdad9b0da84ce7d6156",
+      "segmentation": "yolo11n-seg.pt sha256 55ed65c56c91713d23e8402371c6c49a6fd84f257f7dce452e8d70e41dcbe152",
+      "faces": "assets/models/face_detection_yunet_2023mar.onnx sha256 8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4"
+    },
+    "font": "assets/fonts/Helvetica_Now_Display/HelveticaNowDisplay-ExtraBold.ttf sha256 348a8a56b320afdff2e96fc6763cee0fb7db214ae959edec2e62a1932dcc9df8"
+  },
+  "measurements": {
+    "placement_decisions_rev8": {
+      "smriti_12s": {
+        "initial-reading-line": 1,
+        "stable-reading-line": 3,
+        "hard-occupancy-shift": 1,
+        "stable-offset-line": 4,
+        "return-to-reading-line": 1
+      },
+      "tom_12s": {
+        "occupancy-cost-shift": 1,
+        "stable-offset-line": 1,
+        "return-to-reading-line": 1,
+        "stable-reading-line": 7
+      },
+      "asus_12s": {
+        "initial-reading-line": 1,
+        "stable-reading-line": 10
+      },
+      "asus_motion_12s": {
+        "initial-reading-line": 1,
+        "stable-reading-line": 8
+      },
+      "habits_12s": {
+        "hard-occupancy-shift": 2,
+        "stable-offset-line": 4,
+        "return-to-reading-line": 1,
+        "stable-reading-line": 3
+      }
+    },
+    "placement_rev7_example": "smriti_12s: five different anchors across nine blocks (FACE_RIGHT, middle-right, bottom-center); left edge 601-1258 px.",
+    "accents_on_rendered_windows": {
+      "smriti_12s": {
+        "rev7": [
+          "changed.",
+          "ambitious",
+          "power"
+        ],
+        "rev8": [
+          "ambition",
+          "ambitious",
+          "achieve."
+        ]
+      },
+      "tom_12s": {
+        "rev7": [
+          "memory",
+          "brothers",
+          "comedian,"
+        ],
+        "rev8": [
+          "memory",
+          "brothers",
+          "comedian,"
+        ]
+      },
+      "asus_12s": {
+        "rev7": [
+          "16",
+          "display",
+          "girlfriend."
+        ],
+        "rev8": [
+          "16",
+          "girlfriend."
+        ]
+      },
+      "habits_12s": {
+        "rev7": [
+          "craving",
+          "anymore.",
+          "watch."
+        ],
+        "rev8": [
+          "craving",
+          "anymore.",
+          "Binge"
+        ]
+      },
+      "asus_motion_12s": {
+        "rev7": [
+          "utilize",
+          "keyboard",
+          "120"
+        ],
+        "rev8": [
+          "utilize",
+          "moved",
+          "120"
+        ]
+      }
+    },
+    "accent_review": "3 better (power->ambition, display dropped, watch->Binge), 2 neutral (achieve., keyboard->moved), 0 worse. Accent punctuation renders in base white in revision 8.",
+    "emphasis_transcript_study": {
+      "scope": "402 captions from the eight canonical production transcripts with real audio; identical segmentation, prominence, budget and adjacency; only the focus rule differs (revision 7 focus code from 9b1a578 vs revision 8).",
+      "accented_captions": {
+        "rev7": 137,
+        "rev8": 137
+      },
+      "changed_picks": 28,
+      "reviewer_judgement": "about 14 better, about 5 worse, remainder neutral; acoustic override fired about 6 times (3 better, 0 worse)",
+      "known_failure": "noun-noun compounds can take end focus ('nerve CELLS'); no part-of-speech model is used"
+    },
+    "segmentation": "Revision 8 resolves 'ambition will |' and 'because you |' type endings and dangling phrase openers ('because', 'for'). Remaining: 'I'd say' block of 0.28 s (cannot merge within six words) and 'and I had' before a real 0.64 s pause; timing never altered.",
+    "exports": "All renders and side-by-side videos: h264 High yuv420p, faststart, audio present, duration within tolerance.",
+    "historical_replay": "Sealed revision 7 plans replay with identical approved states and 0.0 mean pixel difference at four timestamps per window.",
+    "other_templates": "Template smoke: inline_accent, serif_rail, stacked_condensed, handwritten_hero, monochrome_microtype and normal-subtitle render identical frames; their newly sealed plans add only neutral_accent_punctuation=false and the fingerprint covering it.",
+    "tests": "Full suite 1960 passed, 0 failed (baseline 1945 at 9b1a578)."
+  },
+  "review": {
+    "readability_phone_size": "PASS",
+    "position_stability": "PASS",
+    "visual_hierarchy": "PASS",
+    "accent_naturalness": "PASS (small sample; compound limitation)",
+    "punctuation_color": "PASS",
+    "safe_areas_and_burned_in_cards": "PASS",
+    "phrase_integrity_and_timing": "PASS with minor WARN (0.28 s block; pause-bound ending)",
+    "visual_consistency": "PASS",
+    "weakest_frame": "WARN: white text over white paper (habits_12s 'OH, WOW.') is legible but lowest contrast",
+    "overall": "Engineering PASS; ready for founder review"
+  },
+  "limitations": [
+    "Platform safe-area insets are conservative approximations of published guidance.",
+    "The Studio web UI does not pass a platform choice.",
+    "Integer 24/25 fps sources are still rendered at 30 fps (out of scope).",
+    "Occupancy evidence below medium confidence (soft cost) does not move captions."
+  ],
+  "reproduce": [
+    "python -m scripts.benchmark.evaluate_template_windows prepare",
+    "python -m scripts.benchmark.evaluate_template_windows render --label rev7 --code-ref 9b1a578",
+    "python -m scripts.benchmark.evaluate_template_windows render --label rev8 [--code-ref <revision 8 commit>]",
+    "python -m scripts.benchmark.evaluate_template_windows sheets --label rev8",
+    "python -m scripts.benchmark.evaluate_template_windows compare --before rev7 --after rev8",
+    "python -m scripts.benchmark.evaluate_template_windows accents --labels rev7 rev8",
+    "python -m scripts.benchmark.evaluate_template_windows --window habits_12s competitors --label rev8 --times 1.4 3.5 5.6 9.4",
+    "python -m scripts.benchmark.evaluate_template_windows probe --label rev8"
+  ],
+  "reproduction_check": "Re-run with scripts/benchmark/evaluate_template_windows.py (rev7 via --code-ref HEAD=9b1a578, rev8 from the working tree): window cuts byte-identical to the manifest hashes; sealed captions and approved states identical to the evaluated renders for all five windows and both revisions; 0.000 mean pixel difference at 1/4/7/10 s; accent words identical."
+}

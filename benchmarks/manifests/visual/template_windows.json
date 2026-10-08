@@ -1,0 +1,121 @@
+{
+  "schema_version": "template-evaluation-windows.v1",
+  "description": "Fixed 12-second windows for matched template visual evaluation (before/after revisions and reference comparisons). Sources are dedicated assets/inputs clips identified by SHA-256; window cuts are generated locally and ignored.",
+  "cut": {
+    "video": [
+      "-c:v",
+      "libx264",
+      "-preset",
+      "slow",
+      "-crf",
+      "14",
+      "-pix_fmt",
+      "yuv420p"
+    ],
+    "audio": [
+      "-c:a",
+      "aac",
+      "-b:a",
+      "192k"
+    ],
+    "seek": "input seek (-ss before -i), duration via -t",
+    "whole_source": "start 0 with duration null copies the source file unchanged",
+    "window_sha256": "expected cut identity with ffmpeg 7.1-essentials_build-www.gyan.dev (imageio-ffmpeg); other builds may differ"
+  },
+  "windows": [
+    {
+      "id": "smriti_12s",
+      "source": "assets/inputs/smriti_mandhana_emotions_interview_clip.mp4",
+      "source_sha256": "e80de55c2cbfd1048aae48270b87ac0919514c094fe02c4361895a44e27bb9e8",
+      "start": 6.3,
+      "duration": 11.9,
+      "orientation": "landscape",
+      "purpose": "Interview with two speakers; 'ambition'/'ambitious' emphasis; burned-in subscribe card from about 6.0-9.5 s window time.",
+      "known_source_overlays": [
+        "channel logo (top right)",
+        "'make this video' label (top left)",
+        "subscribe card (lower center)"
+      ],
+      "window_sha256": "975bbc7af26f2f08ce97a1561dd34856e6ed52714552af592576695cd2ef4b06"
+    },
+    {
+      "id": "tom_12s",
+      "source": "assets/inputs/tom_holland_production_test_12s.mp4",
+      "source_sha256": "42e1ae68405f5406872a4365a4d13231f44f7e8183a1e8152c4319199e93c42b",
+      "start": 0.0,
+      "duration": null,
+      "orientation": "landscape",
+      "purpose": "Single-speaker interview; position stability around a centered face.",
+      "known_source_overlays": [
+        "burned-in source subtitles (right side)",
+        "YouTube player chrome in the first 0.5 s"
+      ],
+      "window_sha256": "42e1ae68405f5406872a4365a4d13231f44f7e8183a1e8152c4319199e93c42b"
+    },
+    {
+      "id": "asus_12s",
+      "source": "assets/inputs/asus_product_tech.mp4",
+      "source_sha256": "1a5806d2b7645bdfb08133335e12e0bcd71677171f7fdbe8eac56ac30aca9597",
+      "start": 0.0,
+      "duration": 12.0,
+      "orientation": "portrait",
+      "purpose": "Genuine 9:16 without platform UI; presenter then hands/product over bright cardboard; platform safe areas.",
+      "known_source_overlays": [
+        "handwritten name graphic (first seconds, top)"
+      ],
+      "window_sha256": "6963a1f2098f24eabaac0043b7bada9d15af6f37a40f7b6b0726bb78084164d8"
+    },
+    {
+      "id": "asus_motion_12s",
+      "source": "assets/inputs/asus_product_tech.mp4",
+      "source_sha256": "1a5806d2b7645bdfb08133335e12e0bcd71677171f7fdbe8eac56ac30aca9597",
+      "start": 18.3,
+      "duration": 12.3,
+      "orientation": "portrait",
+      "purpose": "Genuine 9:16 with continuous object/hand motion and complex backgrounds (white packaging, lit screen, keyboard, cork). No person in shot.",
+      "known_source_overlays": [],
+      "window_sha256": "e49fdb670c81bdc9a65178955e38f81a343ce53ce7090da8a82bf51b80699996"
+    },
+    {
+      "id": "habits_12s",
+      "source": "assets/inputs/breaking_habits_neural_trick_clip.mp4",
+      "source_sha256": "91c23ac288181299f682f903342ecd0d84e17229b7cccceafe49594d437c439b",
+      "start": 30.0,
+      "duration": 12.0,
+      "orientation": "landscape",
+      "purpose": "Only window with local commercial exports for matched reference comparison.",
+      "known_source_overlays": [
+        "channel logo (top right)",
+        "subscribe card (lower center, early)"
+      ],
+      "competitor_exports": [
+        {
+          "vendor": "opusclip",
+          "path": "outputs/four_way_request_inputs/breaking_habits/opusclip.mp4",
+          "sha256": "937aae7524653a86b84196f528a14800eb7cc1f16cbd321a89cbf9954e88219b",
+          "offset_seconds": 0.02,
+          "alignment": "aligned (audio envelope cross-correlation, confidence 0.998)",
+          "media": "1920x1080, 33.76 fps, 119.70 s, h264 Main yuv420p, vendor watermark"
+        },
+        {
+          "vendor": "submagic",
+          "path": "outputs/four_way_request_inputs/breaking_habits/submagic.mp4",
+          "sha256": "780b764c40dd0183f782734c4fe7156ed0d7a094a4e20ca8c61e9885aee39412",
+          "offset_seconds": -9.14,
+          "alignment": "warning (confidence 0.916); export is trimmed to 106.97 s",
+          "media": "596x336, 30 fps, 106.97 s, h264 Main yuv420p, 'Low res preview' watermark"
+        },
+        {
+          "vendor": "veed",
+          "path": "outputs/four_way_request_inputs/breaking_habits/veed.mp4",
+          "sha256": "5fbc6d3c222154fe90b9bbc2550210fb01701e9b046b17c87581fca2a46a1224",
+          "offset_seconds": 0.0,
+          "alignment": "aligned (audio envelope cross-correlation, confidence 1.0)",
+          "media": "1282x720, 30 fps, 119.59 s, h264 Main yuvj420p, vendor watermark"
+        }
+      ],
+      "competitor_offset_definition": "export_timestamp = source_timestamp + offset_seconds (from outputs/four_way_comparison/alignment_report.json)",
+      "window_sha256": "79aa8f4224a66e7ae422d206b6572c2b4105a4113d3dd172e849db56f234d8ef"
+    }
+  ]
+}

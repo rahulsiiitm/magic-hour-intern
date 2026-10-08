@@ -6,7 +6,9 @@ from .ffmpeg import (
     get_ffmpeg_version,
     get_media_duration,
     get_video_info,
+    get_video_stream_format,
     run_ffmpeg,
+    VideoStreamFormat,
 )
 
 __all__ = [
@@ -15,5 +17,7 @@ __all__ = [
     "get_ffmpeg_version",
     "get_media_duration",
     "get_video_info",
+    "get_video_stream_format",
     "run_ffmpeg",
+    "VideoStreamFormat",
 ]

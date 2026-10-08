@@ -11,6 +11,7 @@ from __future__ import annotations
 import re
 import subprocess
 import sys
+from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
@@ -90,6 +91,31 @@ def get_video_info(video_path: str | Path) -> VideoInfo:
     duration = _parse_duration(stderr)
 
     return VideoInfo(width=width, height=height, fps=fps, duration=duration)
+
+
+@dataclass(frozen=True)
+class VideoStreamFormat:
+    """Encoded format of the first video stream, as reported by FFmpeg."""
+
+    codec: str
+    profile: str | None
+    pixel_format: str
+
+
+def get_video_stream_format(video_path: str | Path) -> VideoStreamFormat:
+    """Read codec, profile and pixel format of the first video stream.
+
+    Uses ``ffmpeg -i`` stderr parsing, like :func:`get_video_info`, because
+    the bundled FFmpeg distribution does not include ffprobe.
+    """
+    exe = get_ffmpeg_exe()
+    result = subprocess.run(
+        [exe, "-i", str(video_path)],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        **_popen_kwargs(),
+    )
+    return _parse_video_stream_format(result.stderr.decode(errors="ignore"))
 
 
 def get_media_duration(media_path: str | Path) -> float:
@@ -204,6 +230,36 @@ def _parse_rotation(stderr: str) -> float:
         flags=re.IGNORECASE,
     )
     return float(rotate_tag.group(1)) if rotate_tag else 0.0
+
+
+def _parse_video_stream_format(stderr: str) -> VideoStreamFormat:
+    line = re.search(r"Stream #\d+:\d+.*?:\s*Video:\s*(.+)", stderr)
+    if not line:
+        raise ValueError("Could not find a video stream in FFmpeg output.")
+    # Split the stream description on top-level commas only; pixel-format
+    # details such as "yuv420p(tv, bt709)" contain nested commas.
+    fields, depth, current = [], 0, ""
+    for character in line.group(1):
+        depth += character == "("
+        depth -= character == ")"
+        if character == "," and depth == 0:
+            fields.append(current.strip())
+            current = ""
+        else:
+            current += character
+    fields.append(current.strip())
+    codec_match = re.match(r"(\w+)(?:\s+\(([^)]*)\))?", fields[0])
+    if not codec_match or len(fields) < 2:
+        raise ValueError("Could not determine video codec and pixel format from FFmpeg output.")
+    pixel_format = re.match(r"\w+", fields[1])
+    if not pixel_format:
+        raise ValueError("Could not determine video pixel format from FFmpeg output.")
+    profile = codec_match.group(2)
+    # The first parenthesized group is the profile only when it is not the
+    # codec tag ("avc1 / 0x31637661").
+    if profile is not None and "/" in profile:
+        profile = None
+    return VideoStreamFormat(codec_match.group(1), profile, pixel_format.group(0))
 
 
 def _parse_duration(stderr: str) -> float:

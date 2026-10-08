@@ -43,6 +43,17 @@ class CaptionTemplateSpec:
     handwritten_grammar: bool = False
     stack_grammar: bool = False
     rail_grammar: bool = False
+    # One horizontally centered reading line inside platform safe areas;
+    # blocks move only for verified face/occupancy conflicts.
+    reading_line_placement: bool = False
+    # Readability support (backing/edge) is resolved once per caption block.
+    block_readability: bool = False
+    # Extra function words that must not end a caption block (speech timing
+    # is unchanged; only the boundary between adjacent blocks moves).
+    weak_boundary_words: tuple[str, ...] = ()
+    # After line fitting, move a dangling phrase-opening word ("because",
+    # "for") into the next block when it still fits. Timing is unchanged.
+    release_hanging_words: bool = False
     text_blend_mode: str = "normal"
     hero_threshold: float = 15.0
     hero_fraction: float = .10
@@ -86,13 +97,15 @@ TEMPLATE_CATALOG["monochrome_microtype"] = CaptionTemplateSpec(
 )
 TEMPLATE_CATALOG["redline_kinetic"] = CaptionTemplateSpec(
     "redline_kinetic", CAPTION_STYLE_PRESETS[CaptionStylePresetName.REDLINE_KINETIC],
-    version=7, listed=True, palette_id=PaletteId.MOTORSPORT_RED, max_lines=3,
+    version=8, listed=True, palette_id=PaletteId.MOTORSPORT_RED, max_lines=3,
     composition=CaptionCompositionPolicy(caption_width_ratio=.38),
-    default_placement=PlacementPolicyType.MIDDLE_CENTER_SAFE,
-    preferred_regions=("middle-left", "middle-right", "middle-center", "bottom-center"),
-    allowed_placements=("FACE_LEFT", "FACE_RIGHT", "middle-left", "middle-right",
-                        "middle-center", "bottom-center"),
-    kinetic_grammar=True, emphasis_threshold=7., emphasis_fraction=.35,
+    default_placement=PlacementPolicyType.BOTTOM_CENTER_SAFE,
+    preferred_regions=("lower-center", "bottom-center", "middle-center"),
+    kinetic_grammar=True, reading_line_placement=True, block_readability=True,
+    release_hanging_words=True,
+    weak_boundary_words=("will", "would", "can", "could", "should", "must", "might",
+                         "may", "shall", "i", "you", "we", "they", "he", "she", "it's", "i'm"),
+    emphasis_threshold=7., emphasis_fraction=.35,
     emphasis_gap_seconds=1.4,
     motion=MotionStylePlan(caption_enter_enabled=False,
         caption_enter_scale_start=1., caption_enter_y_offset_ratio=0.,

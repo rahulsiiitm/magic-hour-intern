@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from pathlib import Path
 from dataclasses import replace
+from functools import partial
 
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 from .._3_creative.style.style_resolver import resolve_style_behavior
@@ -286,7 +287,13 @@ class SubtitleRenderer:
                          (*color[:3], round(255 * word.opacity)),
                          stroke_width=word.resolved_weight_boost + self.style.outline_width,
                          stroke_fill=(*self.outline_color[:3], round(word.resolved_edge_alpha * word.opacity)))
-            run.draw(
+            glyph_draw = run.draw
+            if (self.style.neutral_accent_punctuation and not separate_layers
+                    and color[:3] != self.font_color[:3]):
+                # Accent color belongs to the word, not its punctuation.
+                glyph_draw = partial(run.draw_edge_punctuation,
+                                     punctuation_fill=(*self.font_color[:3], round(255 * word.opacity)))
+            glyph_draw(
                 draw,
                 (x - left, y - top),
                 (*color[:3], round(255 * word.opacity)),

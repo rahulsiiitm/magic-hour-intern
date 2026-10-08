@@ -10,8 +10,13 @@ import re
 import subprocess
 from pathlib import Path
 
-from src._0_media.ffmpeg import _popen_kwargs, get_ffmpeg_exe, get_video_info
+from src._0_media.ffmpeg import _popen_kwargs, get_ffmpeg_exe, get_video_info, get_video_stream_format
 from src.core.models import SubtitleState, VideoInfo
+
+# Final exports must play on phones, browsers and social upload pipelines:
+# 8-bit 4:2:0 H.264. High 4:4:4 / 10-bit profiles are rejected by many decoders.
+PLAYABLE_VIDEO_CODEC = "h264"
+PLAYABLE_PIXEL_FORMAT = "yuv420p"
 
 
 def validate_export_paths(
@@ -78,6 +83,7 @@ def validate_exported_video(
     *,
     duration_tolerance: float = 1.0,
     require_audio: bool = False,
+    require_playable_format: bool = True,
 ) -> VideoInfo:
     """Perform post-export validation on the rendered video file.
 
@@ -87,6 +93,8 @@ def validate_exported_video(
       3. Dimensions match expected resolution.
       4. Duration is within tolerance of expected duration.
       5. Audio stream is present when required or expected.
+      6. Video is broadly playable H.264 yuv420p (unless explicitly disabled
+         for intermediate files).
 
     Returns the probed VideoInfo of the exported file.
     """
@@ -117,6 +125,17 @@ def validate_exported_video(
         if not check_has_audio(out_file):
             raise ValueError(
                 f"Exported video {out_file} has no audio stream, but audio was required."
+            )
+
+    if require_playable_format:
+        stream = get_video_stream_format(out_file)
+        if (stream.codec != PLAYABLE_VIDEO_CODEC or stream.pixel_format != PLAYABLE_PIXEL_FORMAT
+                or "4:4:4" in (stream.profile or "") or "10" in (stream.profile or "")):
+            raise ValueError(
+                f"Exported video {out_file} is {stream.codec} "
+                f"({stream.profile or 'unknown profile'}, {stream.pixel_format}); "
+                f"final exports must be {PLAYABLE_VIDEO_CODEC} {PLAYABLE_PIXEL_FORMAT} "
+                "for broad device playback."
             )
 
     return actual_info

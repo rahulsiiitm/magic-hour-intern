@@ -81,6 +81,49 @@ PRESETS: dict[str, Preset] = {
 }
 
 
+@dataclass(frozen=True)
+class PlatformSafeArea:
+    """Normalized frame insets that overlaid platform UI may cover.
+
+    Caption ink (including support) must stay inside these insets. They bound
+    text, not imagery, and describe portrait (9:16) playback surfaces.
+    """
+
+    left: float
+    top: float
+    right: float
+    bottom: float
+
+
+# Conservative approximations of each platform's published 1080x1920 safe-zone
+# guidance: header/search (top), action rail (right), and the account/caption
+# block plus navigation (bottom). Exact UI varies by app version and locale.
+PLATFORM_SAFE_AREAS: dict[str, PlatformSafeArea] = {
+    "tiktok": PlatformSafeArea(left=.05, top=.08, right=.12, bottom=.20),
+    "reels": PlatformSafeArea(left=.05, top=.12, right=.11, bottom=.22),
+    "shorts": PlatformSafeArea(left=.05, top=.08, right=.12, bottom=.20),
+}
+# No platform named: satisfy every supported vertical surface at once.
+SOCIAL_SAFE_AREA = PlatformSafeArea(
+    *(max(getattr(area, side) for area in PLATFORM_SAFE_AREAS.values())
+      for side in ("left", "top", "right", "bottom"))
+)
+# Landscape players do not overlay vertical-feed UI; keep a title-safe border.
+LANDSCAPE_TITLE_SAFE_AREA = PlatformSafeArea(left=.05, top=.05, right=.05, bottom=.07)
+
+
+def resolve_platform_safe_area(platform: str | None, video_width: int, video_height: int) -> PlatformSafeArea:
+    """Return the caption safe area for one platform, or all of them."""
+    if video_height <= video_width:
+        return LANDSCAPE_TITLE_SAFE_AREA
+    if platform is None:
+        return SOCIAL_SAFE_AREA
+    key = platform.lower()
+    if key not in PLATFORM_SAFE_AREAS:
+        raise ValueError(f"Unknown platform safe area: {platform!r}. Choose from: {', '.join(PLATFORM_SAFE_AREAS)}")
+    return PLATFORM_SAFE_AREAS[key]
+
+
 def _get_preset(preset_name: str) -> Preset:
     preset = PRESETS.get(preset_name)
     if preset is None:
