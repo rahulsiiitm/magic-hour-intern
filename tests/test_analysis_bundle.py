@@ -14,7 +14,9 @@ from src._1_understanding.analysis_bundle import (
     build_analysis_bundle,
 )
 from src._1_understanding.analysis_cache import AnalysisCache, build_analysis_manifest
-from src._1_understanding.occupancy import EMPTY_TRACK, OccupancyDetectorRegistry
+from src._1_understanding.occupancy import (
+    EMPTY_TRACK, OccupancyClass, OccupancyDetectorRegistry, OccupancyRegion,
+)
 from src._1_understanding.vision import VisionAnalyzer
 from src.core.models import (
     FrameAnalysis,
@@ -74,7 +76,7 @@ class _FailingRegistry:
     def __init__(self, stage: str) -> None:
         self.stage = stage
 
-    def run_all(self, frames, video_info):
+    def run_all(self, frames, video_info, *, on_error=None):
         if self.stage == "execution":
             raise RuntimeError("registry execution failed")
         return EMPTY_TRACK
@@ -123,6 +125,29 @@ def test_builder_reuses_exact_manifest_hash_and_frames_for_occupancy(tmp_path):
     assert result.bundle.occupancy_detectors == ((detector.id, detector.version),)
     assert result.cache_diagnostics["source"] == "persistent"
     assert result.occupancy_error is None
+
+
+@pytest.mark.parametrize("partial", [False, True])
+def test_detector_failure_is_reported_and_not_counted_as_success(tmp_path, caplog, partial):
+    source, video, config, _manifest, analyzer = _cached_analyzer(tmp_path)
+    registry = OccupancyDetectorRegistry()
+    failing = _RecordingDetector("failed.v1", "1")
+    registry.register(failing)
+    regions = ()
+    if partial:
+        healthy = _RecordingDetector("healthy.v1", "2")
+        regions = (OccupancyRegion((.1, .1, .2, .2), "burned_text", OccupancyClass.FORBIDDEN,
+                                   .9, 0, 1, healthy.id, ()),)
+        healthy.detect = lambda frames, video_info: regions
+        registry.register(healthy)
+    with patch.object(failing, "detect", side_effect=RuntimeError("detector fixture failure")):
+        result = build_analysis_bundle(source, video, config, analyzer=analyzer, registry=registry)
+    assert result.occupancy_failures == (("failed.v1", "RuntimeError: detector fixture failure"),)
+    assert "failed.v1" in result.occupancy_error
+    assert "detector fixture failure" in caplog.text
+    assert result.bundle.occupancy_detectors == ((("healthy.v1", "2"),) if partial else ())
+    assert len(result.bundle.frame_analysis) == 1
+    assert result.bundle.occupancy_track.regions == regions
 
 
 @pytest.mark.parametrize("stage", ("setup", "execution", "provenance"))
@@ -237,7 +262,8 @@ def test_pipeline_diagnostics_expose_bundle_track_by_identity(tmp_path):
     assert diagnostics[0].occupancy["vision_cache_hit"] is True
 
 
-def test_pipeline_preserves_vision_when_occupancy_setup_fails(tmp_path):
+@pytest.mark.parametrize("failure_mode", ["setup", "detector"])
+def test_pipeline_preserves_vision_when_occupancy_fails(tmp_path, failure_mode):
     source = tmp_path / "source.mp4"
     source.write_bytes(b"video")
     video = VideoInfo(640, 360, 30.0, 1.0)
@@ -260,14 +286,22 @@ def test_pipeline_preserves_vision_when_occupancy_setup_fails(tmp_path):
     )
     words = [Word("hello", 0.0, 0.5)]
 
+    registry = OccupancyDetectorRegistry()
+    failing = _RecordingDetector("failed.v1", "1")
+    registry.register(failing)
+    registry_patch = (
+        {"side_effect": RuntimeError("registry setup failed")}
+        if failure_mode == "setup" else {"return_value": registry}
+    )
+
     with patch("src.pipeline.extract_audio"), patch(
         "src.pipeline.transcribe", return_value=words
     ), patch("src.pipeline.align_words", return_value=words), patch(
         "src._1_understanding.vision.AnalysisCache", return_value=cache
     ), patch(
         "src._1_understanding.analysis_bundle.build_default_registry",
-        side_effect=RuntimeError("registry setup failed"),
-    ), patch("src.pipeline.compose"):
+        **registry_patch,
+    ), patch.object(failing, "detect", side_effect=RuntimeError("detector fixture failure")), patch("src.pipeline.compose"):
         from src.pipeline import run_pipeline
 
         run_pipeline(
@@ -285,5 +319,15 @@ def test_pipeline_preserves_vision_when_occupancy_setup_fails(tmp_path):
     )
     assert diagnostics[0].analysis_bundle.occupancy_track == EMPTY_TRACK
     assert diagnostics[0].analysis_bundle.occupancy_detectors == ()
+    assert diagnostics[0].occupancy["available"] is False
+    assert diagnostics[0].occupancy["degraded"] is True
+    if failure_mode == "setup":
+        assert "registry setup failed" in diagnostics[0].occupancy["error"]
+        assert diagnostics[0].occupancy["detector_failures"] == []
+    else:
+        assert "detector fixture failure" in diagnostics[0].occupancy["error"]
+        assert diagnostics[0].occupancy["detector_failures"] == [
+            {"detector_id": failing.id, "error": "RuntimeError: detector fixture failure"},
+        ]
     assert diagnostics[0].analysis_cache["source"] == "persistent"
     assert diagnostics[0].placement_source != "fallback"

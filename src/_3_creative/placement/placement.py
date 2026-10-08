@@ -49,6 +49,15 @@ CLUTTER_UNSAFE_THRESHOLD = 0.65
 MOTION_UNSAFE_THRESHOLD = 0.60
 # Centered reading line: block center as a fraction of frame height. Portrait
 # sits above the vertical-feed UI band; landscape uses the lower third.
+# Face-side shot boundaries: mean gray-map change between consecutive analyzed
+# frames that marks a cut, and a main-face size change that marks a new subject.
+FACE_SIDE_CUT_DIFFERENCE = .10
+FACE_SIDE_SIZE_CHANGE = 1.25
+# Share of a block's visible frames that must contain a confident face.
+FACE_SIDE_MIN_PRESENCE = .5
+# Text line within the (margin-expanded) face box: lip level, so a caption
+# reads like a speech bubble beside the speaker's mouth.
+FACE_SIDE_LINE = .68
 READING_LINE_PORTRAIT = .64
 READING_LINE_LANDSCAPE = .76
 # A face must be present over this share of a block's visible frames before
@@ -217,12 +226,16 @@ class PlacementPlanner:
         allowed_placements: tuple[str, ...] = (),
         subject_reading_zone: bool = False,
         face_clearance_ratio: float = 0.,
+        face_side_only: bool = False,
+        safe_area=None,
     ) -> None:
         self.video = video
         self.layout = layout
         self.allowed_placements = tuple(allowed_placements)
         self.subject_reading_zone = subject_reading_zone
         self.face_clearance_ratio = max(0., face_clearance_ratio)
+        self.face_side_only = face_side_only
+        self.safe_area = safe_area
         self.preference = preference
         self.production = production
         self.occupancy_track = occupancy_track
@@ -243,6 +256,8 @@ class PlacementPlanner:
         analyses: list[FrameAnalysis],
         caption_sizes: list[tuple[int, int]],
     ) -> list[PlacementPlan]:
+        if self.face_side_only:
+            return self._plan_face_side(captions, analyses, caption_sizes)
         if not self.adaptive or not analyses:
             return self._plan(captions, analyses, caption_sizes)
         if len(captions) != len(caption_sizes):
@@ -261,6 +276,221 @@ class PlacementPlanner:
                 sizes.append(size)
                 intervals.append((left, right))
         return self._plan(expanded, analyses, sizes, intervals)
+
+    @staticmethod
+    def _visual_cuts(frames):
+        """Shot changes the decoder-time detector misses (same-set interviews).
+
+        A large mean gray-map difference between consecutive analyzed frames
+        marks a cut even when the color histograms of both shots are similar.
+        """
+        cuts, previous = [], None
+        for frame in frames:
+            gray = getattr(frame, "gray_map", None)
+            if isinstance(gray, np.ndarray) and isinstance(previous, np.ndarray) and gray.shape == previous.shape:
+                if np.abs(gray.astype(np.float32) - previous.astype(np.float32)).mean() / 255. >= FACE_SIDE_CUT_DIFFERENCE:
+                    cuts.append(frame.timestamp)
+            previous = gray
+        return cuts
+
+    def face_side_contexts(self, captions, analyses):
+        """Hold a face-side reading axis until a cut, substantial move or turn.
+
+        Only YuNet directions supply faces. Dense person/object maps never
+        participate. A shot envelope reserves minor face motion without moving
+        the text; lower-center fallback geometry is reserved once per shot.
+        """
+        frames = sorted(analyses, key=lambda f: f.timestamp)
+        times = [f.timestamp for f in frames]
+        cuts = sorted(set(f.timestamp for f in frames if f.scene_cut) | set(self._visual_cuts(frames)))
+        w, h = self.video.width, self.video.height
+        area = self.safe_area
+        left = max(self.layout.margin_x, round(w * area.left) if area else 0)
+        right = min(w-self.layout.margin_x, round(w*(1-area.right)) if area else w)
+        top = max(self.layout.margin_y, round(h * area.top) if area else 0)
+        bottom = min(h-self.layout.margin_y, round(h*(1-area.bottom)) if area else h)
+        padding = min(w, h) * .025
+        contexts, baseline, baseline_size, side, epoch = [], None, None, None, -1
+        pending_side, pending_count = None, 0
+        previous_start = -1.
+        for i, caption in enumerate(captions):
+            start = caption.caption.start
+            end = captions[i+1].caption.start if i+1 < len(captions) else self.video.duration
+            tail_cuts = [t for t in cuts if caption.caption.end < t < end]
+            if tail_cuts:
+                end = tail_cuts[0]
+            sampled = self._sample_visible_frames(start, end, frames, times) if frames else []
+            directions = [d for f in sampled for d in f.face_directions if d.confidence >= .7]
+            # The first available face anchors the shot. Every confident face
+            # remains a hard exclusion, including secondary people.
+            visible = [f for f in sampled if start <= f.timestamp < end]
+            initial = next((f for f in visible if any(d.confidence >= .7 for d in f.face_directions)), None)
+            main = max((d for d in initial.face_directions if d.confidence >= .7) if initial else (),
+                       key=lambda d: (d.box[2]-d.box[0])*(d.box[3]-d.box[1]), default=None)
+            if main is None and directions:
+                main = directions[0]
+            # A speaker's face persists across the block; a one-off detection
+            # (laptop lid, hands, poster) does not anchor face-side text.
+            if visible and sum(any(d.confidence >= .7 for d in f.face_directions) for f in visible) < (
+                    FACE_SIDE_MIN_PRESENCE * len(visible)):
+                main = None
+            votes = [max((d for d in f.face_directions if d.confidence >= .7),
+                         key=lambda d:(d.box[2]-d.box[0])*(d.box[3]-d.box[1]), default=None)
+                     for f in visible]
+            votes = [d.facing for d in votes if d is not None]
+            facing = next((direction for direction in ('left','right')
+                           if votes and votes.count(direction)/len(votes) >= .6), None)
+            if main is None:
+                facing = None
+            center = ((main.box[0]+main.box[2])/2, (main.box[1]+main.box[3])/2) if main else None
+            cut = any(previous_start < t <= start for t in cuts)
+            size = (main.box[3]-main.box[1]) if main else None
+            moved = baseline is not None and center is not None and (
+                max(abs(a-b) for a,b in zip(center, baseline)) > .12
+                or (baseline_size and size and max(size/baseline_size, baseline_size/size) > FACE_SIDE_SIZE_CHANGE))
+            if facing is not None and side is not None and facing != side:
+                pending_count = pending_count+1 if pending_side == facing else 1
+                pending_side = facing
+            else:
+                pending_side, pending_count = None, 0
+            turned = pending_count >= 2
+            reset = not contexts or cut or moved or turned
+            reason = ('initial-face-side' if not contexts else 'scene-cut' if cut else
+                      'large-face-move' if moved else 'face-turn' if turned else 'stable-face-side')
+            if reset:
+                epoch += 1
+                baseline, baseline_size = center, size
+                # Within a shot, a face move re-anchors the line but only a
+                # confirmed turn changes the side.
+                if not (moved and not cut and not turned and side is not None):
+                    side = facing
+                pending_side, pending_count = None, 0
+                if main and side is None:
+                    side = 'left' if main.box[0]*w-left > right-main.box[2]*w else 'right'
+                line = (main.box[1]+FACE_SIDE_LINE*(main.box[3]-main.box[1]))*h if main else None
+            contexts.append(dict(epoch=epoch, side=side, line=line, reason=reason,
+                frames=sampled, start=start, end=end, safe_left=left, safe_right=right,
+                safe_top=top, safe_bottom=bottom))
+            previous_start = start
+        for group_id in range(epoch+1):
+            group = [c for c in contexts if c['epoch'] == group_id]
+            boxes = [d.box for c in group for f in c['frames'] for d in f.face_directions if d.confidence >= .7]
+            first = group[0]
+            pocket_left, pocket_right = left, right
+            if boxes and first['side'] == 'left':
+                pocket_right = min(b[0] for b in boxes)*w-padding
+            elif boxes and first['side'] == 'right':
+                pocket_left = max(b[2] for b in boxes)*w+padding
+            width = max(0., pocket_right-pocket_left) if first['side'] else 0.
+            height = max(0., 2*min(first['line']-top, bottom-first['line'])) if first['line'] is not None else 0.
+            bands = [(max(top, .55*h, max((b[3]*h+padding for b in boxes), default=0)), bottom)]
+            if self.occupancy_track:
+                for region in self.occupancy_track.active(first['start'], group[-1]['end']):
+                    if region.confidence < CONFIDENCE_MEDIUM or region.cls.value == 0:
+                        continue
+                    x0,y0,x1,y1 = region.rect
+                    if x0*w >= right or x1*w <= left:
+                        continue
+                    occupied_top, occupied_bottom = y0*h-padding, y1*h+padding
+                    bands = [(a,min(b,occupied_top)) for a,b in bands if a < occupied_top] + [
+                             (max(a,occupied_bottom),b) for a,b in bands if b > occupied_bottom]
+            band = max((b for b in bands if b[1] > b[0]), key=lambda b:b[1]-b[0], default=None)
+            for c in group:
+                c.update(width=width, height=height, center_x=(pocket_left+pocket_right)/2,
+                         pocket_left=pocket_left, pocket_right=pocket_right,
+                         fallback_band=band, emergency_band=(max(top,.55*h),bottom))
+        return contexts
+
+    def face_side_candidate(self, context, size, *, fallback=False, degraded=False):
+        """One measured rectangle on the reserved axis, with hard exclusions."""
+        width, height = size
+        band = context['emergency_band'] if degraded else context['fallback_band']
+        if fallback and band is None:
+            return None
+        if not fallback and not context['side']:
+            return None
+        if fallback:
+            cx = (context['safe_left']+context['safe_right'])/2
+        elif context['side'] == 'right':
+            # Hug the face: the block's inner edge sits just past the face
+            # margin, like a speech bubble, not centred in the free space.
+            cx = context['pocket_left']+width/2
+        else:
+            cx = context['pocket_right']-width/2
+        cy = (band[0]+band[1])/2 if fallback else context['line']
+        x = (round(cx-width/2) if fallback else
+             # Round away from the face so pixel snapping never steps into its margin.
+             int(np.ceil(cx-width/2)) if context['side'] == 'right' else int(np.floor(cx-width/2)))
+        p = Placement('bottom-center' if fallback else 'FACE_'+context['side'].upper(),
+                      x, round(cy-height/2), width, height, 'center')
+        self.face_side_rejection = None
+        if (p.x < context['safe_left'] or p.x+width > context['safe_right'] or
+                p.y < context['safe_top'] or p.y+height > context['safe_bottom']):
+            self.face_side_rejection = 'outside-safe-area'
+            return None
+        if degraded:
+            return p
+        padding = min(self.video.width,self.video.height)*.025
+        if any(p.x < d.box[2]*self.video.width+padding and p.x+width > d.box[0]*self.video.width-padding
+               and p.y < d.box[3]*self.video.height+padding and p.y+height > d.box[1]*self.video.height-padding
+               for f in context['frames'] for d in f.face_directions if d.confidence >= .7):
+            self.face_side_rejection = 'face-overlap'
+            return None
+        if self.occupancy_track:
+            # Same breathing gap as the reading line: shadow ink must not touch
+            # logos, cards or burned-in text.
+            gap = READING_LINE_OCCUPANCY_CLEARANCE
+            rect = (p.x/self.video.width-gap, p.y/self.video.height-gap,
+                    (p.x+width)/self.video.width+gap, (p.y+height)/self.video.height+gap)
+            if evaluate_candidate(rect,context['start'],context['end'],self.occupancy_track).verdict in ('hard_excluded','costly'):
+                self.face_side_rejection = 'occupancy'
+                return None
+        return p
+
+    def _plan_face_side(self, captions, analyses, sizes):
+        if len(captions) != len(sizes):
+            raise ValueError('Every caption must have one measured bounding box.')
+        contexts = self.face_side_contexts(captions, analyses)
+        result, fallback_epochs, degraded_epochs = [], set(), {}
+        for caption, context in zip(captions, contexts):
+            fit_reason = next((r.split('redline:degraded:',1)[1] for r in caption.prominence_reasons
+                               if r.startswith('redline:degraded:')), None)
+            if fit_reason:
+                degraded_epochs[context['epoch']] = fit_reason
+        for caption, size, context in zip(captions, sizes, contexts):
+            # Per caption: only a block that could not fit beside the face falls back.
+            fallback = 'redline:lower-center-fit' in caption.prominence_reasons
+            p = None if fallback else self.face_side_candidate(context,size)
+            reason = context['reason']
+            if p is None:
+                reason = 'side-fit-fallback'
+                if reason == 'side-fit-fallback' and context['reason'] in ('scene-cut','large-face-move','face-turn'):
+                    reason = context['reason']+':side-fit-fallback'
+                fallback_epochs.add(context['epoch'])
+                fit_reason = next((r.split('redline:degraded:',1)[1] for r in caption.prominence_reasons
+                                   if r.startswith('redline:degraded:')), None)
+                if fit_reason:
+                    degraded_epochs[context['epoch']] = fit_reason
+                p = self.face_side_candidate(context,size,fallback=True)
+                if context['epoch'] in degraded_epochs or p is None:
+                    degraded_epochs.setdefault(context['epoch'],'no-face-text-safe-lower-center-band')
+                    p = self.face_side_candidate(context,size,fallback=True,degraded=True)
+            if p is None:
+                # Last resort remains one lower-center position, never a grid.
+                # The fitter normally guarantees these bounds; bad evidence
+                # must not prevent an export.
+                width=min(size[0],context['safe_right']-context['safe_left'])
+                height=min(size[1],context['emergency_band'][1]-context['emergency_band'][0])
+                p=self.face_side_candidate(context,(width,height),fallback=True,degraded=True)
+                degraded_epochs[context['epoch']]='measured-block-exceeds-safe-fallback'
+            previous = result[-1].placement.name if result else ''
+            result.append(PlacementPlan(caption,p,persistent_anchor=p.name,previous_anchor=previous,
+                anchor_retained=reason.startswith('stable'),change_reason=reason,
+                scene_cut=context['reason']=='scene-cut',display_start=context['start'],display_end=context['end'],
+                head_overlaps={p.name:0.},person_present=bool(context['side']),
+                fallback_reason=degraded_epochs.get(context['epoch'],reason if p.name=='bottom-center' else None),
+                degraded=context['epoch'] in degraded_epochs))
+        return result
 
     def _plan(self, captions, analyses, caption_sizes, intervals=None):
         if len(captions) != len(caption_sizes):

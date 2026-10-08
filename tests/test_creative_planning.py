@@ -1,8 +1,11 @@
 """Contextual planning contract, offline integration, and failure-isolation tests."""
 from dataclasses import asdict, dataclass, replace
+import hashlib
+import io
 import json
+import sys
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import pytest
 
@@ -18,6 +21,108 @@ from src._3_creative.creative_context import (
     CREATIVE_CONTEXT_SCHEMA_VERSION,
     CreativeContext,
 )
+import src._3_creative.planning.creative_planning.provider as provider_module
+
+
+@pytest.mark.parametrize("text", ["Caption 0 covers a face", "{}", '{"flagged":[true]}',
+                                  '{"flagged":[99]}', '{"flagged":"none"}'])
+def test_invalid_reviews_are_unavailable_and_not_cached(tmp_path, text):
+    provider = LocalJsonProvider(tmp_path, model="fixture-local", vision_model="fixture-local")
+    with patch.object(provider, "_generate_vision", return_value=text):
+        with pytest.raises(PlanningUnavailable):
+            provider.request("review", "Review", {"caption_ids": [0]}, images=["fixture"])
+    assert not list(tmp_path.rglob("*.json"))
+
+
+def test_review_ignores_old_parse_failure_approval_cache(tmp_path):
+    provider = LocalJsonProvider(tmp_path, model="fixture-local", vision_model="fixture-local")
+    from src._3_creative.planning.creative_planning.contracts import VERSION
+    payload, images = {"caption_ids": [0]}, ["fixture"]
+    old_material = json.dumps(dict(version=VERSION, backend="transformers-local", model="fixture-local",
+        vision_transport="chat", stage="review", instruction="Review", payload=payload, images=images), sort_keys=True)
+    old_path = tmp_path / "review" / (hashlib.sha256(old_material.encode()).hexdigest() + ".json")
+    old_path.parent.mkdir()
+    old_path.write_text('{"flagged": []}', encoding="utf-8")
+    with patch.object(provider, "_generate_vision", return_value='{"flagged":[0]}') as generate:
+        assert provider.request("review", "Review", payload, images=images) == {"flagged": [0]}
+    generate.assert_called_once()
+    with patch.object(provider, "_generate_vision", side_effect=AssertionError("Valid review cache must be reused")):
+        assert provider.request("review", "Review", payload, images=images) == {"flagged": [0]}
+
+
+def test_bad_review_batch_cannot_become_partial_approval(tmp_path):
+    provider = LocalJsonProvider(tmp_path, model="ollama/fixture", vision_model="ollama/fixture")
+    responses = iter(['{"flagged": []}', "Unreadable captions"])
+    def response(*args, **kwargs):
+        return io.BytesIO(json.dumps({"message": {"content": next(responses)}}).encode())
+    with patch("urllib.request.urlopen", side_effect=response):
+        with pytest.raises(PlanningUnavailable):
+            provider.request("review", "Review", {"caption_ids": [0, 1, 2, 3]}, images=["fixture"] * 4)
+    assert not list(tmp_path.rglob("*.json"))
+
+
+@pytest.mark.parametrize("vision", [False, True])
+@pytest.mark.parametrize("overrun", [False, True])
+def test_local_generation_receives_remaining_budget_and_rejects_overruns(tmp_path, monkeypatch, vision, overrun):
+    import numpy as np
+    from contextlib import nullcontext
+    clock = [0.]
+    monkeypatch.setattr(provider_module, "time", SimpleNamespace(monotonic=lambda: clock[0]))
+    monkeypatch.setitem(sys.modules, "torch", SimpleNamespace(inference_mode=nullcontext))
+    class Tokens:
+        shape = (1, 2)
+        def to(self, device):
+            return self
+    class Tokenizer:
+        def apply_chat_template(self, *args, **kwargs):
+            return "fixture"
+        def __call__(self, *args, **kwargs):
+            return {"input_ids": Tokens()}
+        def decode(self, *args, **kwargs):
+            return '{"ok":true}'
+    class Model:
+        device = "cpu"
+        def generate(self, **kwargs):
+            self.kwargs = kwargs
+            clock[0] = 2. if overrun else .5
+            return np.zeros((1, 3))
+    model = Model()
+    provider = LocalJsonProvider(tmp_path, model="fixture-local", vision_model="fixture-local", timeout=1)
+    provider.deadline = .75
+    monkeypatch.setattr(provider, "_load_vision" if vision else "_load_text", lambda: (Tokenizer(), model))
+    monkeypatch.setattr(provider, "_is_ollama", lambda model: False)
+    monkeypatch.setattr(provider, "_decode_images", lambda images: [])
+    if overrun:
+        with pytest.raises(PlanningUnavailable, match="time budget"):
+            provider.request("verification", "Test", {}, images=["fixture"] if vision else [])
+        assert not list(tmp_path.rglob("*.json"))
+    else:
+        assert provider.request("verification", "Test", {}, images=["fixture"] if vision else []) == {"ok": True}
+    assert model.kwargs["max_time"] == .75
+    assert provider._request_deadline is None
+
+
+def test_expired_model_loading_prevents_generation(tmp_path, monkeypatch):
+    from contextlib import nullcontext
+    clock = [0.]
+    monkeypatch.setattr(provider_module, "time", SimpleNamespace(monotonic=lambda: clock[0]))
+    monkeypatch.setitem(sys.modules, "torch", SimpleNamespace(inference_mode=nullcontext))
+    provider = LocalJsonProvider(tmp_path, model="fixture-local", timeout=1)
+    class Tokens:
+        shape = (1, 2)
+        def to(self, device): return self
+    class Tokenizer:
+        def apply_chat_template(self, *args, **kwargs): return "fixture"
+        def __call__(self, *args, **kwargs): return {"input_ids": Tokens()}
+    model = SimpleNamespace(device="cpu", generate=Mock())
+    def load():
+        clock[0] = 2.
+        return Tokenizer(), model
+    monkeypatch.setattr(provider, "_load_text", load)
+    monkeypatch.setattr(provider, "_is_ollama", lambda model: False)
+    with pytest.raises(PlanningUnavailable, match="time budget"):
+        provider.request("verification", "Test", {})
+    model.generate.assert_not_called()
 
 
 DIRECTION = dict(fonts=["manrope_extra_bold", "italianno_regular"], palette=["#FFFFFF", "#EADC52"], mood="reflective")

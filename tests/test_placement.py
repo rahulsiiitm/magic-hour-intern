@@ -827,3 +827,139 @@ class ScoringTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def _face_side_frames(box=(.35,.15,.55,.4), facing='right', confidence=.95):
+    from dataclasses import replace
+    from src.core.models import FaceDirectionEvidence
+    full = np.full((100,100),255,dtype=np.uint8)
+    return [replace(frame(i*.25,i,person=full,clutter=full,motion=full,
+                          foreground=full), face_boxes=(box,), person_confidence=.99,
+                    face_directions=(FaceDirectionEvidence(box,facing,confidence),)) for i in range(17)]
+
+
+def test_face_side_ignores_objects_and_holds_axis_as_blocks_grow():
+    plans = [caption_plan('meaning',i,i+.7) for i in range(4)]
+    planner = PlacementPlanner(VIDEO,LAYOUT,face_side_only=True)
+    placed = planner.plan(plans,_face_side_frames(),[(200,80),(240,160),(180,100),(220,120)])
+    assert {p.placement.name for p in placed} == {'FACE_RIGHT'}
+    # The block's inner edge hugs the face margin; its line is held as blocks grow.
+    assert len({(p.placement.x,p.placement.y+p.placement.height/2) for p in placed}) == 1
+    assert all(575 <= p.placement.x <= 600 for p in placed)
+    assert [p.change_reason for p in placed] == ['initial-face-side']+['stable-face-side']*3
+
+
+def test_face_side_only_counts_confident_yunet_and_uses_wider_unknown_side():
+    plans = [caption_plan('meaning',0,1)]
+    planner = PlacementPlanner(VIDEO,LAYOUT,face_side_only=True)
+    assert planner.plan(plans,_face_side_frames(confidence=.69),[(200,80)])[0].placement.name == 'bottom-center'
+    assert planner.plan(plans,_face_side_frames(facing='front',box=(.65,.1,.85,.3)),[(200,80)])[0].placement.name == 'FACE_LEFT'
+
+
+def test_face_side_fallback_is_per_caption_and_platform_bounds_are_hard():
+    from src._3_creative.style.presets import resolve_platform_safe_area
+    plans=[caption_plan('meaning',i,i+.7) for i in range(4)]
+    planner=PlacementPlanner(VIDEO,LAYOUT,face_side_only=True,
+        safe_area=resolve_platform_safe_area('tiktok',1000,1000))
+    placed=planner.plan(plans,_face_side_frames(),[(200,80),(500,100),(200,80),(200,80)])
+    # Only the oversized block falls back; later blocks return to the speaker's side.
+    assert [p.placement.name for p in placed] == ['FACE_RIGHT', 'bottom-center', 'FACE_RIGHT', 'FACE_RIGHT']
+    assert len({(p.placement.x, p.placement.y+p.placement.height/2) for p in placed if p.placement.name=='FACE_RIGHT'}) == 1
+    area=resolve_platform_safe_area('tiktok',1000,1000)
+    assert all(p.placement.y+p.placement.height <= round(1000*(1-area.bottom)) for p in placed)
+
+
+def test_face_side_strong_text_cost_is_a_hard_exclusion():
+    from src._1_understanding.occupancy.track import OccupancyTrack,OccupancyRegion,OccupancyClass,SCHEMA_VERSION
+    plans=[caption_plan('meaning',i,i+.7) for i in range(4)]
+    region=OccupancyRegion((.6,.1,.95,.5),'burned_text',OccupancyClass.COSTLY,.6,0,4,'test',())
+    track=OccupancyTrack(SCHEMA_VERSION,(region,))
+    planner=PlacementPlanner(VIDEO,LAYOUT,face_side_only=True,occupancy_track=track)
+    placed=planner.plan(plans,_face_side_frames(),[(200,80)]*4)
+    assert {p.placement.name for p in placed} == {'bottom-center'}
+    assert all(p.placement.y >= 500 for p in placed)
+
+
+def test_face_side_resets_only_at_cut_large_move_or_clear_turn():
+    from dataclasses import replace
+    from src.core.models import FaceDirectionEvidence
+    plans=[caption_plan('meaning',i,i+.7) for i in range(4)]
+    frames=_face_side_frames()
+    # A cut after the first speech interval is applied at the next block.
+    frames=[replace(f,scene_cut=f.timestamp==1.) for f in frames]
+    planner=PlacementPlanner(VIDEO,LAYOUT,face_side_only=True)
+    placed=planner.plan(plans,frames,[(200,80)]*4)
+    assert placed[1].change_reason=='scene-cut'
+    assert len(placed)==len(plans)
+    moved=[replace(f,face_directions=(FaceDirectionEvidence((.15,.15,.35,.4),'right',.95),))
+           if f.timestamp>=1. else f for f in _face_side_frames()]
+    contexts=planner.face_side_contexts(plans,moved)
+    assert contexts[1]['reason']=='large-face-move'
+    turned=[replace(f,face_directions=(FaceDirectionEvidence((.35,.15,.55,.4),'left',.95),))
+            if f.timestamp>=1. else f for f in _face_side_frames()]
+    contexts=planner.face_side_contexts(plans,turned)
+    assert contexts[1]['reason']=='stable-face-side'
+    assert contexts[2]['reason']=='face-turn'
+
+
+def test_face_side_majority_beats_first_frame_and_requires_two_caption_turn():
+    from dataclasses import replace
+    from src.core.models import FaceDirectionEvidence
+    plans=[caption_plan('meaning',i,i+.7) for i in range(4)]
+    frames=_face_side_frames()
+    # The opening detection points left, but the first caption mostly faces right.
+    frames=[replace(f,face_directions=(FaceDirectionEvidence((.35,.15,.55,.4),'left',.95),))
+            if f.timestamp==0 or f.timestamp>=1 else f for f in frames]
+    planner=PlacementPlanner(VIDEO,LAYOUT,face_side_only=True)
+    placed=planner.plan(plans,frames,[(180,80)]*4)
+    assert [p.placement.name for p in placed]==['FACE_RIGHT','FACE_RIGHT','FACE_LEFT','FACE_LEFT']
+    assert placed[2].change_reason=='face-turn'
+    cut_frames=[replace(f,scene_cut=f.timestamp==1.) for f in frames]
+    cut=planner.plan(plans,cut_frames,[(180,80)]*4)
+    assert cut[1].placement.name=='FACE_LEFT' and cut[1].change_reason=='scene-cut'
+
+
+def test_face_side_impossible_occupancy_exports_one_degraded_lower_center():
+    from src._1_understanding.occupancy.track import OccupancyTrack,OccupancyRegion,OccupancyClass,SCHEMA_VERSION
+    plans=[caption_plan('meaning',i,i+.7) for i in range(4)]
+    track=OccupancyTrack(SCHEMA_VERSION,(OccupancyRegion((0.,0.,1.,1.),'card',
+        OccupancyClass.FORBIDDEN,.99,0,4,'test',()),))
+    placed=PlacementPlanner(VIDEO,LAYOUT,face_side_only=True,occupancy_track=track).plan(
+        plans,_face_side_frames(),[(200,80)]*4)
+    assert all(p.degraded and p.fallback_reason=='no-face-text-safe-lower-center-band' for p in placed)
+    assert len({p.placement for p in placed})==1
+    assert placed[0].placement.name=='bottom-center'
+
+
+def test_face_side_degraded_band_is_reserved_for_the_whole_fallback_hold():
+    from dataclasses import replace
+    from src._1_understanding.occupancy.track import OccupancyTrack,OccupancyRegion,OccupancyClass,SCHEMA_VERSION
+    plans=[replace(caption_plan('meaning',i,i+.7),prominence_reasons=('redline:lower-center-fit',)) for i in range(4)]
+    plans[-1]=replace(plans[-1],prominence_reasons=(*plans[-1].prominence_reasons,
+                     'redline:degraded:readable-scale-unavailable-in-safe-band'))
+    track=OccupancyTrack(SCHEMA_VERSION,(OccupancyRegion((0.,.7,1.,.8),'card',
+        OccupancyClass.FORBIDDEN,.99,0,4,'test',()),))
+    placed=PlacementPlanner(VIDEO,LAYOUT,face_side_only=True,occupancy_track=track).plan(
+        plans,_face_side_frames(),[(200,80)]*4)
+    assert len({p.placement for p in placed})==1
+    assert all(p.degraded for p in placed)
+
+
+def test_face_side_resets_at_visual_cut_new_subject_and_ignores_transient_faces():
+    from dataclasses import replace
+    plans = [caption_plan('meaning', i, i + .7) for i in range(4)]
+    planner = PlacementPlanner(VIDEO, LAYOUT, face_side_only=True)
+    # Same-set cut the decoder missed: a large gray-map change, no scene_cut flag.
+    dark = np.zeros((100, 100), dtype=np.uint8)
+    light = np.full((100, 100), 200, dtype=np.uint8)
+    frames = [replace(f, gray_map=dark if f.timestamp < 2. else light) for f in _face_side_frames()]
+    contexts = planner.face_side_contexts(plans, frames)
+    assert contexts[2]['reason'] == 'scene-cut' and contexts[1]['reason'] == 'stable-face-side'
+    # A different-size main face (a new subject at a similar position) resets the side.
+    resized = _face_side_frames()[:8] + _face_side_frames(box=(.33, .1, .57, .48))[8:]
+    assert planner.face_side_contexts(plans, resized)[2]['reason'] == 'large-face-move'
+    # A face in a single frame of a block is not a speaker to place text beside.
+    blip = [f if i == 4 else replace(f, face_directions=(), face_boxes=())
+            for i, f in enumerate(_face_side_frames())]
+    placed = planner.plan(plans, blip, [(200, 80)] * 4)
+    assert all(p.placement.name == 'bottom-center' for p in placed)

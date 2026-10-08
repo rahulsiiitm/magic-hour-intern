@@ -83,8 +83,36 @@ providers. Caches and `.creative/` artifacts are generated local data.
 
 Palette authority is explicit user accent, explicit template, measured subject
 evidence, then deterministic fallback. Selection cannot change speech timing or
-base placement. Existing provider/cache budgets bound inference; model confidence
-does not establish ownership of every matching-color pixel.
+base placement. Provider requests share an overall deadline and a per-request
+budget. Local Transformers generation receives the remaining budget as `max_time`;
+late results from loading, preprocessing or generation are rejected before caching.
+This is cooperative: model loading and an in-progress generation step are not
+forcibly interrupted. Ollama HTTP calls use the remaining request budget.
+Invalid review JSON/IDs report review failure, including failed batches; they
+cannot become empty approvals. Review cache keys isolate older permissive results
+without changing saved-plan versions. Model confidence does not establish
+ownership of every matching-color pixel.
+
+## Studio request and media boundary
+
+Studio serves static files only from `web/`. Video serving and generation accept
+files only in Studio uploads/exports, the sample directory, or `assets/inputs`,
+inside the repository. Resolved paths prevent traversal and escaping symlinks;
+external footage must be uploaded before generation. Configuration is validated
+before queuing, and worker initialization is covered by terminal-state cleanup.
+
+Multipart uploads stream a single file part into a private temporary file,
+excluding boundaries and other fields. Only complete, probed video is published;
+uploads and job exports use unique IDs so repeated names cannot replace another
+job's media. Single and suffix byte ranges are supported; unsatisfiable ranges
+return 416 with the total size.
+
+Occupancy failures remain nonfatal and logged. The analysis builder additionally
+reports per-detector errors, preserves healthy evidence, and records identities
+only for successful detectors. Pipeline occupancy diagnostics distinguish
+successful empty evidence from unavailable/degraded detection through `available`,
+`degraded`, `error` and `detector_failures`; this does not change caption geometry
+or historical plan replay.
 
 ## Protected migrations
 

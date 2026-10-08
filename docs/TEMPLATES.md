@@ -11,7 +11,7 @@ The public renderer-generation selector has been removed.
 | `serif_rail` | Measured separated support/headline groups and subject-aware rail | Draft |
 | `stacked_condensed` | Condensed stacked block, whole-caption reveal, difference blending | Draft |
 | `handwritten_hero` | Handwritten body with rare lime display-script HERO | Draft (revision 3) |
-| `redline_kinetic` | Centered reading line, kinetic support/hero treatment and red accent | Final candidate (revision 8); founder approval pending; revision 7 rejected |
+| `redline_kinetic` | Subject-aware placement, kinetic support/hero treatment and red accent | Revision 8 face-side placement, constant dark edge, restrained emphasis |
 | `monochrome_microtype` | Quiet small typography and measured polarity protection | Draft |
 
 `style/template_registry.py` owns identity, revisions, placement vocabulary,
@@ -22,8 +22,8 @@ the selected identity/revision in CreativePlan.
 
 Status is documentation, not runtime behavior: Draft templates keep their
 implementations, tests, catalog entries and sealed CreativePlans unchanged.
-Redline revision 8 is the accepted engineering baseline; changing it requires a
-demonstrated regression or founder feedback.
+Redline revision 8 is being revised following explicit user feedback; prior
+engineering acceptance does not cover the current design changes.
 
 ## Template development strategy
 
@@ -121,14 +121,11 @@ known evidence limits. No renderer or CreativePlan schema change is introduced.
 
 ## Redline production typography, placement and focus
 
-Revision 8 is the provisionally final candidate and accepted engineering baseline;
-founder approval is pending. It replaces revision 7 after founder review rejected
-face-side pocket hopping, unnatural emphasis and per-caption backing boxes. Sealed
-revision 7 plans replay their approved states unchanged; the catalog no longer
-selects revision 7.
-The revision 8 evaluation record (windows, environment, measurements and
-verdicts) is `benchmarks/evaluations/captions/redline_kinetic_rev8.json`;
-reproduce it with `scripts/benchmark/evaluate_template_windows.py`.
+Revision 8 places captions beside the speaker on the side they face, at lip
+level (a speech-bubble feel), held for the shot, in the cinematic style of the reference
+(`assets/inputs/f1_cinematic_editorial_reference.mp4`): short 1-4 word groups,
+rare red landing words, clean type with a soft shadow and no outline. Historical sealed plans retain their approved appearance.
+Reproduce current windows with `scripts/benchmark/evaluate_template_windows.py`.
 
 **Typography.** Genuine bundled Helvetica Now Display ExtraBold (800) for every
 word; support/key contrast comes from size and white/red color, not font
@@ -138,22 +135,30 @@ into at most three measured rows before uniform shrinking, retaining at least
 2:1 hero/support or 1.6:1 accent/support contrast. Every row is centered on the
 block's axis (revision 7 alternated left/right rows).
 
-**Placement.** One horizontally centered reading line: block center at 64% of
-frame height in portrait and 76% in landscape, clamped inside the platform safe
-area (`style/presets.py`). Portrait uses the union of TikTok, Reels and Shorts
-insets unless `--preset tiktok|reels|shorts` (`PipelineConfig.platform`) names
-one; landscape keeps a title-safe border. Insets are conservative approximations
-of published guidance, and the wider side inset becomes the symmetric
-horizontal margin for wrapping. A block moves only for a verified conflict: a
-confident detector face (not an upper-person proxy) covering at least 20% of
-the face box in at least 35% of its visible frames, hard occupancy, or a
-medium-confidence ("strong cost") occupancy region such as a burned-in card,
-evaluated with a 2.5%-of-height clearance so edge and shadow ink never touch it.
-It then takes the smallest vertical shift on the same centered axis that clears
-the conflict, keeps it while it stays clear, and returns after two consecutive
-clear blocks. One block keeps one base position; word animation cannot move it.
-No candidate passes when every position conflicts: the least-bad position is
-recorded as degraded.
+**Placement.** The existing `PlacementPlanner` uses confident YuNet faces
+(`face_directions`, >= .7), with 2.5% short-side clearance; upper-person proxies
+are ignored. A confident-direction majority over visible frames selects the
+side, or horizontal space breaks an unclear direction. A face must appear in
+at least half of a block's visible frames; one-off detections (laptop lids,
+hands) do not anchor text. One lip-level reading axis (68% down the
+margin-expanded face box) is held for the shot, with taller blocks growing
+around it. Shot boundaries are detector cuts plus large gray-map changes
+between analyzed frames (same-set interview cuts the histogram test misses).
+A main-face move greater than 12% of the frame or a 1.25x size change
+re-anchors the line without changing side; only a cut or a clear opposite
+majority held for two consecutive captions changes the side. Bodies and physical
+objects are allowed beneath captions. Text/cards from hard or strong-cost
+occupancy and platform safe areas remain hard exclusions. If a measured block
+The block hugs the face: its inner edge sits just past the face margin (rounded
+away from the face), like a speech bubble, rather than centred in the free space.
+A large red key word is reduced on its own first (100% down to 50% of its
+authored size) before the block is refitted. If the block still cannot fit
+beside the face (support >=55% of authored scale, the key word at least 1.3x its
+support, everything >=24px), that block alone uses the shot's lower-center band
+and the next block tries the speaker's side again. Each fallback records why in
+its sealed reasons (`redline:side-rejected:` no-confident-face, pocket-too-small,
+face-overlap, outside-safe-area or occupancy). No grid or additional object model is used. Unsatisfiable placement exports
+through the held lower-center fallback and records the reason as degraded.
 
 **Emphasis.** Focus defaults to the phrase's last eligible content word (English
 end focus: "the power of AMBITION"). Quantities and contrast/negation cues
@@ -162,9 +167,21 @@ word eligible. Measured acoustic stress overrides both only when an eligible
 word's `acoustic_score` is at least .60 and .08 above the default ("DOUBLE 16
 inch"); the combined prominence score is not acoustic evidence. Degree words and
 honorifics (pretty, same, exact, Mam) never take focus. Generic labels stay
-below the strong threshold. The eligible score floor is 7; strong treatments
-occupy at most 35% of blocks, never adjacent blocks; hero budget and recovery
-rules are unchanged. Known limit: noun-noun compounds can take end focus where
+below the strong threshold. The eligible score floor is 7. Power words a human editor reliably highlights
+(win, power, dream, love, never, everything, home, family, brain, money...;
+`REDLINE_POWER_WORDS`) are eligible at score 9 but do not move focus inside a
+phrase. Because blocks are 1-4 words, up to half of them may carry red, spaced
+by onset time (at least 1.0 s apart) rather than by block adjacency.
+Genuine measured acoustic stress strengthens the selected meaning itself;
+inherited neighboring scores and combined prominence are not acoustic evidence.
+Existing semantic support (.70 or higher) with acoustic support (.53 or higher)
+may meet the eligibility floor. Loud fillers remain excluded. A word family
+already in red ("ambition"/"ambitious", "crave"/"craving") is not accented
+again; the block's next-best word may carry the accent instead ("the POWER of
+ambition"). A local LLM (Qwen2.5-1.5B) was evaluated for word choice and
+rejected: it skipped most captions and misassigned words; selection stays
+deterministic. Hero budget and
+recovery rules are unchanged. Known limit: noun-noun compounds can take end focus where
 English stresses the first element ("nerve CELLS"); no part-of-speech model is
 used.
 
@@ -174,24 +191,24 @@ repair, so blocks do not end on "will", "can" or "you" when the next block
 follows without a pause. After line fitting, a block that still ends on a
 phrase-opening word (article, preposition, conjunction, "than", possessive) hands
 it to the next block when that block still fits its rows and six-word budget
-("your craving | for something you don't want"). Word objects and timestamps
-never change and each word reveals at its own onset; no block is lengthened,
-delayed or merged across a pause to meet a duration target.
+("your craving | for something you don't want"). Blocks are capped at four
+words (`max_block_words`), split at the most natural break (pause,
+punctuation; never after a phrase opener or inside a bound pair), and only when
+both parts keep two words and stay on screen at least 0.45 s; otherwise the
+block stays whole. An accent that ends its block and is spoken as a landing
+(stress, a following pause or hero strength) becomes its own punch block when
+both parts stay readable ("the power of | AMBITION"). Word objects and
+timestamps never change and each word reveals at its own onset; no block is
+lengthened, delayed or merged across a pause to meet a duration target.
 
-**Readability.** A constant dark edge (4% of base size, alpha 200) sits under
-the existing soft shadow; it is authored, not a safety injection, and local
-readability does not strengthen it or add backing over it. Emergency backing
-from extreme-brightness contrast tiers and shadow strengthening are resolved
-once per caption block: a block keeps backing only when backed states cover 30%
-of its display time, so support never flickers mid-caption. No Difference
-blending or color inversion. Accent red colors the word only: leading/trailing
-punctuation keeps the base white ("CHANGED" red, "." white). This is a grayscale evidence proxy, not a
-per-glyph RGB contrast guarantee.
+**Readability.** Clean type: no outline, no optical glow and no backing panels;
+the soft shadow separates text from the frame. Bounded shadow support is
+resolved per block, so it never changes mid-caption. No Difference blending or color inversion.
+Accent punctuation remains white.
 
-**Motion.** Support reveals use a 40ms opacity entrance; power words use the 90ms
-eased scale settle from .96 to 1, with no overshoot, bounce or vertical motion.
-Reveal follows speech onset with no perceptual delay; source word timestamps
-never change.
+**Motion.** Revision 8 support reveals retain their 40ms opacity entrance;
+power words retain a 90ms eased scale pop from .96 to 1, without vertical motion.
+Reveal follows speech onset and source timestamps remain unchanged.
 
 Resolved rows, fonts, colors, support, reveal and placement are sealed through
 the normal CreativePlan path. Replay consumes approved execution and never

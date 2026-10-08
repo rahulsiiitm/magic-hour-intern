@@ -1,12 +1,11 @@
 from contextlib import ExitStack
 from dataclasses import replace
-from types import SimpleNamespace
 from unittest.mock import patch
 
 import numpy as np
 import pytest
 
-from src._1_understanding.analysis_bundle import AnalysisBundle
+from src._1_understanding.analysis_bundle import AnalysisBuildResult, AnalysisBundle
 from src._1_understanding.analysis_cache import AnalysisManifest
 from src._1_understanding.occupancy import EMPTY_TRACK
 from src._3_creative.placement.engine import PlacementFailure, plan_spatiotemporal
@@ -107,7 +106,7 @@ def test_pipeline_default_and_optin_routing(inputs, tmp_path, mode):
     source = tmp_path/'source.mp4'
     source.write_bytes(b'fixture')
     words = [word for plan in plans for word in plan.caption.words]
-    build_result = SimpleNamespace(bundle=bundle, vision_analysis_seconds=0,
+    build_result = AnalysisBuildResult(bundle=bundle, vision_analysis_seconds=0,
                                    occupancy_detection_seconds=0, cache_diagnostics={}, device='cpu')
     captured = []
     for route in ('legacy', 'spatiotemporal'):
@@ -138,7 +137,7 @@ def test_pipeline_failure_cannot_reach_renderer(inputs, tmp_path):
     source.write_bytes(b'fixture')
     config = PipelineConfig(source, tmp_path/'out.mp4', StyleConfig(style_v3=True), LayoutConfig(),
                             placement_engine='spatiotemporal')
-    result = SimpleNamespace(bundle=bundle, vision_analysis_seconds=0,
+    result = AnalysisBuildResult(bundle=bundle, vision_analysis_seconds=0,
                              occupancy_detection_seconds=0, cache_diagnostics={}, device='cpu')
     with patch('src.pipeline.transcribe', return_value=plans[0].caption.words), \
          patch('src.pipeline.align_words', side_effect=lambda _p, ws, **kw: ws), \
@@ -166,7 +165,7 @@ def test_spatiotemporal_pipeline_routing_isolation(inputs, tmp_path):
     source = tmp_path / 'source.mp4'
     source.write_bytes(b'fixture')
     words = [word for plan in plans for word in plan.caption.words]
-    build_result = SimpleNamespace(
+    build_result = AnalysisBuildResult(
         bundle=bundle,
         vision_analysis_seconds=0,
         occupancy_detection_seconds=0,

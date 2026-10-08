@@ -8,7 +8,7 @@ decode) and return time-bounded OccupancyRegion objects.
 from __future__ import annotations
 
 import logging
-from typing import Protocol, Sequence, runtime_checkable
+from typing import Callable, Protocol, Sequence, runtime_checkable
 
 from src.core.models import FrameAnalysis, VideoInfo
 
@@ -81,11 +81,15 @@ class OccupancyDetectorRegistry:
         self,
         frames: Sequence[FrameAnalysis],
         video_info: VideoInfo,
+        *,
+        on_error: Callable[[str, str], None] | None = None,
     ) -> OccupancyTrack:
         """Run all registered detectors and return a merged OccupancyTrack.
 
         Detector exceptions are caught and logged; a failing detector produces
-        no regions for that run (fail-safe: no false exclusions). Regions from
+        no regions for that run (fail-safe: no false exclusions). When supplied,
+        on_error receives the failed detector ID and exception description.
+        Regions from
         all detectors are merged and sorted deterministically by
         (t_start, detector_id, rect) for stable track ordering.
         """
@@ -94,13 +98,15 @@ class OccupancyDetectorRegistry:
             try:
                 regions = detector.detect(frames, video_info)
                 all_regions.extend(regions)
-            except Exception:
+            except Exception as exc:
                 _log.warning(
                     "OccupancyDetector %r raised during detect(); "
                     "no regions produced for this run.",
                     detector.id,
                     exc_info=True,
                 )
+                if on_error is not None:
+                    on_error(detector.id, f"{type(exc).__name__}: {exc}")
         all_regions = _deduplicate_source_text_regions(all_regions)
         # Deterministic sort: (t_start, detector_id, rect)
         all_regions.sort(key=lambda r: (r.t_start, r.detector_id, r.rect))

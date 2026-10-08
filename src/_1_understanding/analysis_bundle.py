@@ -50,6 +50,7 @@ class AnalysisBuildResult:
     occupancy_detection_seconds: float
     device: str
     occupancy_error: str | None = None
+    occupancy_failures: tuple[tuple[str, str], ...] = ()
 
 
 def build_analysis_bundle(
@@ -72,11 +73,19 @@ def build_analysis_bundle(
     occupancy_track = EMPTY_TRACK
     occupancy_detectors: tuple[tuple[str, str], ...] = ()
     occupancy_error = None
+    failures: list[tuple[str, str]] = []
     try:
         if registry is None:
             registry = build_default_registry()
-        occupancy_track = registry.run_all(frames, video_info)
-        occupancy_detectors = registry.detector_identities()
+        occupancy_track = registry.run_all(
+            frames, video_info, on_error=lambda detector_id, error: failures.append((detector_id, error)),
+        )
+        failed_ids = {detector_id for detector_id, _error in failures}
+        occupancy_detectors = tuple(
+            identity for identity in registry.detector_identities() if identity[0] not in failed_ids
+        )
+        if failures:
+            occupancy_error = "; ".join(f"{detector_id}: {error}" for detector_id, error in sorted(failures))
     except Exception as exc:
         occupancy_track = EMPTY_TRACK
         occupancy_detectors = ()
@@ -97,4 +106,5 @@ def build_analysis_bundle(
         occupancy_detection_seconds=occupancy_seconds,
         device=analyzer.device,
         occupancy_error=occupancy_error,
+        occupancy_failures=tuple(sorted(failures)),
     )

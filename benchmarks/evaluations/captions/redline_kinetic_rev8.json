@@ -3,11 +3,11 @@
   "template_id": "redline_kinetic",
   "revision": 8,
   "baseline_revision": 7,
-  "status": "Final candidate; founder approval pending",
+  "status": "Final candidate (face-side design); founder approval pending; font identification open",
   "evaluated_on": "2026-10-08",
   "code": {
     "baseline": "git 9b1a578e7e2b4e02b58ac3e11e399997cad5491e (revision 7)",
-    "candidate": "working tree on top of 9b1a578 (revision 8, uncommitted at evaluation time)"
+    "candidate": "working tree on top of 9403080 (revision 8 face-side design, uncommitted at evaluation time)"
   },
   "inputs": {
     "manifest": "benchmarks/manifests/visual/template_windows.json",
@@ -16,9 +16,11 @@
       "tom_12s",
       "asus_12s",
       "asus_motion_12s",
-      "habits_12s"
+      "habits_12s",
+      "tom_clean_12s",
+      "tom_wide_12s"
     ],
-    "notes": "Window sources and cut SHA-256 are in the manifest. tom_12s contains burned-in source subtitles and player chrome; smriti_12s and habits_12s contain burned-in subscribe cards. asus_motion_12s has object/hand motion but no person in shot (the only clean 9:16 approved input)."
+    "notes": "Window sources and cut SHA-256 are in the manifest. tom_12s contains burned-in source subtitles and player chrome; smriti_12s and habits_12s contain burned-in subscribe cards. asus_motion_12s has object/hand motion but no person in shot (the only clean 9:16 approved input). tom_clean_12s/tom_wide_12s come from the clean full Tom clip (close-up and wide two-shot)."
   },
   "configuration": {
     "command": "python -m src <window>.mp4 -o <out>.mp4 --subtitle-mode creative --caption-style-preset redline_kinetic --no-ai-creative --no-ai-vision --caption-diagnostics",
@@ -46,31 +48,41 @@
   "measurements": {
     "placement_decisions_rev8": {
       "smriti_12s": {
-        "initial-reading-line": 1,
-        "stable-reading-line": 3,
-        "hard-occupancy-shift": 1,
-        "stable-offset-line": 4,
-        "return-to-reading-line": 1
+        "initial-face-side": 1,
+        "stable-face-side": 10,
+        "scene-cut": 2,
+        "large-face-move": 1
       },
       "tom_12s": {
-        "occupancy-cost-shift": 1,
-        "stable-offset-line": 1,
-        "return-to-reading-line": 1,
-        "stable-reading-line": 7
+        "initial-face-side": 1,
+        "scene-cut": 1,
+        "stable-face-side": 11
       },
       "asus_12s": {
-        "initial-reading-line": 1,
-        "stable-reading-line": 10
+        "side-fit-fallback": 3,
+        "scene-cut:side-fit-fallback": 8
       },
       "asus_motion_12s": {
-        "initial-reading-line": 1,
-        "stable-reading-line": 8
+        "side-fit-fallback": 6,
+        "scene-cut:side-fit-fallback": 6
       },
       "habits_12s": {
-        "hard-occupancy-shift": 2,
-        "stable-offset-line": 4,
-        "return-to-reading-line": 1,
-        "stable-reading-line": 3
+        "initial-face-side": 1,
+        "stable-face-side": 6,
+        "face-turn": 1,
+        "side-fit-fallback": 2,
+        "scene-cut:side-fit-fallback": 1
+      },
+      "tom_clean_12s": {
+        "initial-face-side": 1,
+        "scene-cut": 1,
+        "stable-face-side": 11
+      },
+      "tom_wide_12s": {
+        "initial-face-side": 1,
+        "scene-cut:side-fit-fallback": 1,
+        "side-fit-fallback": 9,
+        "large-face-move:side-fit-fallback": 2
       }
     },
     "placement_rev7_example": "smriti_12s: five different anchors across nine blocks (FACE_RIGHT, middle-right, bottom-center); left edge 601-1258 px.",
@@ -82,8 +94,9 @@
           "power"
         ],
         "rev8": [
+          "win.",
+          "changed.",
           "ambition",
-          "ambitious",
           "achieve."
         ]
       },
@@ -106,20 +119,11 @@
           "girlfriend."
         ],
         "rev8": [
+          "Duo.",
           "16",
+          "double",
+          "gaming",
           "girlfriend."
-        ]
-      },
-      "habits_12s": {
-        "rev7": [
-          "craving",
-          "anymore.",
-          "watch."
-        ],
-        "rev8": [
-          "craving",
-          "anymore.",
-          "Binge"
         ]
       },
       "asus_motion_12s": {
@@ -129,13 +133,52 @@
           "120"
         ],
         "rev8": [
-          "utilize",
-          "moved",
-          "120"
+          "external",
+          "keyboard",
+          "120",
+          "rate",
+          "displays."
+        ]
+      },
+      "habits_12s": {
+        "rev7": [
+          "craving",
+          "anymore.",
+          "watch."
+        ],
+        "rev8": [
+          "brain.",
+          "crave",
+          "Binge"
+        ]
+      },
+      "tom_clean_12s": {
+        "rev7": [
+          "memory",
+          "brothers",
+          "comedian,"
+        ],
+        "rev8": [
+          "memory",
+          "brothers",
+          "comedian,"
+        ]
+      },
+      "tom_wide_12s": {
+        "rev7": [
+          "Parents",
+          "amazing",
+          "family."
+        ],
+        "rev8": [
+          "home.",
+          "amazing",
+          "solid",
+          "family."
         ]
       }
     },
-    "accent_review": "3 better (power->ambition, display dropped, watch->Binge), 2 neutral (achieve., keyboard->moved), 0 worse. Accent punctuation renders in base white in revision 8.",
+    "accent_review": "Restrained (2-3 accents per 12 s window), punch landings ('not | CHANGED.', 'and what you can | ACHIEVE.'), no repeated families; accent punctuation in base white.",
     "emphasis_transcript_study": {
       "scope": "402 captions from the eight canonical production transcripts with real audio; identical segmentation, prominence, budget and adjacency; only the focus rule differs (revision 7 focus code from 9b1a578 vs revision 8).",
       "accented_captions": {
@@ -150,19 +193,21 @@
     "exports": "All renders and side-by-side videos: h264 High yuv420p, faststart, audio present, duration within tolerance.",
     "historical_replay": "Sealed revision 7 plans replay with identical approved states and 0.0 mean pixel difference at four timestamps per window.",
     "other_templates": "Template smoke: inline_accent, serif_rail, stacked_condensed, handwritten_hero, monochrome_microtype and normal-subtitle render identical frames; their newly sealed plans add only neutral_accent_punctuation=false and the fingerprint covering it.",
-    "tests": "Full suite 1960 passed, 0 failed (baseline 1945 at 9b1a578)."
+    "tests": "Full suite 2023 passed, 0 failed.",
+    "llm_emphasis_trial": "Qwen2.5-1.5B-Instruct (largest local model that fits the GPU), greedy decoding, 5 windows: highlighted 0-1 words per window and misassigned others ('job' for 'a comedian'); rejected."
   },
   "review": {
     "readability_phone_size": "PASS",
-    "position_stability": "PASS",
+    "position_stability": "PASS (face-side on every Smriti and clean-Tom block; side changes only at shot changes)",
+    "speaker_association": "PASS on clean close-ups (tom_clean_12s, smriti_12s, habits_12s); wide shots fall back to lower center",
     "visual_hierarchy": "PASS",
-    "accent_naturalness": "PASS (small sample; compound limitation)",
+    "accent_naturalness": "PASS (power words such as WIN, BRAIN, HOME now highlighted; 3-5 per 12 s)",
     "punctuation_color": "PASS",
-    "safe_areas_and_burned_in_cards": "PASS",
-    "phrase_integrity_and_timing": "PASS with minor WARN (0.28 s block; pause-bound ending)",
-    "visual_consistency": "PASS",
-    "weakest_frame": "WARN: white text over white paper (habits_12s 'OH, WOW.') is legible but lowest contrast",
-    "overall": "Engineering PASS; ready for founder review"
+    "rhythm_and_segmentation": "PASS (1-4 word blocks, punch landings, no flashes)",
+    "burned_in_text": "WARN: tom_12s source subtitles are not detected as occupancy and collide with face-side text",
+    "typography_match_to_reference": "OPEN: F1 reference font not identified; Helvetica Now ExtraBold measurably differs",
+    "overall": "Engineering PASS; founder review and font decision pending",
+    "weakest_frame": "WARN: tight pockets (Smriti's centred face) shrink 'NOT CHANGED.' to near the 24 px floor"
   },
   "limitations": [
     "Platform safe-area insets are conservative approximations of published guidance.",
@@ -173,12 +218,12 @@
   "reproduce": [
     "python -m scripts.benchmark.evaluate_template_windows prepare",
     "python -m scripts.benchmark.evaluate_template_windows render --label rev7 --code-ref 9b1a578",
-    "python -m scripts.benchmark.evaluate_template_windows render --label rev8 [--code-ref <revision 8 commit>]",
-    "python -m scripts.benchmark.evaluate_template_windows sheets --label rev8",
-    "python -m scripts.benchmark.evaluate_template_windows compare --before rev7 --after rev8",
-    "python -m scripts.benchmark.evaluate_template_windows accents --labels rev7 rev8",
-    "python -m scripts.benchmark.evaluate_template_windows --window habits_12s competitors --label rev8 --times 1.4 3.5 5.6 9.4",
-    "python -m scripts.benchmark.evaluate_template_windows probe --label rev8"
+    "python -m scripts.benchmark.evaluate_template_windows render --label final",
+    "python -m scripts.benchmark.evaluate_template_windows sheets --label final",
+    "python -m scripts.benchmark.evaluate_template_windows compare --before rev7 --after final",
+    "python -m scripts.benchmark.evaluate_template_windows accents --labels rev7 final",
+    "python -m scripts.benchmark.evaluate_template_windows probe --label final"
   ],
-  "reproduction_check": "Re-run with scripts/benchmark/evaluate_template_windows.py (rev7 via --code-ref HEAD=9b1a578, rev8 from the working tree): window cuts byte-identical to the manifest hashes; sealed captions and approved states identical to the evaluated renders for all five windows and both revisions; 0.000 mean pixel difference at 1/4/7/10 s; accent words identical."
+  "superseded_candidate": "The centered reading-line candidate (commit 9403080) was replaced at the user's direction by face-side placement; its renders remain reproducible with --code-ref 9403080.",
+  "design": "Face-side placement hugging the face edge on the speaker's facing side at lip level, held per shot (side changes only at cuts or confirmed turns; visual-cut and subject-change detection); the red key word shrinks on its own before a block leaves the side; per-block fallback with sealed rejection reasons; 1-4 word blocks split at natural breaks; punch blocks for landing accents; power-word eligibility; up to half of blocks red, spaced >= 1.0 s; no repeated accent families (next-best word instead); clean type with soft shadow, no outline or backing; accent never colors punctuation; deterministic (local LLM evaluated and rejected)."
 }
