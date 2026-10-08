@@ -334,24 +334,22 @@ def resolve_visual_style_plan(
         important_role="accent",
     )
 
-    # Handwritten forbids a black edge. Redline keeps only its authored
-    # constant thin stroke (template execution settings) and never an optical
-    # glow. Neither permits safety edge strengthening. Resolve this before
-    # safety/finalization, rather than suppressing strokes in Layer 5.
+    # Redline and Handwritten use clean type: no stroke and no optical glow;
+    # the soft shadow alone separates text from the frame.
     large_display = provenance.preset_name == "redline_kinetic"
     no_edge = large_display or provenance.preset_name == "handwritten_hero"
-    if no_edge and not (large_display and edge.treatment == "stroke"):
+    if no_edge:
         edge = replace(edge, treatment="stroke", width_px=0,
                        color_rgba=(0, 0, 0, 0), core_alpha=0)
     contrast_policy = ContrastPolicy(
         mode="large_display" if large_display else "safety_only",
         target_contrast_ratio=3. if large_display else 4.5,
         allow_shadow_strengthening=True,
-        allow_edge_strengthening=not no_edge,
+        allow_edge_strengthening=not (no_edge or large_display),
         # Tier 3 emergency backing: enabled for extreme bright / blown-out backgrounds
         # (mean_luma >= 225 or worst_luma >= 245). Activates a subtle dark backplate
         # to restore readability when Tier 0-2 adaptations are insufficient.
-        allow_backing=True,
+        allow_backing=not large_display,
         allow_foreground_flip=False,
     )
 

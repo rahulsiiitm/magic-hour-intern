@@ -4,7 +4,7 @@ from itertools import combinations
 from src.core.models import ResolvedCaptionLine
 
 
-def fit_resolved_caption(plan, video, style, layout, composition, *, allow_reflow=False, max_width=None,
+def fit_resolved_caption(plan, video, style, layout, composition, *, allow_reflow=False, max_width=None, max_height=None,
                          required_breaks=(), forbidden_breaks=(), balance_rows=False):
     """Fit one complete mixed-role block, preserving its relative hierarchy.
 
@@ -15,11 +15,12 @@ def fit_resolved_caption(plan, video, style, layout, composition, *, allow_reflo
     engine = LayoutEngine(video, style, layout, composition_policy=composition)
     if max_width is not None:
         engine.area_width = min(engine.area_width, max(1, int(max_width)))
+    height_cap = min(video.height - 2 * layout.margin_y, max_height) if max_height is not None else video.height - 2 * layout.margin_y
     result = plan
     def fit_factor(candidate):
         width, height = engine.measure_dynamic_caption(candidate)
         return min(1., engine.area_width / max(1., width),
-                   (video.height - 2 * layout.margin_y) / max(1., height))
+                   height_cap / max(1., height))
     # Preserve authored grammar when it fits. Re-group complete ordered runs
     # before shrinking long support rows into unreadable miniature text.
     if allow_reflow and plan.resolved_word_styles and fit_factor(plan) < .88:
@@ -61,7 +62,7 @@ def fit_resolved_caption(plan, video, style, layout, composition, *, allow_reflo
     for _ in range(4):
         width, height = engine.measure_dynamic_caption(result)
         factor = min(1., engine.area_width / max(1., width),
-                     (video.height - 2 * layout.margin_y) / max(1., height))
+                     height_cap / max(1., height))
         if factor >= 1.:
             break
         factor *= .99  # account for integer glyph and support-edge rounding

@@ -40,15 +40,14 @@ def test_canonical_identity_faces_palette_and_no_genre_selection():
     assert not FONT_REGISTRY[template.preset.primary_font].is_alias
     assert style.uppercase and style.font_color == '#FFFFFF' and style.highlight_color == '#FD060A'
     assert layout.max_lines == 3
+    # 1-4 word blocks: up to half may carry red, spaced by onset time.
+    assert template.emphasis_fraction == .5 and template.emphasis_gap_seconds == 1.0
     assert not template.motion.caption_enter_enabled and template.motion.normal_reveal_scale == 1
     assert template.motion.highlight_reveal_scale == .96 and template.motion.caption_enter_y_offset_ratio == 0
     assert template.motion.highlight_reveal_kind == 'pop'
-    # Revision 8: one constant thin dark edge relative to the base size.
-    assert style.outline_color == '#000000' and style.outline_alpha == 200
-    assert style.outline_width == max(1, round(apply_caption_style_preset(
-        resolve_visual_config(VideoInfo(1886, 1060, 30, 61.), StyleConfig(style_v3=True), LayoutConfig())[0],
-        template.preset).font_size * .04))
-    assert template.reading_line_placement and template.block_readability
+    # Clean type: no outline; the soft shadow carries separation.
+    assert style.outline_width == 0 and style.outline_alpha == 0
+    assert not template.reading_line_placement and template.block_readability
     assert not template.allowed_placements
     assert resolve_production_template().template_id == 'normal-subtitle'
 
@@ -59,13 +58,13 @@ def test_energy_budget_recovery_compositions_and_speech_integrity():
     # relying on an ML model or changing source speech.
     ranked = [replace(p, primary_span=(len(p.caption.words)-1,), hero_score=20.-i*.1)
               for i,p in enumerate(plans)]
-    with patch('src._3_creative.style.template_adaptation.resolve_phrase_prominence', return_value=ranked):
+    with patch('src._3_creative.style.template_adaptation.resolve_phrase_prominence', return_value=ranked), patch('src._3_creative.style.redline_treatments.recover_redline_focus', return_value=ranked):
         adapted = adapt_template_plans(plans, template)
     assert adapted == adapt_template_plans(adapted, template)
     strong = [i for i,p in enumerate(adapted) if p.design_intensity != 'BASE']
     heroes = [i for i,p in enumerate(adapted) if p.design_intensity == 'HERO']
-    assert len(strong) <= floor(len(plans)*.35) and len(heroes) <= floor(len(plans)*.10)
-    assert heroes and all(b-a>1 for a,b in zip(strong,strong[1:]))
+    assert len(strong) <= floor(len(plans)*template.emphasis_fraction) and len(heroes) <= floor(len(plans)*.10)
+    assert heroes and all(adapted[b].caption.start-adapted[a].caption.start >= template.emphasis_gap_seconds for a,b in zip(strong,strong[1:]))
     assert all(adapted[b].caption.start-adapted[a].caption.start >= 6 for a,b in zip(heroes,heroes[1:]))
     assert [p.caption for p in adapted] == [p.caption for p in plans]
     assert {'BASE','ACCENT','HERO'} == {p.design_intensity for p in adapted}
@@ -271,12 +270,12 @@ def test_complete_phrase_recovers_power_word_outside_generic_span():
                for w in source.caption.words])) for i in range(10)]
     result = adapt_template_plans(inputs,template)
     strong = [i for i,p in enumerate(result) if p.primary_span]
-    assert 1 <= len(strong) <= floor(10*.35)
+    assert 1 <= len(strong) <= floor(10*template.emphasis_fraction)
     assert all(result[i].primary_span == (2,) for i in strong)
-    assert all(b-a>1 for a,b in zip(strong,strong[1:]))
+    assert all(result[b].caption.start-result[a].caption.start >= template.emphasis_gap_seconds for a,b in zip(strong,strong[1:]))
 
 
-def test_redline_readability_cannot_reintroduce_black_edge():
+def test_redline_readability_adds_no_edge_or_backing():
     import numpy as np
     from src.core.models import FrameAnalysis
     from src._3_creative.style.visual_style_plan import resolve_visual_style_plan
@@ -285,8 +284,8 @@ def test_redline_readability_cannot_reintroduce_black_edge():
     visual = resolve_visual_style_plan(video,style,caption_style_preset=template.preset,
                                       preset_source='template',visual_intelligence=False)
     assert not visual.contrast_policy.allow_edge_strengthening
-    # The authored constant edge is described truthfully; no optical glow.
-    assert visual.edge.width_px == style.outline_width > 0 and visual.edge.core_alpha == 0
+    # No stroke and no optical glow; no adaptive edge or backing is added.
+    assert visual.edge.width_px == 0 and visual.edge.core_alpha == 0
     draft = compile_creative_plan(plans,video,style=style,layout=layout,template=template)
     projected,_,style = creative_plan_to_layout_input(draft,plans,style)
     states = LayoutEngine(video,style,layout,composition_policy=template.composition).build_dynamic_states(projected)
@@ -298,18 +297,11 @@ def test_redline_readability_cannot_reintroduce_black_edge():
                for s in states]
     approved,records = apply_local_readability_support(states,style,video,evidence,regions,visual.contrast_policy)
     assert not any(r.get('treatment')=='dark_edge' for r in records)
-    # Readability never strengthens the authored edge.
-    assert all((s.visual_style or style).outline_width==style.outline_width for s in approved)
-    assert all((s.visual_style or style).outline_alpha==style.outline_alpha for s in approved)
-    # Revision 8: the constant edge already separates text from bright frames,
-    # so local readability adds no per-caption backing box over it.
+    # Readability never introduces an outline.
+    assert all((s.visual_style or style).outline_width==0 for s in approved)
+    assert not visual.contrast_policy.allow_backing
     assert not any(r.get('treatment')=='backing' for r in records)
-    assert any(r.get('reason')=='existing_dark_edge' for r in records)
-    # Without the authored edge, bounded compact backing remains the fallback.
-    bare = replace(style, outline_width=0, outline_alpha=0)
-    _, bare_records = apply_local_readability_support(
-        [replace(s, visual_style=None) for s in states], bare, video, evidence, regions, visual.contrast_policy)
-    assert any(r.get('treatment')=='backing' and r.get('backplate_alpha', 0) <= 205 for r in bare_records)
+    assert all(not (s.visual_style or style).backplate_enabled for s in approved)
     assert all(w.resolved_color==v.resolved_color for s,t in zip(states,approved)
                for w,v in zip(s.rendered_words,t.rendered_words))
 
@@ -330,7 +322,7 @@ def test_power_word_arrival_is_bounded_without_position_motion():
         sizes=[w.scale for s in states for w in s.rendered_words
                if w.raw_start==source.start and w.raw_end==source.end]
         assert min(sizes)<max(sizes)
-        assert min(sizes)/max(sizes) >= .959
+        assert .959 <= min(sizes)/max(sizes) <= .961
         power_scales.extend(sizes)
     assert power_scales
 
@@ -637,3 +629,119 @@ def test_reading_line_keeps_clearance_from_card_edges():
     gap = READING_LINE_OCCUPANCY_CLEARANCE * video.height
     assert all(p.placement.y + p.placement.height + gap <= card.rect[1] * video.height for p in placed)
     assert len({p.placement for p in placed}) == 1  # one shift, held: no oscillation
+
+
+def test_redline_stress_strengthens_meaning_without_inherited_generic_score():
+    from types import SimpleNamespace
+    from src._3_creative.style.redline_treatments import recover_redline_focus
+    _, _, _, _, plans = fixture()
+    source = replace(plans[0], caption=Caption([Word('memory',0.,.3), Word('listen',.3,.6)]), hero_score=100.)
+    neutral = recover_redline_focus([source])[0]
+    stressed = recover_redline_focus([source], [[SimpleNamespace(acoustic_score=.85), SimpleNamespace(acoustic_score=.99)]])[0]
+    assert neutral.primary_span == stressed.primary_span == (0,)
+    assert neutral.hero_score < stressed.hero_score < 100.
+    assert 'redline:measured-stress' in stressed.prominence_reasons
+    assert stressed.caption == source.caption
+
+
+def test_redline_restored_subject_pocket_is_stable_clear_and_preserves_speech():
+    import numpy as np
+    from src.core.models import FrameAnalysis, FaceDirectionEvidence
+    from src._3_creative.placement.placement import PlacementPlanner
+    from src._3_creative.style.redline_treatments import fit_redline_subject_pockets
+    from src._4_layout.text_measurement import measure_rendered_word_bounds
+    template, video, style, layout, plans = fixture()
+    empty = np.zeros((60,100),dtype=np.uint8)
+    frames = [FrameAnalysis(float(i),i*30,100,60,empty,empty,empty,person_confidence=.9,
+        face_directions=(FaceDirectionEvidence((.35,.15,.55,.4),'right',.95),)) for i in range(61)]
+    plans = adapt_template_plans(plans,template,style=style,layout=layout,video_info=video)
+    planner = PlacementPlanner(video,layout,production=True,face_side_only=True)
+    fitted = fit_redline_subject_pockets(plans,planner,frames,video,style,layout,template.composition)
+    assert fitted == fit_redline_subject_pockets(plans,planner,frames,video,style,layout,template.composition)
+    assert [p.caption for p in fitted] == [p.caption for p in plans]
+    engine = LayoutEngine(video,style,layout,composition_policy=template.composition)
+    placed = planner.plan(fitted,frames,[engine.measure_dynamic_caption(p) for p in fitted])
+    assert all(p.placement.name in ('FACE_RIGHT', 'bottom-center') for p in placed)
+    # One anchor per name; centring odd/even-sized blocks may differ by a pixel.
+    assert len({p.placement.name for p in placed}) <= 2
+    for name in {p.placement.name for p in placed}:
+        # Face-side blocks hug the face: their inner edge and line are constant.
+        anchors = [(p.placement.x if name == 'FACE_RIGHT' else p.placement.x+p.placement.width if name == 'FACE_LEFT'
+                    else p.placement.x+p.placement.width/2, p.placement.y+p.placement.height/2)
+                   for p in placed if p.placement.name == name]
+        assert max(abs(a[0]-b[0]) + abs(a[1]-b[1]) for a in anchors for b in anchors) <= 2
+    for state in engine.build_dynamic_states(fitted,placed):
+        for word in state.rendered_words:
+            bounds = measure_rendered_word_bounds(state.visual_style or style,word)
+            assert bounds[0] >= .55*video.width+min(video.width,video.height)*.025 or bounds[1] >= .4*video.height+min(video.width,video.height)*.025
+
+
+def test_redline_semantic_speech_evidence_recovers_meaningful_quiet_word():
+    from types import SimpleNamespace
+    from src._3_creative.style.redline_treatments import recover_redline_focus
+    _, _, _, _, plans = fixture()
+    source = replace(plans[0],caption=Caption([Word('a',0.,.3),Word('memory',.3,.6)]),hero_score=100.)
+    quiet = recover_redline_focus([source])[0]
+    supported = recover_redline_focus([source],[[SimpleNamespace(acoustic_score=.99,semantic_score=.99),SimpleNamespace(acoustic_score=.55,semantic_score=.78)]])[0]
+    assert quiet.hero_score < 7. <= supported.hero_score
+    assert supported.primary_span == (1,)
+    weak = recover_redline_focus([source],[[SimpleNamespace(acoustic_score=.5,semantic_score=.99),SimpleNamespace(acoustic_score=.5,semantic_score=.78)]])[0]
+    assert weak.hero_score == quiet.hero_score
+
+
+def test_redline_temporal_and_generic_verb_do_not_earn_red_from_stress():
+    from types import SimpleNamespace
+    from src._3_creative.style.redline_treatments import recover_redline_focus
+    _, _, _, _, plans = fixture()
+    for text in ('anymore','utilize'):
+        plan=replace(plans[0],caption=Caption([Word(text,0.,.3)]),hero_score=100.)
+        result=recover_redline_focus([plan],[[SimpleNamespace(acoustic_score=1.,semantic_score=1.)]])[0]
+        assert not result.primary_span and result.hero_score==0.
+
+
+def test_accent_family_is_not_repeated():
+    from src._3_creative.style.redline_treatments import repeats_accented_family
+    assert repeats_accented_family('ambitious', ['ambition'])
+    assert repeats_accented_family('CRAVING,', ['crave'])
+    assert not repeats_accented_family('memory', ['brothers', 'comedian,'])
+    assert not repeats_accented_family('the', ['them'])  # too short to be a word family
+    assert not repeats_accented_family('computer', ['company'])
+
+
+def test_spoken_landing_accent_becomes_its_own_punch_block():
+    from types import SimpleNamespace
+    from src._3_creative.style.redline_treatments import split_punch_words
+    words = [Word('the', 0., .2), Word('power', .25, .55), Word('of', .6, .7), Word('ambition', .75, 1.3)]
+    plan = replace(analyze_captions([Caption(words)])[0], primary_span=(3,), hero_score=9.)
+    following = replace(analyze_captions([Caption([Word('next', 1.6, 1.9)])])[0])
+    stressed = [[SimpleNamespace(acoustic_score=.5)] * 3 + [SimpleNamespace(acoustic_score=.6)], []]
+    lead, punch, rest = split_punch_words([plan, following], stressed)
+    assert [w.text for w in lead.caption.words] == ['the', 'power', 'of'] and not lead.primary_span
+    assert [w.text for w in punch.caption.words] == ['ambition'] and punch.primary_span == (0,)
+    assert [w for p in (lead, punch) for w in p.caption.words] == words  # same Word objects and timing
+    # No landing (no stress, no pause, not a hero): the block stays whole.
+    flat = [[SimpleNamespace(acoustic_score=.5)] * 4, []]
+    tight = replace(following, caption=Caption([Word('next', 1.32, 1.6)]))
+    assert len(split_punch_words([plan, tight], flat)) == 2
+    # Accent not at the end, or a lead-in too brief to read, never splits.
+    assert len(split_punch_words([replace(plan, primary_span=(1,)), following], stressed)) == 2
+    quick = replace(plan, caption=Caption([Word('a', 0., .1), Word('big', .1, .2), Word('win', .25, .9)]),
+                    primary_span=(2,))
+    assert len(split_punch_words([quick, following], stressed)) == 2
+
+
+def test_long_blocks_split_at_natural_breaks_without_flashes():
+    from src._2_speech.caption_chunker import split_long_captions
+    words = [Word('You', .23, .31), Word('still', .41, .55), Word('want', .55, .75),
+             Word('to', .79, .85), Word('win.', .85, 1.05)]
+    following = Caption([Word('next', 1.35, 1.6)])
+    parts = split_long_captions([Caption(words), following], max_words=4)
+    assert [[w.text for w in c.words] for c in parts] == [['You', 'still', 'want'], ['to', 'win.'], ['next']]
+    assert [w for c in parts[:2] for w in c.words] == words
+    # Never a one-word or sub-0.45 s part, never after a phrase opener: keep the block.
+    rush = [Word(t, i * .1, i * .1 + .08) for i, t in enumerate('and what you can achieve'.split())]
+    assert split_long_captions([Caption(rush)], max_words=4) == [Caption(rush)]
+    template = resolve_production_template(explicit_template='redline_kinetic').template
+    assert template.max_block_words == 4
+    assert all(resolve_production_template(explicit_template=t).template.max_block_words is None
+               for t in LAUNCH_TEMPLATE_IDS if t != 'redline_kinetic')

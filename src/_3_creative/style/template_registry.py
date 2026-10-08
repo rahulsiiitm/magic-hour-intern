@@ -54,6 +54,8 @@ class CaptionTemplateSpec:
     # After line fitting, move a dangling phrase-opening word ("because",
     # "for") into the next block when it still fits. Timing is unchanged.
     release_hanging_words: bool = False
+    # Upper bound on words per caption block (None keeps the chunker's limits).
+    max_block_words: int | None = None
     text_blend_mode: str = "normal"
     hero_threshold: float = 15.0
     hero_fraction: float = .10
@@ -100,13 +102,13 @@ TEMPLATE_CATALOG["redline_kinetic"] = CaptionTemplateSpec(
     version=8, listed=True, palette_id=PaletteId.MOTORSPORT_RED, max_lines=3,
     composition=CaptionCompositionPolicy(caption_width_ratio=.38),
     default_placement=PlacementPolicyType.BOTTOM_CENTER_SAFE,
-    preferred_regions=("lower-center", "bottom-center", "middle-center"),
-    kinetic_grammar=True, reading_line_placement=True, block_readability=True,
-    release_hanging_words=True,
+    preferred_regions=("middle-left", "middle-right", "middle-center", "bottom-center"),
+    kinetic_grammar=True, block_readability=True,
+    release_hanging_words=True, max_block_words=4,
     weak_boundary_words=("will", "would", "can", "could", "should", "must", "might",
                          "may", "shall", "i", "you", "we", "they", "he", "she", "it's", "i'm"),
-    emphasis_threshold=7., emphasis_fraction=.35,
-    emphasis_gap_seconds=1.4,
+    emphasis_threshold=7., emphasis_fraction=.5,
+    emphasis_gap_seconds=1.0,
     motion=MotionStylePlan(caption_enter_enabled=False,
         caption_enter_scale_start=1., caption_enter_y_offset_ratio=0.,
         word_reveal_duration_ms=40., highlight_reveal_duration_ms=90.,

@@ -646,6 +646,8 @@ def run_pipeline(
     occlusion_decisions: list[OcclusionDecision] = []
     serif_compositor: dict[str, Any] = {}
     occupancy_track: OccupancyTrack = EMPTY_TRACK
+    occupancy_error: str | None = None
+    occupancy_failures: tuple[tuple[str, str], ...] = ()
     vision_analysis_seconds = 0.0
     occupancy_detection_seconds = 0.0
     vision_cache_hit = False
@@ -673,6 +675,7 @@ def run_pipeline(
 
     def _ensure_analysis_bundle() -> tuple[AnalysisBundle | None, list[FrameAnalysis]]:
         nonlocal analysis_bundle, analyses, occupancy_track
+        nonlocal occupancy_error, occupancy_failures
         nonlocal vision_analysis_seconds, occupancy_detection_seconds
         nonlocal analysis_cache_diagnostics, vision_cache_hit, analysis_attempted
         if analysis_attempted or analysis_bundle is not None:
@@ -683,16 +686,23 @@ def run_pipeline(
         _notify(progress_callback, "Analyzing video frames", 0, 1)
         try:
             _release_gpu_cache()
-            analyzer = VisionAnalyzer(config.vision)
+            analysis_config = config.vision
+            if template_selection is not None and template_selection.template.kinetic_grammar:
+                # Redline protects detector faces, not the shared upper-head
+                # expansion. Placement adds its own small face clearance.
+                analysis_config = replace(config.vision, face_margin_x=0., face_margin_y=0.)
+            analyzer = VisionAnalyzer(analysis_config)
             analysis_result = build_analysis_bundle(
                 input_path,
                 video_info,
-                config.vision,
+                analysis_config,
                 analyzer=analyzer,
             )
             analysis_bundle = analysis_result.bundle
             analyses = list(analysis_bundle.frame_analysis)
             occupancy_track = analysis_bundle.occupancy_track
+            occupancy_error = analysis_result.occupancy_error
+            occupancy_failures = analysis_result.occupancy_failures
             vision_analysis_seconds = analysis_result.vision_analysis_seconds
             occupancy_detection_seconds = analysis_result.occupancy_detection_seconds
             analysis_cache_diagnostics = dict(analysis_result.cache_diagnostics)
@@ -704,6 +714,7 @@ def run_pipeline(
             analyses = []
             analysis_bundle = None
             occupancy_track = EMPTY_TRACK
+            occupancy_error = f"{type(exc).__name__}: {exc}"
             return None, []
 
     creative_context: CreativeContext | None = None
@@ -777,11 +788,18 @@ def run_pipeline(
                     max_lines=resolved_layout.max_lines,
                     **({"max_words": 6} if style_behavior.phrase_polish else {}),
                 )
+                block_words = (template_selection.template.max_block_words
+                               if template_selection is not None else None)
+                if block_words:
+                    # Short, punchy blocks split at their most natural break.
+                    from src._2_speech.caption_chunker import split_long_captions
+                    captions = split_long_captions(captions, max_words=block_words)
                 if template_selection is not None and template_selection.template.release_hanging_words:
                     from src._2_speech.caption_chunker import release_hanging_words
                     captions = release_hanging_words(
                         captions, line_count=line_count,
-                        max_lines=resolved_layout.max_lines, max_words=6)
+                        max_lines=resolved_layout.max_lines,
+                        max_words=(block_words + 1) if block_words else 6)
         _validate_caption_coverage(words, captions)
         plans = analyze_captions(captions, **analysis_options)
         if portrait:
@@ -831,6 +849,14 @@ def run_pipeline(
                 from src._3_creative.style.template_adaptation import adapt_template_plans
                 plans = adapt_template_plans(plans, template_selection.template, word_prominence,
                     style=resolved_style, layout=resolved_layout, video_info=video_info)
+                if template_selection.template.kinetic_grammar:
+                    # Rhythm: an accent spoken as a landing becomes its own punch
+                    # block. Segmentation only; word timing is unchanged.
+                    from src._3_creative.style.redline_treatments import (
+                        compile_redline_treatments, split_punch_words)
+                    plans = compile_redline_treatments(
+                        split_punch_words(plans, word_prominence), template_selection.template,
+                        style=resolved_style, layout=resolved_layout, video_info=video_info)
             creative_diagnostics["prominent_words"] = [
                 {
                     "caption_index": caption_index,
@@ -1062,10 +1088,19 @@ def run_pipeline(
                                 planner_kwargs["face_clearance_ratio"] = .045
                                 planner_kwargs["subject_reading_zone"] = True
                                 planner_kwargs["person_safe_threshold"] = PERSON_SAFE_THRESHOLD
+                            if template_selection is not None and template_selection.template.kinetic_grammar:
+                                from src._3_creative.style.presets import resolve_platform_safe_area
+                                planner_kwargs["face_side_only"] = True
+                                planner_kwargs["safe_area"] = resolve_platform_safe_area(
+                                    config.platform, video_info.width, video_info.height)
                             planner = PlacementPlanner(video_info, resolved_layout, **planner_kwargs)
                             if template_selection is not None and template_selection.template.handwritten_grammar:
                                 from src._3_creative.style.handwritten_treatments import fit_handwritten_subject_pockets
                                 plans = fit_handwritten_subject_pockets(plans,planner,analyses,video_info,
+                                    resolved_style,resolved_layout,template_selection.template.composition)
+                            if template_selection is not None and template_selection.template.kinetic_grammar:
+                                from src._3_creative.style.redline_treatments import fit_redline_subject_pockets
+                                plans = fit_redline_subject_pockets(plans,planner,analyses,video_info,
                                     resolved_style,resolved_layout,template_selection.template.composition)
                             caption_sizes = [
                                 placement_engine.measure_dynamic_caption(plan) for plan in plans
@@ -1103,7 +1138,23 @@ def run_pipeline(
                     vision_analysis_seconds,
                 )
             except Exception as exc:
-                if spatiotemporal_requested:
+                if template_selection is not None and template_selection.template.kinetic_grammar:
+                    from src._3_creative.style.presets import resolve_platform_safe_area
+                    # Evidence/fit failures must export through the same held
+                    # lower-center primitive and disclose degraded placement.
+                    planner = PlacementPlanner(video_info,resolved_layout,face_side_only=True,
+                        safe_area=resolve_platform_safe_area(config.platform,video_info.width,video_info.height))
+                    fallback_plans = [replace(p,prominence_reasons=(*p.prominence_reasons,
+                        'redline:lower-center-fit','redline:degraded:placement-error:'+type(exc).__name__)) for p in plans]
+                    placement_plans = planner.plan(fallback_plans,[],[
+                        placement_engine.measure_dynamic_caption(p) for p in fallback_plans])
+                    placement_source = 'fallback'
+                    placement_fallback_reason = str(exc)
+                    print(f'\nRedline placement degraded; holding lower-center: {exc}')
+                    redline_fallback = True
+                else:
+                    redline_fallback = False
+                if spatiotemporal_requested and not redline_fallback:
                     # The old fixed fallback has not passed the new safety gate.
                     # Fail closed rather than rendering it as a successful route.
                     placement_route["fallback_reason"] = f"{type(exc).__name__}: {exc}"
@@ -1111,10 +1162,11 @@ def run_pipeline(
                         "Spatiotemporal placement failed before rendering; "
                         "no certified legacy fallback is available: " + str(exc)
                     ) from exc
-                placement_source = "fallback"
-                placement_fallback_reason = str(exc)
-                occupancy_track = EMPTY_TRACK
-                if not smart_placement_auto_enabled or config.caption_diagnostics:
+                if not redline_fallback:
+                    placement_source = "fallback"
+                    placement_fallback_reason = str(exc)
+                    occupancy_track = EMPTY_TRACK
+                if not redline_fallback and (not smart_placement_auto_enabled or config.caption_diagnostics):
                     print(
                         "\nSmart placement unavailable; using fixed caption position: "
                         f"{exc}"
@@ -1665,6 +1717,13 @@ def run_pipeline(
     occupancy_diagnostics = {
         "schema_version": occupancy_track.schema_version,
         "detector_ids": registry_detector_ids,
+        "available": bool(registry_detector_ids),
+        "degraded": occupancy_error is not None,
+        "error": occupancy_error,
+        "detector_failures": [
+            {"detector_id": detector_id, "error": error}
+            for detector_id, error in occupancy_failures
+        ],
         "region_count": len(occupancy_track.regions),
         "forbidden_region_count": sum(1 for r in occupancy_track.regions if r.cls == OccupancyClass.FORBIDDEN),
         "costly_region_count": sum(1 for r in occupancy_track.regions if r.cls == OccupancyClass.COSTLY),

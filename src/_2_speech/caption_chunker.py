@@ -191,6 +191,52 @@ def refine_phrase_boundaries(
     return result
 
 
+# A split part must stay on screen at least this long.
+MIN_SPLIT_DISPLAY_SECONDS = .45
+
+
+def split_long_captions(captions: list[Caption], *, max_words: int) -> list[Caption]:
+    """Split blocks longer than ``max_words`` at their most natural break.
+
+    A break scores higher after punctuation and before a longer pause, and
+    lower after a phrase-opening word or inside a bound pair ("kind of").
+    Balanced halves are a tie-break. Word objects and timestamps are kept.
+    """
+    from .chunking_rules import PHRASE_OPENING_WORDS
+
+    def score(words, split):
+        before, after = words[split - 1], words[split]
+        pause = max(0.0, after.start - before.end)
+        token = normalize_chunk_token(before.text)
+        value = 4 * min(pause, .5)
+        value += 2 if STRONG_END_RE.search(before.text) else 1 if COMMA_END_RE.search(before.text) else 0
+        value -= 3 if token in PHRASE_OPENING_WORDS else 0
+        value -= 3 if is_bound_pair(before.text, after.text) else 0
+        return value - .05 * abs(len(words) - 2 * split)
+
+    result: list[Caption] = []
+    pending = [Caption(list(c.words)) for c in captions]
+    while pending:
+        caption = pending.pop(0)
+        if len(caption.words) <= max_words:
+            result.append(caption)
+            continue
+        words = caption.words
+        following = pending[0].start if pending else words[-1].end
+        valid = [s for s in range(2, len(words) - 1)  # both parts keep two words
+                 if normalize_chunk_token(words[s - 1].text) not in PHRASE_OPENING_WORDS
+                 and not is_bound_pair(words[s - 1].text, words[s].text)
+                 and words[s].start - words[0].start >= MIN_SPLIT_DISPLAY_SECONDS
+                 and following - words[s].start >= MIN_SPLIT_DISPLAY_SECONDS]
+        if not valid:
+            # No clean, readable break: a slightly longer block beats a flash.
+            result.append(caption)
+            continue
+        split = max(valid, key=lambda s: (score(words, s), -s))
+        pending[0:0] = [Caption(list(words[:split])), Caption(list(words[split:]))]
+    return result
+
+
 def release_hanging_words(
     captions: list[Caption],
     *,

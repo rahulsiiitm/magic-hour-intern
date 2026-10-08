@@ -12,28 +12,29 @@ the deterministic least-bad candidate and record degradation.
 CREATIVE vocabulary belongs to the template/policy. Ordinary portrait candidates
 are bottom-center-safe and middle-center-safe.
 
-Redline revision 8 uses `PlacementPlanner.plan_reading_line`: one horizontally
-centered reading line inside the platform safe area from `style/presets.py`
-(TikTok/Reels/Shorts union by default, or the `--preset` platform). A block moves
-only for a verified conflict (confident detector face covering at least 20% of
-the face box in 35% of its visible frames, hard occupancy, or medium-confidence
-strong-cost occupancy), takes the smallest vertical shift on the same axis, and
-returns after two consecutive clear blocks. Upper-person proxy boxes are not
-verified faces. See [TEMPLATES.md](TEMPLATES.md) for the full contract.
+Redline revision 8 uses `PlacementPlanner` face-side reading zones without an
+object grid. Only YuNet `face_directions` with confidence >= .7 are faces;
+upper-person proxies do not qualify. Every confident face has a small 2.5%
+short-side margin. Body, shoulders, microphones, cups and background objects
+are allowed under captions. Hard and strong-cost text/card occupancy and
+platform safe areas remain hard exclusions.
 
-Handwritten opts into measured face-left/right reading zones using local detected
-face evidence. A safe face-side reading zone persists across small orientation
-changes. A scene cut, subject-center displacement greater than 12% in normalized
-frame coordinates, or a face-size ratio greater than 1.3 releases the old side;
-containment and occupancy can release it at any block boundary. Placement uses
-facing-side space first and ordinary safe fallback when legible script cannot
-fit; no face/occupancy/containment gate is relaxed. Padded face intersection
-rejects a candidate outright. Direction comes from existing YuNet landmarks
-retained in analysis-cache version `vision-analyzer.v3`; fallback upper-person
-boxes do not claim a facing direction. Other templates retain their
-candidate vocabulary. Layer 3 interprets faces, subjects,
-clutter and occupancy, scores candidates and chooses anchors. Layer 4 owns text
-measurement, wrapping, fitting, non-clipping bounds and configured safe margins.
+A majority vote over confident visible YuNet faces prefers the facing side;
+unclear direction chooses the side with more horizontal space. A fixed eye-to-chin reading axis holds for the shot, and taller
+blocks grow around it. Only cuts, face-center moves greater than 12% of the
+frame, or an opposite-facing majority held for two consecutive captions release
+the axis, at block boundaries.
+A block never moves during its display. Complete blocks fit before placement,
+retaining at least 55% of authored role scale and 24px. If the side cannot fit,
+one reserved lower-center band is used and held until the next permitted reset.
+The fallback is also face/text-safe and inside the platform bounds. When a
+readable safe fit is impossible, export through the same stable lower-center
+fallback and record the constraint conflict as degraded.
+Historical sealed CreativePlans replay their approved geometry unchanged.
+
+Handwritten retains its existing subject-aware planner and safety gates.
+Other templates retain their candidate vocabulary and analysis behavior.
+Layer 3 owns placement; Layer 4 owns measured text fitting and wrapping.
 
 `placement/placement.py` and `podcast_placement.py` own default and active
 speaker/stability policies. Podcast content uses the common pipeline without a

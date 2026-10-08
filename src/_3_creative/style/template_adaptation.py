@@ -9,19 +9,13 @@ from ..palette.palette_registry import resolve_palette
 
 
 MANUAL_TEMPLATE_HORIZONTAL_INSET_RATIO = .08
-# Redline: constant thin dark edge under the existing soft shadow, relative to
-# the resolved base size so it stays proportionate at every resolution. At
-# this opacity local readability treats it as an existing dark edge and does
-# not add per-caption backing boxes.
-REDLINE_OUTLINE_RATIO = .04
-REDLINE_OUTLINE_ALPHA = 200
 
 
 def apply_template_execution_settings(style, layout, template, video_info=None, *, platform=None):
     """Resolve reusable palette/layout controls, never source-derived styling.
 
     ``platform`` names a vertical-feed safe area (tiktok/reels/shorts); None
-    satisfies all of them. Only reading-line templates consume it.
+    satisfies all of them. Reading-line and kinetic templates consume it.
     """
     if template.listed and video_info is not None:
         # Resolve the usable canvas before chunk fitting, row measurement and
@@ -29,7 +23,7 @@ def apply_template_execution_settings(style, layout, template, video_info=None, 
         # this same inset. Stronger portrait/platform/user margins still win.
         layout = replace(layout, margin_x=max(layout.margin_x,
             ceil(video_info.width * MANUAL_TEMPLATE_HORIZONTAL_INSET_RATIO)))
-    if template.reading_line_placement and video_info is not None:
+    if (template.reading_line_placement or template.kinetic_grammar) and video_info is not None:
         from .presets import resolve_platform_safe_area
         area = resolve_platform_safe_area(platform, video_info.width, video_info.height)
         # Centered text needs symmetric clearance from the wider side inset
@@ -67,12 +61,12 @@ def apply_template_execution_settings(style, layout, template, video_info=None, 
     if template.kinetic_grammar:
         # Redline builds land on speech onset, including very short first words.
         # This changes visual reveal only; canonical word times are untouched.
-        # A constant thin dark edge plus the soft shadow keeps white and red
-        # legible over bright or busy frames without per-caption backing boxes.
-        style = replace(style, perceptual_word_offset_ms=0, outline_color="#000000",
+        # Clean type: no outline and no backing box; the existing soft shadow
+        # separates text from the frame.
+        style = replace(style, perceptual_word_offset_ms=0,
                         neutral_accent_punctuation=True,
-                        outline_width=max(1, round(style.font_size * REDLINE_OUTLINE_RATIO)),
-                        outline_alpha=REDLINE_OUTLINE_ALPHA)
+                        outline_width=0, outline_alpha=0,
+                        backplate_enabled=False, backplate_alpha=0)
     if template.handwritten_grammar:
         style = replace(style, outline_width=0, outline_alpha=0,
                         numeric_font_path=style.font_path,
@@ -147,8 +141,11 @@ def adapt_template_plans(plans, template, word_prominence=None, *, style=None, l
     for i in eligible:
         if len(selected) >= budget:
             break
-        if any(abs(i-j) <= 1 or abs(ranked[i].caption.start-ranked[j].caption.start)
-               < template.emphasis_gap_seconds for j in selected):
+        # Redline blocks are 1-4 words, so spacing is by time: neighbouring
+        # blocks may both carry an accent when their onsets are far enough apart.
+        if any((abs(i-j) <= 1 and not template.kinetic_grammar)
+               or abs(ranked[i].caption.start-ranked[j].caption.start) < template.emphasis_gap_seconds
+               for j in selected):
             continue
         candidates = [k for k in ranked[i].primary_span
                       if clean_token(ranked[i].caption.words[k].text) not in STOPWORDS | V3_HERO_REJECT
@@ -157,8 +154,14 @@ def adapt_template_plans(plans, template, word_prominence=None, *, style=None, l
             # Existing acoustic prominence breaks ties within a semantic span.
             scores = word_prominence[i] if word_prominence and i < len(word_prominence) else ()
             if template.kinetic_grammar:
-                from .redline_treatments import select_redline_focus
-                focus = select_redline_focus(ranked[i], candidates, scores)
+                from .redline_treatments import select_redline_focus, repeats_accented_family
+                # A word family already in red ("ambition" -> "ambitious") is
+                # no longer new information; the block's next-best word may carry
+                # the accent instead ("the POWER of ambition").
+                accented = [ranked[j].caption.words[k].text for j, k in selected.items()]
+                fresh = [k for k in candidates
+                         if not repeats_accented_family(ranked[i].caption.words[k].text, accented)]
+                focus = select_redline_focus(ranked[i], fresh, scores) if fresh else None
                 if focus is not None:
                     selected[i] = focus
             else:

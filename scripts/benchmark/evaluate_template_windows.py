@@ -215,6 +215,51 @@ def probe(args):
               f"{info.duration:.2f}s", "faststart" if data.find(b"moov") < data.find(b"mdat") else "moov-at-end")
 
 
+def placement_report(args):
+    """Report sealed block axes; changing block height is not a position move."""
+    _, selected = windows(args.manifest, args.window)
+    folder = args.output / args.label
+    report, lines = {}, [f"# {args.label} placement", ""]
+    for window in selected:
+        data = json.loads((folder / f"{window['id']}.creative-plan.json").read_text(encoding='utf-8'))
+        video = data['execution']['execution_video_info']['fields']
+        rows, previous, changes = [], None, []
+        for i, caption in enumerate(data['captions']):
+            p = caption['placement']
+            if p is None:
+                raise ValueError(f"{window['id']} block {i}: missing sealed placement")
+            cx, cy = p['x']+p['width']/2, p['y']+p['height']/2
+            axis = (p['name'],cx,cy)
+            changed = previous is not None and (axis[0] != previous[0] or
+                abs(cx-previous[1]) > 1 or abs(cy-previous[2]) > 1)
+            row = dict(block=i,start=caption['start'],text=' '.join(caption['words']),
+                side=p['name'],center_x=cx,line_y=cy,line_y_fraction=round(cy/video['height'],4),
+                block_height=p['height'],position_changed=changed,reason=p['change_reason'],
+                degraded=p['degraded'],fallback_reason=p['fallback_reason'],
+                side_changed=previous is not None and axis[0] != previous[0],
+                line_changed=previous is not None and abs(cy-previous[2]) > 1)
+            rows.append(row)
+            if changed:
+                changes.append(dict(block=i,reason=p['change_reason']))
+            previous = axis
+        report[window['id']] = dict(position_changes=len(changes),
+            side_changes=sum(r['side_changed'] for r in rows),
+            line_changes=sum(r['line_changed'] for r in rows),
+            degraded_blocks=sum(r['degraded'] for r in rows),changes=changes,blocks=rows)
+        lines += [f"## {window['id']}: {len(changes)} position changes", "",
+                  "| Block | Start | Side | Reading line (px / frame) | Block height | Reason | Degraded reason | Text |",
+                  "|---|---|---|---|---|---|---|---|"]
+        lines += [f"| {r['block']} | {r['start']:.2f}s | {r['side']} | {r['line_y']:.1f} / {r['line_y_fraction']:.1%} | {r['block_height']} | {r['reason']} | {r['fallback_reason'] if r['degraded'] else '-'} | {r['text'].replace('|','/')} |" for r in rows]
+        lines += ["",f"[Video]({(folder / (window['id']+'.mp4')).resolve().as_posix()})",""]
+        lines += [f"[Comparison: {p.stem}]({p.resolve().as_posix()})" for p in
+                  sorted((args.output/'compare').glob(f"{window['id']}_*_vs_{args.label}.mp4"))]
+        lines += ["",f"![Phone sheet]({(folder / (window['id']+'_sheet.png')).resolve().as_posix()})",""]
+        print(window['id'],len(changes),'changes',changes)
+    (folder/'placement-report.json').write_text(json.dumps(report,indent=2),encoding='utf-8')
+    (folder/'placement-report.md').write_text('\n'.join(lines),encoding='utf-8')
+    print(folder/'placement-report.md')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--manifest", type=Path, default=MANIFEST)
@@ -227,7 +272,7 @@ def main():
     p.add_argument("--template", default="redline_kinetic")
     p.add_argument("--code-ref", help="Render with another git revision's runtime code")
     p.add_argument("--platform", choices=["tiktok", "reels", "shorts"])
-    for name in ("sheets", "probe"):
+    for name in ("sheets", "probe", "placement-report"):
         commands.add_parser(name).add_argument("--label", required=True)
     p = commands.add_parser("compare", help="Labelled side-by-side videos")
     p.add_argument("--before", required=True)
@@ -239,7 +284,7 @@ def main():
     p.add_argument("--times", nargs="+", type=float, required=True, help="Window-relative seconds")
     args = parser.parse_args()
     {"prepare": prepare, "render": render, "sheets": sheets, "compare": compare, "accents": accents,
-     "competitors": competitors, "probe": probe}[args.command](args)
+     "competitors": competitors, "probe": probe, "placement-report": placement_report}[args.command](args)
 
 
 if __name__ == "__main__":
