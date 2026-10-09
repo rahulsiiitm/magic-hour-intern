@@ -205,6 +205,7 @@ All imported faces below were supplied in the local library. Font metadata and l
 | `great_vibes_regular` | `GreatVibes-Regular.ttf` | OFL-1.1 |
 | `library_hachi_maru_pop_hachimarupop_regular` | `Hachi_Maru_Pop/HachiMaruPop-Regular.ttf` | OFL-1.1 |
 | `instrument_serif_italic` | `InstrumentSerif-Italic.ttf` | OFL-1.1 |
+| `library_im_fell_english_imfeenrm28p` | `IM_Fell_English/IMFeENrm28P.ttf` | OFL-1.1 |
 | `library_inter_inter_italic_variablefont_opsz_wght` | `Inter/Inter-Italic-VariableFont_opsz,wght.ttf` | OFL-1.1 |
 | `library_inter_inter_variablefont_opsz_wght` | `Inter/Inter-VariableFont_opsz,wght.ttf` | OFL-1.1 |
 | `library_inter_static_inter_18pt_black` | `Inter/static/Inter_18pt-Black.ttf` | OFL-1.1 |

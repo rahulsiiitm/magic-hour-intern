@@ -79,6 +79,11 @@ READING_LINE_COST_CONFLICT = .35 * CONFIDENCE_MEDIUM
 # After moving away, return to the primary line only after this many
 # consecutive blocks in which it is clear (prevents ping-pong).
 READING_LINE_RETURN_BLOCKS = 2
+# Card evidence that runs off three frame edges (full width, touching the top or
+# bottom) and is this tall is a background plane such as a desk or floor, not an
+# overlay: its luminance edge exists on one side only. Overlay cards are closed
+# rectangles; full-width lower thirds are thinner than this.
+READING_LINE_PLANE_MIN_HEIGHT = .15
 NO_PERSON_BASELINE_PRIORITY = {
     "bottom-center": 0,
     "top-center": 1,
@@ -830,7 +835,8 @@ class PlacementPlanner:
             ))
         return planned
 
-    def plan_reading_line(self, captions, analyses, caption_sizes, *, safe_area):
+    def plan_reading_line(self, captions, analyses, caption_sizes, *, safe_area, anchor=None,
+                          anchor_inset=0):
         """Hold every block on one horizontally centered reading line.
 
         The primary position centers each block on a lower-middle line inside
@@ -840,11 +846,24 @@ class PlacementPlanner:
         shift on the same centered axis that clears the conflict, keeps that
         line while it stays clear, and returns to the primary line only after
         consecutive clear blocks. Deterministic; no face chasing.
+
+        ``anchor`` = (edge, fraction) pins that block edge ("top", "center",
+        "bottom") at a fraction of frame height instead of the default line.
+        ``anchor_inset`` is the effect padding inside the measured block, so the
+        anchored edge is the text box rather than its shadow margin.
         """
         if len(captions) != len(caption_sizes):
             raise ValueError("Every caption must have one measured bounding box.")
         analyses = sorted(analyses, key=lambda frame: frame.timestamp)
         timestamps = [frame.timestamp for frame in analyses]
+        track, self.occupancy_track = self.occupancy_track, _without_background_planes(self.occupancy_track)
+        try:
+            return self._plan_reading_line(captions, analyses, timestamps, caption_sizes,
+                                           safe_area, anchor, anchor_inset)
+        finally:
+            self.occupancy_track = track
+
+    def _plan_reading_line(self, captions, analyses, timestamps, caption_sizes, safe_area, anchor, anchor_inset):
         portrait = self.video.height > self.video.width
         line = (READING_LINE_PORTRAIT if portrait else READING_LINE_LANDSCAPE) * self.video.height
         top = int(np.ceil(self.video.height * safe_area.top))
@@ -859,6 +878,10 @@ class PlacementPlanner:
             height = min(int(height), bottom - top)
             x = (self.video.width - width) // 2
             low, high = top + height / 2, bottom - height / 2
+            if anchor is not None:
+                edge, fraction = anchor
+                line = fraction * self.video.height + {"top": height / 2 - anchor_inset, "center": 0.,
+                                                       "bottom": anchor_inset - height / 2}[edge]
             primary_center = max(low, min(high, line))
             evaluated = {}
 
@@ -1706,3 +1729,23 @@ def plan_normal_mode_placements(
         )
 
     return placement_plans
+
+
+def _without_background_planes(track):
+    """Occupancy evidence without full-bleed card detections (reading line only).
+
+    A transient-card region that spans the full frame width, touches the top or
+    bottom edge and is at least READING_LINE_PLANE_MIN_HEIGHT tall is bounded by
+    the frame on three sides; it is a flat background surface (desk, floor,
+    sky), not a burned-in card. Other detectors and closed cards are kept.
+    """
+    if not track or not track.regions:
+        return track
+    from dataclasses import replace as _replace
+
+    def plane(region):
+        x0, y0, x1, y1 = region.rect
+        return (region.detector_id.startswith("transient_card") and x0 <= .01 and x1 >= .99
+                and (y0 <= .01 or y1 >= .99) and y1 - y0 >= READING_LINE_PLANE_MIN_HEIGHT)
+    kept = tuple(r for r in track.regions if not plane(r))
+    return track if len(kept) == len(track.regions) else _replace(track, regions=kept)

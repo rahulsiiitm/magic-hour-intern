@@ -163,6 +163,9 @@ class CaptionPlan:
     resolved_word_styles: tuple[ResolvedWordStyle, ...] = ()
     design_intensity: str = ""
     design_composition: str = ""
+    # Resolved display end after the last word (a template hold); None ends
+    # the block at its last word as before. Never extends past the next block.
+    hold_until: float | None = None
 
     @property
     def keywords(self) -> list[str]:
@@ -576,6 +579,16 @@ class StyleConfig:
     # Leading/trailing punctuation of an accent-colored word keeps the base
     # font color ("CHANGED" red, "." white). Historical plans default to off.
     neutral_accent_punctuation: bool = False
+    # Centered dark-glow color; historical plans default to black.
+    black_glow_color: tuple[int, int, int] = (0, 0, 0)
+    # CSS text-shadow paint order (drop shade beneath the dark and color
+    # glows). Historical plans keep glow beneath the drop shade.
+    shadow_under_glow: bool = False
+    # Display-only typographic quotes, apostrophes, ellipses and dashes.
+    smart_punctuation: bool = False
+    # Apply primary tracking to resolved per-word font paths as well
+    # (historical resolved roles were measured without tracking).
+    resolved_font_tracking: bool = False
 
     def __post_init__(self):
         if self.text_blend_mode not in ("normal", "difference"):

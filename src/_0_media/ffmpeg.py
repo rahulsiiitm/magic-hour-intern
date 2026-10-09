@@ -12,6 +12,7 @@ import re
 import subprocess
 import sys
 from dataclasses import dataclass
+from fractions import Fraction
 from functools import lru_cache
 from pathlib import Path
 
@@ -213,6 +214,28 @@ def _parse_fps(stderr: str) -> float:
     if not match:
         raise ValueError("Could not determine video FPS from FFmpeg output.")
     return float(match.group(1))
+
+
+_NTSC_BASES = (24, 30, 48, 60, 120)
+
+
+def exact_frame_rate(fps: float | Fraction) -> Fraction:
+    """Exact rational frame rate for a probed (rounded) FPS value.
+
+    FFmpeg reports rates to two decimals, so 23.98 means 24000/1001. Integer
+    and NTSC rates snap exactly; anything else keeps its reported value.
+    """
+    if isinstance(fps, Fraction):
+        return fps
+    if fps <= 0:
+        raise ValueError(f"Frame rate must be positive, got {fps}")
+    if abs(fps - round(fps)) < 0.005:
+        return Fraction(round(fps))
+    for base in _NTSC_BASES:
+        ntsc = Fraction(base * 1000, 1001)
+        if abs(fps - float(ntsc)) < 0.005:
+            return ntsc
+    return Fraction(fps).limit_denominator(1000)
 
 
 def _parse_rotation(stderr: str) -> float:

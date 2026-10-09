@@ -744,7 +744,12 @@ def run_pipeline(
             chunk_style = apply_caption_style_preset(replace(resolved_style,numeric_font_path=""),chunk_preset)
             chunk_engine = LayoutEngine(video_info,chunk_style,resolved_layout,
                 composition_policy=replace(composition_policy,hero_uppercase=True))
-        if style_behavior.progressive_reveal and config.phrase_aware_chunking:
+        if template_selection is not None and template_selection.template.clause_char_limits:
+            # Reference segmentation: clause punctuation, then a character budget.
+            from src._2_speech.caption_chunker import chunk_clause_char_blocks
+            min_chars, max_chars = template_selection.template.clause_char_limits
+            captions = chunk_clause_char_blocks(words, min_chars=min_chars, max_chars=max_chars)
+        elif style_behavior.progressive_reveal and config.phrase_aware_chunking:
             # PHRASE_AWARE_CHUNKING_V2: global DP optimisation.
             from src._2_speech.caption_chunker_v2 import phrase_chunk_words
             line_count = lambda caption: chunk_engine.dynamic_line_count(
@@ -1107,10 +1112,13 @@ def run_pipeline(
                             ]
                             if template_selection is not None and template_selection.template.reading_line_placement:
                                 from src._3_creative.style.presets import resolve_platform_safe_area
+                                from src._3_creative.typography.typography import shadow_padding
                                 placement_plans = planner.plan_reading_line(
                                     plans, analyses, caption_sizes,
                                     safe_area=resolve_platform_safe_area(
-                                        config.platform, video_info.width, video_info.height))
+                                        config.platform, video_info.width, video_info.height),
+                                    anchor=template_selection.template.reading_line_anchor,
+                                    anchor_inset=shadow_padding(resolved_style))
                                 planner_type = "reading-line"
                             else:
                                 placement_plans = planner.plan(plans, analyses, caption_sizes)
@@ -1643,6 +1651,12 @@ def run_pipeline(
         if template_selection is not None and template_selection.template.rail_grammar:
             from src._3_creative.style.serif_occlusion import compile_headline_occlusion
             compositor_settings = compile_headline_occlusion(states, plans, video_info, analyses, subject_records)
+        if (template_selection is not None and template_selection.template.frame_exact_export
+                and not compositor_settings.get("behind_subject")
+                and not compositor_settings.get("headline_blocks")):
+            # Composite on the exact export clock (sealed for replay); fractional
+            # sources otherwise show each frame a composite ~1.5 frames old.
+            compositor_settings = {**compositor_settings, "frame_exact_output": True}
         from src._3_creative.planning.creative_plan_compiler import finalize_creative_plan
         creative_plan = finalize_creative_plan(creative_plan,
             states=states, plans=plans, style=resolved_style, layout=resolved_layout,

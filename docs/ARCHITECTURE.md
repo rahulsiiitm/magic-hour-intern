@@ -67,6 +67,15 @@ Unsealed older canonical plans retain reconstruction compatibility. Older contex
 files retain a loading adapter and may require ordinary speech preparation; they
 are not sealed execution artifacts.
 
+Progressive-reveal exports composite on a filled 30+ FPS clock and convert to
+fractional source rates (23.98, 23.16, 29.97 FPS) at encode, which shows each
+frame a composite about 1.5 frames old. The opt-in compositor flag
+`frame_exact_output` composites directly on the exact rational source rate
+instead (normal compositing only; behind-subject and headline occlusion are
+rejected). Templates opt in through `CaptionTemplateSpec.frame_exact_export`;
+the flag is sealed in the plan's compositor settings, so replay exports on the
+same clock. Integer-rate sources and all other templates are unchanged.
+
 ## Existing optional contextual planning
 
 CREATIVE without a manual template may use `planning/creative_planning/` for

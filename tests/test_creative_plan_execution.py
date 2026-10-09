@@ -42,11 +42,11 @@ def test_cut_trim_and_resolved_support_survive_finalization_and_serialization(tm
     assert loaded.execution_safety["cut_tail_trimming"]["trim_records"] == trim
 
 
-def test_six_launch_templates_are_manual_and_auto_has_no_catalog_dependency():
+def test_launch_templates_are_manual_and_auto_has_no_catalog_dependency():
     import inspect
     from src.pipeline import run_pipeline
     from src._3_creative.style.template_registry import LAUNCH_TEMPLATE_IDS
-    assert len(LAUNCH_TEMPLATE_IDS) == 6
+    assert len(LAUNCH_TEMPLATE_IDS) == 7
     source = inspect.getsource(run_pipeline)
     assert "resolve_production_template(\n                content_style_profile" not in source
     assert "auto_template=" not in source

@@ -66,6 +66,20 @@ def format_display_tokens(
     return formatted
 
 
+def smart_punctuation(text: str) -> str:
+    """Typographic punctuation for display: ... -> ellipsis, -- -> em dash,
+    ' -> right single quote (apostrophe), " -> curly double quotes."""
+    text = text.replace("...", "…").replace("--", "—")
+    result = []
+    for index, char in enumerate(text):
+        if char == '"':
+            following = text[index + 1:index + 2]
+            result.append("“" if following.isalnum() else "”")
+        else:
+            result.append("’" if char == "'" else char)
+    return "".join(result)
+
+
 def _clean_token_text(raw: str) -> str:
     text = raw.strip()
     text = re.sub(r"\s+([,.;:!?%])", r"\1", text)

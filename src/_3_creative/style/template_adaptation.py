@@ -89,6 +89,24 @@ def apply_template_execution_settings(style, layout, template, video_info=None, 
                         highlight_color=style.font_color, numeric_font_path=style.font_path,
                         font_size=min(style.font_size,64))
         layout = replace(layout, max_lines=4, max_scale=1.)
+    if template.font_height_ratio is not None and video_info is not None:
+        # Fixed reference size (CSS cqh): no auto-shrink or scale range.
+        size = max(1, round(video_info.height * template.font_height_ratio))
+        style = replace(style, font_size=size,
+                        shadow_offset=max(0, round(size * template.preset.shadow_offset_ratio)),
+                        shadow_blur=round(size * template.preset.shadow_blur_ratio, 2))
+        layout = replace(layout, min_scale=1., max_scale=1.)
+    if template.balanced_row_width_ratio is not None:
+        # One face and color per block; size alone marks a selected word.
+        # Words reveal on their own onset; no outline, core glow or backing.
+        style = replace(style, normal_scale=1., active_scale_delta=0.,
+                        creative_accent_roles=(), numeric_font_path=style.font_path,
+                        opening_fade_duration_ms=0, accent_active_only=False,
+                        optical_core_glow_enabled=False, perceptual_word_offset_ms=0,
+                        resolved_font_tracking=True, outline_width=0, outline_alpha=0,
+                        backplate_enabled=False, backplate_alpha=0)
+        # The reference row limit holds in portrait as well.
+        layout = replace(layout, max_lines=template.max_lines or layout.max_lines)
     return style, layout
 
 
@@ -121,6 +139,9 @@ def adapt_template_plans(plans, template, word_prominence=None, *, style=None, l
     if template.handwritten_grammar and plans and all(
             any(reason.startswith("handwritten:") for reason in p.prominence_reasons)
             for p in plans):
+        return list(plans)
+    if template.balanced_row_width_ratio is not None and plans and all(
+            "balanced-rows:resolved" in p.prominence_reasons for p in plans):
         return list(plans)
     if template.handwritten_grammar:
         from .handwritten_treatments import compile_handwritten_treatments
@@ -180,7 +201,33 @@ def adapt_template_plans(plans, template, word_prominence=None, *, style=None, l
     if template.kinetic_grammar:
         from .redline_treatments import compile_redline_treatments
         return compile_redline_treatments(adapted, template, style=style, layout=layout, video_info=video_info)
+    if template.hold_gap_seconds is not None:
+        adapted = hold_until_next(adapted, template.hold_gap_seconds,
+                                  video_info.duration if video_info is not None else float("inf"))
+    if template.balanced_row_width_ratio is not None:
+        if style is None or layout is None or video_info is None:
+            raise ValueError("Balanced row planning requires resolved style, layout and video dimensions")
+        from .balanced_row_treatments import compile_balanced_row_treatments
+        return compile_balanced_row_treatments(adapted, template, style=style, layout=layout,
+                                               video_info=video_info)
     return adapted
+
+
+def hold_until_next(plans, max_gap, duration):
+    """Gap-free display: hold a block to the next onset when the gap is at most
+    ``max_gap``, otherwise ``max_gap`` past its last word (capped at the end of
+    the video). Word timings are unchanged; blocks never overlap.
+    """
+    result = []
+    for i, plan in enumerate(plans):
+        end = plan.caption.end
+        following = plans[i + 1].caption.start if i + 1 < len(plans) else None
+        if following is not None:
+            hold = None if following <= end else following if following - end <= max_gap else end + max_gap
+        else:
+            hold = min(end + max_gap, duration) if duration > end else None
+        result.append(replace(plan, hold_until=hold))
+    return result
 
 
 def resolve_monochrome_polarity(states, plans, style, video, analyses):

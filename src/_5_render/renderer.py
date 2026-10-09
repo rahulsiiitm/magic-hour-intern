@@ -212,8 +212,14 @@ class SubtitleRenderer:
                      (0, 0, 0, round(self.style.shadow_alpha * word.opacity)))
         shadow = shadow.filter(ImageFilter.GaussianBlur(self.style.shadow_blur))
 
-        if getattr(self.style, "white_glow_enabled", False):
-            glow = Image.new("RGBA", shadow.size)
+        # A blur also spreads the RGB of fully transparent pixels. In CSS mode
+        # the transparent canvas carries the glow's own color, so a white bloom
+        # stays white at its edges instead of fading through gray.
+        css_layers = self.style.shadow_under_glow
+
+        def white_glow():
+            glow = Image.new("RGBA", shadow.size,
+                             (*self.style.white_glow_color, 0) if css_layers else 0)
             glow_draw = ImageDraw.Draw(glow)
             for word, run, x, y in runs:
                 if getattr(word, "resolved_glow_alpha", None) is not None:
@@ -232,17 +238,33 @@ class SubtitleRenderer:
             img.alpha_composite(glow, (left, top))
 
         # Centered black glow: explicitly configured from Layer 3 styling directives
-        if getattr(self.style, "black_glow_enabled", True):
-            black_glow = Image.new("RGBA", shadow.size)
+        def black_glow():
+            black_glow = Image.new("RGBA", shadow.size,
+                                   (*self.style.black_glow_color, 0) if css_layers else 0)
             bg_draw = ImageDraw.Draw(black_glow)
             bg_alpha_base = getattr(self.style, "black_glow_alpha", 215)
             bg_blur_ratio = getattr(self.style, "black_glow_blur_ratio", 0.08)
             for word, run, x, y in runs:
                 bg_alpha = round(bg_alpha_base * word.opacity)
-                run.draw(bg_draw, (x - left, y - top), (0, 0, 0, bg_alpha))
+                run.draw(bg_draw, (x - left, y - top), (*self.style.black_glow_color, bg_alpha))
             bg_blur = max(1.5, round(self.style.font_size * bg_blur_ratio, 2))
             black_glow = black_glow.filter(ImageFilter.GaussianBlur(bg_blur))
             img.alpha_composite(black_glow, (left, top))
+
+        white_enabled = getattr(self.style, "white_glow_enabled", False)
+        black_enabled = getattr(self.style, "black_glow_enabled", True)
+        if self.style.shadow_under_glow:
+            # CSS text-shadow order: drop shade, dark glow, then color bloom.
+            img.alpha_composite(shadow, (left, top))
+            if black_enabled:
+                black_glow()
+            if white_enabled:
+                white_glow()
+        else:
+            if white_enabled:
+                white_glow()
+            if black_enabled:
+                black_glow()
 
         # Optical core glow: explicitly configured from Layer 3 edge treatment directives
         core_glow_enabled = getattr(self.style, "optical_core_glow_enabled", None)
@@ -261,7 +283,8 @@ class SubtitleRenderer:
             core_glow = core_glow.filter(ImageFilter.GaussianBlur(core_blur))
             img.alpha_composite(core_glow, (left, top))
 
-        img.alpha_composite(shadow, (left, top))
+        if not self.style.shadow_under_glow:
+            img.alpha_composite(shadow, (left, top))
         layer = Image.new("RGBA", shadow.size)
         draw = ImageDraw.Draw(layer)
         for word, run, x, y in runs:

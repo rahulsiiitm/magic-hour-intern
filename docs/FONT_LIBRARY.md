@@ -2,8 +2,9 @@
 
 The font registry contains 292 file-backed faces: 266 newly supplied files in 37
 family folders and 26 retained compatibility faces. Across both sets there are
-45 families. Existing font keys, preset assignments and optical corrections are
-preserved. New keys start with `library_` and encode their relative file path.
+45 families. Later additions: IM Fell English Regular (OFL, Igino Marini, from
+Google Fonts `google/fonts/ofl/imfellenglish`) for the Sara template. Existing
+font keys, preset assignments and optical corrections are preserved. New keys start with `library_` and encode their relative file path.
 Distinct static and variable files remain separately inspectable; duplicate
 family names do not overwrite existing keys.
 

@@ -32,6 +32,17 @@ readable safe fit is impossible, export through the same stable lower-center
 fallback and record the constraint conflict as degraded.
 Historical sealed CreativePlans replay their approved geometry unchanged.
 
+Sara uses the reading-line planner (`plan_reading_line`) with a template anchor:
+its text box (inside the measured effect padding) has its top edge at 62% of
+frame height, centered. Blocks move only for verified conflicts (confident
+faces, hard/strong-cost occupancy, safe areas), by the smallest vertical shift,
+and return after two clear blocks. Redline's face-side composition is not
+reused because it would change Sara's centered layout. Card evidence that
+spans the full width, runs off the top or bottom edge and is at least 15% of
+the frame tall is treated as a background plane (desk, floor), not an overlay,
+for this planner only. A block taller than the space to the platform safe area
+is clamped upward on the same axis.
+
 Handwritten retains its existing subject-aware planner and safety gates.
 Other templates retain their candidate vocabulary and analysis behavior.
 Layer 3 owns placement; Layer 4 owns measured text fitting and wrapping.

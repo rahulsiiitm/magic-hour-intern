@@ -237,6 +237,58 @@ def split_long_captions(captions: list[Caption], *, max_words: int) -> list[Capt
     return result
 
 
+_CLOSING_QUOTES = ('"', "”", "’", "»")
+_CLAUSE_ENDS = tuple(base + quote for base in (
+    ".", "?", "!", "...", "…", "؟", "۔", "。", "？", "！",
+    ",", ";", ":", "،", "؛", "、", "，", "；", "：")
+    for quote in ("", *_CLOSING_QUOTES))
+
+
+def chunk_clause_char_blocks(words: list[Word], *, min_chars: int, max_chars: int) -> list[Caption]:
+    """Clause-bounded character-budget blocks (tscaps boundary + limit-by-chars).
+
+    Blocks end after sentence or clause punctuation. Each clause is then cut
+    greedily: grow to ``max_chars`` (characters including single spaces), then
+    retreat only as far as needed for the remaining tail to reach ``min_chars``.
+    A tail too short on its own joins the current block. Word objects and
+    timestamps are unchanged.
+    """
+    clauses, current = [], []
+    for word in words:
+        current.append(word)
+        if word.text.strip().endswith(_CLAUSE_ENDS):
+            clauses.append(current)
+            current = []
+    if current:
+        clauses.append(current)
+
+    def weight(clause, start, end):
+        return 0 if end <= start else (end - start - 1) + sum(len(w.text.strip()) for w in clause[start:end])
+
+    captions = []
+    for clause in clauses:
+        n, start = len(clause), 0
+        while start < n:
+            high = start + 1
+            while high < n and weight(clause, start, high + 1) <= max_chars:
+                high += 1
+            if high == n:
+                end = n
+            else:
+                low = start + 1
+                while low <= high and weight(clause, start, low) < min_chars:
+                    low += 1
+                if low > high:
+                    end = high
+                else:
+                    # Without boundary scores the last valid cut wins.
+                    valid = [k for k in range(low, high + 1) if weight(clause, k, n) >= min_chars]
+                    end = valid[-1] if valid else n
+            captions.append(Caption(list(clause[start:end])))
+            start = end
+    return captions
+
+
 def release_hanging_words(
     captions: list[Caption],
     *,

@@ -33,7 +33,7 @@ def fixture():
 
 def test_identity_registered_faces_no_genre_routing_and_restrained_motion():
     template, _, style, layout, _ = fixture()
-    assert len(LAUNCH_TEMPLATE_IDS) == 6 and template.version == 3
+    assert len(LAUNCH_TEMPLATE_IDS) == 7 and template.version == 3
     assert 'tech-premium' not in TEMPLATE_CATALOG
     assert resolve_production_template(explicit_template='handwritten_hero').template is template
     support = FONT_REGISTRY[template.preset.primary_font]

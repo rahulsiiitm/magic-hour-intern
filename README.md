@@ -2,7 +2,7 @@
 
 Local word-timed captions with shared understanding, speech, creative planning,
 measured layout and deterministic rendering. Product modes are NORMAL and CREATIVE;
-CREATIVE supports six manual templates. Auto Designer is future work.
+CREATIVE supports seven manual templates. Auto Designer is future work.
 
 Requires Python 3.10+ and the declared dependencies. From a source checkout:
 
