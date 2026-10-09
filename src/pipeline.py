@@ -698,7 +698,8 @@ def run_pipeline(
         try:
             _release_gpu_cache()
             analysis_config = config.vision
-            if template_selection is not None and template_selection.template.kinetic_grammar:
+            if template_selection is not None and (template_selection.template.kinetic_grammar
+                    or config.sara_placement_policy == "face-side"):
                 # Redline protects detector faces, not the shared upper-head
                 # expansion. Placement adds its own small face clearance.
                 analysis_config = replace(config.vision, face_margin_x=0., face_margin_y=0.)
@@ -1104,7 +1105,8 @@ def run_pipeline(
                                 planner_kwargs["face_clearance_ratio"] = .045
                                 planner_kwargs["subject_reading_zone"] = True
                                 planner_kwargs["person_safe_threshold"] = PERSON_SAFE_THRESHOLD
-                            if template_selection is not None and template_selection.template.kinetic_grammar:
+                            if template_selection is not None and (template_selection.template.kinetic_grammar
+                                    or config.sara_placement_policy == "face-side"):
                                 from src._3_creative.style.presets import resolve_platform_safe_area
                                 planner_kwargs["face_side_only"] = True
                                 planner_kwargs["safe_area"] = resolve_platform_safe_area(
@@ -1123,7 +1125,10 @@ def run_pipeline(
                             caption_sizes = [
                                 placement_engine.measure_dynamic_caption(plan) for plan in plans
                             ]
-                            if template_selection is not None and template_selection.template.reading_line_placement:
+                            if config.sara_placement_policy == "face-side":
+                                placement_plans = planner.plan_fixed_face_side(plans,analyses,caption_sizes)
+                                planner_type = "sara-face-side"
+                            elif template_selection is not None and template_selection.template.reading_line_placement:
                                 from src._3_creative.style.presets import resolve_platform_safe_area
                                 from src._3_creative.typography.typography import shadow_padding
                                 placement_plans = planner.plan_reading_line(
@@ -1159,6 +1164,8 @@ def run_pipeline(
                     vision_analysis_seconds,
                 )
             except Exception as exc:
+                if config.sara_placement_policy == "face-side":
+                    raise RuntimeError("Sara face-side placement failed without changing its composition: " + str(exc)) from exc
                 if template_selection is not None and template_selection.template.kinetic_grammar:
                     from src._3_creative.style.presets import resolve_platform_safe_area
                     # Evidence/fit failures must export through the same held

@@ -36,8 +36,19 @@ Sara uses the reading-line planner (`plan_reading_line`) with a template anchor:
 its text box (inside the measured effect padding) has its top edge at 62% of
 frame height, centered. Blocks move only for verified conflicts (confident
 faces, hard/strong-cost occupancy, safe areas), by the smallest vertical shift,
-and return after two clear blocks. Redline's face-side composition is not
-reused because it would change Sara's centered layout. Card evidence that
+and return after two clear blocks. This is Sara Classic and remains the default.
+Explicit `--sara-placement-policy face-side` reuses Redline's YuNet face
+tracking, facing-side selection, lip axis and permitted reset rules. It moves
+Sara's complete unchanged composition; no Redline typography fitter runs.
+One tracking epoch reserves the largest measured Sara block.
+The held face's envelope defines its inner edge. Other faces keep their
+hard exclusions; they do not push that edge beyond the farthest person.
+Face selection remains Redline's dominant initial face, without active-speaker attribution.
+If any block has no reliable face or cannot fit beside it, the epoch holds bottom-center-safe
+instead of alternating side and fallback between captions. Occupancy-conflicted
+fallbacks are labeled degraded; a composition too large for safe fallback fails
+without resizing. Sara's bounded holds are respected. Classic and Redline's
+existing routes remain unchanged. For Sara Classic, card evidence that
 spans the full width, runs off the top or bottom edge and is at least 15% of
 the frame tall is treated as a background plane (desk, floor), not an overlay,
 for this planner only. A block taller than the space to the platform safe area

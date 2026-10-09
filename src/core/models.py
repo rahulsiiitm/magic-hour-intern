@@ -710,9 +710,22 @@ class PipelineConfig:
     subtitle_mode: SubtitleMode | str = "creative"
     # Stage 2 shadow execution: compile CreativePlan alongside runtime and verify equivalence
     creative_plan_shadow: bool = False
+    # Sara's authored placement remains the default; face-side is explicit opt-in.
+    sara_placement_policy: str = "classic"
 
     def __post_init__(self) -> None:
         from .._3_creative.planning.creative_planning.provider import resolve_local_model, resolve_local_vision_model
+        if self.sara_placement_policy not in {"classic", "face-side"}:
+            raise ValueError("sara_placement_policy must be classic or face-side")
+        if self.sara_placement_policy == "face-side":
+            if self.caption_style_preset != "sara":
+                raise ValueError("Sara face-side placement requires the sara template")
+            if (self.layout_position_is_manual or self.placement_engine != "legacy"
+                    or self.ai_creative or self.ai_palette or self.behind_subject
+                    or self.creative_plan or self.subtitle_mode == "normal"):
+                raise ValueError("Sara face-side placement requires automatic creative Sara without a competing layout/material route")
+            self.smart_placement = True
+            self.smart_placement_is_manual = True
         if self.caption_accent_color is not None:
             if not isinstance(self.caption_accent_color, str) or not re.fullmatch(r"#[0-9a-fA-F]{6}", self.caption_accent_color):
                 raise ValueError("caption_accent_color must be #RRGGBB")

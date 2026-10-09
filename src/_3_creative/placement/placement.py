@@ -53,6 +53,7 @@ MOTION_UNSAFE_THRESHOLD = 0.60
 # frames that marks a cut, and a main-face size change that marks a new subject.
 FACE_SIDE_CUT_DIFFERENCE = .10
 FACE_SIDE_SIZE_CHANGE = 1.25
+FACE_SIDE_MOVE_THRESHOLD = .12
 # Share of a block's visible frames that must contain a confident face.
 FACE_SIDE_MIN_PRESENCE = .5
 # Text line within the (margin-expanded) face box: lip level, so a caption
@@ -305,7 +306,8 @@ class PlacementPlanner:
             previous = gray
         return cuts
 
-    def face_side_contexts(self, captions, analyses):
+    def face_side_contexts(self, captions, analyses, *, display_intervals=None,
+                           anchor_face_envelope=False):
         """Hold a face-side reading axis until a cut, substantial move or turn.
 
         Only YuNet directions supply faces. Dense person/object maps never
@@ -328,6 +330,8 @@ class PlacementPlanner:
         for i, caption in enumerate(captions):
             start = caption.caption.start
             end = captions[i+1].caption.start if i+1 < len(captions) else self.video.duration
+            if display_intervals is not None:
+                start, end = display_intervals[i]
             tail_cuts = [t for t in cuts if caption.caption.end < t < end]
             if tail_cuts:
                 end = tail_cuts[0]
@@ -358,7 +362,7 @@ class PlacementPlanner:
             cut = any(previous_start < t <= start for t in cuts)
             size = (main.box[3]-main.box[1]) if main else None
             moved = baseline is not None and center is not None and (
-                max(abs(a-b) for a,b in zip(center, baseline)) > .12
+                max(abs(a-b) for a,b in zip(center, baseline)) > FACE_SIDE_MOVE_THRESHOLD
                 or (baseline_size and size and max(size/baseline_size, baseline_size/size) > FACE_SIDE_SIZE_CHANGE))
             if facing is not None and side is not None and facing != side:
                 pending_count = pending_count+1 if pending_side == facing else 1
@@ -381,6 +385,8 @@ class PlacementPlanner:
                     side = 'left' if main.box[0]*w-left > right-main.box[2]*w else 'right'
                 line = (main.box[1]+FACE_SIDE_LINE*(main.box[3]-main.box[1]))*h if main else None
             contexts.append(dict(epoch=epoch, side=side, line=line, reason=reason,
+                reference_center=baseline,
+                face_reliable=main is not None,
                 frames=sampled, start=start, end=end, safe_left=left, safe_right=right,
                 safe_top=top, safe_bottom=bottom))
             previous_start = start
@@ -388,11 +394,19 @@ class PlacementPlanner:
             group = [c for c in contexts if c['epoch'] == group_id]
             boxes = [d.box for c in group for f in c['frames'] for d in f.face_directions if d.confidence >= .7]
             first = group[0]
+            # The held face defines the inner edge, not a second person on
+            # the far side of the frame. Reuse the tracking epoch's movement
+            # tolerance; every confident face remains a collision exclusion.
+            anchor_boxes = boxes
+            if anchor_face_envelope and first['reference_center'] is not None:
+                anchor_boxes = [b for b in boxes if max(
+                    abs((b[j]+b[j+2])/2-first['reference_center'][j])
+                    for j in (0,1)) <= FACE_SIDE_MOVE_THRESHOLD] or boxes
             pocket_left, pocket_right = left, right
-            if boxes and first['side'] == 'left':
-                pocket_right = min(b[0] for b in boxes)*w-padding
-            elif boxes and first['side'] == 'right':
-                pocket_left = max(b[2] for b in boxes)*w+padding
+            if anchor_boxes and first['side'] == 'left':
+                pocket_right = min(b[0] for b in anchor_boxes)*w-padding
+            elif anchor_boxes and first['side'] == 'right':
+                pocket_left = max(b[2] for b in anchor_boxes)*w+padding
             width = max(0., pocket_right-pocket_left) if first['side'] else 0.
             height = max(0., 2*min(first['line']-top, bottom-first['line'])) if first['line'] is not None else 0.
             bands = [(max(top, .55*h, max((b[3]*h+padding for b in boxes), default=0)), bottom)]
@@ -477,6 +491,62 @@ class PlacementPlanner:
                 self.face_side_rejection = 'occupancy'
                 return None
         return p
+
+    def plan_fixed_face_side(self, captions, analyses, sizes):
+        """Redline tracking with one unchanged-composition mode per epoch.
+
+        Reserve the largest measured block, then translate each original size.
+        Never invoke a typography fitter or clamp a block's dimensions.
+        """
+        from .display_intervals import resolve_caption_display_intervals
+        if len(captions) != len(sizes):
+            raise ValueError('Every caption must have one measured bounding box.')
+        cuts = [f.timestamp for f in analyses if f.scene_cut]
+        intervals = resolve_caption_display_intervals(captions, self.video.duration,
+                                                      cuts, bounded_holds=True)
+        track, self.occupancy_track = self.occupancy_track, _without_background_planes(self.occupancy_track)
+        try:
+            contexts = self.face_side_contexts(captions, analyses, display_intervals=intervals,
+                                               anchor_face_envelope=True)
+            result = [None] * len(captions)
+            for epoch in sorted({c['epoch'] for c in contexts}):
+                indices = [i for i,c in enumerate(contexts) if c['epoch'] == epoch]
+                maximum = (max(sizes[i][0] for i in indices), max(sizes[i][1] for i in indices))
+                group = []
+                for i in indices:
+                    c = dict(contexts[i])
+                    c['safe_bottom'] = min(c['safe_bottom'], round(.90*self.video.height))
+                    if c['fallback_band'] is not None:
+                        a,b = c['fallback_band']; c['fallback_band'] = (a,min(b,c['safe_bottom']))
+                    c['emergency_band'] = (max(c['safe_top'],.55*self.video.height),c['safe_bottom'])
+                    group.append(c)
+                side = all(c['face_reliable'] and self.face_side_candidate(c, maximum) is not None for c in group)
+                fallback = None if side else self.face_side_candidate(group[0],maximum,fallback=True)
+                degraded = False
+                if not side and fallback is None:
+                    degraded = True
+                    fallback = self.face_side_candidate(group[0],maximum,fallback=True,degraded=True)
+                if not side and fallback is None:
+                    raise ValueError('Unchanged caption composition cannot fit safe bottom-center')
+                for i,c in zip(indices,group):
+                    if side:
+                        p = self.face_side_candidate(c,sizes[i])
+                    else:
+                        width,height = sizes[i]
+                        cx = fallback.x + maximum[0]/2
+                        cy = fallback.y + maximum[1]/2
+                        p = Placement('bottom-center',round(cx-width/2),round(cy-height/2),width,height,'center')
+                    reason = c['reason'] if side else c['reason']+':fixed-composition-fallback'
+                    previous = result[i-1].placement.name if i and result[i-1] else ''
+                    result[i] = PlacementPlan(captions[i],p,persistent_anchor=p.name,previous_anchor=previous,
+                        anchor_retained=c['reason']=='stable-face-side',change_reason=reason,
+                        scene_cut=c['reason']=='scene-cut',display_start=c['start'],display_end=c['end'],
+                        person_present=c['face_reliable'],degraded=degraded,
+                        fallback_reason=('no-face-text-safe-lower-center-band' if degraded else
+                                         'epoch-composition-does-not-fit-beside-face' if not side else None))
+            return result
+        finally:
+            self.occupancy_track = track
 
     def _plan_face_side(self, captions, analyses, sizes):
         if len(captions) != len(sizes):

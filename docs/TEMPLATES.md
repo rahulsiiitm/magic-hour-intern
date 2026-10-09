@@ -258,10 +258,21 @@ reflows. A block holds until the next one when the gap is at most 1 s,
 otherwise 1 s past its last word (`gap_free`). Word timestamps never change.
 
 **Placement.** The text box's top edge sits at 62% of frame height,
-horizontally centered (the reference alignment). Redline's face-side
-composition is not used: it would move Sara beside the face at lip level and
-change its identity, and Sara's wider blocks rarely fit a face-side pocket.
-Sara instead uses the stable reading-line planner with the same evidence
+horizontally centered (the reference alignment). This Classic behavior remains
+the default. Opt-in `--sara-placement-policy face-side` moves the complete Sara
+composition beside a reliable face, using Redline revision 8's facing-side,
+lip-height and tracking/reset policy. Font, glow, 160ms fades, emphasis, rows
+and scales remain authored; side fit never resizes or reflows. If any block in
+the tracking epoch cannot fit, the epoch holds safe bottom-center. The
+side pocket is measured from the held face's envelope; secondary
+faces remain hard exclusions rather than moving that inner edge past them.
+The anchor remains Redline's dominant initial face, not a verified active speaker.
+When no reliable face exists, Sara uses the same fallback. An unavoidable
+face/text conflict is recorded as degraded; an unchanged composition that
+cannot fit safe bounds fails clearly.
+The face-side option requires Sara and cannot combine with a competing manual,
+spatiotemporal, contextual, palette or behind-subject route.
+Sara Classic uses the stable reading-line planner with the same evidence
 policy: confident YuNet faces, hard/strong-cost occupancy, platform safe areas,
 the smallest vertical shift on the centered axis and a two-block return. Moves
 are recorded in sealed placement reasons.

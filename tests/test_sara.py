@@ -178,3 +178,110 @@ def test_reading_line_ignores_full_bleed_background_planes():
                                            anchor=('top', .62), anchor_inset=30)[0]
         assert (placed.placement.y != round(.62 * 1280) - 30) is moved
         assert planner.occupancy_track is track
+
+
+def _face_frames(box=None, facing='right', count=40):
+    import numpy as np
+    from src.core.models import FrameAnalysis, FaceDirectionEvidence
+    empty = np.zeros((60, 100), dtype=np.uint8)
+    return [FrameAnalysis(i/4, i, 100, 60, empty, empty, empty,
+            face_directions=(FaceDirectionEvidence(box, facing, .95),) if box else ())
+            for i in range(count)]
+
+
+def test_fixed_face_side_reuses_redline_axis_and_keeps_sizes():
+    from src._3_creative.placement.placement import PlacementPlanner
+    from src._3_creative.style.presets import resolve_platform_safe_area
+    video = VideoInfo(1920,1080,30,10.)
+    _,_,style,layout,plans = fixture(video)
+    planner = PlacementPlanner(video,layout,safe_area=resolve_platform_safe_area(None,1920,1080))
+    frames = _face_frames((.2,.2,.35,.45))
+    sizes = [(200+i*30,100+i*10) for i in range(len(plans))]
+    contexts = planner.face_side_contexts(plans,frames)
+    result = planner.plan_fixed_face_side(plans,frames,sizes)
+    assert all(p.placement.name=='FACE_RIGHT' for p in result)
+    assert [(p.placement.width,p.placement.height) for p in result] == sizes
+    assert len({p.placement.x for p in result}) == 1
+    for p,c in zip(result,contexts):
+        assert abs(p.placement.y+p.placement.height/2-c['line']) <= .5
+    assert [p.caption_plan for p in result] == plans
+
+
+def test_large_side_block_holds_unchanged_fallback_for_epoch():
+    from src._3_creative.placement.placement import PlacementPlanner
+    from src._3_creative.style.presets import resolve_platform_safe_area
+    _,video,_,layout,plans = fixture(VideoInfo(1920,1080,30,10.))
+    planner = PlacementPlanner(video,layout,safe_area=resolve_platform_safe_area(None,1920,1080))
+    sizes = [(200,100)]*len(plans);sizes[-1]=(1500,180)
+    result = planner.plan_fixed_face_side(plans,_face_frames((.45,.2,.60,.45)),sizes)
+    assert {p.placement.name for p in result} == {'bottom-center'}
+    assert [(p.placement.width,p.placement.height) for p in result] == sizes
+    assert len({p.placement.x+p.placement.width/2 for p in result}) == 1
+    assert len({p.placement.y+p.placement.height/2 for p in result}) == 1
+
+
+def test_no_face_and_uncontainable_composition_never_shrink():
+    import pytest
+    from src._3_creative.placement.placement import PlacementPlanner
+    from src._3_creative.style.presets import resolve_platform_safe_area
+    _,video,_,layout,plans = fixture(VideoInfo(1920,1080,30,10.))
+    planner=PlacementPlanner(video,layout,safe_area=resolve_platform_safe_area(None,1920,1080))
+    assert all(p.placement.name=='bottom-center' for p in planner.plan_fixed_face_side(plans,[],[(300,100)]*len(plans)))
+    with pytest.raises(ValueError,match='cannot fit safe bottom-center'):
+        planner.plan_fixed_face_side(plans,[],[(2200,100)]*len(plans))
+
+
+def test_sara_face_policy_is_explicit_and_rejects_competing_routes():
+    import pytest
+    from src.core.models import PipelineConfig
+    assert PipelineConfig('input.mp4','output.mp4',StyleConfig(),LayoutConfig(),caption_style_preset='sara').sara_placement_policy=='classic'
+    config=PipelineConfig('input.mp4','output.mp4',StyleConfig(),LayoutConfig(),caption_style_preset='sara',sara_placement_policy='face-side')
+    assert config.smart_placement and config.smart_placement_is_manual
+    for override in [{'caption_style_preset':'redline_kinetic'},{'placement_engine':'spatiotemporal'},
+                     {'layout_position_is_manual':True},{'ai_creative':True},{'subtitle_mode':'normal'}]:
+        with pytest.raises(ValueError):
+            PipelineConfig('input.mp4','output.mp4',StyleConfig(),LayoutConfig(),**({'caption_style_preset':'sara','sara_placement_policy':'face-side'}|override))
+
+
+def test_bounded_hold_interval_does_not_change_default_consumers():
+    from src._3_creative.placement.display_intervals import resolve_caption_display_intervals
+    _,_,_,_,plans=fixture()
+    p=replace(plans[0],hold_until=plans[0].caption.end+.2)
+    assert resolve_caption_display_intervals([p],8.)[0][1]==8.
+    assert resolve_caption_display_intervals([p],8.,bounded_holds=True)[0][1]==p.hold_until
+
+
+def test_speaker_pocket_can_fit_between_two_faces_without_changing_redline():
+    from src._3_creative.placement.placement import PlacementPlanner
+    from src._3_creative.style.presets import resolve_platform_safe_area
+    from src.core.models import FaceDirectionEvidence
+    _,video,_,layout,plans=fixture(VideoInfo(1920,1080,30,10.))
+    for facing,speaker,other in [('left',(.78,.15,.9,.38),(.15,.15,.23,.30)),
+                                  ('right',(.10,.15,.22,.38),(.77,.15,.85,.30))]:
+        frames=[replace(f,face_directions=f.face_directions+(FaceDirectionEvidence(other,facing,.9),))
+                for f in _face_frames(speaker,facing)]
+        planner=PlacementPlanner(video,layout,safe_area=resolve_platform_safe_area(None,1920,1080))
+        sizes=[(700,100)]*len(plans)
+        original=planner.face_side_contexts(plans,frames)
+        assert planner.face_side_candidate(original[0],sizes[0]) is None
+        result=planner.plan_fixed_face_side(plans,frames,sizes)
+        assert {p.placement.name for p in result}=={'FACE_'+facing.upper()}
+        assert len({(p.placement.x,p.placement.y) for p in result})==1
+        # Opt-in speaker envelope does not alter Redline's default contexts.
+        assert planner.face_side_contexts(plans,frames)==original
+
+
+def test_speaker_pocket_retains_secondary_face_collision_exclusion():
+    from src._3_creative.placement.placement import PlacementPlanner
+    from src._3_creative.style.presets import resolve_platform_safe_area
+    from src.core.models import FaceDirectionEvidence
+    _,video,_,layout,plans=fixture(VideoInfo(1920,1080,30,10.))
+    frames=[replace(f,face_directions=f.face_directions+(
+            FaceDirectionEvidence((.49,.15,.57,.30),'left',.9),))
+            for f in _face_frames((.78,.15,.9,.38),'left')]
+    planner=PlacementPlanner(video,layout,safe_area=resolve_platform_safe_area(None,1920,1080))
+    contexts=planner.face_side_contexts(plans,frames,anchor_face_envelope=True)
+    assert planner.face_side_candidate(contexts[0],(700,100)) is None
+    assert planner.face_side_rejection=='face-overlap'
+    result=planner.plan_fixed_face_side(plans,frames,[(700,100)]*len(plans))
+    assert {p.placement.name for p in result}=={'bottom-center'}
