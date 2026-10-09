@@ -129,6 +129,17 @@ ProgressCallback = Callable[[str, int, int], None]
 DiagnosticsCallback = Callable[[PipelineDiagnostics], None]
 
 
+def _keyframe_motion_padding(template, style):
+    """Placement reservation for a keyframe-motion template (None otherwise)."""
+    if not template.keyframe_motion:
+        return None
+    from src._3_creative.motion.keyframe_motion import motion_extent, resolve_motion_preset
+    extent = motion_extent(resolve_motion_preset(template.keyframe_motion))
+    # Offsets are in em of the largest word the layout can draw.
+    em_px = style.font_size * max(1.0, style.editorial_scale, style.normal_scale)
+    return lambda width, height: extent.padding(width, height, em_px)
+
+
 def run_pipeline(
     config: PipelineConfig,
     *,
@@ -1098,6 +1109,8 @@ def run_pipeline(
                                 planner_kwargs["face_side_only"] = True
                                 planner_kwargs["safe_area"] = resolve_platform_safe_area(
                                     config.platform, video_info.width, video_info.height)
+                                planner_kwargs["motion_padding"] = _keyframe_motion_padding(
+                                    template_selection.template, resolved_style)
                             planner = PlacementPlanner(video_info, resolved_layout, **planner_kwargs)
                             if template_selection is not None and template_selection.template.handwritten_grammar:
                                 from src._3_creative.style.handwritten_treatments import fit_handwritten_subject_pockets
@@ -1151,7 +1164,8 @@ def run_pipeline(
                     # Evidence/fit failures must export through the same held
                     # lower-center primitive and disclose degraded placement.
                     planner = PlacementPlanner(video_info,resolved_layout,face_side_only=True,
-                        safe_area=resolve_platform_safe_area(config.platform,video_info.width,video_info.height))
+                        safe_area=resolve_platform_safe_area(config.platform,video_info.width,video_info.height),
+                        motion_padding=_keyframe_motion_padding(template_selection.template, resolved_style))
                     fallback_plans = [replace(p,prominence_reasons=(*p.prominence_reasons,
                         'redline:lower-center-fit','redline:degraded:placement-error:'+type(exc).__name__)) for p in plans]
                     placement_plans = planner.plan(fallback_plans,[],[
@@ -1278,6 +1292,15 @@ def run_pipeline(
             states = state_engine.build_dynamic_states(plans, placement_plans)
         else:
             states = state_engine.build_dynamic_states(plans)
+        if template_selection is not None and template_selection.template.keyframe_motion:
+            # Re-animate the layout's geometry and onsets on the overlay clock
+            # before contrast/readability approval evaluates the states.
+            from src._4_layout.keyframe_sampling import animate_caption_states
+            from src._5_render.compositor import overlay_frame_clock
+            states, creative_diagnostics["keyframe_motion"] = animate_caption_states(
+                states, plans, template_selection.template.keyframe_motion,
+                rate=overlay_frame_clock(video_info, resolved_style, frame_exact_output=True),
+                video_duration=video_info.duration, font_size=resolved_style.font_size)
 
         if getattr(config, "creative_plan_shadow", False) or os.getenv("MAGIC_HOUR_CREATIVE_PLAN_SHADOW") == "1":
             creative_diagnostics["creative_plan_shadow"] = {
@@ -1651,6 +1674,9 @@ def run_pipeline(
         if template_selection is not None and template_selection.template.rail_grammar:
             from src._3_creative.style.serif_occlusion import compile_headline_occlusion
             compositor_settings = compile_headline_occlusion(states, plans, video_info, analyses, subject_records)
+        if template_selection is not None and template_selection.template.keyframe_motion:
+            # Saved with the plan, so replay exports on the same exact clock.
+            compositor_settings = {**compositor_settings, "frame_exact_output": True}
         if (template_selection is not None and template_selection.template.frame_exact_export
                 and not compositor_settings.get("behind_subject")
                 and not compositor_settings.get("headline_blocks")):

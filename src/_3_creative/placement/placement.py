@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from math import hypot
 from bisect import bisect_left, bisect_right
 
@@ -233,8 +233,15 @@ class PlacementPlanner:
         face_clearance_ratio: float = 0.,
         face_side_only: bool = False,
         safe_area=None,
+        motion_padding=None,
     ) -> None:
+        if motion_padding is not None and not face_side_only:
+            raise ValueError("Motion reservation is only implemented for face-side placement")
         self.video = video
+        # (width, height) -> (left, top, right, bottom) pixels animated text may
+        # need around its measured box; every safety check sees the reserved box.
+        self.motion_padding = motion_padding
+        self.motion_reserve_dropped = False
         self.layout = layout
         self.allowed_placements = tuple(allowed_placements)
         self.subject_reading_zone = subject_reading_zone
@@ -407,7 +414,26 @@ class PlacementPlanner:
         return contexts
 
     def face_side_candidate(self, context, size, *, fallback=False, degraded=False):
-        """One measured rectangle on the reserved axis, with hard exclusions."""
+        """One measured rectangle on the reserved axis, with hard exclusions.
+
+        With motion padding, the reserved box (text plus motion) is placed and
+        checked; the returned placement is the text box inside it.
+        """
+        if self.motion_padding is None:
+            return self._face_side_rect(context, size, fallback=fallback, degraded=degraded)
+        left, top, right, bottom = self.motion_padding(*size)
+        reserved = self._face_side_rect(context, (size[0] + left + right, size[1] + top + bottom),
+                                        fallback=fallback, degraded=degraded)
+        if reserved is None and degraded:
+            # The degraded band must always export; motion is then contained
+            # only by the frame (recorded as a degraded placement upstream).
+            self.motion_reserve_dropped = True
+            return self._face_side_rect(context, size, fallback=fallback, degraded=degraded)
+        if reserved is None:
+            return None
+        return replace(reserved, x=reserved.x + left, y=reserved.y + top, width=size[0], height=size[1])
+
+    def _face_side_rect(self, context, size, *, fallback=False, degraded=False):
         width, height = size
         band = context['emergency_band'] if degraded else context['fallback_band']
         if fallback and band is None:

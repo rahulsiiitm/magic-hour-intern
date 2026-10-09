@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from .caption_style_presets import (CaptionStylePresetName, CaptionStylePreset, CAPTION_STYLE_PRESETS)
 from src._4_layout.caption_composition import CaptionCompositionPolicy
@@ -78,6 +78,10 @@ class CaptionTemplateSpec:
     hold_gap_seconds: float | None = None
     # Export on the exact source frame clock (compositor frame_exact_output).
     frame_exact_export: bool = False
+    # Keyframe motion preset (src._3_creative.motion.keyframe_motion) that
+    # re-animates the layout's reveal states before readability approval.
+    # None keeps every existing template on its layout reveal.
+    keyframe_motion: str | None = None
 
 
 LAUNCH_TEMPLATE_IDS = (
@@ -204,6 +208,19 @@ TEMPLATE_CATALOG["sara"] = CaptionTemplateSpec(
         word_reveal_delay_ms=0, perceptual_word_offset_ms=0,
         provenance=MotionProvenance(source="preset", reasons=("template:sara",))),
 )
+
+# Experiment (keyframe motion integration). Owner: keyframe motion thread.
+# Status: not in LAUNCH_TEMPLATE_IDS (the Studio product list); explicit CLI
+# selection only. It keeps ``listed`` so manual-template canvas insets match
+# Redline. Redline rev8 geometry, placement and typography with the reviewed
+# kinetic_punch keyframe preset, motion reserved in face-side placement, and
+# frame-exact final export.
+# Exit: PROMOTE after template-window benchmark plus human review pass (then
+# fold into a launch template revision), otherwise DELETE this entry.
+EXPERIMENTAL_TEMPLATE_IDS = ("redline_keyframe_motion",)
+TEMPLATE_CATALOG["redline_keyframe_motion"] = replace(
+    TEMPLATE_CATALOG["redline_kinetic"], template_id="redline_keyframe_motion", version=1,
+    keyframe_motion="kinetic_punch")
 
 FALLBACK_TEMPLATE_ID = "normal-subtitle"
 

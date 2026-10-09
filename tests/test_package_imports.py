@@ -26,5 +26,7 @@ def test_product_cli_does_not_expose_renderer_generations():
 
 
 def test_current_template_registry_has_only_product_ids():
-    from src._3_creative.style.template_registry import LAUNCH_TEMPLATE_IDS, TEMPLATE_CATALOG
-    assert set(TEMPLATE_CATALOG) == {'normal-subtitle', *LAUNCH_TEMPLATE_IDS}
+    from src._3_creative.style.template_registry import (EXPERIMENTAL_TEMPLATE_IDS, LAUNCH_TEMPLATE_IDS,
+                                                         TEMPLATE_CATALOG)
+    assert set(TEMPLATE_CATALOG) == {'normal-subtitle', *LAUNCH_TEMPLATE_IDS, *EXPERIMENTAL_TEMPLATE_IDS}
+    assert not set(EXPERIMENTAL_TEMPLATE_IDS) & set(LAUNCH_TEMPLATE_IDS)
