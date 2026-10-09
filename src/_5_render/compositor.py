@@ -24,7 +24,9 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Callable
 
-from src._0_media.ffmpeg import run_ffmpeg
+from fractions import Fraction
+
+from src._0_media.ffmpeg import exact_frame_rate, run_ffmpeg
 from src.core.models import (
     FrameAnalysis,
     OcclusionDecision,
@@ -48,6 +50,37 @@ _normalise_timeline = normalise_timeline
 # Every final export uses broadly playable 8-bit 4:2:0 H.264 High profile with
 # the index at the front of the file. Filter graphs that composite in RGB
 # (Difference blending, masked merges) would otherwise negotiate yuv444p.
+def composite_frame_rate(video_info: VideoInfo, style: StyleConfig, *,
+                         frame_exact_output: bool = False) -> int | Fraction | None:
+    """Clock that progressive-reveal styles composite on (None: source clock).
+
+    Screen recordings can have frame gaps, so timed text is overlaid on a
+    filled constant clock of at least 30 FPS before the final export rate.
+    That legacy clock is then converted to fractional export rates by the
+    encoder, which shows each output frame a composite 1.5-2.4 frames old
+    (measured: ~62 ms caption and picture lag at 23.98/23.16 FPS). With
+    ``frame_exact_output`` fractional sources composite directly on their
+    exact export rate, so no conversion follows.
+    """
+    if resolve_style_behavior(style).progressive_reveal:
+        if frame_exact_output and export_frame_rate(video_info) is not None:
+            return exact_frame_rate(video_info.fps)
+        return max(30, round(video_info.fps))
+    return None
+
+
+def export_frame_rate(video_info: VideoInfo) -> float | None:
+    """Final constant export rate for fractional sources (None: composite clock)."""
+    return video_info.fps if abs(video_info.fps - round(video_info.fps)) > 0.01 else None
+
+
+def overlay_frame_clock(video_info: VideoInfo, style: StyleConfig, *,
+                        frame_exact_output: bool = False) -> Fraction:
+    """Exact clock on which caption states are overlaid (one owner for samplers)."""
+    return exact_frame_rate(composite_frame_rate(video_info, style, frame_exact_output=frame_exact_output)
+                            or video_info.fps)
+
+
 H264_EXPORT_ARGS = (
     "-c:v", "libx264", "-preset", "medium", "-crf", "18",
     "-pix_fmt", "yuv420p", "-profile:v", "high", "-movflags", "+faststart",
@@ -75,6 +108,7 @@ def compose(
     headline_blocks: tuple[dict, ...] | None = None,
     headline_mask_min_confidence: float = .75,
     headline_mask_max_dropout_frames: int = 2,
+    frame_exact_output: bool = False,
 ) -> Path:
     """Render subtitle states and burn them onto the source video.
 
@@ -235,16 +269,9 @@ def compose(
                 max(0, style.opening_fade_duration_ms if style.opening_fade_duration_ms is not None else 600) / 1000.0
                 if style_behavior.progressive_reveal and style.enable_animation else 0.0
             ),
-            render_fps=(
-                max(30, round(video_info.fps))
-                if style_behavior.progressive_reveal
-                else None
-            ),
-            output_fps=(
-                video_info.fps
-                if abs(video_info.fps - round(video_info.fps)) > 0.01
-                else None
-            ),
+            render_fps=composite_frame_rate(video_info, style, frame_exact_output=frame_exact_output),
+            output_fps=export_frame_rate(video_info),
+            frame_exact_output=frame_exact_output,
         )
         _notify(progress_callback, "Compositing final video", 1, 1)
         validate_exported_video(staged_output, video_info, require_audio=check_has_audio(source_video))
@@ -280,7 +307,10 @@ def _compose_final(
     front_paths=None,
     headline_mask_min_confidence=.75,
     headline_mask_max_dropout_frames=2,
+    frame_exact_output: bool = False,
 ) -> None:
+    if frame_exact_output and (behind_subject or headline_blocks):
+        raise ValueError("Frame-exact output is only implemented for normal compositing")
     if headline_blocks and behind_subject and not frame_analyses:
         raise ValueError("Approved headline occlusion requires its saved person masks")
     use_foreground = (
@@ -344,6 +374,7 @@ def _compose_final(
             output_fps=output_fps,
             glyph_video=glyph_video,
             duration_seconds=video_info.duration if glyph_video is not None else None,
+            frame_exact_output=frame_exact_output,
         )
     else:
         _compose_normal(source_video, overlay_video, output_path)
@@ -359,6 +390,7 @@ def _compose_normal(
     output_fps: float | None = None,
     glyph_video: Path | None = None,
     duration_seconds: float | None = None,
+    frame_exact_output: bool = False,
 ) -> None:
     # Fade the source picture only. Caption onsets and the audio clock remain
     # untouched, and text can reveal over the opening just as in the reference.
@@ -368,7 +400,7 @@ def _compose_normal(
     if render_fps is not None:
         # Fill gaps in screen recordings before applying timed text. Resampling
         # after overlay can move a future subtitle frame back in time.
-        filters.append(f"fps={render_fps:g}")
+        filters.append(f"fps={_rate_argument(render_fps)}")
     if opening_fade_seconds > 0:
         filters.append(f"fade=t=in:st=0:d={opening_fade_seconds:.3f}")
     if filters:
@@ -387,10 +419,10 @@ def _compose_normal(
         *AAC_EXPORT_ARGS,
         "-map_metadata", "0",
         *(
-            ["-fps_mode", "cfr", "-r", f"{output_fps:g}"]
+            ["-fps_mode", "cfr", "-r", _rate_argument(render_fps if frame_exact_output and render_fps is not None else output_fps)]
             if output_fps is not None
             else (
-                ["-fps_mode", "cfr", "-r", f"{render_fps:g}"]
+                ["-fps_mode", "cfr", "-r", _rate_argument(render_fps)]
                 if render_fps is not None
                 else []
             )
@@ -587,6 +619,13 @@ def _clip_foreground_regions(mask, timestamp, regions):
     return clipped
 
 
+def _rate_argument(fps) -> str:
+    # Exact rationals (frame-exact output) as n/d; legacy probed floats unchanged.
+    if isinstance(fps, Fraction):
+        return f"{fps.numerator}/{fps.denominator}"
+    return f"{fps:g}"
+
+
 def _text_composite_filter(source, support, glyphs, output, *, glyph_fps=None):
     """Execute resolved RGB Difference through only the glyph alpha mask.
 
@@ -599,7 +638,7 @@ def _text_composite_filter(source, support, glyphs, output, *, glyph_fps=None):
         return normal + output
     # Color and mask must reach framesync on the same clock. Round sparse
     # onsets upward so resampling cannot reveal a future caption early.
-    clock = f"fps={glyph_fps:g}:round=up," if glyph_fps is not None else ""
+    clock = f"fps={_rate_argument(glyph_fps)}:round=up," if glyph_fps is not None else ""
     return (source + "split=2[raw_base][support_base];"
             "[support_base]" + support + "overlay=0:0:eof_action=pass:repeatlast=0:format=rgb[supported];"
             "[supported]format=gbrp[merge_base];"
