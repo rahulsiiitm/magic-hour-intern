@@ -10,7 +10,6 @@ from dataclasses import asdict, dataclass, field
 from typing import Any, Sequence
 
 from src.core.models import CaptionPlan, StyleConfig
-from ..style.styles import DYNAMIC_STYLE_DEFAULTS
 
 
 from enum import Enum
@@ -143,6 +142,10 @@ def resolve_motion_style_plan(
     numerical durations, scales, and settle rates bounded by strict safety envelopes.
     Layer 4 consumes the resulting plan directly without semantic introspection.
     """
+    # Load style defaults after the motion contracts are defined; the template
+    # registry constructs MotionStylePlans while the style package initializes.
+    from ..style.styles import DYNAMIC_STYLE_DEFAULTS
+
     definition = DYNAMIC_STYLE_DEFAULTS
 
     nominal_enter = getattr(style, "caption_enter_duration_ms", 200) / 1000.0

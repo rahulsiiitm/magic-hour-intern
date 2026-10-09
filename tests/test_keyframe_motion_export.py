@@ -16,7 +16,6 @@ import numpy as np
 import pytest
 from PIL import Image
 
-import src._3_creative.style  # noqa: F401  (pre-existing import cycle, see test_keyframe_motion)
 from src._0_media.ffmpeg import get_ffmpeg_exe
 from src._3_creative.motion.keyframe_motion import resolve_motion_preset
 from src._3_creative.planning.caption_analysis import analyze_captions

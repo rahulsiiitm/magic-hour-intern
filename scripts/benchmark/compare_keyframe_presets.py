@@ -30,7 +30,6 @@ from pathlib import Path
 ROOT = next(p for p in Path(__file__).resolve().parents if (p / "pyproject.toml").is_file())
 sys.path.insert(0, str(ROOT))
 
-import src._3_creative.style  # noqa: E402,F401  (pre-existing import-cycle order)
 from src._0_media.ffmpeg import get_ffmpeg_exe, get_video_info  # noqa: E402
 from src._0_media.identity import media_sha256  # noqa: E402
 from src._3_creative.creative_plan_io import load_creative_plan  # noqa: E402

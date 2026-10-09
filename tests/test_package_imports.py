@@ -9,6 +9,9 @@ import pytest
     'src.core.models', 'src._2_speech.caption_chunker',
     'src._3_creative.creative_plan', 'src._3_creative.creative_plan_io',
     'src._5_render.compositor', 'src.pipeline', 'web.server',
+    'src._3_creative.motion.motion_style_plan',
+    'src._3_creative.motion.motion_sequence_plan',
+    'src._3_creative.motion.keyframe_motion', 'src._4_layout.keyframe_sampling',
 ])
 def test_canonical_import_in_fresh_process(module):
     result = subprocess.run([sys.executable, '-c', f'import {module}'],

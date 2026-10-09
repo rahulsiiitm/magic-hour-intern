@@ -5,7 +5,6 @@ from fractions import Fraction
 
 import pytest
 
-import src._3_creative.style  # noqa: F401  (pre-existing import cycle, see test_keyframe_motion)
 from src._3_creative.motion.keyframe_motion import motion_extent, resolve_motion_preset
 from src._3_creative.placement.placement import PlacementPlanner
 from src._3_creative.style.template_registry import EXPERIMENTAL_TEMPLATE_IDS, TEMPLATE_CATALOG

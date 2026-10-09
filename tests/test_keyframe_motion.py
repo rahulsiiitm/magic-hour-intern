@@ -6,10 +6,6 @@ from fractions import Fraction
 
 import pytest
 
-# Style first: importing the motion package cold hits a pre-existing
-# style <-> motion_style_plan import cycle (tests/test_motion_style_plan.py
-# fails alone for the same reason).
-import src._3_creative.style  # noqa: F401
 from src.core.models import Caption, CaptionPlan, CaptionStyle, RenderedWord, Tone, Word
 from src._3_creative.motion.keyframe_motion import (
     EASINGS,
