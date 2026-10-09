@@ -233,6 +233,20 @@
     ],
     "cautions": "Delicate monoline; avoid tiny sizes"
   },
+  "IM Fell English": {
+    "category": "old-style-serif",
+    "tags": [
+      "literary",
+      "historical",
+      "soft",
+      "editorial"
+    ],
+    "recommended_roles": [
+      "PRIMARY",
+      "KEYWORD"
+    ],
+    "cautions": "Irregular letterpress texture; use at caption size or larger with a glow or shadow over busy footage"
+  },
   "Inter": {
     "category": "sans",
     "tags": [

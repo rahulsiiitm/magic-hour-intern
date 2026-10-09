@@ -87,6 +87,11 @@ class MotionStylePlan:
     highlight_reveal_scale: float = 0.97
     # Executable reveal vocabulary; geometry is reserved before animation.
     highlight_reveal_kind: str = "fade"
+    # Explicit word fade: start opacity and timing curve ("css-ease" is CSS
+    # cubic-bezier(.25,.1,.25,1)). None keeps the established style-derived
+    # fade (and its speech-anchored length cap) for historical plans.
+    reveal_opacity_start: float | None = None
+    reveal_easing: str = "quadratic-out"
 
     # Dynamics & Settle
     settle_rate: float = 0.60
@@ -102,6 +107,19 @@ class MotionStylePlan:
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
+
+
+def css_ease(progress: float) -> float:
+    """CSS ``ease`` timing, cubic-bezier(.25, .1, .25, 1), at linear time ``progress``."""
+    x1, y1, x2, y2 = .25, .1, .25, 1.
+    t = min(1., max(0., progress))
+    for _ in range(8):  # Newton iterations solve x(u) = t for the curve parameter.
+        x = 3 * x1 * t * (1 - t) ** 2 + 3 * x2 * t * t * (1 - t) + t ** 3 - progress
+        dx = 3 * x1 * (1 - t) ** 2 + 6 * (x2 - x1) * t * (1 - t) + 3 * (1 - x2) * t * t
+        if abs(x) < 1e-7 or dx == 0:
+            break
+        t = min(1., max(0., t - x / dx))
+    return 3 * y1 * t * (1 - t) ** 2 + 3 * y2 * t * t * (1 - t) + t ** 3
 
 
 def resolve_motion_style_plan(

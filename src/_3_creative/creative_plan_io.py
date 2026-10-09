@@ -207,7 +207,12 @@ def _motion_provenance_to_dict(mp: MotionProvenance) -> dict[str, Any]:
 
 
 def _motion_style_to_dict(m: MotionStylePlan) -> dict[str, Any]:
+    # Explicit fade keys are written only when used, so plans of templates
+    # without them serialize exactly as before.
+    explicit_fade = ({"reveal_opacity_start": m.reveal_opacity_start, "reveal_easing": m.reveal_easing}
+                     if m.reveal_opacity_start is not None or m.reveal_easing != "quadratic-out" else {})
     return {
+        **explicit_fade,
         "schema_version": m.schema_version,
         "caption_enter_enabled": m.caption_enter_enabled,
         "caption_enter_duration_ms": m.caption_enter_duration_ms,
@@ -750,6 +755,9 @@ def _from_motion_style(d: dict[str, Any]) -> MotionStylePlan:
         word_reveal_duration_ms=float(d["word_reveal_duration_ms"]),
         highlight_reveal_duration_ms=float(d.get("highlight_reveal_duration_ms", 160.0)),
         highlight_reveal_kind=d.get("highlight_reveal_kind", "fade"),
+        reveal_opacity_start=(None if d.get("reveal_opacity_start") is None
+                              else float(d["reveal_opacity_start"])),
+        reveal_easing=d.get("reveal_easing", "quadratic-out"),
         normal_reveal_scale=float(d.get("normal_reveal_scale", 0.98)),
         highlight_reveal_scale=float(d.get("highlight_reveal_scale", 0.97)),
         settle_rate=float(d.get("settle_rate", 0.60)),

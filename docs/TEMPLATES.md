@@ -1,6 +1,6 @@
 # Current caption templates
 
-NORMAL is a product mode. CREATIVE supports six manual templates. Auto Designer
+NORMAL is a product mode. CREATIVE supports seven manual templates. Auto Designer
 is not implemented. Classification supplies context, not manual design selection.
 The public renderer-generation selector has been removed.
 
@@ -13,6 +13,7 @@ The public renderer-generation selector has been removed.
 | `handwritten_hero` | Handwritten body with rare lime display-script HERO | Draft (revision 3) |
 | `redline_kinetic` | Subject-aware placement, kinetic support/hero treatment and red accent | Revision 8 face-side placement, constant dark edge, restrained emphasis |
 | `monochrome_microtype` | Quiet small typography and measured polarity protection | Draft |
+| `sara` | tscaps Sara recreation: IM Fell English, glow stack, balanced rows, per-word fade | Revision 1 (reference recreation) |
 
 `style/template_registry.py` owns identity, revisions, placement vocabulary,
 composition and motion. `style/caption_style_presets.py` supplies font/style
@@ -53,7 +54,7 @@ replacement and subject palette overrides. Layout still enforces containment and
 platform margins; local contrast protection still applies. Word animation cannot
 move the block's base anchor during its display interval.
 
-All six manual launch designs resolve a minimum horizontal design inset of 8%
+All seven manual launch designs resolve a minimum horizontal design inset of 8%
 of frame width before phrase fitting, measured composition and placement. Stronger
 portrait (15%), platform and explicit user margins win. Final geometry approval
 contains glyph ink, readability support and decorations within this reduced
@@ -218,3 +219,70 @@ Validate structural work with template tests, save/load/replay, containment and
 readability checks. `scripts/diagnostics/template_smoke.py` compares exact RGBA frame
 and approved-state hashes on fixed portrait/landscape speech, with optional sealed
 replay encoding. This does not establish ASR or inferred-placement quality.
+
+## Sara (tscaps reference recreation)
+
+`sara` revision 1 recreates the Sara template of tscaps
+(github.com/francozanardi/tscaps, `templates/sara`, MIT, commit 9a34f7e) with
+the values of its `template.json` and `style.scss`. Nothing is redesigned; only
+engineering needed to run on real speech is added.
+
+**Typography.** Bundled IM Fell English Regular 400 (OFL, Google Fonts) for
+every word, 4.92% of frame height (`4.92cqh`), -0.048em tracking, white, no
+outline. Selected words are lifted 1.4x in the same face and color (the
+reference's `.emphasis/.accent/.entity` tags). Tags come from the existing
+deterministic emphasis selection (threshold 11, at most 25% of blocks, 2 s
+apart); tscaps assigns them with an LLM or by hand. Smart punctuation renders
+curly apostrophes/quotes, ellipses and em dashes (display only).
+
+**Glow.** CSS paint order is reproduced: a soft black shade at 50% (offset
+0.084em, blur 0.238em), a grey `#6a6a6a` haze hugging the glyphs (0.159em), and
+a bloom in the text color (0.286em) on top. CSS blur radii are two standard
+deviations, so the Gaussian ratios are halved. In this mode glow layers blur
+over a transparent canvas of their own color, so the bloom stays white at its
+edges. Core glow, backing panels, adaptive edges and shadow strengthening are
+disabled: the haze is the template's readability device.
+
+**Segmentation and rows.** Blocks end at sentence or clause punctuation, then
+hold 9-34 characters (greedy, no boundary scores, as tscaps runs locally).
+Rows use the reference balanced-pixel-width splitter: the greedy row count at
+60% of frame width (capped at three), then each split nearest an equal share of
+the measured width, counting each word's half gaps as the reference's
+inline-block margins do. Rows stack by CSS line box (`line-height: 1` over the
+font's hhea metrics: .771/.229em ascent/descent).
+
+**Motion and timing.** Each word fades from 0 to 1 over 160 ms with CSS `ease`
+at its own onset; slots are reserved for the whole block, so text never
+reflows. A block holds until the next one when the gap is at most 1 s,
+otherwise 1 s past its last word (`gap_free`). Word timestamps never change.
+
+**Placement.** The text box's top edge sits at 62% of frame height,
+horizontally centered (the reference alignment). Redline's face-side
+composition is not used: it would move Sara beside the face at lip level and
+change its identity, and Sara's wider blocks rarely fit a face-side pocket.
+Sara instead uses the stable reading-line planner with the same evidence
+policy: confident YuNet faces, hard/strong-cost occupancy, platform safe areas,
+the smallest vertical shift on the centered axis and a two-block return. Moves
+are recorded in sealed placement reasons.
+
+**Known differences.** Text is shaped with Pillow, not a browser: kerning and
+ligatures differ by about 1-2% of a word's width, so near-tie row splits can
+fall on a different word. Word slots include glyph overhang beyond the advance
+(for example a final "f"), so a few gaps are slightly wider. The final block
+still trims at detected cuts. Full-bleed background planes (a desk detected as
+a card) no longer move blocks; real burned-in cards and the platform safe area
+still can. Shade and haze radii do not grow with a lifted word. Sara exports with
+`frame_exact_output` (see [architecture](ARCHITECTURE.md)): on fractional and
+variable-rate sources the default conversion would show each frame about
+40-50 ms late.
+
+**Readability.** The grey haze keeps text legible on dark and mid-tone
+backgrounds; very bright busy imagery (a beach wallpaper behind text) is the
+weakest case. At the reference 4.92% of frame height, landscape video viewed on
+a phone renders text about 11 pt tall; this is the reference scale and is
+unchanged.
+
+Reference comparison renders the same words and lifted-word tags through the
+real tscaps engine (`@tscaps/engine` built from the pinned commit, Chrome via
+Playwright) and compares frames at matched timestamps. tscaps is an external
+tool; it is not a repository dependency.

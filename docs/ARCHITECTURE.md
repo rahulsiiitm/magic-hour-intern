@@ -72,8 +72,9 @@ fractional source rates (23.98, 23.16, 29.97 FPS) at encode, which shows each
 frame a composite about 1.5 frames old. The opt-in compositor flag
 `frame_exact_output` composites directly on the exact rational source rate
 instead (normal compositing only; behind-subject and headline occlusion are
-rejected). A sealed plan carries the flag in its compositor settings, so replay
-exports on the same clock. Integer-rate sources and all other templates are unchanged.
+rejected). Templates opt in through `CaptionTemplateSpec.frame_exact_export`;
+the flag is sealed in the plan's compositor settings, so replay exports on the
+same clock. Integer-rate sources and all other templates are unchanged.
 
 ## Existing optional contextual planning
 

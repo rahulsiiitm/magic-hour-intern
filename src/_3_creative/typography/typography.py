@@ -590,7 +590,8 @@ def measure_text(path: str, size: int, text: str, tracking_em: float = 0.0,
 def measure_word(style, text: str, role, scale: float, resolved_font_path=None) -> TextRun:
     """Single role/metric adapter shared by V3 layout and rendering."""
     if resolved_font_path is not None:
-        return measure_text(resolved_font_path, max(1, round(style.font_size * scale)), text)
+        return measure_text(resolved_font_path, max(1, round(style.font_size * scale)), text,
+                            style.primary_tracking_em if getattr(style, "resolved_font_tracking", False) else 0.)
     # Enum wire values remain compatible with saved V1/V2 state metadata.
     role_name = getattr(role, "name", str(role))
     if role_name == "NUMERIC" and getattr(style, "numeric_font_path", ""):

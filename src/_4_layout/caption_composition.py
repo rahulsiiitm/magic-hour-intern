@@ -38,6 +38,10 @@ class CaptionCompositionPolicy:
     word_spacing_multiplier: float = 1.
     # Explicit measured group width; ordinary captions retain their compact cap.
     caption_width_ratio: float | None = None
+    # CSS line boxes for authored rows: (ascent, descent) in em of each row's
+    # largest scale, as ``line-height: 1`` resolves them. Rows then stack by
+    # line box instead of measured ink plus a gap. None keeps ink stacking.
+    line_box_em: tuple[float, float] | None = None
 
     def __post_init__(self) -> None:
         if self.caption_width_ratio is not None and not .2 <= self.caption_width_ratio <= 1.:

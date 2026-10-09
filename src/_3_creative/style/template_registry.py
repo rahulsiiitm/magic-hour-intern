@@ -60,12 +60,30 @@ class CaptionTemplateSpec:
     hero_threshold: float = 15.0
     hero_fraction: float = .10
     hero_gap_seconds: float = 6.0
+    # Reference-recreation grammar shared by single-face templates. None/False
+    # leaves every existing template on its established path.
+    # Base font size as a fraction of frame height (CSS ``cqh``); fixed scale.
+    font_height_ratio: float | None = None
+    # Blocks end at sentence/clause punctuation, then hold (min, max)
+    # characters including spaces (greedy, no semantic boundary scores).
+    clause_char_limits: tuple[int, int] | None = None
+    # One face per block; rows balanced by measured width within this fraction
+    # of frame width (up to ``max_lines`` rows).
+    balanced_row_width_ratio: float | None = None
+    # Primary reading-line anchor: which block edge sits at what fraction of
+    # frame height ("top"/"center"/"bottom"). None keeps the planner default.
+    reading_line_anchor: tuple[str, float] | None = None
+    # Hold each block until the next one when the gap is at most this long,
+    # otherwise this long past its last word (tscaps gap_free).
+    hold_gap_seconds: float | None = None
+    # Export on the exact source frame clock (compositor frame_exact_output).
+    frame_exact_export: bool = False
 
 
 LAUNCH_TEMPLATE_IDS = (
     "inline_accent", "serif_rail",
     "stacked_condensed", "handwritten_hero", "redline_kinetic",
-    "monochrome_microtype",
+    "monochrome_microtype", "sara",
 )
 TEMPLATE_CATALOG = {
     name.value: CaptionTemplateSpec(name.value, preset, listed=name.value in LAUNCH_TEMPLATE_IDS)
@@ -159,6 +177,32 @@ TEMPLATE_CATALOG["serif_rail"] = CaptionTemplateSpec(
         normal_reveal_scale=1., highlight_reveal_scale=1.,
         highlight_reveal_kind="fade", word_reveal_delay_ms=0,
         provenance=MotionProvenance(source="preset", reasons=("template:serif_rail",))),
+)
+
+# Recreates tscaps templates/sara (MIT): template.json and style.scss at
+# commit 9a34f7e. Only the reading line moves, and only for verified conflicts.
+TEMPLATE_CATALOG["sara"] = CaptionTemplateSpec(
+    "sara", CAPTION_STYLE_PRESETS[CaptionStylePresetName.SARA],
+    version=1, listed=True, max_lines=3,
+    # line-height: 1 over IM Fell's hhea metrics (ascent 1854, descent 744 of
+    # 2048 units) gives a .771/.229 em line box. Words are inline blocks
+    # .22em apart less the -.048em tracking after their last letter: .172em,
+    # i.e. .875 of the .9 x .218em measured space.
+    composition=CaptionCompositionPolicy(word_spacing_multiplier=.875, line_box_em=(.771, .229)),
+    default_placement=PlacementPolicyType.MIDDLE_CENTER_SAFE,
+    preferred_regions=("middle-center", "bottom-center"),
+    font_height_ratio=.0492, clause_char_limits=(9, 34), balanced_row_width_ratio=.60,
+    reading_line_placement=True, reading_line_anchor=("top", .62), hold_gap_seconds=1.,
+    frame_exact_export=True,
+    block_readability=True,
+    emphasis_threshold=11., emphasis_fraction=.25, emphasis_gap_seconds=2.,
+    motion=MotionStylePlan(caption_enter_enabled=False,
+        caption_enter_scale_start=1., caption_enter_y_offset_ratio=0.,
+        word_reveal_duration_ms=160., highlight_reveal_duration_ms=160.,
+        normal_reveal_scale=1., highlight_reveal_scale=1.,
+        highlight_reveal_kind="fade", reveal_opacity_start=0., reveal_easing="css-ease",
+        word_reveal_delay_ms=0, perceptual_word_offset_ms=0,
+        provenance=MotionProvenance(source="preset", reasons=("template:sara",))),
 )
 
 FALLBACK_TEMPLATE_ID = "normal-subtitle"

@@ -29,7 +29,7 @@ def fixture():
 
 def test_identity_alias_font_casing_and_bounded_scale():
     template,video,style,layout,plans = fixture()
-    assert len(LAUNCH_TEMPLATE_IDS)==6
+    assert len(LAUNCH_TEMPLATE_IDS)==7
     assert 'cinematic-minimal' not in TEMPLATE_CATALOG
     assert resolve_production_template(explicit_template='monochrome_microtype').template is template
     face=FONT_REGISTRY[template.preset.primary_font]

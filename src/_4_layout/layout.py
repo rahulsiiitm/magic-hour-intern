@@ -47,6 +47,7 @@ from .._3_creative.style.styles import (
     resolve_style_fonts,
 )
 from .._3_creative.typography.typography import measure_word, shadow_padding
+from .._3_creative.motion.motion_style_plan import css_ease
 from src.core.models import ResolvedCaptionLine, ResolvedWordStyle, ResolvedDecorationLine
 from .constraints import AvoidanceSeverity, AvoidanceZone, LayoutConstraints
 from .geometry import (
@@ -487,6 +488,8 @@ class LayoutEngine:
                 nominal_last_end = next_cap_start if next_cap_start is not None else last_word.end
                 caption_end_bound = engine._dynamic_state_end(last_word, nominal_last_end, next_cap_start)
                 caption_end_bound = min(caption_end_bound, plan.caption.end)
+                if plan.hold_until is not None:
+                    caption_end_bound = max(caption_end_bound, min(plan.hold_until, engine.video.duration))
                 if next_cap_start is not None:
                     caption_end_bound = min(caption_end_bound, next_cap_start)
 
@@ -689,11 +692,18 @@ class LayoutEngine:
                         caption_style=plan.style,
                     ))
         if self.style_behavior.is_dynamic and states:
+            held_input = list(states)
             # Hold only revealed text until the next aligned caption appears.
             # Leave the initial silence intact and hold the last caption to EOF.
             states = [replace(state, end=states[index + 1].start)
                       if index + 1 < len(states) else replace(state, end=self.video.duration)
                       for index, state in enumerate(states)]
+            # A template hold ends a block's final state early across long gaps.
+            states = [replace(state, end=min(state.end, max(original.end, plan.hold_until)))
+                      if plan.hold_until is not None and (index + 1 == len(states)
+                                                          or state_plans[index + 1] is not plan)
+                      else state
+                      for index, (state, original, plan) in enumerate(zip(states, held_input, state_plans))]
             # A held phrase can span a cut. Translate its already revealed text
             # at that cut without restarting animations or revealing more words.
             schedules = {}
@@ -956,7 +966,8 @@ class LayoutEngine:
             nominal = nominal_enter if caption_enter else nominal_reveal
             # Speech-aligned words need to be readable on their onset frame;
             # a long fade makes correctly timed reveals look late.
-            max_reveal = 0.09 if self.style.speech_anchored_reveal else nominal
+            explicit_fade = motion_plan.reveal_opacity_start is not None
+            max_reveal = 0.09 if self.style.speech_anchored_reveal and not explicit_fade else nominal
             anim_dur = min(nominal, max_reveal, duration * .75)
             anim_status = "full" if anim_dur >= nominal - 1e-4 else "shortened"
             initial_scale = motion_plan.caption_enter_scale_start if caption_enter else scale_start
@@ -968,7 +979,8 @@ class LayoutEngine:
             steps = []
             for index in range(count):
                 progress = index / count
-                eased = 1 - (1 - progress) ** 2
+                eased = (css_ease(progress) if motion_plan.reveal_easing == "css-ease"
+                         else 1 - (1 - progress) ** 2)
                 scale_factor = initial_scale + (1 - initial_scale) * eased
                 if reveal_kind == "bounce":
                     # Two-stage settle stays within the measured final slot.
@@ -982,7 +994,9 @@ class LayoutEngine:
                     start + anim_dur * progress,
                     start + anim_dur * (index + 1) / count,
                     scale_factor,
-                    (0.65 + 0.35 * eased) if self.style.speech_anchored_reveal
+                    (motion_plan.reveal_opacity_start
+                     + (1 - motion_plan.reveal_opacity_start) * eased) if explicit_fade
+                    else (0.65 + 0.35 * eased) if self.style.speech_anchored_reveal
                     else (.25 + .75 * eased),
                     round(max_y_shift * (1 - eased)),
                     caption_enter, progress,
@@ -2021,6 +2035,16 @@ class LayoutEngine:
         padding = shadow_padding(self.style)
         cursor = padding
         offsets = []
+        line_box = self.composition_policy.line_box_em if self.composition_policy else None
+        if line_box is not None:
+            # Baseline sits the line box's ascent below its top; glyph ink may
+            # overflow the box exactly as it does in CSS.
+            ascent, descent = line_box
+            for line in lines:
+                size = self.style.font_size * max(self._dynamic_word_max_scale(plan, i) for i, _word in line)
+                offsets.append(round(cursor + ascent * size))
+                cursor += (ascent + descent) * size
+            return offsets, ceil(cursor + padding)
         multiplier = self.composition_policy.line_gap_multiplier if self.composition_policy else 1.
         gap = max(1, round(self.style.font_size * DYNAMIC_STYLE_DEFAULTS.line_gap_frac * multiplier))
         for row_index, line in enumerate(lines):
@@ -2192,6 +2216,9 @@ class LayoutEngine:
             for index, word in enumerate(plan.caption.words):
                 if index < len(tokens) and self._font_role(plan, index) == FontRole.HIGHLIGHT:
                     tokens[index] = replace(tokens[index], text=_clean_token_text(word.text))
+        if self.style.smart_punctuation:
+            from .._3_creative.typography.display_text import smart_punctuation
+            tokens = [replace(token, text=smart_punctuation(token.text)) for token in tokens]
         return tokens
 
     def _dynamic_line_width(

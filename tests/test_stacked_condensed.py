@@ -29,7 +29,7 @@ def fixture():
 
 def test_canonical_identity_alias_face_and_no_semantic_hero():
     template,video,style,layout,plans=fixture()
-    assert len(LAUNCH_TEMPLATE_IDS)==6 and template.version==3
+    assert len(LAUNCH_TEMPLATE_IDS)==7 and template.version==3
     assert 'educational-focus' not in TEMPLATE_CATALOG
     assert resolve_production_template(explicit_template='stacked_condensed').template is template
     assert FONT_REGISTRY[template.preset.primary_font].path.name=='Anton-Regular.ttf'
