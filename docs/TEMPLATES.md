@@ -13,6 +13,7 @@ The public renderer-generation selector has been removed.
 | `handwritten_hero` | Handwritten body with rare lime display-script HERO | Draft (revision 3) |
 | `redline_kinetic` | Subject-aware placement, kinetic support/hero treatment and red accent | Revision 8 face-side placement, constant dark edge, restrained emphasis |
 | `monochrome_microtype` | Quiet small typography and measured polarity protection | Draft |
+| `redline_keyframe_motion` | Redline revision 8 plus the `kinetic_punch` keyframe motion preset | Experiment, not in the Studio list (see Keyframe motion) |
 
 `style/template_registry.py` owns identity, revisions, placement vocabulary,
 composition and motion. `style/caption_style_presets.py` supplies font/style
@@ -218,3 +219,30 @@ Validate structural work with template tests, save/load/replay, containment and
 readability checks. `scripts/diagnostics/template_smoke.py` compares exact RGBA frame
 and approved-state hashes on fixed portrait/landscape speech, with optional sealed
 replay encoding. This does not establish ASR or inferred-placement quality.
+
+## Keyframe motion (experiment)
+
+`motion/keyframe_motion.py` describes motion as data: easing, keyframe tracks
+on caption, line or word scope, speech-clock anchors, recipes ported from the
+tscaps animation library, and presets (`kinetic_punch`, `soft_editorial`,
+`line_rise_typewriter`). `_4_layout/keyframe_sampling.py` samples a preset on
+the compositor's overlay clock (`compositor.overlay_frame_clock`) into
+frame-aligned states that keep the layout's geometry and word onsets.
+
+A template opts in with `CaptionTemplateSpec.keyframe_motion`. Only the
+experimental `redline_keyframe_motion` does; every other template keeps its
+layout reveal and exports bit-identically. For that template the pipeline
+reserves the preset's motion extent in face-side placement, re-animates the
+layout states before contrast/readability approval, and saves
+`frame_exact_output` in the plan so fractional-rate sources composite on their
+exact rate (replay uses the same clock).
+
+Speech policy enforced by the sampler: a word is drawn from the frame the
+export gives its reveal time, its composed opacity never starts below 0.5, and
+numbers and emphasis words are never partially typed.
+
+Exit condition: promote into a launch template revision after the
+template-window benchmark and a human review pass; otherwise delete the entry.
+Known limit: the `kinetic_punch` pop does not fit the reserved lower band for
+most portrait ASUS captions, which then fall back to the degraded band without
+a reservation.

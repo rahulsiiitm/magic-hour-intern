@@ -46,6 +46,13 @@ regions, cut-tail trimming and containment approval complete before
 `finalize_creative_plan` seals execution. `compose_creative_plan` executes those
 approved states through the normal compositor.
 
+Templates with keyframe motion (currently only the experimental
+`redline_keyframe_motion`, see [TEMPLATES.md](TEMPLATES.md)) re-sample the layout
+states with `_4_layout/keyframe_sampling.py` before contrast/readability approval,
+so approval and the sealed plan see the animated states. The overlay frame clock
+has one owner, `_5_render/compositor.py:overlay_frame_clock`; exact rational frame
+rates come from `_0_media/ffmpeg.py:exact_frame_rate`.
+
 NORMAL follows the same media/speech/analysis foundation. It suppresses creative
 style/category overrides, uses `normal-subtitle`, produces the current plan/layout
 execution contract, and uses the existing renderer. Its forbidden-occupancy safety
