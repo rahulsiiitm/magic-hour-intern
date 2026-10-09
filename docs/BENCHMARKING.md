@@ -81,6 +81,17 @@ Placement consolidation needs portrait/landscape face safety, subject proximity,
 forbidden occupancy, cut stability, empty-space use and fallback acceptance.
 Passing structural tests does not change either default.
 
+`python -m scripts.diagnostics.audit_caption_safety --plan <sealed-plan> --source
+<matching-source> --output benchmarks/generated/<review>` checks actual unclipped
+glyph/effect footprints, reservations, face intersections and decoded source PTS.
+It runs source-text detection in shadow mode on cached maps and writes review
+galleries. Yellow rectangles are hypotheses, not labels. Precision and recall
+require independent time/region annotations. The production registry excludes
+geometry-only source-text detection because faces, hands, screens and textures
+can resemble text at map resolution. Do not enable it without labelled accuracy,
+temporal stability and placement acceptance. Zero off-frame glyphs does not
+certify face safety or human visual acceptance.
+
 The cleanup chunker comparison uses reconstructed timed words from all eight
 canonical CreativePlans. Every clip has different greedy/phrase-aware segmentation;
 retain both implementations and the feature flag. Reproduce the comparison with
