@@ -1,0 +1,56 @@
+{
+  "schema_version": "template-evaluation.v1",
+  "template_id": "ezra",
+  "revision": 2,
+  "baseline_revision": 1,
+  "status": "AWAITING HUMAN REVIEW; experiment, CLI only (not in the Studio list)",
+  "evaluated_on": "2026-10-10",
+  "code": {
+    "baseline": "revision 1 working tree (renders benchmarks/generated/ezra/template-windows/ezra-r1)",
+    "candidate": "working tree on codex/ezra-template over 03aef7a (uncommitted at evaluation time)"
+  },
+  "inputs": {
+    "manifest": "benchmarks/manifests/visual/template_windows.json",
+    "windows": [
+      "tom_clean_12s",
+      "tom_wide_12s",
+      "smriti_12s",
+      "habits_12s",
+      "asus_12s"
+    ],
+    "references": "tscaps engine renders on the same timed words (ezra-r1/ref)"
+  },
+  "configuration": {
+    "command": "python -m scripts.benchmark.evaluate_template_windows --output benchmarks/generated/ezra/template-windows render --label ezra-r2 --template ezra",
+    "platform_safe_area": "default (union of TikTok, Reels and Shorts insets)"
+  },
+  "measurements": {
+    "landscape_font_size": "5.02% of frame height (54 px at 1080p; revision 1: 39 px)",
+    "face_side_blocks": {
+      "tom_clean_12s": "5/6 (first shot: multiple faces)",
+      "tom_wide_12s": "1/8 (two-shot: multiple faces)",
+      "smriti_12s": "2/8 (Smriti's shot: does not fit beside her face)",
+      "habits_12s": "5/9 at wrap .34 (rest: does not fit, or no reliable face)"
+    },
+    "fallback": "every other landscape block keeps the revision 1 bottom-left reading line (6% left, 55% top)",
+    "final_geometry": "no landscape shift or scale (dx 0, scale 1)",
+    "portrait_identity": "asus_12s revision 1 vs revision 2 with fresh vision analysis: approved states equal and decoded frames identical (framemd5). A run reading the vision analysis cache differs slightly in local readability support (cached sample timestamps are rounded), independent of this revision.",
+    "frame_audit": {
+      "method": "every decoded output frame paired with the source frame at the same presentation time (VFR safe); caption ink = pixels the overlay changed and brightened to text level; YuNet faces (confidence >= .7) detected on every source frame",
+      "frames": "tom_clean 277, tom_wide 286, smriti 280, habits 289, asus (portrait) 360",
+      "ink_on_face_over_1pct": "settled captions: none. Before the fix, the big word's frame-wide slide crossed the speaker's face for 2 frames on blocks right of the face (tom_clean 54, 147, 188; smriti 12, 46); those blocks now slide in from the right edge. Remaining flags (1-2 isolated frames: tom_wide 154/192/204, smriti 41/225/226/235, habits 65/66/75/79/83/102/103) were each inspected: source motion noise near faces, no text on any face",
+      "outside_safe_area": "entrance frames only (longest run 3 frames): the big word sliding in from the frame edge, as in the reference; no settled frame outside the safe area",
+      "epoch_stability": "face-side blocks share one top-left corner per epoch (habits: 5 blocks at 165,323; tom_clean: 5 blocks at 1035,y)"
+    }
+  },
+  "review": {
+    "sheets": "benchmarks/generated/ezra/comparison-rev2/<window>.jpg (rows: tscaps, ezra-r1, ezra-r2; ignored)",
+    "visual_findings": [
+      "Landscape text is readable at phone size and sits beside the speaker when one face is confidently in shot",
+      "Smriti's own shot keeps the bottom-left line; 'changed.' ends near her hair, clear of the detected face",
+      "Hands and microphone arms are not detected, so face-side text can cross them",
+      "Every caption's settled frame reviewed on the four landscape windows; a block that starts before a cut keeps its epoch's position into the next shot (habits 'Yeah, watching reels.'), clear of the new speaker's face"
+    ]
+  },
+  "decision": "Pending human review. Exit: PROMOTE into LAUNCH_TEMPLATE_IDS after review, otherwise DELETE the entry, preset, motion preset and treatment."
+}

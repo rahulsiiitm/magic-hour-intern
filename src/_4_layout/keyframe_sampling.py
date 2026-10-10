@@ -37,6 +37,7 @@ from math import ceil, floor
 from typing import Any, Sequence
 
 from src._3_creative.motion.keyframe_motion import (
+    BREATHING_GAP_S,
     CHANNEL_IDENTITY,
     KeyframeMotionPlan,
     KeyframeTrack,
@@ -141,6 +142,13 @@ class AnimatedCaption:
     visual_style: StyleConfig | None = None
     decoration_lines: tuple = ()
     label: str = ""
+    # First caption, or one following a speech pause (KeyframeTrack.when).
+    breathing_point: bool = False
+    # Output width in px; required by frame-relative channels (dx_frame).
+    frame_width: int = 0
+    # Frame-relative travel enters from the right instead of the left (a block
+    # placed right of the speaker's face, so the travel never crosses it).
+    mirror_frame_travel: bool = False
 
 
 def _rows(words: Sequence[RenderedWord]) -> tuple[int, ...]:
@@ -155,6 +163,7 @@ def animated_caption_from_snapshot(
     font_size: int,
     perceptual_word_offset_ms: float = 0.0,
     end: float | None = None,
+    frame_width: int = 0,
 ) -> AnimatedCaption:
     """Build from ``LayoutEngine.position_caption_snapshot`` output."""
     ordered = sorted(snapshot, key=lambda item: item[0])
@@ -170,6 +179,7 @@ def animated_caption_from_snapshot(
         font_size=font_size,
         primary_span=tuple(plan.primary_span),
         caption_style=plan.style,
+        frame_width=frame_width,
     )
 
 
@@ -179,6 +189,9 @@ def animated_caption_from_states(
     font_size: int,
     primary_span: Sequence[int] = (),
     label: str = "",
+    breathing_point: bool = False,
+    frame_width: int = 0,
+    mirror_frame_travel: bool = False,
 ) -> AnimatedCaption:
     """Re-animate one caption's approved states.
 
@@ -214,6 +227,9 @@ def animated_caption_from_states(
         visual_style=final.visual_style,
         decoration_lines=final.decoration_lines,
         label=label,
+        breathing_point=breathing_point,
+        frame_width=frame_width,
+        mirror_frame_travel=mirror_frame_travel,
     )
 
 
@@ -256,6 +272,8 @@ def _targets(track: KeyframeTrack, caption: AnimatedCaption, i: int) -> bool:
         return i in caption.primary_span
     if track.targets == "non_primary":
         return i not in caption.primary_span
+    if track.targets in ("last_word", "non_last_word"):
+        return (i == len(caption.words) - 1) == (track.targets == "last_word")
     return True
 
 
@@ -270,7 +288,8 @@ def evaluate_word_channels(
     """
     values = dict(CHANNEL_IDENTITY)
     for track in plan.tracks:
-        if not _targets(track, caption, i):
+        if not _targets(track, caption, i) or track.when not in (
+                "always", "breathing_point" if caption.breathing_point else "ordinary"):
             continue
         index, anchor, window = _element(track, caption, i)
         if rate is not None:
@@ -314,9 +333,12 @@ def _frame_words(plan, caption, k, rate) -> tuple[tuple[int, RenderedWord], ...]
         alpha = round(max(0.0, min(1.0, ch["opacity"])) * 255) / 255
         later = [o for o in onsets[i + 1:] if o > onsets[i]]
         reveal = max(0.0, min(1.0, ch["reveal"]))
+        if ch["dx_frame"] and caption.frame_width <= 0:
+            raise ValueError("Frame-relative motion (dx_frame) needs the caption's frame width")
         visible.append((i, replace(
             rest,
-            x=rest.x + round(ch["dx_em"] * px),
+            x=rest.x + round(ch["dx_em"] * px)
+              + round(ch["dx_frame"] * caption.frame_width * (-1 if caption.mirror_frame_travel else 1)),
             y_offset=rest.y_offset + round(ch["dy_em"] * px),
             scale=round(rest.scale * ch["scale"], 4),
             opacity=round(rest.opacity * alpha, 6),
@@ -507,25 +529,40 @@ def animate_caption_states(
     rate: Fraction,
     video_duration: float,
     font_size: int,
+    frame_width: int = 0,
+    mirrored: Sequence[bool] = (),
 ) -> tuple[list[SubtitleState], dict[str, Any]]:
     """Replace each caption's layout reveal states with keyframe motion.
 
     Geometry and onsets come from the layout states (so placement and speech
     timing are exactly the layout's); motion is re-sampled on the overlay
     clock. Runs before contrast/readability approval, which then evaluates
-    the animated states themselves.
+    the animated states themselves. ``mirrored`` (index-aligned with
+    ``plans``) flips frame-relative travel for those captions.
     """
     motion = resolve_motion_preset(preset_id)
     starts = [plan.caption.start for plan in plans] + [float("inf")]
     animated = []
+    previous_speech_end = None
     for index, plan in enumerate(plans):
+        words = plan.caption.words
+        # Speech gap between words, not display holds (tscaps PauseTagger).
+        breathing = (previous_speech_end is None
+                     or (bool(words) and words[0].start - previous_speech_end >= BREATHING_GAP_S))
+        if words:
+            previous_speech_end = words[-1].end
         group = [s for s in states if starts[index] <= s.start < starts[index + 1]]
         if not group:
             continue
         final_words = max(group, key=lambda s: s.start).rendered_words
         primary = tuple(plan.primary_span) if len(final_words) == len(plan.caption.words) else ()
         animated.append((animated_caption_from_states(group, font_size=font_size, primary_span=primary,
-                                                      label=f"caption[{index}]"), motion))
+                                                      label=f"caption[{index}]",
+                                                      breathing_point=breathing,
+                                                      frame_width=frame_width,
+                                                      mirror_frame_travel=bool(
+                                                          index < len(mirrored) and mirrored[index])),
+                         motion))
     grouped = sum(1 for s in states if s.start >= starts[0])
     if grouped != len(states):
         raise ValueError("Every layout state must belong to a caption before animation")

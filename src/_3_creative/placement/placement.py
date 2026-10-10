@@ -1087,7 +1087,7 @@ class PlacementPlanner:
         return planned
 
     def plan_reading_line(self, captions, analyses, caption_sizes, *, safe_area, anchor=None,
-                          anchor_inset=0):
+                          anchor_inset=0, left=None):
         """Hold every block on one horizontally centered reading line.
 
         The primary position centers each block on a lower-middle line inside
@@ -1101,7 +1101,10 @@ class PlacementPlanner:
         ``anchor`` = (edge, fraction) pins that block edge ("top", "center",
         "bottom") at a fraction of frame height instead of the default line.
         ``anchor_inset`` is the effect padding inside the measured block, so the
-        anchored edge is the text box rather than its shadow margin.
+        anchored edge is the text box rather than its shadow margin. ``left``
+        pins the text box's left edge at that fraction of frame width instead
+        of centering; a block that would cross the right safe inset moves left
+        only as far as needed (never past the frame edge).
         """
         if len(captions) != len(caption_sizes):
             raise ValueError("Every caption must have one measured bounding box.")
@@ -1110,11 +1113,12 @@ class PlacementPlanner:
         track, self.occupancy_track = self.occupancy_track, _without_background_planes(self.occupancy_track)
         try:
             return self._plan_reading_line(captions, analyses, timestamps, caption_sizes,
-                                           safe_area, anchor, anchor_inset)
+                                           safe_area, anchor, anchor_inset, left)
         finally:
             self.occupancy_track = track
 
-    def _plan_reading_line(self, captions, analyses, timestamps, caption_sizes, safe_area, anchor, anchor_inset):
+    def _plan_reading_line(self, captions, analyses, timestamps, caption_sizes, safe_area, anchor, anchor_inset,
+                           left=None):
         portrait = self.video.height > self.video.width
         line = (READING_LINE_PORTRAIT if portrait else READING_LINE_LANDSCAPE) * self.video.height
         top = int(np.ceil(self.video.height * safe_area.top))
@@ -1128,6 +1132,9 @@ class PlacementPlanner:
             width = min(int(width), self.video.width - 2 * self.layout.margin_x)
             height = min(int(height), bottom - top)
             x = (self.video.width - width) // 2
+            if left is not None:
+                limit = self.video.width - int(np.ceil(self.video.width * safe_area.right)) - width
+                x = max(0, min(round(left * self.video.width - anchor_inset), limit))
             low, high = top + height / 2, bottom - height / 2
             if anchor is not None:
                 edge, fraction = anchor

@@ -69,6 +69,9 @@ class CaptionTemplateSpec:
     # Blocks end at sentence/clause punctuation, then hold (min, max)
     # characters including spaces (greedy, no semantic boundary scores).
     clause_char_limits: tuple[int, int] | None = None
+    # Only sentence punctuation ends a block (tscaps boundary mode "sentence",
+    # the default of a bare {"type": "boundary"}); False also ends at clauses.
+    sentence_boundaries_only: bool = False
     # One face per block; rows balanced by measured width within this fraction
     # of frame width (up to ``max_lines`` rows).
     balanced_row_width_ratio: float | None = None
@@ -84,6 +87,21 @@ class CaptionTemplateSpec:
     # re-animates the layout's reveal states before readability approval.
     # None keeps every existing template on its layout reveal.
     keyframe_motion: str | None = None
+    # Small supporting words over one giant last word in the hero face
+    # (src._3_creative.style.anchor_word_treatments); the whole block shows at
+    # its start. False leaves every existing template unchanged.
+    anchor_word_grammar: bool = False
+    # Landscape only: place each shot epoch's whole composition beside the
+    # single confident face when it fits (reusing the fixed-composition
+    # face-side planner), else keep the reading line. Portrait is unchanged.
+    landscape_face_side: bool = False
+    # Small left-aligned lines around one isolated big word chosen by time on
+    # screen (src._3_creative.style.isolated_word_treatments). False leaves
+    # every existing template unchanged.
+    isolated_word_grammar: bool = False
+    # Reading line pinned at this fraction of frame width for the block's left
+    # text edge (tscaps horizontalAlign left). None keeps it centered.
+    reading_line_left: float | None = None
 
 
 LAUNCH_TEMPLATE_IDS = (
@@ -221,10 +239,66 @@ TEMPLATE_CATALOG["sara"] = CaptionTemplateSpec(
 # frame-exact final export.
 # Exit: PROMOTE after template-window benchmark plus human review pass (then
 # fold into a launch template revision), otherwise DELETE this entry.
-EXPERIMENTAL_TEMPLATE_IDS = ("redline_keyframe_motion",)
+EXPERIMENTAL_TEMPLATE_IDS = ("redline_keyframe_motion", "milo", "ezra")
 TEMPLATE_CATALOG["redline_keyframe_motion"] = replace(
     TEMPLATE_CATALOG["redline_kinetic"], template_id="redline_keyframe_motion", version=1,
     keyframe_motion="kinetic_punch")
+
+# Experiment (tscaps reference recreation). Owner: Milo template thread.
+# Recreates tscaps templates/milo (MIT): template.json and style.scss at commit
+# 9a34f7e. Status: explicit CLI selection only, like redline_keyframe_motion.
+# Exit: PROMOTE into LAUNCH_TEMPLATE_IDS after the template-window benchmark
+# against the reference preview plus human review pass, otherwise DELETE.
+TEMPLATE_CATALOG["milo"] = CaptionTemplateSpec(
+    "milo", CAPTION_STYLE_PRESETS[CaptionStylePresetName.MILO],
+    version=2, listed=True, max_lines=4, landscape_face_side=True,
+    # Plain rows: .2em flex column gap over Lobster's .217em space x .9.
+    composition=CaptionCompositionPolicy(word_spacing_multiplier=1.024),
+    default_placement=PlacementPolicyType.MIDDLE_CENTER_SAFE,
+    preferred_regions=("middle-center", "bottom-center"),
+    font_height_ratio=.035, clause_char_limits=(0, 35), anchor_word_grammar=True,
+    # The segment box (with its .1em top padding) starts at 60% of the height;
+    # the planner anchors the first row's line box, .1 x 3.5% lower.
+    reading_line_placement=True, reading_line_anchor=("top", .6035), hold_gap_seconds=1.,
+    frame_exact_export=True, keyframe_motion="milo_entrance",
+    motion=MotionStylePlan(caption_enter_enabled=False,
+        caption_enter_scale_start=1., caption_enter_y_offset_ratio=0.,
+        word_reveal_duration_ms=40., highlight_reveal_duration_ms=40.,
+        normal_reveal_scale=1., highlight_reveal_scale=1.,
+        highlight_reveal_kind="fade", word_reveal_delay_ms=0, perceptual_word_offset_ms=0,
+        provenance=MotionProvenance(source="preset", reasons=("template:milo",))),
+)
+
+# Experiment (tscaps reference recreation). Owner: Ezra template thread.
+# Recreates tscaps templates/ezra (MIT): template.json and style.scss at commit
+# 9a34f7e. Status: explicit CLI selection only, like milo. Revision 2 changes
+# landscape only: larger type and Milo's face-side composition policy.
+# Exit: PROMOTE into LAUNCH_TEMPLATE_IDS after the template-window benchmark
+# against the reference preview plus human review pass, otherwise DELETE.
+TEMPLATE_CATALOG["ezra"] = CaptionTemplateSpec(
+    "ezra", CAPTION_STYLE_PRESETS[CaptionStylePresetName.EZRA],
+    version=2, listed=True, max_lines=6, landscape_face_side=True,
+    # Words are inline blocks .08em margins apart (.16em): .692 of the
+    # .9 x .257em measured Inter space.
+    composition=CaptionCompositionPolicy(word_spacing_multiplier=.692),
+    default_placement=PlacementPolicyType.MIDDLE_CENTER_SAFE,
+    preferred_regions=("middle-center", "bottom-center"),
+    # template.json: bare boundary splitter (sentence mode), then 6-35 chars.
+    # 3.6cqh is the portrait reference. Landscape keeps the V3 profile's
+    # landscape/portrait height proportion (.060/.043), not the raw cqh.
+    font_height_ratio=.036, landscape_font_height_ratio=.0502,
+    clause_char_limits=(6, 35), sentence_boundaries_only=True,
+    isolated_word_grammar=True,
+    # Segment box top-left at 6% of the width and 55% of the height.
+    reading_line_placement=True, reading_line_anchor=("top", .55), reading_line_left=.06,
+    hold_gap_seconds=1., frame_exact_export=True, keyframe_motion="ezra_entrance",
+    motion=MotionStylePlan(caption_enter_enabled=False,
+        caption_enter_scale_start=1., caption_enter_y_offset_ratio=0.,
+        word_reveal_duration_ms=40., highlight_reveal_duration_ms=40.,
+        normal_reveal_scale=1., highlight_reveal_scale=1.,
+        highlight_reveal_kind="fade", word_reveal_delay_ms=0, perceptual_word_offset_ms=0,
+        provenance=MotionProvenance(source="preset", reasons=("template:ezra",))),
+)
 
 FALLBACK_TEMPLATE_ID = "normal-subtitle"
 

@@ -1,0 +1,35 @@
+{
+  "schema_version": "template-evaluation.v1",
+  "template_id": "ezra",
+  "revision": 1,
+  "status": "REFERENCE RECREATION / AWAITING HUMAN REVIEW; experiment, CLI only (not in the Studio list)",
+  "evaluated_on": "2026-10-10",
+  "code": {
+    "candidate": "working tree on codex/ezra-template over 03aef7a (Milo revision 2; uncommitted at evaluation time)"
+  },
+  "inputs": {
+    "manifest": "benchmarks/manifests/visual/template_windows.json",
+    "windows": ["asus_12s", "tom_clean_12s", "tom_wide_12s", "smriti_12s", "habits_12s"],
+    "references": "tscaps engine (@tscaps/engine at 9a34f7e, templates/ezra style.build.css, Chrome via Playwright) on the same timed words, with the template.json splitters: bare boundary (sentence mode), boundary_score_limit_by_chars 6-35, isolated-word 4 letters / 0.8 s / 0.6 s fallback, gap_free 1 s, alignment top .55 left .06"
+  },
+  "configuration": {
+    "command": "python -m scripts.benchmark.evaluate_template_windows --output benchmarks/generated/ezra/template-windows render --label ezra-r1 --template ezra",
+    "platform_safe_area": "default (union of TikTok, Reels and Shorts insets)",
+    "environment": "Windows 11, Pillow 12.3.0, Node 24.19.0, Chrome (Playwright channel chrome)"
+  },
+  "measurements": {
+    "segmentation_and_lines": "identical to tscaps on all 5 windows: 39/39 blocks with the same words per line (asus 8, tom_clean 6, tom_wide 8, smriti 8, habits 9)",
+    "isolated_word_tie": "habits 'represents' is on screen 2.7325 - 1.9325 s, which is below 0.8 in floating point; the reference then lifts 'this'. Plain float comparison reproduces it.",
+    "final_geometry_shift": "landscape windows: none (dx 0, scale 1). asus_12s portrait (720x1280): dx 11-16 px right, scale 1, because approval keeps shadow support inside the 5% platform left inset",
+    "placement": "every block on the reading line at its reference position; no conflict moves on the five windows"
+  },
+  "review": {
+    "sheets": "benchmarks/generated/ezra/comparison-rev1/<window>.jpg (tscaps row above ezra-r1 row at matched timestamps; ignored)",
+    "visual_findings": [
+      "Typography, sizes, line structure, third-line alignment and position match the reference frames",
+      "Words on their onset frame show at .5 opacity where the reference is still invisible (readable-onset policy)",
+      "Big word shadow/haze is proportionally smaller than the reference's (radii follow the base size)"
+    ]
+  },
+  "decision": "Pending human review of the five comparison sheets. Exit: PROMOTE into LAUNCH_TEMPLATE_IDS after review, otherwise DELETE the entry, preset, motion preset and treatment."
+}
