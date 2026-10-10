@@ -260,10 +260,11 @@ curly apostrophes/quotes, ellipses and em dashes (display only).
 
 **Glow.** CSS paint order is reproduced: a soft black shade at 50% (offset
 0.084em, blur 0.238em), a grey `#6a6a6a` haze hugging the glyphs (0.159em), and
-a bloom in the text color (0.286em) on top. CSS blur radii are two standard
-deviations, so the Gaussian ratios are halved. In this mode glow layers blur
-over a transparent canvas of their own color, so the bloom stays white at its
-edges. Core glow, backing panels, adaptive edges and shadow strengthening are
+a black bloom (0.286em) on top; the reference blooms in the text color (white),
+Sara's default is black at the same size and strength. CSS blur radii are two
+standard deviations, so the Gaussian ratios are halved. In this mode glow
+layers blur over a transparent canvas of their own color, so the bloom keeps
+its color at its edges. Core glow, backing panels, adaptive edges and shadow strengthening are
 disabled: the haze is the template's readability device.
 
 **Segmentation and rows.** Blocks end at sentence or clause punctuation, then

@@ -79,6 +79,8 @@ class CaptionStylePreset:
     glow_highlight_alpha: int
     glow_blur_ratio: float
     hero_reveal_scale_start: float | None = None
+    # Bloom color; None keeps the style default (white).
+    glow_rgb: tuple[int, int, int] | None = None
     # Optional centered dark glow ("haze") hugging the glyphs, and CSS
     # text-shadow paint order (drop shade beneath the glows). None/False keep
     # the existing style defaults.
@@ -359,8 +361,8 @@ CAPTION_STYLE_PRESETS[CaptionStylePresetName.SARA] = replace(
     word_reveal_duration_ms=160, highlight_reveal_duration_ms=160, hero_reveal_scale_start=1.,
     # Soft shade: 0.084em offset, 0.238em blur, black at 50%.
     shadow_alpha=128, shadow_offset_ratio=.084, shadow_blur_ratio=.119,
-    # Bloom in the text color: 0.286em blur.
-    glow_enabled=True, glow_alpha=255, glow_highlight_alpha=255, glow_blur_ratio=.143,
+    # Black bloom (the reference blooms in the text color): 0.286em blur.
+    glow_rgb=(0, 0, 0), glow_enabled=True, glow_alpha=255, glow_highlight_alpha=255, glow_blur_ratio=.143,
     # Grey haze #6a6a6a tight against the glyphs: 0.159em blur.
     haze_rgb=(0x6a, 0x6a, 0x6a), haze_alpha=255, haze_blur_ratio=.0795,
     shadow_under_glow=True, smart_punctuation=True,
@@ -610,6 +612,7 @@ def apply_caption_style_preset(
         white_glow_alpha=preset.glow_alpha,
         white_glow_highlight_alpha=preset.glow_highlight_alpha,
         white_glow_blur_ratio=preset.glow_blur_ratio,
+        **({} if preset.glow_rgb is None else dict(white_glow_color=preset.glow_rgb)),
         caption_style_preset_source=preset.name.value,
         shadow_under_glow=preset.shadow_under_glow,
         smart_punctuation=preset.smart_punctuation,

@@ -55,6 +55,7 @@ def test_identity_font_and_reference_values():
     assert template.preset.hero_scale == 1.4 and layout.max_lines == 3
     # Glow stack in CSS order: shade, grey haze, bloom; no outline, core glow or backing.
     assert style.shadow_under_glow and style.white_glow_enabled and style.white_glow_alpha == 255
+    assert style.white_glow_color == (0, 0, 0)
     assert style.black_glow_enabled and style.black_glow_color == (106, 106, 106)
     assert style.shadow_alpha == 128 and style.shadow_offset == round(63 * .084)
     assert not style.optical_core_glow_enabled and not style.backplate_enabled and style.outline_width == 0
@@ -149,16 +150,16 @@ def test_reading_line_anchor_places_text_box_edge():
     assert placed[0].placement.y == round(.62 * 1280) - 30
 
 
-def test_css_layer_order_keeps_bloom_white():
+def test_css_layer_order_keeps_bloom_black():
     template, video, style, _, _ = fixture(VideoInfo(400, 300, 30, 1.))
     state = SubtitleState([RenderedWord('Hi', 200, 150)], 0., 1.)
     rendered = SubtitleRenderer(video, style).render(state)
     legacy = SubtitleRenderer(video, replace(style, shadow_under_glow=False)).render(state)
     assert isinstance(rendered, Image.Image)
-    # Soft glow pixels stay light: the bloom is not greyed by blurred
-    # transparency (the grey haze sits beneath it).
+    # Soft glow pixels stay dark: the black bloom is not lightened by the
+    # grey haze beneath it or by blurred transparency.
     halo = [p for p in rendered.get_flattened_data() if 20 < p[3] < 160]
-    assert halo and sorted(min(p[:3]) for p in halo)[len(halo) // 2] > 150
+    assert halo and sorted(max(p[:3]) for p in halo)[len(halo) // 2] < 80
     assert rendered.tobytes() != legacy.tobytes()
 
 
