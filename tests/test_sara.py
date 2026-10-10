@@ -40,12 +40,16 @@ def fixture(video=VideoInfo(720, 1280, 30, 8.)):
 
 def test_identity_font_and_reference_values():
     template, video, style, layout, _ = fixture()
-    assert 'sara' in LAUNCH_TEMPLATE_IDS and template.listed and template.version == 1
+    assert 'sara' in LAUNCH_TEMPLATE_IDS and template.listed and template.version == 3
     face = FONT_REGISTRY[template.preset.primary_font]
     assert (face.family, face.weight, face.license) == ('IM Fell English', 400, 'OFL-1.1')
     assert template.preset.primary_font == template.preset.hero_font
     # 4.92cqh, -0.048em tracking, white text, 1.4x lifted words, at most 3 rows.
     assert style.font_size == round(1280 * .0492) and layout.min_scale == layout.max_scale == 1
+    # Landscape keeps the V3 landscape/portrait height proportion instead of raw 4.92cqh.
+    _, _, wide, wide_layout, _ = fixture(VideoInfo(1920, 1080, 30, 8.))
+    assert wide.font_size == round(1080 * .0686) and wide_layout.min_scale == wide_layout.max_scale == 1
+    assert wide.shadow_offset == round(wide.font_size * .084)
     assert style.primary_tracking_em == -.048 and style.resolved_font_tracking
     assert style.font_color == '#FFFFFF' and template.preset.hero_color == '#FFFFFF'
     assert template.preset.hero_scale == 1.4 and layout.max_lines == 3
@@ -122,7 +126,7 @@ def test_rows_lift_and_sealed_replay(tmp_path):
     path = tmp_path / 'sara.creative-plan.json'
     save_creative_plan(final, path)
     loaded = load_creative_plan(path)
-    assert loaded.template_id == 'sara' and loaded.template_revision == 1
+    assert loaded.template_id == 'sara' and loaded.template_revision == 3
     assert build_states_from_creative_plan(loaded, video) == list(final.approved_states)
     # Words fade in from zero at their onset; the first state of a block is transparent.
     first = next(s for s in states if s.rendered_words)
@@ -221,22 +225,40 @@ def test_large_side_block_holds_unchanged_fallback_for_epoch():
 
 
 def test_no_face_and_uncontainable_composition_never_shrink():
-    import pytest
     from src._3_creative.placement.placement import PlacementPlanner
     from src._3_creative.style.presets import resolve_platform_safe_area
     _,video,_,layout,plans = fixture(VideoInfo(1920,1080,30,10.))
     planner=PlacementPlanner(video,layout,safe_area=resolve_platform_safe_area(None,1920,1080))
-    assert all(p.placement.name=='bottom-center' for p in planner.plan_fixed_face_side(plans,[],[(300,100)]*len(plans)))
-    with pytest.raises(ValueError,match='cannot fit safe bottom-center'):
-        planner.plan_fixed_face_side(plans,[],[(2200,100)]*len(plans))
+    no_face=planner.plan_fixed_face_side(plans,[],[(300,100)]*len(plans))
+    assert all(p.placement.name=='bottom-center' and p.fallback_reason=='no-reliable-face' and not p.degraded
+               for p in no_face)
+    # Redline's last resort: one degraded lower-center axis, measured sizes kept,
+    # explicitly unverified with the conflicting geometry.
+    sizes=[(2200,100)]+[(300,100)]*(len(plans)-1)
+    result=planner.plan_fixed_face_side(plans,[],sizes)
+    assert [(p.placement.width,p.placement.height) for p in result] == sizes
+    # No shared axis verifies, so blocks recover individually: only the
+    # oversized block stays unverified; the others share one verified line.
+    assert result[0].degraded and ';per-block;unverified:outside-safe-area@' in result[0].fallback_reason
+    assert all(not p.degraded and 'verified-per-block-line' in p.fallback_reason for p in result[1:])
+    assert len({p.placement.y+p.placement.height/2 for p in result[1:]}) == 1
+    assert len({p.placement.x+p.placement.width/2 for p in result}) == 1
 
 
-def test_sara_face_policy_is_explicit_and_rejects_competing_routes():
+def test_sara_defaults_to_face_side_and_explicit_policy_rejects_competing_routes():
     import pytest
     from src.core.models import PipelineConfig
-    assert PipelineConfig('input.mp4','output.mp4',StyleConfig(),LayoutConfig(),caption_style_preset='sara').sara_placement_policy=='classic'
-    config=PipelineConfig('input.mp4','output.mp4',StyleConfig(),LayoutConfig(),caption_style_preset='sara',sara_placement_policy='face-side')
-    assert config.smart_placement and config.smart_placement_is_manual
+    def config(**kw):
+        return PipelineConfig('input.mp4','output.mp4',StyleConfig(),LayoutConfig(),**kw)
+    # Automatic creative Sara follows Redline placement, including Studio's palette flags.
+    for default in [config(caption_style_preset='sara'),
+                    config(caption_style_preset='sara',ai_palette=True,ai_vision=True)]:
+        assert default.sara_placement_policy=='face-side'
+        assert default.smart_placement and default.smart_placement_is_manual
+    assert config(caption_style_preset='sara',sara_placement_policy='classic').sara_placement_policy=='classic'
+    assert config(caption_style_preset='redline_kinetic').sara_placement_policy=='classic'
+    for route in [{'layout_position_is_manual':True},{'subtitle_mode':'normal'},{'ai_creative':True}]:
+        assert config(caption_style_preset='sara',**route).sara_placement_policy=='classic'
     for override in [{'caption_style_preset':'redline_kinetic'},{'placement_engine':'spatiotemporal'},
                      {'layout_position_is_manual':True},{'ai_creative':True},{'subtitle_mode':'normal'}]:
         with pytest.raises(ValueError):
@@ -251,15 +273,38 @@ def test_bounded_hold_interval_does_not_change_default_consumers():
     assert resolve_caption_display_intervals([p],8.,bounded_holds=True)[0][1]==p.hold_until
 
 
+def _two_face_frames(speaker, other, facing, talking=True):
+    # Lip motion (existing resolver evidence) only around the speaker's mouth.
+    import numpy as np
+    from src.core.models import FaceDirectionEvidence
+    motion = np.zeros((60, 100), dtype=np.uint8)
+    if talking:
+        x0, y0, x1, y1 = speaker
+        motion[int(y0*60):int(np.ceil(y1*60)), int(x0*100):int(np.ceil(x1*100))] = 200
+    return [replace(f, motion_map=motion, face_boxes=(speaker, other),
+                    face_directions=f.face_directions+(FaceDirectionEvidence(other,facing,.9),))
+            for f in _face_frames(speaker, facing)]
+
+
+def test_two_faces_need_decisive_speaker_evidence():
+    from src._3_creative.placement.placement import PlacementPlanner
+    from src._3_creative.style.presets import resolve_platform_safe_area
+    _,video,_,layout,plans=fixture(VideoInfo(1920,1080,30,10.))
+    planner=PlacementPlanner(video,layout,safe_area=resolve_platform_safe_area(None,1920,1080))
+    # Without lip-motion evidence the larger face is not assumed to speak.
+    silent=_two_face_frames((.78,.15,.9,.38),(.15,.15,.23,.30),'left',talking=False)
+    result=planner.plan_fixed_face_side(plans,silent,[(300,100)]*len(plans))
+    assert all(p.placement.name=='bottom-center' and p.fallback_reason.startswith('ambiguous-speaker')
+               and not p.degraded for p in result)
+
+
 def test_speaker_pocket_can_fit_between_two_faces_without_changing_redline():
     from src._3_creative.placement.placement import PlacementPlanner
     from src._3_creative.style.presets import resolve_platform_safe_area
-    from src.core.models import FaceDirectionEvidence
     _,video,_,layout,plans=fixture(VideoInfo(1920,1080,30,10.))
     for facing,speaker,other in [('left',(.78,.15,.9,.38),(.15,.15,.23,.30)),
                                   ('right',(.10,.15,.22,.38),(.77,.15,.85,.30))]:
-        frames=[replace(f,face_directions=f.face_directions+(FaceDirectionEvidence(other,facing,.9),))
-                for f in _face_frames(speaker,facing)]
+        frames=_two_face_frames(speaker,other,facing)
         planner=PlacementPlanner(video,layout,safe_area=resolve_platform_safe_area(None,1920,1080))
         sizes=[(700,100)]*len(plans)
         original=planner.face_side_contexts(plans,frames)
@@ -285,3 +330,102 @@ def test_speaker_pocket_retains_secondary_face_collision_exclusion():
     assert planner.face_side_rejection=='face-overlap'
     result=planner.plan_fixed_face_side(plans,frames,[(700,100)]*len(plans))
     assert {p.placement.name for p in result}=={'bottom-center'}
+
+
+def _adapted(video):
+    template, video, style, layout, plans = fixture(video)
+    adapted = adapt_template_plans(plans, template, style=style, layout=layout, video_info=video)
+    return template, video, style, layout, adapted
+
+
+def _fit(video, frames):
+    from src._3_creative.placement.placement import PlacementPlanner
+    from src._3_creative.style.presets import resolve_platform_safe_area
+    from src._3_creative.style.balanced_row_treatments import fit_face_side_rows
+    template, video, style, layout, plans = _adapted(video)
+    engine = LayoutEngine(video, style, layout, composition_policy=template.composition)
+    planner = PlacementPlanner(video, layout, face_side_only=True,
+                               safe_area=resolve_platform_safe_area(None, video.width, video.height))
+    fitted = fit_face_side_rows(plans, planner, frames, template, engine, style=style, layout=layout, video_info=video)
+    placed = planner.plan_fixed_face_side(fitted, frames, [engine.measure_dynamic_caption(p) for p in fitted])
+    return plans, fitted, placed
+
+
+def _note(plan):
+    return next(r for r in plan.prominence_reasons if r.startswith('sara-face-side:'))
+
+
+def test_face_side_rows_wrap_narrower_only_when_authored_rows_do_not_fit():
+    video = VideoInfo(1920, 1080, 30, 10.)
+    plans, fitted, placed = _fit(video, _face_frames((.40, .2, .55, .5), facing='left'))
+    assert all(p.placement.name == 'FACE_LEFT' for p in placed)
+    assert any('wrapped@' in _note(p) for p in fitted)
+    for before, after in zip(plans, fitted):
+        # Identity: same words, timing, roles and font; only rows change.
+        assert after.caption == before.caption and after.resolved_word_styles == before.resolved_word_styles
+        assert len(after.resolved_lines) <= 3
+        assert [k for row in after.resolved_lines for k in row.indices] == list(range(len(after.caption.words)))
+        if len(after.caption.words) >= 3:
+            assert all(len(row.indices) >= 2 for row in after.resolved_lines)
+    # Wide pocket: authored rows already fit and are kept unchanged.
+    plans, fitted, placed = _fit(video, _face_frames((.80, .2, .92, .5), facing='left'))
+    assert all('authored-rows' in _note(p) for p in fitted)
+    assert [p.resolved_lines for p in fitted] == [p.resolved_lines for p in plans]
+    assert all(p.placement.name == 'FACE_LEFT' for p in placed)
+
+
+def test_face_side_rows_keep_authored_rows_without_reliable_face():
+    plans, fitted, placed = _fit(VideoInfo(1920, 1080, 30, 10.), [])
+    assert [p.resolved_lines for p in fitted] == [p.resolved_lines for p in plans]
+    assert all('no-reliable-face' in _note(p) for p in fitted)
+    assert all(p.placement.name == 'bottom-center' for p in placed)
+
+
+def test_lower_center_fallback_verifies_burned_in_card():
+    from src._1_understanding.occupancy.track import (OccupancyClass, OccupancyRegion, OccupancyTrack,
+                                                      SCHEMA_VERSION, make_evidence)
+    from src._3_creative.placement.placement import PlacementPlanner
+    from src._3_creative.style.presets import resolve_platform_safe_area
+    _,video,_,layout,plans=fixture(VideoInfo(1920,1080,30,10.))
+    sizes=[(1000,143)]*len(plans)
+
+    def planner(rect):
+        card=OccupancyRegion(rect=rect,kind="modal",cls=OccupancyClass.COSTLY,confidence=.78,t_start=0.,
+                             t_end=10.,detector_id="transient_card.v1",evidence=make_evidence())
+        return PlacementPlanner(video,layout,safe_area=resolve_platform_safe_area(None,1920,1080),
+                                occupancy_track=OccupancyTrack(schema_version=SCHEMA_VERSION,regions=(card,)))
+    # Smriti-like subscribe card low in frame: the held axis clears it, verified.
+    result=planner((.33,.84,.66,.95)).plan_fixed_face_side(plans,[],sizes)
+    assert all(not p.degraded and p.placement.y+p.placement.height < .84*1080 for p in result)
+    # A card spanning the whole lower search area: no verified position exists, so
+    # the export is degraded and names the conflict instead of claiming safety.
+    result=planner((.15,.58,.85,.88)).plan_fixed_face_side(plans,[],sizes)
+    assert all(p.degraded and ';unverified:occupancy@' in p.fallback_reason for p in result)
+    assert len({(p.placement.x,p.placement.y) for p in result}) == 1
+
+
+def test_per_block_recovery_shares_a_verified_line_and_never_enters_obstruction():
+    from src._1_understanding.occupancy.track import (OccupancyClass, OccupancyRegion, OccupancyTrack,
+                                                      SCHEMA_VERSION, make_evidence)
+    from src._3_creative.placement.placement import PlacementPlanner
+    from src._3_creative.style.presets import resolve_platform_safe_area
+    _,video,_,layout,plans=fixture(VideoInfo(1920,1080,30,10.))
+    # A forbidden card early in the shot and a lower card later: no single line
+    # clears both, so each block takes the nearest verified line.
+    first, last = plans[0].caption, plans[-1].caption
+    regions=(OccupancyRegion(rect=(.2,.72,.8,.90),kind="modal",cls=OccupancyClass.FORBIDDEN,confidence=.9,
+                             t_start=first.start,t_end=first.end,detector_id="transient_card.v1",evidence=make_evidence()),
+             OccupancyRegion(rect=(.2,.55,.8,.66),kind="modal",cls=OccupancyClass.FORBIDDEN,confidence=.9,
+                             t_start=last.start,t_end=8.,detector_id="transient_card.v1",evidence=make_evidence()))
+    planner=PlacementPlanner(video,layout,safe_area=resolve_platform_safe_area(None,1920,1080),
+                             occupancy_track=OccupancyTrack(schema_version=SCHEMA_VERSION,regions=regions))
+    sizes=[(800,143)]*len(plans)
+    result=planner.plan_fixed_face_side(plans,[],sizes)
+    assert all(not p.degraded and 'verified-per-block-line' in p.fallback_reason for p in result)
+    lines=[p.placement.y+p.placement.height/2 for p in result]
+    assert len(set(lines)) == 2 and all(p.placement.x == result[0].placement.x for p in result)
+    # Consecutive blocks share a line: a single change, never alternating.
+    assert sum(a != b for a, b in zip(lines, lines[1:])) == 1
+    for p, region in ((result[0], regions[0]), (result[-1], regions[1])):
+        y0, y1 = p.placement.y/1080, (p.placement.y+p.placement.height)/1080
+        assert y1 <= region.rect[1] or y0 >= region.rect[3]

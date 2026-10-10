@@ -36,8 +36,9 @@ Sara uses the reading-line planner (`plan_reading_line`) with a template anchor:
 its text box (inside the measured effect padding) has its top edge at 62% of
 frame height, centered. Blocks move only for verified conflicts (confident
 faces, hard/strong-cost occupancy, safe areas), by the smallest vertical shift,
-and return after two clear blocks. This is Sara Classic and remains the default.
-Explicit `--sara-placement-policy face-side` reuses Redline's YuNet face
+and return after two clear blocks. This is Sara Classic
+(`--sara-placement-policy classic`, or any competing manual/contextual route).
+Automatic creative Sara defaults to face-side, which reuses Redline's YuNet face
 tracking, facing-side selection, lip axis and permitted reset rules. It moves
 Sara's complete unchanged composition; no Redline typography fitter runs.
 One tracking epoch reserves the largest measured Sara block.
@@ -46,8 +47,17 @@ hard exclusions; they do not push that edge beyond the farthest person.
 Face selection remains Redline's dominant initial face, without active-speaker attribution.
 If any block has no reliable face or cannot fit beside it, the epoch holds bottom-center-safe
 instead of alternating side and fallback between captions. Occupancy-conflicted
-fallbacks are labeled degraded; a composition too large for safe fallback fails
-without resizing. Sara's bounded holds are respected. Classic and Redline's
+fallbacks are labeled degraded; a composition too large for safe fallback, or a
+placement error, holds one degraded lower-center axis without resizing.
+Sara revision 3 may re-wrap an epoch's rows narrower (never smaller type)
+before this planner runs; `fixed_face_side_epochs`/`fixed_face_side_fits`
+share the exact epoch and fit test with `plan_fixed_face_side`. Sara epochs try the
+facing then the opposite pocket, treat multi-face blocks without decisive
+lip-motion evidence as speaker-ambiguous, and verify every lower-center axis
+(`fixed_face_side_fallback`). When no shared axis verifies,
+`fixed_face_side_runs` places blocks individually on vertical lines that keep
+consecutive blocks together; a block with no verified line is degraded and
+names its conflict. Sara's bounded holds are respected. Classic and Redline's
 existing routes remain unchanged. For Sara Classic, card evidence that
 spans the full width, runs off the top or bottom edge and is at least 15% of
 the frame tall is treated as a background plane (desk, floor), not an overlay,

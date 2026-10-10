@@ -91,7 +91,10 @@ def apply_template_execution_settings(style, layout, template, video_info=None, 
         layout = replace(layout, max_lines=4, max_scale=1.)
     if template.font_height_ratio is not None and video_info is not None:
         # Fixed reference size (CSS cqh): no auto-shrink or scale range.
-        size = max(1, round(video_info.height * template.font_height_ratio))
+        ratio = template.font_height_ratio
+        if template.landscape_font_height_ratio is not None and video_info.width > video_info.height:
+            ratio = template.landscape_font_height_ratio
+        size = max(1, round(video_info.height * ratio))
         style = replace(style, font_size=size,
                         shadow_offset=max(0, round(size * template.preset.shadow_offset_ratio)),
                         shadow_blur=round(size * template.preset.shadow_blur_ratio, 2))

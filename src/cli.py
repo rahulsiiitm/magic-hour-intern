@@ -210,8 +210,9 @@ def _default_font_path() -> str:
     ),
 )
 @click.version_option(__version__, prog_name="magic-hour-subtitles")
-@click.option("--sara-placement-policy", type=click.Choice(["classic", "face-side"]), default="classic", show_default=True,
-              help="Sara only: opt into Redline face-relative placement without changing typography.")
+@click.option("--sara-placement-policy", type=click.Choice(["classic", "face-side"]), default=None,
+              help="Sara only: face-side (default for automatic creative Sara) uses Redline face-relative "
+                   "placement without changing typography; classic keeps the centered reading line.")
 @click.option("--placement-engine", type=click.Choice(["legacy", "spatiotemporal"]), default="legacy", show_default=True,
               help="Opt in to measured spatiotemporal placement; NORMAL keeps its existing route.")
 @click.option("--placement-selector", type=click.Choice(["greedy", "temporal"]), default="temporal", show_default=True)
@@ -244,7 +245,7 @@ def main(
     dynamic_captions: bool,
     phrase_aware_chunking: bool,
     smart_placement: bool | None,
-    sara_placement_policy: str,
+    sara_placement_policy: str | None,
     content_category: str | None,
     content_format: str | None,
     auto_classify_content: bool,
