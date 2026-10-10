@@ -107,6 +107,17 @@ def apply_template_execution_settings(style, layout, template, video_info=None, 
                         backplate_enabled=False, backplate_alpha=0)
         # The reference row limit holds in portrait as well.
         layout = replace(layout, max_lines=template.max_lines or layout.max_lines)
+    if template.anchor_word_grammar:
+        # Faces, sizes and rows are sealed per word; only the small words'
+        # soft shadow supports the type (no outline, glow or backing).
+        style = replace(style, normal_scale=1., active_scale_delta=0.,
+                        creative_accent_roles=(), numeric_font_path=style.font_path,
+                        opening_fade_duration_ms=0, accent_active_only=False,
+                        optical_core_glow_enabled=False, black_glow_enabled=False,
+                        white_glow_enabled=False, perceptual_word_offset_ms=0,
+                        outline_width=0, outline_alpha=0,
+                        backplate_enabled=False, backplate_alpha=0)
+        layout = replace(layout, max_lines=template.max_lines or layout.max_lines)
     return style, layout
 
 
@@ -143,6 +154,15 @@ def adapt_template_plans(plans, template, word_prominence=None, *, style=None, l
     if template.balanced_row_width_ratio is not None and plans and all(
             "balanced-rows:resolved" in p.prominence_reasons for p in plans):
         return list(plans)
+    if template.anchor_word_grammar:
+        if plans and all(any(r.startswith("anchor-word:") for r in p.prominence_reasons) for p in plans):
+            return list(plans)
+        if style is None or layout is None or video_info is None:
+            raise ValueError("Anchor-word planning requires resolved style, layout and video dimensions")
+        from .anchor_word_treatments import compile_anchor_word_treatments
+        held = hold_until_next(list(plans), template.hold_gap_seconds or 0., video_info.duration)
+        return compile_anchor_word_treatments(held, template, style=style, layout=layout,
+                                              video_info=video_info)
     if template.handwritten_grammar:
         from .handwritten_treatments import compile_handwritten_treatments
         return compile_handwritten_treatments(plans, template, word_prominence=word_prominence,

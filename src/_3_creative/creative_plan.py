@@ -305,12 +305,13 @@ def validate_creative_plan(plan: CreativePlan) -> list[str]:
         if c.resolved_word_styles and len(c.resolved_word_styles) != word_count:
             errors.append(f"Caption {i} resolved typography must cover every source word")
         for role in c.resolved_word_styles:
-            if not role.font_path or not math.isfinite(role.scale) or role.scale <= 0:
+            if (not role.font_path or not math.isfinite(role.scale) or role.scale <= 0
+                    or role.blend_mode not in (None, "normal", "difference")):
                 errors.append(f"Caption {i} has invalid resolved typography")
         if c.resolved_lines:
             covered = [k for row in c.resolved_lines for k in row.indices]
             if sorted(covered) != list(range(word_count)) or any(
-                row.word_end <= row.word_start or row.alignment not in ('left', 'right', 'center')
+                row.word_end <= row.word_start or row.alignment not in ('left', 'right', 'center', 'justify')
                 for row in c.resolved_lines
             ):
                 errors.append(f"Caption {i} resolved rows must cover source words exactly once with valid alignment")

@@ -1487,6 +1487,12 @@ class LayoutEngine:
                 inset = shadow_padding(self.style)
                 left = placement.x if placement is not None else anchor_center_x - block_width / 2.
                 width = placement.width if placement is not None else block_width
+                if alignment == "justify":
+                    # CSS space-between across the block's widest row; a lone
+                    # word stays at the row start.
+                    spare = max(0., block_width - sum(widths))
+                    gaps = [0.] + [spare / max(1, len(line) - 1)] * (len(line) - 1)
+                    line_width = block_width
                 cursor_x = (left + inset if alignment == "left" else
                             left + width - inset - line_width if alignment == "right" else
                             left + (width - line_width) / 2)
@@ -1548,6 +1554,10 @@ class LayoutEngine:
                         text=text,
                         resolved_font_path=self._resolved_path(plan, word_index),
                         resolved_color=resolved_fill,
+                        resolved_blend_mode=(self.resolved_word_styles[word_index].blend_mode
+                                             if self.resolved_word_styles else None),
+                        resolved_weight_boost=(self.resolved_word_styles[word_index].weight_boost
+                                               if self.resolved_word_styles else 0),
                         resolved_glow_alpha=resolved_glow,
                         x=(int(cursor_x + slot_width / 2) if self.style_behavior.paired_geometry
                            else int(cursor_x + (slot_width - normal_width) / 2)),
@@ -1974,12 +1984,8 @@ class LayoutEngine:
             line_height = ink_height + max(1, round(self.style.font_size * POLISHED_STYLE_DEFAULTS.line_gap_frac))
             block_height = ink_height + (len(lines) - 1) * line_height + 2 * padding
         line_widths = [
-            self._dynamic_line_width(
-                line,
-                plan,
-                display_tokens,
-            )
-            for line in lines
+            self._resolved_row_width(row_index, line, plan, display_tokens)
+            for row_index, line in enumerate(lines)
         ]
         block_width = max(line_widths, default=1.0)
         if self.resolved_lines:
@@ -2036,11 +2042,12 @@ class LayoutEngine:
         cursor = padding
         offsets = []
         line_box = self.composition_policy.line_box_em if self.composition_policy else None
-        if line_box is not None:
+        row_boxes = [row.line_box_em for row in self.resolved_lines[:len(lines)]]
+        if line_box is not None or (row_boxes and all(row_boxes)):
             # Baseline sits the line box's ascent below its top; glyph ink may
             # overflow the box exactly as it does in CSS.
-            ascent, descent = line_box
-            for line in lines:
+            for row_index, line in enumerate(lines):
+                ascent, descent = (row_boxes[row_index] if row_boxes else None) or line_box
                 size = self.style.font_size * max(self._dynamic_word_max_scale(plan, i) for i, _word in line)
                 offsets.append(round(cursor + ascent * size))
                 cursor += (ascent + descent) * size
@@ -2219,7 +2226,16 @@ class LayoutEngine:
         if self.style.smart_punctuation:
             from .._3_creative.typography.display_text import smart_punctuation
             tokens = [replace(token, text=smart_punctuation(token.text)) for token in tokens]
+        if self.style.remove_trailing_punctuation:
+            from .._3_creative.typography.display_text import remove_trailing_punctuation
+            tokens = [replace(token, text=remove_trailing_punctuation(token.text)) for token in tokens]
         return tokens
+
+    def _resolved_row_width(self, row_index, line, plan, display_tokens) -> float:
+        """Row width; a justified row is its words alone (gaps absorb the rest)."""
+        if self.resolved_lines and self.resolved_lines[row_index].alignment == "justify":
+            return sum(self._dynamic_slot_width(display_tokens[i].text, plan, i) for i, _word in line)
+        return self._dynamic_line_width(line, plan, display_tokens)
 
     def _dynamic_line_width(
         self,
@@ -2424,12 +2440,15 @@ def fit_caption_font_size(
     return current_size, diagnostics
 
 
-def approve_execution_geometry(states, plans, video, style, layout):
+def approve_execution_geometry(states, plans, video, style, layout, *, fit_rest_only=False):
     """Final Layer 4 measurement after late typography/weight decisions.
 
     Layout states before this gate are provisional. One caption receives one
     shared fit/translation across its full animated footprint, preserving anchor
     stability. No placement candidate selection or creative decisions occur here.
+    ``fit_rest_only`` measures only fully opaque (rest) states, so an entrance
+    that travels in from beyond the safe area is clipped by the frame, as in
+    CSS, instead of shrinking the settled caption.
     """
     from math import ceil, floor
     from src._4_layout.text_measurement import measure_rendered_word_bounds
@@ -2451,10 +2470,14 @@ def approve_execution_geometry(states, plans, video, style, layout):
     records = []
     for caption_index, indices in groups.items():
         factor = 1.0
+        measured = indices
+        if fit_rest_only:
+            measured = [i for i in indices
+                        if all(word.opacity >= 1 for word in result[i].rendered_words)] or indices
         for attempt in range(4):
             from src._3_creative.typography.typography import shadow_padding
             bounds = []
-            for i in indices:
+            for i in measured:
                 effective = result[i].visual_style or style
                 support = max(shadow_padding(effective),
                               round(effective.font_size * effective.backplate_padding_ratio)

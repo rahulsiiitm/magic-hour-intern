@@ -1138,6 +1138,21 @@ def run_pipeline(
                                     anchor=template_selection.template.reading_line_anchor,
                                     anchor_inset=shadow_padding(resolved_style))
                                 planner_type = "reading-line"
+                                if (template_selection.template.landscape_face_side
+                                        and video_info.width > video_info.height):
+                                    # Milo rev2: whole composition beside the speaker per
+                                    # shot epoch when it fits; else this reading line.
+                                    from src._3_creative.style.anchor_word_treatments import (
+                                        plan_anchor_word_face_side)
+                                    plans, placement_plans = plan_anchor_word_face_side(
+                                        plans, template_selection.template, style=resolved_style,
+                                        layout=resolved_layout, video_info=video_info, analyses=analyses,
+                                        occupancy_track=occupancy_track,
+                                        safe_area=resolve_platform_safe_area(
+                                            config.platform, video_info.width, video_info.height),
+                                        reading_line=placement_plans,
+                                        measure=placement_engine.measure_dynamic_caption)
+                                    planner_type = "anchor-word-face-side"
                             else:
                                 placement_plans = planner.plan(plans, analyses, caption_sizes)
                                 planner_type = "general"

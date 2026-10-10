@@ -310,6 +310,19 @@
     ],
     "cautions": "Heavy rounded display; short accents"
   },
+  "Lobster": {
+    "category": "script",
+    "tags": [
+      "retro",
+      "playful",
+      "connected",
+      "bold"
+    ],
+    "recommended_roles": [
+      "KEYWORD"
+    ],
+    "cautions": "Connected script with heavy contrast; keep to short supporting words with a soft shadow"
+  },
   "Mochiy Pop One": {
     "category": "rounded-sans",
     "tags": [

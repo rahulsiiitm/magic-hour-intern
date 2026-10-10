@@ -355,6 +355,9 @@ class ResolvedCaptionLine:
     divider_width_ratio: float = .9
     divider_thickness_em: float = .025
     reveal_at_block_start: bool = False
+    # CSS line box (ascent, descent) in em of the row's largest word; None
+    # uses the composition line box or measured ink rows.
+    line_box_em: tuple[float, float] | None = None
 
     @property
     def indices(self) -> tuple[int, ...]:
@@ -414,6 +417,10 @@ class RenderedWord:
     resolved_edge_alpha: int | None = None
     visible_characters: int | None = None
     resolved_weight_boost: int = 0
+    # Per-word compositing intent; None follows StyleConfig.text_blend_mode.
+    # A "difference" word paints only its fill through the glyph blend mask,
+    # with no shadow or glow (CSS mix-blend-mode with text-shadow: none).
+    resolved_blend_mode: str | None = None
 
 
 @dataclass(frozen=True)
@@ -423,6 +430,10 @@ class ResolvedWordStyle:
     scale: float
     color: str
     uppercase: bool = False
+    # None follows the caption style; "difference" blends this word alone.
+    blend_mode: str | None = None
+    # Synthetic bold (fill stroke, px), as browsers fake a missing heavier weight.
+    weight_boost: int = 0
 
 
 @dataclass
@@ -586,6 +597,8 @@ class StyleConfig:
     shadow_under_glow: bool = False
     # Display-only typographic quotes, apostrophes, ellipses and dashes.
     smart_punctuation: bool = False
+    # Display-only removal of trailing . , ; : and ellipses (tscaps effect).
+    remove_trailing_punctuation: bool = False
     # Apply primary tracking to resolved per-word font paths as well
     # (historical resolved roles were measured without tracking).
     resolved_font_tracking: bool = False

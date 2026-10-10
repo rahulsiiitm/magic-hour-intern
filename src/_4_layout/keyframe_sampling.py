@@ -37,6 +37,7 @@ from math import ceil, floor
 from typing import Any, Sequence
 
 from src._3_creative.motion.keyframe_motion import (
+    BREATHING_GAP_S,
     CHANNEL_IDENTITY,
     KeyframeMotionPlan,
     KeyframeTrack,
@@ -141,6 +142,8 @@ class AnimatedCaption:
     visual_style: StyleConfig | None = None
     decoration_lines: tuple = ()
     label: str = ""
+    # First caption, or one following a speech pause (KeyframeTrack.when).
+    breathing_point: bool = False
 
 
 def _rows(words: Sequence[RenderedWord]) -> tuple[int, ...]:
@@ -179,6 +182,7 @@ def animated_caption_from_states(
     font_size: int,
     primary_span: Sequence[int] = (),
     label: str = "",
+    breathing_point: bool = False,
 ) -> AnimatedCaption:
     """Re-animate one caption's approved states.
 
@@ -214,6 +218,7 @@ def animated_caption_from_states(
         visual_style=final.visual_style,
         decoration_lines=final.decoration_lines,
         label=label,
+        breathing_point=breathing_point,
     )
 
 
@@ -256,6 +261,8 @@ def _targets(track: KeyframeTrack, caption: AnimatedCaption, i: int) -> bool:
         return i in caption.primary_span
     if track.targets == "non_primary":
         return i not in caption.primary_span
+    if track.targets in ("last_word", "non_last_word"):
+        return (i == len(caption.words) - 1) == (track.targets == "last_word")
     return True
 
 
@@ -270,7 +277,8 @@ def evaluate_word_channels(
     """
     values = dict(CHANNEL_IDENTITY)
     for track in plan.tracks:
-        if not _targets(track, caption, i):
+        if not _targets(track, caption, i) or track.when not in (
+                "always", "breathing_point" if caption.breathing_point else "ordinary"):
             continue
         index, anchor, window = _element(track, caption, i)
         if rate is not None:
@@ -518,14 +526,22 @@ def animate_caption_states(
     motion = resolve_motion_preset(preset_id)
     starts = [plan.caption.start for plan in plans] + [float("inf")]
     animated = []
+    previous_speech_end = None
     for index, plan in enumerate(plans):
+        words = plan.caption.words
+        # Speech gap between words, not display holds (tscaps PauseTagger).
+        breathing = (previous_speech_end is None
+                     or (bool(words) and words[0].start - previous_speech_end >= BREATHING_GAP_S))
+        if words:
+            previous_speech_end = words[-1].end
         group = [s for s in states if starts[index] <= s.start < starts[index + 1]]
         if not group:
             continue
         final_words = max(group, key=lambda s: s.start).rendered_words
         primary = tuple(plan.primary_span) if len(final_words) == len(plan.caption.words) else ()
         animated.append((animated_caption_from_states(group, font_size=font_size, primary_span=primary,
-                                                      label=f"caption[{index}]"), motion))
+                                                      label=f"caption[{index}]",
+                                                      breathing_point=breathing), motion))
     grouped = sum(1 for s in states if s.start >= starts[0])
     if grouped != len(states):
         raise ValueError("Every layout state must belong to a caption before animation")
