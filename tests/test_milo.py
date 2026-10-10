@@ -109,3 +109,47 @@ def test_per_word_difference_keeps_ordinary_words_on_support():
     ordinary = replace(state, rendered_words=state.rendered_words[:1])
     assert support.crop(top).tobytes() == renderer.render(ordinary).crop(top).tobytes()
 
+
+def test_landscape_min_small_size_and_balanced_rows_leave_portrait_alone():
+    def small_of(video, text):
+        template = resolve_production_template(explicit_template='milo').template
+        style, layout = resolve_visual_config(video, StyleConfig(style_v3=True), LayoutConfig())
+        style = apply_caption_style_preset(style, template.preset)
+        style, layout = apply_template_execution_settings(style, layout, template, video)
+        plan = adapt_template_plans(analyze_captions([Caption(words(text))]), template,
+                                    style=style, layout=layout, video_info=video)[0]
+        return plan
+    text = "either mum or dad would be at the"   # reference small size .45em
+    portrait = small_of(VideoInfo(720, 1280, 30, 8.), text)
+    landscape = small_of(VideoInfo(1886, 1060, 30, 8.), text)
+    assert round(portrait.resolved_word_styles[0].scale, 2) == .45
+    assert 'anchor-word:landscape-min-small' not in portrait.prominence_reasons
+    assert landscape.resolved_word_styles[0].scale == .7
+    assert landscape.resolved_word_styles[-1].scale == portrait.resolved_word_styles[-1].scale
+    small_rows = [r for r in landscape.resolved_lines if r.alignment == 'justify']
+    assert len(small_rows) >= 2 and landscape.resolved_lines[-1].indices == (7,)
+
+
+def test_entrance_padding_and_face_side_evidence_helpers():
+    from types import SimpleNamespace as NS
+    from src._3_creative.style.anchor_word_treatments import (
+        entrance_padding, _breathing_points, _face_side_epochs, _single_confident_face, anchor_poor_contrast)
+    import numpy as np
+    video = VideoInfo(1886, 1060, 30, 8.)
+    _template, style, _layout, plans = fixture(video)
+    first = plans[0]
+    left, top, right, bottom = entrance_padding(first, style, True)
+    assert right == round(1.5 * style.font_size * first.resolved_word_styles[-1].scale + .4999)
+    assert left > 0 and top == bottom == 0
+    assert entrance_padding(first, style, False)[:3] == (0, 0, 0)
+    assert _breathing_points(plans)[0]
+    reasons = ['initial-face-side', 'stable-face-side', 'scene-cut', 'stable-face-side:fixed-composition-fallback']
+    assert _face_side_epochs([NS(change_reason=r) for r in reasons]) == [[0, 1], [2, 3]]
+    face = NS(confidence=.9)
+    frames = [NS(timestamp=0., face_directions=[face]), NS(timestamp=.5, face_directions=[face, face])]
+    assert _single_confident_face(frames, 0., .4) and not _single_confident_face(frames, 0., 1.)
+    grey = [NS(timestamp=0., gray_map=np.full((90, 160), 128, np.uint8))]
+    dark = [NS(timestamp=0., gray_map=np.full((90, 160), 10, np.uint8))]
+    box = NS(x=100, y=100, width=400, height=200)
+    assert anchor_poor_contrast(first, box, style, video, grey, 0., 1.) == 1.
+    assert anchor_poor_contrast(first, box, style, video, dark, 0., 1.) == 0.

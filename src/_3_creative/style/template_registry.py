@@ -86,6 +86,10 @@ class CaptionTemplateSpec:
     # (src._3_creative.style.anchor_word_treatments); the whole block shows at
     # its start. False leaves every existing template unchanged.
     anchor_word_grammar: bool = False
+    # Landscape only: place each shot epoch's whole composition beside the
+    # single confident face when it fits (reusing the fixed-composition
+    # face-side planner), else keep the reading line. Portrait is unchanged.
+    landscape_face_side: bool = False
 
 
 LAUNCH_TEMPLATE_IDS = (
@@ -233,7 +237,7 @@ TEMPLATE_CATALOG["redline_keyframe_motion"] = replace(
 # against the reference preview plus human review pass, otherwise DELETE.
 TEMPLATE_CATALOG["milo"] = CaptionTemplateSpec(
     "milo", CAPTION_STYLE_PRESETS[CaptionStylePresetName.MILO],
-    version=1, listed=True, max_lines=4,
+    version=2, listed=True, max_lines=4, landscape_face_side=True,
     # Plain rows: .2em flex column gap over Lobster's .217em space x .9.
     composition=CaptionCompositionPolicy(word_spacing_multiplier=1.024),
     default_placement=PlacementPolicyType.MIDDLE_CENTER_SAFE,

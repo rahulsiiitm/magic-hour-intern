@@ -15,7 +15,7 @@ The public renderer-generation selector has been removed.
 | `monochrome_microtype` | Quiet small typography and measured polarity protection | Draft |
 | `sara` | tscaps Sara recreation: IM Fell English, glow stack, balanced rows, per-word fade | Revision 1 (reference recreation) |
 | `redline_keyframe_motion` | Redline revision 8 plus the `kinetic_punch` keyframe motion preset | Experiment, not in the Studio list (see Keyframe motion) |
-| `milo` | tscaps Milo recreation: Lobster small words over a giant Anton difference-blended last word | Experiment revision 1, not in the Studio list (see Milo) |
+| `milo` | tscaps Milo recreation: Lobster small words over a giant Anton difference-blended last word; landscape face-side composition | Revision 2 design complete, conditionally accepted (not production-certified); not in the Studio list (see Milo) |
 
 `style/template_registry.py` owns identity, revisions, placement vocabulary,
 composition and motion. `style/caption_style_presets.py` supplies font/style
@@ -331,6 +331,48 @@ Recreates tscaps `templates/milo` (MIT, commit 9a34f7e: `template.json`,
   (`fit_rest_only`), so the off-safe-area entrance is clipped by the frame
   instead of shrinking the caption.
 
+Revision 2, landscape only (portrait output is frame-identical to revision 1):
+
+- Face-side composition (`landscape_face_side`,
+  `anchor_word_treatments.plan_anchor_word_face_side`): per shot epoch of the
+  existing fixed-composition face-side planner (Redline/Sara evidence, shot
+  stability, face clearance, occupancy exclusions, motion reservation), the
+  whole measured composition goes beside the face at 1, .9 or .8 uniform scale
+  when every block of the epoch fits; otherwise the epoch keeps the revision 1
+  reading line. Each block records `milo:face-side:<scale>` or
+  `milo:reading-line:<reason>`.
+- No active-speaker evidence exists in this pipeline, so an epoch with more
+  than one confident face (`multiple-faces`) keeps the reading line rather than
+  assuming the largest face speaks.
+- Entrance travel is reserved toward the face (small words from the left when
+  text is right of the face, the anchor from the right when it is left of it);
+  travel toward the frame edge is clipped by the frame, as in the reference.
+- A face-side epoch is refused (`anchor-contrast`) when the difference-blended
+  anchor would sit on mid-grey (|255 - 2B| < 64 over more than 40% of its row,
+  and 15 points worse than the reading line): a white difference anchor turns
+  grey there.
+- Small words shrunk below .7em keep .7em and wrap into balanced rows within
+  the anchor width.
+
+Status: revision 2 is DESIGN COMPLETE with CONDITIONAL ACCEPTANCE after
+review of the five comparison sheets (2026-10-10); it is not certified for
+unrestricted production. Face-side coverage must not be raised for the metric's
+sake; the conservative placement and contrast decisions are part of the
+accepted design. Known limitations on the review clips:
+
+- Tom close-up keeps the reading line: beside the face the white difference
+  anchor would sit on the mid-grey wall and lose contrast.
+- Tom wide keeps the reading line: two people are in shot and no reliable
+  active-speaker evidence exists.
+- Smriti's own shot keeps the reading line: the composition plus its reserved
+  entrance travel does not fit beside her face.
+- Milo's roughly 12em composition, entrance travel and difference blend need
+  more room and contrast than Redline's short blocks, so face-side coverage is
+  naturally lower than Redline's.
+- Milo has no exit animation (blocks cut at their gap-free hold, as in the
+  reference); every settled state stays inside the frame, and entrance travel
+  toward the frame edge is clipped by the frame.
+
 Deviations from the reference, all deliberate: slides start at .5 opacity
 (sampler speech policy) instead of 0; the anchor's -.01em tracking is not
 applied; the shadow uses one offset on both axes; production safe areas can
@@ -338,7 +380,8 @@ shrink very wide anchors in portrait (about 20% for a 6-letter word on
 720x1280) and lift blocks off the platform bottom band; verified conflicts can
 move a block.
 
-Evaluation: `benchmarks/evaluations/captions/milo_rev1.json`; renders under
+Evaluation: `benchmarks/evaluations/captions/milo_rev1.json` and
+`milo_rev2.json`; renders under
 `benchmarks/generated/milo/` (ignored). Exit: PROMOTE into
 `LAUNCH_TEMPLATE_IDS` after human review of those renders against tscaps
 references, otherwise DELETE the entry, preset, motion preset and treatment.
