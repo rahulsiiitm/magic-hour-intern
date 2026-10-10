@@ -238,16 +238,19 @@ def split_long_captions(captions: list[Caption], *, max_words: int) -> list[Capt
 
 
 _CLOSING_QUOTES = ('"', "”", "’", "»")
+_SENTENCE_BASES = (".", "?", "!", "...", "…", "؟", "۔", "。", "？", "！")
 _CLAUSE_ENDS = tuple(base + quote for base in (
-    ".", "?", "!", "...", "…", "؟", "۔", "。", "？", "！",
-    ",", ";", ":", "،", "؛", "、", "，", "；", "：")
+    *_SENTENCE_BASES, ",", ";", ":", "،", "؛", "、", "，", "；", "：")
     for quote in ("", *_CLOSING_QUOTES))
+_SENTENCE_ENDS = tuple(base + quote for base in _SENTENCE_BASES for quote in ("", *_CLOSING_QUOTES))
 
 
-def chunk_clause_char_blocks(words: list[Word], *, min_chars: int, max_chars: int) -> list[Caption]:
+def chunk_clause_char_blocks(words: list[Word], *, min_chars: int, max_chars: int,
+                             sentence_only: bool = False) -> list[Caption]:
     """Clause-bounded character-budget blocks (tscaps boundary + limit-by-chars).
 
-    Blocks end after sentence or clause punctuation. Each clause is then cut
+    Blocks end after sentence or clause punctuation (tscaps boundary mode
+    "clause"; ``sentence_only`` is mode "sentence"). Each clause is then cut
     greedily: grow to ``max_chars`` (characters including single spaces), then
     retreat only as far as needed for the remaining tail to reach ``min_chars``.
     A tail too short on its own joins the current block. Word objects and
@@ -256,7 +259,7 @@ def chunk_clause_char_blocks(words: list[Word], *, min_chars: int, max_chars: in
     clauses, current = [], []
     for word in words:
         current.append(word)
-        if word.text.strip().endswith(_CLAUSE_ENDS):
+        if word.text.strip().endswith(_SENTENCE_ENDS if sentence_only else _CLAUSE_ENDS):
             clauses.append(current)
             current = []
     if current:

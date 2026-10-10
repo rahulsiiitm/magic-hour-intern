@@ -8,7 +8,7 @@ replayable frame by frame from its serialized form.
 Model
 -----
 * A ``KeyframeTrack`` animates channels (opacity, scale, dx_em, dy_em,
-  reveal) on one scope: the whole caption, each line, or each word.
+  dx_frame, reveal) on one scope: the whole caption, each line, or each word.
 * Its ``TrackTiming`` anchors the track to a speech clock (caption start, line
   start, word reveal) plus a delay and a per-element stagger. Duration is fixed
   seconds or a fraction of the element's narration window.
@@ -37,6 +37,9 @@ CHANNEL_IDENTITY: Mapping[str, float] = {
     "scale": 1.0,
     "dx_em": 0.0,
     "dy_em": 0.0,
+    # Horizontal travel in output frame widths (CSS cqw / 100). Not reserved
+    # by placement: frame-relative travel is clipped by the frame, as in CSS.
+    "dx_frame": 0.0,
     "reveal": 1.0,  # Visible fraction of a word's characters.
 }
 # Channels the current Layer 5 renderer cannot execute. Recipes needing them
@@ -443,7 +446,14 @@ def rise_in(scope="word", *, distance_em=0.3, from_opacity=0.0, duration_s=0.32,
 
 
 def slide_in(scope="word", *, distance_em=-0.5, from_opacity=0.0, duration_s=0.4,
-             easing_name="soft_out", **timing):
+             easing_name="soft_out", distance_frame=None, **timing):
+    """``distance_frame`` (frame widths, CSS ``cqw``) replaces ``distance_em``."""
+    if distance_frame is not None:
+        return _track("slide_in", scope,
+                      [_kf(0, opacity=from_opacity, dx_frame=distance_frame),
+                       _kf(1, opacity=1.0, dx_frame=0.0)],
+                      duration_s=duration_s, easing_name=easing_name,
+                      params={"distance_frame": distance_frame, "from_opacity": from_opacity}, **timing)
     return _track("slide_in", scope,
                   [_kf(0, opacity=from_opacity, dx_em=distance_em), _kf(1, opacity=1.0, dx_em=0.0)],
                   duration_s=duration_s, easing_name=easing_name,
@@ -562,6 +572,17 @@ MOTION_PRESETS: Mapping[str, Callable[[], KeyframeMotionPlan]] = {
         slide_in("word", anchor="caption_start", distance_em=1.5, from_opacity=READABLE_ONSET_OPACITY,
                  duration_s=0.4, easing_name="soft_out", targets="last_word", when="breathing_point"),
     ), "milo_entrance"),
+    # tscaps templates/ezra (MIT): each word enters at its own onset. Small
+    # words scale from 1.05 over 120 ms; the isolated big word (the caption's
+    # primary span) slides in from one frame width to the left over 200 ms
+    # (0.12 s x 1.67). Both use cubic-bezier(.25, .46, .45, .94). Deviation:
+    # opacity starts at the readable-onset floor (.5) rather than 0.
+    "ezra_entrance": lambda: KeyframeMotionPlan((
+        scale_in("word", from_scale=1.05, from_opacity=READABLE_ONSET_OPACITY, duration_s=0.12,
+                 easing_name=Easing("cubic_bezier", (0.25, 0.46, 0.45, 0.94)), targets="non_primary"),
+        slide_in("word", distance_frame=-1.0, from_opacity=READABLE_ONSET_OPACITY, duration_s=0.2,
+                 easing_name=Easing("cubic_bezier", (0.25, 0.46, 0.45, 0.94)), targets="primary"),
+    ), "ezra_entrance"),
 }
 
 

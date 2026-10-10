@@ -47,7 +47,7 @@ regions, cut-tail trimming and containment approval complete before
 approved states through the normal compositor.
 
 Templates with keyframe motion (currently the experiments
-`redline_keyframe_motion` and `milo`, see [TEMPLATES.md](TEMPLATES.md)) re-sample the layout
+`redline_keyframe_motion`, `milo` and `ezra`, see [TEMPLATES.md](TEMPLATES.md)) re-sample the layout
 states with `_4_layout/keyframe_sampling.py` before contrast/readability approval,
 so approval and the sealed plan see the animated states. The overlay frame clock
 has one owner, `_5_render/compositor.py:overlay_frame_clock`; exact rational frame

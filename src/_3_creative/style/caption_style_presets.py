@@ -37,6 +37,7 @@ class CaptionStylePresetName(str, Enum):
     SERIF_RAIL = "serif_rail"
     SARA = "sara"
     MILO = "milo"
+    EZRA = "ezra"
 
 
 class AnimationPolicy(str, Enum):
@@ -383,6 +384,28 @@ CAPTION_STYLE_PRESETS[CaptionStylePresetName.MILO] = replace(
     shadow_alpha=179, shadow_offset_ratio=.04, shadow_blur_ratio=.11,
     glow_enabled=False, glow_alpha=0, glow_highlight_alpha=0, glow_blur_ratio=.06,
     remove_trailing_punctuation=True,
+)
+
+# Recreates tscaps templates/ezra (MIT) @ 9a34f7e: Inter small lines around one
+# isolated Playfair Display 800 word (sizes and rows:
+# style.isolated_word_treatments). Every word carries text-shadow
+# 0 .03em .25em black over a wide 0 0 .5em black haze at 21.25% (.25 contrast
+# x .85); the drop shadow paints above the haze. Blur ratios are halved CSS
+# radii, as for Sara.
+CAPTION_STYLE_PRESETS[CaptionStylePresetName.EZRA] = replace(
+    CAPTION_STYLE_PRESETS[CaptionStylePresetName.CINEMATIC_MINIMAL],
+    name=CaptionStylePresetName.EZRA,
+    primary_font="library_inter_static_inter_28pt_regular",
+    hero_font="library_playfair_display_static_playfairdisplay_extrabold",
+    font_size_multiplier=1., hero_scale=1., hero_color="#F5F0D0",
+    uppercase=False, primary_tracking_em=0., highlight_tracking_em=0.,
+    hero_baseline_adjustment_em=0., max_emphasis_words=1,
+    animation_policy=AnimationPolicy.SUBTLE,
+    caption_enter_enabled=False, caption_enter_scale_start=1., caption_enter_y_offset_ratio=0.,
+    word_reveal_duration_ms=120, highlight_reveal_duration_ms=120, hero_reveal_scale_start=1.,
+    shadow_alpha=255, shadow_offset_ratio=.03, shadow_blur_ratio=.125,
+    glow_enabled=False, glow_alpha=0, glow_highlight_alpha=0, glow_blur_ratio=.06,
+    haze_rgb=(0, 0, 0), haze_alpha=54, haze_blur_ratio=.25,
 )
 
 FONT_FAMILY_BY_KEY = {

@@ -1493,7 +1493,8 @@ class LayoutEngine:
                     spare = max(0., block_width - sum(widths))
                     gaps = [0.] + [spare / max(1, len(line) - 1)] * (len(line) - 1)
                     line_width = block_width
-                cursor_x = (left + inset if alignment == "left" else
+                indent = self.resolved_lines[line_index].indent_em * self.style.font_size
+                cursor_x = (left + inset + indent if alignment == "left" else
                             left + width - inset - line_width if alignment == "right" else
                             left + (width - line_width) / 2)
             line_y = block_top + line_index * line_height + vertical_padding
@@ -2051,6 +2052,9 @@ class LayoutEngine:
                 size = self.style.font_size * max(self._dynamic_word_max_scale(plan, i) for i, _word in line)
                 offsets.append(round(cursor + ascent * size))
                 cursor += (ascent + descent) * size
+                if row_index < len(lines) - 1 and row_index < len(self.resolved_lines):
+                    # CSS margin between line boxes, in em of the base size.
+                    cursor += self.resolved_lines[row_index].gap_after_em * self.style.font_size
             return offsets, ceil(cursor + padding)
         multiplier = self.composition_policy.line_gap_multiplier if self.composition_policy else 1.
         gap = max(1, round(self.style.font_size * DYNAMIC_STYLE_DEFAULTS.line_gap_frac * multiplier))
@@ -2235,7 +2239,9 @@ class LayoutEngine:
         """Row width; a justified row is its words alone (gaps absorb the rest)."""
         if self.resolved_lines and self.resolved_lines[row_index].alignment == "justify":
             return sum(self._dynamic_slot_width(display_tokens[i].text, plan, i) for i, _word in line)
-        return self._dynamic_line_width(line, plan, display_tokens)
+        indent = (self.resolved_lines[row_index].indent_em * self.style.font_size
+                  if self.resolved_lines and self.resolved_lines[row_index].alignment == "left" else 0.)
+        return indent + self._dynamic_line_width(line, plan, display_tokens)
 
     def _dynamic_line_width(
         self,
