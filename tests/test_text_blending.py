@@ -113,13 +113,15 @@ def test_sparse_phrase_replacement_keeps_color_and_alpha_on_same_frame(tmp_path)
     run_ffmpeg('-y','-loop','1','-framerate','30','-i',str(tmp_path/'source.png'),
                '-loop','1','-framerate','30','-i',str(tmp_path/'support.png'),
                '-i',str(tmp_path/'glyph.mkv'),'-filter_complex',
-               _text_composite_filter('[0:v]','[1:v]','[2:v]','[out]',glyph_fps=30),
+               _text_composite_filter('[0:v]','[1:v]','[2:v]','[out]'),
                '-map','[out]','-frames:v','9',str(tmp_path/'frame%02d.png'))
+    # Glyphs follow the support overlay's frame rule: an entry is shown from
+    # the frame whose window holds its start (.147 s is frame 4.41 -> 4).
     for i in range(9):
         actual=np.array(Image.open(tmp_path/f'frame{i+1:02d}.png').convert('RGB'))
         expected=np.zeros((16,32,3),np.uint8)
-        if 3<=i<5:expected[2:6,8:24]=255
-        elif i>=5:expected[10:14,8:24]=255
+        if 3<=i<4:expected[2:6,8:24]=255
+        elif i>=4:expected[10:14,8:24]=255
         assert np.array_equal(actual,expected),i
 
 
@@ -133,4 +135,43 @@ def test_difference_export_is_bounded_by_approved_source_duration(tmp_path):
                        glyph_video=Path('glyphs.mkv'))
     args=ffmpeg.call_args.args
     assert args[args.index('-t')+1]=='0.600000'
-    assert 'fps=30:round=up' in args[args.index('-filter_complex')+1]
+    graph=args[args.index('-filter_complex')+1]
+    # Glyphs are sampled on the base clock by the same overlay rule as support.
+    assert '[glyph_canvas][2:v:0]overlay=0:0:eof_action=pass:repeatlast=0' in graph
+
+
+@pytest.mark.parametrize("phase", [0., .21, .5, .79])
+def test_glyph_layer_changes_on_the_support_layer_frame_at_fractional_rates(tmp_path, phase):
+    # 23.59 fps frame times are not whole milliseconds, and caption handoffs
+    # fall between frames; both layers must switch on the same output frame.
+    from fractions import Fraction
+    from src._5_render.compositor import _write_concat_file, _rate_argument
+    from src._4_layout.keyframe_sampling import frame_time
+    rate, frames = Fraction(2359, 100), 60
+    bounds = list(range(1, frames, 3))
+    states = [SubtitleState([], start=float((a + Fraction(phase)) / rate), end=float((b + Fraction(phase)) / rate))
+              for a, b in zip(bounds, bounds[1:])]
+    layers = {'support': [], 'glyph': []}
+    for i in range(len(states)):
+        for name, columns in (('support', np.s_[:, :8]), ('glyph', np.s_[:, 8:])):
+            image = np.zeros((8, 16, 4), np.uint8)
+            image[columns] = (255, 255, 255, 255 if i % 2 else 0)
+            path = tmp_path / f'{name}{i:03d}.png'
+            Image.fromarray(image).save(path)
+            layers[name].append(path)
+    duration = float(frame_time(frames, rate))
+    for name, paths in layers.items():
+        _write_concat_file(tmp_path / f'{name}.txt', states, paths, duration)
+        run_ffmpeg('-y', '-f', 'concat', '-safe', '0', '-i', str(tmp_path / f'{name}.txt'),
+                   '-fps_mode', 'vfr', '-c:v', 'png', '-pix_fmt', 'rgba', str(tmp_path / f'{name}.mkv'))
+    run_ffmpeg('-y', '-f', 'lavfi', '-i', f'color=black:s=16x8:r={_rate_argument(rate)}:d={duration}',
+               '-i', str(tmp_path / 'support.mkv'), '-i', str(tmp_path / 'glyph.mkv'), '-filter_complex',
+               _text_composite_filter('[0:v]', '[1:v]', '[2:v]', '[out]'),
+               '-map', '[out]', '-fps_mode', 'cfr', '-r', _rate_argument(rate), str(tmp_path / 'f%03d.png'))
+    # Both layers come from the same states, so they must agree on every frame.
+    split = []
+    for k in range(frames - 1):
+        image = np.array(Image.open(tmp_path / f'f{k + 1:03d}.png').convert('L'))
+        if (image[:, :8].mean() > 128) != (image[:, 8:].mean() > 128):
+            split.append(k)
+    assert split == []

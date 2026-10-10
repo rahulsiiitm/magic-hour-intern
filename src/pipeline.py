@@ -140,6 +140,18 @@ def _keyframe_motion_padding(template, style):
     return lambda width, height: extent.padding(width, height, em_px)
 
 
+def _portrait_travel_rooms(placement_plans, video_info, platform):
+    """(left, right) px each placed block may travel inside the portrait safe area."""
+    if not placement_plans or video_info.height <= video_info.width:
+        return ()
+    from src._3_creative.style.presets import resolve_platform_safe_area
+    area = resolve_platform_safe_area(platform, video_info.width, video_info.height)
+    left, right = video_info.width * area.left, video_info.width * (1 - area.right)
+    return [(max(0, int(p.placement.x - left)),
+             max(0, int(right - (p.placement.x + p.placement.width))))
+            for p in placement_plans]
+
+
 def run_pipeline(
     config: PipelineConfig,
     *,
@@ -1355,7 +1367,10 @@ def run_pipeline(
                 # Ezra: a block right of the face takes its frame-wide slide from
                 # the right edge, so the entrance never crosses the speaker.
                 mirrored=[p.placement.name == "FACE_RIGHT" for p in placement_plans]
-                if template_selection.template.isolated_word_grammar and placement_plans else ())
+                if template_selection.template.isolated_word_grammar and placement_plans else (),
+                # Portrait: platform UI overlays the frame edges, so a slide
+                # stops at the safe area instead of passing under the buttons.
+                travel_rooms=_portrait_travel_rooms(placement_plans, video_info, config.platform))
 
         if getattr(config, "creative_plan_shadow", False) or os.getenv("MAGIC_HOUR_CREATIVE_PLAN_SHADOW") == "1":
             creative_diagnostics["creative_plan_shadow"] = {
