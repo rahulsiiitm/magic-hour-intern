@@ -50,7 +50,7 @@ def _caption(words=(("never", 1.00, 1.30), ("give", 1.31, 1.52), ("up", 1.60, 2.
     plan = _caption_plan(words, primary)
     snapshot = [(i, RenderedWord(text=w.text, x=200 + 150 * i, y=rows[i], scale=1.2 if i in primary else 1.0))
                 for i, w in enumerate(plan.caption.words)]
-    return animated_caption_from_snapshot(plan, snapshot, font_size=60)
+    return animated_caption_from_snapshot(plan, snapshot, font_size=60, frame_width=1080)
 
 
 def _frame_state(states, k, fps):

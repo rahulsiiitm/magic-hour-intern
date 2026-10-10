@@ -16,6 +16,7 @@ The public renderer-generation selector has been removed.
 | `sara` | tscaps Sara recreation: IM Fell English, glow stack, balanced rows, per-word fade | Revision 1 (reference recreation) |
 | `redline_keyframe_motion` | Redline revision 8 plus the `kinetic_punch` keyframe motion preset | Experiment, not in the Studio list (see Keyframe motion) |
 | `milo` | tscaps Milo recreation: Lobster small words over a giant Anton difference-blended last word; landscape face-side composition | Revision 2 design complete, conditionally accepted (not production-certified); not in the Studio list (see Milo) |
+| `ezra` | tscaps Ezra recreation: left-aligned Inter lines around one isolated Playfair Display word; landscape face-side composition | Revision 2 (experiment); not in the Studio list (see Ezra) |
 
 `style/template_registry.py` owns identity, revisions, placement vocabulary,
 composition and motion. `style/caption_style_presets.py` supplies font/style
@@ -383,6 +384,81 @@ move a block.
 Evaluation: `benchmarks/evaluations/captions/milo_rev1.json` and
 `milo_rev2.json`; renders under
 `benchmarks/generated/milo/` (ignored). Exit: PROMOTE into
+`LAUNCH_TEMPLATE_IDS` after human review of those renders against tscaps
+references, otherwise DELETE the entry, preset, motion preset and treatment.
+
+## Ezra (tscaps reference recreation, experiment)
+
+Recreates tscaps `templates/ezra` (MIT, commit 9a34f7e: `template.json`,
+`style.scss`) on the CreativePlan pipeline. Owner module:
+`style/isolated_word_treatments.py`; preset `EZRA`; motion preset
+`ezra_entrance`. Portrait is the reference; revision 2 changes landscape only
+(see below).
+
+- Type: Inter Regular (bundled 28pt optical cut; Chrome's automatic optical
+  size clamps to the axis maximum at these sizes) at 3.6% of frame height in
+  portrait and 5.02% in landscape (revision 2, see below),
+  `#f5f0d0`. Every word carries `0 .03em .25em` black over a wide
+  `0 0 .5em` black haze at 21.25%; no outline, glow or backing.
+- Segmentation: sentence punctuation only (a bare tscaps `boundary` splitter
+  defaults to sentence mode), then 6-35 characters; gap-free 1 s hold.
+- Isolated word (`isolated-word` line splitter): the latest word, never the
+  first, with 4+ letters that stays on screen 0.8 s from its onset to the
+  block's held end (else 0.6 s). It stands alone on the second line in
+  Playfair Display ExtraBold, sized `clamp(1.2em, 86cqw / its width em, 2.1em)`
+  and carried as the caption's primary span; the words before and after form
+  the first and third lines. The third line ends where the big word ends when
+  narrower. Without a qualifying word the block is one line.
+- Rows: left-aligned on the segment's left edge, each word's .08em
+  inline-block margin as the row indent (`ResolvedCaptionLine.indent_em`), CSS
+  line boxes (Inter at line-height 1.1; the big line trimmed to cap height and
+  baseline) and .1em margins around the big line (`gap_after_em`). Small lines
+  wrap at 88% of the frame width, or before the widest platform right inset in
+  portrait.
+- Placement: the reading-line planner with the segment's top-left at 6% of the
+  width and 55% of the height (`reading_line_left`), moving only vertically
+  for verified conflicts. Only the platform's left inset bounds the left edge.
+- Motion: each word enters at its own onset. Small words scale from 1.05
+  (bottom-left origin in the reference) over 120 ms; the big word slides in
+  from one frame width to the left (`dx_frame`) over 200 ms; both
+  `cubic-bezier(.25, .46, .45, .94)`. Frame-relative travel is not reserved by
+  placement; it is clipped by the frame, and final geometry approval measures
+  the settled block only.
+
+Revision 2, landscape only (portrait output is unchanged):
+
+- Size: 5.02% of frame height, the V3 profile's landscape/portrait proportion
+  (.060/.043) applied to the reference, as for Sara; the reference's 3.6cqh is
+  about 39 px at 1080p and unreadable at phone size.
+- Face-side composition (`landscape_face_side`,
+  `isolated_word_treatments.plan_isolated_word_face_side`), with Milo
+  revision 2's evidence policy: per shot epoch of the shared fixed-composition
+  face-side planner (shot stability, face clearance, occupancy exclusions,
+  motion reservation), the whole measured composition goes beside the single
+  confident face when every block of the epoch fits, first with the reference
+  wrap and then with the small lines wrapped at 40%, 34% or 28% of the width
+  (sizes never change). Otherwise the epoch keeps the bottom-left reading line
+  of revision 1. Accepted blocks share the top-left corner of the epoch's
+  verified largest box (the planner would centre each block in it), so line
+  starts never jump within an epoch. Each block records
+  `ezra:face-side[:wrap=<ratio>]` or
+  `ezra:reading-line:<reason>` (`no-reliable-face`, `does-not-fit-beside-face`,
+  `multiple-faces`, `degraded`).
+- The small words' 1.05 entrance scale is reserved toward the top and right;
+  the big word's frame-wide slide is not reserved and is clipped by the frame,
+  as in the reference. A block right of the face slides in from the right edge
+  instead (`mirror_frame_travel`), so the entrance never crosses the speaker.
+
+Deviations from the reference, all deliberate: entrances start at the
+readable-onset opacity (.5) instead of 0; word scaling uses the renderer's
+origin, not the bottom-left corner; shadow and haze radii follow the base size,
+so the big word's are smaller than the reference's; final geometry approval
+keeps shadow support inside the platform left inset, which moves portrait
+blocks about 1.5-2% of the width right on 720-wide clips.
+
+Evaluation: `benchmarks/evaluations/captions/ezra_rev1.json` and
+`ezra_rev2.json`; renders under
+`benchmarks/generated/ezra/` (ignored). Exit: PROMOTE into
 `LAUNCH_TEMPLATE_IDS` after human review of those renders against tscaps
 references, otherwise DELETE the entry, preset, motion preset and treatment.
 

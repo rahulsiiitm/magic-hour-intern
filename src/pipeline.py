@@ -760,7 +760,9 @@ def run_pipeline(
             # Reference segmentation: clause punctuation, then a character budget.
             from src._2_speech.caption_chunker import chunk_clause_char_blocks
             min_chars, max_chars = template_selection.template.clause_char_limits
-            captions = chunk_clause_char_blocks(words, min_chars=min_chars, max_chars=max_chars)
+            captions = chunk_clause_char_blocks(
+                words, min_chars=min_chars, max_chars=max_chars,
+                sentence_only=template_selection.template.sentence_boundaries_only)
         elif style_behavior.progressive_reveal and config.phrase_aware_chunking:
             # PHRASE_AWARE_CHUNKING_V2: global DP optimisation.
             from src._2_speech.caption_chunker_v2 import phrase_chunk_words
@@ -1136,15 +1138,20 @@ def run_pipeline(
                                     safe_area=resolve_platform_safe_area(
                                         config.platform, video_info.width, video_info.height),
                                     anchor=template_selection.template.reading_line_anchor,
-                                    anchor_inset=shadow_padding(resolved_style))
+                                    anchor_inset=shadow_padding(resolved_style),
+                                    left=template_selection.template.reading_line_left)
                                 planner_type = "reading-line"
                                 if (template_selection.template.landscape_face_side
                                         and video_info.width > video_info.height):
-                                    # Milo rev2: whole composition beside the speaker per
-                                    # shot epoch when it fits; else this reading line.
-                                    from src._3_creative.style.anchor_word_treatments import (
-                                        plan_anchor_word_face_side)
-                                    plans, placement_plans = plan_anchor_word_face_side(
+                                    # Milo rev2 / Ezra rev2: whole composition beside the
+                                    # speaker per shot epoch when it fits; else this reading line.
+                                    if template_selection.template.isolated_word_grammar:
+                                        from src._3_creative.style.isolated_word_treatments import (
+                                            plan_isolated_word_face_side as plan_face_side)
+                                    else:
+                                        from src._3_creative.style.anchor_word_treatments import (
+                                            plan_anchor_word_face_side as plan_face_side)
+                                    plans, placement_plans = plan_face_side(
                                         plans, template_selection.template, style=resolved_style,
                                         layout=resolved_layout, video_info=video_info, analyses=analyses,
                                         occupancy_track=occupancy_track,
@@ -1322,7 +1329,12 @@ def run_pipeline(
             states, creative_diagnostics["keyframe_motion"] = animate_caption_states(
                 states, plans, template_selection.template.keyframe_motion,
                 rate=overlay_frame_clock(video_info, resolved_style, frame_exact_output=True),
-                video_duration=video_info.duration, font_size=resolved_style.font_size)
+                video_duration=video_info.duration, font_size=resolved_style.font_size,
+                frame_width=video_info.width,
+                # Ezra: a block right of the face takes its frame-wide slide from
+                # the right edge, so the entrance never crosses the speaker.
+                mirrored=[p.placement.name == "FACE_RIGHT" for p in placement_plans]
+                if template_selection.template.isolated_word_grammar and placement_plans else ())
 
         if getattr(config, "creative_plan_shadow", False) or os.getenv("MAGIC_HOUR_CREATIVE_PLAN_SHADOW") == "1":
             creative_diagnostics["creative_plan_shadow"] = {

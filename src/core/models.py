@@ -358,6 +358,9 @@ class ResolvedCaptionLine:
     # CSS line box (ascent, descent) in em of the row's largest word; None
     # uses the composition line box or measured ink rows.
     line_box_em: tuple[float, float] | None = None
+    # Left-aligned rows only: extra start offset in em of the base font size
+    # (CSS margin-left of an inline-block line).
+    indent_em: float = 0.
 
     @property
     def indices(self) -> tuple[int, ...]:
@@ -366,6 +369,7 @@ class ResolvedCaptionLine:
     def __post_init__(self):
         from math import isfinite
         if (not isfinite(self.gap_after_em) or not 0 <= self.gap_after_em <= 24
+                or not isfinite(self.indent_em) or not 0 <= self.indent_em <= 24
                 or not 0 < self.divider_width_ratio <= 1
                 or not .01 <= self.divider_thickness_em <= .1):
             raise ValueError("Invalid bounded row gap/divider configuration")
