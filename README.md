@@ -1,51 +1,310 @@
-# Magic Hour caption engine
+# Magic Hour Captions: Scene-Aware Caption Engine
 
-Local word-timed captions with shared understanding, speech, creative planning,
-measured layout and deterministic rendering. Product modes are NORMAL and CREATIVE;
-CREATIVE supports seven manual templates. Auto Designer is future work.
+[![Python](https://img.shields.io/badge/Python-3.10%2B-blue.svg)](https://www.python.org/)
+[![FFmpeg](https://img.shields.io/badge/Render-FFmpeg%20H.264-orange.svg)](https://ffmpeg.org/)
+[![ASR](https://img.shields.io/badge/ASR-faster--whisper-green.svg)](https://github.com/SYSTRAN/faster-whisper)
+[![Tests](https://img.shields.io/badge/Tests-pytest-informational.svg)](tests/)
+[![License](https://img.shields.io/badge/License-MIT-lightgrey.svg)](LICENSE)
+[![Status](https://img.shields.io/badge/Status-Active_Development-yellow.svg)]()
 
-Requires Python 3.10+ and the declared dependencies. From a source checkout:
+A local engine that turns a talking video into word-timed, designed captions.
+It transcribes and force-aligns speech, reads the frame (faces, subjects,
+burned-in text, platform UI), plans typography, placement and motion, then
+renders the result deterministically to an H.264 export.
 
-```powershell
-python -m pip install -e ".[test]"
-python -m src input.mp4 -o normal.mp4 --subtitle-mode normal --no-ai-creative --no-ai-vision
-python -m src input.mp4 -o creative.mp4 --caption-style-preset inline_accent --no-ai-creative --no-ai-vision
-python scripts/run_web.py --host 127.0.0.1 --port 8080
-python -m pytest -q
-```
+Captions are treated as a design problem, not a subtitle track. The engine
+decides *which* word carries the emphasis, *where* a block can sit without
+covering a face or an on-screen card, and *how* it enters, and it records every
+decision in a replayable **CreativePlan** so a reviewed result renders the same
+way every time without calling a model again.
 
-Tests are organized by subsystem. The suite protects speech timing, placement
-safety, current templates, saved-plan compatibility, real encoded exports and
-Studio media boundaries. Font cases validate each registered asset rather than
-repeating one scenario. Older chunker and renderer tests remain while those
-runtime paths and saved formats are supported. Use `pytest` file paths or `-k`
-for focused checks; run the full suite after changes across shared boundaries.
+---
 
-ASR and vision require local model assets. Optional contextual planning uses the
-configured provider and falls back to deterministic treatment when unavailable.
-The CLI enables contextual planning/vision by default; these examples explicitly
-disable those optional calls. Run `python -m src --help` for configuration.
-Approved CreativePlans replay without inference.
+## Why a Caption Engine
+
+Most auto-caption tools pin text to the bottom of the frame and highlight the
+current word. That breaks down on real footage: captions cover faces and lower
+thirds, slide under TikTok/Reels buttons, drift seconds late under music, and
+every template looks like the same template with a different font.
+
+This project addresses each of those as a first-class step:
+
+- **Timing:** Whisper words are force-aligned to the audio, and drifted spans
+  are re-anchored near their ASR time, so captions stay on the spoken word even
+  over music and effects.
+- **Placement:** face-side and reading-line placement keep text beside the
+  speaker and out of faces, subjects, burned-in cards and platform safe areas,
+  holding one position per shot instead of jumping between blocks.
+- **Design:** each template recreates one proven commercial caption style with
+  high fidelity (fonts, hierarchy, glow, rhythm and motion), not a loose
+  reinterpretation.
+- **Reproducibility:** decisions are sealed into a CreativePlan; approved plans
+  replay without inference.
+
+---
+
+## System Architecture
 
 ```text
 video -> media -> understanding + speech -> creative -> CreativePlan
       -> layout approval -> deterministic render -> output
 ```
 
-`src/_0_media` through `src/_5_render` preserve ownership boundaries; `src/core`
-contains shared contracts. `src/pipeline.py` is the production orchestrator.
-`web/` is the local Studio. Tools live in
-`scripts/{benchmark,diagnostics,maintenance,showcase}`. Dedicated evaluation videos
-live in `assets/inputs`; generated results are ignored.
+The numbered packages under `src/` are ownership boundaries. Understanding and
+speech can run interleaved; everything downstream consumes the sealed plan.
+
+### Layer 0: Media (`src/_0_media`)
+- Probing, audio extraction, exact rational frame rates and source fingerprints.
+- Encoding helpers shared by every export path.
+
+### Layer 1: Understanding (`src/_1_understanding`)
+- Sampled-frame vision: faces and facing direction, subjects, motion and
+  lip-motion maps.
+- Occupancy tracking for forbidden or costly regions such as burned-in text,
+  subscribe cards and modals.
+- A cached analysis bundle shared by every later layer.
+
+### Layer 2: Speech (`src/_2_speech`)
+- Local transcription with faster-whisper, transcript normalization and
+  forced word alignment with drift guarding.
+- Greedy and phrase-aware chunking, prominence and optional acoustic prosody.
+
+### Layer 3: Creative (`src/_3_creative`)
+- Template registry, style presets, palettes and keyframe motion presets.
+- Placement planning: face-side epochs, reading lines, scene-cut detection,
+  speaker evidence and verified fallbacks.
+- The CreativePlan compiler, which seals every decision and its reason.
+
+### Layer 4: Layout (`src/_4_layout`)
+- Text measurement, line breaking, balanced rows and shared fit per caption.
+- Keyframe motion sampling on the overlay frame clock.
+- Contrast/readability approval and containment of the animated footprint.
+
+### Layer 5: Render (`src/_5_render`)
+- Deterministic rasterization of approved states, including Difference
+  blending and behind-subject compositing.
+- Every export is H.264 High `yuv420p` with `+faststart`, probed after encoding.
+
+### Studio (`web/`)
+- A local web UI for uploading clips, choosing a template and reviewing exports.
+
+`src/pipeline.py` is the production orchestrator and `src/core` holds shared
+contracts. See [Architecture and replay](docs/ARCHITECTURE.md) for the full
+runtime path.
+
+---
+
+## Templates
+
+NORMAL is a product mode; CREATIVE renders one explicitly selected template.
+
+| Template | Look | Status |
+|---|---|---|
+| `normal-subtitle` | Restrained body typography, conventional safe placement | Normal mode |
+| `redline_kinetic` | Face-side kinetic support/hero text with a red key word | Revision 8 |
+| `sara` | IM Fell English with a shade, grey haze and black bloom, balanced rows, per-word fade | Revision 3, conditionally accepted |
+| `inline_accent` | Inline typography with a bounded active-word accent | Draft |
+| `serif_rail` | Separated support/headline groups on a subject-aware rail | Draft |
+| `stacked_condensed` | Condensed stacked block with Difference blending | Draft |
+| `handwritten_hero` | Handwritten body with a rare lime display-script hero | Draft (revision 3) |
+| `monochrome_microtype` | Quiet small typography with polarity protection | Draft |
+| `milo` | Lobster small words over a giant Difference-blended Anton last word | In review, CLI only |
+| `ezra` | Left-aligned Inter lines around one isolated Playfair Display word | In review, CLI only |
+| `redline_keyframe_motion` | Redline plus the `kinetic_punch` keyframe preset | Experiment, CLI only |
+
+Template details, revisions and known limitations live in
+[Current templates](docs/TEMPLATES.md).
+
+---
+
+## Project Structure
+
+```text
+magic-hour-intern/
+├── src/
+│   ├── _0_media/          # FFmpeg probing, extraction, encoding, identity
+│   ├── _1_understanding/  # Vision, occupancy, analysis bundle and cache
+│   ├── _2_speech/         # Transcription, alignment, chunking, prosody
+│   ├── _3_creative/       # Templates, styles, placement, motion, CreativePlan
+│   ├── _4_layout/         # Measurement, fitting, keyframe sampling, approval
+│   ├── _5_render/         # Renderer, compositor, export validation
+│   ├── core/              # Shared models and contracts
+│   ├── cli.py             # Command-line entry point
+│   └── pipeline.py        # Production orchestrator
+├── web/                   # Studio UI and local server
+├── scripts/               # benchmark/, diagnostics/, maintenance/, showcase/, run_web.py
+├── benchmarks/            # Dataset metadata, manifests, evaluation specs (generated/ is ignored)
+├── assets/                # Fonts and dedicated evaluation inputs
+├── docs/                  # Architecture, templates, placement, fonts, benchmarking
+└── tests/                 # Subsystem tests (pytest)
+```
+
+---
+
+## Getting Started
+
+### Prerequisites
+- Python 3.10 or newer
+- FFmpeg (a static build is fetched through the declared dependencies)
+- Local model assets for ASR and vision; a GPU is optional
+- Optional: [Ollama](https://ollama.com/) for contextual planning (`llama3.2`)
+  and vision review (`moondream`)
+
+### Installation
+
+```powershell
+git clone https://github.com/rahulsiiitm/magic-hour-intern.git
+cd magic-hour-intern
+python -m venv .venv
+.venv\Scripts\activate
+python -m pip install -e ".[test]"
+```
+
+The package also installs a `magic-hour-subtitles` command equivalent to
+`python -m src`.
+
+---
+
+## Examples
+
+The CLI turns on contextual planning and vision by default. The examples below
+switch those optional model calls off with `--no-ai-creative --no-ai-vision`
+where they are not needed, so the run is fully deterministic.
+
+**Plain subtitles** with fixed bottom-center safe placement:
+
+```powershell
+python -m src interview.mp4 -o normal.mp4 --subtitle-mode normal --no-ai-creative --no-ai-vision
+```
+
+**A creative template.** Sara uses face-side placement by default:
+
+```powershell
+python -m src interview.mp4 -o sara.mp4 --caption-style-preset sara
+```
+
+**Sara on its classic centered reading line:**
+
+```powershell
+python -m src interview.mp4 -o sara_classic.mp4 --caption-style-preset sara --sara-placement-policy classic
+```
+
+**A vertical short** that keeps captions clear of the platform's on-screen UI:
+
+```powershell
+python -m src short.mp4 -o reel.mp4 --caption-style-preset redline_kinetic --preset reels
+```
+
+**Guide recognition** for names and jargon, and export an `.srt` as well:
+
+```powershell
+python -m src talk.mp4 -o talk_captioned.mp4 --caption-style-preset inline_accent --whisper-prompt "Smriti Mandhana, Magic Hour" --export-srt
+```
+
+**Replay a reviewed result.** Every creative export writes a plan next to the
+video (`sara.creative-plan.json`). Replaying it renders the same captions with
+no model calls:
+
+```powershell
+python -m src interview.mp4 -o sara_again.mp4 --creative-plan sara.creative-plan.json
+```
+
+**Studio**, the local web UI:
+
+```powershell
+python scripts/run_web.py --host 127.0.0.1 --port 8080
+```
+
+Run `python -m src --help` for every option.
+
+---
+
+## Testing
+
+```powershell
+python -m pytest -q
+python -m pytest -q tests/test_placement.py
+python -m pytest -q -k sara
+```
+
+Tests are organized by subsystem. The suite protects speech timing, placement
+safety, current templates, saved-plan compatibility, real encoded exports and
+Studio media boundaries, and enforces that layout and render never reinterpret
+creative decisions. Ordinary tests need no GPU, network or model download; a few
+integration tests need the dedicated clips in `assets/inputs`. Run the full suite after any change that crosses a layer boundary.
+
+Evaluation renders follow [Benchmarking](docs/BENCHMARKING.md) and write only to
+ignored locations such as `benchmarks/generated/`.
+
+---
+
+## Roadmap and Current Status
+
+### Phase 1: Foundation
+- [x] Layered architecture with one owner per concept
+- [x] Local transcription, forced alignment and canonical speech plan
+- [x] Deterministic renderer with validated H.264 exports
+- [x] CreativePlan sealing and model-free replay
+
+### Phase 2: Scene Understanding and Placement
+- [x] Face, subject and burned-in text evidence with a shared analysis cache
+- [x] Platform safe areas for TikTok, Reels and Shorts
+- [x] Face-side placement held per shot, with dark same-set cut detection
+- [x] Verified lower-center fallback that clears on-screen cards
+- [ ] Promote `spatiotemporal` placement after cross-clip acceptance
+      (`legacy` remains the default)
+
+### Phase 3: Template Library
+- [x] Redline revision 8 face-side placement
+- [x] Sara revision 3 with face-side placement and black bloom
+- [x] Keyframe motion engine on the exact overlay frame clock
+- [ ] Finish review of Milo and Ezra and add them to the Studio list
+- [ ] Move draft templates to full-fidelity recreations
+
+### Phase 4: Speech Robustness
+- [x] Drift-guarded alignment for music and sound effects
+- [ ] Consolidate greedy and phrase-aware chunking behind an approved behavior
+      migration
+
+### Phase 5: Cleanup and Migrations
+- [ ] Move old preset and saved-artifact loading to an explicit boundary
+- [ ] Retire `style_v1/v2/v3` renderer snapshots once replay equivalence
+      fixtures exist
+- [ ] Migrate benchmark tooling off historical metadata names
+
+### Phase 6: Product
+- [ ] Auto Designer, which picks a template from the content (not implemented)
+- [ ] Magic Hour HQ integration
+
+Deferred migrations and their blockers are recorded in
+[Cleanup results](docs/REPOSITORY_CLEANUP_RESULTS.md).
+
+---
+
+## Documentation
 
 - [Architecture and replay](docs/ARCHITECTURE.md)
 - [Current templates](docs/TEMPLATES.md)
-- [Benchmarking](docs/BENCHMARKING.md)
+- [Placement contracts and acceptance status](docs/PLACEMENT.md)
 - [Fonts and asset validation](docs/FONT_LIBRARY.md)
-- [Placement and acceptance status](docs/PLACEMENT.md)
-- [Cleanup audit](docs/REPOSITORY_CLEANUP_AUDIT.md)
-- [Cleanup results and deferred migrations](docs/REPOSITORY_CLEANUP_RESULTS.md)
+- [Benchmarking](docs/BENCHMARKING.md)
+- [Cleanup audit](docs/REPOSITORY_CLEANUP_AUDIT.md) and
+  [results](docs/REPOSITORY_CLEANUP_RESULTS.md)
 
-The default placement engine remains `legacy`; `spatiotemporal` is pending
-acceptance. Renderer compatibility, persisted snapshots and chunker consolidation
-remain protected migrations. No HQ integration is changed.
+Contributors should read [AGENTS.md](AGENTS.md), the repository operating policy.
+
+---
+
+## License
+
+This project is licensed under the MIT License; see [LICENSE](LICENSE).
+Template recreations credit their sources in
+[Current templates](docs/TEMPLATES.md), and bundled fonts are covered in
+[Fonts and asset validation](docs/FONT_LIBRARY.md).
+
+---
+
+## Author
+
+**Rahul**
+B.Tech, Computer Science & Engineering (AI & Data Science), IIIT Manipur
