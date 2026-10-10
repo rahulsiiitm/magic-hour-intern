@@ -18,7 +18,7 @@ from src._5_render.compositor import _compose_normal, compose
 from src._0_media.ffmpeg import run_ffmpeg
 from src._4_layout.layout import LayoutEngine, resolve_visual_config
 from src.core.models import Caption, FontRole, LayoutConfig, PipelineConfig, StyleConfig, VideoInfo, Word
-from src._2_speech.alignment import _align_emissions, _alignment_text, _audio_time_offset, _ctc_path
+from src._2_speech.alignment import _align_drift_guarded, _align_emissions, _alignment_text, _audio_time_offset, _ctc_path
 from src.pipeline import run_pipeline
 from src._3_creative.style.styles import resolve_dynamic_style
 from src._2_speech.transcription import _transcribe_with_model, transcribe
@@ -66,6 +66,34 @@ class AcousticTimingTests(unittest.TestCase):
         self.assertAlmostEqual(aligned[1].asr_start, .08)
         self.assertEqual(words[1].start, .08)
         self.assertEqual(aligned[1].alignment_source, 'wav2vec2-ctc')
+
+    def test_drifted_alignment_is_reanchored_near_asr_time_under_music(self):
+        vocab = {'<pad>': 0, '|': 1, 'A': 2, 'B': 3}
+        emissions = np.full((150, 4), -12.0)
+        emissions[:, 0] = 0
+        emissions[2:4, 0], emissions[2:4, 2] = -12, 0      # "a" at its ASR time.
+        emissions[52:54, 0], emissions[52:54, 3] = -1, -.9  # Weak "b" at its ASR time.
+        emissions[140:142, 0], emissions[140:142, 3] = -12, 0  # Music lookalike 1.7 s later.
+        words = [Word('a', 0, .1), Word('b', 1.0, 1.1)]
+        times = np.arange(150) * .02
+        whole = _align_emissions(words, emissions, times, .02, vocab, 0)
+        self.assertAlmostEqual(whole[1].start, 2.8)
+        guarded = _align_drift_guarded(words, emissions, times, .02, vocab, 0)
+        self.assertAlmostEqual(guarded[0].start, whole[0].start)
+        self.assertAlmostEqual(guarded[1].start, 1.04)
+        self.assertEqual(guarded[1].alignment_source, 'wav2vec2-ctc')
+
+    def test_reanchor_keeps_whole_clip_alignment_when_window_is_too_short(self):
+        vocab = {'<pad>': 0, '|': 1, 'A': 2, 'B': 3}
+        emissions = np.full((150, 4), -12.0)
+        emissions[:, 0] = 0
+        emissions[2:4, 0], emissions[2:4, 2] = -12, 0
+        emissions[140:142, 0], emissions[140:142, 3] = -12, 0
+        # ASR places "b" where no frames exist, so no local window can hold it.
+        words = [Word('a', 0, .1), Word('b', 9.0, 9.1)]
+        times = np.arange(150) * .02
+        guarded = _align_drift_guarded(words, emissions, times, .02, vocab, 0)
+        self.assertAlmostEqual(guarded[1].start, 2.8)
 
     def test_repeated_letters_require_a_separating_blank(self):
         scores = np.full((5, 3), -12.)
