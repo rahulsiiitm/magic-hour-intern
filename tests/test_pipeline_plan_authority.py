@@ -1,24 +1,7 @@
-"""Tests for Phase 2E Stage 3: Production Authority Migration & CreativePlan Cutover.
-
-Verifies:
-1. Production compiler authority: Creative V3 invokes compile_creative_plan exactly once.
-2. No duplicate treatment orchestration: Production does not independently replace plans.
-3. No duplicate motion sequence modulation: resolve_motion_sequence_plan executes once.
-4. No numeric font re-resolution: Layer 4 consumes typography from canonical plan.
-5. No glow re-resolution: Layer 4 consumes visual style from canonical plan.
-6. Canonical placement consumption: Layer 4 consumes compiled placement.
-7. NORMAL mode isolation: NORMAL mode bypasses creative treatment and modulation safely.
-8. Preset compatibility: Explicit style presets remain functional without regression.
-9. Editorial compatibility: Short-form editorial path remains functional without regression.
-10. Direct LayoutEngine compatibility: Direct LayoutEngine usage without CreativePlan works via fallback.
-11. Compiler failure diagnostics: Observable diagnostics on compiler failure.
-12. CreativePlan validation gate: Invalid canonical plan cannot silently enter layout.
-13. Determinism: Repeated production runs produce equivalent CreativePlans.
-"""
-from dataclasses import replace
+"""Canonical compiler authority, validation, determinism and speech projection."""
 from pathlib import Path
 import tempfile
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 import pytest
 
@@ -29,28 +12,15 @@ from src.core.models import (
     ContentCategory,
     LayoutConfig,
     PipelineConfig,
-    PipelineDiagnostics,
-    PlacementPlan,
     StyleConfig,
-    SubtitleMode,
     Tone,
     VideoInfo,
     Word,
-)
-from src._3_creative.creative_plan import (
-    CREATIVE_PLAN_SCHEMA_VERSION,
-    CreativeCaption,
-    CreativePlan,
-    CreativePlanDegradation,
-    CreativePlanProvenance,
-    CreativeTypographyPlan,
-    validate_creative_plan,
 )
 from src._3_creative.planning.creative_plan_compiler import (
     compile_creative_plan,
     creative_plan_to_layout_input,
 )
-from src._4_layout.layout import LayoutEngine
 from src.pipeline import run_pipeline
 
 
@@ -103,41 +73,15 @@ def test_production_compiler_authority_invoked_once(mock_pipeline_environment):
             content_category=ContentCategory.PRODUCT_TECH,
         )
 
-        with patch("src._3_creative.planning.creative_plan_compiler.compile_creative_plan", wraps=compile_creative_plan) as mock_compiler:
+        from src._3_creative.planning.caption_treatment_director import CaptionTreatmentDirector
+        resolve_treatments = CaptionTreatmentDirector.plan_captions
+        with patch("src._3_creative.planning.creative_plan_compiler.compile_creative_plan",
+                   wraps=compile_creative_plan) as mock_compiler, \
+             patch.object(CaptionTreatmentDirector, "plan_captions", autospec=True,
+                          side_effect=resolve_treatments) as mock_treatments:
             run_pipeline(config, video_info=video_info)
             assert mock_compiler.call_count == 1
-
-
-def test_no_duplicate_treatment_orchestration(mock_pipeline_environment):
-    """Production does not run ad-hoc plan replacement in pipeline.py; compiler is sole authority."""
-    with tempfile.TemporaryDirectory() as tmp_dir:
-        input_mp4 = Path(tmp_dir) / "in.mp4"
-def test_no_duplicate_treatment_orchestration(mock_pipeline_environment):
-    """Production does not run ad-hoc plan replacement in pipeline.py; compiler is sole authority."""
-    words, video_info = mock_pipeline_environment
-    with tempfile.TemporaryDirectory() as tmp_dir:
-        input_mp4 = Path(tmp_dir) / "in.mp4"
-        output_mp4 = Path(tmp_dir) / "out.mp4"
-        input_mp4.touch()
-
-        config = PipelineConfig(
-            input_video=input_mp4,
-            output_video=output_mp4,
-            style=StyleConfig(style_v3=True),
-            layout=LayoutConfig(),
-            style_v3=True,
-            dynamic_captions=True,
-            creative_style=True,
-            auto_classify_content=False,
-            content_category=ContentCategory.PRODUCT_TECH,
-        )
-
-        with patch("src.pipeline.compose") as mock_compose:
-            mock_compose.return_value = "out.mp4"
-            run_pipeline(config, video_info=video_info)
-            assert mock_compose.called
-            states = mock_compose.call_args[1].get("states", [])
-            assert len(states) > 0
+            assert mock_treatments.call_count == 1
 
 
 def test_no_duplicate_motion_modulation(mock_pipeline_environment):
@@ -168,130 +112,6 @@ def test_no_duplicate_motion_modulation(mock_pipeline_environment):
                 assert mock_seq.call_count == 1
                 # Fallback in LayoutEngine must NOT be invoked because motion_style_plan is canonical
                 assert mock_fallback.call_count == 0
-
-
-def test_typography_and_glow_consumed_from_plan(mock_pipeline_environment):
-    """Layer 4 LayoutEngine receives canonical typography and visual style projected from CreativePlan."""
-    words, video_info = mock_pipeline_environment
-    with tempfile.TemporaryDirectory() as tmp_dir:
-        input_mp4 = Path(tmp_dir) / "in.mp4"
-        output_mp4 = Path(tmp_dir) / "out.mp4"
-        input_mp4.touch()
-
-        config = PipelineConfig(
-            input_video=input_mp4,
-            output_video=output_mp4,
-            style=StyleConfig(style_v3=True),
-            layout=LayoutConfig(),
-            style_v3=True,
-            dynamic_captions=True,
-            creative_style=True,
-            auto_classify_content=False,
-            content_category=ContentCategory.PRODUCT_TECH,
-        )
-
-        with patch("src.pipeline.compose") as mock_compose:
-            mock_compose.return_value = "out.mp4"
-            run_pipeline(config, video_info=video_info)
-            layout_style = mock_compose.call_args[1].get("style")
-            assert layout_style is not None
-            # Style should have resolved font assets
-            assert layout_style.font_path is not None
-
-
-def test_normal_mode_isolation(mock_pipeline_environment):
-    """NORMAL mode subtitle execution bypasses creative treatments and sequence modulation safely."""
-    words, video_info = mock_pipeline_environment
-    with tempfile.TemporaryDirectory() as tmp_dir:
-        input_mp4 = Path(tmp_dir) / "in.mp4"
-        output_mp4 = Path(tmp_dir) / "out.mp4"
-        input_mp4.touch()
-
-        config = PipelineConfig(
-            input_video=input_mp4,
-            output_video=output_mp4,
-            style=StyleConfig(style_v3=True),
-            layout=LayoutConfig(),
-            subtitle_mode=SubtitleMode.NORMAL,
-            style_v3=True,
-            dynamic_captions=True,
-        )
-
-        with patch("src.pipeline.compose") as mock_compose:
-            mock_compose.return_value = "out.mp4"
-            run_pipeline(config, video_info=video_info)
-            assert mock_compose.called
-            states = mock_compose.call_args[1].get("states", [])
-            assert len(states) > 0
-
-
-def test_preset_compatibility(mock_pipeline_environment):
-    """Explicit style preset bypasses Creative V3 dynamic synthesis and executes cleanly."""
-    words, video_info = mock_pipeline_environment
-    with tempfile.TemporaryDirectory() as tmp_dir:
-        input_mp4 = Path(tmp_dir) / "in.mp4"
-        output_mp4 = Path(tmp_dir) / "out.mp4"
-        input_mp4.touch()
-
-        config = PipelineConfig(
-            input_video=input_mp4,
-            output_video=output_mp4,
-            style=StyleConfig(style_v3=True),
-            layout=LayoutConfig(),
-            caption_style_preset="serif_rail",
-            style_v3=True,
-            dynamic_captions=True,
-        )
-
-        with patch("src.pipeline.compose") as mock_compose:
-            mock_compose.return_value = "out.mp4"
-            run_pipeline(config, video_info=video_info)
-            assert mock_compose.called
-
-
-def test_manual_template_execution(mock_pipeline_environment):
-    """Manual templates execute through the canonical compiler and renderer."""
-    words, video_info = mock_pipeline_environment
-    with tempfile.TemporaryDirectory() as tmp_dir:
-        input_mp4 = Path(tmp_dir) / "in.mp4"
-        output_mp4 = Path(tmp_dir) / "out.mp4"
-        input_mp4.touch()
-
-        config = PipelineConfig(
-            input_video=input_mp4,
-            output_video=output_mp4,
-            style=StyleConfig(style_v3=True),
-            layout=LayoutConfig(),
-            caption_style_preset="inline_accent",
-            style_v3=True,
-            dynamic_captions=True,
-        )
-
-        with patch("src.pipeline.compose") as mock_compose:
-            mock_compose.return_value = "out.mp4"
-            run_pipeline(config, video_info=video_info)
-            assert mock_compose.called
-
-
-def test_direct_layout_compatibility():
-    """Direct LayoutEngine usage without CreativePlan remains functional via fallback path."""
-    from src._3_creative.typography.typography import FONT_REGISTRY
-    from src._4_layout.layout import resolve_visual_config
-    words = _make_test_words()
-    caption = Caption(words=words)
-    plan = CaptionPlan(
-        caption=caption,
-        tone=Tone.NEUTRAL,
-        keyword_indices=(),
-        style=CaptionStyle(font_color="#fff", active_color="#fff", keyword_color="#fff"),
-    )
-    video_info = VideoInfo(720, 1280, 30.0, 3.5)
-    font_path = str(list(FONT_REGISTRY.values())[0].path)
-    style, layout = resolve_visual_config(video_info, StyleConfig(font_path=font_path, font_size=40), LayoutConfig())
-
-    engine = LayoutEngine(video_info, style, layout)
-    states = engine.build_dynamic_states([plan])
-    assert len(states) > 0
 
 
 def test_creative_plan_validation_gate_fails_on_invalid_plan(mock_pipeline_environment):

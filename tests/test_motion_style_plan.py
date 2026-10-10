@@ -1,7 +1,6 @@
-"""Tests for Phase 2D Stage 1 MotionStylePlan contract, immutability, ownership, and equivalence."""
+"""Motion contract resolution, immutability and layout consumption."""
 import pytest
 from dataclasses import FrozenInstanceError, replace
-from pathlib import Path
 
 from src.core.models import (
     Caption,
@@ -66,16 +65,6 @@ def test_motion_provenance_immutability():
 
     with pytest.raises(FrozenInstanceError):
         prov.source = "fallback"  # type: ignore
-
-
-def test_layer4_no_longer_imports_animation_profile_id():
-    """Verify Layer 4 layout.py source code contains NO references to AnimationProfileId."""
-    layout_py = Path("src/_4_layout/layout.py")
-    assert layout_py.exists()
-    content = layout_py.read_text(encoding="utf-8")
-    assert "AnimationProfileId" not in content, (
-        "Layer 4 layout.py must not import or reference AnimationProfileId"
-    )
 
 
 def test_resolve_motion_style_plan_emotional_land_equivalence():
@@ -383,46 +372,20 @@ def test_temporal_cut_trimming_ownership_and_reexport():
     )
 
 
-def test_v3_layer4_architecture_guard_no_direct_motion_style_reads():
-    """Architecture Guard: Layer 4 V3 dynamic execution must not read Stage 1 motion fields directly from self.style."""
-    layout_py = Path("src/_4_layout/layout.py")
-    assert layout_py.exists()
-    lines = layout_py.read_text(encoding="utf-8").splitlines()
-
-    # Locate build_dynamic_states (V3 block) and _v3_word_states
-    v3_forbidden_prefixes = (
-        "self.style.caption_enter_duration_ms",
-        "self.style.word_reveal_duration_ms",
-        "self.style.highlight_reveal_duration_ms",
-        "self.style.caption_enter_scale_start",
-        "self.style.caption_enter_y_offset_ratio",
-        "self.style.perceptual_word_offset_ms",
-        "self.style.word_reveal_delay_ms",
-    )
-
-    in_build_dynamic_v3 = False
-    in_v3_word = False
-    violations = []
-
-    for line_no, line in enumerate(lines, start=1):
-        stripped = line.strip()
-        if "if self.style_behavior.is_dynamic:" in stripped and not in_build_dynamic_v3:
-            in_build_dynamic_v3 = True
-        elif in_build_dynamic_v3 and (stripped.startswith("for active_index, active_word in enumerate(words):") or stripped.startswith("def ") or stripped.startswith("class ")):
-            in_build_dynamic_v3 = False
-        elif "def _v3_word_states(" in stripped:
-            in_v3_word = True
-        elif in_v3_word and (stripped.startswith("def ") or stripped.startswith("class ")):
-            in_v3_word = False
-
-        if in_v3_word:
-            for forbidden in v3_forbidden_prefixes:
-                if forbidden in stripped:
-                    violations.append(f"Line {line_no} in _v3_word_states: {stripped}")
-
-        if in_build_dynamic_v3:
-            for forbidden in v3_forbidden_prefixes:
-                if forbidden in stripped:
-                    violations.append(f"Line {line_no} in build_dynamic_states (V3): {stripped}")
-
-    assert not violations, f"Architecture Guard Violations: V3 Layer 4 directly read motion fields from self.style:\n" + "\n".join(violations)
+def test_layout_obeys_canonical_motion_when_style_motion_conflicts():
+    video = VideoInfo(720, 1280, 30., 3.)
+    style, layout = resolve_visual_config(
+        video, StyleConfig(style_v3=True, caption_enter_enabled=True), LayoutConfig())
+    plan = analyze_captions([Caption([Word('Hello', .2, .6), Word('world', .7, 1.2)])])[0]
+    motion = resolve_motion_style_plan(plan, style)
+    plan = replace(plan, motion_style_plan=motion)
+    baseline = LayoutEngine(video, style, layout).build_dynamic_states([plan])
+    conflicting = replace(style, caption_enter_duration_ms=900,
+                          word_reveal_duration_ms=800, highlight_reveal_duration_ms=700,
+                          caption_enter_scale_start=.1, caption_enter_y_offset_ratio=.8,
+                          perceptual_word_offset_ms=600, word_reveal_delay_ms=500)
+    actual = LayoutEngine(video, conflicting, layout).build_dynamic_states([plan])
+    assert baseline
+    assert {word.text for state in baseline for word in state.rendered_words} == {'Hello', 'world'}
+    assert actual == baseline
+    assert plan.motion_style_plan == motion

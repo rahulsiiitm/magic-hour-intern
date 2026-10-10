@@ -1,5 +1,4 @@
 """Inline identity, bounded emphasis and final execution replay."""
-import inspect
 
 from src.core.models import Caption, Word, StyleConfig, LayoutConfig, VideoInfo, ContentCategory
 from src._3_creative.style.template_registry import resolve_production_template
@@ -83,12 +82,6 @@ def test_approved_states_replay_preserves_palette_motion_and_position(tmp_path):
     from unittest.mock import patch
     with patch('src._3_creative.style.template_registry.TEMPLATE_CATALOG', {}):
         assert build_states_from_creative_plan(loaded,video) == list(final.approved_states)
-
-
-def test_no_renderer_semantic_or_template_branch_added():
-    from src._5_render.renderer import SubtitleRenderer
-    source = inspect.getsource(SubtitleRenderer)
-    assert 'inline_accent' not in source and 'adapt_template_plans' not in source
 
 
 def test_conversational_prominence_does_not_force_an_accent():

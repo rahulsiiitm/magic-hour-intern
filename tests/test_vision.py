@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import inspect
 import unittest
 from types import SimpleNamespace
 
@@ -99,9 +98,6 @@ class ForegroundMaskTests(unittest.TestCase):
         self.assertFalse(np.any(foreground))
         self.assertEqual(kind, "none")
 
-    def test_vision_analyzer_contains_one_model_prediction_call(self):
-        source = inspect.getsource(VisionAnalyzer.analyze)
-        self.assertEqual(source.count("model.predict("), 1)
 
     def test_foreground_whitelist_is_conservative(self):
         self.assertEqual(
@@ -300,3 +296,38 @@ def test_existing_landmarks_resolve_coarse_screen_facing_not_gaze():
     row[8] = float('nan')
     assert _face_facing_direction(row) == 'front'
 
+
+def test_prediction_runs_once_per_sampled_frame_and_cache_skips_inference(tmp_path):
+    from unittest.mock import Mock, patch
+    from src._1_understanding.analysis_cache import AnalysisCache
+    from src.core.models import VideoInfo
+
+    source = tmp_path / 'source.mp4'
+    source.write_bytes(b'synthetic source identity')
+    video = VideoInfo(32, 32, 4., 1.)
+    config = VisionConfig(device='cpu', face_detection=False, analysis_fps=2.,
+                          long_side=32, map_long_side=16)
+    capture = Mock()
+    capture.isOpened.return_value = True
+    index = [-1]
+
+    def read():
+        index[0] += 1
+        return (True, np.zeros((32, 32, 3), np.uint8)) if index[0] < 4 else (False, None)
+
+    capture.read.side_effect = read
+    capture.get.side_effect = lambda prop: 4. if prop == cv2.CAP_PROP_FPS else index[0] * 250.
+    model = Mock()
+    model.predict.return_value = [fake_result(np.zeros((0, 32, 32)), [], [])]
+    analyzer = VisionAnalyzer(config, analysis_cache=AnalysisCache(tmp_path / 'cache'))
+    with patch('cv2.VideoCapture', return_value=capture), \
+         patch('ultralytics.YOLO', return_value=model) as load_model:
+        frames = analyzer.analyze(source, video)
+        assert [frame.timestamp for frame in frames] == [0., .5]
+        assert model.predict.call_count == len(frames) == 2
+        load_model.assert_called_once_with(config.model_name)
+        capture.release.assert_called_once()
+        assert analyzer.analyze(source, video) == frames
+        assert analyzer.cache_hit
+        assert model.predict.call_count == 2
+        assert load_model.call_count == 1

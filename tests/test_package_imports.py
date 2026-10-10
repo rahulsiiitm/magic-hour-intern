@@ -1,4 +1,6 @@
-"""Canonical modules must import without the removed root alias loader."""
+"""Canonical imports and runtime dependency boundaries."""
+import ast
+from pathlib import Path
 import subprocess
 import sys
 
@@ -33,3 +35,36 @@ def test_current_template_registry_has_only_product_ids():
                                                          TEMPLATE_CATALOG)
     assert set(TEMPLATE_CATALOG) == {'normal-subtitle', *LAUNCH_TEMPLATE_IDS, *EXPERIMENTAL_TEMPLATE_IDS}
     assert not set(EXPERIMENTAL_TEMPLATE_IDS) & set(LAUNCH_TEMPLATE_IDS)
+
+
+@pytest.mark.parametrize('relative_path,forbidden', [
+    ('src/_4_layout/layout.py', {
+        'AnimationProfileId', 'CaptionIntent', 'CaptionTreatmentDirector',
+    }),
+    ('src/_5_render', {
+        'ContentCategory', 'FontCategory', 'VideoGenre', 'MotionStylePlan',
+        'MotionProvenance', 'adapt_template_plans', 'TEMPLATE_CATALOG',
+        'inline_accent',
+    }),
+])
+def test_runtime_layers_do_not_reinterpret_creative_decisions(relative_path, forbidden):
+    path = Path(__file__).parents[1] / relative_path
+    files = sorted(path.glob('*.py')) if path.is_dir() else [path]
+    assert files
+    violations = []
+    for file in files:
+        tree = ast.parse(file.read_text(encoding='utf-8'))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Name):
+                symbol = node.id
+            elif isinstance(node, ast.Attribute):
+                symbol = node.attr
+            elif isinstance(node, ast.alias):
+                symbol = node.name.rsplit('.', 1)[-1]
+            elif isinstance(node, ast.Constant) and isinstance(node.value, str):
+                symbol = node.value
+            else:
+                continue
+            if symbol in forbidden:
+                violations.append(f'{file.name}:{node.lineno}: {symbol}')
+    assert not violations, '\n'.join(violations)

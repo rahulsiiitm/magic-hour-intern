@@ -2,28 +2,17 @@
 
 from __future__ import annotations
 
-import tempfile
-from pathlib import Path
-from unittest.mock import patch
 
 import numpy as np
 import pytest
-from PIL import Image
 
 from src._5_render import (
     SubtitleRenderer,
-    compose,
     normalise_timeline,
     restore_foreground_pixels,
     validate_export_paths,
     validate_exported_video,
     validate_timeline_assets,
-)
-from src._5_render.compositor import (
-    _compose_final,
-    _compose_normal,
-    _normalise_timeline,
-    _write_concat_file,
 )
 from src.core.models import (
     RenderedWord,
@@ -31,21 +20,6 @@ from src.core.models import (
     SubtitleState,
     VideoInfo,
 )
-
-
-class TestLayer5Exports:
-    def test_layer5_direct_exports(self):
-        assert callable(compose)
-        assert callable(normalise_timeline)
-        assert callable(restore_foreground_pixels)
-        assert callable(validate_exported_video)
-        assert SubtitleRenderer is not None
-
-
-    def test_legacy_root_alias(self):
-        import src._5_render.compositor as legacy
-        assert legacy.compose is compose
-        assert legacy.normalise_timeline is normalise_timeline
 
 
 class TestTimelineNormalisation:

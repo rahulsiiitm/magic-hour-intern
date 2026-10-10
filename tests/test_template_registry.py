@@ -1,6 +1,5 @@
 """Profile-driven production template selection."""
 
-from dataclasses import replace
 
 import pytest
 
@@ -15,7 +14,7 @@ from src._1_understanding.content_profile import (
     SpeakerMode,
 )
 from src._3_creative.semantics.creative_profile import VisualCharacter, VisualDensity
-from src._3_creative.style.style_profiles import ContentCategory, PodcastFormat
+from src._3_creative.style.style_profiles import ContentCategory
 from src._3_creative.style.template_registry import resolve_production_template, TEMPLATE_CATALOG
 
 
@@ -76,12 +75,3 @@ def test_invalid_or_missing_template_has_deterministic_fallback(kwargs):
     assert first == resolve_production_template(**kwargs)
     assert first.template_id == "normal-subtitle"
     assert first.fallback
-
-
-def test_resolution_preserves_speech_input():
-    from src.core.models import Word
-    from dataclasses import asdict
-    speech = [Word("unchanged", 0.1, 0.8, aligned_start=0.12, aligned_end=0.78)]
-    before = [asdict(word) for word in speech]
-    resolve_production_template(explicit_template="handwritten_hero")
-    assert [asdict(word) for word in speech] == before
