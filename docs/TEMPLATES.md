@@ -13,7 +13,7 @@ The public renderer-generation selector has been removed.
 | `handwritten_hero` | Handwritten body with rare lime display-script HERO | Draft (revision 3) |
 | `redline_kinetic` | Subject-aware placement, kinetic support/hero treatment and red accent | Revision 8 face-side placement, constant dark edge, restrained emphasis |
 | `monochrome_microtype` | Quiet small typography and measured polarity protection | Draft |
-| `sara` | tscaps Sara recreation: IM Fell English, glow stack, balanced rows, per-word fade | Revision 1 (reference recreation) |
+| `sara` | tscaps Sara recreation: IM Fell English, glow stack, balanced rows, per-word fade | Revision 3: design complete, conditional acceptance (not production certified) |
 | `redline_keyframe_motion` | Redline revision 8 plus the `kinetic_punch` keyframe motion preset | Experiment, not in the Studio list (see Keyframe motion) |
 | `milo` | tscaps Milo recreation: Lobster small words over a giant Anton difference-blended last word; landscape face-side composition | Revision 2 design complete, conditionally accepted (not production-certified); not in the Studio list (see Milo) |
 | `ezra` | tscaps Ezra recreation: left-aligned Inter lines around one isolated Playfair Display word; landscape face-side composition | Revision 2 (experiment); not in the Studio list (see Ezra) |
@@ -225,14 +225,30 @@ replay encoding. This does not establish ASR or inferred-placement quality.
 
 ## Sara (tscaps reference recreation)
 
-`sara` revision 1 recreates the Sara template of tscaps
+**Status: DESIGN COMPLETE / CONDITIONAL ACCEPTANCE.** Revision 3 is frozen for
+design; it is not production certified. Evidence and verdicts are recorded in
+[`benchmarks/evaluations/captions/sara_rev3.json`](../benchmarks/evaluations/captions/sara_rev3.json).
+Open conditions, both visible in the evaluation windows:
+
+- ASUS block 7 ("You have the new...") remains `unverified:face-overlap`: the
+  overlapping YuNet boxes are transient detections on hands and the laptop lid,
+  not a face. Detector output is not suppressed; the block exports degraded and
+  says so. Resolution belongs to a separate vision-quality evaluation.
+- Smriti's second-speaker shot is verified clear of every detected card and
+  face, but the text crosses the microphone arm and hands, which no current
+  evidence detects. This is an unresolved composition limitation, not a safety
+  verdict.
+
+`sara` revision 3 recreates the Sara template of tscaps
 (github.com/francozanardi/tscaps, `templates/sara`, MIT, commit 9a34f7e) with
 the values of its `template.json` and `style.scss`. Nothing is redesigned; only
 engineering needed to run on real speech is added.
 
 **Typography.** Bundled IM Fell English Regular 400 (OFL, Google Fonts) for
-every word, 4.92% of frame height (`4.92cqh`), -0.048em tracking, white, no
-outline. Selected words are lifted 1.4x in the same face and color (the
+every word, 4.92% of frame height (`4.92cqh`) in portrait, -0.048em tracking,
+white, no outline. Landscape uses 6.86% of frame height: the V3 profile's
+landscape/portrait height proportion (.060/.043) applied to the reference, so
+1080p landscape text is about 74 px instead of 53 px. Selected words are lifted 1.4x in the same face and color (the
 reference's `.emphasis/.accent/.entity` tags). Tags come from the existing
 deterministic emphasis selection (threshold 11, at most 25% of blocks, 2 s
 apart); tscaps assigns them with an LLM or by hand. Smart punctuation renders
@@ -260,8 +276,9 @@ reflows. A block holds until the next one when the gap is at most 1 s,
 otherwise 1 s past its last word (`gap_free`). Word timestamps never change.
 
 **Placement.** The text box's top edge sits at 62% of frame height,
-horizontally centered (the reference alignment). This Classic behavior remains
-the default. Opt-in `--sara-placement-policy face-side` moves the complete Sara
+horizontally centered (the reference alignment); this is Sara Classic, selected
+with `--sara-placement-policy classic`. Revision 2 defaults automatic creative
+Sara (CLI and Studio) to face-side placement, which moves the complete Sara
 composition beside a reliable face, using Redline revision 8's facing-side,
 lip-height and tracking/reset policy. Font, glow, 160ms fades, emphasis, rows
 and scales remain authored; side fit never resizes or reflows. If any block in
@@ -270,10 +287,54 @@ side pocket is measured from the held face's envelope; secondary
 faces remain hard exclusions rather than moving that inner edge past them.
 The anchor remains Redline's dominant initial face, not a verified active speaker.
 When no reliable face exists, Sara uses the same fallback. An unavoidable
-face/text conflict is recorded as degraded; an unchanged composition that
-cannot fit safe bounds fails clearly.
-The face-side option requires Sara and cannot combine with a competing manual,
-spatiotemporal, contextual, palette or behind-subject route.
+face/text conflict is recorded as degraded. As with Redline, a block too large
+for the safe band and any placement error still export: the unchanged
+composition holds one lower-center axis, marked degraded with its reason
+(`measured-block-exceeds-safe-fallback`, `placement-error:<type>`); epochs
+without a reliable face record `no-reliable-face`.
+
+**Adaptive face-side rows (revision 3).** Before placement, each tracking
+epoch with a reliable face keeps its authored rows when the epoch's largest
+block fits the side pocket. Otherwise the same balanced-row split is re-run at
+the widest budget that fits: the measured pocket, then 45%, 42% and 38% of frame
+width when narrower. The budget excludes the measured glow/shade padding; the
+fit uses the placement planner's own epoch and safety test. The facing
+pocket is tried first, then the pocket behind the held face; one side holds for
+the whole epoch. A wrap is rejected
+when it needs more than three rows, a row overflows (one long word), or a block
+of three or more words would leave a one-word row. Font size, roles, glow,
+fades and timing never change. Epochs with no acceptable wrap keep authored
+rows and the lower-center fallback. Every block seals a `sara-face-side:`
+reason with the decision, face reliability, speaker evidence, side, pocket
+width, row counts and measured box before/after (layout diagnostics only; no
+emphasis consumer reads them). Revision 1 and 2 plans replay their sealed layouts.
+
+**Speaker ambiguity.** When most of a block's frames hold two or more confident
+faces, face-side placement requires the existing lip-motion resolver
+(`resolve_active_speaker_v2`) to decisively name the held face's half of the
+frame; face size is never treated as speaker evidence. Otherwise the epoch is
+`ambiguous-speaker` and holds lower-center.
+
+**Verified fallback.** A lower-center axis must pass safe bounds, confident-face
+clearance and occupancy (burned-in cards, logos, text) for every block in the
+epoch. If the normal band fails, the emergency band (55-90% of height) is
+searched outward from its centre (`verified-emergency-band`). If no shared
+axis verifies (it reserves the epoch's largest block against every block's
+evidence), blocks recover individually: still centred, moving only
+vertically within the emergency band, each run of consecutive blocks takes the
+line nearest the shot anchor that verifies the longest run
+(`shared-axis-rejected;verified-per-block-line:dy=<px>`). Only if a block has
+no verified line does it export degraded, with
+`unverified:<conflict>@x,y,WxH` in its fallback reason; placement errors export
+as `placement-error:<type>;unverified:no-face-evidence`. Degraded output is never
+reported as verified-safe. Transient YuNet boxes on hands or objects (seen on the ASUS
+window) are still treated as faces: ignoring them would not make a position
+verified, so such blocks stay unverified pending a separate vision-quality
+evaluation.
+A competing manual, spatiotemporal, contextual (`--ai-creative`/CreativePlan),
+behind-subject or Normal route keeps Classic by default and rejects an explicit
+face-side request. The subject palette never runs for an explicit template, so
+it does not prevent face-side placement.
 Sara Classic uses the stable reading-line planner with the same evidence
 policy: confident YuNet faces, hard/strong-cost occupancy, platform safe areas,
 the smallest vertical shift on the centered axis and a two-block return. Moves
@@ -292,9 +353,8 @@ variable-rate sources the default conversion would show each frame about
 
 **Readability.** The grey haze keeps text legible on dark and mid-tone
 backgrounds; very bright busy imagery (a beach wallpaper behind text) is the
-weakest case. At the reference 4.92% of frame height, landscape video viewed on
-a phone renders text about 11 pt tall; this is the reference scale and is
-unchanged.
+weakest case. Landscape deliberately departs from the raw reference scale
+(see Typography), which rendered text about 11 pt tall on a phone.
 
 Reference comparison renders the same words and lifted-word tags through the
 real tscaps engine (`@tscaps/engine` built from the pinned commit, Chrome via

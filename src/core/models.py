@@ -727,19 +727,27 @@ class PipelineConfig:
     subtitle_mode: SubtitleMode | str = "creative"
     # Stage 2 shadow execution: compile CreativePlan alongside runtime and verify equivalence
     creative_plan_shadow: bool = False
-    # Sara's authored placement remains the default; face-side is explicit opt-in.
-    sara_placement_policy: str = "classic"
+    # None resolves to face-side (Redline placement) for automatic creative
+    # Sara and to classic otherwise; an explicit value is validated strictly.
+    sara_placement_policy: str | None = None
 
     def __post_init__(self) -> None:
         from .._3_creative.planning.creative_planning.provider import resolve_local_model, resolve_local_vision_model
+        # The subject palette never runs for an explicit template, so it does
+        # not compete with Sara's placement.
+        competing_sara_route = bool(
+            self.layout_position_is_manual or self.placement_engine != "legacy"
+            or self.ai_creative or self.behind_subject
+            or self.creative_plan or self.subtitle_mode == "normal")
+        if self.sara_placement_policy is None:
+            self.sara_placement_policy = ("face-side" if self.caption_style_preset == "sara"
+                                          and not competing_sara_route else "classic")
         if self.sara_placement_policy not in {"classic", "face-side"}:
             raise ValueError("sara_placement_policy must be classic or face-side")
         if self.sara_placement_policy == "face-side":
             if self.caption_style_preset != "sara":
                 raise ValueError("Sara face-side placement requires the sara template")
-            if (self.layout_position_is_manual or self.placement_engine != "legacy"
-                    or self.ai_creative or self.ai_palette or self.behind_subject
-                    or self.creative_plan or self.subtitle_mode == "normal"):
+            if competing_sara_route:
                 raise ValueError("Sara face-side placement requires automatic creative Sara without a competing layout/material route")
             self.smart_placement = True
             self.smart_placement_is_manual = True

@@ -207,7 +207,7 @@ TEMPLATE_CATALOG["serif_rail"] = CaptionTemplateSpec(
 # commit 9a34f7e. Only the reading line moves, and only for verified conflicts.
 TEMPLATE_CATALOG["sara"] = CaptionTemplateSpec(
     "sara", CAPTION_STYLE_PRESETS[CaptionStylePresetName.SARA],
-    version=1, listed=True, max_lines=3,
+    version=3, listed=True, max_lines=3,
     # line-height: 1 over IM Fell's hhea metrics (ascent 1854, descent 744 of
     # 2048 units) gives a .771/.229 em line box. Words are inline blocks
     # .22em apart less the -.048em tracking after their last letter: .172em,
@@ -215,7 +215,9 @@ TEMPLATE_CATALOG["sara"] = CaptionTemplateSpec(
     composition=CaptionCompositionPolicy(word_spacing_multiplier=.875, line_box_em=(.771, .229)),
     default_placement=PlacementPolicyType.MIDDLE_CENTER_SAFE,
     preferred_regions=("middle-center", "bottom-center"),
-    font_height_ratio=.0492, clause_char_limits=(9, 34), balanced_row_width_ratio=.60,
+    # 4.92cqh is the portrait reference. Landscape keeps the V3 profile's
+    # landscape/portrait height proportion (.060/.043), not the raw cqh.
+    font_height_ratio=.0492, landscape_font_height_ratio=.0686, clause_char_limits=(9, 34), balanced_row_width_ratio=.60,
     reading_line_placement=True, reading_line_anchor=("top", .62), hold_gap_seconds=1.,
     frame_exact_export=True,
     block_readability=True,

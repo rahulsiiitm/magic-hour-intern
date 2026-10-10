@@ -1,0 +1,85 @@
+{
+  "schema_version": "template-evaluation.v1",
+  "template_id": "sara",
+  "revision": 3,
+  "baseline_revision": 2,
+  "status": "DESIGN COMPLETE / CONDITIONAL ACCEPTANCE; not production certified; founder approval pending",
+  "evaluated_on": "2026-10-10",
+  "code": {
+    "baseline": "git 1ca224000b2c8fcda8d55da32f23ff30d09d124e (Sara revision 1, classic reading line); revision 2 evaluated from the working tree during this session",
+    "candidate": "working tree on top of 1ca2240 (Sara revision 3, uncommitted at evaluation time)"
+  },
+  "inputs": {
+    "manifest": "benchmarks/manifests/visual/template_windows.json",
+    "windows": ["asus_12s", "habits_12s", "tom_clean_12s", "tom_wide_12s", "smriti_12s"],
+    "notes": "asus_12s is the portrait window. smriti_12s and habits_12s contain burned-in subscribe cards; tom_wide_12s is a two-person wide shot; tom_clean_12s is a single-speaker close-up."
+  },
+  "configuration": {
+    "command": "python -m src <window>.mp4 -o <out>.mp4 --subtitle-mode creative --caption-style-preset sara --no-ai-creative --no-ai-vision --caption-diagnostics",
+    "studio_path": "web.server.build_pipeline_config(engine=creative, preset=sara; AI palette and AI vision enabled)",
+    "sara_placement_policy": "face-side (default for automatic creative Sara)",
+    "platform_safe_area": "default (union of TikTok, Reels and Shorts insets)",
+    "contextual_llm_planning": "disabled (deterministic)"
+  },
+  "environment": {
+    "os": "Windows-11-10.0.26300",
+    "python": "3.12.14",
+    "gpu": "NVIDIA GeForce RTX 3050 Laptop GPU (CUDA, driver 616.56)",
+    "torch": "2.6.0+cu124",
+    "faster_whisper": "1.2.1",
+    "transformers": "4.57.6",
+    "pillow": "12.3.0",
+    "numpy": "2.5.2",
+    "opencv": "4.11.0"
+  },
+  "measurements": {
+    "typography": {
+      "portrait_font_height_ratio": 0.0492,
+      "landscape_font_height_ratio": 0.0686,
+      "landscape_alternatives_reviewed": {"0.0492 (rev1, ~53px at 1080p)": "too small at phone size", "0.060 (~65px)": "still small", "0.078 (~84px)": "forces two-row wraps, more torso/mic cover"}
+    },
+    "face_side_blocks": {"rev2": "1/44", "rev3": "12/44", "redline_kinetic_rev8_same_windows": "36/62"},
+    "face_side_time_weighted": {"rev2": 0.01, "rev3": 0.31, "redline_kinetic_rev8_same_windows": 0.55},
+    "visually_acceptable_face_side_blocks_rev3": 11,
+    "speaker_ambiguous_blocks_rev3": {"tom_wide_12s": 8},
+    "unverified_blocks": {"rev3_before_per_block_recovery": 6, "rev3": 1},
+    "independent_overlap_audit_rev3": {"blocks": 44, "detected_card_intersections": 0, "face_box_intersections": 1, "within_shot_position_jumps": 0, "max_within_shot_jump_px": 1},
+    "smriti_second_speaker_shot": "blocks 4-8 share one verified line 42 px above the previous unverified axis",
+    "segmentation_feasibility": "NOT FEASIBLE: 9-24 and 9-20 character groups raised Smriti unverified blocks 5 -> 7 -> 8 and caption rate 0.81 -> 1.26/s",
+    "regression": {
+      "pytest": "2127 passed, 162 subtests passed (2122 collected before Sara work in this tree; 2145 at clean HEAD; the difference is pre-existing uncommitted test edits)",
+      "saved_plan_replay": "revision 1, 2 and 3 plans replay exactly on all five windows",
+      "redline_pixels": "decoded frames identical to HEAD on all re-rendered windows",
+      "studio_cli_parity": "identical placement decisions on smriti_12s, asus_12s, tom_wide_12s",
+      "portrait_landscape_regression": "asus_12s, habits_12s, tom_clean_12s frames identical between the accepted rev3 render and the final candidate"
+    }
+  },
+  "review": {
+    "asus_12s": "WARN: portrait unchanged; block 7 unverified on transient false face boxes (hands, laptop lid)",
+    "habits_12s": "PASS: verified lower-center; no readable face-side wrap fits either side",
+    "tom_clean_12s": "PASS: 7/7 face-side with two-row wraps, stable inner edge",
+    "tom_wide_12s": "PASS: speaker-ambiguous two-shot holds stable lower-center",
+    "smriti_12s": "WARN: verified and continuous; text crosses microphone arm and hands",
+    "landscape_readability_phone_size": "PASS",
+    "portrait_regression": "PASS"
+  },
+  "limitations": [
+    "ASUS block 7 is unverified: YuNet reports transient (1-2 of ~7 nearby sampled frames), oversized boxes on hands and the laptop lid. Detector output is not suppressed; the block exports degraded with its conflict.",
+    "Smriti's second-speaker shot crosses the microphone arm and hands; no current evidence detects them. Composition limitation, not a safety verdict.",
+    "The existing lip-motion speaker resolver misidentified the speaker on tom_wide_12s; multi-face shots therefore fall back to lower-center unless it is decisive.",
+    "Breaking Habits never gets face-side placement: neither pocket fits a readable Sara wrap.",
+    "Face-side placement anchors on the dominant initial face, not a verified active speaker."
+  ],
+  "future_vision_quality_work": [
+    "Evaluate a temporal-persistence or geometry filter for YuNet boxes on hands/objects on a labelled set before changing shared face evidence.",
+    "Evaluate microphone-arm and hand occupancy evidence for lower-third placement.",
+    "Re-evaluate active-speaker attribution for wide two-person shots."
+  ],
+  "reproduce": [
+    "python -m scripts.benchmark.evaluate_template_windows prepare",
+    "python -m scripts.benchmark.evaluate_template_windows --window asus_12s --window habits_12s --window tom_clean_12s --window tom_wide_12s --window smriti_12s render --label sara-rev3 --template sara",
+    "python -m scripts.benchmark.evaluate_template_windows --window asus_12s --window habits_12s --window tom_clean_12s --window tom_wide_12s --window smriti_12s render --label redline-check --template redline_kinetic",
+    "python -m scripts.benchmark.evaluate_template_windows --window smriti_12s placement-report --label sara-rev3"
+  ],
+  "design": "Sara typography, glow, fades and emphasis unchanged from the tscaps recreation; landscape text uses 6.86% of frame height. Placement reuses Redline's face tracking: facing then opposite pocket per shot with adaptive balanced rows (pocket, then 45/42/38% width; no smaller type, max three rows, no orphan rows); multi-face shots need decisive lip-motion evidence; otherwise a verified lower-center axis, then per-block verified lines that keep consecutive blocks together; anything unverifiable exports degraded with its conflict."
+}

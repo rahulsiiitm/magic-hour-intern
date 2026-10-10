@@ -1124,6 +1124,11 @@ def run_pipeline(
                                 from src._3_creative.style.redline_treatments import fit_redline_subject_pockets
                                 plans = fit_redline_subject_pockets(plans,planner,analyses,video_info,
                                     resolved_style,resolved_layout,template_selection.template.composition)
+                            if config.sara_placement_policy == "face-side":
+                                from src._3_creative.style.balanced_row_treatments import fit_face_side_rows
+                                plans = fit_face_side_rows(plans, planner, analyses, template_selection.template,
+                                    placement_engine,
+                                    style=resolved_style, layout=resolved_layout, video_info=video_info)
                             caption_sizes = [
                                 placement_engine.measure_dynamic_caption(plan) for plan in plans
                             ]
@@ -1187,8 +1192,24 @@ def run_pipeline(
                 )
             except Exception as exc:
                 if config.sara_placement_policy == "face-side":
-                    raise RuntimeError("Sara face-side placement failed without changing its composition: " + str(exc)) from exc
-                if template_selection is not None and template_selection.template.kinetic_grammar:
+                    from src._3_creative.style.presets import resolve_platform_safe_area
+                    # Redline's recovery: no evidence holds the unchanged
+                    # composition lower-center, disclosed as degraded.
+                    # Occupancy evidence (if any) is still checked; faces are
+                    # not, so the result is never reported as verified.
+                    planner = PlacementPlanner(video_info,resolved_layout,face_side_only=True,
+                        occupancy_track=occupancy_track,
+                        safe_area=resolve_platform_safe_area(config.platform,video_info.width,video_info.height))
+                    placement_plans = [replace(p,degraded=True,
+                        fallback_reason='placement-error:'+type(exc).__name__+';unverified:no-face-evidence;'
+                                        +(p.fallback_reason or ''))
+                        for p in planner.plan_fixed_face_side(plans,[],[
+                            placement_engine.measure_dynamic_caption(p) for p in plans])]
+                    placement_source = 'fallback'
+                    placement_fallback_reason = str(exc)
+                    print(f'\nSara placement degraded; holding lower-center: {exc}')
+                    redline_fallback = True
+                elif template_selection is not None and template_selection.template.kinetic_grammar:
                     from src._3_creative.style.presets import resolve_platform_safe_area
                     # Evidence/fit failures must export through the same held
                     # lower-center primitive and disclose degraded placement.

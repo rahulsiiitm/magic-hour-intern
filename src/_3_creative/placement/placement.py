@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
+from contextlib import contextmanager
 from math import hypot
 from bisect import bisect_left, bisect_right
 
@@ -408,6 +409,12 @@ class PlacementPlanner:
             elif anchor_boxes and first['side'] == 'right':
                 pocket_left = max(b[2] for b in anchor_boxes)*w+padding
             width = max(0., pocket_right-pocket_left) if first['side'] else 0.
+            # The pocket behind the held face (envelope callers only).
+            opposite = None
+            if anchor_face_envelope and anchor_boxes and first['side']:
+                opposite = (('right', max(b[2] for b in anchor_boxes)*w+padding, right)
+                            if first['side'] == 'left' else
+                            ('left', left, min(b[0] for b in anchor_boxes)*w-padding))
             height = max(0., 2*min(first['line']-top, bottom-first['line'])) if first['line'] is not None else 0.
             bands = [(max(top, .55*h, max((b[3]*h+padding for b in boxes), default=0)), bottom)]
             if self.occupancy_track:
@@ -423,7 +430,7 @@ class PlacementPlanner:
             band = max((b for b in bands if b[1] > b[0]), key=lambda b:b[1]-b[0], default=None)
             for c in group:
                 c.update(width=width, height=height, center_x=(pocket_left+pocket_right)/2,
-                         pocket_left=pocket_left, pocket_right=pocket_right,
+                         pocket_left=pocket_left, pocket_right=pocket_right, opposite=opposite,
                          fallback_band=band, emergency_band=(max(top,.55*h),bottom))
         return contexts
 
@@ -468,19 +475,26 @@ class PlacementPlanner:
              int(np.ceil(cx-width/2)) if context['side'] == 'right' else int(np.floor(cx-width/2)))
         p = Placement('bottom-center' if fallback else 'FACE_'+context['side'].upper(),
                       x, round(cy-height/2), width, height, 'center')
-        self.face_side_rejection = None
+        self.face_side_rejection = self._face_side_violation(context, p, bounds_only=degraded)
+        return None if self.face_side_rejection else p
+
+    def _face_side_violation(self, context, p, *, bounds_only=False):
+        """The first failed safety check for ``p`` over a context, or None.
+
+        Safe bounds, then confident-face clearance, then occupancy (cards,
+        logos, burned-in text) over the context's visible interval.
+        """
+        width, height = p.width, p.height
         if (p.x < context['safe_left'] or p.x+width > context['safe_right'] or
                 p.y < context['safe_top'] or p.y+height > context['safe_bottom']):
-            self.face_side_rejection = 'outside-safe-area'
+            return 'outside-safe-area'
+        if bounds_only:
             return None
-        if degraded:
-            return p
         padding = min(self.video.width,self.video.height)*.025
         if any(p.x < d.box[2]*self.video.width+padding and p.x+width > d.box[0]*self.video.width-padding
                and p.y < d.box[3]*self.video.height+padding and p.y+height > d.box[1]*self.video.height-padding
                for f in context['frames'] for d in f.face_directions if d.confidence >= .7):
-            self.face_side_rejection = 'face-overlap'
-            return None
+            return 'face-overlap'
         if self.occupancy_track:
             # Same breathing gap as the reading line: shadow ink must not touch
             # logos, cards or burned-in text.
@@ -488,65 +502,206 @@ class PlacementPlanner:
             rect = (p.x/self.video.width-gap, p.y/self.video.height-gap,
                     (p.x+width)/self.video.width+gap, (p.y+height)/self.video.height+gap)
             if evaluate_candidate(rect,context['start'],context['end'],self.occupancy_track).verdict in ('hard_excluded','costly'):
-                self.face_side_rejection = 'occupancy'
-                return None
-        return p
+                return 'occupancy'
+        return None
+
+    def fixed_face_side_epochs(self, captions, analyses):
+        """Tracking epochs as (caption indices, prepared contexts).
+
+        Shared by Sara's row fitter and ``plan_fixed_face_side`` so both
+        judge a block against the same pocket, bands and safe bottom. A block
+        whose frames mostly hold two or more confident faces is speaker-
+        ambiguous unless the existing lip-motion resolver decisively names
+        the held face's half of the frame (face size is never evidence).
+        """
+        from .display_intervals import resolve_caption_display_intervals
+        from .podcast_placement import resolve_active_speaker_v2
+        cuts = [f.timestamp for f in analyses if f.scene_cut]
+        intervals = resolve_caption_display_intervals(captions, self.video.duration,
+                                                      cuts, bounded_holds=True)
+        with self._without_background_planes():
+            contexts = self.face_side_contexts(captions, analyses, display_intervals=intervals,
+                                               anchor_face_envelope=True)
+        epochs = []
+        for epoch in sorted({c['epoch'] for c in contexts}):
+            indices = [i for i,c in enumerate(contexts) if c['epoch'] == epoch]
+            group = []
+            for i in indices:
+                c = dict(contexts[i])
+                c['safe_bottom'] = min(c['safe_bottom'], round(.90*self.video.height))
+                if c['fallback_band'] is not None:
+                    a,b = c['fallback_band']; c['fallback_band'] = (a,min(b,c['safe_bottom']))
+                c['emergency_band'] = (max(c['safe_top'],.55*self.video.height),c['safe_bottom'])
+                frames = c['frames']
+                multi = bool(frames) and sum(sum(d.confidence >= .7 for d in f.face_directions) >= 2
+                                             for f in frames) >= FACE_SIDE_MIN_PRESENCE*len(frames)
+                c['speaker_evidence'], c['speaker_ambiguous'] = None, False
+                if multi and c['face_reliable'] and c['reference_center'] is not None:
+                    speaker = resolve_active_speaker_v2(frames, None)
+                    held = 'left' if c['reference_center'][0] < .5 else 'right'
+                    c['speaker_evidence'] = f"{speaker.speaker_id}@{speaker.confidence:.2f}"
+                    c['speaker_ambiguous'] = not (speaker.confidence >= .85 and speaker.speaker_id == held)
+                group.append(c)
+            epochs.append((indices, group))
+        return epochs
+
+    @staticmethod
+    def face_side_group(group, which):
+        """The epoch's contexts on the facing or the opposite pocket (or None)."""
+        if which == 'facing':
+            return group
+        if any(c.get('opposite') is None for c in group):
+            return None
+        return [dict(c, side=c['opposite'][0], pocket_left=c['opposite'][1], pocket_right=c['opposite'][2],
+                     width=max(0., c['opposite'][2]-c['opposite'][1])) for c in group]
+
+    def fixed_face_side_fits(self, group, maximum, which='facing'):
+        """Whether one reserved size fits one side of the held face for a whole epoch."""
+        sided = self.face_side_group(group, which)
+        if sided is None or any(not c['face_reliable'] or c['speaker_ambiguous'] for c in group):
+            return False
+        with self._without_background_planes():
+            return all(self.face_side_candidate(c, maximum) is not None for c in sided)
+
+    def fixed_face_side_fallback(self, group, maximum):
+        """One lower-center axis for an epoch: (placement, verified, note).
+
+        The safe band must pass every block's face/occupancy check; otherwise
+        the emergency band is searched outward from its centre for a verified
+        position. Only if none exists is the unverified band (or the last
+        resort for an oversized block) returned, naming the conflict.
+        """
+        h = self.video.height
+        with self._without_background_planes():
+            def violation(p):
+                return next((v for v in (self._face_side_violation(c, p) for c in group) if v), None)
+            band = self.face_side_candidate(group[0], maximum, fallback=True)
+            if band is not None and violation(band) is None:
+                return band, True, None
+            c = group[0]
+            low, high = c['emergency_band']
+            cx = (c['safe_left']+c['safe_right'])/2
+            centre = (low+high)/2
+            step = max(2, round(.01*h))
+            for y in sorted(range(int(np.ceil(low)), int(high-maximum[1])+1, step),
+                            key=lambda y: (abs(y+maximum[1]/2-centre), y)):
+                p = Placement('bottom-center', round(cx-maximum[0]/2), y, maximum[0], maximum[1], 'center')
+                if violation(p) is None:
+                    return p, True, 'verified-emergency-band'
+            p = self.face_side_candidate(c, maximum, fallback=True, degraded=True)
+            note = 'no-face-text-safe-lower-center-band'
+            if p is None:
+                p = Placement('bottom-center', round(cx-maximum[0]/2), round(centre-maximum[1]/2),
+                              maximum[0], maximum[1], 'center')
+                note = 'measured-block-exceeds-safe-fallback'
+            return p, False, f"{note};unverified:{violation(p)}@{p.x},{p.y},{p.width}x{p.height}"
+
+    def fixed_face_side_runs(self, group, sizes, anchor):
+        """Per-block recovery once no shared lower-center axis verifies.
+
+        Blocks stay horizontally centred and move only vertically within the
+        emergency band. Starting at each unplaced block, the centre line that
+        verifies the longest run of consecutive blocks wins (ties: closest to
+        the shot's ``anchor`` line), so blocks share a line wherever possible.
+        A block with no verified line keeps the anchor and stays unverified.
+        Returns (placement, verified, note) per block.
+        """
+        c0 = group[0]
+        low, high = c0['emergency_band']
+        cx = (c0['safe_left']+c0['safe_right'])/2
+        step = max(2, round(.01*self.video.height))
+        centres = sorted({round(anchor)} | set(range(int(np.ceil(low)), int(high)+1, step)),
+                         key=lambda y: (abs(y-anchor), y))
+
+        def at(k, cy):
+            width, height = sizes[k]
+            return Placement('bottom-center', round(cx-width/2), round(cy-height/2), width, height, 'center')
+
+        with self._without_background_planes():
+            def ok(k, cy):
+                p = at(k, cy)
+                return p.y >= low and self._face_side_violation(group[k], p) is None
+            out, k = [None]*len(group), 0
+            while k < len(group):
+                best = None
+                for cy in centres:
+                    if not ok(k, cy):
+                        continue
+                    j = k
+                    while j+1 < len(group) and ok(j+1, cy):
+                        j += 1
+                    if best is None or j > best[1]:
+                        best = (cy, j)
+                    if j == len(group)-1:
+                        break
+                if best is None:
+                    p = at(k, anchor)
+                    out[k] = (p, False, f"per-block;unverified:{self._face_side_violation(group[k], p)}"
+                                        f"@{p.x},{p.y},{p.width}x{p.height}")
+                    k += 1
+                    continue
+                cy, j = best
+                for m in range(k, j+1):
+                    out[m] = (at(m, cy), True, f"verified-per-block-line:dy={round(cy-anchor)}")
+                k = j+1
+        return out
+
+    @contextmanager
+    def _without_background_planes(self):
+        track, self.occupancy_track = self.occupancy_track, _without_background_planes(self.occupancy_track)
+        try:
+            yield
+        finally:
+            self.occupancy_track = track
 
     def plan_fixed_face_side(self, captions, analyses, sizes):
         """Redline tracking with one unchanged-composition mode per epoch.
 
         Reserve the largest measured block, then translate each original size.
-        Never invoke a typography fitter or clamp a block's dimensions.
+        Never invoke a typography fitter or clamp a block's dimensions. An
+        epoch holds the facing side, else the opposite side, else one verified
+        lower-center axis; an unverified axis is degraded and says why.
         """
-        from .display_intervals import resolve_caption_display_intervals
         if len(captions) != len(sizes):
             raise ValueError('Every caption must have one measured bounding box.')
-        cuts = [f.timestamp for f in analyses if f.scene_cut]
-        intervals = resolve_caption_display_intervals(captions, self.video.duration,
-                                                      cuts, bounded_holds=True)
-        track, self.occupancy_track = self.occupancy_track, _without_background_planes(self.occupancy_track)
-        try:
-            contexts = self.face_side_contexts(captions, analyses, display_intervals=intervals,
-                                               anchor_face_envelope=True)
-            result = [None] * len(captions)
-            for epoch in sorted({c['epoch'] for c in contexts}):
-                indices = [i for i,c in enumerate(contexts) if c['epoch'] == epoch]
-                maximum = (max(sizes[i][0] for i in indices), max(sizes[i][1] for i in indices))
-                group = []
-                for i in indices:
-                    c = dict(contexts[i])
-                    c['safe_bottom'] = min(c['safe_bottom'], round(.90*self.video.height))
-                    if c['fallback_band'] is not None:
-                        a,b = c['fallback_band']; c['fallback_band'] = (a,min(b,c['safe_bottom']))
-                    c['emergency_band'] = (max(c['safe_top'],.55*self.video.height),c['safe_bottom'])
-                    group.append(c)
-                side = all(c['face_reliable'] and self.face_side_candidate(c, maximum) is not None for c in group)
-                fallback = None if side else self.face_side_candidate(group[0],maximum,fallback=True)
-                degraded = False
-                if not side and fallback is None:
-                    degraded = True
-                    fallback = self.face_side_candidate(group[0],maximum,fallback=True,degraded=True)
-                if not side and fallback is None:
-                    raise ValueError('Unchanged caption composition cannot fit safe bottom-center')
-                for i,c in zip(indices,group):
-                    if side:
-                        p = self.face_side_candidate(c,sizes[i])
+        epochs = self.fixed_face_side_epochs(captions, analyses)
+        result = [None] * len(captions)
+        for indices, group in epochs:
+            maximum = (max(sizes[i][0] for i in indices), max(sizes[i][1] for i in indices))
+            which = next((w for w in ('facing', 'opposite') if self.fixed_face_side_fits(group, maximum, w)), None)
+            if which:
+                sided, verified, note = self.face_side_group(group, which), True, None
+            else:
+                fallback, verified, note = self.fixed_face_side_fallback(group, maximum)
+                base = ('ambiguous-speaker' if any(c['speaker_ambiguous'] for c in group) else
+                        'no-reliable-face' if not all(c['face_reliable'] for c in group) else
+                        'epoch-composition-does-not-fit-beside-face')
+                # No shared axis verifies: recover block by block, keeping
+                # the shared line wherever consecutive blocks allow it.
+                runs = None if verified else self.fixed_face_side_runs(
+                    group, [sizes[i] for i in indices], fallback.y+maximum[1]/2)
+            with self._without_background_planes():
+                for k,(i,c) in enumerate(zip(indices,group)):
+                    block_verified, block_note = verified, note
+                    if which:
+                        p = self.face_side_candidate(sided[k],sizes[i])
+                    elif runs:
+                        p, block_verified, run_note = runs[k]
+                        block_note = 'shared-axis-rejected;'+run_note
                     else:
                         width,height = sizes[i]
                         cx = fallback.x + maximum[0]/2
                         cy = fallback.y + maximum[1]/2
                         p = Placement('bottom-center',round(cx-width/2),round(cy-height/2),width,height,'center')
-                    reason = c['reason'] if side else c['reason']+':fixed-composition-fallback'
+                    reason = (c['reason'] + (':opposite-side' if which == 'opposite' else '') if which
+                              else c['reason']+':fixed-composition-fallback')
                     previous = result[i-1].placement.name if i and result[i-1] else ''
                     result[i] = PlacementPlan(captions[i],p,persistent_anchor=p.name,previous_anchor=previous,
                         anchor_retained=c['reason']=='stable-face-side',change_reason=reason,
                         scene_cut=c['reason']=='scene-cut',display_start=c['start'],display_end=c['end'],
-                        person_present=c['face_reliable'],degraded=degraded,
-                        fallback_reason=('no-face-text-safe-lower-center-band' if degraded else
-                                         'epoch-composition-does-not-fit-beside-face' if not side else None))
-            return result
-        finally:
-            self.occupancy_track = track
+                        person_present=c['face_reliable'],degraded=not block_verified,
+                        fallback_reason=None if which else ';'.join(x for x in (base, block_note) if x))
+        return result
 
     def _plan_face_side(self, captions, analyses, sizes):
         if len(captions) != len(sizes):
