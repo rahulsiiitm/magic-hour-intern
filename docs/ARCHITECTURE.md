@@ -83,6 +83,15 @@ rejected). Templates opt in through `CaptionTemplateSpec.frame_exact_export`;
 the flag is sealed in the plan's compositor settings, so replay exports on the
 same clock. Integer-rate sources and all other templates are unchanged.
 
+The export contract is constant-rate, including for VFR inputs. The source `fps`
+filter consumes decoded presentation timestamps before overlay, filling dropped
+frame gaps without changing the audio clock. Probed average FPS is not a frame
+timestamp. Fixtures must verify actual decoded PTS gaps, picture identity,
+caption onset/removal and audio duration: sub-frame jitter can quantize away.
+Unusual non-NTSC rates still retain the reported decimal precision; the snap
+helper cannot recover an arbitrary rational from rounded metadata. Original VFR
+frame counts are not preserved by this intentionally filled CFR export.
+
 ## Existing optional contextual planning
 
 CREATIVE without a manual template may use `planning/creative_planning/` for

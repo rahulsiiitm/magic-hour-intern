@@ -2457,7 +2457,7 @@ def approve_execution_geometry(states, plans, video, style, layout, *, fit_rest_
     CSS, instead of shrinking the settled caption.
     """
     from math import ceil, floor
-    from src._4_layout.text_measurement import measure_rendered_word_bounds
+    from src._4_layout.text_measurement import measure_rendered_state_bounds
     engine = LayoutEngine(video, style, layout)
     safe = engine.constraints.safe_area
     left = ceil(max(0, layout.margin_x, safe.left))
@@ -2481,20 +2481,8 @@ def approve_execution_geometry(states, plans, video, style, layout, *, fit_rest_
             measured = [i for i in indices
                         if all(word.opacity >= 1 for word in result[i].rendered_words)] or indices
         for attempt in range(4):
-            from src._3_creative.typography.typography import shadow_padding
-            bounds = []
-            for i in measured:
-                effective = result[i].visual_style or style
-                support = max(shadow_padding(effective),
-                              round(effective.font_size * effective.backplate_padding_ratio)
-                              if effective.backplate_enabled else 0,
-                              effective.outline_width)
-                for line in result[i].decoration_lines:
-                    bounds.append((line.x1, line.y-line.thickness/2, line.x2, line.y+line.thickness/2))
-                for word in result[i].rendered_words:
-                    b = measure_rendered_word_bounds(effective, word)
-                    bounds.append((b[0] - support, b[1] - support,
-                                   b[2] + support, b[3] + support))
+            bounds = [b for b in (measure_rendered_state_bounds(style, result[i]) for i in measured)
+                      if b is not None]
             x0, y0 = min(b[0] for b in bounds), min(b[1] for b in bounds)
             x1, y1 = max(b[2] for b in bounds), max(b[3] for b in bounds)
             if x1 - x0 <= right - left and y1 - y0 <= bottom - top:

@@ -137,3 +137,66 @@ def test_frame_exact_output_rejects_unsupported_compositing(tmp_path):
         compositor._compose_final(tmp_path / "s.mp4", tmp_path / "o.mkv", tmp_path / "out.mp4", tmp_path,
                                   VideoInfo(W, H, 23.98, 1.), behind_subject=True, frame_analyses=[],
                                   occlusion_decisions=[], mask_dilate=0, mask_blur=0, frame_exact_output=True)
+
+
+@pytest.mark.parametrize('pattern', ['dropped_bursts', 'irregular_durations', 'delayed_video_start'])
+def test_real_irregular_pts_keep_picture_caption_audio_and_frame_count_synchronized(tmp_path, pattern):
+    """Unlike sub-frame jitter, these fixtures have measurable decoded PTS gaps.
+
+    The product deliberately fills a CFR export clock. Source PTS choose the
+    picture; timed overlay states choose the caption on that same clock.
+    """
+    import av
+    from src._0_media.ffmpeg import get_video_stream_format, get_media_duration
+    from src.core.models import RenderedWord
+    source = tmp_path / 'irregular.mp4'
+    graph = { 'dropped_bursts': "select='not(between(n,3,4)+between(n,17,24)+eq(mod(n,11),7))'",
+              'irregular_durations': "setpts='(N+floor(N/4))/30/TB'",
+              'delayed_video_start': "select='gte(n,5)*not(between(n,17,24))'" }[pattern]
+    source_duration = 2.4 if pattern == 'irregular_durations' else 3.
+    subprocess.run([FFMPEG,'-v','error','-y','-f','lavfi','-i',f'testsrc2=s={W}x{H}:r=30:d={source_duration}',
+                    '-f','lavfi','-i','sine=frequency=440:sample_rate=48000:duration=3',
+                    '-vf',graph,'-fps_mode','vfr','-c:v','libx264','-pix_fmt','yuv420p',
+                    '-c:a','aac','-t','3',str(source)],check=True)
+    with av.open(str(source)) as container:
+        pts = [float(frame.pts*frame.time_base) for frame in container.decode(video=0)]
+    gaps = np.diff(pts)
+    assert len(set(np.round(gaps,6))) >= 2
+    assert max(gaps) >= (.06 if pattern == 'irregular_durations' else .25)
+    if pattern == 'delayed_video_start':
+        assert pts[0] >= .16  # audio starts first, as in the real Smriti cut
+    rate = Fraction(24000,1001)
+    video = VideoInfo(W,H,23.98,3.)
+    from dataclasses import replace
+    style = replace(_style(video), opening_fade_duration_ms=0)
+    on, off = .736, 1.427
+    word = RenderedWord('SYNC',160,130)
+    states = [SubtitleState(rendered_words=[word],start=on,end=off)]
+    output = tmp_path/'captioned.mp4'
+    compose(source,output,states,video,style,frame_exact_output=True)
+    reference = tmp_path/'clock.mp4'
+    subprocess.run([FFMPEG,'-v','error','-y','-i',str(source),'-vf','fps=24000/1001',
+                    '-fps_mode','cfr','-r','24000/1001','-c:v','libx264','-crf','18',
+                    '-pix_fmt','yuv420p','-an',str(reference)],check=True)
+    actual, expected = _decode(output), _decode(reference)
+    assert len(actual) == len(expected)  # no additional/dropped picture frames
+    # Caption is in the lower half. Upper picture samples must remain on the
+    # authoritative source-PTS clock, including across the long dropped burst.
+    assert np.mean(np.abs(actual[:,:45].astype(float)-expected[:,:45])) < 2.0
+    from src._4_layout.text_measurement import measure_rendered_state_bounds
+    x0,y0,x1,y1 = map(int,measure_rendered_state_bounds(style,states[0]))
+    changed = np.mean(np.abs(actual[:,y0:y1,x0:x1].astype(float)-expected[:,y0:y1,x0:x1]),axis=(1,2,3)) > 8.0
+    from src._4_layout.keyframe_sampling import export_frame_index
+    expected_on, expected_off = export_frame_index(on,rate),export_frame_index(off,rate)
+    assert abs(int(np.flatnonzero(changed)[0])-expected_on) <= 1
+    assert abs(int(np.flatnonzero(changed)[-1])-(expected_off-1)) <= 1
+    fmt = get_video_stream_format(output)
+    assert fmt.codec == 'h264' and fmt.pixel_format == 'yuv420p'
+    with av.open(str(output)) as container:
+        assert len(container.streams.audio) == 1
+        audio = container.streams.audio[0]
+        assert abs(float(audio.duration*audio.time_base)-3.) < .05
+    assert abs(get_media_duration(output)-3.) <= 1/float(rate)+.03
+    repeated = tmp_path/'repeated.mp4'
+    compose(source,repeated,states,video,style,frame_exact_output=True)
+    assert np.array_equal(actual,_decode(repeated))
