@@ -1,0 +1,111 @@
+"""Milo (tscaps templates/milo) identity, anchor-word grammar, motion and blending."""
+from dataclasses import replace
+
+from PIL import Image
+
+from src.core.models import Caption, Word, StyleConfig, LayoutConfig, VideoInfo, RenderedWord, SubtitleState
+from src._2_speech.caption_chunker import chunk_clause_char_blocks
+from src._3_creative.motion.keyframe_motion import (KeyframeMotionPlan, onset_readability_errors,
+                                                    resolve_motion_preset, validate_keyframe_motion_plan)
+from src._3_creative.planning.caption_analysis import analyze_captions
+from src._3_creative.style.anchor_word_treatments import anchor_scale, flex_rows, small_scale
+from src._3_creative.style.caption_style_presets import apply_caption_style_preset
+from src._3_creative.style.template_adaptation import adapt_template_plans, apply_template_execution_settings
+from src._3_creative.style.template_registry import (EXPERIMENTAL_TEMPLATE_IDS, LAUNCH_TEMPLATE_IDS,
+                                                     resolve_production_template)
+from src._3_creative.typography.display_text import remove_trailing_punctuation
+from src._3_creative.typography.typography import FONT_REGISTRY
+from src._4_layout.keyframe_sampling import AnimatedCaption, evaluate_word_channels
+from src._4_layout.layout import LayoutEngine, resolve_visual_config
+from src._5_render.renderer import SubtitleRenderer
+
+TEXT = "The first three seconds, decide whether anyone watches. Go to it."
+
+
+def words(text=TEXT, step=.3):
+    return [Word(t, .2 + i * step, .2 + i * step + .25) for i, t in enumerate(text.split())]
+
+
+def fixture(video):
+    template = resolve_production_template(explicit_template='milo').template
+    style, layout = resolve_visual_config(video, StyleConfig(style_v3=True), LayoutConfig())
+    style = apply_caption_style_preset(style, template.preset)
+    style, layout = apply_template_execution_settings(style, layout, template, video)
+    plans = analyze_captions(chunk_clause_char_blocks(words(), min_chars=0, max_chars=35))
+    return template, style, layout, adapt_template_plans(plans, template, style=style, layout=layout,
+                                                         video_info=video)
+
+
+def test_identity_fonts_and_reference_values():
+    template, style, layout, _ = fixture(VideoInfo(720, 1280, 30, 8.))
+    assert 'milo' in EXPERIMENTAL_TEMPLATE_IDS and 'milo' not in LAUNCH_TEMPLATE_IDS
+    small, anchor = FONT_REGISTRY[template.preset.primary_font], FONT_REGISTRY[template.preset.hero_font]
+    assert (small.family, small.license, anchor.family) == ('Lobster', 'OFL-1.1', 'Anton')
+    # 3.5cqh, white, small-word shadow 0 .04em .22em at 70%, nothing else.
+    assert style.font_size == round(1280 * .035) and style.font_color == '#FFFFFF'
+    assert style.shadow_alpha == 179 and not style.white_glow_enabled and not style.black_glow_enabled
+    assert style.outline_width == 0 and not style.backplate_enabled and style.remove_trailing_punctuation
+    assert template.clause_char_limits == (0, 35) and template.hold_gap_seconds == 1.
+    assert template.keyframe_motion == 'milo_entrance' and template.frame_exact_export
+
+
+def test_reference_size_formulas_and_flex_rows():
+    assert anchor_scale(7) == 27 / 7 and anchor_scale(3) == 4.5 and anchor_scale(20) == 2.
+    assert small_scale(23, 7) == 1. and small_scale(30, 3) == .5 and small_scale(200, 3) == .3
+    assert flex_rows([10, 10, 10], 25) == [(0, 2), (2, 3)]
+    assert flex_rows([10, 10], 25, gap=6) == [(0, 1), (1, 2)]
+
+
+def test_trailing_punctuation_is_display_only():
+    assert [remove_trailing_punctuation(t) for t in ('end.', 'said "hi".', 'wait...', '15:30', 'what?!')] == \
+        ['end', 'said "hi"', 'wait', '15:30', 'what?!']
+
+
+def test_anchor_word_rows_in_portrait_and_landscape():
+    for video in (VideoInfo(720, 1280, 30, 8.), VideoInfo(1920, 1080, 30, 8.)):
+        _template, style, layout, plans = fixture(video)
+        first = plans[0]
+        assert [w.text for w in first.caption.words][-1] == "seconds,"
+        roles = first.resolved_word_styles
+        assert roles[-1].uppercase and roles[-1].blend_mode == 'difference' and roles[-1].scale == 27 / 7
+        assert all(r.blend_mode is None and r.scale == roles[0].scale for r in roles[:-1])
+        rows = first.resolved_lines
+        assert [r.alignment for r in rows] == ['justify', 'center'] and rows[-1].indices == (3,)
+        assert all(r.reveal_at_block_start and r.line_box_em for r in rows)
+        engine = LayoutEngine(video, style, layout)
+        snapshot = dict(engine._resolved_plan_engine(first)._position_dynamic_caption(first))
+        big = snapshot[3]
+        assert big.text == 'SECONDS' and big.resolved_blend_mode == 'difference'
+        assert all(snapshot[i].y < big.y for i in range(3))  # small words above the anchor
+        # Short last words keep the plain centred row (no anchor).
+        plain = [p for p in plans if ' '.join(w.text for w in p.caption.words).startswith('Go to')]
+        assert plain and 'anchor-word:plain' in plain[0].prominence_reasons
+
+
+def test_entrance_slides_only_on_breathing_points():
+    plan = resolve_motion_preset('milo_entrance')
+    assert validate_keyframe_motion_plan(plan) == [] and onset_readability_errors(plan) == []
+    assert KeyframeMotionPlan.from_dict(plan.to_dict()) == plan
+    words_ = tuple(RenderedWord(t, 100 * i, 50) for i, t in enumerate(('a', 'b', 'C')))
+    caption = AnimatedCaption(words_, (1., 1., 1.), (0, 0, 1), 1., 3., 40)
+    ordinary = [evaluate_word_channels(plan, caption, i, 1.) for i in range(3)]
+    assert all(c['dx_em'] == 0 and c['dy_em'] == .1 and c['opacity'] == .5 for c in ordinary)
+    pause = replace(caption, breathing_point=True)
+    small, anchor = (evaluate_word_channels(plan, pause, i, 1.) for i in (0, 2))
+    assert small['dx_em'] == -1.5 and anchor['dx_em'] == 1.5 and small['dy_em'] == 0
+    settled = evaluate_word_channels(plan, pause, 2, 1.5)
+    assert settled['dx_em'] == 0 and settled['opacity'] == 1
+
+
+def test_per_word_difference_keeps_ordinary_words_on_support():
+    style = StyleConfig(font_path=str(FONT_REGISTRY['inter_bold'].path), font_size=30, style_v3=True)
+    state = SubtitleState([RenderedWord('small', 60, 40),
+                           RenderedWord('BIG', 60, 110, resolved_blend_mode='difference')], start=0, end=1)
+    renderer = SubtitleRenderer(VideoInfo(240, 160, 30, 1), style)
+    support, glyphs = renderer.render_layers(state)
+    top, bottom = (0, 0, 240, 80), (0, 80, 240, 160)
+    assert support.crop(top).getbbox() and not glyphs.crop(top).getbbox()
+    assert glyphs.crop(bottom).getbbox() and not support.crop(bottom).getbbox()  # no shadow under BIG
+    ordinary = replace(state, rendered_words=state.rendered_words[:1])
+    assert support.crop(top).tobytes() == renderer.render(ordinary).crop(top).tobytes()
+

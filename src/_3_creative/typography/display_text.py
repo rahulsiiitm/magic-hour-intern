@@ -80,6 +80,16 @@ def smart_punctuation(text: str) -> str:
     return "".join(result)
 
 
+_TRAILING_PUNCTUATION = re.compile(r"(?:\.\.\.|[.,;:…])+(?=[\"“”'‘’]*$)")
+
+
+def remove_trailing_punctuation(text: str) -> str:
+    """Drop trailing ``. , ; : …`` (tscaps remove_punctuation), reaching past
+    closing quotes; inner symbols (``15:30``, ``google.com``), ``!``/``?`` and
+    contraction apostrophes stay."""
+    return _TRAILING_PUNCTUATION.sub("", text, count=1)
+
+
 def _clean_token_text(raw: str) -> str:
     text = raw.strip()
     text = re.sub(r"\s+([,.;:!?%])", r"\1", text)

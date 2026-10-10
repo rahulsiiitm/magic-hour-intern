@@ -65,6 +65,7 @@ class CaptionStylePresetTests(unittest.TestCase):
             "stacked_condensed",
             "serif_rail",
             "sara",
+            "milo",
         )
         self.assertEqual(tuple(item.value for item in CaptionStylePresetName), expected)
         self.assertEqual(
@@ -108,6 +109,11 @@ class CaptionStylePresetTests(unittest.TestCase):
                     # One face; lifted words differ by size only.
                     self.assertEqual(style.font_path, style.editorial_font_path)
                     self.assertEqual(style.editorial_scale, 1.40)
+                    self.assertEqual(style.editorial_word_limit, 1)
+                elif name is CaptionStylePresetName.MILO:
+                    # Lobster body, Anton anchor; anchor sizes are sealed per word.
+                    self.assertNotEqual(style.font_path, style.editorial_font_path)
+                    self.assertEqual(style.editorial_scale, 1.00)
                     self.assertEqual(style.editorial_word_limit, 1)
                 elif name is CaptionStylePresetName.HANDWRITTEN_HERO:
                     self.assertNotEqual(style.font_path, style.editorial_font_path)

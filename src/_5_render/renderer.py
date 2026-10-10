@@ -144,6 +144,16 @@ class SubtitleRenderer:
         background = _hex_to_rgba(state.background_color) if state.background_color else (0, 0, 0, 0)
         support = Image.new("RGBA", (self.width, self.height), background)
         self._draw_decorations(support, state)
+        if any(word.resolved_blend_mode is not None for word in state.rendered_words):
+            # Per-word intent: ordinary words render completely on the support
+            # layer; difference words contribute only their fill to the mask.
+            blended = [word for word in state.rendered_words
+                       if (word.resolved_blend_mode or self.style.text_blend_mode) == "difference"]
+            ordinary = [word for word in state.rendered_words if word not in blended]
+            support = self._render_v3(replace(state, rendered_words=ordinary), support)
+            _, glyphs = self._render_v3(replace(state, rendered_words=blended),
+                                        Image.new("RGBA", support.size), separate_layers=True)
+            return support, glyphs
         return self._render_v3(state, support, separate_layers=True)
 
     def _draw_decorations(self, image, state):

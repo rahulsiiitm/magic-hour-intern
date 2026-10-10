@@ -47,7 +47,12 @@ UNSUPPORTED_CHANNELS = ("rotation_deg", "color")
 SCOPES = ("caption", "line", "word")
 ANCHORS = ("caption_start", "line_start", "word_start")
 WINDOWS = ("word", "line", "caption")
-TARGETS = ("all", "primary", "non_primary")
+TARGETS = ("all", "primary", "non_primary", "last_word", "non_last_word")
+# Caption condition for a track. A breathing point is the first caption, or a
+# caption whose first word follows the previous caption's last spoken word by
+# at least BREATHING_GAP_S (tscaps segment-after-pause/first-segment-in-document).
+WHEN = ("always", "breathing_point", "ordinary")
+BREATHING_GAP_S = 1.0
 
 # Entrance bounds follow the tscaps argument: below 50 ms an entrance is a
 # cut, past 1.5 s it outlives the word it belongs to.
@@ -177,6 +182,7 @@ class KeyframeTrack:
     easing: Easing = field(default_factory=Easing)
     targets: str = "all"
     params: tuple[tuple[str, Any], ...] = ()  # Recipe arguments, provenance only.
+    when: str = "always"
 
     @property
     def channels(self) -> tuple[str, ...]:
@@ -249,6 +255,8 @@ def _track_to_dict(track: KeyframeTrack) -> dict[str, Any]:
                        "easing": kf.easing.to_dict() if kf.easing else None}
                       for kf in track.keyframes],
         "params": {name: value for name, value in track.params},
+        # Omitted when unconditional so existing plans keep their fingerprints.
+        **({"when": track.when} if track.when != "always" else {}),
     }
 
 
@@ -270,6 +278,7 @@ def _track_from_dict(data: Mapping[str, Any]) -> KeyframeTrack:
                      Easing.from_dict(kf["easing"]) if kf.get("easing") else None)
             for kf in data["keyframes"]),
         params=tuple(sorted(data.get("params", {}).items())),
+        when=str(data.get("when", "always")),
     )
 
 
@@ -285,6 +294,8 @@ def validate_keyframe_motion_plan(plan: KeyframeMotionPlan) -> list[str]:
             errors.append(f"{where}: unknown anchor {t.anchor!r}")
         if track.targets not in TARGETS:
             errors.append(f"{where}: unknown targets {track.targets!r}")
+        if track.when not in WHEN:
+            errors.append(f"{where}: unknown condition {track.when!r}")
         if (t.anchor == "word_start" and track.scope != "word") or (
                 t.anchor == "line_start" and track.scope == "caption"):
             errors.append(f"{where}: anchor {t.anchor} is finer than scope {track.scope}")
@@ -322,18 +333,32 @@ def onset_readability_errors(plan: KeyframeMotionPlan,
 
     Conservative: multiplies each track's lowest opacity stop, since tracks
     compose multiplicatively and any of them may be at its lowest at onset.
+    Tracks under mutually exclusive caption conditions or word targets never
+    compose, so each (condition, word kind) case is checked separately.
     Recipes stay faithful to tscaps (fades from 0); presets must satisfy this.
     """
-    floor_opacity, sources = 1.0, []
-    for track in plan.tracks:
-        stops = [value for kf in track.keyframes for name, value in kf.values if name == "opacity"]
-        if stops and min(stops) < 1.0:
-            floor_opacity *= min(stops)
-            sources.append(f"{track.effect_id}={min(stops):g}")
-    if floor_opacity < minimum - 1e-9:
-        return [f"words can render at {floor_opacity:.2f} opacity on their speech onset "
-                f"({', '.join(sources)}); minimum is {minimum}"]
-    return []
+    def applies(track, case, primary, last):
+        return track.when in ("always", case) and {
+            "all": True, "primary": primary, "non_primary": not primary,
+            "last_word": last, "non_last_word": not last}[track.targets]
+
+    errors = []
+    for case, primary, last in ((c, p, l) for c in ("breathing_point", "ordinary")
+                                for p in (True, False) for l in (True, False)):
+        floor_opacity, sources = 1.0, []
+        for track in plan.tracks:
+            if track.targets not in TARGETS or not applies(track, case, primary, last):
+                continue
+            stops = [value for kf in track.keyframes for name, value in kf.values if name == "opacity"]
+            if stops and min(stops) < 1.0:
+                floor_opacity *= min(stops)
+                sources.append(f"{track.effect_id}={min(stops):g}")
+        if floor_opacity < minimum - 1e-9:
+            message = (f"words can render at {floor_opacity:.2f} opacity on their speech onset "
+                       f"({', '.join(sources)}); minimum is {minimum}")
+            if message not in errors:
+                errors.append(message)
+    return errors
 
 
 def reserve_padding(width: int, height: int, max_scale: float,
@@ -394,13 +419,13 @@ def _kf(offset: float, **values: float) -> Keyframe:
 
 def _track(effect_id, scope, keyframes, *, anchor=None, duration_s, easing_name,
            delay_s=0.0, stagger_s=0.0, targets="all", iterations=1, window=None,
-           window_fraction=1.0, params) -> KeyframeTrack:
+           window_fraction=1.0, when="always", params) -> KeyframeTrack:
     anchor = anchor or {"word": "word_start", "line": "line_start", "caption": "caption_start"}[scope]
     return KeyframeTrack(
         effect_id, scope, tuple(keyframes),
         TrackTiming(anchor, float(delay_s), None if window else float(duration_s), window,
                     float(window_fraction), float(stagger_s), int(iterations)),
-        easing(easing_name), targets, tuple(sorted(params.items())))
+        easing(easing_name), targets, tuple(sorted(params.items())), when)
 
 
 def fade_in(scope="word", *, from_opacity=0.0, duration_s=0.18, easing_name="ease", **timing):
@@ -523,6 +548,20 @@ MOTION_PRESETS: Mapping[str, Callable[[], KeyframeMotionPlan]] = {
         rise_in("line", distance_em=0.25, from_opacity=0.65, duration_s=0.3),
         typewriter("word", targets="non_primary", window_fraction=0.35),
     ), "line_rise_typewriter"),
+    # tscaps templates/milo (MIT): the whole block enters at block start. An
+    # ordinary block rises .1em from half opacity; a breathing point instead
+    # slides its words in from the left and the last (anchor) word from the
+    # right, each 1.5em of its own size. Deviation: the slides start at the
+    # readable-onset floor (.5) rather than 0, since block start is the first
+    # word's speech onset.
+    "milo_entrance": lambda: KeyframeMotionPlan((
+        rise_in("word", anchor="caption_start", distance_em=0.1, from_opacity=0.5,
+                duration_s=0.25, easing_name=Easing("cubic_bezier", (0.22, 0.6, 0.3, 1.0)), when="ordinary"),
+        slide_in("word", anchor="caption_start", distance_em=-1.5, from_opacity=READABLE_ONSET_OPACITY,
+                 duration_s=0.4, easing_name="soft_out", targets="non_last_word", when="breathing_point"),
+        slide_in("word", anchor="caption_start", distance_em=1.5, from_opacity=READABLE_ONSET_OPACITY,
+                 duration_s=0.4, easing_name="soft_out", targets="last_word", when="breathing_point"),
+    ), "milo_entrance"),
 }
 
 

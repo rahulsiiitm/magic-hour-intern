@@ -82,6 +82,10 @@ class CaptionTemplateSpec:
     # re-animates the layout's reveal states before readability approval.
     # None keeps every existing template on its layout reveal.
     keyframe_motion: str | None = None
+    # Small supporting words over one giant last word in the hero face
+    # (src._3_creative.style.anchor_word_treatments); the whole block shows at
+    # its start. False leaves every existing template unchanged.
+    anchor_word_grammar: bool = False
 
 
 LAUNCH_TEMPLATE_IDS = (
@@ -217,10 +221,35 @@ TEMPLATE_CATALOG["sara"] = CaptionTemplateSpec(
 # frame-exact final export.
 # Exit: PROMOTE after template-window benchmark plus human review pass (then
 # fold into a launch template revision), otherwise DELETE this entry.
-EXPERIMENTAL_TEMPLATE_IDS = ("redline_keyframe_motion",)
+EXPERIMENTAL_TEMPLATE_IDS = ("redline_keyframe_motion", "milo")
 TEMPLATE_CATALOG["redline_keyframe_motion"] = replace(
     TEMPLATE_CATALOG["redline_kinetic"], template_id="redline_keyframe_motion", version=1,
     keyframe_motion="kinetic_punch")
+
+# Experiment (tscaps reference recreation). Owner: Milo template thread.
+# Recreates tscaps templates/milo (MIT): template.json and style.scss at commit
+# 9a34f7e. Status: explicit CLI selection only, like redline_keyframe_motion.
+# Exit: PROMOTE into LAUNCH_TEMPLATE_IDS after the template-window benchmark
+# against the reference preview plus human review pass, otherwise DELETE.
+TEMPLATE_CATALOG["milo"] = CaptionTemplateSpec(
+    "milo", CAPTION_STYLE_PRESETS[CaptionStylePresetName.MILO],
+    version=1, listed=True, max_lines=4,
+    # Plain rows: .2em flex column gap over Lobster's .217em space x .9.
+    composition=CaptionCompositionPolicy(word_spacing_multiplier=1.024),
+    default_placement=PlacementPolicyType.MIDDLE_CENTER_SAFE,
+    preferred_regions=("middle-center", "bottom-center"),
+    font_height_ratio=.035, clause_char_limits=(0, 35), anchor_word_grammar=True,
+    # The segment box (with its .1em top padding) starts at 60% of the height;
+    # the planner anchors the first row's line box, .1 x 3.5% lower.
+    reading_line_placement=True, reading_line_anchor=("top", .6035), hold_gap_seconds=1.,
+    frame_exact_export=True, keyframe_motion="milo_entrance",
+    motion=MotionStylePlan(caption_enter_enabled=False,
+        caption_enter_scale_start=1., caption_enter_y_offset_ratio=0.,
+        word_reveal_duration_ms=40., highlight_reveal_duration_ms=40.,
+        normal_reveal_scale=1., highlight_reveal_scale=1.,
+        highlight_reveal_kind="fade", word_reveal_delay_ms=0, perceptual_word_offset_ms=0,
+        provenance=MotionProvenance(source="preset", reasons=("template:milo",))),
+)
 
 FALLBACK_TEMPLATE_ID = "normal-subtitle"
 

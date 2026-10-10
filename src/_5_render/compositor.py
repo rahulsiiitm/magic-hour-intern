@@ -153,7 +153,10 @@ def compose(
         headline_paths, front_paths = {}, {}
         headline_membership = {start: indices for block in (headline_blocks or ())
                                if block['mode'] == 'BEHIND_SUBJECT' for start,indices in block['states']}
-        blend_glyphs = any((state.visual_style or style).text_blend_mode == "difference" for state in states)
+        def blends_text(state):
+            return ((state.visual_style or style).text_blend_mode == "difference"
+                    or any(word.resolved_blend_mode == "difference" for word in state.rendered_words))
+        blend_glyphs = any(blends_text(state) for state in states)
         for i, state in enumerate(states):
             png_path = tmp / f"state_{i:05d}.png"
             if state.start in headline_membership:
@@ -165,7 +168,7 @@ def compose(
                 Image.alpha_composite(head, front).save(png_path, "PNG")
             elif blend_glyphs:
                 glyph_path = tmp / f"glyph_{i:05d}.png"
-                if (state.visual_style or style).text_blend_mode == "difference":
+                if blends_text(state):
                     support, glyphs = renderer.render_layers(state)
                 else:
                     from PIL import Image

@@ -1025,7 +1025,11 @@ def finalize_creative_plan(draft, *, states, plans, style, layout, video_info,
             ("source", "status", "accent", "applied_to_states", "fallback_reason") if key in palette}
     from src._4_layout.layout import approve_execution_geometry
     style = replace(style, visual_style_plan=visual_style or style.visual_style_plan)
-    states, geometry = approve_execution_geometry(states, plans, video_info, style, layout)
+    from src._3_creative.style.template_registry import TEMPLATE_CATALOG
+    template = TEMPLATE_CATALOG.get(draft.template_id) if draft.template_id else None
+    states, geometry = approve_execution_geometry(
+        states, plans, video_info, style, layout,
+        fit_rest_only=template is not None and template.anchor_word_grammar)
     safety["approved_geometry"] = geometry
     source_hash = media_sha256(source_video)
     compositor = dict(compositor or {}, strict_execution=True)
