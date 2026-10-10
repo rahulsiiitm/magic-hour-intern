@@ -147,7 +147,9 @@ at least half of a block's visible frames; one-off detections (laptop lids,
 hands) do not anchor text. One lip-level reading axis (68% down the
 margin-expanded face box) is held for the shot, with taller blocks growing
 around it. Shot boundaries are detector cuts plus large gray-map changes
-between analyzed frames (same-set interview cuts the histogram test misses).
+between analyzed frames (same-set interview cuts the histogram test misses),
+and smaller changes that stand out at least 8x from the frames on either side
+(two dark shots of one set).
 A main-face move greater than 12% of the frame or a 1.25x size change
 re-anchors the line without changing side; only a cut or a clear opposite
 majority held for two consecutive captions changes the side. Bodies and physical
@@ -158,8 +160,10 @@ away from the face), like a speech bubble, rather than centred in the free space
 A large red key word is reduced on its own first (100% down to 50% of its
 authored size) before the block is refitted. If the block still cannot fit
 beside the face (support >=55% of authored scale, the key word at least 1.3x its
-support, everything >=24px), that block alone uses the shot's lower-center band
-and the next block tries the speaker's side again. Each fallback records why in
+support, everything >=24px), every block of that tracking epoch uses the
+shot's lower-center band (`epoch-side-fit-fallback` for the blocks that would
+have fit), so captions never hop between the face side and the bottom within
+one shot. Each fallback records why in
 its sealed reasons (`redline:side-rejected:` no-confident-face, pocket-too-small,
 face-overlap, outside-safe-area or occupancy). No grid or additional object model is used. Unsatisfiable placement exports
 through the held lower-center fallback and records the reason as degraded.
@@ -408,6 +412,8 @@ Revision 2, landscape only (portrait output is frame-identical to revision 1):
 - Entrance travel is reserved toward the face (small words from the left when
   text is right of the face, the anchor from the right when it is left of it);
   travel toward the frame edge is clipped by the frame, as in the reference.
+- Portrait: em-relative entrance travel stops at the platform safe area, so the
+  anchor never slides under the right-hand action buttons.
 - A face-side epoch is refused (`anchor-contrast`) when the difference-blended
   anchor would sit on mid-grey (|255 - 2B| < 64 over more than 40% of its row,
   and 15 points worse than the reading line): a white difference anchor turns
@@ -425,8 +431,6 @@ accepted design. Known limitations on the review clips:
   anchor would sit on the mid-grey wall and lose contrast.
 - Tom wide keeps the reading line: two people are in shot and no reliable
   active-speaker evidence exists.
-- Smriti's own shot keeps the reading line: the composition plus its reserved
-  entrance travel does not fit beside her face.
 - Milo's roughly 12em composition, entrance travel and difference blend need
   more room and contrast than Redline's short blocks, so face-side coverage is
   naturally lower than Redline's.

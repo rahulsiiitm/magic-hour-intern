@@ -856,15 +856,18 @@ def test_face_side_only_counts_confident_yunet_and_uses_wider_unknown_side():
     assert planner.plan(plans,_face_side_frames(facing='front',box=(.65,.1,.85,.3)),[(200,80)])[0].placement.name == 'FACE_LEFT'
 
 
-def test_face_side_fallback_is_per_caption_and_platform_bounds_are_hard():
+def test_face_side_fallback_moves_the_whole_epoch_and_platform_bounds_are_hard():
     from src._3_creative.style.presets import resolve_platform_safe_area
     plans=[caption_plan('meaning',i,i+.7) for i in range(4)]
     planner=PlacementPlanner(VIDEO,LAYOUT,face_side_only=True,
         safe_area=resolve_platform_safe_area('tiktok',1000,1000))
     placed=planner.plan(plans,_face_side_frames(),[(200,80),(500,100),(200,80),(200,80)])
-    # Only the oversized block falls back; later blocks return to the speaker's side.
-    assert [p.placement.name for p in placed] == ['FACE_RIGHT', 'bottom-center', 'FACE_RIGHT', 'FACE_RIGHT']
-    assert len({(p.placement.x, p.placement.y+p.placement.height/2) for p in placed if p.placement.name=='FACE_RIGHT'}) == 1
+    # One oversized block moves its whole epoch to the held lower-center line,
+    # so captions never hop between the face side and the bottom in one shot.
+    assert [p.placement.name for p in placed] == ['bottom-center']*4
+    assert [p.change_reason for p in placed] == ['epoch-side-fit-fallback', 'side-fit-fallback',
+                                                 'epoch-side-fit-fallback', 'epoch-side-fit-fallback']
+    assert len({(p.placement.x+p.placement.width/2, p.placement.y+p.placement.height/2) for p in placed}) == 1
     area=resolve_platform_safe_area('tiktok',1000,1000)
     assert all(p.placement.y+p.placement.height <= round(1000*(1-area.bottom)) for p in placed)
 
@@ -955,6 +958,14 @@ def test_face_side_resets_at_visual_cut_new_subject_and_ignores_transient_faces(
     frames = [replace(f, gray_map=dark if f.timestamp < 2. else light) for f in _face_side_frames()]
     contexts = planner.face_side_contexts(plans, frames)
     assert contexts[2]['reason'] == 'scene-cut' and contexts[1]['reason'] == 'stable-face-side'
+    # Two dark shots of one set: a small change that stands out from the
+    # frames around it is a cut; the same change amid steady motion is not.
+    spike = [replace(f, gray_map=np.full((100, 100), 16 if f.timestamp >= 2. else 0, np.uint8))
+             for f in _face_side_frames()]
+    assert planner.face_side_contexts(plans, spike)[2]['reason'] == 'scene-cut'
+    steady = [replace(f, gray_map=np.full((100, 100), 12 * i, np.uint8))
+              for i, f in enumerate(_face_side_frames())]
+    assert all(c['reason'] != 'scene-cut' for c in planner.face_side_contexts(plans, steady))
     # A different-size main face (a new subject at a similar position) resets the side.
     resized = _face_side_frames()[:8] + _face_side_frames(box=(.33, .1, .57, .48))[8:]
     assert planner.face_side_contexts(plans, resized)[2]['reason'] == 'large-face-move'

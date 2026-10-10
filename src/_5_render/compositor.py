@@ -415,7 +415,7 @@ def _compose_normal(
         "-i", str(overlay_video),
         *(["-i", str(glyph_video)] if glyph_video is not None else []),
         "-filter_complex",
-        preparation + _text_composite_filter(source, "[1:v:0]", "[2:v:0]" if glyph_video is not None else None, "[vout]", glyph_fps=render_fps),
+        preparation + _text_composite_filter(source, "[1:v:0]", "[2:v:0]" if glyph_video is not None else None, "[vout]"),
         "-map", "[vout]",
         "-map", "0:a?",
         *H264_EXPORT_ARGS,
@@ -506,7 +506,7 @@ def _compose_behind_subject(
         "-filter_complex",
         (f"[0:v:0]fps={mask_fps:g},split=2[base][foreground];" if glyph_video is not None
          else "[0:v:0]split=2[base][foreground];")
-        + _text_composite_filter("[base]", "[1:v:0]", "[3:v:0]" if glyph_video is not None else None, "[captioned]", glyph_fps=mask_fps) + ";"
+        + _text_composite_filter("[base]", "[1:v:0]", "[3:v:0]" if glyph_video is not None else None, "[captioned]") + ";"
         "[captioned]format=gbrp[captioned_rgb];"
         "[foreground]format=gbrp[foreground_rgb];"
         "[2:v:0]format=gbrp[mask_rgb];"
@@ -629,7 +629,7 @@ def _rate_argument(fps) -> str:
     return f"{fps:g}"
 
 
-def _text_composite_filter(source, support, glyphs, output, *, glyph_fps=None):
+def _text_composite_filter(source, support, glyphs, output):
     """Execute resolved RGB Difference through only the glyph alpha mask.
 
     Support uses ordinary alpha overlay. Difference is abs(B-F) in RGB, then
@@ -639,17 +639,21 @@ def _text_composite_filter(source, support, glyphs, output, *, glyph_fps=None):
     normal = source + support + "overlay=0:0:eof_action=pass:repeatlast=0"
     if glyphs is None:
         return normal + output
-    # Color and mask must reach framesync on the same clock. Round sparse
-    # onsets upward so resampling cannot reveal a future caption early.
-    clock = f"fps={_rate_argument(glyph_fps)}:round=up," if glyph_fps is not None else ""
-    return (source + "split=2[raw_base][support_base];"
+    # Color and mask must reach the blend on the frames the support layer is
+    # shown on. Overlaying the glyphs onto a transparent copy of the base clock
+    # samples them with the same framesync rule as the support overlay, so a
+    # caption handoff can never show one layer's old caption with the other's
+    # new one.
+    return (source + "split=3[raw_base][support_base][clock_base];"
             "[support_base]" + support + "overlay=0:0:eof_action=pass:repeatlast=0:format=rgb[supported];"
             "[supported]format=gbrp[merge_base];"
             "[raw_base]format=gbrp[blend_base];"
-            + glyphs + clock + "split=2[glyph_color][glyph_alpha];"
+            "[clock_base]format=rgba,lutrgb=a=0[glyph_canvas];"
+            "[glyph_canvas]" + glyphs + "overlay=0:0:eof_action=pass:repeatlast=0:format=rgb,"
+            "split=2[glyph_color][glyph_alpha];"
             "[glyph_alpha]alphaextract,format=gbrp[glyph_mask];"
             "[glyph_color]format=gbrp[glyph_rgb];"
-            "[blend_base][glyph_rgb]blend=all_mode=difference:eof_action=pass:repeatlast=0[blended];"
+            "[blend_base][glyph_rgb]blend=all_mode=difference[blended];"
             "[merge_base][blended][glyph_mask]maskedmerge" + output)
 
 

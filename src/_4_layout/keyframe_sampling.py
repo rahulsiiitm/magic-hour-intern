@@ -149,6 +149,9 @@ class AnimatedCaption:
     # Frame-relative travel enters from the right instead of the left (a block
     # placed right of the speaker's face, so the travel never crosses it).
     mirror_frame_travel: bool = False
+    # (left, right) px the block may travel before leaving the platform safe
+    # area; em-relative slides stop there instead of passing under the UI.
+    travel_room: tuple[int, int] | None = None
 
 
 def _rows(words: Sequence[RenderedWord]) -> tuple[int, ...]:
@@ -192,6 +195,7 @@ def animated_caption_from_states(
     breathing_point: bool = False,
     frame_width: int = 0,
     mirror_frame_travel: bool = False,
+    travel_room: tuple[int, int] | None = None,
 ) -> AnimatedCaption:
     """Re-animate one caption's approved states.
 
@@ -230,6 +234,7 @@ def animated_caption_from_states(
         breathing_point=breathing_point,
         frame_width=frame_width,
         mirror_frame_travel=mirror_frame_travel,
+        travel_room=travel_room,
     )
 
 
@@ -335,9 +340,12 @@ def _frame_words(plan, caption, k, rate) -> tuple[tuple[int, RenderedWord], ...]
         reveal = max(0.0, min(1.0, ch["reveal"]))
         if ch["dx_frame"] and caption.frame_width <= 0:
             raise ValueError("Frame-relative motion (dx_frame) needs the caption's frame width")
+        dx = round(ch["dx_em"] * px)
+        if caption.travel_room is not None:
+            dx = max(-caption.travel_room[0], min(caption.travel_room[1], dx))
         visible.append((i, replace(
             rest,
-            x=rest.x + round(ch["dx_em"] * px)
+            x=rest.x + dx
               + round(ch["dx_frame"] * caption.frame_width * (-1 if caption.mirror_frame_travel else 1)),
             y_offset=rest.y_offset + round(ch["dy_em"] * px),
             scale=round(rest.scale * ch["scale"], 4),
@@ -531,6 +539,7 @@ def animate_caption_states(
     font_size: int,
     frame_width: int = 0,
     mirrored: Sequence[bool] = (),
+    travel_rooms: Sequence[tuple[int, int] | None] = (),
 ) -> tuple[list[SubtitleState], dict[str, Any]]:
     """Replace each caption's layout reveal states with keyframe motion.
 
@@ -538,7 +547,8 @@ def animate_caption_states(
     timing are exactly the layout's); motion is re-sampled on the overlay
     clock. Runs before contrast/readability approval, which then evaluates
     the animated states themselves. ``mirrored`` (index-aligned with
-    ``plans``) flips frame-relative travel for those captions.
+    ``plans``) flips frame-relative travel for those captions; ``travel_rooms``
+    (index-aligned) bounds their em-relative travel.
     """
     motion = resolve_motion_preset(preset_id)
     starts = [plan.caption.start for plan in plans] + [float("inf")]
@@ -561,7 +571,9 @@ def animate_caption_states(
                                                       breathing_point=breathing,
                                                       frame_width=frame_width,
                                                       mirror_frame_travel=bool(
-                                                          index < len(mirrored) and mirrored[index])),
+                                                          index < len(mirrored) and mirrored[index]),
+                                                      travel_room=(travel_rooms[index]
+                                                                   if index < len(travel_rooms) else None)),
                          motion))
     grouped = sum(1 for s in states if s.start >= starts[0])
     if grouped != len(states):

@@ -53,6 +53,10 @@ MOTION_UNSAFE_THRESHOLD = 0.60
 # Face-side shot boundaries: mean gray-map change between consecutive analyzed
 # frames that marks a cut, and a main-face size change that marks a new subject.
 FACE_SIDE_CUT_DIFFERENCE = .10
+# A smaller change still marks a cut when it is an isolated spike: at least the
+# floor and this many times the change on either side (dark same-set shots).
+FACE_SIDE_CUT_SPIKE_FLOOR = .04
+FACE_SIDE_CUT_SPIKE_RATIO = 8.
 FACE_SIDE_SIZE_CHANGE = 1.25
 FACE_SIDE_MOVE_THRESHOLD = .12
 # Share of a block's visible frames that must contain a confident face.
@@ -297,14 +301,26 @@ class PlacementPlanner:
 
         A large mean gray-map difference between consecutive analyzed frames
         marks a cut even when the color histograms of both shots are similar.
+        A smaller difference marks one when it stands out from the changes
+        before and after it, as between two dark shots of the same set.
         """
-        cuts, previous = [], None
+        changes, previous = [], None
         for frame in frames:
             gray = getattr(frame, "gray_map", None)
+            change = None
             if isinstance(gray, np.ndarray) and isinstance(previous, np.ndarray) and gray.shape == previous.shape:
-                if np.abs(gray.astype(np.float32) - previous.astype(np.float32)).mean() / 255. >= FACE_SIDE_CUT_DIFFERENCE:
-                    cuts.append(frame.timestamp)
+                change = np.abs(gray.astype(np.float32) - previous.astype(np.float32)).mean() / 255.
+            changes.append(change)
             previous = gray
+        cuts = []
+        for i, (frame, change) in enumerate(zip(frames, changes)):
+            if change is None:
+                continue
+            around = [c for c in changes[max(i-1, 0):i] + changes[i+1:i+2] if c is not None]
+            if change >= FACE_SIDE_CUT_DIFFERENCE or (
+                    around and change >= FACE_SIDE_CUT_SPIKE_FLOOR
+                    and change >= FACE_SIDE_CUT_SPIKE_RATIO * max(around)):
+                cuts.append(frame.timestamp)
         return cuts
 
     def face_side_contexts(self, captions, analyses, *, display_intervals=None,
@@ -713,15 +729,22 @@ class PlacementPlanner:
                                if r.startswith('redline:degraded:')), None)
             if fit_reason:
                 degraded_epochs[context['epoch']] = fit_reason
-        for caption, size, context in zip(captions, sizes, contexts):
-            # Per caption: only a block that could not fit beside the face falls back.
-            fallback = 'redline:lower-center-fit' in caption.prominence_reasons
-            p = None if fallback else self.face_side_candidate(context,size)
+        # One position per epoch: a block that cannot fit beside the face moves
+        # its whole epoch to the held lower-center line, never only itself.
+        sided = [None if 'redline:lower-center-fit' in caption.prominence_reasons
+                 else self.face_side_candidate(context,size)
+                 for caption, size, context in zip(captions, sizes, contexts)]
+        unfit = {context['epoch'] for context, p in zip(contexts, sided) if p is None}
+        for size, context in zip(sizes, contexts):
+            if context['epoch'] in unfit and self.face_side_candidate(context,size,fallback=True) is None:
+                degraded_epochs.setdefault(context['epoch'],'no-face-text-safe-lower-center-band')
+        for caption, size, context, p in zip(captions, sizes, contexts, sided):
             reason = context['reason']
-            if p is None:
-                reason = 'side-fit-fallback'
-                if reason == 'side-fit-fallback' and context['reason'] in ('scene-cut','large-face-move','face-turn'):
-                    reason = context['reason']+':side-fit-fallback'
+            if p is None or context['epoch'] in unfit:
+                reason = 'side-fit-fallback' if p is None else 'epoch-side-fit-fallback'
+                p = None
+                if context['reason'] in ('scene-cut','large-face-move','face-turn'):
+                    reason = context['reason']+':'+reason
                 fallback_epochs.add(context['epoch'])
                 fit_reason = next((r.split('redline:degraded:',1)[1] for r in caption.prominence_reasons
                                    if r.startswith('redline:degraded:')), None)

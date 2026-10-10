@@ -97,6 +97,25 @@ def test_entrance_slides_only_on_breathing_points():
     assert settled['dx_em'] == 0 and settled['opacity'] == 1
 
 
+def test_portrait_slide_stops_at_the_platform_safe_area():
+    from fractions import Fraction
+    from src._4_layout.keyframe_sampling import _frame_words
+    from src.pipeline import _portrait_travel_rooms
+    from src.core.models import Placement, PlacementPlan
+    plan = resolve_motion_preset('milo_entrance')
+    words_ = tuple(RenderedWord(t, 300 + 100 * i, 50) for i, t in enumerate(('a', 'b', 'C')))
+    caption = AnimatedCaption(words_, (1., 1., 1.), (0, 0, 1), 1., 3., 40, breathing_point=True)
+    rate = Fraction(30)
+    free = dict(_frame_words(plan, caption, 30, rate))
+    bounded = dict(_frame_words(plan, replace(caption, travel_room=(20, 10)), 30, rate))
+    assert free[2].x - words_[2].x == 60 and free[0].x - words_[0].x == -60  # 1.5em of 40 px
+    assert bounded[2].x - words_[2].x == 10 and bounded[0].x - words_[0].x == -20
+    placed = [PlacementPlan(None, Placement('bottom-center', 100, 900, 500, 120))]
+    # Portrait: room to the union of platform insets (left 5%, right 12% of 720).
+    assert _portrait_travel_rooms(placed, VideoInfo(720, 1280, 30, 4.), None) == [(64, 33)]
+    assert _portrait_travel_rooms(placed, VideoInfo(1280, 720, 30, 4.), None) == ()
+
+
 def test_per_word_difference_keeps_ordinary_words_on_support():
     style = StyleConfig(font_path=str(FONT_REGISTRY['inter_bold'].path), font_size=30, style_v3=True)
     state = SubtitleState([RenderedWord('small', 60, 40),
