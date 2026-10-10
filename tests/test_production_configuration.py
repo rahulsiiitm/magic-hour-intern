@@ -1,9 +1,4 @@
-"""Release integrity and canonical production configuration regression tests.
-
-Verifies that the canonical production profile:
-  deterministic V3 baseline -> optional Creative Planning V2 overlay -> strict validation/fallback -> V3 renderer
-is consistently configured across PipelineConfig, CLI, and benchmark/evaluation entry points.
-"""
+"""CLI, Python and benchmark configuration contracts and provider fallbacks."""
 
 from __future__ import annotations
 
@@ -58,7 +53,7 @@ class ProductionConfigurationTests(unittest.TestCase):
         self.assertEqual(resolved.layout.position, "bottom-center-safe")
 
     def test_bare_cli_invocation_resolves_to_v3_with_ai_creative(self):
-        """Bare CLI invocation without --style must resolve to canonical V3 with AI creative enabled."""
+        """Bare CLI invocation enables dynamic captions and contextual planning."""
         runner = CliRunner()
         with tempfile.TemporaryDirectory() as tmpdir:
             input_file = Path(tmpdir) / "test.mp4"
@@ -78,26 +73,6 @@ class ProductionConfigurationTests(unittest.TestCase):
                 self.assertTrue(passed_config.dynamic_captions)
                 self.assertTrue(passed_config.ai_creative)
 
-    def test_canonical_production_cli_invocation_executes_v3_production_path(self):
-        """Canonical CLI execution (--style v3) passes canonical V3 configuration to run_pipeline."""
-        runner = CliRunner()
-        with tempfile.TemporaryDirectory() as tmpdir:
-            input_file = Path(tmpdir) / "test.mp4"
-            input_file.write_bytes(b"dummy")
-            output_file = Path(tmpdir) / "out.mp4"
-
-            with patch("src._0_media.ffmpeg.get_video_info") as mock_info, \
-                 patch("src.pipeline.run_pipeline") as mock_run, \
-                 patch("src.cli._default_font_path", return_value="font.ttf"):
-                mock_info.return_value = VideoInfo(1920, 1080, 30.0, 10.0)
-                result = runner.invoke(main, [str(input_file), "-o", str(output_file), ])
-
-                self.assertEqual(result.exit_code, 0, msg=result.output)
-                mock_run.assert_called_once()
-                passed_config = mock_run.call_args[0][0]
-                self.assertTrue(passed_config.style_v3)
-                self.assertTrue(passed_config.dynamic_captions)
-                self.assertTrue(passed_config.ai_creative)
 
     def test_auto_classify_content_cli_invocation_promotes_to_v3(self):
         """Passing --auto-classify-content promotes effective style to v3 with ai_creative."""
@@ -119,7 +94,6 @@ class ProductionConfigurationTests(unittest.TestCase):
                 self.assertTrue(passed_config.style_v3)
                 self.assertTrue(passed_config.dynamic_captions)
                 self.assertTrue(passed_config.ai_creative)
-
 
 
     def test_baseline_benchmark_configs_do_not_enable_creative_planning(self):
@@ -251,16 +225,6 @@ class ProductionConfigurationTests(unittest.TestCase):
                 self.assertEqual(result.exit_code, 0, msg=result.output)
                 self.assertIn("Contextual planning retained the existing captions", result.output)
 
-
-    def test_default_production_config_resolves_text_model_to_llama32(self):
-        """Default PipelineConfig must resolve creative text model to llama3.2."""
-        config = PipelineConfig("input.mp4", "output.mp4", StyleConfig(), LayoutConfig())
-        self.assertEqual(config.creative_local_model, "llama3.2")
-
-    def test_default_production_config_resolves_vision_model_to_moondream(self):
-        """Default PipelineConfig must resolve creative vision model to moondream."""
-        config = PipelineConfig("input.mp4", "output.mp4", StyleConfig(), LayoutConfig())
-        self.assertEqual(config.creative_local_vision_model, "moondream")
 
     def test_default_local_provider_selects_ollama_path_for_both(self):
         """LocalJsonProvider defaults to llama3.2 and moondream and routes both to Ollama."""

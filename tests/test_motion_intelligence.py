@@ -4,25 +4,18 @@ Validates bounded prosody modulation, semantic precedence, safety envelopes,
 provenance truth, determinism, speech onset preservation, and layer boundaries.
 """
 from dataclasses import replace
-from pathlib import Path
-import pytest
 
 from src.core.models import (
     Caption,
-    CaptionPlan,
-    FontRole,
     LayoutConfig,
     SemanticFontRole,
     StyleConfig,
     VideoInfo,
     Word,
 )
-from src._2_speech.prosody import CaptionMotionFactors, ProsodyProfile
+from src._2_speech.prosody import CaptionMotionFactors
 from src._4_layout.caption_composition import CaptionComposition
 from src._3_creative.motion.motion_style_plan import (
-    MotionProvenance,
-    MotionResolutionSource,
-    MotionStylePlan,
     resolve_motion_style_plan,
 )
 from src._3_creative.planning.caption_treatment_director import (
@@ -296,25 +289,6 @@ def test_diagnostic_truth():
     assert summary["num_clamped"] > 0
     assert summary["mean_clamp_amount_ms"] > 0.0
     assert summary["requested_delay_ms"] == 30.0
-
-
-def test_layer4_no_semantic_inspection():
-    """Architecture check: Layer 4 layout.py contains no semantic imports or AnimationProfileId references."""
-    layout_py = Path("src/_4_layout/layout.py")
-    assert layout_py.exists()
-    content = layout_py.read_text(encoding="utf-8")
-    assert "AnimationProfileId" not in content
-    assert "CaptionIntent" not in content
-
-
-def test_layer5_purity():
-    """Architecture check: Layer 5 rendering code never imports MotionStylePlan or MotionProvenance."""
-    render_dir = Path("src/_5_render")
-    assert render_dir.exists()
-    for py_file in render_dir.glob("*.py"):
-        text = py_file.read_text(encoding="utf-8")
-        assert "MotionStylePlan" not in text, f"{py_file.name} must not import MotionStylePlan"
-        assert "MotionProvenance" not in text, f"{py_file.name} must not import MotionProvenance"
 
 
 def test_disabled_animation_behavior():

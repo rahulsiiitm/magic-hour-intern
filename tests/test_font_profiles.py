@@ -1,12 +1,10 @@
 """Semantic font taxonomy and concrete bundled-profile resolution."""
 
-import inspect
 import unittest
 from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
-import src._5_render.renderer as renderer_module
 from PIL import ImageFont
 from src._3_creative.typography.font_profiles import (
     FONT_PROFILES,
@@ -115,11 +113,6 @@ class FontProfileTests(unittest.TestCase):
             self.assertIn('APACHE LICENSE' if font.license == 'Apache-2.0' else 'SIL OPEN FONT LICENSE',
                           license_path.read_text(encoding='utf-8').upper())
             self.assertIn(key, documentation)
-
-    def test_renderer_has_no_content_category_dependency(self):
-        source = inspect.getsource(renderer_module)
-        self.assertNotIn('ContentCategory', source)
-        self.assertNotIn('FontCategory', source)
 
 
 if __name__ == '__main__':

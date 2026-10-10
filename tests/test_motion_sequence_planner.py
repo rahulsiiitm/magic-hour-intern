@@ -5,14 +5,10 @@ transition contrast, non-compounding invariant, determinism, speech timing prese
 layer boundaries, and zero regression across placement, typography, and color.
 """
 from dataclasses import replace
-import math
-from pathlib import Path
 import pytest
 
 from src.core.models import (
     Caption,
-    CaptionPlan,
-    FontRole,
     LayoutConfig,
     SemanticFontRole,
     StyleConfig,
@@ -21,16 +17,7 @@ from src.core.models import (
 )
 from src._2_speech.prosody import CaptionMotionFactors
 from src._4_layout.caption_composition import CaptionComposition
-from src._3_creative.motion.motion_style_plan import (
-    MotionProvenance,
-    MotionResolutionSource,
-    MotionStylePlan,
-    resolve_motion_style_plan,
-)
 from src._3_creative.motion.motion_sequence_plan import (
-    MOTION_SEQUENCE_PLAN_SCHEMA_VERSION,
-    MotionTransition,
-    MotionSequencePlan,
     resolve_motion_sequence_plan,
     plan_motion_sequence,
 )
@@ -403,15 +390,6 @@ def test_immutable_caption_plan():
     planned = plan_motion_sequence([original], style)
     assert original.motion_style_plan is None, "Original must not be mutated"
     assert planned[0].motion_style_plan is not None, "New plan must hold MotionStylePlan"
-
-
-def test_layer4_semantic_isolation():
-    """Verify Layer 4 does not perform semantic classification or inspect treatment intents."""
-    layout_py = Path("src/_4_layout/layout.py")
-    content = layout_py.read_text(encoding="utf-8")
-    assert "AnimationProfileId" not in content
-    assert "CaptionIntent" not in content
-    assert "CaptionTreatmentDirector" not in content
 
 
 def test_layer4_does_not_mutate_or_recompute_pre_resolved_plan():

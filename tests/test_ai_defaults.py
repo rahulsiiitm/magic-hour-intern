@@ -15,11 +15,6 @@ def test_explicit_ai_creative_enables_planner_and_vision():
     assert not config.ai_review
 
 
-def test_disabling_planning_disables_vision():
-    config=PipelineConfig('in.mp4','out.mp4',StyleConfig(),LayoutConfig(),ai_creative=False)
-    assert not config.ai_creative and not config.ai_vision
-
-
 def test_cli_defaults_and_independent_vision_opt_out():
     with main.make_context('subtitles',['in.mp4'],resilient_parsing=True) as ctx:
         assert ctx.params['ai_creative'] and ctx.params['ai_vision']

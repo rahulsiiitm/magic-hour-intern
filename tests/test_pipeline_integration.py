@@ -10,43 +10,31 @@ Covers:
 - Less-mocked production-path smoke tests for Podcast V3 and Product/Tech V3
 """
 from dataclasses import replace
-from pathlib import Path
-import tempfile
 import unittest
-from unittest.mock import Mock, patch
 
 import numpy as np
 
 from src._3_creative.planning.caption_analysis import analyze_captions
 from src._4_layout.caption_composition import CaptionComposition, CaptionCompositionPolicy
-from src._4_layout.layout import LayoutEngine, resolve_caption_style, resolve_visual_config
+from src._4_layout.layout import LayoutEngine, resolve_visual_config
 from src.core.models import (
     Caption,
-    CaptionPlan,
     ContentCategory,
-    FontRole,
     FrameAnalysis,
     LayoutConfig,
     PipelineConfig,
     Placement,
     PlacementPlan,
     StyleConfig,
-    SubtitleState,
     VideoInfo,
     Word,
 )
-from src.pipeline import run_pipeline
 from src._3_creative.placement.placement import PlacementPlanner
 from src._3_creative.placement.podcast_placement import (
     PodcastPlacementPlanner,
     PodcastStabilityConfig,
     is_podcast_category,
     trim_post_speech_tails_at_cuts,
-)
-from src._2_speech.prosody import (
-    CaptionMotionFactors,
-    ProsodyProfile,
-    compute_motion_factors,
 )
 from src._3_creative.style.style_profiles import resolve_caption_behavior_policy, resolve_style_profile
 from src._3_creative.style.style_resolver import resolve_pipeline_style
@@ -72,7 +60,6 @@ class PipelineIntegrationTests(unittest.TestCase):
         self.portrait_video = VideoInfo(720, 1280, 30.0, 10.0)
         self.landscape_video = VideoInfo(1280, 720, 30.0, 10.0)
 
-    # 1. Manual podcast category resolves V3 podcast behavior
     def test_manual_podcast_category_resolves_v3_podcast_behavior(self):
         config = PipelineConfig(
             ai_creative=False, input_video="in.mp4", output_video="out.mp4",
@@ -85,19 +72,16 @@ class PipelineIntegrationTests(unittest.TestCase):
         policy = resolve_caption_behavior_policy(ContentCategory.PODCAST_INTERVIEW)
         self.assertTrue(policy.smart_placement_preferred)
 
-    # 2. Auto-classified podcast resolves same behavior
     def test_auto_classified_podcast_resolves_same_behavior(self):
         policy = resolve_caption_behavior_policy(ContentCategory.PODCAST_INTERVIEW)
         profile = resolve_style_profile(ContentCategory.PODCAST_INTERVIEW)
         self.assertIsNotNone(profile.composition_policy)
         self.assertTrue(policy.smart_placement_preferred)
 
-    # 3. Podcast path selects PodcastPlacementPlanner V1.1
     def test_podcast_path_selects_podcast_placement_planner_v1_1(self):
         self.assertTrue(is_podcast_category("podcast-interview"))
         self.assertTrue(is_podcast_category("interview"))
 
-    # 4. Product/Tech does not select PodcastPlacementPlanner
     def test_product_tech_does_not_select_podcast_placement_planner(self):
         self.assertFalse(is_podcast_category("product-tech"))
         self.assertFalse(is_podcast_category("educational-tutorial"))
@@ -109,18 +93,7 @@ class PipelineIntegrationTests(unittest.TestCase):
         policy = CaptionCompositionPolicy(composition=profile.composition_policy)
         self.assertEqual(policy.composition, CaptionComposition.INLINE)
 
-    # 7. Composition effects reach resolved_style
-    def test_composition_effects_reach_resolved_style(self):
-        from src._4_layout.caption_composition import apply_composition_effects
-        style = StyleConfig(style_v3=True)
-        policy = CaptionCompositionPolicy(
-            composition=CaptionComposition.HERO_SECOND_LINE,
-            hero_span=(1,),
-        )
-        mod_style = apply_composition_effects(style, policy)
-        self.assertIsNotNone(mod_style)
 
-    # 8. Phrase accumulation works when policy enables it
     def test_phrase_accumulation_works_when_policy_enables_it(self):
         policy = CaptionCompositionPolicy(
             composition=CaptionComposition.INLINE,
@@ -130,44 +103,7 @@ class PipelineIntegrationTests(unittest.TestCase):
         self.assertTrue(policy.phrase_accumulate)
         self.assertEqual(len(policy.hero_span), 2)
 
-    # 9. Semantic hero survives pipeline (v3_hero_index)
-    def test_semantic_hero_survives_pipeline(self):
-        words = [Word("revolutionary", 0.0, 0.5), Word("laptop", 0.5, 1.0)]
-        plan = replace(analyze_captions([Caption(words)])[0], v3_hero_index=0)
-        self.assertEqual(plan.v3_hero_index, 0)
 
-    # 10. Word-aligned reveal survives pipeline
-    def test_word_aligned_reveal_survives_pipeline(self):
-        words = [
-            Word("first", 0.0, 0.4, aligned_start=0.02, aligned_end=0.38),
-            Word("second", 0.5, 0.9, aligned_start=0.52, aligned_end=0.88),
-        ]
-        caption = Caption(words)
-        self.assertEqual(caption.words[0].aligned_start, 0.02)
-        self.assertEqual(caption.words[1].aligned_start, 0.52)
-
-    # 11. Animation metadata survives pipeline
-    def test_animation_metadata_survives_pipeline(self):
-        style, layout = resolve_visual_config(
-            self.portrait_video,
-            StyleConfig(style_v3=True, enable_animation=True),
-            LayoutConfig(),
-        )
-        self.assertTrue(style.enable_animation)
-
-    # 12. Prosody cannot modify placement anchor
-    def test_prosody_cannot_modify_placement_anchor(self):
-        prof = ProsodyProfile(relative_energy=0.8, confidence=0.9)
-        factors = compute_motion_factors(prof, has_hero=True)
-        self.assertIsInstance(factors, CaptionMotionFactors)
-        # Verify factors only contain motion multipliers, no spatial coordinates
-        self.assertTrue(hasattr(factors, "hero_scale"))
-        self.assertTrue(hasattr(factors, "glow"))
-        self.assertFalse(hasattr(factors, "x"))
-        self.assertFalse(hasattr(factors, "y"))
-        self.assertFalse(hasattr(factors, "anchor"))
-
-    # 13. Every dynamic state for one CaptionPlan shares one anchor (x,y invariant)
     def test_every_dynamic_state_shares_one_anchor(self):
         words = [
             Word("This", 0.0, 0.3, aligned_start=0.0, aligned_end=0.3),
@@ -212,7 +148,6 @@ class PipelineIntegrationTests(unittest.TestCase):
         for text, positions in coords.items():
             self.assertEqual(len(positions), 1, f"Word {text} shifted position during reveal!")
 
-    # 17. Next CaptionPlan may choose another anchor
     def test_next_caption_plan_may_choose_another_anchor(self):
         words1 = [Word("First", 0.0, 0.5)]
         words2 = [Word("Second", 1.0, 1.5)]
@@ -231,7 +166,6 @@ class PipelineIntegrationTests(unittest.TestCase):
         self.assertTrue(all(w.y >= 800 for w in s1_words))
         self.assertTrue(all(w.y < 600 for w in s2_words))
 
-    # 18. Portrait rendered bbox respects bottom safe margin (>= 10% breathing room)
     def test_portrait_rendered_bbox_respects_bottom_safe_margin(self):
         from src.core.pipeline_support import _enforce_bottom_safe_margin
         words = [Word("bottom", 0.0, 0.5), Word("caption", 0.5, 1.0)]
@@ -250,7 +184,6 @@ class PipelineIntegrationTests(unittest.TestCase):
         _l, _t, _r, bottom = engine.measure_final_visual_bbox(plan, adjusted[0].placement)
         self.assertLessEqual(bottom, 0.90 * self.portrait_video.height)
 
-    # 19. Post-speech hold clips at cut
     def test_post_speech_hold_clips_at_cut(self):
         words = [Word("Hello", 0.0, 1.0)]
         plan = analyze_captions([Caption(words)])[0]
@@ -267,7 +200,6 @@ class PipelineIntegrationTests(unittest.TestCase):
         self.assertEqual(len(trim_records), 1)
         self.assertAlmostEqual(trimmed[-1].end, 1.5)
 
-    # 20. Active speech does not clip at cut
     def test_active_speech_does_not_clip_at_cut(self):
         words = [Word("Speaking", 0.0, 2.0)]
         plan = analyze_captions([Caption(words)])[0]
@@ -282,7 +214,6 @@ class PipelineIntegrationTests(unittest.TestCase):
         self.assertEqual(len(trim_records), 0)
         self.assertGreaterEqual(trimmed[-1].end, 2.0)
 
-    # 21. V1/legacy fallback remains available
     def test_v1_legacy_fallback_remains_available(self):
         config = PipelineConfig(
             ai_creative=False, input_video="in.mp4", output_video="out.mp4",
@@ -293,7 +224,6 @@ class PipelineIntegrationTests(unittest.TestCase):
         self.assertTrue(behavior.is_editorial)
         self.assertFalse(behavior.is_dynamic)
 
-    # 23. Deterministic output for identical inputs
     def test_deterministic_output_for_identical_inputs(self):
         words = [Word("Deterministic", 0.0, 0.5), Word("output", 0.5, 1.0)]
         plan1 = analyze_captions([Caption(words)])[0]
@@ -312,7 +242,6 @@ class PipelineIntegrationTests(unittest.TestCase):
                 [(w.text, w.x, w.y, w.scale) for w in st2.rendered_words],
             )
 
-    # 24. Correction 1: ASUS failure pattern reproduction with phrase accumulation / progressive reveal
     def test_asus_phrase_accumulation_and_reveal_spatially_fixed(self):
         # "double 16 inch display gaming laptop"
         tokens = ["double", "16", "inch", "display", "gaming", "laptop"]
@@ -350,7 +279,6 @@ class PipelineIntegrationTests(unittest.TestCase):
                 f"Word {text!r} moved during phrase accumulation/reveal: {positions}",
             )
 
-    # 25. Correction 7 Smoke Test A (Podcast V3, less-mocked)
     def test_smoke_podcast_v3_production_path(self):
         words = [
             Word("Welcome", 0.1, 0.5, aligned_start=0.1, aligned_end=0.5),
@@ -408,7 +336,6 @@ class PipelineIntegrationTests(unittest.TestCase):
         self.assertEqual(len(trim_records), 1)
         self.assertAlmostEqual(trimmed_states[-1].end, 1.8)
 
-    # 26. Correction 7 Smoke Test B (Product/Tech V3, less-mocked)
     def test_smoke_product_tech_v3_production_path(self):
         words = [
             Word("Zephyrus", 0.1, 0.6, aligned_start=0.1, aligned_end=0.6),

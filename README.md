@@ -14,6 +14,13 @@ python scripts/run_web.py --host 127.0.0.1 --port 8080
 python -m pytest -q
 ```
 
+Tests are organized by subsystem. The suite protects speech timing, placement
+safety, current templates, saved-plan compatibility, real encoded exports and
+Studio media boundaries. Font cases validate each registered asset rather than
+repeating one scenario. Older chunker and renderer tests remain while those
+runtime paths and saved formats are supported. Use `pytest` file paths or `-k`
+for focused checks; run the full suite after changes across shared boundaries.
+
 ASR and vision require local model assets. Optional contextual planning uses the
 configured provider and falls back to deterministic treatment when unavailable.
 The CLI enables contextual planning/vision by default; these examples explicitly

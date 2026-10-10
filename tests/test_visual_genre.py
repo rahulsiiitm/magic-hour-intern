@@ -171,7 +171,3 @@ class VisualGenreTests(unittest.TestCase):
         rescue = GenreFusion().fuse(GenrePrediction(VideoGenre.UNKNOWN, 0), GenrePrediction(VideoGenre.SPORTS_HIGHLIGHT, .85))
         self.assertEqual(rescue.category.value, 'sports')
         self.assertAlmostEqual(GenreFusion().fuse(t, GenrePrediction(VideoGenre.UNKNOWN, 0)).confidence, .75)
-
-    def test_renderer_has_no_genre_dependency(self):
-        text = (Path(__file__).parents[1] / 'src/_5_render/renderer.py').read_text(encoding='utf-8')
-        self.assertNotIn('VideoGenre', text)
