@@ -197,6 +197,71 @@ def _align_emissions(words, log_probs, frame_times, frame_duration, vocab, blank
     return result
 
 
+ANCHOR_GAP_SECONDS = .35
+ANCHOR_PAD_SECONDS = .5
+DRIFT_TOLERANCE_SECONDS = 1.
+
+
+def _asr_bounds(word: Word) -> tuple[float, float]:
+    return (word.asr_start if word.asr_start is not None else word.start,
+            word.asr_end if word.asr_end is not None else word.end)
+
+
+def _asr_groups(words: list[Word]) -> list[list[int]]:
+    """Split words at ASR pauses so drifted spans can be re-aligned locally."""
+    groups = [[0]]
+    for index in range(1, len(words)):
+        if _asr_bounds(words[index])[0] - _asr_bounds(words[index - 1])[1] >= ANCHOR_GAP_SECONDS:
+            groups.append([])
+        groups[-1].append(index)
+    return groups
+
+
+def _drifted(word: Word) -> bool:
+    asr_start, asr_end = _asr_bounds(word)
+    return (word.start > asr_end + DRIFT_TOLERANCE_SECONDS
+            or word.end < asr_start - DRIFT_TOLERANCE_SECONDS)
+
+
+def _align_drift_guarded(words, log_probs, frame_times, frame_duration, vocab, blank):
+    """Whole-clip alignment, re-anchored near ASR time wherever it drifts.
+
+    Under music or effects, misheard words can absorb unrelated frames in the
+    single Viterbi path and push every later word seconds late. A pause group
+    with a word beyond DRIFT_TOLERANCE_SECONDS of its ASR span is aligned again
+    inside a window around its ASR time. Windows stop at the midpoint between
+    neighbouring groups, so re-anchored groups never overlap. Groups within
+    tolerance keep the whole-clip result, which recovers ASR-absorbed pauses.
+    """
+    aligned = _align_emissions(words, log_probs, frame_times, frame_duration, vocab, blank)
+    groups = _asr_groups(words)
+    anchored = set()
+    for position, group in enumerate(groups):
+        previous = groups[position - 1] if position else None
+        following = groups[position + 1] if position + 1 < len(groups) else None
+        if not (any(_drifted(aligned[i]) for i in group)
+                or (previous and position - 1 in anchored and aligned[group[0]].start < aligned[previous[-1]].end)):
+            continue
+        low = _asr_bounds(words[group[0]])[0] - ANCHOR_PAD_SECONDS
+        high = _asr_bounds(words[group[-1]])[1] + ANCHOR_PAD_SECONDS
+        if previous:
+            low = max(low, (_asr_bounds(words[previous[-1]])[1] + _asr_bounds(words[group[0]])[0]) / 2)
+        if following:
+            high = min(high, (_asr_bounds(words[group[-1]])[1] + _asr_bounds(words[following[0]])[0]) / 2)
+        frames = (frame_times >= low) & (frame_times < high)
+        try:
+            local = _align_emissions([words[i] for i in group], log_probs[frames],
+                                     frame_times[frames], frame_duration, vocab, blank)
+        except ValueError:
+            # The window holds fewer frames than the group's letters; the
+            # whole-clip path is still a valid alignment for these words.
+            continue
+        for i, word in zip(group, local):
+            aligned[i] = word
+        anchored.add(position)
+    return aligned
+
+
 def align_words(audio_path: str | Path, words: list[Word], *, language: str = "en") -> list[Word]:
     if not words:
         return words
@@ -217,8 +282,8 @@ def align_words(audio_path: str | Path, words: list[Word], *, language: str = "e
     # decode_audio returns samples, without their container PTS. A clip may
     # have leading video before its first audio sample (43 ms in the benchmark).
     times = times + _audio_time_offset(audio_path)
-    aligned = _align_emissions(words, emissions, times, frame_duration,
-                              processor.tokenizer.get_vocab(), model.config.pad_token_id)
+    aligned = _align_drift_guarded(words, emissions, times, frame_duration,
+                                    processor.tokenizer.get_vocab(), model.config.pad_token_id)
     uncertain = [word.text for word in aligned if word.alignment_score < .1]
     if uncertain:
         warnings.warn(f"Low-confidence word alignments need review: {', '.join(uncertain)}", RuntimeWarning)
