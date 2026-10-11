@@ -18,13 +18,85 @@ from src._5_render.compositor import _compose_normal, compose
 from src._0_media.ffmpeg import run_ffmpeg
 from src._4_layout.layout import LayoutEngine, resolve_visual_config
 from src.core.models import Caption, FontRole, LayoutConfig, PipelineConfig, StyleConfig, VideoInfo, Word
-from src._2_speech.alignment import _align_drift_guarded, _align_emissions, _alignment_text, _audio_time_offset, _ctc_path
+from src._2_speech.alignment import (_align_drift_guarded, _align_emissions, _alignment_text,
+                                    _audio_time_offset, _ctc_path, _refine_onsets_after_pauses)
 from src.pipeline import run_pipeline
 from src._3_creative.style.styles import resolve_dynamic_style
 from src._2_speech.transcription import _transcribe_with_model, transcribe
 
 
 class AcousticTimingTests(unittest.TestCase):
+    def test_pause_attack_refines_ctc_spike_without_changing_asr_or_end(self):
+        audio = np.full(16000, 1e-4)
+        audio[8000:12800] = .3 * np.sin(np.arange(4800) * 2 * np.pi * 220 / 16000)
+        words = [Word('first', .2, .35), Word('attack', .67, .9, asr_start=.58,
+                                            aligned_start=.67, aligned_end=.9)]
+        refined = _refine_onsets_after_pauses(words, audio, .1)
+        self.assertAlmostEqual(refined[1].start, .6, delta=.005)
+        self.assertEqual(refined[1].aligned_start, refined[1].start)
+        self.assertEqual(refined[1].asr_start, .58)
+        self.assertEqual((refined[1].end, refined[1].aligned_end), (.9, .9))
+        self.assertEqual(words[1].start, .67)
+
+    def test_onset_refinement_preserves_connected_speech_music_and_search_limits(self):
+        audio = np.full(16000, 1e-4)
+        audio[8000:12800] = .3
+        joined = [Word('first', .1, .55), Word('next', .57, .8)]
+        self.assertEqual(_refine_onsets_after_pauses(joined, audio, 0.), joined)
+        music = np.full(16000, .2)
+        words = [Word('first', .1, .2), Word('next', .57, .8)]
+        self.assertEqual(_refine_onsets_after_pauses(words, music, 0.), words)
+        # A long continuous sound crossing the entire search window is not
+        # evidence of a new word attack, even if an earlier pause was quiet.
+        late = [Word('first', .1, .2), Word('next', .78, .9)]
+        self.assertEqual(_refine_onsets_after_pauses(late, audio, 0.), late)
+        self.assertEqual(_refine_onsets_after_pauses(words, np.zeros(10), 0.), words)
+        outside = [Word('before', -.1, .1), Word('after', 2., 2.2)]
+        self.assertEqual(_refine_onsets_after_pauses(outside, audio, 0.), outside)
+
+    def test_redline_and_sara_encoded_words_appear_within_one_export_frame(self):
+        from src._3_creative.style.caption_style_presets import apply_caption_style_preset
+        from src._3_creative.style.template_registry import resolve_production_template
+        from src._3_creative.style.template_adaptation import apply_template_execution_settings, adapt_template_plans
+        from src._5_render.compositor import overlay_frame_clock
+        for template_id in ('redline_kinetic', 'sara'):
+            for fps in (23.16, 29.97, 30., 60.):
+                with self.subTest(template=template_id, fps=fps), tempfile.TemporaryDirectory() as temp:
+                    source, output = Path(temp)/'source.mp4', Path(temp)/'out.mp4'
+                    run_ffmpeg('-v', 'error', '-y', '-f', 'lavfi', '-i',
+                               f'color=black:s=320x180:r={fps}:d=1', '-c:v', 'libx264', str(source))
+                    template = resolve_production_template(explicit_template=template_id).template
+                    video = VideoInfo(320, 180, fps, 1.)
+                    style, layout = resolve_visual_config(video, StyleConfig(style_v3=True, opening_fade_duration_ms=0), LayoutConfig())
+                    style = apply_caption_style_preset(style, template.preset)
+                    style, layout = apply_template_execution_settings(style, layout, template, video)
+                    onset = .543
+                    plans = adapt_template_plans(analyze_captions([Caption([Word('Voice', onset, .9,
+                        aligned_start=onset, aligned_end=.9)])]), template, style=style, layout=layout, video_info=video)
+                    engine = LayoutEngine(video, style, layout, composition_policy=template.composition)
+                    states = engine.build_dynamic_states(plans)
+                    compose(source, output, states, video, style, frame_exact_output=template.frame_exact_export)
+                    capture = cv2.VideoCapture(str(output))
+                    first_visible = None
+                    output_fps = capture.get(cv2.CAP_PROP_FPS)
+                    try:
+                        index = 0
+                        while True:
+                            ok, frame = capture.read()
+                            if not ok:
+                                break
+                            if np.count_nonzero(frame.max(axis=2) > 80) >= 10:
+                                first_visible = index / output_fps
+                                break
+                            index += 1
+                    finally:
+                        capture.release()
+                    self.assertIsNotNone(first_visible)
+                    clock = overlay_frame_clock(video, style, frame_exact_output=template.frame_exact_export)
+                    # FFmpeg quantizes sparse alpha PTS onto the output clock;
+                    # the nearest frame can precede an off-grid onset slightly.
+                    self.assertLessEqual(abs(first_visible-onset), float(1/clock)+.002)
+
     def test_numeric_alignment_keeps_display_text_and_acoustic_bounds(self):
         vocab = {'<pad>': 0, '|': 1, **{c: i + 2 for i, c in enumerate('ABCDEFGHIJKLMNOPQRSTUVWXYZ')}}
         cases = {'2026': 'two thousand twenty six', '50%': 'fifty percent',

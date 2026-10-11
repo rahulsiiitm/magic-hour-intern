@@ -2,7 +2,8 @@
 
 CTC blank frames are silence/continuation, not evidence that the next word has
 started. Word onsets use the first aligned *letter* frame, excluding blanks and
-word separators. Inference uses bounded overlapping windows on the source audio.
+word separators. Clear attacks after pauses refine the letter's confidence
+spike to the beginning of the sound. Inference uses bounded overlapping windows.
 """
 
 from __future__ import annotations
@@ -262,6 +263,58 @@ def _align_drift_guarded(words, log_probs, frame_times, frame_duration, vocab, b
     return aligned
 
 
+ONSET_HOP_SAMPLES = 80  # 5 ms at the alignment sample rate.
+ONSET_MIN_PAUSE_SECONDS = .12
+ONSET_MAX_SHIFT_SECONDS = .25
+ONSET_MIN_RISE_DB = 15.
+ONSET_RISE_FRACTION = .3
+
+
+def _refine_onsets_after_pauses(words: list[Word], audio: np.ndarray, time_offset: float) -> list[Word]:
+    """Refine late CTC letter spikes using a clear pause-to-speech RMS rise.
+
+    Letter confidence often peaks inside the sound. Only a measured attack
+    can move its onset earlier: connected speech and noisy/music beds without
+    a clear rise retain CTC. Never cross the preceding aligned word's end,
+    move more than 250 ms, or change the ASR provenance or word ending.
+    """
+    count = len(audio) // ONSET_HOP_SAMPLES
+    if not count:
+        return words
+    frames = audio[:count * ONSET_HOP_SAMPLES].astype(np.float64).reshape(count, ONSET_HOP_SAMPLES)
+    levels = 20 * np.log10(np.sqrt(np.mean(frames * frames, axis=1)) + 1e-5)
+    hop = ONSET_HOP_SAMPLES / SAMPLE_RATE
+
+    def frame_at(time: float) -> int:
+        return round((time - time_offset) / hop)
+
+    result = list(words)
+    for index, word in enumerate(words):
+        previous_end = words[index - 1].end if index else time_offset
+        if word.start - previous_end < ONSET_MIN_PAUSE_SECONDS and index:
+            continue
+        start = frame_at(word.start)
+        pause = max(0, frame_at(previous_end))
+        if start - pause < 4 or not 0 <= start < count:
+            continue
+        floor = np.percentile(levels[pause:max(pause + 1, start - 6)], 20)
+        peak = levels[start:min(count, start + 40)].max()
+        if peak - floor < ONSET_MIN_RISE_DB:
+            continue
+        threshold = floor + ONSET_RISE_FRACTION * (peak - floor)
+        earliest = max(pause, frame_at(word.start - ONSET_MAX_SHIFT_SECONDS))
+        onset = start
+        while onset > earliest and levels[onset - 1] > threshold:
+            onset -= 1
+        # Without a threshold crossing the search may have hit earlier speech.
+        if onset == earliest and onset > 0 and levels[onset - 1] > threshold:
+            continue
+        onset_seconds = max(previous_end, time_offset + onset * hop)
+        if onset_seconds < word.start:
+            result[index] = replace(word, start=onset_seconds, aligned_start=onset_seconds)
+    return result
+
+
 def align_words(audio_path: str | Path, words: list[Word], *, language: str = "en") -> list[Word]:
     if not words:
         return words
@@ -281,9 +334,11 @@ def align_words(audio_path: str | Path, words: list[Word], *, language: str = "e
     emissions, times, frame_duration = _emissions(audio, processor, model)
     # decode_audio returns samples, without their container PTS. A clip may
     # have leading video before its first audio sample (43 ms in the benchmark).
-    times = times + _audio_time_offset(audio_path)
+    time_offset = _audio_time_offset(audio_path)
+    times = times + time_offset
     aligned = _align_drift_guarded(words, emissions, times, frame_duration,
                                     processor.tokenizer.get_vocab(), model.config.pad_token_id)
+    aligned = _refine_onsets_after_pauses(aligned, audio, time_offset)
     uncertain = [word.text for word in aligned if word.alignment_score < .1]
     if uncertain:
         warnings.warn(f"Low-confidence word alignments need review: {', '.join(uncertain)}", RuntimeWarning)

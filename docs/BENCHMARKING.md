@@ -56,6 +56,20 @@ python -m scripts.benchmark.evaluate_template_windows probe --label after
 ```
 
 Acceptance is a human review of phone-size sheets and full playable videos for
+readability and timing. Audit each encoded word against its saved timestamp
+and matching source audio with the existing timing diagnostic:
+
+```powershell
+python -m scripts.diagnostics.diagnose_timing --plan <sealed-plan> --source <matching-source> --rendered <export> --output benchmarks/generated/<timing-review>
+```
+
+The audit reports decoded glyph-frame evidence, ASR/aligned/plan/state timing,
+RMS attacks and Silero VAD regions. Connected speech without a clear pause is
+labelled ambiguous: RMS and VAD alone cannot establish every word boundary.
+Frame sampling may round an off-grid onset slightly early or late. Review
+the audio and saved frames alongside the measurements.
+
+Visual acceptance also covers
 readability, position stability, hierarchy, accent naturalness, safe areas,
 phrase integrity and consistency; passing tests, hashes or geometry checks alone
 is not acceptance. Record each evaluation's inputs, environment, measurements

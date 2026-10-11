@@ -146,6 +146,7 @@ TEMPLATE_CATALOG["redline_kinetic"] = CaptionTemplateSpec(
     default_placement=PlacementPolicyType.BOTTOM_CENTER_SAFE,
     preferred_regions=("middle-left", "middle-right", "middle-center", "bottom-center"),
     kinetic_grammar=True, block_readability=True,
+    frame_exact_export=True,
     release_hanging_words=True, max_block_words=4,
     weak_boundary_words=("will", "would", "can", "could", "should", "must", "might",
                          "may", "shall", "i", "you", "we", "they", "he", "she", "it's", "i'm"),
@@ -226,7 +227,7 @@ TEMPLATE_CATALOG["sara"] = CaptionTemplateSpec(
         caption_enter_scale_start=1., caption_enter_y_offset_ratio=0.,
         word_reveal_duration_ms=160., highlight_reveal_duration_ms=160.,
         normal_reveal_scale=1., highlight_reveal_scale=1.,
-        highlight_reveal_kind="fade", reveal_opacity_start=0., reveal_easing="css-ease",
+        highlight_reveal_kind="fade", reveal_opacity_start=.65, reveal_easing="css-ease",
         word_reveal_delay_ms=0, perceptual_word_offset_ms=0,
         provenance=MotionProvenance(source="preset", reasons=("template:sara",))),
 )
