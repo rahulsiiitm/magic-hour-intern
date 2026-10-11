@@ -30,8 +30,9 @@ every template looks like the same template with a different font.
 This project addresses each of those as a first-class step:
 
 - **Timing:** Whisper words are force-aligned to the audio, and drifted spans
-  are re-anchored near their ASR time, so captions stay on the spoken word even
-  over music and effects.
+  are re-anchored near their ASR time. Clear attacks after pauses refine late
+  letter-confidence spikes to the sound's onset. Redline and Sara composite
+  directly on the export frame clock, with readable text on the onset frame.
 - **Placement:** face-side and reading-line placement keep text beside the
   speaker and out of faces, subjects, burned-in cards and platform safe areas,
   holding one position per shot instead of jumping between blocks.

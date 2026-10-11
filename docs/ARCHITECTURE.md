@@ -38,6 +38,12 @@ Magic Hour HQ integration is outside this repository cleanup.
 | Render | `renderer.py`, `compositor.py`, `export.py`: deterministic rasterization, compositing, encoding and validation; every final export is H.264 High yuv420p with `+faststart`, probed after encoding |
 | Shared | `core/models.py`, `core/contracts.py`, `core/caption_rows.py`, `core/pipeline_support.py`: shared data and orchestration support |
 
+Speech alignment retains the CTC drift guard and ASR provenance. Clear RMS
+attacks after pauses refine late letter-confidence spikes within 250 ms and
+never cross the preceding aligned word's end; ambiguous connected speech and
+music beds retain CTC. Redline and Sara seal frame-exact ordinary compositing
+into the plan so fractional-rate exports and replay share one caption clock.
+
 Manual CREATIVE prepares media, builds the analysis bundle and canonical speech
 plan, analyzes captions, resolves the explicit template, adapts its grammar with
 measured context, and calls `compile_creative_plan`. Decisions are projected through

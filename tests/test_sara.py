@@ -60,9 +60,9 @@ def test_identity_font_and_reference_values():
     assert style.shadow_alpha == 128 and style.shadow_offset == round(63 * .084)
     assert not style.optical_core_glow_enabled and not style.backplate_enabled and style.outline_width == 0
     assert style.smart_punctuation and style.perceptual_word_offset_ms == 0
-    # 160ms CSS-eased fade from zero at each word's onset; no scale or entrance.
+    # Readable on the onset frame; retain the 160ms CSS-eased settle.
     m = template.motion
-    assert (m.word_reveal_duration_ms, m.reveal_opacity_start, m.reveal_easing) == (160., 0., 'css-ease')
+    assert (m.word_reveal_duration_ms, m.reveal_opacity_start, m.reveal_easing) == (160., .65, 'css-ease')
     assert m.normal_reveal_scale == m.highlight_reveal_scale == 1 and not m.caption_enter_enabled
     assert template.reading_line_placement and template.reading_line_anchor == ('top', .62)
     assert template.clause_char_limits == (9, 34) and template.balanced_row_width_ratio == .6
@@ -129,9 +129,9 @@ def test_rows_lift_and_sealed_replay(tmp_path):
     loaded = load_creative_plan(path)
     assert loaded.template_id == 'sara' and loaded.template_revision == 3
     assert build_states_from_creative_plan(loaded, video) == list(final.approved_states)
-    # Words fade in from zero at their onset; the first state of a block is transparent.
+    # Words are readable at onset while their authored fade settles.
     first = next(s for s in states if s.rendered_words)
-    assert min(w.opacity for w in first.rendered_words) == 0.
+    assert min(w.opacity for w in first.rendered_words) == .65
     # Gap-free: each block's last state reaches the next block's first word.
     ends = {}
     for state in states:

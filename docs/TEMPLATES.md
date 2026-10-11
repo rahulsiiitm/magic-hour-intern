@@ -216,6 +216,8 @@ Accent punctuation remains white.
 
 **Motion.** Revision 8 support reveals retain their 40ms opacity entrance;
 power words retain a 90ms eased scale pop from .96 to 1, without vertical motion.
+Ordinary exports composite directly on their final frame clock, avoiding a
+second FPS conversion that delayed captions on fractional-rate sources.
 Reveal follows speech onset and source timestamps remain unchanged.
 
 Resolved rows, fonts, colors, support, reveal and placement are sealed through
@@ -275,9 +277,11 @@ the measured width, counting each word's half gaps as the reference's
 inline-block margins do. Rows stack by CSS line box (`line-height: 1` over the
 font's hhea metrics: .771/.229em ascent/descent).
 
-**Motion and timing.** Each word fades from 0 to 1 over 160 ms with CSS `ease`
+**Motion and timing.** Each word fades from 0.65 to 1 over 160 ms with CSS `ease`
 at its own onset; slots are reserved for the whole block, so text never
-reflows. A block holds until the next one when the gap is at most 1 s,
+reflows. Readable initial opacity avoids delaying captions behind speech;
+this timing correction differs from the reference's fade from zero.
+A block holds until the next one when the gap is at most 1 s,
 otherwise 1 s past its last word (`gap_free`). Word timestamps never change.
 
 **Placement.** The text box's top edge sits at 62% of frame height,
