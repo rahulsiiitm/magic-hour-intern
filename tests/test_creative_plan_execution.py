@@ -30,6 +30,8 @@ def test_cut_trim_and_resolved_support_survive_finalization_and_serialization(tm
     assert trim and states[-1].end == 1.2
     final = finalize_creative_plan(draft, states=states, plans=plans, style=style, layout=layout,
         video_info=video, source_video=source,
+        speech_provenance={"effective_model": "distil-large-v3", "effective_device": "cuda",
+                           "recovery_windows": [[30., 45.6]]},
         safety={"cut_tail_trimming": {"cut_timestamps": [1.2], "trim_records": trim}})
     artifact = tmp_path / "plan.json"
     save_creative_plan(final, artifact)
@@ -40,6 +42,8 @@ def test_cut_trim_and_resolved_support_survive_finalization_and_serialization(tm
     assert replay[-1].visual_style.backplate_alpha == 95
     assert replay[-1].visual_style.outline_alpha == 155
     assert loaded.execution_safety["cut_tail_trimming"]["trim_records"] == trim
+    assert loaded.provenance.diagnostics["speech"] == final.provenance.diagnostics["speech"]
+    assert loaded.provenance.diagnostics["speech"]["effective_model"] == "distil-large-v3"
 
 
 def test_launch_templates_are_manual_and_auto_has_no_catalog_dependency():

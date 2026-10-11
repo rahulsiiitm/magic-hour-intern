@@ -11,6 +11,7 @@ from unittest.mock import patch
 
 from scripts.diagnostics.check_benchmark_environment import check_import, is_virtual_environment
 from scripts.benchmark.evaluate_benchmarks import evaluate
+from scripts.benchmark.evaluate_production_speech import score_word_timings
 from scripts.benchmark.generate_reference_outputs import generate
 from scripts.benchmark.utils import (
     awkward_caption_ending,
@@ -21,6 +22,27 @@ from scripts.benchmark.utils import (
     render_video_report,
     select_videos,
 )
+
+
+def test_word_timing_benchmark_resolves_repeated_occurrences_and_reports_coverage():
+    ref = [dict(word=w, start=s) for w, s in [('Watch', 21.86), ('Me', 22.78), ('Watch', 23.88), ('Me', 25.18)]]
+    hyp = [dict(word=w, start=s) for w, s in [('Watch.', 23.9), ('Me!', 25.2), ('noise', 26.)]]
+    report = score_word_timings(ref, hyp)
+    assert report['matched_words'] == 2
+    assert report['within_100ms'] == 2
+    assert report['percent_reference_within_100ms'] == 50.
+    assert report['hallucinated_words'] == 1
+    assert report['missed_words'] == 2
+    assert report['matches'][0]['reference_start'] == 23.88
+    assert abs(report['median_absolute_error_ms'] - 20.) < 1e-6
+
+
+def test_word_timing_benchmark_counts_substitutions_and_absolute_error():
+    report = score_word_timings([dict(word='voice', start=1.), dict(word='real', start=2.)],
+                               [dict(word='voice', start=1.3), dict(word='fake', start=2.)])
+    assert report['hallucinated_words'] == report['missed_words'] == 1
+    assert report['within_100ms'] == 0
+    assert abs(report['median_absolute_error_ms'] - 300.) < 1e-6
 
 
 def _metadata() -> dict:
@@ -263,3 +285,47 @@ def test_template_window_manifest_is_reproducible_and_self_consistent():
     record = json.loads((MANIFEST.parents[2] / "evaluations/captions/redline_kinetic_rev8.json").read_text(encoding="utf-8"))
     assert record["template_id"] == "redline_kinetic" and record["revision"] == 8
     assert set(record["inputs"]["windows"]) == set(ids)
+
+
+def test_stress_agreement_uses_exported_highlight_not_selector(tmp_path):
+    from scripts.benchmark.evaluate_template_windows import accents
+    from src._2_speech.prominence import WordProminence
+    from src.core.models import SemanticFontRole
+    folder = tmp_path / 'after'
+    folder.mkdir()
+    manifest = tmp_path / 'manifest.json'
+    manifest.write_text(json.dumps({'windows': [{'id': 'clip', 'expected_stress': [
+        {'phrase': 'Here brain.', 'words': ['brain'], 'annotation': 'frozen human label'}]}]}))
+    args = SimpleNamespace(manifest=manifest,window=None,output=tmp_path,labels=['after'])
+    for highlighted, measured_winner, agreement in [(0, 1, False), (1, 0, True)]:
+        (folder / 'clip.creative-plan.json').write_text(json.dumps({'captions': [{
+            'words': ['Here', 'brain.'], 'word_starts': [0., .2],
+            'word_ends': [.2, .4], 'primary_span': [highlighted]}]}))
+        scores = tuple(WordProminence(i,t,.5,.5,.5,0.,SemanticFontRole.BASE,
+            selected=i==measured_winner) for i,t in enumerate(['Here','brain.']))
+        with patch('scripts.benchmark.evaluate_template_windows.media_sha256',return_value='source'), \
+             patch('src._2_speech.prominence.analyze_word_prominence',return_value=(scores,)):
+            accents(args)
+        report = json.loads((tmp_path / 'accents_after.json').read_text())
+        assert report['clip']['phrases'][0]['agreement']['after'] is agreement
+        assert report['clip']['agreement']['after'] == int(agreement)
+
+
+def test_stress_labels_reject_changed_phrase_identity(tmp_path):
+    import pytest
+    from scripts.benchmark.evaluate_template_windows import accents
+    from src._2_speech.prominence import WordProminence
+    from src.core.models import SemanticFontRole
+    folder = tmp_path / 'after'
+    folder.mkdir()
+    manifest = tmp_path / 'manifest.json'
+    manifest.write_text(json.dumps({'windows': [{'id': 'clip', 'expected_stress': [
+        {'phrase': 'Different phrase.', 'words': ['phrase'], 'annotation': 'human label'}]}]}))
+    (folder / 'clip.creative-plan.json').write_text(json.dumps({'captions': [{
+        'words': ['brain.'], 'word_starts': [0.], 'word_ends': [.2], 'primary_span': [0]}]}))
+    args = SimpleNamespace(manifest=manifest,window=None,output=tmp_path,labels=['after'])
+    scores = (WordProminence(0,'brain.',.5,.5,.5,0.,SemanticFontRole.BASE,selected=True),)
+    with patch('scripts.benchmark.evaluate_template_windows.media_sha256',return_value='source'), \
+         patch('src._2_speech.prominence.analyze_word_prominence',return_value=(scores,)), \
+         pytest.raises(ValueError,match='differs from its hand label'):
+        accents(args)

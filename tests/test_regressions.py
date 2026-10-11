@@ -232,7 +232,7 @@ class TranscriberTests(unittest.TestCase):
         self.assertEqual(words, [Word("cpu", 0.0, 0.5)])
         load_model.assert_called_once_with("small.en", "cpu", "int8")
         transcribe_with_model.assert_called_once_with(
-            cpu_model, audio_path, "en", None
+            cpu_model, audio_path, "en", None, evidence=[]
         )
 
 

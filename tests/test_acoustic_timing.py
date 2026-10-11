@@ -19,13 +19,25 @@ from src._0_media.ffmpeg import run_ffmpeg
 from src._4_layout.layout import LayoutEngine, resolve_visual_config
 from src.core.models import Caption, FontRole, LayoutConfig, PipelineConfig, StyleConfig, VideoInfo, Word
 from src._2_speech.alignment import (_align_drift_guarded, _align_emissions, _alignment_text,
-                                    _audio_time_offset, _ctc_path, _refine_onsets_after_pauses)
+                                    _audio_time_offset, _ctc_path, _refine_onsets_after_pauses, _decoder_onsets)
 from src.pipeline import run_pipeline
 from src._3_creative.style.styles import resolve_dynamic_style
 from src._2_speech.transcription import _transcribe_with_model, transcribe
 
 
 class AcousticTimingTests(unittest.TestCase):
+    def test_vocal_band_attack_is_detected_over_bass_without_using_global_shift(self):
+        t = np.arange(16000) / 16000
+        audio = .15 * np.sin(2 * np.pi * 100 * t)
+        audio[6400:11200] += .15 * np.sin(2 * np.pi * 900 * t[6400:11200])
+        words = [Word('voice', .55, .75, asr_start=.15, asr_end=.75)]
+        corrected = _refine_onsets_after_pauses(words, audio, 0., speech_band=True)
+        self.assertAlmostEqual(corrected[0].start, .4, delta=.015)
+        self.assertEqual(corrected[0].asr_start, .15)
+        self.assertEqual(corrected[0].end, .75)
+        music = .15 * np.sin(2 * np.pi * 100 * t)
+        self.assertEqual(_refine_onsets_after_pauses(words, music, 0., speech_band=True), words)
+
     def test_pause_attack_refines_ctc_spike_without_changing_asr_or_end(self):
         audio = np.full(16000, 1e-4)
         audio[8000:12800] = .3 * np.sin(np.arange(4800) * 2 * np.pi * 220 / 16000)
@@ -184,9 +196,33 @@ class AcousticTimingTests(unittest.TestCase):
         ])]), object())
         result = _transcribe_with_model(model, Path('audio.mp3'), 'en', None, speech_timing=True)
         self.assertEqual(result[0].start, 12.28)
-        self.assertEqual(model.transcribe.call_args.kwargs['vad_parameters'],
-                         {'min_silence_duration_ms': 100, 'speech_pad_ms': 30})
+        self.assertFalse(model.transcribe.call_args.kwargs['vad_filter'])
+        self.assertEqual(model.transcribe.call_args.kwargs['temperature'], 0.)
         self.assertEqual(result[0].asr_start, 12.28)
+
+    def test_letter_peaks_do_not_delay_onsets_or_change_repeated_occurrences(self):
+        words = [Word('looks', 1.95, 2.25, asr_start=1.62, asr_end=2.24,
+                      aligned_start=1.95, aligned_end=2.25, alignment_score=.8),
+                 Word('Watch', 23.08, 23.4, asr_start=23.88, asr_end=24.3,
+                      aligned_start=23.08, aligned_end=23.4, alignment_score=.4)]
+        corrected = _decoder_onsets(words)
+        self.assertEqual([w.start for w in corrected], [1.62, 23.88])
+        self.assertEqual([w.aligned_start for w in corrected], [1.62, 23.88])
+        self.assertEqual(corrected[1].end, 24.3)
+        self.assertEqual(corrected[0].alignment_score, .8)
+        shifted = _decoder_onsets(words, .043)
+        self.assertAlmostEqual(shifted[1].start, 23.923)
+        self.assertEqual(words[1].start, 23.08)
+
+    def test_no_speech_gate_preserves_good_decode_under_music(self):
+        from src._2_speech.transcription import _segment_words
+        token = SimpleNamespace(word='voice', start=1., end=1.3, probability=.95)
+        segments = [SimpleNamespace(start=1., end=1.3, words=[token], no_speech_prob=.9, avg_logprob=-1.4),
+                    SimpleNamespace(start=1., end=1.3, words=[token], no_speech_prob=.9, avg_logprob=-.3)]
+        evidence = []
+        words = _segment_words(segments, offset=30., evidence=evidence)
+        self.assertEqual([(w.text, w.start) for w in words], [('voice', 31.)])
+        self.assertEqual([s[-1] for s in evidence], [False, True])
 
     def test_cpu_fallback_keeps_speech_timing_enabled(self):
         with tempfile.TemporaryDirectory() as temp:

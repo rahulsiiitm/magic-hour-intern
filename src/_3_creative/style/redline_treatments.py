@@ -6,93 +6,7 @@ from src.core.models import ResolvedCaptionLine, ResolvedWordStyle
 from src.core.caption_rows import group_caption_rows
 from ..typography.typography import FONT_REGISTRY
 from ..palette.palette_registry import resolve_palette
-from ..semantics.phrase_prominence import (clean_token, STOPWORDS, CONTRAST_CUES,
-    is_numeric_token, generate_phrase_candidates)
-from ..semantics.semantic_rules import EMPHASIS_WORDS, TONE_ALIASES
-
-
-# High phrase scores can come from surrounding context. Generic narration
-# should not consume the rarer hero tier solely because it is a long word.
-HERO_CONTEXT_ONLY = frozenset({'represents', 'represent', 'becoming', 'becomes',
-                               'specific', 'realized', 'keep', 'keeps',
-                               'kept', 'happen', 'happens', 'happened', 'utilize', 'utilizes',
-                               'utilized', 'utilizing'})
-GENERIC_LABELS = frozenset({'brand', 'laptop', 'listen', 'feeling'})
-# Words a human caption editor reliably highlights: stakes, outcomes, extremes
-# and life themes. They make a focus eligible for the strong red accent; they do
-# not move focus inside a phrase (end focus and acoustic stress still decide).
-REDLINE_POWER_WORDS = frozenset({
-    'win', 'wins', 'won', 'winning', 'lose', 'lost', 'losing', 'fail', 'failed', 'failure',
-    'success', 'succeed', 'power', 'powerful', 'dream', 'dreams', 'fear', 'scared', 'love',
-    'hate', 'never', 'always', 'everything', 'nothing', 'everyone', 'nobody', 'best', 'worst',
-    'biggest', 'first', 'last', 'only', 'secret', 'truth', 'free', 'money', 'rich', 'broke',
-    'life', 'death', 'die', 'dead', 'kill', 'family', 'home', 'brain', 'mind', 'heart',
-    'impossible', 'incredible', 'amazing', 'insane', 'crazy', 'huge', 'massive', 'perfect',
-    'change', 'changed', 'achieve', 'ambition', 'ambitious', 'discipline', 'habit', 'habits',
-    'addicted', 'addiction', 'craving', 'anxiety', 'pain', 'proud', 'happy', 'sad', 'angry',
-    'mistake', 'risk', 'danger', 'champion', 'legend', 'hero', 'goal', 'goals', 'focus',
-})
-# Score that makes a power word eligible for the strong accent (floor is 7).
-REDLINE_POWER_SCORE = 9.
-
-# Degree/determiner words and honorifics never carry the information beat,
-# even when a caption block happens to end on them ("my mom was pretty",
-# "at the same", "Amritha Mam").
-NON_FOCUS_WORDS = frozenset({'pretty', 'very', 'really', 'quite', 'same', 'exact',
-                             'mam', "ma'am", 'sir', 'mr', 'mrs', 'ms', 'anymore'})
-# Measured word stress (energy/pitch/duration, confidence-weighted; 0.5 is
-# neutral) may move focus off the phrase end only when it is clearly stronger.
-ACOUSTIC_FOCUS_FLOOR = .60
-ACOUSTIC_FOCUS_MARGIN = .08
-
-
-def select_redline_focus(plan, candidates, acoustic=()):
-    """Choose the word a listener hears as the information beat.
-
-    Neutral English phrasing places nuclear stress on the last content word
-    ("the power of AMBITION", "social ANXIETY"), so end focus is the default.
-    Quantities and contrast/negation cues genuinely move focus and override
-    it. Topic lexicons (emotional, technical, emphasis words) only make a word
-    eligible; they no longer outrank end focus. Clearly stronger measured
-    acoustic stress ("DOUBLE 16 inch") overrides both. The combined prominence
-    score mixes semantics and phrase position, so only ``acoustic_score``
-    counts as acoustic evidence.
-    """
-    words = plan.caption.words
-    candidates = [k for k in candidates
-                  if clean_token(words[k].text) not in HERO_CONTEXT_ONLY | NON_FOCUS_WORDS | GENERIC_LABELS]
-    if not candidates:
-        return None
-
-    def marked(k):
-        token = clean_token(words[k].text)
-        return 2 if is_numeric_token(token) else 1 if token in CONTRAST_CUES else 0
-
-    def stress(k):
-        return getattr(acoustic[k], 'acoustic_score', .5) if k < len(acoustic) else .5
-
-    focus = max(candidates, key=lambda k: (marked(k), k))
-    challenger = max(candidates, key=lambda k: (stress(k), k))
-    if (challenger != focus and stress(challenger) >= ACOUSTIC_FOCUS_FLOOR
-            and stress(challenger) - stress(focus) >= ACOUSTIC_FOCUS_MARGIN):
-        return challenger
-    return focus
-
-
-def repeats_accented_family(word, accented):
-    """True when ``word`` shares a stem with a word that already got the accent.
-
-    A shared prefix of at least four letters covering 80% of the shorter word
-    approximates one family ("crave"/"craving", "ambition"/"ambitious") while
-    keeping unrelated words apart ("computer"/"company") without a morphology model.
-    """
-    from os.path import commonprefix
-    token = clean_token(word)
-    for other in map(clean_token, accented):
-        shared = len(commonprefix([token, other]))
-        if shared >= 4 and shared >= .8 * min(len(token), len(other)):
-            return True
-    return False
+from ..semantics.phrase_prominence import clean_token, STOPWORDS
 
 
 # Rhythm: an accent that ends its block can land alone as a "punch" caption.
@@ -100,6 +14,45 @@ PUNCH_MIN_LEADIN_SECONDS = .40   # the lead-in must be readable before the punch
 PUNCH_MIN_DISPLAY_SECONDS = .45  # the punch must not flash
 PUNCH_PAUSE_SECONDS = .20        # a breath after the word marks a landing
 PUNCH_STRESS = .55               # measured acoustic stress that marks a landing
+
+
+def apply_redline_phrase_stress(plans, word_prominence):
+    """Seal each spoken phrase's acoustic winner, including stressed function words.
+
+    No lexical eligibility, repeated-word suppression, global accent budget or
+    onset-spacing gate may remove a measured beat. Missing audio is explicitly
+    marked by the speech scorer and uses its semantic fallback. Split a visual
+    block only if it crosses a spoken phrase boundary; word objects stay intact.
+    """
+    from src._2_speech.caption_chunker import spoken_phrase_ranges
+    from src.core.models import Caption, ExpressionType
+    words = [w for p in plans for w in p.caption.words]
+    ends = {r.stop for r in spoken_phrase_ranges(words)}
+    result, offset = [], 0
+    for plan, row in zip(plans, word_prominence):
+        start = 0
+        for stop in range(1, len(plan.caption.words) + 1):
+            if offset + stop not in ends and stop != len(plan.caption.words):
+                continue
+            segment = row[start:stop]
+            focus = next((k for k, item in enumerate(segment) if item.selected), None)
+            signal = segment[focus] if focus is not None else None
+            result.append(replace(plan, caption=Caption(list(plan.caption.words[start:stop])),
+                primary_span=(focus,) if focus is not None else (),
+                v3_hero_index=focus, hero_emphasis_index=focus, confident_emphasis_index=focus,
+                keyword_spans=(), keyword_indices=(), semantic_font_roles=(),
+                expression_types=(ExpressionType.NONE,) * (stop - start),
+                emphasis_intent=None, treatment_plan=None,
+                hero_score=(7. + 12. * signal.acoustic_score
+                            if signal.acoustic_confidence else 7.) if signal else 0.,
+                hero_reason='+'.join(signal.reasons) if signal else '',
+                prominence_reasons=(*plan.prominence_reasons,
+                    'redline:acoustic-primary',
+                    'template:accent-selected' if signal else 'template:phrase-support',
+                    *(signal.reasons if signal else ()))))
+            start = stop
+        offset += len(plan.caption.words)
+    return result
 
 
 def split_punch_words(plans, word_prominence=None):
@@ -118,6 +71,9 @@ def split_punch_words(plans, word_prominence=None):
         following = plans[i + 1].caption.start if i + 1 < len(plans) else words[-1].end + .6
         row = word_prominence[i] if word_prominence and i < len(word_prominence) else ()
         stress = getattr(row[key], "acoustic_score", .5) if key is not None and key < len(row) else .5
+        if 'redline:acoustic-primary' in plan.prominence_reasons:
+            # The winner's score is sealed before any display-only splitting.
+            stress = (plan.hero_score - 7.) / 12. if key is not None else .5
         landing = (stress >= PUNCH_STRESS or following - words[-1].end >= PUNCH_PAUSE_SECONDS
                    or plan.hero_score >= 15.)
         if (key is None or key != len(words) - 1 or len(words) < 3 or not landing
@@ -136,55 +92,12 @@ def split_punch_words(plans, word_prominence=None):
     return result
 
 
-def recover_redline_focus(plans, word_prominence=None):
-    """Evaluate the complete spoken phrase before applying the video budget.
-
-    A generic preselected span must not hide a more meaningful word elsewhere
-    in the same phrase. Existing lexical/structural/acoustic evidence supplies
-    eligibility; selection remains deterministic and category-independent.
-    """
-    from ..planning.caption_analysis import V3_HERO_REJECT
-    result = []
-    for i, plan in enumerate(plans):
-        acoustic = word_prominence[i] if word_prominence and i < len(word_prominence) else ()
-        candidates = [k for k, w in enumerate(plan.caption.words)
-                      if clean_token(w.text) not in STOPWORDS | V3_HERO_REJECT | HERO_CONTEXT_ONLY
-                      and clean_token(w.text) not in {"right", "clearly", "wow", "usually"}]
-        focus = select_redline_focus(plan, candidates, acoustic)
-        evidence = generate_phrase_candidates(plan.caption.words)
-        score = max((e.base_score + (2 if len(e.span)>1 else 0)
-                     for e in evidence if focus in e.span), default=0.)
-        token = clean_token(plan.caption.words[focus].text) if focus is not None else ''
-        if TONE_ALIASES.get(token, token) in EMPHASIS_WORDS:
-            # A real stakes/claim cue outranks the length-derived score of
-            # generic narration. Aliases use the shared semantic vocabulary.
-            score = max(score, 8.5) + 4.
-        elif token in REDLINE_POWER_WORDS:
-            score = max(score, REDLINE_POWER_SCORE)
-        # Score the selected meaning itself; a strong neighboring word cannot
-        # lend its inherited score to a vague or unrelated focus.
-        signal = acoustic[focus] if focus is not None and focus < len(acoustic) else None
-        stress = getattr(signal, 'acoustic_score', .5)
-        semantic = getattr(signal, 'semantic_score', 0.)
-        supported = score >= 6. and semantic >= .70 and stress >= .53
-        if supported:
-            score = max(score, 7.)
-        if token and score > 0 and stress >= ACOUSTIC_FOCUS_FLOOR:
-            score += 6. * (stress - .5)
-        reasons = (*plan.prominence_reasons, 'redline:measured-stress') if supported or (stress >= ACOUSTIC_FOCUS_FLOOR and score > 0) else plan.prominence_reasons
-        result.append(replace(plan, primary_span=(focus,) if focus is not None else (),
-                              hero_score=score if focus is not None else 0.,
-                              prominence_reasons=reasons))
-    return result
-
-
 def compile_redline_treatments(plans, template, *, style=None, layout=None, video_info=None):
     palette = resolve_palette(template.palette_id)
     body = str(FONT_REGISTRY[template.preset.primary_font].path)
     hero = str(FONT_REGISTRY[template.preset.hero_font].path)
     eligible = sorted((i for i, p in enumerate(plans) if p.primary_span
-                       and p.hero_score >= template.hero_threshold
-                       and clean_token(p.caption.words[p.primary_span[0]].text) not in HERO_CONTEXT_ONLY),
+                       and p.hero_score >= template.hero_threshold),
                       key=lambda i: (-plans[i].hero_score, i))
     heroes = []
     for i in eligible:

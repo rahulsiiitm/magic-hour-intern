@@ -1,9 +1,9 @@
 """Align transcript words to audio or a supplied script.
 
-CTC blank frames are silence/continuation, not evidence that the next word has
-started. Word onsets use the first aligned *letter* frame, excluding blanks and
-word separators. Clear attacks after pauses refine the letter's confidence
-spike to the beginning of the sound. Inference uses bounded overlapping windows.
+CTC letter peaks validate phonetic content, but are not word onsets: an initial
+consonant can peak hundreds of milliseconds into a word. Preserve decoder
+onsets on connected speech; use measured pause attacks when available. Retain
+CTC evidence separately and bound repeated occurrences to their decoder spans.
 """
 
 from __future__ import annotations
@@ -200,7 +200,7 @@ def _align_emissions(words, log_probs, frame_times, frame_duration, vocab, blank
 
 ANCHOR_GAP_SECONDS = .35
 ANCHOR_PAD_SECONDS = .5
-DRIFT_TOLERANCE_SECONDS = 1.
+DRIFT_TOLERANCE_SECONDS = .2
 
 
 def _asr_bounds(word: Word) -> tuple[float, float]:
@@ -270,7 +270,8 @@ ONSET_MIN_RISE_DB = 15.
 ONSET_RISE_FRACTION = .3
 
 
-def _refine_onsets_after_pauses(words: list[Word], audio: np.ndarray, time_offset: float) -> list[Word]:
+def _refine_onsets_after_pauses(words: list[Word], audio: np.ndarray, time_offset: float,
+                              *, speech_band: bool = False) -> list[Word]:
     """Refine late CTC letter spikes using a clear pause-to-speech RMS rise.
 
     Letter confidence often peaks inside the sound. Only a measured attack
@@ -283,6 +284,13 @@ def _refine_onsets_after_pauses(words: list[Word], audio: np.ndarray, time_offse
         return words
     frames = audio[:count * ONSET_HOP_SAMPLES].astype(np.float64).reshape(count, ONSET_HOP_SAMPLES)
     levels = 20 * np.log10(np.sqrt(np.mean(frames * frames, axis=1)) + 1e-5)
+    if speech_band:
+        # Bass-heavy music can hide a vocal attack in full-mix RMS. The
+        # centered 25 ms spectrum measures 500–4000 Hz on the same 5 ms clock.
+        padded = np.pad(audio.astype(np.float64), (200, 200))
+        windows = np.lib.stride_tricks.sliding_window_view(padded, 400)[::ONSET_HOP_SAMPLES][:count]
+        spectrum = np.abs(np.fft.rfft(windows * np.hanning(400))) ** 2
+        levels = 10 * np.log10(spectrum[:, 13:101].sum(axis=1) + 1e-10)
     hop = ONSET_HOP_SAMPLES / SAMPLE_RATE
 
     def frame_at(time: float) -> int:
@@ -299,10 +307,22 @@ def _refine_onsets_after_pauses(words: list[Word], audio: np.ndarray, time_offse
             continue
         floor = np.percentile(levels[pause:max(pause + 1, start - 6)], 20)
         peak = levels[start:min(count, start + 40)].max()
-        if peak - floor < ONSET_MIN_RISE_DB:
+        if peak - floor < (10. if speech_band else ONSET_MIN_RISE_DB):
             continue
-        threshold = floor + ONSET_RISE_FRACTION * (peak - floor)
+        threshold = floor + (.5 if speech_band else ONSET_RISE_FRACTION) * (peak - floor)
         earliest = max(pause, frame_at(word.start - ONSET_MAX_SHIFT_SECONDS))
+        if speech_band:
+            # A sustained vocal-band rise, rather than an isolated drum hit.
+            crossings = [k for k in range(earliest + 1, min(count - 8, start + 16))
+                         if levels[k - 1] <= threshold < levels[k]
+                         and np.percentile(levels[k:k + 8], 20) > threshold]
+            if not crossings:
+                continue
+            onset_seconds = max(previous_end, time_offset + crossings[0] * hop)
+            result[index] = replace(word, start=onset_seconds, aligned_start=onset_seconds)
+            continue
+        if levels[start] <= threshold:
+            continue
         onset = start
         while onset > earliest and levels[onset - 1] > threshold:
             onset -= 1
@@ -338,11 +358,49 @@ def align_words(audio_path: str | Path, words: list[Word], *, language: str = "e
     times = times + time_offset
     aligned = _align_drift_guarded(words, emissions, times, frame_duration,
                                     processor.tokenizer.get_vocab(), model.config.pad_token_id)
-    aligned = _refine_onsets_after_pauses(aligned, audio, time_offset)
+    attacks = _refine_onsets_after_pauses(aligned, audio, time_offset, speech_band=True)
     uncertain = [word.text for word in aligned if word.alignment_score < .1]
     if uncertain:
         warnings.warn(f"Low-confidence word alignments need review: {', '.join(uncertain)}", RuntimeWarning)
-    return aligned
+    decoded = _decoder_onsets(aligned, time_offset)
+    for i, (peak, attack) in enumerate(zip(aligned, attacks)):
+        start, end = _asr_bounds(peak)
+        previous_end = _asr_bounds(aligned[i - 1])[1] if i else 0.
+        gap = start - previous_end
+        # A distant letter peak in an ordinary short word may be its final
+        # consonant. Only trust a nearby attack, or a genuinely long pause.
+        after_pause = (gap >= ONSET_MIN_PAUSE_SECONDS and
+                       abs(peak.start - start - time_offset) <= ONSET_MAX_SHIFT_SECONDS) or gap >= 1.
+        absorbed_pause = end - start >= .75 and peak.start - start - time_offset >= .35
+        if (abs(attack.start - peak.start) > 1e-6 and (after_pause or absorbed_pause)
+                and attack.start < decoded[i].end
+                and (i + 1 == len(decoded) or attack.start < decoded[i + 1].start)):
+            decoded[i] = replace(decoded[i], start=attack.start, aligned_start=attack.start,
+                                 alignment_source="speech-band-attack/ctc-evidence")
+    return decoded
+
+
+def _decoder_onsets(words: list[Word], time_offset: float = 0.) -> list[Word]:
+    """Separate the word onset from CTC's later letter posterior peak.
+
+    ASR timestamps refer to decoded sample zero; CTC timestamps already include
+    the media PTS offset. Avoid both a blanket lead and assigning a repeated
+    token to another occurrence. The CTC end is useful only near the decoder
+    interval; otherwise retain the decoder end. Preserve the CTC score for audit.
+    """
+    result = []
+    for index, word in enumerate(words):
+        start, end = _asr_bounds(word)
+        start, end = start + time_offset, end + time_offset
+        ctc_end = word.aligned_end if word.aligned_end is not None else word.end
+        if start < ctc_end <= end + .2:
+            end = ctc_end
+        if index + 1 < len(words):
+            end = min(end, _asr_bounds(words[index + 1])[0] + time_offset)
+        result.append(replace(word, start=start, end=max(start + .01, end),
+                              aligned_start=start, aligned_end=max(start + .01, end),
+                              alignment_source="whisper-onset/ctc-evidence"))
+    return result
 
 
 def align_to_script(

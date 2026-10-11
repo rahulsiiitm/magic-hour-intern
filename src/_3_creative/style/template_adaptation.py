@@ -143,10 +143,10 @@ def apply_template_execution_settings(style, layout, template, video_info=None, 
 
 
 def adapt_template_plans(plans, template, word_prominence=None, *, style=None, layout=None, video_info=None):
-    """Reuse semantic evidence with a video-wide calm emphasis budget.
+    """Seal template emphasis and grammar without changing speech timestamps.
 
-    Ranking is category-neutral. Selection cannot change speech or timing.
-    The strongest eligible phrases win; accents never occupy adjacent blocks.
+    Redline uses one acoustic beat per phrase; other templates keep their
+    existing semantic eligibility and video-wide emphasis budgets.
     """
     if template.rail_grammar:
         if plans and all("rail:resolved" in p.prominence_reasons for p in plans):
@@ -200,11 +200,21 @@ def adapt_template_plans(plans, template, word_prominence=None, *, style=None, l
             style=style, layout=layout, video_info=video_info)
     if template.emphasis_threshold is None:
         return list(plans)
+    if template.kinetic_grammar:
+        from src._2_speech.prominence import analyze_word_prominence
+        from .redline_treatments import apply_redline_phrase_stress, compile_redline_treatments
+        if not word_prominence:
+            # Direct/offline planning has no audio; use the same explicit phrase
+            # fallback as the pipeline instead of a competing lexical selector.
+            import numpy as np
+            word_prominence = analyze_word_prominence(np.array([], dtype=float), plans, acoustic_primary=True)
+        if (len(plans) != len(word_prominence) or any(
+                len(p.caption.words) != len(row) for p, row in zip(plans, word_prominence))):
+            raise ValueError('Redline stress evidence must match every caption word')
+        return compile_redline_treatments(apply_redline_phrase_stress(plans, word_prominence),
+            template, style=style, layout=layout, video_info=video_info)
     ranked = resolve_phrase_prominence(plans, category=None, word_prominence=word_prominence,
         primary_threshold=template.emphasis_threshold, keyword_threshold=float("inf"))
-    if template.kinetic_grammar:
-        from .redline_treatments import recover_redline_focus
-        ranked = recover_redline_focus(ranked, word_prominence)
     budget = floor(len(plans) * template.emphasis_fraction)
     eligible = sorted((i for i, p in enumerate(ranked) if p.primary_span
                        and p.hero_score >= template.emphasis_threshold),
@@ -213,10 +223,8 @@ def adapt_template_plans(plans, template, word_prominence=None, *, style=None, l
     for i in eligible:
         if len(selected) >= budget:
             break
-        # Redline blocks are 1-4 words, so spacing is by time: neighbouring
-        # blocks may both carry an accent when their onsets are far enough apart.
-        if any((abs(i-j) <= 1 and not template.kinetic_grammar)
-               or abs(ranked[i].caption.start-ranked[j].caption.start) < template.emphasis_gap_seconds
+        if any(abs(i-j) <= 1 or
+               abs(ranked[i].caption.start-ranked[j].caption.start) < template.emphasis_gap_seconds
                for j in selected):
             continue
         candidates = [k for k in ranked[i].primary_span
@@ -225,21 +233,9 @@ def adapt_template_plans(plans, template, word_prominence=None, *, style=None, l
         if candidates:
             # Existing acoustic prominence breaks ties within a semantic span.
             scores = word_prominence[i] if word_prominence and i < len(word_prominence) else ()
-            if template.kinetic_grammar:
-                from .redline_treatments import select_redline_focus, repeats_accented_family
-                # A word family already in red ("ambition" -> "ambitious") is
-                # no longer new information; the block's next-best word may carry
-                # the accent instead ("the POWER of ambition").
-                accented = [ranked[j].caption.words[k].text for j, k in selected.items()]
-                fresh = [k for k in candidates
-                         if not repeats_accented_family(ranked[i].caption.words[k].text, accented)]
-                focus = select_redline_focus(ranked[i], fresh, scores) if fresh else None
-                if focus is not None:
-                    selected[i] = focus
-            else:
-                selected[i] = max(candidates, key=lambda k: (
-                    getattr(scores[k], "score", 0.) if k < len(scores) else 0.,
-                    len(clean_token(ranked[i].caption.words[k].text)), -k))
+            selected[i] = max(candidates, key=lambda k: (
+                getattr(scores[k], "score", 0.) if k < len(scores) else 0.,
+                len(clean_token(ranked[i].caption.words[k].text)), -k))
     adapted = [replace(p, primary_span=(selected[i],) if i in selected else (),
         keyword_spans=(), keyword_indices=(),
         v3_hero_index=selected.get(i), hero_emphasis_index=selected.get(i),
@@ -249,9 +245,6 @@ def adapt_template_plans(plans, template, word_prominence=None, *, style=None, l
         prominence_reasons=(*p.prominence_reasons,
             "template:accent-selected" if i in selected else "template:quiet-budget"))
         for i, p in enumerate(ranked)]
-    if template.kinetic_grammar:
-        from .redline_treatments import compile_redline_treatments
-        return compile_redline_treatments(adapted, template, style=style, layout=layout, video_info=video_info)
     if template.hold_gap_seconds is not None:
         adapted = hold_until_next(adapted, template.hold_gap_seconds,
                                   video_info.duration if video_info is not None else float("inf"))

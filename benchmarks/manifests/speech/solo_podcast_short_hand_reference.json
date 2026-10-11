@@ -1,0 +1,178 @@
+{
+ "source": "assets/inputs/solo_podcast_short.mp4",
+ "source_sha256": "a37838ab51d3541e3bd359aa61577db35ca8c595dc5f543b678bfa6c2d0a2d79",
+ "provenance": "Large-v3-turbo transcript, confirmed by ear by Rahul on 2026-10-11 with no corrections.",
+ "timing_note": "Word timings are machine estimates (large-v3-turbo, or the VAD-filtered decode where noted). Only the word text was checked by ear, so treat start times as accurate to about 0.3 s.",
+ "words": [
+  {
+   "word": "You",
+   "start": 0.0,
+   "end": 0.4
+  },
+  {
+   "word": "know",
+   "start": 0.4,
+   "end": 0.5
+  },
+  {
+   "word": "when",
+   "start": 0.5,
+   "end": 0.64
+  },
+  {
+   "word": "people",
+   "start": 0.64,
+   "end": 0.88
+  },
+  {
+   "word": "say,",
+   "start": 0.88,
+   "end": 1.32
+  },
+  {
+   "word": "you've",
+   "start": 1.5,
+   "end": 1.9
+  },
+  {
+   "word": "changed,",
+   "start": 1.9,
+   "end": 2.36
+  },
+  {
+   "word": "and",
+   "start": 2.56,
+   "end": 2.84
+  },
+  {
+   "word": "it",
+   "start": 2.84,
+   "end": 2.94
+  },
+  {
+   "word": "has",
+   "start": 2.94,
+   "end": 3.08
+  },
+  {
+   "word": "a",
+   "start": 3.08,
+   "end": 3.18
+  },
+  {
+   "word": "negative",
+   "start": 3.18,
+   "end": 3.46
+  },
+  {
+   "word": "connotation?",
+   "start": 3.46,
+   "end": 4.22
+  },
+  {
+   "word": "To",
+   "start": 4.42,
+   "end": 4.72
+  },
+  {
+   "word": "me,",
+   "start": 4.72,
+   "end": 4.88
+  },
+  {
+   "word": "I'm",
+   "start": 5.0,
+   "end": 5.08
+  },
+  {
+   "word": "like,",
+   "start": 5.08,
+   "end": 5.26
+  },
+  {
+   "word": "well,",
+   "start": 5.36,
+   "end": 5.5
+  },
+  {
+   "word": "yeah,",
+   "start": 5.66,
+   "end": 5.94
+  },
+  {
+   "word": "have",
+   "start": 6.56,
+   "end": 6.78
+  },
+  {
+   "word": "you",
+   "start": 6.78,
+   "end": 7.0
+  },
+  {
+   "word": "not",
+   "start": 7.0,
+   "end": 7.2
+  },
+  {
+   "word": "changed?",
+   "start": 7.2,
+   "end": 7.64
+  },
+  {
+   "word": "Like,",
+   "start": 7.86,
+   "end": 7.96
+  },
+  {
+   "word": "this",
+   "start": 8.08,
+   "end": 8.16
+  },
+  {
+   "word": "is",
+   "start": 8.16,
+   "end": 8.26
+  },
+  {
+   "word": "a",
+   "start": 8.26,
+   "end": 8.36
+  },
+  {
+   "word": "good",
+   "start": 8.36,
+   "end": 8.48
+  },
+  {
+   "word": "thing,",
+   "start": 8.48,
+   "end": 8.7
+  },
+  {
+   "word": "we",
+   "start": 8.8,
+   "end": 8.86
+  },
+  {
+   "word": "should",
+   "start": 8.86,
+   "end": 9.0
+  },
+  {
+   "word": "be",
+   "start": 9.0,
+   "end": 9.14
+  },
+  {
+   "word": "celebrating",
+   "start": 9.14,
+   "end": 9.68
+  },
+  {
+   "word": "change.",
+   "start": 9.68,
+   "end": 10.04
+  }
+ ]
+}

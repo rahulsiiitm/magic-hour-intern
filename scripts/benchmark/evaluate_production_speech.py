@@ -13,6 +13,8 @@ Against human-verified reference transcripts across 6 diverse video genres.
 from __future__ import annotations
 
 import difflib
+import argparse
+import statistics
 import json
 import os
 import re
@@ -327,5 +329,106 @@ def run_evaluation() -> None:
     print(f"\n[DONE] Evaluation complete! Results saved to: {out_path}")
 
 
+def load_timed_words(path: Path) -> tuple[dict, list[dict]]:
+    """Read reference words, exported word audits, or sealed CreativePlans."""
+    data = json.loads(path.read_text(encoding="utf-8"))
+    words = data.get("words")
+    if words is None:
+        words = []
+        for caption in data.get("captions", data.get("segments", [])):
+            if caption.get("words") and isinstance(caption["words"][0], str):
+                words.extend(dict(word=w, start=s, end=e) for w, s, e in
+                             zip(caption["words"], caption["word_starts"], caption["word_ends"]))
+            else:
+                words.extend(caption.get("words", []))
+    return data, [dict(word=w.get("word", w.get("text", "")), start=float(w["start"]),
+                       end=float(w.get("end", w["start"]))) for w in words]
+
+
+def score_word_timings(reference: list[dict], hypothesis: list[dict]) -> dict:
+    """Ordered lexical edit alignment with timing resolving repeated-word ties.
+
+    Extra/missed words mean unmatched tokens against this reference, including
+    recognition substitutions. A machine reference is not human ground truth.
+    Report coverage as well as timing: dropping words cannot improve acceptance.
+    """
+    norm = lambda w: "".join(tokenize(w["word"]))
+    n, m = len(reference), len(hypothesis)
+    costs = [[(0, 0.) for _ in range(m + 1)] for _ in range(n + 1)]
+    back = [[None for _ in range(m + 1)] for _ in range(n + 1)]
+    for i in range(1, n + 1):
+        costs[i][0], back[i][0] = (i, 0.), "delete"
+    for j in range(1, m + 1):
+        costs[0][j], back[0][j] = (j, 0.), "insert"
+    for i in range(1, n + 1):
+        for j in range(1, m + 1):
+            equal = norm(reference[i - 1]) == norm(hypothesis[j - 1])
+            prev = costs[i - 1][j - 1]
+            # A substitution is one unmatched word on each side. Maximizing
+            # exact lexical matches avoids sacrificing the right repeated
+            # occurrence just to substitute an unrelated trailing token.
+            diagonal = (prev[0] + 2 * int(not equal), prev[1] +
+                        (min(5., abs(hypothesis[j - 1]["start"] - reference[i - 1]["start"])) if equal else 0.))
+            candidates = [(diagonal, "match" if equal else "substitute"),
+                          ((costs[i - 1][j][0] + 1, costs[i - 1][j][1]), "delete"),
+                          ((costs[i][j - 1][0] + 1, costs[i][j - 1][1]), "insert")]
+            costs[i][j], back[i][j] = min(candidates, key=lambda c: c[0])
+    matches, extra, missed, substitutions = [], [], [], []
+    i, j = n, m
+    while i or j:
+        op = back[i][j]
+        if op == "match":
+            r, h = reference[i - 1], hypothesis[j - 1]
+            matches.append(dict(word=r["word"], reference_start=r["start"],
+                                hypothesis_start=h["start"], error_ms=1000 * (h["start"] - r["start"])))
+        if op in ("delete", "substitute"):
+            missed.append(reference[i - 1])
+        if op in ("insert", "substitute"):
+            extra.append(hypothesis[j - 1])
+        if op == "substitute":
+            substitutions.append((reference[i - 1]["word"], hypothesis[j - 1]["word"]))
+        if op != "insert": i -= 1
+        if op != "delete": j -= 1
+    matches.reverse(); extra.reverse(); missed.reverse(); substitutions.reverse()
+    errors = [row["error_ms"] for row in matches]
+    within = sum(abs(e) <= 100 + 1e-6 for e in errors)
+    return dict(reference_words=n, hypothesis_words=m, matched_words=len(matches),
+        mean_error_ms=statistics.mean(errors) if errors else None,
+        median_error_ms=statistics.median(errors) if errors else None,
+        median_absolute_error_ms=statistics.median(map(abs, errors)) if errors else None,
+        within_100ms=within, percent_within_100ms=100 * within / len(matches) if matches else 0.,
+        percent_reference_within_100ms=100 * within / n if n else 0.,
+        hallucinated_words=len(extra), missed_words=len(missed),
+        extra_words=extra, missing_words=missed, substitutions=substitutions, matches=matches)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--reference", type=Path)
+    parser.add_argument("--plan", type=Path)
+    parser.add_argument("--start", type=float, default=0.)
+    parser.add_argument("--end", type=float, default=float("inf"))
+    parser.add_argument("--output", type=Path)
+    args = parser.parse_args()
+    if args.reference is None and args.plan is None:
+        run_evaluation()
+        return
+    if not args.reference or not args.plan or not args.output:
+        parser.error("Timing evaluation requires --reference, --plan and --output")
+    ref_data, reference = load_timed_words(args.reference)
+    plan_data, words = load_timed_words(args.plan)
+    plan_hash = plan_data.get("source_sha256") or (plan_data.get("execution") or {}).get("source_sha256")
+    if ref_data.get("source_sha256") and plan_hash != ref_data["source_sha256"]:
+        parser.error("Plan and reference source SHA-256 differ")
+    select = lambda ws: [w for w in ws if args.start <= w["start"] < args.end]
+    report = score_word_timings(select(reference), select(words))
+    report.update(reference=str(args.reference), plan=str(args.plan),
+                  reference_model=ref_data.get("model"), interval=[args.start, None if np.isinf(args.end) else args.end])
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    args.output.write_text(json.dumps(report, indent=2), encoding="utf-8")
+    print(json.dumps({k: v for k, v in report.items() if k not in
+                     ("matches", "extra_words", "missing_words", "substitutions")}, indent=2))
+
+
 if __name__ == "__main__":
-    run_evaluation()
+    main()

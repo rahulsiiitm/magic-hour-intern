@@ -104,7 +104,9 @@ def _frame(video: Path, time: float, width: int):
     from PIL import Image
     with tempfile.TemporaryDirectory() as tmp:
         png = Path(tmp) / "f.png"
-        subprocess.run([get_ffmpeg_exe(), "-loglevel", "error", "-y", "-ss", f"{max(0., time):.3f}", "-i", str(video),
+        # Millisecond rounding can seek just past an exact frame boundary and
+        # capture the next block. Keep precision with a one-microsecond cushion.
+        subprocess.run([get_ffmpeg_exe(), "-loglevel", "error", "-y", "-ss", f"{max(0., time - 1e-6):.9f}", "-i", str(video),
                         "-frames:v", "1", "-vf", f"scale={width}:-2:flags=area", str(png)], check=True)
         return Image.open(png).convert("RGB")
 
@@ -159,26 +161,97 @@ def compare(args):
 
 
 def accents(args):
+    """Compare exported highlights against independently annotated stress words."""
     from src.core.models import Caption, Word
     from src._3_creative.planning.caption_analysis import analyze_captions
     from src._2_speech.prominence import analyze_word_prominence
+    from src._2_speech.caption_chunker import spoken_phrase_ranges
     _, selected = windows(args.manifest, args.window)
     report = {}
+    lines = ['# Acoustic stress and rendered highlights', '',
+             'RMS is measured on the source soundtrack, which may contain music. '
+             'Pitch is n/a when periodic evidence is insufficient. '
+             'Duration is normalized per estimated syllable for ranking. '
+             'Speech times are frozen to the first label; all labels must match.', '']
     for w in selected:
-        report[w["id"]] = {}
+        source = args.output / 'inputs' / f"{w['id']}.mp4"
+        source_hash = media_sha256(source)
+        if w.get('window_sha256') and source_hash != w['window_sha256']:
+            raise ValueError(f"{w['id']}: source differs from the manifest window")
+        exports, highlights = {}, {}
         for label in args.labels:
             caps = json.loads((args.output / label / f"{w['id']}.creative-plan.json").read_text(encoding="utf-8"))["captions"]
-            plans = analyze_captions([Caption([Word(t, s, e) for t, s, e in zip(c["words"], c["word_starts"], c["word_ends"])])
-                                      for c in caps])
-            stress = analyze_word_prominence(args.output / "inputs" / f"{w['id']}.mp4", plans)
-            report[w["id"]][label] = [
-                dict(text=" ".join(c["words"]), accent=c["words"][c["primary_span"][0]],
-                     accent_stress=round(row[c["primary_span"][0]].acoustic_score, 2),
-                     loudest=max(row, key=lambda p: p.acoustic_score).text)
-                for c, row in zip(caps, stress) if c["primary_span"]]
-            print(w["id"], label, [(r["accent"], r["accent_stress"]) for r in report[w["id"]][label]])
+            exports[label] = [Word(t,s,e) for c in caps
+                              for t,s,e in zip(c['words'],c['word_starts'],c['word_ends'])]
+            highlights[label] = {(c['words'][k],c['word_starts'][k],c['word_ends'][k])
+                                 for c in caps for k in c['primary_span']}
+        words = exports[args.labels[0]]
+        if any([(x.text,x.start,x.end) for x in row] != [(x.text,x.start,x.end) for x in words]
+               for row in exports.values()):
+            raise ValueError(f"{w['id']}: caption words/timestamps changed across labels")
+        scores = analyze_word_prominence(source, analyze_captions([Caption(words)]), acoustic_primary=True)[0]
+        rows = []
+        annotations = w.get('expected_stress', [])
+        phrases = spoken_phrase_ranges(words)
+        if annotations and len(annotations) != len(phrases):
+            raise ValueError(f"{w['id']}: expected stress labels do not cover every phrase")
+        lines += [f"## {w['id']}", '',
+                  '| Phrase | Audio winner | RMS dBFS | Pitch rise st | Duration ms | ' +
+                  ' | '.join(args.labels) + ' | Hand label | Agreement (' + args.labels[-1] + ') |',
+                  '|---|---|---:|---:|---:|' + '---|' * (len(args.labels) + 2)]
+        for number, phrase in enumerate(phrases, 1):
+            winner = next(i for i in phrase if scores[i].selected)
+            signal = scores[winner]
+            valid = signal.acoustic_confidence > 0
+            accented = {label: [words[i].text for i in phrase if
+                               (words[i].text,words[i].start,words[i].end) in keys]
+                        for label,keys in highlights.items()}
+            row = dict(phrase=number,start=words[phrase.start].start,
+                       text=' '.join(words[i].text for i in phrase),
+                       audio_winner=words[winner].text if valid else None,
+                       fallback_winner=words[winner].text if not valid else None,
+                       acoustic_score=signal.acoustic_score, confidence=signal.acoustic_confidence,
+                       rms_dbfs=signal.rms_dbfs, pitch_rise_semitones=signal.pitch_rise_semitones,
+                       duration_seconds=signal.duration_seconds, highlights=accented,
+                       words=[dict(text=words[i].text,start=words[i].start,end=words[i].end,
+                                   rms_dbfs=scores[i].rms_dbfs,pitch_rise_semitones=scores[i].pitch_rise_semitones,
+                                   duration_seconds=scores[i].duration_seconds,
+                                   acoustic_score=scores[i].acoustic_score,confidence=scores[i].acoustic_confidence)
+                              for i in phrase])
+            annotation = annotations[number - 1] if annotations else None
+            if annotation and annotation['phrase'] != row['text']:
+                raise ValueError(f"{w['id']}: phrase {number} differs from its hand label")
+            normalize = lambda text: text.strip('.,!?').casefold()
+            expected = annotation['words'] if annotation else []
+            # Acceptance compares saved export choices with labels, never with
+            # a second invocation of the selector that produced those choices.
+            row['expected_stress'] = expected
+            row['annotation'] = annotation['annotation'] if annotation else None
+            row['agreement'] = {label: (len(accented[label]) == 1 and
+                normalize(accented[label][0]) in {normalize(x) for x in expected})
+                if annotation else None for label in args.labels}
+            rows.append(row)
+            pitch = f'{signal.pitch_rise_semitones:+.1f}' if signal.pitch_rise_semitones is not None else 'n/a'
+            rms = f'{signal.rms_dbfs:.1f}' if valid else 'n/a'
+            lines.append(f"| {number}. {row['text']} | {row['audio_winner'] or 'unreliable interval'} | "
+                         f"{rms} | {pitch} | {signal.duration_seconds*1000:.0f} | " +
+                         ' | '.join(', '.join(accented[label]) or 'none' for label in args.labels) +
+                         ' | ' + (' / '.join(expected) or 'unlabelled') + ' | ' +
+                         ('yes' if row['agreement'][args.labels[-1]] else
+                          'no' if annotation else 'n/a') + ' |')
+        agreement = {label: sum(r['agreement'][label] is True for r in rows)
+                     for label in args.labels} if annotations else None
+        report[w['id']] = dict(source_sha256=source_hash, phrases=rows,
+                              agreement=agreement, labelled_phrases=len(annotations))
+        print(w['id'], {label: sum(bool(r['highlights'][label]) for r in rows) for label in args.labels},
+              'covered phrases /',len(rows))
+        lines.append('')
+        if annotations:
+            lines += ['Hand-label agreement: ' + ', '.join(
+                f'{label} {agreement[label]}/{len(rows)}' for label in args.labels) + '.', '']
     path = args.output / f"accents_{'_vs_'.join(args.labels)}.json"
     path.write_text(json.dumps(report, indent=1), encoding="utf-8")
+    path.with_suffix('.md').write_text('\n'.join(lines),encoding='utf-8')
     print(path)
 
 

@@ -1006,7 +1006,8 @@ def creative_plan_to_layout_input(
 
 
 def finalize_creative_plan(draft, *, states, plans, style, layout, video_info,
-                           source_video, composition=None, safety=None, compositor=None, visual_style=None):
+                           source_video, composition=None, safety=None, compositor=None, visual_style=None,
+                           speech_provenance=None):
     """Seal the one canonical contract after deterministic Layer 4 approval.
 
     Compilation produces a draft. All adaptation/measurement remains upstream
@@ -1051,7 +1052,8 @@ def finalize_creative_plan(draft, *, states, plans, style, layout, video_info,
         provenance=replace(draft.provenance, diagnostics={
             "caption_mode": execution["caption_mode"],
             "cut_timestamps": safety.get("cut_tail_trimming", {}).get("cut_timestamps", []),
-            "finalized_by": "deterministic-layout-safety"}))
+            "finalized_by": "deterministic-layout-safety",
+            **({"speech": dict(speech_provenance)} if speech_provenance is not None else {})}))
     errors = validate_creative_plan(final)
     if errors:
         raise ValueError("Execution finalization failed: " + "; ".join(errors))

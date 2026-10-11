@@ -13,6 +13,9 @@ from src._2_speech.canonical_speech import (
     CanonicalWord,
     SpeechProvenance,
     build_canonical_speech_plan,
+    _uncertain_windows,
+    _unsupported_word_indices,
+    _merge_recovery_words,
 )
 from src._2_speech.transcription import (
     PROMPT_CHAR_LIMIT,
@@ -288,3 +291,125 @@ def test_builder_does_not_invoke_post_canonical_speech_stages(tmp_path):
     chunk.assert_not_called()
     prosody.assert_not_called()
     prominence.assert_not_called()
+
+
+def test_recovery_routing_is_bounded_and_leaves_clean_speech_on_primary():
+    clean = [_word('voice', i, i + .2) for i in range(10)]
+    assert _uncertain_windows(clean, 45.) == ()
+    weak = [_word('noise', i, i + .2, alignment_score=.02) for i in (13., 14., 15., 39., 40., 41.)]
+    assert _uncertain_windows([*clean, *weak], 45.) == ((0., 30.), (30., 45.))
+    assert _uncertain_windows(weak, 30.) == ((0., 30.),)
+
+
+def test_context_gate_keeps_real_question_under_music_but_rejects_unsupported_word():
+    question = [_word("What's", 43.52, 43.74, alignment_score=.18, confidence=.4),
+                _word('your', 43.74, 43.84, alignment_score=.05, confidence=.3),
+                _word('name?', 43.84, 44., alignment_score=.12, confidence=.9)]
+    hallucination = _word('choke.', 25., 25.3, alignment_score=.02, confidence=.2)
+    assert _unsupported_word_indices([hallucination, *question]) == {0}
+
+
+def test_cached_recovery_does_not_download_or_apply_destructive_vad(tmp_path):
+    from types import SimpleNamespace
+    import numpy as np
+    from src._2_speech.transcription import recover_uncertain_windows
+    model = Mock()
+    model.transcribe.return_value = (iter([SimpleNamespace(start=1., end=1.2,
+        no_speech_prob=.01, avg_logprob=-.2,
+        words=[SimpleNamespace(word='tail', start=1., end=1.2, probability=.9)])]), None)
+    with patch('src._2_speech.transcription._load_model', return_value=model) as load, \
+         patch('faster_whisper.audio.decode_audio', return_value=np.zeros(45*16000)):
+        result = recover_uncertain_windows(tmp_path/'audio.mp4', ((30., 45.),), language='en')
+    load.assert_called_once_with('large-v3-turbo', 'cpu', 'int8', local_files_only=True)
+    assert result.words[0].start == 31.
+    assert result.effective_model == 'large-v3-turbo'
+    assert result.segments[0][:2] == (31., 31.2)
+    assert model.transcribe.call_args.kwargs['vad_filter'] is False
+    assert model.transcribe.call_args.kwargs['temperature'] == 0.
+
+
+def test_recovery_omission_preserves_corroborated_vocals_but_not_vad_only_music():
+    vocals = [_word(t, 13 + i * .2, 13.2 + i * .2) for i, t in enumerate(('I', 'know', 'how', 'to', 'hold.'))]
+    invented = [_word(t, 26 + i * .2, 26.2 + i * .2) for i, t in enumerate(('all', 'in', 'my', 'eyes.'))]
+    recovery = [_word('more.', 12.5, 13.), _word('You', 19.4, 19.8), _word("can't", 19.8, 20.2)]
+    merged = _merge_recovery_words(vocals, [*vocals, *invented], recovery)
+    assert [w.text for w in merged] == ['more.', 'I', 'know', 'how', 'to', 'hold.', 'You', "can't"]
+
+
+def test_recovery_alternative_at_same_occurrence_is_not_duplicated():
+    words = [_word(t, i * .2, .2 + i * .2) for i, t in enumerate(('This', 'robot', 'runs.'))]
+    assert _merge_recovery_words(words, words, words) == words
+
+
+@pytest.mark.parametrize('empty_recovery', [False, True])
+def test_builder_keeps_primary_phrase_in_empty_part_of_recovery_window(tmp_path, empty_recovery):
+    import numpy as np
+    from src._2_speech.transcription import TranscriptionResult
+    omitted = [_word(t, 3 + i * .2, 3.2 + i * .2, alignment_score=.05)
+               for i, t in enumerate(('Keep', 'this', 'phrase.'))]
+    replaced = [_word('Wrong', 12., 12.2), _word('phrase.', 12.2, 12.4)]
+    outside = [_word('Outside.', 31., 31.2)]
+    evidence = ((3., 12.4, .01, -.2, True),)
+    primary = TranscriptionResult(tuple([*omitted, *replaced, *outside]), 'faster-whisper', 'test',
+                                  'distil-large-v3', 'cuda', 'float16', None, evidence)
+    recovered = [] if empty_recovery else [_word('Recovered.', 12.1, 12.4)]
+    recovery = TranscriptionResult(tuple(recovered), 'faster-whisper', 'test',
+                                   'large-v3-turbo', 'cpu', 'int8', None)
+    corroboration = TranscriptionResult((), 'faster-whisper', 'test',
+                                       'distil-large-v3', 'cuda', 'float16', None)
+    with patch('src._2_speech.canonical_speech.transcribe_with_provenance',
+               side_effect=[primary, corroboration]), \
+         patch('src._2_speech.canonical_speech.recover_uncertain_windows', return_value=recovery), \
+         patch('faster_whisper.audio.decode_audio', return_value=np.zeros(35 * 16000)):
+        plan = _build(tmp_path, [], speech_timing=True, transcribe_fn=None,
+                      align_words_fn=lambda path, words, **kwargs: words)
+    expected = [w.text for w in omitted] + (
+        [w.text for w in replaced] if empty_recovery else ['Recovered.']) + ['Outside.']
+    assert [w.text for w in plan.words] == expected
+    assert plan.provenance.recovery_windows == ((0., 30.),)
+
+
+def test_recovery_word_spanning_primary_phrase_replaces_it_without_duplicate():
+    primary = [_word('Wrong', 1., 1.2), _word('phrase.', 1.2, 1.4)]
+    recovery = [_word('Replacement.', .9, 1.5)]
+    assert _merge_recovery_words(primary, primary, recovery) == recovery
+
+
+def test_recovery_in_gap_between_primary_phrases_preserves_both():
+    primary = [_word('First.', 1., 1.2), _word('Second.', 3., 3.2)]
+    recovery = [_word('Between.', 2., 2.2)]
+    assert _merge_recovery_words(primary, [], recovery) == [primary[0], recovery[0], primary[1]]
+
+
+def test_builder_records_corroboration_and_retains_omitted_speech(tmp_path):
+    import numpy as np
+    from src._2_speech.transcription import TranscriptionResult
+    vocals = [_word(t, 13 + i * .2, 13.2 + i * .2, alignment_score=.05)
+              for i, t in enumerate(('I', 'know', 'how', 'to', 'hold.'))]
+    evidence = ((13., 14., .01, -.2, True),)
+    primary = TranscriptionResult(tuple(vocals), 'faster-whisper', 'test',
+                                  'distil-large-v3', 'cuda', 'float16', None, evidence)
+    tail = _word('question?', 23., 23.3)
+    recovery = TranscriptionResult((tail,), 'faster-whisper', 'test',
+                                   'large-v3-turbo', 'cpu', 'int8', None, ((23., 23.3, .01, -.2, True),))
+    with patch('src._2_speech.canonical_speech.transcribe_with_provenance',
+               side_effect=[primary, primary]) as decoder, \
+         patch('src._2_speech.canonical_speech.recover_uncertain_windows', return_value=recovery), \
+         patch('faster_whisper.audio.decode_audio', return_value=np.zeros(25 * 16000)):
+        plan = _build(tmp_path, [], speech_timing=True, transcribe_fn=None,
+                      align_words_fn=lambda path, words, **kwargs: words)
+    assert [w.text for w in plan.words] == [w.text for w in vocals] + ['question?']
+    assert plan.provenance.corroboration_segments == evidence
+    assert decoder.call_args.kwargs['speech_timing'] is False
+    assert decoder.call_args.kwargs['vad_parameters'] == {'min_silence_duration_ms': 100, 'speech_pad_ms': 30}
+
+
+def test_timing_crop_cannot_add_text_or_move_repeated_word_to_earlier_occurrence():
+    from src._2_speech.transcription import _retime_agreed_words
+    words = [_word('Watch', 23.8, 24.2), _word('Me.', 24.38, 25.78)]
+    candidate = [_word('Watch', 23.8, 24.2), _word('Me.', 25.5, 25.78), _word('invented', 26., 26.2)]
+    result = _retime_agreed_words(words, candidate)
+    assert [w.text for w in result] == ['Watch', 'Me.']
+    assert result[1].start == 25.5
+    earlier = [_word('Me.', 22.8, 23.34)]
+    assert _retime_agreed_words(words, earlier) == words
