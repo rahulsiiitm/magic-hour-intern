@@ -69,6 +69,21 @@ labelled ambiguous: RMS and VAD alone cannot establish every word boundary.
 Frame sampling may round an off-grid onset slightly early or late. Review
 the audio and saved frames alongside the measurements.
 
+Score saved render plans against an independent word reference with:
+
+```powershell
+python -m scripts.benchmark.evaluate_production_speech --reference <reference.json> --plan <render.creative-plan.json> --start 0 --end 13 --output benchmarks/generated/<timing-metrics.json>
+```
+
+The scorer reports signed mean/median, median absolute onset error, matched-word
+and reference-word percentages within 100 ms, unmatched words and coverage.
+Ordered lexical matching uses timing to resolve repeated-word ties. Extra and
+missed words include recognition substitutions against the supplied reference;
+a machine reference does not establish actual hallucinations. Inspect acoustic
+boundaries independently, freeze the reference, and report disagreements rather
+than moving labels to match the implementation. Pair plan metrics with decoded
+frame evidence from `diagnose_timing` and export/audio/frame-count checks.
+
 The `accents --labels before after` command reports every sentence/breath group,
 its acoustic winner (RMS, pitch rise, duration and confidence), and each export's
 highlighted words in JSON and a Markdown table. Optional `expected_stress`

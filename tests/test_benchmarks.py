@@ -11,6 +11,7 @@ from unittest.mock import patch
 
 from scripts.diagnostics.check_benchmark_environment import check_import, is_virtual_environment
 from scripts.benchmark.evaluate_benchmarks import evaluate
+from scripts.benchmark.evaluate_production_speech import score_word_timings
 from scripts.benchmark.generate_reference_outputs import generate
 from scripts.benchmark.utils import (
     awkward_caption_ending,
@@ -21,6 +22,27 @@ from scripts.benchmark.utils import (
     render_video_report,
     select_videos,
 )
+
+
+def test_word_timing_benchmark_resolves_repeated_occurrences_and_reports_coverage():
+    ref = [dict(word=w, start=s) for w, s in [('Watch', 21.86), ('Me', 22.78), ('Watch', 23.88), ('Me', 25.18)]]
+    hyp = [dict(word=w, start=s) for w, s in [('Watch.', 23.9), ('Me!', 25.2), ('noise', 26.)]]
+    report = score_word_timings(ref, hyp)
+    assert report['matched_words'] == 2
+    assert report['within_100ms'] == 2
+    assert report['percent_reference_within_100ms'] == 50.
+    assert report['hallucinated_words'] == 1
+    assert report['missed_words'] == 2
+    assert report['matches'][0]['reference_start'] == 23.88
+    assert abs(report['median_absolute_error_ms'] - 20.) < 1e-6
+
+
+def test_word_timing_benchmark_counts_substitutions_and_absolute_error():
+    report = score_word_timings([dict(word='voice', start=1.), dict(word='real', start=2.)],
+                               [dict(word='voice', start=1.3), dict(word='fake', start=2.)])
+    assert report['hallucinated_words'] == report['missed_words'] == 1
+    assert report['within_100ms'] == 0
+    assert abs(report['median_absolute_error_ms'] - 300.) < 1e-6
 
 
 def _metadata() -> dict:

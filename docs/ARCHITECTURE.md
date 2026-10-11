@@ -38,10 +38,29 @@ Magic Hour HQ integration is outside this repository cleanup.
 | Render | `renderer.py`, `compositor.py`, `export.py`: deterministic rasterization, compositing, encoding and validation; every final export is H.264 High yuv420p with `+faststart`, probed after encoding |
 | Shared | `core/models.py`, `core/contracts.py`, `core/caption_rows.py`, `core/pipeline_support.py`: shared data and orchestration support |
 
-Speech alignment retains the CTC drift guard and ASR provenance. Clear RMS
-attacks after pauses refine late letter-confidence spikes within 250 ms and
-never cross the preceding aligned word's end; ambiguous connected speech and
-music beds retain CTC. Redline and Sara seal frame-exact ordinary compositing
+Speech alignment separates decoder word onsets from CTC letter-posterior peaks.
+Connected speech uses decoder onsets; sustained 500–4000 Hz attacks after
+pauses refine boundaries on a 5 ms clock, with a 250 ms search around the CTC
+peak. This excludes bass music from the attack measurement. CTC occurrence
+drift beyond 200 ms is re-anchored locally. Speech timing disables destructive
+VAD cropping and temperature fallback. Distil-large-v3 remains the primary
+model; poorly supported English spans route to deterministic 30-second windows
+of already-cached large-v3-turbo on CPU/int8, with no download. Recovery
+replaces a primary phrase only when recovery words overlap its time interval;
+primary phrases in gaps remain, including when recovery returns no words.
+A complementary VAD pass can refine an omitted utterance when the unfiltered
+primary decode agrees on at least three words and half its tokens at the same
+time. VAD-only utterances are not added. Competing decodes at the same occurrence
+retain recovery authority. Stretched
+decoder words receive a contextual timing check; matching crops may refine
+timestamps but cannot introduce transcript tokens. The original audio remains
+the alignment and export source. Segment gating
+requires both no_speech_prob >= 0.6 and avg_logprob <= -1.0. Unsupported words
+require weak decoder and CTC evidence plus weak utterance context before deletion;
+CTC below 0.1 always disqualifies a Redline accent, including semantic fallback.
+Canonical provenance records primary/effective runtime, recovery windows, segment
+decisions and rejected words. The sealed CreativePlan retains this audit.
+Redline and Sara seal frame-exact ordinary compositing
 into the plan so fractional-rate exports and replay share one caption clock.
 
 For Redline, `prominence.py` measures word RMS, a 40 ms/10 ms pitch contour,

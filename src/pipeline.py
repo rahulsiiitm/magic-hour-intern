@@ -310,6 +310,12 @@ def run_pipeline(
             ),
         )
         words = speech_plan.to_legacy_words()
+        creative_diagnostics["speech"] = asdict(speech_plan.provenance)
+        print(f"ASR: {speech_plan.provenance.primary_model} "
+              f"{speech_plan.provenance.primary_device}/{speech_plan.provenance.primary_compute_type}; "
+              f"effective={speech_plan.provenance.effective_model} "
+              f"{speech_plan.provenance.effective_device}/{speech_plan.provenance.effective_compute_type}; "
+              f"recovery_windows={speech_plan.provenance.recovery_windows}")
 
     if getattr(config, "content_format", None) is not None:
         effective_format = ContentFormat(config.content_format)
@@ -1777,7 +1783,8 @@ def run_pipeline(
             safety={key: creative_diagnostics[key] for key in
                 ("contrast_adaptations", "local_readability", "block_readability", "cut_tail_trimming",
                  "subject_palette", "final_geometry", "serif_subject_regions")
-                if key in creative_diagnostics}, compositor=compositor_settings, visual_style=visual_style_plan)
+                if key in creative_diagnostics}, compositor=compositor_settings, visual_style=visual_style_plan,
+            speech_provenance=creative_diagnostics.get("speech"))
         states = list(creative_plan.approved_states)
         plan_path = output_path.with_suffix(".creative-plan.json")
         save_creative_plan(creative_plan, plan_path)

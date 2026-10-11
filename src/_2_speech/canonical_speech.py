@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import warnings
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
@@ -24,6 +25,8 @@ from src._2_speech.transcription import (
     prompt_fingerprint,
     transcribe,
     transcribe_with_provenance,
+    recover_uncertain_windows,
+    RECOVERY_WINDOW_SECONDS,
 )
 from src.core.models import Word
 
@@ -107,6 +110,13 @@ class SpeechProvenance:
     alignment_language: str
     alignment_state: str
     normalization_stages: tuple[tuple[str, str], ...]
+    primary_model: str = ""
+    primary_device: str = ""
+    primary_compute_type: str = ""
+    recovery_windows: tuple[tuple[float, float], ...] = ()
+    transcription_segments: tuple[tuple[float, float, float, float, bool], ...] = ()
+    corroboration_segments: tuple[tuple[float, float, float, float, bool], ...] = ()
+    rejected_words: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -129,6 +139,71 @@ class CanonicalSpeechPlan:
 def _notify(callback: StageCallback | None, stage: str, done: bool) -> None:
     if callback is not None:
         callback(stage, done)
+
+
+def _uncertain_windows(words: list[Word], duration: float) -> tuple[tuple[float, float], ...]:
+    """Route poor acoustic support to recovery, never to a semantic accent."""
+    windows = []
+    for start in range(0, int(duration) + 1, int(RECOVERY_WINDOW_SECONDS)):
+        end = min(duration, start + RECOVERY_WINDOW_SECONDS)
+        if end <= start:
+            continue
+        block = [w for w in words if start <= (w.asr_start if w.asr_start is not None else w.start) < end]
+        weak = sum(w.alignment_score is not None and w.alignment_score < .1 for w in block)
+        if weak >= 3 or (weak >= 2 and weak / len(block) >= .15):
+            windows.append((float(start), end))
+    return tuple(windows)
+
+
+def _unsupported_word_indices(words: list[Word]) -> set[int]:
+    """Require weak word and utterance evidence before deleting speech.
+
+    Music can defeat the English CTC recognizer even on a correctly decoded
+    question. Corroborating utterance evidence protects those short words;
+    its low individual CTC score still disqualifies an accent.
+    """
+    from src._2_speech.caption_chunker import spoken_phrase_ranges
+    rejected = set()
+    for phrase in spoken_phrase_ranges(words):
+        scores = [words[i].alignment_score for i in phrase if words[i].alignment_score is not None]
+        supported = (scores and sum(scores) / len(scores) >= .1) or (
+            sum(words[i].confidence for i in phrase) / len(phrase) >= .75)
+        if not supported:
+            rejected.update(i for i in phrase if words[i].alignment_score is not None
+                            and words[i].alignment_score < .1 and words[i].confidence < .5)
+    return rejected
+
+
+def _merge_recovery_words(primary: list[Word], corroboration: list[Word],
+                          recovery: list[Word]) -> list[Word]:
+    """Replace overlapping phrases, retaining primary speech in recovery gaps.
+
+    An omission is not a no-speech verdict. A corroborated VAD phrase may refine
+    the primary decode in a gap, but absent corroboration cannot erase it.
+    VAD-only music inventions cannot be added.
+    Recovery retains authority over competing decodes at the same occurrence.
+    """
+    from src._2_speech.caption_chunker import spoken_phrase_ranges
+    token = lambda w: ''.join(c.lower() for c in w.text if c.isalnum())
+
+    def overlaps(utterance: list[Word], words: list[Word]) -> bool:
+        low, high = min(w.start for w in utterance), max(w.end for w in utterance)
+        return any(w.start < high and w.end > low for w in words)
+
+    result = list(recovery)
+    for phrase in spoken_phrase_ranges(corroboration):
+        utterance = [corroboration[i] for i in phrase]
+        if overlaps(utterance, recovery):
+            continue
+        agreed = sum(any(token(w) == token(p) and abs(w.start - p.start) <= .35
+                         for p in primary) for w in utterance)
+        if agreed >= 3 and agreed / len(utterance) >= .5:
+            result.extend(utterance)
+    for phrase in spoken_phrase_ranges(primary):
+        utterance = [primary[i] for i in phrase]
+        if not overlaps(utterance, result):
+            result.extend(utterance)
+    return sorted(result, key=lambda w: w.start)
 
 
 def _legacy_transcription_result(
@@ -201,6 +276,10 @@ def build_canonical_speech_plan(
     if transcription_callback is not None:
         transcription_callback(transcription.words)
     words = list(transcription.words)
+    primary = transcription
+    recovery_windows = ()
+    rejected_words = ()
+    corroboration_segments = ()
 
     script_applied = bool(transcript_path and words)
     script_hash = None
@@ -226,6 +305,43 @@ def build_canonical_speech_plan(
             alignment_state = "applied"
         else:
             alignment_state = "unsupported_language"
+
+        # Recovery is part of the real runtime, not injected test/legacy
+        # transcribers or supplied-script correction. CTC is a second opinion
+        # on content, not a replacement for decoder onset timestamps.
+        if (language.lower().startswith("en") and not script_applied and primary.segments
+                and (transcribe_fn is None or transcribe_fn is transcribe)):
+            from faster_whisper.audio import decode_audio
+            duration = len(decode_audio(str(transcription_audio_path), sampling_rate=16000)) / 16000
+            recovery_windows = _uncertain_windows(words, duration)
+            if recovery_windows:
+                try:
+                    recovery = recover_uncertain_windows(transcription_audio_path, recovery_windows, language=language)
+                except OSError as exc:
+                    warnings.warn(f"Offline ASR recovery unavailable; retaining primary decode: {exc}", RuntimeWarning)
+                    recovery_windows = ()
+                else:
+                    # The same primary model with VAD is a corroborating view,
+                    # never a destructive transcript replacement. It can hear
+                    # soundtrack vocals the recovery decoder skips, while the
+                    # original unfiltered view guards against VAD-only lyrics.
+                    corroboration = transcribe_with_provenance(transcription_audio_path,
+                        **{**transcription_kwargs, "speech_timing": False},
+                        vad_parameters={"min_silence_duration_ms": 100, "speech_pad_ms": 30})
+                    corroboration_segments = corroboration.segments
+                    in_window = lambda w: any(start <= w.start < end
+                                              for start, end in recovery_windows)
+                    recovered = _merge_recovery_words(list(primary.words),
+                        [w for w in corroboration.words if in_window(w)],
+                        [w for w in recovery.words if in_window(w)])
+                    words = align_words_fn(alignment_audio_path, normalize_numeric_words(recovered), language=language)
+                    transcription = recovery
+                    alignment_state = "recovered"
+            # A weak letter alignment by itself cannot veto speech under music:
+            # require corroborating decoder uncertainty. Record the decision.
+            rejected = _unsupported_word_indices(words)
+            rejected_words = tuple(words[i].text for i in sorted(rejected))
+            words = [w for i, w in enumerate(words) if i not in rejected]
 
     words = normalize_transcript_words(words)
     canonical_words = tuple(
@@ -253,6 +369,13 @@ def build_canonical_speech_plan(
         alignment_language=language,
         alignment_state=alignment_state,
         normalization_stages=NORMALIZATION_STAGES,
+        primary_model=primary.effective_model,
+        primary_device=primary.effective_device,
+        primary_compute_type=primary.effective_compute_type,
+        recovery_windows=recovery_windows,
+        transcription_segments=(*primary.segments, *transcription.segments) if recovery_windows else primary.segments,
+        rejected_words=rejected_words,
+        corroboration_segments=corroboration_segments,
     )
     return CanonicalSpeechPlan(
         schema_version=SPEECH_PLAN_SCHEMA_VERSION,

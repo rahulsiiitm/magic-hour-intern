@@ -1,0 +1,618 @@
+{
+ "source": "assets/inputs/real_steel.mp4",
+ "source_sha256": "fea0660658096b3089ceffdaff0ab7b3c502a317e7f71eefcfdabc94c502b3c3",
+ "provenance": "Large-v3-turbo transcript, corrected and confirmed by ear by Rahul on 2026-10-11. 35.99-37.81 s was rewritten as 'Atom! That's right. A-T-O-M.' Words from 13-19 s come from the VAD-filtered decode, which heard speech turbo missed.",
+ "timing_note": "Word timings are machine estimates (large-v3-turbo, or the VAD-filtered decode where noted). Only the word text was checked by ear, so treat start times as accurate to about 0.3 s. 'You can't hear' (15.92-16.46 s) overlaps the 13-19 s lines in time; it is kept in spoken order before 'me, you can see.'",
+ "words": [
+  {
+   "word": "I",
+   "start": 0.0,
+   "end": 0.12
+  },
+  {
+   "word": "gotta",
+   "start": 0.12,
+   "end": 0.28
+  },
+  {
+   "word": "tell",
+   "start": 0.28,
+   "end": 0.56
+  },
+  {
+   "word": "you",
+   "start": 0.56,
+   "end": 0.68
+  },
+  {
+   "word": "folks,",
+   "start": 0.68,
+   "end": 0.96
+  },
+  {
+   "word": "the",
+   "start": 1.08,
+   "end": 1.18
+  },
+  {
+   "word": "champ",
+   "start": 1.18,
+   "end": 1.62
+  },
+  {
+   "word": "looks",
+   "start": 1.62,
+   "end": 2.24
+  },
+  {
+   "word": "tired!",
+   "start": 2.24,
+   "end": 2.76
+  },
+  {
+   "word": "This",
+   "start": 3.0,
+   "end": 3.3
+  },
+  {
+   "word": "robot",
+   "start": 3.3,
+   "end": 3.76
+  },
+  {
+   "word": "seems",
+   "start": 3.76,
+   "end": 4.08
+  },
+  {
+   "word": "to",
+   "start": 4.08,
+   "end": 4.26
+  },
+  {
+   "word": "be",
+   "start": 4.26,
+   "end": 4.4
+  },
+  {
+   "word": "running",
+   "start": 4.4,
+   "end": 4.68
+  },
+  {
+   "word": "on",
+   "start": 4.68,
+   "end": 4.92
+  },
+  {
+   "word": "empty!",
+   "start": 4.92,
+   "end": 5.28
+  },
+  {
+   "word": "I",
+   "start": 7.54,
+   "end": 8.14
+  },
+  {
+   "word": "don't",
+   "start": 8.14,
+   "end": 8.48
+  },
+  {
+   "word": "believe",
+   "start": 8.48,
+   "end": 8.76
+  },
+  {
+   "word": "it!",
+   "start": 8.76,
+   "end": 9.1
+  },
+  {
+   "word": "Adam",
+   "start": 9.28,
+   "end": 9.66
+  },
+  {
+   "word": "is",
+   "start": 9.66,
+   "end": 9.88
+  },
+  {
+   "word": "taunting",
+   "start": 9.88,
+   "end": 10.46
+  },
+  {
+   "word": "Zoom!",
+   "start": 10.46,
+   "end": 10.76
+  },
+  {
+   "word": "He's",
+   "start": 10.86,
+   "end": 11.14
+  },
+  {
+   "word": "actually",
+   "start": 11.14,
+   "end": 11.74
+  },
+  {
+   "word": "asking",
+   "start": 11.74,
+   "end": 12.16
+  },
+  {
+   "word": "for",
+   "start": 12.16,
+   "end": 12.56
+  },
+  {
+   "word": "more!",
+   "start": 12.56,
+   "end": 12.86
+  },
+  {
+   "word": "I",
+   "start": 13.04,
+   "end": 13.06
+  },
+  {
+   "word": "know",
+   "start": 13.06,
+   "end": 13.42
+  },
+  {
+   "word": "how",
+   "start": 13.42,
+   "end": 13.62
+  },
+  {
+   "word": "to",
+   "start": 13.62,
+   "end": 13.74
+  },
+  {
+   "word": "hold.",
+   "start": 13.74,
+   "end": 13.94
+  },
+  {
+   "word": "Just",
+   "start": 14.18,
+   "end": 14.26
+  },
+  {
+   "word": "out",
+   "start": 14.26,
+   "end": 14.36
+  },
+  {
+   "word": "based",
+   "start": 14.53,
+   "end": 14.77
+  },
+  {
+   "word": "on",
+   "start": 14.77,
+   "end": 14.91
+  },
+  {
+   "word": "me",
+   "start": 14.91,
+   "end": 15.03
+  },
+  {
+   "word": "having",
+   "start": 15.03,
+   "end": 15.15
+  },
+  {
+   "word": "on",
+   "start": 15.15,
+   "end": 15.29
+  },
+  {
+   "word": "hot",
+   "start": 15.29,
+   "end": 15.49
+  },
+  {
+   "word": "choke.",
+   "start": 15.49,
+   "end": 15.77
+  },
+  {
+   "word": "I'm",
+   "start": 16.28,
+   "end": 16.36
+  },
+  {
+   "word": "running",
+   "start": 16.36,
+   "end": 16.46
+  },
+  {
+   "word": "around",
+   "start": 16.46,
+   "end": 16.74
+  },
+  {
+   "word": "in",
+   "start": 16.74,
+   "end": 16.88
+  },
+  {
+   "word": "a",
+   "start": 16.88,
+   "end": 16.98
+  },
+  {
+   "word": "live.",
+   "start": 16.98,
+   "end": 17.16
+  },
+  {
+   "word": "I",
+   "start": 17.38,
+   "end": 17.38
+  },
+  {
+   "word": "know",
+   "start": 17.38,
+   "end": 17.5
+  },
+  {
+   "word": "they",
+   "start": 17.5,
+   "end": 17.66
+  },
+  {
+   "word": "be",
+   "start": 17.66,
+   "end": 17.8
+  },
+  {
+   "word": "tired",
+   "start": 17.8,
+   "end": 18.0
+  },
+  {
+   "word": "of",
+   "start": 18.0,
+   "end": 18.12
+  },
+  {
+   "word": "me.",
+   "start": 18.12,
+   "end": 18.88
+  },
+  {
+   "word": "You",
+   "start": 15.92,
+   "end": 16.32
+  },
+  {
+   "word": "can't",
+   "start": 16.32,
+   "end": 16.46
+  },
+  {
+   "word": "hear",
+   "start": 16.46,
+   "end": 20.4
+  },
+  {
+   "word": "me,",
+   "start": 20.4,
+   "end": 20.64
+  },
+  {
+   "word": "you",
+   "start": 20.7,
+   "end": 20.92
+  },
+  {
+   "word": "can",
+   "start": 20.92,
+   "end": 21.22
+  },
+  {
+   "word": "see.",
+   "start": 21.22,
+   "end": 21.54
+  },
+  {
+   "word": "Watch.",
+   "start": 21.86,
+   "end": 22.44
+  },
+  {
+   "word": "Me.",
+   "start": 22.78,
+   "end": 23.38
+  },
+  {
+   "word": "Watch.",
+   "start": 23.88,
+   "end": 24.42
+  },
+  {
+   "word": "Me.",
+   "start": 25.18,
+   "end": 25.78
+  },
+  {
+   "word": "I",
+   "start": 30.0,
+   "end": 30.02
+  },
+  {
+   "word": "don't",
+   "start": 30.02,
+   "end": 30.2
+  },
+  {
+   "word": "know",
+   "start": 30.2,
+   "end": 30.34
+  },
+  {
+   "word": "what",
+   "start": 30.34,
+   "end": 30.52
+  },
+  {
+   "word": "it",
+   "start": 30.52,
+   "end": 30.58
+  },
+  {
+   "word": "is",
+   "start": 30.58,
+   "end": 30.68
+  },
+  {
+   "word": "to",
+   "start": 30.68,
+   "end": 30.76
+  },
+  {
+   "word": "me.",
+   "start": 30.76,
+   "end": 30.94
+  },
+  {
+   "word": "Uh,",
+   "start": 31.08,
+   "end": 31.14
+  },
+  {
+   "word": "come",
+   "start": 31.28,
+   "end": 31.44
+  },
+  {
+   "word": "to",
+   "start": 31.44,
+   "end": 31.66
+  },
+  {
+   "word": "Overlord.",
+   "start": 31.66,
+   "end": 32.26
+  },
+  {
+   "word": "But",
+   "start": 32.46,
+   "end": 32.6
+  },
+  {
+   "word": "none",
+   "start": 32.6,
+   "end": 32.86
+  },
+  {
+   "word": "of",
+   "start": 32.86,
+   "end": 33.0
+  },
+  {
+   "word": "her",
+   "start": 33.0,
+   "end": 33.14
+  },
+  {
+   "word": "bad",
+   "start": 33.14,
+   "end": 33.36
+  },
+  {
+   "word": "answer",
+   "start": 33.36,
+   "end": 33.62
+  },
+  {
+   "word": "for",
+   "start": 33.62,
+   "end": 33.92
+  },
+  {
+   "word": "her",
+   "start": 33.92,
+   "end": 34.04
+  },
+  {
+   "word": "to",
+   "start": 34.04,
+   "end": 34.12
+  },
+  {
+   "word": "leave.",
+   "start": 34.12,
+   "end": 34.18
+  },
+  {
+   "word": "Remember",
+   "start": 34.96,
+   "end": 35.32
+  },
+  {
+   "word": "this",
+   "start": 35.32,
+   "end": 35.6
+  },
+  {
+   "word": "thing?",
+   "start": 35.6,
+   "end": 36.14
+  },
+  {
+   "word": "Atom!",
+   "start": 35.99,
+   "end": 36.6
+  },
+  {
+   "word": "That's",
+   "start": 36.75,
+   "end": 36.9
+  },
+  {
+   "word": "right.",
+   "start": 36.9,
+   "end": 37.09
+  },
+  {
+   "word": "A",
+   "start": 37.37,
+   "end": 37.48
+  },
+  {
+   "word": "T",
+   "start": 37.48,
+   "end": 37.59
+  },
+  {
+   "word": "O",
+   "start": 37.59,
+   "end": 37.7
+  },
+  {
+   "word": "M.",
+   "start": 37.7,
+   "end": 37.81
+  },
+  {
+   "word": "And",
+   "start": 39.02,
+   "end": 39.3
+  },
+  {
+   "word": "by",
+   "start": 39.3,
+   "end": 39.44
+  },
+  {
+   "word": "the,",
+   "start": 39.44,
+   "end": 39.52
+  },
+  {
+   "word": "tell",
+   "start": 39.62,
+   "end": 39.76
+  },
+  {
+   "word": "me",
+   "start": 39.76,
+   "end": 39.88
+  },
+  {
+   "word": "who",
+   "start": 39.88,
+   "end": 40.02
+  },
+  {
+   "word": "fucking",
+   "start": 40.02,
+   "end": 40.26
+  },
+  {
+   "word": "will",
+   "start": 40.26,
+   "end": 40.42
+  },
+  {
+   "word": "we?",
+   "start": 40.42,
+   "end": 40.6
+  },
+  {
+   "word": "Uh",
+   "start": 41.72,
+   "end": 42.08
+  },
+  {
+   "word": "-huh.",
+   "start": 42.08,
+   "end": 42.2
+  },
+  {
+   "word": "Come",
+   "start": 42.54,
+   "end": 42.54
+  },
+  {
+   "word": "on,",
+   "start": 42.54,
+   "end": 42.76
+  },
+  {
+   "word": "I'm",
+   "start": 42.76,
+   "end": 42.94
+  },
+  {
+   "word": "sorry,",
+   "start": 42.94,
+   "end": 43.12
+  },
+  {
+   "word": "man.",
+   "start": 43.26,
+   "end": 43.32
+  },
+  {
+   "word": "What's",
+   "start": 43.52,
+   "end": 43.76
+  },
+  {
+   "word": "your",
+   "start": 43.76,
+   "end": 43.88
+  },
+  {
+   "word": "name?",
+   "start": 43.88,
+   "end": 43.88
+  },
+  {
+   "word": "What's",
+   "start": 44.26,
+   "end": 44.62
+  },
+  {
+   "word": "your",
+   "start": 44.62,
+   "end": 44.7
+  },
+  {
+   "word": "name?",
+   "start": 44.7,
+   "end": 44.76
+  }
+ ]
+}
