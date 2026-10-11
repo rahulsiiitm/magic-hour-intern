@@ -102,6 +102,13 @@ class CaptionTemplateSpec:
     # Reading line pinned at this fraction of frame width for the block's left
     # text edge (tscaps horizontalAlign left). None keeps it centered.
     reading_line_left: float | None = None
+    # Share of a face box a reading-line block may cover before it must move.
+    # None keeps the planner default (only substantial coverage counts).
+    reading_line_face_overlap: float | None = None
+    # One or two huge display words chosen by Redline's acoustic phrase stress
+    # over small quiet support rows (src._3_creative.style.
+    # stressed_headline_treatments). False leaves every existing template unchanged.
+    stressed_headline_grammar: bool = False
 
 
 LAUNCH_TEMPLATE_IDS = (
@@ -240,7 +247,7 @@ TEMPLATE_CATALOG["sara"] = CaptionTemplateSpec(
 # frame-exact final export.
 # Exit: PROMOTE after template-window benchmark plus human review pass (then
 # fold into a launch template revision), otherwise DELETE this entry.
-EXPERIMENTAL_TEMPLATE_IDS = ("redline_keyframe_motion", "milo", "ezra")
+EXPERIMENTAL_TEMPLATE_IDS = ("redline_keyframe_motion", "milo", "ezra", "pastor")
 TEMPLATE_CATALOG["redline_keyframe_motion"] = replace(
     TEMPLATE_CATALOG["redline_kinetic"], template_id="redline_keyframe_motion", version=1,
     keyframe_motion="kinetic_punch")
@@ -299,6 +306,36 @@ TEMPLATE_CATALOG["ezra"] = CaptionTemplateSpec(
         normal_reveal_scale=1., highlight_reveal_scale=1.,
         highlight_reveal_kind="fade", word_reveal_delay_ms=0, perceptual_word_offset_ms=0,
         provenance=MotionProvenance(source="preset", reasons=("template:ezra",))),
+)
+
+# Experiment. Owner: Pastor template thread. Redline revision 8 speech
+# grammar (segmentation, acoustic phrase stress, punch splits, per-word onset
+# reveal) with its own look: the stressed word (plus one adjacent content
+# word) as a huge upper-case Anton headline in yellow, the rest as small quiet
+# lower-case support beneath it, held on a top reading line that moves only
+# for verified face/occupancy conflicts. Headline words pop in from below.
+# Status: explicit CLI selection only, like milo.
+# Exit: PROMOTE into LAUNCH_TEMPLATE_IDS after the template-window benchmark
+# plus human review pass, otherwise DELETE the entry, preset, palette, motion
+# preset and treatment.
+TEMPLATE_CATALOG["pastor"] = replace(
+    TEMPLATE_CATALOG["redline_kinetic"], template_id="pastor",
+    preset=CAPTION_STYLE_PRESETS[CaptionStylePresetName.PASTOR],
+    version=1, palette_id=PaletteId.PASTOR_YELLOW, max_lines=3,
+    composition=CaptionCompositionPolicy(),
+    default_placement=PlacementPolicyType.MIDDLE_CENTER_SAFE,
+    preferred_regions=("middle-center",),
+    kinetic_grammar=False, stressed_headline_grammar=True, block_readability=True,
+    reading_line_placement=True, reading_line_anchor=("top", .12),
+    # The top band is where faces are: any real overlap moves the block.
+    reading_line_face_overlap=.01,
+    keyframe_motion="pastor_pop",
+    motion=MotionStylePlan(caption_enter_enabled=False,
+        caption_enter_scale_start=1., caption_enter_y_offset_ratio=0.,
+        word_reveal_duration_ms=40., highlight_reveal_duration_ms=40.,
+        normal_reveal_scale=1., highlight_reveal_scale=1.,
+        highlight_reveal_kind="fade", word_reveal_delay_ms=0, perceptual_word_offset_ms=0,
+        provenance=MotionProvenance(source="preset", reasons=("template:pastor",))),
 )
 
 FALLBACK_TEMPLATE_ID = "normal-subtitle"

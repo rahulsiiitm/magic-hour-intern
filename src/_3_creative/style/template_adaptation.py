@@ -50,7 +50,7 @@ def apply_template_execution_settings(style, layout, template, video_info=None, 
                         opening_fade_duration_ms=0, black_glow_enabled=False,
                         optical_core_glow_enabled=False, accent_active_only=False)
         layout = replace(layout, min_scale=1., max_scale=1.)
-    if template.kinetic_grammar or template.handwritten_grammar:
+    if template.kinetic_grammar or template.handwritten_grammar or template.stressed_headline_grammar:
         style = replace(style, normal_scale=1., active_scale_delta=0.,
                         creative_accent_roles=(), opening_fade_duration_ms=0,
                         black_glow_enabled=False, optical_core_glow_enabled=False,
@@ -66,6 +66,12 @@ def apply_template_execution_settings(style, layout, template, video_info=None, 
         style = replace(style, perceptual_word_offset_ms=0,
                         neutral_accent_punctuation=True,
                         outline_width=0, outline_alpha=0,
+                        backplate_enabled=False, backplate_alpha=0)
+    if template.stressed_headline_grammar:
+        # Redline's onset-locked reveal and clean type (soft shadow only);
+        # colors and roles are sealed per word, so punctuation keeps its word's color.
+        style = replace(style, perceptual_word_offset_ms=0, numeric_font_path=style.font_path,
+                        white_glow_enabled=False, outline_width=0, outline_alpha=0,
                         backplate_enabled=False, backplate_alpha=0)
     if template.handwritten_grammar:
         style = replace(style, outline_width=0, outline_alpha=0,
@@ -166,7 +172,8 @@ def adapt_template_plans(plans, template, word_prominence=None, *, style=None, l
             raise ValueError("Stack planning requires resolved style, layout and video dimensions")
         from .stacked_treatments import compile_stacked_treatments
         return compile_stacked_treatments(plans,template,style,layout,video_info)
-    if template.kinetic_grammar and plans and all(p.design_intensity for p in plans):
+    if (template.kinetic_grammar or template.stressed_headline_grammar) and plans and all(
+            p.design_intensity for p in plans):
         return list(plans)
     if template.handwritten_grammar and plans and all(
             any(reason.startswith("handwritten:") for reason in p.prominence_reasons)
@@ -200,7 +207,7 @@ def adapt_template_plans(plans, template, word_prominence=None, *, style=None, l
             style=style, layout=layout, video_info=video_info)
     if template.emphasis_threshold is None:
         return list(plans)
-    if template.kinetic_grammar:
+    if template.kinetic_grammar or template.stressed_headline_grammar:
         from src._2_speech.prominence import analyze_word_prominence
         from .redline_treatments import apply_redline_phrase_stress, compile_redline_treatments
         if not word_prominence:
@@ -211,7 +218,15 @@ def adapt_template_plans(plans, template, word_prominence=None, *, style=None, l
         if (len(plans) != len(word_prominence) or any(
                 len(p.caption.words) != len(row) for p, row in zip(plans, word_prominence))):
             raise ValueError('Redline stress evidence must match every caption word')
-        return compile_redline_treatments(apply_redline_phrase_stress(plans, word_prominence),
+        stressed = apply_redline_phrase_stress(plans, word_prominence)
+        if template.stressed_headline_grammar:
+            # Redline's landing split runs here, before the headline (which may
+            # add a companion word to the primary span) is resolved.
+            from .redline_treatments import split_punch_words
+            from .stressed_headline_treatments import compile_stressed_headline_treatments
+            return compile_stressed_headline_treatments(split_punch_words(stressed), template,
+                style=style, layout=layout, video_info=video_info)
+        return compile_redline_treatments(stressed,
             template, style=style, layout=layout, video_info=video_info)
     ranked = resolve_phrase_prominence(plans, category=None, word_prominence=word_prominence,
         primary_threshold=template.emphasis_threshold, keyword_threshold=float("inf"))

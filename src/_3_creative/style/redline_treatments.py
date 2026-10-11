@@ -92,10 +92,8 @@ def split_punch_words(plans, word_prominence=None):
     return result
 
 
-def compile_redline_treatments(plans, template, *, style=None, layout=None, video_info=None):
-    palette = resolve_palette(template.palette_id)
-    body = str(FONT_REGISTRY[template.preset.primary_font].path)
-    hero = str(FONT_REGISTRY[template.preset.hero_font].path)
+def select_hero_blocks(plans, template):
+    """Rare strongest accents: hero_fraction of blocks, hero_gap_seconds apart."""
     eligible = sorted((i for i, p in enumerate(plans) if p.primary_span
                        and p.hero_score >= template.hero_threshold),
                       key=lambda i: (-plans[i].hero_score, i))
@@ -106,6 +104,14 @@ def compile_redline_treatments(plans, template, *, style=None, layout=None, vide
         if all(abs(plans[i].caption.start-plans[j].caption.start) >= template.hero_gap_seconds
                for j in heroes):
             heroes.append(i)
+    return heroes
+
+
+def compile_redline_treatments(plans, template, *, style=None, layout=None, video_info=None):
+    palette = resolve_palette(template.palette_id)
+    body = str(FONT_REGISTRY[template.preset.primary_font].path)
+    hero = str(FONT_REGISTRY[template.preset.hero_font].path)
+    heroes = select_hero_blocks(plans, template)
     result = []
     for i, plan in enumerate(plans):
         key = plan.primary_span[0] if plan.primary_span else None

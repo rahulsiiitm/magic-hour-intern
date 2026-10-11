@@ -560,6 +560,9 @@ def run_pipeline(
             resolved_style, resolved_layout = apply_template_execution_settings(
                 resolved_style, resolved_layout, template_selection.template, video_info,
                 platform=config.platform)
+            if config.pastor_stroke:
+                from src._3_creative.style.stressed_headline_treatments import apply_headline_stroke
+                resolved_style = apply_headline_stroke(resolved_style, template_selection.template)
         if is_normal_mode:
             resolved_style = replace(resolved_style, editorial_word_limit=0)
         if (
@@ -875,7 +878,8 @@ def run_pipeline(
             if creative_profile is not None:
                 plans = assign_semantic_roles(plans, creative_profile)
             prominence_audio = audio_path if Path(audio_path).is_file() else input_path
-            acoustic_primary = bool(template_selection and template_selection.template.kinetic_grammar)
+            acoustic_primary = bool(template_selection and (template_selection.template.kinetic_grammar
+                                    or template_selection.template.stressed_headline_grammar))
             try:
                 word_prominence = analyze_word_prominence(
                     prominence_audio, plans, acoustic_primary=acoustic_primary)
@@ -1179,7 +1183,9 @@ def run_pipeline(
                                         config.platform, video_info.width, video_info.height),
                                     anchor=template_selection.template.reading_line_anchor,
                                     anchor_inset=shadow_padding(resolved_style),
-                                    left=template_selection.template.reading_line_left)
+                                    left=template_selection.template.reading_line_left,
+                                    **({"face_overlap": template_selection.template.reading_line_face_overlap}
+                                       if template_selection.template.reading_line_face_overlap is not None else {}))
                                 planner_type = "reading-line"
                                 if (template_selection.template.landscape_face_side
                                         and video_info.width > video_info.height):

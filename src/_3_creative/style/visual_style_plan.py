@@ -334,9 +334,10 @@ def resolve_visual_style_plan(
         important_role="accent",
     )
 
-    # Redline, Handwritten and Sara use clean type: no stroke and no optical
-    # core glow; their own shadow (and Sara's glows) separate text from the frame.
-    large_display = provenance.preset_name == "redline_kinetic"
+    # Redline, Pastor, Handwritten and Sara use clean type: no stroke and no
+    # optical core glow; their own shadow (and Sara's glows) separate text from
+    # the frame. Pastor's optional thin stroke is its own authored color.
+    large_display = provenance.preset_name in ("redline_kinetic", "pastor")
     no_edge = large_display or provenance.preset_name in ("handwritten_hero", "sara")
     if no_edge:
         edge = replace(edge, treatment="stroke", width_px=0,

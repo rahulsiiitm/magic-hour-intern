@@ -1031,7 +1031,8 @@ def finalize_creative_plan(draft, *, states, plans, style, layout, video_info,
     states, geometry = approve_execution_geometry(
         states, plans, video_info, style, layout,
         fit_rest_only=template is not None and (template.anchor_word_grammar
-                                                or template.isolated_word_grammar))
+                                                or template.isolated_word_grammar
+                                                or template.stressed_headline_grammar))
     safety["approved_geometry"] = geometry
     source_hash = media_sha256(source_video)
     compositor = dict(compositor or {}, strict_execution=True)

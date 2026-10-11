@@ -17,6 +17,7 @@ The public renderer-generation selector has been removed.
 | `redline_keyframe_motion` | Redline revision 8 plus the `kinetic_punch` keyframe motion preset | Conditional: experiment; CLI only; acceptance pending |
 | `milo` | tscaps Milo recreation: Lobster small words over a giant Anton difference-blended last word; landscape face-side composition | Conditional: revision 2 design accepted; CLI only; not production certified |
 | `ezra` | tscaps Ezra recreation: left-aligned Inter lines around one isolated Playfair Display word; landscape face-side composition | Conditional: revision 2 experiment; CLI only; acceptance pending |
+| `pastor` | One or two huge yellow Anton stressed words over small quiet lower-case support, top reading line, pop-from-below headline motion | Conditional: revision 1 experiment; CLI only; degrades on crowded close-ups with oversized headlines |
 
 Status vocabulary: **stable** describes the established conventional mode;
 **conditional** requires the stated review or content constraints; **unstable**
@@ -26,7 +27,6 @@ Branch-only templates are excluded from the active catalog above:
 
 | ID | Branch | Status |
 |---|---|---|
-| `pastor` | `codex/pastor-template` (#18) | Unstable: placement acceptance pending; kept separate from main |
 | `glow_script` | `veed-glow-script` | Unstable: caption timing and bright-background glow require revalidation |
 
 `style/template_registry.py` owns identity, revisions, placement vocabulary,
@@ -567,6 +567,50 @@ Evaluation: `benchmarks/evaluations/captions/ezra_rev1.json` and
 `LAUNCH_TEMPLATE_IDS` after human review of those renders against tscaps
 references, otherwise DELETE the entry, preset, motion preset and treatment.
 
+## Pastor (experiment)
+
+Owner module: `style/stressed_headline_treatments.py`; preset `PASTOR`;
+palette `PASTOR_YELLOW`; motion preset `pastor_pop`. The look follows the
+Pastor row of the project's caption-style comparison sheet; the headline motion
+borrows Submagic's newer Hormozi entrance. It is not a frame-matched
+reference recreation.
+
+- Speech grammar is Redline revision 8's, unchanged: segmentation (weak
+  boundary words, four-word blocks, released hanging words), acoustic phrase
+  stress (`apply_redline_phrase_stress`, including its `stress:unavailable`
+  semantic fallback), the landing punch split and onset-locked per-word reveal
+  (no perceptual offset). Word objects and timestamps never change.
+- Headline: the block's stressed word, joined by one adjacent content word
+  when both are content words of at most 14 letters together ("BREAK HABITS").
+  Bundled Anton, upper case, `#F2E14C`, 3.4x the support size (3.9x on Redline's
+  rare hero blocks: 10% of blocks, 6 s apart). It sits on its own upper row and
+  is the caption's primary span.
+- Support: every other word, in spoken order, beneath the headline (.3em
+  gap) in bundled Montserrat SemiBold, lower case (display only, via
+  `ResolvedWordStyle.lowercase`), soft yellow `#F4EBB0`. A block with no
+  stressed word is support only. Support wider than the canvas wraps into two
+  balanced rows; a too-wide headline shrinks on its own (down to 50%) before the
+  whole block shrinks.
+- Readability: a slight soft shadow; no outline, glow or backing. Contrast uses
+  Redline's large-display policy. `--pastor-stroke` adds a thin stroke in the
+  headline yellow (5% of the support size, at least 2 px) to every word.
+- Placement: the reading-line planner with the block's top edge at 12% of the
+  height inside the platform safe area, moving only vertically for verified
+  face/occupancy conflicts. Any overlap above 1% of a confident face box is a
+  conflict (`reading_line_face_overlap`; other reading-line templates keep the
+  planner's 20%), so the block drops below a face in the top band. On a
+  centred single-speaker landscape shot (Tom) that puts captions in the lower
+  middle, over the body. Filler and headline stay in one block; the support
+  rows are lower in frame only within it.
+- Motion (`pastor_pop`): each headline word scales .7 -> 1.08 -> 1 from .5
+  opacity while rising .35em with a slight upward overshoot, 220 ms from its
+  own onset; support words fade from .65 over 80 ms. Final geometry approval
+  measures the settled block (`fit_rest_only`); the plan exports frame-exact.
+
+Exit: PROMOTE into `LAUNCH_TEMPLATE_IDS` after the template-window benchmark
+and human review, otherwise DELETE the entry, preset, palette, motion preset,
+treatment, `lowercase` role and `--pastor-stroke`.
+
 ## Keyframe motion (experiment)
 
 `motion/keyframe_motion.py` describes motion as data: easing, keyframe tracks
@@ -577,7 +621,7 @@ the compositor's overlay clock (`compositor.overlay_frame_clock`) into
 frame-aligned states that keep the layout's geometry and word onsets.
 
 A template opts in with `CaptionTemplateSpec.keyframe_motion`. Only the
-experiments `redline_keyframe_motion` and `milo` do; every other template keeps its
+experiments `redline_keyframe_motion`, `milo`, `ezra` and `pastor` do; every other template keeps its
 layout reveal and exports bit-identically. For that template the pipeline
 reserves the preset's motion extent in face-side placement, re-animates the
 layout states before contrast/readability approval, and saves

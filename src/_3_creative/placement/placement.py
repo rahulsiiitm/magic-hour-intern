@@ -1116,7 +1116,7 @@ class PlacementPlanner:
         return planned
 
     def plan_reading_line(self, captions, analyses, caption_sizes, *, safe_area, anchor=None,
-                          anchor_inset=0, left=None):
+                          anchor_inset=0, left=None, face_overlap=READING_LINE_FACE_OVERLAP):
         """Hold every block on one horizontally centered reading line.
 
         The primary position centers each block on a lower-middle line inside
@@ -1133,7 +1133,8 @@ class PlacementPlanner:
         anchored edge is the text box rather than its shadow margin. ``left``
         pins the text box's left edge at that fraction of frame width instead
         of centering; a block that would cross the right safe inset moves left
-        only as far as needed (never past the frame edge).
+        only as far as needed (never past the frame edge). ``face_overlap`` is
+        the share of a face box the block must cover to count as occlusion.
         """
         if len(captions) != len(caption_sizes):
             raise ValueError("Every caption must have one measured bounding box.")
@@ -1142,12 +1143,12 @@ class PlacementPlanner:
         track, self.occupancy_track = self.occupancy_track, _without_background_planes(self.occupancy_track)
         try:
             return self._plan_reading_line(captions, analyses, timestamps, caption_sizes,
-                                           safe_area, anchor, anchor_inset, left)
+                                           safe_area, anchor, anchor_inset, left, face_overlap)
         finally:
             self.occupancy_track = track
 
     def _plan_reading_line(self, captions, analyses, timestamps, caption_sizes, safe_area, anchor, anchor_inset,
-                           left=None):
+                           left=None, face_overlap=READING_LINE_FACE_OVERLAP):
         portrait = self.video.height > self.video.width
         line = (READING_LINE_PORTRAIT if portrait else READING_LINE_LANDSCAPE) * self.video.height
         top = int(np.ceil(self.video.height * safe_area.top))
@@ -1183,7 +1184,7 @@ class PlacementPlanner:
                     probe = Placement(name, x - gap, placement.y - gap, width + 2 * gap, height + 2 * gap)
                     (_, _, cost_map, excluded, _, count, hard, affected) = self._apply_occupancy_filter(
                         [probe], {name: probe}, start, end)
-                    face = self._face_presence(placement, frames)
+                    face = self._face_presence(placement, frames, face_overlap)
                     cost = cost_map.get(name, 0.)
                     blocked = ("hard-occupancy" if excluded else "occupancy-cost"
                                if cost >= READING_LINE_COST_CONFLICT else "face-occlusion"
@@ -1249,7 +1250,7 @@ class PlacementPlanner:
         return [d.box for d in getattr(frame, "face_directions", ())
                 if d.confidence >= READING_LINE_FACE_CONFIDENCE]
 
-    def _face_presence(self, placement, frames):
+    def _face_presence(self, placement, frames, face_overlap=READING_LINE_FACE_OVERLAP):
         """Share of frames in which the padded block covers a verified face.
 
         Detector boxes already include a forehead/chin margin, so grazing that
@@ -1266,7 +1267,7 @@ class PlacementPlanner:
             bx0, by0 = box[0] * self.video.width, box[1] * self.video.height
             bx1, by1 = box[2] * self.video.width, box[3] * self.video.height
             overlap = max(0., min(x1, bx1) - max(x0, bx0)) * max(0., min(y1, by1) - max(y0, by0))
-            return overlap >= READING_LINE_FACE_OVERLAP * max(1., (bx1 - bx0) * (by1 - by0))
+            return overlap >= face_overlap * max(1., (bx1 - bx0) * (by1 - by0))
 
         hits = sum(any(covered(box) for box in self._verified_faces(frame)) for frame in frames)
         return hits / len(frames)
