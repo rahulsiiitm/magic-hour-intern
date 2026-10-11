@@ -733,11 +733,12 @@ class PipelineConfig:
 
     def __post_init__(self) -> None:
         from .._3_creative.planning.creative_planning.provider import resolve_local_model, resolve_local_vision_model
-        # The subject palette never runs for an explicit template, so it does
-        # not compete with Sara's placement.
+        # Contextual planning (ai_creative) and the subject palette never run
+        # for an explicit template, so neither competes with Sara's placement.
+        # A replayed CreativePlan still does: it carries its own placement.
         competing_sara_route = bool(
             self.layout_position_is_manual or self.placement_engine != "legacy"
-            or self.ai_creative or self.behind_subject
+            or self.behind_subject
             or self.creative_plan or self.subtitle_mode == "normal")
         if self.sara_placement_policy is None:
             self.sara_placement_policy = ("face-side" if self.caption_style_preset == "sara"

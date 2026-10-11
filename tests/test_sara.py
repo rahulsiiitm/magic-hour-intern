@@ -252,16 +252,18 @@ def test_sara_defaults_to_face_side_and_explicit_policy_rejects_competing_routes
     def config(**kw):
         return PipelineConfig('input.mp4','output.mp4',StyleConfig(),LayoutConfig(),**kw)
     # Automatic creative Sara follows Redline placement, including Studio's palette flags.
+    # The CLI's default --ai-creative skips contextual planning for an explicit template.
     for default in [config(caption_style_preset='sara'),
-                    config(caption_style_preset='sara',ai_palette=True,ai_vision=True)]:
+                    config(caption_style_preset='sara',ai_palette=True,ai_vision=True),
+                    config(caption_style_preset='sara',ai_creative=True)]:
         assert default.sara_placement_policy=='face-side'
         assert default.smart_placement and default.smart_placement_is_manual
     assert config(caption_style_preset='sara',sara_placement_policy='classic').sara_placement_policy=='classic'
     assert config(caption_style_preset='redline_kinetic').sara_placement_policy=='classic'
-    for route in [{'layout_position_is_manual':True},{'subtitle_mode':'normal'},{'ai_creative':True}]:
+    for route in [{'layout_position_is_manual':True},{'subtitle_mode':'normal'},{'behind_subject':True}]:
         assert config(caption_style_preset='sara',**route).sara_placement_policy=='classic'
     for override in [{'caption_style_preset':'redline_kinetic'},{'placement_engine':'spatiotemporal'},
-                     {'layout_position_is_manual':True},{'ai_creative':True},{'subtitle_mode':'normal'}]:
+                     {'layout_position_is_manual':True},{'behind_subject':True},{'subtitle_mode':'normal'}]:
         with pytest.raises(ValueError):
             PipelineConfig('input.mp4','output.mp4',StyleConfig(),LayoutConfig(),**({'caption_style_preset':'sara','sara_placement_policy':'face-side'}|override))
 

@@ -355,10 +355,11 @@ reported as verified-safe. Transient YuNet boxes on hands or objects (seen on th
 window) are still treated as faces: ignoring them would not make a position
 verified, so such blocks stay unverified pending a separate vision-quality
 evaluation.
-A competing manual, spatiotemporal, contextual (`--ai-creative`/CreativePlan),
-behind-subject or Normal route keeps Classic by default and rejects an explicit
-face-side request. The subject palette never runs for an explicit template, so
-it does not prevent face-side placement.
+A competing manual, spatiotemporal, CreativePlan replay, behind-subject or
+Normal route keeps Classic by default and rejects an explicit face-side request.
+Contextual planning (`--ai-creative`, on by default in the CLI) and the subject
+palette never run for an explicit template, so they do not prevent face-side
+placement.
 Sara Classic uses the stable reading-line planner with the same evidence
 policy: confident YuNet faces, hard/strong-cost occupancy, platform safe areas,
 the smallest vertical shift on the centered axis and a two-block return. Moves
