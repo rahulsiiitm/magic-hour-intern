@@ -39,6 +39,11 @@ This project addresses each of those as a first-class step:
 - **Design:** each template recreates one proven commercial caption style with
   high fidelity (fonts, hierarchy, glow, rhythm and motion), not a loose
   reinterpretation.
+- **Redline emphasis:** every spoken phrase gets its strongest measured acoustic
+  beat in red. Loudness, pitch elevation/rise and syllable-adjusted duration rank
+  words after phrase contour removal; near ties favor the phrase-final content
+  word, and function words need a clear acoustic margin. Missing audio uses a
+  recorded fallback.
 - **Reproducibility:** decisions are sealed into a CreativePlan; approved plans
   replay without inference.
 

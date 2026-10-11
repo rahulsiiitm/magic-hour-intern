@@ -12,6 +12,7 @@ import numpy as np
 
 from src.core.models import CaptionPlan, SemanticFontRole, Word
 from .prosody import decode_audio_mono, pitch_hz, robust_baseline
+from .caption_chunker import spoken_phrase_ranges
 
 
 _STOP_WORDS = frozenset({
@@ -20,6 +21,18 @@ _STOP_WORDS = frozenset({
     "me", "my", "of", "on", "or", "our", "she", "so", "that", "the",
     "their", "them", "they", "this", "to", "us", "was", "we", "were",
     "what", "when", "with", "you", "your",
+})
+
+# Acoustic lead given to a phrase's last content word (default nuclear accent).
+NUCLEAR_ACCENT_LEAD = .02
+
+# These can carry contrastive stress, but need stronger evidence than content words.
+_STRESS_MARGIN_WORDS = _STOP_WORDS | frozenset({
+    "am", "been", "being", "do", "does", "did", "have", "has", "had",
+    "here", "there", "these", "those", "who", "which", "how", "all",
+    "oh", "let", "don", "can", "could", "would", "should", "will",
+    "pretty", "very", "really", "quite", "rather", "just",
+    "mam", "ma", "sir", "mr", "mrs", "ms", "miss", "madam",
 })
 
 
@@ -32,6 +45,11 @@ class WordProsody:
     pause_before: float = 0.0
     pause_after: float = 0.0
     confidence: float = 0.0
+    rms_dbfs: float | None = None
+    pitch_rise_semitones: float | None = None
+    pitch_peak_semitones: float | None = None
+    pitch_median_semitones: float | None = None
+    duration_per_syllable: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -45,6 +63,10 @@ class WordProminence:
     role: SemanticFontRole
     selected: bool = False
     reasons: tuple[str, ...] = ()
+    acoustic_confidence: float = 0.0
+    rms_dbfs: float | None = None
+    pitch_rise_semitones: float | None = None
+    duration_seconds: float = 0.0
 
 
 def _clamp(value: float, low: float = 0.0, high: float = 1.0) -> float:
@@ -69,6 +91,7 @@ def _extract_word_prosody(
     words: Sequence[Word],
     *,
     sample_rate: int,
+    acoustic_primary: bool = False,
 ) -> list[WordProsody]:
     samples = (
         decode_audio_mono(audio, sample_rate=sample_rate)
@@ -78,14 +101,20 @@ def _extract_word_prosody(
     if samples.ndim != 1 or not len(samples) or not np.isfinite(samples).all():
         return [WordProsody() for _ in words]
 
+    # Words use the normalized media clock; decoded sample zero may start later.
+    offset = 0.0
+    if acoustic_primary and isinstance(audio, (str, Path)):
+        from .alignment import _audio_time_offset
+        offset = _audio_time_offset(audio)
+
     durations = np.array([max(0.0, word.end - word.start) for word in words])
     duration_base = robust_baseline(durations[durations > 0], 0.08)
     energies: list[float] = []
     pitches: list[float] = []
     segments: list[np.ndarray] = []
     for word in words:
-        start = max(0, round(word.start * sample_rate))
-        end = min(len(samples), round(word.end * sample_rate))
+        start = max(0, round((word.start - offset) * sample_rate))
+        end = max(start, min(len(samples), round((word.end - offset) * sample_rate)))
         segment = samples[start:end]
         segments.append(segment)
         rms = float(np.sqrt(np.mean(segment ** 2))) if len(segment) else 0.0
@@ -131,6 +160,19 @@ def _extract_word_prosody(
         after = max(0.0, words[index + 1].start - word.end) if index + 1 < len(words) else 0.0
         coverage = min(1.0, len(segment) / max(1, round(duration * sample_rate))) if duration else 0.0
         confidence = _clamp(coverage * min(1.0, duration / 0.18) * _unit(energy))
+        rise = peak = median = None
+        syllables = max(1, len(re.findall(
+            r"[aeiouy]+", re.sub(r"e$", "", re.sub(r"[^a-z]", "", word.text.lower())))))
+        if acoustic_primary:
+            window, hop = round(.04 * sample_rate), round(.01 * sample_rate)
+            voiced = [pitch_hz(segment[j:j + window], sample_rate)
+                      for j in range(0, max(0, len(segment) - window + 1), hop)]
+            semitones = np.array([12.0 * math.log2(p) for p in voiced if p is not None])
+            if len(semitones) >= 3:
+                third = max(1, len(semitones) // 3)
+                rise = float(np.median(semitones[-third:]) - np.median(semitones[:third]))
+                peak, median = float(np.percentile(semitones, 90)), float(np.median(semitones))
+            confidence = coverage * min(1.0, duration / .08) if energies[index] > -60 else 0.0
         results.append(WordProsody(
             relative_energy=_clamp(energy, -1.0, 1.0),
             relative_pitch=relative_pitch,
@@ -139,6 +181,11 @@ def _extract_word_prosody(
             pause_before=_clamp(before / 0.45),
             pause_after=_clamp(after / 0.45),
             confidence=confidence,
+            rms_dbfs=energies[index],
+            pitch_rise_semitones=rise,
+            pitch_peak_semitones=peak,
+            pitch_median_semitones=median,
+            duration_per_syllable=duration / syllables,
         ))
     return results
 
@@ -225,21 +272,114 @@ def select_caption_prominence(
     )
 
 
+def _phrase_residuals(values: Sequence[float | None]) -> np.ndarray:
+    """Remove a linear phrase contour, retaining missing measurements as NaN."""
+    values = np.asarray(values, dtype=float)
+    valid = np.isfinite(values)
+    residuals = np.full(len(values), np.nan)
+    if valid.any():
+        position = np.arange(len(values), dtype=float)[valid]
+        centered = position - position.mean()
+        slope = float(centered @ (values[valid] - values[valid].mean()) /
+                      (centered @ centered)) if len(position) > 1 else 0.0
+        residuals[valid] = values[valid] - (values[valid].mean() + slope * centered)
+    return residuals
+
+
+def _score_acoustic_phrases(
+    words: list[Word], signals: Sequence[WordProsody], scores: Sequence[WordProminence],
+) -> list[WordProminence]:
+    """Rank local stress after removing phrase-level energy/pitch contours.
+
+    Duration per syllable and pitch each contribute 35%, RMS 30%. Pitch uses
+    80% detrended peak and 20% within-word rise. Missing pitch is neutral.
+    The last content word gets a 0.02 lead, the default English nuclear accent;
+    a non-final word must beat it by more. Semantic score breaks exact ties.
+    Grammatical/degree/honorific words require a 0.10 acoustic margin over the
+    strongest eligible content word.
+    """
+    result = list(scores)
+    for phrase in spoken_phrase_ranges(words):
+        energy_residuals = _phrase_residuals([signals[i].rms_dbfs for i in phrase])
+        pitch_residuals = _phrase_residuals([signals[i].pitch_peak_semitones for i in phrase])
+        energy = robust_baseline(energy_residuals, 3.0)
+        duration = robust_baseline([signals[i].duration_per_syllable for i in phrase], .06)
+        pitch = robust_baseline(pitch_residuals, 1.8)
+        eligible = []
+        for i in phrase:
+            signal = signals[i]
+            elapsed = words[i].end - words[i].start
+            trustworthy = words[i].alignment_score is None or words[i].alignment_score >= .1
+            valid = (trustworthy and signal.confidence >= .5 and signal.rms_dbfs is not None
+                     and math.isfinite(signal.rms_dbfs)
+                     and (elapsed >= .12 - 1e-6 or signal.duration_per_syllable >= .08 - 1e-6))
+            acoustic = .5
+            if valid:
+                local = i - phrase.start
+                e = _unit((energy_residuals[local] - energy['median']) / (3 * energy['scale']))
+                d = _unit((signal.duration_per_syllable - duration['median']) / (3 * duration['scale']))
+                p = .5
+                if math.isfinite(pitch_residuals[local]):
+                    peak = _unit((pitch_residuals[local] - pitch['median']) / (3 * pitch['scale']))
+                    rise = _unit(max(0.0, signal.pitch_rise_semitones or 0.0) / 6.0)
+                    p = .8 * peak + .2 * rise
+                acoustic = .30 * e + .35 * p + .35 * d
+                eligible.append(i)
+            result[i] = replace(scores[i], score=acoustic, acoustic_score=acoustic,
+                acoustic_confidence=signal.confidence if valid else 0.0,
+                rms_dbfs=signal.rms_dbfs, pitch_rise_semitones=signal.pitch_rise_semitones,
+                duration_seconds=words[i].end - words[i].start, selected=False,
+                reasons=('stress:measured' if valid else 'stress:unavailable',))
+        content = [i for i in eligible if _token(words[i].text) not in _STRESS_MARGIN_WORDS]
+        candidates = eligible
+        if content:
+            best_content = max(result[i].acoustic_score for i in content)
+            candidates = [i for i in eligible if i in content or
+                          result[i].acoustic_score >= best_content + .10 - 1e-9]
+        if candidates:
+            # Compare only the surviving candidates, so a function word cannot
+            # escape its 0.10 gate through the nuclear-accent lead.
+            nuclear = max(content) if content else None
+            winner = max(candidates, key=lambda i: (
+                round(result[i].acoustic_score + (NUCLEAR_ACCENT_LEAD if i == nuclear else 0.), 6),
+                i == nuclear, result[i].semantic_score, -i))
+        else:
+            # Preserve phrase coverage when the audio has no eligible evidence.
+            trusted = [i for i in phrase if words[i].alignment_score is None or words[i].alignment_score >= .1]
+            if not trusted:
+                continue  # No accent may certify unsupported words over music.
+            fallback_content = [i for i in trusted if _token(words[i].text) not in _STRESS_MARGIN_WORDS]
+            winner = max(fallback_content or trusted, key=lambda i: (result[i].semantic_score, -i))
+        result[winner] = replace(result[winner], selected=True,
+            reasons=(*result[winner].reasons, 'stress:phrase-winner'))
+    return result
+
+
 def analyze_word_prominence(
     audio: str | Path | np.ndarray,
     plans: Sequence[CaptionPlan],
     *,
     sample_rate: int = 16000,
+    acoustic_primary: bool = False,
 ) -> tuple[tuple[WordProminence, ...], ...]:
-    """Score every caption word and enforce a restrained emphasis budget."""
+    """Score words with the generic budget or one acoustic winner per phrase."""
     words = _word_intervals(plans)
-    signals = _extract_word_prosody(audio, words, sample_rate=sample_rate)
+    signals = _extract_word_prosody(audio, words, sample_rate=sample_rate,
+                                   acoustic_primary=acoustic_primary)
     results = []
     offset = 0
     for plan in plans:
         count = len(plan.caption.words)
         results.append(_score_plan(plan, signals[offset:offset + count]))
         offset += count
+    if acoustic_primary:
+        scored = _score_acoustic_phrases(words, signals, [s for row in results for s in row])
+        offset, results = 0, []
+        for plan in plans:
+            count = len(plan.caption.words)
+            results.append(tuple(scored[offset:offset + count]))
+            offset += count
+        return tuple(results)
     selected = sorted(
         (
             (caption_index, item)

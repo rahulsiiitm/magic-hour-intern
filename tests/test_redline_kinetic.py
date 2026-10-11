@@ -27,6 +27,44 @@ def fixture():
     return template, video, style, layout, plans
 
 
+def test_acoustic_phrase_accents_preserve_selected_repeat_coverage_across_blocks():
+    import numpy as np
+    from src._2_speech.prominence import analyze_word_prominence
+    template, _, _, _, _ = fixture()
+    words = [Word('power',0.,.2),Word('win.',.2,.4),
+             Word('power',.5,.7),Word('win.',.7,.9)]
+    plans = analyze_captions([Caption([w]) for w in words])
+    audio = np.zeros(16000)
+    for i,w in enumerate(words):
+        a,b = round(w.start*16000),round(w.end*16000)
+        audio[a:b] = (.8 if i%2==0 else .05)*np.sin(2*np.pi*180*np.arange(b-a)/16000)
+    scores = analyze_word_prominence(audio,plans,acoustic_primary=True)
+    # Selection is tested in speech tests; exercise the downstream contract here.
+    scores = tuple(tuple(replace(s, selected=i%2==0, acoustic_score=.8,
+                                 acoustic_confidence=1.) for s in row)
+                   for i,row in enumerate(scores))
+    adapted = adapt_template_plans(plans,template,scores)
+    assert [p.caption.words[p.primary_span[0]].text for p in adapted if p.primary_span] == ['power','power']
+    assert [w for p in adapted for w in p.caption.words] == words
+    assert all(p.resolved_word_styles[p.primary_span[0]].color == '#FD060A'
+               for p in adapted if p.primary_span)
+    assert adapted == adapt_template_plans(adapted,template,scores)
+
+
+def test_acoustic_phrase_boundaries_inside_a_visual_block_keep_both_beats():
+    import numpy as np
+    from src._2_speech.prominence import analyze_word_prominence
+    from src._3_creative.style.redline_treatments import split_punch_words
+    template, _, _, _, _ = fixture()
+    words = [Word('No.',0.,.2),Word('Yes.',.3,.5)]
+    plans = analyze_captions([Caption(words)])
+    scores = analyze_word_prominence(np.array([]),plans,acoustic_primary=True)
+    adapted = adapt_template_plans(plans,template,scores)
+    assert len(adapted) == 2
+    assert all(p.primary_span == (0,) and 'stress:unavailable' in p.prominence_reasons for p in adapted)
+    assert [w for p in split_punch_words(adapted,scores) for w in p.caption.words] == words
+
+
 def test_canonical_identity_faces_palette_and_no_genre_selection():
     template, _, style, layout, _ = fixture()
     assert len(LAUNCH_TEMPLATE_IDS) == 7 and template.version == 8
@@ -40,7 +78,7 @@ def test_canonical_identity_faces_palette_and_no_genre_selection():
     assert not FONT_REGISTRY[template.preset.primary_font].is_alias
     assert style.uppercase and style.font_color == '#FFFFFF' and style.highlight_color == '#FD060A'
     assert layout.max_lines == 3
-    # 1-4 word blocks: up to half may carry red, spaced by onset time.
+    # Legacy generic-template fields do not gate Redline phrase coverage.
     assert template.emphasis_fraction == .5 and template.emphasis_gap_seconds == 1.0
     assert not template.motion.caption_enter_enabled and template.motion.normal_reveal_scale == 1
     assert template.motion.highlight_reveal_scale == .96 and template.motion.caption_enter_y_offset_ratio == 0
@@ -54,20 +92,22 @@ def test_canonical_identity_faces_palette_and_no_genre_selection():
 
 def test_energy_budget_recovery_compositions_and_speech_integrity():
     template, _, _, _, plans = fixture()
-    # Controlled prominence evidence exercises every approved grammar without
-    # relying on an ML model or changing source speech.
-    ranked = [replace(p, primary_span=(len(p.caption.words)-1,), hero_score=20.-i*.1)
-              for i,p in enumerate(plans)]
-    with patch('src._3_creative.style.template_adaptation.resolve_phrase_prominence', return_value=ranked), patch('src._3_creative.style.redline_treatments.recover_redline_focus', return_value=ranked):
-        adapted = adapt_template_plans(plans, template)
+    from src._2_speech.prominence import WordProminence
+    from src.core.models import SemanticFontRole
+    # One controlled acoustic beat per spoken phrase, with a separate hero budget.
+    evidence = [tuple(WordProminence(k,w.text,.8,.8,0.,0.,SemanticFontRole.BASE,
+        selected=k==len(p.caption.words)-1, reasons=('stress:measured','stress:phrase-winner')
+        if k==len(p.caption.words)-1 else ('stress:measured',), acoustic_confidence=1.)
+        for k,w in enumerate(p.caption.words)) for p in plans]
+    adapted = adapt_template_plans(plans, template, evidence)
     assert adapted == adapt_template_plans(adapted, template)
     strong = [i for i,p in enumerate(adapted) if p.design_intensity != 'BASE']
     heroes = [i for i,p in enumerate(adapted) if p.design_intensity == 'HERO']
-    assert len(strong) <= floor(len(plans)*template.emphasis_fraction) and len(heroes) <= floor(len(plans)*.10)
+    assert len(strong) == len(plans) and len(heroes) <= floor(len(plans)*.10)
     assert heroes and all(adapted[b].caption.start-adapted[a].caption.start >= template.emphasis_gap_seconds for a,b in zip(strong,strong[1:]))
     assert all(adapted[b].caption.start-adapted[a].caption.start >= 6 for a,b in zip(heroes,heroes[1:]))
     assert [p.caption for p in adapted] == [p.caption for p in plans]
-    assert {'BASE','ACCENT','HERO'} == {p.design_intensity for p in adapted}
+    assert {'ACCENT','HERO'} == {p.design_intensity for p in adapted}
     assert len({p.design_composition for p in adapted}) >= 3
     for p in adapted:
         assert len(p.resolved_word_styles) == len(p.caption.words)
@@ -114,14 +154,18 @@ def test_behind_subject_is_optional_hero_only_and_confidence_gated():
     assert gate_redline_occlusion([rejected], evidence) == [rejected]
 
 
-def test_generic_context_does_not_consume_hero_budget():
+def test_hero_budget_uses_strength_without_lexical_exclusion():
     from src._3_creative.style.redline_treatments import compile_redline_treatments
     template, _, _, _, plans = fixture()
-    weak = replace(plans[0],caption=Caption([Word('represents',0.,1.)]),primary_span=(0,),hero_score=99.)
+    loud = replace(plans[0],caption=Caption([Word('represents',0.,1.)]),primary_span=(0,),hero_score=18.)
     strong = replace(plans[1],caption=Caption([Word('Transformation',3.,4.)]),primary_span=(0,),hero_score=20.)
-    resolved = compile_redline_treatments([weak,strong,*plans[2:]],template)
+    resolved = compile_redline_treatments([loud,strong,*plans[2:]],template)
     assert resolved[0].design_intensity == 'ACCENT'
     assert resolved[1].design_intensity == 'HERO' and resolved[1].design_composition == 'isolated_hero'
+    # The stronger generic word can also win; hero rarity/spacing stays bounded.
+    resolved = compile_redline_treatments([replace(loud, hero_score=21.),strong,*plans[2:]],template)
+    assert resolved[0].design_intensity == 'HERO'
+    assert resolved[1].design_intensity == 'ACCENT'
 
 
 def test_plan_rejects_invalid_compiled_roles():
@@ -208,36 +252,6 @@ def test_short_first_word_is_visible_at_speech_onset_without_timing_rewrite():
     assert compiled[0].caption == plans[0].caption
 
 
-def test_redline_focus_prefers_spoken_information_not_word_length():
-    from src._3_creative.style.redline_treatments import select_redline_focus
-    from types import SimpleNamespace
-    _, _, _, _, plans = fixture()
-    def phrase(text):
-        return replace(plans[0], caption=Caption([Word(w, i*.2, (i+1)*.2)
-                       for i,w in enumerate(text.split())]))
-    assert select_redline_focus(phrase('realized things changed'), [0, 2]) == 2
-    assert select_redline_focus(phrase('social anxiety'), [0, 1]) == 1
-    assert select_redline_focus(phrase('16 inch display'), [0, 2]) == 0
-    assert select_redline_focus(phrase('realized'), [0]) is None
-    # Spoken focus examples from the supplied F1 reference. These verify the
-    # general tie-break; production does not contain a list of trailer words.
-    assert select_redline_focus(phrase('missed his shot'), [0, 2]) == 2
-    assert select_redline_focus(phrase('teams better'), [0, 1]) == 1
-    assert select_redline_focus(phrase('for combat'), [1]) == 1
-    # Revision 8: end focus is the default; topic lexicons no longer outrank it.
-    assert select_redline_focus(phrase('the power of ambition'), [1, 3]) == 3
-    assert select_redline_focus(phrase('my mom was pretty'), [1, 3]) == 1
-    # Only measured acoustic stress may move focus, and only by a clear margin.
-    # The combined prominence score (semantics + phrase position) is not acoustic.
-    combined_only = [SimpleNamespace(score=.9, acoustic_score=.5), SimpleNamespace(score=.2, acoustic_score=.5)]
-    assert select_redline_focus(phrase('meaningful action'), [0, 1], combined_only) == 1
-    stressed = [SimpleNamespace(score=.5, acoustic_score=.69), SimpleNamespace(score=.5, acoustic_score=.5),
-                SimpleNamespace(score=.5, acoustic_score=.48)]
-    assert select_redline_focus(phrase('double 16 inch'), [0, 1, 2], stressed) == 0
-    slight = [SimpleNamespace(score=.5, acoustic_score=.61), SimpleNamespace(score=.5, acoustic_score=.57)]
-    assert select_redline_focus(phrase('meaningful action'), [0, 1], slight) == 1
-
-
 def test_long_support_reflows_before_small_scale_and_keeps_real_weight():
     from src._3_creative.style.redline_treatments import compile_redline_treatments
     template, video, style, layout, plans = fixture()
@@ -256,23 +270,18 @@ def test_long_support_reflows_before_small_scale_and_keeps_real_weight():
     assert FONT_REGISTRY[template.preset.primary_font].weight == 800
 
 
-def test_complete_phrase_recovers_power_word_outside_generic_span():
-    from src._3_creative.style.redline_treatments import recover_redline_focus
+def test_semantic_fallback_covers_every_phrase_without_changing_words():
     template, _, _, _, plans = fixture()
     source = replace(plans[0], caption=Caption([
         Word('represents',0.,.3), Word('real',.3,.6), Word('power',.6,1.)]),
-        primary_span=(0,),hero_score=12.)
-    recovered = recover_redline_focus([source])[0]
-    assert recovered.primary_span == (2,)
-    assert recovered.caption == source.caption
-    # Full adaptation retains the video-wide rarity / separation budget.
+        keyword_indices=(2,), semantic_font_roles=(), hero_score=100.)
     inputs = [replace(source,caption=Caption([replace(w,start=w.start+i*3,end=w.end+i*3)
                for w in source.caption.words])) for i in range(10)]
     result = adapt_template_plans(inputs,template)
-    strong = [i for i,p in enumerate(result) if p.primary_span]
-    assert 1 <= len(strong) <= floor(10*template.emphasis_fraction)
-    assert all(result[i].primary_span == (2,) for i in strong)
-    assert all(result[b].caption.start-result[a].caption.start >= template.emphasis_gap_seconds for a,b in zip(strong,strong[1:]))
+    assert len(result) == 10 and all(p.primary_span == (2,) for p in result)
+    assert [p.caption for p in result] == [p.caption for p in inputs]
+    assert all('stress:unavailable' in p.prominence_reasons for p in result)
+    assert all(p.design_intensity == 'ACCENT' for p in result)
 
 
 def test_redline_readability_adds_no_edge_or_backing():
@@ -339,15 +348,6 @@ def test_compound_and_filler_grammar_preserves_speech():
     assert result[1].design_composition=='inline_build'
     assert len(result[2].resolved_lines)==1
     assert result[2].resolved_lines[0].indices==tuple(range(2))
-
-
-def test_generic_label_does_not_outrank_meaningful_claim():
-    from src._3_creative.style.redline_treatments import recover_redline_focus,select_redline_focus
-    _,_,_,_,plans=fixture()
-    p=replace(plans[0],caption=Caption([Word('brand',0,.2),Word('power',.2,.4)]))
-    assert select_redline_focus(p,[0,1])==1
-    generic=replace(p,caption=Caption([Word('brand',0,.2)]),hero_score=9.)
-    assert recover_redline_focus([generic])[0].hero_score < 7
 
 
 def test_support_recovers_without_shrinking_measured_keyword():
@@ -631,19 +631,6 @@ def test_reading_line_keeps_clearance_from_card_edges():
     assert len({p.placement for p in placed}) == 1  # one shift, held: no oscillation
 
 
-def test_redline_stress_strengthens_meaning_without_inherited_generic_score():
-    from types import SimpleNamespace
-    from src._3_creative.style.redline_treatments import recover_redline_focus
-    _, _, _, _, plans = fixture()
-    source = replace(plans[0], caption=Caption([Word('memory',0.,.3), Word('listen',.3,.6)]), hero_score=100.)
-    neutral = recover_redline_focus([source])[0]
-    stressed = recover_redline_focus([source], [[SimpleNamespace(acoustic_score=.85), SimpleNamespace(acoustic_score=.99)]])[0]
-    assert neutral.primary_span == stressed.primary_span == (0,)
-    assert neutral.hero_score < stressed.hero_score < 100.
-    assert 'redline:measured-stress' in stressed.prominence_reasons
-    assert stressed.caption == source.caption
-
-
 def test_redline_restored_subject_pocket_is_stable_clear_and_preserves_speech():
     import numpy as np
     from src.core.models import FrameAnalysis, FaceDirectionEvidence
@@ -674,38 +661,6 @@ def test_redline_restored_subject_pocket_is_stable_clear_and_preserves_speech():
         for word in state.rendered_words:
             bounds = measure_rendered_word_bounds(state.visual_style or style,word)
             assert bounds[0] >= .55*video.width+min(video.width,video.height)*.025 or bounds[1] >= .4*video.height+min(video.width,video.height)*.025
-
-
-def test_redline_semantic_speech_evidence_recovers_meaningful_quiet_word():
-    from types import SimpleNamespace
-    from src._3_creative.style.redline_treatments import recover_redline_focus
-    _, _, _, _, plans = fixture()
-    source = replace(plans[0],caption=Caption([Word('a',0.,.3),Word('memory',.3,.6)]),hero_score=100.)
-    quiet = recover_redline_focus([source])[0]
-    supported = recover_redline_focus([source],[[SimpleNamespace(acoustic_score=.99,semantic_score=.99),SimpleNamespace(acoustic_score=.55,semantic_score=.78)]])[0]
-    assert quiet.hero_score < 7. <= supported.hero_score
-    assert supported.primary_span == (1,)
-    weak = recover_redline_focus([source],[[SimpleNamespace(acoustic_score=.5,semantic_score=.99),SimpleNamespace(acoustic_score=.5,semantic_score=.78)]])[0]
-    assert weak.hero_score == quiet.hero_score
-
-
-def test_redline_temporal_and_generic_verb_do_not_earn_red_from_stress():
-    from types import SimpleNamespace
-    from src._3_creative.style.redline_treatments import recover_redline_focus
-    _, _, _, _, plans = fixture()
-    for text in ('anymore','utilize'):
-        plan=replace(plans[0],caption=Caption([Word(text,0.,.3)]),hero_score=100.)
-        result=recover_redline_focus([plan],[[SimpleNamespace(acoustic_score=1.,semantic_score=1.)]])[0]
-        assert not result.primary_span and result.hero_score==0.
-
-
-def test_accent_family_is_not_repeated():
-    from src._3_creative.style.redline_treatments import repeats_accented_family
-    assert repeats_accented_family('ambitious', ['ambition'])
-    assert repeats_accented_family('CRAVING,', ['crave'])
-    assert not repeats_accented_family('memory', ['brothers', 'comedian,'])
-    assert not repeats_accented_family('the', ['them'])  # too short to be a word family
-    assert not repeats_accented_family('computer', ['company'])
 
 
 def test_spoken_landing_accent_becomes_its_own_punch_block():

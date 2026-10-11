@@ -168,30 +168,45 @@ its sealed reasons (`redline:side-rejected:` no-confident-face, pocket-too-small
 face-overlap, outside-safe-area or occupancy). No grid or additional object model is used. Unsatisfiable placement exports
 through the held lower-center fallback and records the reason as degraded.
 
-**Emphasis.** Focus defaults to the phrase's last eligible content word (English
-end focus: "the power of AMBITION"). Quantities and contrast/negation cues
-override it; topic lexicons (emotional, technical, emphasis words) only make a
-word eligible. Measured acoustic stress overrides both only when an eligible
-word's `acoustic_score` is at least .60 and .08 above the default ("DOUBLE 16
-inch"); the combined prominence score is not acoustic evidence. Degree words and
-honorifics (pretty, same, exact, Mam) never take focus. Generic labels stay
-below the strong threshold. The eligible score floor is 7. Power words a human editor reliably highlights
-(win, power, dream, love, never, everything, home, family, brain, money...;
-`REDLINE_POWER_WORDS`) are eligible at score 9 but do not move focus inside a
-phrase. Because blocks are 1-4 words, up to half of them may carry red, spaced
-by onset time (at least 1.0 s apart) rather than by block adjacency.
-Genuine measured acoustic stress strengthens the selected meaning itself;
-inherited neighboring scores and combined prominence are not acoustic evidence.
-Existing semantic support (.70 or higher) with acoustic support (.53 or higher)
-may meet the eligibility floor. Loud fillers remain excluded. A word family
-already in red ("ambition"/"ambitious", "crave"/"craving") is not accented
-again; the block's next-best word may carry the accent instead ("the POWER of
-ambition"). A local LLM (Qwen2.5-1.5B) was evaluated for word choice and
-rejected: it skipped most captions and misassigned words; selection stays
-deterministic. Hero budget and
-recovery rules are unchanged. Known limit: noun-noun compounds can take end focus where
-English stresses the first element ("nerve CELLS"); no part-of-speech model is
-used.
+**Emphasis.** Redline highlights the strongest measured acoustic word in every
+spoken phrase, even when the phrase spans multiple visual blocks. A phrase ends
+at sentence punctuation or a gap of at least 600 ms. Duration per estimated
+syllable contributes 35%, pitch 35%, and RMS 30%. Duration and pitch receive
+more weight because full-mix RMS can be dominated by music. Linear trends in
+RMS dBFS and pitch peak versus word position are removed independently in each
+phrase before robust residual normalization. Pitch uses 40 ms autocorrelation
+windows at 10 ms intervals, an 80% detrended 90th-percentile peak and 20%
+within-word rise. Missing pitch contributes neutral evidence. An acoustic
+candidate needs reliable audio and at least 120 ms total or 80 ms per estimated
+syllable. Two measured words leave no residual level/peak contrast after a linear
+fit; duration and within-word rise still distinguish them.
+
+The acoustic score is primary. The last content word of a phrase gets a 0.02
+lead (the default English nuclear accent); semantic score breaks exact ties.
+Function words, pronouns, degree words (including "pretty") and honorifics
+(including "Mam") need at least a 0.10 acoustic lead over the best eligible
+content word. An all-function phrase still receives one highlight. Repeated
+stems, global accent budgets and accent spacing do not remove selected beats.
+If a whole phrase has no usable acoustic interval, its best semantic content
+word receives the accent with `stress:unavailable` recorded. Direct planning
+without audio uses that same fallback. Other templates retain their policy.
+Words with CTC alignment confidence below 0.1 cannot receive either measured
+or fallback accents. A phrase whose every word lacks acoustic support remains
+unaccented; semantic meaning must not certify uncertain speech over music.
+Redline acoustic highlights run by default and do not require `--ai-audio`;
+the optional caption-motion prosody adapter is a separate feature.
+
+Source-track RMS and pitch can include music and overlapping voices: this is not
+vocal source separation. Incorrect ASR words or uncertain alignments also limit
+what the measurements can establish. Review the actual frames/audio alongside
+the phrase table; the score is a deterministic stress estimate, not human ground
+truth. A simple vowel-group estimate adjusts duration for syllable count and
+can be inaccurate for names and non-English speech.
+
+Hero size, rarity (at most 10% of blocks) and six-second spacing remain bounded.
+Hero strength follows the selected acoustic score, including generic words;
+normal accents cover every phrase. Word timestamps are unchanged, and the
+selected color/geometry is sealed before replay.
 
 **Segmentation.** The established greedy chunker runs unchanged. Redline adds
 modals and clause-opening pronouns (`weak_boundary_words`) to the boundary

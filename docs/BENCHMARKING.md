@@ -69,6 +69,18 @@ labelled ambiguous: RMS and VAD alone cannot establish every word boundary.
 Frame sampling may round an off-grid onset slightly early or late. Review
 the audio and saved frames alongside the measurements.
 
+The `accents --labels before after` command reports every sentence/breath group,
+its acoustic winner (RMS, pitch rise, duration and confidence), and each export's
+highlighted words in JSON and a Markdown table. Optional `expected_stress`
+annotations on manifest windows freeze each phrase text, accepted stress words,
+and label provenance. Agreement compares saved highlights against these hand
+labels; matching the selector's own winner is not an acceptance metric. Unlabelled
+phrases receive no agreement score. It uses the first export's word
+times and rejects different source hashes or changed words/timestamps. Missing
+pitch and unavailable acoustic intervals are explicit. A soundtrack with music
+is not an isolated vocal stem; review confidence and ASR quality before treating
+the ranking as perceived stress. Use the matching saved frames for pixel review.
+
 Visual acceptance also covers
 readability, position stability, hierarchy, accent naturalness, safe areas,
 phrase integrity and consistency; passing tests, hashes or geometry checks alone

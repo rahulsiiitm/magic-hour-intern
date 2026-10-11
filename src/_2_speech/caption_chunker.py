@@ -245,6 +245,17 @@ _CLAUSE_ENDS = tuple(base + quote for base in (
 _SENTENCE_ENDS = tuple(base + quote for base in _SENTENCE_BASES for quote in ("", *_CLOSING_QUOTES))
 
 
+def spoken_phrase_ranges(words: list[Word], *, pause_seconds: float = .6) -> list[range]:
+    """Sentence/breath groups across visual blocks, preserving word indices."""
+    result, start = [], 0
+    for index, word in enumerate(words):
+        if (is_strong_sentence_end(word.text) or index + 1 == len(words)
+                or words[index + 1].start - word.end >= pause_seconds):
+            result.append(range(start, index + 1))
+            start = index + 1
+    return result
+
+
 def chunk_clause_char_blocks(words: list[Word], *, min_chars: int, max_chars: int,
                              sentence_only: bool = False) -> list[Caption]:
     """Clause-bounded character-budget blocks (tscaps boundary + limit-by-chars).

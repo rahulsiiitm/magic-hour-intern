@@ -44,6 +44,15 @@ never cross the preceding aligned word's end; ambiguous connected speech and
 music beds retain CTC. Redline and Sara seal frame-exact ordinary compositing
 into the plan so fractional-rate exports and replay share one caption clock.
 
+For Redline, `prominence.py` measures word RMS, a 40 ms/10 ms pitch contour,
+and duration per estimated syllable on the same normalized media clock. It ranks
+within sentence/breath groups from `caption_chunker.py`, across visual blocks;
+RMS and pitch contours are detrended before scoring (35% duration, 35% pitch,
+30% RMS). The last content word gets a 0.02 nuclear-accent lead; function, degree and honorific
+words require a 0.10 lead over content words. `redline_treatments.py` seals one red
+word per phrase without repetition or global accent gates. Unavailable audio
+uses a recorded semantic fallback. Other templates retain their existing scoring.
+
 Manual CREATIVE prepares media, builds the analysis bundle and canonical speech
 plan, analyzes captions, resolves the explicit template, adapts its grammar with
 measured context, and calls `compile_creative_plan`. Decisions are projected through

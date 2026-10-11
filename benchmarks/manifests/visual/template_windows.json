@@ -63,7 +63,44 @@
       "known_source_overlays": [
         "handwritten name graphic (first seconds, top)"
       ],
-      "window_sha256": "6963a1f2098f24eabaac0043b7bada9d15af6f37a40f7b6b0726bb78084164d8"
+      "window_sha256": "6963a1f2098f24eabaac0043b7bada9d15af6f37a40f7b6b0726bb78084164d8",
+      "expected_stress": [
+        {
+          "phrase": "This is the brand new Asus ROG Zephyrus Duo.",
+          "words": [
+            "Duo"
+          ],
+          "annotation": "user hand label; Duo-only clarified after review, without selector retuning"
+        },
+        {
+          "phrase": "It's a 16 inch double 16 inch display gaming laptop.",
+          "words": [
+            "double"
+          ],
+          "annotation": "user hand label, fixed before selector revision"
+        },
+        {
+          "phrase": "It's a little on the heavy side, kind of like my first girlfriend.",
+          "words": [
+            "heavy"
+          ],
+          "annotation": "user hand label, fixed before selector revision"
+        },
+        {
+          "phrase": "But you have everything here.",
+          "words": [
+            "everything"
+          ],
+          "annotation": "user hand label, fixed before selector revision"
+        },
+        {
+          "phrase": "You have the new...",
+          "words": [
+            "new"
+          ],
+          "annotation": "provisional agent label; user correction requested"
+        }
+      ]
     },
     {
       "id": "asus_motion_12s",
@@ -115,7 +152,58 @@
         }
       ],
       "competitor_offset_definition": "export_timestamp = source_timestamp + offset_seconds (from outputs/four_way_comparison/alignment_report.json)",
-      "window_sha256": "79aa8f4224a66e7ae422d206b6572c2b4105a4113d3dd172e849db56f234d8ef"
+      "window_sha256": "79aa8f4224a66e7ae422d206b6572c2b4105a4113d3dd172e849db56f234d8ef",
+      "expected_stress": [
+        {
+          "phrase": "Here in the brain.",
+          "words": [
+            "brain"
+          ],
+          "annotation": "user hand label, fixed before selector revision"
+        },
+        {
+          "phrase": "And let's say this represents your craving for",
+          "words": [
+            "craving"
+          ],
+          "annotation": "user hand label, fixed before selector revision"
+        },
+        {
+          "phrase": "something you don't want to crave anymore.",
+          "words": [
+            "crave"
+          ],
+          "annotation": "provisional agent label; user correction requested"
+        },
+        {
+          "phrase": "Yeah, watching reels.",
+          "words": [
+            "reels"
+          ],
+          "annotation": "user hand label, fixed before selector revision"
+        },
+        {
+          "phrase": "And it's like binge watching random stuff.",
+          "words": [
+            "binge"
+          ],
+          "annotation": "user hand label, fixed before selector revision"
+        },
+        {
+          "phrase": "Oh, wow.",
+          "words": [
+            "wow"
+          ],
+          "annotation": "user hand label, fixed before selector revision"
+        },
+        {
+          "phrase": "Binge watch.",
+          "words": [
+            "Binge"
+          ],
+          "annotation": "user hand label, fixed before selector revision"
+        }
+      ]
     },
     {
       "id": "tom_clean_12s",

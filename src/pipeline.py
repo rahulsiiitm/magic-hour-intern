@@ -5,9 +5,12 @@ from __future__ import annotations
 import os
 import tempfile
 import time
+import warnings
 from dataclasses import asdict, replace
 from pathlib import Path
 from typing import Callable
+
+import numpy as np
 
 from src._3_creative.planning.caption_analysis import analyze_captions
 from src._3_creative.semantics.creative_profile import CreativeProfiler, assign_semantic_roles, sample_visual_intent
@@ -866,10 +869,19 @@ def run_pipeline(
             if creative_profile is not None:
                 plans = assign_semantic_roles(plans, creative_profile)
             prominence_audio = audio_path if Path(audio_path).is_file() else input_path
+            acoustic_primary = bool(template_selection and template_selection.template.kinetic_grammar)
             try:
-                word_prominence = analyze_word_prominence(prominence_audio, plans)
-            except Exception:
-                word_prominence = ()
+                word_prominence = analyze_word_prominence(
+                    prominence_audio, plans, acoustic_primary=acoustic_primary)
+            except Exception as exc:
+                # Emphasis is optional: an unreadable soundtrack must not fail the
+                # export. Kinetic templates keep one semantic winner per phrase.
+                warnings.warn(f"Acoustic word prominence unavailable; using semantic fallback: {exc}",
+                              RuntimeWarning)
+                word_prominence = (
+                    analyze_word_prominence(np.array([], dtype=float), plans, acoustic_primary=True)
+                    if acoustic_primary else ()
+                )
             # Day 16: Canonical single-point phrase prominence resolution
             plans = resolve_phrase_prominence(
                 plans,
@@ -893,6 +905,11 @@ def run_pipeline(
                     "caption_index": caption_index,
                     "word": item.text,
                     "score": round(item.score, 3),
+                    **({"acoustic_score": round(item.acoustic_score, 3),
+                        "acoustic_confidence": round(item.acoustic_confidence, 3),
+                        "rms_dbfs": item.rms_dbfs,
+                        "pitch_rise_semitones": item.pitch_rise_semitones,
+                        "duration_seconds": item.duration_seconds} if acoustic_primary else {}),
                     "reasons": item.reasons,
                 }
                 for caption_index, caption_scores in enumerate(word_prominence)

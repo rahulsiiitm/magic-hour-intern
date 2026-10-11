@@ -95,7 +95,8 @@ def test_pipeline_with_manual_content_format(tmp_path):
         content_format=ContentFormat.PRODUCT_DEMO,
     )
 
-    def prominence_scores(_audio, plans):
+    def prominence_scores(_audio, plans, *, acoustic_primary=False):
+        assert acoustic_primary is False  # Auto (non-kinetic) keeps generic scoring
         return tuple((WordProminence(
             0,
             plan.caption.words[0].text,
