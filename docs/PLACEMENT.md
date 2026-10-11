@@ -37,7 +37,8 @@ its text box (inside the measured effect padding) has its top edge at 62% of
 frame height, centered. Blocks move only for verified conflicts (confident
 faces, hard/strong-cost occupancy, safe areas), by the smallest vertical shift,
 and return after two clear blocks. This is Sara Classic
-(`--sara-placement-policy classic`, or any competing manual/contextual route).
+(`--sara-placement-policy classic`, or a competing manual, spatiotemporal,
+behind-subject, CreativePlan replay or Normal route).
 Automatic creative Sara defaults to face-side, which reuses Redline's YuNet face
 tracking, facing-side selection, lip axis and permitted reset rules. It moves
 Sara's complete unchanged composition; no Redline typography fitter runs.
