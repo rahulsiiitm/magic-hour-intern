@@ -153,8 +153,10 @@ def build_default_registry() -> OccupancyDetectorRegistry:
     """Build the default production registry with validated detectors."""
     from .detectors.transient_card import TransientCardDetector
     from .detectors.persistent_overlay import PersistentOverlayDetector
+    from .detectors.source_text import SourceTextRegionDetector
 
     registry = OccupancyDetectorRegistry()
     registry.register(TransientCardDetector())
     registry.register(PersistentOverlayDetector())
+    registry.register(SourceTextRegionDetector())
     return registry

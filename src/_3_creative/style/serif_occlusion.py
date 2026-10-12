@@ -42,7 +42,7 @@ def compile_headline_occlusion(states, plans, video, analyses, subject_records=N
         blocks.append(dict(start=start,end=finish,mode=mode,states=rows))
     return dict(behind_subject=any(b['mode']=="BEHIND_SUBJECT" for b in blocks),
         headline_blocks=tuple(blocks), frame_analyses=[replace(f,foreground_map=f.person_map,
-            clutter_map=None,motion_map=None,gray_map=None,chroma=None,face_map=None,
+            clutter_map=None,motion_map=None,gray_map=None,text_gray_map=None,chroma=None,face_map=None,
             face_boxes=(),product_map=None,product_boxes=()) for f in analyses],
         mask_dilate=2,mask_blur=5, headline_mask_min_confidence=MIN_CONFIDENCE,
         headline_mask_max_dropout_frames=MAX_DROPOUT_FRAMES)

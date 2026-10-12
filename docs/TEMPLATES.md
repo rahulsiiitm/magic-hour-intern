@@ -6,17 +6,28 @@ The public renderer-generation selector has been removed.
 
 | ID | Grammar | Status |
 |---|---|---|
-| `normal-subtitle` | Restrained body typography and conventional safe placement | Normal mode |
-| `inline_accent` | Inline typography with bounded active-word accent | Draft |
-| `serif_rail` | Measured separated support/headline groups and subject-aware rail | Draft |
-| `stacked_condensed` | Condensed stacked block, whole-caption reveal, difference blending | Draft |
-| `handwritten_hero` | Handwritten body with rare lime display-script HERO | Draft (revision 3) |
-| `redline_kinetic` | Subject-aware placement, kinetic support/hero treatment and red accent | Revision 8 face-side placement, constant dark edge, restrained emphasis |
-| `monochrome_microtype` | Quiet small typography and measured polarity protection | Draft |
-| `sara` | tscaps Sara recreation: IM Fell English, glow stack, balanced rows, per-word fade | Revision 3: design complete, conditional acceptance (not production certified) |
-| `redline_keyframe_motion` | Redline revision 8 plus the `kinetic_punch` keyframe motion preset | Experiment, not in the Studio list (see Keyframe motion) |
-| `milo` | tscaps Milo recreation: Lobster small words over a giant Anton difference-blended last word; landscape face-side composition | Revision 2 design complete, conditionally accepted (not production-certified); not in the Studio list (see Milo) |
-| `ezra` | tscaps Ezra recreation: left-aligned Inter lines around one isolated Playfair Display word; landscape face-side composition | Revision 2 (experiment); not in the Studio list (see Ezra) |
+| `normal-subtitle` | Restrained body typography and conventional safe placement | Stable: conventional Normal mode |
+| `inline_accent` | Inline typography with bounded active-word accent | Conditional: draft; product acceptance pending |
+| `serif_rail` | Measured separated support/headline groups and subject-aware rail | Conditional: draft; product acceptance pending |
+| `stacked_condensed` | Condensed stacked block, whole-caption reveal, difference blending | Conditional: draft; product acceptance pending |
+| `handwritten_hero` | Handwritten body with rare lime display-script HERO | Conditional: revision 3 draft; product acceptance pending |
+| `redline_kinetic` | Subject-aware placement, kinetic support/hero treatment and red accent | Conditional: revision 8; bounded placement fallbacks; product acceptance pending |
+| `monochrome_microtype` | Quiet small typography and measured polarity protection | Conditional: draft; product acceptance pending |
+| `sara` | tscaps Sara recreation: IM Fell English, glow stack, balanced rows, per-word fade | Conditional: revision 3 design accepted; not production certified |
+| `redline_keyframe_motion` | Redline revision 8 plus the `kinetic_punch` keyframe motion preset | Conditional: experiment; CLI only; acceptance pending |
+| `milo` | tscaps Milo recreation: Lobster small words over a giant Anton difference-blended last word; landscape face-side composition | Conditional: revision 2 design accepted; CLI only; not production certified |
+| `ezra` | tscaps Ezra recreation: left-aligned Inter lines around one isolated Playfair Display word; landscape face-side composition | Conditional: revision 2 experiment; CLI only; acceptance pending |
+
+Status vocabulary: **stable** describes the established conventional mode;
+**conditional** requires the stated review or content constraints; **unstable**
+has known unresolved behavior failures. These labels do not certify every input.
+
+Branch-only templates are excluded from the active catalog above:
+
+| ID | Branch | Status |
+|---|---|---|
+| `pastor` | `codex/pastor-template` (#18) | Unstable: placement acceptance pending; kept separate from main |
+| `glow_script` | `veed-glow-script` | Unstable: caption timing and bright-background glow require revalidation |
 
 `style/template_registry.py` owns identity, revisions, placement vocabulary,
 composition and motion. `style/caption_style_presets.py` supplies font/style
@@ -88,7 +99,7 @@ relative scale with .95 Kalam support. These are the selected all-handwritten
 composition-proof roles; no synthetic weight is used. Natural display casing is
 preserved. Whole-block fitting may reduce authored scales together, preserving
 relative hierarchy. Face-pocket fitting must retain at least 75% of authored
-scale and a 24px minimum; script HERO retains a minimum 2.0 base-relative scale
+scale and a 4.5% frame-height minimum; script HERO retains a minimum 2.0 base-relative scale
 unless its original measured canvas fit is already smaller. If no safe pocket
 can preserve these bounds, the original fitted group uses safe fallback.
 The existing 70ms opacity reveals remain unchanged.
@@ -160,8 +171,8 @@ away from the face), like a speech bubble, rather than centred in the free space
 A large red key word is reduced on its own first (100% down to 50% of its
 authored size) before the block is refitted. If the block still cannot fit
 beside the face (support >=55% of authored scale, the key word >=50% of its
-authored scale and at least 1.3x its support, everything >=24px), every block
-of that tracking epoch uses the shot's lower-center band (`epoch-side-fit-fallback`
+authored scale and at least 1.3x its support, everything >=4.5% frame height),
+every block of that tracking epoch uses the shot's lower-center band (`epoch-side-fit-fallback`
 for the blocks that would have fit), so captions never hop between the face side
 and the bottom within one shot. Those blocks are refitted for the band from their
 authored sizes rather than keeping a size shrunk for the pocket, so a punch word

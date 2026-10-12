@@ -103,7 +103,8 @@ class VisionAnalyzer:
             for frame in frames
             for frame_map in (frame.person_map, frame.foreground_map,
                               frame.clutter_map, frame.motion_map,
-                              frame.face_map, frame.product_map, frame.gray_map)
+                              frame.face_map, frame.product_map, frame.gray_map,
+                              frame.text_gray_map)
         )
         self._cache.pop(key, None)
         if size > self.CACHE_MAX_BYTES:
@@ -357,6 +358,9 @@ class VisionAnalyzer:
                     product_map=_reduce_map(product, map_width, map_height, cv2),
                     product_boxes=tuple(product_boxes),
                     gray_map=_reduce_map(gray, map_width, map_height, cv2),
+                    text_gray_map=cv2.cvtColor(cv2.resize(frame, _scaled_size(
+                        video_info.width, video_info.height, 960),
+                        interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2GRAY),
                     chroma=chroma,
                     face_directions=tuple(face_directions),
                 ))

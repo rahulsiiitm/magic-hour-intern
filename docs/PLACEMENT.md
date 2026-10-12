@@ -25,12 +25,37 @@ blocks grow around it. Only cuts, face-center moves greater than 12% of the
 frame, or an opposite-facing majority held for two consecutive captions release
 the axis, at block boundaries.
 A block never moves during its display. Complete blocks fit before placement,
-retaining at least 55% of authored role scale and 24px. If the side cannot fit,
+retaining at least 55% of authored role scale and a nominal minimum of 4.5% of
+frame height (rounded up to pixels). If the side cannot fit at that size,
 one reserved lower-center band is used and held until the next permitted reset.
 The fallback is also face/text-safe and inside the platform bounds. When a
 readable safe fit is impossible, export through the same stable lower-center
 fallback and record the constraint conflict as degraded.
 Historical sealed CreativePlans replay their approved geometry unchanged.
+
+The floor is shared by fitted Redline/script type and the fixed-composition
+face-side planner. Landscape template adapters reject smaller side compositions
+and keep their original below/centre reading line. They do not accept a tiny
+side fit merely because its measured rectangle fits. Existing authored sizing
+on those fallback lines is retained; Milo's plain-row sizing is a separate
+template readability policy.
+
+Burned-in subtitles and overlay lettering are production occupancy evidence.
+The shared vision sampling pass retains luma up to a 960px long side, separate
+from the 160px subject/clutter maps. OpenCV groups contrasting, baseline-aligned
+glyphs (including joined thin letters) and tracks their geometry through changing
+words. Persistent strong groups become forbidden; ambiguous or person-attached
+groups remain costly. Both are exclusions for Redline and Sara's face-side and
+reading-line planners. The same occupancy contract applies to other reading-line
+templates, including Pastor when that template is present. No OCR, additional
+model or second video decode is required.
+
+Exclusions reserve the observed rectangle envelope with glyph-height clearance,
+use neighboring sample midpoints for their display intervals, and stop at cuts
+or disappearance. A single observation creates no exclusion. Detection is
+geometry-based: short, low-contrast or stylized text can be missed, and repetitive
+scene detail can still resemble lettering. If no face/text-safe position fits,
+the existing planner records a degraded fallback rather than claiming safety.
 
 Sara uses the reading-line planner (`plan_reading_line`) with a template anchor:
 its text box (inside the measured effect padding) has its top edge at 62% of
