@@ -38,6 +38,15 @@ Magic Hour HQ integration is outside this repository cleanup.
 | Render | `renderer.py`, `compositor.py`, `export.py`: deterministic rasterization, compositing, encoding and validation; every final export is H.264 High yuv420p with `+faststart`, probed after encoding |
 | Shared | `core/models.py`, `core/contracts.py`, `core/caption_rows.py`, `core/pipeline_support.py`: shared data and orchestration support |
 
+Source-text occupancy shares the existing vision sampling pass. A bounded
+960px luma map preserves lettering independently of the smaller subject/clutter
+maps; the analysis manifest version invalidates caches that lack this evidence.
+The default occupancy registry groups aligned glyphs with OpenCV and tracks
+their time-bounded envelopes before placement. Layer 3 consumes these through
+the existing face/text exclusions; Layer 4 retains measurement and fitting
+ownership. Luma evidence is stripped from sealed compositor masks, so historical
+CreativePlans retain their approved geometry and no inference runs on replay.
+
 Speech alignment separates decoder word onsets from CTC letter-posterior peaks.
 Connected speech uses decoder onsets; sustained 500–4000 Hz attacks after
 pauses refine boundaries on a 5 ms clock, with a 250 ms search around the CTC

@@ -2,9 +2,12 @@ from __future__ import annotations
 
 import cv2
 import numpy as np
+import pytest
+from dataclasses import replace
 
 from src._1_understanding.occupancy.detectors.source_text import (
     DETECTOR_ID,
+    DETECTOR_VERSION,
     SourceTextRegionDetector,
 )
 from src._1_understanding.occupancy.registry import (
@@ -102,10 +105,9 @@ def test_changing_subtitle_words_keep_one_temporal_band():
     assert dict(regions[0].evidence)["temporal_support"] == 3
 
 
-def test_single_frame_text_never_forbidden():
+def test_single_frame_text_does_not_create_a_placement_exclusion():
     regions = _detect([("BIG HEADING", (10, 35), 0.65)], count=1)
-    assert regions
-    assert all(region.cls is OccupancyClass.COSTLY for region in regions)
+    assert regions == []
 
 
 def test_stable_strong_text_can_be_forbidden():
@@ -162,11 +164,11 @@ def test_region_ordering_is_deterministic():
 def test_source_text_detector_can_be_registered_explicitly():
     registry = OccupancyDetectorRegistry()
     registry.register(SourceTextRegionDetector())
-    assert registry.detector_identities() == ((DETECTOR_ID, "1.0.0"),)
+    assert registry.detector_identities() == ((DETECTOR_ID, DETECTOR_VERSION),)
 
 
-def test_default_production_registry_excludes_source_text_detector():
-    assert DETECTOR_ID not in build_default_registry().list_ids()
+def test_default_production_registry_includes_source_text_detector():
+    assert DETECTOR_ID in build_default_registry().list_ids()
 
 
 def test_detector_failure_remains_isolated():
@@ -243,3 +245,75 @@ def test_source_text_never_makes_top_or_upper_anchor_reachable():
         captions, frames, sizes
     )[0]
     assert not result.placement.name.lower().startswith(("top", "upper"))
+
+
+def _detailed_frame(timestamp, text="BURNED SUBTITLE", *, scene_cut=False):
+    gray = np.full((540, 960), 35, dtype=np.uint8)
+    cv2.putText(gray, text, (490, 290), cv2.FONT_HERSHEY_SIMPLEX,
+                .75, 255, 2, cv2.LINE_AA)
+    return replace(_frame([], timestamp), text_gray_map=gray, scene_cut=scene_cut)
+
+
+def test_high_resolution_luma_recovers_text_missing_from_occupancy_maps():
+    frames = [_detailed_frame(t) for t in (0., .2, .4)]
+    regions = SourceTextRegionDetector().detect(frames, VIDEO)
+    assert len(regions) == 1
+    assert regions[0].cls is OccupancyClass.FORBIDDEN
+    assert regions[0].rect[0] > .45
+    assert not np.any(frames[0].gray_map != 35)
+
+
+def test_text_interval_stops_at_disappearance_and_does_not_exclude_later_captions():
+    frames = [_detailed_frame(t, "BURNED SUBTITLE" if t < .6 else "")
+              for t in (0., .2, .4, .6, .8, 1.)]
+    regions = SourceTextRegionDetector().detect(frames, VIDEO)
+    assert len(regions) == 1
+    assert regions[0].t_end == pytest.approx(.5)
+    assert not OccupancyTrack(SCHEMA_VERSION, tuple(regions)).active(.6, 1.)
+
+
+def test_cut_splits_text_tracks_without_extrapolating_across_it():
+    frames = [_detailed_frame(t, scene_cut=t == .4) for t in (0., .2, .4, .6)]
+    regions = SourceTextRegionDetector().detect(frames, VIDEO)
+    assert len(regions) == 2
+    assert regions[0].t_end <= .2
+    assert regions[1].t_start == .4
+
+
+def test_changing_words_reserve_the_observed_envelope_instead_of_median_width():
+    frames = [_detailed_frame(t, text) for t,text in
+              ((0., "SOURCE TEXT"), (.2, "SOURCE TEXT HERE"), (.4, "SOURCE TEXT"))]
+    regions = SourceTextRegionDetector().detect(frames, VIDEO)
+    from src._1_understanding.occupancy.detectors.source_text import _detect_text_blocks
+    assert len(regions) == 1
+    widest = _detect_text_blocks(frames[1])[0]['rect']
+    assert regions[0].rect[2] >= widest[2]
+
+
+@pytest.mark.parametrize("policy", ["redline", "sara", "reading-line"])
+def test_template_placement_routes_avoid_detected_text_without_moving_speech(policy):
+    from src._3_creative.placement.placement import PlacementPlanner
+    from src._3_creative.style.presets import resolve_platform_safe_area
+    from src.core.models import FaceDirectionEvidence
+
+    video = VideoInfo(960, 540, 30., 4.)
+    captions = [CaptionPlan(Caption([Word("New caption", .1, .5)]),
+                            Tone.NEUTRAL, (), CaptionStyle("#fff", "#ff0", "#ff0"))]
+    frames = [replace(_detailed_frame(t), face_directions=(
+        FaceDirectionEvidence((.25,.25,.45,.65), "right", .95),)) for t in (0., .2, .4)]
+    track = OccupancyTrack(SCHEMA_VERSION, tuple(SourceTextRegionDetector().detect(frames, video)))
+    assert track.regions
+    planner = PlacementPlanner(video, LayoutConfig(), production=True,
+                               face_side_only=True, occupancy_track=track)
+    if policy == "redline":
+        result = planner.plan(captions, frames, [(140, 45)])[0]
+    elif policy == "sara":
+        result = planner.plan_fixed_face_side(captions, frames, [(140, 45)])[0]
+    else:
+        result = planner.plan_reading_line(captions, frames, [(140, 45)],
+            safe_area=resolve_platform_safe_area(None, 960, 540), anchor=("top", .45))[0]
+    p = result.placement
+    rect = (p.x/960, p.y/540, (p.x+p.width)/960, (p.y+p.height)/540)
+    assert not any(region.overlaps_rect(rect) for region in track.regions)
+    assert result.caption_plan.caption is captions[0].caption
+    assert not result.degraded

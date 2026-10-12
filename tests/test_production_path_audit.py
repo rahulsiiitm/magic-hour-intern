@@ -165,12 +165,11 @@ def test_layer4_fallback_deterministic_resilience():
 
 
 def test_production_evaluation_boundary_isolation():
-    """Verify evaluation-only components are excluded from default production registries."""
+    """Verify production detectors and evaluation/runtime dependency boundaries."""
     registry = build_default_registry()
     detector_ids = registry.list_ids()
 
-    # source_text_region.v1 must NOT be in production default registry
-    assert "source_text_region.v1" not in detector_ids
+    assert "source_text_region.v1" in detector_ids
     assert "transient_card.v1" in detector_ids
     assert "persistent_overlay.v1" in detector_ids
 
