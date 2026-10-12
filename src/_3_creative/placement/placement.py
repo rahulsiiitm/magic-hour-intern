@@ -243,10 +243,12 @@ class PlacementPlanner:
         face_side_only: bool = False,
         safe_area=None,
         motion_padding=None,
+        font_size: int | None = None,
     ) -> None:
         if motion_padding is not None and not face_side_only:
             raise ValueError("Motion reservation is only implemented for face-side placement")
         self.video = video
+        self.font_size = font_size
         # (width, height) -> (left, top, right, bottom) pixels animated text may
         # need around its measured box; every safety check sees the reserved box.
         self.motion_padding = motion_padding
@@ -406,6 +408,7 @@ class PlacementPlanner:
                 line = (main.box[1]+FACE_SIDE_LINE*(main.box[3]-main.box[1]))*h if main else None
             contexts.append(dict(epoch=epoch, side=side, line=line, reason=reason,
                 reference_center=baseline,
+                minimum_word_scale=min((r.scale for r in caption.resolved_word_styles),default=1.),
                 face_reliable=main is not None,
                 frames=sampled, start=start, end=end, safe_left=left, safe_right=right,
                 safe_top=top, safe_bottom=bottom))
@@ -435,7 +438,13 @@ class PlacementPlanner:
                             if first['side'] == 'left' else
                             ('left', left, min(b[0] for b in anchor_boxes)*w-padding))
             height = max(0., 2*min(first['line']-top, bottom-first['line'])) if first['line'] is not None else 0.
-            bands = [(max(top, .55*h, max((b[3]*h+padding for b in boxes), default=0)), bottom)]
+            # Faces split the band like any exclusion: a small face inside the
+            # lower band (an inset thumbnail) must not push the band off-frame.
+            bands = [(max(top, .55*h), bottom)]
+            for b in boxes:
+                occupied_top, occupied_bottom = b[1]*h-padding, b[3]*h+padding
+                bands = [(a,min(b_,occupied_top)) for a,b_ in bands if a < occupied_top] + [
+                         (max(a,occupied_bottom),b_) for a,b_ in bands if b_ > occupied_bottom]
             if self.occupancy_track:
                 for region in self.occupancy_track.active(first['start'], group[-1]['end']):
                     if region.confidence < CONFIDENCE_MEDIUM or region.cls.value == 0:
@@ -474,6 +483,9 @@ class PlacementPlanner:
         return replace(reserved, x=reserved.x + left, y=reserved.y + top, width=size[0], height=size[1])
 
     def _face_side_rect(self, context, size, *, fallback=False, degraded=False):
+        if not fallback and not self._face_side_type_is_readable(context.get('minimum_word_scale',1.)):
+            self.face_side_rejection = 'font-below-readable-floor'
+            return None
         width, height = size
         band = context['emergency_band'] if degraded else context['fallback_band']
         if fallback and band is None:
@@ -826,7 +838,8 @@ class PlacementPlanner:
                 candidates.extend(p for p in generate_adaptive_candidates(self.video,size,self.layout)
                                   if p.name.startswith("lower-")
                                   and (self.video.width >= self.video.height or p.name == "lower-center"))
-            if self.subject_reading_zone:
+            if self.subject_reading_zone and self._face_side_type_is_readable(
+                    min((r.scale for r in caption.resolved_word_styles),default=1.)):
                 candidates.extend(self._subject_candidates(
                     size, block_frames, retained_name=persistent_anchor
                     if index and shot_ids[index] == shot_ids[index-1] and not subject_changed else None))
@@ -1330,6 +1343,10 @@ class PlacementPlanner:
         if not facing_side_only:
             width = max(left, right)
         return int(width) if width >= self.video.width*.20 else None
+
+    def _face_side_type_is_readable(self, minimum_scale):
+        from src._4_layout.resolved_caption_fit import minimum_readable_font_size
+        return self.font_size is None or round(self.font_size*minimum_scale) >= minimum_readable_font_size(self.video)
 
     def _subject_candidates(self, size, frames, *, retained_name=None):
         """Reuse existing face-relative geometry; no active-speaker inference."""

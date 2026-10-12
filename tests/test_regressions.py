@@ -157,7 +157,8 @@ class TimelineTests(unittest.TestCase):
         )
 
         compose_behind.assert_called_once()
-        compose_normal.assert_called_once_with(*paths)
+        # A failed matte must retain the approved source end clock on fallback.
+        compose_normal.assert_called_once_with(*paths, duration_seconds=1.0)
 
 
 class TranscriberTests(unittest.TestCase):

@@ -405,6 +405,39 @@ def _reading_line_plans(count=6, spacing=2.):
                                       Word('words', i*spacing+.4, i*spacing+.8)]) for i in range(count)])
 
 
+def test_readable_font_floor_rejects_a_narrow_face_pocket_without_losing_speech():
+    from src._3_creative.placement.placement import PlacementPlanner
+    from src._3_creative.style.redline_treatments import fit_redline_subject_pockets
+    from src._4_layout.resolved_caption_fit import minimum_readable_font_size
+    template,video,style,layout,raw=fixture()
+    plans=adapt_template_plans(raw,template,style=style,layout=layout,video_info=video)
+    frames=_reading_line_frames(video,face=(.10,.15,.90,.55),count=122,duration=61.)
+    planner=PlacementPlanner(video,layout,production=True,face_side_only=True,font_size=style.font_size)
+    fitted=fit_redline_subject_pockets(plans,planner,frames,video,style,layout,template.composition)
+    sizes=[LayoutEngine(video,style,layout,composition_policy=template.composition).measure_dynamic_caption(p)
+           for p in fitted]
+    placed=planner.plan(fitted,frames,sizes)
+    assert all(not p.placement.name.startswith('FACE_') for p in placed)
+    assert all(round(style.font_size*w.scale)>=minimum_readable_font_size(video)
+               for p in fitted for w in p.resolved_word_styles)
+    assert [w for p in fitted for w in p.caption.words]==[w for p in plans for w in p.caption.words]
+
+
+def test_shared_fixed_face_side_cannot_accept_small_type_even_when_box_fits():
+    from src._3_creative.placement.placement import PlacementPlanner
+    from src.core.models import ResolvedWordStyle
+    video=VideoInfo(1920,1080,30,6.)
+    plans=_reading_line_plans(count=2)
+    plans=[replace(p,resolved_word_styles=(ResolvedWordStyle('',.5,'#fff'),)*2) for p in plans]
+    frames=_reading_line_frames(video,face=(.2,.2,.4,.5),count=12,duration=6.)
+    placed=PlacementPlanner(video,LayoutConfig(),production=True,face_side_only=True,font_size=60).plan_fixed_face_side(
+        plans,frames,[(120,50)]*2)
+    assert all(p.placement.name=='bottom-center' for p in placed)
+    general=PlacementPlanner(video,LayoutConfig(),production=True,subject_reading_zone=True,font_size=60).plan(
+        plans,frames,[(120,50)]*2)
+    assert all(not p.placement.name.startswith('FACE_') for p in general)
+
+
 def test_reading_line_is_centered_stable_and_inside_platform_safe_area():
     from src._3_creative.placement.placement import PlacementPlanner, READING_LINE_PORTRAIT
     from src._3_creative.style.presets import resolve_platform_safe_area, SOCIAL_SAFE_AREA

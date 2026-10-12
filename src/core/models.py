@@ -251,6 +251,8 @@ class FrameAnalysis:
     # Populated by VisionAnalyzer during the sampling pass.
     # Occupancy detectors use this directly for flatness/gradient analysis.
     gray_map: Any = None
+    # Luma retained at up to 960px for glyph geometry; occupancy maps remain small.
+    text_gray_map: Any = None
     chroma: FrameChromaticEvidence | None = None
     face_directions: tuple[FaceDirectionEvidence, ...] = ()
 

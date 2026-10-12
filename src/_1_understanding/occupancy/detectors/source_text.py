@@ -1,9 +1,8 @@
 """Geometry-only source-text occupancy detection from cached frame maps.
 
-This detector deliberately identifies text-like structure without OCR.  It
-groups small contrast edges into horizontal lines, groups compatible lines
-into bounded blocks, and requires temporal geometry support before a block can
-become hard-forbidden.  It never decodes video or loads a model.
+This detector identifies text-like structure without OCR. It groups contrasting,
+baseline-aligned glyphs into bounded blocks and requires temporal support before
+creating an exclusion. It never decodes video or loads a model.
 """
 
 from __future__ import annotations
@@ -25,19 +24,15 @@ from ..track import (
 
 
 DETECTOR_ID = "source_text_region.v1"
-DETECTOR_VERSION = "1.0.0"
+DETECTOR_VERSION = "2.0.0"
 
 MIN_COMPONENTS = 4
-MIN_LINE_WIDTH_RATIO = 0.12
-MIN_BLOCK_AREA_RATIO = 0.004
-FORBIDDEN_MIN_AREA_RATIO = 0.008
 MAX_BLOCK_AREA_RATIO = 0.35
 MAX_PERSON_OVERLAP = 0.55
-SINGLE_FRAME_CONFIDENCE_CAP = 0.72
 
 
 class SourceTextRegionDetector:
-    """Detect bounded source-text regions using existing low-resolution maps."""
+    """Track glyph-aligned regions on sampled luma without OCR or a model."""
 
     id: str = DETECTOR_ID
     version: str = DETECTOR_VERSION
@@ -47,10 +42,9 @@ class SourceTextRegionDetector:
         frames: Sequence[FrameAnalysis],
         video_info: VideoInfo,
     ) -> list[OccupancyRegion]:
-        del video_info  # Geometry is normalized from each cached map.
         usable = [
             frame for frame in frames
-            if isinstance(frame.gray_map, np.ndarray) and frame.gray_map.size
+            if any(isinstance(m, np.ndarray) and m.size for m in (frame.text_gray_map, frame.gray_map))
         ]
         if not usable:
             return []
@@ -59,13 +53,26 @@ class SourceTextRegionDetector:
         active: list[dict] = []
         shot_position = 0
 
-        for frame in usable:
+        for index, frame in enumerate(usable):
+            previous = usable[index-1] if index else None
+            following = usable[index+1] if index+1 < len(usable) else None
+            sample_start = ((previous.timestamp + frame.timestamp)/2
+                            if previous is not None and not frame.scene_cut else frame.timestamp)
+            if following is not None:
+                sample_end = (frame.timestamp if following.scene_cut else
+                              (frame.timestamp + following.timestamp)/2)
+            elif previous is not None:
+                sample_end = min(video_info.duration,
+                                 frame.timestamp + (frame.timestamp-previous.timestamp)/2)
+            else:
+                sample_end = frame.timestamp
             if frame.scene_cut and active:
                 tracks.extend(active)
                 active = []
                 shot_position = 0
 
-            candidates = _detect_text_blocks(frame)
+            candidates = [dict(c, sample_start=sample_start, sample_end=sample_end)
+                          for c in _detect_text_blocks(frame)]
             matched_tracks: set[int] = set()
             matched_candidates: set[int] = set()
             ranked_matches: list[tuple[float, int, int]] = []
@@ -80,7 +87,7 @@ class SourceTextRegionDetector:
                     continue
                 track = active[track_index]
                 candidate = candidates[candidate_index]
-                if shot_position - track["last_position"] > 1:
+                if shot_position - track["last_position"] > 2:
                     continue
                 track["observations"].append({
                     **candidate,
@@ -123,185 +130,119 @@ class SourceTextRegionDetector:
 
 
 def _detect_text_blocks(frame: FrameAnalysis) -> list[dict]:
-    gray = frame.gray_map
+    """Find aligned light/dark glyph runs, rather than arbitrary edge clusters.
+
+    Components of similar height must share a baseline, close spacing and a
+    consistent polarity. Joined thin letters count by their width. This keeps
+    faces, hands, checkerboards and long structural edges out of text evidence.
+    """
+    gray = frame.text_gray_map if frame.text_gray_map is not None else frame.gray_map
     if gray.ndim == 3:
         gray = cv2.cvtColor(gray, cv2.COLOR_BGR2GRAY)
     gray = gray.astype(np.uint8, copy=False)
     height, width = gray.shape[:2]
     if height < 8 or width < 16:
         return []
-
-    if (
-        isinstance(frame.clutter_map, np.ndarray)
-        and frame.clutter_map.shape[:2] == gray.shape[:2]
-        and frame.clutter_map.size
-    ):
-        supplied_edges = frame.clutter_map > 0
-    else:
-        supplied_edges = np.zeros_like(gray, dtype=bool)
-    canny = cv2.Canny(gray, 60, 160) > 0
-    edges = np.where(supplied_edges | canny, 255, 0).astype(np.uint8)
-
-    contours, _hierarchy = cv2.findContours(
-        edges, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE
-    )
-    glyphs: list[tuple[int, int, int, int, float, float]] = []
-    for contour in contours:
-        x, y, component_width, component_height = cv2.boundingRect(contour)
-        if component_width * component_height < 2 or component_height < 1:
-            continue
-        if component_width > width * 0.25 or component_height > height * 0.18:
-            continue
-        aspect = component_width / max(1, component_height)
-        if not 0.08 <= aspect <= 5.0:
-            continue
-        glyphs.append((
-            x, y, component_width, component_height,
-            x + component_width / 2, y + component_height / 2,
-        ))
-    # MSER recovers character interiors when Canny strokes touch a board line,
-    # while remaining deterministic and bounded on the cached 160px luma map.
-    mser = cv2.MSER_create(
-        3, 2, max(20, int(width * height * 0.03)),
-        0.25, 0.20, 100, 1.01, 0.003, 5,
-    )
-    _regions, mser_boxes = mser.detectRegions(gray)
-    for x, y, component_width, component_height in mser_boxes:
-        if component_width * component_height < 2 or component_height < 2:
-            continue
-        if component_width > width * 0.15 or component_height > height * 0.18:
-            continue
-        aspect = component_width / max(1, component_height)
-        if not 0.08 <= aspect <= 4.0:
-            continue
-        glyphs.append((
-            int(x), int(y), int(component_width), int(component_height),
-            float(x + component_width / 2), float(y + component_height / 2),
-        ))
-    glyphs = _deduplicate_glyphs(glyphs)
-    if len(glyphs) < MIN_COMPONENTS:
-        return []
-
-    glyph_mask = np.zeros_like(edges)
-    for x, y, component_width, component_height, _cx, _cy in glyphs:
-        cv2.rectangle(
-            glyph_mask,
-            (x, y),
-            (min(width - 1, x + component_width), min(height - 1, y + component_height)),
-            255,
-            thickness=-1,
-        )
-    horizontal_gap = max(4, int(round(width * 0.04)))
-    line_mask = cv2.dilate(
-        glyph_mask,
-        cv2.getStructuringElement(cv2.MORPH_RECT, (horizontal_gap, 1)),
-        iterations=1,
-    )
-    line_count, _line_labels, line_stats, _ = cv2.connectedComponentsWithStats(
-        line_mask, connectivity=8
-    )
-    lines: list[dict] = []
-    for line in range(1, line_count):
-        x, y, line_width, line_height, _area = line_stats[line]
-        if line_width < width * MIN_LINE_WIDTH_RATIO or line_height < 2:
-            continue
-        if line_height > height * 0.22 or line_width / max(1, line_height) < 1.4:
-            continue
-        contained = [
-            glyph for glyph in glyphs
-            if x - 1 <= glyph[4] <= x + line_width + 1
-            and y - 1 <= glyph[5] <= y + line_height + 1
-        ]
-        if len(contained) < MIN_COMPONENTS:
-            continue
-        raw = edges[y:y + line_height, x:x + line_width]
-        edge_density = float(np.count_nonzero(raw)) / max(1, raw.size)
-        values = gray[y:y + line_height, x:x + line_width]
-        contrast = float(np.percentile(values, 90) - np.percentile(values, 10))
-        if not 0.025 <= edge_density <= 0.55 or contrast < 30.0:
-            continue
-        lines.append({
-            "rect_px": (x, y, x + line_width, y + line_height),
-            "component_count": len(contained),
-            "edge_density": edge_density,
-        })
-
-    groups: list[list[dict]] = []
-    for line in sorted(lines, key=lambda item: (item["rect_px"][1], item["rect_px"][0])):
+    minimum_height = max(6, round(max(width, height) * .006))
+    maximum_height = max(minimum_height, round(height * .18))
+    lines = []
+    for light_ink, mask in ((True, gray >= (210 if frame.text_gray_map is not None else 180)),
+                            (False, gray <= 65)):
+        _, _, stats, _ = cv2.connectedComponentsWithStats(mask.astype(np.uint8), 8)
+        glyphs = []
+        for x, y, w, h, area in stats[1:]:
+            if not (minimum_height <= h <= maximum_height and 1 <= w <= h * 7):
+                continue
+            if not (.10 <= area / (w * h) <= .92):
+                continue
+            ink = mask[y:y+h,x:x+w]
+            columns = np.sum(ink, axis=0)
+            if w > h*1.8 and np.std(columns) < .3*np.mean(columns):
+                continue  # Long bars and mechanical highlights.
+            # A real glyph contrasts with its surrounding pixels. Flat scene
+            # blobs and solid rectangles do not form character evidence.
+            patch = gray[max(0,y-2):min(height,y+h+2), max(0,x-2):min(width,x+w+2)]
+            if float(np.percentile(patch,90)-np.percentile(patch,10)) < 55:
+                continue
+            if not light_ink and float(np.mean(patch[patch > 65])) < 170:
+                continue  # Dark lettering needs a light backing, not scene shadows.
+            glyphs.append((int(x), int(y), int(w), int(h)))
+        groups = []
+        for glyph in sorted(glyphs, key=lambda g:g[0]):
+            x,y,w,h = glyph
+            for group in groups:
+                gx,gy,gw,gh = group[-1]
+                typical_height = gh
+                baseline = gy+gh
+                if (0 <= x-(gx+gw) <= typical_height * 1.8
+                        and .55 <= h/typical_height <= 1.8
+                        and abs(y+h-baseline) <= typical_height * .22):
+                    group.append(glyph)
+                    break
+            else:
+                groups.append([glyph])
         for group in groups:
-            if _line_compatible(group[-1]["rect_px"], line["rect_px"], width):
+            typical_height = float(np.median([g[3] for g in group]))
+            count = sum(max(1, round(g[2]/(typical_height*.75))) for g in group)
+            if len(group) < 2 or count < MIN_COMPONENTS:
+                continue
+            x0=min(g[0] for g in group); y0=min(g[1] for g in group)
+            x1=max(g[0]+g[2] for g in group); y1=max(g[1]+g[3] for g in group)
+            if (x1-x0 < width*.055 or (x1-x0)/(y1-y0) < 2.2
+                    or np.std([g[1]+g[3] for g in group]) > typical_height*.15):
+                continue
+            # Reject repetitive texture: identical narrow bars are not glyphs.
+            widths = [g[2] for g in group]
+            if len(group) >= 5 and max(widths)-min(widths) < 2:
+                continue
+            shapes = []
+            for gx,gy,gw,gh in group:
+                shape = cv2.resize(mask[gy:gy+gh,gx:gx+gw].astype(np.uint8),
+                                   (16,16), interpolation=cv2.INTER_NEAREST)
+                if not any(np.mean(shape != other) < .15 for other in shapes):
+                    shapes.append(shape)
+            if len(group) >= 4 and len(shapes) < max(3, len(group)*.5):
+                continue  # Repeated ribs, fences and screen grids.
+            lines.append(dict(rect_px=(x0,y0,x1,y1), component_count=count,
+                              edge_density=float(np.mean(cv2.Canny(
+                                  gray[y0:y1,x0:x1],60,160)>0))))
+    groups = []
+    for line in sorted(lines, key=lambda item:(item['rect_px'][1],item['rect_px'][0])):
+        for group in groups:
+            if _line_compatible(group[-1]['rect_px'],line['rect_px'],width):
                 group.append(line)
                 break
         else:
             groups.append([line])
-
-    bounded_groups: list[list[dict]] = []
+    bounded = []
     for group in groups:
-        gx0 = min(line["rect_px"][0] for line in group)
-        gy0 = min(line["rect_px"][1] for line in group)
-        gx1 = max(line["rect_px"][2] for line in group)
-        gy1 = max(line["rect_px"][3] for line in group)
-        group_area = ((gx1 - gx0) * (gy1 - gy0)) / max(1, width * height)
-        if group_area > MAX_BLOCK_AREA_RATIO and len(group) > 1:
-            bounded_groups.extend([[line] for line in group])
+        area = ((max(line['rect_px'][2] for line in group)-min(line['rect_px'][0] for line in group))
+                * (max(line['rect_px'][3] for line in group)-min(line['rect_px'][1] for line in group)))
+        if area/(width*height) > MAX_BLOCK_AREA_RATIO:
+            bounded.extend([[line] for line in group])
         else:
-            bounded_groups.append(group)
-
-    blocks: list[dict] = []
-    person = frame.person_map if isinstance(frame.person_map, np.ndarray) else None
-    for group in bounded_groups:
-        x0 = min(line["rect_px"][0] for line in group)
-        y0 = min(line["rect_px"][1] for line in group)
-        x1 = max(line["rect_px"][2] for line in group)
-        y1 = max(line["rect_px"][3] for line in group)
-        pad_x = max(1, int(round(width * 0.0125)))
-        pad_y = max(1, int(round(height * 0.015)))
-        x0, y0 = max(0, x0 - pad_x), max(0, y0 - pad_y)
-        x1, y1 = min(width, x1 + pad_x), min(height, y1 + pad_y)
-        area_ratio = ((x1 - x0) * (y1 - y0)) / max(1, width * height)
-        if not MIN_BLOCK_AREA_RATIO <= area_ratio <= MAX_BLOCK_AREA_RATIO:
-            continue
-        block_height_ratio = (y1 - y0) / max(1, height)
-        if len(group) == 1 and block_height_ratio < 0.13 and (x1 - x0) / max(1, y1 - y0) < 3.0:
+            bounded.append(group)
+    blocks = []
+    for group in bounded:
+        x0=min(line['rect_px'][0] for line in group)
+        y0=min(line['rect_px'][1] for line in group)
+        x1=max(line['rect_px'][2] for line in group)
+        y1=max(line['rect_px'][3] for line in group)
+        pad=max(1,round(max(line['rect_px'][3]-line['rect_px'][1] for line in group)*.4))
+        x0=max(0,x0-pad);y0=max(0,y0-pad);x1=min(width,x1+pad);y1=min(height,y1+pad)
+        area=(x1-x0)*(y1-y0)/(width*height)
+        if not .002 <= area <= MAX_BLOCK_AREA_RATIO:
             continue
         person_overlap = 0.0
-        if person is not None and person.shape[:2] == gray.shape[:2]:
-            person_region = person[y0:y1, x0:x1]
-            if person_region.size:
-                person_overlap = float(np.mean(person_region >= 128))
-        blocks.append({
-            "rect": (x0 / width, y0 / height, x1 / width, y1 / height),
-            "component_count": sum(line["component_count"] for line in group),
-            "line_count": len(group),
-            "area_ratio": area_ratio,
-            "edge_density": float(np.mean([line["edge_density"] for line in group])),
-            "aspect_ratio": (x1 - x0) / max(1, y1 - y0),
-            "person_overlap": person_overlap,
-        })
+        if isinstance(frame.person_map, np.ndarray) and frame.person_map.size:
+            person = cv2.resize(frame.person_map, (width,height), interpolation=cv2.INTER_NEAREST)
+            person_overlap = float(np.mean(person[y0:y1,x0:x1] >= 128))
+        blocks.append(dict(rect=(x0/width,y0/height,x1/width,y1/height),
+            component_count=sum(line['component_count'] for line in group),
+            line_count=len(group),area_ratio=area,
+            edge_density=float(np.mean([line['edge_density'] for line in group])),
+            aspect_ratio=(x1-x0)/(y1-y0),person_overlap=person_overlap))
     return _deduplicate_blocks(blocks)
-
-
-def _deduplicate_glyphs(
-    glyphs: list[tuple[int, int, int, int, float, float]],
-) -> list[tuple[int, int, int, int, float, float]]:
-    result: list[tuple[int, int, int, int, float, float]] = []
-    for glyph in sorted(glyphs, key=lambda item: (item[1], item[0], item[2] * item[3])):
-        x, y, width, height, cx, cy = glyph
-        duplicate = False
-        for existing in result:
-            ex, ey, ew, eh, ecx, ecy = existing
-            if abs(cx - ecx) <= 1.5 and abs(cy - ecy) <= 1.5:
-                duplicate = True
-                break
-            if (
-                ex <= x and ey <= y and ex + ew >= x + width and ey + eh >= y + height
-                and width * height >= 0.60 * ew * eh
-            ):
-                duplicate = True
-                break
-        if not duplicate:
-            result.append(glyph)
-    return result
 
 
 def _line_compatible(
@@ -366,6 +307,8 @@ def _rect_iou(rect_a: tuple[float, ...], rect_b: tuple[float, ...]) -> float:
 def _track_to_region(track: dict) -> OccupancyRegion | None:
     observations = track["observations"]
     support = len(observations)
+    if support < 2:
+        return None  # An isolated scene edge must not displace a caption.
     positions = sorted(observation["position"] for observation in observations)
     longest_run = 1
     current_run = 1
@@ -376,7 +319,8 @@ def _track_to_region(track: dict) -> OccupancyRegion | None:
     persistence_fraction = support / span
 
     rects = [observation["rect"] for observation in observations]
-    rect = tuple(float(np.median([item[index] for item in rects])) for index in range(4))
+    rect = (min(r[0] for r in rects), min(r[1] for r in rects),
+            max(r[2] for r in rects), max(r[3] for r in rects))
     component_count = int(round(float(np.median([
         observation["component_count"] for observation in observations
     ]))))
@@ -391,7 +335,7 @@ def _track_to_region(track: dict) -> OccupancyRegion | None:
 
     component_score = min(1.0, component_count / 8.0)
     line_score = min(1.0, 0.65 + 0.20 * max(0, line_count - 1))
-    size_score = min(1.0, area_ratio / 0.015)
+    size_score = min(1.0, area_ratio / 0.005)
     edge_score = min(1.0, edge_density / 0.12)
     temporal_score = min(1.0, support / 3.0)
     confidence = (
@@ -408,8 +352,6 @@ def _track_to_region(track: dict) -> OccupancyRegion | None:
         and person_overlap < MAX_PERSON_OVERLAP
     ):
         confidence += 0.02
-    if support == 1:
-        confidence = min(confidence, SINGLE_FRAME_CONFIDENCE_CAP)
     person_attached = person_overlap >= MAX_PERSON_OVERLAP
     if person_attached:
         confidence = min(confidence, CONFIDENCE_HIGH - 0.01)
@@ -420,20 +362,13 @@ def _track_to_region(track: dict) -> OccupancyRegion | None:
     # clothing, or microphone detail.  Wide subtitle-like bands remain COSTLY.
     if person_attached and aspect_ratio < 3.0 and line_count < 2:
         return None
-    # One-frame candidates are useful only when the glyph evidence is unusually
-    # strong; otherwise they create broad pressure from arbitrary scene texture.
-    if support == 1 and (
-        component_count < 8 or area_ratio < 0.012 or aspect_ratio < 2.0
-    ):
-        return None
-
     strong_geometry = (
         component_count >= 6
         and line_count >= 1
         and (aspect_ratio >= 2.2 or line_count >= 2)
     )
     stable_temporal = longest_run >= 2 and stability >= 0.45
-    meaningful_size = area_ratio >= 0.06
+    meaningful_size = area_ratio >= .002
     forbidden = (
         confidence >= CONFIDENCE_HIGH
         and support >= 2
@@ -448,8 +383,8 @@ def _track_to_region(track: dict) -> OccupancyRegion | None:
         kind="source_text",
         cls=cls,
         confidence=confidence,
-        t_start=float(observations[0]["timestamp"]),
-        t_end=float(observations[-1]["timestamp"]),
+        t_start=float(observations[0]["sample_start"]),
+        t_end=float(observations[-1]["sample_end"]),
         detector_id=DETECTOR_ID,
         evidence=make_evidence(
             area_ratio=round(area_ratio, 4),

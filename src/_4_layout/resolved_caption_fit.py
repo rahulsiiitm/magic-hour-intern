@@ -1,7 +1,13 @@
 """Bounded fitting of authored rows using the canonical layout measurement."""
 from dataclasses import replace
 from itertools import combinations
+from math import ceil
 from src.core.models import ResolvedCaptionLine
+
+
+def minimum_readable_font_size(video):
+    """Minimum nominal glyph size for a face-side reading position."""
+    return ceil(video.height * .045)
 
 
 def fit_resolved_caption(plan, video, style, layout, composition, *, allow_reflow=False, max_width=None, max_height=None,

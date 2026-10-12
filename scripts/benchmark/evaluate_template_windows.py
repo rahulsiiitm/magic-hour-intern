@@ -80,11 +80,19 @@ def _code_tree(ref: str, tmp: Path) -> Path:
 
 
 def render(args):
+    if args.plan_only and not args.fixed_speech:
+        raise SystemExit('--plan-only requires --fixed-speech')
     _, selected = windows(args.manifest, args.window)
     out = args.output / args.label
     out.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as tmp:
         cwd = _code_tree(args.code_ref, Path(tmp)) if args.code_ref else ROOT
+        if args.working_changes:
+            if not args.code_ref:
+                raise SystemExit('--working-changes requires --code-ref')
+            patch = subprocess.run(['git', 'diff', '--', 'src'], cwd=ROOT,
+                                   check=True, capture_output=True).stdout
+            subprocess.run(['git', 'apply', '--'], cwd=cwd, input=patch, check=True)
         for w in selected:
             source = (args.output / "inputs" / f"{w['id']}.mp4").resolve()
             if not source.is_file():
@@ -93,6 +101,42 @@ def render(args):
             command = [sys.executable, "-m", "src", str(source), "-o", str(target), "--subtitle-mode", "creative",
                        "--caption-style-preset", args.template, "--no-ai-creative", "--no-ai-vision",
                        "--caption-diagnostics", *(["--preset", args.platform] if args.platform else [])]
+            if args.fixed_speech:
+                # Run the same CLI/layout/export with frozen speech; never replay
+                # old geometry when evaluating a placement change.
+                speech = (args.fixed_speech / f"{w['id']}.creative-plan.json").resolve()
+                if not speech.is_file():
+                    raise SystemExit(f"Missing fixed speech plan: {speech}")
+                wrapper = """
+import json, sys
+from contextlib import ExitStack
+from unittest.mock import patch
+from src._0_media.identity import media_sha256
+from src._2_speech.canonical_speech import CanonicalSpeechPlan, CanonicalWord, SpeechProvenance
+from src.core.models import Word
+data = json.loads(open(sys.argv.pop(1), encoding='utf-8').read())
+plan_only = sys.argv.pop(1) == 'plan-only'
+if data['execution']['source_sha256'] != media_sha256(sys.argv[1]):
+    raise ValueError('Fixed speech source identity differs from input')
+words = [Word(text, start, end) for c in data['captions']
+         for text, start, end in zip(c['words'], c['word_starts'], c['word_ends'])]
+provenance = SpeechProvenance(asr_engine='fixed-benchmark', asr_package_version='',
+    requested_model='fixed', requested_device='cpu', requested_compute_type='',
+    fallback_model='', effective_model='fixed', effective_device='cpu', effective_compute_type='',
+    language='en', speech_timing=True, prompt_fingerprint=None, script_correction_applied=False,
+    script_content_hash=None, alignment_applied=False, alignment_model='', alignment_revision='',
+    alignment_language='en', alignment_state='frozen', normalization_stages=())
+speech = CanonicalSpeechPlan('speech-plan.v1', 'en',
+    tuple(CanonicalWord.from_legacy(i, word) for i, word in enumerate(words)), provenance)
+with ExitStack() as stack:
+    stack.enter_context(patch('src.pipeline.build_canonical_speech_plan', return_value=speech))
+    if plan_only:
+        stack.enter_context(patch('src.pipeline.compose', side_effect=lambda **kw: kw['output_path']))
+    from src.cli import main
+    main()
+"""
+                command = [sys.executable, "-c", wrapper, str(speech),
+                           'plan-only' if args.plan_only else 'export', *command[3:]]
             with (out / f"{w['id']}.log").open("w", encoding="utf-8") as log:
                 code = subprocess.run(command, cwd=cwd, stdout=log, stderr=subprocess.STDOUT).returncode
             print(w["id"], "exit", code)
@@ -344,6 +388,12 @@ def main():
     p.add_argument("--label", required=True)
     p.add_argument("--template", default="redline_kinetic")
     p.add_argument("--code-ref", help="Render with another git revision's runtime code")
+    p.add_argument("--working-changes", action="store_true",
+                   help="Apply the uncommitted src diff to --code-ref (e.g. a separate template branch)")
+    p.add_argument("--fixed-speech", type=Path,
+                   help="Directory of matching sealed plans; freeze words/times but recompute layout")
+    p.add_argument('--plan-only', action='store_true',
+                   help='With --fixed-speech, seal recomputed plans without exporting video')
     p.add_argument("--platform", choices=["tiktok", "reels", "shorts"])
     for name in ("sheets", "probe", "placement-report"):
         commands.add_parser(name).add_argument("--label", required=True)
