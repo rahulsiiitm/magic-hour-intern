@@ -85,6 +85,9 @@ READING_LINE_COST_CONFLICT = .35 * CONFIDENCE_MEDIUM
 # After moving away, return to the primary line only after this many
 # consecutive blocks in which it is clear (prevents ping-pong).
 READING_LINE_RETURN_BLOCKS = 2
+# Face-column lines keep their x until the face centre moves this fraction
+# of the frame width (no chasing small head movements).
+READING_LINE_FACE_COLUMN_HOLD = .06
 # Card evidence that runs off three frame edges (full width, touching the top or
 # bottom) and is this tall is a background plane such as a desk or floor, not an
 # overlay: its luminance edge exists on one side only. Overlay cards are closed
@@ -1123,7 +1126,7 @@ class PlacementPlanner:
         return planned
 
     def plan_reading_line(self, captions, analyses, caption_sizes, *, safe_area, anchor=None,
-                          anchor_inset=0, left=None):
+                          anchor_inset=0, left=None, face_column=False):
         """Hold every block on one horizontally centered reading line.
 
         The primary position centers each block on a lower-middle line inside
@@ -1141,6 +1144,12 @@ class PlacementPlanner:
         pins the text box's left edge at that fraction of frame width instead
         of centering; a block that would cross the right safe inset moves left
         only as far as needed (never past the frame edge).
+
+        ``face_column`` centres each block on the speaker instead of the frame
+        when one verified face is in most of its sampled frames (median face
+        centre, held while it moves less than READING_LINE_FACE_COLUMN_HOLD of
+        the width), and lets the line overlay that face: only occupancy
+        conflicts move it.
         """
         if len(captions) != len(caption_sizes):
             raise ValueError("Every caption must have one measured bounding box.")
@@ -1149,18 +1158,19 @@ class PlacementPlanner:
         track, self.occupancy_track = self.occupancy_track, _without_background_planes(self.occupancy_track)
         try:
             return self._plan_reading_line(captions, analyses, timestamps, caption_sizes,
-                                           safe_area, anchor, anchor_inset, left)
+                                           safe_area, anchor, anchor_inset, left, face_column)
         finally:
             self.occupancy_track = track
 
     def _plan_reading_line(self, captions, analyses, timestamps, caption_sizes, safe_area, anchor, anchor_inset,
-                           left=None):
+                           left=None, face_column=False):
         portrait = self.video.height > self.video.width
         line = (READING_LINE_PORTRAIT if portrait else READING_LINE_LANDSCAPE) * self.video.height
         top = int(np.ceil(self.video.height * safe_area.top))
         bottom = self.video.height - int(np.ceil(self.video.height * safe_area.bottom))
         step = max(1, round(READING_LINE_STEP * self.video.height))
         held, clear_streak, previous, planned = None, 0, None, []
+        column = None
         for index, (caption, (width, height)) in enumerate(zip(captions, caption_sizes)):
             start = caption.caption.start
             end = captions[index + 1].caption.start if index + 1 < len(captions) else self.video.duration
@@ -1171,6 +1181,15 @@ class PlacementPlanner:
             if left is not None:
                 limit = self.video.width - int(np.ceil(self.video.width * safe_area.right)) - width
                 x = max(0, min(round(left * self.video.width - anchor_inset), limit))
+            if face_column:
+                centre = self._single_face_centre(frames)
+                if centre is None:
+                    column = None
+                elif column is None or abs(centre - column) > READING_LINE_FACE_COLUMN_HOLD * self.video.width:
+                    column = centre
+                if column is not None:
+                    x = max(self.layout.margin_x,
+                            min(round(column - width / 2), self.video.width - self.layout.margin_x - width))
             low, high = top + height / 2, bottom - height / 2
             if anchor is not None:
                 edge, fraction = anchor
@@ -1194,7 +1213,7 @@ class PlacementPlanner:
                     cost = cost_map.get(name, 0.)
                     blocked = ("hard-occupancy" if excluded else "occupancy-cost"
                                if cost >= READING_LINE_COST_CONFLICT else "face-occlusion"
-                               if face >= READING_LINE_FACE_PRESENCE else None)
+                               if face >= READING_LINE_FACE_PRESENCE and not face_column else None)
                     evaluated[center] = (placement, blocked, face, cost, count, hard, affected)
                 return evaluated[center]
 
@@ -1249,6 +1268,12 @@ class PlacementPlanner:
             ))
             previous = placement
         return planned
+
+    def _single_face_centre(self, frames):
+        """Median centre x (px) of the one verified face in most frames, else None."""
+        centres = [(faces[0][0] + faces[0][2]) / 2 * self.video.width
+                   for faces in (self._verified_faces(frame) for frame in frames) if len(faces) == 1]
+        return float(np.median(centres)) if frames and len(centres) * 2 > len(frames) else None
 
     @staticmethod
     def _verified_faces(frame):

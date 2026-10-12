@@ -1442,7 +1442,7 @@ class LayoutEngine:
                 for word_index, word in line
             ]
             gaps = [
-                self.space_width
+                self._word_gap(line[offset - 1][0], word_index)
                 if offset > 0 and display_tokens[word_index].space_before
                 else 0.0
                 for offset, (word_index, _word) in enumerate(line)
@@ -1882,7 +1882,7 @@ class LayoutEngine:
                 word_index,
             )
             needed = slot_width + (
-                self.space_width
+                self._word_gap(current_line[-1][0], word_index)
                 if current_line and display.space_before
                 else 0.0
             )
@@ -2077,7 +2077,8 @@ class LayoutEngine:
     ) -> float:
         role = self._font_role(plan, word_index)
         if self.style_behavior.is_dynamic:
-            return measure_word(self.style, text, role, self._dynamic_word_max_scale(plan, word_index), self._resolved_path(plan, word_index)).width
+            return measure_word(self.style, text, role, self._dynamic_word_max_scale(plan, word_index),
+                                self._resolved_path(plan, word_index)).width
         base_font = self.editorial_font if role == FontRole.HIGHLIGHT else self.font
         max_scale = self._dynamic_word_max_scale(plan, word_index)
         scaled_font = self._dynamic_font(max_scale, font_role=role)
@@ -2088,6 +2089,13 @@ class LayoutEngine:
             base_font.getlength(text),
             scaled_font.getlength(text),
         )
+
+    def _word_gap(self, previous_index: int, word_index: int) -> float:
+        """Space between two adjacent words: the line's word space unless either
+        word sets its own (``ResolvedWordStyle.space_em``; the wider one wins)."""
+        own = [self.resolved_word_styles[i].space_em for i in (previous_index, word_index)
+               if self.resolved_word_styles and self.resolved_word_styles[i].space_em is not None]
+        return max(own) * self.style.font_size if own else self.space_width
 
     def _dynamic_word_max_scale(
         self,
@@ -2253,7 +2261,7 @@ class LayoutEngine:
         for offset, (word_index, _word) in enumerate(line):
             display = display_tokens[word_index]
             if offset > 0 and display.space_before:
-                width += self.space_width
+                width += self._word_gap(line[offset - 1][0], word_index)
             width += self._dynamic_slot_width(
                 display.text,
                 plan,

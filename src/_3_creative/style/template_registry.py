@@ -102,6 +102,13 @@ class CaptionTemplateSpec:
     # Reading line pinned at this fraction of frame width for the block's left
     # text edge (tscaps horizontalAlign left). None keeps it centered.
     reading_line_left: float | None = None
+    # One centred row with an occasional same-baseline script word
+    # (src._3_creative.style.script_word_treatments). False leaves every
+    # existing template unchanged.
+    script_word_grammar: bool = False
+    # Reading line centred on the single verified face's column (not the
+    # frame) and allowed to overlay that face. False keeps it frame-centred.
+    reading_line_face_column: bool = False
 
 
 LAUNCH_TEMPLATE_IDS = (
@@ -240,7 +247,7 @@ TEMPLATE_CATALOG["sara"] = CaptionTemplateSpec(
 # frame-exact final export.
 # Exit: PROMOTE after template-window benchmark plus human review pass (then
 # fold into a launch template revision), otherwise DELETE this entry.
-EXPERIMENTAL_TEMPLATE_IDS = ("redline_keyframe_motion", "milo", "ezra")
+EXPERIMENTAL_TEMPLATE_IDS = ("redline_keyframe_motion", "milo", "ezra", "glow_script")
 TEMPLATE_CATALOG["redline_keyframe_motion"] = replace(
     TEMPLATE_CATALOG["redline_kinetic"], template_id="redline_keyframe_motion", version=1,
     keyframe_motion="kinetic_punch")
@@ -299,6 +306,40 @@ TEMPLATE_CATALOG["ezra"] = CaptionTemplateSpec(
         normal_reveal_scale=1., highlight_reveal_scale=1.,
         highlight_reveal_kind="fade", word_reveal_delay_ms=0, perceptual_word_offset_ms=0,
         provenance=MotionProvenance(source="preset", reasons=("template:ezra",))),
+)
+
+# Experiment (VEED reference recreation). Owner: glow script template thread.
+# Recreates VEED's automatic "glow + script word" captions from the export
+# benchmarks/veed_outputs/tom_holland_social_anxiety_01.mp4 (preset name not
+# identified). Status: explicit CLI selection only, like ezra.
+# Exit: PROMOTE into LAUNCH_TEMPLATE_IDS after human review against the VEED
+# export, otherwise DELETE.
+TEMPLATE_CATALOG["glow_script"] = CaptionTemplateSpec(
+    "glow_script", CAPTION_STYLE_PRESETS[CaptionStylePresetName.GLOW_SCRIPT],
+    version=1, listed=True, max_lines=1,
+    # Tight word gaps, as the reference's tracked-in lines.
+    composition=CaptionCompositionPolicy(word_spacing_multiplier=.8),
+    default_placement=PlacementPolicyType.MIDDLE_CENTER_SAFE,
+    preferred_regions=("middle-center", "bottom-center"),
+    # Reference line widths at 720p match Inter at 6.1% of the height.
+    # Portrait: 4.5% reads at phone size; long lines wrap into two rows.
+    font_height_ratio=.045, landscape_font_height_ratio=.061,
+    # Phrase/punctuation blocks of at most 5 words on one line.
+    clause_char_limits=(0, 26), max_block_words=5, script_word_grammar=True,
+    # Landscape: beside the speaker's face (Sara/Redline face-side policy),
+    # else the frame-centred line at mid height. Portrait: the line over the
+    # speaker's face column at mid height, as the reference; frame-centred
+    # without one verified face. Only occupancy conflicts move it.
+    reading_line_placement=True, reading_line_anchor=("center", .5), reading_line_face_column=True,
+    landscape_face_side=True, hold_gap_seconds=1.,
+    frame_exact_export=True,
+    # Body words pop in on their onset; the script word fades in over 70 ms.
+    motion=MotionStylePlan(caption_enter_enabled=False,
+        caption_enter_scale_start=1., caption_enter_y_offset_ratio=0.,
+        word_reveal_duration_ms=0., highlight_reveal_duration_ms=70.,
+        normal_reveal_scale=1., highlight_reveal_scale=1.,
+        highlight_reveal_kind="fade", word_reveal_delay_ms=0, perceptual_word_offset_ms=0,
+        provenance=MotionProvenance(source="preset", reasons=("template:glow_script",))),
 )
 
 FALLBACK_TEMPLATE_ID = "normal-subtitle"

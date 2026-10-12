@@ -116,6 +116,7 @@ NORMAL is a product mode; CREATIVE renders one explicitly selected template.
 | `monochrome_microtype` | Quiet small typography with polarity protection | Draft |
 | `milo` | Lobster small words over a giant Difference-blended Anton last word | In review, CLI only |
 | `ezra` | Left-aligned Inter lines around one isolated Playfair Display word | In review, CLI only |
+| `glow_script` | VEED-style glowing white Inter line beside or over the speaker with an occasional Pinyon Script word | Experiment, CLI only |
 | `redline_keyframe_motion` | Redline plus the `kinetic_punch` keyframe preset | Experiment, CLI only |
 
 Template details, revisions and known limitations live in

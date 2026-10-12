@@ -440,6 +440,9 @@ class ResolvedWordStyle:
     blend_mode: str | None = None
     # Synthetic bold (fill stroke, px), as browsers fake a missing heavier weight.
     weight_boost: int = 0
+    # Word space on either side of this word, in em of the base font size;
+    # None keeps the line's word spacing.
+    space_em: float | None = None
 
 
 @dataclass

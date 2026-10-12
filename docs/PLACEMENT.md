@@ -33,6 +33,14 @@ readable safe fit is impossible, export through the same stable lower-center
 fallback and record the constraint conflict as degraded.
 Historical sealed CreativePlans replay their approved geometry unchanged.
 
+Glow script in landscape uses the fixed-composition face-side planner (as Sara
+and Redline) with a two-row wrap when one line does not fit, else the
+frame-centred reading line. In portrait it uses the reading-line planner
+(`plan_reading_line`) in face-column mode (`face_column`): the line is centred
+on the one verified face in most of the block's frames (held until that face
+moves 6% of the width) and may overlay it, so only occupancy conflicts move
+it; without one verified face it stays frame-centred.
+
 The floor is shared by fitted Redline/script type and the fixed-composition
 face-side planner. Landscape template adapters reject smaller side compositions
 and keep their original below/centre reading line. They do not accept a tiny
