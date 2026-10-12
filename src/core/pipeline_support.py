@@ -189,7 +189,9 @@ def _release_gpu_cache() -> None:
 
         if torch.cuda.is_available():
             torch.cuda.empty_cache()
-    except ImportError:
+    except (ImportError, OSError):
+        # OSError: torch is installed but its DLLs cannot load (for example a
+        # Windows Application Control block); cached vision must still replay.
         pass
 
 

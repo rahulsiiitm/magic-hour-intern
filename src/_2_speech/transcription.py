@@ -5,6 +5,7 @@ from __future__ import annotations
 import warnings
 import hashlib
 import importlib.metadata
+from collections.abc import Sequence
 from dataclasses import dataclass
 from dataclasses import replace
 from difflib import SequenceMatcher
@@ -52,6 +53,9 @@ class TranscriptionResult:
     # start, end, no_speech_prob, avg_logprob, accepted. Keep rejected spans
     # in the audit rather than silently losing their decoding evidence.
     segments: tuple[tuple[float, float, float, float, bool], ...] = ()
+    # Recovery-only repetitions rejected after checking the primary decode:
+    # start, end, text. This is decoder disagreement, not proof of silence.
+    rejected_loops: tuple[tuple[float, float, str], ...] = ()
 
 
 def transcribe(
@@ -269,6 +273,7 @@ def _segment_words(segments, *, offset: float = 0., evidence: list | None = None
 
 def recover_uncertain_windows(
     audio_path: str | Path, windows: tuple[tuple[float, float], ...], *, language: str,
+    primary_words: Sequence[Word] = (),
 ) -> TranscriptionResult:
     """Offline-only recovery on original, bounded decoder windows.
 
@@ -280,7 +285,7 @@ def recover_uncertain_windows(
 
     model = _load_model(CACHED_RECOVERY_MODEL, "cpu", "int8", local_files_only=True)
     audio = decode_audio(str(audio_path), sampling_rate=16000)
-    words, evidence = [], []
+    words, evidence, loops = [], [], []
     for start, end in windows:
         segments, _ = model.transcribe(audio[round(start * 16000):round(end * 16000)],
             language=language, word_timestamps=True, vad_filter=False,
@@ -301,9 +306,52 @@ def recover_uncertain_windows(
                     condition_on_previous_text=False, beam_size=5, temperature=0.)
                 candidate = _segment_words(cropped, offset=low, evidence=evidence)
                 utterance = _retime_agreed_words(utterance, candidate)
+            utterance, looped = split_repetition_loops(utterance, primary_words=primary_words)
             words.extend(utterance)
+            loops.extend(looped)
     return TranscriptionResult(tuple(words), "faster-whisper", _package_version("faster-whisper"),
-                               CACHED_RECOVERY_MODEL, "cpu", "int8", None, tuple(evidence))
+                               CACHED_RECOVERY_MODEL, "cpu", "int8", None, tuple(evidence), tuple(loops))
+
+
+# Whisper without VAD or temperature fallback can lock into repeating one token
+# over music ("no, no, no, no, ..."). Require disagreement from the primary
+# decode before rejecting a repeated stretch; genuine repeated speech stays.
+REPETITION_LOOP_MIN = 4
+
+
+def split_repetition_loops(
+    words: list[Word], *, primary_words: Sequence[Word] = (),
+) -> tuple[list[Word], list[tuple[float, float, str]]]:
+    """Reject 4+ repeated recovery tokens unless the primary repeats them too.
+
+    Agreement requires 4+ consecutive matching primary tokens at the same
+    occurrence, allowing the existing 350 ms decoder timing tolerance.
+    Returns kept words and one (start, end, text) record per rejected run.
+    """
+    token = lambda w: "".join(c for c in w.text.casefold() if c.isalnum())
+    kept, loops, index = [], [], 0
+    while index < len(words):
+        end = index + 1
+        while end < len(words) and token(words[end]) and token(words[end]) == token(words[index]):
+            end += 1
+        if token(words[index]) and end - index >= REPETITION_LOOP_MIN:
+            start_time, end_time = words[index].start, words[end - 1].end
+            agreeing_run = 0
+            for primary in primary_words:
+                if primary.start >= end_time + .35 or primary.end <= start_time - .35:
+                    continue
+                agreeing_run = agreeing_run + 1 if token(primary) == token(words[index]) else 0
+                if agreeing_run >= REPETITION_LOOP_MIN:
+                    break
+            if agreeing_run >= REPETITION_LOOP_MIN:
+                kept.extend(words[index:end])
+            else:
+                loops.append((start_time, end_time,
+                              " ".join(w.text for w in words[index:end])))
+        else:
+            kept.extend(words[index:end])
+        index = end
+    return kept, loops
 
 
 def _retime_agreed_words(words: list[Word], candidate: list[Word]) -> list[Word]:

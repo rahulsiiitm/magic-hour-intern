@@ -237,66 +237,79 @@ def _scale_key(plan, key, factor):
 def fit_redline_subject_pockets(plans, planner, analyses, video, style, layout, composition):
     """Fit the facing pocket, or one shot-stable lower-center band.
 
-    Font roles retain at least 55% of their authored scale and a 24px floor.
+    Font roles retain at least 55% of their authored scale and a 24px floor;
+    the key word keeps at least the smallest authored step (50%), so a punch
+    word is never squeezed below its support. When any block of a tracking
+    epoch cannot fit beside the face, every block of that epoch is refitted for
+    the lower-center band from its authored size: a block shrunk for the
+    pocket must not move to the wide band at its shrunken size.
     The planner owns faces, shot stability, occupancy and platform geometry.
     """
+    from src._4_layout.layout import LayoutEngine
+    engine = LayoutEngine(video, style, layout, composition_policy=composition)
     contexts = planner.face_side_contexts(plans, analyses)
-    result = []
-    fallback_epochs = set()
-    degraded_epochs = {}
-    for plan, context in zip(plans, contexts):
-        def fit(width, height):
-            if width <= 0 or height <= 0:
-                return None
-            key = plan.primary_span[0] if plan.primary_span else None
-            # A large red key word is usually what overflows a face pocket, so
-            # it is reduced on its own first; support keeps its authored size.
-            for factor in (POCKET_KEY_STEPS if key is not None and len(plan.caption.words) > 1 else (1.,)):
-                source = plan if factor == 1. else _scale_key(plan, key, factor)
-                fitted = _fit_redline_block(source, video, style, layout, composition,
-                                            max_width=width, max_height=height)
-                scales = fitted.resolved_word_styles
-                # Support keeps 55% of its authored size; the key word must stay
-                # clearly dominant over its support; everything stays >= 24px.
-                ratio = min((a.scale/b.scale for i,(a,b) in enumerate(zip(scales, plan.resolved_word_styles))
-                             if i != key), default=1.)
-                dominant = key is None or len(scales) == 1 or scales[key].scale >= POCKET_KEY_DOMINANCE * max(
-                    w.scale for i, w in enumerate(scales) if i != key)
-                readable = all(style.font_size*w.scale >= 24 for w in scales)
-                if ratio >= .55 and dominant and readable:
-                    return fitted
+
+    def fit(plan, width, height):
+        if width <= 0 or height <= 0:
             return None
-        # Every caption tries the speaker's side; one oversized block no
-        # longer sends the rest of the shot to the lower fallback.
-        fitted = fit(context['width'], context['height']) if context['side'] else None
-        side_rejection = ('no-confident-face' if not context['side'] else
-                          'pocket-too-small' if fitted is None else None)
-        if fitted is not None:
-            from src._4_layout.layout import LayoutEngine
-            engine = LayoutEngine(video, style, layout, composition_policy=composition)
-            if planner.face_side_candidate(context, engine.measure_dynamic_caption(fitted)) is None:
-                side_rejection = getattr(planner, 'face_side_rejection', None) or 'rejected'
-                fitted = None
+        key = plan.primary_span[0] if plan.primary_span else None
+        # A large red key word is usually what overflows a face pocket, so
+        # it is reduced on its own first; support keeps its authored size.
+        for factor in (POCKET_KEY_STEPS if key is not None and len(plan.caption.words) > 1 else (1.,)):
+            source = plan if factor == 1. else _scale_key(plan, key, factor)
+            fitted = _fit_redline_block(source, video, style, layout, composition,
+                                        max_width=width, max_height=height)
+            scales = fitted.resolved_word_styles
+            # Support keeps 55% of its authored size; the key word keeps 50%
+            # and must stay clearly dominant over its support; everything
+            # stays >= 24px.
+            ratio = min((a.scale/b.scale for i,(a,b) in enumerate(zip(scales, plan.resolved_word_styles))
+                         if i != key), default=1.)
+            kept = key is None or scales[key].scale >= POCKET_KEY_STEPS[-1] * plan.resolved_word_styles[key].scale * .99
+            dominant = key is None or len(scales) == 1 or scales[key].scale >= POCKET_KEY_DOMINANCE * max(
+                w.scale for i, w in enumerate(scales) if i != key)
+            readable = all(style.font_size*w.scale >= 24 for w in scales)
+            if ratio >= .55 and kept and dominant and readable:
+                return fitted
+        return None
+
+    sided, rejections = [], []
+    for plan, context in zip(plans, contexts):
+        fitted = fit(plan, context['width'], context['height']) if context['side'] else None
+        rejection = ('no-confident-face' if not context['side'] else
+                     'pocket-too-small' if fitted is None else None)
+        if fitted is not None and planner.face_side_candidate(context, engine.measure_dynamic_caption(fitted)) is None:
+            rejection = getattr(planner, 'face_side_rejection', None) or 'rejected'
+            fitted = None
+        sided.append(fitted)
+        rejections.append(rejection)
+    fallback_epochs = {context['epoch'] for context, fitted in zip(contexts, sided) if fitted is None}
+
+    result = []
+    degraded_epochs = {}
+    for plan, context, fitted, rejection in zip(plans, contexts, sided, rejections):
+        if context['epoch'] not in fallback_epochs:
+            result.append(fitted)
+            continue
+        plan = replace(plan, prominence_reasons=(*plan.prominence_reasons,
+                       'redline:side-rejected:'+(rejection or 'epoch-fallback')))
+        band = context['fallback_band']
+        if band is None or context['epoch'] in degraded_epochs:
+            band = context['emergency_band']
+            degraded_epochs.setdefault(context['epoch'], 'no-face-text-safe-lower-center-band')
+        fitted = fit(plan, context['safe_right']-context['safe_left'], band[1]-band[0])
         if fitted is None:
-            plan = replace(plan, prominence_reasons=(*plan.prominence_reasons, 'redline:side-rejected:'+side_rejection))
-            fallback_epochs.add(context['epoch'])
-            band = context['fallback_band']
-            if band is None or context['epoch'] in degraded_epochs:
-                band = context['emergency_band']
-                degraded_epochs.setdefault(context['epoch'], 'no-face-text-safe-lower-center-band')
-            fitted = fit(context['safe_right']-context['safe_left'], band[1]-band[0])
+            band = context['emergency_band']
+            degraded_epochs[context['epoch']] = 'readable-scale-unavailable-in-safe-band'
+            fitted = fit(plan, context['safe_right']-context['safe_left'],band[1]-band[0])
             if fitted is None:
-                band = context['emergency_band']
-                degraded_epochs[context['epoch']] = 'readable-scale-unavailable-in-safe-band'
-                fitted = fit(context['safe_right']-context['safe_left'],band[1]-band[0])
-                if fitted is None:
-                    # Export the bounded lower-center fit and expose the
-                    # authored-scale/readability conflict in the sealed plan.
-                    fitted = _fit_redline_block(plan,video,style,layout,composition,
-                        max_width=context['safe_right']-context['safe_left'],max_height=band[1]-band[0])
-            fitted = replace(fitted, prominence_reasons=(*fitted.prominence_reasons, 'redline:lower-center-fit'))
-            if context['epoch'] in degraded_epochs:
-                fitted = replace(fitted,prominence_reasons=(*fitted.prominence_reasons,
-                    'redline:degraded:'+degraded_epochs[context['epoch']]))
+                # Export the bounded lower-center fit and expose the
+                # authored-scale/readability conflict in the sealed plan.
+                fitted = _fit_redline_block(plan,video,style,layout,composition,
+                    max_width=context['safe_right']-context['safe_left'],max_height=band[1]-band[0])
+        fitted = replace(fitted, prominence_reasons=(*fitted.prominence_reasons, 'redline:lower-center-fit'))
+        if context['epoch'] in degraded_epochs:
+            fitted = replace(fitted,prominence_reasons=(*fitted.prominence_reasons,
+                'redline:degraded:'+degraded_epochs[context['epoch']]))
         result.append(fitted)
     return result

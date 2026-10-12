@@ -359,7 +359,7 @@ def test_builder_keeps_primary_phrase_in_empty_part_of_recovery_window(tmp_path,
                                        'distil-large-v3', 'cuda', 'float16', None)
     with patch('src._2_speech.canonical_speech.transcribe_with_provenance',
                side_effect=[primary, corroboration]), \
-         patch('src._2_speech.canonical_speech.recover_uncertain_windows', return_value=recovery), \
+         patch('src._2_speech.canonical_speech.recover_uncertain_windows', return_value=recovery) as recovery_decoder, \
          patch('faster_whisper.audio.decode_audio', return_value=np.zeros(35 * 16000)):
         plan = _build(tmp_path, [], speech_timing=True, transcribe_fn=None,
                       align_words_fn=lambda path, words, **kwargs: words)
@@ -367,6 +367,7 @@ def test_builder_keeps_primary_phrase_in_empty_part_of_recovery_window(tmp_path,
         [w.text for w in replaced] if empty_recovery else ['Recovered.']) + ['Outside.']
     assert [w.text for w in plan.words] == expected
     assert plan.provenance.recovery_windows == ((0., 30.),)
+    assert recovery_decoder.call_args.kwargs['primary_words'] == primary.words
 
 
 def test_recovery_word_spanning_primary_phrase_replaces_it_without_duplicate():
@@ -413,3 +414,70 @@ def test_timing_crop_cannot_add_text_or_move_repeated_word_to_earlier_occurrence
     assert result[1].start == 25.5
     earlier = [_word('Me.', 22.8, 23.34)]
     assert _retime_agreed_words(words, earlier) == words
+
+
+def test_recovery_repetition_loop_is_dropped_and_blocks_primary_music_words():
+    from src._2_speech.transcription import split_repetition_loops
+    loop = [_word(t, 43. + i * .3, 43.2 + i * .3) for i, t in enumerate(('No,', 'no,', 'no,', 'no.'))]
+    real = [_word(t, 40. + i * .2, 40.2 + i * .2) for i, t in enumerate(('Uh', '-huh.'))]
+    primary = [*real, _word('Noise,', 42.9, 43.3), _word('noise,', 43.9, 44.3), _word('and', 44.8, 44.9),
+               _word('more.', 44.9, 45.1)]
+    kept, loops = split_repetition_loops([*real, *loop], primary_words=primary)
+    assert kept == real and loops == [(43., 44.1, 'No, no, no, no.')]
+    # Three repeats is ordinary speech ("no, no, no") and stays.
+    three = loop[:3]
+    assert split_repetition_loops(three) == (three, [])
+    # Primary music words inside the looped span do not come back.
+    merged = _merge_recovery_words(primary, [], kept, ((43., 44.1),))
+    assert [w.text for w in merged] == ['Uh', '-huh.', 'and', 'more.']
+
+
+@pytest.mark.parametrize('offset', [-.2, 0., .2])
+def test_primary_agreement_preserves_genuine_repeated_speech(offset):
+    from dataclasses import replace
+    from src._2_speech.transcription import split_repetition_loops
+    repeated = [_word(t, 10. + i * .2, 10.15 + i * .2)
+                for i, t in enumerate(('go,', 'go,', 'go,', 'go!'))]
+    primary = [replace(w, text=w.text.upper(), start=w.start + offset, end=w.end + offset)
+               for w in repeated]
+    assert split_repetition_loops(repeated, primary_words=primary) == (repeated, [])
+
+
+@pytest.mark.parametrize('primary_spec', [
+    [('go', 1.), ('go', 1.2), ('go', 1.4), ('go', 1.6)],  # another occurrence
+    [('go', 10.), ('go', 10.2), ('go', 10.4)],             # fewer than four
+    [('go', 10.), ('go', 10.2), ('away', 10.3), ('go', 10.4), ('go', 10.6)],
+])
+def test_unagreed_recovery_repetitions_remain_rejected(primary_spec):
+    from src._2_speech.transcription import split_repetition_loops
+    repeated = [_word('go,', 10. + i * .2, 10.15 + i * .2) for i in range(4)]
+    primary = [_word(t, s, s + .1) for t, s in primary_spec]
+    kept, loops = split_repetition_loops(repeated, primary_words=primary)
+    assert kept == [] and len(loops) == 1
+
+
+@pytest.mark.parametrize('corroborated', [False, True])
+def test_rejected_interval_keeps_nonoverlapping_words_of_a_phrase(corroborated):
+    primary = [_word('Actual', 0., .2), _word('speech', .3, .5), _word('continues.', .6, .8)]
+    corroboration = primary if corroborated else []
+    assert _merge_recovery_words(primary, corroboration, [], ((.35, .45),)) == [primary[0], primary[2]]
+    # An interval between words overlaps the phrase's envelope, but no word.
+    assert _merge_recovery_words(primary, corroboration, [], ((.2, .3),)) == primary
+
+
+def test_recovery_pass_receives_primary_repetition_evidence(tmp_path):
+    import numpy as np
+    from types import SimpleNamespace
+    from src._2_speech.transcription import recover_uncertain_windows
+    repeated = [_word('Go!', 31. + i * .2, 31.15 + i * .2) for i in range(4)]
+    segment = SimpleNamespace(start=1., end=1.8, no_speech_prob=.01, avg_logprob=-.2,
+        words=[SimpleNamespace(word=w.text, start=w.start - 30., end=w.end - 30., probability=.9)
+               for w in repeated])
+    model = Mock()
+    model.transcribe.return_value = ([segment], None)
+    with patch('src._2_speech.transcription._load_model', return_value=model), \
+         patch('faster_whisper.audio.decode_audio', return_value=np.zeros(45 * 16000)):
+        result = recover_uncertain_windows(tmp_path / 'audio.mp4', ((30., 45.),),
+                                           language='en', primary_words=repeated)
+    assert [w.text for w in result.words] == [w.text for w in repeated]
+    assert result.rejected_loops == ()

@@ -159,11 +159,13 @@ The block hugs the face: its inner edge sits just past the face margin (rounded
 away from the face), like a speech bubble, rather than centred in the free space.
 A large red key word is reduced on its own first (100% down to 50% of its
 authored size) before the block is refitted. If the block still cannot fit
-beside the face (support >=55% of authored scale, the key word at least 1.3x its
-support, everything >=24px), every block of that tracking epoch uses the
-shot's lower-center band (`epoch-side-fit-fallback` for the blocks that would
-have fit), so captions never hop between the face side and the bottom within
-one shot. Each fallback records why in
+beside the face (support >=55% of authored scale, the key word >=50% of its
+authored scale and at least 1.3x its support, everything >=24px), every block
+of that tracking epoch uses the shot's lower-center band (`epoch-side-fit-fallback`
+for the blocks that would have fit), so captions never hop between the face side
+and the bottom within one shot. Those blocks are refitted for the band from their
+authored sizes rather than keeping a size shrunk for the pocket, so a punch word
+never lands below its support size. Each fallback records why in
 its sealed reasons (`redline:side-rejected:` no-confident-face, pocket-too-small,
 face-overlap, outside-safe-area or occupancy). No grid or additional object model is used. Unsatisfiable placement exports
 through the held lower-center fallback and records the reason as degraded.
@@ -286,6 +288,13 @@ disabled: the haze is the template's readability device.
 
 **Segmentation and rows.** Blocks end at sentence or clause punctuation, then
 hold 9-34 characters (greedy, no boundary scores, as tscaps runs locally).
+Engineering guards for real speech (shared by Sara, Milo and Ezra): dotted
+initialisms ("U.S.A.", "e.g.") end a clause only before a capitalised word and
+honorifics ("Dr.") never do; a character cut prefers not to leave a
+phrase-opening word ("the", "and") at a block end; and a block the next one
+would replace within 0.35 s under the gap-free hold joins a neighbour when the
+result stays within the character limit (a quick "No," no longer flashes for
+a few frames).
 Rows use the reference balanced-pixel-width splitter: the greedy row count at
 60% of frame width (capped at three), then each split nearest an equal share of
 the measured width, counting each word's half gaps as the reference's

@@ -175,13 +175,16 @@ def _unsupported_word_indices(words: list[Word]) -> set[int]:
 
 
 def _merge_recovery_words(primary: list[Word], corroboration: list[Word],
-                          recovery: list[Word]) -> list[Word]:
+                          recovery: list[Word],
+                          rejected_spans: tuple[tuple[float, float], ...] = ()) -> list[Word]:
     """Replace overlapping phrases, retaining primary speech in recovery gaps.
 
     An omission is not a no-speech verdict. A corroborated VAD phrase may refine
     the primary decode in a gap, but absent corroboration cannot erase it.
     VAD-only music inventions cannot be added.
     Recovery retains authority over competing decodes at the same occurrence.
+    A span where the recovery decoder looped (``rejected_spans``) is the one
+    exception: overlapping words cannot return, but the rest of a phrase stays.
     """
     from src._2_speech.caption_chunker import spoken_phrase_ranges
     token = lambda w: ''.join(c.lower() for c in w.text if c.isalnum())
@@ -190,6 +193,12 @@ def _merge_recovery_words(primary: list[Word], corroboration: list[Word],
         low, high = min(w.start for w in utterance), max(w.end for w in utterance)
         return any(w.start < high and w.end > low for w in words)
 
+    def looped(word: Word) -> bool:
+        return any(start < word.end and end > word.start for start, end in rejected_spans)
+
+    primary = [w for w in primary if not looped(w)]
+    corroboration = [w for w in corroboration if not looped(w)]
+    recovery = [w for w in recovery if not looped(w)]
     result = list(recovery)
     for phrase in spoken_phrase_ranges(corroboration):
         utterance = [corroboration[i] for i in phrase]
@@ -314,9 +323,11 @@ def build_canonical_speech_plan(
             from faster_whisper.audio import decode_audio
             duration = len(decode_audio(str(transcription_audio_path), sampling_rate=16000)) / 16000
             recovery_windows = _uncertain_windows(words, duration)
+            loops = ()
             if recovery_windows:
                 try:
-                    recovery = recover_uncertain_windows(transcription_audio_path, recovery_windows, language=language)
+                    recovery = recover_uncertain_windows(transcription_audio_path, recovery_windows,
+                        language=language, primary_words=primary.words)
                 except OSError as exc:
                     warnings.warn(f"Offline ASR recovery unavailable; retaining primary decode: {exc}", RuntimeWarning)
                     recovery_windows = ()
@@ -329,18 +340,21 @@ def build_canonical_speech_plan(
                         **{**transcription_kwargs, "speech_timing": False},
                         vad_parameters={"min_silence_duration_ms": 100, "speech_pad_ms": 30})
                     corroboration_segments = corroboration.segments
+                    loops = recovery.rejected_loops
                     in_window = lambda w: any(start <= w.start < end
                                               for start, end in recovery_windows)
                     recovered = _merge_recovery_words(list(primary.words),
                         [w for w in corroboration.words if in_window(w)],
-                        [w for w in recovery.words if in_window(w)])
+                        [w for w in recovery.words if in_window(w)],
+                        tuple((start, end) for start, end, _text in loops))
                     words = align_words_fn(alignment_audio_path, normalize_numeric_words(recovered), language=language)
                     transcription = recovery
                     alignment_state = "recovered"
             # A weak letter alignment by itself cannot veto speech under music:
             # require corroborating decoder uncertainty. Record the decision.
             rejected = _unsupported_word_indices(words)
-            rejected_words = tuple(words[i].text for i in sorted(rejected))
+            rejected_words = (*(text for _start, _end, text in loops),
+                              *(words[i].text for i in sorted(rejected)))
             words = [w for i, w in enumerate(words) if i not in rejected]
 
     words = normalize_transcript_words(words)

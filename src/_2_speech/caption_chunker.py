@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 from collections.abc import Callable
 
 from .chunking_rules import (
@@ -256,6 +258,28 @@ def spoken_phrase_ranges(words: list[Word], *, pause_seconds: float = .6) -> lis
     return result
 
 
+# Dotted initialisms ("U.S.A.", "e.g.") end a sentence only before a capital;
+# honorifics never do.
+_INITIALISM_RE = re.compile(r"^(?:[^\W\d_]\.){2,}$")
+_HONORIFICS = frozenset({"mr.", "mrs.", "ms.", "dr.", "prof.", "st.", "jr.", "sr.", "vs."})
+# A clause block shown for less than this (until the next block replaces it
+# under the gap-free hold) flashes unreadably; it joins a neighbour instead.
+MIN_CLAUSE_DISPLAY_SECONDS = .35
+CLAUSE_HOLD_SECONDS = 1.
+
+
+def _ends_clause(words: list[Word], index: int, ends: tuple[str, ...]) -> bool:
+    text = words[index].text.strip()
+    if not text.endswith(ends):
+        return False
+    if text.casefold() in _HONORIFICS:
+        return False
+    if _INITIALISM_RE.match(text):
+        following = words[index + 1].text.strip() if index + 1 < len(words) else ""
+        return not following or following[:1].isupper()
+    return True
+
+
 def chunk_clause_char_blocks(words: list[Word], *, min_chars: int, max_chars: int,
                              sentence_only: bool = False) -> list[Caption]:
     """Clause-bounded character-budget blocks (tscaps boundary + limit-by-chars).
@@ -264,13 +288,19 @@ def chunk_clause_char_blocks(words: list[Word], *, min_chars: int, max_chars: in
     "clause"; ``sentence_only`` is mode "sentence"). Each clause is then cut
     greedily: grow to ``max_chars`` (characters including single spaces), then
     retreat only as far as needed for the remaining tail to reach ``min_chars``.
-    A tail too short on its own joins the current block. Word objects and
-    timestamps are unchanged.
+    A tail too short on its own joins the current block. Engineering guards
+    beyond the reference: dotted abbreviations do not end clauses mid-sentence,
+    a cut avoids leaving a phrase-opening word ("the", "and") at a block end
+    when another valid cut exists, and a block that would flash for less than
+    ``MIN_CLAUSE_DISPLAY_SECONDS`` joins a neighbour within ``max_chars``.
+    Word objects and timestamps are unchanged.
     """
+    from .chunking_rules import PHRASE_OPENING_WORDS
+    ends = _SENTENCE_ENDS if sentence_only else _CLAUSE_ENDS
     clauses, current = [], []
-    for word in words:
+    for index, word in enumerate(words):
         current.append(word)
-        if word.text.strip().endswith(_SENTENCE_ENDS if sentence_only else _CLAUSE_ENDS):
+        if _ends_clause(words, index, ends):
             clauses.append(current)
             current = []
     if current:
@@ -297,10 +327,39 @@ def chunk_clause_char_blocks(words: list[Word], *, min_chars: int, max_chars: in
                 else:
                     # Without boundary scores the last valid cut wins.
                     valid = [k for k in range(low, high + 1) if weight(clause, k, n) >= min_chars]
-                    end = valid[-1] if valid else n
+                    strong = [k for k in valid
+                              if normalize_chunk_token(clause[k - 1].text) not in PHRASE_OPENING_WORDS]
+                    end = (strong or valid)[-1] if valid else n
             captions.append(Caption(list(clause[start:end])))
             start = end
-    return captions
+    return _merge_flashing_clause_blocks(captions, max_chars)
+
+
+def _merge_flashing_clause_blocks(captions: list[Caption], max_chars: int) -> list[Caption]:
+    """Join blocks that the next block would replace almost immediately."""
+    def chars(block_words):
+        return len(block_words) - 1 + sum(len(w.text.strip()) for w in block_words)
+
+    blocks = [list(c.words) for c in captions if c.words]
+    index = 0
+    while index < len(blocks):
+        block = blocks[index]
+        nxt = blocks[index + 1] if index + 1 < len(blocks) else None
+        held = nxt is not None and nxt[0].start - block[-1].end <= CLAUSE_HOLD_SECONDS
+        if not held or nxt[0].start - block[0].start >= MIN_CLAUSE_DISPLAY_SECONDS:
+            index += 1
+            continue
+        if chars(block + nxt) <= max_chars:
+            blocks[index:index + 2] = [block + nxt]
+            continue
+        previous = blocks[index - 1] if index else None
+        if (previous is not None and block[0].start - previous[-1].end <= CLAUSE_HOLD_SECONDS
+                and chars(previous + block) <= max_chars):
+            blocks[index - 1:index + 1] = [previous + block]
+            index -= 1
+            continue
+        index += 1
+    return [Caption(b) for b in blocks]
 
 
 def release_hanging_words(
