@@ -25,12 +25,20 @@ blocks grow around it. Only cuts, face-center moves greater than 12% of the
 frame, or an opposite-facing majority held for two consecutive captions release
 the axis, at block boundaries.
 A block never moves during its display. Complete blocks fit before placement,
-retaining at least 55% of authored role scale and 24px. If the side cannot fit,
+retaining at least 55% of authored role scale and a nominal minimum of 4.5% of
+frame height (rounded up to pixels). If the side cannot fit at that size,
 one reserved lower-center band is used and held until the next permitted reset.
 The fallback is also face/text-safe and inside the platform bounds. When a
 readable safe fit is impossible, export through the same stable lower-center
 fallback and record the constraint conflict as degraded.
 Historical sealed CreativePlans replay their approved geometry unchanged.
+
+The floor is shared by fitted Redline/script type and the fixed-composition
+face-side planner. Landscape template adapters reject smaller side compositions
+and keep their original below/centre reading line. They do not accept a tiny
+side fit merely because its measured rectangle fits. Existing authored sizing
+on those fallback lines is retained; Milo's plain-row sizing is a separate
+template readability policy.
 
 Sara uses the reading-line planner (`plan_reading_line`) with a template anchor:
 its text box (inside the measured effect padding) has its top edge at 62% of

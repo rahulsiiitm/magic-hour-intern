@@ -264,7 +264,8 @@ def plan_anchor_word_face_side(plans, template, *, style, layout, video_info, an
                 return tuple(max(values) for values in zip(*covered)) if covered else (0, 0, 0, 0)
 
             planner = PlacementPlanner(video_info, layout, production=True, occupancy_track=occupancy_track,
-                                       face_side_only=True, safe_area=safe_area, motion_padding=motion_padding)
+                                       face_side_only=True, safe_area=safe_area, motion_padding=motion_padding,
+                                       font_size=style.font_size)
             runs[side] = planner.plan_fixed_face_side(scaled, analyses, sizes)
         # Each run is valid only for its own side.
         face = [right if right.placement.name == 'FACE_RIGHT' else
