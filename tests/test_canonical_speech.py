@@ -413,3 +413,19 @@ def test_timing_crop_cannot_add_text_or_move_repeated_word_to_earlier_occurrence
     assert result[1].start == 25.5
     earlier = [_word('Me.', 22.8, 23.34)]
     assert _retime_agreed_words(words, earlier) == words
+
+
+def test_recovery_repetition_loop_is_dropped_and_blocks_primary_music_words():
+    from src._2_speech.transcription import split_repetition_loops
+    loop = [_word(t, 43. + i * .3, 43.2 + i * .3) for i, t in enumerate(('No,', 'no,', 'no,', 'no.'))]
+    real = [_word(t, 40. + i * .2, 40.2 + i * .2) for i, t in enumerate(('Uh', '-huh.'))]
+    kept, loops = split_repetition_loops([*real, *loop])
+    assert kept == real and loops == [(43., 44.1, 'No, no, no, no.')]
+    # Three repeats is ordinary speech ("no, no, no") and stays.
+    three = loop[:3]
+    assert split_repetition_loops(three) == (three, [])
+    # Primary music words inside the looped span do not come back.
+    primary = [*real, _word('Noise,', 42.9, 43.3), _word('noise,', 43.9, 44.3), _word('and', 44.8, 44.9),
+               _word('more.', 44.9, 45.1)]
+    merged = _merge_recovery_words(primary, [], kept, ((43., 44.1),))
+    assert [w.text for w in merged] == ['Uh', '-huh.']

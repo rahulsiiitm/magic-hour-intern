@@ -52,6 +52,9 @@ class TranscriptionResult:
     # start, end, no_speech_prob, avg_logprob, accepted. Keep rejected spans
     # in the audit rather than silently losing their decoding evidence.
     segments: tuple[tuple[float, float, float, float, bool], ...] = ()
+    # Decoder repetition loops removed from the words (start, end, text): the
+    # span carried no intelligible speech the decoder could commit to.
+    rejected_loops: tuple[tuple[float, float, str], ...] = ()
 
 
 def transcribe(
@@ -280,7 +283,7 @@ def recover_uncertain_windows(
 
     model = _load_model(CACHED_RECOVERY_MODEL, "cpu", "int8", local_files_only=True)
     audio = decode_audio(str(audio_path), sampling_rate=16000)
-    words, evidence = [], []
+    words, evidence, loops = [], [], []
     for start, end in windows:
         segments, _ = model.transcribe(audio[round(start * 16000):round(end * 16000)],
             language=language, word_timestamps=True, vad_filter=False,
@@ -301,9 +304,37 @@ def recover_uncertain_windows(
                     condition_on_previous_text=False, beam_size=5, temperature=0.)
                 candidate = _segment_words(cropped, offset=low, evidence=evidence)
                 utterance = _retime_agreed_words(utterance, candidate)
+            utterance, looped = split_repetition_loops(utterance)
             words.extend(utterance)
+            loops.extend(looped)
     return TranscriptionResult(tuple(words), "faster-whisper", _package_version("faster-whisper"),
-                               CACHED_RECOVERY_MODEL, "cpu", "int8", None, tuple(evidence))
+                               CACHED_RECOVERY_MODEL, "cpu", "int8", None, tuple(evidence), tuple(loops))
+
+
+# Whisper without VAD or temperature fallback can lock into repeating one token
+# over music ("no, no, no, no, ..."). Four identical consecutive tokens is
+# treated as a decoder loop, not speech.
+REPETITION_LOOP_MIN = 4
+
+
+def split_repetition_loops(words: list[Word]) -> tuple[list[Word], list[tuple[float, float, str]]]:
+    """Remove runs of >= ``REPETITION_LOOP_MIN`` identical consecutive tokens.
+
+    Returns the kept words and one (start, end, text) record per removed run.
+    """
+    token = lambda w: "".join(c for c in w.text.casefold() if c.isalnum())
+    kept, loops, index = [], [], 0
+    while index < len(words):
+        end = index + 1
+        while end < len(words) and token(words[end]) and token(words[end]) == token(words[index]):
+            end += 1
+        if token(words[index]) and end - index >= REPETITION_LOOP_MIN:
+            loops.append((words[index].start, words[end - 1].end,
+                          " ".join(w.text for w in words[index:end])))
+        else:
+            kept.extend(words[index:end])
+        index = end
+    return kept, loops
 
 
 def _retime_agreed_words(words: list[Word], candidate: list[Word]) -> list[Word]:
