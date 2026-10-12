@@ -11,7 +11,7 @@ from src._0_media.ffmpeg import exact_frame_rate, get_ffmpeg_exe
 from src._4_layout.layout import resolve_visual_config
 from src._5_render import compositor
 from src._5_render.compositor import composite_frame_rate, compose, export_frame_rate, overlay_frame_clock
-from src.core.models import LayoutConfig, StyleConfig, SubtitleState, VideoInfo
+from src.core.models import LayoutConfig, RenderedWord, StyleConfig, SubtitleState, VideoInfo
 
 FFMPEG = get_ffmpeg_exe()
 W, H, DURATION = 320, 180, 3.0
@@ -53,6 +53,32 @@ def _source(tmp_path, rate, vfr=False):
                     f"color=c=black:s={W}x{H}:r={rate.numerator}/{rate.denominator}:d={DURATION}",
                     *jitter, "-pix_fmt", "yuv420p", str(path)], check=True)
     return path
+
+
+@pytest.mark.parametrize("blend", ["normal", "difference"])
+def test_export_keeps_advertised_clock_after_decoded_audio_ends(tmp_path, blend):
+    """An AAC edit-list/priming discrepancy must not shorten the approved clock."""
+    import av
+    from dataclasses import replace
+
+    from src._0_media.ffmpeg import get_media_duration
+
+    source = tmp_path / "source.mp4"
+    subprocess.run([FFMPEG, "-v", "error", "-y", "-f", "lavfi", "-i",
+                    f"color=c=black:s={W}x{H}:r=30:d=0.5", "-f", "lavfi", "-i",
+                    "sine=frequency=440:sample_rate=48000:duration=0.5",
+                    "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", str(source)], check=True)
+    # Model the source's advertised container end after its decoded end.
+    video = VideoInfo(W, H, 30, 0.6)
+    style = replace(_style(video), text_blend_mode=blend, opening_fade_duration_ms=0)
+    state = SubtitleState([RenderedWord("END", 40, 110)], 0, 0.4)
+    output = tmp_path / "output.mp4"
+    compose(source, output, [state], video, style, frame_exact_output=True)
+    assert abs(get_media_duration(output) - 0.6) < 0.002
+    with av.open(str(source)) as before, av.open(str(output)) as after:
+        assert before.streams.video[0].frames == after.streams.video[0].frames
+        audio = after.streams.audio[0]
+        assert abs(float(audio.duration * audio.time_base) - 0.6) < 1 / 48000
 
 
 def _states(clock, count):

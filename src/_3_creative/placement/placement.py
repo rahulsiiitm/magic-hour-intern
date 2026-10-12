@@ -435,7 +435,13 @@ class PlacementPlanner:
                             if first['side'] == 'left' else
                             ('left', left, min(b[0] for b in anchor_boxes)*w-padding))
             height = max(0., 2*min(first['line']-top, bottom-first['line'])) if first['line'] is not None else 0.
-            bands = [(max(top, .55*h, max((b[3]*h+padding for b in boxes), default=0)), bottom)]
+            # Faces split the band like any exclusion: a small face inside the
+            # lower band (an inset thumbnail) must not push the band off-frame.
+            bands = [(max(top, .55*h), bottom)]
+            for b in boxes:
+                occupied_top, occupied_bottom = b[1]*h-padding, b[3]*h+padding
+                bands = [(a,min(b_,occupied_top)) for a,b_ in bands if a < occupied_top] + [
+                         (max(a,occupied_bottom),b_) for a,b_ in bands if b_ > occupied_bottom]
             if self.occupancy_track:
                 for region in self.occupancy_track.active(first['start'], group[-1]['end']):
                     if region.confidence < CONFIDENCE_MEDIUM or region.cls.value == 0:
