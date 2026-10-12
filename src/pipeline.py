@@ -788,6 +788,8 @@ def run_pipeline(
                 from src._2_speech.caption_chunker import split_long_captions
                 captions = split_long_captions(
                     captions, max_words=template_selection.template.max_block_words)
+                from src._2_speech.caption_chunker import _merge_flashing_clause_blocks
+                captions = _merge_flashing_clause_blocks(captions, max_chars)
         elif style_behavior.progressive_reveal and config.phrase_aware_chunking:
             # PHRASE_AWARE_CHUNKING_V2: global DP optimisation.
             from src._2_speech.caption_chunker_v2 import phrase_chunk_words

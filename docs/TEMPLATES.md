@@ -617,6 +617,17 @@ under `benchmarks/generated/glow_script/` (ignored). Exit: PROMOTE into
 `LAUNCH_TEMPLATE_IDS` after human review against the VEED export, otherwise
 DELETE the entry, preset and treatment.
 
+VEED glow script uses the clause chunker's shared 0.35-second display-duration
+guard. A block that the next block would replace sooner joins a neighboring
+block within the character budget and the one-second hold-gap limit. The guard
+runs again after the word-count split, which can otherwise recreate a flash.
+Words and speech timestamps never change.
+
+On locally bright backgrounds with poor glyph contrast, the shared readability
+pass adds a black shadow and edge under the authored white halo/bloom. Dark
+backgrounds retain the reference treatment; the adaptive treatment is sealed
+with the render states for replay.
+
 ## Keyframe motion (experiment)
 
 `motion/keyframe_motion.py` describes motion as data: easing, keyframe tracks

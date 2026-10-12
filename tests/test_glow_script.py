@@ -18,6 +18,52 @@ def words(text=TEXT, step=.3):
     return [Word(t, .2 + i * step, .2 + i * step + .25) for i, t in enumerate(text.split())]
 
 
+def test_short_clause_fillers_use_shared_readable_duration_merge():
+    from src._2_speech.caption_chunker import _merge_flashing_clause_blocks, MIN_CLAUSE_DISPLAY_SECONDS
+    raw=[Word('No,',0,.1),Word('Uh,',.1,.2),Word('not',.2,.4),Word('today.',.4,.7)]
+    blocks=chunk_clause_char_blocks(raw,min_chars=0,max_chars=26)
+    blocks=_merge_flashing_clause_blocks(split_long_captions(blocks,max_words=5),26)
+    assert len(blocks)==1 and blocks[0].words==raw
+    assert MIN_CLAUSE_DISPLAY_SECONDS==.35
+    separated=chunk_clause_char_blocks([Word('No,',0,.1),Word('later.',2,2.7)],min_chars=0,max_chars=26)
+    assert len(separated)==2  # Never merge across a real speech pause.
+
+
+def test_short_clause_redistributes_next_prefix_when_whole_merge_exceeds_budget():
+    from src._2_speech.caption_chunker import _merge_flashing_clause_blocks
+    raw=[Word(t,s,s+.15) for t,s in zip('have you not changed? Like, this is a good thing.'.split(),
+                                      (6.61,6.8,7.1,7.24,7.88,8.14,8.38,8.5,8.57,8.7))]
+    blocks=_merge_flashing_clause_blocks([Caption(raw[:4]),Caption(raw[4:5]),Caption(raw[5:])],26)
+    assert [w for c in blocks for w in c.words] == raw
+    assert all(len(' '.join(w.text for w in c.words)) <=26 for c in blocks)
+    assert all(b.start-a.start >=.35 for a,b in zip(blocks,blocks[1:]))
+    assert [w.text for w in blocks[1].words] == ['Like,','this']
+
+
+def test_white_glow_gains_dark_support_only_on_bright_backgrounds():
+    import numpy as np
+    from src.core.models import FrameAnalysis
+    from src._3_creative.style.readability import apply_local_readability_support
+    from src._3_creative.style.visual_style_plan import ContrastPolicy
+    video=VideoInfo(1280,720,30,4.)
+    template,style,layout,plans=fixture(video,'readable bright words')
+    states=LayoutEngine(video,style,layout).build_dynamic_states(plans)
+    state=states[-1]
+    for luma in (35,220):
+        gray=np.full((90,160),luma,np.uint8)
+        frame=FrameAnalysis(state.start,0,160,90,gray,gray,gray,gray_map=gray)
+        boxes=[[(0,0,1280,720)]*len(state.rendered_words)]
+        after,records=apply_local_readability_support([state],style,video,[frame],boxes,ContrastPolicy())
+        if luma<135:
+            assert after[0] is state
+        else:
+            assert records[0]['treatment']=='dark_shadow'
+            resolved=after[0].visual_style
+            assert resolved.shadow_alpha>=220 and resolved.shadow_color=='#000000'
+            assert resolved.white_glow_enabled and resolved.black_glow_color==(255,255,255)
+            assert [w.text for w in after[0].rendered_words]==[w.text for w in state.rendered_words]
+
+
 def fixture(video, text=TEXT):
     template = resolve_production_template(explicit_template='glow_script').template
     style, layout = resolve_visual_config(video, StyleConfig(style_v3=True), LayoutConfig())

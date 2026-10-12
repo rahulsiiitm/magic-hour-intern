@@ -130,6 +130,21 @@ def apply_local_readability_support(
             record["reason"] = "adequate_contrast" if not existing_dark_edge else "existing_dark_edge"
             result.append(state); records.append(record)
             continue
+        if (policy.allow_shadow_strengthening and style.white_glow_enabled
+                and style.black_glow_enabled and style.black_glow_color == (255,255,255)):
+            # A wide white bloom hides a fine edge on cardboard/cream. Keep
+            # both authored glow layers and separate them with a dark shade.
+            supported = replace(style,shadow_color='#000000',shadow_alpha=max(220,style.shadow_alpha),
+                                shadow_blur=max(style.shadow_blur,.16*style.font_size),
+                                shadow_offset=max(style.shadow_offset,round(.05*style.font_size)),
+                                shadow_under_glow=True,outline_color='#000000',
+                                outline_width=max(1,style.outline_width),outline_alpha=220)
+            result.append(replace(state,visual_style=supported,rendered_words=[
+                replace(w,resolved_edge_alpha=220) for w in state.rendered_words]))
+            record.update(treatment='dark_shadow',reason='white_bloom_on_bright_background',
+                          shadow_alpha=supported.shadow_alpha,shadow_blur=supported.shadow_blur)
+            records.append(record)
+            continue
         if not policy.allow_edge_strengthening:
             if policy.allow_backing:
                 # Use the existing backing primitive when the authored visual
