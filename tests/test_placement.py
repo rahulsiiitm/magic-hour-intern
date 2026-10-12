@@ -934,6 +934,20 @@ def test_face_side_impossible_occupancy_exports_one_degraded_lower_center():
     assert placed[0].placement.name=='bottom-center'
 
 
+def test_face_side_small_lower_face_splits_the_fallback_band():
+    from dataclasses import replace
+    from src.core.models import FaceDirectionEvidence
+    plans=[caption_plan('meaning',i,i+.7) for i in range(4)]
+    main=FaceDirectionEvidence((.35,.15,.55,.4),'right',.95)
+    # An inset thumbnail face near the bottom is still an exclusion, but it
+    # must not push the whole lower band below the frame.
+    inset=FaceDirectionEvidence((.8,.88,.83,.92),'right',.75)
+    frames=[replace(f,face_directions=(main,inset)) for f in _face_side_frames()]
+    context=PlacementPlanner(VIDEO,LAYOUT,face_side_only=True).face_side_contexts(plans,frames)[0]
+    low,high=context['fallback_band']
+    assert (round(low), round(high)) == (550, 855)
+
+
 def test_face_side_degraded_band_is_reserved_for_the_whole_fallback_hold():
     from dataclasses import replace
     from src._1_understanding.occupancy.track import OccupancyTrack,OccupancyRegion,OccupancyClass,SCHEMA_VERSION
