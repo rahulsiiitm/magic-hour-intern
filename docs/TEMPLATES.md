@@ -424,7 +424,13 @@ Recreates tscaps `templates/milo` (MIT, commit 9a34f7e: `template.json`,
   anchor's width and are spread across it (`justify` rows); each row uses its CSS
   line box (`line_box_em`, line-height 1.1 small / .95 anchor). Other blocks are
   one plain centred Lobster row with .2em gaps that never wraps (scaled only
-  to fit the safe area).
+  to fit the safe area). A row containing one word has a minimum authored size
+  of 4.5% of frame height, including a single small support word above the anchor.
+  The reference scales for multiword support rows remain unchanged.
+- On low-contrast backgrounds, the per-word Difference treatment changes to
+  a solid black or white fill chosen from sampled local luminance. The decision
+  is held for the word's display interval; timing, geometry and readable
+  Difference words keep the reference treatment.
 - Segmentation: clause punctuation then at most 35 characters; trailing
   `. , ; : …` removed for display; gap-free 1 s hold; the whole block shows at
   its start.

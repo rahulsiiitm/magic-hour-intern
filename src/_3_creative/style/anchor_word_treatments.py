@@ -141,6 +141,17 @@ def compile_anchor_word_treatments(plans, template, *, style, layout, video_info
             reason = 'anchor-word:plain'
         if k != 1.:
             reasons.append(f'anchor-word:composition-scale:{k:g}')
+        from src._4_layout.resolved_caption_fit import minimum_readable_font_size
+        floor_scale = minimum_readable_font_size(video_info)/style.font_size
+        word_styles = list(styled.resolved_word_styles)
+        for j,row in enumerate(rows):
+            visible = [i for i in row.indices if tokens[i].text]
+            if len(visible)==1 and word_styles[visible[0]].scale < floor_scale:
+                i=visible[0]
+                word_styles[i]=replace(word_styles[i],scale=floor_scale,weight_boost=bold(floor_scale))
+                rows[j]=replace(row,primary_scale=floor_scale,keyword_scale=floor_scale)
+                reasons.append('anchor-word:single-line-minimum')
+        styled=replace(styled,resolved_word_styles=tuple(word_styles))
         result.append(replace(styled, resolved_lines=tuple(rows), primary_span=(),
                               prominence_reasons=(*plan.prominence_reasons, reason, *reasons)))
     return result

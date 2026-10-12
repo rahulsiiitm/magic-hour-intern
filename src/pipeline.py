@@ -1577,6 +1577,10 @@ def run_pipeline(
             from src._3_creative.style.readability import apply_local_readability_support
             regions = [[measure_rendered_word_bounds(state.visual_style or resolved_style, word)
                         for word in state.rendered_words] for state in states]
+            if template_selection is not None and template_selection.template.anchor_word_grammar:
+                from src._3_creative.style.readability import resolve_difference_word_fills
+                states,creative_diagnostics['difference_fills']=resolve_difference_word_fills(
+                    states,resolved_style,video_info,analyses,regions,visual_style_plan.contrast_policy)
             states, readability_records = apply_local_readability_support(
                 states, resolved_style, video_info, analyses, regions,
                 visual_style_plan.contrast_policy,
@@ -1794,7 +1798,7 @@ def run_pipeline(
             states=states, plans=plans, style=resolved_style, layout=resolved_layout,
             video_info=video_info, source_video=input_path, composition=composition_policy,
             safety={key: creative_diagnostics[key] for key in
-                ("contrast_adaptations", "local_readability", "block_readability", "cut_tail_trimming",
+                ("contrast_adaptations", "local_readability", "difference_fills", "block_readability", "cut_tail_trimming",
                  "subject_palette", "final_geometry", "serif_subject_regions")
                 if key in creative_diagnostics}, compositor=compositor_settings, visual_style=visual_style_plan,
             speech_provenance=creative_diagnostics.get("speech"))
