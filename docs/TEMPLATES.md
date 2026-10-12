@@ -613,7 +613,9 @@ reference recreation.
 - Support: every other word, in spoken order, beneath the headline (.3em
   gap) in bundled Montserrat SemiBold at 1.4x the revision 1 size
   (`font_size_multiplier=.9`), lower case (display only, via
-  `ResolvedWordStyle.lowercase`), near-white soft yellow `#FBF4D2`. Support
+  `ResolvedWordStyle.lowercase`, preserving the pronoun `I` and its contractions),
+  near-white soft yellow `#FBF4D2`. Support before and after the headline uses
+  separate rows so disconnected parts of a phrase cannot read as one sentence. Support
   wider than the canvas wraps into two balanced rows; a too-wide headline
   shrinks on its own (down to 50%) before the whole block shrinks.
 - Readability: a slight soft shadow; no outline, glow or backing. Contrast uses
@@ -622,7 +624,10 @@ reference recreation.
 - Placement: the reading-line planner with the block's top edge at 7% of the
   height, clamped inside the platform safe area (12% with no `--preset`, 8% for
   TikTok/Shorts), moving only vertically for verified
-  face/occupancy conflicts. Any overlap above 1% of a confident face box is a
+  face/occupancy conflicts. The authored edge is held using each block's actual
+  measured size (below-face blocks hold their bottom edge and face-side blocks
+  their centre); the final position stays held until a scene cut or a verified face/source-text
+  conflict, including after landscape face-side adaptation. Any overlap above 1% of a confident face box is a
   conflict (`reading_line_face_overlap`; other reading-line templates keep the
   planner's 20%), so in portrait the block drops below a face in the top band.
   Filler and headline stay in one block; the support rows are lower in frame
@@ -640,9 +645,9 @@ reference recreation.
   headline stays at least twice the support. Otherwise it keeps the reading
   line. Each block records `pastor:face-side:width=<ratio>` or
   `pastor:reading-line[:<reason>]`. Portrait is unchanged.
-- Known limit: occupancy detection misses the burned-in source subtitles on
-  `tom_12s` (one costly region found), so face-side blocks there overlap
-  them; `tom_clean_12s` (no burned-in text) is the clean comparison.
+- Persistent source text uses the shared sampled-luma occupancy detector,
+  including burned-in subtitles and overlay cards. Unsampled brief overlays
+  remain a detection limit; infeasible face/text layouts report degraded placement.
 - Motion (`pastor_pop`): each headline word scales .7 -> 1.04 -> 1 at full
   opacity (the yellow is never dimmed) while rising .35em with a slight
   upward overshoot, 220 ms from the block's first onset; support words fade from .65

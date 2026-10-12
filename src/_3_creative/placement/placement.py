@@ -1141,25 +1141,12 @@ class PlacementPlanner:
             raise ValueError("Every caption must have one measured bounding box.")
         analyses = sorted(analyses, key=lambda frame: frame.timestamp)
         timestamps = [frame.timestamp for frame in analyses]
-        original_sizes = caption_sizes
         if lock_shot:
             safe_area = replace(safe_area,bottom=max(.10,safe_area.bottom))
-            cuts = sorted({f.timestamp for f in analyses if f.scene_cut})
-            groups = [bisect_right(cuts, p.caption.start) for p in captions]
-            largest = {g: (max(s[0] for s,k in zip(caption_sizes,groups) if k == g),
-                           max(s[1] for s,k in zip(caption_sizes,groups) if k == g)) for g in set(groups)}
-            caption_sizes = [largest[g] for g in groups]
         track, self.occupancy_track = self.occupancy_track, _without_background_planes(self.occupancy_track)
         try:
             result = self._plan_reading_line(captions, analyses, timestamps, caption_sizes,
                                             safe_area, anchor, anchor_inset, left, face_overlap, lock_shot)
-            if lock_shot:
-                edge = anchor[0] if anchor else 'center'
-                result = [replace(p, placement=replace(p.placement,
-                    x=round(p.placement.x + (p.placement.width-size[0])/2),
-                    y=round(p.placement.y + (p.placement.height-size[1]) *
-                            {'top':0.,'center':.5,'bottom':1.}[edge]),
-                    width=size[0], height=size[1])) for p,size in zip(result,original_sizes)]
             return result
         finally:
             self.occupancy_track = track
@@ -1171,13 +1158,13 @@ class PlacementPlanner:
         top = int(np.ceil(self.video.height * safe_area.top))
         bottom = self.video.height - int(np.ceil(self.video.height * safe_area.bottom))
         step = max(1, round(READING_LINE_STEP * self.video.height))
-        held, clear_streak, previous, planned = None, 0, None, []
+        held, held_edge, clear_streak, previous, planned = None, None, 0, None, []
         for index, (caption, (width, height)) in enumerate(zip(captions, caption_sizes)):
             start = caption.caption.start
             cut = index > 0 and any(f.scene_cut and captions[index-1].caption.start < f.timestamp <= start
                                    for f in analyses)
             if lock_shot and cut:
-                held, clear_streak = None, 0
+                held, held_edge, clear_streak = None, None, 0
             end = captions[index + 1].caption.start if index + 1 < len(captions) else self.video.duration
             frames = self._sample_visible_frames(start, end, analyses, timestamps) if analyses else []
             width = min(int(width), self.video.width - 2 * self.layout.margin_x)
@@ -1192,6 +1179,9 @@ class PlacementPlanner:
                 line = fraction * self.video.height + {"top": height / 2 - anchor_inset, "center": 0.,
                                                        "bottom": anchor_inset - height / 2}[edge]
             primary_center = max(low, min(high, line))
+            edge = anchor[0] if anchor else 'center'
+            if lock_shot and held_edge is not None:
+                held = held_edge + {'top':height/2,'center':0.,'bottom':-height/2}[edge]
             evaluated = {}
 
             def evaluate(center):
@@ -1263,10 +1253,16 @@ class PlacementPlanner:
                 occupancy_hard_excluded_candidates=hard, occupancy_affected=affected,
             ))
             previous = placement
+            if lock_shot:
+                # Hold the authored edge, using each block's actual size.
+                # Reserving the shot's largest rectangle can erase otherwise
+                # clear face-side and below-face positions for smaller blocks.
+                held_edge = placement.y + {'top':0.,'center':height/2,'bottom':height}[edge]
+                held = placement.y + height/2
         return planned
 
     def hold_shot_placements(self, captions, analyses, placements):
-        """Keep a top edge/centre X through a shot unless its measured box conflicts.
+        """Hold a shot's reading edge/centre X unless its measured box conflicts.
 
         Runs after a template's face-side selection so mode changes cannot
         release the held composition while faces and text still leave it clear.
@@ -1283,17 +1279,32 @@ class PlacementPlanner:
             if shot != previous_shot:
                 held = None
             candidate, conflict = entry.placement, None
+            held_degraded = False
             if held is not None:
+                # A below-face block holds its bottom reading edge. Growing
+                # support rows then extend upward within the lower band rather
+                # than falling outside the frame and jumping back to the top.
+                y = (held.y+held.height-candidate.height if held.y+held.height/2 > self.video.height/2
+                     else held.y)
+                if held.name.startswith('FACE_'):
+                    y = round(held.y+held.height/2-candidate.height/2)
                 kept = replace(candidate, name=held.name,
-                               x=round(held.x+held.width/2-candidate.width/2), y=held.y)
+                               x=round(held.x+held.width/2-candidate.width/2), y=y)
                 conflict = self._face_side_violation(context,kept)
                 if conflict is None:
                     candidate = kept
-            reason = ('shot-held' if held is not None and conflict is None else
+                elif conflict == 'face-overlap' and self._face_side_violation(context,candidate) == conflict:
+                    # Two face-conflicting fallbacks are not a safe reason to
+                    # jump across the shot. Hold until a clear slot is available.
+                    candidate, held_degraded = kept, True
+            reason = ('shot-held-degraded:face-overlap' if held_degraded else
+                      'shot-held' if held is not None and conflict is None else
                       f'shot-conflict:{conflict}' if conflict else
                       'scene-cut' if previous_shot is not None else 'initial-shot')
             result.append(replace(entry,placement=candidate,change_reason=reason,
-                                  anchor_retained=reason == 'shot-held',scene_cut=shot != previous_shot,
+                                  anchor_retained=reason.startswith('shot-held'),scene_cut=shot != previous_shot,
+                                  degraded=entry.degraded or held_degraded,
+                                  fallback_reason='shot-has-no-clear-face-position' if held_degraded else entry.fallback_reason,
                                   persistent_anchor=candidate.name))
             held, previous_shot = candidate, shot
         return result

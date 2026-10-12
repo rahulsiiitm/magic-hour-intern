@@ -89,6 +89,34 @@ def test_final_face_side_mode_cannot_release_a_clear_held_shot_anchor():
     assert held[1].change_reason == 'shot-held'
 
 
+def test_below_face_shot_holds_bottom_edge_when_support_rows_grow():
+    from src.core.models import Placement, PlacementPlan
+    from src._3_creative.placement.placement import PlacementPlanner
+    video=VideoInfo(960,540,30,10.)
+    plans=plans_for('one steady line','another steady line')
+    proposed=[PlacementPlan(p,Placement('offset-center',300,310 if i == 0 else 80,300,70 if i == 0 else 140),
+                            display_start=p.caption.start,display_end=p.caption.end)
+              for i,p in enumerate(plans)]
+    held=PlacementPlanner(video,LayoutConfig(),production=True).hold_shot_placements(plans,[],proposed)
+    assert [p.placement.y+p.placement.height for p in held] == [380,380]
+    assert held[1].change_reason == 'shot-held'
+
+
+def test_shot_lock_does_not_jump_between_two_face_conflicting_fallbacks():
+    from src.core.models import Placement, PlacementPlan
+    from src._3_creative.placement.placement import PlacementPlanner
+    video=VideoInfo(960,540,30,10.)
+    plans=plans_for('one steady line','another steady line')
+    proposed=[PlacementPlan(p,Placement('offset-center',300,310 if i == 0 else 80,300,70),
+                            display_start=p.caption.start,display_end=p.caption.end,degraded=True)
+              for i,p in enumerate(plans)]
+    planner=PlacementPlanner(video,LayoutConfig(),production=True)
+    with patch.object(planner,'_face_side_violation',return_value='face-overlap'):
+        held=planner.hold_shot_placements(plans,[],proposed)
+    assert [p.placement.y for p in held] == [310,310]
+    assert held[1].degraded and held[1].change_reason == 'shot-held-degraded:face-overlap'
+
+
 def stress(plans, winners):
     """Measured acoustic evidence selecting ``winners[i]`` in block ``i``."""
     return tuple(tuple(WordProminence(k, w.text, .8, .8, 0., 0., SemanticFontRole.BASE,
