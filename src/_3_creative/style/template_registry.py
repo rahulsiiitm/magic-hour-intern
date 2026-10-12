@@ -322,13 +322,17 @@ TEMPLATE_CATALOG["pastor"] = replace(
     TEMPLATE_CATALOG["redline_kinetic"], template_id="pastor",
     preset=CAPTION_STYLE_PRESETS[CaptionStylePresetName.PASTOR],
     version=1, palette_id=PaletteId.PASTOR_YELLOW, max_lines=3,
-    composition=CaptionCompositionPolicy(),
+    # Anton's narrow space nearly closes when two headline words pop; 1.3x
+    # keeps them apart through pastor_pop's 1.04x overshoot.
+    composition=CaptionCompositionPolicy(word_spacing_multiplier=1.3),
     default_placement=PlacementPolicyType.MIDDLE_CENTER_SAFE,
     preferred_regions=("middle-center",),
     kinetic_grammar=False, stressed_headline_grammar=True, block_readability=True,
     reading_line_placement=True, reading_line_anchor=("top", .12),
     # The top band is where faces are: any real overlap moves the block.
     reading_line_face_overlap=.01,
+    # Landscape: beside the speaker when a face blocks the top line.
+    landscape_face_side=True,
     keyframe_motion="pastor_pop",
     motion=MotionStylePlan(caption_enter_enabled=False,
         caption_enter_scale_start=1., caption_enter_y_offset_ratio=0.,

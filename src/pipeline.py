@@ -1194,6 +1194,10 @@ def run_pipeline(
                                     if template_selection.template.isolated_word_grammar:
                                         from src._3_creative.style.isolated_word_treatments import (
                                             plan_isolated_word_face_side as plan_face_side)
+                                    elif template_selection.template.stressed_headline_grammar:
+                                        # Pastor: only epochs a face pushes off the top line.
+                                        from src._3_creative.style.stressed_headline_treatments import (
+                                            plan_stressed_headline_face_side as plan_face_side)
                                     else:
                                         from src._3_creative.style.anchor_word_treatments import (
                                             plan_anchor_word_face_side as plan_face_side)

@@ -598,14 +598,31 @@ reference recreation.
   height inside the platform safe area, moving only vertically for verified
   face/occupancy conflicts. Any overlap above 1% of a confident face box is a
   conflict (`reading_line_face_overlap`; other reading-line templates keep the
-  planner's 20%), so the block drops below a face in the top band. On a
-  centred single-speaker landscape shot (Tom) that puts captions in the lower
-  middle, over the body. Filler and headline stay in one block; the support
-  rows are lower in frame only within it.
-- Motion (`pastor_pop`): each headline word scales .7 -> 1.08 -> 1 from .5
+  planner's 20%), so in portrait the block drops below a face in the top band.
+  Filler and headline stay in one block; the support rows are lower in frame
+  only within it.
+- Landscape (`landscape_face_side`,
+  `stressed_headline_treatments.plan_stressed_headline_face_side`): a shot
+  epoch whose top-line blocks a face pushed off (a `face-occlusion` shift, or
+  the line held after one; occupancy shifts do not count) goes beside the
+  speaker instead of dropping over the body. It uses the shared
+  fixed-composition face-side planner (shot epochs, facing side else the
+  opposite side, face clearance, occupancy exclusions, `pastor_pop` motion
+  reserved in headline em), refitting every block of the epoch to 45%, 40% or
+  34% of the frame width. The epoch moves only when every block fits beside
+  the single confident face, support keeps at least 90% of its size and the
+  headline stays at least twice the support. Otherwise it keeps the reading
+  line. Each block records `pastor:face-side:width=<ratio>` or
+  `pastor:reading-line[:<reason>]`. Portrait is unchanged.
+- Known limit: occupancy detection misses the burned-in source subtitles on
+  `tom_12s` (one costly region found), so face-side blocks there overlap
+  them; `tom_clean_12s` (no burned-in text) is the clean comparison.
+- Motion (`pastor_pop`): each headline word scales .7 -> 1.04 -> 1 from .5
   opacity while rising .35em with a slight upward overshoot, 220 ms from its
   own onset; support words fade from .65 over 80 ms. Final geometry approval
   measures the settled block (`fit_rest_only`); the plan exports frame-exact.
+  Word spacing is 1.3x so two headline words stay apart through the
+  overshoot (a 1.08x peak ran them together).
 
 Exit: PROMOTE into `LAUNCH_TEMPLATE_IDS` after the template-window benchmark
 and human review, otherwise DELETE the entry, preset, palette, motion preset,

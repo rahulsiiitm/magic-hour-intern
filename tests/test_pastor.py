@@ -80,6 +80,14 @@ def test_stressed_word_becomes_huge_upper_case_headline_above_quiet_support():
     assert first.primary_span == (3, 4) and first.design_intensity == 'ACCENT'
     assert [row.indices for row in first.resolved_lines] == [(3, 4), (0, 1, 2)]
     assert first.resolved_lines[0].gap_after_em > 0
+    # Two headline words stay apart through the 1.08x pop overshoot.
+    states = LayoutEngine(video, style, layout, composition_policy=template.composition).build_dynamic_states([first])
+    big = [w for w in states[-1].rendered_words if w.text in ('BREAK', 'HABITS')]
+    from src._4_layout.text_measurement import measure_rendered_word_bounds
+    left, right = (measure_rendered_word_bounds(style, w) for w in sorted(big, key=lambda w: w.x))
+    grow = (motion_extent(resolve_motion_preset('pastor_pop')).max_scale - 1) / 2 * max(
+        left[2] - left[0], right[2] - right[0])
+    assert right[0] - left[2] > 2 * grow
     for k, role in enumerate(first.resolved_word_styles):
         big = k in first.primary_span
         assert role.uppercase == big and role.lowercase == (not big)
@@ -134,7 +142,7 @@ def test_pastor_pop_motion_rises_with_overshoot_and_stays_readable():
     plan = resolve_motion_preset('pastor_pop')
     assert not validate_keyframe_motion_plan(plan) and not onset_readability_errors(plan)
     extent = motion_extent(plan)
-    assert extent.max_scale > 1.05  # overshoot
+    assert extent.max_scale > 1.03  # overshoot
     assert extent.dy_em[1] >= .35 and extent.dy_em[0] < 0  # from below, slight upward overshoot
     assert {t.targets for t in plan.tracks} == {'primary', 'non_primary'}
 
@@ -175,3 +183,23 @@ def test_sealed_plan_replays_without_regrammar(tmp_path):
             'src._3_creative.style.template_adaptation.adapt_template_plans',
             side_effect=AssertionError('adaptation during replay')):
         assert build_states_from_creative_plan(loaded, video) == list(final.approved_states)
+
+
+def test_landscape_face_side_only_for_blocks_a_face_pushes_off_the_top_line():
+    from types import SimpleNamespace
+    from src._3_creative.style.stressed_headline_treatments import _face_pushed, _legible
+    assert TEMPLATE_CATALOG['pastor'].landscape_face_side
+    line = [SimpleNamespace(change_reason=r) for r in (
+        'initial-reading-line', 'face-occlusion-shift', 'stable-offset-line',
+        'return-to-reading-line', 'occupancy-cost-shift', 'stable-offset-line', 'face-occlusion-least-bad')]
+    # An occupancy shift (burned-in card) is not a reason to move beside the face.
+    assert _face_pushed(line) == [False, True, True, False, False, False, True]
+    template, video, style, layout = fixture(VideoInfo(1920, 1080, 30, 10.))
+    plans = plans_for('you have to break habits')
+    plan = adapt_template_plans(plans, template, stress(plans, (3,)), style=style, layout=layout,
+                                video_info=video)[0]
+    from dataclasses import replace
+    assert _legible(plan, plan)
+    tiny = replace(plan, resolved_word_styles=tuple(replace(w, scale=w.scale * .5)
+                                                    for w in plan.resolved_word_styles))
+    assert not _legible(tiny, plan)  # support below 90% of its authored size
