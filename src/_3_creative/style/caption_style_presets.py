@@ -411,7 +411,7 @@ CAPTION_STYLE_PRESETS[CaptionStylePresetName.EZRA] = replace(
     haze_rgb=(0, 0, 0), haze_alpha=54, haze_blur_ratio=.25,
 )
 
-# Pastor: one or two huge Anton headline words over small, quiet Montserrat
+# Pastor: one or two huge Anton headline words over short, quieter Montserrat
 # support (roles and rows: style.stressed_headline_treatments). Colors come
 # from PaletteId.PASTOR_YELLOW; a slight soft shadow is the only support.
 CAPTION_STYLE_PRESETS[CaptionStylePresetName.PASTOR] = replace(
@@ -419,7 +419,7 @@ CAPTION_STYLE_PRESETS[CaptionStylePresetName.PASTOR] = replace(
     name=CaptionStylePresetName.PASTOR,
     primary_font="library_montserrat_static_montserrat_semibold",
     hero_font="library_anton_anton_regular",
-    font_size_multiplier=.65, hero_scale=1., hero_color="#F2E14C",
+    font_size_multiplier=.9, hero_scale=1., hero_color="#F2E14C",
     uppercase=False, primary_tracking_em=0., highlight_tracking_em=0.,
     word_reveal_duration_ms=40, highlight_reveal_duration_ms=40, hero_reveal_scale_start=1.,
     shadow_alpha=150, shadow_offset_ratio=.03, shadow_blur_ratio=.05,

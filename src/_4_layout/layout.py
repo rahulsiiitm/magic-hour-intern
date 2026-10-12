@@ -2217,8 +2217,9 @@ class LayoutEngine:
                 for index, token in enumerate(tokens)
             ]
         if self.resolved_word_styles:
+            from .._3_creative.typography.display_text import lowercase_display_text
             tokens = [replace(token, text=token.text.upper()) if self.resolved_word_styles[i].uppercase
-                      else replace(token, text=token.text.lower()) if self.resolved_word_styles[i].lowercase
+                      else replace(token, text=lowercase_display_text(token.text)) if self.resolved_word_styles[i].lowercase
                       else token for i, token in enumerate(tokens)]
         # Script Typography Contract: script fonts preserve natural casing rather than forcing ALL CAPS
         from .._3_creative.typography.typography import is_script_font

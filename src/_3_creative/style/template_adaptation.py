@@ -28,8 +28,11 @@ def apply_template_execution_settings(style, layout, template, video_info=None, 
         area = resolve_platform_safe_area(platform, video_info.width, video_info.height)
         # Centered text needs symmetric clearance from the wider side inset
         # (the action rail), so wrapping and fitting see the true canvas.
-        layout = replace(layout, margin_x=max(layout.margin_x,
-            ceil(video_info.width * max(area.left, area.right))))
+        rail = ceil(video_info.width * max(area.left, area.right))
+        # Pastor's headline spans the whole platform-safe width, not the
+        # narrower generic portrait margin.
+        layout = replace(layout, margin_x=rail if template.stressed_headline_grammar
+                         and video_info.height > video_info.width else max(layout.margin_x, rail))
     style = replace(style, text_blend_mode=template.text_blend_mode)
     if template.palette_id is not None:
         palette = resolve_palette(template.palette_id)
@@ -223,9 +226,11 @@ def adapt_template_plans(plans, template, word_prominence=None, *, style=None, l
             # Redline's landing split runs here, before the headline (which may
             # add a companion word to the primary span) is resolved.
             from .redline_treatments import split_punch_words
-            from .stressed_headline_treatments import compile_stressed_headline_treatments
+            from .stressed_headline_treatments import (compile_stressed_headline_treatments,
+                                                       word_stress_scores)
             return compile_stressed_headline_treatments(split_punch_words(stressed), template,
-                style=style, layout=layout, video_info=video_info)
+                style=style, layout=layout, video_info=video_info,
+                word_stress=word_stress_scores(plans, word_prominence))
         return compile_redline_treatments(stressed,
             template, style=style, layout=layout, video_info=video_info)
     ranked = resolve_phrase_prominence(plans, category=None, word_prominence=word_prominence,

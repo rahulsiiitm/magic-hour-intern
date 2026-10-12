@@ -1116,7 +1116,8 @@ class PlacementPlanner:
         return planned
 
     def plan_reading_line(self, captions, analyses, caption_sizes, *, safe_area, anchor=None,
-                          anchor_inset=0, left=None, face_overlap=READING_LINE_FACE_OVERLAP):
+                          anchor_inset=0, left=None, face_overlap=READING_LINE_FACE_OVERLAP,
+                          lock_shot=False):
         """Hold every block on one horizontally centered reading line.
 
         The primary position centers each block on a lower-middle line inside
@@ -1140,15 +1141,31 @@ class PlacementPlanner:
             raise ValueError("Every caption must have one measured bounding box.")
         analyses = sorted(analyses, key=lambda frame: frame.timestamp)
         timestamps = [frame.timestamp for frame in analyses]
+        original_sizes = caption_sizes
+        if lock_shot:
+            safe_area = replace(safe_area,bottom=max(.10,safe_area.bottom))
+            cuts = sorted({f.timestamp for f in analyses if f.scene_cut})
+            groups = [bisect_right(cuts, p.caption.start) for p in captions]
+            largest = {g: (max(s[0] for s,k in zip(caption_sizes,groups) if k == g),
+                           max(s[1] for s,k in zip(caption_sizes,groups) if k == g)) for g in set(groups)}
+            caption_sizes = [largest[g] for g in groups]
         track, self.occupancy_track = self.occupancy_track, _without_background_planes(self.occupancy_track)
         try:
-            return self._plan_reading_line(captions, analyses, timestamps, caption_sizes,
-                                           safe_area, anchor, anchor_inset, left, face_overlap)
+            result = self._plan_reading_line(captions, analyses, timestamps, caption_sizes,
+                                            safe_area, anchor, anchor_inset, left, face_overlap, lock_shot)
+            if lock_shot:
+                edge = anchor[0] if anchor else 'center'
+                result = [replace(p, placement=replace(p.placement,
+                    x=round(p.placement.x + (p.placement.width-size[0])/2),
+                    y=round(p.placement.y + (p.placement.height-size[1]) *
+                            {'top':0.,'center':.5,'bottom':1.}[edge]),
+                    width=size[0], height=size[1])) for p,size in zip(result,original_sizes)]
+            return result
         finally:
             self.occupancy_track = track
 
     def _plan_reading_line(self, captions, analyses, timestamps, caption_sizes, safe_area, anchor, anchor_inset,
-                           left=None, face_overlap=READING_LINE_FACE_OVERLAP):
+                           left=None, face_overlap=READING_LINE_FACE_OVERLAP, lock_shot=False):
         portrait = self.video.height > self.video.width
         line = (READING_LINE_PORTRAIT if portrait else READING_LINE_LANDSCAPE) * self.video.height
         top = int(np.ceil(self.video.height * safe_area.top))
@@ -1157,6 +1174,10 @@ class PlacementPlanner:
         held, clear_streak, previous, planned = None, 0, None, []
         for index, (caption, (width, height)) in enumerate(zip(captions, caption_sizes)):
             start = caption.caption.start
+            cut = index > 0 and any(f.scene_cut and captions[index-1].caption.start < f.timestamp <= start
+                                   for f in analyses)
+            if lock_shot and cut:
+                held, clear_streak = None, 0
             end = captions[index + 1].caption.start if index + 1 < len(captions) else self.video.duration
             frames = self._sample_visible_frames(start, end, analyses, timestamps) if analyses else []
             width = min(int(width), self.video.width - 2 * self.layout.margin_x)
@@ -1197,7 +1218,7 @@ class PlacementPlanner:
             degraded = False
             if held is None and primary[1] is None:
                 chosen, reason = primary, "initial-reading-line" if previous is None else "stable-reading-line"
-            elif held is not None and primary[1] is None and clear_streak >= READING_LINE_RETURN_BLOCKS:
+            elif not lock_shot and held is not None and primary[1] is None and clear_streak >= READING_LINE_RETURN_BLOCKS:
                 chosen, reason, held = primary, "return-to-reading-line", None
             elif held is not None and evaluate(held)[1] is None:
                 chosen, reason = evaluate(held), "stable-offset-line"
@@ -1234,7 +1255,7 @@ class PlacementPlanner:
                 persistent_anchor=placement.name, previous_anchor=previous.name if previous else "",
                 anchor_retained=previous is not None and (
                     previous.y + previous.height / 2 == placement.y + placement.height / 2),
-                change_reason=reason, baseline_placement=primary[0].name,
+                change_reason=reason, baseline_placement=primary[0].name, scene_cut=cut,
                 person_present=any(self._verified_faces(f) for f in frames),
                 display_start=start, display_end=end,
                 fallback_reason="all_reading_line_positions_conflict" if degraded else None,
@@ -1243,6 +1264,39 @@ class PlacementPlanner:
             ))
             previous = placement
         return planned
+
+    def hold_shot_placements(self, captions, analyses, placements):
+        """Keep a top edge/centre X through a shot unless its measured box conflicts.
+
+        Runs after a template's face-side selection so mode changes cannot
+        release the held composition while faces and text still leave it clear.
+        """
+        intervals = [(p.display_start if p.display_start is not None else c.caption.start,
+                      p.display_end if p.display_end is not None else c.caption.end)
+                     for c,p in zip(captions,placements)]
+        contexts = self.face_side_contexts(captions,analyses,display_intervals=intervals)
+        cuts = sorted({f.timestamp for f in analyses if f.scene_cut})
+        result, held, previous_shot = [], None, None
+        for caption,entry,context in zip(captions,placements,contexts):
+            context = dict(context,safe_bottom=min(context['safe_bottom'],.90*self.video.height))
+            shot = bisect_right(cuts,caption.caption.start)
+            if shot != previous_shot:
+                held = None
+            candidate, conflict = entry.placement, None
+            if held is not None:
+                kept = replace(candidate, name=held.name,
+                               x=round(held.x+held.width/2-candidate.width/2), y=held.y)
+                conflict = self._face_side_violation(context,kept)
+                if conflict is None:
+                    candidate = kept
+            reason = ('shot-held' if held is not None and conflict is None else
+                      f'shot-conflict:{conflict}' if conflict else
+                      'scene-cut' if previous_shot is not None else 'initial-shot')
+            result.append(replace(entry,placement=candidate,change_reason=reason,
+                                  anchor_retained=reason == 'shot-held',scene_cut=shot != previous_shot,
+                                  persistent_anchor=candidate.name))
+            held, previous_shot = candidate, shot
+        return result
 
     @staticmethod
     def _verified_faces(frame):

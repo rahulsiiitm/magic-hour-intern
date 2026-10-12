@@ -1185,7 +1185,8 @@ def run_pipeline(
                                     anchor_inset=shadow_padding(resolved_style),
                                     left=template_selection.template.reading_line_left,
                                     **({"face_overlap": template_selection.template.reading_line_face_overlap}
-                                       if template_selection.template.reading_line_face_overlap is not None else {}))
+                                       if template_selection.template.reading_line_face_overlap is not None else {}),
+                                    lock_shot=template_selection.template.stressed_headline_grammar)
                                 planner_type = "reading-line"
                                 if (template_selection.template.landscape_face_side
                                         and video_info.width > video_info.height):
@@ -1210,6 +1211,8 @@ def run_pipeline(
                                         reading_line=placement_plans,
                                         measure=placement_engine.measure_dynamic_caption)
                                     planner_type = "anchor-word-face-side"
+                                if template_selection.template.stressed_headline_grammar:
+                                    placement_plans = planner.hold_shot_placements(plans,analyses,placement_plans)
                             else:
                                 placement_plans = planner.plan(plans, analyses, caption_sizes)
                                 planner_type = "general"
@@ -1403,7 +1406,8 @@ def run_pipeline(
                 if template_selection.template.isolated_word_grammar and placement_plans else (),
                 # Portrait: platform UI overlays the frame edges, so a slide
                 # stops at the safe area instead of passing under the buttons.
-                travel_rooms=_portrait_travel_rooms(placement_plans, video_info, config.platform))
+                travel_rooms=_portrait_travel_rooms(placement_plans, video_info, config.platform),
+                primary_at_block_start=template_selection.template.primary_at_block_start)
 
         if getattr(config, "creative_plan_shadow", False) or os.getenv("MAGIC_HOUR_CREATIVE_PLAN_SHADOW") == "1":
             creative_diagnostics["creative_plan_shadow"] = {

@@ -80,6 +80,12 @@ def smart_punctuation(text: str) -> str:
     return "".join(result)
 
 
+def lowercase_display_text(text: str) -> str:
+    """Lowercase display support while retaining the pronoun I and contractions."""
+    text = text.lower()
+    return re.sub(r"^i(?=$|[.,;:!?…]|['’](?:m|ve|ll|d)\b)", "I", text)
+
+
 _TRAILING_PUNCTUATION = re.compile(r"(?:\.\.\.|[.,;:…])+(?=[\"“”'‘’]*$)")
 
 
