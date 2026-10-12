@@ -216,7 +216,9 @@ def test_face_side_rows_are_balanced_and_clear_a_lower_script_word():
     assert rows is not None and len(rows.resolved_lines) == 2
     assert [w for line in rows.resolved_lines for w in line.indices] == list(range(len(plan.caption.words)))
     assert all(line.alignment == 'center' and line.word_end - line.word_start >= 2 for line in rows.resolved_lines)
-    assert engine.measure_dynamic_caption(rows)[0] <= width * .65
+    from src._3_creative.typography.typography import shadow_padding
+    # Callers pass a content budget; the measured box adds the shadow padding.
+    assert engine.measure_dynamic_caption(rows)[0] - 2 * shadow_padding(style) <= width * .65
     assert _balanced_rows(plan, engine, width * .2) is None            # never three rows or a squeezed word
     # A script word on the lower row gets extra room above it.
     lower = rows.resolved_lines[1].word_start
