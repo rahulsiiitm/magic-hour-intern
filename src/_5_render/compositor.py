@@ -376,11 +376,11 @@ def _compose_final(
             render_fps=render_fps or (video_info.fps if glyph_video is not None else None),
             output_fps=output_fps,
             glyph_video=glyph_video,
-            duration_seconds=video_info.duration if glyph_video is not None else None,
+            duration_seconds=video_info.duration,
             frame_exact_output=frame_exact_output,
         )
     else:
-        _compose_normal(source_video, overlay_video, output_path)
+        _compose_normal(source_video, overlay_video, output_path, duration_seconds=video_info.duration)
 
 
 def _compose_normal(
@@ -418,9 +418,14 @@ def _compose_normal(
         preparation + _text_composite_filter(source, "[1:v:0]", "[2:v:0]" if glyph_video is not None else None, "[vout]"),
         "-map", "[vout]",
         "-map", "0:a?",
+        # AAC priming/edit lists can advertise an end after the decoded audio.
+        # Preserve that approved clock with silence; picture/word PTS stay put.
+        *(["-af", f"apad=whole_dur={duration_seconds:.6f}"]
+          if duration_seconds is not None and check_has_audio(source_video) else []),
         *H264_EXPORT_ARGS,
         *AAC_EXPORT_ARGS,
         "-map_metadata", "0",
+        *(["-movie_timescale", "1000000"] if output_path.suffix.lower() in (".mp4", ".mov", ".m4v") else []),
         *(
             ["-fps_mode", "cfr", "-r", _rate_argument(render_fps if frame_exact_output and render_fps is not None else output_fps)]
             if output_fps is not None
@@ -517,7 +522,9 @@ def _compose_behind_subject(
         *H264_EXPORT_ARGS,
         *AAC_EXPORT_ARGS,
         "-map_metadata", "0",
-        *(["-t", f"{video_info.duration:.6f}"] if glyph_video is not None else []),
+        *(["-movie_timescale", "1000000"] if output_path.suffix.lower() in (".mp4", ".mov", ".m4v") else []),
+        *(["-af", f"apad=whole_dur={video_info.duration:.6f}"] if check_has_audio(source_video) else []),
+        "-t", f"{video_info.duration:.6f}",
         str(output_path),
     )
 

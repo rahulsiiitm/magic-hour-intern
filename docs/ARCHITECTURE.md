@@ -38,6 +38,14 @@ Magic Hour HQ integration is outside this repository cleanup.
 | Render | `renderer.py`, `compositor.py`, `export.py`: deterministic rasterization, compositing, encoding and validation; every final export is H.264 High yuv420p with `+faststart`, probed after encoding |
 | Shared | `core/models.py`, `core/contracts.py`, `core/caption_rows.py`, `core/pipeline_support.py`: shared data and orchestration support |
 
+The container end is the export duration contract, including a source whose AAC
+priming/edit list advertises an end beyond decoded samples. Media probing uses
+existing PyAV metadata for the precise duration when available, retaining
+FFmpeg's displayed duration as a fallback. Compositing pads decoded audio with
+silence to that end and caps output there; it preserves the picture frame clock
+and caption onsets. Players retain the last picture during any short audio-only
+tail. No speech is repeated or removed to repair the duration discrepancy.
+
 Source-text occupancy shares the existing vision sampling pass. A bounded
 960px luma map preserves lettering independently of the smaller subject/clutter
 maps; the analysis manifest version invalidates caches that lack this evidence.

@@ -89,7 +89,7 @@ def get_video_info(video_path: str | Path) -> VideoInfo:
     if round(abs(rotation)) % 180 == 90:
         width, height = height, width
     fps = _parse_fps(stderr)
-    duration = _parse_duration(stderr)
+    duration = _precise_media_duration(video_path, _parse_duration(stderr))
 
     return VideoInfo(width=width, height=height, fps=fps, duration=duration)
 
@@ -129,7 +129,25 @@ def get_media_duration(media_path: str | Path) -> float:
         **_popen_kwargs(),
     )
     stderr = result.stderr.decode(errors="ignore")
-    return _parse_duration(stderr)
+    return _precise_media_duration(media_path, _parse_duration(stderr))
+
+
+def _precise_media_duration(media_path: str | Path, fallback: float) -> float:
+    """Retain the container end beyond FFmpeg's centisecond display.
+
+    PyAV is already used by speech decoding. Metadata-only access is optional;
+    parser-only installations retain the existing FFmpeg duration fallback.
+    """
+    if not Path(media_path).is_file():
+        return fallback
+    try:
+        import av
+        with av.open(str(media_path)) as container:
+            if container.duration is not None and container.duration > 0:
+                return float(container.duration / av.time_base)
+    except (ImportError, OSError, ValueError):
+        pass
+    return fallback
 
 
 def extract_audio(
