@@ -52,8 +52,11 @@ A complementary VAD pass can refine an omitted utterance when the unfiltered
 primary decode agrees on at least three words and half its tokens at the same
 time. VAD-only utterances are not added. Competing decodes at the same occurrence
 retain recovery authority. A recovery run of four or more identical consecutive
-tokens ("no, no, no, no" over music) is a decoder loop: it is dropped, recorded
-in rejected words, and no primary or VAD phrase overlapping it is restored.
+tokens ("no, no, no, no" over music) is rejected only when the primary decode
+does not also repeat that token at least four times at the same occurrence
+(350 ms timing tolerance). Agreed repetitions stay. Rejected runs are recorded
+in rejected words; only individual primary/VAD words intersecting their time
+intervals are suppressed, preserving the rest of each phrase.
 Stretched
 decoder words receive a contextual timing check; matching crops may refine
 timestamps but cannot introduce transcript tokens. The original audio remains

@@ -184,7 +184,7 @@ def _merge_recovery_words(primary: list[Word], corroboration: list[Word],
     VAD-only music inventions cannot be added.
     Recovery retains authority over competing decodes at the same occurrence.
     A span where the recovery decoder looped (``rejected_spans``) is the one
-    exception: it is a no-speech verdict, so no phrase overlapping it returns.
+    exception: overlapping words cannot return, but the rest of a phrase stays.
     """
     from src._2_speech.caption_chunker import spoken_phrase_ranges
     token = lambda w: ''.join(c.lower() for c in w.text if c.isalnum())
@@ -193,14 +193,16 @@ def _merge_recovery_words(primary: list[Word], corroboration: list[Word],
         low, high = min(w.start for w in utterance), max(w.end for w in utterance)
         return any(w.start < high and w.end > low for w in words)
 
-    def looped(utterance: list[Word]) -> bool:
-        low, high = min(w.start for w in utterance), max(w.end for w in utterance)
-        return any(start < high and end > low for start, end in rejected_spans)
+    def looped(word: Word) -> bool:
+        return any(start < word.end and end > word.start for start, end in rejected_spans)
 
+    primary = [w for w in primary if not looped(w)]
+    corroboration = [w for w in corroboration if not looped(w)]
+    recovery = [w for w in recovery if not looped(w)]
     result = list(recovery)
     for phrase in spoken_phrase_ranges(corroboration):
         utterance = [corroboration[i] for i in phrase]
-        if overlaps(utterance, recovery) or looped(utterance):
+        if overlaps(utterance, recovery):
             continue
         agreed = sum(any(token(w) == token(p) and abs(w.start - p.start) <= .35
                          for p in primary) for w in utterance)
@@ -208,7 +210,7 @@ def _merge_recovery_words(primary: list[Word], corroboration: list[Word],
             result.extend(utterance)
     for phrase in spoken_phrase_ranges(primary):
         utterance = [primary[i] for i in phrase]
-        if not overlaps(utterance, result) and not looped(utterance):
+        if not overlaps(utterance, result):
             result.extend(utterance)
     return sorted(result, key=lambda w: w.start)
 
@@ -324,7 +326,8 @@ def build_canonical_speech_plan(
             loops = ()
             if recovery_windows:
                 try:
-                    recovery = recover_uncertain_windows(transcription_audio_path, recovery_windows, language=language)
+                    recovery = recover_uncertain_windows(transcription_audio_path, recovery_windows,
+                        language=language, primary_words=primary.words)
                 except OSError as exc:
                     warnings.warn(f"Offline ASR recovery unavailable; retaining primary decode: {exc}", RuntimeWarning)
                     recovery_windows = ()
