@@ -175,7 +175,8 @@ def plan_isolated_word_face_side(plans, template, *, style, layout, video_info, 
             return _entrance_padding(width, height)
 
         planner = PlacementPlanner(video_info, layout, production=True, occupancy_track=occupancy_track,
-                                   face_side_only=True, safe_area=safe_area, motion_padding=motion_padding)
+                                   face_side_only=True, safe_area=safe_area, motion_padding=motion_padding,
+                                   font_size=style.font_size)
         face = planner.plan_fixed_face_side(wrapped, analyses, sizes)
         for group in _face_side_epochs(face):
             if decided & set(group):

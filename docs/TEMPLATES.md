@@ -99,7 +99,7 @@ relative scale with .95 Kalam support. These are the selected all-handwritten
 composition-proof roles; no synthetic weight is used. Natural display casing is
 preserved. Whole-block fitting may reduce authored scales together, preserving
 relative hierarchy. Face-pocket fitting must retain at least 75% of authored
-scale and a 24px minimum; script HERO retains a minimum 2.0 base-relative scale
+scale and a 4.5% frame-height minimum; script HERO retains a minimum 2.0 base-relative scale
 unless its original measured canvas fit is already smaller. If no safe pocket
 can preserve these bounds, the original fitted group uses safe fallback.
 The existing 70ms opacity reveals remain unchanged.
@@ -171,8 +171,8 @@ away from the face), like a speech bubble, rather than centred in the free space
 A large red key word is reduced on its own first (100% down to 50% of its
 authored size) before the block is refitted. If the block still cannot fit
 beside the face (support >=55% of authored scale, the key word >=50% of its
-authored scale and at least 1.3x its support, everything >=24px), every block
-of that tracking epoch uses the shot's lower-center band (`epoch-side-fit-fallback`
+authored scale and at least 1.3x its support, everything >=4.5% frame height),
+every block of that tracking epoch uses the shot's lower-center band (`epoch-side-fit-fallback`
 for the blocks that would have fit), so captions never hop between the face side
 and the bottom within one shot. Those blocks are refitted for the band from their
 authored sizes rather than keeping a size shrunk for the pocket, so a punch word

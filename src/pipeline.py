@@ -1121,6 +1121,7 @@ def run_pipeline(
                             planner_type = f"layer3-{effective_cat.value if effective_cat else 'safe'}"
                         else:
                             planner_kwargs = {
+                                "font_size": resolved_style.font_size,
                                 "hysteresis": config.vision.hysteresis,
                                 "production": True,
                                 "occupancy_track": occupancy_track,
@@ -1191,6 +1192,7 @@ def run_pipeline(
                                     else:
                                         from src._3_creative.style.anchor_word_treatments import (
                                             plan_anchor_word_face_side as plan_face_side)
+                                    reading_plans, reading_placements = list(plans), list(placement_plans)
                                     plans, placement_plans = plan_face_side(
                                         plans, template_selection.template, style=resolved_style,
                                         layout=resolved_layout, video_info=video_info, analyses=analyses,
@@ -1199,6 +1201,17 @@ def run_pipeline(
                                             config.platform, video_info.width, video_info.height),
                                         reading_line=placement_plans,
                                         measure=placement_engine.measure_dynamic_caption)
+                                    from src._4_layout.resolved_caption_fit import minimum_readable_font_size
+                                    for i,(plan,placed) in enumerate(zip(plans,placement_plans)):
+                                        if placed.placement.name.startswith('FACE_') and any(
+                                                round(resolved_style.font_size*w.scale) < minimum_readable_font_size(video_info)
+                                                for w in plan.resolved_word_styles):
+                                            # Keep the original composition on its verified reading
+                                            # line instead of accepting miniature face-side type.
+                                            plans[i] = replace(reading_plans[i],prominence_reasons=(
+                                                *reading_plans[i].prominence_reasons,'face-side:minimum-font-fallback'))
+                                            placement_plans[i] = replace(reading_placements[i],caption_plan=plans[i],
+                                                fallback_reason='face-side-font-below-readable-floor')
                                     planner_type = "anchor-word-face-side"
                             else:
                                 placement_plans = planner.plan(plans, analyses, caption_sizes)
@@ -1232,7 +1245,7 @@ def run_pipeline(
                     # composition lower-center, disclosed as degraded.
                     # Occupancy evidence (if any) is still checked; faces are
                     # not, so the result is never reported as verified.
-                    planner = PlacementPlanner(video_info,resolved_layout,face_side_only=True,
+                    planner = PlacementPlanner(video_info,resolved_layout,face_side_only=True,font_size=resolved_style.font_size,
                         occupancy_track=occupancy_track,
                         safe_area=resolve_platform_safe_area(config.platform,video_info.width,video_info.height))
                     placement_plans = [replace(p,degraded=True,
@@ -1248,7 +1261,7 @@ def run_pipeline(
                     from src._3_creative.style.presets import resolve_platform_safe_area
                     # Evidence/fit failures must export through the same held
                     # lower-center primitive and disclose degraded placement.
-                    planner = PlacementPlanner(video_info,resolved_layout,face_side_only=True,
+                    planner = PlacementPlanner(video_info,resolved_layout,face_side_only=True,font_size=resolved_style.font_size,
                         safe_area=resolve_platform_safe_area(config.platform,video_info.width,video_info.height),
                         motion_padding=_keyframe_motion_padding(template_selection.template, resolved_style))
                     fallback_plans = [replace(p,prominence_reasons=(*p.prominence_reasons,

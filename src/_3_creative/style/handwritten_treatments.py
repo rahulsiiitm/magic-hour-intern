@@ -259,7 +259,9 @@ def fit_handwritten_subject_pockets(plans, planner, analyses, video, style, layo
                 max_width=max(1,width-2*shadow_padding(style)),allow_reflow=True,
                 required_breaks=breaks,forbidden_breaks=forbidden,balance_rows=True)
             ratio = min((a.scale/b.scale for a,b in zip(fitted.resolved_word_styles,plan.resolved_word_styles)),default=1.)
-            if ratio < .75 or any(style.font_size*w.scale < 24 for w in fitted.resolved_word_styles):
+            from src._4_layout.resolved_caption_fit import minimum_readable_font_size
+            if ratio < .75 or any(round(style.font_size*w.scale) < minimum_readable_font_size(video)
+                                 for w in fitted.resolved_word_styles):
                 continue
             if hero and any(fitted.resolved_word_styles[k].scale < min(2.,plan.resolved_word_styles[k].scale) for k in span):
                 continue
