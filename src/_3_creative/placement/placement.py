@@ -1126,7 +1126,8 @@ class PlacementPlanner:
         return planned
 
     def plan_reading_line(self, captions, analyses, caption_sizes, *, safe_area, anchor=None,
-                          anchor_inset=0, left=None, face_column=False):
+                          anchor_inset=0, left=None, face_overlap=READING_LINE_FACE_OVERLAP,
+                          lock_shot=False, face_column=False):
         """Hold every block on one horizontally centered reading line.
 
         The primary position centers each block on a lower-middle line inside
@@ -1143,7 +1144,8 @@ class PlacementPlanner:
         anchored edge is the text box rather than its shadow margin. ``left``
         pins the text box's left edge at that fraction of frame width instead
         of centering; a block that would cross the right safe inset moves left
-        only as far as needed (never past the frame edge).
+        only as far as needed (never past the frame edge). ``face_overlap`` is
+        the share of a face box the block must cover to count as occlusion.
 
         ``face_column`` centres each block on the speaker instead of the frame
         when one verified face is in most of its sampled frames (median face
@@ -1155,24 +1157,32 @@ class PlacementPlanner:
             raise ValueError("Every caption must have one measured bounding box.")
         analyses = sorted(analyses, key=lambda frame: frame.timestamp)
         timestamps = [frame.timestamp for frame in analyses]
+        if lock_shot:
+            safe_area = replace(safe_area,bottom=max(.10,safe_area.bottom))
         track, self.occupancy_track = self.occupancy_track, _without_background_planes(self.occupancy_track)
         try:
-            return self._plan_reading_line(captions, analyses, timestamps, caption_sizes,
-                                           safe_area, anchor, anchor_inset, left, face_column)
+            result = self._plan_reading_line(captions, analyses, timestamps, caption_sizes,
+                                            safe_area, anchor, anchor_inset, left, face_overlap, lock_shot,
+                                            face_column)
+            return result
         finally:
             self.occupancy_track = track
 
     def _plan_reading_line(self, captions, analyses, timestamps, caption_sizes, safe_area, anchor, anchor_inset,
-                           left=None, face_column=False):
+                           left=None, face_overlap=READING_LINE_FACE_OVERLAP, lock_shot=False, face_column=False):
         portrait = self.video.height > self.video.width
         line = (READING_LINE_PORTRAIT if portrait else READING_LINE_LANDSCAPE) * self.video.height
         top = int(np.ceil(self.video.height * safe_area.top))
         bottom = self.video.height - int(np.ceil(self.video.height * safe_area.bottom))
         step = max(1, round(READING_LINE_STEP * self.video.height))
-        held, clear_streak, previous, planned = None, 0, None, []
+        held, held_edge, clear_streak, previous, planned = None, None, 0, None, []
         column = None
         for index, (caption, (width, height)) in enumerate(zip(captions, caption_sizes)):
             start = caption.caption.start
+            cut = index > 0 and any(f.scene_cut and captions[index-1].caption.start < f.timestamp <= start
+                                   for f in analyses)
+            if lock_shot and cut:
+                held, held_edge, clear_streak = None, None, 0
             end = captions[index + 1].caption.start if index + 1 < len(captions) else self.video.duration
             frames = self._sample_visible_frames(start, end, analyses, timestamps) if analyses else []
             width = min(int(width), self.video.width - 2 * self.layout.margin_x)
@@ -1196,6 +1206,9 @@ class PlacementPlanner:
                 line = fraction * self.video.height + {"top": height / 2 - anchor_inset, "center": 0.,
                                                        "bottom": anchor_inset - height / 2}[edge]
             primary_center = max(low, min(high, line))
+            edge = anchor[0] if anchor else 'center'
+            if lock_shot and held_edge is not None:
+                held = held_edge + {'top':height/2,'center':0.,'bottom':-height/2}[edge]
             evaluated = {}
 
             def evaluate(center):
@@ -1209,7 +1222,7 @@ class PlacementPlanner:
                     probe = Placement(name, x - gap, placement.y - gap, width + 2 * gap, height + 2 * gap)
                     (_, _, cost_map, excluded, _, count, hard, affected) = self._apply_occupancy_filter(
                         [probe], {name: probe}, start, end)
-                    face = self._face_presence(placement, frames)
+                    face = self._face_presence(placement, frames, face_overlap)
                     cost = cost_map.get(name, 0.)
                     blocked = ("hard-occupancy" if excluded else "occupancy-cost"
                                if cost >= READING_LINE_COST_CONFLICT else "face-occlusion"
@@ -1222,7 +1235,7 @@ class PlacementPlanner:
             degraded = False
             if held is None and primary[1] is None:
                 chosen, reason = primary, "initial-reading-line" if previous is None else "stable-reading-line"
-            elif held is not None and primary[1] is None and clear_streak >= READING_LINE_RETURN_BLOCKS:
+            elif not lock_shot and held is not None and primary[1] is None and clear_streak >= READING_LINE_RETURN_BLOCKS:
                 chosen, reason, held = primary, "return-to-reading-line", None
             elif held is not None and evaluate(held)[1] is None:
                 chosen, reason = evaluate(held), "stable-offset-line"
@@ -1259,7 +1272,7 @@ class PlacementPlanner:
                 persistent_anchor=placement.name, previous_anchor=previous.name if previous else "",
                 anchor_retained=previous is not None and (
                     previous.y + previous.height / 2 == placement.y + placement.height / 2),
-                change_reason=reason, baseline_placement=primary[0].name,
+                change_reason=reason, baseline_placement=primary[0].name, scene_cut=cut,
                 person_present=any(self._verified_faces(f) for f in frames),
                 display_start=start, display_end=end,
                 fallback_reason="all_reading_line_positions_conflict" if degraded else None,
@@ -1267,7 +1280,61 @@ class PlacementPlanner:
                 occupancy_hard_excluded_candidates=hard, occupancy_affected=affected,
             ))
             previous = placement
+            if lock_shot:
+                # Hold the authored edge, using each block's actual size.
+                # Reserving the shot's largest rectangle can erase otherwise
+                # clear face-side and below-face positions for smaller blocks.
+                held_edge = placement.y + {'top':0.,'center':height/2,'bottom':height}[edge]
+                held = placement.y + height/2
         return planned
+
+    def hold_shot_placements(self, captions, analyses, placements):
+        """Hold a shot's reading edge/centre X unless its measured box conflicts.
+
+        Runs after a template's face-side selection so mode changes cannot
+        release the held composition while faces and text still leave it clear.
+        """
+        intervals = [(p.display_start if p.display_start is not None else c.caption.start,
+                      p.display_end if p.display_end is not None else c.caption.end)
+                     for c,p in zip(captions,placements)]
+        contexts = self.face_side_contexts(captions,analyses,display_intervals=intervals)
+        cuts = sorted({f.timestamp for f in analyses if f.scene_cut})
+        result, held, previous_shot = [], None, None
+        for caption,entry,context in zip(captions,placements,contexts):
+            context = dict(context,safe_bottom=min(context['safe_bottom'],.90*self.video.height))
+            shot = bisect_right(cuts,caption.caption.start)
+            if shot != previous_shot:
+                held = None
+            candidate, conflict = entry.placement, None
+            held_degraded = False
+            if held is not None:
+                # A below-face block holds its bottom reading edge. Growing
+                # support rows then extend upward within the lower band rather
+                # than falling outside the frame and jumping back to the top.
+                y = (held.y+held.height-candidate.height if held.y+held.height/2 > self.video.height/2
+                     else held.y)
+                if held.name.startswith('FACE_'):
+                    y = round(held.y+held.height/2-candidate.height/2)
+                kept = replace(candidate, name=held.name,
+                               x=round(held.x+held.width/2-candidate.width/2), y=y)
+                conflict = self._face_side_violation(context,kept)
+                if conflict is None:
+                    candidate = kept
+                elif conflict == 'face-overlap' and self._face_side_violation(context,candidate) == conflict:
+                    # Two face-conflicting fallbacks are not a safe reason to
+                    # jump across the shot. Hold until a clear slot is available.
+                    candidate, held_degraded = kept, True
+            reason = ('shot-held-degraded:face-overlap' if held_degraded else
+                      'shot-held' if held is not None and conflict is None else
+                      f'shot-conflict:{conflict}' if conflict else
+                      'scene-cut' if previous_shot is not None else 'initial-shot')
+            result.append(replace(entry,placement=candidate,change_reason=reason,
+                                  anchor_retained=reason.startswith('shot-held'),scene_cut=shot != previous_shot,
+                                  degraded=entry.degraded or held_degraded,
+                                  fallback_reason='shot-has-no-clear-face-position' if held_degraded else entry.fallback_reason,
+                                  persistent_anchor=candidate.name))
+            held, previous_shot = candidate, shot
+        return result
 
     def _single_face_centre(self, frames):
         """Median centre x (px) of the one verified face in most frames, else None."""
@@ -1281,7 +1348,7 @@ class PlacementPlanner:
         return [d.box for d in getattr(frame, "face_directions", ())
                 if d.confidence >= READING_LINE_FACE_CONFIDENCE]
 
-    def _face_presence(self, placement, frames):
+    def _face_presence(self, placement, frames, face_overlap=READING_LINE_FACE_OVERLAP):
         """Share of frames in which the padded block covers a verified face.
 
         Detector boxes already include a forehead/chin margin, so grazing that
@@ -1298,7 +1365,7 @@ class PlacementPlanner:
             bx0, by0 = box[0] * self.video.width, box[1] * self.video.height
             bx1, by1 = box[2] * self.video.width, box[3] * self.video.height
             overlap = max(0., min(x1, bx1) - max(x0, bx0)) * max(0., min(y1, by1) - max(y0, by0))
-            return overlap >= READING_LINE_FACE_OVERLAP * max(1., (bx1 - bx0) * (by1 - by0))
+            return overlap >= face_overlap * max(1., (bx1 - bx0) * (by1 - by0))
 
         hits = sum(any(covered(box) for box in self._verified_faces(frame)) for frame in frames)
         return hits / len(frames)

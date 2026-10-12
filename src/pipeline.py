@@ -560,6 +560,9 @@ def run_pipeline(
             resolved_style, resolved_layout = apply_template_execution_settings(
                 resolved_style, resolved_layout, template_selection.template, video_info,
                 platform=config.platform)
+            if config.pastor_stroke:
+                from src._3_creative.style.stressed_headline_treatments import apply_headline_stroke
+                resolved_style = apply_headline_stroke(resolved_style, template_selection.template)
         if is_normal_mode:
             resolved_style = replace(resolved_style, editorial_word_limit=0)
         if (
@@ -881,7 +884,8 @@ def run_pipeline(
             if creative_profile is not None:
                 plans = assign_semantic_roles(plans, creative_profile)
             prominence_audio = audio_path if Path(audio_path).is_file() else input_path
-            acoustic_primary = bool(template_selection and template_selection.template.kinetic_grammar)
+            acoustic_primary = bool(template_selection and (template_selection.template.kinetic_grammar
+                                    or template_selection.template.stressed_headline_grammar))
             try:
                 word_prominence = analyze_word_prominence(
                     prominence_audio, plans, acoustic_primary=acoustic_primary)
@@ -1187,6 +1191,9 @@ def run_pipeline(
                                     anchor=template_selection.template.reading_line_anchor,
                                     anchor_inset=shadow_padding(resolved_style),
                                     left=template_selection.template.reading_line_left,
+                                    **({"face_overlap": template_selection.template.reading_line_face_overlap}
+                                       if template_selection.template.reading_line_face_overlap is not None else {}),
+                                    lock_shot=template_selection.template.stressed_headline_grammar,
                                     # Landscape face-side templates fall back to the frame-centred line.
                                     face_column=template_selection.template.reading_line_face_column and not (
                                         template_selection.template.landscape_face_side
@@ -1199,6 +1206,10 @@ def run_pipeline(
                                     if template_selection.template.isolated_word_grammar:
                                         from src._3_creative.style.isolated_word_treatments import (
                                             plan_isolated_word_face_side as plan_face_side)
+                                    elif template_selection.template.stressed_headline_grammar:
+                                        # Pastor: only epochs a face pushes off the top line.
+                                        from src._3_creative.style.stressed_headline_treatments import (
+                                            plan_stressed_headline_face_side as plan_face_side)
                                     elif template_selection.template.script_word_grammar:
                                         from src._3_creative.style.script_word_treatments import (
                                             plan_script_word_face_side as plan_face_side)
@@ -1226,6 +1237,8 @@ def run_pipeline(
                                             placement_plans[i] = replace(reading_placements[i],caption_plan=plans[i],
                                                 fallback_reason='face-side-font-below-readable-floor')
                                     planner_type = "anchor-word-face-side"
+                                if template_selection.template.stressed_headline_grammar:
+                                    placement_plans = planner.hold_shot_placements(plans,analyses,placement_plans)
                             else:
                                 placement_plans = planner.plan(plans, analyses, caption_sizes)
                                 planner_type = "general"
@@ -1419,7 +1432,8 @@ def run_pipeline(
                 if template_selection.template.isolated_word_grammar and placement_plans else (),
                 # Portrait: platform UI overlays the frame edges, so a slide
                 # stops at the safe area instead of passing under the buttons.
-                travel_rooms=_portrait_travel_rooms(placement_plans, video_info, config.platform))
+                travel_rooms=_portrait_travel_rooms(placement_plans, video_info, config.platform),
+                primary_at_block_start=template_selection.template.primary_at_block_start)
 
         if getattr(config, "creative_plan_shadow", False) or os.getenv("MAGIC_HOUR_CREATIVE_PLAN_SHADOW") == "1":
             creative_diagnostics["creative_plan_shadow"] = {

@@ -18,16 +18,11 @@ The public renderer-generation selector has been removed.
 | `milo` | tscaps Milo recreation: Lobster small words over a giant Anton difference-blended last word; landscape face-side composition | Conditional: revision 2 design accepted; CLI only; not production certified |
 | `ezra` | tscaps Ezra recreation: left-aligned Inter lines around one isolated Playfair Display word; landscape face-side composition | Conditional: revision 2 experiment; CLI only; acceptance pending |
 | `glow_script` | VEED glow + script word recreation: one centred white Inter SemiBold line with a white bloom and an occasional Pinyon Script word | Conditional: revision 1 experiment; CLI only; human review against the VEED export pending |
+| `pastor` | A huge yellow Anton headline on every block over short lower-case support, top reading line, pop-from-below headline motion | Conditional: revision 2 experiment; CLI only; degrades on crowded close-ups with oversized headlines |
 
 Status vocabulary: **stable** describes the established conventional mode;
 **conditional** requires the stated review or content constraints; **unstable**
 has known unresolved behavior failures. These labels do not certify every input.
-
-Branch-only templates are excluded from the active catalog above:
-
-| ID | Branch | Status |
-|---|---|---|
-| `pastor` | `codex/pastor-template` (#18) | Unstable: placement acceptance pending; kept separate from main |
 
 `style/template_registry.py` owns identity, revisions, placement vocabulary,
 composition and motion. `style/caption_style_presets.py` supplies font/style
@@ -573,6 +568,102 @@ Evaluation: `benchmarks/evaluations/captions/ezra_rev1.json` and
 `LAUNCH_TEMPLATE_IDS` after human review of those renders against tscaps
 references, otherwise DELETE the entry, preset, motion preset and treatment.
 
+## Pastor (experiment)
+
+Owner module: `style/stressed_headline_treatments.py`; preset `PASTOR`;
+palette `PASTOR_YELLOW`; motion preset `pastor_pop`. The look follows the
+Pastor row of the project's caption-style comparison sheet; the headline motion
+borrows Submagic's newer Hormozi entrance. It is not a frame-matched
+reference recreation.
+
+- Speech grammar is Redline revision 8's: segmentation (weak boundary words,
+  four-word blocks, released hanging words), acoustic phrase stress
+  (`apply_redline_phrase_stress`, including its `stress:unavailable` semantic
+  fallback), the landing punch split and onset-locked per-word reveal (no
+  perceptual offset) for support words. Word objects and timestamps never
+  change.
+- Headline timing (revision 2, chosen in review): the headline pops in on its
+  block's first onset, even before it is spoken, so every block shows its big
+  word for the whole block (`primary_at_block_start`, applied by
+  `keyframe_sampling.animate_caption_states`). Support words keep their
+  spoken onsets.
+- Every block has a headline (revision 2). It leads with the block's stress
+  winner when that is a content word; otherwise with the block's strongest
+  content word (measured word prominence, then length). Function words
+  (articles, pronouns, auxiliaries, prepositions, fillers) never headline;
+  weak words such as "anyone", "everything", "new" or "first"
+  (`WEAK_HEADLINE_WORDS`) do only when the block has no content word. One
+  adjacent word joins when both are eligible, at least one is a content word
+  and together they have at most 14 letters ("BREAK HABITS", "FIRST CAR"). A
+  pair that would fall below twice the support size drops its companion back
+  to support. Redline's rare hero blocks (10%, 6 s apart) are labelled `HERO`
+  and sized like every other headline.
+- Filler: a block with no eligible word ("that we,", "I can say,") joins the
+  following block's support (else the previous block's, preferring a
+  neighbour with a headline) across a pause of at most .6 s while the merged
+  block stays at most 7 words (`pastor:merged-filler`). Filler that cannot
+  merge stays alone as support only.
+- Headline size: bundled Anton, upper case, always full `#F2E14C`, fitted so
+  the headline row spans 85% of the frame width in portrait (40% in
+  landscape), never wider than the platform-safe canvas and never taller than
+  15% of the frame height (short words are height-capped). In portrait the
+  canvas is the platform action-rail inset (12% each side with no
+  `--preset`), not the generic 15% portrait margin, so the widest headline is
+  about 76% of the width. It sits on its own upper row and is the caption's
+  primary span.
+- Support: every other word, in spoken order, beneath the headline (.3em
+  gap) in bundled Montserrat SemiBold at 1.4x the revision 1 size
+  (`font_size_multiplier=.9`), lower case (display only, via
+  `ResolvedWordStyle.lowercase`, preserving the pronoun `I` and its contractions),
+  near-white soft yellow `#FBF4D2`. Support before and after the headline uses
+  separate rows so disconnected parts of a phrase cannot read as one sentence. Support
+  wider than the canvas wraps into two balanced rows; a too-wide headline
+  shrinks on its own (down to 50%) before the whole block shrinks.
+- Readability: a slight soft shadow; no outline, glow or backing. Contrast uses
+  Redline's large-display policy. `--pastor-stroke` adds a thin stroke in the
+  headline yellow (5% of the support size, at least 2 px) to every word.
+- Placement: the reading-line planner with the block's top edge at 7% of the
+  height, clamped inside the platform safe area (12% with no `--preset`, 8% for
+  TikTok/Shorts), moving only vertically for verified
+  face/occupancy conflicts. The authored edge is held using each block's actual
+  measured size (below-face blocks hold their bottom edge and face-side blocks
+  their centre); the final position stays held until a scene cut or a verified face/source-text
+  conflict, including after landscape face-side adaptation. Any overlap above 1% of a confident face box is a
+  conflict (`reading_line_face_overlap`; other reading-line templates keep the
+  planner's 20%), so in portrait the block drops below a face in the top band.
+  Filler and headline stay in one block; the support rows are lower in frame
+  only within it.
+- Landscape (`landscape_face_side`,
+  `stressed_headline_treatments.plan_stressed_headline_face_side`): a shot
+  epoch whose top-line blocks a face pushed off (a `face-occlusion` shift, or
+  the line held after one; occupancy shifts do not count) goes beside the
+  speaker instead of dropping over the body. It uses the shared
+  fixed-composition face-side planner (shot epochs, facing side else the
+  opposite side, face clearance, occupancy exclusions, `pastor_pop` motion
+  reserved in headline em), refitting every block of the epoch to 45%, 40% or
+  34% of the frame width. The epoch moves only when every block fits beside
+  the single confident face, support keeps at least 90% of its size and the
+  headline stays at least twice the support. Otherwise it keeps the reading
+  line. Each block records `pastor:face-side:width=<ratio>` or
+  `pastor:reading-line[:<reason>]`. Portrait is unchanged.
+- Persistent source text uses the shared sampled-luma occupancy detector,
+  including burned-in subtitles and overlay cards. Unsampled brief overlays
+  remain a detection limit; infeasible face/text layouts report degraded placement.
+- Motion (`pastor_pop`): each headline word scales .7 -> 1.04 -> 1 at full
+  opacity (the yellow is never dimmed) while rising .35em with a slight
+  upward overshoot, 220 ms from the block's first onset; support words fade from .65
+  over 80 ms. The headline row renders above earlier-spoken support, so the
+  sampler maps the caption's primary span to rendered word order
+  (`keyframe_sampling._rendered_primary_span`; revision 1 popped the wrong
+  words when the headline was not spoken first). Final geometry approval
+  measures the settled block (`fit_rest_only`); the plan exports frame-exact.
+  Word spacing is 1.3x so two headline words stay apart through the
+  overshoot (a 1.08x peak ran them together).
+
+Exit: PROMOTE into `LAUNCH_TEMPLATE_IDS` after the template-window benchmark
+and human review, otherwise DELETE the entry, preset, palette, motion preset,
+treatment, `lowercase` role and `--pastor-stroke`.
+
 ## Glow script (VEED reference recreation, experiment)
 
 Recreates VEED's automatic "glow + script word" captions from the unedited
@@ -654,7 +745,7 @@ the compositor's overlay clock (`compositor.overlay_frame_clock`) into
 frame-aligned states that keep the layout's geometry and word onsets.
 
 A template opts in with `CaptionTemplateSpec.keyframe_motion`. Only the
-experiments `redline_keyframe_motion` and `milo` do; every other template keeps its
+experiments `redline_keyframe_motion`, `milo`, `ezra` and `pastor` do; every other template keeps its
 layout reveal and exports bit-identically. For that template the pipeline
 reserves the preset's motion extent in face-side placement, re-animates the
 layout states before contrast/readability approval, and saves

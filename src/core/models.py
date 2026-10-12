@@ -436,6 +436,8 @@ class ResolvedWordStyle:
     scale: float
     color: str
     uppercase: bool = False
+    # Display-only lower case (quiet support); ignored when ``uppercase``.
+    lowercase: bool = False
     # None follows the caption style; "difference" blends this word alone.
     blend_mode: str | None = None
     # Synthetic bold (fill stroke, px), as browsers fake a missing heavier weight.
@@ -735,6 +737,8 @@ class PipelineConfig:
     # None resolves to face-side (Redline placement) for automatic creative
     # Sara and to classic otherwise; an explicit value is validated strictly.
     sara_placement_policy: str | None = None
+    # Pastor only: thin stroke in the headline yellow around every word.
+    pastor_stroke: bool = False
 
     def __post_init__(self) -> None:
         from .._3_creative.planning.creative_planning.provider import resolve_local_model, resolve_local_vision_model
@@ -757,6 +761,8 @@ class PipelineConfig:
                 raise ValueError("Sara face-side placement requires automatic creative Sara without a competing layout/material route")
             self.smart_placement = True
             self.smart_placement_is_manual = True
+        if self.pastor_stroke and self.caption_style_preset != "pastor":
+            raise ValueError("pastor_stroke requires the pastor template")
         if self.caption_accent_color is not None:
             if not isinstance(self.caption_accent_color, str) or not re.fullmatch(r"#[0-9a-fA-F]{6}", self.caption_accent_color):
                 raise ValueError("caption_accent_color must be #RRGGBB")

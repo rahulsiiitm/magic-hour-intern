@@ -25,6 +25,7 @@ class PaletteId(str, Enum):
     ENERGY = "energy-amber"
     DRAMATIC = "dramatic-gold"
     MOTORSPORT_RED = "motorsport-red"
+    PASTOR_YELLOW = "pastor-yellow"
 
 
 @dataclass(frozen=True)
@@ -49,6 +50,8 @@ _PALETTES = {
     PaletteId.ENERGY: ("#FFFFFF", "#FFCA5C", (255, 202, 92)),
     PaletteId.DRAMATIC: ("#FFFDF7", "#F4D6A0", (244, 214, 160)),
     PaletteId.MOTORSPORT_RED: ("#FFFFFF", "#FD060A", (253, 6, 10)),
+    # Pastor: near-white soft yellow support under a saturated yellow headline.
+    PaletteId.PASTOR_YELLOW: ("#FBF4D2", "#F2E14C", (242, 225, 76)),
 }
 
 
