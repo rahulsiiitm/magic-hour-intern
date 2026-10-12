@@ -700,3 +700,28 @@ def test_long_blocks_split_at_natural_breaks_without_flashes():
     assert template.max_block_words == 4
     assert all(resolve_production_template(explicit_template=t).template.max_block_words is None
                for t in LAUNCH_TEMPLATE_IDS if t != 'redline_kinetic')
+
+
+def test_redline_pocket_never_squeezes_key_word_and_refits_whole_epoch_for_fallback():
+    import numpy as np
+    from src.core.models import FrameAnalysis, FaceDirectionEvidence
+    from src._3_creative.placement.placement import PlacementPlanner
+    from src._3_creative.style.redline_treatments import fit_redline_subject_pockets, POCKET_KEY_STEPS
+    template, video, style, layout, plans = fixture()
+    empty = np.zeros((60,100),dtype=np.uint8)
+    # A narrow facing pocket: short support blocks fit, a long punch word does not.
+    frames = [FrameAnalysis(float(i),i*30,100,60,empty,empty,empty,person_confidence=.9,
+        face_directions=(FaceDirectionEvidence((.58,.15,.72,.5),'right',.95),)) for i in range(61)]
+    plans = adapt_template_plans(plans,template,style=style,layout=layout,video_info=video)
+    planner = PlacementPlanner(video,layout,production=True,face_side_only=True)
+    fitted = fit_redline_subject_pockets(plans,planner,frames,video,style,layout,template.composition)
+    assert [p.caption for p in fitted] == [p.caption for p in plans]
+    for before, after in zip(plans, fitted):
+        if before.primary_span:
+            key = before.primary_span[0]
+            assert (after.resolved_word_styles[key].scale
+                    >= POCKET_KEY_STEPS[-1] * before.resolved_word_styles[key].scale * .99)
+    # One tracking epoch: either every block sits beside the face or every
+    # block was refitted for the lower band (never side-shrunk blocks below).
+    lower = {'redline:lower-center-fit' in p.prominence_reasons for p in fitted}
+    assert len(lower) == 1
