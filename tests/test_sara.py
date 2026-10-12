@@ -432,3 +432,25 @@ def test_per_block_recovery_shares_a_verified_line_and_never_enters_obstruction(
     for p, region in ((result[0], regions[0]), (result[-1], regions[1])):
         y0, y1 = p.placement.y/1080, (p.placement.y+p.placement.height)/1080
         assert y1 <= region.rect[1] or y0 >= region.rect[3]
+
+
+def test_clause_blocks_guard_abbreviations_flashes_and_weak_endings():
+    def timed(spec):
+        return [Word(t, s, s + .1) for t, s in spec]
+    # "U.S.A." and "e.g." continue the sentence; a capital after them ends it.
+    spoken = timed([("It", 0.), ("was", .4), ("the", .8), ("U.S.A.", 1.2), ("budget", 1.6), ("e.g.", 2.0),
+                    ("rent.", 2.4), ("Dr.", 3.), ("Lee", 3.4), ("said", 3.8), ("so.", 4.2)])
+    blocks = [c.text for c in chunk_clause_char_blocks(spoken, min_chars=9, max_chars=34)]
+    assert blocks == ['It was the U.S.A. budget', 'e.g. rent.', 'Dr. Lee said so.']
+    # A clause replaced within 0.35 s joins its neighbour; a held one stays.
+    quick = timed([("No,", 0.), ("those", .12), ("things", .5), ("changed.", .9)])
+    assert [c.text for c in chunk_clause_char_blocks(quick, min_chars=9, max_chars=34)] == [
+        'No, those things changed.']
+    paused = timed([("No,", 0.), ("those", .6), ("things", 1.), ("changed.", 1.4)])
+    assert [c.text for c in chunk_clause_char_blocks(paused, min_chars=9, max_chars=34)][0] == 'No,'
+    # A character cut prefers not to strand "the" at a block end.
+    run = timed([(t, i * .4) for i, t in enumerate(
+        "we kept going and going until the very end of the road".split())])
+    for block in chunk_clause_char_blocks(run, min_chars=9, max_chars=34)[:-1]:
+        assert block.words[-1].text not in ('the', 'and', 'of')
+    assert [w for c in chunk_clause_char_blocks(run, min_chars=9, max_chars=34) for w in c.words] == run

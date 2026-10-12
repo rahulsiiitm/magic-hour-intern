@@ -288,6 +288,13 @@ disabled: the haze is the template's readability device.
 
 **Segmentation and rows.** Blocks end at sentence or clause punctuation, then
 hold 9-34 characters (greedy, no boundary scores, as tscaps runs locally).
+Engineering guards for real speech (shared by Sara, Milo and Ezra): dotted
+initialisms ("U.S.A.", "e.g.") end a clause only before a capitalised word and
+honorifics ("Dr.") never do; a character cut prefers not to leave a
+phrase-opening word ("the", "and") at a block end; and a block the next one
+would replace within 0.35 s under the gap-free hold joins a neighbour when the
+result stays within the character limit (a quick "No," no longer flashes for
+a few frames).
 Rows use the reference balanced-pixel-width splitter: the greedy row count at
 60% of frame width (capped at three), then each split nearest an equal share of
 the measured width, counting each word's half gaps as the reference's
