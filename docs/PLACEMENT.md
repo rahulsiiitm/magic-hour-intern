@@ -32,6 +32,23 @@ readable safe fit is impossible, export through the same stable lower-center
 fallback and record the constraint conflict as degraded.
 Historical sealed CreativePlans replay their approved geometry unchanged.
 
+Burned-in subtitles and overlay lettering are production occupancy evidence.
+The shared vision sampling pass retains luma up to a 960px long side, separate
+from the 160px subject/clutter maps. OpenCV groups contrasting, baseline-aligned
+glyphs (including joined thin letters) and tracks their geometry through changing
+words. Persistent strong groups become forbidden; ambiguous or person-attached
+groups remain costly. Both are exclusions for Redline and Sara's face-side and
+reading-line planners. The same occupancy contract applies to other reading-line
+templates, including Pastor when that template is present. No OCR, additional
+model or second video decode is required.
+
+Exclusions reserve the observed rectangle envelope with glyph-height clearance,
+use neighboring sample midpoints for their display intervals, and stop at cuts
+or disappearance. A single observation creates no exclusion. Detection is
+geometry-based: short, low-contrast or stylized text can be missed, and repetitive
+scene detail can still resemble lettering. If no face/text-safe position fits,
+the existing planner records a degraded fallback rather than claiming safety.
+
 Sara uses the reading-line planner (`plan_reading_line`) with a template anchor:
 its text box (inside the measured effect padding) has its top edge at 62% of
 frame height, centered. Blocks move only for verified conflicts (confident

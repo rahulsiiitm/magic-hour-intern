@@ -21,7 +21,7 @@ from src.core.models import FrameAnalysis, VideoInfo, VisionConfig
 
 MANIFEST_SCHEMA_VERSION = "analysis-manifest.v1"
 CACHE_FORMAT_VERSION = "frame-analysis-npz.v1"
-VISION_ANALYZER_VERSION = "vision-analyzer.v3"
+VISION_ANALYZER_VERSION = "vision-analyzer.v4"
 DEFAULT_CACHE_DIR = Path(".cache/vision_analyses")
 _CACHE_ARTIFACT_PATTERN = re.compile(r"[0-9a-f]{64}\.(?:npz|json)")
 _CACHE_KEY_PATTERN = re.compile(r"[0-9a-f]{64}")
@@ -34,6 +34,7 @@ _MAP_FIELDS = (
     "face_map",
     "product_map",
     "gray_map",
+    "text_gray_map",
 )
 _ANALYSIS_CONFIG_FIELDS = (
     "model_name",
@@ -381,7 +382,11 @@ class AnalysisCache:
         for field in _MAP_FIELDS:
             key = f"frame_{index}_{field}"
             values[field] = np.array(payload[key], copy=True) if key in payload else None
-            if values[field] is not None and values[field].shape != (
+            if field == "text_gray_map":
+                if values[field] is not None and (values[field].ndim != 2
+                        or max(values[field].shape) > 960):
+                    raise ValueError("invalid text_gray_map shape")
+            elif values[field] is not None and values[field].shape != (
                 values["map_height"],
                 values["map_width"],
             ):

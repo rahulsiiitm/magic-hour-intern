@@ -40,6 +40,7 @@ def _frame() -> FrameAnalysis:
         product_map=base + 5,
         product_boxes=((0.5, 0.6, 0.7, 0.8),),
         gray_map=base + 6,
+        text_gray_map=np.arange(96, dtype=np.uint8).reshape(8, 12),
     )
 
 
@@ -72,6 +73,7 @@ def test_frame_analysis_round_trip_preserves_all_evidence_and_gray_map(tmp_path)
         "face_map",
         "product_map",
         "gray_map",
+        "text_gray_map",
     ):
         assert np.array_equal(getattr(replay, field), getattr(original, field))
     assert replay.timestamp == original.timestamp
