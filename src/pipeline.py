@@ -1758,7 +1758,7 @@ def run_pipeline(
             compositor_settings = dict(
                 behind_subject=True,
                 frame_analyses=[replace(frame, clutter_map=None, motion_map=None,
-                    gray_map=None, chroma=None, face_map=None, face_boxes=(),
+                    gray_map=None, text_gray_map=None, chroma=None, face_map=None, face_boxes=(),
                     product_map=None, product_boxes=()) for frame in analyses],
                 occlusion_decisions=occlusion_decisions,
                 mask_dilate=config.behind_subject_mask_dilate,

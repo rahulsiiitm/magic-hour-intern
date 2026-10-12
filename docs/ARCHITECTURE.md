@@ -46,6 +46,15 @@ silence to that end and caps output there; it preserves the picture frame clock
 and caption onsets. Players retain the last picture during any short audio-only
 tail. No speech is repeated or removed to repair the duration discrepancy.
 
+Source-text occupancy shares the existing vision sampling pass. A bounded
+960px luma map preserves lettering independently of the smaller subject/clutter
+maps; the analysis manifest version invalidates caches that lack this evidence.
+The default occupancy registry groups aligned glyphs with OpenCV and tracks
+their time-bounded envelopes before placement. Layer 3 consumes these through
+the existing face/text exclusions; Layer 4 retains measurement and fitting
+ownership. Luma evidence is stripped from sealed compositor masks, so historical
+CreativePlans retain their approved geometry and no inference runs on replay.
+
 Speech alignment separates decoder word onsets from CTC letter-posterior peaks.
 Connected speech uses decoder onsets; sustained 500–4000 Hz attacks after
 pauses refine boundaries on a 5 ms clock, with a 250 ms search around the CTC

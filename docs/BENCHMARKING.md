@@ -48,6 +48,7 @@ matched before/after media. Outputs go to `benchmarks/generated/template-windows
 python -m scripts.benchmark.evaluate_template_windows prepare
 python -m scripts.benchmark.evaluate_template_windows render --label before --code-ref <commit>
 python -m scripts.benchmark.evaluate_template_windows render --label after
+python -m scripts.benchmark.evaluate_template_windows render --label after --fixed-speech benchmarks/generated/template-windows/before
 python -m scripts.benchmark.evaluate_template_windows sheets --label after
 python -m scripts.benchmark.evaluate_template_windows compare --before before --after after
 python -m scripts.benchmark.evaluate_template_windows accents --labels before after
@@ -62,6 +63,16 @@ and matching source audio with the existing timing diagnostic:
 ```powershell
 python -m scripts.diagnostics.diagnose_timing --plan <sealed-plan> --source <matching-source> --rendered <export> --output benchmarks/generated/<timing-review>
 ```
+
+`render --fixed-speech <directory>` uses the matching sealed plan's words and
+timestamps, checks source SHA-256 identity, and recomputes the entire creative,
+layout and export path. It freezes speech for placement comparisons; it does not
+measure ASR or replay the old placement. `--code-ref <ref> --working-changes`
+applies the current uncommitted `src/` diff in the disposable revision tree,
+allowing a template on a separate branch to be evaluated without importing its
+changes into the current branch. It fails if the patch does not apply.
+`--plan-only` with fixed speech seals recomputed plans without video export;
+compare approved states before deciding which matched videos need regeneration.
 
 The audit reports decoded glyph-frame evidence, ASR/aligned/plan/state timing,
 RMS attacks and Silero VAD regions. Connected speech without a clear pause is
@@ -125,13 +136,13 @@ Passing structural tests does not change either default.
 `python -m scripts.diagnostics.audit_caption_safety --plan <sealed-plan> --source
 <matching-source> --output benchmarks/generated/<review>` checks actual unclipped
 glyph/effect footprints, reservations, face intersections and decoded source PTS.
-It runs source-text detection in shadow mode on cached maps and writes review
-galleries. Yellow rectangles are hypotheses, not labels. Precision and recall
-require independent time/region annotations. The production registry excludes
-geometry-only source-text detection because faces, hands, screens and textures
-can resemble text at map resolution. Do not enable it without labelled accuracy,
-temporal stability and placement acceptance. Zero off-frame glyphs does not
-certify face safety or human visual acceptance.
+It runs source-text detection on cached sampled luma and writes review galleries.
+Yellow rectangles are hypotheses, not labels. Precision and recall require
+independent time/region annotations. The production source-text detector uses
+higher-resolution luma, aligned glyph geometry and temporal support; inspect
+false positives on textured footage and missed short/stylized text alongside
+matched before/after placement. Zero off-frame glyphs does not certify face
+safety or human visual acceptance.
 
 The cleanup chunker comparison uses reconstructed timed words from all eight
 canonical CreativePlans. Every clip has different greedy/phrase-aware segmentation;
