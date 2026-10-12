@@ -56,6 +56,17 @@ def test_reference_size_formulas_and_flex_rows():
     assert flex_rows([10, 10], 25, gap=6) == [(0, 1), (1, 2)]
 
 
+def test_single_word_rows_keep_phone_readable_size_without_resizing_the_big_word():
+    from src._4_layout.resolved_caption_fit import minimum_readable_font_size
+    for video in (VideoInfo(720,1280,30,5.),VideoInfo(1920,1080,30,5.)):
+        template,style,layout,_=fixture(video)
+        plans=analyze_captions([Caption([Word('No,',0,.5)])])
+        adapted=adapt_template_plans(plans,template,style=style,layout=layout,video_info=video)
+        assert round(style.font_size*adapted[0].resolved_word_styles[0].scale)>=minimum_readable_font_size(video)
+        assert 'anchor-word:single-line-minimum' in adapted[0].prominence_reasons
+        assert adapted[0].caption.words==plans[0].caption.words
+
+
 def test_trailing_punctuation_is_display_only():
     assert [remove_trailing_punctuation(t) for t in ('end.', 'said "hi".', 'wait...', '15:30', 'what?!')] == \
         ['end', 'said "hi"', 'wait', '15:30', 'what?!']
