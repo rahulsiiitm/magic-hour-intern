@@ -243,7 +243,7 @@ def _scale_key(plan, key, factor):
 def fit_redline_subject_pockets(plans, planner, analyses, video, style, layout, composition):
     """Fit the facing pocket, or one shot-stable lower-center band.
 
-    Font roles retain at least 55% of their authored scale and a 24px floor;
+    Font roles retain at least 55% of their authored scale and a 4.5% frame-height floor;
     the key word keeps at least the smallest authored step (50%), so a punch
     word is never squeezed below its support. When any block of a tracking
     epoch cannot fit beside the face, every block of that epoch is refitted for
@@ -252,6 +252,7 @@ def fit_redline_subject_pockets(plans, planner, analyses, video, style, layout, 
     The planner owns faces, shot stability, occupancy and platform geometry.
     """
     from src._4_layout.layout import LayoutEngine
+    from src._4_layout.resolved_caption_fit import minimum_readable_font_size
     engine = LayoutEngine(video, style, layout, composition_policy=composition)
     contexts = planner.face_side_contexts(plans, analyses)
 
@@ -268,13 +269,13 @@ def fit_redline_subject_pockets(plans, planner, analyses, video, style, layout, 
             scales = fitted.resolved_word_styles
             # Support keeps 55% of its authored size; the key word keeps 50%
             # and must stay clearly dominant over its support; everything
-            # stays >= 24px.
+            # stays >= 4.5% of frame height.
             ratio = min((a.scale/b.scale for i,(a,b) in enumerate(zip(scales, plan.resolved_word_styles))
                          if i != key), default=1.)
             kept = key is None or scales[key].scale >= POCKET_KEY_STEPS[-1] * plan.resolved_word_styles[key].scale * .99
             dominant = key is None or len(scales) == 1 or scales[key].scale >= POCKET_KEY_DOMINANCE * max(
                 w.scale for i, w in enumerate(scales) if i != key)
-            readable = all(style.font_size*w.scale >= 24 for w in scales)
+            readable = all(round(style.font_size*w.scale) >= minimum_readable_font_size(video) for w in scales)
             if ratio >= .55 and kept and dominant and readable:
                 return fitted
         return None

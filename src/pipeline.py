@@ -787,6 +787,12 @@ def run_pipeline(
             captions = chunk_clause_char_blocks(
                 words, min_chars=min_chars, max_chars=max_chars,
                 sentence_only=template_selection.template.sentence_boundaries_only)
+            if template_selection.template.max_block_words:
+                from src._2_speech.caption_chunker import split_long_captions
+                captions = split_long_captions(
+                    captions, max_words=template_selection.template.max_block_words)
+                from src._2_speech.caption_chunker import _merge_flashing_clause_blocks
+                captions = _merge_flashing_clause_blocks(captions, max_chars)
         elif style_behavior.progressive_reveal and config.phrase_aware_chunking:
             # PHRASE_AWARE_CHUNKING_V2: global DP optimisation.
             from src._2_speech.caption_chunker_v2 import phrase_chunk_words
@@ -1125,6 +1131,7 @@ def run_pipeline(
                             planner_type = f"layer3-{effective_cat.value if effective_cat else 'safe'}"
                         else:
                             planner_kwargs = {
+                                "font_size": resolved_style.font_size,
                                 "hysteresis": config.vision.hysteresis,
                                 "production": True,
                                 "occupancy_track": occupancy_track,
@@ -1186,11 +1193,15 @@ def run_pipeline(
                                     left=template_selection.template.reading_line_left,
                                     **({"face_overlap": template_selection.template.reading_line_face_overlap}
                                        if template_selection.template.reading_line_face_overlap is not None else {}),
-                                    lock_shot=template_selection.template.stressed_headline_grammar)
+                                    lock_shot=template_selection.template.stressed_headline_grammar,
+                                    # Landscape face-side templates fall back to the frame-centred line.
+                                    face_column=template_selection.template.reading_line_face_column and not (
+                                        template_selection.template.landscape_face_side
+                                        and video_info.width > video_info.height))
                                 planner_type = "reading-line"
                                 if (template_selection.template.landscape_face_side
                                         and video_info.width > video_info.height):
-                                    # Milo rev2 / Ezra rev2: whole composition beside the
+                                    # Milo rev2 / Ezra rev2 / glow script: whole composition beside the
                                     # speaker per shot epoch when it fits; else this reading line.
                                     if template_selection.template.isolated_word_grammar:
                                         from src._3_creative.style.isolated_word_treatments import (
@@ -1199,9 +1210,13 @@ def run_pipeline(
                                         # Pastor: only epochs a face pushes off the top line.
                                         from src._3_creative.style.stressed_headline_treatments import (
                                             plan_stressed_headline_face_side as plan_face_side)
+                                    elif template_selection.template.script_word_grammar:
+                                        from src._3_creative.style.script_word_treatments import (
+                                            plan_script_word_face_side as plan_face_side)
                                     else:
                                         from src._3_creative.style.anchor_word_treatments import (
                                             plan_anchor_word_face_side as plan_face_side)
+                                    reading_plans, reading_placements = list(plans), list(placement_plans)
                                     plans, placement_plans = plan_face_side(
                                         plans, template_selection.template, style=resolved_style,
                                         layout=resolved_layout, video_info=video_info, analyses=analyses,
@@ -1210,6 +1225,17 @@ def run_pipeline(
                                             config.platform, video_info.width, video_info.height),
                                         reading_line=placement_plans,
                                         measure=placement_engine.measure_dynamic_caption)
+                                    from src._4_layout.resolved_caption_fit import minimum_readable_font_size
+                                    for i,(plan,placed) in enumerate(zip(plans,placement_plans)):
+                                        if placed.placement.name.startswith('FACE_') and any(
+                                                round(resolved_style.font_size*w.scale) < minimum_readable_font_size(video_info)
+                                                for w in plan.resolved_word_styles):
+                                            # Keep the original composition on its verified reading
+                                            # line instead of accepting miniature face-side type.
+                                            plans[i] = replace(reading_plans[i],prominence_reasons=(
+                                                *reading_plans[i].prominence_reasons,'face-side:minimum-font-fallback'))
+                                            placement_plans[i] = replace(reading_placements[i],caption_plan=plans[i],
+                                                fallback_reason='face-side-font-below-readable-floor')
                                     planner_type = "anchor-word-face-side"
                                 if template_selection.template.stressed_headline_grammar:
                                     placement_plans = planner.hold_shot_placements(plans,analyses,placement_plans)
@@ -1245,7 +1271,7 @@ def run_pipeline(
                     # composition lower-center, disclosed as degraded.
                     # Occupancy evidence (if any) is still checked; faces are
                     # not, so the result is never reported as verified.
-                    planner = PlacementPlanner(video_info,resolved_layout,face_side_only=True,
+                    planner = PlacementPlanner(video_info,resolved_layout,face_side_only=True,font_size=resolved_style.font_size,
                         occupancy_track=occupancy_track,
                         safe_area=resolve_platform_safe_area(config.platform,video_info.width,video_info.height))
                     placement_plans = [replace(p,degraded=True,
@@ -1261,7 +1287,7 @@ def run_pipeline(
                     from src._3_creative.style.presets import resolve_platform_safe_area
                     # Evidence/fit failures must export through the same held
                     # lower-center primitive and disclose degraded placement.
-                    planner = PlacementPlanner(video_info,resolved_layout,face_side_only=True,
+                    planner = PlacementPlanner(video_info,resolved_layout,face_side_only=True,font_size=resolved_style.font_size,
                         safe_area=resolve_platform_safe_area(config.platform,video_info.width,video_info.height),
                         motion_padding=_keyframe_motion_padding(template_selection.template, resolved_style))
                     fallback_plans = [replace(p,prominence_reasons=(*p.prominence_reasons,
@@ -1578,6 +1604,10 @@ def run_pipeline(
             from src._3_creative.style.readability import apply_local_readability_support
             regions = [[measure_rendered_word_bounds(state.visual_style or resolved_style, word)
                         for word in state.rendered_words] for state in states]
+            if template_selection is not None and template_selection.template.anchor_word_grammar:
+                from src._3_creative.style.readability import resolve_difference_word_fills
+                states,creative_diagnostics['difference_fills']=resolve_difference_word_fills(
+                    states,resolved_style,video_info,analyses,regions,visual_style_plan.contrast_policy)
             states, readability_records = apply_local_readability_support(
                 states, resolved_style, video_info, analyses, regions,
                 visual_style_plan.contrast_policy,
@@ -1795,7 +1825,7 @@ def run_pipeline(
             states=states, plans=plans, style=resolved_style, layout=resolved_layout,
             video_info=video_info, source_video=input_path, composition=composition_policy,
             safety={key: creative_diagnostics[key] for key in
-                ("contrast_adaptations", "local_readability", "block_readability", "cut_tail_trimming",
+                ("contrast_adaptations", "local_readability", "difference_fills", "block_readability", "cut_tail_trimming",
                  "subject_palette", "final_geometry", "serif_subject_regions")
                 if key in creative_diagnostics}, compositor=compositor_settings, visual_style=visual_style_plan,
             speech_provenance=creative_diagnostics.get("speech"))

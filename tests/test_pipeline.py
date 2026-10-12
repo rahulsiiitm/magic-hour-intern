@@ -279,6 +279,7 @@ class PipelineTests(unittest.TestCase):
         placement_planner.assert_called_once_with(
             video_info,
             layout,
+            font_size=config.style.font_size,
             hysteresis=config.vision.hysteresis,
             production=True,
             occupancy_track=EMPTY_TRACK,
@@ -360,6 +361,7 @@ class PipelineTests(unittest.TestCase):
         placement_planner.assert_called_once_with(
             video_info,
             layout,
+            font_size=config.style.font_size,
             hysteresis=config.vision.hysteresis,
             production=True,
             occupancy_track=EMPTY_TRACK,

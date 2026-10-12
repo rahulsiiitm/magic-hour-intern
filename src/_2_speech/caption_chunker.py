@@ -358,6 +358,14 @@ def _merge_flashing_clause_blocks(captions: list[Caption], max_chars: int) -> li
             blocks[index - 1:index + 1] = [previous + block]
             index -= 1
             continue
+        # Neither complete phrase fits. Carry a prefix of the next phrase
+        # into this block, preserving word clocks and the hard character cap.
+        # Its remaining words must start late enough to give a readable hold.
+        prefix = next((k for k in range(1, len(nxt))
+                       if nxt[k].start - block[0].start >= MIN_CLAUSE_DISPLAY_SECONDS
+                       and chars(block + nxt[:k]) <= max_chars), None)
+        if prefix is not None:
+            blocks[index:index + 2] = [block + nxt[:prefix], nxt[prefix:]]
         index += 1
     return [Caption(b) for b in blocks]
 

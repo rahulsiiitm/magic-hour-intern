@@ -85,6 +85,9 @@ READING_LINE_COST_CONFLICT = .35 * CONFIDENCE_MEDIUM
 # After moving away, return to the primary line only after this many
 # consecutive blocks in which it is clear (prevents ping-pong).
 READING_LINE_RETURN_BLOCKS = 2
+# Face-column lines keep their x until the face centre moves this fraction
+# of the frame width (no chasing small head movements).
+READING_LINE_FACE_COLUMN_HOLD = .06
 # Card evidence that runs off three frame edges (full width, touching the top or
 # bottom) and is this tall is a background plane such as a desk or floor, not an
 # overlay: its luminance edge exists on one side only. Overlay cards are closed
@@ -240,10 +243,12 @@ class PlacementPlanner:
         face_side_only: bool = False,
         safe_area=None,
         motion_padding=None,
+        font_size: int | None = None,
     ) -> None:
         if motion_padding is not None and not face_side_only:
             raise ValueError("Motion reservation is only implemented for face-side placement")
         self.video = video
+        self.font_size = font_size
         # (width, height) -> (left, top, right, bottom) pixels animated text may
         # need around its measured box; every safety check sees the reserved box.
         self.motion_padding = motion_padding
@@ -403,6 +408,7 @@ class PlacementPlanner:
                 line = (main.box[1]+FACE_SIDE_LINE*(main.box[3]-main.box[1]))*h if main else None
             contexts.append(dict(epoch=epoch, side=side, line=line, reason=reason,
                 reference_center=baseline,
+                minimum_word_scale=min((r.scale for r in caption.resolved_word_styles),default=1.),
                 face_reliable=main is not None,
                 frames=sampled, start=start, end=end, safe_left=left, safe_right=right,
                 safe_top=top, safe_bottom=bottom))
@@ -477,6 +483,9 @@ class PlacementPlanner:
         return replace(reserved, x=reserved.x + left, y=reserved.y + top, width=size[0], height=size[1])
 
     def _face_side_rect(self, context, size, *, fallback=False, degraded=False):
+        if not fallback and not self._face_side_type_is_readable(context.get('minimum_word_scale',1.)):
+            self.face_side_rejection = 'font-below-readable-floor'
+            return None
         width, height = size
         band = context['emergency_band'] if degraded else context['fallback_band']
         if fallback and band is None:
@@ -829,7 +838,8 @@ class PlacementPlanner:
                 candidates.extend(p for p in generate_adaptive_candidates(self.video,size,self.layout)
                                   if p.name.startswith("lower-")
                                   and (self.video.width >= self.video.height or p.name == "lower-center"))
-            if self.subject_reading_zone:
+            if self.subject_reading_zone and self._face_side_type_is_readable(
+                    min((r.scale for r in caption.resolved_word_styles),default=1.)):
                 candidates.extend(self._subject_candidates(
                     size, block_frames, retained_name=persistent_anchor
                     if index and shot_ids[index] == shot_ids[index-1] and not subject_changed else None))
@@ -1117,7 +1127,7 @@ class PlacementPlanner:
 
     def plan_reading_line(self, captions, analyses, caption_sizes, *, safe_area, anchor=None,
                           anchor_inset=0, left=None, face_overlap=READING_LINE_FACE_OVERLAP,
-                          lock_shot=False):
+                          lock_shot=False, face_column=False):
         """Hold every block on one horizontally centered reading line.
 
         The primary position centers each block on a lower-middle line inside
@@ -1136,6 +1146,12 @@ class PlacementPlanner:
         of centering; a block that would cross the right safe inset moves left
         only as far as needed (never past the frame edge). ``face_overlap`` is
         the share of a face box the block must cover to count as occlusion.
+
+        ``face_column`` centres each block on the speaker instead of the frame
+        when one verified face is in most of its sampled frames (median face
+        centre, held while it moves less than READING_LINE_FACE_COLUMN_HOLD of
+        the width), and lets the line overlay that face: only occupancy
+        conflicts move it.
         """
         if len(captions) != len(caption_sizes):
             raise ValueError("Every caption must have one measured bounding box.")
@@ -1146,19 +1162,21 @@ class PlacementPlanner:
         track, self.occupancy_track = self.occupancy_track, _without_background_planes(self.occupancy_track)
         try:
             result = self._plan_reading_line(captions, analyses, timestamps, caption_sizes,
-                                            safe_area, anchor, anchor_inset, left, face_overlap, lock_shot)
+                                            safe_area, anchor, anchor_inset, left, face_overlap, lock_shot,
+                                            face_column)
             return result
         finally:
             self.occupancy_track = track
 
     def _plan_reading_line(self, captions, analyses, timestamps, caption_sizes, safe_area, anchor, anchor_inset,
-                           left=None, face_overlap=READING_LINE_FACE_OVERLAP, lock_shot=False):
+                           left=None, face_overlap=READING_LINE_FACE_OVERLAP, lock_shot=False, face_column=False):
         portrait = self.video.height > self.video.width
         line = (READING_LINE_PORTRAIT if portrait else READING_LINE_LANDSCAPE) * self.video.height
         top = int(np.ceil(self.video.height * safe_area.top))
         bottom = self.video.height - int(np.ceil(self.video.height * safe_area.bottom))
         step = max(1, round(READING_LINE_STEP * self.video.height))
         held, held_edge, clear_streak, previous, planned = None, None, 0, None, []
+        column = None
         for index, (caption, (width, height)) in enumerate(zip(captions, caption_sizes)):
             start = caption.caption.start
             cut = index > 0 and any(f.scene_cut and captions[index-1].caption.start < f.timestamp <= start
@@ -1173,6 +1191,15 @@ class PlacementPlanner:
             if left is not None:
                 limit = self.video.width - int(np.ceil(self.video.width * safe_area.right)) - width
                 x = max(0, min(round(left * self.video.width - anchor_inset), limit))
+            if face_column:
+                centre = self._single_face_centre(frames)
+                if centre is None:
+                    column = None
+                elif column is None or abs(centre - column) > READING_LINE_FACE_COLUMN_HOLD * self.video.width:
+                    column = centre
+                if column is not None:
+                    x = max(self.layout.margin_x,
+                            min(round(column - width / 2), self.video.width - self.layout.margin_x - width))
             low, high = top + height / 2, bottom - height / 2
             if anchor is not None:
                 edge, fraction = anchor
@@ -1199,7 +1226,7 @@ class PlacementPlanner:
                     cost = cost_map.get(name, 0.)
                     blocked = ("hard-occupancy" if excluded else "occupancy-cost"
                                if cost >= READING_LINE_COST_CONFLICT else "face-occlusion"
-                               if face >= READING_LINE_FACE_PRESENCE else None)
+                               if face >= READING_LINE_FACE_PRESENCE and not face_column else None)
                     evaluated[center] = (placement, blocked, face, cost, count, hard, affected)
                 return evaluated[center]
 
@@ -1309,6 +1336,12 @@ class PlacementPlanner:
             held, previous_shot = candidate, shot
         return result
 
+    def _single_face_centre(self, frames):
+        """Median centre x (px) of the one verified face in most frames, else None."""
+        centres = [(faces[0][0] + faces[0][2]) / 2 * self.video.width
+                   for faces in (self._verified_faces(frame) for frame in frames) if len(faces) == 1]
+        return float(np.median(centres)) if frames and len(centres) * 2 > len(frames) else None
+
     @staticmethod
     def _verified_faces(frame):
         """Confident detector faces only; never coarse upper-person proxies."""
@@ -1377,6 +1410,10 @@ class PlacementPlanner:
         if not facing_side_only:
             width = max(left, right)
         return int(width) if width >= self.video.width*.20 else None
+
+    def _face_side_type_is_readable(self, minimum_scale):
+        from src._4_layout.resolved_caption_fit import minimum_readable_font_size
+        return self.font_size is None or round(self.font_size*minimum_scale) >= minimum_readable_font_size(self.video)
 
     def _subject_candidates(self, size, frames, *, retained_name=None):
         """Reuse existing face-relative geometry; no active-speaker inference."""

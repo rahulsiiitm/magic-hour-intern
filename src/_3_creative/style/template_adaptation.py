@@ -9,6 +9,8 @@ from ..palette.palette_registry import resolve_palette
 
 
 MANUAL_TEMPLATE_HORIZONTAL_INSET_RATIO = .08
+# Glow script's white outline width, in em of the body size.
+SCRIPT_GRAMMAR_OUTLINE_EM = .035
 
 
 def apply_template_execution_settings(style, layout, template, video_info=None, *, platform=None):
@@ -148,6 +150,22 @@ def apply_template_execution_settings(style, layout, template, video_info=None, 
             from .presets import resolve_platform_safe_area
             area = resolve_platform_safe_area(platform, video_info.width, video_info.height)
             layout = replace(layout, margin_x=ceil(video_info.width * area.left))
+    if template.script_word_grammar:
+        # Faces and sizes are sealed per word; a thin white outline under the
+        # white halo and bloom (preset) is the only support (no shade, core
+        # glow or backing).
+        style = replace(style, normal_scale=1., active_scale_delta=0.,
+                        creative_accent_roles=(), numeric_font_path=style.font_path,
+                        opening_fade_duration_ms=0, accent_active_only=False,
+                        optical_core_glow_enabled=False,
+                        perceptual_word_offset_ms=0, resolved_font_tracking=True,
+                        outline_width=max(1, round(style.font_size * SCRIPT_GRAMMAR_OUTLINE_EM)),
+                        outline_alpha=255, outline_color="#FFFFFF",
+                        backplate_enabled=False, backplate_alpha=0)
+        # One line; landscape face-side placement may wrap a block into two
+        # balanced rows and portrait width into up to three
+        # (style.script_word_treatments).
+        layout = replace(layout, max_lines=3)
     return style, layout
 
 
@@ -204,6 +222,14 @@ def adapt_template_plans(plans, template, word_prominence=None, *, style=None, l
         held = hold_until_next(list(plans), template.hold_gap_seconds or 0., video_info.duration)
         return compile_isolated_word_treatments(held, template, style=style, layout=layout,
                                                 video_info=video_info)
+    if template.script_word_grammar:
+        if plans and all(any(r.startswith("script-word:") for r in p.prominence_reasons) for p in plans):
+            return list(plans)
+        from .script_word_treatments import compile_script_word_treatments
+        held = hold_until_next(list(plans), template.hold_gap_seconds or 0.,
+                               video_info.duration if video_info is not None else float("inf"))
+        return compile_script_word_treatments(held, template, word_prominence or (), style=style,
+                                              layout=layout, video_info=video_info)
     if template.handwritten_grammar:
         from .handwritten_treatments import compile_handwritten_treatments
         return compile_handwritten_treatments(plans, template, word_prominence=word_prominence,

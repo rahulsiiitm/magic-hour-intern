@@ -25,12 +25,28 @@ blocks grow around it. Only cuts, face-center moves greater than 12% of the
 frame, or an opposite-facing majority held for two consecutive captions release
 the axis, at block boundaries.
 A block never moves during its display. Complete blocks fit before placement,
-retaining at least 55% of authored role scale and 24px. If the side cannot fit,
+retaining at least 55% of authored role scale and a nominal minimum of 4.5% of
+frame height (rounded up to pixels). If the side cannot fit at that size,
 one reserved lower-center band is used and held until the next permitted reset.
 The fallback is also face/text-safe and inside the platform bounds. When a
 readable safe fit is impossible, export through the same stable lower-center
 fallback and record the constraint conflict as degraded.
 Historical sealed CreativePlans replay their approved geometry unchanged.
+
+Glow script in landscape uses the fixed-composition face-side planner (as Sara
+and Redline) with a two-row wrap when one line does not fit, else the
+frame-centred reading line. In portrait it uses the reading-line planner
+(`plan_reading_line`) in face-column mode (`face_column`): the line is centred
+on the one verified face in most of the block's frames (held until that face
+moves 6% of the width) and may overlay it, so only occupancy conflicts move
+it; without one verified face it stays frame-centred.
+
+The floor is shared by fitted Redline/script type and the fixed-composition
+face-side planner. Landscape template adapters reject smaller side compositions
+and keep their original below/centre reading line. They do not accept a tiny
+side fit merely because its measured rectangle fits. Existing authored sizing
+on those fallback lines is retained; Milo's plain-row sizing is a separate
+template readability policy.
 
 Burned-in subtitles and overlay lettering are production occupancy evidence.
 The shared vision sampling pass retains luma up to a 960px long side, separate
