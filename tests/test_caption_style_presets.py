@@ -67,6 +67,7 @@ class CaptionStylePresetTests(unittest.TestCase):
             "sara",
             "milo",
             "ezra",
+            "glow_script",
         )
         self.assertEqual(tuple(item.value for item in CaptionStylePresetName), expected)
         self.assertEqual(
@@ -113,6 +114,11 @@ class CaptionStylePresetTests(unittest.TestCase):
                     self.assertEqual(style.editorial_word_limit, 1)
                 elif name is CaptionStylePresetName.EZRA:
                     # Inter lines, Playfair isolated word; its size is sealed per word.
+                    self.assertNotEqual(style.font_path, style.editorial_font_path)
+                    self.assertEqual(style.editorial_scale, 1.00)
+                    self.assertEqual(style.editorial_word_limit, 1)
+                elif name is CaptionStylePresetName.GLOW_SCRIPT:
+                    # Inter body, Pinyon Script word; its size is sealed per word.
                     self.assertNotEqual(style.font_path, style.editorial_font_path)
                     self.assertEqual(style.editorial_scale, 1.00)
                     self.assertEqual(style.editorial_word_limit, 1)

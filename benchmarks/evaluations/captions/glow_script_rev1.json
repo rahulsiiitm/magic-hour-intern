@@ -1,0 +1,42 @@
+{
+  "schema_version": "template-evaluation.v1",
+  "template_id": "glow_script",
+  "revision": 1,
+  "status": "AWAITING HUMAN REVIEW; experiment, CLI only (not in the Studio list)",
+  "evaluated_on": "2026-10-12",
+  "code": {
+    "candidate": "working tree on veed-glow-script over 4f567ed (uncommitted at evaluation time)"
+  },
+  "inputs": {
+    "source": "assets/inputs/tom_holland_social_anxiety_01.mp4 (1886x1060, 39.8 s), smriti_mandhana_emotions_interview_clip.mp4 (1886x1060, 59.8 s), solo_podcast_short.mp4 (720x1280, 10.4 s), asus_product_tech.mp4 (720x1280, 37.6 s)",
+    "reference": "benchmarks/veed_outputs/tom_holland_social_anxiety_01.mp4 (VEED automatic captions, unedited export, 1282x720)"
+  },
+  "configuration": {
+    "command": "python -m src assets/inputs/tom_holland_social_anxiety_01.mp4 -o benchmarks/generated/glow_script/tom_r1.mp4 --subtitle-mode creative --caption-style-preset glow_script --no-ai-creative --no-ai-vision --caption-diagnostics",
+    "platform_safe_area": "default (union of TikTok, Reels and Shorts insets)",
+    "comparison": "frames at matched timestamps 1.6, 6.0, 12.65, 18.5, 23.6 and 37.0 s, both scaled to 640x360"
+  },
+  "measurements": {
+    "landscape_font_size": "6.1% of frame height (65 px at 1060p); line widths within a few percent of VEED's at matched scale",
+    "type": "Inter Bold, -.045em tracking, .8 word spacing (SemiBold at -.03em read lighter and looser than the reference)",
+    "glow": "crisp white halo (0.07em CSS blur) under an opaque white bloom (0.3em)",
+    "script_blocks": "every block of two or more words with an eligible word: Tom 33 of 37, Smriti 48 of 49, Asus 27 of 32, solo podcast 7 of 12",
+    "placement": "landscape face-side: Tom 6 of 37 blocks beside the face (2 as two rows), 31 centred (detector sees two faces in the close-up epochs, so the shared policy treats them as speaker-ambiguous, as for Sara); Smriti 32 of 49 beside the face (14 as two rows), 17 centred; portrait over the face column",
+    "exit_code": "0 on all three clips",
+    "script_spacing": ".25em clear air each side of the script word (body words .14em apart); .35em extra above a lower script row",
+    "portrait_font_size": "4.5% of frame height (58 px at 1280p); long lines wrap into two balanced rows, or three when the script word needs its own row",
+    "outline": "white, .035em"
+  },
+  "review": {
+    "sheets": "matched-timestamp sheet built from both videos (not tracked)",
+    "visual_findings": [
+      "Round 1 ('not looking good like veed'): moved the line over the speaker, heavier tighter type, crisp halo, flush script word",
+      "Round 2 ('cursive almost touching'; 'follow the Redline and Sara placement in landscape'): clear air around the script word, landscape face-side with a two-row wrap, else centred",
+      "Round 3 ('highlights are very less'; 'add a white outline'; 'mobile very small'): a script word in every phrase by speech stress, thin white outline, portrait type 4.5% with row wraps",
+      "Two-row lines read as one balanced unit beside the face; script ascenders clear the row above",
+      "Face-side text can cross microphone arms and hands, which are not detected (same as Sara and Ezra)",
+      "Tom's close-ups stay centred because the face detector reports a second face in those epochs"
+    ]
+  },
+  "decision": "Pending human review. Exit: PROMOTE into LAUNCH_TEMPLATE_IDS after review against the VEED export, otherwise DELETE the entry, preset and treatment."
+}

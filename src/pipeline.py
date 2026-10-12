@@ -784,6 +784,10 @@ def run_pipeline(
             captions = chunk_clause_char_blocks(
                 words, min_chars=min_chars, max_chars=max_chars,
                 sentence_only=template_selection.template.sentence_boundaries_only)
+            if template_selection.template.max_block_words:
+                from src._2_speech.caption_chunker import split_long_captions
+                captions = split_long_captions(
+                    captions, max_words=template_selection.template.max_block_words)
         elif style_behavior.progressive_reveal and config.phrase_aware_chunking:
             # PHRASE_AWARE_CHUNKING_V2: global DP optimisation.
             from src._2_speech.caption_chunker_v2 import phrase_chunk_words
@@ -1179,15 +1183,22 @@ def run_pipeline(
                                         config.platform, video_info.width, video_info.height),
                                     anchor=template_selection.template.reading_line_anchor,
                                     anchor_inset=shadow_padding(resolved_style),
-                                    left=template_selection.template.reading_line_left)
+                                    left=template_selection.template.reading_line_left,
+                                    # Landscape face-side templates fall back to the frame-centred line.
+                                    face_column=template_selection.template.reading_line_face_column and not (
+                                        template_selection.template.landscape_face_side
+                                        and video_info.width > video_info.height))
                                 planner_type = "reading-line"
                                 if (template_selection.template.landscape_face_side
                                         and video_info.width > video_info.height):
-                                    # Milo rev2 / Ezra rev2: whole composition beside the
+                                    # Milo rev2 / Ezra rev2 / glow script: whole composition beside the
                                     # speaker per shot epoch when it fits; else this reading line.
                                     if template_selection.template.isolated_word_grammar:
                                         from src._3_creative.style.isolated_word_treatments import (
                                             plan_isolated_word_face_side as plan_face_side)
+                                    elif template_selection.template.script_word_grammar:
+                                        from src._3_creative.style.script_word_treatments import (
+                                            plan_script_word_face_side as plan_face_side)
                                     else:
                                         from src._3_creative.style.anchor_word_treatments import (
                                             plan_anchor_word_face_side as plan_face_side)

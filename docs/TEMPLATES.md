@@ -17,6 +17,7 @@ The public renderer-generation selector has been removed.
 | `redline_keyframe_motion` | Redline revision 8 plus the `kinetic_punch` keyframe motion preset | Experiment, not in the Studio list (see Keyframe motion) |
 | `milo` | tscaps Milo recreation: Lobster small words over a giant Anton difference-blended last word; landscape face-side composition | Revision 2 design complete, conditionally accepted (not production-certified); not in the Studio list (see Milo) |
 | `ezra` | tscaps Ezra recreation: left-aligned Inter lines around one isolated Playfair Display word; landscape face-side composition | Revision 2 (experiment); not in the Studio list (see Ezra) |
+| `glow_script` | VEED glow + script word recreation: one centred white Inter SemiBold line with a white bloom and an occasional Pinyon Script word | Revision 1 (experiment); not in the Studio list (see Glow script) |
 
 `style/template_registry.py` owns identity, revisions, placement vocabulary,
 composition and motion. `style/caption_style_presets.py` supplies font/style
@@ -555,6 +556,66 @@ Evaluation: `benchmarks/evaluations/captions/ezra_rev1.json` and
 `benchmarks/generated/ezra/` (ignored). Exit: PROMOTE into
 `LAUNCH_TEMPLATE_IDS` after human review of those renders against tscaps
 references, otherwise DELETE the entry, preset, motion preset and treatment.
+
+## Glow script (VEED reference recreation, experiment)
+
+Recreates VEED's automatic "glow + script word" captions from the unedited
+export `benchmarks/veed_outputs/tom_holland_social_anxiety_01.mp4` (VEED's
+preset name is not identified). Owner module:
+`style/script_word_treatments.py`; preset `GLOW_SCRIPT`.
+
+- Type: Inter Bold (bundled 28pt cut), white, -.045em tracking and .8 word
+  spacing, at 6.1% of frame height in landscape (matched to the reference's
+  line widths) and 4.5% in portrait (readable at phone size). A thin white
+  outline (.035em) under a crisp white halo (0.07em CSS blur) and a wide
+  opaque white bloom (0.3em) is the only support: no shade, dark glow or
+  backing.
+- Segmentation: sentence or clause punctuation, then at most 26 characters and
+  5 words per block, one centred line (two rows beside a face in landscape,
+  up to three in portrait, see below); gap-free 1 s hold.
+- Script word: every block of two or more words sets one word in Pinyon
+  Script at 2em on the same baseline, carried as the primary span: its first
+  short adverb or quantifier ("all", "only", "just", "sort", ...), as the
+  reference does, else its most stressed spoken word (the shared speech
+  prominence scores), else its longest content word. Candidates have 2-9
+  letters and are never articles, conjunctions, short prepositions or
+  pronouns; single-word blocks stay plain. (The reference lifts about one
+  block in five; that read as too few highlights.) The script word keeps .25em of
+  clear air on each side (`ResolvedWordStyle.space_em`; body words sit .14em
+  apart), so its hairlines never touch the body type. Each block records
+  `script-word:resolved` or `script-word:plain`.
+- Placement, landscape: Sara/Redline's face-side policy
+  (`landscape_face_side`, `script_word_treatments.plan_script_word_face_side`).
+  Per shot epoch of the shared fixed-composition planner, the line goes beside
+  the single confident face, facing side first; when the epoch's widest line
+  does not fit, every block wraps into two balanced centred rows within the
+  pocket (never a one-word row; .35em extra above a lower script row). Type
+  never shrinks. Otherwise (no reliable face, two faces in shot, or no fit)
+  the epoch keeps the frame-centred line at 50% of the height, which steps off
+  a detected face. Each block records `glow-script:face-side[:rows=2]` or
+  `glow-script:reading-line:<reason>`.
+- Portrait rows: a line wider than the text area (frame width less the
+  platform side insets) wraps into two balanced centred rows, or three when
+  the 2em script word needs a row of its own; only the script word may stand
+  alone on a row.
+- Placement, portrait: the line centred at 50% of the height over the
+  speaker's face column (`reading_line_face_column`): the median centre of the
+  one verified face in most of the block's frames, held until it moves 6% of
+  the width. It may overlay that face, as in the reference; only occupancy
+  conflicts move it. Without one verified face it centres on the frame.
+- Motion: body words pop in on their onset (no fade or scale); the script word
+  fades in over 70 ms. The whole line clears at the next block.
+
+Deviations from the reference, all deliberate: landscape lines sit beside the
+face instead of over it, as Sara and Redline do; the script word keeps clear
+air instead of overlapping its neighbours; the line is laid out at its final
+width, so it does not re-centre when the script word arrives; Pinyon Script
+(chosen for this template) replaces VEED's thinner monoline script.
+
+Evaluation: `benchmarks/evaluations/captions/glow_script_rev1.json`; renders
+under `benchmarks/generated/glow_script/` (ignored). Exit: PROMOTE into
+`LAUNCH_TEMPLATE_IDS` after human review against the VEED export, otherwise
+DELETE the entry, preset and treatment.
 
 ## Keyframe motion (experiment)
 
