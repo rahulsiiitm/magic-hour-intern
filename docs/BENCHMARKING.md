@@ -50,6 +50,7 @@ python -m scripts.benchmark.evaluate_template_windows render --label before --co
 python -m scripts.benchmark.evaluate_template_windows render --label after
 python -m scripts.benchmark.evaluate_template_windows render --label after --fixed-speech benchmarks/generated/template-windows/before
 python -m scripts.benchmark.evaluate_template_windows sheets --label after
+python -m scripts.benchmark.evaluate_template_windows comparison-sheets --before before --after after
 python -m scripts.benchmark.evaluate_template_windows compare --before before --after after
 python -m scripts.benchmark.evaluate_template_windows accents --labels before after
 python -m scripts.benchmark.evaluate_template_windows --window habits_12s competitors --label after --times 1.4 3.5 5.6 9.4
@@ -73,6 +74,13 @@ allowing a template on a separate branch to be evaluated without importing its
 changes into the current branch. It fails if the patch does not apply.
 `--plan-only` with fixed speech seals recomputed plans without video export;
 compare approved states before deciding which matched videos need regeneration.
+`--runtime-directory <worktree>` runs a local worktree's runtime without
+switching branches (exclusive with `--code-ref`). `--shared-analysis-cache
+<directory>` reuses content-addressed sampled evidence across fixed-speech runs.
+Each fixed-speech render writes `<window>.metrics.json` with processing time, occupancy and
+placements. `comparison-sheets` tiles before/after frames at identical caption
+clocks. These options are evaluation tooling and do not alter runtime
+configuration or source plans.
 
 The audit reports decoded glyph-frame evidence, ASR/aligned/plan/state timing,
 RMS attacks and Silero VAD regions. Connected speech without a clear pause is

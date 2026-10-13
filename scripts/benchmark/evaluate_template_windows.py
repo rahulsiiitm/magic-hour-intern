@@ -80,13 +80,16 @@ def _code_tree(ref: str, tmp: Path) -> Path:
 
 
 def render(args):
+    if args.runtime_directory and (args.code_ref or args.working_changes):
+        raise SystemExit('--runtime-directory cannot be combined with a revision patch')
     if args.plan_only and not args.fixed_speech:
         raise SystemExit('--plan-only requires --fixed-speech')
     _, selected = windows(args.manifest, args.window)
     out = args.output / args.label
     out.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as tmp:
-        cwd = _code_tree(args.code_ref, Path(tmp)) if args.code_ref else ROOT
+        cwd = (args.runtime_directory.resolve() if args.runtime_directory else
+               _code_tree(args.code_ref, Path(tmp)) if args.code_ref else ROOT)
         if args.working_changes:
             if not args.code_ref:
                 raise SystemExit('--working-changes requires --code-ref')
@@ -116,6 +119,7 @@ from src._2_speech.canonical_speech import CanonicalSpeechPlan, CanonicalWord, S
 from src.core.models import Word
 data = json.loads(open(sys.argv.pop(1), encoding='utf-8').read())
 plan_only = sys.argv.pop(1) == 'plan-only'
+cache_path = sys.argv.pop(1)
 if data['execution']['source_sha256'] != media_sha256(sys.argv[1]):
     raise ValueError('Fixed speech source identity differs from input')
 words = [Word(text, start, end) for c in data['captions']
@@ -132,11 +136,30 @@ with ExitStack() as stack:
     stack.enter_context(patch('src.pipeline.build_canonical_speech_plan', return_value=speech))
     if plan_only:
         stack.enter_context(patch('src.pipeline.compose', side_effect=lambda **kw: kw['output_path']))
+    if cache_path:
+        from src._1_understanding.analysis_cache import AnalysisCache
+        stack.enter_context(patch('src._1_understanding.vision.AnalysisCache',
+                                  return_value=AnalysisCache(cache_path)))
     from src.cli import main
+    from src.pipeline import run_pipeline as run
+    def measured_run(config, **kwargs):
+        def save(diagnostics):
+            from dataclasses import asdict
+            from pathlib import Path
+            payload = dict(processing_seconds=diagnostics.processing_seconds,
+                occupancy=diagnostics.occupancy, analysis_cache=diagnostics.analysis_cache,
+                placements=[asdict(p.placement) | dict(start=p.caption_plan.caption.start,
+                    end=p.caption_plan.caption.end, reason=p.change_reason,
+                    degraded=p.degraded) for p in diagnostics.placement_plans])
+            Path(config.output_video).with_suffix('.metrics.json').write_text(json.dumps(payload,indent=2))
+        return run(config,diagnostics_callback=save,**kwargs)
+    stack.enter_context(patch('src.pipeline.run_pipeline', side_effect=measured_run))
     main()
 """
                 command = [sys.executable, "-c", wrapper, str(speech),
-                           'plan-only' if args.plan_only else 'export', *command[3:]]
+                           'plan-only' if args.plan_only else 'export',
+                           str(args.shared_analysis_cache.resolve()) if args.shared_analysis_cache else '',
+                           *command[3:]]
             with (out / f"{w['id']}.log").open("w", encoding="utf-8") as log:
                 code = subprocess.run(command, cwd=cwd, stdout=log, stderr=subprocess.STDOUT).returncode
             print(w["id"], "exit", code)
@@ -202,6 +225,32 @@ def compare(args):
                    "-map", "[v]", "-map", "1:a?", "-c:v", "libx264", "-crf", "18", "-pix_fmt", "yuv420p",
                    "-profile:v", "high", "-movflags", "+faststart", "-c:a", "aac", "-b:a", "160k", str(target))
         print(target)
+
+
+def comparison_sheets(args):
+    """Compare changed layouts at identical caption clocks, including brief blocks."""
+    from PIL import ImageDraw
+    _, selected = windows(args.manifest, args.window)
+    out = args.output / 'sheets'
+    out.mkdir(parents=True, exist_ok=True)
+    for window in selected:
+        frames = []
+        before = args.output / args.before
+        after = args.output / args.after
+        captions = json.loads((before / f"{window['id']}.creative-plan.json").read_text(encoding='utf-8'))['captions']
+        for number, caption in enumerate(captions):
+            # Stay two display frames away from a replacement boundary. A
+            # centisecond seek can otherwise show the next block's entrance
+            # after fractional-rate video is encoded onto its output clock.
+            time = max(caption['start'], caption['word_ends'][-1] - .075)
+            for label, folder in ((args.before, before), (args.after, after)):
+                frame = _frame(folder / f"{window['id']}.mp4", time, PHONE_WIDTH[window['orientation']])
+                draw = ImageDraw.Draw(frame)
+                draw.rectangle((0, 0, frame.width, 16), fill='black')
+                draw.text((3, 2), f'{label} #{number} {time:.2f}s', fill='yellow')
+                frames.append(frame)
+        _tile(frames, 4 if window['orientation'] == 'landscape' else 6,
+              out / f"{window['id']}_{args.before}_vs_{args.after}.png")
 
 
 def accents(args):
@@ -388,6 +437,10 @@ def main():
     p.add_argument("--label", required=True)
     p.add_argument("--template", default="redline_kinetic")
     p.add_argument("--code-ref", help="Render with another git revision's runtime code")
+    p.add_argument('--runtime-directory', type=Path,
+                   help='Run a local worktree or captured runtime snapshot without changing it')
+    p.add_argument('--shared-analysis-cache', type=Path,
+                   help='Reuse a content-addressed sampled-analysis cache during fixed-speech comparisons')
     p.add_argument("--working-changes", action="store_true",
                    help="Apply the uncommitted src diff to --code-ref (e.g. a separate template branch)")
     p.add_argument("--fixed-speech", type=Path,
@@ -400,13 +453,17 @@ def main():
     p = commands.add_parser("compare", help="Labelled side-by-side videos")
     p.add_argument("--before", required=True)
     p.add_argument("--after", required=True)
+    p = commands.add_parser('comparison-sheets', help='Before/after frames at identical caption clocks')
+    p.add_argument('--before', required=True)
+    p.add_argument('--after', required=True)
     commands.add_parser("accents", help="Accent words per caption with measured stress").add_argument(
         "--labels", nargs="+", required=True)
     p = commands.add_parser("competitors", help="Matched-timestamp sheets against local vendor exports")
     p.add_argument("--label", required=True)
     p.add_argument("--times", nargs="+", type=float, required=True, help="Window-relative seconds")
     args = parser.parse_args()
-    {"prepare": prepare, "render": render, "sheets": sheets, "compare": compare, "accents": accents,
+    {"prepare": prepare, "render": render, "sheets": sheets, "comparison-sheets": comparison_sheets,
+     "compare": compare, "accents": accents,
      "competitors": competitors, "probe": probe, "placement-report": placement_report}[args.command](args)
 
 
