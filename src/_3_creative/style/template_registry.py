@@ -274,7 +274,10 @@ TEMPLATE_CATALOG["milo"] = CaptionTemplateSpec(
     composition=CaptionCompositionPolicy(word_spacing_multiplier=1.024),
     default_placement=PlacementPolicyType.MIDDLE_CENTER_SAFE,
     preferred_regions=("middle-center", "bottom-center"),
-    font_height_ratio=.035, clause_char_limits=(0, 35), anchor_word_grammar=True,
+    # 3.5cqh is the portrait reference. Landscape keeps the V3 profile's
+    # landscape/portrait height proportion (.060/.043), as Sara and Ezra do.
+    font_height_ratio=.035, landscape_font_height_ratio=.0488,
+    clause_char_limits=(0, 35), anchor_word_grammar=True,
     # The segment box (with its .1em top padding) starts at 60% of the height;
     # the planner anchors the first row's line box, .1 x 3.5% lower.
     reading_line_placement=True, reading_line_anchor=("top", .6035), hold_gap_seconds=1.,

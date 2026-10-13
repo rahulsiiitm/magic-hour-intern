@@ -26,38 +26,6 @@ def fixture(color="#FFFFFF", weight=0):
     return style, state
 
 
-@pytest.mark.parametrize('luma,solid',[(35,False),(120,True),(160,True),(235,False)])
-def test_difference_word_uses_a_solid_fill_only_when_inversion_loses_contrast(luma,solid):
-    from src._3_creative.style.readability import resolve_difference_word_fills
-    style,state=fixture()
-    state=replace(state,rendered_words=[replace(state.rendered_words[0],resolved_blend_mode='difference')])
-    gray=np.full((90,160),luma,np.uint8)
-    frame=FrameAnalysis(1.,0,160,90,gray,gray,gray,gray_map=gray)
-    result,records=resolve_difference_word_fills([state],style,VIDEO,[frame],
-                                                [[(0,0,1280,720)]],ContrastPolicy())
-    assert bool(records)==solid
-    word=result[0].rendered_words[0]
-    assert word.resolved_blend_mode==('normal' if solid else 'difference')
-    if solid:
-        assert word.resolved_color in ('#000000','#FFFFFF')
-    assert result[0].start==state.start and result[0].end==state.end
-
-
-def test_solid_fill_is_held_through_a_word_slide_instead_of_flickering():
-    from src._3_creative.style.readability import resolve_difference_word_fills
-    style,state=fixture()
-    word=replace(state.rendered_words[0],resolved_blend_mode='difference',raw_start=1.,raw_end=2.)
-    states=[replace(state,start=1.,end=1.2,rendered_words=[word]),
-            replace(state,start=1.2,end=1.4,rendered_words=[replace(word,x=word.x+20)])]
-    frames=[FrameAnalysis(t,0,160,90,None,None,None,gray_map=np.full((90,160),v,np.uint8))
-            for t,v in ((1.,35),(1.2,130))]
-    result,records=resolve_difference_word_fills(states,style,VIDEO,frames,
-                                               [[(0,0,1280,720)]]*2,ContrastPolicy())
-    assert len(records)==1
-    assert len({s.rendered_words[0].resolved_color for s in result})==1
-    assert all(s.rendered_words[0].resolved_blend_mode=='normal' for s in result)
-
-
 def apply(gray, color="#FFFFFF", box=(0, 0, 1280, 720), weight=0, policy=None):
     style, state = fixture(color, weight)
     frame = FrameAnalysis(1, 30, 160, 90, None, None, None, gray_map=gray)

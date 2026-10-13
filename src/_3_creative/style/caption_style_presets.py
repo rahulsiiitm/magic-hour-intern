@@ -413,10 +413,11 @@ CAPTION_STYLE_PRESETS[CaptionStylePresetName.EZRA] = replace(
 )
 
 # Recreates a VEED automatic-caption look (glow + script word): tightly
-# tracked white Inter Bold in a crisp white halo under a wider white bloom, no
-# shade, outline or backing; one occasional Pinyon Script word (sizes:
+# tracked white Inter Bold in a black glow (centred shade, halo and wide
+# bloom; the reference blooms in white; black reads on any frame), no
+# backing; one occasional Pinyon Script word (sizes:
 # style.script_word_treatments). Blur ratios are halved CSS radii, as for
-# Sara; CSS paint order keeps both glows white at their edges.
+# Sara; CSS paint order keeps both glows black at their edges.
 CAPTION_STYLE_PRESETS[CaptionStylePresetName.GLOW_SCRIPT] = replace(
     CAPTION_STYLE_PRESETS[CaptionStylePresetName.CINEMATIC_MINIMAL],
     name=CaptionStylePresetName.GLOW_SCRIPT,
@@ -428,11 +429,12 @@ CAPTION_STYLE_PRESETS[CaptionStylePresetName.GLOW_SCRIPT] = replace(
     animation_policy=AnimationPolicy.SUBTLE,
     caption_enter_enabled=False, caption_enter_scale_start=1., caption_enter_y_offset_ratio=0.,
     word_reveal_duration_ms=0, highlight_reveal_duration_ms=70, hero_reveal_scale_start=1.,
-    shadow_alpha=0, shadow_offset_ratio=0., shadow_blur_ratio=0.,
-    # Wide opaque white bloom (0.3em CSS blur) over a crisp white halo
-    # (0.07em) hugging the glyphs.
-    glow_enabled=True, glow_alpha=255, glow_highlight_alpha=255, glow_blur_ratio=.15,
-    haze_rgb=(255, 255, 255), haze_alpha=255, haze_blur_ratio=.035,
+    # Black reads weaker than white at the reference's radii, so a centred
+    # opaque shade (0.24em CSS blur) and a 0.14em halo carry a wide 0.3em
+    # bloom.
+    shadow_alpha=255, shadow_offset_ratio=0., shadow_blur_ratio=.12,
+    glow_rgb=(0, 0, 0), glow_enabled=True, glow_alpha=255, glow_highlight_alpha=255, glow_blur_ratio=.15,
+    haze_rgb=(0, 0, 0), haze_alpha=255, haze_blur_ratio=.07,
     shadow_under_glow=True,
 )
 

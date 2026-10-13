@@ -17,7 +17,7 @@ The public renderer-generation selector has been removed.
 | `redline_keyframe_motion` | Redline revision 8 plus the `kinetic_punch` keyframe motion preset | Conditional: experiment; CLI only; acceptance pending |
 | `milo` | tscaps Milo recreation: Lobster small words over a giant Anton difference-blended last word; landscape face-side composition | Conditional: revision 2 design accepted; CLI only; not production certified |
 | `ezra` | tscaps Ezra recreation: left-aligned Inter lines around one isolated Playfair Display word; landscape face-side composition | Conditional: revision 2 experiment; CLI only; acceptance pending |
-| `glow_script` | VEED glow + script word recreation: one centred white Inter SemiBold line with a white bloom and an occasional Pinyon Script word | Conditional: revision 1 experiment; CLI only; human review against the VEED export pending |
+| `glow_script` | VEED glow + script word recreation: one centred white Inter Bold line with a black bloom and an occasional Pinyon Script word | Conditional: revision 1 experiment; CLI only; human review against the VEED export pending |
 | `pastor` | A huge yellow Anton headline on every block over short lower-case support, top reading line, pop-from-below headline motion | Conditional: revision 2 experiment; CLI only; degrades on crowded close-ups with oversized headlines |
 
 Status vocabulary: **stable** describes the established conventional mode;
@@ -408,9 +408,13 @@ Recreates tscaps `templates/milo` (MIT, commit 9a34f7e: `template.json`,
 `style/anchor_word_treatments.py`; preset `MILO`; motion preset
 `milo_entrance`.
 
-- Type: Lobster (OFL, bundled) at 3.5% of frame height with synthetic bold
-  (Lobster ships one weight; the reference requests 600, which Chromium fakes)
-  and a `0 .04em .22em` black 70% shadow. No outline, glow or backing.
+- Type: Lobster (OFL, bundled) at 3.5% of frame height in portrait with
+  synthetic bold (Lobster ships one weight; the reference requests 600, which
+  Chromium fakes by stroking the outline 1/24 of the size wide at 9 px, easing
+  to 1/32 at 36 px and above, half on each side) and a `0 .04em .22em` black
+  70% shadow. No outline, glow or backing. Landscape uses 4.88% of frame
+  height: the V3 profile's landscape/portrait proportion (.060/.043), as Sara
+  and Ezra; the raw 3.5cqh reads too small on landscape video.
 - Anchor word: always the block's last word, when the block has 2+ words and
   it has 3+ characters. Anton, upper case, `clamp(2, 27 / chars, 4.5)` em, white
   with a per-word difference blend (`ResolvedWordStyle.blend_mode`), so the
@@ -422,10 +426,10 @@ Recreates tscaps `templates/milo` (MIT, commit 9a34f7e: `template.json`,
   to fit the safe area). A row containing one word has a minimum authored size
   of 4.5% of frame height, including a single small support word above the anchor.
   The reference scales for multiword support rows remain unchanged.
-- On low-contrast backgrounds, the per-word Difference treatment changes to
-  a solid black or white fill chosen from sampled local luminance. The decision
-  is held for the word's display interval; timing, geometry and readable
-  Difference words keep the reference treatment.
+- The difference blend is always on: the anchor always shows the inverted
+  video, and the readability pass adds no adaptive shadow, edge, backing or
+  solid-fill fallback (the shadow and the blend are the template's own
+  readability device), so the look never switches per word or shot.
 - Segmentation: clause punctuation then at most 35 characters; trailing
   `. , ; : …` removed for display; gap-free 1 s hold; the whole block shows at
   its start.
@@ -674,9 +678,12 @@ preset name is not identified). Owner module:
 - Type: Inter Bold (bundled 28pt cut), white, -.045em tracking and .8 word
   spacing, at 6.1% of frame height in landscape (matched to the reference's
   line widths) and 4.5% in portrait (readable at phone size). A thin white
-  outline (.035em) under a crisp white halo (0.07em CSS blur) and a wide
-  opaque white bloom (0.3em) is the only support: no shade, dark glow or
-  backing.
+  outline (.035em) over a black glow is the only support: a centred opaque
+  shade (0.24em CSS blur), a black halo (0.14em) and a wide opaque black
+  bloom (0.3em). No backing, and no
+  adaptive shade, edge or backing from the readability pass (as Sara), so
+  support never switches on for some words only. The reference blooms in
+  white; black reads on bright and dark frames alike.
 - Segmentation: sentence or clause punctuation, then at most 26 characters and
   5 words per block, one centred line (two rows beside a face in landscape,
   up to three in portrait, see below); gap-free 1 s hold.
@@ -696,7 +703,8 @@ preset name is not identified). Owner module:
   Per shot epoch of the shared fixed-composition planner, the line goes beside
   the single confident face, facing side first; when the epoch's widest line
   does not fit, every block wraps into two balanced centred rows within the
-  pocket (never a one-word row; .35em extra above a lower script row). Type
+  pocket, or three when the script word needs a row of its own (never a
+  one-word body row; .35em extra above a lower script row). Type
   never shrinks. Otherwise (no reliable face, two faces in shot, or no fit)
   the epoch keeps the frame-centred line at 50% of the height, which steps off
   a detected face. Each block records `glow-script:face-side[:rows=2]` or
@@ -717,7 +725,8 @@ Deviations from the reference, all deliberate: landscape lines sit beside the
 face instead of over it, as Sara and Redline do; the script word keeps clear
 air instead of overlapping its neighbours; the line is laid out at its final
 width, so it does not re-centre when the script word arrives; Pinyon Script
-(chosen for this template) replaces VEED's thinner monoline script.
+(chosen for this template) replaces VEED's thinner monoline script; the halo
+and bloom are black instead of white.
 
 Evaluation: `benchmarks/evaluations/captions/glow_script_rev1.json`; renders
 under `benchmarks/generated/glow_script/` (ignored). Exit: PROMOTE into
@@ -729,11 +738,6 @@ guard. A block that the next block would replace sooner joins a neighboring
 block within the character budget and the one-second hold-gap limit. The guard
 runs again after the word-count split, which can otherwise recreate a flash.
 Words and speech timestamps never change.
-
-On locally bright backgrounds with poor glyph contrast, the shared readability
-pass adds a black shadow and edge under the authored white halo/bloom. Dark
-backgrounds retain the reference treatment; the adaptive treatment is sealed
-with the render states for replay.
 
 ## Keyframe motion (experiment)
 

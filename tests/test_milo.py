@@ -63,8 +63,22 @@ def test_single_word_rows_keep_phone_readable_size_without_resizing_the_big_word
         plans=analyze_captions([Caption([Word('No,',0,.5)])])
         adapted=adapt_template_plans(plans,template,style=style,layout=layout,video_info=video)
         assert round(style.font_size*adapted[0].resolved_word_styles[0].scale)>=minimum_readable_font_size(video)
-        assert 'anchor-word:single-line-minimum' in adapted[0].prominence_reasons
+        # Landscape type is already above the floor (.060/.043 proportion).
+        assert ('anchor-word:single-line-minimum' in adapted[0].prominence_reasons) == (
+            style.font_size < minimum_readable_font_size(video))
         assert adapted[0].caption.words==plans[0].caption.words
+
+
+def test_landscape_type_follows_the_v3_proportion_and_browser_synthetic_bold():
+    from src._3_creative.style.anchor_word_treatments import synthetic_bold
+    _template, portrait, _layout, _plans = fixture(VideoInfo(1080, 1920, 30, 8.))
+    _template, landscape, _layout, plans = fixture(VideoInfo(1920, 1080, 30, 8.))
+    assert portrait.font_size == round(1920 * .035) and landscape.font_size == round(1080 * .0488)
+    # Skia strokes 1/24 of the size at 9px easing to 1/32 at 36px+, half per side.
+    assert synthetic_bold(9) == round(9 / 48, 2) and synthetic_bold(64) == 1.
+    assert synthetic_bold(22.5) == round(22.5 * (1 / 24 + .5 * (1 / 32 - 1 / 24)) / 2, 2)
+    small = plans[0].resolved_word_styles[0]
+    assert small.weight_boost == synthetic_bold(landscape.font_size * small.scale)
 
 
 def test_trailing_punctuation_is_display_only():
@@ -183,3 +197,16 @@ def test_entrance_padding_and_face_side_evidence_helpers():
     box = NS(x=100, y=100, width=400, height=200)
     assert anchor_poor_contrast(first, box, style, video, grey, 0., 1.) == 1.
     assert anchor_poor_contrast(first, box, style, video, dark, 0., 1.) == 0.
+
+
+def test_difference_anchor_is_never_replaced_by_adaptive_support():
+    from src._3_creative.style.visual_style_plan import resolve_visual_style_plan
+    video = VideoInfo(1920, 1080, 30, 8.)
+    template, style, _layout, plans = fixture(video)
+    policy = resolve_visual_style_plan(video, style, caption_style_preset=template.preset,
+                                       preset_source='template').contrast_policy
+    # The anchor keeps the difference filter on every frame: no solid-fill
+    # fallback, and no adaptive shadow, edge or backing that switches per word.
+    assert not (policy.allow_shadow_strengthening or policy.allow_edge_strengthening or policy.allow_backing)
+    assert all(any(r.blend_mode == 'difference' for r in p.resolved_word_styles)
+               for p in plans if 'anchor-word:resolved' in p.prominence_reasons)

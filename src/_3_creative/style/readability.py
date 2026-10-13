@@ -1,7 +1,7 @@
 """Bounded Layer 3 readability support from final-region sampled evidence.
 
-Runs after creative and subject-palette styling. It resolves a solid per-word
-fill when Difference lacks contrast, or existing dark stroke/permitted backing.
+Runs after creative and subject-palette styling. It resolves existing dark
+stroke or permitted backing.
 Speech timing and motion remain unchanged.
 """
 from dataclasses import replace
@@ -40,52 +40,6 @@ def _local_pixels(frame, box, video):
     x0,y0=max(0,floor(left*width/video.width)),max(0,floor(top*height/video.height))
     x1,y1=min(width,ceil(right*width/video.width)),min(height,ceil(bottom*height/video.height))
     return frame.gray_map[y0:y1,x0:x1].astype(float).ravel()
-
-
-def resolve_difference_word_fills(states, base, video, analyses, regions, policy):
-    """Keep Difference unless its glyph background lacks contrast; seal one fill per word.
-
-    Existing sampled luma is a contrast proxy. The decision covers the word's
-    whole display, so an entrance or source change cannot flicker its polarity.
-    """
-    frames=[f for f in analyses if isinstance(f.gray_map,np.ndarray) and f.gray_map.size]
-    cuts=sorted(f.timestamp for f in frames if f.scene_cut)
-    samples,needs_fill={},set()
-    def key(word):
-        return (word.text,word.raw_start,word.raw_end,word.resolved_font_path)
-    for state,boxes in zip(states,regions,strict=True):
-        style=state.visual_style or base
-        first=min(frames,key=lambda f:abs(f.timestamp-state.start)) if frames else None
-        if first is None or abs(first.timestamp-state.start)>MAX_EVIDENCE_DISTANCE_SECONDS or any(
-                min(first.timestamp,state.start)<cut<=max(first.timestamp,state.start) for cut in cuts):
-            continue
-        visible=[first]+[f for f in frames if state.start<f.timestamp<state.end]
-        for word,box in zip(state.rendered_words,boxes,strict=True):
-            if (word.resolved_blend_mode or style.text_blend_mode)!='difference' or not word.text:
-                continue
-            pixels=np.concatenate([_local_pixels(f,box,video) for f in visible])
-            if not pixels.size:
-                continue
-            identity=key(word)
-            samples.setdefault(identity,[]).append(pixels)
-            color=word.resolved_color or style.font_color
-            rgb=np.array([int(color[i:i+2],16) for i in (1,3,5)])
-            foreground=_relative_luma(np.abs(pixels[:,None]-rgb))@np.array((.2126,.7152,.0722))
-            background=_relative_luma(pixels)
-            ratios=(np.maximum(foreground,background)+.05)/(np.minimum(foreground,background)+.05)
-            if float(np.mean(ratios<policy.target_contrast_ratio))>=MIN_POOR_CONTRAST_FRACTION:
-                needs_fill.add(identity)
-    choices,records={},[]
-    for identity in needs_fill:
-        background=_relative_luma(np.concatenate(samples[identity]))
-        black=(background+.05)/.05
-        white=1.05/(background+.05)
-        fill='#000000' if np.percentile(black,10)>=np.percentile(white,10) else '#FFFFFF'
-        choices[identity]=fill
-        records.append(dict(word=identity[0],start=identity[1],fill=fill,reason='low_difference_contrast'))
-    result=[replace(state,rendered_words=[replace(w,resolved_blend_mode='normal',resolved_color=choices[key(w)])
-            if key(w) in choices else w for w in state.rendered_words]) for state in states]
-    return result,sorted(records,key=lambda r:(r['start'] or 0.,r['word']))
 
 
 def _measure_local_evidence(state, style, video, boxes, frame, policy):
@@ -181,21 +135,6 @@ def apply_local_readability_support(
         if poor_fraction < MIN_POOR_CONTRAST_FRACTION or existing_dark_edge:
             record["reason"] = "adequate_contrast" if not existing_dark_edge else "existing_dark_edge"
             result.append(state); records.append(record)
-            continue
-        if (policy.allow_shadow_strengthening and style.white_glow_enabled
-                and style.black_glow_enabled and style.black_glow_color == (255,255,255)):
-            # A wide white bloom hides a fine edge on cardboard/cream. Keep
-            # both authored glow layers and separate them with a dark shade.
-            supported = replace(style,shadow_color='#000000',shadow_alpha=max(220,style.shadow_alpha),
-                                shadow_blur=max(style.shadow_blur,.16*style.font_size),
-                                shadow_offset=max(style.shadow_offset,round(.05*style.font_size)),
-                                shadow_under_glow=True,outline_color='#000000',
-                                outline_width=max(1,style.outline_width),outline_alpha=220)
-            result.append(replace(state,visual_style=supported,rendered_words=[
-                replace(w,resolved_edge_alpha=220) for w in state.rendered_words]))
-            record.update(treatment='dark_shadow',reason='white_bloom_on_bright_background',
-                          shadow_alpha=supported.shadow_alpha,shadow_blur=supported.shadow_blur)
-            records.append(record)
             continue
         if not policy.allow_edge_strengthening:
             if policy.allow_backing:

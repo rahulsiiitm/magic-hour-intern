@@ -422,7 +422,7 @@ class RenderedWord:
     resolved_glow_alpha: int | None = None
     resolved_edge_alpha: int | None = None
     visible_characters: int | None = None
-    resolved_weight_boost: int = 0
+    resolved_weight_boost: float = 0
     # Per-word compositing intent; None follows StyleConfig.text_blend_mode.
     # A "difference" word paints only its fill through the glyph blend mask,
     # with no shadow or glow (CSS mix-blend-mode with text-shadow: none).
@@ -440,8 +440,8 @@ class ResolvedWordStyle:
     lowercase: bool = False
     # None follows the caption style; "difference" blends this word alone.
     blend_mode: str | None = None
-    # Synthetic bold (fill stroke, px), as browsers fake a missing heavier weight.
-    weight_boost: int = 0
+    # Synthetic bold (fill stroke per side, px), as browsers fake a missing heavier weight.
+    weight_boost: float = 0
     # Word space on either side of this word, in em of the base font size;
     # None keeps the line's word spacing.
     space_em: float | None = None

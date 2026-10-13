@@ -338,22 +338,23 @@ def resolve_visual_style_plan(
     # optical core glow; their own shadow (and Sara's glows) separate text from
     # the frame. Pastor's optional thin stroke is its own authored color.
     large_display = provenance.preset_name in ("redline_kinetic", "pastor")
-    no_edge = large_display or provenance.preset_name in ("handwritten_hero", "sara")
+    no_edge = large_display or provenance.preset_name in ("handwritten_hero", "sara", "milo")
     if no_edge:
         edge = replace(edge, treatment="stroke", width_px=0,
                        color_rgba=(0, 0, 0, 0), core_alpha=0)
-    # Sara's authored glow layers are its readability device (the grey haze
-    # separates text from any frame); no adaptive shadow, edge or backing.
-    authored_glow = provenance.preset_name == "sara"
+    # Sara's and VEED glow script's authored glow layers, and Milo's shadow
+    # with its always-on difference anchor, are their readability device; no
+    # adaptive shadow, edge or backing, so support never switches on per word.
+    authored_support = provenance.preset_name in ("sara", "glow_script", "milo")
     contrast_policy = ContrastPolicy(
         mode="large_display" if large_display else "safety_only",
         target_contrast_ratio=3. if large_display else 4.5,
-        allow_shadow_strengthening=not authored_glow,
-        allow_edge_strengthening=not (no_edge or large_display),
+        allow_shadow_strengthening=not authored_support,
+        allow_edge_strengthening=not (no_edge or large_display or authored_support),
         # Tier 3 emergency backing: enabled for extreme bright / blown-out backgrounds
         # (mean_luma >= 225 or worst_luma >= 245). Activates a subtle dark backplate
         # to restore readability when Tier 0-2 adaptations are insufficient.
-        allow_backing=not (large_display or authored_glow),
+        allow_backing=not (large_display or authored_support),
         allow_foreground_flip=False,
     )
 

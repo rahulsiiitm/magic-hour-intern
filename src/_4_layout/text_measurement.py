@@ -64,7 +64,7 @@ def measure_rendered_word_bounds(style: StyleConfig, word: RenderedWord) -> tupl
         run = measure_word(style, word.text[:word.visible_characters], word.font_role,
                            word.scale, word.resolved_font_path)
     y = word.y + word.y_offset
-    weight = max(0, word.resolved_weight_boost)
+    weight = max(0, ceil(word.resolved_weight_boost))
     return (floor(x + run.bbox[0]) - weight, floor(y + run.bbox[1]) - weight,
             ceil(x + run.bbox[2]) + weight, ceil(y + run.bbox[3]) + weight)
 
