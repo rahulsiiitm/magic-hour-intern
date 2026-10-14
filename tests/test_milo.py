@@ -1,6 +1,7 @@
 """Milo (tscaps templates/milo) identity, anchor-word grammar, motion and blending."""
 from dataclasses import replace
 
+import numpy as np
 from PIL import Image
 
 from src.core.models import Caption, Word, StyleConfig, LayoutConfig, VideoInfo, RenderedWord, SubtitleState
@@ -149,12 +150,15 @@ def test_per_word_difference_keeps_ordinary_words_on_support():
     support, glyphs = renderer.render_layers(state)
     top, bottom = (0, 0, 240, 80), (0, 80, 240, 160)
     assert support.crop(top).getbbox() and not glyphs.crop(top).getbbox()
-    assert glyphs.crop(bottom).getbbox() and not support.crop(bottom).getbbox()  # no shadow under BIG
+    # BIG's fill goes to the difference mask; its soft shadow stays on support
+    # (a dark edge on mid-grey video), below and right of its fill.
+    assert glyphs.crop(bottom).getbbox() and support.crop(bottom).getbbox()
+    assert np.asarray(support.crop(bottom))[..., :3].max() < 40  # shadow only, no white fill
     ordinary = replace(state, rendered_words=state.rendered_words[:1])
     assert support.crop(top).tobytes() == renderer.render(ordinary).crop(top).tobytes()
 
 
-def test_landscape_min_small_size_and_balanced_rows_leave_portrait_alone():
+def test_small_words_keep_a_readable_minimum_in_both_orientations():
     def small_of(video, text):
         template = resolve_production_template(explicit_template='milo').template
         style, layout = resolve_visual_config(video, StyleConfig(style_v3=True), LayoutConfig())
@@ -166,9 +170,9 @@ def test_landscape_min_small_size_and_balanced_rows_leave_portrait_alone():
     text = "either mum or dad would be at the"   # reference small size .45em
     portrait = small_of(VideoInfo(720, 1280, 30, 8.), text)
     landscape = small_of(VideoInfo(1886, 1060, 30, 8.), text)
-    assert round(portrait.resolved_word_styles[0].scale, 2) == .45
-    assert 'anchor-word:landscape-min-small' not in portrait.prominence_reasons
-    assert landscape.resolved_word_styles[0].scale == .7
+    # The reference .45em top line keeps .7em in both orientations (revision 3).
+    assert portrait.resolved_word_styles[0].scale == landscape.resolved_word_styles[0].scale == .7
+    assert 'anchor-word:min-small' in portrait.prominence_reasons
     assert landscape.resolved_word_styles[-1].scale == portrait.resolved_word_styles[-1].scale
     small_rows = [r for r in landscape.resolved_lines if r.alignment == 'justify']
     assert len(small_rows) >= 2 and landscape.resolved_lines[-1].indices == (7,)

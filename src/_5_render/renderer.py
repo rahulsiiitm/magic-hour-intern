@@ -146,13 +146,16 @@ class SubtitleRenderer:
         self._draw_decorations(support, state)
         if any(word.resolved_blend_mode is not None for word in state.rendered_words):
             # Per-word intent: ordinary words render completely on the support
-            # layer; difference words contribute only their fill to the mask.
+            # layer; difference words contribute their fill to the mask and
+            # their soft shadow to the support layer, so an inverted word
+            # keeps a dark edge on mid-grey video.
             blended = [word for word in state.rendered_words
                        if (word.resolved_blend_mode or self.style.text_blend_mode) == "difference"]
             ordinary = [word for word in state.rendered_words if word not in blended]
             support = self._render_v3(replace(state, rendered_words=ordinary), support)
-            _, glyphs = self._render_v3(replace(state, rendered_words=blended),
-                                        Image.new("RGBA", support.size), separate_layers=True)
+            under, glyphs = self._render_v3(replace(state, rendered_words=blended),
+                                            Image.new("RGBA", support.size), separate_layers=True)
+            support.alpha_composite(under)
             return support, glyphs
         return self._render_v3(state, support, separate_layers=True)
 

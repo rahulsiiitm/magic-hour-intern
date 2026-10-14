@@ -182,7 +182,7 @@ EXPERIMENTAL_TEMPLATE_IDS = ("milo", "ezra", "glow_script", "pastor")
 # against the reference preview plus human review pass, otherwise DELETE.
 TEMPLATE_CATALOG["milo"] = CaptionTemplateSpec(
     "milo", CAPTION_STYLE_PRESETS[CaptionStylePresetName.MILO], "Milo",
-    version=2, listed=True, max_lines=4, landscape_face_side=True,
+    version=3, listed=True, max_lines=4, landscape_face_side=True,
     # Plain rows: .2em flex column gap over Lobster's .217em space x .9.
     composition=CaptionCompositionPolicy(word_spacing_multiplier=1.024),
     default_placement=PlacementPolicyType.MIDDLE_CENTER_SAFE,
