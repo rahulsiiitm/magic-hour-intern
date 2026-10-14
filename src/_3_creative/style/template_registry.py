@@ -242,6 +242,7 @@ TEMPLATE_CATALOG["ezra"] = CaptionTemplateSpec(
 # a neighbour), held on a top reading line that moves only for verified
 # face/occupancy conflicts. Headline words pop in from below. Revision 2:
 # headline on every block, fitted to the frame width; larger support.
+# Revision 3: larger landscape type and close-up face-side fit.
 # Status: experiment (Studio and CLI).
 # Exit: PROMOTE into LAUNCH_TEMPLATE_IDS after the template-window benchmark
 # plus human review pass, otherwise DELETE the entry, preset, palette, motion
@@ -249,7 +250,7 @@ TEMPLATE_CATALOG["ezra"] = CaptionTemplateSpec(
 TEMPLATE_CATALOG["pastor"] = replace(
     TEMPLATE_CATALOG["redline_kinetic"], template_id="pastor", label="Pastor",
     preset=CAPTION_STYLE_PRESETS[CaptionStylePresetName.PASTOR],
-    version=2, palette_id=PaletteId.PASTOR_YELLOW, max_lines=3,
+    version=3, palette_id=PaletteId.PASTOR_YELLOW, max_lines=3,
     # Anton's narrow space nearly closes when two headline words pop; 1.3x
     # keeps them apart through pastor_pop's 1.04x overshoot.
     composition=CaptionCompositionPolicy(word_spacing_multiplier=1.3),
