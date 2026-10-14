@@ -10,6 +10,12 @@ def minimum_readable_font_size(video):
     return ceil(video.height * .045)
 
 
+def below_readable_floor(plan, style, video):
+    """Whether any resolved word of ``plan`` is smaller than the readable floor."""
+    floor = minimum_readable_font_size(video)
+    return any(round(style.font_size * w.scale) < floor for w in plan.resolved_word_styles)
+
+
 def fit_resolved_caption(plan, video, style, layout, composition, *, allow_reflow=False, max_width=None, max_height=None,
                          required_breaks=(), forbidden_breaks=(), balance_rows=False):
     """Fit one complete mixed-role block, preserving its relative hierarchy.

@@ -536,7 +536,7 @@ def build_effect(effect_id: str, scope: str = "word", **params: Any) -> Keyframe
 
 
 # ---------------------------------------------------------------------------
-# Template motion presets (opt-in; no existing template is wired to these)
+# Motion presets (opt-in; templates name theirs in ``keyframe_motion``)
 # ---------------------------------------------------------------------------
 
 MOTION_PRESETS: Mapping[str, Callable[[], KeyframeMotionPlan]] = {

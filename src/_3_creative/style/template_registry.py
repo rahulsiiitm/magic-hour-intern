@@ -25,6 +25,8 @@ class CaptionTemplateSpec:
     """
     template_id: str
     preset: CaptionStylePreset
+    # Product name shown in Studio (and anywhere a template is offered).
+    label: str = ""
     composition: CaptionCompositionPolicy = CaptionCompositionPolicy()
     version: int = TEMPLATE_REGISTRY_VERSION
     listed: bool = False
@@ -32,17 +34,11 @@ class CaptionTemplateSpec:
     motion: MotionStylePlan | None = None
     max_lines: int | None = None
     default_placement: PlacementPolicyType | None = None
-    accent_active_only: bool = False
     emphasis_threshold: float | None = None
     emphasis_fraction: float = 1.0
     emphasis_gap_seconds: float = 0.0
     preferred_regions: tuple[str, ...] = ()
-    allowed_placements: tuple[str, ...] = ()
-    quiet_typography: bool = False
     kinetic_grammar: bool = False
-    handwritten_grammar: bool = False
-    stack_grammar: bool = False
-    rail_grammar: bool = False
     # One horizontally centered reading line inside platform safe areas;
     # blocks move only for verified face/occupancy conflicts.
     reading_line_placement: bool = False
@@ -121,43 +117,14 @@ class CaptionTemplateSpec:
     reading_line_face_column: bool = False
 
 
-LAUNCH_TEMPLATE_IDS = (
-    "inline_accent", "serif_rail",
-    "stacked_condensed", "handwritten_hero", "redline_kinetic",
-    "monochrome_microtype", "sara",
-)
+LAUNCH_TEMPLATE_IDS = ("redline_kinetic", "sara")
 TEMPLATE_CATALOG = {
     name.value: CaptionTemplateSpec(name.value, preset, listed=name.value in LAUNCH_TEMPLATE_IDS)
     for name, preset in CAPTION_STYLE_PRESETS.items()
     if name.value in (*LAUNCH_TEMPLATE_IDS, "normal-subtitle")
 }
-TEMPLATE_CATALOG["inline_accent"] = CaptionTemplateSpec(
-    "inline_accent", CAPTION_STYLE_PRESETS[CaptionStylePresetName.INLINE_ACCENT],
-    version=2, listed=True, palette_id=PaletteId.INLINE_MINT, max_lines=2,
-    default_placement=PlacementPolicyType.BOTTOM_CENTER_SAFE, accent_active_only=True,
-    emphasis_threshold=11.0, emphasis_fraction=.45, emphasis_gap_seconds=1.4,
-    motion=MotionStylePlan(caption_enter_enabled=False,
-        caption_enter_scale_start=1., caption_enter_y_offset_ratio=0.,
-        word_reveal_duration_ms=80., highlight_reveal_duration_ms=80.,
-        normal_reveal_scale=1., highlight_reveal_scale=1.,
-        highlight_reveal_kind="fade", word_reveal_delay_ms=0,
-        provenance=MotionProvenance(source="preset", reasons=("template:inline_accent",))),
-)
-TEMPLATE_CATALOG["monochrome_microtype"] = CaptionTemplateSpec(
-    "monochrome_microtype", CAPTION_STYLE_PRESETS[CaptionStylePresetName.MONOCHROME_MICROTYPE],
-    version=2, listed=True, palette_id=PaletteId.MICRO_MONO, max_lines=2,
-    default_placement=PlacementPolicyType.MIDDLE_CENTER_SAFE,
-    quiet_typography=True, emphasis_threshold=float("inf"), emphasis_fraction=0.,
-    preferred_regions=("middle-left", "middle-right", "middle-center", "bottom-center"),
-    motion=MotionStylePlan(caption_enter_enabled=False,
-        caption_enter_scale_start=1., caption_enter_y_offset_ratio=0.,
-        word_reveal_duration_ms=40., highlight_reveal_duration_ms=40.,
-        normal_reveal_scale=1., highlight_reveal_scale=1.,
-        highlight_reveal_kind="fade", word_reveal_delay_ms=0,
-        provenance=MotionProvenance(source="preset", reasons=("template:monochrome_microtype",))),
-)
 TEMPLATE_CATALOG["redline_kinetic"] = CaptionTemplateSpec(
-    "redline_kinetic", CAPTION_STYLE_PRESETS[CaptionStylePresetName.REDLINE_KINETIC],
+    "redline_kinetic", CAPTION_STYLE_PRESETS[CaptionStylePresetName.REDLINE_KINETIC], "Redline",
     version=8, listed=True, palette_id=PaletteId.MOTORSPORT_RED, max_lines=3,
     composition=CaptionCompositionPolicy(caption_width_ratio=.38),
     default_placement=PlacementPolicyType.BOTTOM_CENTER_SAFE,
@@ -176,55 +143,10 @@ TEMPLATE_CATALOG["redline_kinetic"] = CaptionTemplateSpec(
         highlight_reveal_kind="pop", word_reveal_delay_ms=0, perceptual_word_offset_ms=0,
         provenance=MotionProvenance(source="preset", reasons=("template:redline_kinetic",))),
 )
-TEMPLATE_CATALOG["handwritten_hero"] = CaptionTemplateSpec(
-    "handwritten_hero", CAPTION_STYLE_PRESETS[CaptionStylePresetName.HANDWRITTEN_HERO],
-    version=3, listed=True, palette_id=PaletteId.HANDWRITTEN_LIME, max_lines=3,
-    composition=CaptionCompositionPolicy(hero_uppercase=False),
-    default_placement=PlacementPolicyType.MIDDLE_CENTER_SAFE,
-    preferred_regions=("middle-left", "middle-right", "middle-center", "bottom-center"),
-    handwritten_grammar=True, emphasis_threshold=11., emphasis_fraction=.35,
-    emphasis_gap_seconds=1.4, hero_threshold=15., hero_fraction=.15,
-    hero_gap_seconds=6.,
-    motion=MotionStylePlan(caption_enter_enabled=False,
-        caption_enter_scale_start=1., caption_enter_y_offset_ratio=0.,
-        word_reveal_duration_ms=70., highlight_reveal_duration_ms=70.,
-        normal_reveal_scale=1., highlight_reveal_scale=1.,
-        highlight_reveal_kind="fade", word_reveal_delay_ms=0,
-        provenance=MotionProvenance(source="preset", reasons=("template:handwritten_hero",))),
-)
-TEMPLATE_CATALOG["stacked_condensed"] = CaptionTemplateSpec(
-    "stacked_condensed", CAPTION_STYLE_PRESETS[CaptionStylePresetName.STACKED_CONDENSED],
-    version=3, listed=True, palette_id=PaletteId.NEUTRAL, max_lines=4,
-    composition=CaptionCompositionPolicy(line_gap_multiplier=.8,whole_caption_reveal=True,word_spacing_multiplier=2.4),
-    default_placement=PlacementPolicyType.MIDDLE_CENTER_SAFE,
-    preferred_regions=("middle-center", "middle-left", "middle-right", "bottom-center"),
-    stack_grammar=True, text_blend_mode="difference", emphasis_fraction=0.,
-    motion=MotionStylePlan(caption_enter_enabled=True,caption_enter_duration_ms=60.,
-        caption_enter_scale_start=1., caption_enter_y_offset_ratio=0.,
-        word_reveal_duration_ms=60., highlight_reveal_duration_ms=60.,
-        normal_reveal_scale=1., highlight_reveal_scale=1.,
-        highlight_reveal_kind="fade", word_reveal_delay_ms=0,
-        provenance=MotionProvenance(source="preset", reasons=("template:stacked_condensed",))),
-)
-TEMPLATE_CATALOG["serif_rail"] = CaptionTemplateSpec(
-    "serif_rail", CAPTION_STYLE_PRESETS[CaptionStylePresetName.SERIF_RAIL],
-    version=2, listed=True, palette_id=PaletteId.NEUTRAL, max_lines=4,
-    composition=CaptionCompositionPolicy(caption_width_ratio=.9),
-    default_placement=PlacementPolicyType.BOTTOM_CENTER_SAFE,
-    preferred_regions=("bottom-center",), allowed_placements=("bottom-center",),
-    rail_grammar=True, emphasis_threshold=11., emphasis_fraction=.45, emphasis_gap_seconds=2.,
-    motion=MotionStylePlan(caption_enter_enabled=False,
-        caption_enter_scale_start=1., caption_enter_y_offset_ratio=0.,
-        word_reveal_duration_ms=60., highlight_reveal_duration_ms=60.,
-        normal_reveal_scale=1., highlight_reveal_scale=1.,
-        highlight_reveal_kind="fade", word_reveal_delay_ms=0,
-        provenance=MotionProvenance(source="preset", reasons=("template:serif_rail",))),
-)
-
 # Recreates tscaps templates/sara (MIT): template.json and style.scss at
 # commit 9a34f7e. Only the reading line moves, and only for verified conflicts.
 TEMPLATE_CATALOG["sara"] = CaptionTemplateSpec(
-    "sara", CAPTION_STYLE_PRESETS[CaptionStylePresetName.SARA],
+    "sara", CAPTION_STYLE_PRESETS[CaptionStylePresetName.SARA], "Sara",
     version=3, listed=True, max_lines=3,
     # line-height: 1 over IM Fell's hhea metrics (ascent 1854, descent 744 of
     # 2048 units) gives a .771/.229 em line box. Words are inline blocks
@@ -249,27 +171,18 @@ TEMPLATE_CATALOG["sara"] = CaptionTemplateSpec(
         provenance=MotionProvenance(source="preset", reasons=("template:sara",))),
 )
 
-# Experiment (keyframe motion integration). Owner: keyframe motion thread.
-# Status: not in LAUNCH_TEMPLATE_IDS (the Studio product list); explicit CLI
-# selection only. It keeps ``listed`` so manual-template canvas insets match
-# Redline. Redline rev8 geometry, placement and typography with the reviewed
-# kinetic_punch keyframe preset, motion reserved in face-side placement, and
-# frame-exact final export.
-# Exit: PROMOTE after template-window benchmark plus human review pass (then
-# fold into a launch template revision), otherwise DELETE this entry.
-EXPERIMENTAL_TEMPLATE_IDS = ("redline_keyframe_motion", "milo", "ezra", "glow_script", "pastor")
-TEMPLATE_CATALOG["redline_keyframe_motion"] = replace(
-    TEMPLATE_CATALOG["redline_kinetic"], template_id="redline_keyframe_motion", version=1,
-    keyframe_motion="kinetic_punch")
+# Experiments: offered in Studio and the CLI, marked as experiments, until
+# promoted into LAUNCH_TEMPLATE_IDS.
+EXPERIMENTAL_TEMPLATE_IDS = ("milo", "ezra", "glow_script", "pastor")
 
 # Experiment (tscaps reference recreation). Owner: Milo template thread.
 # Recreates tscaps templates/milo (MIT): template.json and style.scss at commit
-# 9a34f7e. Status: explicit CLI selection only, like redline_keyframe_motion.
+# 9a34f7e. Status: experiment (Studio and CLI).
 # Exit: PROMOTE into LAUNCH_TEMPLATE_IDS after the template-window benchmark
 # against the reference preview plus human review pass, otherwise DELETE.
 TEMPLATE_CATALOG["milo"] = CaptionTemplateSpec(
-    "milo", CAPTION_STYLE_PRESETS[CaptionStylePresetName.MILO],
-    version=2, listed=True, max_lines=4, landscape_face_side=True,
+    "milo", CAPTION_STYLE_PRESETS[CaptionStylePresetName.MILO], "Milo",
+    version=3, listed=True, max_lines=4, landscape_face_side=True,
     # Plain rows: .2em flex column gap over Lobster's .217em space x .9.
     composition=CaptionCompositionPolicy(word_spacing_multiplier=1.024),
     default_placement=PlacementPolicyType.MIDDLE_CENTER_SAFE,
@@ -292,12 +205,12 @@ TEMPLATE_CATALOG["milo"] = CaptionTemplateSpec(
 
 # Experiment (tscaps reference recreation). Owner: Ezra template thread.
 # Recreates tscaps templates/ezra (MIT): template.json and style.scss at commit
-# 9a34f7e. Status: explicit CLI selection only, like milo. Revision 2 changes
+# 9a34f7e. Status: experiment (Studio and CLI). Revision 2 changes
 # landscape only: larger type and Milo's face-side composition policy.
 # Exit: PROMOTE into LAUNCH_TEMPLATE_IDS after the template-window benchmark
 # against the reference preview plus human review pass, otherwise DELETE.
 TEMPLATE_CATALOG["ezra"] = CaptionTemplateSpec(
-    "ezra", CAPTION_STYLE_PRESETS[CaptionStylePresetName.EZRA],
+    "ezra", CAPTION_STYLE_PRESETS[CaptionStylePresetName.EZRA], "Ezra",
     version=2, listed=True, max_lines=6, landscape_face_side=True,
     # Words are inline blocks .08em margins apart (.16em): .692 of the
     # .9 x .257em measured Inter space.
@@ -330,12 +243,12 @@ TEMPLATE_CATALOG["ezra"] = CaptionTemplateSpec(
 # face/occupancy conflicts. Headline words pop in from below. Revision 2:
 # headline on every block, fitted to the frame width; larger support.
 # Revision 3: larger landscape type and close-up face-side fit.
-# Status: explicit CLI selection only, like milo.
+# Status: experiment (Studio and CLI).
 # Exit: PROMOTE into LAUNCH_TEMPLATE_IDS after the template-window benchmark
 # plus human review pass, otherwise DELETE the entry, preset, palette, motion
 # preset and treatment.
 TEMPLATE_CATALOG["pastor"] = replace(
-    TEMPLATE_CATALOG["redline_kinetic"], template_id="pastor",
+    TEMPLATE_CATALOG["redline_kinetic"], template_id="pastor", label="Pastor",
     preset=CAPTION_STYLE_PRESETS[CaptionStylePresetName.PASTOR],
     version=3, palette_id=PaletteId.PASTOR_YELLOW, max_lines=3,
     # Anton's narrow space nearly closes when two headline words pop; 1.3x
@@ -364,11 +277,11 @@ TEMPLATE_CATALOG["pastor"] = replace(
 # Experiment (VEED reference recreation). Owner: glow script template thread.
 # Recreates VEED's automatic "glow + script word" captions from the export
 # benchmarks/veed_outputs/tom_holland_social_anxiety_01.mp4 (preset name not
-# identified). Status: explicit CLI selection only, like ezra.
+# identified). Status: experiment (Studio and CLI).
 # Exit: PROMOTE into LAUNCH_TEMPLATE_IDS after human review against the VEED
 # export, otherwise DELETE.
 TEMPLATE_CATALOG["glow_script"] = CaptionTemplateSpec(
-    "glow_script", CAPTION_STYLE_PRESETS[CaptionStylePresetName.GLOW_SCRIPT],
+    "glow_script", CAPTION_STYLE_PRESETS[CaptionStylePresetName.GLOW_SCRIPT], "Glow Script",
     version=1, listed=True, max_lines=1,
     # Tight word gaps, as the reference's tracked-in lines.
     composition=CaptionCompositionPolicy(word_spacing_multiplier=.8),
@@ -394,6 +307,12 @@ TEMPLATE_CATALOG["glow_script"] = CaptionTemplateSpec(
         highlight_reveal_kind="fade", word_reveal_delay_ms=0, perceptual_word_offset_ms=0,
         provenance=MotionProvenance(source="preset", reasons=("template:glow_script",))),
 )
+
+TEMPLATE_CATALOG["normal-subtitle"] = replace(TEMPLATE_CATALOG["normal-subtitle"], label="Normal")
+
+# Every manual template Studio and the CLI offer: launch templates first, then
+# experiments (Studio marks those as experiments).
+MANUAL_TEMPLATE_IDS = (*LAUNCH_TEMPLATE_IDS, *EXPERIMENTAL_TEMPLATE_IDS)
 
 FALLBACK_TEMPLATE_ID = "normal-subtitle"
 

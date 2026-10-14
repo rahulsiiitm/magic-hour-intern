@@ -299,18 +299,6 @@ def fit_stressed_headline_block(plan, video, style, layout, composition, max_wid
     return fitted
 
 
-# Optional thin stroke in the headline color, as a fraction of the support size.
-STROKE_WIDTH_RATIO = .05
-
-
-def apply_headline_stroke(style, template):
-    """Pastor's optional thin stroke in the template's headline yellow."""
-    if not template.stressed_headline_grammar:
-        raise ValueError("The headline stroke requires the pastor template")
-    return replace(style, outline_width=max(2, round(style.font_size * STROKE_WIDTH_RATIO)),
-                   outline_color=resolve_palette(template.palette_id).accent, outline_alpha=255)
-
-
 # Landscape face-side widths (fraction of frame width), widest first.
 LANDSCAPE_FACE_SIDE_WIDTHS = (.45, .40, .34)
 # Beside the face, support keeps at least this share of its authored size and

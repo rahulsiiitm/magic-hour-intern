@@ -2,6 +2,7 @@
 
 
 import pytest
+from types import SimpleNamespace
 
 from src._3_creative.style.caption_style_presets import CaptionStylePresetName
 from src._1_understanding.content_profile import (
@@ -37,17 +38,17 @@ def profile(content_format, category, tone=ProfileTone.CALM):
 def test_profiles_cannot_select_manual_designs(content_format):
     context = profile(content_format, ContentCategory.OTHER)
     assert resolve_production_template(context).fallback
-    selected = resolve_production_template(context, explicit_template="inline_accent")
-    assert selected.template_id == "inline_accent"
-    assert selected.preset is CaptionStylePresetName.INLINE_ACCENT
+    selected = resolve_production_template(context, explicit_template="sara")
+    assert selected.template_id == "sara"
+    assert selected.preset is CaptionStylePresetName.SARA
 
 
 def test_retired_alias_is_not_a_current_product_identity():
     alias = resolve_production_template(explicit_template="podcast-short-clean")
-    canonical = resolve_production_template(explicit_template="inline_accent")
+    canonical = resolve_production_template(explicit_template="sara")
     assert alias.fallback
     assert alias.template_id == "normal-subtitle"
-    assert canonical.template_id == "inline_accent"
+    assert canonical.template_id == "sara"
     assert "podcast-short-clean" not in TEMPLATE_CATALOG
 
 
@@ -63,15 +64,39 @@ def test_manual_and_auto_share_canonical_spec(template_id):
 def test_explicit_wins_over_auto_and_profile():
     selection = resolve_production_template(
         profile(ContentFormat.PRODUCT_DEMO, ContentCategory.PRODUCT_TECH),
-        explicit_template="redline_kinetic", auto_template="handwritten_hero")
+        explicit_template="redline_kinetic", auto_template="sara")
     assert selection.template_id == "redline_kinetic"
     assert selection.source == "manual"
 
 
-@pytest.mark.parametrize("kwargs", [dict(explicit_template="unknown", auto_template="handwritten_hero"),
+@pytest.mark.parametrize("kwargs", [dict(explicit_template="unknown", auto_template="sara"),
                                     dict(auto_template="unknown"), dict()])
 def test_invalid_or_missing_template_has_deterministic_fallback(kwargs):
     first = resolve_production_template(**kwargs)
     assert first == resolve_production_template(**kwargs)
     assert first.template_id == "normal-subtitle"
     assert first.fallback
+
+
+def test_every_manual_template_has_a_label_and_one_face_side_planner():
+    from src._3_creative.style.template_registry import MANUAL_TEMPLATE_IDS
+    from src._3_creative.style.template_adaptation import landscape_face_side_planner
+    for template_id in MANUAL_TEMPLATE_IDS:
+        spec = TEMPLATE_CATALOG[template_id]
+        assert spec.label and spec.listed
+        if spec.landscape_face_side:
+            assert callable(landscape_face_side_planner(spec))
+    with pytest.raises(ValueError):
+        landscape_face_side_planner(TEMPLATE_CATALOG["sara"])
+
+
+def test_readable_floor_is_shared_by_every_template():
+    from dataclasses import replace
+    from src.core.models import VideoInfo, StyleConfig, ResolvedWordStyle
+    from src._4_layout.resolved_caption_fit import below_readable_floor, minimum_readable_font_size
+    video = VideoInfo(1280, 720, 30, 1.)
+    style = replace(StyleConfig(), font_size=40)
+    plan = SimpleNamespace(resolved_word_styles=(ResolvedWordStyle("f", 1., "#FFFFFF"),))
+    assert minimum_readable_font_size(video) == 33 and not below_readable_floor(plan, style, video)
+    small = SimpleNamespace(resolved_word_styles=(ResolvedWordStyle("f", .8, "#FFFFFF"),))
+    assert below_readable_floor(small, style, video)

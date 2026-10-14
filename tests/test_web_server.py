@@ -36,13 +36,13 @@ def test_manual_preset_overrides_creative_auto_template(tmp_path):
     config = build_pipeline_config(
         Path("input.mp4"),
         tmp_path / "output.mp4",
-        {"engine": "creative", "preset": "handwritten_hero"},
+        {"engine": "creative", "preset": "sara"},
         device="cpu",
         compute_type="int8",
     )
 
     assert config.auto_classify_content is True
-    assert config.caption_style_preset == "handwritten_hero"
+    assert config.caption_style_preset == "sara"
 
 
 def test_normal_does_not_enable_profile_routing(tmp_path):
@@ -64,11 +64,14 @@ def test_normal_does_not_enable_profile_routing(tmp_path):
 def test_studio_catalog_uses_production_template_ids():
     from unittest.mock import Mock
     from web.server import StudioRequestHandler
-    from src._3_creative.style.template_registry import LAUNCH_TEMPLATE_IDS
+    from src._3_creative.style.template_registry import EXPERIMENTAL_TEMPLATE_IDS, MANUAL_TEMPLATE_IDS
     handler = Mock()
     StudioRequestHandler.handle_presets(handler)
     payload = handler.send_json.call_args.args[0]
-    assert [item["id"] for item in payload["presets"]] == ["auto", *LAUNCH_TEMPLATE_IDS]
+    assert [item["id"] for item in payload["presets"]] == ["auto", *MANUAL_TEMPLATE_IDS]
+    labels = {item["id"]: item["label"] for item in payload["presets"]}
+    assert labels["ezra"] == "Ezra (experiment)" and labels["sara"] == "Sara"
+    assert all(labels[t].endswith("(experiment)") for t in EXPERIMENTAL_TEMPLATE_IDS)
 
 
 @pytest.fixture

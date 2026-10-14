@@ -1,37 +1,37 @@
 # Current caption templates
 
-NORMAL is a product mode. CREATIVE supports seven manual templates. Auto Designer
+NORMAL is a product mode. CREATIVE supports six manual templates, all offered in
+Studio and the CLI: Redline and Sara, and four experiments. Auto Designer
 is not implemented. Classification supplies context, not manual design selection.
 The public renderer-generation selector has been removed.
 
 | ID | Grammar | Status |
 |---|---|---|
 | `normal-subtitle` | Restrained body typography and conventional safe placement | Stable: conventional Normal mode |
-| `inline_accent` | Inline typography with bounded active-word accent | Conditional: draft; product acceptance pending |
-| `serif_rail` | Measured separated support/headline groups and subject-aware rail | Conditional: draft; product acceptance pending |
-| `stacked_condensed` | Condensed stacked block, whole-caption reveal, difference blending | Conditional: draft; product acceptance pending |
-| `handwritten_hero` | Handwritten body with rare lime display-script HERO | Conditional: revision 3 draft; product acceptance pending |
 | `redline_kinetic` | Subject-aware placement, kinetic support/hero treatment and red accent | Conditional: revision 8; bounded placement fallbacks; product acceptance pending |
-| `monochrome_microtype` | Quiet small typography and measured polarity protection | Conditional: draft; product acceptance pending |
 | `sara` | tscaps Sara recreation: IM Fell English, glow stack, balanced rows, per-word fade | Conditional: revision 3 design accepted; not production certified |
-| `redline_keyframe_motion` | Redline revision 8 plus the `kinetic_punch` keyframe motion preset | Conditional: experiment; CLI only; acceptance pending |
-| `milo` | tscaps Milo recreation: Lobster small words over a giant Anton difference-blended last word; landscape face-side composition | Conditional: revision 2 design accepted; CLI only; not production certified |
-| `ezra` | tscaps Ezra recreation: left-aligned Inter lines around one isolated Playfair Display word; landscape face-side composition | Conditional: revision 2 experiment; CLI only; acceptance pending |
-| `glow_script` | VEED glow + script word recreation: one centred white Inter Bold line with a black bloom and an occasional Pinyon Script word | Conditional: revision 1 experiment; CLI only; human review against the VEED export pending |
-| `pastor` | A huge yellow Anton headline on every block over short lower-case support, top reading line, pop-from-below headline motion | Conditional: revision 3 experiment; CLI only; some tight close-ups still fall back onto the face |
+| `milo` | tscaps Milo recreation: Lobster small words over a giant Anton difference-blended last word; landscape face-side composition | Conditional: revision 3 (readability); Studio and CLI; not production certified |
+| `ezra` | tscaps Ezra recreation: left-aligned Inter lines around one isolated Playfair Display word; landscape face-side composition | Conditional: revision 2 experiment; Studio and CLI; acceptance pending |
+| `glow_script` | VEED glow + script word recreation: one centred white Inter Bold line with a black bloom and an occasional Pinyon Script word | Conditional: revision 1 experiment; Studio and CLI; human review against the VEED export pending |
+| `pastor` | A huge yellow Anton headline on every block over short lower-case support, top reading line, pop-from-below headline motion | Conditional: revision 3 experiment; Studio and CLI; some tight close-ups still fall back onto the face |
 
 Status vocabulary: **stable** describes the established conventional mode;
 **conditional** requires the stated review or content constraints; **unstable**
 has known unresolved behavior failures. These labels do not certify every input.
 
-`style/template_registry.py` owns identity, revisions, placement vocabulary,
-composition and motion. `style/caption_style_presets.py` supplies font/style
+`style/template_registry.py` owns identity, revisions, product labels,
+placement vocabulary, composition and motion. `MANUAL_TEMPLATE_IDS` (launch
+templates, then `EXPERIMENTAL_TEMPLATE_IDS`) is the one list Studio and the CLI
+offer; Studio marks experiments. Landscape face-side templates are placed by
+the grammar planner `template_adaptation.landscape_face_side_planner` returns,
+and every face-side placement then passes the shared readable-type floor
+(`resolved_caption_fit.below_readable_floor`, 4.5% of frame height) or keeps
+its reading line. `style/caption_style_presets.py` supplies font/style
 primitives. `style/template_adaptation.py` applies bounded emphasis and grammar;
 specialized treatment modules own measured group planning. The compiler records
 the selected identity/revision in CreativePlan.
 
-Status is documentation, not runtime behavior: Draft templates keep their
-implementations, tests, catalog entries and sealed CreativePlans unchanged.
+Status is documentation, not runtime behavior.
 Redline revision 8 is being revised following explicit user feedback; prior
 engineering acceptance does not cover the current design changes.
 
@@ -63,7 +63,7 @@ replacement and subject palette overrides. Layout still enforces containment and
 platform margins; local contrast protection still applies. Word animation cannot
 move the block's base anchor during its display interval.
 
-All seven manual launch designs resolve a minimum horizontal design inset of 8%
+All manual templates resolve a minimum horizontal design inset of 8%
 of frame width before phrase fitting, measured composition and placement. Stronger
 portrait (15%), platform and explicit user margins win. Final geometry approval
 contains glyph ink, readability support and decorations within this reduced
@@ -71,63 +71,18 @@ canvas. The resolved pixel inset is saved in CreativePlan; historical finalized
 plans replay their original margins instead of adopting new defaults.
 
 ```powershell
-python -m src input.mp4 -o creative.mp4 --subtitle-mode creative --caption-style-preset inline_accent --no-ai-creative --no-ai-vision
+python -m src input.mp4 -o creative.mp4 --subtitle-mode creative --caption-style-preset sara --no-ai-creative --no-ai-vision
 python -m src input.mp4 -o normal.mp4 --subtitle-mode normal --no-ai-creative --no-ai-vision
 ```
 
 The active catalog is exactly the IDs above. Retired aliases such as
-`podcast-short-clean` and `tech-premium` no longer select designs. The CLI rejects
+`podcast-short-clean` and `tech-premium`, and the retired templates
+`inline_accent`, `serif_rail`, `stacked_condensed`, `handwritten_hero`,
+`monochrome_microtype` and `redline_keyframe_motion`, no longer select designs. The CLI rejects
 unavailable IDs; programmatic unknown-ID selection records a deterministic fallback
 to `normal-subtitle`. Approved plans replay resolved decisions independently of
 the catalog. Do not remap serialized legacy style values to current designs:
 their appearance can differ.
-
-## Handwritten production roles
-
-`handwritten_hero` revision 3 is a Draft template. Its earlier six-window
-phrase-ranking and production replay review remains engineering evidence, not
-product acceptance. This note does not change the revision or its behavior.
-BASE uses bundled Kalam Regular (400), white, at the resolved body scale.
-ACCENT keeps Kalam with a bounded 1.45 relative focal scale and lime emphasis.
-Only HERO uses bundled Dancing Script Bold (700), lime `#ADFF00`, at 2.484
-relative scale with .95 Kalam support. These are the selected all-handwritten
-composition-proof roles; no synthetic weight is used. Natural display casing is
-preserved. Whole-block fitting may reduce authored scales together, preserving
-relative hierarchy. Face-pocket fitting must retain at least 75% of authored
-scale and a 4.5% frame-height minimum; script HERO retains a minimum 2.0 base-relative scale
-unless its original measured canvas fit is already smaller. If no safe pocket
-can preserve these bounds, the original fitted group uses safe fallback.
-The existing 70ms opacity reveals remain unchanged.
-
-Meaningful semantic spans are constructed before token focus is chosen. Existing
-phrase extraction supplies domain, quantity and idiom candidates; bounded lexical
-compound, verb-particle and proper-name structure preserves cohesive units.
-Candidates retain independent semantic, structural and dedicated acoustic evidence.
-Combined prominence and inherited hero scores never count as acoustic evidence.
-Repetition requires meaningful context; acknowledgements cannot earn a beat from
-repetition or loudness alone. Acoustic evidence strengthens eligible meaning.
-
-The smallest meaningful visual span is selected after phrase ranking. Domain,
-compound and action units remain intact; a recognized idiom can expose its explicit
-focal cue. ACCENT spans contain at most three tokens. Script HERO spans contain at
-most two, and contextual/domain eligibility alone remains below the HERO threshold.
-Strong blocks occupy at most 35%, with no adjacency and a 1.4s gap; script HERO
-blocks occupy at most 15%, with a 6s gap. These are caps, not quotas. Inline body,
-clean focal rows and script above/below/between support use the existing measured
-fitter. Speech words, timings and established segmentation are unchanged: chunk
-measurements retain the template's prior font roles, while final layout measures
-the approved roles. Selection and resolved execution are finalized before replay.
-
-Handwritten alone opts into 4.5%-of-short-side detected-face clearance, full
-visible-interval evidence, existing lower-interior anchors and safe reading-zone
-retention. Reliable single-face direction prefers the existing FACE_LEFT/FACE_RIGHT
-reading zones. Full groups reflow before placement; insufficient face evidence or
-unsafe side space uses conventional safe fallback. Black edges are disabled before
-finalization; 4.5:1 sampled contrast, shadows and emergency backing remain enabled.
-Backing padding/radius are .04/.05 relative to font size. Finalized plans persist
-all resolved roles, geometry and support; historical revision 2 plans retain their
-original appearance. Source subtitles/graphics and false detector boxes remain
-known evidence limits. No renderer or CreativePlan schema change is introduced.
 
 ## Redline production typography, placement and focus
 
@@ -418,17 +373,23 @@ Recreates tscaps `templates/milo` (MIT, commit 9a34f7e: `template.json`,
 - Anchor word: always the block's last word, when the block has 2+ words and
   it has 3+ characters. Anton, upper case, `clamp(2, 27 / chars, 4.5)` em, white
   with a per-word difference blend (`ResolvedWordStyle.blend_mode`), so the
-  letters show the inverted video; no shadow. Small words share one size,
+  letters show the inverted video. Revision 3: the anchor keeps the template's
+  soft black shadow on the normal layer, so inverted letters keep a dark edge
+  on mid-grey video where the inversion alone turns grey (the reference has
+  no anchor shadow). Small words share one size,
   `clamp(.3, clamp(2L, 27, 4.5L) / (block chars - L), 1)` em, wrap within the
   anchor's width and are spread across it (`justify` rows); each row uses its CSS
   line box (`line_box_em`, line-height 1.1 small / .95 anchor). Other blocks are
   one plain centred Lobster row with .2em gaps that never wraps (scaled only
   to fit the safe area). A row containing one word has a minimum authored size
   of 4.5% of frame height, including a single small support word above the anchor.
-  The reference scales for multiword support rows remain unchanged.
+  Small words never go below .7em (revision 3, both orientations; revision 2
+  applied this in landscape only): below it they keep .7em and wrap into
+  balanced rows within the anchor width (`anchor-word:min-small`), where the
+  reference's .3em floor left top-line words about 1% of the frame tall.
 - The difference blend is always on: the anchor always shows the inverted
   video, and the readability pass adds no adaptive shadow, edge, backing or
-  solid-fill fallback (the shadow and the blend are the template's own
+  solid-fill fallback (the constant anchor shadow above is part of the look) (the shadow and the blend are the template's own
   readability device), so the look never switches per word or shot.
 - Segmentation: clause punctuation then at most 35 characters; trailing
   `. , ; : …` removed for display; gap-free 1 s hold; the whole block shows at
@@ -464,8 +425,6 @@ Revision 2, landscape only (portrait output is frame-identical to revision 1):
   anchor would sit on mid-grey (|255 - 2B| < 64 over more than 40% of its row,
   and 15 points worse than the reading line): a white difference anchor turns
   grey there.
-- Small words shrunk below .7em keep .7em and wrap into balanced rows within
-  the anchor width.
 
 Status: revision 2 is DESIGN COMPLETE with CONDITIONAL ACCEPTANCE after
 review of the five comparison sheets (2026-10-10); it is not certified for
@@ -625,8 +584,7 @@ reference recreation.
   wider than the canvas wraps into two balanced rows; a too-wide headline
   shrinks on its own (down to 50%) before the whole block shrinks.
 - Readability: a slight soft shadow; no outline, glow or backing. Contrast uses
-  Redline's large-display policy. `--pastor-stroke` adds a thin stroke in the
-  headline yellow (5% of the support size, at least 2 px) to every word.
+  Redline's large-display policy.
 - Placement: the reading-line planner with the block's top edge at 7% of the
   height, clamped inside the platform safe area (12% with no `--preset`, 8% for
   TikTok/Shorts), moving only vertically for verified
@@ -679,7 +637,7 @@ reference recreation.
 
 Exit: PROMOTE into `LAUNCH_TEMPLATE_IDS` after the template-window benchmark
 and human review, otherwise DELETE the entry, preset, palette, motion preset,
-treatment, `lowercase` role and `--pastor-stroke`.
+treatment and `lowercase` role.
 
 ## Glow script (VEED reference recreation, experiment)
 
@@ -762,7 +720,7 @@ the compositor's overlay clock (`compositor.overlay_frame_clock`) into
 frame-aligned states that keep the layout's geometry and word onsets.
 
 A template opts in with `CaptionTemplateSpec.keyframe_motion`. Only the
-experiments `redline_keyframe_motion`, `milo`, `ezra` and `pastor` do; every other template keeps its
+experiments `milo`, `ezra` and `pastor` do; every other template keeps its
 layout reveal and exports bit-identically. For that template the pipeline
 reserves the preset's motion extent in face-side placement, re-animates the
 layout states before contrast/readability approval, and saves
@@ -778,6 +736,3 @@ last word (`last_word`/`non_last_word`) and may apply only to breathing points
 
 Exit condition: promote into a launch template revision after the
 template-window benchmark and a human review pass; otherwise delete the entry.
-Known limit: the `kinetic_punch` pop does not fit the reserved lower band for
-most portrait ASUS captions, which then fall back to the degraded band without
-a reservation.

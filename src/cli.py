@@ -213,8 +213,6 @@ def _default_font_path() -> str:
 @click.option("--sara-placement-policy", type=click.Choice(["classic", "face-side"]), default=None,
               help="Sara only: face-side (default for automatic creative Sara) uses Redline face-relative "
                    "placement without changing typography; classic keeps the centered reading line.")
-@click.option("--pastor-stroke", is_flag=True,
-              help="Pastor only: add a thin stroke in the headline yellow.")
 @click.option("--placement-engine", type=click.Choice(["legacy", "spatiotemporal"]), default="legacy", show_default=True,
               help="Opt in to measured spatiotemporal placement; NORMAL keeps its existing route.")
 @click.option("--placement-selector", type=click.Choice(["greedy", "temporal"]), default="temporal", show_default=True)
@@ -248,7 +246,6 @@ def main(
     phrase_aware_chunking: bool,
     smart_placement: bool | None,
     sara_placement_policy: str | None,
-    pastor_stroke: bool,
     content_category: str | None,
     content_format: str | None,
     auto_classify_content: bool,
@@ -436,7 +433,6 @@ def main(
         podcast_format=podcast_format,
         caption_style_preset=caption_style_preset,
         sara_placement_policy=sara_placement_policy,
-        pastor_stroke=pastor_stroke,
         platform=preset,
         subtitle_mode=subtitle_mode,
         placement_engine=placement_engine,

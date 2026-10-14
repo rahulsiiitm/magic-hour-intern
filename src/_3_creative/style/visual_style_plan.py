@@ -338,7 +338,7 @@ def resolve_visual_style_plan(
     # optical core glow; their own shadow (and Sara's glows) separate text from
     # the frame. Pastor's optional thin stroke is its own authored color.
     large_display = provenance.preset_name in ("redline_kinetic", "pastor")
-    no_edge = large_display or provenance.preset_name in ("handwritten_hero", "sara", "milo")
+    no_edge = large_display or provenance.preset_name in ("sara", "milo")
     if no_edge:
         edge = replace(edge, treatment="stroke", width_px=0,
                        color_rgba=(0, 0, 0, 0), core_alpha=0)

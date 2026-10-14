@@ -38,22 +38,9 @@ def apply_template_execution_settings(style, layout, template, video_info=None, 
         palette = resolve_palette(template.palette_id)
         style = replace(style, font_color=palette.primary, highlight_color=palette.accent,
                         white_glow_color=palette.glow_rgb)
-    if template.accent_active_only:
-        style = replace(style, normal_scale=1.,
-                        active_scale_delta=0., creative_accent_roles=(),
-                        accent_active_only=True, opening_fade_duration_ms=0,
-                        black_glow_enabled=False, optical_core_glow_enabled=False)
     if template.max_lines is not None:
         layout = replace(layout, max_lines=min(layout.max_lines, template.max_lines))
-    if template.quiet_typography:
-        size_cap = max(24, min(36, round(min(video_info.width, video_info.height) * .035))) if video_info else 36
-        style = replace(style, font_size=min(size_cap, max(24, round(style.font_size))),
-                        normal_scale=1., active_scale_delta=0.,
-                        creative_accent_roles=(), numeric_font_path=style.font_path,
-                        opening_fade_duration_ms=0, black_glow_enabled=False,
-                        optical_core_glow_enabled=False, accent_active_only=False)
-        layout = replace(layout, min_scale=1., max_scale=1.)
-    if template.kinetic_grammar or template.handwritten_grammar or template.stressed_headline_grammar:
+    if template.kinetic_grammar or template.stressed_headline_grammar:
         style = replace(style, normal_scale=1., active_scale_delta=0.,
                         creative_accent_roles=(), opening_fade_duration_ms=0,
                         black_glow_enabled=False, optical_core_glow_enabled=False,
@@ -79,28 +66,6 @@ def apply_template_execution_settings(style, layout, template, video_info=None, 
         if video_info is not None and video_info.width > video_info.height:
             from .stressed_headline_treatments import LANDSCAPE_SUPPORT_GROWTH
             style = replace(style, font_size=round(style.font_size * LANDSCAPE_SUPPORT_GROWTH))
-    if template.handwritten_grammar:
-        style = replace(style, outline_width=0, outline_alpha=0,
-                        numeric_font_path=style.font_path,
-                        backplate_padding_ratio=.04, backplate_radius_ratio=.05)
-        layout = replace(layout, max_scale=1.)
-    if template.stack_grammar:
-        style = replace(style, normal_scale=1., active_scale_delta=0.,
-                        creative_accent_roles=(), numeric_font_path=style.font_path,
-                        opening_fade_duration_ms=0, black_glow_enabled=False,
-                        optical_core_glow_enabled=False, accent_active_only=False,
-                        highlight_color=style.font_color, shadow_alpha=0,
-                        outline_width=0, outline_alpha=0, white_glow_enabled=False,
-                        backplate_enabled=False, backplate_alpha=0)
-        layout = replace(layout, max_lines=4, max_scale=1.)
-    if template.rail_grammar:
-        style = replace(style, normal_scale=1., active_scale_delta=0.,
-                        creative_accent_roles=(), opening_fade_duration_ms=0,
-                        black_glow_enabled=False, optical_core_glow_enabled=False,
-                        white_glow_enabled=False, accent_active_only=False,
-                        highlight_color=style.font_color, numeric_font_path=style.font_path,
-                        font_size=min(style.font_size,64))
-        layout = replace(layout, max_lines=4, max_scale=1.)
     if template.font_height_ratio is not None and video_info is not None:
         # Fixed reference size (CSS cqh): no auto-shrink or scale range.
         ratio = template.font_height_ratio
@@ -174,30 +139,8 @@ def adapt_template_plans(plans, template, word_prominence=None, *, style=None, l
     Redline uses one acoustic beat per phrase; other templates keep their
     existing semantic eligibility and video-wide emphasis budgets.
     """
-    if template.rail_grammar:
-        if plans and all("rail:resolved" in p.prominence_reasons for p in plans):
-            return list(plans)
-        if not plans:
-            return []
-        if style is None or layout is None or video_info is None:
-            raise ValueError("Separated group planning requires resolved measurement context")
-        from .serif_treatments import compile_serif_treatments
-        return compile_serif_treatments(plans, template, style, layout, video_info, word_prominence)
-    if template.stack_grammar:
-        if plans and all("stack:resolved" in p.prominence_reasons for p in plans):
-            return list(plans)
-        if not plans:
-            return []
-        if style is None or layout is None or video_info is None:
-            raise ValueError("Stack planning requires resolved style, layout and video dimensions")
-        from .stacked_treatments import compile_stacked_treatments
-        return compile_stacked_treatments(plans,template,style,layout,video_info)
     if (template.kinetic_grammar or template.stressed_headline_grammar) and plans and all(
             p.design_intensity for p in plans):
-        return list(plans)
-    if template.handwritten_grammar and plans and all(
-            any(reason.startswith("handwritten:") for reason in p.prominence_reasons)
-            for p in plans):
         return list(plans)
     if template.balanced_row_width_ratio is not None and plans and all(
             "balanced-rows:resolved" in p.prominence_reasons for p in plans):
@@ -229,10 +172,6 @@ def adapt_template_plans(plans, template, word_prominence=None, *, style=None, l
                                video_info.duration if video_info is not None else float("inf"))
         return compile_script_word_treatments(held, template, word_prominence or (), style=style,
                                               layout=layout, video_info=video_info)
-    if template.handwritten_grammar:
-        from .handwritten_treatments import compile_handwritten_treatments
-        return compile_handwritten_treatments(plans, template, word_prominence=word_prominence,
-            style=style, layout=layout, video_info=video_info)
     if template.emphasis_threshold is None:
         return list(plans)
     if template.kinetic_grammar or template.stressed_headline_grammar:
@@ -319,42 +258,23 @@ def hold_until_next(plans, max_gap, duration):
     return result
 
 
-def resolve_monochrome_polarity(states, plans, style, video, analyses):
-    """Choose one monochrome polarity per block from existing measured evidence.
+def landscape_face_side_planner(template):
+    """The grammar's whole-composition face-side planner (landscape only).
 
-    This is a pre-finalization color adaptation, not a renderer decision. Geometry,
-    speech and motion stay unchanged; replay retains the approved state colors.
+    Every ``landscape_face_side`` template places each shot epoch beside the
+    speaker through one of these, with the same call contract; the pipeline
+    then applies the shared readable-type floor.
     """
-    from ..palette.palette_registry import PaletteId
-    from src._4_layout.contrast_adapter import ContrastSafetyAdapter
-    from src._4_layout.text_measurement import measure_rendered_word_bounds
-
-    adapter = ContrastSafetyAdapter(analyses=analyses, video_size=(video.width, video.height))
-    result = list(states)
-    records = []
-    for caption_index, plan in enumerate(plans):
-        next_start = plans[caption_index + 1].caption.start if caption_index + 1 < len(plans) else float("inf")
-        indices = [i for i,s in enumerate(states) if plan.caption.start <= s.start < next_start]
-        bounds = [measure_rendered_word_bounds(s.visual_style or style,w)
-                  for i in indices for s in (states[i],) for w in s.rendered_words]
-        if not bounds:
-            continue
-        left,top = min(b[0] for b in bounds),min(b[1] for b in bounds)
-        right,bottom = max(b[2] for b in bounds),max(b[3] for b in bounds)
-        end = max(states[i].end for i in indices)
-        samples = [adapter.measure_background_luminance(
-            f.gray_map,(int(left),int(top),int(right-left),int(bottom-top)),
-            (f.map_width,f.map_height),(video.width,video.height))[0]
-            for f in analyses if plan.caption.start <= f.timestamp <= end and f.gray_map is not None]
-        # Require consistently bright sampled surroundings; mixed/dark evidence
-        # keeps light text and the existing bounded readability support.
-        palette = resolve_palette(PaletteId.MICRO_MONO_DARK if samples and min(samples)>170
-                                  else PaletteId.MICRO_MONO)
-        for i in indices:
-            state = states[i]
-            support = replace(state.visual_style or style, font_color=palette.primary,
-                              highlight_color=palette.accent)
-            result[i] = replace(state,visual_style=support,rendered_words=[
-                replace(w,resolved_color=palette.primary) for w in state.rendered_words])
-        records.append(dict(start=plan.caption.start,palette=palette.palette_id.value))
-    return result,records
+    if template.isolated_word_grammar:
+        from .isolated_word_treatments import plan_isolated_word_face_side
+        return plan_isolated_word_face_side
+    if template.stressed_headline_grammar:
+        from .stressed_headline_treatments import plan_stressed_headline_face_side
+        return plan_stressed_headline_face_side
+    if template.script_word_grammar:
+        from .script_word_treatments import plan_script_word_face_side
+        return plan_script_word_face_side
+    if template.anchor_word_grammar:
+        from .anchor_word_treatments import plan_anchor_word_face_side
+        return plan_anchor_word_face_side
+    raise ValueError(f"{template.template_id} has no landscape face-side planner")

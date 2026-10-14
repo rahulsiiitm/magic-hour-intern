@@ -14,7 +14,7 @@ from src._4_layout.layout import LayoutEngine, resolve_visual_config
 def test_compiled_roles_survive_plan_projection_measurement_and_saved_replay(tmp_path):
     video = VideoInfo(1886, 1060, 30, 5.)
     # This test supplies its own compiled rows, independent of manual grammar.
-    template = replace(TEMPLATE_CATALOG['serif_rail'], rail_grammar=False, emphasis_threshold=None)
+    template = replace(TEMPLATE_CATALOG['redline_kinetic'], kinetic_grammar=False, emphasis_threshold=None)
     style, layout = resolve_visual_config(video, StyleConfig(style_v3=True), LayoutConfig())
     style = apply_caption_style_preset(style, template.preset)
     plans = analyze_captions([Caption([Word('A', .1, .4), Word('promise', .4, 1.)]),

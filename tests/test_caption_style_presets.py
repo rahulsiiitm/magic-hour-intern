@@ -58,12 +58,7 @@ class CaptionStylePresetTests(unittest.TestCase):
             "podcast-short-signature",
             "universal-fallback",
             "normal-subtitle",
-            "inline_accent",
-            "monochrome_microtype",
             "redline_kinetic",
-            "handwritten_hero",
-            "stacked_condensed",
-            "serif_rail",
             "sara",
             "milo",
             "ezra",
@@ -89,18 +84,6 @@ class CaptionStylePresetTests(unittest.TestCase):
                 self.assertTrue(Path(style.editorial_font_path).is_file())
                 if name is CaptionStylePresetName.NORMAL_SUBTITLE:
                     self.assertEqual(style.font_path, style.editorial_font_path)
-                    self.assertEqual(style.editorial_scale, 1.00)
-                    self.assertEqual(style.editorial_word_limit, 0)
-                elif name is CaptionStylePresetName.INLINE_ACCENT:
-                    self.assertEqual(style.font_path, style.editorial_font_path)
-                    self.assertEqual(style.editorial_scale, 1.00)
-                    self.assertEqual(style.editorial_word_limit, 1)
-                elif name in (CaptionStylePresetName.MONOCHROME_MICROTYPE, CaptionStylePresetName.STACKED_CONDENSED):
-                    self.assertEqual(style.font_path, style.editorial_font_path)
-                    self.assertEqual(style.editorial_scale, 1.00)
-                    self.assertEqual(style.editorial_word_limit, 0)
-                elif name is CaptionStylePresetName.SERIF_RAIL:
-                    self.assertNotEqual(style.font_path, style.editorial_font_path)
                     self.assertEqual(style.editorial_scale, 1.00)
                     self.assertEqual(style.editorial_word_limit, 0)
                 elif name is CaptionStylePresetName.REDLINE_KINETIC:
@@ -130,10 +113,6 @@ class CaptionStylePresetTests(unittest.TestCase):
                     self.assertEqual(style.editorial_word_limit, 1)
                 elif name is CaptionStylePresetName.PASTOR:
                     # Montserrat support, Anton headline; headline sizes are sealed per word.
-                    self.assertNotEqual(style.font_path, style.editorial_font_path)
-                    self.assertEqual(style.editorial_scale, 1.00)
-                    self.assertEqual(style.editorial_word_limit, 1)
-                elif name is CaptionStylePresetName.HANDWRITTEN_HERO:
                     self.assertNotEqual(style.font_path, style.editorial_font_path)
                     self.assertEqual(style.editorial_scale, 1.00)
                     self.assertEqual(style.editorial_word_limit, 1)
@@ -248,7 +227,7 @@ class CaptionStylePresetTests(unittest.TestCase):
                     if any(word.is_current and word.font_role.value == "editorial"
                            for word in state.rendered_words)
                 ]
-                if name in (CaptionStylePresetName.NORMAL_SUBTITLE, CaptionStylePresetName.MONOCHROME_MICROTYPE, CaptionStylePresetName.STACKED_CONDENSED, CaptionStylePresetName.SERIF_RAIL):
+                if name is CaptionStylePresetName.NORMAL_SUBTITLE:
                     self.assertEqual(hero_states, [])
                     bbox = SubtitleRenderer(self.video, style).render(states[-1]).getbbox()
                     self.assertIsNotNone(bbox)
@@ -366,16 +345,16 @@ class CaptionStylePresetTests(unittest.TestCase):
                  patch("src._0_media.ffmpeg.get_video_info", return_value=self.video), \
                  patch("src.pipeline.run_pipeline") as pipeline:
                 result = CliRunner().invoke(main, [
-                    str(source), "--caption-style-preset", "inline_accent",
+                    str(source), "--caption-style-preset", "sara",
                 ])
                 self.assertEqual(result.exit_code, 0, result.output)
                 self.assertEqual(
                     pipeline.call_args.args[0].caption_style_preset,
-                    "inline_accent",
+                    "sara",
                 )
                 pipeline.reset_mock()
                 result = CliRunner().invoke(main, [
-                    str(source), "--caption-style-preset", "inline_accent",
+                    str(source), "--caption-style-preset", "sara",
                 ])
                 self.assertEqual(result.exit_code, 0, result.output)
                 pipeline.assert_called_once()

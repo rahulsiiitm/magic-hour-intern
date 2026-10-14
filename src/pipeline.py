@@ -560,9 +560,6 @@ def run_pipeline(
             resolved_style, resolved_layout = apply_template_execution_settings(
                 resolved_style, resolved_layout, template_selection.template, video_info,
                 platform=config.platform)
-            if config.pastor_stroke:
-                from src._3_creative.style.stressed_headline_treatments import apply_headline_stroke
-                resolved_style = apply_headline_stroke(resolved_style, template_selection.template)
         if is_normal_mode:
             resolved_style = replace(resolved_style, editorial_word_limit=0)
         if (
@@ -679,7 +676,6 @@ def run_pipeline(
     plans: list[CaptionPlan] = []
     placement_plans: list[PlacementPlan] = []
     occlusion_decisions: list[OcclusionDecision] = []
-    serif_compositor: dict[str, Any] = {}
     occupancy_track: OccupancyTrack = EMPTY_TRACK
     occupancy_error: str | None = None
     occupancy_failures: tuple[tuple[str, str], ...] = ()
@@ -771,15 +767,6 @@ def run_pipeline(
 
     if config.dynamic_captions or config.smart_placement or config.behind_subject or is_normal_mode:
         chunk_engine = engine
-        if template_selection is not None and template_selection.template.handwritten_grammar:
-            # Typography redesign must not retokenize/resegment existing speech.
-            # Preserve this template's established chunk measurement contract;
-            # final treatment measurement uses the new resolved roles below.
-            chunk_preset = replace(template_selection.template.preset,
-                primary_font="library_kalam_kalam_regular", hero_font="anton_regular")
-            chunk_style = apply_caption_style_preset(replace(resolved_style,numeric_font_path=""),chunk_preset)
-            chunk_engine = LayoutEngine(video_info,chunk_style,resolved_layout,
-                composition_policy=replace(composition_policy,hero_uppercase=True))
         if template_selection is not None and template_selection.template.clause_char_limits:
             # Reference segmentation: clause punctuation, then a character budget.
             from src._2_speech.caption_chunker import chunk_clause_char_blocks
@@ -1142,17 +1129,8 @@ def run_pipeline(
                                 )
                                 # Superseded in restored production path: do not split captions into shifting cut sub-segments
                                 planner_kwargs["adaptive"] = False
-                            if template_selection is not None and template_selection.template.allowed_placements:
-                                planner_kwargs["allowed_placements"] = template_selection.template.allowed_placements
                             if placement_preference is not None:
                                 planner_kwargs["preference"] = placement_preference
-                            if template_selection is not None and template_selection.template.handwritten_grammar:
-                                # Decorative script needs breathing room around the complete head.
-                                # Reuse the existing stable face-side reading-zone primitive.
-                                from src._3_creative.placement.placement import PERSON_SAFE_THRESHOLD
-                                planner_kwargs["face_clearance_ratio"] = .045
-                                planner_kwargs["subject_reading_zone"] = True
-                                planner_kwargs["person_safe_threshold"] = PERSON_SAFE_THRESHOLD
                             if template_selection is not None and (template_selection.template.kinetic_grammar
                                     or config.sara_placement_policy == "face-side"):
                                 from src._3_creative.style.presets import resolve_platform_safe_area
@@ -1162,10 +1140,6 @@ def run_pipeline(
                                 planner_kwargs["motion_padding"] = _keyframe_motion_padding(
                                     template_selection.template, resolved_style)
                             planner = PlacementPlanner(video_info, resolved_layout, **planner_kwargs)
-                            if template_selection is not None and template_selection.template.handwritten_grammar:
-                                from src._3_creative.style.handwritten_treatments import fit_handwritten_subject_pockets
-                                plans = fit_handwritten_subject_pockets(plans,planner,analyses,video_info,
-                                    resolved_style,resolved_layout,template_selection.template.composition)
                             if template_selection is not None and template_selection.template.kinetic_grammar:
                                 from src._3_creative.style.redline_treatments import fit_redline_subject_pockets
                                 plans = fit_redline_subject_pockets(plans,planner,analyses,video_info,
@@ -1201,21 +1175,11 @@ def run_pipeline(
                                 planner_type = "reading-line"
                                 if (template_selection.template.landscape_face_side
                                         and video_info.width > video_info.height):
-                                    # Milo rev2 / Ezra rev2 / glow script: whole composition beside the
-                                    # speaker per shot epoch when it fits; else this reading line.
-                                    if template_selection.template.isolated_word_grammar:
-                                        from src._3_creative.style.isolated_word_treatments import (
-                                            plan_isolated_word_face_side as plan_face_side)
-                                    elif template_selection.template.stressed_headline_grammar:
-                                        # Pastor: only epochs a face pushes off the top line.
-                                        from src._3_creative.style.stressed_headline_treatments import (
-                                            plan_stressed_headline_face_side as plan_face_side)
-                                    elif template_selection.template.script_word_grammar:
-                                        from src._3_creative.style.script_word_treatments import (
-                                            plan_script_word_face_side as plan_face_side)
-                                    else:
-                                        from src._3_creative.style.anchor_word_treatments import (
-                                            plan_anchor_word_face_side as plan_face_side)
+                                    # Whole composition beside the speaker per shot epoch when it
+                                    # fits; else this reading line.
+                                    from src._3_creative.style.template_adaptation import (
+                                        landscape_face_side_planner)
+                                    plan_face_side = landscape_face_side_planner(template_selection.template)
                                     reading_plans, reading_placements = list(plans), list(placement_plans)
                                     plans, placement_plans = plan_face_side(
                                         plans, template_selection.template, style=resolved_style,
@@ -1225,11 +1189,10 @@ def run_pipeline(
                                             config.platform, video_info.width, video_info.height),
                                         reading_line=placement_plans,
                                         measure=placement_engine.measure_dynamic_caption)
-                                    from src._4_layout.resolved_caption_fit import minimum_readable_font_size
+                                    from src._4_layout.resolved_caption_fit import below_readable_floor
                                     for i,(plan,placed) in enumerate(zip(plans,placement_plans)):
-                                        if placed.placement.name.startswith('FACE_') and any(
-                                                round(resolved_style.font_size*w.scale) < minimum_readable_font_size(video_info)
-                                                for w in plan.resolved_word_styles):
+                                        if placed.placement.name.startswith('FACE_') and below_readable_floor(
+                                                plan, resolved_style, video_info):
                                             # Keep the original composition on its verified reading
                                             # line instead of accepting miniature face-side type.
                                             plans[i] = replace(reading_plans[i],prominence_reasons=(
@@ -1571,11 +1534,6 @@ def run_pipeline(
                     )
                     creative_diagnostics["visual_style_plan"] = asdict(visual_style_plan)
             _notify(progress_callback, "Resolving subject-aware caption palette", 1, 1)
-        if template_selection is not None and template_selection.template.quiet_typography:
-            from src._3_creative.style.template_adaptation import resolve_monochrome_polarity
-            states, polarity_records = resolve_monochrome_polarity(
-                states, plans, resolved_style, video_info, analyses)
-            creative_diagnostics["monochrome_polarity"] = polarity_records
         if (template_selection is None
                 and (creative_diagnostics.get("contextual")
                      or creative_diagnostics.get("subject_palette", {}).get("applied_to_states"))):
@@ -1623,20 +1581,11 @@ def run_pipeline(
         # Regional placement consumes the already-resolved typography/support
         # treatment. It is still provisional: measurement approval and plan
         # sealing follow. No later creative styling can resize these regions.
-        if template_selection is not None and template_selection.template.rail_grammar:
-            from src._3_creative.style.serif_subject import resolve_subject_regions
-            states, serif_compositor, subject_records = resolve_subject_regions(
-                states, plans, video_info, resolved_style, resolved_layout, analyses,
-                composition_policy)
-            occlusion_decisions = serif_compositor.get("occlusion_decisions", [])
-            creative_diagnostics["serif_subject_regions"] = subject_records
-
         if style_behavior.progressive_reveal:
             _validate_state_coverage(words, states, progressive=True)
         else:
             _validate_state_coverage(words, states)
-        if (config.behind_subject and analyses and placement_plans
-                and not (template_selection is not None and template_selection.template.rail_grammar)):
+        if config.behind_subject and analyses and placement_plans:
             try:
                 representative_states = _representative_caption_states(
                     plans,
@@ -1804,9 +1753,6 @@ def run_pipeline(
                 mask_dilate=config.behind_subject_mask_dilate,
                 mask_blur=config.behind_subject_mask_blur,
                 occlusion_diagnostics=config.caption_diagnostics)
-        if template_selection is not None and template_selection.template.rail_grammar:
-            from src._3_creative.style.serif_occlusion import compile_headline_occlusion
-            compositor_settings = compile_headline_occlusion(states, plans, video_info, analyses, subject_records)
         if template_selection is not None and template_selection.template.keyframe_motion:
             # Saved with the plan, so replay exports on the same exact clock.
             compositor_settings = {**compositor_settings, "frame_exact_output": True}
@@ -1822,7 +1768,7 @@ def run_pipeline(
             video_info=video_info, source_video=input_path, composition=composition_policy,
             safety={key: creative_diagnostics[key] for key in
                 ("contrast_adaptations", "local_readability", "block_readability", "cut_tail_trimming",
-                 "subject_palette", "final_geometry", "serif_subject_regions")
+                 "subject_palette", "final_geometry")
                 if key in creative_diagnostics}, compositor=compositor_settings, visual_style=visual_style_plan,
             speech_provenance=creative_diagnostics.get("speech"))
         states = list(creative_plan.approved_states)
