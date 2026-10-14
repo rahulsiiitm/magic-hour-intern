@@ -149,6 +149,14 @@
           "offset_seconds": 0.0,
           "alignment": "aligned (audio envelope cross-correlation, confidence 1.0)",
           "media": "1282x720, 30 fps, 119.59 s, h264 Main yuvj420p, vendor watermark"
+        },
+        {
+          "vendor": "captiks",
+          "path": "outputs/four_way_request_inputs/breaking_habits/captiks.mp4",
+          "sha256": "1363be7621f56ecd6f908e0cfa7f9a6a9347a844cbe37a8257320dfb7fa216f8",
+          "offset_seconds": 0.04,
+          "alignment": "aligned (audio envelope cross-correlation, confidence 0.996)",
+          "media": "1920x1078, 33.76 fps, 119.68 s, h264 High yuvj420p"
         }
       ],
       "competitor_offset_definition": "export_timestamp = source_timestamp + offset_seconds (from outputs/four_way_comparison/alignment_report.json)",
