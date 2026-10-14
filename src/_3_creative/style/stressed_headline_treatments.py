@@ -348,8 +348,14 @@ def _legible(fitted, authored, min_support=FACE_SIDE_MIN_SUPPORT):
     head = set(authored.primary_span)
     support = [w.scale for k, w in enumerate(fitted.resolved_word_styles) if k not in head]
     big = [w.scale for k, w in enumerate(fitted.resolved_word_styles) if k in head]
+    # The headline keeps twice the support, or its authored ratio when a long
+    # height-capped headline was already closer than that.
+    authored_support = max((w.scale for k, w in enumerate(authored.resolved_word_styles) if k not in head),
+                           default=0.)
+    authored_big = min((w.scale for k, w in enumerate(authored.resolved_word_styles) if k in head), default=0.)
+    ratio = min(MIN_HEADLINE_RATIO, authored_big / authored_support if authored_support else MIN_HEADLINE_RATIO)
     return (all(s >= SUPPORT_SCALE * min_support for s in support)
-            and all(b >= 2 * max(support, default=0.) for b in big))
+            and all(b >= ratio * .999 * max(support, default=0.) for b in big))
 
 
 def _fit_close_up_block(plan, video, style, layout, composition, max_width):
@@ -390,10 +396,24 @@ def plan_stressed_headline_face_side(plans, template, *, style, layout, video_in
     decided = set()
     from src._4_layout.resolved_caption_fit import minimum_readable_font_size
     floor = minimum_readable_font_size(video_info)
-    for ratio in (*LANDSCAPE_FACE_SIDE_WIDTHS, *CLOSE_UP_FACE_SIDE_WIDTHS):
+    # A block whose frames hold two faces (typically one spanning a cut into a
+    # wide shot) keeps the reading line on its own instead of holding its
+    # whole epoch off the speaker's side.
+    probe = PlacementPlanner(video_info, layout, production=True, occupancy_track=occupancy_track,
+                             face_side_only=True, safe_area=safe_area, motion_padding=motion_padding)
+    ambiguous = {i for indices, contexts in probe.fixed_face_side_epochs(plans, analyses)
+                 for i, c in zip(indices, contexts) if c['speaker_ambiguous']}
+    kept = [i for i in range(len(plans)) if i not in ambiguous]
+    for i in ambiguous:
+        reasons[i] = 'pastor:reading-line:ambiguous-speaker'
+    # Beside the face first at every width; then, for close-ups still on the
+    # face, the planner's verified lower band (clear of faces and source text).
+    passes = [(ratio, False) for ratio in (*LANDSCAPE_FACE_SIDE_WIDTHS, *CLOSE_UP_FACE_SIDE_WIDTHS)]
+    passes += [(ratio, True) for ratio in (*LANDSCAPE_FACE_SIDE_WIDTHS, *CLOSE_UP_FACE_SIDE_WIDTHS)]
+    for ratio, band in passes:
         narrow = ratio in CLOSE_UP_FACE_SIDE_WIDTHS
-        if narrow and not any(close_up[i] and i not in decided for i in range(len(plans))):
-            break
+        if (narrow or band) and not any(close_up[i] and i not in decided for i in kept):
+            continue
         # Close-up passes refit only blocks of still-undecided epochs.
         fitted = [(_fit_close_up_block(p, video_info, style, layout, template.composition,
                                        max_width=round(video_info.width * ratio))
@@ -403,22 +423,39 @@ def plan_stressed_headline_face_side(plans, template, *, style, layout, video_in
                   for i, p in enumerate(plans)]
         planner = PlacementPlanner(video_info, layout, production=True, occupancy_track=occupancy_track,
                                    face_side_only=True, safe_area=safe_area, motion_padding=motion_padding)
-        face = planner.plan_fixed_face_side(fitted, analyses, [measure(p) for p in fitted])
-        for group in _face_side_epochs(face):
+        subset = [fitted[i] for i in kept]
+        placed = planner.plan_fixed_face_side(subset, analyses, [measure(p) for p in subset])
+        face = list(reading_line)
+        for k, i in enumerate(kept):
+            face[i] = placed[k]
+        for group in ([kept[k] for k in g] for g in _face_side_epochs(placed)):
             if decided & set(group):
                 continue
             if not any(pushed[i] for i in group):
                 decided |= set(group)  # the top line is clear of faces here
                 continue
-            if narrow and not any(close_up[i] for i in group):
+            if (narrow or band) and not any(close_up[i] for i in group):
+                continue
+            if band:
+                # Verified lower band: every block clear, same size limits.
+                if all(not face[i].placement.name.startswith('FACE_') and not face[i].degraded
+                       for i in group) and all(
+                        _legible(fitted[i], plans[i], CLOSE_UP_MIN_SCALE) and all(
+                            round(style.font_size * w.scale) >= floor for w in fitted[i].resolved_word_styles)
+                        for i in group):
+                    for i in group:
+                        out_plans[i], out_placements[i] = fitted[i], face[i]
+                        reasons[i] = f'pastor:close-up-band:width={ratio:g}'
+                    decided |= set(group)
                 continue
             why = next((('no-reliable-face' if not face[i].person_present else
                          'does-not-fit-beside-face' if not face[i].placement.name.startswith('FACE_') else
                          'degraded' if face[i].degraded else 'multiple-faces')
                         for i in group if not (face[i].placement.name.startswith('FACE_') and not face[i].degraded
                         and _single_confident_face(analyses, face[i].display_start, face[i].display_end))), None)
-            if why is None and not all(_legible(fitted[i], plans[i], CLOSE_UP_MIN_SCALE if narrow
-                                                else FACE_SIDE_MIN_SUPPORT) for i in group):
+            # Close-up epochs may shrink to the close-up floor at any width.
+            shrink = CLOSE_UP_MIN_SCALE if narrow or any(close_up[i] for i in group) else FACE_SIDE_MIN_SUPPORT
+            if why is None and not all(_legible(fitted[i], plans[i], shrink) for i in group):
                 why = 'support-too-small'
             if why is None and any(round(style.font_size * w.scale) < floor
                                    for i in group for w in fitted[i].resolved_word_styles):

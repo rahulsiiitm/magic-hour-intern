@@ -347,6 +347,14 @@ def test_landscape_face_side_only_for_blocks_a_face_pushes_off_the_top_line():
     ratio = next(iter(ratios))
     assert ratio < 1
     assert _legible(narrow, plan, CLOSE_UP_MIN_SCALE) == (ratio >= CLOSE_UP_MIN_SCALE)
+    # A long height-capped headline under 2x its support keeps its own ratio.
+    head = set(plan.primary_span)
+    close = replace(plan, resolved_word_styles=tuple(replace(w, scale=1.8) if k in head else replace(w, scale=1.)
+                                                     for k, w in enumerate(plan.resolved_word_styles)))
+    assert _legible(close, close)
+    squeezed = replace(close, resolved_word_styles=tuple(replace(w, scale=1.5) if k in head else w
+                                                         for k, w in enumerate(close.resolved_word_styles)))
+    assert not _legible(squeezed, close)
 
 
 def test_headline_words_pop_at_full_opacity_when_spoken_after_support():

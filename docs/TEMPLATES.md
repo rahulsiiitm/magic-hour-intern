@@ -650,11 +650,17 @@ reference recreation.
   34% of the frame width. The epoch moves only when every block fits beside
   the single confident face, support keeps at least 90% of its size and the
   headline stays at least twice the support. Otherwise it keeps the reading
-  line. A close-up epoch that still does not fit then tries 28% down to 18%
-  of the frame width in 1% steps, shrinking every role of the block together
-  (no headline-only shrink, so the headline stays twice the support) to at
-  least 60% of its authored size and never below the readable type floor
-  (`font-below-readable-floor`). Each block records
+  line. In a close-up epoch support may shrink to 60% of its authored size
+  at any width; if it still does not fit, it tries 28% down to 18% of the
+  frame width in 1% steps, shrinking every role of the block together, never
+  below the readable type floor (`font-below-readable-floor`). If nothing
+  fits beside the face, the planner's verified lower band (clear of faces and
+  source text) is used at the same limits (`pastor:close-up-band`). The
+  headline keeps twice the support, or its authored ratio when a long
+  height-capped headline was already closer. A block whose frames hold two
+  confident faces (typically one spanning a cut into a wide shot) keeps the
+  reading line on its own (`pastor:reading-line:ambiguous-speaker`) rather
+  than holding its whole epoch off the speaker's side. Each block records
   `pastor:face-side:width=<ratio>` or `pastor:reading-line[:<reason>]`.
   Portrait is unchanged.
 - Persistent source text uses the shared sampled-luma occupancy detector,
