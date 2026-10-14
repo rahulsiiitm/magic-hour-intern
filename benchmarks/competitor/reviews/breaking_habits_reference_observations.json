@@ -9,7 +9,7 @@
     "All exports carry vendor watermarks; Submagic is a 596x336 'Low res preview' trimmed to 106.97 s with a low-confidence alignment offset.",
     "The preset/template name used in each vendor editor is not recorded.",
     "10 fps strips cannot resolve sub-100 ms easing; full-frame-rate analysis is still required.",
-    "No Captiks export or other evidence exists locally."
+    "Captiks is a 1920x1078 export with a 'Captik' watermark."
   ],
   "vendors": {
     "opusclip": {
@@ -44,6 +44,17 @@
       ],
       "assumptions": ["The textured letters come from either an image fill or text placed behind the subject with a mask; not determined."],
       "unknown": ["font family", "fill mechanism", "entrance animation", "grouping rules", "behavior in 9:16"]
+    },
+    "captiks": {
+      "observed": [
+        "Groups of one to three words, uppercase, heavy condensed sans-serif.",
+        "Every word in a group is the same lime green; no active-word highlight. Sampled about #9AE93F at source 33.3 s.",
+        "Centered horizontally and low in 16:9: caption band at about 82-87% of frame height, cap height about 5% of frame height.",
+        "Groups replace each other with a hard cut at 10 fps.",
+        "Captions overlap the source's subscribe card instead of moving around it."
+      ],
+      "assumptions": ["A thin dark outline or shadow may be present; not resolved at the sampled scale."],
+      "unknown": ["font family", "entrance animation at full frame rate", "grouping rules", "behavior in 9:16"]
     }
   },
   "existing_template_reference_artifacts": {
