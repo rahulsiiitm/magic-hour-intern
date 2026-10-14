@@ -26,11 +26,11 @@ SMALL_MIN_EM = .3
 # (Skia): the outline is stroked with a total width of 1/24 of the font size
 # at 9px, easing to 1/32 at 36px and above, i.e. half of that on each side.
 SYNTHETIC_BOLD_KEYS = ((9., 1 / 24), (36., 1 / 32))
-# Landscape only (portrait stays the reference): small words shrunk below
-# .7em are unreadable at phone size (audited on the landscape benchmark
-# windows). They keep .7em and wrap into balanced rows within the anchor
-# width instead.
-LANDSCAPE_SMALL_MIN_EM = .7
+# Small words shrunk below .7em are unreadable at phone size (audited on the
+# landscape benchmark windows; revision 3 applies it in portrait too, where
+# the reference's .3em floor left top-line words about 1% of the frame tall).
+# They keep .7em and wrap into balanced rows within the anchor width instead.
+SMALL_READABLE_MIN_EM = .7
 # Plain blocks are one row: the reference splits into one line (maxLines 1)
 # and its shrink-to-fit segment never wraps it; final geometry approval scales
 # a row wider than the safe area. Its .2em column gap is the template's word
@@ -111,9 +111,9 @@ def compile_anchor_word_treatments(plans, template, *, style, layout, video_info
         reasons = []
         if anchored:
             small = small_scale(len(" ".join(text for text in texts if text)), anchor_chars)
-            balanced = landscape and small < LANDSCAPE_SMALL_MIN_EM
+            balanced = small < SMALL_READABLE_MIN_EM
             if balanced:
-                small, reasons = LANDSCAPE_SMALL_MIN_EM, ['anchor-word:landscape-min-small']
+                small, reasons = SMALL_READABLE_MIN_EM, ['anchor-word:min-small']
             small *= k
             roles = tuple(ResolvedWordStyle(anchor_face, anchor_scale(anchor_chars) * k, style.font_color,
                                             uppercase=True, blend_mode="difference")

@@ -10,7 +10,7 @@ The public renderer-generation selector has been removed.
 | `normal-subtitle` | Restrained body typography and conventional safe placement | Stable: conventional Normal mode |
 | `redline_kinetic` | Subject-aware placement, kinetic support/hero treatment and red accent | Conditional: revision 8; bounded placement fallbacks; product acceptance pending |
 | `sara` | tscaps Sara recreation: IM Fell English, glow stack, balanced rows, per-word fade | Conditional: revision 3 design accepted; not production certified |
-| `milo` | tscaps Milo recreation: Lobster small words over a giant Anton difference-blended last word; landscape face-side composition | Conditional: revision 2 design accepted; Studio and CLI; not production certified |
+| `milo` | tscaps Milo recreation: Lobster small words over a giant Anton difference-blended last word; landscape face-side composition | Conditional: revision 3 (readability); Studio and CLI; not production certified |
 | `ezra` | tscaps Ezra recreation: left-aligned Inter lines around one isolated Playfair Display word; landscape face-side composition | Conditional: revision 2 experiment; Studio and CLI; acceptance pending |
 | `glow_script` | VEED glow + script word recreation: one centred white Inter Bold line with a black bloom and an occasional Pinyon Script word | Conditional: revision 1 experiment; Studio and CLI; human review against the VEED export pending |
 | `pastor` | A huge yellow Anton headline on every block over short lower-case support, top reading line, pop-from-below headline motion | Conditional: revision 2 experiment; Studio and CLI; degrades on crowded close-ups with oversized headlines |
@@ -373,17 +373,23 @@ Recreates tscaps `templates/milo` (MIT, commit 9a34f7e: `template.json`,
 - Anchor word: always the block's last word, when the block has 2+ words and
   it has 3+ characters. Anton, upper case, `clamp(2, 27 / chars, 4.5)` em, white
   with a per-word difference blend (`ResolvedWordStyle.blend_mode`), so the
-  letters show the inverted video; no shadow. Small words share one size,
+  letters show the inverted video. Revision 3: the anchor keeps the template's
+  soft black shadow on the normal layer, so inverted letters keep a dark edge
+  on mid-grey video where the inversion alone turns grey (the reference has
+  no anchor shadow). Small words share one size,
   `clamp(.3, clamp(2L, 27, 4.5L) / (block chars - L), 1)` em, wrap within the
   anchor's width and are spread across it (`justify` rows); each row uses its CSS
   line box (`line_box_em`, line-height 1.1 small / .95 anchor). Other blocks are
   one plain centred Lobster row with .2em gaps that never wraps (scaled only
   to fit the safe area). A row containing one word has a minimum authored size
   of 4.5% of frame height, including a single small support word above the anchor.
-  The reference scales for multiword support rows remain unchanged.
+  Small words never go below .7em (revision 3, both orientations; revision 2
+  applied this in landscape only): below it they keep .7em and wrap into
+  balanced rows within the anchor width (`anchor-word:min-small`), where the
+  reference's .3em floor left top-line words about 1% of the frame tall.
 - The difference blend is always on: the anchor always shows the inverted
   video, and the readability pass adds no adaptive shadow, edge, backing or
-  solid-fill fallback (the shadow and the blend are the template's own
+  solid-fill fallback (the constant anchor shadow above is part of the look) (the shadow and the blend are the template's own
   readability device), so the look never switches per word or shot.
 - Segmentation: clause punctuation then at most 35 characters; trailing
   `. , ; : …` removed for display; gap-free 1 s hold; the whole block shows at
@@ -419,8 +425,6 @@ Revision 2, landscape only (portrait output is frame-identical to revision 1):
   anchor would sit on mid-grey (|255 - 2B| < 64 over more than 40% of its row,
   and 15 points worse than the reading line): a white difference anchor turns
   grey there.
-- Small words shrunk below .7em keep .7em and wrap into balanced rows within
-  the anchor width.
 
 Status: revision 2 is DESIGN COMPLETE with CONDITIONAL ACCEPTANCE after
 review of the five comparison sheets (2026-10-10); it is not certified for
