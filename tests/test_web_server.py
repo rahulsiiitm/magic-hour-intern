@@ -36,13 +36,13 @@ def test_manual_preset_overrides_creative_auto_template(tmp_path):
     config = build_pipeline_config(
         Path("input.mp4"),
         tmp_path / "output.mp4",
-        {"engine": "creative", "preset": "handwritten_hero"},
+        {"engine": "creative", "preset": "sara"},
         device="cpu",
         compute_type="int8",
     )
 
     assert config.auto_classify_content is True
-    assert config.caption_style_preset == "handwritten_hero"
+    assert config.caption_style_preset == "sara"
 
 
 def test_normal_does_not_enable_profile_routing(tmp_path):

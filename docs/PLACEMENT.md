@@ -98,7 +98,6 @@ the frame tall is treated as a background plane (desk, floor), not an overlay,
 for this planner only. A block taller than the space to the platform safe area
 is clamped upward on the same axis.
 
-Handwritten retains its existing subject-aware planner and safety gates.
 Other templates retain their candidate vocabulary and analysis behavior.
 Layer 3 owns placement; Layer 4 owns measured text fitting and wrapping.
 

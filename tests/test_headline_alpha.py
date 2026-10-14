@@ -5,7 +5,6 @@ import cv2
 import numpy as np
 from PIL import Image
 
-from test_serif_rail import context
 from src.core.models import (VideoInfo, RenderedWord, SubtitleState, ResolvedDecorationLine,
                              FrameAnalysis, Caption, Word, CaptionPlan, CaptionStyle, Tone, OcclusionDecision)
 from src._4_layout.text_measurement import measure_rendered_word_bounds
@@ -14,12 +13,21 @@ from src._5_render.compositor import _clip_final_headline_raster, compose
 
 
 def raster_fixture():
-    v,t,s,_,_=context(VideoInfo(640,480,15,.6))
     from src._3_creative.typography.typography import FONT_REGISTRY
+    from src.core.models import StyleConfig, LayoutConfig
+    from src._4_layout.layout import resolve_visual_config
+    v=VideoInfo(640,480,15,.6)
+    from dataclasses import replace
+    s,_=resolve_visual_config(v,StyleConfig(style_v3=True),LayoutConfig())
+    # Plain type: the headline-block plans this replays carry no glow or edge.
+    s=replace(s,black_glow_enabled=False,optical_core_glow_enabled=False,white_glow_enabled=False,
+              outline_width=0,outline_alpha=0,backplate_enabled=False,backplate_alpha=0,
+              opening_fade_duration_ms=0,caption_enter_enabled=False)
+    # A serif headline over sans support (saved headline-block plans replay this).
     head=RenderedWord('KEYWORD',30,80,scale=1.3,raw_start=0.,raw_end=.6,
-                      resolved_font_path=str(FONT_REGISTRY[t.preset.hero_font].path),resolved_color=s.font_color)
+                      resolved_font_path=str(FONT_REGISTRY['cormorant_garamond_semibold'].path),resolved_color=s.font_color)
     support=RenderedWord('SUPPORT CAPTIONS',30,350,scale=.52,raw_start=0.,raw_end=.6,
-                         resolved_font_path=str(FONT_REGISTRY[t.preset.primary_font].path),resolved_color=s.font_color)
+                         resolved_font_path=str(FONT_REGISTRY['inter_medium'].path),resolved_color=s.font_color)
     state=SubtitleState([head,support],0.,.6,decoration_lines=(ResolvedDecorationLine(20,600,190,2,s.font_color),))
     raster=SubtitleRenderer(v,s).render(state)
     bounds=measure_rendered_word_bounds(s,head)
@@ -85,23 +93,3 @@ def test_actual_export_clips_keyword_and_preserves_front_support(tmp_path):
     assert ok
     y,x=np.argwhere((alpha>250)&(mask==255)&(region>0))[0]
     assert pixels[y,x].min()>220
-
-
-def test_operation_is_persisted_and_old_saved_execution_does_not_opt_in(tmp_path):
-    from src._3_creative.planning.creative_plan_compiler import compile_creative_plan,finalize_creative_plan
-    from src._3_creative.creative_plan_io import save_creative_plan,load_creative_plan
-    from src._3_creative.creative_plan_replay import compose_creative_plan
-    from test_serif_subject import fixture
-    v,t,s,l,plans,states,frames=fixture()
-    source=tmp_path/'source.mp4';source.write_bytes(b'source')
-    draft=compile_creative_plan(plans,v,style=s,layout=l,template=t)
-    for enabled in (False,True):
-        settings={'foreground_alpha_clipping':True} if enabled else {}
-        p=finalize_creative_plan(draft,states=states,plans=plans,style=s,layout=l,
-                                video_info=v,source_video=source,compositor=settings)
-        file=tmp_path/f'{enabled}.json';save_creative_plan(p,file);loaded=load_creative_plan(file)
-        calls=[]
-        with patch('src._3_creative.style.serif_subject.resolve_subject_regions',side_effect=AssertionError('placement changed')):
-            compose_creative_plan(loaded,source,tmp_path/'out.mp4',v,compose_fn=lambda **kw:calls.append(kw))
-        assert calls[0].get('foreground_alpha_clipping',False)==enabled
-        assert calls[0]['states']==list(p.approved_states)

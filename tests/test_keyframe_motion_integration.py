@@ -49,17 +49,10 @@ def test_motion_padding_covers_the_template_preset():
     assert left == right == 25 and top == bottom == 12
 
 
-def test_experimental_template_is_redline_plus_keyframe_motion_only():
-    template_id = "redline_keyframe_motion"
-    assert template_id in EXPERIMENTAL_TEMPLATE_IDS
-    experiment, redline = TEMPLATE_CATALOG[template_id], TEMPLATE_CATALOG["redline_kinetic"]
-    assert experiment.keyframe_motion == "kinetic_punch"
-    # Only experiments carry keyframe motion; launch templates keep their layout reveal.
+def test_only_experimental_templates_carry_keyframe_motion():
+    # Launch templates keep their layout reveal.
     assert all(spec.keyframe_motion is None for key, spec in TEMPLATE_CATALOG.items()
                if key not in EXPERIMENTAL_TEMPLATE_IDS)
-    from dataclasses import fields
-    differing = {f.name for f in fields(redline) if getattr(redline, f.name) != getattr(experiment, f.name)}
-    assert differing == {"template_id", "version", "keyframe_motion"}
 
 
 def _plan(words):

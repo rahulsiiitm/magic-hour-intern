@@ -44,7 +44,7 @@ def test_current_template_registry_has_only_product_ids():
     ('src/_5_render', {
         'ContentCategory', 'FontCategory', 'VideoGenre', 'MotionStylePlan',
         'MotionProvenance', 'adapt_template_plans', 'TEMPLATE_CATALOG',
-        'inline_accent',
+        'redline_kinetic',
     }),
 ])
 def test_runtime_layers_do_not_reinterpret_creative_decisions(relative_path, forbidden):

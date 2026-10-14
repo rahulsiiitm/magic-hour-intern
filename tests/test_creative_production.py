@@ -194,7 +194,7 @@ def test_optional_visual_dependencies_do_not_block_creative_fallback():
             VisualDensity.MEDIUM, VisualCharacter.NEUTRAL)
 
 
-@pytest.mark.parametrize("template", ["inline_accent", "handwritten_hero", "redline_kinetic"])
+@pytest.mark.parametrize("template", ["sara", "redline_kinetic"])
 def test_resolved_template_blocks_late_creative_and_palette_replacement(tmp_path, template):
     with patch("src.pipeline.select_creative_style", side_effect=AssertionError("late style replacement")), \
          patch("src._3_creative.palette.subject_palette.run_subject_palette", side_effect=AssertionError("late palette replacement")):
@@ -224,12 +224,12 @@ def test_resolved_template_blocks_late_creative_and_palette_replacement(tmp_path
 def test_manual_template_remains_authoritative_with_content_classification(tmp_path):
     text = "Today we discuss the process and the report"
     classified, rendered_classified = run_real_components(tmp_path, ContentCategory.PODCAST_INTERVIEW,
-                                                        text, auto=True, template="inline_accent")
+                                                        text, auto=True, template="sara")
     manual, rendered_manual = run_real_components(tmp_path, ContentCategory.PODCAST_INTERVIEW, text,
-                                                template="inline_accent")
+                                                template="sara")
     assert classified.resolved_style == manual.resolved_style
-    assert classified.creative_plan.template_id == manual.creative_plan.template_id == "inline_accent"
-    assert classified.creative_plan.template_revision == manual.creative_plan.template_revision == 2
+    assert classified.creative_plan.template_id == manual.creative_plan.template_id == "sara"
+    assert classified.creative_plan.template_revision == manual.creative_plan.template_revision == 3
     assert rendered_classified["states"] == rendered_manual["states"]
 
 
@@ -255,8 +255,7 @@ def test_contextual_planning_cannot_override_template(tmp_path):
     assert diagnostics.caption_style_preset == "redline_kinetic"
 
 
-@pytest.mark.parametrize("template", ["inline_accent", "serif_rail", "stacked_condensed",
-                                      "handwritten_hero", "redline_kinetic", "monochrome_microtype"])
+@pytest.mark.parametrize("template", ["sara", "redline_kinetic"])
 def test_saved_manual_plan_reproduces_initial_execution_without_inference(tmp_path, template):
     from src._3_creative.creative_plan_io import load_creative_plan, save_creative_plan
     from src._3_creative.creative_plan_replay import render_from_creative_plan
@@ -309,7 +308,7 @@ def test_finalized_plan_is_detached_and_rejects_reinterpretation(tmp_path):
     from src._3_creative.creative_plan_replay import build_states_from_creative_plan
     from src._3_creative.planning.creative_plan_compiler import finalize_creative_plan
     diagnostics, initial = run_real_components(tmp_path, ContentCategory.PRODUCT_TECH,
-        "The display has incredible performance", template="handwritten_hero")
+        "The display has incredible performance", template="sara")
     final = diagnostics.creative_plan
     copy = final.approved_states
     copy[0].rendered_words[0].x += 999
@@ -331,7 +330,7 @@ def test_finalized_plan_is_detached_and_rejects_reinterpretation(tmp_path):
 
 def test_no_speech_still_finalizes_an_empty_execution_plan(tmp_path):
     diagnostics, captured = run_real_components(tmp_path, ContentCategory.OTHER,
-                                                "", template="handwritten_hero")
+                                                "", template="sara")
     assert diagnostics.creative_plan.approved_states == ()
     assert captured["states"] == []
     assert diagnostics.creative_plan.source_sha256

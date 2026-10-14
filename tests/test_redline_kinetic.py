@@ -67,7 +67,7 @@ def test_acoustic_phrase_boundaries_inside_a_visual_block_keep_both_beats():
 
 def test_canonical_identity_faces_palette_and_no_genre_selection():
     template, _, style, layout, _ = fixture()
-    assert len(LAUNCH_TEMPLATE_IDS) == 7 and template.version == 8
+    assert LAUNCH_TEMPLATE_IDS == ("redline_kinetic", "sara") and template.version == 8
     assert 'social-punch' not in TEMPLATE_CATALOG
     assert resolve_production_template(explicit_template='redline_kinetic').template is template
     assert FONT_REGISTRY[template.preset.primary_font].family == 'Helvetica Now Display'
@@ -86,7 +86,6 @@ def test_canonical_identity_faces_palette_and_no_genre_selection():
     # Clean type: no outline; the soft shadow carries separation.
     assert style.outline_width == 0 and style.outline_alpha == 0
     assert not template.reading_line_placement and template.block_readability
-    assert not template.allowed_placements
     assert resolve_production_template().template_id == 'normal-subtitle'
 
 

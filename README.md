@@ -109,16 +109,10 @@ NORMAL is a product mode; CREATIVE renders one explicitly selected template.
 | `normal-subtitle` | Restrained body typography, conventional safe placement | Normal mode |
 | `redline_kinetic` | Face-side kinetic support/hero text with a red key word | Revision 8 |
 | `sara` | IM Fell English with a shade, grey haze and black bloom, balanced rows, per-word fade | Revision 3, conditionally accepted |
-| `inline_accent` | Inline typography with a bounded active-word accent | Draft |
-| `serif_rail` | Separated support/headline groups on a subject-aware rail | Draft |
-| `stacked_condensed` | Condensed stacked block with Difference blending | Draft |
-| `handwritten_hero` | Handwritten body with a rare lime display-script hero | Draft (revision 3) |
-| `monochrome_microtype` | Quiet small typography with polarity protection | Draft |
 | `milo` | Lobster small words over a giant Difference-blended Anton last word | In review, CLI only |
 | `ezra` | Left-aligned Inter lines around one isolated Playfair Display word | In review, CLI only |
 | `glow_script` | VEED-style glowing white Inter line beside or over the speaker with an occasional Pinyon Script word | Experiment, CLI only |
 | `pastor` | A huge yellow Anton headline on every block over short lower-case support, top of frame | Experiment, CLI only |
-| `redline_keyframe_motion` | Redline plus the `kinetic_punch` keyframe preset | Experiment, CLI only |
 
 Template details, revisions and known limitations live in
 [Current templates](docs/TEMPLATES.md).
@@ -206,7 +200,7 @@ python -m src short.mp4 -o reel.mp4 --caption-style-preset redline_kinetic --pre
 **Guide recognition** for names and jargon, and export an `.srt` as well:
 
 ```powershell
-python -m src talk.mp4 -o talk_captioned.mp4 --caption-style-preset inline_accent --whisper-prompt "Smriti Mandhana, Magic Hour" --export-srt
+python -m src talk.mp4 -o talk_captioned.mp4 --caption-style-preset sara --whisper-prompt "Smriti Mandhana, Magic Hour" --export-srt
 ```
 
 **Replay a reviewed result.** Every creative export writes a plan next to the
