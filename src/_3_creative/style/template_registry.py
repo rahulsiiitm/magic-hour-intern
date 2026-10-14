@@ -25,6 +25,8 @@ class CaptionTemplateSpec:
     """
     template_id: str
     preset: CaptionStylePreset
+    # Product name shown in Studio (and anywhere a template is offered).
+    label: str = ""
     composition: CaptionCompositionPolicy = CaptionCompositionPolicy()
     version: int = TEMPLATE_REGISTRY_VERSION
     listed: bool = False
@@ -122,7 +124,7 @@ TEMPLATE_CATALOG = {
     if name.value in (*LAUNCH_TEMPLATE_IDS, "normal-subtitle")
 }
 TEMPLATE_CATALOG["redline_kinetic"] = CaptionTemplateSpec(
-    "redline_kinetic", CAPTION_STYLE_PRESETS[CaptionStylePresetName.REDLINE_KINETIC],
+    "redline_kinetic", CAPTION_STYLE_PRESETS[CaptionStylePresetName.REDLINE_KINETIC], "Redline",
     version=8, listed=True, palette_id=PaletteId.MOTORSPORT_RED, max_lines=3,
     composition=CaptionCompositionPolicy(caption_width_ratio=.38),
     default_placement=PlacementPolicyType.BOTTOM_CENTER_SAFE,
@@ -144,7 +146,7 @@ TEMPLATE_CATALOG["redline_kinetic"] = CaptionTemplateSpec(
 # Recreates tscaps templates/sara (MIT): template.json and style.scss at
 # commit 9a34f7e. Only the reading line moves, and only for verified conflicts.
 TEMPLATE_CATALOG["sara"] = CaptionTemplateSpec(
-    "sara", CAPTION_STYLE_PRESETS[CaptionStylePresetName.SARA],
+    "sara", CAPTION_STYLE_PRESETS[CaptionStylePresetName.SARA], "Sara",
     version=3, listed=True, max_lines=3,
     # line-height: 1 over IM Fell's hhea metrics (ascent 1854, descent 744 of
     # 2048 units) gives a .771/.229 em line box. Words are inline blocks
@@ -169,17 +171,17 @@ TEMPLATE_CATALOG["sara"] = CaptionTemplateSpec(
         provenance=MotionProvenance(source="preset", reasons=("template:sara",))),
 )
 
-# Experiments: not in LAUNCH_TEMPLATE_IDS (the Studio product list); explicit
-# CLI selection only.
+# Experiments: offered in Studio and the CLI, marked as experiments, until
+# promoted into LAUNCH_TEMPLATE_IDS.
 EXPERIMENTAL_TEMPLATE_IDS = ("milo", "ezra", "glow_script", "pastor")
 
 # Experiment (tscaps reference recreation). Owner: Milo template thread.
 # Recreates tscaps templates/milo (MIT): template.json and style.scss at commit
-# 9a34f7e. Status: explicit CLI selection only.
+# 9a34f7e. Status: experiment (Studio and CLI).
 # Exit: PROMOTE into LAUNCH_TEMPLATE_IDS after the template-window benchmark
 # against the reference preview plus human review pass, otherwise DELETE.
 TEMPLATE_CATALOG["milo"] = CaptionTemplateSpec(
-    "milo", CAPTION_STYLE_PRESETS[CaptionStylePresetName.MILO],
+    "milo", CAPTION_STYLE_PRESETS[CaptionStylePresetName.MILO], "Milo",
     version=2, listed=True, max_lines=4, landscape_face_side=True,
     # Plain rows: .2em flex column gap over Lobster's .217em space x .9.
     composition=CaptionCompositionPolicy(word_spacing_multiplier=1.024),
@@ -203,12 +205,12 @@ TEMPLATE_CATALOG["milo"] = CaptionTemplateSpec(
 
 # Experiment (tscaps reference recreation). Owner: Ezra template thread.
 # Recreates tscaps templates/ezra (MIT): template.json and style.scss at commit
-# 9a34f7e. Status: explicit CLI selection only, like milo. Revision 2 changes
+# 9a34f7e. Status: experiment (Studio and CLI). Revision 2 changes
 # landscape only: larger type and Milo's face-side composition policy.
 # Exit: PROMOTE into LAUNCH_TEMPLATE_IDS after the template-window benchmark
 # against the reference preview plus human review pass, otherwise DELETE.
 TEMPLATE_CATALOG["ezra"] = CaptionTemplateSpec(
-    "ezra", CAPTION_STYLE_PRESETS[CaptionStylePresetName.EZRA],
+    "ezra", CAPTION_STYLE_PRESETS[CaptionStylePresetName.EZRA], "Ezra",
     version=2, listed=True, max_lines=6, landscape_face_side=True,
     # Words are inline blocks .08em margins apart (.16em): .692 of the
     # .9 x .257em measured Inter space.
@@ -240,12 +242,12 @@ TEMPLATE_CATALOG["ezra"] = CaptionTemplateSpec(
 # a neighbour), held on a top reading line that moves only for verified
 # face/occupancy conflicts. Headline words pop in from below. Revision 2:
 # headline on every block, fitted to the frame width; larger support.
-# Status: explicit CLI selection only, like milo.
+# Status: experiment (Studio and CLI).
 # Exit: PROMOTE into LAUNCH_TEMPLATE_IDS after the template-window benchmark
 # plus human review pass, otherwise DELETE the entry, preset, palette, motion
 # preset and treatment.
 TEMPLATE_CATALOG["pastor"] = replace(
-    TEMPLATE_CATALOG["redline_kinetic"], template_id="pastor",
+    TEMPLATE_CATALOG["redline_kinetic"], template_id="pastor", label="Pastor",
     preset=CAPTION_STYLE_PRESETS[CaptionStylePresetName.PASTOR],
     version=2, palette_id=PaletteId.PASTOR_YELLOW, max_lines=3,
     # Anton's narrow space nearly closes when two headline words pop; 1.3x
@@ -274,11 +276,11 @@ TEMPLATE_CATALOG["pastor"] = replace(
 # Experiment (VEED reference recreation). Owner: glow script template thread.
 # Recreates VEED's automatic "glow + script word" captions from the export
 # benchmarks/veed_outputs/tom_holland_social_anxiety_01.mp4 (preset name not
-# identified). Status: explicit CLI selection only, like ezra.
+# identified). Status: experiment (Studio and CLI).
 # Exit: PROMOTE into LAUNCH_TEMPLATE_IDS after human review against the VEED
 # export, otherwise DELETE.
 TEMPLATE_CATALOG["glow_script"] = CaptionTemplateSpec(
-    "glow_script", CAPTION_STYLE_PRESETS[CaptionStylePresetName.GLOW_SCRIPT],
+    "glow_script", CAPTION_STYLE_PRESETS[CaptionStylePresetName.GLOW_SCRIPT], "Glow Script",
     version=1, listed=True, max_lines=1,
     # Tight word gaps, as the reference's tracked-in lines.
     composition=CaptionCompositionPolicy(word_spacing_multiplier=.8),
@@ -304,6 +306,12 @@ TEMPLATE_CATALOG["glow_script"] = CaptionTemplateSpec(
         highlight_reveal_kind="fade", word_reveal_delay_ms=0, perceptual_word_offset_ms=0,
         provenance=MotionProvenance(source="preset", reasons=("template:glow_script",))),
 )
+
+TEMPLATE_CATALOG["normal-subtitle"] = replace(TEMPLATE_CATALOG["normal-subtitle"], label="Normal")
+
+# Every manual template Studio and the CLI offer: launch templates first, then
+# experiments (Studio marks those as experiments).
+MANUAL_TEMPLATE_IDS = (*LAUNCH_TEMPLATE_IDS, *EXPERIMENTAL_TEMPLATE_IDS)
 
 FALLBACK_TEMPLATE_ID = "normal-subtitle"
 

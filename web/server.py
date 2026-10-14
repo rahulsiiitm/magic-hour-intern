@@ -499,13 +499,16 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
         self.send_json(samples)
 
     def handle_presets(self):
-        from src._3_creative.style.template_registry import LAUNCH_TEMPLATE_IDS
+        from src._3_creative.style.template_registry import (
+            EXPERIMENTAL_TEMPLATE_IDS, MANUAL_TEMPLATE_IDS, TEMPLATE_CATALOG)
         presets = [
             {"id": "auto", "label": "Auto",
              "description": "Independent caption design (existing creative route)"},
-            *[{"id": template_id, "label": template_id.replace("-", " ").replace("_", " ").title(),
+            *[{"id": template_id,
+               "label": TEMPLATE_CATALOG[template_id].label
+                        + (" (experiment)" if template_id in EXPERIMENTAL_TEMPLATE_IDS else ""),
                "description": "Renderer-backed caption template"}
-              for template_id in LAUNCH_TEMPLATE_IDS],
+              for template_id in MANUAL_TEMPLATE_IDS],
         ]
         formats = [
             {"id": "auto", "label": "Auto Detect (Multimodal)", "description": "Infer content format from transcript and visual signals"},

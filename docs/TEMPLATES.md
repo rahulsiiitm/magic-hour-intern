@@ -1,7 +1,7 @@
 # Current caption templates
 
-NORMAL is a product mode. CREATIVE supports six manual templates: Redline and Sara
-in Studio, and four CLI-only experiments. Auto Designer
+NORMAL is a product mode. CREATIVE supports six manual templates, all offered in
+Studio and the CLI: Redline and Sara, and four experiments. Auto Designer
 is not implemented. Classification supplies context, not manual design selection.
 The public renderer-generation selector has been removed.
 
@@ -10,17 +10,23 @@ The public renderer-generation selector has been removed.
 | `normal-subtitle` | Restrained body typography and conventional safe placement | Stable: conventional Normal mode |
 | `redline_kinetic` | Subject-aware placement, kinetic support/hero treatment and red accent | Conditional: revision 8; bounded placement fallbacks; product acceptance pending |
 | `sara` | tscaps Sara recreation: IM Fell English, glow stack, balanced rows, per-word fade | Conditional: revision 3 design accepted; not production certified |
-| `milo` | tscaps Milo recreation: Lobster small words over a giant Anton difference-blended last word; landscape face-side composition | Conditional: revision 2 design accepted; CLI only; not production certified |
-| `ezra` | tscaps Ezra recreation: left-aligned Inter lines around one isolated Playfair Display word; landscape face-side composition | Conditional: revision 2 experiment; CLI only; acceptance pending |
-| `glow_script` | VEED glow + script word recreation: one centred white Inter Bold line with a black bloom and an occasional Pinyon Script word | Conditional: revision 1 experiment; CLI only; human review against the VEED export pending |
-| `pastor` | A huge yellow Anton headline on every block over short lower-case support, top reading line, pop-from-below headline motion | Conditional: revision 2 experiment; CLI only; degrades on crowded close-ups with oversized headlines |
+| `milo` | tscaps Milo recreation: Lobster small words over a giant Anton difference-blended last word; landscape face-side composition | Conditional: revision 2 design accepted; Studio and CLI; not production certified |
+| `ezra` | tscaps Ezra recreation: left-aligned Inter lines around one isolated Playfair Display word; landscape face-side composition | Conditional: revision 2 experiment; Studio and CLI; acceptance pending |
+| `glow_script` | VEED glow + script word recreation: one centred white Inter Bold line with a black bloom and an occasional Pinyon Script word | Conditional: revision 1 experiment; Studio and CLI; human review against the VEED export pending |
+| `pastor` | A huge yellow Anton headline on every block over short lower-case support, top reading line, pop-from-below headline motion | Conditional: revision 2 experiment; Studio and CLI; degrades on crowded close-ups with oversized headlines |
 
 Status vocabulary: **stable** describes the established conventional mode;
 **conditional** requires the stated review or content constraints; **unstable**
 has known unresolved behavior failures. These labels do not certify every input.
 
-`style/template_registry.py` owns identity, revisions, placement vocabulary,
-composition and motion. `style/caption_style_presets.py` supplies font/style
+`style/template_registry.py` owns identity, revisions, product labels,
+placement vocabulary, composition and motion. `MANUAL_TEMPLATE_IDS` (launch
+templates, then `EXPERIMENTAL_TEMPLATE_IDS`) is the one list Studio and the CLI
+offer; Studio marks experiments. Landscape face-side templates are placed by
+the grammar planner `template_adaptation.landscape_face_side_planner` returns,
+and every face-side placement then passes the shared readable-type floor
+(`resolved_caption_fit.below_readable_floor`, 4.5% of frame height) or keeps
+its reading line. `style/caption_style_presets.py` supplies font/style
 primitives. `style/template_adaptation.py` applies bounded emphasis and grammar;
 specialized treatment modules own measured group planning. The compiler records
 the selected identity/revision in CreativePlan.

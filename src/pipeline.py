@@ -1175,21 +1175,11 @@ def run_pipeline(
                                 planner_type = "reading-line"
                                 if (template_selection.template.landscape_face_side
                                         and video_info.width > video_info.height):
-                                    # Milo rev2 / Ezra rev2 / glow script: whole composition beside the
-                                    # speaker per shot epoch when it fits; else this reading line.
-                                    if template_selection.template.isolated_word_grammar:
-                                        from src._3_creative.style.isolated_word_treatments import (
-                                            plan_isolated_word_face_side as plan_face_side)
-                                    elif template_selection.template.stressed_headline_grammar:
-                                        # Pastor: only epochs a face pushes off the top line.
-                                        from src._3_creative.style.stressed_headline_treatments import (
-                                            plan_stressed_headline_face_side as plan_face_side)
-                                    elif template_selection.template.script_word_grammar:
-                                        from src._3_creative.style.script_word_treatments import (
-                                            plan_script_word_face_side as plan_face_side)
-                                    else:
-                                        from src._3_creative.style.anchor_word_treatments import (
-                                            plan_anchor_word_face_side as plan_face_side)
+                                    # Whole composition beside the speaker per shot epoch when it
+                                    # fits; else this reading line.
+                                    from src._3_creative.style.template_adaptation import (
+                                        landscape_face_side_planner)
+                                    plan_face_side = landscape_face_side_planner(template_selection.template)
                                     reading_plans, reading_placements = list(plans), list(placement_plans)
                                     plans, placement_plans = plan_face_side(
                                         plans, template_selection.template, style=resolved_style,
@@ -1199,11 +1189,10 @@ def run_pipeline(
                                             config.platform, video_info.width, video_info.height),
                                         reading_line=placement_plans,
                                         measure=placement_engine.measure_dynamic_caption)
-                                    from src._4_layout.resolved_caption_fit import minimum_readable_font_size
+                                    from src._4_layout.resolved_caption_fit import below_readable_floor
                                     for i,(plan,placed) in enumerate(zip(plans,placement_plans)):
-                                        if placed.placement.name.startswith('FACE_') and any(
-                                                round(resolved_style.font_size*w.scale) < minimum_readable_font_size(video_info)
-                                                for w in plan.resolved_word_styles):
+                                        if placed.placement.name.startswith('FACE_') and below_readable_floor(
+                                                plan, resolved_style, video_info):
                                             # Keep the original composition on its verified reading
                                             # line instead of accepting miniature face-side type.
                                             plans[i] = replace(reading_plans[i],prominence_reasons=(

@@ -2,6 +2,7 @@
 
 
 import pytest
+from types import SimpleNamespace
 
 from src._3_creative.style.caption_style_presets import CaptionStylePresetName
 from src._1_understanding.content_profile import (
@@ -75,3 +76,27 @@ def test_invalid_or_missing_template_has_deterministic_fallback(kwargs):
     assert first == resolve_production_template(**kwargs)
     assert first.template_id == "normal-subtitle"
     assert first.fallback
+
+
+def test_every_manual_template_has_a_label_and_one_face_side_planner():
+    from src._3_creative.style.template_registry import MANUAL_TEMPLATE_IDS
+    from src._3_creative.style.template_adaptation import landscape_face_side_planner
+    for template_id in MANUAL_TEMPLATE_IDS:
+        spec = TEMPLATE_CATALOG[template_id]
+        assert spec.label and spec.listed
+        if spec.landscape_face_side:
+            assert callable(landscape_face_side_planner(spec))
+    with pytest.raises(ValueError):
+        landscape_face_side_planner(TEMPLATE_CATALOG["sara"])
+
+
+def test_readable_floor_is_shared_by_every_template():
+    from dataclasses import replace
+    from src.core.models import VideoInfo, StyleConfig, ResolvedWordStyle
+    from src._4_layout.resolved_caption_fit import below_readable_floor, minimum_readable_font_size
+    video = VideoInfo(1280, 720, 30, 1.)
+    style = replace(StyleConfig(), font_size=40)
+    plan = SimpleNamespace(resolved_word_styles=(ResolvedWordStyle("f", 1., "#FFFFFF"),))
+    assert minimum_readable_font_size(video) == 33 and not below_readable_floor(plan, style, video)
+    small = SimpleNamespace(resolved_word_styles=(ResolvedWordStyle("f", .8, "#FFFFFF"),))
+    assert below_readable_floor(small, style, video)
