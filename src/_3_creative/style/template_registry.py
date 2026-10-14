@@ -32,17 +32,11 @@ class CaptionTemplateSpec:
     motion: MotionStylePlan | None = None
     max_lines: int | None = None
     default_placement: PlacementPolicyType | None = None
-    accent_active_only: bool = False
     emphasis_threshold: float | None = None
     emphasis_fraction: float = 1.0
     emphasis_gap_seconds: float = 0.0
     preferred_regions: tuple[str, ...] = ()
-    allowed_placements: tuple[str, ...] = ()
-    quiet_typography: bool = False
     kinetic_grammar: bool = False
-    handwritten_grammar: bool = False
-    stack_grammar: bool = False
-    rail_grammar: bool = False
     # One horizontally centered reading line inside platform safe areas;
     # blocks move only for verified face/occupancy conflicts.
     reading_line_placement: bool = False
@@ -121,41 +115,12 @@ class CaptionTemplateSpec:
     reading_line_face_column: bool = False
 
 
-LAUNCH_TEMPLATE_IDS = (
-    "inline_accent", "serif_rail",
-    "stacked_condensed", "handwritten_hero", "redline_kinetic",
-    "monochrome_microtype", "sara",
-)
+LAUNCH_TEMPLATE_IDS = ("redline_kinetic", "sara")
 TEMPLATE_CATALOG = {
     name.value: CaptionTemplateSpec(name.value, preset, listed=name.value in LAUNCH_TEMPLATE_IDS)
     for name, preset in CAPTION_STYLE_PRESETS.items()
     if name.value in (*LAUNCH_TEMPLATE_IDS, "normal-subtitle")
 }
-TEMPLATE_CATALOG["inline_accent"] = CaptionTemplateSpec(
-    "inline_accent", CAPTION_STYLE_PRESETS[CaptionStylePresetName.INLINE_ACCENT],
-    version=2, listed=True, palette_id=PaletteId.INLINE_MINT, max_lines=2,
-    default_placement=PlacementPolicyType.BOTTOM_CENTER_SAFE, accent_active_only=True,
-    emphasis_threshold=11.0, emphasis_fraction=.45, emphasis_gap_seconds=1.4,
-    motion=MotionStylePlan(caption_enter_enabled=False,
-        caption_enter_scale_start=1., caption_enter_y_offset_ratio=0.,
-        word_reveal_duration_ms=80., highlight_reveal_duration_ms=80.,
-        normal_reveal_scale=1., highlight_reveal_scale=1.,
-        highlight_reveal_kind="fade", word_reveal_delay_ms=0,
-        provenance=MotionProvenance(source="preset", reasons=("template:inline_accent",))),
-)
-TEMPLATE_CATALOG["monochrome_microtype"] = CaptionTemplateSpec(
-    "monochrome_microtype", CAPTION_STYLE_PRESETS[CaptionStylePresetName.MONOCHROME_MICROTYPE],
-    version=2, listed=True, palette_id=PaletteId.MICRO_MONO, max_lines=2,
-    default_placement=PlacementPolicyType.MIDDLE_CENTER_SAFE,
-    quiet_typography=True, emphasis_threshold=float("inf"), emphasis_fraction=0.,
-    preferred_regions=("middle-left", "middle-right", "middle-center", "bottom-center"),
-    motion=MotionStylePlan(caption_enter_enabled=False,
-        caption_enter_scale_start=1., caption_enter_y_offset_ratio=0.,
-        word_reveal_duration_ms=40., highlight_reveal_duration_ms=40.,
-        normal_reveal_scale=1., highlight_reveal_scale=1.,
-        highlight_reveal_kind="fade", word_reveal_delay_ms=0,
-        provenance=MotionProvenance(source="preset", reasons=("template:monochrome_microtype",))),
-)
 TEMPLATE_CATALOG["redline_kinetic"] = CaptionTemplateSpec(
     "redline_kinetic", CAPTION_STYLE_PRESETS[CaptionStylePresetName.REDLINE_KINETIC],
     version=8, listed=True, palette_id=PaletteId.MOTORSPORT_RED, max_lines=3,
@@ -176,51 +141,6 @@ TEMPLATE_CATALOG["redline_kinetic"] = CaptionTemplateSpec(
         highlight_reveal_kind="pop", word_reveal_delay_ms=0, perceptual_word_offset_ms=0,
         provenance=MotionProvenance(source="preset", reasons=("template:redline_kinetic",))),
 )
-TEMPLATE_CATALOG["handwritten_hero"] = CaptionTemplateSpec(
-    "handwritten_hero", CAPTION_STYLE_PRESETS[CaptionStylePresetName.HANDWRITTEN_HERO],
-    version=3, listed=True, palette_id=PaletteId.HANDWRITTEN_LIME, max_lines=3,
-    composition=CaptionCompositionPolicy(hero_uppercase=False),
-    default_placement=PlacementPolicyType.MIDDLE_CENTER_SAFE,
-    preferred_regions=("middle-left", "middle-right", "middle-center", "bottom-center"),
-    handwritten_grammar=True, emphasis_threshold=11., emphasis_fraction=.35,
-    emphasis_gap_seconds=1.4, hero_threshold=15., hero_fraction=.15,
-    hero_gap_seconds=6.,
-    motion=MotionStylePlan(caption_enter_enabled=False,
-        caption_enter_scale_start=1., caption_enter_y_offset_ratio=0.,
-        word_reveal_duration_ms=70., highlight_reveal_duration_ms=70.,
-        normal_reveal_scale=1., highlight_reveal_scale=1.,
-        highlight_reveal_kind="fade", word_reveal_delay_ms=0,
-        provenance=MotionProvenance(source="preset", reasons=("template:handwritten_hero",))),
-)
-TEMPLATE_CATALOG["stacked_condensed"] = CaptionTemplateSpec(
-    "stacked_condensed", CAPTION_STYLE_PRESETS[CaptionStylePresetName.STACKED_CONDENSED],
-    version=3, listed=True, palette_id=PaletteId.NEUTRAL, max_lines=4,
-    composition=CaptionCompositionPolicy(line_gap_multiplier=.8,whole_caption_reveal=True,word_spacing_multiplier=2.4),
-    default_placement=PlacementPolicyType.MIDDLE_CENTER_SAFE,
-    preferred_regions=("middle-center", "middle-left", "middle-right", "bottom-center"),
-    stack_grammar=True, text_blend_mode="difference", emphasis_fraction=0.,
-    motion=MotionStylePlan(caption_enter_enabled=True,caption_enter_duration_ms=60.,
-        caption_enter_scale_start=1., caption_enter_y_offset_ratio=0.,
-        word_reveal_duration_ms=60., highlight_reveal_duration_ms=60.,
-        normal_reveal_scale=1., highlight_reveal_scale=1.,
-        highlight_reveal_kind="fade", word_reveal_delay_ms=0,
-        provenance=MotionProvenance(source="preset", reasons=("template:stacked_condensed",))),
-)
-TEMPLATE_CATALOG["serif_rail"] = CaptionTemplateSpec(
-    "serif_rail", CAPTION_STYLE_PRESETS[CaptionStylePresetName.SERIF_RAIL],
-    version=2, listed=True, palette_id=PaletteId.NEUTRAL, max_lines=4,
-    composition=CaptionCompositionPolicy(caption_width_ratio=.9),
-    default_placement=PlacementPolicyType.BOTTOM_CENTER_SAFE,
-    preferred_regions=("bottom-center",), allowed_placements=("bottom-center",),
-    rail_grammar=True, emphasis_threshold=11., emphasis_fraction=.45, emphasis_gap_seconds=2.,
-    motion=MotionStylePlan(caption_enter_enabled=False,
-        caption_enter_scale_start=1., caption_enter_y_offset_ratio=0.,
-        word_reveal_duration_ms=60., highlight_reveal_duration_ms=60.,
-        normal_reveal_scale=1., highlight_reveal_scale=1.,
-        highlight_reveal_kind="fade", word_reveal_delay_ms=0,
-        provenance=MotionProvenance(source="preset", reasons=("template:serif_rail",))),
-)
-
 # Recreates tscaps templates/sara (MIT): template.json and style.scss at
 # commit 9a34f7e. Only the reading line moves, and only for verified conflicts.
 TEMPLATE_CATALOG["sara"] = CaptionTemplateSpec(
@@ -249,22 +169,13 @@ TEMPLATE_CATALOG["sara"] = CaptionTemplateSpec(
         provenance=MotionProvenance(source="preset", reasons=("template:sara",))),
 )
 
-# Experiment (keyframe motion integration). Owner: keyframe motion thread.
-# Status: not in LAUNCH_TEMPLATE_IDS (the Studio product list); explicit CLI
-# selection only. It keeps ``listed`` so manual-template canvas insets match
-# Redline. Redline rev8 geometry, placement and typography with the reviewed
-# kinetic_punch keyframe preset, motion reserved in face-side placement, and
-# frame-exact final export.
-# Exit: PROMOTE after template-window benchmark plus human review pass (then
-# fold into a launch template revision), otherwise DELETE this entry.
-EXPERIMENTAL_TEMPLATE_IDS = ("redline_keyframe_motion", "milo", "ezra", "glow_script", "pastor")
-TEMPLATE_CATALOG["redline_keyframe_motion"] = replace(
-    TEMPLATE_CATALOG["redline_kinetic"], template_id="redline_keyframe_motion", version=1,
-    keyframe_motion="kinetic_punch")
+# Experiments: not in LAUNCH_TEMPLATE_IDS (the Studio product list); explicit
+# CLI selection only.
+EXPERIMENTAL_TEMPLATE_IDS = ("milo", "ezra", "glow_script", "pastor")
 
 # Experiment (tscaps reference recreation). Owner: Milo template thread.
 # Recreates tscaps templates/milo (MIT): template.json and style.scss at commit
-# 9a34f7e. Status: explicit CLI selection only, like redline_keyframe_motion.
+# 9a34f7e. Status: explicit CLI selection only.
 # Exit: PROMOTE into LAUNCH_TEMPLATE_IDS after the template-window benchmark
 # against the reference preview plus human review pass, otherwise DELETE.
 TEMPLATE_CATALOG["milo"] = CaptionTemplateSpec(

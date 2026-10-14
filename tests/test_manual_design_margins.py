@@ -100,7 +100,7 @@ def test_final_glyphs_effects_decorations_and_replay_respect_inset(tmp_path, tem
 
 def test_historical_sealed_layout_is_not_restyled(tmp_path):
     video = VideoInfo(1280, 720, 30, 3)
-    template, style, layout = settings("inline_accent", video)
+    template, style, layout = settings("sara", video)
     legacy_layout = replace(layout, margin_x=0)
     plans = analyze_captions([Caption([Word("Original", .1, .5), Word("plan", .5, 1.)])])
     draft = compile_creative_plan(plans, video, style=style, layout=legacy_layout, template=template)

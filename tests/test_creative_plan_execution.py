@@ -50,7 +50,7 @@ def test_launch_templates_are_manual_and_auto_has_no_catalog_dependency():
     import inspect
     from src.pipeline import run_pipeline
     from src._3_creative.style.template_registry import LAUNCH_TEMPLATE_IDS
-    assert len(LAUNCH_TEMPLATE_IDS) == 7
+    assert LAUNCH_TEMPLATE_IDS == ("redline_kinetic", "sara")
     source = inspect.getsource(run_pipeline)
     assert "resolve_production_template(\n                content_style_profile" not in source
     assert "auto_template=" not in source

@@ -20,6 +20,7 @@ from src._1_understanding.analysis_bundle import build_analysis_bundle
 from src._1_understanding.occupancy.detectors.source_text import SourceTextRegionDetector
 from src._3_creative.creative_plan_io import load_creative_plan
 from src._3_creative.motion.keyframe_motion import motion_extent, resolve_motion_preset
+from src._3_creative.style.template_registry import TEMPLATE_CATALOG
 from src._4_layout.text_measurement import measure_rendered_state_bounds
 from src._5_render.renderer import SubtitleRenderer
 from src.core.models import VisionConfig
@@ -56,7 +57,9 @@ def audit(plan_path, source, output):
     regions = SourceTextRegionDetector().detect(evidence, video)
     shadow_seconds = time.perf_counter()-shadow_started
     rows, renderer = [], SubtitleRenderer(video, style)
-    extent = motion_extent(resolve_motion_preset('kinetic_punch')) if plan.template_id == 'redline_keyframe_motion' else None
+    template = TEMPLATE_CATALOG.get(plan.template_id or '')
+    extent = (motion_extent(resolve_motion_preset(template.keyframe_motion))
+              if template is not None and template.keyframe_motion else None)
     for index, caption in enumerate(plan.captions):
         stop = plan.captions[index+1].start if index+1 < len(plan.captions) else video.duration
         group = [s for s in plan.approved_states if caption.start-.001 <= s.start < stop-.001]

@@ -32,8 +32,7 @@ def test_invalid_render_export_does_not_publish(tmp_path):
     assert not output.exists()
 
 
-@pytest.mark.parametrize("template_id", ["tech-premium", "stacked_condensed", "serif_rail",
-                                         "redline_kinetic", "normal-subtitle"])
+@pytest.mark.parametrize("template_id", ["tech-premium", "sara", "redline_kinetic", "normal-subtitle"])
 def test_real_short_export_and_saved_plan_replay_are_valid(tmp_path, template_id):
     from src.core.models import Caption, Word, LayoutConfig
     from src._3_creative.planning.caption_analysis import analyze_captions
@@ -45,7 +44,7 @@ def test_real_short_export_and_saved_plan_replay_are_valid(tmp_path, template_id
     from src._3_creative.creative_plan_io import save_creative_plan
     from src._4_layout.layout import LayoutEngine, resolve_visual_config
     source = tmp_path / "source.mp4"
-    dimensions = (960, 540) if template_id == "serif_rail" else (320, 240)
+    dimensions = (320, 240)
     run_ffmpeg("-y", "-f", "lavfi", "-i", f"color=c=gray:s={dimensions[0]}x{dimensions[1]}:r=15:d=0.6",
                "-f", "lavfi", "-i", "anullsrc=r=44100:cl=mono", "-t", "0.6",
                "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", str(source))
@@ -56,15 +55,9 @@ def test_real_short_export_and_saved_plan_replay_are_valid(tmp_path, template_id
     from src._3_creative.style.template_adaptation import apply_template_execution_settings
     style, layout = apply_template_execution_settings(style, layout, template, video)
     plans = analyze_captions([Caption([Word("Hello", .1, .3)])])
-    if template_id == "serif_rail":
-        plans = analyze_captions([Caption([Word(w,.05+i*.16+j*.04,.05+i*.16+(j+1)*.04)
-                                 for j,w in enumerate(phrase.split())])
-                                 for i,phrase in enumerate(("Your powerful promise", "Build better discipline", "A strong connection"))])
     draft = compile_creative_plan(plans, video, style=style, layout=layout, template=template)
     plans, _, style = creative_plan_to_layout_input(draft, plans, style)
     states = LayoutEngine(video, style, layout, composition_policy=template.composition).build_dynamic_states(plans)
-    if template_id == "serif_rail":
-        assert any(state.decoration_lines for state in states)
     final = finalize_creative_plan(draft, states=states, plans=plans, style=style, layout=layout,
                                   video_info=video, source_video=source, composition=template.composition)
     artifact = tmp_path / "plan.json"

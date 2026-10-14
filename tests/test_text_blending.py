@@ -89,13 +89,13 @@ def test_local_difference_contrast_does_not_add_black_support_on_white():
     assert records[0]['treatment']=='dark_edge'
 
 
-def test_only_resolved_stack_template_opts_into_difference():
+def test_templates_keep_normal_block_blending():
     from src._3_creative.style.template_registry import TEMPLATE_CATALOG
     from src._3_creative.style.template_adaptation import apply_template_execution_settings
     from src.core.models import LayoutConfig
     for identity,spec in TEMPLATE_CATALOG.items():
         style,_=apply_template_execution_settings(StyleConfig(),LayoutConfig(),spec)
-        assert style.text_blend_mode == ('difference' if identity=='stacked_condensed' else 'normal')
+        assert style.text_blend_mode == 'normal', identity
 
 
 def test_sparse_phrase_replacement_keeps_color_and_alpha_on_same_frame(tmp_path):

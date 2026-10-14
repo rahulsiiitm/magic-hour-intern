@@ -1,4 +1,4 @@
-"""Pastor identity, stressed headline grammar, motion, stroke option and sealed replay."""
+"""Pastor identity, stressed headline grammar, motion and sealed replay."""
 from unittest.mock import patch
 
 import pytest
@@ -14,7 +14,7 @@ from src._3_creative.creative_plan_io import save_creative_plan, load_creative_p
 from src._3_creative.creative_plan_replay import build_states_from_creative_plan
 from src._3_creative.style.caption_style_presets import apply_caption_style_preset
 from src._3_creative.style.stressed_headline_treatments import (HEADLINE_SCALE, SUPPORT_SCALE,
-                                                                apply_headline_stroke, headline_indices)
+                                                                headline_indices)
 from src._3_creative.style.template_adaptation import adapt_template_plans, apply_template_execution_settings
 from src._3_creative.style.template_registry import (EXPERIMENTAL_TEMPLATE_IDS, LAUNCH_TEMPLATE_IDS,
                                                      TEMPLATE_CATALOG, resolve_production_template)
@@ -277,21 +277,6 @@ def test_pastor_pop_motion_rises_with_overshoot_and_stays_readable():
     # The headline pops at full opacity: its yellow is never dimmed.
     assert all(value == 1. for t in plan.tracks if t.targets == 'primary'
                for kf in t.keyframes for name, value in kf.values if name == 'opacity')
-
-
-def test_stroke_option_is_thin_yellow_and_pastor_only():
-    template, _, style, _ = fixture()
-    stroked = apply_headline_stroke(style, template)
-    assert stroked.outline_color == YELLOW and stroked.outline_alpha == 255
-    assert 2 <= stroked.outline_width <= round(style.font_size * .06)
-    with pytest.raises(ValueError):
-        apply_headline_stroke(style, TEMPLATE_CATALOG['redline_kinetic'])
-    from src.core.models import PipelineConfig
-    with pytest.raises(ValueError, match='pastor'):
-        PipelineConfig('input.mp4', 'output.mp4', StyleConfig(), LayoutConfig(),
-                       caption_style_preset='redline_kinetic', pastor_stroke=True)
-    assert PipelineConfig('input.mp4', 'output.mp4', StyleConfig(), LayoutConfig(),
-                          caption_style_preset='pastor', pastor_stroke=True).pastor_stroke
 
 
 def test_sealed_plan_replays_without_regrammar(tmp_path):
