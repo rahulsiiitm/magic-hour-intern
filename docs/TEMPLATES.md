@@ -18,7 +18,7 @@ The public renderer-generation selector has been removed.
 | `milo` | tscaps Milo recreation: Lobster small words over a giant Anton difference-blended last word; landscape face-side composition | Conditional: revision 2 design accepted; CLI only; not production certified |
 | `ezra` | tscaps Ezra recreation: left-aligned Inter lines around one isolated Playfair Display word; landscape face-side composition | Conditional: revision 2 experiment; CLI only; acceptance pending |
 | `glow_script` | VEED glow + script word recreation: one centred white Inter Bold line with a black bloom and an occasional Pinyon Script word | Conditional: revision 1 experiment; CLI only; human review against the VEED export pending |
-| `pastor` | A huge yellow Anton headline on every block over short lower-case support, top reading line, pop-from-below headline motion | Conditional: revision 2 experiment; CLI only; degrades on crowded close-ups with oversized headlines |
+| `pastor` | A huge yellow Anton headline on every block over short lower-case support, top reading line, pop-from-below headline motion | Conditional: revision 3 experiment; CLI only; some tight close-ups still fall back onto the face |
 
 Status vocabulary: **stable** describes the established conventional mode;
 **conditional** requires the stated review or content constraints; **unstable**
@@ -608,8 +608,8 @@ reference recreation.
   block stays at most 7 words (`pastor:merged-filler`). Filler that cannot
   merge stays alone as support only.
 - Headline size: bundled Anton, upper case, always full `#F2E14C`, fitted so
-  the headline row spans 85% of the frame width in portrait (40% in
-  landscape), never wider than the platform-safe canvas and never taller than
+  the headline row spans 85% of the frame width in portrait (50% in
+  landscape, revision 3), never wider than the platform-safe canvas and never taller than
   15% of the frame height (short words are height-capped). In portrait the
   canvas is the platform action-rail inset (12% each side with no
   `--preset`), not the generic 15% portrait margin, so the widest headline is
@@ -617,7 +617,8 @@ reference recreation.
   primary span.
 - Support: every other word, in spoken order, beneath the headline (.3em
   gap) in bundled Montserrat SemiBold at 1.4x the revision 1 size
-  (`font_size_multiplier=.9`), lower case (display only, via
+  (`font_size_multiplier=.9`; 1.3x larger again in landscape,
+  `LANDSCAPE_SUPPORT_GROWTH`, revision 3), lower case (display only, via
   `ResolvedWordStyle.lowercase`, preserving the pronoun `I` and its contractions),
   near-white soft yellow `#FBF4D2`. Support before and after the headline uses
   separate rows so disconnected parts of a phrase cannot read as one sentence. Support
@@ -639,8 +640,9 @@ reference recreation.
   only within it.
 - Landscape (`landscape_face_side`,
   `stressed_headline_treatments.plan_stressed_headline_face_side`): a shot
-  epoch whose top-line blocks a face pushed off (a `face-occlusion` shift, or
-  the line held after one; occupancy shifts do not count) goes beside the
+  epoch whose top-line blocks a face pushed off (a `face-occlusion` shift, the
+  line held after one, or a close-up: no conflict-free position on the line
+  while a face is present; occupancy shifts do not count) goes beside the
   speaker instead of dropping over the body. It uses the shared
   fixed-composition face-side planner (shot epochs, facing side else the
   opposite side, face clearance, occupancy exclusions, `pastor_pop` motion
@@ -648,8 +650,13 @@ reference recreation.
   34% of the frame width. The epoch moves only when every block fits beside
   the single confident face, support keeps at least 90% of its size and the
   headline stays at least twice the support. Otherwise it keeps the reading
-  line. Each block records `pastor:face-side:width=<ratio>` or
-  `pastor:reading-line[:<reason>]`. Portrait is unchanged.
+  line. A close-up epoch that still does not fit then tries 28% down to 18%
+  of the frame width in 1% steps, shrinking every role of the block together
+  (no headline-only shrink, so the headline stays twice the support) to at
+  least 60% of its authored size and never below the readable type floor
+  (`font-below-readable-floor`). Each block records
+  `pastor:face-side:width=<ratio>` or `pastor:reading-line[:<reason>]`.
+  Portrait is unchanged.
 - Persistent source text uses the shared sampled-luma occupancy detector,
   including burned-in subtitles and overlay cards. Unsampled brief overlays
   remain a detection limit; infeasible face/text layouts report degraded placement.

@@ -309,7 +309,7 @@ def test_sealed_plan_replays_without_regrammar(tmp_path):
     path = tmp_path / 'plan.json'
     save_creative_plan(final, path)
     loaded = load_creative_plan(path)
-    assert loaded.template_id == 'pastor' and loaded.template_revision == 2
+    assert loaded.template_id == 'pastor' and loaded.template_revision == 3
     assert any(role.lowercase for c in loaded.captions for role in c.resolved_word_styles)
     with patch('src._3_creative.style.template_registry.TEMPLATE_CATALOG', {}), patch(
             'src._3_creative.style.template_adaptation.adapt_template_plans',
@@ -326,6 +326,10 @@ def test_landscape_face_side_only_for_blocks_a_face_pushes_off_the_top_line():
         'return-to-reading-line', 'occupancy-cost-shift', 'stable-offset-line', 'face-occlusion-least-bad')]
     # An occupancy shift (burned-in card) is not a reason to move beside the face.
     assert _face_pushed(line) == [False, True, True, False, False, False, True]
+    # A close-up: no clear position anywhere on the line while a face is present.
+    stuck = SimpleNamespace(change_reason='occupancy-cost-least-bad', degraded=True, person_present=True)
+    empty = SimpleNamespace(change_reason='occupancy-cost-least-bad', degraded=True, person_present=False)
+    assert _face_pushed([stuck, empty]) == [True, False]
     template, video, style, layout = fixture(VideoInfo(1920, 1080, 30, 10.))
     plans = plans_for('you have to break habits')
     plan = adapt_template_plans(plans, template, stress(plans, (3,)), style=style, layout=layout,
@@ -335,6 +339,14 @@ def test_landscape_face_side_only_for_blocks_a_face_pushes_off_the_top_line():
     tiny = replace(plan, resolved_word_styles=tuple(replace(w, scale=w.scale * .5)
                                                     for w in plan.resolved_word_styles))
     assert not _legible(tiny, plan)  # support below 90% of its authored size
+    # Close-ups shrink the whole block together, keeping the hierarchy.
+    from src._3_creative.style.stressed_headline_treatments import CLOSE_UP_MIN_SCALE, _fit_close_up_block
+    narrow = _fit_close_up_block(plan, video, style, layout, template.composition, max_width=round(.18 * 1920))
+    ratios = {round(n.scale / a.scale, 3) for n, a in zip(narrow.resolved_word_styles, plan.resolved_word_styles)}
+    assert len(ratios) == 1
+    ratio = next(iter(ratios))
+    assert ratio < 1
+    assert _legible(narrow, plan, CLOSE_UP_MIN_SCALE) == (ratio >= CLOSE_UP_MIN_SCALE)
 
 
 def test_headline_words_pop_at_full_opacity_when_spoken_after_support():
@@ -367,3 +379,17 @@ def test_headline_words_pop_at_full_opacity_when_spoken_after_support():
         assert min(w.opacity for w in drawn) == 1.  # never dimmed
         assert len({round(w.scale, 3) for w in drawn}) > 1  # pops
     assert min(w.opacity for w in words if w.text == 'you') < 1.  # support fades in
+
+
+def test_landscape_support_is_larger_than_the_resolved_body_size():
+    from src._3_creative.style.stressed_headline_treatments import LANDSCAPE_SUPPORT_GROWTH
+    template = resolve_production_template(explicit_template='pastor').template
+    sizes = {}
+    for video in (VideoInfo(1280, 720, 24, 10.), VideoInfo(720, 1280, 24, 10.)):
+        style, layout = resolve_visual_config(video, StyleConfig(style_v3=True), LayoutConfig())
+        style = apply_caption_style_preset(style, template.preset)
+        base = style.font_size
+        style, _ = apply_template_execution_settings(style, layout, template, video)
+        sizes[video.width > video.height] = (base, style.font_size)
+    assert sizes[True][1] == round(sizes[True][0] * LANDSCAPE_SUPPORT_GROWTH)
+    assert sizes[False][1] == sizes[False][0]  # portrait unchanged

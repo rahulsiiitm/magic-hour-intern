@@ -25,7 +25,10 @@ SUPPORT_SCALE = 1.
 # The headline row spans this share of the frame width (portrait; landscape,
 # where it sits beside the speaker) unless its height would pass the cap.
 HEADLINE_WIDTH_PORTRAIT = .85
-HEADLINE_WIDTH_LANDSCAPE = .40
+HEADLINE_WIDTH_LANDSCAPE = .50
+# Landscape support size relative to the resolved body size (revision 3:
+# revision 2 read too small on landscape footage).
+LANDSCAPE_SUPPORT_GROWTH = 1.3
 HEADLINE_MAX_HEIGHT = .15
 # Rounding headroom inside the platform-safe canvas, so a full-width headline
 # is not shrunk a whole fit step for a pixel.
@@ -313,24 +316,48 @@ LANDSCAPE_FACE_SIDE_WIDTHS = (.45, .40, .34)
 # Beside the face, support keeps at least this share of its authored size and
 # the headline stays at least twice the support.
 FACE_SIDE_MIN_SUPPORT = .9
+# Close-ups (no clear spot anywhere on the top line while a face is present):
+# narrower widths, scaling the whole block together so the hierarchy holds,
+# down to this share of the authored size. The 4.5% frame-height type floor
+# still applies after placement.
+CLOSE_UP_FACE_SIDE_WIDTHS = tuple(round(.28 - .01 * k, 2) for k in range(11))
+CLOSE_UP_MIN_SCALE = .6
+
+
+def _close_up(placement):
+    """The top line found no conflict-free position while a face was present."""
+    return getattr(placement, 'degraded', False) and getattr(placement, 'person_present', False)
 
 
 def _face_pushed(reading_line):
-    """Blocks the top reading line moved (or still holds) off a face."""
+    """Blocks the top reading line moved (or still holds) off a face.
+
+    Close-ups count too: the face fills the band, so the line can only offer
+    a degraded spot on the face.
+    """
     pushed, holding = [], False
     for placement in reading_line:
         reason = placement.change_reason or ''
-        holding = reason.startswith('face-occlusion') or (holding and reason == 'stable-offset-line')
+        holding = (reason.startswith('face-occlusion') or _close_up(placement)
+                   or (holding and reason == 'stable-offset-line'))
         pushed.append(holding)
     return pushed
 
 
-def _legible(fitted, authored):
+def _legible(fitted, authored, min_support=FACE_SIDE_MIN_SUPPORT):
     head = set(authored.primary_span)
     support = [w.scale for k, w in enumerate(fitted.resolved_word_styles) if k not in head]
     big = [w.scale for k, w in enumerate(fitted.resolved_word_styles) if k in head]
-    return (all(s >= SUPPORT_SCALE * FACE_SIDE_MIN_SUPPORT for s in support)
+    return (all(s >= SUPPORT_SCALE * min_support for s in support)
             and all(b >= 2 * max(support, default=0.) for b in big))
+
+
+def _fit_close_up_block(plan, video, style, layout, composition, max_width):
+    """Wrap wide support, then shrink every role together (no headline-only shrink)."""
+    from src._4_layout.resolved_caption_fit import fit_resolved_caption
+    if plan.resolved_lines and plan.resolved_lines[-1].indices != tuple(plan.primary_span):
+        plan = _wrap_support(plan, video, style, layout, composition, max_width)
+    return fit_resolved_caption(plan, video, style, layout, composition, max_width=max_width)
 
 
 def plan_stressed_headline_face_side(plans, template, *, style, layout, video_info, analyses,
@@ -341,13 +368,15 @@ def plan_stressed_headline_face_side(plans, template, *, style, layout, video_in
     shared fixed-composition planner (shot epochs, facing side else opposite
     side, face clearance, occupancy exclusions, motion reservation) places the
     epoch when every block in it, refitted to one width, fits beside the single
-    confident face and stays legible. Otherwise the epoch keeps the reading
+    confident face and stays legible. Close-up epochs then try narrower widths
+    with the whole block scaled together. Otherwise the epoch keeps the reading
     line (``reading_line``, index-aligned).
     """
     from ..motion.keyframe_motion import motion_extent, resolve_motion_preset
     from ..placement.placement import PlacementPlanner
     from .anchor_word_treatments import _face_side_epochs, _single_confident_face
     pushed = _face_pushed(reading_line)
+    close_up = [_close_up(p) for p in reading_line]
     extent = motion_extent(resolve_motion_preset(template.keyframe_motion))
     # Headline motion is in em of the headline itself.
     em_px = style.font_size * max((w.scale for p in plans for w in p.resolved_word_styles),
@@ -359,9 +388,19 @@ def plan_stressed_headline_face_side(plans, template, *, style, layout, video_in
     out_plans, out_placements = list(plans), list(reading_line)
     reasons = ['pastor:reading-line'] * len(plans)
     decided = set()
-    for ratio in LANDSCAPE_FACE_SIDE_WIDTHS:
-        fitted = [fit_stressed_headline_block(p, video_info, style, layout, template.composition,
-                                              max_width=round(video_info.width * ratio)) for p in plans]
+    from src._4_layout.resolved_caption_fit import minimum_readable_font_size
+    floor = minimum_readable_font_size(video_info)
+    for ratio in (*LANDSCAPE_FACE_SIDE_WIDTHS, *CLOSE_UP_FACE_SIDE_WIDTHS):
+        narrow = ratio in CLOSE_UP_FACE_SIDE_WIDTHS
+        if narrow and not any(close_up[i] and i not in decided for i in range(len(plans))):
+            break
+        # Close-up passes refit only blocks of still-undecided epochs.
+        fitted = [(_fit_close_up_block(p, video_info, style, layout, template.composition,
+                                       max_width=round(video_info.width * ratio))
+                   if i not in decided else p) if narrow else
+                  fit_stressed_headline_block(p, video_info, style, layout, template.composition,
+                                              max_width=round(video_info.width * ratio))
+                  for i, p in enumerate(plans)]
         planner = PlacementPlanner(video_info, layout, production=True, occupancy_track=occupancy_track,
                                    face_side_only=True, safe_area=safe_area, motion_padding=motion_padding)
         face = planner.plan_fixed_face_side(fitted, analyses, [measure(p) for p in fitted])
@@ -371,13 +410,19 @@ def plan_stressed_headline_face_side(plans, template, *, style, layout, video_in
             if not any(pushed[i] for i in group):
                 decided |= set(group)  # the top line is clear of faces here
                 continue
+            if narrow and not any(close_up[i] for i in group):
+                continue
             why = next((('no-reliable-face' if not face[i].person_present else
                          'does-not-fit-beside-face' if not face[i].placement.name.startswith('FACE_') else
                          'degraded' if face[i].degraded else 'multiple-faces')
                         for i in group if not (face[i].placement.name.startswith('FACE_') and not face[i].degraded
                         and _single_confident_face(analyses, face[i].display_start, face[i].display_end))), None)
-            if why is None and not all(_legible(fitted[i], plans[i]) for i in group):
+            if why is None and not all(_legible(fitted[i], plans[i], CLOSE_UP_MIN_SCALE if narrow
+                                                else FACE_SIDE_MIN_SUPPORT) for i in group):
                 why = 'support-too-small'
+            if why is None and any(round(style.font_size * w.scale) < floor
+                                   for i in group for w in fitted[i].resolved_word_styles):
+                why = 'font-below-readable-floor'
             if why is not None:
                 for i in group:
                     reasons[i] = f'pastor:reading-line:{why}'
