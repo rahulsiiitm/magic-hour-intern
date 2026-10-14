@@ -23,17 +23,25 @@ ANCHOR_MIN_CHARS = 3
 ANCHOR_WIDTH_EM, ANCHOR_MIN_EM, ANCHOR_MAX_EM = 27., 2., 4.5
 SMALL_MIN_EM = .3
 # Lobster ships one weight; the reference asks for 600, so Chromium fakes bold
-# by stroking outlines about 1/32 of the font size (Skia, sizes >= 36px).
-SYNTHETIC_BOLD_EM = 1 / 32
-# Landscape only (portrait stays the reference): 3.5cqh small words shrunk
-# below .7em are under 2.5% of the frame height and unreadable at phone size
-# (audited on the landscape benchmark windows: .45em = 17px at 1060p). They
-# keep .7em and wrap into balanced rows within the anchor width instead.
+# (Skia): the outline is stroked with a total width of 1/24 of the font size
+# at 9px, easing to 1/32 at 36px and above, i.e. half of that on each side.
+SYNTHETIC_BOLD_KEYS = ((9., 1 / 24), (36., 1 / 32))
+# Landscape only (portrait stays the reference): small words shrunk below
+# .7em are unreadable at phone size (audited on the landscape benchmark
+# windows). They keep .7em and wrap into balanced rows within the anchor
+# width instead.
 LANDSCAPE_SMALL_MIN_EM = .7
 # Plain blocks are one row: the reference splits into one line (maxLines 1)
 # and its shrink-to-fit segment never wraps it; final geometry approval scales
 # a row wider than the safe area. Its .2em column gap is the template's word
 # spacing.
+
+
+def synthetic_bold(size):
+    """Per-side fill stroke (px) Chromium adds to fake bold at ``size`` px."""
+    (low, low_ratio), (high, high_ratio) = SYNTHETIC_BOLD_KEYS
+    t = min(1., max(0., (size - low) / (high - low)))
+    return round(size * (low_ratio + t * (high_ratio - low_ratio)) / 2, 2)
 
 
 def anchor_scale(chars):
@@ -86,7 +94,7 @@ def compile_anchor_word_treatments(plans, template, *, style, layout, video_info
     anchor_box = line_box(anchor_face, ANCHOR_LINE_HEIGHT)
     engine = LayoutEngine(video_info, style, layout, composition_policy=template.composition)
     def bold(scale):
-        return max(0, round(style.font_size * scale * SYNTHETIC_BOLD_EM))
+        return synthetic_bold(style.font_size * scale)
 
     result = []
     for plan in plans:

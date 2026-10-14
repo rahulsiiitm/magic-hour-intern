@@ -40,30 +40,6 @@ def test_short_clause_redistributes_next_prefix_when_whole_merge_exceeds_budget(
     assert [w.text for w in blocks[1].words] == ['Like,','this']
 
 
-def test_white_glow_gains_dark_support_only_on_bright_backgrounds():
-    import numpy as np
-    from src.core.models import FrameAnalysis
-    from src._3_creative.style.readability import apply_local_readability_support
-    from src._3_creative.style.visual_style_plan import ContrastPolicy
-    video=VideoInfo(1280,720,30,4.)
-    template,style,layout,plans=fixture(video,'readable bright words')
-    states=LayoutEngine(video,style,layout).build_dynamic_states(plans)
-    state=states[-1]
-    for luma in (35,220):
-        gray=np.full((90,160),luma,np.uint8)
-        frame=FrameAnalysis(state.start,0,160,90,gray,gray,gray,gray_map=gray)
-        boxes=[[(0,0,1280,720)]*len(state.rendered_words)]
-        after,records=apply_local_readability_support([state],style,video,[frame],boxes,ContrastPolicy())
-        if luma<135:
-            assert after[0] is state
-        else:
-            assert records[0]['treatment']=='dark_shadow'
-            resolved=after[0].visual_style
-            assert resolved.shadow_alpha>=220 and resolved.shadow_color=='#000000'
-            assert resolved.white_glow_enabled and resolved.black_glow_color==(255,255,255)
-            assert [w.text for w in after[0].rendered_words]==[w.text for w in state.rendered_words]
-
-
 def fixture(video, text=TEXT):
     template = resolve_production_template(explicit_template='glow_script').template
     style, layout = resolve_visual_config(video, StyleConfig(style_v3=True), LayoutConfig())
@@ -82,15 +58,26 @@ def test_identity_fonts_and_glow():
     body, script = FONT_REGISTRY[template.preset.primary_font], FONT_REGISTRY[template.preset.hero_font]
     assert body.path.name == 'Inter_28pt-Bold.ttf' and script.path.name == 'PinyonScript-Regular.ttf'
     assert style.font_size == round(720 * .061) and layout.max_lines == 3
-    # White halo under a white bloom: no shade, dark glow or backing.
-    assert style.white_glow_enabled and style.white_glow_color == (255, 255, 255)
-    assert style.black_glow_enabled and style.black_glow_color == (255, 255, 255)
-    assert style.black_glow_blur_ratio < style.white_glow_blur_ratio and style.shadow_alpha == 0
-    # A thin white outline sharpens the glyphs.
-    assert style.outline_width == round(720 * .061 * .035) and style.outline_color == '#FFFFFF'
-    assert style.outline_alpha == 255 and not style.backplate_enabled
+    # Black glow: centred shade, halo and a wider bloom; no backing.
+    assert style.white_glow_enabled and style.white_glow_color == (0, 0, 0)
+    assert style.black_glow_enabled and style.black_glow_color == (0, 0, 0)
+    assert style.black_glow_blur_ratio < style.white_glow_blur_ratio
+    assert style.shadow_alpha == 150 and style.shadow_offset == 0 and style.shadow_blur > 0
+    assert style.white_glow_alpha == 150 and style.black_glow_alpha == 180
+    # No outline: a white stroke made Inter Bold read too heavy.
+    assert style.outline_width == 0 and style.outline_alpha == 0 and not style.backplate_enabled
     assert template.motion.word_reveal_duration_ms == 0 and template.motion.highlight_reveal_duration_ms == 70
     assert template.frame_exact_export and template.reading_line_anchor == ('center', .5)
+
+
+def test_authored_black_glow_is_the_only_readability_support():
+    from src._3_creative.style.visual_style_plan import resolve_visual_style_plan
+    video = VideoInfo(1282, 720, 30, 40.)
+    template, style, _layout, _ = fixture(video)
+    policy = resolve_visual_style_plan(video, style, caption_style_preset=template.preset,
+                                       preset_source='template').contrast_policy
+    # No adaptive shade, edge or backing that could switch on for some words only.
+    assert not (policy.allow_shadow_strengthening or policy.allow_edge_strengthening or policy.allow_backing)
 
 
 def test_blocks_are_one_line_or_two_balanced_rows_in_portrait():
@@ -226,3 +213,22 @@ def test_face_side_rows_are_balanced_and_clear_a_lower_script_word():
     assert _balanced_rows(scripted, engine, width * .65).resolved_lines[0].gap_after_em == SCRIPT_ROW_GAP_EM
     assert rows.resolved_lines[0].gap_after_em == (SCRIPT_ROW_GAP_EM if plan.primary_span
                                                    and plan.primary_span[0] >= lower else 0.)
+
+
+def test_face_side_wrap_lets_a_wide_script_word_take_its_own_row():
+    from src._3_creative.style.script_word_treatments import SCRIPT_ROW_MAX_ROWS, _balanced_rows
+    video = VideoInfo(1886, 1060, 30, 40.)
+    template, style, layout, plans = fixture(video, "I'd say sort of more")
+    engine = LayoutEngine(video, style, layout, composition_policy=template.composition)
+    plan = plans[0]
+    assert [w.text for w in plan.caption.words][plan.primary_span[0]] == 'sort'
+    script = plan.primary_span[0]
+    single = engine._resolved_plan_engine(plan)
+    words = list(enumerate(plan.caption.words))
+    tokens = single._dynamic_display_tokens(plan)
+    # Room for "I'd say" or "of more" but not for the script word plus a neighbour.
+    budget = max(single._dynamic_line_width(words[a:b], plan, tokens) for a, b in ((0, script), (script + 1, 5))) + 1
+    assert budget < single._dynamic_line_width(words[script - 1:script + 1], plan, tokens)
+    assert _balanced_rows(plan, engine, budget) is None
+    rows = _balanced_rows(plan, engine, budget, SCRIPT_ROW_MAX_ROWS)
+    assert [(l.word_start, l.word_end) for l in rows.resolved_lines] == [(0, script), (script, script + 1), (script + 1, 5)]

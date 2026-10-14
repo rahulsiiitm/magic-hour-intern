@@ -99,14 +99,14 @@ def compile_script_word_treatments(plans, template, word_prominence=(), *, style
         for i, plan in enumerate(result):
             if engine.measure_dynamic_caption(plan)[0] - 2 * shadow_padding(style) > budget:
                 result[i] = (_balanced_rows(plan, engine, budget)
-                             or _balanced_rows(plan, engine, budget, PORTRAIT_MAX_ROWS) or plan)
+                             or _balanced_rows(plan, engine, budget, SCRIPT_ROW_MAX_ROWS) or plan)
     return result
 
 
-# A wrapped line beside a face has at most two rows; a portrait line may take
-# a third so a wide script word can stand on its own row.
+# A wrapped line prefers two rows; it may take a third so a wide script word
+# can stand on its own row.
 MAX_ROWS = 2
-PORTRAIT_MAX_ROWS = 3
+SCRIPT_ROW_MAX_ROWS = 3
 # Extra space above a lower row holding the script word, in em of the body
 # size, so its tall ascenders clear the descenders of the row above.
 SCRIPT_ROW_GAP_EM = .35
@@ -117,21 +117,33 @@ def _balanced_rows(plan, engine, budget, max_rows=MAX_ROWS):
 
     Rejects a row wider than the budget and, in blocks of three or more
     words, a row holding a single body word (the script word may stand alone).
-    Fonts, sizes and timing never change.
+    When the balanced split breaks a rule, the valid split with the fewest
+    rows, then the narrowest widest row, is used instead. Fonts, sizes and
+    timing never change.
     """
+    from itertools import combinations
     from .balanced_row_treatments import balanced_width_rows
     single = engine._resolved_plan_engine(plan)
     tokens = single._dynamic_display_tokens(plan)
     widths = [single._dynamic_slot_width(t.text, plan, k) for k, t in enumerate(tokens)]
+    words = list(enumerate(plan.caption.words))
+
+    def row_width(a, b):
+        return single._dynamic_line_width(words[a:b], plan, tokens)
+
+    def valid(rows):
+        return len(rows) <= max_rows and all(
+            row_width(a, b) <= budget and not (len(tokens) >= 3 and b - a < 2 and a not in plan.primary_span)
+            for a, b in rows)
     rows = balanced_width_rows(widths, single.space_width, [t.space_before for t in tokens],
                                budget, max_rows)
-    if len(rows) > max_rows:
-        return None
-    for a, b in rows:
-        line = list(enumerate(plan.caption.words))[a:b]
-        if single._dynamic_line_width(line, plan, tokens) > budget:
-            return None
-        if len(tokens) >= 3 and b - a < 2 and a not in plan.primary_span:
+    if not valid(rows):
+        cuts = [k for k in range(1, len(tokens)) if tokens[k].space_before]
+        splits = [tuple(zip((0, *c), (*c, len(tokens)))) for n in range(1, max_rows)
+                  for c in combinations(cuts, n)]
+        rows = min((r for r in splits if valid(r)),
+                   key=lambda r: (len(r), max(row_width(a, b) for a, b in r)), default=None)
+        if rows is None:
             return None
     line = plan.resolved_lines[0]
     below = [any(k in plan.primary_span for k in range(a, b)) for a, b in rows]
@@ -148,8 +160,9 @@ def plan_script_word_face_side(plans, template, *, style, layout, video_info, an
     Same evidence policy as Sara's face-side placement (shared fixed-composition
     planner: shot epochs, face clearance, occupancy exclusions; one confident
     face only). An epoch keeps one line when its widest block fits beside the
-    face; otherwise every block wraps into at most two balanced centred rows
-    within the pocket, facing side first. Type never shrinks. An epoch that
+    face; otherwise every block wraps into two balanced centred rows within
+    the pocket (three when the script word needs its own row), facing side
+    first. Type never shrinks. An epoch that
     still does not fit keeps the frame-centred reading line (``reading_line``,
     index-aligned) and its one-line blocks. Body words pop and the script word
     only fades, so no motion is reserved.
@@ -169,7 +182,9 @@ def plan_script_word_face_side(plans, template, *, style, layout, video_info, an
             if sided is None or planner.fixed_face_side_fits(group, widest, which):
                 break
             budget = min(c['width'] for c in sided) - 2 * shadow_padding(style)
-            wrapped = {i: _balanced_rows(plans[i], rows_engine, budget) for i in indices} if budget > 0 else {}
+            wrapped = {i: (_balanced_rows(plans[i], rows_engine, budget)
+                           or _balanced_rows(plans[i], rows_engine, budget, SCRIPT_ROW_MAX_ROWS))
+                       for i in indices} if budget > 0 else {}
             if not wrapped or any(p is None for p in wrapped.values()):
                 continue
             sizes = [measure(p) for p in wrapped.values()]

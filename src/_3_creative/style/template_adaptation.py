@@ -9,8 +9,6 @@ from ..palette.palette_registry import resolve_palette
 
 
 MANUAL_TEMPLATE_HORIZONTAL_INSET_RATIO = .08
-# Glow script's white outline width, in em of the body size.
-SCRIPT_GRAMMAR_OUTLINE_EM = .035
 
 
 def apply_template_execution_settings(style, layout, template, video_info=None, *, platform=None):
@@ -151,16 +149,14 @@ def apply_template_execution_settings(style, layout, template, video_info=None, 
             area = resolve_platform_safe_area(platform, video_info.width, video_info.height)
             layout = replace(layout, margin_x=ceil(video_info.width * area.left))
     if template.script_word_grammar:
-        # Faces and sizes are sealed per word; a thin white outline under the
-        # white halo and bloom (preset) is the only support (no shade, core
-        # glow or backing).
+        # Faces and sizes are sealed per word; the preset's black glow is the
+        # only support (no outline, core glow or backing).
         style = replace(style, normal_scale=1., active_scale_delta=0.,
                         creative_accent_roles=(), numeric_font_path=style.font_path,
                         opening_fade_duration_ms=0, accent_active_only=False,
                         optical_core_glow_enabled=False,
                         perceptual_word_offset_ms=0, resolved_font_tracking=True,
-                        outline_width=max(1, round(style.font_size * SCRIPT_GRAMMAR_OUTLINE_EM)),
-                        outline_alpha=255, outline_color="#FFFFFF",
+                        outline_width=0, outline_alpha=0,
                         backplate_enabled=False, backplate_alpha=0)
         # One line; landscape face-side placement may wrap a block into two
         # balanced rows and portrait width into up to three
