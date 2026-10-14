@@ -253,3 +253,25 @@ def hold_until_next(plans, max_gap, duration):
             hold = min(end + max_gap, duration) if duration > end else None
         result.append(replace(plan, hold_until=hold))
     return result
+
+
+def landscape_face_side_planner(template):
+    """The grammar's whole-composition face-side planner (landscape only).
+
+    Every ``landscape_face_side`` template places each shot epoch beside the
+    speaker through one of these, with the same call contract; the pipeline
+    then applies the shared readable-type floor.
+    """
+    if template.isolated_word_grammar:
+        from .isolated_word_treatments import plan_isolated_word_face_side
+        return plan_isolated_word_face_side
+    if template.stressed_headline_grammar:
+        from .stressed_headline_treatments import plan_stressed_headline_face_side
+        return plan_stressed_headline_face_side
+    if template.script_word_grammar:
+        from .script_word_treatments import plan_script_word_face_side
+        return plan_script_word_face_side
+    if template.anchor_word_grammar:
+        from .anchor_word_treatments import plan_anchor_word_face_side
+        return plan_anchor_word_face_side
+    raise ValueError(f"{template.template_id} has no landscape face-side planner")
