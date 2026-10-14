@@ -677,13 +677,13 @@ preset name is not identified). Owner module:
 
 - Type: Inter Bold (bundled 28pt cut), white, -.045em tracking and .8 word
   spacing, at 6.1% of frame height in landscape (matched to the reference's
-  line widths) and 4.5% in portrait (readable at phone size). A thin white
-  outline (.035em) over a black glow is the only support: a centred opaque
-  shade (0.24em CSS blur), a black halo (0.14em) and a wide opaque black
-  bloom (0.3em). No backing, and no
-  adaptive shade, edge or backing from the readability pass (as Sara), so
-  support never switches on for some words only. The reference blooms in
-  white; black reads on bright and dark frames alike.
+  line widths) and 4.5% in portrait (readable at phone size). No outline (a
+  white stroke made the type read too heavy); a black glow is the only
+  support: a centred shade (0.24em CSS blur, 59%), a black halo (0.14em,
+  71%) and a wide black bloom (0.3em, 59%). No backing, and no adaptive shade,
+  edge or backing from the readability pass (as Sara), so support never
+  switches on for some words only. The reference blooms in white; black reads
+  on bright and dark frames alike.
 - Segmentation: sentence or clause punctuation, then at most 26 characters and
   5 words per block, one centred line (two rows beside a face in landscape,
   up to three in portrait, see below); gap-free 1 s hold.

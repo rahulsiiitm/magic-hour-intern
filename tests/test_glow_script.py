@@ -62,10 +62,10 @@ def test_identity_fonts_and_glow():
     assert style.white_glow_enabled and style.white_glow_color == (0, 0, 0)
     assert style.black_glow_enabled and style.black_glow_color == (0, 0, 0)
     assert style.black_glow_blur_ratio < style.white_glow_blur_ratio
-    assert style.shadow_alpha == 255 and style.shadow_offset == 0 and style.shadow_blur > 0
-    # A thin white outline sharpens the glyphs.
-    assert style.outline_width == round(720 * .061 * .035) and style.outline_color == '#FFFFFF'
-    assert style.outline_alpha == 255 and not style.backplate_enabled
+    assert style.shadow_alpha == 150 and style.shadow_offset == 0 and style.shadow_blur > 0
+    assert style.white_glow_alpha == 150 and style.black_glow_alpha == 180
+    # No outline: a white stroke made Inter Bold read too heavy.
+    assert style.outline_width == 0 and style.outline_alpha == 0 and not style.backplate_enabled
     assert template.motion.word_reveal_duration_ms == 0 and template.motion.highlight_reveal_duration_ms == 70
     assert template.frame_exact_export and template.reading_line_anchor == ('center', .5)
 

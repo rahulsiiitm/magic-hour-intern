@@ -430,11 +430,11 @@ CAPTION_STYLE_PRESETS[CaptionStylePresetName.GLOW_SCRIPT] = replace(
     caption_enter_enabled=False, caption_enter_scale_start=1., caption_enter_y_offset_ratio=0.,
     word_reveal_duration_ms=0, highlight_reveal_duration_ms=70, hero_reveal_scale_start=1.,
     # Black reads weaker than white at the reference's radii, so a centred
-    # opaque shade (0.24em CSS blur) and a 0.14em halo carry a wide 0.3em
-    # bloom.
-    shadow_alpha=255, shadow_offset_ratio=0., shadow_blur_ratio=.12,
-    glow_rgb=(0, 0, 0), glow_enabled=True, glow_alpha=255, glow_highlight_alpha=255, glow_blur_ratio=.15,
-    haze_rgb=(0, 0, 0), haze_alpha=255, haze_blur_ratio=.07,
+    # shade (0.24em CSS blur) and a 0.14em halo carry a wide 0.3em bloom; all
+    # three stay translucent (about 60%) so the glow stays soft.
+    shadow_alpha=150, shadow_offset_ratio=0., shadow_blur_ratio=.12,
+    glow_rgb=(0, 0, 0), glow_enabled=True, glow_alpha=150, glow_highlight_alpha=150, glow_blur_ratio=.15,
+    haze_rgb=(0, 0, 0), haze_alpha=180, haze_blur_ratio=.07,
     shadow_under_glow=True,
 )
 
