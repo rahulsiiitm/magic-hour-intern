@@ -91,8 +91,8 @@ final_path = run_pipeline(config)
   and `RuntimeError` with context (missing dependencies, unopenable media,
   replay of a tampered plan, a changed source, or missing fonts).
 - `progress_callback(stage: str, current: int, total: int)` is called at stage
-  boundaries. Raising from it is the only cancellation mechanism: cooperative,
-  at the next progress point, never mid-model-call.
+  boundaries. For the in-process Python API, raising from it cancels
+  cooperatively at the next progress point, never mid-model-call.
 - Engine reports use the `magic_hour_subtitles` logger (`INFO` for stage reports,
   `WARNING` for degraded routes). The library installs only a `NullHandler`;
   embedding applications configure their own logging. The CLI sends reports to
@@ -132,6 +132,24 @@ final_path = run_pipeline(config)
   (`_release_gpu_cache`). ASR and alignment models stay cached per process
   (`functools.lru_cache`), so a long-lived worker keeps them in memory.
 
+### Studio job execution
+
+Studio runs one pipeline job at a time, in a fresh spawned process, with at most
+eight queued jobs. A full queue returns HTTP 503 before accepting more work.
+Queued cancellation skips execution. Running cancellation reports `cancelling`
+until the worker and its encoder children have stopped, then `cancelled`.
+Cancelling a terminal job preserves its result/status.
+
+`python scripts/run_web.py --job-timeout 1800` sets the positive, finite running
+job limit in seconds (default: 30 minutes, including process startup and teardown;
+queue waiting is excluded). A timeout stops the process tree and marks the job
+failed. Shutdown cancels waiting and running work. Progress, logs and compact
+diagnostics cross the process boundary; frame maps and tensors stay in the child.
+The parent owns each job's temporary workspace and removes partial exports and
+scratch files after cancellation/failure; only completed artifacts are published.
+Model caches are released when each job exits, so successive Studio jobs pay
+model startup costs. Persistent model and vision caches can still be reused.
+
 ### Determinism
 
 With `ai_creative=False` and `ai_vision=False` the same input, configuration and
@@ -154,8 +172,9 @@ These need HQ's code before an adapter is written; nothing here is implemented.
    `timed-words.v1` (above), and on which media clock its timestamps are.
 4. **Storage.** Local paths in and out; HQ object storage, cache location and
    cleanup policy for `.cache/vision_analyses` and the plan artifacts.
-5. **Cancellation, retries, timeouts.** Only cooperative cancellation through
-   the progress callback exists. Hard limits need a process boundary.
+5. **Cancellation, retries, timeouts.** The Python API offers cooperative
+   cancellation; Studio has process isolation and hard limits as above. HQ
+   still needs to choose its service boundary and retry policy.
 6. **Template exposure.** Which templates HQ ships: the launch pair only, or
    experiments behind a flag.
 7. **Logging.** HQ can attach a handler to `magic_hour_subtitles`; confirm its

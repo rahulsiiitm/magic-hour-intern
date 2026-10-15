@@ -90,7 +90,7 @@ def studio_http(tmp_path, monkeypatch):
     monkeypatch.setitem(sys.modules, "torch", SimpleNamespace(
         cuda=SimpleNamespace(is_available=lambda: False),
     ))
-    server = studio.ThreadingHTTPServer(("127.0.0.1", 0), studio.StudioRequestHandler)
+    server = studio.StudioHTTPServer(("127.0.0.1", 0), studio.StudioRequestHandler)
     server.daemon_threads = True
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
@@ -256,11 +256,11 @@ def test_same_second_jobs_use_distinct_outputs_and_preview_urls(studio_http, mon
     video = root / "uploads" / "clip.mp4"
     video.write_bytes(b"fixture")
     paths = []
-    def pipeline(config, **kwargs):
+    def pipeline(job_id, config, **kwargs):
         config.output_video.write_bytes(str(len(paths)).encode())
         paths.append(config.output_video)
         return config.output_video
-    monkeypatch.setattr(studio, "run_pipeline", pipeline)
+    monkeypatch.setattr(studio, "_run_pipeline_isolated", pipeline)
     monkeypatch.setattr(studio, "time", SimpleNamespace(time=lambda: 1800000000., perf_counter=time.perf_counter))
     for _ in range(2):
         status, _, data = request("/api/generate", method="POST", body=json.dumps({"input_video": str(video)}).encode())
@@ -276,3 +276,185 @@ def test_same_second_jobs_use_distinct_outputs_and_preview_urls(studio_http, mon
     assert paths[0] != paths[1]
     assert paths[0].read_bytes() == b"0"
     assert paths[1].read_bytes() == b"1"
+
+
+def _wait_for_status(job_id, status):
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline:
+        if studio.get_job(job_id)["status"] == status:
+            return studio.get_job(job_id)
+        time.sleep(.01)
+    pytest.fail(f"Expected {status}, got {studio.get_job(job_id)}")
+
+
+def test_queue_serializes_jobs_and_skips_cancelled_requests(studio_http, monkeypatch):
+    root, request = studio_http
+    video = root / "uploads" / "clip.mp4"
+    video.touch()
+    started, release = threading.Event(), threading.Event()
+    executed = []
+
+    def pipeline(job_id, config, **kwargs):
+        executed.append(job_id)
+        started.set()
+        assert release.wait(5)
+        config.output_video.touch()
+        return config.output_video
+
+    monkeypatch.setattr(studio, "_run_pipeline_isolated", pipeline)
+
+    def submit():
+        status, _, data = request("/api/generate", method="POST", body=json.dumps({"input_video": str(video)}))
+        assert status == 200
+        return json.loads(data)["job_id"]
+
+    try:
+        first = submit()
+        assert started.wait(3)
+        second, third = submit(), submit()
+        assert studio.get_job(second)["status"] == studio.get_job(third)["status"] == "queued"
+        assert json.loads(request(f"/api/jobs/{second}/cancel", method="POST")[2])["status"] == "cancelled"
+        assert executed == [first]
+        release.set()
+        _wait_for_status(first, "completed")
+        _wait_for_status(third, "completed")
+        assert executed == [first, third]
+        assert studio.get_job(second)["status"] == "cancelled"
+        # A late cancel must not overwrite a successful result.
+        assert json.loads(request(f"/api/jobs/{first}/cancel", method="POST")[2])["status"] == "completed"
+    finally:
+        release.set()
+
+
+def test_queue_rejects_excess_work(studio_http, monkeypatch):
+    root, request = studio_http
+    video = root / "uploads" / "clip.mp4"
+    video.touch()
+    studio.JOBS.update({str(i): {"status": "queued"} for i in range(studio.MAX_QUEUED_JOBS)})
+    pipeline = Mock()
+    monkeypatch.setattr(studio, "_run_pipeline_isolated", pipeline)
+    assert request("/api/generate", method="POST", body=json.dumps({"input_video": str(video)}))[0] == 503
+    assert len(studio.JOBS) == studio.MAX_QUEUED_JOBS
+    pipeline.assert_not_called()
+
+
+def test_running_cancel_waits_for_worker_teardown(studio_http, monkeypatch):
+    root, request = studio_http
+    video = root / "uploads" / "clip.mp4"
+    video.touch()
+    started, stopped = threading.Event(), threading.Event()
+
+    def pipeline(job_id, config, **kwargs):
+        started.set()
+        assert stopped.wait(5)
+        raise InterruptedError("Job cancelled by user.")
+
+    monkeypatch.setattr(studio, "_run_pipeline_isolated", pipeline)
+    try:
+        job_id = json.loads(request("/api/generate", method="POST", body=json.dumps({"input_video": str(video)}))[2])["job_id"]
+        assert started.wait(3)
+        status = json.loads(request(f"/api/jobs/{job_id}/cancel", method="POST")[2])["status"]
+        assert status == studio.get_job(job_id)["status"] == "cancelling"
+        assert json.loads(request("/api/active-job")[2])["active"]
+        stopped.set()
+        _wait_for_status(job_id, "cancelled")
+    finally:
+        stopped.set()
+
+
+def _fake_pipeline_process(config, connection, workspace):
+    """Importable spawn target; no model, GPU, network, or private media."""
+    import os
+    if os.name != "nt":
+        os.setsid()
+    connection.send(("progress", ("Rendering", 1, 2)))
+    connection.send(("diagnostics", {"category": "other"}))
+    config.output_video.write_bytes(b"rendered")
+    plan_path = config.output_video.with_suffix(".creative-plan.json")
+    plan_path.write_text("{}")
+    connection.send(("diagnostics", {"creative": {"execution_plan_path": str(plan_path)}}))
+    connection.send(("result", str(config.output_video)))
+    connection.close()
+
+
+def _blocked_pipeline_process(config, connection, workspace):
+    import os
+    import subprocess
+    if os.name != "nt":
+        os.setsid()
+    (Path(workspace) / "unfinished-frame.png").write_bytes(b"partial")
+    config.output_video.write_bytes(b"partial-export")
+    child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"],
+                             **({"creationflags": subprocess.CREATE_NO_WINDOW} if os.name == "nt" else {}))
+    connection.send(("progress", ("Blocked", child.pid, 0)))
+    time.sleep(60)
+
+
+def _crashing_pipeline_process(config, connection, workspace):
+    import os
+    os._exit(7)
+
+
+def _isolated_config(tmp_path):
+    return build_pipeline_config(tmp_path / "input.mp4", tmp_path / "out.mp4", {}, device="cpu", compute_type="int8")
+
+
+def test_spawned_job_returns_progress_diagnostics_and_result(tmp_path, monkeypatch):
+    monkeypatch.setattr(studio, "JOBS", {"spawned": {"logs": []}})
+    monkeypatch.setattr(studio, "_pipeline_process", _fake_pipeline_process)
+    progress, diagnostics = [], []
+    result = studio._run_pipeline_isolated("spawned", _isolated_config(tmp_path),
+        progress_callback=lambda *p: progress.append(p), diagnostics_callback=diagnostics.append, timeout_seconds=20)
+    assert result.read_bytes() == b"rendered"
+    assert progress == [("Rendering", 1, 2)]
+    assert diagnostics == [{"category": "other"},
+                           {"creative": {"execution_plan_path": str(result.with_suffix(".creative-plan.json"))}}]
+    assert result.with_suffix(".creative-plan.json").read_text() == "{}"
+    assert not list(tmp_path.glob(".*-job-*"))
+
+
+@pytest.mark.parametrize("stop", ["cancel", "timeout"])
+def test_blocked_process_and_its_child_are_stopped(tmp_path, monkeypatch, stop):
+    import ctypes
+    import os
+    monkeypatch.setattr(studio, "JOBS", {"blocked": {"logs": []}})
+    monkeypatch.setattr(studio, "_pipeline_process", _blocked_pipeline_process)
+    child_handles = []
+
+    def progress(stage, pid, total):
+        if os.name == "nt":
+            from ctypes import wintypes
+            kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+            kernel.OpenProcess.restype = wintypes.HANDLE
+            child_handles.append((kernel, kernel.OpenProcess(0x100000, False, pid)))
+        if stop == "cancel":
+            studio.update_job("blocked", cancelled=True)
+
+    try:
+        with pytest.raises(InterruptedError if stop == "cancel" else TimeoutError):
+            studio._run_pipeline_isolated("blocked", _isolated_config(tmp_path), progress_callback=progress,
+                diagnostics_callback=lambda d: None, timeout_seconds=6 if stop == "timeout" else 20)
+        if os.name == "nt":
+            assert child_handles, "Worker must start before testing its timeout"
+            for kernel, handle in child_handles:
+                kernel.WaitForSingleObject.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
+                assert handle and kernel.WaitForSingleObject(handle, 2000) == 0
+        assert not list(tmp_path.iterdir()), "Cancelled/expired jobs must not publish exports or leave scratch files"
+    finally:
+        for kernel, handle in child_handles:
+            kernel.CloseHandle.argtypes = [ctypes.c_void_p]
+            kernel.CloseHandle(handle)
+
+
+def test_abrupt_worker_exit_fails_instead_of_hanging(tmp_path, monkeypatch):
+    monkeypatch.setattr(studio, "JOBS", {"crash": {"logs": []}})
+    monkeypatch.setattr(studio, "_pipeline_process", _crashing_pipeline_process)
+    with pytest.raises(RuntimeError, match="without a result"):
+        studio._run_pipeline_isolated("crash", _isolated_config(tmp_path),
+            progress_callback=lambda *p: None, diagnostics_callback=lambda d: None, timeout_seconds=20)
+
+
+@pytest.mark.parametrize("timeout", [0, -1, float("nan"), float("inf")])
+def test_studio_rejects_invalid_timeouts(timeout):
+    with pytest.raises(ValueError, match="finite and positive"):
+        studio.StudioHTTPServer(("127.0.0.1", 0), studio.StudioRequestHandler, job_timeout_seconds=timeout)

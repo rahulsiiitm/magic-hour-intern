@@ -183,12 +183,16 @@
     try {
       const res = await fetch(`/api/jobs/${currentJobId}/cancel`, { method: 'POST' });
       const data = await res.json();
-      stageName.textContent = 'Cancelled by user';
+      if (!res.ok) throw new Error(data.error || 'Cancellation failed');
+      if (data.status === 'completed' || data.status === 'failed') return;
+      stageName.textContent = data.status === 'cancelled' ? 'Cancelled by user' : 'Stopping pipeline...';
       progressFill.style.backgroundColor = '#ef4444';
-      terminalLogs.innerHTML += `<div class="log-line"><span class="log-time">${new Date().toLocaleTimeString()}</span><span class="log-tag log-tag-cancel">[CANCEL]</span><span class="log-text">Pipeline abort signal delivered. Pipeline halted.</span></div>`;
+      terminalLogs.innerHTML += `<div class="log-line"><span class="log-time">${new Date().toLocaleTimeString()}</span><span class="log-tag log-tag-cancel">[CANCEL]</span><span class="log-text">Cancellation requested.</span></div>`;
       terminalLogs.scrollTop = terminalLogs.scrollHeight;
-      clearInterval(pollInterval);
-      setTimeout(resetGenButton, 800);
+      if (data.status === 'cancelled') {
+        clearInterval(pollInterval);
+        setTimeout(resetGenButton, 800);
+      }
     } catch (err) {
       alert('Failed to cancel job: ' + err.message);
       cancelBtn.disabled = false;
@@ -423,7 +427,7 @@
         progressFill.style.width = `${pct}%`;
         progressPct.textContent = `${pct}%`;
 
-        if (job.status === 'running' || job.status === 'queued') {
+        if (job.status === 'running' || job.status === 'queued' || job.status === 'cancelling') {
           stageName.innerHTML = `<span class="live-pulse"></span> ${escapeHtml(job.stage_detail || job.stage || 'Processing...')}`;
         } else {
           stageName.textContent = job.stage_detail || job.stage || 'Ready';

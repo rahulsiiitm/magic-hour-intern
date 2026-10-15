@@ -207,6 +207,16 @@ inside the repository. Resolved paths prevent traversal and escaping symlinks;
 external footage must be uploaded before generation. Configuration is validated
 before queuing, and worker initialization is covered by terminal-state cleanup.
 
+`StudioHTTPServer` owns a single executor consumer and a bounded queue (eight
+waiting jobs). Each accepted job runs the production pipeline in a fresh spawned
+process. The parent owns progress/status, receives compact diagnostics and logs,
+and enforces cancellation and a configurable 30-minute default running timeout.
+It stops the process tree, including encoders, before releasing the execution slot.
+Queued cancellation never starts inference; running jobs remain `cancelling`
+until teardown finishes. See [INTEGRATION.md](INTEGRATION.md) for the controls and
+the model-startup cost of process isolation. The synchronous Python API retains
+its cooperative progress-callback contract.
+
 Engine diagnostics use package logging with no library console handler. Vision
 cache storage is configurable through `VisionConfig.cache_dir`, the CLI or
 `MAGIC_HOUR_VISION_CACHE_DIR`; location is excluded from analysis identity.
