@@ -1,4 +1,4 @@
-"""Unit tests for Layer 4 layout modules: geometry, constraints, line_breaking, and text_measurement."""
+"""Unit tests for Layer 4 layout modules: geometry and constraints."""
 
 import pytest
 from PIL import ImageFont
@@ -17,18 +17,6 @@ from src._4_layout.constraints import (
     AvoidanceSeverity,
     AvoidanceZone,
     LayoutConstraints,
-)
-from src._4_layout.line_breaking import (
-    balance_two_lines,
-    chunk_by_word_limit,
-    wrap_items_by_width,
-)
-from src._4_layout.text_measurement import (
-    calculate_line_height,
-    calculate_shadow_padding,
-    measure_text_bounds,
-    measure_text_height,
-    measure_text_width,
 )
 
 
@@ -111,47 +99,6 @@ def test_constraints_hard_vs_soft_avoidance():
     assert valid is True
     assert penalty > 0.0
     assert any("soft overlap" in issue for issue in issues)
-
-
-def test_line_breaking_utilities():
-    words = ["Short", "form", "video", "captions", "test", "balance"]
-
-    # Chunk by limit
-    chunks = chunk_by_word_limit(words, 2)
-    assert len(chunks) == 3
-    assert chunks[0] == ["Short", "form"]
-
-    # Wrap by width
-    get_width = lambda w: len(w) * 10
-    lines = wrap_items_by_width(words, max_width=110, get_width=get_width, space_width=10)
-    for line in lines:
-        w = sum(get_width(x) for x in line) + max(0, len(line) - 1) * 10
-        assert w <= 110
-
-    # Balance two lines
-    l1, l2 = balance_two_lines(words, get_width=get_width, space_width=10)
-    assert len(l1) + len(l2) == len(words)
-    diff = abs((sum(get_width(x) for x in l1) + (len(l1) - 1) * 10) - (sum(get_width(x) for x in l2) + (len(l2) - 1) * 10))
-    assert diff <= 60
-
-
-def test_text_measurement_utilities():
-    font = ImageFont.load_default()
-    w = measure_text_width("Hello World", font)
-    assert w > 0
-    h = measure_text_height(font)
-    assert h > 0
-
-    bounds_w, bounds_h = measure_text_bounds("Hello World", font)
-    assert bounds_w == w
-    assert bounds_h > 0
-
-    lh = calculate_line_height(font, line_gap_multiplier=1.2)
-    assert lh >= h
-
-    pad = calculate_shadow_padding(offset=(2, 4), radius=3)
-    # pad_left=1, pad_top=0, pad_right=5, pad_bottom=7
-    assert pad == (1, 0, 5, 7)
 
 
 def test_layout_engine_forbidden_anchor_explicit_fallback():

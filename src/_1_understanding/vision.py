@@ -16,7 +16,7 @@ from src._1_understanding.analysis_cache import (
     AnalysisCache,
     build_analysis_manifest,
 )
-from src.core.models import FrameAnalysis, FrameChromaticEvidence, VideoInfo, VisionConfig
+from src.core.models import FrameAnalysis, FrameChromaticEvidence, VideoInfo, VisionConfig, resolve_bundled_reference
 
 
 def derive_upper_person_region(person_map: Any) -> Any:
@@ -197,7 +197,7 @@ class VisionAnalyzer:
             from ultralytics import YOLO
         except ImportError as exc:
             raise RuntimeError(
-                "Smart placement requires ultralytics, opencv-python-headless, and numpy."
+                "Smart placement requires ultralytics, opencv-python, and numpy."
             ) from exc
 
         started = time.perf_counter()
@@ -208,7 +208,7 @@ class VisionAnalyzer:
             f"cuda:{requested_device}" if isinstance(requested_device, int)
             else str(requested_device)
         )
-        model = YOLO(self.config.model_name)
+        model = YOLO(resolve_bundled_reference(self.config.model_name))
         capture = cv2.VideoCapture(str(path))
         if not capture.isOpened():
             del model
@@ -237,7 +237,7 @@ class VisionAnalyzer:
 
         face_detector = None
         if self.config.face_detection:
-            model_path = Path(self.config.face_model_path)
+            model_path = Path(resolve_bundled_reference(self.config.face_model_path))
             if model_path.exists():
                 try:
                     face_detector = cv2.FaceDetectorYN.create(
@@ -712,124 +712,6 @@ def _face_facing_direction(detection):
 def _reduce_map(frame_map, width: int, height: int, cv2):
     reduced = cv2.resize(frame_map, (width, height), interpolation=cv2.INTER_AREA)
     return reduced.astype("uint8", copy=False)
-
-
-def generate_subject_mask(
-    person_mask: np.ndarray,
-    target_shape: tuple[int, int] | None = None,
-    threshold: float = 0.5,
-) -> np.ndarray:
-    """Generate a clean binary matte for the primary subject."""
-    import cv2
-    import numpy as np
-
-    if person_mask is None:
-        h, w = target_shape if target_shape is not None else (100, 100)
-        return np.zeros((h, w), dtype=np.uint8)
-
-    mask = person_mask.copy()
-    if target_shape is not None and mask.shape[:2] != target_shape:
-        mask = cv2.resize(mask, (target_shape[1], target_shape[0]), interpolation=cv2.INTER_LINEAR)
-
-    # Handle float masks in [0.0, 1.0]
-    if np.issubdtype(mask.dtype, np.floating):
-        binary = np.where(mask >= threshold, 255, 0).astype(np.uint8)
-    else:
-        # For integer/uint8: check if maximum value is <= 1 (binary 0/1 tensor)
-        max_val = int(mask.max()) if mask.size > 0 else 0
-        if max_val <= 1:
-            binary = np.where(mask >= 1, 255, 0).astype(np.uint8)
-        else:
-            thresh_val = int(threshold * 255) if threshold <= 1.0 else int(threshold)
-            binary = np.where(mask >= thresh_val, 255, 0).astype(np.uint8)
-
-    return binary
-
-
-def generate_subject_outline(
-    frame: np.ndarray,
-    subject_mask: np.ndarray,
-    color: tuple[int, int, int] = (0, 255, 255),
-    thickness: int = 2,
-    fill_alpha: float = 0.18,
-) -> np.ndarray:
-    """Render a clean contour and optional subtle semi-transparent fill around the subject."""
-    import cv2
-    import numpy as np
-
-    h, w = frame.shape[:2]
-    binary = generate_subject_mask(subject_mask, target_shape=(h, w))
-    contours, _ = cv2.findContours(binary, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-
-    output = frame.copy()
-    if not contours:
-        return output
-
-    if fill_alpha > 0.0:
-        overlay = output.copy()
-        cv2.drawContours(overlay, contours, -1, color, -1)
-        cv2.addWeighted(overlay, fill_alpha, output, 1.0 - fill_alpha, 0, output)
-
-    cv2.drawContours(output, contours, -1, color, thickness, cv2.LINE_AA)
-    return output
-
-
-def generate_foreground_cutout(
-    frame: np.ndarray,
-    subject_mask: np.ndarray,
-    feather_radius: int = 5,
-) -> np.ndarray:
-    """Generate a 4-channel BGRA transparent PNG cutout of the detected subject."""
-    import cv2
-    import numpy as np
-
-    h, w = frame.shape[:2]
-    binary = generate_subject_mask(subject_mask, target_shape=(h, w))
-
-    if feather_radius > 0:
-        ksize = feather_radius * 2 + 1
-        alpha = cv2.GaussianBlur(binary, (ksize, ksize), 0)
-    else:
-        alpha = binary
-
-    return np.dstack([frame, alpha])
-
-
-def composite_text_behind_subject(
-    background_frame: np.ndarray,
-    subject_cutout_bgra: np.ndarray,
-    text_layer_bgr_or_bgra: np.ndarray,
-) -> np.ndarray:
-    """Composite text behind the foreground subject."""
-    import numpy as np
-
-    h, w = background_frame.shape[:2]
-    bg_with_text = background_frame.copy()
-
-    # Composite text onto background
-    if text_layer_bgr_or_bgra.shape[2] == 4:
-        text_alpha = text_layer_bgr_or_bgra[:, :, 3].astype(np.float32) / 255.0
-        text_bgr = text_layer_bgr_or_bgra[:, :, :3].astype(np.float32)
-        text_alpha_3c = np.dstack([text_alpha, text_alpha, text_alpha])
-        bg_with_text = (
-            text_bgr * text_alpha_3c + bg_with_text.astype(np.float32) * (1.0 - text_alpha_3c)
-        ).astype(np.uint8)
-    else:
-        text_mask = (text_layer_bgr_or_bgra > 0).any(axis=2)
-        bg_with_text[text_mask] = text_layer_bgr_or_bgra[text_mask]
-
-    # Composite foreground cutout over bg_with_text
-    cutout_bgr = subject_cutout_bgra[:, :, :3].astype(np.float32)
-    fg_alpha = subject_cutout_bgra[:, :, 3].astype(np.float32) / 255.0
-    fg_alpha_3c = np.dstack([fg_alpha, fg_alpha, fg_alpha])
-
-    composite = (
-        cutout_bgr * fg_alpha_3c + bg_with_text.astype(np.float32) * (1.0 - fg_alpha_3c)
-    ).astype(np.uint8)
-
-    return composite
-
-
 def _extract_chromatic_evidence(
     reduced_bgr: Any,
     person_mask: Any | None,

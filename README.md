@@ -260,8 +260,9 @@ ignored locations such as `benchmarks/generated/`.
 - [x] Redline revision 8 face-side placement
 - [x] Sara revision 3 with face-side placement and black bloom
 - [x] Keyframe motion engine on the exact overlay frame clock
-- [ ] Finish review of Milo and Ezra and add them to the Studio list
-- [ ] Move draft templates to full-fidelity recreations
+- [x] Offer every manual template (Milo, Ezra, glow script, Pastor) in Studio
+- [x] Remove the draft templates in favour of full-fidelity recreations
+- [ ] Finish human review of the four experiments and promote or delete each
 
 ### Phase 4: Speech Robustness
 - [x] Drift-guarded alignment for music and sound effects
@@ -290,6 +291,7 @@ Deferred migrations and their blockers are recorded in
 - [Placement contracts and acceptance status](docs/PLACEMENT.md)
 - [Fonts and asset validation](docs/FONT_LIBRARY.md)
 - [Benchmarking](docs/BENCHMARKING.md)
+- [Integration contract and open HQ questions](docs/INTEGRATION.md)
 - [Cleanup audit](docs/REPOSITORY_CLEANUP_AUDIT.md) and
   [results](docs/REPOSITORY_CLEANUP_RESULTS.md)
 
