@@ -14,17 +14,17 @@ from pathlib import Path
 ROOT = next(p for p in Path(__file__).resolve().parents if (p / 'pyproject.toml').is_file())
 sys.path.insert(0, str(ROOT))
 
-from src._0_media.ffmpeg import get_video_info, run_ffmpeg
-from src.core.models import Caption, Word, StyleConfig, LayoutConfig
-from src._3_creative.style.template_registry import LAUNCH_TEMPLATE_IDS, resolve_production_template
-from src._3_creative.style.caption_style_presets import apply_caption_style_preset
-from src._3_creative.style.template_adaptation import apply_template_execution_settings, adapt_template_plans
-from src._3_creative.planning.caption_analysis import analyze_captions
-from src._3_creative.planning.creative_plan_compiler import compile_creative_plan, creative_plan_to_layout_input, finalize_creative_plan
-from src._3_creative.creative_plan_io import save_creative_plan, load_creative_plan
-from src._3_creative.creative_plan_replay import build_states_from_creative_plan, render_from_creative_plan
-from src._4_layout.layout import LayoutEngine, resolve_visual_config, approve_execution_geometry
-from src._5_render.renderer import SubtitleRenderer
+from magic_hour_subtitles._0_media.ffmpeg import get_video_info, run_ffmpeg
+from magic_hour_subtitles.core.models import Caption, Word, StyleConfig, LayoutConfig
+from magic_hour_subtitles._3_creative.style.template_registry import LAUNCH_TEMPLATE_IDS, resolve_production_template
+from magic_hour_subtitles._3_creative.style.caption_style_presets import apply_caption_style_preset
+from magic_hour_subtitles._3_creative.style.template_adaptation import apply_template_execution_settings, adapt_template_plans
+from magic_hour_subtitles._3_creative.planning.caption_analysis import analyze_captions
+from magic_hour_subtitles._3_creative.planning.creative_plan_compiler import compile_creative_plan, creative_plan_to_layout_input, finalize_creative_plan
+from magic_hour_subtitles._3_creative.creative_plan_io import save_creative_plan, load_creative_plan
+from magic_hour_subtitles._3_creative.creative_plan_replay import build_states_from_creative_plan, render_from_creative_plan
+from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_config, approve_execution_geometry
+from magic_hour_subtitles._5_render.renderer import SubtitleRenderer
 
 
 def snapshot(output: Path, render: bool) -> dict:

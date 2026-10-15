@@ -5,8 +5,8 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from src.core.models import ContentCategory, FrameAnalysis, LayoutConfig, VideoInfo, Word
-from src._3_creative import (
+from magic_hour_subtitles.core.models import ContentCategory, FrameAnalysis, LayoutConfig, VideoInfo, Word
+from magic_hour_subtitles._3_creative import (
     BOTTOM_CENTER_SAFE,
     LOWER_CENTER,
     LOWER_LEFT,
@@ -251,9 +251,9 @@ def test_resolve_anchor_to_placement():
 # ---------------------------------------------------------------------------
 def test_pipeline_layer3_placement_routing(tmp_path):
     from unittest.mock import patch
-    from src._1_understanding.analysis_cache import build_analysis_manifest
-    from src.core.models import PipelineConfig, StyleConfig, Word
-    from src.pipeline import run_pipeline
+    from magic_hour_subtitles._1_understanding.analysis_cache import build_analysis_manifest
+    from magic_hour_subtitles.core.models import PipelineConfig, StyleConfig, Word
+    from magic_hour_subtitles.pipeline import run_pipeline
 
     video = VideoInfo(width=720, height=1280, fps=30.0, duration=2.0)
     words = [Word("test", 0.1, 0.5), Word("video", 0.6, 1.0)]
@@ -272,11 +272,11 @@ def test_pipeline_layer3_placement_routing(tmp_path):
         content_category=ContentCategory.PRODUCT_TECH,
     )
     diagnostics = []
-    with patch("src.pipeline.extract_audio"), \
-         patch("src.pipeline.transcribe", return_value=words), \
-         patch("src.pipeline.align_words", return_value=words), \
-         patch("src.pipeline.VisionAnalyzer.analyze", autospec=True, side_effect=analyze_empty), \
-         patch("src.pipeline.compose"):
+    with patch("magic_hour_subtitles.pipeline.extract_audio"), \
+         patch("magic_hour_subtitles.pipeline.transcribe", return_value=words), \
+         patch("magic_hour_subtitles.pipeline.align_words", return_value=words), \
+         patch("magic_hour_subtitles.pipeline.VisionAnalyzer.analyze", autospec=True, side_effect=analyze_empty), \
+         patch("magic_hour_subtitles.pipeline.compose"):
         run_pipeline(cfg_l3, video_info=video, diagnostics_callback=diagnostics.append)
     assert len(diagnostics) == 1
     assert diagnostics[0].creative_diagnostics.get("planner_type", "").startswith("layer3-")
@@ -288,11 +288,11 @@ def test_pipeline_layer3_placement_routing(tmp_path):
         content_category=ContentCategory.PRODUCT_TECH,
     )
     diagnostics_default = []
-    with patch("src.pipeline.extract_audio"), \
-         patch("src.pipeline.transcribe", return_value=words), \
-         patch("src.pipeline.align_words", return_value=words), \
-         patch("src.pipeline.VisionAnalyzer.analyze", autospec=True, side_effect=analyze_empty), \
-         patch("src.pipeline.compose"):
+    with patch("magic_hour_subtitles.pipeline.extract_audio"), \
+         patch("magic_hour_subtitles.pipeline.transcribe", return_value=words), \
+         patch("magic_hour_subtitles.pipeline.align_words", return_value=words), \
+         patch("magic_hour_subtitles.pipeline.VisionAnalyzer.analyze", autospec=True, side_effect=analyze_empty), \
+         patch("magic_hour_subtitles.pipeline.compose"):
         run_pipeline(cfg_default, video_info=video, diagnostics_callback=diagnostics_default.append)
     assert len(diagnostics_default) == 1
     assert diagnostics_default[0].creative_diagnostics.get("planner_type") == "general"
@@ -363,7 +363,7 @@ def test_product_hard_safety_thresholds():
 # Test 11: Continuous Normalized Box Collision Measurement
 # ---------------------------------------------------------------------------
 def test_measure_continuous_box_collision():
-    from src._3_creative import measure_continuous_box_collision
+    from magic_hour_subtitles._3_creative import measure_continuous_box_collision
 
     cand_box = (0.10, 0.70, 0.40, 0.85)  # w: 0.30, h: 0.15, area: 0.045
     gt_face = [(0.20, 0.75, 0.30, 0.80)]  # w: 0.10, h: 0.05, inter: 0.005, overlap: 0.005/0.045 = 0.111

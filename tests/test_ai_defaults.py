@@ -1,6 +1,6 @@
 """Default AI execution and explicit offline opt-outs."""
-from src.cli import main
-from src.core.models import PipelineConfig, StyleConfig, LayoutConfig
+from magic_hour_subtitles.cli import main
+from magic_hour_subtitles.core.models import PipelineConfig, StyleConfig, LayoutConfig
 
 
 def test_config_defaults_disable_planner_and_vision():

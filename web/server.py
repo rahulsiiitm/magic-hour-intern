@@ -31,11 +31,11 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from src._3_creative.style.caption_style_presets import CaptionStylePresetName
-from src._1_understanding.content_profile import ContentFormat
-from src._0_media import get_video_info
-from src.core.models import LayoutConfig, PipelineConfig, StyleConfig
-from src.pipeline import run_pipeline
+from magic_hour_subtitles._3_creative.style.caption_style_presets import CaptionStylePresetName
+from magic_hour_subtitles._1_understanding.content_profile import ContentFormat
+from magic_hour_subtitles._0_media import get_video_info
+from magic_hour_subtitles.core.models import LayoutConfig, PipelineConfig, StyleConfig
+from magic_hour_subtitles.pipeline import run_pipeline
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger("studio_server")
@@ -499,7 +499,7 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
         self.send_json(samples)
 
     def handle_presets(self):
-        from src._3_creative.style.template_registry import (
+        from magic_hour_subtitles._3_creative.style.template_registry import (
             EXPERIMENTAL_TEMPLATE_IDS, MANUAL_TEMPLATE_IDS, TEMPLATE_CATALOG)
         presets = [
             {"id": "auto", "label": "Auto",

@@ -4,8 +4,8 @@
 import pytest
 from types import SimpleNamespace
 
-from src._3_creative.style.caption_style_presets import CaptionStylePresetName
-from src._1_understanding.content_profile import (
+from magic_hour_subtitles._3_creative.style.caption_style_presets import CaptionStylePresetName
+from magic_hour_subtitles._1_understanding.content_profile import (
     CameraMode,
     ContentFormat,
     ContentStyleProfile,
@@ -14,9 +14,9 @@ from src._1_understanding.content_profile import (
     ProfileTone,
     SpeakerMode,
 )
-from src._3_creative.semantics.creative_profile import VisualCharacter, VisualDensity
-from src._3_creative.style.style_profiles import ContentCategory
-from src._3_creative.style.template_registry import resolve_production_template, TEMPLATE_CATALOG
+from magic_hour_subtitles._3_creative.semantics.creative_profile import VisualCharacter, VisualDensity
+from magic_hour_subtitles._3_creative.style.style_profiles import ContentCategory
+from magic_hour_subtitles._3_creative.style.template_registry import resolve_production_template, TEMPLATE_CATALOG
 
 
 def profile(content_format, category, tone=ProfileTone.CALM):
@@ -54,7 +54,7 @@ def test_retired_alias_is_not_a_current_product_identity():
 
 @pytest.mark.parametrize("template_id", TEMPLATE_CATALOG)
 def test_manual_and_auto_share_canonical_spec(template_id):
-    from src._3_creative.style.template_registry import TEMPLATE_CATALOG
+    from magic_hour_subtitles._3_creative.style.template_registry import TEMPLATE_CATALOG
     manual = resolve_production_template(explicit_template=template_id)
     automatic = resolve_production_template(auto_template=template_id)
     assert manual.template is automatic.template is TEMPLATE_CATALOG[template_id]
@@ -79,8 +79,8 @@ def test_invalid_or_missing_template_has_deterministic_fallback(kwargs):
 
 
 def test_every_manual_template_has_a_label_and_one_face_side_planner():
-    from src._3_creative.style.template_registry import MANUAL_TEMPLATE_IDS
-    from src._3_creative.style.template_adaptation import landscape_face_side_planner
+    from magic_hour_subtitles._3_creative.style.template_registry import MANUAL_TEMPLATE_IDS
+    from magic_hour_subtitles._3_creative.style.template_adaptation import landscape_face_side_planner
     for template_id in MANUAL_TEMPLATE_IDS:
         spec = TEMPLATE_CATALOG[template_id]
         assert spec.label and spec.listed
@@ -92,8 +92,8 @@ def test_every_manual_template_has_a_label_and_one_face_side_planner():
 
 def test_readable_floor_is_shared_by_every_template():
     from dataclasses import replace
-    from src.core.models import VideoInfo, StyleConfig, ResolvedWordStyle
-    from src._4_layout.resolved_caption_fit import below_readable_floor, minimum_readable_font_size
+    from magic_hour_subtitles.core.models import VideoInfo, StyleConfig, ResolvedWordStyle
+    from magic_hour_subtitles._4_layout.resolved_caption_fit import below_readable_floor, minimum_readable_font_size
     video = VideoInfo(1280, 720, 30, 1.)
     style = replace(StyleConfig(), font_size=40)
     plan = SimpleNamespace(resolved_word_styles=(ResolvedWordStyle("f", 1., "#FFFFFF"),))

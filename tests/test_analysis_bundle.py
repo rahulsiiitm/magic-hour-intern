@@ -7,18 +7,18 @@ from unittest.mock import patch
 import numpy as np
 import pytest
 
-import src._1_understanding.analysis_cache as analysis_cache_module
-from src._1_understanding.analysis_bundle import (
+import magic_hour_subtitles._1_understanding.analysis_cache as analysis_cache_module
+from magic_hour_subtitles._1_understanding.analysis_bundle import (
     ANALYSIS_BUNDLE_SCHEMA_VERSION,
     AnalysisBundle,
     build_analysis_bundle,
 )
-from src._1_understanding.analysis_cache import AnalysisCache, build_analysis_manifest
-from src._1_understanding.occupancy import (
+from magic_hour_subtitles._1_understanding.analysis_cache import AnalysisCache, build_analysis_manifest
+from magic_hour_subtitles._1_understanding.occupancy import (
     EMPTY_TRACK, OccupancyClass, OccupancyDetectorRegistry, OccupancyRegion,
 )
-from src._1_understanding.vision import VisionAnalyzer
-from src.core.models import (
+from magic_hour_subtitles._1_understanding.vision import VisionAnalyzer
+from magic_hour_subtitles.core.models import (
     FrameAnalysis,
     LayoutConfig,
     PipelineConfig,
@@ -110,7 +110,7 @@ def test_builder_reuses_exact_manifest_hash_and_frames_for_occupancy(tmp_path):
     registry.register(detector)
 
     with patch(
-        "src._1_understanding.analysis_cache._sha256_file",
+        "magic_hour_subtitles._1_understanding.analysis_cache._sha256_file",
         wraps=analysis_cache_module._sha256_file,
     ) as source_hash:
         result = build_analysis_bundle(
@@ -156,7 +156,7 @@ def test_occupancy_failure_preserves_valid_vision_evidence(tmp_path, stage):
     registry = None if stage == "setup" else _FailingRegistry(stage)
     setup = (
         patch(
-            "src._1_understanding.analysis_bundle.build_default_registry",
+            "magic_hour_subtitles._1_understanding.analysis_bundle.build_default_registry",
             side_effect=RuntimeError("registry setup failed"),
         )
         if stage == "setup"
@@ -242,12 +242,12 @@ def test_pipeline_diagnostics_expose_bundle_track_by_identity(tmp_path):
     )
     words = [Word("hello", 0.0, 0.5)]
 
-    with patch("src.pipeline.extract_audio"), patch(
-        "src.pipeline.transcribe", return_value=words
-    ), patch("src.pipeline.align_words", return_value=words), patch(
-        "src._1_understanding.vision.AnalysisCache", return_value=cache
-    ), patch("src.pipeline.compose"):
-        from src.pipeline import run_pipeline
+    with patch("magic_hour_subtitles.pipeline.extract_audio"), patch(
+        "magic_hour_subtitles.pipeline.transcribe", return_value=words
+    ), patch("magic_hour_subtitles.pipeline.align_words", return_value=words), patch(
+        "magic_hour_subtitles._1_understanding.vision.AnalysisCache", return_value=cache
+    ), patch("magic_hour_subtitles.pipeline.compose"):
+        from magic_hour_subtitles.pipeline import run_pipeline
 
         run_pipeline(
             pipeline_config,
@@ -294,15 +294,15 @@ def test_pipeline_preserves_vision_when_occupancy_fails(tmp_path, failure_mode):
         if failure_mode == "setup" else {"return_value": registry}
     )
 
-    with patch("src.pipeline.extract_audio"), patch(
-        "src.pipeline.transcribe", return_value=words
-    ), patch("src.pipeline.align_words", return_value=words), patch(
-        "src._1_understanding.vision.AnalysisCache", return_value=cache
+    with patch("magic_hour_subtitles.pipeline.extract_audio"), patch(
+        "magic_hour_subtitles.pipeline.transcribe", return_value=words
+    ), patch("magic_hour_subtitles.pipeline.align_words", return_value=words), patch(
+        "magic_hour_subtitles._1_understanding.vision.AnalysisCache", return_value=cache
     ), patch(
-        "src._1_understanding.analysis_bundle.build_default_registry",
+        "magic_hour_subtitles._1_understanding.analysis_bundle.build_default_registry",
         **registry_patch,
-    ), patch.object(failing, "detect", side_effect=RuntimeError("detector fixture failure")), patch("src.pipeline.compose"):
-        from src.pipeline import run_pipeline
+    ), patch.object(failing, "detect", side_effect=RuntimeError("detector fixture failure")), patch("magic_hour_subtitles.pipeline.compose"):
+        from magic_hour_subtitles.pipeline import run_pipeline
 
         run_pipeline(
             pipeline_config,

@@ -13,16 +13,16 @@ from unittest.mock import patch
 
 from PIL import Image, ImageDraw
 
-from src._3_creative.planning.caption_analysis import analyze_captions, WEAK_EMPHASIS_WORDS
-from src._5_render.compositor import compose
-from src._4_layout.layout import LayoutEngine, resolve_visual_config
-from src.core.models import (Caption, FontRole, LayoutConfig, PipelineConfig,
+from magic_hour_subtitles._3_creative.planning.caption_analysis import analyze_captions, WEAK_EMPHASIS_WORDS
+from magic_hour_subtitles._5_render.compositor import compose
+from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_config
+from magic_hour_subtitles.core.models import (Caption, FontRole, LayoutConfig, PipelineConfig,
                                         Placement, PlacementPlan, StyleConfig, VideoInfo, Word)
-from src.pipeline import run_pipeline, _validate_state_coverage
-from src._5_render.renderer import SubtitleRenderer
-from src._3_creative.placement.placement import PlacementPlanner
-from src._3_creative.style.styles import DYNAMIC_STYLE_DEFAULTS, get_word_font_role
-from src._3_creative.typography.typography import (FONT_REGISTRY, FontPair, measure_text, measure_word,
+from magic_hour_subtitles.pipeline import run_pipeline, _validate_state_coverage
+from magic_hour_subtitles._5_render.renderer import SubtitleRenderer
+from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
+from magic_hour_subtitles._3_creative.style.styles import DYNAMIC_STYLE_DEFAULTS, get_word_font_role
+from magic_hour_subtitles._3_creative.typography.typography import (FONT_REGISTRY, FontPair, measure_text, measure_word,
                                             resolve_font_pair)
 from scripts.benchmark.generate_reference_outputs import build_config, generate
 from scripts.benchmark.evaluate_benchmarks import evaluate
@@ -326,13 +326,13 @@ class StyleV3Tests(unittest.TestCase):
             source = Path(directory)/'in.mp4'; source.write_bytes(b'video')
             config = PipelineConfig(source,Path(directory)/'out.mp4',StyleConfig(),self.layout,
                                     ai_creative=False, style_v3=True,smart_placement=True,behind_subject=True)
-            with patch('src.pipeline.extract_audio') as extract, \
-                 patch('src.pipeline.transcribe',return_value=words) as transcription, \
-                 patch('src.pipeline.align_words', return_value=words), \
-                 patch('src.pipeline.VisionAnalyzer') as vision, \
-                 patch('src.pipeline.PlacementPlanner') as planner, \
-                 patch('src.pipeline.OcclusionPlanner') as occlusion, \
-                 patch('src.pipeline.compose') as compositor:
+            with patch('magic_hour_subtitles.pipeline.extract_audio') as extract, \
+                 patch('magic_hour_subtitles.pipeline.transcribe',return_value=words) as transcription, \
+                 patch('magic_hour_subtitles.pipeline.align_words', return_value=words), \
+                 patch('magic_hour_subtitles.pipeline.VisionAnalyzer') as vision, \
+                 patch('magic_hour_subtitles.pipeline.PlacementPlanner') as planner, \
+                 patch('magic_hour_subtitles.pipeline.OcclusionPlanner') as occlusion, \
+                 patch('magic_hour_subtitles.pipeline.compose') as compositor:
                 vision.return_value.analyze.return_value=[]
                 planner.return_value.plan.return_value=[]
                 run_pipeline(config,video_info=self.video)
@@ -362,9 +362,9 @@ class StyleV3Tests(unittest.TestCase):
     def test_direct_compositor_forces_conventional_overlay(self):
         with tempfile.TemporaryDirectory() as directory:
             states=self.engine.build_dynamic_states([plan_for('amazing')])
-            with patch('src._5_render.compositor.run_ffmpeg'), \
-                 patch('src._5_render.compositor._compose_final') as final, \
-                 patch('src._5_render.compositor.validate_exported_video') as validate:
+            with patch('magic_hour_subtitles._5_render.compositor.run_ffmpeg'), \
+                 patch('magic_hour_subtitles._5_render.compositor._compose_final') as final, \
+                 patch('magic_hour_subtitles._5_render.compositor.validate_exported_video') as validate:
                 final.side_effect = lambda _source, _overlay, output, *_args, **_kwargs: output.write_bytes(b'video')
                 compose(Path(directory)/'in.mp4',Path(directory)/'out.mp4',states,
                         self.video,self.style,behind_subject=True)

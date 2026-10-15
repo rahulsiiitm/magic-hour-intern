@@ -14,16 +14,16 @@ from pathlib import Path
 import av
 from PIL import Image, ImageDraw
 
-from src._0_media.identity import media_sha256
-from src._0_media.ffmpeg import run_ffmpeg
-from src._1_understanding.analysis_bundle import build_analysis_bundle
-from src._1_understanding.occupancy.detectors.source_text import SourceTextRegionDetector
-from src._3_creative.creative_plan_io import load_creative_plan
-from src._3_creative.motion.keyframe_motion import motion_extent, resolve_motion_preset
-from src._3_creative.style.template_registry import TEMPLATE_CATALOG
-from src._4_layout.text_measurement import measure_rendered_state_bounds
-from src._5_render.renderer import SubtitleRenderer
-from src.core.models import VisionConfig
+from magic_hour_subtitles._0_media.identity import media_sha256
+from magic_hour_subtitles._0_media.ffmpeg import run_ffmpeg
+from magic_hour_subtitles._1_understanding.analysis_bundle import build_analysis_bundle
+from magic_hour_subtitles._1_understanding.occupancy.detectors.source_text import SourceTextRegionDetector
+from magic_hour_subtitles._3_creative.creative_plan_io import load_creative_plan
+from magic_hour_subtitles._3_creative.motion.keyframe_motion import motion_extent, resolve_motion_preset
+from magic_hour_subtitles._3_creative.style.template_registry import TEMPLATE_CATALOG
+from magic_hour_subtitles._4_layout.text_measurement import measure_rendered_state_bounds
+from magic_hour_subtitles._5_render.renderer import SubtitleRenderer
+from magic_hour_subtitles.core.models import VisionConfig
 
 
 def frame_timing(source):

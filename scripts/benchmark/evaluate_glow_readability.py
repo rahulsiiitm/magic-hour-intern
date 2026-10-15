@@ -18,10 +18,10 @@ from unittest.mock import patch
 if __package__ in {None, ""}:
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-import src.pipeline as pipeline_module
-from src._4_layout.layout import BOTTOM_CENTER_SAFE
-from src.core.models import PipelineConfig, StyleConfig, VideoInfo
-from src._3_creative.style.style_resolver import CaptionStyleMode, select_caption_style_mode
+import magic_hour_subtitles.pipeline as pipeline_module
+from magic_hour_subtitles._4_layout.layout import BOTTOM_CENTER_SAFE
+from magic_hour_subtitles.core.models import PipelineConfig, StyleConfig, VideoInfo
+from magic_hour_subtitles._3_creative.style.style_resolver import CaptionStyleMode, select_caption_style_mode
 from scripts.benchmark.utils import write_json, write_text_atomic
 from scripts.benchmark.evaluate_benchmarks import create_comparison_video
 from scripts.benchmark.evaluate_caption_visuals import VisualSample, discover_manifest

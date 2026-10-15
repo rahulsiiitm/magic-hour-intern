@@ -8,16 +8,16 @@ from unittest.mock import patch
 import numpy as np
 import pytest
 
-from src._1_understanding.analysis_bundle import AnalysisBundle
-from src._1_understanding.analysis_cache import AnalysisManifest
-from src._1_understanding.occupancy.track import EMPTY_TRACK
-from src._3_creative.placement.candidates import (
+from magic_hour_subtitles._1_understanding.analysis_bundle import AnalysisBundle
+from magic_hour_subtitles._1_understanding.analysis_cache import AnalysisManifest
+from magic_hour_subtitles._1_understanding.occupancy.track import EMPTY_TRACK
+from magic_hour_subtitles._3_creative.placement.candidates import (
     CandidateConfig, CandidateProposal, deduplicate_candidates, generate_placement_candidates,
 )
-from src._3_creative.placement.contracts import PlacementScene
-from src._3_creative.placement.podcast_placement import compute_placement_coordinates
-from src._4_layout.layout import LayoutEngine, resolve_visual_config
-from src.core.models import (
+from magic_hour_subtitles._3_creative.placement.contracts import PlacementScene
+from magic_hour_subtitles._3_creative.placement.podcast_placement import compute_placement_coordinates
+from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_config
+from magic_hour_subtitles.core.models import (
     Caption, CaptionPlan, CaptionStyle, FrameAnalysis, LayoutConfig,
     StyleConfig, Tone, VideoInfo, Word,
 )
@@ -121,7 +121,7 @@ def test_portrait_candidate_generation_is_first_class():
 
 
 def test_portrait_middle_center_regions_preserve_ink_based_safety_escape():
-    from src._3_creative.placement.constraints import ConstraintEngine
+    from magic_hour_subtitles._3_creative.placement.constraints import ConstraintEngine
 
     plan, scene, engine = fixture_scene(720, 1280)
     frame = scene.analysis.frame_analysis[0]
@@ -228,11 +228,11 @@ def test_immutable_metadata_duplicate_ids_and_external_bound():
 def test_no_acquisition_model_inference_cache_write_or_legacy_selection():
     plan, scene, engine = fixture_scene()
     forbidden = [
-        "cv2.VideoCapture", "src._1_understanding.vision.VisionAnalyzer.analyze",
-        "src._2_speech.transcription.transcribe", "src._1_understanding.analysis_cache.AnalysisCache.write",
-        "src._3_creative.placement.placement.PlacementPlanner.plan",
-        "src._3_creative.placement.podcast_placement.PodcastPlacementPlanner.plan_placements",
-        "src.core.pipeline_support._enforce_bottom_safe_margin",
+        "cv2.VideoCapture", "magic_hour_subtitles._1_understanding.vision.VisionAnalyzer.analyze",
+        "magic_hour_subtitles._2_speech.transcription.transcribe", "magic_hour_subtitles._1_understanding.analysis_cache.AnalysisCache.write",
+        "magic_hour_subtitles._3_creative.placement.placement.PlacementPlanner.plan",
+        "magic_hour_subtitles._3_creative.placement.podcast_placement.PodcastPlacementPlanner.plan_placements",
+        "magic_hour_subtitles.core.pipeline_support._enforce_bottom_safe_margin",
     ]
     with ExitStack() as stack:
         spies = [stack.enter_context(patch(target, side_effect=AssertionError(target))) for target in forbidden]

@@ -16,14 +16,14 @@ from pathlib import Path
 
 import numpy as np
 
-from src._0_media.ffmpeg import run_ffmpeg
-from src._3_creative.style.styles import get_bundled_font_path
-from src._5_render import (
+from magic_hour_subtitles._0_media.ffmpeg import run_ffmpeg
+from magic_hour_subtitles._3_creative.style.styles import get_bundled_font_path
+from magic_hour_subtitles._5_render import (
     SubtitleRenderer,
     compose,
     validate_exported_video,
 )
-from src.core.models import (
+from magic_hour_subtitles.core.models import (
     FontRole,
     RenderedWord,
     StyleConfig,

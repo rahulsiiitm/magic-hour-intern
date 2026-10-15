@@ -8,8 +8,8 @@ resolved rendering directives (resolved_color, resolved_glow_alpha).
 import unittest
 from pathlib import Path
 from PIL import Image
-from src._5_render.renderer import SubtitleRenderer
-from src.core.models import (
+from magic_hour_subtitles._5_render.renderer import SubtitleRenderer
+from magic_hour_subtitles.core.models import (
     FontRole,
     RenderedWord,
     StyleConfig,

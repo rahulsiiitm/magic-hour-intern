@@ -7,18 +7,18 @@ import json
 import numpy as np
 import pytest
 
-from src._3_creative.semantics.creative_profile import *
-from src._3_creative.style.style_library import *
-from src._1_understanding.analysis_cache import build_analysis_manifest
-from src.core.models import (Caption, FrameAnalysis, PipelineConfig, LayoutConfig, StyleConfig,
+from magic_hour_subtitles._3_creative.semantics.creative_profile import *
+from magic_hour_subtitles._3_creative.style.style_library import *
+from magic_hour_subtitles._1_understanding.analysis_cache import build_analysis_manifest
+from magic_hour_subtitles.core.models import (Caption, FrameAnalysis, PipelineConfig, LayoutConfig, StyleConfig,
                                         VideoInfo, FontRole)
-from src._3_creative.planning.caption_analysis import analyze_captions
-from src._4_layout.layout import LayoutEngine, resolve_visual_config
-from src.pipeline import run_pipeline
-from src._3_creative.placement.placement import PlacementPlanner
-from src._5_render.renderer import SubtitleRenderer
-from src._3_creative.style.styles import get_word_font_role
-from src._3_creative.typography.typography import FONT_REGISTRY
+from magic_hour_subtitles._3_creative.planning.caption_analysis import analyze_captions
+from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_config
+from magic_hour_subtitles.pipeline import run_pipeline
+from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
+from magic_hour_subtitles._5_render.renderer import SubtitleRenderer
+from magic_hour_subtitles._3_creative.style.styles import get_word_font_role
+from magic_hour_subtitles._3_creative.typography.typography import FONT_REGISTRY
 
 
 def words(text):
@@ -122,15 +122,15 @@ def run_real_components(tmp_path,category,text,creative=True,auto=False,position
         analyzer.analysis_manifest = build_analysis_manifest(path, info, analyzer.config)
         return frames
 
-    with patch("src.pipeline.transcribe",return_value=data), \
-         patch("src.pipeline.align_words",side_effect=lambda _,w,**kw:w), \
-         patch("src.pipeline.VisionAnalyzer.analyze",autospec=True,side_effect=analyze_frames), \
-         patch("src.pipeline.sample_visual_intent",return_value=(VisualDensity.MEDIUM,VisualCharacter.SOFT)), \
-         patch("src.pipeline.compose",side_effect=lambda **kw:captured.update(kw)), \
-         patch("src.pipeline.build_transcript_classifier") as transcript, \
-         patch("src.pipeline.classify_video_visual") as visual:
+    with patch("magic_hour_subtitles.pipeline.transcribe",return_value=data), \
+         patch("magic_hour_subtitles.pipeline.align_words",side_effect=lambda _,w,**kw:w), \
+         patch("magic_hour_subtitles.pipeline.VisionAnalyzer.analyze",autospec=True,side_effect=analyze_frames), \
+         patch("magic_hour_subtitles.pipeline.sample_visual_intent",return_value=(VisualDensity.MEDIUM,VisualCharacter.SOFT)), \
+         patch("magic_hour_subtitles.pipeline.compose",side_effect=lambda **kw:captured.update(kw)), \
+         patch("magic_hour_subtitles.pipeline.build_transcript_classifier") as transcript, \
+         patch("magic_hour_subtitles.pipeline.classify_video_visual") as visual:
         if auto:
-            from src._1_understanding.content_classification import GenrePrediction,VideoGenre
+            from magic_hour_subtitles._1_understanding.content_classification import GenrePrediction,VideoGenre
             prediction=GenrePrediction(VideoGenre.PODCAST,.95)
             transcript.return_value.classify.return_value=prediction
             visual.return_value=prediction
@@ -196,18 +196,18 @@ def test_optional_visual_dependencies_do_not_block_creative_fallback():
 
 @pytest.mark.parametrize("template", ["sara", "redline_kinetic"])
 def test_resolved_template_blocks_late_creative_and_palette_replacement(tmp_path, template):
-    with patch("src.pipeline.select_creative_style", side_effect=AssertionError("late style replacement")), \
-         patch("src._3_creative.palette.subject_palette.run_subject_palette", side_effect=AssertionError("late palette replacement")):
+    with patch("magic_hour_subtitles.pipeline.select_creative_style", side_effect=AssertionError("late style replacement")), \
+         patch("magic_hour_subtitles._3_creative.palette.subject_palette.run_subject_palette", side_effect=AssertionError("late palette replacement")):
         diagnostics, captured = run_real_components(
             tmp_path, ContentCategory.PODCAST_INTERVIEW, "Today we discuss the process and the report",
             auto=True, template=template, ai_palette=True)
-    from src._3_creative.style.template_registry import resolve_production_template
-    from src._3_creative.style.template_adaptation import apply_template_execution_settings
+    from magic_hour_subtitles._3_creative.style.template_registry import resolve_production_template
+    from magic_hour_subtitles._3_creative.style.template_adaptation import apply_template_execution_settings
     spec = resolve_production_template(explicit_template=template).template
     assert diagnostics.caption_style_preset == spec.template_id
     assert diagnostics.resolved_style.caption_style_preset_source == spec.template_id
     assert diagnostics.creative_diagnostics["template_selection"]["template_id"] == spec.template_id
-    from src._3_creative.style.caption_style_presets import apply_caption_style_preset
+    from magic_hour_subtitles._3_creative.style.caption_style_presets import apply_caption_style_preset
     base, _ = resolve_visual_config(diagnostics.video_info, StyleConfig(style_v3=True), LayoutConfig())
     expected = apply_caption_style_preset(base, spec.preset)
     expected, _ = apply_template_execution_settings(expected, LayoutConfig(), spec, diagnostics.video_info)
@@ -248,7 +248,7 @@ def test_contextual_planning_cannot_override_template(tmp_path):
     def contextual_requested(config, **kwargs):
         return original(replace(config, ai_creative=True), **kwargs)
     with patch(__name__ + ".run_pipeline", side_effect=contextual_requested), \
-         patch("src._3_creative.planning.creative_planning.runtime.run_contextual_planning",
+         patch("magic_hour_subtitles._3_creative.planning.creative_planning.runtime.run_contextual_planning",
                side_effect=AssertionError("contextual replacement")):
         diagnostics, _ = run_real_components(tmp_path, ContentCategory.PRODUCT_TECH,
             "The display has incredible performance", template="redline_kinetic")
@@ -257,13 +257,13 @@ def test_contextual_planning_cannot_override_template(tmp_path):
 
 @pytest.mark.parametrize("template", ["sara", "redline_kinetic"])
 def test_saved_manual_plan_reproduces_initial_execution_without_inference(tmp_path, template):
-    from src._3_creative.creative_plan_io import load_creative_plan, save_creative_plan
-    from src._3_creative.creative_plan_replay import render_from_creative_plan
+    from magic_hour_subtitles._3_creative.creative_plan_io import load_creative_plan, save_creative_plan
+    from magic_hour_subtitles._3_creative.creative_plan_replay import render_from_creative_plan
     diagnostics, initial = run_real_components(tmp_path, ContentCategory.PODCAST_INTERVIEW,
         "Today we discuss the process and the report", template=template, bright=True)
     artifact = Path(diagnostics.creative_diagnostics["execution_plan_path"])
     loaded = load_creative_plan(artifact)
-    from src._3_creative.style.template_registry import resolve_production_template
+    from magic_hour_subtitles._3_creative.style.template_registry import resolve_production_template
     spec = resolve_production_template(explicit_template=template).template
     assert loaded.template_id == spec.template_id and loaded.template_revision == spec.version
     assert loaded.execution_safety["local_readability"]
@@ -279,13 +279,13 @@ def test_saved_manual_plan_reproduces_initial_execution_without_inference(tmp_pa
     replay_path = tmp_path / "replay.mp4"
     config = PipelineConfig(tmp_path / "source.mp4", replay_path, StyleConfig(style_v3=True),
                             LayoutConfig(), creative_plan=artifact)
-    with patch("src.pipeline.transcribe", side_effect=AssertionError("ASR during replay")), \
-         patch("src.pipeline.align_words", side_effect=AssertionError("alignment during replay")), \
-         patch("src.pipeline.VisionAnalyzer.analyze", side_effect=AssertionError("vision during replay")), \
-         patch("src._3_creative.palette.subject_palette.run_subject_palette", side_effect=AssertionError("palette inference")), \
-         patch("src._3_creative.planning.caption_treatment_director.CaptionTreatmentDirector.plan_video",
+    with patch("magic_hour_subtitles.pipeline.transcribe", side_effect=AssertionError("ASR during replay")), \
+         patch("magic_hour_subtitles.pipeline.align_words", side_effect=AssertionError("alignment during replay")), \
+         patch("magic_hour_subtitles.pipeline.VisionAnalyzer.analyze", side_effect=AssertionError("vision during replay")), \
+         patch("magic_hour_subtitles._3_creative.palette.subject_palette.run_subject_palette", side_effect=AssertionError("palette inference")), \
+         patch("magic_hour_subtitles._3_creative.planning.caption_treatment_director.CaptionTreatmentDirector.plan_video",
                side_effect=AssertionError("creative inference")), \
-         patch("src._3_creative.creative_plan_replay.compose") as compositor:
+         patch("magic_hour_subtitles._3_creative.creative_plan_replay.compose") as compositor:
         run_pipeline(config, video_info=diagnostics.video_info)
     replay = compositor.call_args.kwargs
     assert replay["states"] == initial["states"]
@@ -303,10 +303,10 @@ def test_saved_manual_plan_reproduces_initial_execution_without_inference(tmp_pa
 
 
 def test_finalized_plan_is_detached_and_rejects_reinterpretation(tmp_path):
-    from src._3_creative.creative_plan import validate_creative_plan
-    from src._3_creative.creative_plan_io import save_creative_plan
-    from src._3_creative.creative_plan_replay import build_states_from_creative_plan
-    from src._3_creative.planning.creative_plan_compiler import finalize_creative_plan
+    from magic_hour_subtitles._3_creative.creative_plan import validate_creative_plan
+    from magic_hour_subtitles._3_creative.creative_plan_io import save_creative_plan
+    from magic_hour_subtitles._3_creative.creative_plan_replay import build_states_from_creative_plan
+    from magic_hour_subtitles._3_creative.planning.creative_plan_compiler import finalize_creative_plan
     diagnostics, initial = run_real_components(tmp_path, ContentCategory.PRODUCT_TECH,
         "The display has incredible performance", template="sara")
     final = diagnostics.creative_plan

@@ -8,13 +8,13 @@ from unittest.mock import patch
 import av
 import numpy as np
 
-from src._3_creative.planning.caption_analysis import analyze_captions
-from src._0_media.ffmpeg import run_ffmpeg, get_video_info
-from src._4_layout.layout import LayoutEngine, resolve_visual_config
-from src.core.models import (Caption, FrameAnalysis, LayoutConfig, Placement,
+from magic_hour_subtitles._3_creative.planning.caption_analysis import analyze_captions
+from magic_hour_subtitles._0_media.ffmpeg import run_ffmpeg, get_video_info
+from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_config
+from magic_hour_subtitles.core.models import (Caption, FrameAnalysis, LayoutConfig, Placement,
                                         PlacementPlan, StyleConfig, VideoInfo, VisionConfig, Word)
-from src._3_creative.placement.placement import PlacementPlanner, generate_adaptive_candidates
-from src._1_understanding.vision import VisionAnalyzer
+from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner, generate_adaptive_candidates
+from magic_hour_subtitles._1_understanding.vision import VisionAnalyzer
 
 
 def frame(time, person=None, cut=False):

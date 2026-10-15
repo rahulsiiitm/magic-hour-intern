@@ -6,8 +6,8 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from src._5_render.compositor import restore_foreground_pixels
-from src.core.models import (
+from magic_hour_subtitles._5_render.compositor import restore_foreground_pixels
+from magic_hour_subtitles.core.models import (
     Caption,
     CaptionPlan,
     CaptionStyle,
@@ -22,7 +22,7 @@ from src.core.models import (
     VideoInfo,
     Word,
 )
-from src._3_creative.placement.occlusion_policy import (
+from magic_hour_subtitles._3_creative.placement.occlusion_policy import (
     MAX_DROPOUT_FRAMES,
     MAX_DILATION_RADIUS,
     MAX_FEATHER_KERNEL,
@@ -35,8 +35,8 @@ from src._3_creative.placement.occlusion_policy import (
     iter_dense_masks,
     occlusion_opportunity_score,
 )
-from src._3_creative.style.style_profiles import ContentCategory
-from src._3_creative.style.style_resolver import resolve_pipeline_style
+from magic_hour_subtitles._3_creative.style.style_profiles import ContentCategory
+from magic_hour_subtitles._3_creative.style.style_resolver import resolve_pipeline_style
 
 
 STYLE = CaptionStyle("#fff", "#ff0", "#ff0")

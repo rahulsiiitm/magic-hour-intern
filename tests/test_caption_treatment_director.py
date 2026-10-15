@@ -4,8 +4,8 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from src._4_layout.caption_composition import CaptionComposition
-from src._3_creative.planning.caption_treatment_director import (
+from magic_hour_subtitles._4_layout.caption_composition import CaptionComposition
+from magic_hour_subtitles._3_creative.planning.caption_treatment_director import (
     AnimationProfileId,
     CaptionIntent,
     CaptionTreatmentPlan,
@@ -16,8 +16,8 @@ from src._3_creative.planning.caption_treatment_director import (
     VideoStyleBible,
     _extract_numeric_spec,
 )
-from src._4_layout.layout import LayoutEngine
-from src.core.models import (
+from magic_hour_subtitles._4_layout.layout import LayoutEngine
+from magic_hour_subtitles.core.models import (
     Caption,
     CaptionPlan,
     CaptionStyle,
@@ -31,14 +31,14 @@ from src.core.models import (
     VideoInfo,
     Word,
 )
-from src._2_speech.prosody import (
+from magic_hour_subtitles._2_speech.prosody import (
     CaptionMotionFactors,
     ProsodyProfile,
     compute_motion_factors,
     extract_audio_prosody,
 )
-from src._2_speech.prominence import WordProminence
-from src._3_creative.typography.typography import FONT_REGISTRY, measure_word
+from magic_hour_subtitles._2_speech.prominence import WordProminence
+from magic_hour_subtitles._3_creative.typography.typography import FONT_REGISTRY, measure_word
 
 
 def _word(text: str, start: float, end: float) -> Word:

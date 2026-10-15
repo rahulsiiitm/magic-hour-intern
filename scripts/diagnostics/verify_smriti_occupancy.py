@@ -20,8 +20,8 @@ import cv2
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-from src._0_media import get_video_info
-from src.core.models import (
+from magic_hour_subtitles._0_media import get_video_info
+from magic_hour_subtitles.core.models import (
     Caption,
     CaptionPlan,
     CaptionStyle,
@@ -32,15 +32,15 @@ from src.core.models import (
     VideoInfo,
     Word,
 )
-from src._1_understanding.occupancy import build_default_registry
-from src._3_creative.placement.podcast_placement import (
+from magic_hour_subtitles._1_understanding.occupancy import build_default_registry
+from magic_hour_subtitles._3_creative.placement.podcast_placement import (
     PodcastPlacementPlanner,
     PodcastStabilityConfig,
 )
-from src._3_creative.typography.typography import resolve_font_pair
-from src._4_layout.layout import LayoutEngine
-from src._5_render.renderer import SubtitleRenderer
-from src.qa.metrics import (
+from magic_hour_subtitles._3_creative.typography.typography import resolve_font_pair
+from magic_hour_subtitles._4_layout.layout import LayoutEngine
+from magic_hour_subtitles._5_render.renderer import SubtitleRenderer
+from magic_hour_subtitles.qa.metrics import (
     exact_forbidden_overlaps,
     exact_forbidden_overlap_count,
     forbidden_overlap_frames,

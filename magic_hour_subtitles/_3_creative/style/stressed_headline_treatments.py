@@ -1,0 +1,462 @@
+"""Pastor grammar: a huge headline on every block over short quiet support.
+
+Every block carries a headline: its sealed acoustic phrase winner (Redline's
+``apply_redline_phrase_stress``) when that is a content word, otherwise its
+strongest content word by measured prominence, optionally joined by one
+adjacent content word ("BAD HABITS"). A block with no content word at all
+("that we,") is filler and joins a neighbouring block's support. The headline
+sits on its own upper row in the hero face, sized to a share of the frame
+width; every other word follows beneath it, in spoken order, as lower-case
+support. Word objects, timestamps and reveal onsets are unchanged: only block
+boundaries, roles and rows are resolved here, and Layer 4 measures them.
+"""
+from dataclasses import replace
+
+from magic_hour_subtitles.core.models import Caption, ResolvedCaptionLine, ResolvedWordStyle
+from ..typography.typography import FONT_REGISTRY
+from ..palette.palette_registry import resolve_palette
+from ..semantics.phrase_prominence import clean_token, STOPWORDS
+from .redline_treatments import select_hero_blocks
+
+# Relative to the support size (style.font_size). The authored headline scale
+# applies only without frame dimensions; otherwise the headline is fitted.
+HEADLINE_SCALE = 3.4
+SUPPORT_SCALE = 1.
+# The headline row spans this share of the frame width (portrait; landscape,
+# where it sits beside the speaker) unless its height would pass the cap.
+HEADLINE_WIDTH_PORTRAIT = .85
+HEADLINE_WIDTH_LANDSCAPE = .50
+# Landscape support size relative to the resolved body size (revision 3:
+# revision 2 read too small on landscape footage).
+LANDSCAPE_SUPPORT_GROWTH = 1.3
+HEADLINE_MAX_HEIGHT = .15
+# Rounding headroom inside the platform-safe canvas, so a full-width headline
+# is not shrunk a whole fit step for a pixel.
+HEADLINE_CANVAS_SHARE = .98
+# A two-word headline keeps its companion only while it stays this many times
+# the support size; otherwise the companion returns to support.
+MIN_HEADLINE_RATIO = 2.
+# Breathing room between the headline row and the support beneath it.
+HEADLINE_GAP_EM = .3
+# A companion joins the headline only while both stay short enough to be huge.
+MAX_HEADLINE_CHARS = 14
+# Headline sizes tried, largest first, before the whole block shrinks.
+HEADLINE_FIT_STEPS = (1., .85, .72, .6, .5)
+# Filler joins a neighbour only across a short pause and while the merged
+# block (and so its support) stays short.
+FILLER_MERGE_GAP_SECONDS = .6
+MAX_MERGED_BLOCK_WORDS = 7
+
+
+# Lexically weak but still meaningful words ("ANYONE", "EVERYTHING", "NEW"):
+# headline-eligible only when a block has no stronger content word. Every
+# other stopword (articles, pronouns, auxiliaries, prepositions, fillers) never is.
+WEAK_HEADLINE_WORDS = frozenset({
+    "anyone", "anything", "everyone", "everything", "nothing", "someone", "something",
+    "somebody", "everywhere", "nowhere", "people", "person", "thing", "things", "stuff",
+    "time", "day", "way", "side", "part", "lot", "all", "one", "two", "first", "new", "old",
+    "more", "most", "good", "bad", "big", "little", "small", "never", "always", "today",
+    "tomorrow", "tonight", "yesterday", "later", "soon",
+})
+
+
+def _headline_tier(text):
+    """2 for a content word, 1 for a weak headline word, 0 for a function word."""
+    token = clean_token(text)
+    if token in WEAK_HEADLINE_WORDS:
+        return 1
+    return 2 if token not in STOPWORDS and ((len(token) >= 3 and token.isalpha()) or token.isdigit()) else 0
+
+
+def _content_word(text):
+    return _headline_tier(text) == 2
+
+
+def _word_key(word):
+    return (word.text, word.start, word.end)
+
+
+def word_stress_scores(plans, word_prominence):
+    """Measured prominence per word, keyed by the word (blocks may split later)."""
+    return {_word_key(w): item.score for plan, row in zip(plans, word_prominence or ())
+            for w, item in zip(plan.caption.words, row)}
+
+
+def headline_key(plan, word_stress=None):
+    """The headline's lead word, or None for a block of function words only.
+
+    The sealed stress winner leads when it is a content word; otherwise the
+    block's strongest content word (measured prominence, then length) does,
+    and a weak headline word only when there is no content word.
+    """
+    words = plan.caption.words
+    key = plan.v3_hero_index if plan.primary_span else None
+    if key is not None and 0 <= key < len(words) and _content_word(words[key].text):
+        return key
+    eligible = [k for k, w in enumerate(words) if _headline_tier(w.text)]
+    scores = word_stress or {}
+    return max(eligible, key=lambda k: (_headline_tier(words[k].text), scores.get(_word_key(words[k]), 0.),
+                                        len(clean_token(words[k].text)), k), default=None)
+
+
+def headline_indices(plan, word_stress=None):
+    """The headline's lead word plus at most one adjacent eligible word, in order.
+
+    A weak headline word joins only a content word ("FIRST GIRLFRIEND").
+    """
+    words = plan.caption.words
+    key = headline_key(plan, word_stress)
+    if key is None:
+        return ()
+    for neighbour in (key - 1, key + 1):
+        if (0 <= neighbour < len(words)
+                and _headline_tier(words[neighbour].text) + _headline_tier(words[key].text) >= 3
+                and len(clean_token(words[key].text)) + len(clean_token(words[neighbour].text))
+                <= MAX_HEADLINE_CHARS):
+            return tuple(sorted((key, neighbour)))
+    return (key,)
+
+
+def _join(first, second, lead_second):
+    """One block of ``first`` then ``second``'s words, keeping the lead block's evidence."""
+    from magic_hour_subtitles.core.models import ExpressionType
+    lead, shift = (second, len(first.caption.words)) if lead_second else (first, 0)
+    words = [*first.caption.words, *second.caption.words]
+    moved = lambda k: None if k is None else k + shift
+    return replace(lead, caption=Caption(words),
+        primary_span=tuple(k + shift for k in lead.primary_span),
+        v3_hero_index=moved(lead.v3_hero_index), hero_emphasis_index=moved(lead.hero_emphasis_index),
+        confident_emphasis_index=moved(lead.confident_emphasis_index),
+        keyword_spans=(), keyword_indices=(), semantic_font_roles=(),
+        expression_types=(ExpressionType.NONE,) * len(words), hold_until=second.hold_until,
+        prominence_reasons=(*lead.prominence_reasons, 'pastor:merged-filler'))
+
+
+def merge_filler_blocks(plans, word_stress=None):
+    """Fold blocks without any content word ("that we,") into a neighbour's support.
+
+    The following block is preferred (filler usually leads into the next
+    phrase), then the previous one; a neighbour with a headline wins over one
+    without. Filler stays alone only across a long pause or when the merged
+    block would grow too long. Word objects and timestamps are unchanged.
+    """
+    result = list(plans)
+    changed = True
+    while changed and len(result) > 1:
+        changed = False
+        for i, plan in enumerate(result):
+            if headline_indices(plan, word_stress):
+                continue
+            options = []
+            for j in (i + 1, i - 1):
+                if not 0 <= j < len(result):
+                    continue
+                a, b = sorted((i, j))
+                if (result[b].caption.start - result[a].caption.end <= FILLER_MERGE_GAP_SECONDS
+                        and len(result[a].caption.words) + len(result[b].caption.words)
+                        <= MAX_MERGED_BLOCK_WORDS):
+                    options.append((not headline_indices(result[j], word_stress), a, b, j == b))
+            if options:
+                _, a, b, lead_second = min(options, key=lambda option: option[0])
+                result[a:b + 1] = [_join(result[a], result[b], lead_second)]
+                changed = True
+                break
+    return result
+
+
+def _headline_only(plan):
+    """The headline row alone, as its own block (for measuring)."""
+    headline, row = tuple(plan.primary_span), plan.resolved_lines[0]
+    return replace(plan, caption=Caption([plan.caption.words[k] for k in headline]),
+        resolved_word_styles=tuple(plan.resolved_word_styles[k] for k in headline),
+        resolved_lines=(replace(row, word_start=0, word_end=len(headline),
+                                word_indices=tuple(range(len(headline))), gap_after_em=0.),),
+        primary_span=tuple(range(len(headline))))
+
+
+def fit_headline_scale(plan, video, style, layout, composition):
+    """Size the headline row to its frame-width share, capped at the height share."""
+    from magic_hour_subtitles._4_layout.layout import LayoutEngine
+    if not plan.primary_span:
+        return plan
+    engine = LayoutEngine(video, style, layout, composition_policy=composition)
+    share = HEADLINE_WIDTH_PORTRAIT if video.height > video.width else HEADLINE_WIDTH_LANDSCAPE
+    # The platform-safe canvas bounds the share (vertical-feed action rails).
+    target = min(share * video.width, HEADLINE_CANVAS_SHARE * engine.area_width)
+    for _ in range(3):  # word spacing and shadow padding are not exactly linear in size
+        width, height = engine.measure_dynamic_caption(_headline_only(plan))
+        factor = min(target / max(1., width), HEADLINE_MAX_HEIGHT * video.height / max(1., height))
+        if abs(factor - 1.) < .01:
+            break
+        plan = _scale_headline(plan, factor)
+    return plan
+
+
+def compile_stressed_headline_treatments(plans, template, *, style=None, layout=None, video_info=None,
+                                         word_stress=None):
+    palette = resolve_palette(template.palette_id)
+    body = str(FONT_REGISTRY[template.preset.primary_font].path)
+    hero = str(FONT_REGISTRY[template.preset.hero_font].path)
+    plans = merge_filler_blocks(plans, word_stress)
+    heroes = set(select_hero_blocks(plans, template))
+    measured = style is not None and layout is not None and video_info is not None
+
+    def resolve(plan, headline, key, intensity):
+        count = len(plan.caption.words)
+        roles = tuple(ResolvedWordStyle(hero, HEADLINE_SCALE, palette.accent, uppercase=True) if k in headline
+                      else ResolvedWordStyle(body, SUPPORT_SCALE, palette.primary, lowercase=True)
+                      for k in range(count))
+        support = tuple(k for k in range(count) if k not in headline)
+        # Keep the two spoken runs around a removed headline distinct. Joining
+        # them into one row can read as a different phrase ("you have to today").
+        runs = []
+        for k in support:
+            if runs and k == runs[-1][-1] + 1:
+                runs[-1].append(k)
+            else:
+                runs.append([k])
+        rows = ((headline,) if headline else ()) + tuple(tuple(run) for run in runs)
+        lines = tuple(ResolvedCaptionLine(
+            row[0], row[-1] + 1, body, hero, SUPPORT_SCALE, HEADLINE_SCALE, palette.primary, palette.accent,
+            'center', word_indices=row,
+            gap_after_em=HEADLINE_GAP_EM if row is headline and support else 0.) for row in rows)
+        reason = 'pastor:' + intensity.lower()
+        resolved = replace(plan, resolved_lines=lines, resolved_word_styles=roles,
+            primary_span=headline, v3_hero_index=key, design_intensity=intensity,
+            design_composition='stressed_headline' if headline else 'quiet_support',
+            prominence_reasons=plan.prominence_reasons if reason in plan.prominence_reasons
+            else (*plan.prominence_reasons, reason))
+        return fit_headline_scale(resolved, video_info, style, layout, template.composition) if measured else resolved
+
+    result = []
+    for i, plan in enumerate(plans):
+        headline, key = headline_indices(plan, word_stress), headline_key(plan, word_stress)
+        intensity = 'HERO' if headline and i in heroes else 'ACCENT' if headline else 'BASE'
+        resolved = resolve(plan, headline, key, intensity)
+        if measured and len(headline) == 2 and _headline_ratio(resolved) < MIN_HEADLINE_RATIO:
+            # A companion that keeps the headline from dominating goes back to support.
+            resolved = resolve(plan, (key,), key, intensity)
+        result.append(resolved)
+    if measured:
+        result = [fit_stressed_headline_block(p, video_info, style, layout, template.composition) for p in result]
+    return result
+
+
+def _headline_ratio(plan):
+    head = set(plan.primary_span)
+    return min((w.scale for k, w in enumerate(plan.resolved_word_styles) if k in head), default=0.) / SUPPORT_SCALE
+
+
+def _scale_headline(plan, factor):
+    """The same block with only its headline words' authored size reduced."""
+    headline = set(plan.primary_span)
+    return replace(plan,
+        resolved_word_styles=tuple(replace(w, scale=w.scale * factor) if k in headline else w
+                                   for k, w in enumerate(plan.resolved_word_styles)),
+        resolved_lines=tuple(replace(line, keyword_scale=line.keyword_scale * factor)
+                             for line in plan.resolved_lines))
+
+
+def _wrap_support(plan, video, style, layout, composition, max_width):
+    """Split a too-wide support row into two balanced rows (spoken order kept)."""
+    from magic_hour_subtitles._4_layout.layout import LayoutEngine
+    engine = LayoutEngine(video, style, layout, composition_policy=composition)
+    area = min(engine.area_width, max_width) if max_width is not None else engine.area_width
+    support = plan.resolved_lines[-1]
+    words = support.indices
+    if engine.measure_dynamic_caption(plan)[0] <= area or len(words) < 2 or (
+            len(plan.resolved_lines) >= layout.max_lines):
+        return plan
+    def split(cut):
+        rows = (words[:cut], words[cut:])
+        return replace(plan, resolved_lines=(*plan.resolved_lines[:-1], *(
+            replace(support, word_start=row[0], word_end=row[-1] + 1, word_indices=row)
+            for row in rows)))
+    best = min((split(cut) for cut in range(1, len(words))),
+               key=lambda candidate: engine.measure_dynamic_caption(candidate)[0])
+    # Only wrap when support, not the headline, is what is too wide.
+    return best if engine.measure_dynamic_caption(best)[0] < engine.measure_dynamic_caption(plan)[0] else plan
+
+
+def fit_stressed_headline_block(plan, video, style, layout, composition, max_width=None, max_height=None):
+    """Wrap wide support, shrink a wide headline on its own, then fit the block.
+
+    Support wraps into at most two balanced rows beneath the headline, and
+    keeps its size while a smaller headline is enough. The final step shrinks
+    every role together.
+    """
+    from magic_hour_subtitles._4_layout.resolved_caption_fit import fit_resolved_caption
+    if plan.resolved_lines and plan.resolved_lines[-1].indices != tuple(plan.primary_span):
+        plan = _wrap_support(plan, video, style, layout, composition, max_width)
+    fitted = plan
+    for factor in (HEADLINE_FIT_STEPS if plan.primary_span else (1.,)):
+        fitted = fit_resolved_caption(_scale_headline(plan, factor) if factor != 1. else plan,
+                                      video, style, layout, composition,
+                                      max_width=max_width, max_height=max_height)
+        support = [w.scale for k, w in enumerate(fitted.resolved_word_styles) if k not in plan.primary_span]
+        if all(scale >= SUPPORT_SCALE * .999 for scale in support):
+            return fitted
+    return fitted
+
+
+# Landscape face-side widths (fraction of frame width), widest first.
+LANDSCAPE_FACE_SIDE_WIDTHS = (.45, .40, .34)
+# Beside the face, support keeps at least this share of its authored size and
+# the headline stays at least twice the support.
+FACE_SIDE_MIN_SUPPORT = .9
+# Close-ups (no clear spot anywhere on the top line while a face is present):
+# narrower widths, scaling the whole block together so the hierarchy holds,
+# down to this share of the authored size. The 4.5% frame-height type floor
+# still applies after placement.
+CLOSE_UP_FACE_SIDE_WIDTHS = tuple(round(.28 - .01 * k, 2) for k in range(11))
+CLOSE_UP_MIN_SCALE = .6
+
+
+def _close_up(placement):
+    """The top line found no conflict-free position while a face was present."""
+    return getattr(placement, 'degraded', False) and getattr(placement, 'person_present', False)
+
+
+def _face_pushed(reading_line):
+    """Blocks the top reading line moved (or still holds) off a face.
+
+    Close-ups count too: the face fills the band, so the line can only offer
+    a degraded spot on the face.
+    """
+    pushed, holding = [], False
+    for placement in reading_line:
+        reason = placement.change_reason or ''
+        holding = (reason.startswith('face-occlusion') or _close_up(placement)
+                   or (holding and reason == 'stable-offset-line'))
+        pushed.append(holding)
+    return pushed
+
+
+def _legible(fitted, authored, min_support=FACE_SIDE_MIN_SUPPORT):
+    head = set(authored.primary_span)
+    support = [w.scale for k, w in enumerate(fitted.resolved_word_styles) if k not in head]
+    big = [w.scale for k, w in enumerate(fitted.resolved_word_styles) if k in head]
+    # The headline keeps twice the support, or its authored ratio when a long
+    # height-capped headline was already closer than that.
+    authored_support = max((w.scale for k, w in enumerate(authored.resolved_word_styles) if k not in head),
+                           default=0.)
+    authored_big = min((w.scale for k, w in enumerate(authored.resolved_word_styles) if k in head), default=0.)
+    ratio = min(MIN_HEADLINE_RATIO, authored_big / authored_support if authored_support else MIN_HEADLINE_RATIO)
+    return (all(s >= SUPPORT_SCALE * min_support for s in support)
+            and all(b >= ratio * .999 * max(support, default=0.) for b in big))
+
+
+def _fit_close_up_block(plan, video, style, layout, composition, max_width):
+    """Wrap wide support, then shrink every role together (no headline-only shrink)."""
+    from magic_hour_subtitles._4_layout.resolved_caption_fit import fit_resolved_caption
+    if plan.resolved_lines and plan.resolved_lines[-1].indices != tuple(plan.primary_span):
+        plan = _wrap_support(plan, video, style, layout, composition, max_width)
+    return fit_resolved_caption(plan, video, style, layout, composition, max_width=max_width)
+
+
+def plan_stressed_headline_face_side(plans, template, *, style, layout, video_info, analyses,
+                                     occupancy_track, safe_area, reading_line, measure):
+    """Landscape: beside the speaker when a face blocks the top reading line.
+
+    Only shot epochs whose top-line blocks were pushed off a face move. The
+    shared fixed-composition planner (shot epochs, facing side else opposite
+    side, face clearance, occupancy exclusions, motion reservation) places the
+    epoch when every block in it, refitted to one width, fits beside the single
+    confident face and stays legible. Close-up epochs then try narrower widths
+    with the whole block scaled together. Otherwise the epoch keeps the reading
+    line (``reading_line``, index-aligned).
+    """
+    from ..motion.keyframe_motion import motion_extent, resolve_motion_preset
+    from ..placement.placement import PlacementPlanner
+    from .anchor_word_treatments import _face_side_epochs, _single_confident_face
+    pushed = _face_pushed(reading_line)
+    close_up = [_close_up(p) for p in reading_line]
+    extent = motion_extent(resolve_motion_preset(template.keyframe_motion))
+    # Headline motion is in em of the headline itself.
+    em_px = style.font_size * max((w.scale for p in plans for w in p.resolved_word_styles),
+                                  default=HEADLINE_SCALE)
+
+    def motion_padding(width, height):
+        return extent.padding(width, height, em_px)
+
+    out_plans, out_placements = list(plans), list(reading_line)
+    reasons = ['pastor:reading-line'] * len(plans)
+    decided = set()
+    from magic_hour_subtitles._4_layout.resolved_caption_fit import minimum_readable_font_size
+    floor = minimum_readable_font_size(video_info)
+    # A block whose frames hold two faces (typically one spanning a cut into a
+    # wide shot) keeps the reading line on its own instead of holding its
+    # whole epoch off the speaker's side.
+    probe = PlacementPlanner(video_info, layout, production=True, occupancy_track=occupancy_track,
+                             face_side_only=True, safe_area=safe_area, motion_padding=motion_padding)
+    ambiguous = {i for indices, contexts in probe.fixed_face_side_epochs(plans, analyses)
+                 for i, c in zip(indices, contexts) if c['speaker_ambiguous']}
+    kept = [i for i in range(len(plans)) if i not in ambiguous]
+    for i in ambiguous:
+        reasons[i] = 'pastor:reading-line:ambiguous-speaker'
+    # Beside the face first at every width; then, for close-ups still on the
+    # face, the planner's verified lower band (clear of faces and source text).
+    passes = [(ratio, False) for ratio in (*LANDSCAPE_FACE_SIDE_WIDTHS, *CLOSE_UP_FACE_SIDE_WIDTHS)]
+    passes += [(ratio, True) for ratio in (*LANDSCAPE_FACE_SIDE_WIDTHS, *CLOSE_UP_FACE_SIDE_WIDTHS)]
+    for ratio, band in passes:
+        narrow = ratio in CLOSE_UP_FACE_SIDE_WIDTHS
+        if (narrow or band) and not any(close_up[i] and i not in decided for i in kept):
+            continue
+        # Close-up passes refit only blocks of still-undecided epochs.
+        fitted = [(_fit_close_up_block(p, video_info, style, layout, template.composition,
+                                       max_width=round(video_info.width * ratio))
+                   if i not in decided else p) if narrow else
+                  fit_stressed_headline_block(p, video_info, style, layout, template.composition,
+                                              max_width=round(video_info.width * ratio))
+                  for i, p in enumerate(plans)]
+        planner = PlacementPlanner(video_info, layout, production=True, occupancy_track=occupancy_track,
+                                   face_side_only=True, safe_area=safe_area, motion_padding=motion_padding)
+        subset = [fitted[i] for i in kept]
+        placed = planner.plan_fixed_face_side(subset, analyses, [measure(p) for p in subset])
+        face = list(reading_line)
+        for k, i in enumerate(kept):
+            face[i] = placed[k]
+        for group in ([kept[k] for k in g] for g in _face_side_epochs(placed)):
+            if decided & set(group):
+                continue
+            if not any(pushed[i] for i in group):
+                decided |= set(group)  # the top line is clear of faces here
+                continue
+            if (narrow or band) and not any(close_up[i] for i in group):
+                continue
+            if band:
+                # Verified lower band: every block clear, same size limits.
+                if all(not face[i].placement.name.startswith('FACE_') and not face[i].degraded
+                       for i in group) and all(
+                        _legible(fitted[i], plans[i], CLOSE_UP_MIN_SCALE) and all(
+                            round(style.font_size * w.scale) >= floor for w in fitted[i].resolved_word_styles)
+                        for i in group):
+                    for i in group:
+                        out_plans[i], out_placements[i] = fitted[i], face[i]
+                        reasons[i] = f'pastor:close-up-band:width={ratio:g}'
+                    decided |= set(group)
+                continue
+            why = next((('no-reliable-face' if not face[i].person_present else
+                         'does-not-fit-beside-face' if not face[i].placement.name.startswith('FACE_') else
+                         'degraded' if face[i].degraded else 'multiple-faces')
+                        for i in group if not (face[i].placement.name.startswith('FACE_') and not face[i].degraded
+                        and _single_confident_face(analyses, face[i].display_start, face[i].display_end))), None)
+            # Close-up epochs may shrink to the close-up floor at any width.
+            shrink = CLOSE_UP_MIN_SCALE if narrow or any(close_up[i] for i in group) else FACE_SIDE_MIN_SUPPORT
+            if why is None and not all(_legible(fitted[i], plans[i], shrink) for i in group):
+                why = 'support-too-small'
+            if why is None and any(round(style.font_size * w.scale) < floor
+                                   for i in group for w in fitted[i].resolved_word_styles):
+                why = 'font-below-readable-floor'
+            if why is not None:
+                for i in group:
+                    reasons[i] = f'pastor:reading-line:{why}'
+                continue
+            for i in group:
+                out_plans[i], out_placements[i] = fitted[i], face[i]
+                reasons[i] = f'pastor:face-side:width={ratio:g}'
+            decided |= set(group)
+    for i, reason in enumerate(reasons):
+        out_plans[i] = replace(out_plans[i], prominence_reasons=(*out_plans[i].prominence_reasons, reason))
+        out_placements[i] = replace(out_placements[i], caption_plan=out_plans[i])
+    return out_plans, out_placements

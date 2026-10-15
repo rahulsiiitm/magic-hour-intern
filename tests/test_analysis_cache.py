@@ -7,12 +7,12 @@ from pathlib import Path
 
 import numpy as np
 
-from src._1_understanding.analysis_cache import (
+from magic_hour_subtitles._1_understanding.analysis_cache import (
     AnalysisCache,
     build_analysis_manifest,
 )
-from src._1_understanding.vision import VisionAnalyzer
-from src.core.models import (
+from magic_hour_subtitles._1_understanding.vision import VisionAnalyzer
+from magic_hour_subtitles.core.models import (
     FrameAnalysis,
     LayoutConfig,
     PipelineConfig,
@@ -56,7 +56,7 @@ def _source_and_manifest(tmp_path, config: VisionConfig | None = None):
 def test_frame_analysis_round_trip_preserves_all_evidence_and_gray_map(tmp_path):
     _source, _video, _config, manifest = _source_and_manifest(tmp_path)
     cache = AnalysisCache(tmp_path / "cache")
-    from src.core.models import FaceDirectionEvidence
+    from magic_hour_subtitles.core.models import FaceDirectionEvidence
     original = replace(_frame(),face_directions=(FaceDirectionEvidence((.1,.2,.3,.4),'right',.95),))
 
     written = cache.write(manifest, [original], producer_device="cpu")
@@ -154,7 +154,7 @@ def test_manifest_records_the_installed_opencv_whatever_its_wheel_name(tmp_path)
 
 
 def test_bundled_face_model_identity_does_not_depend_on_working_directory(tmp_path, monkeypatch):
-    from src.core.models import resolve_bundled_reference
+    from magic_hour_subtitles.core.models import resolve_bundled_reference
 
     face_model = VisionConfig().face_model_path
     _source, _video, _config, from_root = _source_and_manifest(tmp_path)
@@ -170,7 +170,7 @@ def test_bundled_face_model_identity_does_not_depend_on_working_directory(tmp_pa
 
 
 def test_model_names_resolve_from_the_dedicated_models_folder(tmp_path, monkeypatch):
-    from src.core import models
+    from magic_hour_subtitles.core import models
 
     (tmp_path / "assets" / "models").mkdir(parents=True)
     weights = tmp_path / "assets" / "models" / "local-weights.pt"

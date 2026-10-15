@@ -20,10 +20,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from src.core.models import Word, Caption, VideoInfo, StyleConfig, LayoutConfig
-from src._4_layout.layout import LayoutEngine, resolve_visual_config
-from src._3_creative.planning.caption_analysis import analyze_captions
-from src._2_speech.caption_chunker import chunk_words, refine_phrase_boundaries
+from magic_hour_subtitles.core.models import Word, Caption, VideoInfo, StyleConfig, LayoutConfig
+from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_config
+from magic_hour_subtitles._3_creative.planning.caption_analysis import analyze_captions
+from magic_hour_subtitles._2_speech.caption_chunker import chunk_words, refine_phrase_boundaries
 
 
 def audit_plan(plan_path: Path, source: Path, rendered: Path, output: Path, reference: Path | None = None):
@@ -40,10 +40,10 @@ def audit_plan(plan_path: Path, source: Path, rendered: Path, output: Path, refe
     from faster_whisper.audio import decode_audio
     from faster_whisper.vad import VadOptions, get_speech_timestamps
     from PIL import Image, ImageDraw
-    from src._2_speech.alignment import _audio_time_offset
-    from src._3_creative.creative_plan_io import load_creative_plan
-    from src._5_render.renderer import SubtitleRenderer
-    from src._0_media.identity import media_sha256
+    from magic_hour_subtitles._2_speech.alignment import _audio_time_offset
+    from magic_hour_subtitles._3_creative.creative_plan_io import load_creative_plan
+    from magic_hour_subtitles._5_render.renderer import SubtitleRenderer
+    from magic_hour_subtitles._0_media.identity import media_sha256
 
     plan = load_creative_plan(plan_path)
     info, style = plan.execution_video_info, plan.execution_style

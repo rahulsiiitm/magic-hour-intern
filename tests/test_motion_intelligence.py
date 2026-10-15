@@ -5,7 +5,7 @@ provenance truth, determinism, speech onset preservation, and layer boundaries.
 """
 from dataclasses import replace
 
-from src.core.models import (
+from magic_hour_subtitles.core.models import (
     Caption,
     LayoutConfig,
     SemanticFontRole,
@@ -13,12 +13,12 @@ from src.core.models import (
     VideoInfo,
     Word,
 )
-from src._2_speech.prosody import CaptionMotionFactors
-from src._4_layout.caption_composition import CaptionComposition
-from src._3_creative.motion.motion_style_plan import (
+from magic_hour_subtitles._2_speech.prosody import CaptionMotionFactors
+from magic_hour_subtitles._4_layout.caption_composition import CaptionComposition
+from magic_hour_subtitles._3_creative.motion.motion_style_plan import (
     resolve_motion_style_plan,
 )
-from src._3_creative.planning.caption_treatment_director import (
+from magic_hour_subtitles._3_creative.planning.caption_treatment_director import (
     AnimationProfileId,
     CaptionIntent,
     CaptionTreatmentPlan,
@@ -26,8 +26,8 @@ from src._3_creative.planning.caption_treatment_director import (
     EffectProfileId,
     TypographyRole,
 )
-from src._4_layout.layout import LayoutEngine, resolve_visual_config
-from src._3_creative.planning.caption_analysis import analyze_captions
+from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_config
+from magic_hour_subtitles._3_creative.planning.caption_analysis import analyze_captions
 
 
 def _create_test_plan(text="Building intelligent motion", words_timing=None, treatment=None):

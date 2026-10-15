@@ -4,21 +4,21 @@ from dataclasses import replace
 import numpy as np
 from PIL import Image
 
-from src.core.models import Caption, Word, StyleConfig, LayoutConfig, VideoInfo, RenderedWord, SubtitleState
-from src._2_speech.caption_chunker import chunk_clause_char_blocks
-from src._3_creative.motion.keyframe_motion import (KeyframeMotionPlan, onset_readability_errors,
+from magic_hour_subtitles.core.models import Caption, Word, StyleConfig, LayoutConfig, VideoInfo, RenderedWord, SubtitleState
+from magic_hour_subtitles._2_speech.caption_chunker import chunk_clause_char_blocks
+from magic_hour_subtitles._3_creative.motion.keyframe_motion import (KeyframeMotionPlan, onset_readability_errors,
                                                     resolve_motion_preset, validate_keyframe_motion_plan)
-from src._3_creative.planning.caption_analysis import analyze_captions
-from src._3_creative.style.anchor_word_treatments import anchor_scale, flex_rows, small_scale
-from src._3_creative.style.caption_style_presets import apply_caption_style_preset
-from src._3_creative.style.template_adaptation import adapt_template_plans, apply_template_execution_settings
-from src._3_creative.style.template_registry import (EXPERIMENTAL_TEMPLATE_IDS, LAUNCH_TEMPLATE_IDS,
+from magic_hour_subtitles._3_creative.planning.caption_analysis import analyze_captions
+from magic_hour_subtitles._3_creative.style.anchor_word_treatments import anchor_scale, flex_rows, small_scale
+from magic_hour_subtitles._3_creative.style.caption_style_presets import apply_caption_style_preset
+from magic_hour_subtitles._3_creative.style.template_adaptation import adapt_template_plans, apply_template_execution_settings
+from magic_hour_subtitles._3_creative.style.template_registry import (EXPERIMENTAL_TEMPLATE_IDS, LAUNCH_TEMPLATE_IDS,
                                                      resolve_production_template)
-from src._3_creative.typography.display_text import remove_trailing_punctuation
-from src._3_creative.typography.typography import FONT_REGISTRY
-from src._4_layout.keyframe_sampling import AnimatedCaption, evaluate_word_channels
-from src._4_layout.layout import LayoutEngine, resolve_visual_config
-from src._5_render.renderer import SubtitleRenderer
+from magic_hour_subtitles._3_creative.typography.display_text import remove_trailing_punctuation
+from magic_hour_subtitles._3_creative.typography.typography import FONT_REGISTRY
+from magic_hour_subtitles._4_layout.keyframe_sampling import AnimatedCaption, evaluate_word_channels
+from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_config
+from magic_hour_subtitles._5_render.renderer import SubtitleRenderer
 
 TEXT = "The first three seconds, decide whether anyone watches. Go to it."
 
@@ -58,7 +58,7 @@ def test_reference_size_formulas_and_flex_rows():
 
 
 def test_single_word_rows_keep_phone_readable_size_without_resizing_the_big_word():
-    from src._4_layout.resolved_caption_fit import minimum_readable_font_size
+    from magic_hour_subtitles._4_layout.resolved_caption_fit import minimum_readable_font_size
     for video in (VideoInfo(720,1280,30,5.),VideoInfo(1920,1080,30,5.)):
         template,style,layout,_=fixture(video)
         plans=analyze_captions([Caption([Word('No,',0,.5)])])
@@ -71,7 +71,7 @@ def test_single_word_rows_keep_phone_readable_size_without_resizing_the_big_word
 
 
 def test_landscape_type_follows_the_v3_proportion_and_browser_synthetic_bold():
-    from src._3_creative.style.anchor_word_treatments import synthetic_bold
+    from magic_hour_subtitles._3_creative.style.anchor_word_treatments import synthetic_bold
     _template, portrait, _layout, _plans = fixture(VideoInfo(1080, 1920, 30, 8.))
     _template, landscape, _layout, plans = fixture(VideoInfo(1920, 1080, 30, 8.))
     assert portrait.font_size == round(1920 * .035) and landscape.font_size == round(1080 * .0488)
@@ -125,9 +125,9 @@ def test_entrance_slides_only_on_breathing_points():
 
 def test_portrait_slide_stops_at_the_platform_safe_area():
     from fractions import Fraction
-    from src._4_layout.keyframe_sampling import _frame_words
-    from src.pipeline import _portrait_travel_rooms
-    from src.core.models import Placement, PlacementPlan
+    from magic_hour_subtitles._4_layout.keyframe_sampling import _frame_words
+    from magic_hour_subtitles.pipeline import _portrait_travel_rooms
+    from magic_hour_subtitles.core.models import Placement, PlacementPlan
     plan = resolve_motion_preset('milo_entrance')
     words_ = tuple(RenderedWord(t, 300 + 100 * i, 50) for i, t in enumerate(('a', 'b', 'C')))
     caption = AnimatedCaption(words_, (1., 1., 1.), (0, 0, 1), 1., 3., 40, breathing_point=True)
@@ -180,7 +180,7 @@ def test_small_words_keep_a_readable_minimum_in_both_orientations():
 
 def test_entrance_padding_and_face_side_evidence_helpers():
     from types import SimpleNamespace as NS
-    from src._3_creative.style.anchor_word_treatments import (
+    from magic_hour_subtitles._3_creative.style.anchor_word_treatments import (
         entrance_padding, _breathing_points, _face_side_epochs, _single_confident_face, anchor_poor_contrast)
     import numpy as np
     video = VideoInfo(1886, 1060, 30, 8.)
@@ -204,7 +204,7 @@ def test_entrance_padding_and_face_side_evidence_helpers():
 
 
 def test_difference_anchor_is_never_replaced_by_adaptive_support():
-    from src._3_creative.style.visual_style_plan import resolve_visual_style_plan
+    from magic_hour_subtitles._3_creative.style.visual_style_plan import resolve_visual_style_plan
     video = VideoInfo(1920, 1080, 30, 8.)
     template, style, _layout, plans = fixture(video)
     policy = resolve_visual_style_plan(video, style, caption_style_preset=template.preset,

@@ -2,7 +2,7 @@ import unittest
 from dataclasses import replace
 import numpy as np
 
-from src.core.models import (
+from magic_hour_subtitles.core.models import (
     Caption,
     CaptionPlan,
     CaptionStyle,
@@ -12,7 +12,7 @@ from src.core.models import (
     VideoInfo,
     Word,
 )
-from src._3_creative.placement.podcast_placement import (
+from magic_hour_subtitles._3_creative.placement.podcast_placement import (
     BOTTOM_CENTER_SAFE,
     CENTER_MIDDLE,
     LEFT_MIDDLE,

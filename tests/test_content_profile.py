@@ -6,13 +6,13 @@ from pathlib import Path
 
 import pytest
 
-from src._1_understanding.content_classification import (
+from magic_hour_subtitles._1_understanding.content_classification import (
     ContentClassification,
     GenrePrediction,
     VideoGenre,
     genre_to_content_category,
 )
-from src._1_understanding.content_profile import (
+from magic_hour_subtitles._1_understanding.content_profile import (
     CameraMode,
     ContentFormat,
     ContentStyleProfile,
@@ -25,14 +25,14 @@ from src._1_understanding.content_profile import (
     is_podcast_profile,
     resolve_layout_category,
 )
-from src._3_creative.semantics.creative_profile import (
+from magic_hour_subtitles._3_creative.semantics.creative_profile import (
     CreativeProfile,
     Mood,
     VisualCharacter,
     VisualDensity,
 )
-from src.core.models import Word
-from src._3_creative.style.style_profiles import ContentCategory, MotionIntensity
+from magic_hour_subtitles.core.models import Word
+from magic_hour_subtitles._3_creative.style.style_profiles import ContentCategory, MotionIntensity
 
 
 def timed_words(count, duration):

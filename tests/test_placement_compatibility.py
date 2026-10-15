@@ -7,9 +7,9 @@ from unittest.mock import patch
 
 import pytest
 
-from src._3_creative.placement.compatibility import measure_legacy_placement
-from src._4_layout.layout import LayoutEngine, resolve_visual_config
-from src.core.models import (
+from magic_hour_subtitles._3_creative.placement.compatibility import measure_legacy_placement
+from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_config
+from magic_hour_subtitles.core.models import (
     Caption, CaptionPlan, CaptionStyle, LayoutConfig, Placement,
     StyleConfig, Tone, VideoInfo, Word,
 )
@@ -114,11 +114,11 @@ def test_measurement_has_no_acquisition_selection_or_repair(scene):
     placement = Placement('center', 50, 300, width - 100, 120)
     forbidden = [
         'cv2.VideoCapture',
-        'src._1_understanding.vision.VisionAnalyzer.analyze',
-        'src._2_speech.transcription.transcribe',
-        'src._1_understanding.analysis_cache.AnalysisCache.write',
-        'src._3_creative.placement.placement.PlacementPlanner.plan',
-        'src.core.pipeline_support._enforce_bottom_safe_margin',
+        'magic_hour_subtitles._1_understanding.vision.VisionAnalyzer.analyze',
+        'magic_hour_subtitles._2_speech.transcription.transcribe',
+        'magic_hour_subtitles._1_understanding.analysis_cache.AnalysisCache.write',
+        'magic_hour_subtitles._3_creative.placement.placement.PlacementPlanner.plan',
+        'magic_hour_subtitles.core.pipeline_support._enforce_bottom_safe_margin',
     ]
     with ExitStack() as stack:
         spies = [stack.enter_context(patch(target, side_effect=AssertionError(target)))

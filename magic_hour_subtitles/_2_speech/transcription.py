@@ -1,0 +1,381 @@
+"""Local faster-whisper integration with word-level timestamps."""
+
+from __future__ import annotations
+
+import warnings
+import hashlib
+import importlib.metadata
+from collections.abc import Sequence
+from dataclasses import dataclass
+from dataclasses import replace
+from difflib import SequenceMatcher
+from functools import lru_cache
+from pathlib import Path
+from typing import Any
+
+from magic_hour_subtitles.core.models import Word
+
+
+DEFAULT_GPU_MODEL = "distil-large-v3"
+DEFAULT_CPU_MODEL_ENGLISH = "small.en"
+DEFAULT_CPU_MODEL_MULTILINGUAL = "small"
+PROMPT_CHAR_LIMIT = 500
+CACHED_RECOVERY_MODEL = "large-v3-turbo"
+RECOVERY_WINDOW_SECONDS = 30.
+
+
+def _package_version(name: str) -> str:
+    try:
+        return importlib.metadata.version(name)
+    except importlib.metadata.PackageNotFoundError:
+        return "unavailable"
+
+
+def prompt_fingerprint(prompt: str | None) -> str | None:
+    """Hash the exact prompt text Faster-Whisper receives."""
+    if not prompt:
+        return None
+    effective = prompt[:PROMPT_CHAR_LIMIT]
+    return hashlib.sha256(effective.encode("utf-8")).hexdigest()
+
+
+@dataclass(frozen=True)
+class TranscriptionResult:
+    """Transcribed words plus truthful evidence-producing runtime identity."""
+
+    words: tuple[Word, ...]
+    engine: str
+    package_version: str
+    effective_model: str
+    effective_device: str
+    effective_compute_type: str
+    prompt_fingerprint: str | None
+    # start, end, no_speech_prob, avg_logprob, accepted. Keep rejected spans
+    # in the audit rather than silently losing their decoding evidence.
+    segments: tuple[tuple[float, float, float, float, bool], ...] = ()
+    # Recovery-only repetitions rejected after checking the primary decode:
+    # start, end, text. This is decoder disagreement, not proof of silence.
+    rejected_loops: tuple[tuple[float, float, str], ...] = ()
+
+
+def transcribe(
+    audio_path: str | Path,
+    *,
+    language: str = "en",
+    prompt: str | None = None,
+    model_size: str = DEFAULT_GPU_MODEL,
+    device: str = "cuda",
+    compute_type: str = "float16",
+    cpu_model_size: str | None = None,
+    speech_timing: bool = False,
+) -> list[Word]:
+    """Transcribe audio locally, falling back to CPU/int8 when CUDA fails."""
+    return list(
+        transcribe_with_provenance(
+            audio_path,
+            language=language,
+            prompt=prompt,
+            model_size=model_size,
+            device=device,
+            compute_type=compute_type,
+            cpu_model_size=cpu_model_size,
+            speech_timing=speech_timing,
+        ).words
+    )
+
+
+def transcribe_with_provenance(
+    audio_path: str | Path,
+    *,
+    language: str = "en",
+    prompt: str | None = None,
+    model_size: str = DEFAULT_GPU_MODEL,
+    device: str = "cuda",
+    compute_type: str = "float16",
+    cpu_model_size: str | None = None,
+    speech_timing: bool = False,
+    vad_parameters: dict[str, int] | None = None,
+) -> TranscriptionResult:
+    """Transcribe while reporting the model/runtime that actually produced words."""
+    audio_path = Path(audio_path)
+    if not audio_path.is_file():
+        raise FileNotFoundError(f"Audio file not found: {audio_path}")
+    timing_options = {"speech_timing": True} if speech_timing else {}
+    if vad_parameters is not None:
+        timing_options["vad_parameters"] = vad_parameters
+    fingerprint = prompt_fingerprint(prompt)
+    evidence: list[tuple[float, float, float, float, bool]] = []
+    timing_options["evidence"] = evidence
+
+    def result(
+        words: list[Word], model: str, used_device: str, used_compute_type: str
+    ) -> TranscriptionResult:
+        return TranscriptionResult(
+            words=tuple(words),
+            engine="faster-whisper",
+            package_version=_package_version("faster-whisper"),
+            effective_model=model,
+            effective_device=used_device,
+            effective_compute_type=used_compute_type,
+            prompt_fingerprint=fingerprint,
+            segments=tuple(evidence),
+        )
+
+    if device.lower() == "cuda" and not _cuda_available():
+        fallback_model = cpu_model_size or _default_cpu_model(language)
+        warnings.warn(
+            "CUDA is not available to CTranslate2. "
+            f"Using {fallback_model!r} on CPU with int8.",
+            RuntimeWarning,
+            stacklevel=2,
+        )
+        model = _load_model(fallback_model, "cpu", "int8")
+        words = _transcribe_with_model(model, audio_path, language, prompt, **timing_options)
+        return result(words, fallback_model, "cpu", "int8")
+
+    try:
+        model = _load_model(model_size, device, compute_type)
+        words = _transcribe_with_model(model, audio_path, language, prompt, **timing_options)
+        return result(words, model_size, device, compute_type)
+    except Exception as gpu_exc:
+        if device.lower() == "cpu":
+            raise
+        evidence.clear()
+
+        fallback_model = cpu_model_size or _default_cpu_model(language)
+        warnings.warn(
+            f"faster-whisper CUDA transcription failed ({gpu_exc}). "
+            f"Falling back to {fallback_model!r} on CPU with int8.",
+            RuntimeWarning,
+            stacklevel=2,
+        )
+
+        try:
+            model = _load_model(fallback_model, "cpu", "int8")
+            words = _transcribe_with_model(model, audio_path, language, prompt, **timing_options)
+            return result(words, fallback_model, "cpu", "int8")
+        except Exception as cpu_exc:
+            raise RuntimeError(
+                "faster-whisper failed on both CUDA and CPU. "
+                f"CUDA error: {gpu_exc}; CPU error: {cpu_exc}"
+            ) from cpu_exc
+
+
+def _ensure_cuda_dlls() -> None:
+    """Ensure CUDA runtime DLLs (cublas64_12.dll, etc.) from torch/lib are discoverable on Windows."""
+    import sys
+    if sys.platform == "win32":
+        try:
+            import os
+            import torch
+
+            torch_lib = Path(torch.__file__).parent / "lib"
+            if torch_lib.is_dir():
+                if hasattr(os, "add_dll_directory"):
+                    os.add_dll_directory(str(torch_lib))
+                os.environ["PATH"] = str(torch_lib) + os.pathsep + os.environ.get("PATH", "")
+        except Exception:
+            pass
+
+
+@lru_cache(maxsize=4)
+def _load_model(model_size: str, device: str, compute_type: str, *, local_files_only: bool = False) -> Any:
+    """Load and cache a faster-whisper model without importing it at module load."""
+    if device.lower() == "cuda":
+        _ensure_cuda_dlls()
+    try:
+        from faster_whisper import WhisperModel
+    except ImportError as exc:
+        raise RuntimeError(
+            "faster-whisper is not installed. Run: pip install -r requirements.txt"
+        ) from exc
+
+    return WhisperModel(
+        model_size,
+        device=device,
+        compute_type=compute_type,
+        **({"local_files_only": True} if local_files_only else {}),
+    )
+
+
+def _cuda_available() -> bool:
+    _ensure_cuda_dlls()
+    try:
+        import ctranslate2
+
+        return ctranslate2.get_cuda_device_count() > 0
+    except (ImportError, RuntimeError):
+        return False
+
+
+def _transcribe_with_model(
+    model: Any,
+    audio_path: Path,
+    language: str,
+    prompt: str | None,
+    *,
+    speech_timing: bool = False,
+    evidence: list | None = None,
+    vad_parameters: dict[str, int] | None = None,
+) -> list[Word]:
+    """Run faster-whisper and convert its lazy segment stream to Word models."""
+    kwargs: dict[str, Any] = {
+        "language": language,
+        "word_timestamps": True,
+        "vad_filter": not speech_timing,
+        "condition_on_previous_text": False,
+        "beam_size": 5,
+        "temperature": 0.,
+    }
+    if prompt:
+        kwargs["initial_prompt"] = prompt[:PROMPT_CHAR_LIMIT]
+    if vad_parameters is not None:
+        kwargs["vad_parameters"] = vad_parameters
+    segments, _info = model.transcribe(str(audio_path), **kwargs)
+    return _segment_words(segments, evidence=evidence)
+
+
+def _segment_words(segments, *, offset: float = 0., evidence: list | None = None) -> list[Word]:
+    """Gate jointly weak/no-speech decodes without vetoing speech under music."""
+
+    words: list[Word] = []
+    for segment in segments:
+        no_speech = float(getattr(segment, "no_speech_prob", 0.))
+        logprob = float(getattr(segment, "avg_logprob", 0.))
+        accepted = not (no_speech >= .6 and logprob <= -1.)
+        if evidence is not None:
+            evidence.append((float(getattr(segment, "start", 0.)) + offset,
+                             float(getattr(segment, "end", 0.)) + offset,
+                             no_speech, logprob, accepted))
+        if not accepted:
+            continue
+        for word in segment.words or []:
+            text = word.word.strip()
+            if not text or word.start is None or word.end is None or not any(c.isalnum() for c in text):
+                continue
+            prob = float(getattr(word, "probability", 1.0)) if getattr(word, "probability", None) is not None else 1.0
+            s_val = float(word.start) + offset
+            e_val = float(word.end) + offset
+            words.append(
+                Word(
+                    text=text,
+                    start=s_val,
+                    end=e_val,
+                    confidence=prob,
+                    asr_start=s_val,
+                    asr_end=e_val,
+                    aligned_start=s_val,
+                    aligned_end=e_val,
+                )
+            )
+    return words
+
+
+def recover_uncertain_windows(
+    audio_path: str | Path, windows: tuple[tuple[float, float], ...], *, language: str,
+    primary_words: Sequence[Word] = (),
+) -> TranscriptionResult:
+    """Offline-only recovery on original, bounded decoder windows.
+
+    Short isolated music crops deprive Whisper of linguistic context and can
+    invent lyrics. Decode complete 30-second blocks instead, without destructive
+    VAD or stochastic temperature fallback. Never download the recovery model.
+    """
+    from faster_whisper.audio import decode_audio
+
+    model = _load_model(CACHED_RECOVERY_MODEL, "cpu", "int8", local_files_only=True)
+    audio = decode_audio(str(audio_path), sampling_rate=16000)
+    words, evidence, loops = [], [], []
+    for start, end in windows:
+        segments, _ = model.transcribe(audio[round(start * 16000):round(end * 16000)],
+            language=language, word_timestamps=True, vad_filter=False,
+            condition_on_previous_text=False, beam_size=5, temperature=0.)
+        for segment in segments:
+            utterance = _segment_words([segment], offset=start, evidence=evidence)
+            # Whisper sometimes assigns a pause to a word ("hear" spanning
+            # several seconds). Re-decode near that word's end for a timing
+            # second opinion. A crop cannot introduce or remove transcript
+            # tokens; only an agreed run, or the same long word ending at the
+            # same occurrence, can supply replacement timestamps.
+            stretched = [w for w in utterance if w.end - w.start >= 1.25]
+            for word in stretched:
+                low = max(start, word.end - 2.)
+                high = min(end, float(segment.end) + start + .5)
+                cropped, _ = model.transcribe(audio[round(low * 16000):round(high * 16000)],
+                    language=language, word_timestamps=True, vad_filter=False,
+                    condition_on_previous_text=False, beam_size=5, temperature=0.)
+                candidate = _segment_words(cropped, offset=low, evidence=evidence)
+                utterance = _retime_agreed_words(utterance, candidate)
+            utterance, looped = split_repetition_loops(utterance, primary_words=primary_words)
+            words.extend(utterance)
+            loops.extend(looped)
+    return TranscriptionResult(tuple(words), "faster-whisper", _package_version("faster-whisper"),
+                               CACHED_RECOVERY_MODEL, "cpu", "int8", None, tuple(evidence), tuple(loops))
+
+
+# Whisper without VAD or temperature fallback can lock into repeating one token
+# over music ("no, no, no, no, ..."). Require disagreement from the primary
+# decode before rejecting a repeated stretch; genuine repeated speech stays.
+REPETITION_LOOP_MIN = 4
+
+
+def split_repetition_loops(
+    words: list[Word], *, primary_words: Sequence[Word] = (),
+) -> tuple[list[Word], list[tuple[float, float, str]]]:
+    """Reject 4+ repeated recovery tokens unless the primary repeats them too.
+
+    Agreement requires 4+ consecutive matching primary tokens at the same
+    occurrence, allowing the existing 350 ms decoder timing tolerance.
+    Returns kept words and one (start, end, text) record per rejected run.
+    """
+    token = lambda w: "".join(c for c in w.text.casefold() if c.isalnum())
+    kept, loops, index = [], [], 0
+    while index < len(words):
+        end = index + 1
+        while end < len(words) and token(words[end]) and token(words[end]) == token(words[index]):
+            end += 1
+        if token(words[index]) and end - index >= REPETITION_LOOP_MIN:
+            start_time, end_time = words[index].start, words[end - 1].end
+            agreeing_run = 0
+            for primary in primary_words:
+                if primary.start >= end_time + .35 or primary.end <= start_time - .35:
+                    continue
+                agreeing_run = agreeing_run + 1 if token(primary) == token(words[index]) else 0
+                if agreeing_run >= REPETITION_LOOP_MIN:
+                    break
+            if agreeing_run >= REPETITION_LOOP_MIN:
+                kept.extend(words[index:end])
+            else:
+                loops.append((start_time, end_time,
+                              " ".join(w.text for w in words[index:end])))
+        else:
+            kept.extend(words[index:end])
+        index = end
+    return kept, loops
+
+
+def _retime_agreed_words(words: list[Word], candidate: list[Word]) -> list[Word]:
+    """Preserve content and occurrence identity when refining absorbed pauses."""
+    token = lambda w: ''.join(c.lower() for c in w.text if c.isalnum())
+    result = list(words)
+    for block in SequenceMatcher(None, [token(w) for w in words],
+                                 [token(w) for w in candidate], autojunk=False).get_matching_blocks():
+        for i, j in zip(range(block.a, block.a + block.size), range(block.b, block.b + block.size)):
+            old, new = words[i], candidate[j]
+            if block.size < 3 and not (old.end - old.start >= 1.25 and abs(old.end - new.end) <= .2):
+                continue
+            result[i] = replace(old, start=new.start, end=new.end,
+                                asr_start=new.start, asr_end=new.end,
+                                aligned_start=new.start, aligned_end=new.end)
+    # A matching crop must not reverse untouched neighbouring tokens.
+    if any(a.end > b.start + .05 for a, b in zip(result, result[1:])):
+        return words
+    return result
+
+
+def _default_cpu_model(language: str) -> str:
+    return (
+        DEFAULT_CPU_MODEL_ENGLISH
+        if language.lower().startswith("en")
+        else DEFAULT_CPU_MODEL_MULTILINGUAL
+    )

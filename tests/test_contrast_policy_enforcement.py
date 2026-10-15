@@ -3,16 +3,16 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
-from src.core.models import (
+from magic_hour_subtitles.core.models import (
     FrameAnalysis,
     StyleConfig,
     VideoInfo,
 )
-from src._3_creative.style.visual_style_plan import (
+from magic_hour_subtitles._3_creative.style.visual_style_plan import (
     ContrastPolicy,
     resolve_visual_style_plan,
 )
-from src._4_layout.contrast_adapter import (
+from magic_hour_subtitles._4_layout.contrast_adapter import (
     CaptionGeometryContext,
     ContrastSafetyAdapter,
 )

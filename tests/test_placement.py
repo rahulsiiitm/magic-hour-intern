@@ -4,7 +4,7 @@ import unittest
 
 import numpy as np
 
-from src.core.models import (
+from magic_hour_subtitles.core.models import (
     Caption,
     CaptionPlan,
     CaptionStyle,
@@ -15,7 +15,7 @@ from src.core.models import (
     VideoInfo,
     Word,
 )
-from src._3_creative.placement.placement import (
+from magic_hour_subtitles._3_creative.placement.placement import (
     CANDIDATE_NAMES,
     NO_PERSON_HYSTERESIS,
     PLACEMENT_CHANGE_THRESHOLD,
@@ -831,7 +831,7 @@ if __name__ == "__main__":
 
 def _face_side_frames(box=(.35,.15,.55,.4), facing='right', confidence=.95):
     from dataclasses import replace
-    from src.core.models import FaceDirectionEvidence
+    from magic_hour_subtitles.core.models import FaceDirectionEvidence
     full = np.full((100,100),255,dtype=np.uint8)
     return [replace(frame(i*.25,i,person=full,clutter=full,motion=full,
                           foreground=full), face_boxes=(box,), person_confidence=.99,
@@ -857,7 +857,7 @@ def test_face_side_only_counts_confident_yunet_and_uses_wider_unknown_side():
 
 
 def test_face_side_fallback_moves_the_whole_epoch_and_platform_bounds_are_hard():
-    from src._3_creative.style.presets import resolve_platform_safe_area
+    from magic_hour_subtitles._3_creative.style.presets import resolve_platform_safe_area
     plans=[caption_plan('meaning',i,i+.7) for i in range(4)]
     planner=PlacementPlanner(VIDEO,LAYOUT,face_side_only=True,
         safe_area=resolve_platform_safe_area('tiktok',1000,1000))
@@ -873,7 +873,7 @@ def test_face_side_fallback_moves_the_whole_epoch_and_platform_bounds_are_hard()
 
 
 def test_face_side_strong_text_cost_is_a_hard_exclusion():
-    from src._1_understanding.occupancy.track import OccupancyTrack,OccupancyRegion,OccupancyClass,SCHEMA_VERSION
+    from magic_hour_subtitles._1_understanding.occupancy.track import OccupancyTrack,OccupancyRegion,OccupancyClass,SCHEMA_VERSION
     plans=[caption_plan('meaning',i,i+.7) for i in range(4)]
     region=OccupancyRegion((.6,.1,.95,.5),'burned_text',OccupancyClass.COSTLY,.6,0,4,'test',())
     track=OccupancyTrack(SCHEMA_VERSION,(region,))
@@ -885,7 +885,7 @@ def test_face_side_strong_text_cost_is_a_hard_exclusion():
 
 def test_face_side_resets_only_at_cut_large_move_or_clear_turn():
     from dataclasses import replace
-    from src.core.models import FaceDirectionEvidence
+    from magic_hour_subtitles.core.models import FaceDirectionEvidence
     plans=[caption_plan('meaning',i,i+.7) for i in range(4)]
     frames=_face_side_frames()
     # A cut after the first speech interval is applied at the next block.
@@ -907,7 +907,7 @@ def test_face_side_resets_only_at_cut_large_move_or_clear_turn():
 
 def test_face_side_majority_beats_first_frame_and_requires_two_caption_turn():
     from dataclasses import replace
-    from src.core.models import FaceDirectionEvidence
+    from magic_hour_subtitles.core.models import FaceDirectionEvidence
     plans=[caption_plan('meaning',i,i+.7) for i in range(4)]
     frames=_face_side_frames()
     # The opening detection points left, but the first caption mostly faces right.
@@ -923,7 +923,7 @@ def test_face_side_majority_beats_first_frame_and_requires_two_caption_turn():
 
 
 def test_face_side_impossible_occupancy_exports_one_degraded_lower_center():
-    from src._1_understanding.occupancy.track import OccupancyTrack,OccupancyRegion,OccupancyClass,SCHEMA_VERSION
+    from magic_hour_subtitles._1_understanding.occupancy.track import OccupancyTrack,OccupancyRegion,OccupancyClass,SCHEMA_VERSION
     plans=[caption_plan('meaning',i,i+.7) for i in range(4)]
     track=OccupancyTrack(SCHEMA_VERSION,(OccupancyRegion((0.,0.,1.,1.),'card',
         OccupancyClass.FORBIDDEN,.99,0,4,'test',()),))
@@ -936,7 +936,7 @@ def test_face_side_impossible_occupancy_exports_one_degraded_lower_center():
 
 def test_face_side_small_lower_face_splits_the_fallback_band():
     from dataclasses import replace
-    from src.core.models import FaceDirectionEvidence
+    from magic_hour_subtitles.core.models import FaceDirectionEvidence
     plans=[caption_plan('meaning',i,i+.7) for i in range(4)]
     main=FaceDirectionEvidence((.35,.15,.55,.4),'right',.95)
     # An inset thumbnail face near the bottom is still an exclusion, but it
@@ -950,7 +950,7 @@ def test_face_side_small_lower_face_splits_the_fallback_band():
 
 def test_face_side_degraded_band_is_reserved_for_the_whole_fallback_hold():
     from dataclasses import replace
-    from src._1_understanding.occupancy.track import OccupancyTrack,OccupancyRegion,OccupancyClass,SCHEMA_VERSION
+    from magic_hour_subtitles._1_understanding.occupancy.track import OccupancyTrack,OccupancyRegion,OccupancyClass,SCHEMA_VERSION
     plans=[replace(caption_plan('meaning',i,i+.7),prominence_reasons=('redline:lower-center-fit',)) for i in range(4)]
     plans[-1]=replace(plans[-1],prominence_reasons=(*plans[-1].prominence_reasons,
                      'redline:degraded:readable-scale-unavailable-in-safe-band'))

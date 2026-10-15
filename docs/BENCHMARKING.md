@@ -76,7 +76,7 @@ python -m scripts.diagnostics.diagnose_timing --plan <sealed-plan> --source <mat
 timestamps, checks source SHA-256 identity, and recomputes the entire creative,
 layout and export path. It freezes speech for placement comparisons; it does not
 measure ASR or replay the old placement. `--code-ref <ref> --working-changes`
-applies the current uncommitted `src/` diff in the disposable revision tree,
+applies the current uncommitted runtime-package diff in the disposable revision tree,
 allowing a template on a separate branch to be evaluated without importing its
 changes into the current branch. It fails if the patch does not apply.
 `--plan-only` with fixed speech seals recomputed plans without video export;

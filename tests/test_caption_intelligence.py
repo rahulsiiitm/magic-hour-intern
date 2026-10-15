@@ -7,7 +7,7 @@ from pathlib import Path
 
 from PIL import ImageFont
 
-from src._3_creative.planning.caption_analysis import (
+from magic_hour_subtitles._3_creative.planning.caption_analysis import (
     STOPWORDS,
     TONE_STYLES,
     analyze_captions,
@@ -15,20 +15,20 @@ from src._3_creative.planning.caption_analysis import (
     normalize_word,
     select_keyword_indices,
 )
-from src._2_speech.caption_chunker import (
+from magic_hour_subtitles._2_speech.caption_chunker import (
     chunk_words,
     fit_captions_to_line_limit,
     merge_micro_captions,
 )
-from src._5_render.compositor import _normalise_timeline
-from src._3_creative.typography.display_text import format_display_text, format_display_tokens
-from src._4_layout.layout import (
+from magic_hour_subtitles._5_render.compositor import _normalise_timeline
+from magic_hour_subtitles._3_creative.typography.display_text import format_display_text, format_display_tokens
+from magic_hour_subtitles._4_layout.layout import (
     LayoutEngine,
     resolve_caption_style,
     resolve_visual_config,
     resolve_word_scale,
 )
-from src.core.models import (
+from magic_hour_subtitles.core.models import (
     Caption,
     ExpressionType,
     LayoutConfig,
@@ -40,8 +40,8 @@ from src.core.models import (
     VideoInfo,
     Word,
 )
-from src._5_render.renderer import SubtitleRenderer
-from src._3_creative.typography.typography import measure_word
+from magic_hour_subtitles._5_render.renderer import SubtitleRenderer
+from magic_hour_subtitles._3_creative.typography.typography import measure_word
 
 
 ROOT = Path(__file__).resolve().parents[1]

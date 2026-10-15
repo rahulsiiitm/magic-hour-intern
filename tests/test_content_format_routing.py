@@ -6,32 +6,32 @@ from unittest.mock import Mock, patch
 import pytest
 from click.testing import CliRunner
 
-from src._3_creative.style.caption_style_presets import CaptionStylePresetName
-from src._1_understanding.classification_evaluation import (
+from magic_hour_subtitles._3_creative.style.caption_style_presets import CaptionStylePresetName
+from magic_hour_subtitles._1_understanding.classification_evaluation import (
     ClassificationMetrics,
     ClassificationSample,
     evaluate_classifier,
 )
-from src.cli import main
-from src._1_understanding.content_classification import (
+from magic_hour_subtitles.cli import main
+from magic_hour_subtitles._1_understanding.content_classification import (
     ContentClassification,
     GenreCandidate,
     GenrePrediction,
     VideoGenre,
     genre_to_content_category,
 )
-from src._1_understanding.content_profile import (
+from magic_hour_subtitles._1_understanding.content_profile import (
     ContentFormat,
     PresentationFormat,
     category_to_content_format,
     format_to_content_category,
     genre_to_content_format,
 )
-from src._3_creative.semantics.creative_profile import VisualCharacter, VisualDensity
-from src.core.models import LayoutConfig, PipelineConfig, StyleConfig, VideoInfo, Word
-from src.pipeline import run_pipeline
-from src._2_speech.prominence import WordProminence
-from src._3_creative.style.style_profiles import ContentCategory
+from magic_hour_subtitles._3_creative.semantics.creative_profile import VisualCharacter, VisualDensity
+from magic_hour_subtitles.core.models import LayoutConfig, PipelineConfig, StyleConfig, VideoInfo, Word
+from magic_hour_subtitles.pipeline import run_pipeline
+from magic_hour_subtitles._2_speech.prominence import WordProminence
+from magic_hour_subtitles._3_creative.style.style_profiles import ContentCategory
 from web.server import build_pipeline_config
 
 
@@ -110,13 +110,13 @@ def test_pipeline_with_manual_content_format(tmp_path):
         ),) for plan in plans)
 
     with (
-        patch("src.pipeline.get_video_info", return_value=VideoInfo(1080, 1920, 3.0, 30.0)),
-        patch("src.pipeline.sample_visual_intent", return_value=(VisualDensity.MEDIUM, VisualCharacter.NEUTRAL)),
-        patch("src.pipeline.transcribe", return_value=words),
-        patch("src.pipeline.align_words", return_value=words),
-        patch("src.pipeline.extract_audio"),
-        patch("src.pipeline.analyze_word_prominence", side_effect=prominence_scores) as prominence,
-        patch("src.pipeline.compose", return_value=str(out_video)),
+        patch("magic_hour_subtitles.pipeline.get_video_info", return_value=VideoInfo(1080, 1920, 3.0, 30.0)),
+        patch("magic_hour_subtitles.pipeline.sample_visual_intent", return_value=(VisualDensity.MEDIUM, VisualCharacter.NEUTRAL)),
+        patch("magic_hour_subtitles.pipeline.transcribe", return_value=words),
+        patch("magic_hour_subtitles.pipeline.align_words", return_value=words),
+        patch("magic_hour_subtitles.pipeline.extract_audio"),
+        patch("magic_hour_subtitles.pipeline.analyze_word_prominence", side_effect=prominence_scores) as prominence,
+        patch("magic_hour_subtitles.pipeline.compose", return_value=str(out_video)),
     ):
         diagnostics = Mock()
         run_pipeline(config, video_info=VideoInfo(1080, 1920, 3.0, 30.0), diagnostics_callback=diagnostics)
@@ -157,12 +157,12 @@ def test_manual_format_overrides_automatic_classification(tmp_path):
     )
 
     with (
-        patch("src.pipeline.get_video_info", return_value=VideoInfo(1080, 1920, 2.5, 30.0)),
-        patch("src.pipeline.sample_visual_intent", return_value=(VisualDensity.MEDIUM, VisualCharacter.NEUTRAL)),
-        patch("src.pipeline.transcribe", return_value=words),
-        patch("src.pipeline.align_words", return_value=words),
-        patch("src.pipeline.extract_audio"),
-        patch("src.pipeline.compose", return_value=str(out_video)),
+        patch("magic_hour_subtitles.pipeline.get_video_info", return_value=VideoInfo(1080, 1920, 2.5, 30.0)),
+        patch("magic_hour_subtitles.pipeline.sample_visual_intent", return_value=(VisualDensity.MEDIUM, VisualCharacter.NEUTRAL)),
+        patch("magic_hour_subtitles.pipeline.transcribe", return_value=words),
+        patch("magic_hour_subtitles.pipeline.align_words", return_value=words),
+        patch("magic_hour_subtitles.pipeline.extract_audio"),
+        patch("magic_hour_subtitles.pipeline.compose", return_value=str(out_video)),
     ):
         diagnostics = Mock()
         run_pipeline(config, video_info=VideoInfo(1080, 1920, 2.5, 30.0), diagnostics_callback=diagnostics)
@@ -198,15 +198,15 @@ def test_pipeline_routes_semantics_and_presentation_independently(tmp_path):
     )
 
     with (
-        patch("src.pipeline.get_video_info", return_value=VideoInfo(1080, 1920, 3.0, 30.0)),
-        patch("src.pipeline.build_transcript_classifier", return_value=classifier),
-        patch("src.pipeline.classify_video_visual", return_value=visual),
-        patch("src.pipeline.sample_visual_intent", return_value=(VisualDensity.MEDIUM, VisualCharacter.SOFT)),
-        patch("src.pipeline.smart_placement_dependencies_available", return_value=False),
-        patch("src.pipeline.transcribe", return_value=words),
-        patch("src.pipeline.align_words", return_value=words),
-        patch("src.pipeline.extract_audio"),
-        patch("src.pipeline.compose", return_value=str(out_video)),
+        patch("magic_hour_subtitles.pipeline.get_video_info", return_value=VideoInfo(1080, 1920, 3.0, 30.0)),
+        patch("magic_hour_subtitles.pipeline.build_transcript_classifier", return_value=classifier),
+        patch("magic_hour_subtitles.pipeline.classify_video_visual", return_value=visual),
+        patch("magic_hour_subtitles.pipeline.sample_visual_intent", return_value=(VisualDensity.MEDIUM, VisualCharacter.SOFT)),
+        patch("magic_hour_subtitles.pipeline.smart_placement_dependencies_available", return_value=False),
+        patch("magic_hour_subtitles.pipeline.transcribe", return_value=words),
+        patch("magic_hour_subtitles.pipeline.align_words", return_value=words),
+        patch("magic_hour_subtitles.pipeline.extract_audio"),
+        patch("magic_hour_subtitles.pipeline.compose", return_value=str(out_video)),
     ):
         diagnostics = Mock()
         run_pipeline(config, video_info=VideoInfo(1080, 1920, 3.0, 30.0), diagnostics_callback=diagnostics)

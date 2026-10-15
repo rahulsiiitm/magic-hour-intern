@@ -1,7 +1,7 @@
 # Caption engine architecture
 
-`src/pipeline.py:run_pipeline` is the production orchestrator. `src/cli.py`,
-`src/__main__.py` and `web/server.py` construct configuration and call it.
+`magic_hour_subtitles/pipeline.py:run_pipeline` is the production orchestrator. `magic_hour_subtitles/cli.py`,
+`magic_hour_subtitles/__main__.py` and `web/server.py` construct configuration and call it.
 The numbered layers define ownership; understanding and speech work may be
 interleaved as dependencies require.
 
@@ -24,7 +24,7 @@ flowchart TD
 
 `run_pipeline` only orchestrates. A canonical CreativePlan file goes straight
 to replay; any other run passes one private `_PipelineRun` state through named
-stage functions in `src/pipeline.py`, in this order:
+stage functions in `magic_hour_subtitles/pipeline.py`, in this order:
 
 | Stage | Functions | Layer it calls into |
 |---|---|---|
@@ -39,7 +39,7 @@ stage functions in `src/pipeline.py`, in this order:
 Visual analysis runs at most once, on demand (`_ensure_analysis_bundle`). The
 stages share one ordered `creative_diagnostics` dict because it is sealed into
 the CreativePlan provenance. Callers and tests still patch the layer functions
-through their `src.pipeline` imports.
+through their `magic_hour_subtitles.pipeline` imports.
 
 Auto Designer is future work. It has no implementation or selection route.
 Magic Hour HQ integration contracts and open questions are in
@@ -234,4 +234,4 @@ coverage. Both chunkers and placement engines remain pending separate acceptance
 
 The retired short-form renderer and evaluation-only DesignSystem executor are
 removed. Active podcast format/placement/stability policies remain in the common
-pipeline. `src/qa` holds evaluation metrics; production does not depend on scripts.
+pipeline. `magic_hour_subtitles/qa` holds evaluation metrics; production does not depend on scripts.

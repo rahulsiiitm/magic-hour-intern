@@ -2,16 +2,16 @@
 from dataclasses import replace
 from unittest.mock import patch
 from math import floor
-from src.core.models import Caption, Word, StyleConfig, LayoutConfig, VideoInfo, ContentCategory
-from src._3_creative.style.template_registry import resolve_production_template, TEMPLATE_CATALOG, LAUNCH_TEMPLATE_IDS
-from src._3_creative.style.caption_style_presets import apply_caption_style_preset
-from src._3_creative.style.template_adaptation import apply_template_execution_settings, adapt_template_plans
-from src._3_creative.planning.caption_analysis import analyze_captions
-from src._3_creative.planning.creative_plan_compiler import compile_creative_plan, creative_plan_to_layout_input, finalize_creative_plan
-from src._3_creative.creative_plan_io import save_creative_plan, load_creative_plan
-from src._3_creative.creative_plan_replay import build_states_from_creative_plan
-from src._4_layout.layout import LayoutEngine, resolve_visual_config
-from src._3_creative.typography.typography import FONT_REGISTRY
+from magic_hour_subtitles.core.models import Caption, Word, StyleConfig, LayoutConfig, VideoInfo, ContentCategory
+from magic_hour_subtitles._3_creative.style.template_registry import resolve_production_template, TEMPLATE_CATALOG, LAUNCH_TEMPLATE_IDS
+from magic_hour_subtitles._3_creative.style.caption_style_presets import apply_caption_style_preset
+from magic_hour_subtitles._3_creative.style.template_adaptation import apply_template_execution_settings, adapt_template_plans
+from magic_hour_subtitles._3_creative.planning.caption_analysis import analyze_captions
+from magic_hour_subtitles._3_creative.planning.creative_plan_compiler import compile_creative_plan, creative_plan_to_layout_input, finalize_creative_plan
+from magic_hour_subtitles._3_creative.creative_plan_io import save_creative_plan, load_creative_plan
+from magic_hour_subtitles._3_creative.creative_plan_replay import build_states_from_creative_plan
+from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_config
+from magic_hour_subtitles._3_creative.typography.typography import FONT_REGISTRY
 
 
 def fixture():
@@ -29,7 +29,7 @@ def fixture():
 
 def test_acoustic_phrase_accents_preserve_selected_repeat_coverage_across_blocks():
     import numpy as np
-    from src._2_speech.prominence import analyze_word_prominence
+    from magic_hour_subtitles._2_speech.prominence import analyze_word_prominence
     template, _, _, _, _ = fixture()
     words = [Word('power',0.,.2),Word('win.',.2,.4),
              Word('power',.5,.7),Word('win.',.7,.9)]
@@ -53,8 +53,8 @@ def test_acoustic_phrase_accents_preserve_selected_repeat_coverage_across_blocks
 
 def test_acoustic_phrase_boundaries_inside_a_visual_block_keep_both_beats():
     import numpy as np
-    from src._2_speech.prominence import analyze_word_prominence
-    from src._3_creative.style.redline_treatments import split_punch_words
+    from magic_hour_subtitles._2_speech.prominence import analyze_word_prominence
+    from magic_hour_subtitles._3_creative.style.redline_treatments import split_punch_words
     template, _, _, _, _ = fixture()
     words = [Word('No.',0.,.2),Word('Yes.',.3,.5)]
     plans = analyze_captions([Caption(words)])
@@ -91,8 +91,8 @@ def test_canonical_identity_faces_palette_and_no_genre_selection():
 
 def test_energy_budget_recovery_compositions_and_speech_integrity():
     template, _, _, _, plans = fixture()
-    from src._2_speech.prominence import WordProminence
-    from src.core.models import SemanticFontRole
+    from magic_hour_subtitles._2_speech.prominence import WordProminence
+    from magic_hour_subtitles.core.models import SemanticFontRole
     # One controlled acoustic beat per spoken phrase, with a separate hero budget.
     evidence = [tuple(WordProminence(k,w.text,.8,.8,0.,0.,SemanticFontRole.BASE,
         selected=k==len(p.caption.words)-1, reasons=('stress:measured','stress:phrase-winner')
@@ -133,15 +133,15 @@ def test_manual_compilation_category_independence_and_final_replay(tmp_path):
     path = tmp_path/'plan.json'; save_creative_plan(final,path); loaded = load_creative_plan(path)
     assert loaded.template_id == 'redline_kinetic' and loaded.template_revision == 8
     assert loaded.captions == final.captions
-    with patch('src._3_creative.style.template_registry.TEMPLATE_CATALOG', {}), patch(
-        'src._3_creative.style.template_adaptation.adapt_template_plans', side_effect=AssertionError('adaptation during replay')):
+    with patch('magic_hour_subtitles._3_creative.style.template_registry.TEMPLATE_CATALOG', {}), patch(
+        'magic_hour_subtitles._3_creative.style.template_adaptation.adapt_template_plans', side_effect=AssertionError('adaptation during replay')):
         assert build_states_from_creative_plan(loaded,video) == list(final.approved_states)
 
 
 def test_behind_subject_is_optional_hero_only_and_confidence_gated():
     from types import SimpleNamespace
-    from src.core.models import OcclusionDecision
-    from src._3_creative.style.redline_treatments import gate_redline_occlusion
+    from magic_hour_subtitles.core.models import OcclusionDecision
+    from magic_hour_subtitles._3_creative.style.redline_treatments import gate_redline_occlusion
     _, _, _, _, plans = fixture()
     plan = replace(plans[0], design_intensity='HERO')
     decision = OcclusionDecision(plan, True, .2, .1, 'safe')
@@ -154,7 +154,7 @@ def test_behind_subject_is_optional_hero_only_and_confidence_gated():
 
 
 def test_hero_budget_uses_strength_without_lexical_exclusion():
-    from src._3_creative.style.redline_treatments import compile_redline_treatments
+    from magic_hour_subtitles._3_creative.style.redline_treatments import compile_redline_treatments
     template, _, _, _, plans = fixture()
     loud = replace(plans[0],caption=Caption([Word('represents',0.,1.)]),primary_span=(0,),hero_score=18.)
     strong = replace(plans[1],caption=Caption([Word('Transformation',3.,4.)]),primary_span=(0,),hero_score=20.)
@@ -168,7 +168,7 @@ def test_hero_budget_uses_strength_without_lexical_exclusion():
 
 
 def test_plan_rejects_invalid_compiled_roles():
-    from src._3_creative.creative_plan import validate_creative_plan
+    from magic_hour_subtitles._3_creative.creative_plan import validate_creative_plan
     template, video, style, layout, plans = fixture()
     draft = compile_creative_plan(plans,video,style=style,layout=layout,template=template)
     caption = draft.captions[0]
@@ -179,7 +179,7 @@ def test_plan_rejects_invalid_compiled_roles():
 
 
 def test_quiet_beats_have_structural_variation_without_extra_semantic_emphasis():
-    from src._3_creative.style.redline_treatments import compile_redline_treatments
+    from magic_hour_subtitles._3_creative.style.redline_treatments import compile_redline_treatments
     template, _, _, _, plans = fixture()
     quiet = [replace(p, primary_span=(), hero_score=0.) for p in plans]
     result = compile_redline_treatments(quiet, template)
@@ -195,7 +195,7 @@ def test_quiet_beats_have_structural_variation_without_extra_semantic_emphasis()
 
 
 def test_hero_red_and_recovery_are_persisted_before_rendering():
-    from src._3_creative.style.redline_treatments import compile_redline_treatments
+    from magic_hour_subtitles._3_creative.style.redline_treatments import compile_redline_treatments
     template, _, _, _, plans = fixture()
     controlled = [replace(p, primary_span=(len(p.caption.words)-1,) if i == 0 else (),
                           hero_score=30. if i == 0 else 0.) for i,p in enumerate(plans)]
@@ -226,7 +226,7 @@ def test_real_helvetica_face_has_required_glyphs_and_stable_raster():
 
 
 def test_complete_role_geometry_fits_before_placement_without_changing_speech():
-    from src._3_creative.style.redline_treatments import compile_redline_treatments
+    from magic_hour_subtitles._3_creative.style.redline_treatments import compile_redline_treatments
     template, video, style, layout, plans = fixture()
     result=compile_redline_treatments(plans,template,style=style,layout=layout,video_info=video)
     engine=LayoutEngine(video,style,layout,composition_policy=template.composition)
@@ -252,7 +252,7 @@ def test_short_first_word_is_visible_at_speech_onset_without_timing_rewrite():
 
 
 def test_long_support_reflows_before_small_scale_and_keeps_real_weight():
-    from src._3_creative.style.redline_treatments import compile_redline_treatments
+    from magic_hour_subtitles._3_creative.style.redline_treatments import compile_redline_treatments
     template, video, style, layout, plans = fixture()
     phrase = Caption([Word(w, i*.2, (i+1)*.2) for i,w in enumerate(
         'now than you were because'.split())])
@@ -285,9 +285,9 @@ def test_semantic_fallback_covers_every_phrase_without_changing_words():
 
 def test_redline_readability_adds_no_edge_or_backing():
     import numpy as np
-    from src.core.models import FrameAnalysis
-    from src._3_creative.style.visual_style_plan import resolve_visual_style_plan
-    from src._3_creative.style.readability import apply_local_readability_support
+    from magic_hour_subtitles.core.models import FrameAnalysis
+    from magic_hour_subtitles._3_creative.style.visual_style_plan import resolve_visual_style_plan
+    from magic_hour_subtitles._3_creative.style.readability import apply_local_readability_support
     template,video,style,layout,plans = fixture()
     visual = resolve_visual_style_plan(video,style,caption_style_preset=template.preset,
                                       preset_source='template',visual_intelligence=False)
@@ -300,7 +300,7 @@ def test_redline_readability_adds_no_edge_or_backing():
     gray = np.full((60,100),255,dtype=np.uint8)
     evidence = [FrameAnalysis((s.start+s.end)/2,i,100,60,gray,gray,gray,gray_map=gray)
                 for i,s in enumerate(states)]
-    from src._4_layout.text_measurement import measure_rendered_word_bounds
+    from magic_hour_subtitles._4_layout.text_measurement import measure_rendered_word_bounds
     regions = [[measure_rendered_word_bounds(s.visual_style or style,w) for w in s.rendered_words]
                for s in states]
     approved,records = apply_local_readability_support(states,style,video,evidence,regions,visual.contrast_policy)
@@ -336,7 +336,7 @@ def test_power_word_arrival_is_bounded_without_position_motion():
 
 
 def test_compound_and_filler_grammar_preserves_speech():
-    from src._3_creative.style.redline_treatments import compile_redline_treatments
+    from magic_hour_subtitles._3_creative.style.redline_treatments import compile_redline_treatments
     template,video,style,layout,plans=fixture()
     inputs=[replace(plans[0],caption=Caption([Word(t,i*.2,(i+1)*.2)
         for i,t in enumerate(text.split())]),primary_span=(),hero_score=0.)
@@ -350,8 +350,8 @@ def test_compound_and_filler_grammar_preserves_speech():
 
 
 def test_support_recovers_without_shrinking_measured_keyword():
-    from src._3_creative.style.redline_treatments import _fit_redline_block
-    from src.core.models import ResolvedWordStyle,ResolvedCaptionLine
+    from magic_hour_subtitles._3_creative.style.redline_treatments import _fit_redline_block
+    from magic_hour_subtitles.core.models import ResolvedWordStyle,ResolvedCaptionLine
     template,video,style,layout,plans=fixture()
     face=str(FONT_REGISTRY[template.preset.primary_font].path)
     words=[Word(t,i*.2,(i+1)*.2) for i,t in enumerate('those things have not changed'.split())]
@@ -363,7 +363,7 @@ def test_support_recovers_without_shrinking_measured_keyword():
     # Authored support is .9; the incoming complete block has not yet shrunk.
     original=replace(p,resolved_word_styles=tuple(replace(w,scale=.9 if i<4 else 2.6)
                                                for i,w in enumerate(roles)))
-    from src._4_layout.resolved_caption_fit import fit_resolved_caption
+    from magic_hour_subtitles._4_layout.resolved_caption_fit import fit_resolved_caption
     baseline=fit_resolved_caption(original,video,style,layout,template.composition,
                                   allow_reflow=True,max_width=410)
     fitted=_fit_redline_block(original,video,style,layout,template.composition,max_width=410)
@@ -376,9 +376,9 @@ def test_support_recovers_without_shrinking_measured_keyword():
 
 
 def test_large_redline_backing_is_bounded_and_small_support_keeps_contrast():
-    from src._3_creative.style.readability import _contrast_target
-    from src._3_creative.style.visual_style_plan import resolve_visual_style_plan
-    from src.core.models import SubtitleState,RenderedWord,FontRole
+    from magic_hour_subtitles._3_creative.style.readability import _contrast_target
+    from magic_hour_subtitles._3_creative.style.visual_style_plan import resolve_visual_style_plan
+    from magic_hour_subtitles.core.models import SubtitleState,RenderedWord,FontRole
     template,video,style,layout,_=fixture()
     policy=resolve_visual_style_plan(video,style,caption_style_preset=template.preset).contrast_policy
     word=RenderedWord('TEXT',100,100,font_role=FontRole.PRIMARY,scale=1.)
@@ -391,7 +391,7 @@ def test_large_redline_backing_is_bounded_and_small_support_keeps_contrast():
 def _reading_line_frames(video, face=None, *, count=12, duration=12.):
     """Synthetic evidence: optional normalized detector face in every frame."""
     import numpy as np
-    from src.core.models import FrameAnalysis, FaceDirectionEvidence
+    from magic_hour_subtitles.core.models import FrameAnalysis, FaceDirectionEvidence
     empty = np.zeros((60, 100), dtype=np.uint8)
     return [FrameAnalysis(i * duration / count, i, 100, 60, empty, empty, empty, empty,
                           person_confidence=.9 if face else 0., face_boxes=(face,) if face else (),
@@ -405,9 +405,9 @@ def _reading_line_plans(count=6, spacing=2.):
 
 
 def test_readable_font_floor_rejects_a_narrow_face_pocket_without_losing_speech():
-    from src._3_creative.placement.placement import PlacementPlanner
-    from src._3_creative.style.redline_treatments import fit_redline_subject_pockets
-    from src._4_layout.resolved_caption_fit import minimum_readable_font_size
+    from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
+    from magic_hour_subtitles._3_creative.style.redline_treatments import fit_redline_subject_pockets
+    from magic_hour_subtitles._4_layout.resolved_caption_fit import minimum_readable_font_size
     template,video,style,layout,raw=fixture()
     plans=adapt_template_plans(raw,template,style=style,layout=layout,video_info=video)
     frames=_reading_line_frames(video,face=(.10,.15,.90,.55),count=122,duration=61.)
@@ -423,8 +423,8 @@ def test_readable_font_floor_rejects_a_narrow_face_pocket_without_losing_speech(
 
 
 def test_shared_fixed_face_side_cannot_accept_small_type_even_when_box_fits():
-    from src._3_creative.placement.placement import PlacementPlanner
-    from src.core.models import ResolvedWordStyle
+    from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
+    from magic_hour_subtitles.core.models import ResolvedWordStyle
     video=VideoInfo(1920,1080,30,6.)
     plans=_reading_line_plans(count=2)
     plans=[replace(p,resolved_word_styles=(ResolvedWordStyle('',.5,'#fff'),)*2) for p in plans]
@@ -438,8 +438,8 @@ def test_shared_fixed_face_side_cannot_accept_small_type_even_when_box_fits():
 
 
 def test_reading_line_is_centered_stable_and_inside_platform_safe_area():
-    from src._3_creative.placement.placement import PlacementPlanner, READING_LINE_PORTRAIT
-    from src._3_creative.style.presets import resolve_platform_safe_area, SOCIAL_SAFE_AREA
+    from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner, READING_LINE_PORTRAIT
+    from magic_hour_subtitles._3_creative.style.presets import resolve_platform_safe_area, SOCIAL_SAFE_AREA
     video = VideoInfo(1080, 1920, 30, 12.)
     layout = LayoutConfig(margin_x=130, margin_y=0)
     plans = _reading_line_plans()
@@ -462,9 +462,9 @@ def test_reading_line_is_centered_stable_and_inside_platform_safe_area():
 
 def test_reading_line_moves_only_for_sustained_face_and_returns_with_hysteresis():
     from dataclasses import replace as dc_replace
-    from src.core.models import FaceDirectionEvidence
-    from src._3_creative.placement.placement import PlacementPlanner
-    from src._3_creative.style.presets import resolve_platform_safe_area
+    from magic_hour_subtitles.core.models import FaceDirectionEvidence
+    from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
+    from magic_hour_subtitles._3_creative.style.presets import resolve_platform_safe_area
     video = VideoInfo(1886, 1060, 30, 12.)
     layout = LayoutConfig(margin_x=151, margin_y=0)
     plans = _reading_line_plans()
@@ -496,10 +496,10 @@ def test_reading_line_moves_only_for_sustained_face_and_returns_with_hysteresis(
 
 def test_reading_line_respects_named_platform_and_hard_occupancy():
     import pytest
-    from src._3_creative.placement.placement import PlacementPlanner
-    from src._3_creative.style.presets import resolve_platform_safe_area, PLATFORM_SAFE_AREAS
-    from src._1_understanding.occupancy import OccupancyTrack
-    from src._1_understanding.occupancy.track import OccupancyRegion, OccupancyClass, make_evidence, SCHEMA_VERSION
+    from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
+    from magic_hour_subtitles._3_creative.style.presets import resolve_platform_safe_area, PLATFORM_SAFE_AREAS
+    from magic_hour_subtitles._1_understanding.occupancy import OccupancyTrack
+    from magic_hour_subtitles._1_understanding.occupancy.track import OccupancyRegion, OccupancyClass, make_evidence, SCHEMA_VERSION
     video = VideoInfo(1080, 1920, 30, 12.)
     layout = LayoutConfig(margin_x=130, margin_y=0)
     plans = _reading_line_plans(count=3)
@@ -519,8 +519,8 @@ def test_reading_line_respects_named_platform_and_hard_occupancy():
 
 
 def test_block_readability_support_never_flickers_within_a_caption():
-    from src.core.models import RenderedWord, SubtitleState
-    from src._3_creative.style.readability import unify_block_readability_support
+    from magic_hour_subtitles.core.models import RenderedWord, SubtitleState
+    from magic_hour_subtitles._3_creative.style.readability import unify_block_readability_support
     base = StyleConfig(style_v3=True, font_size=60, shadow_alpha=160, shadow_blur=2.)
     states = [SubtitleState([RenderedWord('A', 10, 10)], start=i*.2, end=(i+1)*.2) for i in range(6)]
     backed = replace(base, backplate_enabled=True, backplate_alpha=120,
@@ -542,7 +542,7 @@ def test_block_readability_support_never_flickers_within_a_caption():
 
 
 def test_redline_boundary_words_move_without_retiming_speech():
-    from src._2_speech.caption_chunker import refine_phrase_boundaries
+    from magic_hour_subtitles._2_speech.caption_chunker import refine_phrase_boundaries
     template = resolve_production_template(explicit_template='redline_kinetic').template
     words = [Word(t, i*.3, i*.3+.25) for i, t in enumerate(
         'Those things, ambition will keep probably more ambitious'.split())]
@@ -558,10 +558,10 @@ def test_redline_boundary_words_move_without_retiming_speech():
 
 
 def test_reading_line_avoids_medium_confidence_card_but_not_soft_cost():
-    from src._3_creative.placement.placement import PlacementPlanner
-    from src._3_creative.style.presets import resolve_platform_safe_area
-    from src._1_understanding.occupancy import OccupancyTrack
-    from src._1_understanding.occupancy.track import OccupancyRegion, OccupancyClass, make_evidence, SCHEMA_VERSION
+    from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
+    from magic_hour_subtitles._3_creative.style.presets import resolve_platform_safe_area
+    from magic_hour_subtitles._1_understanding.occupancy import OccupancyTrack
+    from magic_hour_subtitles._1_understanding.occupancy.track import OccupancyRegion, OccupancyClass, make_evidence, SCHEMA_VERSION
     video = VideoInfo(1886, 1060, 30, 12.)
     layout = LayoutConfig(margin_x=151, margin_y=0)
     plans = _reading_line_plans(count=3)
@@ -585,9 +585,9 @@ def test_reading_line_avoids_medium_confidence_card_but_not_soft_cost():
 
 def test_accent_color_never_reaches_edge_punctuation():
     import numpy as np
-    from src.core.models import RenderedWord, SubtitleState, FontRole
-    from src._5_render.renderer import SubtitleRenderer
-    from src._3_creative.typography.typography import measure_text
+    from magic_hour_subtitles.core.models import RenderedWord, SubtitleState, FontRole
+    from magic_hour_subtitles._5_render.renderer import SubtitleRenderer
+    from magic_hour_subtitles._3_creative.typography.typography import measure_text
     template, video, style, layout, _ = fixture()
     assert style.neutral_accent_punctuation
     font = str(FONT_REGISTRY[template.preset.hero_font].path)
@@ -620,7 +620,7 @@ def test_accent_color_never_reaches_edge_punctuation():
 
 
 def test_hanging_phrase_openers_move_forward_without_retiming():
-    from src._2_speech.caption_chunker import release_hanging_words
+    from magic_hour_subtitles._2_speech.caption_chunker import release_hanging_words
     words = [Word(t, i * .3, i * .3 + .25) for i, t in enumerate(
         'now than you were because you must have realized'.split())]
     captions = [Caption(words[:5]), Caption(words[5:])]
@@ -643,10 +643,10 @@ def test_hanging_phrase_openers_move_forward_without_retiming():
 
 
 def test_reading_line_keeps_clearance_from_card_edges():
-    from src._3_creative.placement.placement import PlacementPlanner, READING_LINE_OCCUPANCY_CLEARANCE
-    from src._3_creative.style.presets import resolve_platform_safe_area
-    from src._1_understanding.occupancy import OccupancyTrack
-    from src._1_understanding.occupancy.track import OccupancyRegion, OccupancyClass, make_evidence, SCHEMA_VERSION
+    from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner, READING_LINE_OCCUPANCY_CLEARANCE
+    from magic_hour_subtitles._3_creative.style.presets import resolve_platform_safe_area
+    from magic_hour_subtitles._1_understanding.occupancy import OccupancyTrack
+    from magic_hour_subtitles._1_understanding.occupancy.track import OccupancyRegion, OccupancyClass, make_evidence, SCHEMA_VERSION
     video = VideoInfo(1886, 1060, 30, 12.)
     layout = LayoutConfig(margin_x=151, margin_y=0)
     plans = _reading_line_plans(count=4)
@@ -665,10 +665,10 @@ def test_reading_line_keeps_clearance_from_card_edges():
 
 def test_redline_restored_subject_pocket_is_stable_clear_and_preserves_speech():
     import numpy as np
-    from src.core.models import FrameAnalysis, FaceDirectionEvidence
-    from src._3_creative.placement.placement import PlacementPlanner
-    from src._3_creative.style.redline_treatments import fit_redline_subject_pockets
-    from src._4_layout.text_measurement import measure_rendered_word_bounds
+    from magic_hour_subtitles.core.models import FrameAnalysis, FaceDirectionEvidence
+    from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
+    from magic_hour_subtitles._3_creative.style.redline_treatments import fit_redline_subject_pockets
+    from magic_hour_subtitles._4_layout.text_measurement import measure_rendered_word_bounds
     template, video, style, layout, plans = fixture()
     empty = np.zeros((60,100),dtype=np.uint8)
     frames = [FrameAnalysis(float(i),i*30,100,60,empty,empty,empty,person_confidence=.9,
@@ -697,7 +697,7 @@ def test_redline_restored_subject_pocket_is_stable_clear_and_preserves_speech():
 
 def test_spoken_landing_accent_becomes_its_own_punch_block():
     from types import SimpleNamespace
-    from src._3_creative.style.redline_treatments import split_punch_words
+    from magic_hour_subtitles._3_creative.style.redline_treatments import split_punch_words
     words = [Word('the', 0., .2), Word('power', .25, .55), Word('of', .6, .7), Word('ambition', .75, 1.3)]
     plan = replace(analyze_captions([Caption(words)])[0], primary_span=(3,), hero_score=9.)
     following = replace(analyze_captions([Caption([Word('next', 1.6, 1.9)])])[0])
@@ -718,7 +718,7 @@ def test_spoken_landing_accent_becomes_its_own_punch_block():
 
 
 def test_long_blocks_split_at_natural_breaks_without_flashes():
-    from src._2_speech.caption_chunker import split_long_captions
+    from magic_hour_subtitles._2_speech.caption_chunker import split_long_captions
     words = [Word('You', .23, .31), Word('still', .41, .55), Word('want', .55, .75),
              Word('to', .79, .85), Word('win.', .85, 1.05)]
     following = Caption([Word('next', 1.35, 1.6)])
@@ -736,9 +736,9 @@ def test_long_blocks_split_at_natural_breaks_without_flashes():
 
 def test_redline_pocket_never_squeezes_key_word_and_refits_whole_epoch_for_fallback():
     import numpy as np
-    from src.core.models import FrameAnalysis, FaceDirectionEvidence
-    from src._3_creative.placement.placement import PlacementPlanner
-    from src._3_creative.style.redline_treatments import fit_redline_subject_pockets, POCKET_KEY_STEPS
+    from magic_hour_subtitles.core.models import FrameAnalysis, FaceDirectionEvidence
+    from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
+    from magic_hour_subtitles._3_creative.style.redline_treatments import fit_redline_subject_pockets, POCKET_KEY_STEPS
     template, video, style, layout, plans = fixture()
     empty = np.zeros((60,100),dtype=np.uint8)
     # A narrow facing pocket: short support blocks fit, a long punch word does not.

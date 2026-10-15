@@ -3,23 +3,23 @@ from unittest.mock import patch
 
 import pytest
 
-from src.core.models import Caption, Word, StyleConfig, LayoutConfig, VideoInfo, SemanticFontRole
-from src._2_speech.prominence import WordProminence
-from src._3_creative.motion.keyframe_motion import (motion_extent, onset_readability_errors,
+from magic_hour_subtitles.core.models import Caption, Word, StyleConfig, LayoutConfig, VideoInfo, SemanticFontRole
+from magic_hour_subtitles._2_speech.prominence import WordProminence
+from magic_hour_subtitles._3_creative.motion.keyframe_motion import (motion_extent, onset_readability_errors,
                                                     resolve_motion_preset, validate_keyframe_motion_plan)
-from src._3_creative.planning.caption_analysis import analyze_captions
-from src._3_creative.planning.creative_plan_compiler import (compile_creative_plan, creative_plan_to_layout_input,
+from magic_hour_subtitles._3_creative.planning.caption_analysis import analyze_captions
+from magic_hour_subtitles._3_creative.planning.creative_plan_compiler import (compile_creative_plan, creative_plan_to_layout_input,
                                                              finalize_creative_plan)
-from src._3_creative.creative_plan_io import save_creative_plan, load_creative_plan
-from src._3_creative.creative_plan_replay import build_states_from_creative_plan
-from src._3_creative.style.caption_style_presets import apply_caption_style_preset
-from src._3_creative.style.stressed_headline_treatments import (HEADLINE_SCALE, SUPPORT_SCALE,
+from magic_hour_subtitles._3_creative.creative_plan_io import save_creative_plan, load_creative_plan
+from magic_hour_subtitles._3_creative.creative_plan_replay import build_states_from_creative_plan
+from magic_hour_subtitles._3_creative.style.caption_style_presets import apply_caption_style_preset
+from magic_hour_subtitles._3_creative.style.stressed_headline_treatments import (HEADLINE_SCALE, SUPPORT_SCALE,
                                                                 headline_indices)
-from src._3_creative.style.template_adaptation import adapt_template_plans, apply_template_execution_settings
-from src._3_creative.style.template_registry import (EXPERIMENTAL_TEMPLATE_IDS, LAUNCH_TEMPLATE_IDS,
+from magic_hour_subtitles._3_creative.style.template_adaptation import adapt_template_plans, apply_template_execution_settings
+from magic_hour_subtitles._3_creative.style.template_registry import (EXPERIMENTAL_TEMPLATE_IDS, LAUNCH_TEMPLATE_IDS,
                                                      TEMPLATE_CATALOG, resolve_production_template)
-from src._3_creative.typography.typography import FONT_REGISTRY
-from src._4_layout.layout import LayoutEngine, resolve_visual_config
+from magic_hour_subtitles._3_creative.typography.typography import FONT_REGISTRY
+from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_config
 
 YELLOW, SOFT = '#F2E14C', '#FBF4D2'
 
@@ -39,7 +39,7 @@ def plans_for(*phrases):
 
 
 def test_support_keeps_I_and_spoken_runs_around_the_headline():
-    from src._3_creative.typography.display_text import lowercase_display_text
+    from magic_hour_subtitles._3_creative.typography.display_text import lowercase_display_text
     assert [lowercase_display_text(t) for t in ('I', 'I,', "I'm", 'I’ve', 'BREAK', 'AI')] == [
         'I','I,',"I'm",'I’ve','break','ai']
     template, video, style, layout = fixture()
@@ -56,9 +56,9 @@ def test_support_keeps_I_and_spoken_runs_around_the_headline():
 def test_reading_line_shot_lock_keeps_top_edge_through_size_and_clear_face_changes():
     import numpy as np
     from dataclasses import replace
-    from src.core.models import FaceDirectionEvidence, FrameAnalysis
-    from src._3_creative.placement.placement import PlacementPlanner
-    from src._3_creative.style.presets import resolve_platform_safe_area
+    from magic_hour_subtitles.core.models import FaceDirectionEvidence, FrameAnalysis
+    from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
+    from magic_hour_subtitles._3_creative.style.presets import resolve_platform_safe_area
     video = VideoInfo(960,540,30,4.)
     plans = analyze_captions([Caption([Word('steady',float(i),i+.8)]) for i in range(4)])
     empty = np.zeros((90,160),dtype=np.uint8)
@@ -77,9 +77,9 @@ def test_reading_line_shot_lock_keeps_top_edge_through_size_and_clear_face_chang
 
 def test_close_up_face_filling_the_band_keeps_the_block_off_the_forehead():
     import numpy as np
-    from src.core.models import FaceDirectionEvidence, FrameAnalysis
-    from src._3_creative.placement.placement import PlacementPlanner
-    from src._3_creative.style.presets import resolve_platform_safe_area
+    from magic_hour_subtitles.core.models import FaceDirectionEvidence, FrameAnalysis
+    from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
+    from magic_hour_subtitles._3_creative.style.presets import resolve_platform_safe_area
     video = VideoInfo(960,540,30,2.)
     plans = analyze_captions([Caption([Word('hear',0.,1.5)])])
     empty = np.zeros((90,160),dtype=np.uint8)
@@ -98,8 +98,8 @@ def test_close_up_face_filling_the_band_keeps_the_block_off_the_forehead():
 
 def test_final_face_side_mode_cannot_release_a_clear_held_shot_anchor():
     from dataclasses import replace
-    from src.core.models import Placement, PlacementPlan
-    from src._3_creative.placement.placement import PlacementPlanner
+    from magic_hour_subtitles.core.models import Placement, PlacementPlan
+    from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
     video=VideoInfo(960,540,30,10.)
     plans=plans_for('one steady line','another steady line','last steady line')
     proposed=[PlacementPlan(p,Placement('lower-center',300,80 if i else 310,300,70),
@@ -111,8 +111,8 @@ def test_final_face_side_mode_cannot_release_a_clear_held_shot_anchor():
 
 
 def test_below_face_shot_holds_bottom_edge_when_support_rows_grow():
-    from src.core.models import Placement, PlacementPlan
-    from src._3_creative.placement.placement import PlacementPlanner
+    from magic_hour_subtitles.core.models import Placement, PlacementPlan
+    from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
     video=VideoInfo(960,540,30,10.)
     plans=plans_for('one steady line','another steady line')
     proposed=[PlacementPlan(p,Placement('offset-center',300,310 if i == 0 else 80,300,70 if i == 0 else 140),
@@ -124,8 +124,8 @@ def test_below_face_shot_holds_bottom_edge_when_support_rows_grow():
 
 
 def test_shot_lock_does_not_jump_between_two_face_conflicting_fallbacks():
-    from src.core.models import Placement, PlacementPlan
-    from src._3_creative.placement.placement import PlacementPlanner
+    from magic_hour_subtitles.core.models import Placement, PlacementPlan
+    from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
     video=VideoInfo(960,540,30,10.)
     plans=plans_for('one steady line','another steady line')
     proposed=[PlacementPlan(p,Placement('offset-center',300,310 if i == 0 else 80,300,70),
@@ -164,7 +164,7 @@ def test_identity_fonts_palette_and_redline_speech_grammar():
     assert template.reading_line_placement and template.reading_line_anchor[0] == 'top'
     assert template.reading_line_anchor[1] < .2
     # Any real overlap with a face in the top band moves the block (planner default: 20%).
-    from src._3_creative.placement.placement import READING_LINE_FACE_OVERLAP
+    from magic_hour_subtitles._3_creative.placement.placement import READING_LINE_FACE_OVERLAP
     assert template.reading_line_face_overlap < READING_LINE_FACE_OVERLAP
     assert template.keyframe_motion == 'pastor_pop' and template.frame_exact_export
 
@@ -183,7 +183,7 @@ def test_stressed_word_becomes_huge_upper_case_headline_above_quiet_support():
     # Two headline words stay apart through the 1.08x pop overshoot.
     states = LayoutEngine(video, style, layout, composition_policy=template.composition).build_dynamic_states([first])
     big = [w for w in states[-1].rendered_words if w.text in ('BREAK', 'HABITS')]
-    from src._4_layout.text_measurement import measure_rendered_word_bounds
+    from magic_hour_subtitles._4_layout.text_measurement import measure_rendered_word_bounds
     left, right = (measure_rendered_word_bounds(style, w) for w in sorted(big, key=lambda w: w.x))
     grow = (motion_extent(resolve_motion_preset('pastor_pop')).max_scale - 1) / 2 * max(
         left[2] - left[0], right[2] - right[0])
@@ -243,7 +243,7 @@ def test_every_block_gets_a_headline_and_filler_joins_a_neighbour():
 
 
 def test_headline_spans_the_safe_width_and_caps_its_height():
-    from src._3_creative.style.stressed_headline_treatments import (HEADLINE_MAX_HEIGHT, _headline_only)
+    from magic_hour_subtitles._3_creative.style.stressed_headline_treatments import (HEADLINE_MAX_HEIGHT, _headline_only)
     for video in (VideoInfo(720, 1280, 30, 10.), VideoInfo(1920, 1080, 30, 10.)):
         template, video, style, layout = fixture(video)
         engine = LayoutEngine(video, style, layout, composition_policy=template.composition)
@@ -317,15 +317,15 @@ def test_sealed_plan_replays_without_regrammar(tmp_path):
     loaded = load_creative_plan(path)
     assert loaded.template_id == 'pastor' and loaded.template_revision == 3
     assert any(role.lowercase for c in loaded.captions for role in c.resolved_word_styles)
-    with patch('src._3_creative.style.template_registry.TEMPLATE_CATALOG', {}), patch(
-            'src._3_creative.style.template_adaptation.adapt_template_plans',
+    with patch('magic_hour_subtitles._3_creative.style.template_registry.TEMPLATE_CATALOG', {}), patch(
+            'magic_hour_subtitles._3_creative.style.template_adaptation.adapt_template_plans',
             side_effect=AssertionError('adaptation during replay')):
         assert build_states_from_creative_plan(loaded, video) == list(final.approved_states)
 
 
 def test_landscape_face_side_only_for_blocks_a_face_pushes_off_the_top_line():
     from types import SimpleNamespace
-    from src._3_creative.style.stressed_headline_treatments import _face_pushed, _legible
+    from magic_hour_subtitles._3_creative.style.stressed_headline_treatments import _face_pushed, _legible
     assert TEMPLATE_CATALOG['pastor'].landscape_face_side
     line = [SimpleNamespace(change_reason=r) for r in (
         'initial-reading-line', 'face-occlusion-shift', 'stable-offset-line',
@@ -346,7 +346,7 @@ def test_landscape_face_side_only_for_blocks_a_face_pushes_off_the_top_line():
                                                     for w in plan.resolved_word_styles))
     assert not _legible(tiny, plan)  # support below 90% of its authored size
     # Close-ups shrink the whole block together, keeping the hierarchy.
-    from src._3_creative.style.stressed_headline_treatments import CLOSE_UP_MIN_SCALE, _fit_close_up_block
+    from magic_hour_subtitles._3_creative.style.stressed_headline_treatments import CLOSE_UP_MIN_SCALE, _fit_close_up_block
     narrow = _fit_close_up_block(plan, video, style, layout, template.composition, max_width=round(.18 * 1920))
     ratios = {round(n.scale / a.scale, 3) for n, a in zip(narrow.resolved_word_styles, plan.resolved_word_styles)}
     assert len(ratios) == 1
@@ -365,7 +365,7 @@ def test_landscape_face_side_only_for_blocks_a_face_pushes_off_the_top_line():
 
 def test_headline_words_pop_at_full_opacity_when_spoken_after_support():
     from fractions import Fraction
-    from src._4_layout.keyframe_sampling import animate_caption_states
+    from magic_hour_subtitles._4_layout.keyframe_sampling import animate_caption_states
     template, video, style, layout = fixture()
     plans = plans_for('you have to break habits')
     plan = adapt_template_plans(plans, template, stress(plans, (3,)), style=style, layout=layout,
@@ -396,7 +396,7 @@ def test_headline_words_pop_at_full_opacity_when_spoken_after_support():
 
 
 def test_landscape_support_is_larger_than_the_resolved_body_size():
-    from src._3_creative.style.stressed_headline_treatments import LANDSCAPE_SUPPORT_GROWTH
+    from magic_hour_subtitles._3_creative.style.stressed_headline_treatments import LANDSCAPE_SUPPORT_GROWTH
     template = resolve_production_template(explicit_template='pastor').template
     sizes = {}
     for video in (VideoInfo(1280, 720, 24, 10.), VideoInfo(720, 1280, 24, 10.)):

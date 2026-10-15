@@ -11,7 +11,7 @@ from unittest.mock import patch, MagicMock
 
 import pytest
 
-from src.core.models import (
+from magic_hour_subtitles.core.models import (
     Caption,
     CaptionPlan,
     ContentCategory,
@@ -24,12 +24,12 @@ from src.core.models import (
     VideoInfo,
     Word,
 )
-from src._1_understanding.occupancy.registry import build_default_registry
-from src._3_creative.motion.motion_sequence_plan import plan_motion_sequence, resolve_motion_sequence_plan
-from src._3_creative.motion.motion_style_plan import resolve_motion_style_plan
-from src._4_layout.layout import LayoutEngine, resolve_visual_config
-from src._3_creative.planning.caption_analysis import analyze_captions
-from src.pipeline import run_pipeline
+from magic_hour_subtitles._1_understanding.occupancy.registry import build_default_registry
+from magic_hour_subtitles._3_creative.motion.motion_sequence_plan import plan_motion_sequence, resolve_motion_sequence_plan
+from magic_hour_subtitles._3_creative.motion.motion_style_plan import resolve_motion_style_plan
+from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_config
+from magic_hour_subtitles._3_creative.planning.caption_analysis import analyze_captions
+from magic_hour_subtitles.pipeline import run_pipeline
 
 
 def _make_test_words() -> list[Word]:
@@ -70,11 +70,11 @@ def test_production_creative_routing_end_to_end():
 
         captured_diags: list[PipelineDiagnostics] = []
 
-        with patch("src.pipeline.transcribe", return_value=words), \
-             patch("src.pipeline.align_words", return_value=words), \
-             patch("src.pipeline.extract_audio"), \
-             patch("src.pipeline.compose"), \
-             patch("src._1_understanding.vision.VisionAnalyzer.analyze", return_value=[]):
+        with patch("magic_hour_subtitles.pipeline.transcribe", return_value=words), \
+             patch("magic_hour_subtitles.pipeline.align_words", return_value=words), \
+             patch("magic_hour_subtitles.pipeline.extract_audio"), \
+             patch("magic_hour_subtitles.pipeline.compose"), \
+             patch("magic_hour_subtitles._1_understanding.vision.VisionAnalyzer.analyze", return_value=[]):
             run_pipeline(
                 config,
                 video_info=video_info,
@@ -111,13 +111,13 @@ def test_normal_mode_isolation_end_to_end():
 
         captured_diags: list[PipelineDiagnostics] = []
 
-        with patch("src.pipeline.transcribe", return_value=words), \
-             patch("src.pipeline.align_words", return_value=words), \
-             patch("src.pipeline.extract_audio"), \
-             patch("src.pipeline.compose"), \
-             patch("src._1_understanding.vision.VisionAnalyzer.analyze", return_value=[]), \
-             patch("src._3_creative.planning.caption_treatment_director.CaptionTreatmentDirector.plan_captions") as mock_treatments, \
-             patch("src._3_creative.motion.motion_sequence_plan.plan_motion_sequence") as mock_seq:
+        with patch("magic_hour_subtitles.pipeline.transcribe", return_value=words), \
+             patch("magic_hour_subtitles.pipeline.align_words", return_value=words), \
+             patch("magic_hour_subtitles.pipeline.extract_audio"), \
+             patch("magic_hour_subtitles.pipeline.compose"), \
+             patch("magic_hour_subtitles._1_understanding.vision.VisionAnalyzer.analyze", return_value=[]), \
+             patch("magic_hour_subtitles._3_creative.planning.caption_treatment_director.CaptionTreatmentDirector.plan_captions") as mock_treatments, \
+             patch("magic_hour_subtitles._3_creative.motion.motion_sequence_plan.plan_motion_sequence") as mock_seq:
             run_pipeline(
                 config,
                 video_info=video_info,
@@ -174,7 +174,7 @@ def test_production_evaluation_boundary_isolation():
     assert "persistent_overlay.v1" in detector_ids
 
     # Verify src/ does not import scripts/ or benchmarks/
-    src_dir = Path("src")
+    src_dir = Path("magic_hour_subtitles")
     for py_file in src_dir.rglob("*.py"):
         content = py_file.read_text(encoding="utf-8")
         assert "from scripts" not in content, f"{py_file} illegally imports scripts"

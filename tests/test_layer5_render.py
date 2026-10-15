@@ -6,7 +6,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from src._5_render import (
+from magic_hour_subtitles._5_render import (
     SubtitleRenderer,
     normalise_timeline,
     restore_foreground_pixels,
@@ -14,7 +14,7 @@ from src._5_render import (
     validate_exported_video,
     validate_timeline_assets,
 )
-from src.core.models import (
+from magic_hour_subtitles.core.models import (
     RenderedWord,
     StyleConfig,
     SubtitleState,
@@ -127,7 +127,7 @@ class TestExportValidation:
             validate_exported_video(empty)
 
 
-from src._3_creative.style.styles import get_bundled_font_path
+from magic_hour_subtitles._3_creative.style.styles import get_bundled_font_path
 
 
 class TestRendererDirect:

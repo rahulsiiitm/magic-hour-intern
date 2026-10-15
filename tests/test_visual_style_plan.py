@@ -3,7 +3,7 @@ import json
 import unittest
 from dataclasses import FrozenInstanceError
 
-from src._3_creative.style.visual_style_plan import (
+from magic_hour_subtitles._3_creative.style.visual_style_plan import (
     BackingSpecification,
     ColorPalette,
     ContrastPolicy,
@@ -15,14 +15,14 @@ from src._3_creative.style.visual_style_plan import (
     apply_visual_style_plan_to_style,
     resolve_visual_style_plan,
 )
-from src._4_layout.contrast_adapter import (
+from magic_hour_subtitles._4_layout.contrast_adapter import (
     CaptionGeometryContext,
     ContrastSafetyAdapter,
     ResolvedCaptionStyle,
 )
-from src._5_render.renderer import SubtitleRenderer
-from src._4_layout.geometry import Rect
-from src.core.models import (
+from magic_hour_subtitles._5_render.renderer import SubtitleRenderer
+from magic_hour_subtitles._4_layout.geometry import Rect
+from magic_hour_subtitles.core.models import (
     Caption,
     FontRole,
     LayoutConfig,
@@ -35,7 +35,7 @@ from src.core.models import (
 
 class TestVisualStylePlan(unittest.TestCase):
     def test_tech_accent_survives_visual_palette_resolution(self):
-        from src._3_creative.style.caption_style_presets import (
+        from magic_hour_subtitles._3_creative.style.caption_style_presets import (
             apply_caption_style_preset, resolve_caption_style_preset,
         )
         preset = resolve_caption_style_preset("tech-premium")
@@ -194,7 +194,7 @@ class TestContrastSafetyAdapter(unittest.TestCase):
 class TestRendererOwnership(unittest.TestCase):
     def test_layer5_consumes_resolved_word_properties_directly(self):
         """Verify Layer 5 obeys resolved_color and does not apply semantic color branching."""
-        from src._4_layout.layout import resolve_visual_config
+        from magic_hour_subtitles._4_layout.layout import resolve_visual_config
         video = VideoInfo(1280, 720, 30, 5)
         style, _ = resolve_visual_config(
             video,

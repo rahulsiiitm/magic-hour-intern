@@ -21,14 +21,14 @@ from unittest.mock import patch
 if __package__ in {None, ""}:
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from src._0_media import get_video_info
-from src._0_media.ffmpeg import get_ffmpeg_exe
-from src._3_creative.creative_plan import CreativePlan
-from src._3_creative.creative_plan_io import save_creative_plan
-from src._3_creative.creative_plan_replay import build_states_from_creative_plan
-from src._3_creative.planning.creative_plan_compiler import compile_creative_plan
-from src.core.models import LayoutConfig, PipelineConfig, StyleConfig
-from src.pipeline import run_pipeline
+from magic_hour_subtitles._0_media import get_video_info
+from magic_hour_subtitles._0_media.ffmpeg import get_ffmpeg_exe
+from magic_hour_subtitles._3_creative.creative_plan import CreativePlan
+from magic_hour_subtitles._3_creative.creative_plan_io import save_creative_plan
+from magic_hour_subtitles._3_creative.creative_plan_replay import build_states_from_creative_plan
+from magic_hour_subtitles._3_creative.planning.creative_plan_compiler import compile_creative_plan
+from magic_hour_subtitles.core.models import LayoutConfig, PipelineConfig, StyleConfig
+from magic_hour_subtitles.pipeline import run_pipeline
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -127,7 +127,7 @@ def _magic_hour_run(clip: dict[str, Any], output_dir: Path) -> dict[str, Any]:
         caption_diagnostics=True,
     )
     with patch(
-        "src._3_creative.planning.creative_plan_compiler.compile_creative_plan",
+        "magic_hour_subtitles._3_creative.planning.creative_plan_compiler.compile_creative_plan",
         side_effect=capture_plan,
     ):
         run_pipeline(config, diagnostics_callback=diagnostics.append)

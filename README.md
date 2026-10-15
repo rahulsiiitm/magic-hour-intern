@@ -56,37 +56,37 @@ video -> media -> understanding + speech -> creative -> CreativePlan
       -> layout approval -> deterministic render -> output
 ```
 
-The numbered packages under `src/` are ownership boundaries. Understanding and
+The numbered packages under `magic_hour_subtitles/` are ownership boundaries. Understanding and
 speech can run interleaved; everything downstream consumes the sealed plan.
 
-### Layer 0: Media (`src/_0_media`)
+### Layer 0: Media (`magic_hour_subtitles/_0_media`)
 - Probing, audio extraction, exact rational frame rates and source fingerprints.
 - Encoding helpers shared by every export path.
 
-### Layer 1: Understanding (`src/_1_understanding`)
+### Layer 1: Understanding (`magic_hour_subtitles/_1_understanding`)
 - Sampled-frame vision: faces and facing direction, subjects, motion and
   lip-motion maps.
 - Occupancy tracking for forbidden or costly regions such as burned-in text,
   subscribe cards and modals.
 - A cached analysis bundle shared by every later layer.
 
-### Layer 2: Speech (`src/_2_speech`)
+### Layer 2: Speech (`magic_hour_subtitles/_2_speech`)
 - Local transcription with faster-whisper, transcript normalization and
   forced word alignment with drift guarding.
 - Greedy and phrase-aware chunking, prominence and optional acoustic prosody.
 
-### Layer 3: Creative (`src/_3_creative`)
+### Layer 3: Creative (`magic_hour_subtitles/_3_creative`)
 - Template registry, style presets, palettes and keyframe motion presets.
 - Placement planning: face-side epochs, reading lines, scene-cut detection,
   speaker evidence and verified fallbacks.
 - The CreativePlan compiler, which seals every decision and its reason.
 
-### Layer 4: Layout (`src/_4_layout`)
+### Layer 4: Layout (`magic_hour_subtitles/_4_layout`)
 - Text measurement, line breaking, balanced rows and shared fit per caption.
 - Keyframe motion sampling on the overlay frame clock.
 - Contrast/readability approval and containment of the animated footprint.
 
-### Layer 5: Render (`src/_5_render`)
+### Layer 5: Render (`magic_hour_subtitles/_5_render`)
 - Deterministic rasterization of approved states, including Difference
   blending and behind-subject compositing.
 - Every export is H.264 High `yuv420p` with `+faststart`, probed after encoding.
@@ -94,7 +94,7 @@ speech can run interleaved; everything downstream consumes the sealed plan.
 ### Studio (`web/`)
 - A local web UI for uploading clips, choosing a template and reviewing exports.
 
-`src/pipeline.py` is the production orchestrator and `src/core` holds shared
+`magic_hour_subtitles/pipeline.py` is the production orchestrator and `magic_hour_subtitles/core` holds shared
 contracts. See [Architecture and replay](docs/ARCHITECTURE.md) for the full
 runtime path.
 
@@ -123,7 +123,7 @@ Template details, revisions and known limitations live in
 
 ```text
 magic-hour-intern/
-├── src/
+├── magic_hour_subtitles/
 │   ├── _0_media/          # FFmpeg probing, extraction, encoding, identity
 │   ├── _1_understanding/  # Vision, occupancy, analysis bundle and cache
 │   ├── _2_speech/         # Transcription, alignment, chunking, prosody
@@ -136,7 +136,7 @@ magic-hour-intern/
 ├── web/                   # Studio UI and local server
 ├── scripts/               # benchmark/, diagnostics/, maintenance/, showcase/, run_web.py
 ├── benchmarks/            # Dataset metadata, manifests, evaluation specs (generated/ is ignored)
-├── assets/                # Fonts and dedicated evaluation inputs
+├── assets/                # Fonts, models (assets/models) and evaluation inputs
 ├── docs/                  # Architecture, templates, placement, fonts, benchmarking
 └── tests/                 # Subsystem tests (pytest)
 ```
@@ -163,7 +163,7 @@ python -m pip install -e ".[test]"
 ```
 
 The package also installs a `magic-hour-subtitles` command equivalent to
-`python -m src`.
+`python -m magic_hour_subtitles`.
 
 ---
 
@@ -176,38 +176,38 @@ where they are not needed, so the run is fully deterministic.
 **Plain subtitles** with fixed bottom-center safe placement:
 
 ```powershell
-python -m src interview.mp4 -o normal.mp4 --subtitle-mode normal --no-ai-creative --no-ai-vision
+python -m magic_hour_subtitles interview.mp4 -o normal.mp4 --subtitle-mode normal --no-ai-creative --no-ai-vision
 ```
 
 **A creative template.** Sara uses face-side placement by default:
 
 ```powershell
-python -m src interview.mp4 -o sara.mp4 --caption-style-preset sara
+python -m magic_hour_subtitles interview.mp4 -o sara.mp4 --caption-style-preset sara
 ```
 
 **Sara on its classic centered reading line:**
 
 ```powershell
-python -m src interview.mp4 -o sara_classic.mp4 --caption-style-preset sara --sara-placement-policy classic
+python -m magic_hour_subtitles interview.mp4 -o sara_classic.mp4 --caption-style-preset sara --sara-placement-policy classic
 ```
 
 **A vertical short** that keeps captions clear of the platform's on-screen UI:
 
 ```powershell
-python -m src short.mp4 -o reel.mp4 --caption-style-preset redline_kinetic --preset reels
+python -m magic_hour_subtitles short.mp4 -o reel.mp4 --caption-style-preset redline_kinetic --preset reels
 ```
 
 **Guide recognition** for names and jargon, and export an `.srt` as well:
 
 ```powershell
-python -m src talk.mp4 -o talk_captioned.mp4 --caption-style-preset sara --whisper-prompt "Smriti Mandhana, Magic Hour" --export-srt
+python -m magic_hour_subtitles talk.mp4 -o talk_captioned.mp4 --caption-style-preset sara --whisper-prompt "Smriti Mandhana, Magic Hour" --export-srt
 ```
 
 **Use words already timed elsewhere** (`timed-words.v1` JSON, see
 [Integration](docs/INTEGRATION.md)); ASR is skipped, alignment still runs:
 
 ```powershell
-python -m src talk.mp4 -o talk_captioned.mp4 --caption-style-preset sara --timed-words talk.words.json
+python -m magic_hour_subtitles talk.mp4 -o talk_captioned.mp4 --caption-style-preset sara --timed-words talk.words.json
 ```
 
 **Replay a reviewed result.** Every creative export writes a plan next to the
@@ -215,7 +215,7 @@ video (`sara.creative-plan.json`). Replaying it renders the same captions with
 no model calls:
 
 ```powershell
-python -m src interview.mp4 -o sara_again.mp4 --creative-plan sara.creative-plan.json
+python -m magic_hour_subtitles interview.mp4 -o sara_again.mp4 --creative-plan sara.creative-plan.json
 ```
 
 **Studio**, the local web UI:
@@ -224,7 +224,7 @@ python -m src interview.mp4 -o sara_again.mp4 --creative-plan sara.creative-plan
 python scripts/run_web.py --host 127.0.0.1 --port 8080
 ```
 
-Run `python -m src --help` for every option.
+Run `python -m magic_hour_subtitles --help` for every option.
 
 ---
 

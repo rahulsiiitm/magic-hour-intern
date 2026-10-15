@@ -8,13 +8,13 @@ from pathlib import Path
 import cv2
 from PIL import Image
 
-from src._3_creative.planning.caption_analysis import analyze_captions
-from src._5_render.compositor import compose
-from src._3_creative.planning.creative_planning.contracts import VERSION
-from src._3_creative.planning.creative_planning.runtime import fingerprint, fixed_placements, run_contextual_planning
-from src._0_media.ffmpeg import run_ffmpeg
-from src._4_layout.layout import LayoutEngine, resolve_visual_config
-from src.core.models import Caption, LayoutConfig, PipelineConfig, StyleConfig, VideoInfo, Word
+from magic_hour_subtitles._3_creative.planning.caption_analysis import analyze_captions
+from magic_hour_subtitles._5_render.compositor import compose
+from magic_hour_subtitles._3_creative.planning.creative_planning.contracts import VERSION
+from magic_hour_subtitles._3_creative.planning.creative_planning.runtime import fingerprint, fixed_placements, run_contextual_planning
+from magic_hour_subtitles._0_media.ffmpeg import run_ffmpeg
+from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_config
+from magic_hour_subtitles.core.models import Caption, LayoutConfig, PipelineConfig, StyleConfig, VideoInfo, Word
 
 
 def main():
@@ -50,7 +50,7 @@ def main():
         capture = cv2.VideoCapture(str(output))
         assert (int(capture.get(3)),int(capture.get(4)),int(capture.get(7))) == (1280,720,180)
         capture.release()
-    from src._5_render.renderer import SubtitleRenderer
+    from magic_hour_subtitles._5_render.renderer import SubtitleRenderer
     renderer = SubtitleRenderer(video, style)
     board = Image.new("RGBA", (1280, 1080), "#161b22")
     for i in range(3):

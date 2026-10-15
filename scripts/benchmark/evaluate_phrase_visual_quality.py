@@ -31,25 +31,25 @@ import math
 from pathlib import Path
 import sys
 
-from src._0_media import get_video_info
-from src._2_speech.caption_chunker import chunk_words
-from src._2_speech.transcription import transcribe
-from src._2_speech.transcript_normalizer import normalize_transcript_words, normalize_numeric_words
-from src._3_creative.planning.caption_analysis import analyze_captions
-from src._3_creative.semantics.phrase_prominence import (
+from magic_hour_subtitles._0_media import get_video_info
+from magic_hour_subtitles._2_speech.caption_chunker import chunk_words
+from magic_hour_subtitles._2_speech.transcription import transcribe
+from magic_hour_subtitles._2_speech.transcript_normalizer import normalize_transcript_words, normalize_numeric_words
+from magic_hour_subtitles._3_creative.planning.caption_analysis import analyze_captions
+from magic_hour_subtitles._3_creative.semantics.phrase_prominence import (
     STOPWORDS,
     TECHNICAL_CUES,
     EMOTIONAL_CUES,
     resolve_caption_phrase_prominence,
     resolve_phrase_prominence,
 )
-from src._3_creative.style.style_profiles import ContentCategory
-from src._3_creative.style.styles import DYNAMIC_STYLE_DEFAULTS, FontRole
-from src._3_creative.style.style_resolver import resolve_pipeline_style, CaptionStyleMode
-from src._3_creative.style.caption_style_presets import apply_caption_style_preset, resolve_caption_style_preset, CaptionStylePresetName
-from src._3_creative.typography.typography import FONT_REGISTRY, FONT_PAIRS
-from src._4_layout.layout import LayoutEngine, resolve_visual_config
-from src.core.models import Caption, CaptionPlan, LayoutConfig, PipelineConfig, StyleConfig, VideoInfo, Word
+from magic_hour_subtitles._3_creative.style.style_profiles import ContentCategory
+from magic_hour_subtitles._3_creative.style.styles import DYNAMIC_STYLE_DEFAULTS, FontRole
+from magic_hour_subtitles._3_creative.style.style_resolver import resolve_pipeline_style, CaptionStyleMode
+from magic_hour_subtitles._3_creative.style.caption_style_presets import apply_caption_style_preset, resolve_caption_style_preset, CaptionStylePresetName
+from magic_hour_subtitles._3_creative.typography.typography import FONT_REGISTRY, FONT_PAIRS
+from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_config
+from magic_hour_subtitles.core.models import Caption, CaptionPlan, LayoutConfig, PipelineConfig, StyleConfig, VideoInfo, Word
 
 
 BENCHMARK_CLIPS = [

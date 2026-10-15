@@ -16,18 +16,18 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from src._0_media.ffmpeg import get_ffmpeg_exe
-from src._3_creative.motion.keyframe_motion import resolve_motion_preset
-from src._3_creative.planning.caption_analysis import analyze_captions
-from src._4_layout.keyframe_sampling import (
+from magic_hour_subtitles._0_media.ffmpeg import get_ffmpeg_exe
+from magic_hour_subtitles._3_creative.motion.keyframe_motion import resolve_motion_preset
+from magic_hour_subtitles._3_creative.planning.caption_analysis import analyze_captions
+from magic_hour_subtitles._4_layout.keyframe_sampling import (
     animated_caption_from_snapshot,
     build_frame_timeline,
     export_frame_index,
 )
-from src._4_layout.layout import LayoutEngine, resolve_visual_config
-from src._5_render.compositor import compose, overlay_frame_clock
-from src._5_render.renderer import SubtitleRenderer
-from src.core.models import (Caption, LayoutConfig, PlacementPlan, StyleConfig, SubtitleState, VideoInfo,
+from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_config
+from magic_hour_subtitles._5_render.compositor import compose, overlay_frame_clock
+from magic_hour_subtitles._5_render.renderer import SubtitleRenderer
+from magic_hour_subtitles.core.models import (Caption, LayoutConfig, PlacementPlan, StyleConfig, SubtitleState, VideoInfo,
                              Word)
 
 W, H, DUR = 640, 360, 3.0
@@ -205,7 +205,7 @@ def test_rendered_motion_stays_inside_the_reserved_envelope(preset):
 
 def test_replayed_export_is_bit_identical(media_dir):
     import json
-    from src._3_creative.motion.keyframe_motion import KeyframeMotionPlan
+    from magic_hour_subtitles._3_creative.motion.keyframe_motion import KeyframeMotionPlan
 
     rate = Fraction(30000, 1001)
     video, style, engine, plans = _setup(rate)

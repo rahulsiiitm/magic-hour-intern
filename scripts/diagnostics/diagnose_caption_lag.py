@@ -23,12 +23,12 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from src._0_media import get_video_info
-from src._3_creative.planning.creative_plan_compiler import compile_creative_plan
-from src._4_layout.layout import LayoutEngine
-from src._5_render import compose
-from src.core.models import LayoutConfig, PipelineConfig, StyleConfig
-from src.pipeline import run_pipeline
+from magic_hour_subtitles._0_media import get_video_info
+from magic_hour_subtitles._3_creative.planning.creative_plan_compiler import compile_creative_plan
+from magic_hour_subtitles._4_layout.layout import LayoutEngine
+from magic_hour_subtitles._5_render import compose
+from magic_hour_subtitles.core.models import LayoutConfig, PipelineConfig, StyleConfig
+from magic_hour_subtitles.pipeline import run_pipeline
 
 
 CLIPS = {
@@ -393,7 +393,7 @@ def _run_clip(clip_id: str, output_root: Path, variants: bool) -> dict[str, Any]
         caption_diagnostics=False,
     )
     from unittest.mock import patch
-    with patch("src._3_creative.planning.creative_plan_compiler.compile_creative_plan", side_effect=capture):
+    with patch("magic_hour_subtitles._3_creative.planning.creative_plan_compiler.compile_creative_plan", side_effect=capture):
         run_pipeline(config, video_info=get_video_info(source), diagnostics_callback=lambda d: captured.append(d))
     diag = next(item for item in reversed(captured) if hasattr(item, "subtitle_states"))
     plan = next(item for item in captured if hasattr(item, "schema_version") and hasattr(item, "captions"))

@@ -5,12 +5,12 @@ from unittest.mock import patch
 import numpy as np
 import pytest
 
-from src._1_understanding.analysis_bundle import AnalysisBuildResult, AnalysisBundle
-from src._1_understanding.analysis_cache import AnalysisManifest
-from src._1_understanding.occupancy import EMPTY_TRACK
-from src._3_creative.placement.engine import PlacementFailure, plan_spatiotemporal
-from src._4_layout.layout import LayoutEngine, resolve_visual_config
-from src.core.models import (
+from magic_hour_subtitles._1_understanding.analysis_bundle import AnalysisBuildResult, AnalysisBundle
+from magic_hour_subtitles._1_understanding.analysis_cache import AnalysisManifest
+from magic_hour_subtitles._1_understanding.occupancy import EMPTY_TRACK
+from magic_hour_subtitles._3_creative.placement.engine import PlacementFailure, plan_spatiotemporal
+from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_config
+from magic_hour_subtitles.core.models import (
     Caption, CaptionPlan, CaptionStyle, FrameAnalysis, LayoutConfig, PipelineConfig,
     StyleConfig, Tone, VideoInfo, Word,
 )
@@ -35,10 +35,10 @@ def inputs():
 
 def test_end_to_end_deterministic_and_no_acquisition(inputs):
     plans, bundle, engine = inputs
-    targets = ['cv2.VideoCapture', 'src._1_understanding.vision.VisionAnalyzer.analyze',
-               'src._2_speech.transcription.transcribe',
-               'src._1_understanding.analysis_cache.AnalysisCache.write',
-               'src.pipeline.classify_video_visual', 'src.pipeline.build_transcript_classifier']
+    targets = ['cv2.VideoCapture', 'magic_hour_subtitles._1_understanding.vision.VisionAnalyzer.analyze',
+               'magic_hour_subtitles._2_speech.transcription.transcribe',
+               'magic_hour_subtitles._1_understanding.analysis_cache.AnalysisCache.write',
+               'magic_hour_subtitles.pipeline.classify_video_visual', 'magic_hour_subtitles.pipeline.build_transcript_classifier']
     with ExitStack() as stack:
         for target in targets:
             stack.enter_context(patch(target, side_effect=AssertionError(target)))
@@ -72,7 +72,7 @@ def test_final_changed_geometry_gets_new_revision(inputs):
 
 
 def test_post_selection_geometry_drift_cannot_reuse_approval(inputs):
-    from src._3_creative.placement.temporal import TemporalOptimizer
+    from magic_hour_subtitles._3_creative.placement.temporal import TemporalOptimizer
     plans, bundle, engine = inputs
     original_optimize = TemporalOptimizer.optimize
     original_measure = engine.measure_final_visual_bbox
@@ -89,7 +89,7 @@ def test_post_selection_geometry_drift_cannot_reuse_approval(inputs):
 
 
 def test_only_occupancy_may_use_explicit_degradation(inputs):
-    from src._1_understanding.occupancy.track import OccupancyClass, OccupancyRegion, OccupancyTrack
+    from magic_hour_subtitles._1_understanding.occupancy.track import OccupancyClass, OccupancyRegion, OccupancyTrack
     plans, bundle, engine = inputs
     track = OccupancyTrack('test', (OccupancyRegion((0, 0, 1, 1), 'modal',
         OccupancyClass.FORBIDDEN, .8, 0, 3, 'test', ()),))
@@ -101,7 +101,7 @@ def test_only_occupancy_may_use_explicit_degradation(inputs):
 
 @pytest.mark.parametrize('mode', ['normal', 'creative'])
 def test_pipeline_default_and_optin_routing(inputs, tmp_path, mode):
-    from src.pipeline import run_pipeline
+    from magic_hour_subtitles.pipeline import run_pipeline
     plans, bundle, engine = inputs
     source = tmp_path/'source.mp4'
     source.write_bytes(b'fixture')
@@ -113,11 +113,11 @@ def test_pipeline_default_and_optin_routing(inputs, tmp_path, mode):
         config = PipelineConfig(source, tmp_path/f'{route}.mp4', StyleConfig(style_v3=True),
                                 LayoutConfig(), dynamic_captions=True, smart_placement=True,
                                 placement_engine=route, subtitle_mode=mode)
-        with patch('src.pipeline.transcribe', return_value=words), \
-             patch('src.pipeline.align_words', side_effect=lambda _p, ws, **kw: ws), \
-             patch('src.pipeline.extract_audio'), \
-             patch('src.pipeline.build_analysis_bundle', return_value=build_result), \
-             patch('src.pipeline.compose') as compose:
+        with patch('magic_hour_subtitles.pipeline.transcribe', return_value=words), \
+             patch('magic_hour_subtitles.pipeline.align_words', side_effect=lambda _p, ws, **kw: ws), \
+             patch('magic_hour_subtitles.pipeline.extract_audio'), \
+             patch('magic_hour_subtitles.pipeline.build_analysis_bundle', return_value=build_result), \
+             patch('magic_hour_subtitles.pipeline.compose') as compose:
             run_pipeline(config, video_info=engine.video, diagnostics_callback=captured.append)
             compose.assert_called_once()
     before, after = captured
@@ -131,7 +131,7 @@ def test_pipeline_default_and_optin_routing(inputs, tmp_path, mode):
 
 
 def test_pipeline_failure_cannot_reach_renderer(inputs, tmp_path):
-    from src.pipeline import run_pipeline
+    from magic_hour_subtitles.pipeline import run_pipeline
     plans, bundle, engine = inputs
     source = tmp_path/'source.mp4'
     source.write_bytes(b'fixture')
@@ -139,11 +139,11 @@ def test_pipeline_failure_cannot_reach_renderer(inputs, tmp_path):
                             placement_engine='spatiotemporal')
     result = AnalysisBuildResult(bundle=bundle, vision_analysis_seconds=0,
                              occupancy_detection_seconds=0, cache_diagnostics={}, device='cpu')
-    with patch('src.pipeline.transcribe', return_value=plans[0].caption.words), \
-         patch('src.pipeline.align_words', side_effect=lambda _p, ws, **kw: ws), \
-         patch('src.pipeline.build_analysis_bundle', return_value=result), \
-         patch('src.pipeline.compose') as render, \
-         patch('src._3_creative.placement.engine.plan_spatiotemporal', side_effect=PlacementFailure('unsafe')):
+    with patch('magic_hour_subtitles.pipeline.transcribe', return_value=plans[0].caption.words), \
+         patch('magic_hour_subtitles.pipeline.align_words', side_effect=lambda _p, ws, **kw: ws), \
+         patch('magic_hour_subtitles.pipeline.build_analysis_bundle', return_value=result), \
+         patch('magic_hour_subtitles.pipeline.compose') as render, \
+         patch('magic_hour_subtitles._3_creative.placement.engine.plan_spatiotemporal', side_effect=PlacementFailure('unsafe')):
         with pytest.raises(RuntimeError, match='before rendering'):
             run_pipeline(config, video_info=engine.video)
     render.assert_not_called()
@@ -151,7 +151,7 @@ def test_pipeline_failure_cannot_reach_renderer(inputs, tmp_path):
 
 def test_config_validation_and_cli_help():
     from click.testing import CliRunner
-    from src.cli import main
+    from magic_hour_subtitles.cli import main
     with pytest.raises(ValueError, match='placement_engine'):
         PipelineConfig('i', 'o', StyleConfig(), LayoutConfig(), placement_engine='unknown')
     result = CliRunner().invoke(main, ['--help'])
@@ -160,7 +160,7 @@ def test_config_validation_and_cli_help():
 
 
 def test_spatiotemporal_pipeline_routing_isolation(inputs, tmp_path):
-    from src.pipeline import run_pipeline
+    from magic_hour_subtitles.pipeline import run_pipeline
     plans, bundle, engine = inputs
     source = tmp_path / 'source.mp4'
     source.write_bytes(b'fixture')
@@ -182,15 +182,15 @@ def test_spatiotemporal_pipeline_routing_isolation(inputs, tmp_path):
         placement_engine='spatiotemporal',
         subtitle_mode='creative',
     )
-    with patch('src.pipeline.transcribe', return_value=words), \
-         patch('src.pipeline.align_words', side_effect=lambda _p, ws, **kw: ws), \
-         patch('src.pipeline.extract_audio'), \
-         patch('src.pipeline.build_analysis_bundle', return_value=build_result), \
-         patch('src.pipeline.PlacementPlanner.plan', side_effect=AssertionError('PlacementPlanner.plan must not be called')), \
-         patch('src.pipeline.PodcastPlacementPlanner.plan_placements', side_effect=AssertionError('PodcastPlacementPlanner.plan_placements must not be called')), \
-         patch('src._3_creative.placement.placement_policy.plan_layer3_placements', side_effect=AssertionError('plan_layer3_placements must not be called')), \
-         patch('src.pipeline.compose') as compose, \
-         patch('src._3_creative.placement.engine.plan_spatiotemporal', wraps=plan_spatiotemporal) as spatiotemporal_spy:
+    with patch('magic_hour_subtitles.pipeline.transcribe', return_value=words), \
+         patch('magic_hour_subtitles.pipeline.align_words', side_effect=lambda _p, ws, **kw: ws), \
+         patch('magic_hour_subtitles.pipeline.extract_audio'), \
+         patch('magic_hour_subtitles.pipeline.build_analysis_bundle', return_value=build_result), \
+         patch('magic_hour_subtitles.pipeline.PlacementPlanner.plan', side_effect=AssertionError('PlacementPlanner.plan must not be called')), \
+         patch('magic_hour_subtitles.pipeline.PodcastPlacementPlanner.plan_placements', side_effect=AssertionError('PodcastPlacementPlanner.plan_placements must not be called')), \
+         patch('magic_hour_subtitles._3_creative.placement.placement_policy.plan_layer3_placements', side_effect=AssertionError('plan_layer3_placements must not be called')), \
+         patch('magic_hour_subtitles.pipeline.compose') as compose, \
+         patch('magic_hour_subtitles._3_creative.placement.engine.plan_spatiotemporal', wraps=plan_spatiotemporal) as spatiotemporal_spy:
         captured = []
         run_pipeline(config, video_info=engine.video, diagnostics_callback=captured.append)
         spatiotemporal_spy.assert_called_once()
@@ -200,7 +200,7 @@ def test_spatiotemporal_pipeline_routing_isolation(inputs, tmp_path):
 
 
 def test_creative_proposals_generator_reused_across_all_captions(inputs):
-    from src._3_creative.placement.candidates import CandidateProposal
+    from magic_hour_subtitles._3_creative.placement.candidates import CandidateProposal
     plans, bundle, engine = inputs
     assert len(plans) >= 3
 
@@ -216,7 +216,7 @@ def test_creative_proposals_generator_reused_across_all_captions(inputs):
 
 
 def test_geometry_envelope_safety_creative_style(inputs):
-    from src.core.pipeline_support import _enforce_bottom_safe_margin
+    from magic_hour_subtitles.core.pipeline_support import _enforce_bottom_safe_margin
     plans, bundle, engine = inputs
     video = engine.video
 
@@ -261,8 +261,8 @@ def test_geometry_envelope_safety_creative_style(inputs):
 
 
 def test_portrait_relational_and_free_space_candidates_exist():
-    from src._3_creative.placement.candidates import generate_placement_candidates, CandidateConfig
-    from src._3_creative.placement.scene import build_placement_scenes
+    from magic_hour_subtitles._3_creative.placement.candidates import generate_placement_candidates, CandidateConfig
+    from magic_hour_subtitles._3_creative.placement.scene import build_placement_scenes
     video = VideoInfo(720, 1280, 30, 2)
     style, layout = resolve_visual_config(video, StyleConfig(style_v3=True), LayoutConfig())
     engine = LayoutEngine(video, style, layout)
@@ -286,8 +286,8 @@ def test_portrait_relational_and_free_space_candidates_exist():
 
 
 def test_proposal_near_edges_adjusted_and_never_escapes():
-    from src._3_creative.placement.candidates import CandidateProposal, generate_placement_candidates
-    from src._3_creative.placement.scene import build_placement_scenes
+    from magic_hour_subtitles._3_creative.placement.candidates import CandidateProposal, generate_placement_candidates
+    from magic_hour_subtitles._3_creative.placement.scene import build_placement_scenes
     video = VideoInfo(1280, 720, 30, 1)
     style, layout = resolve_visual_config(video, StyleConfig(style_v3=True), LayoutConfig())
     engine = LayoutEngine(video, style, layout)
@@ -318,9 +318,9 @@ def test_proposal_near_edges_adjusted_and_never_escapes():
 
 
 def test_subpixel_numerical_margin_tolerance():
-    from src._3_creative.placement.constraints import ConstraintEngine
-    from src._3_creative.placement.contracts import PlacementCandidate, PlacementScene
-    from src.core.models import Placement
+    from magic_hour_subtitles._3_creative.placement.constraints import ConstraintEngine
+    from magic_hour_subtitles._3_creative.placement.contracts import PlacementCandidate, PlacementScene
+    from magic_hour_subtitles.core.models import Placement
     video = VideoInfo(1280, 720, 30, 1)
     style, layout = resolve_visual_config(video, StyleConfig(style_v3=True), LayoutConfig(margin_x=80, margin_y=80))
     constraints = ConstraintEngine(layout)
@@ -342,9 +342,9 @@ def test_subpixel_numerical_margin_tolerance():
 
 
 def test_temporal_face_evidence_sustained_vs_transient():
-    from src._3_creative.placement.constraints import ConstraintEngine
-    from src._3_creative.placement.contracts import PlacementCandidate, PlacementScene
-    from src.core.models import Placement
+    from magic_hour_subtitles._3_creative.placement.constraints import ConstraintEngine
+    from magic_hour_subtitles._3_creative.placement.contracts import PlacementCandidate, PlacementScene
+    from magic_hour_subtitles.core.models import Placement
     video = VideoInfo(1280, 720, 30, 3)
     style, layout = resolve_visual_config(video, StyleConfig(style_v3=True), LayoutConfig())
     constraints = ConstraintEngine(layout)
@@ -383,7 +383,7 @@ def test_temporal_face_evidence_sustained_vs_transient():
 
 
 def test_degradation_ladder_tier_selection(inputs):
-    from src._1_understanding.occupancy.track import OccupancyClass, OccupancyRegion, OccupancyTrack
+    from magic_hour_subtitles._1_understanding.occupancy.track import OccupancyClass, OccupancyRegion, OccupancyTrack
     plans, bundle, engine = inputs
 
     # 1. Normal: Tier 1 selected

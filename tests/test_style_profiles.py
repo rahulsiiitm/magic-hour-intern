@@ -10,25 +10,25 @@ from unittest.mock import Mock, patch
 
 from click.testing import CliRunner
 
-from src._3_creative.planning.caption_analysis import analyze_captions
-from src._4_layout.caption_composition import CaptionComposition
-from src.cli import main
-from src._3_creative.typography.font_profiles import (
+from magic_hour_subtitles._3_creative.planning.caption_analysis import analyze_captions
+from magic_hour_subtitles._4_layout.caption_composition import CaptionComposition
+from magic_hour_subtitles.cli import main
+from magic_hour_subtitles._3_creative.typography.font_profiles import (
     FONT_PROFILES,
     FontCategory,
     font_profile_metadata,
     resolve_font_profile,
 )
-from src._4_layout.layout import LayoutEngine, resolve_visual_config
-from src.core.models import Caption, LayoutConfig, PipelineConfig, StyleConfig, VideoInfo, Word
-from src.pipeline import run_pipeline
-from src._5_render.renderer import SubtitleRenderer
-from src._3_creative.style.styles import (
+from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_config
+from magic_hour_subtitles.core.models import Caption, LayoutConfig, PipelineConfig, StyleConfig, VideoInfo, Word
+from magic_hour_subtitles.pipeline import run_pipeline
+from magic_hour_subtitles._5_render.renderer import SubtitleRenderer
+from magic_hour_subtitles._3_creative.style.styles import (
     apply_caption_behavior_to_plans,
     apply_style_profile,
     get_word_font_role,
 )
-from src._3_creative.style.style_profiles import (
+from magic_hour_subtitles._3_creative.style.style_profiles import (
     CaptionBehaviorPolicy,
     EditorialAllowance,
     EmphasisIntensity,
@@ -40,8 +40,8 @@ from src._3_creative.style.style_profiles import (
     resolve_caption_behavior_policy,
     resolve_style_profile,
 )
-from src._3_creative.typography.typography import FONT_REGISTRY, measure_word, resolve_font_pair
-from src.core.models import FontRole
+from magic_hour_subtitles._3_creative.typography.typography import FONT_REGISTRY, measure_word, resolve_font_pair
+from magic_hour_subtitles.core.models import FontRole
 
 
 class StyleProfileTests(unittest.TestCase):
@@ -269,11 +269,11 @@ class StyleProfileTests(unittest.TestCase):
                 caption_diagnostics=True,
             )
             console = io.StringIO()
-            with patch("src.pipeline.transcribe", return_value=words), \
-                 patch("src.pipeline.align_words", return_value=words), \
-                 patch("src.pipeline.extract_audio"), \
-                 patch("src.pipeline.smart_placement_dependencies_available", return_value=False), \
-                 patch("src.pipeline.compose"), \
+            with patch("magic_hour_subtitles.pipeline.transcribe", return_value=words), \
+                 patch("magic_hour_subtitles.pipeline.align_words", return_value=words), \
+                 patch("magic_hour_subtitles.pipeline.extract_audio"), \
+                 patch("magic_hour_subtitles.pipeline.smart_placement_dependencies_available", return_value=False), \
+                 patch("magic_hour_subtitles.pipeline.compose"), \
                  redirect_stdout(console):
                 run_pipeline(config, video_info=VideoInfo(640, 360, 30, 2))
         output = console.getvalue()
@@ -326,10 +326,10 @@ class StyleProfileTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             source = Path(temp) / 'in.mp4'
             source.touch()
-            with patch('src._0_media.ffmpeg.get_ffmpeg_exe', return_value='ffmpeg'), \
-                 patch('src._0_media.ffmpeg.get_ffmpeg_version', return_value='test'), \
-                 patch('src._0_media.ffmpeg.get_video_info', return_value=VideoInfo(640, 360, 30, 1)), \
-                 patch('src.pipeline.run_pipeline') as pipeline:
+            with patch('magic_hour_subtitles._0_media.ffmpeg.get_ffmpeg_exe', return_value='ffmpeg'), \
+                 patch('magic_hour_subtitles._0_media.ffmpeg.get_ffmpeg_version', return_value='test'), \
+                 patch('magic_hour_subtitles._0_media.ffmpeg.get_video_info', return_value=VideoInfo(640, 360, 30, 1)), \
+                 patch('magic_hour_subtitles.pipeline.run_pipeline') as pipeline:
                 for category in ContentCategory:
                     result = CliRunner().invoke(main, [str(source), '--content-category', category.value])
                     self.assertEqual(result.exit_code, 0, result.output)
@@ -407,14 +407,14 @@ class StyleProfileTests(unittest.TestCase):
                     layout_max_lines_is_manual=position_manual,
                 )
                 diagnostics = Mock()
-                with patch('src.pipeline.transcribe', return_value=words), \
-                     patch('src.pipeline.align_words', return_value=words), \
-                     patch('src.pipeline.extract_audio'), \
-                     patch('src.pipeline.VisionAnalyzer') as vision, \
-                     patch('src.pipeline.PlacementPlanner') as planner, \
-                     patch('src.pipeline.OcclusionPlanner') as occlusion, \
-                     patch('src.pipeline.smart_placement_dependencies_available', return_value=dependencies), \
-                     patch('src.pipeline.compose') as compose:
+                with patch('magic_hour_subtitles.pipeline.transcribe', return_value=words), \
+                     patch('magic_hour_subtitles.pipeline.align_words', return_value=words), \
+                     patch('magic_hour_subtitles.pipeline.extract_audio'), \
+                     patch('magic_hour_subtitles.pipeline.VisionAnalyzer') as vision, \
+                     patch('magic_hour_subtitles.pipeline.PlacementPlanner') as planner, \
+                     patch('magic_hour_subtitles.pipeline.OcclusionPlanner') as occlusion, \
+                     patch('magic_hour_subtitles.pipeline.smart_placement_dependencies_available', return_value=dependencies), \
+                     patch('magic_hour_subtitles.pipeline.compose') as compose:
                     vision.return_value.analyze.return_value = []
                     planner.return_value.plan.return_value = []
                     run_pipeline(

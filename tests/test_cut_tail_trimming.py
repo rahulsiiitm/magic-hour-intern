@@ -3,9 +3,9 @@ from dataclasses import replace
 
 import pytest
 
-from src._3_creative.planning.caption_analysis import analyze_captions
-from src._4_layout.temporal import trim_post_speech_tails_at_cuts
-from src.core.models import Caption, RenderedWord, StyleConfig, SubtitleState, Word
+from magic_hour_subtitles._3_creative.planning.caption_analysis import analyze_captions
+from magic_hour_subtitles._4_layout.temporal import trim_post_speech_tails_at_cuts
+from magic_hour_subtitles.core.models import Caption, RenderedWord, StyleConfig, SubtitleState, Word
 
 
 def fixture(speech_end=2.0):

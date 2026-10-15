@@ -12,17 +12,17 @@ import shutil
 import cv2
 import numpy as np
 
-from src._4_layout.caption_composition import CaptionComposition, CaptionCompositionPolicy
-from src._5_render.compositor import compose, normalise_timeline
-from src._4_layout.layout import LayoutEngine
-from src.core.models import Placement, VisionConfig
-from src._3_creative.placement.podcast_placement import (
+from magic_hour_subtitles._4_layout.caption_composition import CaptionComposition, CaptionCompositionPolicy
+from magic_hour_subtitles._5_render.compositor import compose, normalise_timeline
+from magic_hour_subtitles._4_layout.layout import LayoutEngine
+from magic_hour_subtitles.core.models import Placement, VisionConfig
+from magic_hour_subtitles._3_creative.placement.podcast_placement import (
     BOTTOM_CENTER_SAFE, PodcastPlacementPlanner, PodcastStabilityConfig, measure_region_occupancy,
     trim_post_speech_tails_at_cuts,
 )
-from src._1_understanding.vision import derive_upper_person_region
-from src._5_render.renderer import SubtitleRenderer
-from src._1_understanding.vision import VisionAnalyzer
+from magic_hour_subtitles._1_understanding.vision import derive_upper_person_region
+from magic_hour_subtitles._5_render.renderer import SubtitleRenderer
+from magic_hour_subtitles._1_understanding.vision import VisionAnalyzer
 from scripts.benchmark.evaluate_benchmarks import create_comparison_video
 from scripts.benchmark.evaluate_caption_candidates import prepare, fingerprint
 from scripts.benchmark.podcast_stability_evaluation import probe_plans
@@ -162,7 +162,7 @@ def audit_clip(source, diagnostic, directory, planner_frames, audit_frames, rend
         if previous_composition is not None and c != previous_composition: changes.append(t)
         previous_composition = c
     report = dict(sample=sample, video=asdict(video), source=str(source.resolve()),
-                  policy_sha256=fingerprint(Path("src/podcast_placement.py")),
+                  policy_sha256=fingerprint(Path("magic_hour_subtitles/_3_creative/placement/podcast_placement.py")),
                   config=asdict(config), resolved_style=asdict(style),resolved_layout=asdict(layout),
                   composition=diagnostic.composition_policy, plans_sha256=hashlib.sha256(frozen_plans.encode()).hexdigest(),
                   plans=[asdict(p) for p in plans], planner_fps=2,audit_fps=6,
@@ -416,7 +416,7 @@ def main():
     parser.add_argument("--render",action="store_true")
     args=parser.parse_args()
     args.output.mkdir(parents=True,exist_ok=True)
-    policy_hash=fingerprint(Path("src/podcast_placement.py"))
+    policy_hash=fingerprint(Path("magic_hour_subtitles/_3_creative/placement/podcast_placement.py"))
     reports={}
     model=Path("yolo11n-seg.pt").resolve()
     if not model.is_file(): raise FileNotFoundError(model)
@@ -438,7 +438,7 @@ def main():
         dense=VisionAnalyzer(VisionConfig(model_name=str(model),analysis_fps=6)).analyze(source,diagnostic.video_info)
         reports[name]=audit_clip(source,diagnostic,directory,frames,dense,args.render,sample)
         write_viewer(args.output,reports,args.render)
-    assert policy_hash==fingerprint(Path("src/podcast_placement.py")),"Policy changed during evaluation"
+    assert policy_hash==fingerprint(Path("magic_hour_subtitles/_3_creative/placement/podcast_placement.py")),"Policy changed during evaluation"
     print(json.dumps({n:{a:d["metrics"] for a,d in r["arms"].items()} for n,r in reports.items()},indent=2))
 
 

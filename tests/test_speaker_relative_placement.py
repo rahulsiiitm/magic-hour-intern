@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from src.core.models import (
+from magic_hour_subtitles.core.models import (
     Caption,
     CaptionPlan,
     CaptionStyle,
@@ -15,9 +15,9 @@ from src.core.models import (
     Word,
     FontRole,
 )
-from src._4_layout.layout import LayoutEngine
-from src._4_layout.geometry import BOTTOM_CENTER_SAFE
-from src._3_creative.placement.podcast_placement import (
+from magic_hour_subtitles._4_layout.layout import LayoutEngine
+from magic_hour_subtitles._4_layout.geometry import BOTTOM_CENTER_SAFE
+from magic_hour_subtitles._3_creative.placement.podcast_placement import (
     ALLOWED_PODCAST_V2_PLACEMENTS,
     BETWEEN_SPEAKERS,
     FACE_LEFT,
@@ -36,7 +36,7 @@ from src._3_creative.placement.podcast_placement import (
     derive_face_bands,
     resolve_active_speaker_v2,
 )
-from src._3_creative.typography.typography import FONT_PAIRS, resolve_font_pair
+from magic_hour_subtitles._3_creative.typography.typography import FONT_PAIRS, resolve_font_pair
 
 
 def _make_plan(

@@ -5,8 +5,8 @@ import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
 
-from src._1_understanding.content_classification import VideoGenre
-from src._3_creative.style.style_profiles import ContentCategory
+from magic_hour_subtitles._1_understanding.content_classification import VideoGenre
+from magic_hour_subtitles._3_creative.style.style_profiles import ContentCategory
 from scripts.benchmark.evaluate_visual_classification import (
     analyze_by_split, analyze_results, coverage_statistics, evaluate, load_manifest,
     select_evaluation_samples, transcribe_video,

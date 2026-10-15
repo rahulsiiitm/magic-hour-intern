@@ -17,9 +17,9 @@ import torch
 
 sys.stdout.reconfigure(encoding="utf-8")
 
-from src._0_media.ffmpeg import get_video_info
-from src._5_render.export import validate_exported_video
-from src.core.models import (
+from magic_hour_subtitles._0_media.ffmpeg import get_video_info
+from magic_hour_subtitles._5_render.export import validate_exported_video
+from magic_hour_subtitles.core.models import (
     ContentCategory,
     LayoutConfig,
     PipelineConfig,
@@ -27,9 +27,9 @@ from src.core.models import (
     StyleConfig,
     SubtitleMode,
 )
-from src._3_creative.style.caption_style_presets import CaptionStylePresetName
-from src._4_layout.geometry import BOTTOM_CENTER_SAFE, MIDDLE_CENTER_SAFE
-from src.pipeline import run_pipeline
+from magic_hour_subtitles._3_creative.style.caption_style_presets import CaptionStylePresetName
+from magic_hour_subtitles._4_layout.geometry import BOTTOM_CENTER_SAFE, MIDDLE_CENTER_SAFE
+from magic_hour_subtitles.pipeline import run_pipeline
 
 
 def run_export_and_verify():

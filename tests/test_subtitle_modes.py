@@ -19,7 +19,7 @@ from unittest.mock import MagicMock, patch
 import numpy as np
 import pytest
 
-from src.core.models import (
+from magic_hour_subtitles.core.models import (
     Caption,
     ContentCategory,
     FontRole,
@@ -30,24 +30,24 @@ from src.core.models import (
     VideoInfo,
     Word,
 )
-from src._3_creative.planning.caption_analysis import analyze_captions
-from src._3_creative.semantics.phrase_prominence import resolve_phrase_prominence
-from src._3_creative.style.style_profiles import SubtitleMode
-from src._3_creative.style.caption_style_presets import (
+from magic_hour_subtitles._3_creative.planning.caption_analysis import analyze_captions
+from magic_hour_subtitles._3_creative.semantics.phrase_prominence import resolve_phrase_prominence
+from magic_hour_subtitles._3_creative.style.style_profiles import SubtitleMode
+from magic_hour_subtitles._3_creative.style.caption_style_presets import (
     apply_caption_style_preset,
     CAPTION_STYLE_PRESETS,
     CaptionStylePresetName,
     FONT_FAMILY_BY_KEY,
     resolve_caption_style_preset,
 )
-from src._4_layout.layout import LayoutEngine, resolve_visual_config
-from src._5_render.renderer import SubtitleRenderer
-from src._4_layout.geometry import (
+from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_config
+from magic_hour_subtitles._5_render.renderer import SubtitleRenderer
+from magic_hour_subtitles._4_layout.geometry import (
     BOTTOM_CENTER_SAFE,
     MIDDLE_CENTER_SAFE,
     POSITION_ANCHORS,
 )
-from src._3_creative.placement.placement_policy import (
+from magic_hour_subtitles._3_creative.placement.placement_policy import (
     CANDIDATE_ZONES_PROPORTIONAL,
     FORBIDDEN_PRODUCTION_PREFIXES,
     LOWER_CENTER,
@@ -131,8 +131,8 @@ def test_normal_mode_uses_akzidenz_grotesk_rather_than_montserrat():
     assert FONT_FAMILY_BY_KEY[preset.hero_font] == "Akzidenz Grotesk"
 
     # Verify font metadata reports Akzidenz Grotesk
-    from src._3_creative.style.caption_style_presets import caption_style_preset_metadata
-    from src._3_creative.typography.typography import FONT_REGISTRY
+    from magic_hour_subtitles._3_creative.style.caption_style_presets import caption_style_preset_metadata
+    from magic_hour_subtitles._3_creative.typography.typography import FONT_REGISTRY
     style = StyleConfig(style_v3=True)
     meta = caption_style_preset_metadata(preset, style)
     assert meta["normal_font_family"] == "Akzidenz Grotesk"
@@ -293,17 +293,17 @@ def test_middle_center_safe_face_overlap_rejection():
 # ---------------------------------------------------------------------------
 # Test 7: Pipeline NORMAL Mode Guard
 # ---------------------------------------------------------------------------
-@patch("src.pipeline.compose")
-@patch("src.pipeline.LayoutEngine")
-@patch("src.pipeline.align_words")
-@patch("src.pipeline.transcribe")
-@patch("src.pipeline.extract_audio")
+@patch("magic_hour_subtitles.pipeline.compose")
+@patch("magic_hour_subtitles.pipeline.LayoutEngine")
+@patch("magic_hour_subtitles.pipeline.align_words")
+@patch("magic_hour_subtitles.pipeline.transcribe")
+@patch("magic_hour_subtitles.pipeline.extract_audio")
 def test_pipeline_normal_mode_bypasses_creative_routing(
     extract_audio, transcribe, align_words, layout_engine, compose, tmp_path
 ):
     """Verify that in NORMAL mode, pipeline forces bottom-center-safe,
     suppresses editorial_word_limit to 0, and applies NORMAL_SUBTITLE preset."""
-    from src.pipeline import run_pipeline
+    from magic_hour_subtitles.pipeline import run_pipeline
 
     input_path = tmp_path / "in.mp4"
     output_path = tmp_path / "out.mp4"
@@ -416,14 +416,14 @@ def test_normal_mode_caption_plan_with_keyword_spans_renders_body_only():
 def test_normal_mode_occupancy_escape():
     """Verify that in NORMAL mode, a high-confidence FORBIDDEN collision triggers
     an emergency escape to middle-center-safe while retaining body-only styling."""
-    from src._1_understanding.occupancy.track import (
+    from magic_hour_subtitles._1_understanding.occupancy.track import (
         OccupancyClass,
         OccupancyRegion,
         OccupancyTrack,
         SCHEMA_VERSION,
         make_evidence,
     )
-    from src._3_creative.placement.placement import plan_normal_mode_placements
+    from magic_hour_subtitles._3_creative.placement.placement import plan_normal_mode_placements
 
     words = [
         Word(w, i * 0.4, (i + 1) * 0.4, aligned_start=i * 0.4, aligned_end=(i + 1) * 0.4)

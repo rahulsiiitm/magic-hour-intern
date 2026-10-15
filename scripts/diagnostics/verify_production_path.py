@@ -11,15 +11,15 @@ import time
 from pathlib import Path
 import torch
 
-from src._0_media.ffmpeg import get_video_info, run_ffmpeg
-from src._5_render.export import validate_exported_video
-from src.core.models import (
+from magic_hour_subtitles._0_media.ffmpeg import get_video_info, run_ffmpeg
+from magic_hour_subtitles._5_render.export import validate_exported_video
+from magic_hour_subtitles.core.models import (
     LayoutConfig,
     PipelineConfig,
     PipelineDiagnostics,
     StyleConfig,
 )
-from src.pipeline import run_pipeline
+from magic_hour_subtitles.pipeline import run_pipeline
 
 
 def main():

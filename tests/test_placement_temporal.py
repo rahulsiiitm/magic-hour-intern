@@ -9,14 +9,14 @@ from unittest.mock import patch
 
 import pytest
 
-from src._1_understanding.analysis_bundle import AnalysisBundle
-from src._1_understanding.analysis_cache import AnalysisManifest
-from src._1_understanding.occupancy.track import EMPTY_TRACK
-from src._3_creative.placement.contracts import (
+from magic_hour_subtitles._1_understanding.analysis_bundle import AnalysisBundle
+from magic_hour_subtitles._1_understanding.analysis_cache import AnalysisManifest
+from magic_hour_subtitles._1_understanding.occupancy.track import EMPTY_TRACK
+from magic_hour_subtitles._3_creative.placement.contracts import (
     CandidateEvaluation, PlacementCandidate, PlacementIntent, PlacementScene,
 )
-from src._3_creative.placement.temporal import PlacementTrajectory, TemporalConfig, TemporalOptimizer
-from src.core.models import Placement
+from magic_hour_subtitles._3_creative.placement.temporal import PlacementTrajectory, TemporalConfig, TemporalOptimizer
+from magic_hour_subtitles.core.models import Placement
 
 
 def evaluated(identity, cost, *, x=None, y=60, rejected=False):
@@ -262,11 +262,11 @@ def test_inputs_and_evidence_references_are_preserved():
 def test_selector_cannot_acquire_evidence_or_invoke_legacy_planners(method):
     forbidden = (
         "cv2.VideoCapture",
-        "src._1_understanding.vision.VisionAnalyzer.analyze",
-        "src._2_speech.transcription.transcribe",
-        "src._1_understanding.analysis_cache.AnalysisCache.write",
-        "src._1_understanding.content_classification.HeuristicTranscriptGenreClassifier.classify",
-        "src._3_creative.placement.placement.PlacementPlanner.plan",
+        "magic_hour_subtitles._1_understanding.vision.VisionAnalyzer.analyze",
+        "magic_hour_subtitles._2_speech.transcription.transcribe",
+        "magic_hour_subtitles._1_understanding.analysis_cache.AnalysisCache.write",
+        "magic_hour_subtitles._1_understanding.content_classification.HeuristicTranscriptGenreClassifier.classify",
+        "magic_hour_subtitles._3_creative.placement.placement.PlacementPlanner.plan",
     )
     groups = ((evaluated("a", 0.), evaluated("b", .1)),) * 3
     scenes, intents = context(3)

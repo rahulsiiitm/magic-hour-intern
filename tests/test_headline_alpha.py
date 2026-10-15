@@ -5,17 +5,17 @@ import cv2
 import numpy as np
 from PIL import Image
 
-from src.core.models import (VideoInfo, RenderedWord, SubtitleState, ResolvedDecorationLine,
+from magic_hour_subtitles.core.models import (VideoInfo, RenderedWord, SubtitleState, ResolvedDecorationLine,
                              FrameAnalysis, Caption, Word, CaptionPlan, CaptionStyle, Tone, OcclusionDecision)
-from src._4_layout.text_measurement import measure_rendered_word_bounds
-from src._5_render.renderer import SubtitleRenderer
-from src._5_render.compositor import _clip_final_headline_raster, compose
+from magic_hour_subtitles._4_layout.text_measurement import measure_rendered_word_bounds
+from magic_hour_subtitles._5_render.renderer import SubtitleRenderer
+from magic_hour_subtitles._5_render.compositor import _clip_final_headline_raster, compose
 
 
 def raster_fixture():
-    from src._3_creative.typography.typography import FONT_REGISTRY
-    from src.core.models import StyleConfig, LayoutConfig
-    from src._4_layout.layout import resolve_visual_config
+    from magic_hour_subtitles._3_creative.typography.typography import FONT_REGISTRY
+    from magic_hour_subtitles.core.models import StyleConfig, LayoutConfig
+    from magic_hour_subtitles._4_layout.layout import resolve_visual_config
     v=VideoInfo(640,480,15,.6)
     from dataclasses import replace
     s,_=resolve_visual_config(v,StyleConfig(style_v3=True),LayoutConfig())
@@ -59,8 +59,8 @@ def test_mask_crossing_final_keyword_glyphs_removes_all_headline_alpha():
 
 
 def test_actual_export_clips_keyword_and_preserves_front_support(tmp_path):
-    from src._0_media.ffmpeg import run_ffmpeg
-    from src._5_render.export import validate_exported_video
+    from magic_hour_subtitles._0_media.ffmpeg import run_ffmpeg
+    from magic_hour_subtitles._5_render.export import validate_exported_video
     v,s,state,raster,mask,region=raster_fixture()
     source=tmp_path/'source.mp4';out=tmp_path/'captioned.mp4'
     run_ffmpeg('-y','-f','lavfi','-i','color=c=blue:s=640x480:r=15:d=0.6',
@@ -87,7 +87,7 @@ def test_actual_export_clips_keyword_and_preserves_front_support(tmp_path):
     # capability veto and original foreground raster remain unchanged.
     old=tmp_path/'historical.mp4'
     legacy={k:value for k,value in compositor.items() if k!='foreground_alpha_clipping'}
-    with patch('src._5_render.compositor._compose_headline_alpha',side_effect=AssertionError('historical execution changed')):
+    with patch('magic_hour_subtitles._5_render.compositor._compose_headline_alpha',side_effect=AssertionError('historical execution changed')):
         compose(source,old,[state],v,s,**legacy)
     cap=cv2.VideoCapture(str(old));cap.set(cv2.CAP_PROP_POS_MSEC,200);ok,pixels=cap.read();cap.release()
     assert ok

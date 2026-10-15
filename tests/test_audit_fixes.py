@@ -16,21 +16,21 @@ except ImportError:
 from collections import OrderedDict
 from click.testing import CliRunner
 
-from src._2_speech.caption_chunker import chunk_words
-from src._5_render.compositor import _normalise_timeline, compose
-from src._0_media.ffmpeg import run_ffmpeg
-from src.core.models import (
+from magic_hour_subtitles._2_speech.caption_chunker import chunk_words
+from magic_hour_subtitles._5_render.compositor import _normalise_timeline, compose
+from magic_hour_subtitles._0_media.ffmpeg import run_ffmpeg
+from magic_hour_subtitles.core.models import (
     Caption, FrameAnalysis, LayoutConfig, PipelineConfig, PipelineDiagnostics,
     Placement, PlacementPlan, RenderedWord, StyleConfig, SubtitleState,
     VideoInfo, VisionConfig, Word,
 )
-from src._3_creative.planning.caption_analysis import analyze_captions
-from src._1_understanding.vision import VisionAnalyzer
+from magic_hour_subtitles._3_creative.planning.caption_analysis import analyze_captions
+from magic_hour_subtitles._1_understanding.vision import VisionAnalyzer
 from scripts.benchmark.utils import diagnostics_to_metadata
-from src.pipeline import _export_srt, run_pipeline
-from src.cli import main
-from src._3_creative.style.styles import resolve_dynamic_style
-from src._2_speech.alignment import align_to_script
+from magic_hour_subtitles.pipeline import _export_srt, run_pipeline
+from magic_hour_subtitles.cli import main
+from magic_hour_subtitles._3_creative.style.styles import resolve_dynamic_style
+from magic_hour_subtitles._2_speech.alignment import align_to_script
 
 
 FONT = Path(__file__).resolve().parents[1] / 'assets/fonts/Montserrat/static/Montserrat-Bold.ttf'
@@ -41,10 +41,10 @@ class AuditFixTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory) / 'in.mp4'
             source.write_bytes(b'placeholder')
-            with patch('src._0_media.ffmpeg.get_ffmpeg_exe', return_value='ffmpeg'), \
-                 patch('src._0_media.ffmpeg.get_ffmpeg_version', return_value='test'), \
-                 patch('src._0_media.ffmpeg.get_video_info', return_value=VideoInfo(320, 180, 30, 1)), \
-                 patch('src.pipeline.run_pipeline') as pipeline:
+            with patch('magic_hour_subtitles._0_media.ffmpeg.get_ffmpeg_exe', return_value='ffmpeg'), \
+                 patch('magic_hour_subtitles._0_media.ffmpeg.get_ffmpeg_version', return_value='test'), \
+                 patch('magic_hour_subtitles._0_media.ffmpeg.get_video_info', return_value=VideoInfo(320, 180, 30, 1)), \
+                 patch('magic_hour_subtitles.pipeline.run_pipeline') as pipeline:
                 result = CliRunner().invoke(main, [str(source), '--phrase-aware-chunking'])
                 self.assertEqual(result.exit_code, 0, result.output)
                 config = pipeline.call_args.args[0]
@@ -76,8 +76,8 @@ class AuditFixTests(unittest.TestCase):
             root = Path(directory)
             output = root / 'out.mp4'
             output.write_bytes(b'previous successful output')
-            with patch('src._5_render.compositor.run_ffmpeg'), \
-                 patch('src._5_render.compositor._compose_final', side_effect=fail_after_partial_write):
+            with patch('magic_hour_subtitles._5_render.compositor.run_ffmpeg'), \
+                 patch('magic_hour_subtitles._5_render.compositor._compose_final', side_effect=fail_after_partial_write):
                 with self.assertRaisesRegex(RuntimeError, 'encoder failed'):
                     compose(root / 'in.mp4', output, [SubtitleState([RenderedWord('hi', 10, 10)], 0, .5)],
                             VideoInfo(320, 180, 30, 1), StyleConfig(font_path=str(FONT), font_size=32))
@@ -142,10 +142,10 @@ class AuditFixTests(unittest.TestCase):
             source.write_bytes(b'placeholder')
             for style in (unresolved, resolved):
                 with self.subTest(resolved=bool(style.font_path)), \
-                     patch('src.pipeline.extract_audio'), \
-                     patch('src.pipeline.transcribe', return_value=[Word('hello', 0, .5)]), \
-                     patch('src.pipeline.VisionAnalyzer.analyze', return_value=[]), \
-                     patch('src.pipeline.compose') as compositor:
+                     patch('magic_hour_subtitles.pipeline.extract_audio'), \
+                     patch('magic_hour_subtitles.pipeline.transcribe', return_value=[Word('hello', 0, .5)]), \
+                     patch('magic_hour_subtitles.pipeline.VisionAnalyzer.analyze', return_value=[]), \
+                     patch('magic_hour_subtitles.pipeline.compose') as compositor:
                     run_pipeline(PipelineConfig(source, root / 'out.mp4', style, LayoutConfig(), ai_creative=False),
                                  video_info=video)
                     actual = compositor.call_args.kwargs['style']

@@ -37,7 +37,7 @@ Do not infer runtime ownership from a filename or an abandoned experiment.
 
 | Location | Owns | Must not become |
 |---|---|---|
-| src/ | Supported product/runtime modules and shared contracts | Experiment archive, developer scripts or import-shim collection |
+| magic_hour_subtitles/ | Supported product/runtime modules and shared contracts | Experiment archive, developer scripts or import-shim collection |
 | tests/ | Automated verification of current supported behavior and intentional fixtures | Preservation of obsolete internals |
 | benchmarks/ | Reproducible definitions, manifests, evaluation specifications and approved references | Development diary or generated-media store |
 | scripts/ | Reusable benchmark, diagnostic, maintenance and showcase tooling | Root-level pile of one-off helpers |
@@ -49,7 +49,7 @@ Do not infer runtime ownership from a filename or an abandoned experiment.
 Existing local evaluation media under assets/inputs/ is a deliberate exception
 to runtime-only assets. Use the dedicated inputs identified by current benchmark
 documentation/manifests; their presence does not authorize tracking private media.
-Numbered src layers are intentional ownership boundaries. Respect them without
+Numbered package layers are intentional ownership boundaries. Respect them without
 assuming the numbering dictates runtime sequence. Shared contracts belong in
 their existing owner; production MUST NOT depend on tests or developer scripts.
 

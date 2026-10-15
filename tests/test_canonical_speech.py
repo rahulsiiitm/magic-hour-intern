@@ -6,7 +6,7 @@ from unittest.mock import Mock, patch
 
 import pytest
 
-from src._2_speech.canonical_speech import (
+from magic_hour_subtitles._2_speech.canonical_speech import (
     NORMALIZATION_STAGES,
     SPEECH_PLAN_SCHEMA_VERSION,
     CanonicalSpeechPlan,
@@ -17,12 +17,12 @@ from src._2_speech.canonical_speech import (
     _unsupported_word_indices,
     _merge_recovery_words,
 )
-from src._2_speech.transcription import (
+from magic_hour_subtitles._2_speech.transcription import (
     PROMPT_CHAR_LIMIT,
     prompt_fingerprint,
     transcribe_with_provenance,
 )
-from src.core.models import Word
+from magic_hour_subtitles.core.models import Word
 
 
 def _word(text="hello", start=0.1, end=0.4, **overrides):
@@ -153,11 +153,11 @@ def test_builder_preserves_exact_stage_order(tmp_path):
         return list(words)
 
     with patch(
-        "src._2_speech.canonical_speech.align_to_script", side_effect=script_aligner
+        "magic_hour_subtitles._2_speech.canonical_speech.align_to_script", side_effect=script_aligner
     ), patch(
-        "src._2_speech.canonical_speech.normalize_numeric_words", side_effect=numeric
+        "magic_hour_subtitles._2_speech.canonical_speech.normalize_numeric_words", side_effect=numeric
     ), patch(
-        "src._2_speech.canonical_speech.normalize_transcript_words",
+        "magic_hour_subtitles._2_speech.canonical_speech.normalize_transcript_words",
         side_effect=transcript,
     ):
         build_canonical_speech_plan(
@@ -241,9 +241,9 @@ def test_cuda_unavailable_records_effective_cpu_fallback(tmp_path):
     audio = tmp_path / "audio.mp3"
     audio.write_bytes(b"audio")
     with patch(
-        "src._2_speech.transcription._cuda_available", return_value=False
-    ), patch("src._2_speech.transcription._load_model"), patch(
-        "src._2_speech.transcription._transcribe_with_model", return_value=[_word()]
+        "magic_hour_subtitles._2_speech.transcription._cuda_available", return_value=False
+    ), patch("magic_hour_subtitles._2_speech.transcription._load_model"), patch(
+        "magic_hour_subtitles._2_speech.transcription._transcribe_with_model", return_value=[_word()]
     ):
         with pytest.warns(RuntimeWarning):
             result = transcribe_with_provenance(
@@ -281,10 +281,10 @@ def test_asr_and_alignment_failures_still_propagate(tmp_path):
 
 
 def test_builder_does_not_invoke_post_canonical_speech_stages(tmp_path):
-    with patch("src._2_speech.caption_chunker.chunk_words") as chunk, patch(
-        "src._2_speech.prosody.extract_audio_prosody"
+    with patch("magic_hour_subtitles._2_speech.caption_chunker.chunk_words") as chunk, patch(
+        "magic_hour_subtitles._2_speech.prosody.extract_audio_prosody"
     ) as prosody, patch(
-        "src._2_speech.prominence.analyze_word_prominence"
+        "magic_hour_subtitles._2_speech.prominence.analyze_word_prominence"
     ) as prominence:
         _build(tmp_path, [_word()])
 
@@ -312,12 +312,12 @@ def test_context_gate_keeps_real_question_under_music_but_rejects_unsupported_wo
 def test_cached_recovery_does_not_download_or_apply_destructive_vad(tmp_path):
     from types import SimpleNamespace
     import numpy as np
-    from src._2_speech.transcription import recover_uncertain_windows
+    from magic_hour_subtitles._2_speech.transcription import recover_uncertain_windows
     model = Mock()
     model.transcribe.return_value = (iter([SimpleNamespace(start=1., end=1.2,
         no_speech_prob=.01, avg_logprob=-.2,
         words=[SimpleNamespace(word='tail', start=1., end=1.2, probability=.9)])]), None)
-    with patch('src._2_speech.transcription._load_model', return_value=model) as load, \
+    with patch('magic_hour_subtitles._2_speech.transcription._load_model', return_value=model) as load, \
          patch('faster_whisper.audio.decode_audio', return_value=np.zeros(45*16000)):
         result = recover_uncertain_windows(tmp_path/'audio.mp4', ((30., 45.),), language='en')
     load.assert_called_once_with('large-v3-turbo', 'cpu', 'int8', local_files_only=True)
@@ -344,7 +344,7 @@ def test_recovery_alternative_at_same_occurrence_is_not_duplicated():
 @pytest.mark.parametrize('empty_recovery', [False, True])
 def test_builder_keeps_primary_phrase_in_empty_part_of_recovery_window(tmp_path, empty_recovery):
     import numpy as np
-    from src._2_speech.transcription import TranscriptionResult
+    from magic_hour_subtitles._2_speech.transcription import TranscriptionResult
     omitted = [_word(t, 3 + i * .2, 3.2 + i * .2, alignment_score=.05)
                for i, t in enumerate(('Keep', 'this', 'phrase.'))]
     replaced = [_word('Wrong', 12., 12.2), _word('phrase.', 12.2, 12.4)]
@@ -357,9 +357,9 @@ def test_builder_keeps_primary_phrase_in_empty_part_of_recovery_window(tmp_path,
                                    'large-v3-turbo', 'cpu', 'int8', None)
     corroboration = TranscriptionResult((), 'faster-whisper', 'test',
                                        'distil-large-v3', 'cuda', 'float16', None)
-    with patch('src._2_speech.canonical_speech.transcribe_with_provenance',
+    with patch('magic_hour_subtitles._2_speech.canonical_speech.transcribe_with_provenance',
                side_effect=[primary, corroboration]), \
-         patch('src._2_speech.canonical_speech.recover_uncertain_windows', return_value=recovery) as recovery_decoder, \
+         patch('magic_hour_subtitles._2_speech.canonical_speech.recover_uncertain_windows', return_value=recovery) as recovery_decoder, \
          patch('faster_whisper.audio.decode_audio', return_value=np.zeros(35 * 16000)):
         plan = _build(tmp_path, [], speech_timing=True, transcribe_fn=None,
                       align_words_fn=lambda path, words, **kwargs: words)
@@ -384,7 +384,7 @@ def test_recovery_in_gap_between_primary_phrases_preserves_both():
 
 def test_builder_records_corroboration_and_retains_omitted_speech(tmp_path):
     import numpy as np
-    from src._2_speech.transcription import TranscriptionResult
+    from magic_hour_subtitles._2_speech.transcription import TranscriptionResult
     vocals = [_word(t, 13 + i * .2, 13.2 + i * .2, alignment_score=.05)
               for i, t in enumerate(('I', 'know', 'how', 'to', 'hold.'))]
     evidence = ((13., 14., .01, -.2, True),)
@@ -393,9 +393,9 @@ def test_builder_records_corroboration_and_retains_omitted_speech(tmp_path):
     tail = _word('question?', 23., 23.3)
     recovery = TranscriptionResult((tail,), 'faster-whisper', 'test',
                                    'large-v3-turbo', 'cpu', 'int8', None, ((23., 23.3, .01, -.2, True),))
-    with patch('src._2_speech.canonical_speech.transcribe_with_provenance',
+    with patch('magic_hour_subtitles._2_speech.canonical_speech.transcribe_with_provenance',
                side_effect=[primary, primary]) as decoder, \
-         patch('src._2_speech.canonical_speech.recover_uncertain_windows', return_value=recovery), \
+         patch('magic_hour_subtitles._2_speech.canonical_speech.recover_uncertain_windows', return_value=recovery), \
          patch('faster_whisper.audio.decode_audio', return_value=np.zeros(25 * 16000)):
         plan = _build(tmp_path, [], speech_timing=True, transcribe_fn=None,
                       align_words_fn=lambda path, words, **kwargs: words)
@@ -406,7 +406,7 @@ def test_builder_records_corroboration_and_retains_omitted_speech(tmp_path):
 
 
 def test_timing_crop_cannot_add_text_or_move_repeated_word_to_earlier_occurrence():
-    from src._2_speech.transcription import _retime_agreed_words
+    from magic_hour_subtitles._2_speech.transcription import _retime_agreed_words
     words = [_word('Watch', 23.8, 24.2), _word('Me.', 24.38, 25.78)]
     candidate = [_word('Watch', 23.8, 24.2), _word('Me.', 25.5, 25.78), _word('invented', 26., 26.2)]
     result = _retime_agreed_words(words, candidate)
@@ -417,7 +417,7 @@ def test_timing_crop_cannot_add_text_or_move_repeated_word_to_earlier_occurrence
 
 
 def test_recovery_repetition_loop_is_dropped_and_blocks_primary_music_words():
-    from src._2_speech.transcription import split_repetition_loops
+    from magic_hour_subtitles._2_speech.transcription import split_repetition_loops
     loop = [_word(t, 43. + i * .3, 43.2 + i * .3) for i, t in enumerate(('No,', 'no,', 'no,', 'no.'))]
     real = [_word(t, 40. + i * .2, 40.2 + i * .2) for i, t in enumerate(('Uh', '-huh.'))]
     primary = [*real, _word('Noise,', 42.9, 43.3), _word('noise,', 43.9, 44.3), _word('and', 44.8, 44.9),
@@ -435,7 +435,7 @@ def test_recovery_repetition_loop_is_dropped_and_blocks_primary_music_words():
 @pytest.mark.parametrize('offset', [-.2, 0., .2])
 def test_primary_agreement_preserves_genuine_repeated_speech(offset):
     from dataclasses import replace
-    from src._2_speech.transcription import split_repetition_loops
+    from magic_hour_subtitles._2_speech.transcription import split_repetition_loops
     repeated = [_word(t, 10. + i * .2, 10.15 + i * .2)
                 for i, t in enumerate(('go,', 'go,', 'go,', 'go!'))]
     primary = [replace(w, text=w.text.upper(), start=w.start + offset, end=w.end + offset)
@@ -449,7 +449,7 @@ def test_primary_agreement_preserves_genuine_repeated_speech(offset):
     [('go', 10.), ('go', 10.2), ('away', 10.3), ('go', 10.4), ('go', 10.6)],
 ])
 def test_unagreed_recovery_repetitions_remain_rejected(primary_spec):
-    from src._2_speech.transcription import split_repetition_loops
+    from magic_hour_subtitles._2_speech.transcription import split_repetition_loops
     repeated = [_word('go,', 10. + i * .2, 10.15 + i * .2) for i in range(4)]
     primary = [_word(t, s, s + .1) for t, s in primary_spec]
     kept, loops = split_repetition_loops(repeated, primary_words=primary)
@@ -468,14 +468,14 @@ def test_rejected_interval_keeps_nonoverlapping_words_of_a_phrase(corroborated):
 def test_recovery_pass_receives_primary_repetition_evidence(tmp_path):
     import numpy as np
     from types import SimpleNamespace
-    from src._2_speech.transcription import recover_uncertain_windows
+    from magic_hour_subtitles._2_speech.transcription import recover_uncertain_windows
     repeated = [_word('Go!', 31. + i * .2, 31.15 + i * .2) for i in range(4)]
     segment = SimpleNamespace(start=1., end=1.8, no_speech_prob=.01, avg_logprob=-.2,
         words=[SimpleNamespace(word=w.text, start=w.start - 30., end=w.end - 30., probability=.9)
                for w in repeated])
     model = Mock()
     model.transcribe.return_value = ([segment], None)
-    with patch('src._2_speech.transcription._load_model', return_value=model), \
+    with patch('magic_hour_subtitles._2_speech.transcription._load_model', return_value=model), \
          patch('faster_whisper.audio.decode_audio', return_value=np.zeros(45 * 16000)):
         result = recover_uncertain_windows(tmp_path / 'audio.mp4', ((30., 45.),),
                                            language='en', primary_words=repeated)
@@ -523,14 +523,14 @@ def test_supplied_timed_words_replace_asr_but_are_still_aligned(tmp_path):
     ([{"text": "a", "start": 0., "end": .1, "confidence": 2}], "timed-words.v1", "confidence"),
 ))
 def test_invalid_supplied_timed_words_fail_with_context(tmp_path, words, schema, message):
-    from src._2_speech.canonical_speech import load_supplied_words
+    from magic_hour_subtitles._2_speech.canonical_speech import load_supplied_words
 
     with pytest.raises(ValueError, match=message):
         load_supplied_words(_timed_words(tmp_path, words, schema))
 
 
 def test_supplied_timed_words_cannot_be_combined_with_a_script(tmp_path):
-    from src.core.models import LayoutConfig, PipelineConfig, StyleConfig
+    from magic_hour_subtitles.core.models import LayoutConfig, PipelineConfig, StyleConfig
 
     path = _timed_words(tmp_path, [{"text": "a", "start": 0., "end": .2}])
     with pytest.raises(ValueError, match="cannot be combined"):

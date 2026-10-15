@@ -18,10 +18,10 @@ from pathlib import Path
 from dataclasses import replace
 import pytest
 
-from src.core.models import (
+from magic_hour_subtitles.core.models import (
     Caption, CaptionPlan, CaptionStyle, LayoutConfig, StyleConfig, Tone, VideoInfo, Word,
 )
-from src._3_creative.style.caption_style_presets import (
+from magic_hour_subtitles._3_creative.style.caption_style_presets import (
     CaptionStylePreset,
     CaptionStylePresetName,
     FontCategory,
@@ -31,8 +31,8 @@ from src._3_creative.style.caption_style_presets import (
     caption_style_preset_metadata,
     resolve_caption_style_preset,
 )
-from src._3_creative.style.style_profiles import ContentCategory, PodcastFormat, resolve_podcast_format
-from src._3_creative.typography.typography import (
+from magic_hour_subtitles._3_creative.style.style_profiles import ContentCategory, PodcastFormat, resolve_podcast_format
+from magic_hour_subtitles._3_creative.typography.typography import (
     FONT_REGISTRY,
     FontPair,
     compute_optical_scale_ratio,
@@ -40,7 +40,7 @@ from src._3_creative.typography.typography import (
     measure_apparent_font_metric,
     resolve_font_pair,
 )
-from src._4_layout.layout import LayoutEngine, fit_caption_font_size
+from magic_hour_subtitles._4_layout.layout import LayoutEngine, fit_caption_font_size
 
 
 

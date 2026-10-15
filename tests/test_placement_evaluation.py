@@ -7,19 +7,19 @@ from unittest.mock import patch
 import numpy as np
 import pytest
 
-from src._1_understanding.analysis_bundle import AnalysisBundle
-from src._1_understanding.analysis_cache import AnalysisManifest
-from src._1_understanding.occupancy.track import (
+from magic_hour_subtitles._1_understanding.analysis_bundle import AnalysisBundle
+from magic_hour_subtitles._1_understanding.analysis_cache import AnalysisManifest
+from magic_hour_subtitles._1_understanding.occupancy.track import (
     EMPTY_TRACK, OccupancyClass, OccupancyRegion, OccupancyTrack,
     candidate_overlap_severity, evaluate_candidate,
 )
-from src._3_creative.placement.compatibility import evaluate_legacy_occupancy
-from src._3_creative.placement.constraints import ConstraintConfig, ConstraintEngine
-from src._3_creative.placement.contracts import CandidateEvaluation, PlacementCandidate, PlacementIntent, PlacementScene
-from src._3_creative.placement.intent import resolve_placement_intent
-from src._3_creative.placement.scene import build_placement_scenes
-from src._3_creative.placement.scoring import CandidateScorer, FeatureExtractor, ScoringConfig
-from src.core.models import Caption, CaptionPlan, CaptionStyle, FrameAnalysis, LayoutConfig, Placement, Tone, Word
+from magic_hour_subtitles._3_creative.placement.compatibility import evaluate_legacy_occupancy
+from magic_hour_subtitles._3_creative.placement.constraints import ConstraintConfig, ConstraintEngine
+from magic_hour_subtitles._3_creative.placement.contracts import CandidateEvaluation, PlacementCandidate, PlacementIntent, PlacementScene
+from magic_hour_subtitles._3_creative.placement.intent import resolve_placement_intent
+from magic_hour_subtitles._3_creative.placement.scene import build_placement_scenes
+from magic_hour_subtitles._3_creative.placement.scoring import CandidateScorer, FeatureExtractor, ScoringConfig
+from magic_hour_subtitles.core.models import Caption, CaptionPlan, CaptionStyle, FrameAnalysis, LayoutConfig, Placement, Tone, Word
 
 
 def make_bundle(frames=(), track=EMPTY_TRACK, width=1000, height=600, duration=5, detectors=()):
@@ -234,10 +234,10 @@ def test_zero_acquisition_cache_writes_selection_and_buffer_mutation():
     bundle = make_bundle((make_frame(),))
     buffer = bundle.frame_analysis[0].person_map
     original = buffer.copy()
-    blocked = ['cv2.VideoCapture', 'src._1_understanding.vision.VisionAnalyzer.analyze',
-               'src._2_speech.transcription.transcribe',
-               'src._1_understanding.analysis_cache.AnalysisCache.write',
-               'src._3_creative.placement.placement.PlacementPlanner.choose']
+    blocked = ['cv2.VideoCapture', 'magic_hour_subtitles._1_understanding.vision.VisionAnalyzer.analyze',
+               'magic_hour_subtitles._2_speech.transcription.transcribe',
+               'magic_hour_subtitles._1_understanding.analysis_cache.AnalysisCache.write',
+               'magic_hour_subtitles._3_creative.placement.placement.PlacementPlanner.choose']
     with ExitStack() as stack:
         for path in blocked[:-1]:
             stack.enter_context(patch(path, side_effect=AssertionError(path)))

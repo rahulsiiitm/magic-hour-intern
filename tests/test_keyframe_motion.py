@@ -6,8 +6,8 @@ from fractions import Fraction
 
 import pytest
 
-from src.core.models import Caption, CaptionPlan, CaptionStyle, RenderedWord, Tone, Word
-from src._3_creative.motion.keyframe_motion import (
+from magic_hour_subtitles.core.models import Caption, CaptionPlan, CaptionStyle, RenderedWord, Tone, Word
+from magic_hour_subtitles._3_creative.motion.keyframe_motion import (
     EASINGS,
     KeyframeMotionPlan,
     MOTION_PRESETS,
@@ -18,7 +18,7 @@ from src._3_creative.motion.keyframe_motion import (
     rise_in,
     validate_keyframe_motion_plan,
 )
-from src._4_layout.keyframe_sampling import (
+from magic_hour_subtitles._4_layout.keyframe_sampling import (
     MotionEnvelope,
     animated_caption_from_snapshot,
     animated_caption_from_states,
@@ -29,8 +29,8 @@ from src._4_layout.keyframe_sampling import (
     frame_range,
     sample_keyframe_states,
 )
-from src._0_media.ffmpeg import exact_frame_rate
-from src.core.models import SubtitleState
+from magic_hour_subtitles._0_media.ffmpeg import exact_frame_rate
+from magic_hour_subtitles.core.models import SubtitleState
 
 # The six delivery rates, as exact rationals.
 FRAME_RATES = [Fraction(24000, 1001), Fraction(24), Fraction(25), Fraction(30),
@@ -186,7 +186,7 @@ def test_numbers_and_emphasis_words_are_never_partially_shown():
 
 
 def test_motion_extent_bounds_overshooting_easing_before_placement():
-    from src._3_creative.motion.keyframe_motion import motion_extent, scale_in
+    from magic_hour_subtitles._3_creative.motion.keyframe_motion import motion_extent, scale_in
     overshoot = KeyframeMotionPlan((scale_in("word", from_scale=0.9), rise_in("line", distance_em=0.25,
                                                                                from_opacity=0.7)))
     extent = motion_extent(overshoot)
@@ -201,7 +201,7 @@ def test_motion_extent_bounds_overshooting_easing_before_placement():
 
 
 def test_resampling_and_replay_are_bit_identical():
-    from src._3_creative.creative_plan_io import _execution_decode, _execution_encode
+    from magic_hour_subtitles._3_creative.creative_plan_io import _execution_decode, _execution_encode
 
     captions = [_caption(),
                 _caption(words=(("full", 2.4, 2.7), ("throttle", 2.7, 3.3)), primary=(1,), rows=(500, 500))]

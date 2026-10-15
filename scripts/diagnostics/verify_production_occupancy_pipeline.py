@@ -10,13 +10,13 @@ import time
 
 sys.stdout.reconfigure(encoding="utf-8")
 
-from src._0_media.ffmpeg import get_video_info
-from src._1_understanding.analysis_cache import AnalysisCache, build_analysis_manifest
-from src._1_understanding.occupancy import CONFIDENCE_HIGH, OccupancyClass
-from src._1_understanding.vision import VisionAnalyzer
-from src._4_layout.geometry import BOTTOM_CENTER_SAFE, MIDDLE_CENTER_SAFE
-from src._5_render.export import validate_exported_video
-from src.core.models import (
+from magic_hour_subtitles._0_media.ffmpeg import get_video_info
+from magic_hour_subtitles._1_understanding.analysis_cache import AnalysisCache, build_analysis_manifest
+from magic_hour_subtitles._1_understanding.occupancy import CONFIDENCE_HIGH, OccupancyClass
+from magic_hour_subtitles._1_understanding.vision import VisionAnalyzer
+from magic_hour_subtitles._4_layout.geometry import BOTTOM_CENTER_SAFE, MIDDLE_CENTER_SAFE
+from magic_hour_subtitles._5_render.export import validate_exported_video
+from magic_hour_subtitles.core.models import (
     ContentCategory,
     FontRole,
     LayoutConfig,
@@ -25,8 +25,8 @@ from src.core.models import (
     StyleConfig,
     SubtitleMode,
 )
-from src.pipeline import run_pipeline
-from src.qa.metrics import (
+from magic_hour_subtitles.pipeline import run_pipeline
+from magic_hour_subtitles.qa.metrics import (
     exact_forbidden_overlap_count,
     exact_forbidden_overlaps,
     forbidden_overlap_frames,

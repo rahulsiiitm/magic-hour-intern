@@ -10,7 +10,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from src._1_understanding.occupancy.track import (
+from magic_hour_subtitles._1_understanding.occupancy.track import (
     CONFIDENCE_HIGH,
     CONFIDENCE_MEDIUM,
     EMPTY_TRACK,
@@ -22,7 +22,7 @@ from src._1_understanding.occupancy.track import (
     evaluate_candidate,
     make_evidence,
 )
-from src._1_understanding.occupancy.registry import (
+from magic_hour_subtitles._1_understanding.occupancy.registry import (
     OccupancyDetector,
     OccupancyDetectorRegistry,
 )
@@ -379,7 +379,7 @@ class TestTransientCardDetector:
         bg_lum: int = 60,       # darker background
     ):
         """Return a FrameAnalysis with a synthetic flat bar in gray_map."""
-        from src.core.models import FrameAnalysis
+        from magic_hour_subtitles.core.models import FrameAnalysis
         h, w = 80, 120
         gray = np.full((h, w), bg_lum, dtype=np.uint8)
         y0 = int(bar_top * h)
@@ -401,8 +401,8 @@ class TestTransientCardDetector:
 
     def test_no_gray_map_returns_empty(self):
         from unittest.mock import MagicMock
-        from src._1_understanding.occupancy.detectors.transient_card import TransientCardDetector
-        from src.core.models import FrameAnalysis
+        from magic_hour_subtitles._1_understanding.occupancy.detectors.transient_card import TransientCardDetector
+        from magic_hour_subtitles.core.models import FrameAnalysis
         detector = TransientCardDetector()
         frame = FrameAnalysis(
             timestamp=0.0, frame_index=0, map_width=80, map_height=40,
@@ -417,7 +417,7 @@ class TestTransientCardDetector:
     def test_flat_bar_detected_in_multiple_frames(self):
         """A flat overlay bar appearing in multiple frames should produce a region."""
         from unittest.mock import MagicMock
-        from src._1_understanding.occupancy.detectors.transient_card import (
+        from magic_hour_subtitles._1_understanding.occupancy.detectors.transient_card import (
             TransientCardDetector,
             MIN_FRAME_COUNT,
         )
@@ -445,7 +445,7 @@ class TestTransientCardDetector:
     def test_single_frame_cannot_be_hard_forbidden(self):
         """A region seen in only one frame must not be FORBIDDEN with confidence >= 0.80."""
         from unittest.mock import MagicMock
-        from src._1_understanding.occupancy.detectors.transient_card import (
+        from magic_hour_subtitles._1_understanding.occupancy.detectors.transient_card import (
             TransientCardDetector,
             SINGLE_FRAME_CONFIDENCE_CAP,
             CONFIDENCE_HIGH,
@@ -462,8 +462,8 @@ class TestTransientCardDetector:
     def test_no_detection_on_uniform_frame(self):
         """A completely uniform gray frame has no detectable overlay cards."""
         from unittest.mock import MagicMock
-        from src._1_understanding.occupancy.detectors.transient_card import TransientCardDetector
-        from src.core.models import FrameAnalysis
+        from magic_hour_subtitles._1_understanding.occupancy.detectors.transient_card import TransientCardDetector
+        from magic_hour_subtitles.core.models import FrameAnalysis
         detector = TransientCardDetector()
         h, w = 80, 120
         gray = np.full((h, w), 128, dtype=np.uint8)
@@ -507,7 +507,7 @@ class TestPersistentOverlayDetector:
         w: int = 160,
         h: int = 90,
     ):
-        from src.core.models import FrameAnalysis
+        from magic_hour_subtitles.core.models import FrameAnalysis
         frames = []
         y_idx, x_idx = np.indices((h, w))
         for i, t in enumerate(timestamps):
@@ -536,7 +536,7 @@ class TestPersistentOverlayDetector:
 
     def test_single_shot_capped_at_costly(self):
         from unittest.mock import MagicMock
-        from src._1_understanding.occupancy.detectors.persistent_overlay import (
+        from magic_hour_subtitles._1_understanding.occupancy.detectors.persistent_overlay import (
             PersistentOverlayDetector,
         )
         detector = PersistentOverlayDetector()
@@ -549,7 +549,7 @@ class TestPersistentOverlayDetector:
 
     def test_cross_shot_promotes_to_forbidden(self):
         from unittest.mock import MagicMock
-        from src._1_understanding.occupancy.detectors.persistent_overlay import (
+        from magic_hour_subtitles._1_understanding.occupancy.detectors.persistent_overlay import (
             PersistentOverlayDetector,
         )
         detector = PersistentOverlayDetector()
@@ -565,7 +565,7 @@ class TestPersistentOverlayDetector:
 
     def test_static_wall_large_area_rejected(self):
         from unittest.mock import MagicMock
-        from src._1_understanding.occupancy.detectors.persistent_overlay import (
+        from magic_hour_subtitles._1_understanding.occupancy.detectors.persistent_overlay import (
             PersistentOverlayDetector,
         )
         detector = PersistentOverlayDetector()
@@ -581,7 +581,7 @@ class TestPersistentOverlayDetector:
 
 class TestPlacementPlannerIntegration:
     def _setup(self):
-        from src.core.models import (
+        from magic_hour_subtitles.core.models import (
             Caption,
             CaptionPlan,
             CaptionStyle,
@@ -613,7 +613,7 @@ class TestPlacementPlannerIntegration:
         return video, layout, [caption], [frame], caption_sizes
 
     def test_empty_track_matches_default(self):
-        from src._3_creative.placement.placement import PlacementPlanner
+        from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
         video, layout, captions, frames, caption_sizes = self._setup()
         planner_none = PlacementPlanner(video, layout, occupancy_track=None)
         planner_empty = PlacementPlanner(video, layout, occupancy_track=EMPTY_TRACK)
@@ -625,7 +625,7 @@ class TestPlacementPlannerIntegration:
         assert res_none[0].placement.y == res_empty[0].placement.y
 
     def test_forbidden_bottom_center_steers_to_alternative(self):
-        from src._3_creative.placement.placement import PlacementPlanner
+        from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
         video, layout, captions, frames, caption_sizes = self._setup()
 
         # Without occupancy, default choice for portrait is bottom-center
@@ -655,7 +655,7 @@ class TestPlacementPlannerIntegration:
         assert p.y + p.height <= forbidden_region.rect[1] * video.height or p.y >= forbidden_region.rect[3] * video.height
 
     def test_all_candidates_forbidden_selects_degraded_fallback_with_reason(self):
-        from src._3_creative.placement.placement import PlacementPlanner
+        from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
         video, layout, captions, frames, caption_sizes = self._setup()
 
         # Cover entire frame with FORBIDDEN region so all candidates are hard-excluded
@@ -683,9 +683,9 @@ class TestPlacementPlannerIntegration:
 
 class TestPodcastPlacementIntegration:
     def test_podcast_placement_overrides_to_safe_when_candidate_forbidden(self):
-        from src._3_creative.placement.podcast_placement import PodcastPlacementPlanner
-        from src._4_layout.geometry import LEFT_MIDDLE, BOTTOM_CENTER_SAFE
-        from src.core.models import (
+        from magic_hour_subtitles._3_creative.placement.podcast_placement import PodcastPlacementPlanner
+        from magic_hour_subtitles._4_layout.geometry import LEFT_MIDDLE, BOTTOM_CENTER_SAFE
+        from magic_hour_subtitles.core.models import (
             Caption,
             CaptionPlan,
             CaptionStyle,
@@ -746,8 +746,8 @@ class TestPodcastPlacementIntegration:
         assert decisions[0].degraded is False
 
     def test_podcast_placement_all_candidates_forbidden_selects_degraded_fallback(self):
-        from src._3_creative.placement.podcast_placement import PodcastPlacementPlanner
-        from src.core.models import (
+        from magic_hour_subtitles._3_creative.placement.podcast_placement import PodcastPlacementPlanner
+        from magic_hour_subtitles.core.models import (
             Caption,
             CaptionPlan,
             CaptionStyle,
@@ -804,7 +804,7 @@ class TestPodcastPlacementIntegration:
 
 class TestQAMetrics:
     def _make_plan(self, start: float, end: float, x: float, y: float, w: float, h: float):
-        from src.core.models import (
+        from magic_hour_subtitles.core.models import (
             Caption,
             CaptionPlan,
             CaptionStyle,
@@ -823,16 +823,16 @@ class TestQAMetrics:
         return PlacementPlan(cap, placement, 1.0)
 
     def test_zero_when_no_forbidden(self):
-        from src.core.models import VideoInfo
-        from src.qa.metrics import forbidden_overlap_frames, occupancy_collision_rate
+        from magic_hour_subtitles.core.models import VideoInfo
+        from magic_hour_subtitles.qa.metrics import forbidden_overlap_frames, occupancy_collision_rate
         video = VideoInfo(width=1000, height=1000, fps=30.0, duration=10.0)
         plans = [self._make_plan(1.0, 2.0, 100, 100, 200, 50)]
         assert forbidden_overlap_frames(plans, EMPTY_TRACK, video) == 0
         assert occupancy_collision_rate(plans, EMPTY_TRACK, video) == 0.0
 
     def test_counts_collisions_when_overlapping(self):
-        from src.core.models import VideoInfo
-        from src.qa.metrics import forbidden_overlap_frames, occupancy_collision_rate
+        from magic_hour_subtitles.core.models import VideoInfo
+        from magic_hour_subtitles.qa.metrics import forbidden_overlap_frames, occupancy_collision_rate
         video = VideoInfo(width=1000, height=1000, fps=30.0, duration=10.0)
         # Caption placed at bottom: y in [800, 860], normalized y in [0.80, 0.86]
         plans = [self._make_plan(1.0, 2.0, 400, 800, 200, 60)]
@@ -856,8 +856,8 @@ class TestQAMetrics:
         assert rate == 1.0
 
     def test_ignores_medium_confidence(self):
-        from src.core.models import VideoInfo
-        from src.qa.metrics import forbidden_overlap_frames
+        from magic_hour_subtitles.core.models import VideoInfo
+        from magic_hour_subtitles.qa.metrics import forbidden_overlap_frames
         video = VideoInfo(width=1000, height=1000, fps=30.0, duration=10.0)
         plans = [self._make_plan(1.0, 2.0, 400, 800, 200, 60)]
         # Medium confidence (0.65 < CONFIDENCE_HIGH 0.80)
@@ -875,8 +875,8 @@ class TestQAMetrics:
         assert forbidden_overlap_frames(plans, track, video) == 0
 
     def test_exact_forbidden_overlaps_precision(self):
-        from src.core.models import VideoInfo
-        from src.qa.metrics import exact_forbidden_overlaps, exact_forbidden_overlap_count
+        from magic_hour_subtitles.core.models import VideoInfo
+        from magic_hour_subtitles.qa.metrics import exact_forbidden_overlaps, exact_forbidden_overlap_count
         video = VideoInfo(width=1000, height=1000, fps=30.0, duration=10.0)
         # Caption from t=1.0 to t=2.0, rect [400, 800, 600, 860]
         plans = [self._make_plan(1.0, 2.0, 400, 800, 200, 60)]
@@ -913,7 +913,7 @@ class TestOccupancyTrackProductionIntegration:
     """Regression tests for Phase 0 OccupancyTrack production integration."""
 
     def _setup_captions(self):
-        from src.core.models import (
+        from magic_hour_subtitles.core.models import (
             Caption,
             CaptionPlan,
             CaptionStyle,
@@ -922,7 +922,7 @@ class TestOccupancyTrackProductionIntegration:
             VideoInfo,
             Word,
         )
-        from src._4_layout.layout import LayoutEngine, resolve_visual_config
+        from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_config
 
         video = VideoInfo(width=1280, height=720, fps=30.0, duration=15.0)
         layout = LayoutConfig(margin_x=40, margin_y=40)
@@ -951,7 +951,7 @@ class TestOccupancyTrackProductionIntegration:
             style=style,
         )
 
-        from src.core.models import StyleConfig
+        from magic_hour_subtitles.core.models import StyleConfig
         resolved_style, resolved_layout = resolve_visual_config(
             video, StyleConfig(style_v3=True, editorial_word_limit=0), layout
         )
@@ -959,8 +959,8 @@ class TestOccupancyTrackProductionIntegration:
         return video, layout, [c0, c1, c2], engine
 
     def test_empty_occupancy_equivalence_normal_mode(self):
-        from src._3_creative.placement.placement import plan_normal_mode_placements
-        from src._4_layout.geometry import BOTTOM_CENTER_SAFE
+        from magic_hour_subtitles._3_creative.placement.placement import plan_normal_mode_placements
+        from magic_hour_subtitles._4_layout.geometry import BOTTOM_CENTER_SAFE
 
         video, layout, plans, engine = self._setup_captions()
 
@@ -978,8 +978,8 @@ class TestOccupancyTrackProductionIntegration:
             assert p_empty.degraded is False
 
     def test_time_bounded_behavior(self):
-        from src._3_creative.placement.placement import plan_normal_mode_placements
-        from src._4_layout.geometry import BOTTOM_CENTER_SAFE, MIDDLE_CENTER_SAFE
+        from magic_hour_subtitles._3_creative.placement.placement import plan_normal_mode_placements
+        from magic_hour_subtitles._4_layout.geometry import BOTTOM_CENTER_SAFE, MIDDLE_CENTER_SAFE
 
         video, layout, plans, engine = self._setup_captions()
 
@@ -1018,8 +1018,8 @@ class TestOccupancyTrackProductionIntegration:
         assert res[2].safety_override is False
 
     def test_hold_tail_behavior(self):
-        from src._3_creative.placement.placement import plan_normal_mode_placements
-        from src._4_layout.geometry import BOTTOM_CENTER_SAFE, MIDDLE_CENTER_SAFE
+        from magic_hour_subtitles._3_creative.placement.placement import plan_normal_mode_placements
+        from magic_hour_subtitles._4_layout.geometry import BOTTOM_CENTER_SAFE, MIDDLE_CENTER_SAFE
 
         video, layout, plans, engine = self._setup_captions()
 
@@ -1045,7 +1045,7 @@ class TestOccupancyTrackProductionIntegration:
         assert res[0].fallback_reason == "normal_mode_forbidden_escape"
 
     def test_normal_mode_all_candidates_forbidden_degraded(self):
-        from src._3_creative.placement.placement import plan_normal_mode_placements
+        from magic_hour_subtitles._3_creative.placement.placement import plan_normal_mode_placements
 
         video, layout, plans, engine = self._setup_captions()
 
@@ -1069,8 +1069,8 @@ class TestOccupancyTrackProductionIntegration:
         assert res[1].safety_override is True
 
     def test_detector_failure_graceful(self):
-        from src.core.models import FrameAnalysis, VideoInfo
-        from src._1_understanding.occupancy.registry import (
+        from magic_hour_subtitles.core.models import FrameAnalysis, VideoInfo
+        from magic_hour_subtitles._1_understanding.occupancy.registry import (
             OccupancyDetector,
             OccupancyDetectorRegistry,
         )
@@ -1093,8 +1093,8 @@ class TestOccupancyTrackProductionIntegration:
         assert track.schema_version == SCHEMA_VERSION
 
     def test_layer3_hold_tail_is_part_of_occupancy_legality(self):
-        from src._3_creative.placement.placement_policy import plan_layer3_placements
-        from src.core.models import ContentCategory, FrameAnalysis
+        from magic_hour_subtitles._3_creative.placement.placement_policy import plan_layer3_placements
+        from magic_hour_subtitles.core.models import ContentCategory, FrameAnalysis
 
         video, layout, plans, engine = self._setup_captions()
         empty = np.zeros((36, 64), dtype=np.uint8)
@@ -1138,8 +1138,8 @@ class TestOccupancyTrackProductionIntegration:
         assert "bottom-center-safe" in placements[0].occupancy_hard_excluded_candidates
 
     def test_layer3_all_forbidden_selects_deterministic_least_bad(self):
-        from src._3_creative.placement.placement_policy import plan_layer3_placements
-        from src.core.models import ContentCategory, FrameAnalysis
+        from magic_hour_subtitles._3_creative.placement.placement_policy import plan_layer3_placements
+        from magic_hour_subtitles.core.models import ContentCategory, FrameAnalysis
 
         video, layout, plans, engine = self._setup_captions()
         plans = plans[:1]
@@ -1192,8 +1192,8 @@ class TestOccupancyTrackProductionIntegration:
         assert len(result.occupancy_hard_excluded_candidates) >= 2
 
     def test_layer3_continuity_uses_final_occupancy_resolved_anchor(self):
-        from src._3_creative.placement.placement_policy import plan_layer3_placements
-        from src.core.models import ContentCategory, FrameAnalysis
+        from magic_hour_subtitles._3_creative.placement.placement_policy import plan_layer3_placements
+        from magic_hour_subtitles.core.models import ContentCategory, FrameAnalysis
 
         video, layout, plans, engine = self._setup_captions()
         empty = np.zeros((36, 64), dtype=np.uint8)

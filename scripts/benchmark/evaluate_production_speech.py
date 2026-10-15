@@ -32,11 +32,11 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from src._2_speech.transcription import transcribe
-from src._2_speech.alignment import align_words
-from src._2_speech.caption_chunker import chunk_words
-from src._2_speech.transcript_normalizer import normalize_numeric_words, normalize_transcript_words
-from src.core.models import Word
+from magic_hour_subtitles._2_speech.transcription import transcribe
+from magic_hour_subtitles._2_speech.alignment import align_words
+from magic_hour_subtitles._2_speech.caption_chunker import chunk_words
+from magic_hour_subtitles._2_speech.transcript_normalizer import normalize_numeric_words, normalize_transcript_words
+from magic_hour_subtitles.core.models import Word
 
 
 # ---------------------------------------------------------------------------

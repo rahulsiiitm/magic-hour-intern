@@ -17,14 +17,14 @@ from typing import Any, Iterable
 if __package__ in {None, ""}:
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from src.core.models import PipelineConfig, PipelineDiagnostics
-from src.pipeline import run_pipeline
-from src._3_creative.placement.placement import resolve_placement_preference
-from src._3_creative.style.style_profiles import (
+from magic_hour_subtitles.core.models import PipelineConfig, PipelineDiagnostics
+from magic_hour_subtitles.pipeline import run_pipeline
+from magic_hour_subtitles._3_creative.placement.placement import resolve_placement_preference
+from magic_hour_subtitles._3_creative.style.style_profiles import (
     ContentCategory,
     resolve_caption_behavior_policy,
 )
-from src._3_creative.style.style_resolver import (
+from magic_hour_subtitles._3_creative.style.style_resolver import (
     CaptionStyleMode,
     renderer_mode_identifier,
     resolve_style_behavior,

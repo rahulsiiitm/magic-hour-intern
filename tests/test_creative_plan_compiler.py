@@ -21,7 +21,7 @@ import json
 from dataclasses import replace
 import pytest
 
-from src.core.models import (
+from magic_hour_subtitles.core.models import (
     Caption,
     CaptionPlan,
     ContentCategory,
@@ -33,24 +33,24 @@ from src.core.models import (
     VideoInfo,
     Word,
 )
-from src._3_creative.creative_plan import (
+from magic_hour_subtitles._3_creative.creative_plan import (
     CREATIVE_PLAN_SCHEMA_VERSION,
     CreativePlan,
     validate_creative_plan,
 )
-from src._3_creative.motion.motion_sequence_plan import (
+from magic_hour_subtitles._3_creative.motion.motion_sequence_plan import (
     MotionSequencePlan,
     MotionTransition,
     plan_motion_sequence,
     resolve_motion_sequence_plan,
 )
-from src._3_creative.motion.motion_style_plan import (
+from magic_hour_subtitles._3_creative.motion.motion_style_plan import (
     MotionProvenance,
     MotionStylePlan,
     resolve_motion_style_plan,
 )
-from src._3_creative.planning.caption_analysis import analyze_captions
-from src._3_creative.planning.caption_treatment_director import (
+from magic_hour_subtitles._3_creative.planning.caption_analysis import analyze_captions
+from magic_hour_subtitles._3_creative.planning.caption_treatment_director import (
     AnimationProfileId,
     CaptionComposition,
     CaptionIntent,
@@ -61,13 +61,13 @@ from src._3_creative.planning.caption_treatment_director import (
     TypographyRole,
     VideoStyleBible,
 )
-from src._3_creative.planning.creative_plan_compiler import (
+from magic_hour_subtitles._3_creative.planning.creative_plan_compiler import (
     EquivalenceLevel,
     EquivalenceReport,
     compare_creative_plan_to_runtime,
     compile_creative_plan,
 )
-from src._3_creative.style.visual_style_plan import (
+from magic_hour_subtitles._3_creative.style.visual_style_plan import (
     BackingSpecification,
     ColorPalette,
     ContrastPolicy,
@@ -77,7 +77,7 @@ from src._3_creative.style.visual_style_plan import (
     VisualStylePlan,
     VisualStyleProvenance,
 )
-from src._3_creative.typography.typography import FONT_REGISTRY
+from magic_hour_subtitles._3_creative.typography.typography import FONT_REGISTRY
 
 
 def _create_sample_captions() -> list[CaptionPlan]:

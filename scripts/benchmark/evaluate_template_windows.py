@@ -34,8 +34,8 @@ from pathlib import Path
 ROOT = next(p for p in Path(__file__).resolve().parents if (p / "pyproject.toml").is_file())
 sys.path.insert(0, str(ROOT))
 
-from src._0_media.ffmpeg import get_ffmpeg_exe, get_video_info, get_video_stream_format, run_ffmpeg  # noqa: E402
-from src._0_media.identity import media_sha256  # noqa: E402
+from magic_hour_subtitles._0_media.ffmpeg import get_ffmpeg_exe, get_video_info, get_video_stream_format, run_ffmpeg  # noqa: E402
+from magic_hour_subtitles._0_media.identity import media_sha256  # noqa: E402
 
 MANIFEST = ROOT / "benchmarks/manifests/visual/template_windows.json"
 OUTPUT = ROOT / "benchmarks/generated"
@@ -72,14 +72,29 @@ def prepare(args):
               "WARNING: differs from the recorded cut (encoder build?); results may not match recorded evaluations")
 
 
+# Runtime package names, current first. Revisions before the package rename
+# ship `src`; keep it while before/after comparisons span that rename.
+PACKAGES = ("magic_hour_subtitles", "src")
+
+
+def _package(tree: Path) -> str:
+    """Runtime package of a checkout or exported revision."""
+    return next((name for name in PACKAGES if (tree / name / "__init__.py").is_file()), PACKAGES[0])
+
+
 def _code_tree(ref: str, tmp: Path) -> Path:
     """Export a git revision's runtime tree; reuse the local YOLO weights (no download)."""
-    archive = subprocess.run(["git", "archive", ref, "src", "assets/fonts", "assets/models", "pyproject.toml"],
+    package = next((name for name in PACKAGES if subprocess.run(
+        ["git", "cat-file", "-e", f"{ref}:{name}/__init__.py"], cwd=ROOT).returncode == 0), None)
+    if package is None:
+        raise SystemExit(f"{ref}: no runtime package ({' or '.join(PACKAGES)})")
+    archive = subprocess.run(["git", "archive", ref, package, "assets/fonts", "assets/models", "pyproject.toml"],
                              cwd=ROOT, check=True, capture_output=True).stdout
     subprocess.run(["tar", "-x", "-C", str(tmp)], input=archive, check=True)
-    weights = ROOT / "yolo11n-seg.pt"
+    weights = ROOT / "assets/models/yolo11n-seg.pt"
     if not weights.is_file():
-        raise SystemExit("yolo11n-seg.pt is required in the checkout root; refusing a model download")
+        raise SystemExit("assets/models/yolo11n-seg.pt is required; refusing a model download")
+    # Older revisions only look for the weights in their working directory.
     shutil.copy2(weights, tmp / weights.name)
     return tmp
 
@@ -98,10 +113,13 @@ def render(args):
     with tempfile.TemporaryDirectory() as tmp:
         cwd = (args.runtime_directory.resolve() if args.runtime_directory else
                _code_tree(args.code_ref, Path(tmp)) if args.code_ref else ROOT)
+        package = _package(cwd)
         if args.working_changes:
             if not args.code_ref:
                 raise SystemExit('--working-changes requires --code-ref')
-            patch = subprocess.run(['git', 'diff', '--', 'src'], cwd=ROOT,
+            if package != _package(ROOT):
+                raise SystemExit('--working-changes needs a --code-ref with the same package name')
+            patch = subprocess.run(['git', 'diff', '--', package], cwd=ROOT,
                                    check=True, capture_output=True).stdout
             subprocess.run(['git', 'apply', '--'], cwd=cwd, input=patch, check=True)
         for w in selected:
@@ -109,7 +127,7 @@ def render(args):
             if not source.is_file():
                 raise SystemExit(f"{w['id']}: run 'prepare' first")
             target = (out / f"{w['id']}.mp4").resolve()
-            command = [sys.executable, "-m", "src", str(source), "-o", str(target), "--subtitle-mode", "creative",
+            command = [sys.executable, "-m", package, str(source), "-o", str(target), "--subtitle-mode", "creative",
                        "--caption-style-preset", args.template, "--no-ai-creative", "--no-ai-vision",
                        "--caption-diagnostics", *(["--preset", args.platform] if args.platform else [])]
             if args.fixed_speech:
@@ -122,9 +140,9 @@ def render(args):
 import json, sys
 from contextlib import ExitStack
 from unittest.mock import patch
-from src._0_media.identity import media_sha256
-from src._2_speech.canonical_speech import CanonicalSpeechPlan, CanonicalWord, SpeechProvenance
-from src.core.models import Word
+from magic_hour_subtitles._0_media.identity import media_sha256
+from magic_hour_subtitles._2_speech.canonical_speech import CanonicalSpeechPlan, CanonicalWord, SpeechProvenance
+from magic_hour_subtitles.core.models import Word
 data = json.loads(open(sys.argv.pop(1), encoding='utf-8').read())
 plan_only = sys.argv.pop(1) == 'plan-only'
 cache_path = sys.argv.pop(1)
@@ -141,15 +159,15 @@ provenance = SpeechProvenance(asr_engine='fixed-benchmark', asr_package_version=
 speech = CanonicalSpeechPlan('speech-plan.v1', 'en',
     tuple(CanonicalWord.from_legacy(i, word) for i, word in enumerate(words)), provenance)
 with ExitStack() as stack:
-    stack.enter_context(patch('src.pipeline.build_canonical_speech_plan', return_value=speech))
+    stack.enter_context(patch('magic_hour_subtitles.pipeline.build_canonical_speech_plan', return_value=speech))
     if plan_only:
-        stack.enter_context(patch('src.pipeline.compose', side_effect=lambda **kw: kw['output_path']))
+        stack.enter_context(patch('magic_hour_subtitles.pipeline.compose', side_effect=lambda **kw: kw['output_path']))
     if cache_path:
-        from src._1_understanding.analysis_cache import AnalysisCache
-        stack.enter_context(patch('src._1_understanding.vision.AnalysisCache',
+        from magic_hour_subtitles._1_understanding.analysis_cache import AnalysisCache
+        stack.enter_context(patch('magic_hour_subtitles._1_understanding.vision.AnalysisCache',
                                   return_value=AnalysisCache(cache_path)))
-    from src.cli import main
-    from src.pipeline import run_pipeline as run
+    from magic_hour_subtitles.cli import main
+    from magic_hour_subtitles.pipeline import run_pipeline as run
     def measured_run(config, **kwargs):
         def save(diagnostics):
             from dataclasses import asdict
@@ -161,10 +179,10 @@ with ExitStack() as stack:
                     degraded=p.degraded) for p in diagnostics.placement_plans])
             Path(config.output_video).with_suffix('.metrics.json').write_text(json.dumps(payload,indent=2))
         return run(config,diagnostics_callback=save,**kwargs)
-    stack.enter_context(patch('src.pipeline.run_pipeline', side_effect=measured_run))
+    stack.enter_context(patch('magic_hour_subtitles.pipeline.run_pipeline', side_effect=measured_run))
     main()
 """
-                command = [sys.executable, "-c", wrapper, str(speech),
+                command = [sys.executable, "-c", wrapper.replace(PACKAGES[0], package), str(speech),
                            'plan-only' if args.plan_only else 'export',
                            str(args.shared_analysis_cache.resolve()) if args.shared_analysis_cache else '',
                            *command[3:]]
@@ -263,10 +281,10 @@ def comparison_sheets(args):
 
 def accents(args):
     """Compare exported highlights against independently annotated stress words."""
-    from src.core.models import Caption, Word
-    from src._3_creative.planning.caption_analysis import analyze_captions
-    from src._2_speech.prominence import analyze_word_prominence
-    from src._2_speech.caption_chunker import spoken_phrase_ranges
+    from magic_hour_subtitles.core.models import Caption, Word
+    from magic_hour_subtitles._3_creative.planning.caption_analysis import analyze_captions
+    from magic_hour_subtitles._2_speech.prominence import analyze_word_prominence
+    from magic_hour_subtitles._2_speech.caption_chunker import spoken_phrase_ranges
     _, selected = windows(args.manifest, args.window)
     report = {}
     lines = ['# Acoustic stress and rendered highlights', '',
@@ -378,7 +396,7 @@ def competitors(args):
 
 
 def probe(args):
-    from src._5_render.export import validate_exported_video
+    from magic_hour_subtitles._5_render.export import validate_exported_video
     _, selected = windows(args.manifest, args.window)
     for w in selected:
         video = args.output / args.label / f"{w['id']}.mp4"
@@ -451,7 +469,7 @@ def main():
     p.add_argument('--shared-analysis-cache', type=Path,
                    help='Reuse a content-addressed sampled-analysis cache during fixed-speech comparisons')
     p.add_argument("--working-changes", action="store_true",
-                   help="Apply the uncommitted src diff to --code-ref (e.g. a separate template branch)")
+                   help="Apply the uncommitted runtime diff to --code-ref (e.g. a separate template branch)")
     p.add_argument("--fixed-speech", type=Path,
                    help="Directory of matching sealed plans; freeze words/times but recompute layout")
     p.add_argument('--plan-only', action='store_true',

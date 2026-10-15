@@ -5,15 +5,15 @@ from dataclasses import replace
 from pathlib import Path
 from PIL import ImageFont
 
-from src._3_creative.planning.caption_analysis import (
+from magic_hour_subtitles._3_creative.planning.caption_analysis import (
     analyze_captions,
     select_hero_emphasis_index,
 )
-from src._4_layout.layout import (
+from magic_hour_subtitles._4_layout.layout import (
     LayoutEngine,
     resolve_visual_config,
 )
-from src.core.models import (
+from magic_hour_subtitles.core.models import (
     Caption,
     CaptionPlan,
     CaptionStyle,
@@ -26,8 +26,8 @@ from src.core.models import (
     VideoInfo,
     Word,
 )
-from src._5_render.renderer import SubtitleRenderer
-from src._3_creative.style.styles import (
+from magic_hour_subtitles._5_render.renderer import SubtitleRenderer
+from magic_hour_subtitles._3_creative.style.styles import (
     EDITORIAL_STYLE_DEFAULTS,
     get_bundled_font_path,
     get_word_font_role,

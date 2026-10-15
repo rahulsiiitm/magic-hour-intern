@@ -22,7 +22,7 @@ from __future__ import annotations
 
 def test_execution_numpy_boolean_round_trip():
     import numpy as np
-    from src._3_creative.creative_plan_io import _execution_encode, _execution_decode
+    from magic_hour_subtitles._3_creative.creative_plan_io import _execution_encode, _execution_decode
     for value in (np.bool_(True), np.bool_(False)):
         encoded = _execution_encode(value)
         assert type(encoded) is bool
@@ -37,7 +37,7 @@ from typing import Any
 
 import pytest
 
-from src.core.models import (
+from magic_hour_subtitles.core.models import (
     Caption,
     CaptionPlan,
     CaptionStyle,
@@ -51,7 +51,7 @@ from src.core.models import (
     VideoInfo,
     Word,
 )
-from src._3_creative.creative_plan import (
+from magic_hour_subtitles._3_creative.creative_plan import (
     CREATIVE_PLAN_SCHEMA_VERSION,
     CreativeCaption,
     CreativePlan,
@@ -63,7 +63,7 @@ from src._3_creative.creative_plan import (
     deterministic_plan_id,
     validate_creative_plan,
 )
-from src._3_creative.creative_plan_io import (
+from magic_hour_subtitles._3_creative.creative_plan_io import (
     CreativePlanFingerprintError,
     CreativePlanSchemaError,
     MissingCreativePlanAssetError,
@@ -75,10 +75,10 @@ from src._3_creative.creative_plan_io import (
     resolve_creative_plan_assets,
     save_creative_plan,
 )
-from src._3_creative.motion.motion_sequence_plan import MotionSequencePlan, MotionTransition
-from src._3_creative.motion.motion_style_plan import MotionProvenance, MotionStylePlan
-from src._3_creative.planning.caption_analysis import analyze_captions
-from src._3_creative.planning.caption_treatment_director import (
+from magic_hour_subtitles._3_creative.motion.motion_sequence_plan import MotionSequencePlan, MotionTransition
+from magic_hour_subtitles._3_creative.motion.motion_style_plan import MotionProvenance, MotionStylePlan
+from magic_hour_subtitles._3_creative.planning.caption_analysis import analyze_captions
+from magic_hour_subtitles._3_creative.planning.caption_treatment_director import (
     AnimationProfileId,
     CaptionComposition,
     CaptionIntent,
@@ -88,8 +88,8 @@ from src._3_creative.planning.caption_treatment_director import (
     TypographyRole,
     VideoStyleBible,
 )
-from src._3_creative.planning.creative_plan_compiler import compile_creative_plan
-from src._3_creative.style.visual_style_plan import (
+from magic_hour_subtitles._3_creative.planning.creative_plan_compiler import compile_creative_plan
+from magic_hour_subtitles._3_creative.style.visual_style_plan import (
     BackingSpecification,
     ColorPalette,
     ContrastPolicy,
@@ -99,8 +99,8 @@ from src._3_creative.style.visual_style_plan import (
     VisualStylePlan,
     VisualStyleProvenance,
 )
-from src._3_creative.typography.typography import FONT_REGISTRY
-from src._4_layout.layout import resolve_visual_config
+from magic_hour_subtitles._3_creative.typography.typography import FONT_REGISTRY
+from magic_hour_subtitles._4_layout.layout import resolve_visual_config
 
 
 # ---------------------------------------------------------------------------

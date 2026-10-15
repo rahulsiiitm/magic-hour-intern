@@ -2,16 +2,16 @@
 
 import unittest
 
-from src._3_creative.semantics.phrase_prominence import (
+from magic_hour_subtitles._3_creative.semantics.phrase_prominence import (
     generate_phrase_candidates,
     resolve_caption_phrase_prominence,
     resolve_phrase_prominence,
 )
-from src._3_creative.style.style_profiles import ContentCategory
-from src._3_creative.planning.caption_analysis import analyze_captions
-from src._4_layout.caption_composition import CaptionCompositionPolicy
-from src._4_layout.layout import LayoutEngine, resolve_visual_config
-from src.core.models import Caption, CaptionPlan, FontRole, LayoutConfig, StyleConfig, VideoInfo, Word
+from magic_hour_subtitles._3_creative.style.style_profiles import ContentCategory
+from magic_hour_subtitles._3_creative.planning.caption_analysis import analyze_captions
+from magic_hour_subtitles._4_layout.caption_composition import CaptionCompositionPolicy
+from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_config
+from magic_hour_subtitles.core.models import Caption, CaptionPlan, FontRole, LayoutConfig, StyleConfig, VideoInfo, Word
 
 
 def _make_caption(text: str, duration: float = 0.35, start: float = 0.0) -> Caption:

@@ -13,7 +13,7 @@ from typing import Any, Callable
 if __package__ in {None, ""}:
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from src._0_media.ffmpeg import get_ffmpeg_version
+from magic_hour_subtitles._0_media.ffmpeg import get_ffmpeg_version
 from scripts.benchmark.utils import (
     load_manifest,
     repository_root,
