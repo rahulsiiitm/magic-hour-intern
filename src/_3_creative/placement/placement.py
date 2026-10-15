@@ -1253,8 +1253,14 @@ class PlacementPlanner:
                 else:
                     # Every position conflicts: prefer no hard occupancy, then
                     # least face presence and cost, then the smallest shift.
+                    # Shot-locked lines (Pastor) rank least face area covered
+                    # before cost: in a close-up every position touches the
+                    # face in every frame, and covering the head is worse than
+                    # sharing the band with soft occupancy.
                     least = min([primary_center, *centers], key=lambda c: (
-                        evaluate(c)[1] == "hard-occupancy", evaluate(c)[2], evaluate(c)[3],
+                        evaluate(c)[1] == "hard-occupancy", evaluate(c)[2],
+                        round(self._face_coverage(evaluate(c)[0], frames), 3) if lock_shot else 0.,
+                        evaluate(c)[3],
                         abs(c - primary_center)))
                     chosen, reason, degraded = evaluate(least), f"{blocked}-least-bad", True
                     held = None if least == primary_center else least
@@ -1369,6 +1375,23 @@ class PlacementPlanner:
 
         hits = sum(any(covered(box) for box in self._verified_faces(frame)) for frame in frames)
         return hits / len(frames)
+
+    def _face_coverage(self, placement, frames):
+        """Mean share of the most-covered verified face box under the padded block."""
+        if not frames:
+            return 0.
+        pad = READING_LINE_FACE_PADDING * min(self.video.width, self.video.height)
+        x0, y0 = placement.x - pad, placement.y - pad
+        x1, y1 = placement.x + placement.width + pad, placement.y + placement.height + pad
+
+        def share(box):
+            bx0, by0 = box[0] * self.video.width, box[1] * self.video.height
+            bx1, by1 = box[2] * self.video.width, box[3] * self.video.height
+            overlap = max(0., min(x1, bx1) - max(x0, bx0)) * max(0., min(y1, by1) - max(y0, by0))
+            return overlap / max(1., (bx1 - bx0) * (by1 - by0))
+
+        return sum(max((share(box) for box in self._verified_faces(frame)), default=0.)
+                   for frame in frames) / len(frames)
 
     def _subject_evidence(self, frames):
         """Resolve one local face envelope and a stable facing preference.

@@ -13,7 +13,7 @@ The public renderer-generation selector has been removed.
 | `milo` | tscaps Milo recreation: Lobster small words over a giant Anton difference-blended last word; landscape face-side composition | Conditional: revision 3 (readability); Studio and CLI; not production certified |
 | `ezra` | tscaps Ezra recreation: left-aligned Inter lines around one isolated Playfair Display word; landscape face-side composition | Conditional: revision 2 experiment; Studio and CLI; acceptance pending |
 | `glow_script` | VEED glow + script word recreation: one centred white Inter Bold line with a black bloom and an occasional Pinyon Script word | Conditional: revision 1 experiment; Studio and CLI; human review against the VEED export pending |
-| `pastor` | A huge yellow Anton headline on every block over short lower-case support, top reading line, pop-from-below headline motion | Conditional: revision 3 experiment; Studio and CLI; some tight close-ups still fall back onto the face |
+| `pastor` | A huge yellow Anton headline on every block over short lower-case support, top reading line, pop-from-below headline motion | Conditional: revision 3 experiment; Studio and CLI; a block spanning a cut from forbidden burned-in text can still cover the face |
 
 Status vocabulary: **stable** describes the established conventional mode;
 **conditional** requires the stated review or content constraints; **unstable**
@@ -594,6 +594,12 @@ reference recreation.
   conflict, including after landscape face-side adaptation. Any overlap above 1% of a confident face box is a
   conflict (`reading_line_face_overlap`; other reading-line templates keep the
   planner's 20%), so in portrait the block drops below a face in the top band.
+  When every position on the line conflicts (a close-up whose face fills the
+  band), the shot-locked line takes the position covering the least face area
+  among those without hard occupancy (`<conflict>-least-bad`, degraded), not
+  the top line over the forehead. Hard occupancy still outranks the face: a
+  block spanning a cut from a shot whose burned-in text forbids every lower
+  position keeps the clear top line even if it covers the face after the cut.
   Filler and headline stay in one block; the support rows are lower in frame
   only within it.
 - Landscape (`landscape_face_side`,
