@@ -300,7 +300,7 @@ def test_existing_landmarks_resolve_coarse_screen_facing_not_gaze():
 def test_prediction_runs_once_per_sampled_frame_and_cache_skips_inference(tmp_path):
     from unittest.mock import Mock, patch
     from magic_hour_subtitles._1_understanding.analysis_cache import AnalysisCache
-    from magic_hour_subtitles.core.models import VideoInfo
+    from magic_hour_subtitles.core.models import VideoInfo, resolve_bundled_reference
 
     source = tmp_path / 'source.mp4'
     source.write_bytes(b'synthetic source identity')
@@ -325,7 +325,8 @@ def test_prediction_runs_once_per_sampled_frame_and_cache_skips_inference(tmp_pa
         frames = analyzer.analyze(source, video)
         assert [frame.timestamp for frame in frames] == [0., .5]
         assert model.predict.call_count == len(frames) == 2
-        load_model.assert_called_once_with(config.model_name)
+        # Local weights in assets/models are preferred to a name YOLO would download.
+        load_model.assert_called_once_with(resolve_bundled_reference(config.model_name))
         capture.release.assert_called_once()
         assert analyzer.analyze(source, video) == frames
         assert analyzer.cache_hit
