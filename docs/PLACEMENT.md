@@ -123,3 +123,11 @@ clips validated repeatability and exports. ASUS recorded one forbidden collision
 for each spatiotemporal selector versus zero for legacy; Tom Holland recorded zero
 for all three. This is evidence against deleting the current default. Full metrics
 are generated locally under `benchmarks/generated/placement-cleanup/`.
+
+The 2026-10-15 all-eight run (372 captions per arm) confirmed the blocker:
+temporal spatiotemporal had duration-weighted face interference 0.09 versus 0.91
+for legacy, zero top/safe-area violations (legacy 226/20) and 8 ABA
+oscillations (legacy 17), but two forbidden collisions on ASUS versus one for
+legacy on dying_father, three degraded placements and 29.6 s versus 1.5 s of
+placement time. Legacy stays the default; resolving the ASUS collision is the
+remaining promotion condition.

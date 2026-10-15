@@ -169,6 +169,25 @@ scratch files after cancellation/failure; only completed artifacts are published
 Model caches are released when each job exits, so successive Studio jobs pay
 model startup costs. Persistent model and vision caches can still be reused.
 
+### Fixed behavior defaults
+
+Integrators get the behavior measured on the eight canonical clips on
+2026-10-15 (all eight exports passed integrity checks):
+
+- **Segmentation: greedy chunker (`phrase_aware_chunking=False`).** Phrase-aware
+  chunking had marginally fewer too-fast (181 vs 189) and too-brief (74 vs 77)
+  captions but nearly double the weak line endings (17 vs 9) over 377/383
+  captions, so it is not the default.
+- **Placement: `legacy` engine.** `spatiotemporal` (temporal selector) cut face
+  interference about tenfold, removed top/safe-area violations and halved
+  oscillation, but recorded two forbidden source-text collisions on ASUS
+  (legacy: one, on another clip), three degraded placements, and about 20x the
+  placement time. Promotion requires no forbidden-collision regression, so it
+  remains opt-in (`placement_engine="spatiotemporal"`).
+
+Both measurements are reproducible with `audit_chunkers` and
+`evaluate_spatiotemporal_placement` (see [BENCHMARKING.md](BENCHMARKING.md)).
+
 ### Determinism
 
 With `ai_creative=False` and `ai_vision=False` the same input, configuration and
