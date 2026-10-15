@@ -257,6 +257,7 @@ class _PipelineRun:
     planner_type: str = "fixed"
     placement_plans: list[PlacementPlan] = field(default_factory=list)
     occlusion_decisions: list[OcclusionDecision] = field(default_factory=list)
+    keyword_card_compositor: dict = field(default_factory=dict)
     states: list = field(default_factory=list)
     creative_context: CreativeContext | None = None
     creative_plan: object = None
@@ -668,6 +669,9 @@ def _resolve_visual_style(run: _PipelineRun) -> None:
     )
     _apply_normal_mode_guard(run)
     _capitalize_opening_word(run)
+    if run.template_selection is not None and run.template_selection.template.keyword_card_grammar:
+        from magic_hour_subtitles._3_creative.style.keyword_card_treatments import sentence_case_words
+        run.words = sentence_case_words(run.words)
     _apply_caption_styling(run)
     run.portrait = is_portrait(run.video_info)
     if run.config.caption_diagnostics:
@@ -967,6 +971,8 @@ def _plan_and_approve_layout(run: _PipelineRun) -> None:
         else:
             _validate_state_coverage(run.words, run.states)
         _plan_occlusion(run)
+        if run.template_selection is not None and run.template_selection.template.keyword_card_grammar:
+            _apply_keyword_cards(run)
         if config.caption_diagnostics:
             _print_layout_diagnostics(run)
     else:
@@ -1908,6 +1914,22 @@ def _plan_occlusion(run: _PipelineRun) -> None:
         )
 
 
+def _apply_keyword_cards(run: _PipelineRun) -> None:
+    """Add the lime card layer after the subtitle line's safety approval."""
+    from math import ceil, floor
+    from magic_hour_subtitles._3_creative.style.keyword_card_treatments import plan_keyword_cards
+    video, layout = run.video_info, run.resolved_layout
+    # The same safe rectangle the final geometry gate measures against.
+    safe = LayoutEngine(video, run.resolved_style, layout).constraints.safe_area
+    bounds = (ceil(max(0, layout.margin_x, safe.left)), ceil(max(0, layout.margin_y, safe.top)),
+              floor(min(video.width, video.width - layout.margin_x, safe.right)),
+              floor(min(video.height, video.height - layout.margin_y, safe.bottom)))
+    run.states, run.keyword_card_compositor, records = plan_keyword_cards(
+        run.states, run.plans, run.word_prominence or (), video, run.analyses or [], bounds,
+        run.resolved_style)
+    run.creative_diagnostics["keyword_cards"] = records
+
+
 def _print_layout_diagnostics(run: _PipelineRun) -> None:
     plans, placement_plans = run.plans, run.placement_plans
     _print_dynamic_stage_diagnostics(
@@ -2075,6 +2097,8 @@ def _seal_creative_plan(run: _PipelineRun) -> None:
             mask_dilate=config.behind_subject_mask_dilate,
             mask_blur=config.behind_subject_mask_blur,
             occlusion_diagnostics=config.caption_diagnostics)
+    if run.keyword_card_compositor:
+        compositor_settings = {**compositor_settings, **run.keyword_card_compositor}
     if template_selection is not None and template_selection.template.keyframe_motion:
         # Saved with the plan, so replay exports on the same exact clock.
         compositor_settings = {**compositor_settings, "frame_exact_output": True}
@@ -2090,7 +2114,7 @@ def _seal_creative_plan(run: _PipelineRun) -> None:
         video_info=run.video_info, source_video=run.input_path, composition=run.composition_policy,
         safety={key: creative_diagnostics[key] for key in
             ("contrast_adaptations", "local_readability", "block_readability", "cut_tail_trimming",
-             "subject_palette", "final_geometry")
+             "subject_palette", "final_geometry", "keyword_cards")
             if key in creative_diagnostics}, compositor=compositor_settings, visual_style=run.visual_style_plan,
         speech_provenance=creative_diagnostics.get("speech"))
     run.states = list(run.creative_plan.approved_states)

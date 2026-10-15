@@ -115,6 +115,10 @@ class CaptionTemplateSpec:
     # Reading line centred on the single verified face's column (not the
     # frame) and allowed to overlay that face. False keeps it frame-centred.
     reading_line_face_column: bool = False
+    # A lime card behind the speaker repeating each block's most prominent
+    # word (magic_hour_subtitles._3_creative.style.keyword_card_treatments).
+    # False leaves every existing template unchanged.
+    keyword_card_grammar: bool = False
 
 
 LAUNCH_TEMPLATE_IDS = ("redline_kinetic", "sara")
@@ -308,7 +312,39 @@ TEMPLATE_CATALOG["glow_script"] = CaptionTemplateSpec(
         provenance=MotionProvenance(source="preset", reasons=("template:glow_script",))),
 )
 
+# Experiment (VEED reference recreation). Owner: lime card experiment branch
+# (codex/veed-lime-card-experiment). Recreates and improves VEED's "lime
+# keyword card" export of assets/inputs/smriti_mandhana_emotions_interview_clip.mp4:
+# a white bottom subtitle line plus a huge lime card behind the speaker
+# showing the block's most prominent word. Status: CLI only
+# (--caption-style-preset lime_card, CLI_ONLY_TEMPLATE_IDS); deliberately
+# outside EXPERIMENTAL_TEMPLATE_IDS, so Studio does not offer it.
+# Exit: PROMOTE after founder review of the VEED comparison, otherwise DELETE
+# the entry, preset and keyword_card_treatments.
+TEMPLATE_CATALOG["lime_card"] = CaptionTemplateSpec(
+    "lime_card", CAPTION_STYLE_PRESETS[CaptionStylePresetName.LIME_CARD], "Lime Card",
+    version=1, listed=False, max_lines=1,
+    default_placement=PlacementPolicyType.BOTTOM_CENTER_SAFE,
+    preferred_regions=("bottom-center",),
+    font_height_ratio=.04, landscape_font_height_ratio=.052,
+    # A few words at a time on one line.
+    clause_char_limits=(0, 30), max_block_words=5,
+    reading_line_placement=True, reading_line_anchor=("bottom", .9), hold_gap_seconds=.6,
+    block_readability=True, keyword_card_grammar=True,
+    emphasis_threshold=float("inf"), emphasis_fraction=0.,
+    motion=MotionStylePlan(caption_enter_enabled=False,
+        caption_enter_scale_start=1., caption_enter_y_offset_ratio=0.,
+        word_reveal_duration_ms=0., highlight_reveal_duration_ms=0.,
+        normal_reveal_scale=1., highlight_reveal_scale=1.,
+        highlight_reveal_kind="fade", word_reveal_delay_ms=0, perceptual_word_offset_ms=0,
+        provenance=MotionProvenance(source="preset", reasons=("template:lime_card",))),
+)
+
 TEMPLATE_CATALOG["normal-subtitle"] = replace(TEMPLATE_CATALOG["normal-subtitle"], label="Normal")
+
+# Experiments reachable only through the CLI's --caption-style-preset; never
+# offered in Studio or the HQ integration.
+CLI_ONLY_TEMPLATE_IDS = ("lime_card",)
 
 # Every manual template Studio and the CLI offer: launch templates first, then
 # experiments (Studio marks those as experiments).

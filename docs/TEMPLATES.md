@@ -13,6 +13,7 @@ The public renderer-generation selector has been removed.
 | `milo` | tscaps Milo recreation: Lobster small words over a giant Anton difference-blended last word; landscape face-side composition | Conditional: revision 3 (readability); Studio and CLI; not production certified |
 | `ezra` | tscaps Ezra recreation: left-aligned Inter lines around one isolated Playfair Display word; landscape face-side composition | Conditional: revision 2 experiment; Studio and CLI; acceptance pending |
 | `glow_script` | VEED glow + script word recreation: one centred white Inter Bold line with a black bloom and an occasional Pinyon Script word | Conditional: revision 1 experiment; Studio and CLI; human review against the VEED export pending |
+| `lime_card` | VEED lime keyword card recreation: a white bottom subtitle line plus a huge lime card behind the speaker repeating the block's keyword | Experiment, CLI only (`CLI_ONLY_TEMPLATE_IDS`): not in Studio or the HQ integration; founder review against the VEED export pending |
 | `pastor` | A huge yellow Anton headline on every block over short lower-case support, top reading line, pop-from-below headline motion | Conditional: revision 3 experiment; Studio and CLI; a block spanning a cut from forbidden burned-in text can still cover the face |
 
 Status vocabulary: **stable** describes the established conventional mode;
@@ -22,7 +23,8 @@ has known unresolved behavior failures. These labels do not certify every input.
 `style/template_registry.py` owns identity, revisions, product labels,
 placement vocabulary, composition and motion. `MANUAL_TEMPLATE_IDS` (launch
 templates, then `EXPERIMENTAL_TEMPLATE_IDS`) is the one list Studio and the CLI
-offer; Studio marks experiments. Landscape face-side templates are placed by
+offer; Studio marks experiments. `CLI_ONLY_TEMPLATE_IDS` are experiments
+reachable only through `--caption-style-preset`. Landscape face-side templates are placed by
 the grammar planner `template_adaptation.landscape_face_side_planner` returns,
 and every face-side placement then passes the shared readable-type floor
 (`resolved_caption_fit.below_readable_floor`, 4.5% of frame height) or keeps
@@ -715,6 +717,52 @@ guard. A block that the next block would replace sooner joins a neighboring
 block within the character budget and the one-second hold-gap limit. The guard
 runs again after the word-count split, which can otherwise recreate a flash.
 Words and speech timestamps never change.
+
+## Lime card (VEED reference recreation, CLI-only experiment)
+
+Recreates and improves VEED's "lime keyword card" captions from VEED's
+unedited export of `assets/inputs/smriti_mandhana_emotions_interview_clip.mp4`
+(frame-aligned with the source). Owner module:
+`style/keyword_card_treatments.py`; preset `LIME_CARD`; branch
+`codex/veed-lime-card-experiment` only.
+
+- Two simultaneous layers. The subtitle line is an ordinary reading line
+  (white Inter SemiBold, one line of at most 5 words / 30 characters,
+  bottom-centred, sentence case including the pronoun "I"). After its
+  placement, contrast and readability approval, the card pass adds a lime
+  (#B6FF3A) card, a resolved decoration line, carrying the block's keyword in
+  black Inter Black Italic (bundled 28pt cut). The keyword stays in the
+  subtitle line too.
+- Keyword: the block's prominence winner (`analyze_word_prominence`) among
+  content words: never the stress-margin words prominence already treats as
+  weak ("very", "will", "that") nor fillers, light verbs and contractions
+  (`NON_CARD_WORDS`). A short lead word ("i", "of", "not", ...) joins it
+  ("of course"). A block without a content word has no card.
+- Timing: the card appears on the keyword's spoken onset and leaves with its
+  phrase (the block's last subtitle state); at least 0.6 s, never overlapping
+  the next card.
+- Fit: measured ink box plus .14em/.07em padding inside the platform safe
+  area (the rectangle the final geometry gate uses). Nominal size 34% of the
+  frame height, shrunk to fit; never below 12%.
+- Occlusion: candidates run largest first (sizes 1 to .4 of nominal; centred,
+  left, right; VEED's band at 12% of the height, then the top of the safe
+  area). The card is drawn behind the person mask (compositor headline blocks,
+  confidence-gated masks, continuity check) at the first candidate where no
+  letter loses more than 25% of its ink (90th percentile over the card's
+  life). A whole-word share was rejected: 14% of a word was enough to erase
+  its first letter. Without a legible fit, the card is drawn in front only
+  where it covers no detected face/head; otherwise that phrase has no card.
+  Card words are drawn flat (no shadow, outline or backplate) via the headline
+  block's optional `card_states`. Each card's decision is sealed in the plan's
+  `keyword_cards` safety record.
+- Contrast: the subtitle line takes the engine's adaptive backing (local
+  readability, unified per block) instead of a 1-2 px edge.
+
+Evaluation: `scripts/benchmark/evaluate_keyword_card.py` (occlusion, onset lag
+and subtitle contrast against a frame-aligned competitor export); evidence
+under `benchmarks/generated/2026-10-15/lime-card-*` (ignored). Exit: PROMOTE
+after founder review, otherwise DELETE the entry, preset, treatment module,
+`card_states` support and evaluation script.
 
 ## Keyframe motion (experiment)
 

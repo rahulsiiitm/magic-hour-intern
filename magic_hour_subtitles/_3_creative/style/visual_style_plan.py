@@ -346,11 +346,14 @@ def resolve_visual_style_plan(
     # with its always-on difference anchor, are their readability device; no
     # adaptive shadow, edge or backing, so support never switches on per word.
     authored_support = provenance.preset_name in ("sara", "glow_script", "milo")
+    # Lime card's thin subtitle line crosses light clothing and props, where a
+    # 1-2 px edge is not enough; it takes the adaptive backing instead.
+    backing_only = provenance.preset_name == "lime_card"
     contrast_policy = ContrastPolicy(
         mode="large_display" if large_display else "safety_only",
         target_contrast_ratio=3. if large_display else 4.5,
         allow_shadow_strengthening=not authored_support,
-        allow_edge_strengthening=not (no_edge or large_display or authored_support),
+        allow_edge_strengthening=not (no_edge or large_display or authored_support or backing_only),
         # Tier 3 emergency backing: enabled for extreme bright / blown-out backgrounds
         # (mean_luma >= 225 or worst_luma >= 245). Activates a subtle dark backplate
         # to restore readability when Tier 0-2 adaptations are insufficient.
