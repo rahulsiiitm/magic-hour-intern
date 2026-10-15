@@ -4,16 +4,19 @@ Evaluation-only tooling; production never imports it. Windows come from
 ``benchmarks/manifests/visual/template_windows.json``. Every render goes through
 the production CLI, optionally from another git revision (``--code-ref``), so
 before/after comparisons use the real pipeline of each revision. Outputs stay
-under the ignored ``benchmarks/generated/`` tree.
+under the ignored ``benchmarks/generated/`` tree, organized by date: prepared
+windows in ``inputs/template-windows/`` and each run in ``<YYYY-MM-DD>/<label>/``.
+``render`` dates a bare label with today's date; other commands take the dated
+label it prints. Comparisons and sheets are written inside the "after" run.
 
     python -m scripts.benchmark.evaluate_template_windows prepare
     python -m scripts.benchmark.evaluate_template_windows render --label rev7 --code-ref 9b1a578
     python -m scripts.benchmark.evaluate_template_windows render --label rev8
-    python -m scripts.benchmark.evaluate_template_windows sheets --label rev8
-    python -m scripts.benchmark.evaluate_template_windows compare --before rev7 --after rev8
-    python -m scripts.benchmark.evaluate_template_windows accents --labels rev7 rev8
-    python -m scripts.benchmark.evaluate_template_windows competitors --label rev8 --times 1.4 3.5 5.6 9.4
-    python -m scripts.benchmark.evaluate_template_windows probe --label rev8
+    python -m scripts.benchmark.evaluate_template_windows sheets --label 2026-10-15/rev8
+    python -m scripts.benchmark.evaluate_template_windows compare --before 2026-10-15/rev7 --after 2026-10-15/rev8
+    python -m scripts.benchmark.evaluate_template_windows accents --labels 2026-10-15/rev7 2026-10-15/rev8
+    python -m scripts.benchmark.evaluate_template_windows competitors --label 2026-10-15/rev8 --times 1.4 3.5 5.6 9.4
+    python -m scripts.benchmark.evaluate_template_windows probe --label 2026-10-15/rev8
 
 A zero exit code is not visual acceptance; review the sheets and videos.
 """
@@ -25,6 +28,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from datetime import date
 from pathlib import Path
 
 ROOT = next(p for p in Path(__file__).resolve().parents if (p / "pyproject.toml").is_file())
@@ -34,7 +38,8 @@ from src._0_media.ffmpeg import get_ffmpeg_exe, get_video_info, get_video_stream
 from src._0_media.identity import media_sha256  # noqa: E402
 
 MANIFEST = ROOT / "benchmarks/manifests/visual/template_windows.json"
-OUTPUT = ROOT / "benchmarks/generated/template-windows"
+OUTPUT = ROOT / "benchmarks/generated"
+INPUTS = OUTPUT / "inputs/template-windows"
 PHONE_WIDTH = {"portrait": 220, "landscape": 390}  # approximate on-phone display width
 
 
@@ -48,7 +53,7 @@ def windows(manifest: Path, only: list[str] | None):
 
 def prepare(args):
     data, selected = windows(args.manifest, args.window)
-    folder = args.output / "inputs"
+    folder = args.inputs
     folder.mkdir(parents=True, exist_ok=True)
     for w in selected:
         source = ROOT / w["source"]
@@ -85,8 +90,11 @@ def render(args):
     if args.plan_only and not args.fixed_speech:
         raise SystemExit('--plan-only requires --fixed-speech')
     _, selected = windows(args.manifest, args.window)
+    if "/" not in args.label:
+        args.label = f"{date.today().isoformat()}/{args.label}"
     out = args.output / args.label
     out.mkdir(parents=True, exist_ok=True)
+    print("run", args.label)
     with tempfile.TemporaryDirectory() as tmp:
         cwd = (args.runtime_directory.resolve() if args.runtime_directory else
                _code_tree(args.code_ref, Path(tmp)) if args.code_ref else ROOT)
@@ -97,7 +105,7 @@ def render(args):
                                    check=True, capture_output=True).stdout
             subprocess.run(['git', 'apply', '--'], cwd=cwd, input=patch, check=True)
         for w in selected:
-            source = (args.output / "inputs" / f"{w['id']}.mp4").resolve()
+            source = (args.inputs / f"{w['id']}.mp4").resolve()
             if not source.is_file():
                 raise SystemExit(f"{w['id']}: run 'prepare' first")
             target = (out / f"{w['id']}.mp4").resolve()
@@ -209,7 +217,7 @@ def sheets(args):
 
 def compare(args):
     _, selected = windows(args.manifest, args.window)
-    out = args.output / "compare"
+    out = args.output / args.after / "compare"
     out.mkdir(parents=True, exist_ok=True)
     font = str(ROOT / "assets/fonts/Inter/static/Inter_24pt-Bold.ttf").replace("\\", "/").replace(":", "\\:")
     for w in selected:
@@ -219,7 +227,7 @@ def compare(args):
         stack = "hstack" if w["orientation"] == "portrait" else "vstack"
         graph = (f"[0:v]{label % args.before.upper()}[a];[1:v]{label % args.after.upper()}[b];"
                  f"[a][b]{stack}=inputs=2[v]")
-        target = out / f"{w['id']}_{args.before}_vs_{args.after}.mp4"
+        target = out / f"{w['id']}_{Path(args.before).name}_vs_{Path(args.after).name}.mp4"
         run_ffmpeg("-y", "-i", str(args.output / args.before / f"{w['id']}.mp4"),
                    "-i", str(args.output / args.after / f"{w['id']}.mp4"), "-filter_complex", graph,
                    "-map", "[v]", "-map", "1:a?", "-c:v", "libx264", "-crf", "18", "-pix_fmt", "yuv420p",
@@ -231,7 +239,7 @@ def comparison_sheets(args):
     """Compare changed layouts at identical caption clocks, including brief blocks."""
     from PIL import ImageDraw
     _, selected = windows(args.manifest, args.window)
-    out = args.output / 'sheets'
+    out = args.output / args.after / 'sheets'
     out.mkdir(parents=True, exist_ok=True)
     for window in selected:
         frames = []
@@ -267,7 +275,7 @@ def accents(args):
              'Duration is normalized per estimated syllable for ranking. '
              'Speech times are frozen to the first label; all labels must match.', '']
     for w in selected:
-        source = args.output / 'inputs' / f"{w['id']}.mp4"
+        source = args.inputs / f"{w['id']}.mp4"
         source_hash = media_sha256(source)
         if w.get('window_sha256') and source_hash != w['window_sha256']:
             raise ValueError(f"{w['id']}: source differs from the manifest window")
@@ -342,7 +350,7 @@ def accents(args):
         if annotations:
             lines += ['Hand-label agreement: ' + ', '.join(
                 f'{label} {agreement[label]}/{len(rows)}' for label in args.labels) + '.', '']
-    path = args.output / f"accents_{'_vs_'.join(args.labels)}.json"
+    path = args.output / args.labels[-1] / f"accents_{'_vs_'.join(Path(l).name for l in args.labels)}.json"
     path.write_text(json.dumps(report, indent=1), encoding="utf-8")
     path.with_suffix('.md').write_text('\n'.join(lines),encoding='utf-8')
     print(path)
@@ -366,7 +374,7 @@ def competitors(args):
                 draw.rectangle((0, 0, image.width, 14), fill=(0, 0, 0))
                 draw.text((3, 1), f"{name}  source {w['start'] + time:.2f}s", fill=(255, 255, 0))
                 tiles.append(image)
-        _tile(tiles, len(columns), args.output / f"{w['id']}_{args.label}_competitors.png")
+        _tile(tiles, len(columns), args.output / args.label / f"{w['id']}_competitors.png")
 
 
 def probe(args):
@@ -418,7 +426,7 @@ def placement_report(args):
         lines += [f"| {r['block']} | {r['start']:.2f}s | {r['side']} | {r['line_y']:.1f} / {r['line_y_fraction']:.1%} | {r['block_height']} | {r['reason']} | {r['fallback_reason'] if r['degraded'] else '-'} | {r['text'].replace('|','/')} |" for r in rows]
         lines += ["",f"[Video]({(folder / (window['id']+'.mp4')).resolve().as_posix()})",""]
         lines += [f"[Comparison: {p.stem}]({p.resolve().as_posix()})" for p in
-                  sorted((args.output/'compare').glob(f"{window['id']}_*_vs_{args.label}.mp4"))]
+                  sorted((args.output/args.label/'compare').glob(f"{window['id']}_*_vs_{Path(args.label).name}.mp4"))]
         lines += ["",f"![Phone sheet]({(folder / (window['id']+'_sheet.png')).resolve().as_posix()})",""]
         print(window['id'],len(changes),'changes',changes)
     (folder/'placement-report.json').write_text(json.dumps(report,indent=2),encoding='utf-8')
@@ -430,6 +438,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--manifest", type=Path, default=MANIFEST)
     parser.add_argument("--output", type=Path, default=OUTPUT)
+    parser.add_argument("--inputs", type=Path, default=INPUTS, help="Prepared window clips")
     parser.add_argument("--window", action="append", help="Limit to one window id (repeatable)")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("prepare", help="Cut manifest windows from verified sources")
