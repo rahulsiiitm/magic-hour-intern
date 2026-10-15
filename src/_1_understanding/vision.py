@@ -16,7 +16,7 @@ from src._1_understanding.analysis_cache import (
     AnalysisCache,
     build_analysis_manifest,
 )
-from src.core.models import FrameAnalysis, FrameChromaticEvidence, VideoInfo, VisionConfig
+from src.core.models import FrameAnalysis, FrameChromaticEvidence, VideoInfo, VisionConfig, resolve_bundled_reference
 
 
 def derive_upper_person_region(person_map: Any) -> Any:
@@ -197,7 +197,7 @@ class VisionAnalyzer:
             from ultralytics import YOLO
         except ImportError as exc:
             raise RuntimeError(
-                "Smart placement requires ultralytics, opencv-python-headless, and numpy."
+                "Smart placement requires ultralytics, opencv-python, and numpy."
             ) from exc
 
         started = time.perf_counter()
@@ -208,7 +208,7 @@ class VisionAnalyzer:
             f"cuda:{requested_device}" if isinstance(requested_device, int)
             else str(requested_device)
         )
-        model = YOLO(self.config.model_name)
+        model = YOLO(resolve_bundled_reference(self.config.model_name))
         capture = cv2.VideoCapture(str(path))
         if not capture.isOpened():
             del model
@@ -237,7 +237,7 @@ class VisionAnalyzer:
 
         face_detector = None
         if self.config.face_detection:
-            model_path = Path(self.config.face_model_path)
+            model_path = Path(resolve_bundled_reference(self.config.face_model_path))
             if model_path.exists():
                 try:
                     face_detector = cv2.FaceDetectorYN.create(

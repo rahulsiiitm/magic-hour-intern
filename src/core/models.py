@@ -185,9 +185,32 @@ class CaptionPlan:
         ]
 
 
+_REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
+
+
+def resolve_bundled_reference(reference: str) -> str:
+    """Resolve a relative model/asset path independently of the working directory.
+
+    A relative path that exists from the working directory keeps that meaning;
+    otherwise the copy in this source checkout (``assets/models``, local YOLO
+    weights) is used. Anything else, such as an Ultralytics model name it may
+    download, is returned unchanged so the existing fallbacks still apply.
+    """
+    path = Path(reference)
+    if path.is_absolute() or path.exists():
+        return reference
+    bundled = _REPOSITORY_ROOT / path
+    return str(bundled) if bundled.exists() else reference
+
+
 @dataclass(frozen=True)
 class VisionConfig:
-    """Small, Colab-friendly controls for sampled frame analysis."""
+    """Small, Colab-friendly controls for sampled frame analysis.
+
+    Relative ``model_name``/``face_model_path`` resolve through
+    ``resolve_bundled_reference``, so callers outside the repository root still
+    use the bundled YuNet model instead of silently losing face detection.
+    """
 
     model_name: str = "yolo11n-seg.pt"
     analysis_fps: float = 7.5
