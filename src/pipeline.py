@@ -82,6 +82,7 @@ from src._1_understanding.occupancy import (
 )
 from src._1_understanding.analysis_bundle import AnalysisBundle, build_analysis_bundle
 from src.core.pipeline_support import (
+    ProgressCallback,
     _export_srt,
     _notify,
     _print_caption_diagnostics,
@@ -128,7 +129,6 @@ from src._1_understanding.analysis_cache import MANIFEST_SCHEMA_VERSION
 from src._1_understanding.vision import VisionAnalyzer, smart_placement_dependencies_available
 
 
-ProgressCallback = Callable[[str, int, int], None]
 DiagnosticsCallback = Callable[[PipelineDiagnostics], None]
 
 
