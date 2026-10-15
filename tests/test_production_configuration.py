@@ -272,12 +272,14 @@ class ProductionConfigurationTests(unittest.TestCase):
                  patch("magic_hour_subtitles.pipeline.run_pipeline") as mock_run, \
                  patch("magic_hour_subtitles.cli._default_font_path", return_value="font.ttf"):
                 mock_info.return_value = VideoInfo(1920, 1080, 30.0, 10.0)
-                result = runner.invoke(main, [str(input_file), "-o", str(output_file)])
+                result = runner.invoke(main, [str(input_file), "-o", str(output_file),
+                                              "--vision-cache-dir", str(Path(tmpdir) / "vision-cache")])
 
                 self.assertEqual(result.exit_code, 0, msg=result.output)
                 passed_config = mock_run.call_args[0][0]
                 self.assertEqual(passed_config.creative_local_model, "llama3.2")
                 self.assertEqual(passed_config.creative_local_vision_model, "moondream")
+                self.assertEqual(passed_config.vision.cache_dir, Path(tmpdir) / "vision-cache")
 
     def test_python_api_uses_same_defaults(self):
         """Python API PipelineConfig has identical model defaults as CLI."""

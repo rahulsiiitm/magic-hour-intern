@@ -20,7 +20,7 @@ from magic_hour_subtitles.core.models import FrameAnalysis, VideoInfo, VisionCon
 
 
 MANIFEST_SCHEMA_VERSION = "analysis-manifest.v1"
-CACHE_FORMAT_VERSION = "frame-analysis-npz.v1"
+CACHE_FORMAT_VERSION = "frame-analysis-npz.v2"
 VISION_ANALYZER_VERSION = "vision-analyzer.v4"
 DEFAULT_CACHE_DIR = Path(".cache/vision_analyses")
 _CACHE_ARTIFACT_PATTERN = re.compile(r"[0-9a-f]{64}\.(?:npz|json)")
@@ -197,8 +197,9 @@ class _ManifestMismatch(ValueError):
 class AnalysisCache:
     """Safe local NPZ store for complete ``FrameAnalysis`` replay."""
 
-    def __init__(self, root: str | Path = DEFAULT_CACHE_DIR) -> None:
-        self.root = Path(root)
+    def __init__(self, root: str | Path | None = None) -> None:
+        self.root = Path(root if root is not None else
+                         os.environ.get("MAGIC_HOUR_VISION_CACHE_DIR") or DEFAULT_CACHE_DIR)
 
     def data_path(self, key: str) -> Path:
         return self.root / f"{key}.npz"
@@ -324,7 +325,10 @@ class AnalysisCache:
                     "product_boxes": frame.product_boxes,
                     "chroma": asdict(frame.chroma) if getattr(frame, "chroma", None) is not None else None,
                 }
-                rows.append(_canonical(row))
+                # Rows keep full float precision: JSON floats round-trip exactly,
+                # so a cache hit replays bit-identical evidence. Only manifest
+                # identity is rounded, to keep cache keys stable.
+                rows.append(row)
                 for field in _MAP_FIELDS:
                     value = getattr(frame, field)
                     if value is not None:

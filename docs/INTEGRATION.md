@@ -122,9 +122,12 @@ final_path = run_pipeline(config)
   running from outside the repository: all 302 registered fonts resolve, face
   detection loads, a live Sara render exports, and a plan sealed by a checkout
   replays pixel-identically.
-- The sampled-vision cache defaults to `.cache/vision_analyses` relative to the
-  process working directory. Run each worker in a directory it owns, or expect
-  that cache to be written there.
+- Set `VisionConfig(cache_dir=...)`, CLI `--vision-cache-dir`, or
+  `MAGIC_HOUR_VISION_CACHE_DIR` for a worker-owned sampled-vision cache directory,
+  in that precedence order. The unchanged fallback is `.cache/vision_analyses`
+  relative to the process working directory. Storage location does not change
+  cache identity or caption decisions. Cache hits preserve full float precision;
+  older rounded cache entries are missed and can be explicitly purged.
 - GPU is optional; the CUDA cache is released after visual analysis
   (`_release_gpu_cache`). ASR and alignment models stay cached per process
   (`functools.lru_cache`), so a long-lived worker keeps them in memory.

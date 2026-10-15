@@ -270,6 +270,8 @@ def _default_font_path() -> str:
               help="Opt in to measured spatiotemporal placement; NORMAL keeps its existing route.")
 @click.option("--placement-selector", type=click.Choice(["greedy", "temporal"]), default="temporal", show_default=True)
 @click.option("--experimental-portrait-candidates", is_flag=True, help="Evaluation only: permit non-upper portrait side/relational proposals.")
+@click.option("--vision-cache-dir", type=click.Path(file_okay=False, path_type=Path), default=None,
+              help="Frame-analysis cache directory (or MAGIC_HOUR_VISION_CACHE_DIR).")
 def main(
     input_video: str,
     output_video: str | None,
@@ -323,6 +325,7 @@ def main(
     placement_engine: str,
     placement_selector: str,
     experimental_portrait_candidates: bool,
+    vision_cache_dir: Path | None,
 ) -> None:
     """Generate animated subtitles for a video.
 
@@ -331,7 +334,7 @@ def main(
     """
     from magic_hour_subtitles._0_media.ffmpeg import get_ffmpeg_exe, get_ffmpeg_version, get_video_info
     from magic_hour_subtitles._4_layout.layout import resolve_visual_config
-    from magic_hour_subtitles.core.models import LayoutConfig, PipelineConfig, StyleConfig
+    from magic_hour_subtitles.core.models import LayoutConfig, PipelineConfig, StyleConfig, VisionConfig
     from .pipeline import run_pipeline
     from magic_hour_subtitles._3_creative.style.presets import resolve_preset
     from magic_hour_subtitles._3_creative.style.style_resolver import CaptionStyleMode, style_flags
@@ -457,6 +460,7 @@ def main(
         output_video=output_path,
         style=style,
         layout=layout_cfg,
+        vision=VisionConfig(cache_dir=vision_cache_dir),
         language=language,
         whisper_prompt=whisper_prompt,
         transcript_path=transcript_path,

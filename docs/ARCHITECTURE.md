@@ -69,6 +69,10 @@ tail. No speech is repeated or removed to repair the duration discrepancy.
 Source-text occupancy shares the existing vision sampling pass. A bounded
 960px luma map preserves lettering independently of the smaller subject/clutter
 maps; the analysis manifest version invalidates caches that lack this evidence.
+A cache hit replays the stored frame evidence at full float precision, so it is
+bit-identical to a fresh analysis; only manifest identity fields are rounded to
+keep cache keys stable. Changing the stored row encoding bumps the cache format
+version, which changes the key and forces re-analysis.
 The default occupancy registry groups aligned glyphs with OpenCV and tracks
 their time-bounded envelopes before placement. Layer 3 consumes these through
 the existing face/text exclusions; Layer 4 retains measurement and fitting
@@ -203,7 +207,9 @@ inside the repository. Resolved paths prevent traversal and escaping symlinks;
 external footage must be uploaded before generation. Configuration is validated
 before queuing, and worker initialization is covered by terminal-state cleanup.
 
-Engine diagnostics use package logging with no library console handler.
+Engine diagnostics use package logging with no library console handler. Vision
+cache storage is configurable through `VisionConfig.cache_dir`, the CLI or
+`MAGIC_HOUR_VISION_CACHE_DIR`; location is excluded from analysis identity.
 
 Multipart uploads stream a single file part into a private temporary file,
 excluding boundaries and other fields. Only complete, probed video is published;
