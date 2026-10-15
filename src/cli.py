@@ -141,6 +141,11 @@ def _default_font_path() -> str:
     type=click.Path(exists=True, dir_okay=False), default=None,
     help="Path to a text transcript to guide Whisper recognition.",
 )
+@click.option(
+    "--timed-words", "timed_words_path",
+    type=click.Path(exists=True, dir_okay=False), default=None,
+    help="timed-words.v1 JSON of words already timed elsewhere; skips ASR, still aligns.",
+)
 # -- Output ---------------------------------------------------------
 @click.option("--export-srt", is_flag=True, default=False, help="Also export an .srt file.")
 @click.option("--no-highlight", is_flag=True, default=False, help="Disable current-word highlighting.")
@@ -240,6 +245,7 @@ def main(
     language: str,
     whisper_prompt: str | None,
     transcript_path: str | None,
+    timed_words_path: str | None,
     export_srt: bool,
     no_highlight: bool,
     dynamic_captions: bool,
@@ -404,6 +410,7 @@ def main(
         language=language,
         whisper_prompt=whisper_prompt,
         transcript_path=transcript_path,
+        timed_words_path=timed_words_path,
         export_srt=export_srt,
         dynamic_captions=(
             dynamic_captions or selected_style is not CaptionStyleMode.CLASSIC

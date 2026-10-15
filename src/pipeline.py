@@ -300,6 +300,7 @@ def run_pipeline(
             cpu_model_size=config.cpu_model,
             speech_timing=speech_timing,
             transcript_path=config.transcript_path,
+            supplied_words_path=config.timed_words_path,
             transcribe_fn=transcribe,
             align_words_fn=align_words,
             stage_callback=speech_stage,

@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import hashlib
+import json
+import math
 import warnings
 from dataclasses import dataclass
 from pathlib import Path
@@ -32,6 +34,9 @@ from src.core.models import Word
 
 
 SPEECH_PLAN_SCHEMA_VERSION = "speech-plan.v1"
+# External input contract for words timed by another system (e.g. Magic Hour
+# HQ's own ASR); versioned because callers outside this repository write it.
+SUPPLIED_WORDS_SCHEMA_VERSION = "timed-words.v1"
 NORMALIZATION_STAGES = (
     ("normalize_numeric_words", "v1"),
     ("normalize_transcript_words", "v1"),
@@ -117,6 +122,8 @@ class SpeechProvenance:
     transcription_segments: tuple[tuple[float, float, float, float, bool], ...] = ()
     corroboration_segments: tuple[tuple[float, float, float, float, bool], ...] = ()
     rejected_words: tuple[str, ...] = ()
+    # sha256 of a supplied timed-words file; None when this engine transcribed.
+    supplied_words_hash: str | None = None
 
 
 @dataclass(frozen=True)
@@ -235,6 +242,49 @@ def _legacy_transcription_result(
     )
 
 
+def load_supplied_words(path: str | Path) -> tuple[TranscriptionResult, str]:
+    """Read externally timed words and return them with the file's sha256.
+
+    ``{"schema_version": "timed-words.v1", "words": [{"text": "Hello",
+    "start": 0.12, "end": 0.48, "confidence": 0.98}, ...]}`` with times in
+    seconds on the source media clock; ``confidence`` (0-1) is optional.
+    Words must be non-empty, ordered by start, with 0 <= start <= end.
+    """
+    raw = Path(path).read_bytes()
+    try:
+        data = json.loads(raw)
+    except ValueError as exc:
+        raise ValueError(f"Timed words {path} are not valid JSON: {exc}") from exc
+    if not isinstance(data, dict) or data.get("schema_version") != SUPPLIED_WORDS_SCHEMA_VERSION:
+        raise ValueError(f"Timed words {path} must be an object with schema_version "
+                         f"{SUPPLIED_WORDS_SCHEMA_VERSION!r}")
+    entries = data.get("words")
+    if not isinstance(entries, list) or not entries:
+        raise ValueError(f"Timed words {path} need a non-empty 'words' list")
+    words, previous = [], 0.
+    for index, entry in enumerate(entries):
+        try:
+            text = entry["text"]
+            start, end = float(entry["start"]), float(entry["end"])
+            confidence = float(entry.get("confidence", 1.))
+        except (KeyError, TypeError, ValueError) as exc:
+            raise ValueError(f"Timed word {index} in {path} needs text, start and end: {exc}") from exc
+        if not isinstance(text, str) or not text.strip():
+            raise ValueError(f"Timed word {index} in {path} has empty text")
+        if not all(math.isfinite(v) for v in (start, end, confidence)) or not 0. <= start <= end:
+            raise ValueError(f"Timed word {index} in {path} needs finite 0 <= start <= end")
+        if start < previous:
+            raise ValueError(f"Timed word {index} in {path} starts before the previous word")
+        if not 0. <= confidence <= 1.:
+            raise ValueError(f"Timed word {index} in {path} has confidence outside 0-1")
+        previous = start
+        words.append(Word(text.strip(), start, end, confidence=confidence, asr_start=start, asr_end=end))
+    transcription = TranscriptionResult(
+        words=tuple(words), engine="supplied", package_version="", effective_model="supplied",
+        effective_device="none", effective_compute_type="none", prompt_fingerprint=None)
+    return transcription, hashlib.sha256(raw).hexdigest()
+
+
 def build_canonical_speech_plan(
     transcription_audio_path: str | Path,
     alignment_audio_path: str | Path,
@@ -247,12 +297,21 @@ def build_canonical_speech_plan(
     cpu_model_size: str | None,
     speech_timing: bool,
     transcript_path: str | Path | None = None,
+    supplied_words_path: str | Path | None = None,
     transcribe_fn: TranscribeFn | None = None,
     align_words_fn: AlignFn = align_words,
     stage_callback: StageCallback | None = None,
     transcription_callback: WordsCallback | None = None,
 ) -> CanonicalSpeechPlan:
-    """Run the existing Layer 2 sequence once and freeze its final words."""
+    """Run the existing Layer 2 sequence once and freeze its final words.
+
+    ``supplied_words_path`` replaces ASR with externally timed words
+    (``load_supplied_words``). They are still acoustically aligned, but are
+    authoritative content: no script correction, recovery decode or
+    low-evidence deletion changes them.
+    """
+    if supplied_words_path is not None and transcript_path is not None:
+        raise ValueError("Supplied timed words cannot be combined with a transcript script")
 
     transcription_kwargs = {
         "language": language,
@@ -264,7 +323,10 @@ def build_canonical_speech_plan(
         **({"speech_timing": True} if speech_timing else {}),
     }
     _notify(stage_callback, "transcription", False)
-    if transcribe_fn is None or transcribe_fn is transcribe:
+    supplied_hash = None
+    if supplied_words_path is not None:
+        transcription, supplied_hash = load_supplied_words(supplied_words_path)
+    elif transcribe_fn is None or transcribe_fn is transcribe:
         transcription = transcribe_with_provenance(
             transcription_audio_path, **transcription_kwargs
         )
@@ -318,7 +380,8 @@ def build_canonical_speech_plan(
         # Recovery is part of the real runtime, not injected test/legacy
         # transcribers or supplied-script correction. CTC is a second opinion
         # on content, not a replacement for decoder onset timestamps.
-        if (language.lower().startswith("en") and not script_applied and primary.segments
+        if (language.lower().startswith("en") and not script_applied and supplied_hash is None
+            and primary.segments
                 and (transcribe_fn is None or transcribe_fn is transcribe)):
             from faster_whisper.audio import decode_audio
             duration = len(decode_audio(str(transcription_audio_path), sampling_rate=16000)) / 16000
@@ -352,7 +415,7 @@ def build_canonical_speech_plan(
                     alignment_state = "recovered"
             # A weak letter alignment by itself cannot veto speech under music:
             # require corroborating decoder uncertainty. Record the decision.
-            rejected = _unsupported_word_indices(words)
+            rejected = set() if supplied_hash is not None else _unsupported_word_indices(words)
             rejected_words = (*(text for _start, _end, text in loops),
                               *(words[i].text for i in sorted(rejected)))
             words = [w for i, w in enumerate(words) if i not in rejected]
@@ -390,6 +453,7 @@ def build_canonical_speech_plan(
         transcription_segments=(*primary.segments, *transcription.segments) if recovery_windows else primary.segments,
         rejected_words=rejected_words,
         corroboration_segments=corroboration_segments,
+        supplied_words_hash=supplied_hash,
     )
     return CanonicalSpeechPlan(
         schema_version=SPEECH_PLAN_SCHEMA_VERSION,
