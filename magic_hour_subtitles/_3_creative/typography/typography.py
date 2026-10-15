@@ -12,7 +12,8 @@ import json
 from PIL import ImageFont
 
 
-_PACKAGE_FONTS_DIR = Path(__file__).resolve().parent / "fonts"
+# Wheels carry the fonts inside the package (setup.py); checkouts use assets/fonts.
+_PACKAGE_FONTS_DIR = Path(__file__).resolve().parents[2] / "assets" / "fonts"
 _SOURCE_FONTS_DIR = Path(__file__).resolve().parents[3] / "assets" / "fonts"
 FONTS_DIR = _PACKAGE_FONTS_DIR if _PACKAGE_FONTS_DIR.is_dir() else _SOURCE_FONTS_DIR
 

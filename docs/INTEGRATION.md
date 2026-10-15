@@ -109,8 +109,15 @@ final_path = run_pipeline(config)
   directory. Provision these ahead of time for offline workers.
 - Fonts and the YuNet model live in the repository's `assets/`. Relative model
   references resolve against the checkout, not the process working directory.
-  A built wheel does **not** contain `assets/`; run from a source checkout or
-  an editable install until packaging is decided.
+- `python -m pip wheel . --no-deps` builds a self-contained wheel (about 37 MB):
+  `setup.py` copies every font with its license file (including the
+  Monotype-licensed Helvetica Now Display that Magic Hour licenses) and the YuNet
+  model into `magic_hour_subtitles/assets/`, which the font registry and model
+  lookup use when there is no checkout. Evaluation media and local weights are
+  never packaged. Verified by installing the wheel into a fresh environment and
+  running from outside the repository: all 302 registered fonts resolve, face
+  detection loads, a live Sara render exports, and a plan sealed by a checkout
+  replays pixel-identically.
 - The sampled-vision cache defaults to `.cache/vision_analyses` relative to the
   process working directory. Run each worker in a directory it owns, or expect
   that cache to be written there.

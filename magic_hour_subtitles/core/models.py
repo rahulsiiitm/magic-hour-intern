@@ -186,6 +186,8 @@ class CaptionPlan:
 
 
 _REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
+# Installed wheels carry the tracked model files here (setup.py).
+_PACKAGE_MODELS = Path(__file__).resolve().parents[1] / "assets" / "models"
 
 
 def resolve_bundled_reference(reference: str) -> str:
@@ -194,13 +196,15 @@ def resolve_bundled_reference(reference: str) -> str:
     A relative path that exists from the working directory keeps that meaning;
     otherwise the copy in this source checkout is used, then a file of the same
     name in ``assets/models`` (the one home for model files, e.g. the local
-    ``yolo11n-seg.pt``). Anything else, such as an Ultralytics model name it may
-    download, is returned unchanged so the existing fallbacks still apply.
+    ``yolo11n-seg.pt``), then the copy an installed wheel carries. Anything
+    else, such as an Ultralytics model name it may download, is returned
+    unchanged so the existing fallbacks still apply.
     """
     path = Path(reference)
     if path.is_absolute() or path.exists():
         return reference
-    for bundled in (_REPOSITORY_ROOT / path, _REPOSITORY_ROOT / "assets" / "models" / path.name):
+    for bundled in (_REPOSITORY_ROOT / path, _REPOSITORY_ROOT / "assets" / "models" / path.name,
+                    _PACKAGE_MODELS / path.name):
         if bundled.exists():
             return str(bundled)
     return reference
