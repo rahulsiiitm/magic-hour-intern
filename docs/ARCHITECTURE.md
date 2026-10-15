@@ -23,7 +23,8 @@ flowchart TD
 ```
 
 Auto Designer is future work. It has no implementation or selection route.
-Magic Hour HQ integration is outside this repository cleanup.
+Magic Hour HQ integration contracts and open questions are in
+[INTEGRATION.md](INTEGRATION.md).
 
 ## Ownership and actual runtime path
 
@@ -34,7 +35,7 @@ Magic Hour HQ integration is outside this repository cleanup.
 | Speech | `transcription.py`, `alignment.py`, `transcript_normalizer.py`, `canonical_speech.py`, chunkers and prominence/prosody: timed words and segmentation |
 | Creative | `planning/caption_analysis.py`, `style/template_registry.py`, `style/template_adaptation.py`, `placement/`, `palette/`, `motion/`: semantic/design decisions and policy safety |
 | Plan | `creative_plan.py`, `planning/creative_plan_compiler.py`, `creative_plan_io.py`: canonical decision contract, projection, sealing, save/load |
-| Layout | `layout.py`, `geometry.py`, `line_breaking.py`, `text_measurement.py`, `contrast_adapter.py`, `temporal.py`: measurement, fitting, containment and approved geometry |
+| Layout | `layout.py`, `geometry.py`, `text_measurement.py`, `keyframe_sampling.py`, `contrast_adapter.py`, `temporal.py`: measurement, fitting, containment and approved geometry |
 | Render | `renderer.py`, `compositor.py`, `export.py`: deterministic rasterization, compositing, encoding and validation; every final export is H.264 High yuv420p with `+faststart`, probed after encoding |
 | Shared | `core/models.py`, `core/contracts.py`, `core/caption_rows.py`, `core/pipeline_support.py`: shared data and orchestration support |
 
@@ -205,8 +206,9 @@ remain in persisted snapshots/configuration adapters. The duplicate `StyleVersio
 enum and root aliases are removed. `CaptionStyleMode` names runtime capabilities;
 product modes are `SubtitleMode.NORMAL` and `SubtitleMode.CREATIVE`.
 
-Studio offers seven launch templates plus Normal. The CLI additionally exposes
-the opt-in keyframe-motion experiment. Older preset definitions remain
+Studio and the CLI offer the six manual templates of `MANUAL_TEMPLATE_IDS`
+(launch `redline_kinetic` and `sara`, plus the experiments listed in
+[TEMPLATES.md](TEMPLATES.md)) and Normal. Older preset definitions remain
 construction/compatibility data, not selectable templates; materializing their
 inherited fields and isolating legacy loading requires more persisted-artifact
 coverage. Both chunkers and placement engines remain pending separate acceptance.

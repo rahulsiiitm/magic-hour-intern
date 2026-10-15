@@ -16,7 +16,7 @@ from typing import Any, Sequence
 
 import numpy as np
 
-from src.core.models import FrameAnalysis, VideoInfo, VisionConfig
+from src.core.models import FrameAnalysis, VideoInfo, VisionConfig, resolve_bundled_reference
 
 
 MANIFEST_SCHEMA_VERSION = "analysis-manifest.v1"
@@ -62,8 +62,18 @@ def _package_version(name: str) -> str:
         return "unavailable"
 
 
+def _opencv_version() -> str:
+    # The import name is stable across opencv-python/-headless/-contrib wheels;
+    # the distribution name is not, so metadata lookup can miss the installed one.
+    try:
+        import cv2
+    except ImportError:
+        return "unavailable"
+    return cv2.__version__
+
+
 def _model_identity(reference: str) -> str:
-    path = Path(reference)
+    path = Path(resolve_bundled_reference(reference))
     if path.is_file():
         return f"sha256:{_sha256_file(path)}"
     return f"reference:{reference}"
@@ -129,7 +139,7 @@ def build_analysis_manifest(
     detector_versions = (
         ("vision_analyzer", VISION_ANALYZER_VERSION),
         ("numpy", np.__version__),
-        ("opencv", _package_version("opencv-python-headless")),
+        ("opencv", _opencv_version()),
         ("torch", _package_version("torch")),
         ("ultralytics", _package_version("ultralytics")),
     )

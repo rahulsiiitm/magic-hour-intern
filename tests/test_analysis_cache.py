@@ -3,6 +3,7 @@ from __future__ import annotations
 import importlib.metadata
 import json
 from dataclasses import replace
+from pathlib import Path
 
 import numpy as np
 
@@ -140,6 +141,32 @@ def test_manifest_runtime_identity_includes_installed_torch(tmp_path):
     _source, _video, _config, manifest = _source_and_manifest(tmp_path)
 
     assert dict(manifest.detector_versions)["torch"] == importlib.metadata.version("torch")
+
+
+def test_manifest_records_the_installed_opencv_whatever_its_wheel_name(tmp_path):
+    import cv2
+
+    _source, _video, _config, manifest = _source_and_manifest(tmp_path)
+
+    # opencv-python and -headless share the cv2 version; a cached face/text
+    # analysis must invalidate when it changes.
+    assert dict(manifest.detector_versions)["opencv"] == cv2.__version__
+
+
+def test_bundled_face_model_identity_does_not_depend_on_working_directory(tmp_path, monkeypatch):
+    from src.core.models import resolve_bundled_reference
+
+    face_model = VisionConfig().face_model_path
+    _source, _video, _config, from_root = _source_and_manifest(tmp_path)
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)
+
+    resolved = resolve_bundled_reference(face_model)
+    assert resolved != face_model and Path(resolved).is_file()
+    assert resolve_bundled_reference("not-a-bundled-model.pt") == "not-a-bundled-model.pt"
+    assert _source_and_manifest(tmp_path)[3].model_identities == from_root.model_identities
+    assert dict(from_root.model_identities)["face_detection"].startswith("sha256:")
 
 
 def test_changed_source_invalidates_cache_key(tmp_path):

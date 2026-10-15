@@ -1,0 +1,132 @@
+# Integrating the caption engine
+
+How another application (Magic Hour HQ) drives this repository today, what it
+can rely on, and which contracts still need confirmation against HQ. Everything
+under "Current contract" is verified in this repository; everything under
+"Open questions for HQ" is an assumption until HQ's code is available.
+
+## Current contract
+
+### Entry points
+
+| Entry | Use |
+|---|---|
+| `src.pipeline.run_pipeline(config, *, video_info=None, progress_callback=None, diagnostics_callback=None) -> Path` | In-process Python API; returns the final MP4 path |
+| `python -m src INPUT -o OUTPUT [options]` / `magic-hour-subtitles` | CLI; builds the same `PipelineConfig` (`src/cli.py`) |
+| `PipelineConfig(..., creative_plan=<plan.json>)` / `--creative-plan` | Replay a sealed plan with no ASR, alignment, vision or model calls |
+
+`web/server.py` (Studio) is a local review UI built on the same call; it is not
+a service boundary for HQ.
+
+A minimal deterministic creative run (no optional local LLM/vision calls):
+
+```python
+from src.core.models import LayoutConfig, PipelineConfig, StyleConfig
+from src.pipeline import run_pipeline
+
+config = PipelineConfig(
+    input_video="in.mp4", output_video="out.mp4",
+    style=StyleConfig(style_v3=True), layout=LayoutConfig(position="bottom-center-safe"),
+    style_v3=True, dynamic_captions=True, subtitle_mode="creative",
+    caption_style_preset="sara",          # any id in MANUAL_TEMPLATE_IDS
+    ai_creative=False, ai_vision=False,
+    whisper_device="cuda", whisper_compute_type="float16",  # or "cpu", "int8"
+)
+final_path = run_pipeline(config)
+```
+
+`PipelineConfig.__post_init__` validates and normalizes options and raises
+`ValueError` for invalid combinations before any model work.
+
+### Inputs
+
+- **Video:** a local file path. Audio is extracted from the same file; there is
+  no separate audio input. Any FFmpeg-decodable container works; VFR sources are
+  exported constant-rate (see [Architecture](ARCHITECTURE.md)).
+- **Transcript:** `transcript_path` is an optional *script* used to correct the
+  ASR words and their alignment; ASR and alignment still run. There is no
+  supported input for externally timed words.
+- **Template:** `caption_style_preset` takes a template id from
+  `src/_3_creative/style/template_registry.py:MANUAL_TEMPLATE_IDS`
+  (catalog and status in [TEMPLATES.md](TEMPLATES.md)); `subtitle_mode="normal"`
+  produces plain subtitles. Only `redline_kinetic` and `sara` are launch
+  templates; the others are experiments with documented exit conditions.
+- **Platform safe areas:** `platform` (`tiktok`, `reels`, `shorts`).
+
+### Outputs
+
+- The MP4 at `output_video`: H.264 High, yuv420p, `+faststart`, source audio
+  preserved. It is encoded into a staging directory beside the target, validated,
+  and only then moved onto `output_video`.
+- `<output>.creative-plan.json` for creative runs: the sealed CreativePlan
+  (`creative_plan.v1`) with words, timings, typography, placement, approved
+  states and source identity. It is the caption metadata and timing contract;
+  replaying it through `creative_plan` renders the same approved geometry.
+- `<output>.srt` when `export_srt=True`.
+- `<output>.creative/` only when the optional contextual planner (`ai_creative`)
+  runs.
+- `diagnostics_callback` receives a `PipelineDiagnostics` (`src/core/models.py`)
+  with the timed words, caption plans, placement plans, occupancy and analysis
+  cache diagnostics, and the creative plan.
+
+### Errors and progress
+
+- Raised before work starts: `FileNotFoundError` (missing input), `ValueError`
+  (invalid configuration, identical input/output). During work: `ValueError`
+  and `RuntimeError` with context (missing dependencies, unopenable media,
+  replay of a tampered plan, a changed source, or missing fonts).
+- `progress_callback(stage: str, current: int, total: int)` is called at stage
+  boundaries. Raising from it is the only cancellation mechanism: cooperative,
+  at the next progress point, never mid-model-call.
+- Occupancy detector failures are non-fatal and reported in diagnostics
+  (`available`, `degraded`, `detector_failures`).
+
+### Runtime environment
+
+- Python 3.10+, dependencies from `pyproject.toml`. FFmpeg comes from
+  `imageio-ffmpeg`/`static-ffmpeg`.
+- Models: faster-whisper `distil-large-v3` (downloaded on first use; a missing
+  or failing CUDA runtime falls back to a CPU model), `facebook/wav2vec2-base-960h`
+  at a pinned revision (downloaded on first use), YOLO `yolo11n-seg.pt`
+  (Ultralytics downloads it if absent), and the bundled YuNet face model in
+  `assets/models/`. Provision these ahead of time for offline workers.
+- Fonts and the YuNet model live in the repository's `assets/`. Relative model
+  references resolve against the checkout, not the process working directory.
+  A built wheel does **not** contain `assets/`; run from a source checkout or
+  an editable install until packaging is decided.
+- The sampled-vision cache defaults to `.cache/vision_analyses` relative to the
+  process working directory. Run each worker in a directory it owns, or expect
+  that cache to be written there.
+- GPU is optional; the CUDA cache is released after visual analysis
+  (`_release_gpu_cache`). ASR and alignment models stay cached per process
+  (`functools.lru_cache`), so a long-lived worker keeps them in memory.
+
+### Determinism
+
+With `ai_creative=False` and `ai_vision=False` the same input, configuration and
+environment produce the same plan. Replay of a sealed plan is the reproducibility
+contract: it validates source identity, plan checksum and font fingerprints and
+renders the approved states without inference.
+
+## Open questions for HQ
+
+These need HQ's code before an adapter is written; nothing here is implemented.
+
+1. **Package name.** The import package is `src`, which collides with any host
+   that also has a top-level `src`. Decide whether HQ vendors this repository,
+   runs it as a separate process/service, or the package is renamed.
+2. **Invocation boundary.** In-process `run_pipeline` versus a subprocess/CLI or
+   a job service. `run_pipeline` is synchronous, prints progress to stdout and
+   is not documented as thread-safe; one job per process (and per GPU) is the
+   verified mode.
+3. **Speech input.** Whether HQ already has ASR words with timings. If so, a
+   supported timed-words input at the speech boundary is needed (the benchmark
+   tooling only freezes speech by patching).
+4. **Storage.** Local paths in and out; HQ object storage, cache location and
+   cleanup policy for `.cache/vision_analyses` and the plan artifacts.
+5. **Cancellation, retries, timeouts.** Only cooperative cancellation through
+   the progress callback exists. Hard limits need a process boundary.
+6. **Template exposure.** Which templates HQ ships: the launch pair only, or
+   experiments behind a flag.
+7. **Logging.** Pipeline diagnostics are printed; HQ may need them routed to its
+   logger or structured output.

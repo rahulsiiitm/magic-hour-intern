@@ -75,6 +75,27 @@ def test_reading_line_shot_lock_keeps_top_edge_through_size_and_clear_face_chang
     assert [p.placement.height for p in placed] == [s[1] for s in sizes]
 
 
+def test_close_up_face_filling_the_band_keeps_the_block_off_the_forehead():
+    import numpy as np
+    from src.core.models import FaceDirectionEvidence, FrameAnalysis
+    from src._3_creative.placement.placement import PlacementPlanner
+    from src._3_creative.style.presets import resolve_platform_safe_area
+    video = VideoInfo(960,540,30,2.)
+    plans = analyze_captions([Caption([Word('hear',0.,1.5)])])
+    empty = np.zeros((90,160),dtype=np.uint8)
+    # A close-up: the face box spans the whole safe band, so every position
+    # touches it in every frame; only its lower edge leaves the face mostly clear.
+    frames = [FrameAnalysis(i*.2,i,160,90,empty,empty,empty,
+                            face_directions=(FaceDirectionEvidence((.3,.05,.75,.8),'frontal',.95),))
+              for i in range(10)]
+    planner = PlacementPlanner(video,LayoutConfig(),production=True)
+    placed = planner.plan_reading_line(plans,frames,[(300,90)],safe_area=resolve_platform_safe_area(None,960,540),
+                                      anchor=('top',.07),face_overlap=.01,lock_shot=True)[0]
+    assert placed.degraded and placed.change_reason.endswith('-least-bad')
+    # The least-covered spot is at the bottom of the band, not the top line.
+    assert placed.placement.y + placed.placement.height > .8 * 540
+
+
 def test_final_face_side_mode_cannot_release_a_clear_held_shot_anchor():
     from dataclasses import replace
     from src.core.models import Placement, PlacementPlan
