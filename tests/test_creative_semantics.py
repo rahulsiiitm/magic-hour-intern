@@ -34,13 +34,8 @@ from magic_hour_subtitles._3_creative.semantics.creative_profile import (
     assign_semantic_roles,
     classify_caption_emphasis_intent,
 )
-from magic_hour_subtitles._4_layout.layout import (
-    BOTTOM_CENTER_SAFE,
-    CENTER_MIDDLE,
-    LEFT_MIDDLE,
-    LayoutEngine,
-    resolve_visual_config,
-)
+from magic_hour_subtitles._4_layout.geometry import BOTTOM_CENTER_SAFE, CENTER_MIDDLE, LEFT_MIDDLE
+from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_config
 from magic_hour_subtitles.core.models import (
     Caption,
     CaptionPlan,

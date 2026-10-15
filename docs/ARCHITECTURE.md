@@ -54,7 +54,7 @@ Magic Hour HQ integration contracts and open questions are in
 | Speech | `transcription.py`, `alignment.py`, `transcript_normalizer.py`, `canonical_speech.py`, chunkers and prominence/prosody: timed words and segmentation |
 | Creative | `planning/caption_analysis.py`, `style/template_registry.py`, `style/template_adaptation.py`, `placement/`, `palette/`, `motion/`: semantic/design decisions and policy safety |
 | Plan | `creative_plan.py`, `planning/creative_plan_compiler.py`, `creative_plan_io.py`: canonical decision contract, projection, sealing, save/load |
-| Layout | `layout.py`, `geometry.py`, `text_measurement.py`, `keyframe_sampling.py`, `contrast_adapter.py`, `temporal.py`: measurement, fitting, containment and approved geometry |
+| Layout | `layout.py` (`LayoutEngine` construction, public API, fitting and execution approval) composes `caption_states.py` (`CaptionStateBuilder`: timed state, reveal-interval and pagination building) and `caption_geometry.py` (`CaptionGeometry`: measurement, line composition, positioning, containment, `resolve_word_scale`); `geometry.py` (spatial primitives, `is_portrait`), `text_measurement.py`, `keyframe_sampling.py`, `contrast_adapter.py`, `temporal.py` |
 | Render | `renderer.py`, `compositor.py`, `export.py`: deterministic rasterization, compositing, encoding and validation; every final export is H.264 High yuv420p with `+faststart`, probed after encoding |
 | Shared | `core/models.py`, `core/contracts.py`, `core/caption_rows.py`, `core/pipeline_support.py`: shared data and orchestration support |
 
@@ -208,14 +208,15 @@ external footage must be uploaded before generation. Configuration is validated
 before queuing, and worker initialization is covered by terminal-state cleanup.
 
 `StudioHTTPServer` owns a single executor consumer and a bounded queue (eight
-waiting jobs). Each accepted job runs the production pipeline in a fresh spawned
-process. The parent owns progress/status, receives compact diagnostics and logs,
-and enforces cancellation and a configurable 30-minute default running timeout.
-It stops the process tree, including encoders, before releasing the execution slot.
+waiting jobs). Each accepted job runs through `isolated.py:run_pipeline_isolated`,
+the engine's one process-isolation owner, which Studio shares with integrators.
+Studio maps its job flag and log onto that runner and enforces a configurable
+30-minute default running timeout; the runner stops the process tree, including
+encoders, before the execution slot is released.
 Queued cancellation never starts inference; running jobs remain `cancelling`
 until teardown finishes. See [INTEGRATION.md](INTEGRATION.md) for the controls and
-the model-startup cost of process isolation. The synchronous Python API retains
-its cooperative progress-callback contract.
+the model-startup cost of process isolation. The synchronous `run_pipeline`
+retains its cooperative progress-callback contract.
 
 Engine diagnostics use package logging with no library console handler. Vision
 cache storage is configurable through `VisionConfig.cache_dir`, the CLI or

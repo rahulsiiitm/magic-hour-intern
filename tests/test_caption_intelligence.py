@@ -22,11 +22,11 @@ from magic_hour_subtitles._2_speech.caption_chunker import (
 )
 from magic_hour_subtitles._5_render.compositor import _normalise_timeline
 from magic_hour_subtitles._3_creative.typography.display_text import format_display_text, format_display_tokens
+from magic_hour_subtitles._4_layout.caption_geometry import resolve_word_scale
 from magic_hour_subtitles._4_layout.layout import (
     LayoutEngine,
     resolve_caption_style,
     resolve_visual_config,
-    resolve_word_scale,
 )
 from magic_hour_subtitles.core.models import (
     Caption,
