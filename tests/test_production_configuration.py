@@ -96,6 +96,9 @@ class ProductionConfigurationTests(unittest.TestCase):
                 self.assertTrue(passed_config.ai_creative)
 
 
+    # Configuration only: stub the probe so no private benchmark clip is needed.
+    @patch("scripts.benchmark.generate_reference_outputs.get_video_info",
+           lambda path: VideoInfo(1920, 1080, 30.0, 10.0))
     def test_baseline_benchmark_configs_do_not_enable_creative_planning(self):
         """Benchmark baseline generation config must explicitly disable AI creative."""
         config, video_info = build_benchmark_config(
@@ -109,6 +112,9 @@ class ProductionConfigurationTests(unittest.TestCase):
         self.assertIs(behavior.mode, CaptionStyleMode.CLASSIC)
         self.assertFalse(resolved.ai_creative)
 
+    # Configuration only: stub the probe so no private benchmark clip is needed.
+    @patch("scripts.benchmark.generate_reference_outputs.get_video_info",
+           lambda path: VideoInfo(1920, 1080, 30.0, 10.0))
     def test_v1_and_v2_benchmark_configs_remain_valid(self):
         """Benchmark V1 and V2 configs must disable AI creative and resolve to V1/V2."""
         config_v1, _ = build_benchmark_config(
