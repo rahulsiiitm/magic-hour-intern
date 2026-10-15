@@ -32,13 +32,13 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from src._2_speech.transcription import _ensure_cuda_dlls, _load_model, _transcribe_with_model
-from src._2_speech.alignment import align_words
-from src.core.models import Word
-from src._2_speech.transcript_normalizer import normalize_numeric_words, normalize_transcript_words
-from src._2_speech.caption_chunker import chunk_words
-from src._2_speech.caption_chunker_v2 import phrase_chunk_words
-from src._0_media.ffmpeg import get_video_info
+from magic_hour_subtitles._2_speech.transcription import _ensure_cuda_dlls, _load_model, _transcribe_with_model
+from magic_hour_subtitles._2_speech.alignment import align_words
+from magic_hour_subtitles.core.models import Word
+from magic_hour_subtitles._2_speech.transcript_normalizer import normalize_numeric_words, normalize_transcript_words
+from magic_hour_subtitles._2_speech.caption_chunker import chunk_words
+from magic_hour_subtitles._2_speech.caption_chunker_v2 import phrase_chunk_words
+from magic_hour_subtitles._0_media.ffmpeg import get_video_info
 
 
 # Default benchmark videos
@@ -196,7 +196,7 @@ def cleanup_gpu():
 
 def extract_audio_wav(input_path: Path, output_wav_path: Path) -> float:
     """Extract 16kHz mono WAV using ffmpeg and return duration in seconds."""
-    from src._0_media.ffmpeg import get_video_info, run_ffmpeg
+    from magic_hour_subtitles._0_media.ffmpeg import get_video_info, run_ffmpeg
 
     output_wav_path.parent.mkdir(parents=True, exist_ok=True)
     run_ffmpeg(
@@ -612,7 +612,7 @@ def test_downstream_contracts(words_dicts: list[dict[str, Any]]) -> dict[str, An
     plans = []
     try:
         if captions:
-            from src._3_creative.planning.caption_analysis import analyze_captions
+            from magic_hour_subtitles._3_creative.planning.caption_analysis import analyze_captions
             plans = analyze_captions(captions)
             if not plans:
                 planning_ok = False

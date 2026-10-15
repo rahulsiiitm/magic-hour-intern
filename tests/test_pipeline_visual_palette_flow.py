@@ -15,7 +15,7 @@ import cv2
 import numpy as np
 import pytest
 
-from src.core.models import (
+from magic_hour_subtitles.core.models import (
     FontRole,
     LayoutConfig,
     PipelineConfig,
@@ -24,7 +24,7 @@ from src.core.models import (
     VisionConfig,
     Word,
 )
-from src.pipeline import run_pipeline
+from magic_hour_subtitles.pipeline import run_pipeline
 
 
 def _make_cool_video(path: Path, width=320, height=240, fps=30, duration_sec=1.0):
@@ -67,18 +67,18 @@ def test_real_pipeline_chromatic_override_updates_rendered_word_colors():
         captured_states = []
         applied_plans = []
 
-        import src.pipeline
-        orig_apply = src.pipeline.apply_visual_style_plan_to_style
+        import magic_hour_subtitles.pipeline
+        orig_apply = magic_hour_subtitles.pipeline.apply_visual_style_plan_to_style
 
         def spy_apply(style, plan):
             applied_plans.append(plan)
             return orig_apply(style, plan)
 
-        with patch("src.pipeline.extract_audio") as mock_audio, \
-             patch("src.pipeline.transcribe", return_value=words), \
-             patch("src.pipeline.align_words", return_value=words), \
-             patch("src.pipeline.apply_visual_style_plan_to_style", side_effect=spy_apply), \
-             patch("src.pipeline.compose") as mock_compose:
+        with patch("magic_hour_subtitles.pipeline.extract_audio") as mock_audio, \
+             patch("magic_hour_subtitles.pipeline.transcribe", return_value=words), \
+             patch("magic_hour_subtitles.pipeline.align_words", return_value=words), \
+             patch("magic_hour_subtitles.pipeline.apply_visual_style_plan_to_style", side_effect=spy_apply), \
+             patch("magic_hour_subtitles.pipeline.compose") as mock_compose:
 
             def fake_compose(**kwargs):
                 nonlocal captured_states
@@ -158,18 +158,18 @@ def test_fixed_placement_visual_intelligence_palette_flow():
         captured_states = []
         applied_plans = []
 
-        import src.pipeline
-        orig_apply = src.pipeline.apply_visual_style_plan_to_style
+        import magic_hour_subtitles.pipeline
+        orig_apply = magic_hour_subtitles.pipeline.apply_visual_style_plan_to_style
 
         def spy_apply(style, plan):
             applied_plans.append(plan)
             return orig_apply(style, plan)
 
-        with patch("src.pipeline.extract_audio") as mock_audio, \
-             patch("src.pipeline.transcribe", return_value=words), \
-             patch("src.pipeline.align_words", return_value=words), \
-             patch("src.pipeline.apply_visual_style_plan_to_style", side_effect=spy_apply), \
-             patch("src.pipeline.compose") as mock_compose:
+        with patch("magic_hour_subtitles.pipeline.extract_audio") as mock_audio, \
+             patch("magic_hour_subtitles.pipeline.transcribe", return_value=words), \
+             patch("magic_hour_subtitles.pipeline.align_words", return_value=words), \
+             patch("magic_hour_subtitles.pipeline.apply_visual_style_plan_to_style", side_effect=spy_apply), \
+             patch("magic_hour_subtitles.pipeline.compose") as mock_compose:
 
             def fake_compose(**kwargs):
                 captured_states.extend(kwargs.get("states", []))
@@ -234,8 +234,8 @@ def test_canonical_creative_run_zero_redundant_decode():
             Word("Decodes", 0.4, 0.8, aligned_start=0.4, aligned_end=0.8),
         ]
 
-        from src._1_understanding.analysis_cache import AnalysisCache
-        from src._1_understanding.vision import VisionAnalyzer
+        from magic_hour_subtitles._1_understanding.analysis_cache import AnalysisCache
+        from magic_hour_subtitles._1_understanding.vision import VisionAnalyzer
         VisionAnalyzer._cache.clear()
 
         config = PipelineConfig(
@@ -250,10 +250,10 @@ def test_canonical_creative_run_zero_redundant_decode():
         orig_cache_init = AnalysisCache.__init__
         try:
             with patch.object(AnalysisCache, "__init__", lambda self, root=None: orig_cache_init(self, root=tmp / "vision_cache")), \
-                 patch("src.pipeline.extract_audio") as mock_audio, \
-                 patch("src.pipeline.transcribe", return_value=words), \
-                 patch("src.pipeline.align_words", return_value=words), \
-                 patch("src.pipeline.compose") as mock_compose:
+                 patch("magic_hour_subtitles.pipeline.extract_audio") as mock_audio, \
+                 patch("magic_hour_subtitles.pipeline.transcribe", return_value=words), \
+                 patch("magic_hour_subtitles.pipeline.align_words", return_value=words), \
+                 patch("magic_hour_subtitles.pipeline.compose") as mock_compose:
 
                 mock_compose.side_effect = lambda **kw: out_path.write_bytes(b"dummy_video")
                 mock_audio.side_effect = lambda _in, out: Path(out).write_bytes(b"dummy_audio")

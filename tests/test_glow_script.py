@@ -1,14 +1,14 @@
 """Glow script (VEED glow + script word) identity, segmentation and script-word grammar."""
-from src.core.models import Caption, LayoutConfig, StyleConfig, VideoInfo, Word
-from src._2_speech.caption_chunker import chunk_clause_char_blocks, split_long_captions
-from src._3_creative.planning.caption_analysis import analyze_captions
-from src._3_creative.style.caption_style_presets import apply_caption_style_preset
-from src._3_creative.style.script_word_treatments import SCRIPT_SCALE, SCRIPT_SPACE_EM, script_word_index
-from src._3_creative.style.template_adaptation import adapt_template_plans, apply_template_execution_settings
-from src._3_creative.style.template_registry import (EXPERIMENTAL_TEMPLATE_IDS, LAUNCH_TEMPLATE_IDS,
+from magic_hour_subtitles.core.models import Caption, LayoutConfig, StyleConfig, VideoInfo, Word
+from magic_hour_subtitles._2_speech.caption_chunker import chunk_clause_char_blocks, split_long_captions
+from magic_hour_subtitles._3_creative.planning.caption_analysis import analyze_captions
+from magic_hour_subtitles._3_creative.style.caption_style_presets import apply_caption_style_preset
+from magic_hour_subtitles._3_creative.style.script_word_treatments import SCRIPT_SCALE, SCRIPT_SPACE_EM, script_word_index
+from magic_hour_subtitles._3_creative.style.template_adaptation import adapt_template_plans, apply_template_execution_settings
+from magic_hour_subtitles._3_creative.style.template_registry import (EXPERIMENTAL_TEMPLATE_IDS, LAUNCH_TEMPLATE_IDS,
                                                      resolve_production_template)
-from src._3_creative.typography.typography import FONT_REGISTRY
-from src._4_layout.layout import LayoutEngine, resolve_visual_config
+from magic_hour_subtitles._3_creative.typography.typography import FONT_REGISTRY
+from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_config
 
 TEXT = ("Close to them. I'd say sort of more than a memory, it is a feeling that we share "
         "and I can say all of my brothers had it. We were always there for each other")
@@ -19,7 +19,7 @@ def words(text=TEXT, step=.3):
 
 
 def test_short_clause_fillers_use_shared_readable_duration_merge():
-    from src._2_speech.caption_chunker import _merge_flashing_clause_blocks, MIN_CLAUSE_DISPLAY_SECONDS
+    from magic_hour_subtitles._2_speech.caption_chunker import _merge_flashing_clause_blocks, MIN_CLAUSE_DISPLAY_SECONDS
     raw=[Word('No,',0,.1),Word('Uh,',.1,.2),Word('not',.2,.4),Word('today.',.4,.7)]
     blocks=chunk_clause_char_blocks(raw,min_chars=0,max_chars=26)
     blocks=_merge_flashing_clause_blocks(split_long_captions(blocks,max_words=5),26)
@@ -30,7 +30,7 @@ def test_short_clause_fillers_use_shared_readable_duration_merge():
 
 
 def test_short_clause_redistributes_next_prefix_when_whole_merge_exceeds_budget():
-    from src._2_speech.caption_chunker import _merge_flashing_clause_blocks
+    from magic_hour_subtitles._2_speech.caption_chunker import _merge_flashing_clause_blocks
     raw=[Word(t,s,s+.15) for t,s in zip('have you not changed? Like, this is a good thing.'.split(),
                                       (6.61,6.8,7.1,7.24,7.88,8.14,8.38,8.5,8.57,8.7))]
     blocks=_merge_flashing_clause_blocks([Caption(raw[:4]),Caption(raw[4:5]),Caption(raw[5:])],26)
@@ -71,7 +71,7 @@ def test_identity_fonts_and_glow():
 
 
 def test_authored_black_glow_is_the_only_readability_support():
-    from src._3_creative.style.visual_style_plan import resolve_visual_style_plan
+    from magic_hour_subtitles._3_creative.style.visual_style_plan import resolve_visual_style_plan
     video = VideoInfo(1282, 720, 30, 40.)
     template, style, _layout, _ = fixture(video)
     policy = resolve_visual_style_plan(video, style, caption_style_preset=template.preset,
@@ -130,7 +130,7 @@ def test_every_phrase_has_a_sized_script_word():
 def _frames(video, faces_at):
     """Synthetic evidence: ``faces_at(t)`` gives the normalized face boxes at t."""
     import numpy as np
-    from src.core.models import FaceDirectionEvidence, FrameAnalysis
+    from magic_hour_subtitles.core.models import FaceDirectionEvidence, FrameAnalysis
     empty = np.zeros((60, 100), dtype=np.uint8)
     frames = []
     for i in range(24):
@@ -143,8 +143,8 @@ def _frames(video, faces_at):
 
 
 def test_face_column_centres_on_the_speaker_and_overlays_the_face():
-    from src._3_creative.placement.placement import PlacementPlanner
-    from src._3_creative.style.presets import resolve_platform_safe_area
+    from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
+    from magic_hour_subtitles._3_creative.style.presets import resolve_platform_safe_area
     video = VideoInfo(1886, 1060, 30, 12.)
     layout = LayoutConfig(margin_x=151, margin_y=0)
     plans = analyze_captions([Caption([Word('steady', i * 2., i * 2. + .4), Word('words', i * 2. + .4, i * 2. + .8)])
@@ -173,8 +173,8 @@ def test_face_column_centres_on_the_speaker_and_overlays_the_face():
 
 
 def test_script_word_has_clear_air_from_body_words():
-    from src.core.models import Placement
-    from src._4_layout.text_measurement import measure_rendered_word_bounds
+    from magic_hour_subtitles.core.models import Placement
+    from magic_hour_subtitles._4_layout.text_measurement import measure_rendered_word_bounds
     video = VideoInfo(1886, 1060, 30, 40.)
     _template, style, layout, plans = fixture(video)
     plan = next(p for p in plans if p.primary_span and 0 < p.primary_span[0] < len(p.caption.words) - 1)
@@ -193,7 +193,7 @@ def test_script_word_has_clear_air_from_body_words():
 
 def test_face_side_rows_are_balanced_and_clear_a_lower_script_word():
     from dataclasses import replace
-    from src._3_creative.style.script_word_treatments import SCRIPT_ROW_GAP_EM, _balanced_rows
+    from magic_hour_subtitles._3_creative.style.script_word_treatments import SCRIPT_ROW_GAP_EM, _balanced_rows
     video = VideoInfo(1886, 1060, 30, 40.)
     template, style, layout, plans = fixture(video)
     engine = LayoutEngine(video, style, layout, composition_policy=template.composition)
@@ -203,7 +203,7 @@ def test_face_side_rows_are_balanced_and_clear_a_lower_script_word():
     assert rows is not None and len(rows.resolved_lines) == 2
     assert [w for line in rows.resolved_lines for w in line.indices] == list(range(len(plan.caption.words)))
     assert all(line.alignment == 'center' and line.word_end - line.word_start >= 2 for line in rows.resolved_lines)
-    from src._3_creative.typography.typography import shadow_padding
+    from magic_hour_subtitles._3_creative.typography.typography import shadow_padding
     # Callers pass a content budget; the measured box adds the shadow padding.
     assert engine.measure_dynamic_caption(rows)[0] - 2 * shadow_padding(style) <= width * .65
     assert _balanced_rows(plan, engine, width * .2) is None            # never three rows or a squeezed word
@@ -216,7 +216,7 @@ def test_face_side_rows_are_balanced_and_clear_a_lower_script_word():
 
 
 def test_face_side_wrap_lets_a_wide_script_word_take_its_own_row():
-    from src._3_creative.style.script_word_treatments import SCRIPT_ROW_MAX_ROWS, _balanced_rows
+    from magic_hour_subtitles._3_creative.style.script_word_treatments import SCRIPT_ROW_MAX_ROWS, _balanced_rows
     video = VideoInfo(1886, 1060, 30, 40.)
     template, style, layout, plans = fixture(video, "I'd say sort of more")
     engine = LayoutEngine(video, style, layout, composition_policy=template.composition)

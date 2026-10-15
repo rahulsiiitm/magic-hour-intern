@@ -22,23 +22,23 @@ if __package__ in {None, ''}:
 
 import numpy as np
 
-from src._0_media.ffmpeg import get_ffmpeg_exe, get_video_info
-from src._1_understanding.analysis_bundle import build_analysis_bundle
-from src._3_creative.placement.compatibility import measure_legacy_placement
-from src._3_creative.placement.constraints import ConstraintEngine
-from src._3_creative.placement.engine import PlacementFailure, plan_spatiotemporal
-from src._3_creative.placement.intent import resolve_placement_intent
-from src._3_creative.placement.scene import build_placement_scenes
-from src._3_creative.placement.scoring import FeatureExtractor
-from src._3_creative.placement.podcast_placement import trim_post_speech_tails_at_cuts
-from src._4_layout.caption_composition import CaptionComposition, CaptionCompositionPolicy
-from src._4_layout.layout import LayoutEngine
-from src._5_render.compositor import compose
-from src._5_render.export import check_has_audio, validate_exported_video
-from src.core.models import PipelineConfig, Placement, StyleConfig, LayoutConfig
-from src.core.pipeline_support import _enforce_bottom_safe_margin
-from src.pipeline import run_pipeline
-from src.qa.metrics import exact_forbidden_overlaps
+from magic_hour_subtitles._0_media.ffmpeg import get_ffmpeg_exe, get_video_info
+from magic_hour_subtitles._1_understanding.analysis_bundle import build_analysis_bundle
+from magic_hour_subtitles._3_creative.placement.compatibility import measure_legacy_placement
+from magic_hour_subtitles._3_creative.placement.constraints import ConstraintEngine
+from magic_hour_subtitles._3_creative.placement.engine import PlacementFailure, plan_spatiotemporal
+from magic_hour_subtitles._3_creative.placement.intent import resolve_placement_intent
+from magic_hour_subtitles._3_creative.placement.scene import build_placement_scenes
+from magic_hour_subtitles._3_creative.placement.scoring import FeatureExtractor
+from magic_hour_subtitles._3_creative.placement.podcast_placement import trim_post_speech_tails_at_cuts
+from magic_hour_subtitles._4_layout.caption_composition import CaptionComposition, CaptionCompositionPolicy
+from magic_hour_subtitles._4_layout.layout import LayoutEngine
+from magic_hour_subtitles._5_render.compositor import compose
+from magic_hour_subtitles._5_render.export import check_has_audio, validate_exported_video
+from magic_hour_subtitles.core.models import PipelineConfig, Placement, StyleConfig, LayoutConfig
+from magic_hour_subtitles.core.pipeline_support import _enforce_bottom_safe_margin
+from magic_hour_subtitles.pipeline import run_pipeline
+from magic_hour_subtitles.qa.metrics import exact_forbidden_overlaps
 
 
 VIDEOS = {
@@ -172,7 +172,7 @@ def evaluate_video(stem, output_dir, render_greedy=False):
     )
     captured, elapsed = [], []
     # Time the actually routed selector, without replacing its implementation.
-    import src.pipeline as pipeline
+    import magic_hour_subtitles.pipeline as pipeline
     def timed(original):
         def call(*args, **kwargs):
             start = perf_counter()
@@ -209,8 +209,8 @@ def evaluate_video(stem, output_dir, render_greedy=False):
     report['warm_cache'] = warm.cache_diagnostics
     rendered = {'legacy': directory/'legacy.mp4'}
     guards = [
-        'cv2.VideoCapture', 'src._1_understanding.vision.VisionAnalyzer.analyze',
-        'src._2_speech.transcription.transcribe', 'src._1_understanding.analysis_cache.AnalysisCache.write',
+        'cv2.VideoCapture', 'magic_hour_subtitles._1_understanding.vision.VisionAnalyzer.analyze',
+        'magic_hour_subtitles._2_speech.transcription.transcribe', 'magic_hour_subtitles._1_understanding.analysis_cache.AnalysisCache.write',
     ]
     segments = []
     for selector in ('greedy', 'temporal'):

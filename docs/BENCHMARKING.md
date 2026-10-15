@@ -42,19 +42,26 @@ Template revisions and commercial references are compared on fixed windows in
 `benchmarks/manifests/visual/template_windows.json` (source and cut SHA-256,
 known burned-in overlays, aligned vendor exports). Every render uses the
 production CLI; `--code-ref` renders another git revision's runtime code for
-matched before/after media. Outputs go to `benchmarks/generated/template-windows/`.
+matched before/after media.
+
+Generated benchmark output is organized by date under the ignored
+`benchmarks/generated/`: prepared clips in `inputs/template-windows/`, and each
+run in `<YYYY-MM-DD>/<label>/`. `render` dates a bare label with today's date
+and prints it; the other commands take that dated label. Comparison videos and
+sheets are written inside the "after" run. Delete dated folders once their
+evidence is no longer needed; keep only the runs a current decision cites.
 
 ```powershell
 python -m scripts.benchmark.evaluate_template_windows prepare
 python -m scripts.benchmark.evaluate_template_windows render --label before --code-ref <commit>
 python -m scripts.benchmark.evaluate_template_windows render --label after
-python -m scripts.benchmark.evaluate_template_windows render --label after --fixed-speech benchmarks/generated/template-windows/before
-python -m scripts.benchmark.evaluate_template_windows sheets --label after
-python -m scripts.benchmark.evaluate_template_windows comparison-sheets --before before --after after
-python -m scripts.benchmark.evaluate_template_windows compare --before before --after after
-python -m scripts.benchmark.evaluate_template_windows accents --labels before after
-python -m scripts.benchmark.evaluate_template_windows --window habits_12s competitors --label after --times 1.4 3.5 5.6 9.4
-python -m scripts.benchmark.evaluate_template_windows probe --label after
+python -m scripts.benchmark.evaluate_template_windows render --label after --fixed-speech benchmarks/generated/<date>/before
+python -m scripts.benchmark.evaluate_template_windows sheets --label <date>/after
+python -m scripts.benchmark.evaluate_template_windows comparison-sheets --before <date>/before --after <date>/after
+python -m scripts.benchmark.evaluate_template_windows compare --before <date>/before --after <date>/after
+python -m scripts.benchmark.evaluate_template_windows accents --labels <date>/before <date>/after
+python -m scripts.benchmark.evaluate_template_windows --window habits_12s competitors --label <date>/after --times 1.4 3.5 5.6 9.4
+python -m scripts.benchmark.evaluate_template_windows probe --label <date>/after
 ```
 
 Acceptance is a human review of phone-size sheets and full playable videos for
@@ -69,7 +76,7 @@ python -m scripts.diagnostics.diagnose_timing --plan <sealed-plan> --source <mat
 timestamps, checks source SHA-256 identity, and recomputes the entire creative,
 layout and export path. It freezes speech for placement comparisons; it does not
 measure ASR or replay the old placement. `--code-ref <ref> --working-changes`
-applies the current uncommitted `src/` diff in the disposable revision tree,
+applies the current uncommitted runtime-package diff in the disposable revision tree,
 allowing a template on a separate branch to be evaluated without importing its
 changes into the current branch. It fails if the patch does not apply.
 `--plan-only` with fixed speech seals recomputed plans without video export;

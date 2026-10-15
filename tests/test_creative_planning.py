@@ -9,19 +9,19 @@ from unittest.mock import Mock, patch
 
 import pytest
 
-from src._3_creative.planning.caption_analysis import analyze_captions
-from src._4_layout.layout import LayoutEngine, resolve_visual_config
-from src.core.models import Caption, LayoutConfig, PipelineConfig, StyleConfig, VideoInfo, Word
-from src._3_creative.planning.creative_planning.contracts import Treatment, VideoDirection, parse_observations
-from src._3_creative.planning.creative_planning.planner import plan_creative
-from src._3_creative.planning.creative_planning.provider import LocalJsonProvider, PlanningUnavailable, _json_object
-from src._3_creative.planning.creative_planning.rendering import apply_treatments
-from src._3_creative.planning.creative_planning.runtime import fixed_placements, run_contextual_planning
-from src._3_creative.creative_context import (
+from magic_hour_subtitles._3_creative.planning.caption_analysis import analyze_captions
+from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_config
+from magic_hour_subtitles.core.models import Caption, LayoutConfig, PipelineConfig, StyleConfig, VideoInfo, Word
+from magic_hour_subtitles._3_creative.planning.creative_planning.contracts import Treatment, VideoDirection, parse_observations
+from magic_hour_subtitles._3_creative.planning.creative_planning.planner import plan_creative
+from magic_hour_subtitles._3_creative.planning.creative_planning.provider import LocalJsonProvider, PlanningUnavailable, _json_object
+from magic_hour_subtitles._3_creative.planning.creative_planning.rendering import apply_treatments
+from magic_hour_subtitles._3_creative.planning.creative_planning.runtime import fixed_placements, run_contextual_planning
+from magic_hour_subtitles._3_creative.creative_context import (
     CREATIVE_CONTEXT_SCHEMA_VERSION,
     CreativeContext,
 )
-import src._3_creative.planning.creative_planning.provider as provider_module
+import magic_hour_subtitles._3_creative.planning.creative_planning.provider as provider_module
 
 
 @pytest.mark.parametrize("text", ["Caption 0 covers a face", "{}", '{"flagged":[true]}',
@@ -36,7 +36,7 @@ def test_invalid_reviews_are_unavailable_and_not_cached(tmp_path, text):
 
 def test_review_ignores_old_parse_failure_approval_cache(tmp_path):
     provider = LocalJsonProvider(tmp_path, model="fixture-local", vision_model="fixture-local")
-    from src._3_creative.planning.creative_planning.contracts import VERSION
+    from magic_hour_subtitles._3_creative.planning.creative_planning.contracts import VERSION
     payload, images = {"caption_ids": [0]}, ["fixture"]
     old_material = json.dumps(dict(version=VERSION, backend="transformers-local", model="fixture-local",
         vision_transport="chat", stage="review", instruction="Review", payload=payload, images=images), sort_keys=True)
@@ -234,14 +234,14 @@ def test_content_profile_reaches_direction_planning(setup):
 
 
 def test_runtime_applies_and_replays_without_network(setup):
-    with patch("src._3_creative.planning.creative_planning.runtime.LocalJsonProvider", return_value=OfflineProvider()):
+    with patch("magic_hour_subtitles._3_creative.planning.creative_planning.runtime.LocalJsonProvider", return_value=OfflineProvider()):
         states, placements, report = run_contextual_planning(*setup)
     assert report["status"] == "applied"
     assert report["validation"]["applied"]
     assert any(s.visual_style is not None for s in states)
     path = setup[0].output_video.parent / "out.creative" / "plan.json"
     config = replace(setup[0], creative_plan=path)
-    with patch("src._3_creative.planning.creative_planning.runtime.LocalJsonProvider", side_effect=AssertionError("No model in replay")):
+    with patch("magic_hour_subtitles._3_creative.planning.creative_planning.runtime.LocalJsonProvider", side_effect=AssertionError("No model in replay")):
         replay, _, replay_report = run_contextual_planning(config, *setup[1:])
     assert replay == states
     assert replay_report["status"] == "applied"
@@ -252,7 +252,7 @@ def test_runtime_applies_and_replays_without_network(setup):
 
 
 def test_missing_local_model_preserves_baseline(setup):
-    with patch("src._3_creative.planning.creative_planning.runtime.LocalJsonProvider") as provider:
+    with patch("magic_hour_subtitles._3_creative.planning.creative_planning.runtime.LocalJsonProvider") as provider:
         provider.return_value.vision_model = "fixture"
         provider.return_value.events = []
         provider.return_value.request.side_effect = PlanningUnavailable("Local text model unavailable")
@@ -275,13 +275,13 @@ def test_runtime_context_evidence_overrides_legacy_inputs_and_keeps_category(set
     provider = SimpleNamespace(vision_model="fixture", events=[])
 
     with patch(
-        "src._3_creative.planning.creative_planning.runtime.LocalJsonProvider",
+        "magic_hour_subtitles._3_creative.planning.creative_planning.runtime.LocalJsonProvider",
         return_value=provider,
     ), patch(
-        "src._3_creative.planning.creative_planning.runtime.sample_frames",
+        "magic_hour_subtitles._3_creative.planning.creative_planning.runtime.sample_frames",
         return_value=[],
     ) as sample, patch(
-        "src._3_creative.planning.creative_planning.runtime.plan_creative",
+        "magic_hour_subtitles._3_creative.planning.creative_planning.runtime.plan_creative",
         return_value=({}, {"status": "fallback", "observations": []}),
     ) as planner:
         run_contextual_planning(
@@ -315,13 +315,13 @@ def test_runtime_empty_context_evidence_matches_legacy_empty_inputs(setup, with_
     provider = SimpleNamespace(vision_model="fixture", events=[])
 
     with patch(
-        "src._3_creative.planning.creative_planning.runtime.LocalJsonProvider",
+        "magic_hour_subtitles._3_creative.planning.creative_planning.runtime.LocalJsonProvider",
         return_value=provider,
     ), patch(
-        "src._3_creative.planning.creative_planning.runtime.sample_frames",
+        "magic_hour_subtitles._3_creative.planning.creative_planning.runtime.sample_frames",
         return_value=[],
     ) as sample, patch(
-        "src._3_creative.planning.creative_planning.runtime.plan_creative",
+        "magic_hour_subtitles._3_creative.planning.creative_planning.runtime.plan_creative",
         return_value=({}, {"status": "fallback", "observations": []}),
     ) as planner:
         run_contextual_planning(
@@ -359,8 +359,8 @@ def test_one_review_and_one_repair(setup):
             calls.append(stage)
             return super().request(stage, instruction, payload, images)
     config = replace(setup[0], ai_review=True)
-    with patch("src._3_creative.planning.creative_planning.runtime.LocalJsonProvider", return_value=Reviewer()), \
-         patch("src._3_creative.planning.creative_planning.runtime.review_frames", return_value=(["data:image/jpeg;base64,test"], [0])):
+    with patch("magic_hour_subtitles._3_creative.planning.creative_planning.runtime.LocalJsonProvider", return_value=Reviewer()), \
+         patch("magic_hour_subtitles._3_creative.planning.creative_planning.runtime.review_frames", return_value=(["data:image/jpeg;base64,test"], [0])):
         _, _, report = run_contextual_planning(config, *setup[1:])
     assert calls.count("review") == 1 and calls.count("repair") == 1
     assert report["review"]["flagged"] == [0]
@@ -406,15 +406,15 @@ def test_local_treatment_repairs_only_bounded_enum_fields(tmp_path):
 
 
 def test_normal_pipeline_calls_contextual_path_and_preserves_speech(setup):
-    from src.pipeline import run_pipeline
-    from src._5_render.renderer import SubtitleRenderer
+    from magic_hour_subtitles.pipeline import run_pipeline
+    from magic_hour_subtitles._5_render.renderer import SubtitleRenderer
     config, _, video, plans, _, _, _, _ = setup
     words = [w for plan in plans for w in plan.caption.words]
     diagnostics, captured = [], {}
-    with patch("src.pipeline.transcribe", return_value=words), \
-         patch("src.pipeline.align_words", side_effect=lambda _, w, **kw:w), \
-         patch("src.pipeline.compose", side_effect=lambda **kw:captured.update(kw)), \
-         patch("src._3_creative.planning.creative_planning.runtime.LocalJsonProvider", return_value=OfflineProvider()):
+    with patch("magic_hour_subtitles.pipeline.transcribe", return_value=words), \
+         patch("magic_hour_subtitles.pipeline.align_words", side_effect=lambda _, w, **kw:w), \
+         patch("magic_hour_subtitles.pipeline.compose", side_effect=lambda **kw:captured.update(kw)), \
+         patch("magic_hour_subtitles._3_creative.planning.creative_planning.runtime.LocalJsonProvider", return_value=OfflineProvider()):
         run_pipeline(config, video_info=video, diagnostics_callback=diagnostics.append)
     report = diagnostics[0].creative_diagnostics["contextual"]
     assert report["status"] == "applied"
@@ -426,19 +426,19 @@ def test_normal_pipeline_calls_contextual_path_and_preserves_speech(setup):
 
 
 def test_disabled_pipeline_makes_no_creative_calls(setup):
-    from src.pipeline import run_pipeline
+    from magic_hour_subtitles.pipeline import run_pipeline
     config = replace(setup[0], ai_creative=False)
     words = [w for p in setup[3] for w in p.caption.words]
-    with patch("src.pipeline.transcribe", return_value=words), \
-         patch("src.pipeline.align_words", side_effect=lambda _, w, **kw:w), \
-         patch("src.pipeline.compose"), \
-         patch("src._3_creative.planning.creative_planning.runtime.LocalJsonProvider") as provider:
+    with patch("magic_hour_subtitles.pipeline.transcribe", return_value=words), \
+         patch("magic_hour_subtitles.pipeline.align_words", side_effect=lambda _, w, **kw:w), \
+         patch("magic_hour_subtitles.pipeline.compose"), \
+         patch("magic_hour_subtitles._3_creative.planning.creative_planning.runtime.LocalJsonProvider") as provider:
         run_pipeline(config, video_info=setup[2])
     provider.assert_not_called()
 
 
 def test_multiple_font_roles_and_stable_geometry(setup):
-    from src._5_render.renderer import SubtitleRenderer
+    from magic_hour_subtitles._5_render.renderer import SubtitleRenderer
     _, _, video, plans, states, placements, style, layout = setup
     first, second = proposal(), proposal(1)
     second["lines"][0]["keyword_font"] = "manrope_extra_bold"
@@ -499,8 +499,8 @@ def test_v2_line_validation(setup, field, value):
 
 
 def test_v2_two_line_typography_and_breaks(setup):
-    from src._5_render.renderer import SubtitleRenderer
-    from src._3_creative.typography.typography import FONT_REGISTRY, measure_word
+    from magic_hour_subtitles._5_render.renderer import SubtitleRenderer
+    from magic_hour_subtitles._3_creative.typography.typography import FONT_REGISTRY, measure_word
     _, _, video, plans, states, placements, style, layout = setup
     raw = two_lines()
     treatment = Treatment.parse(raw, plans, VideoDirection.parse(DIRECTION), set())
@@ -572,7 +572,7 @@ def test_v2_provider_preserves_broken_ranges(setup):
 
 
 def test_v2_unavailable_direction_font_rejected(setup):
-    from src._3_creative.typography.typography import FONT_REGISTRY
+    from magic_hour_subtitles._3_creative.typography.typography import FONT_REGISTRY
     direction = VideoDirection.parse(DIRECTION)
     with patch.dict(FONT_REGISTRY,{"manrope_extra_bold":replace(FONT_REGISTRY["manrope_extra_bold"],path=setup[1].parent/"missing.ttf")}):
         with pytest.raises(ValueError):
@@ -611,7 +611,7 @@ def test_v2_scene_collision_uses_entire_scene(setup):
 
 
 def test_v2_renderer_failure_isolated(setup):
-    from src._5_render.renderer import SubtitleRenderer
+    from magic_hour_subtitles._5_render.renderer import SubtitleRenderer
     treatment = Treatment.parse(proposal(),setup[3],VideoDirection.parse(DIRECTION),set())
     other = replace(treatment,caption_id=1)
     render = SubtitleRenderer.render
@@ -635,7 +635,7 @@ def test_v2_replay_rejects_old_version(setup):
 def test_v2_scene_sampling_is_bounded_and_covers_shots(setup):
     from types import SimpleNamespace
     import numpy as np
-    from src._3_creative.planning.creative_planning.context import sample_frames
+    from magic_hour_subtitles._3_creative.planning.creative_planning.context import sample_frames
     class Capture:
         def isOpened(self): return True
         def set(self,*args): pass
@@ -665,7 +665,7 @@ def test_v2_vision_calls_are_bounded_batches(setup):
 
 def test_v2_occupancy_collision_falls_back(setup):
     import numpy as np
-    from src.core.models import FrameAnalysis
+    from magic_hour_subtitles.core.models import FrameAnalysis
     occupied = np.ones((10,10),dtype=float)
     frame = FrameAnalysis(.5,0,10,10,occupied,occupied,occupied,occupied)
     treatment = Treatment.parse(proposal(),setup[3],VideoDirection.parse(DIRECTION),set())
@@ -675,7 +675,7 @@ def test_v2_occupancy_collision_falls_back(setup):
 
 def test_v2_cut_trims_silent_hold_and_preserves_speech_position(setup):
     import numpy as np
-    from src.core.models import FrameAnalysis
+    from magic_hour_subtitles.core.models import FrameAnalysis
     empty = np.zeros((10,10),dtype=float)
     frames = [FrameAnalysis(t,0,10,10,empty,empty,empty,scene_cut=True) for t in [.6,1.5]]
     treatment = Treatment.parse(proposal(),setup[3],VideoDirection.parse(DIRECTION),set())
@@ -696,7 +696,7 @@ def test_v2_two_line_replay_is_deterministic(setup):
             if stage == "captions":
                 return {"treatments":[dict(two_lines(),caption_id=i) for i in payload["target_ids"]]}
             return super().request(stage,instruction,payload,images)
-    with patch("src._3_creative.planning.creative_planning.runtime.LocalJsonProvider",return_value=Lines()):
+    with patch("magic_hour_subtitles._3_creative.planning.creative_planning.runtime.LocalJsonProvider",return_value=Lines()):
         original, places, report = run_contextual_planning(*setup)
     assert report["validation"]["applied"] == [0,1]
     path = setup[0].output_video.parent/"out.creative"/"plan.json"
@@ -723,8 +723,8 @@ def test_v2_missing_glyph_retains_baseline(setup):
 
 def test_enabled_vision_reaches_frame_sampler(setup):
     config = replace(setup[0], ai_vision=True)
-    with patch("src._3_creative.planning.creative_planning.runtime.LocalJsonProvider", return_value=OfflineProvider()), \
-         patch("src._3_creative.planning.creative_planning.runtime.sample_frames", return_value=[]) as sample:
+    with patch("magic_hour_subtitles._3_creative.planning.creative_planning.runtime.LocalJsonProvider", return_value=OfflineProvider()), \
+         patch("magic_hour_subtitles._3_creative.planning.creative_planning.runtime.sample_frames", return_value=[]) as sample:
         _, _, report = run_contextual_planning(config, *setup[1:])
     sample.assert_called_once()
     assert report["status"] == "applied"
@@ -882,12 +882,12 @@ def test_partial_batch_fallback_and_timeout_isolation(setup):
 
 
 def test_production_pipeline_works_when_ollama_unavailable(setup):
-    from src.pipeline import run_pipeline
+    from magic_hour_subtitles.pipeline import run_pipeline
     config, _, video, plans, states, placements, _, _ = setup
     words_list = [w for p in plans for w in p.caption.words]
-    with patch("src.pipeline.transcribe", return_value=words_list), \
-         patch("src.pipeline.align_words", side_effect=lambda _, w, **kw: w), \
-         patch("src._3_creative.planning.creative_planning.runtime.LocalJsonProvider") as mock_prov:
+    with patch("magic_hour_subtitles.pipeline.transcribe", return_value=words_list), \
+         patch("magic_hour_subtitles.pipeline.align_words", side_effect=lambda _, w, **kw: w), \
+         patch("magic_hour_subtitles._3_creative.planning.creative_planning.runtime.LocalJsonProvider") as mock_prov:
         mock_prov.return_value.vision_model = "moondream"
         mock_prov.return_value.events = []
         mock_prov.return_value.request.side_effect = PlanningUnavailable("Connection refused: Ollama down")
@@ -1011,7 +1011,7 @@ def test_color_legibility_enforced_in_rendered_lines(setup):
 
 
 def test_distributed_review_frame_sampling(setup):
-    from src._3_creative.planning.creative_planning.runtime import review_frames
+    from magic_hour_subtitles._3_creative.planning.creative_planning.runtime import review_frames
     config, source, video, _, states, placements, base, layout = setup
     many_plans = analyze_captions([
         Caption([Word(f"w{i}", float(i), float(i + 1))]) for i in range(10)
@@ -1020,7 +1020,7 @@ def test_distributed_review_frame_sampling(setup):
     applied = list(range(10))
     with patch("cv2.VideoCapture") as mock_cap, \
          patch("PIL.Image.fromarray") as mock_img, \
-         patch("src._5_render.renderer.SubtitleRenderer.render"):
+         patch("magic_hour_subtitles._5_render.renderer.SubtitleRenderer.render"):
         mock_cap.return_value.read.return_value = (False, None)
         _, ids = review_frames(source, video, many_plans, states, applied, base, limit=4)
         # Verify distributed indices: step = 9/3 = 3.0 -> [0, 3, 6, 9]

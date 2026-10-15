@@ -71,8 +71,8 @@ canvas. The resolved pixel inset is saved in CreativePlan; historical finalized
 plans replay their original margins instead of adopting new defaults.
 
 ```powershell
-python -m src input.mp4 -o creative.mp4 --subtitle-mode creative --caption-style-preset sara --no-ai-creative --no-ai-vision
-python -m src input.mp4 -o normal.mp4 --subtitle-mode normal --no-ai-creative --no-ai-vision
+python -m magic_hour_subtitles input.mp4 -o creative.mp4 --subtitle-mode creative --caption-style-preset sara --no-ai-creative --no-ai-vision
+python -m magic_hour_subtitles input.mp4 -o normal.mp4 --subtitle-mode normal --no-ai-creative --no-ai-vision
 ```
 
 The active catalog is exactly the IDs above. Retired aliases such as

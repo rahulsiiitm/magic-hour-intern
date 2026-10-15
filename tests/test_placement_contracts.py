@@ -10,13 +10,13 @@ from unittest.mock import patch
 import numpy as np
 import pytest
 
-from src._1_understanding.analysis_bundle import AnalysisBundle
-from src._1_understanding.analysis_cache import AnalysisManifest
-from src._1_understanding.occupancy.track import EMPTY_TRACK
-from src._3_creative.placement.contracts import (
+from magic_hour_subtitles._1_understanding.analysis_bundle import AnalysisBundle
+from magic_hour_subtitles._1_understanding.analysis_cache import AnalysisManifest
+from magic_hour_subtitles._1_understanding.occupancy.track import EMPTY_TRACK
+from magic_hour_subtitles._3_creative.placement.contracts import (
     CandidateEvaluation, PlacementCandidate, PlacementIntent, PlacementScene,
 )
-from src.core.models import FrameAnalysis, Placement
+from magic_hour_subtitles.core.models import FrameAnalysis, Placement
 
 
 @pytest.fixture
@@ -203,10 +203,10 @@ def test_construction_never_touches_analysis_buffers(bundle, candidate, read_onl
         array.setflags(write=False)
     original = array.copy()
     writable = array.flags.writeable
-    with patch('src._1_understanding.vision.VisionAnalyzer.analyze', side_effect=AssertionError), \
+    with patch('magic_hour_subtitles._1_understanding.vision.VisionAnalyzer.analyze', side_effect=AssertionError), \
          patch('cv2.VideoCapture', side_effect=AssertionError), \
-         patch('src._2_speech.transcription.transcribe', side_effect=AssertionError), \
-         patch('src._1_understanding.analysis_cache.AnalysisCache.write', side_effect=AssertionError):
+         patch('magic_hour_subtitles._2_speech.transcription.transcribe', side_effect=AssertionError), \
+         patch('magic_hour_subtitles._1_understanding.analysis_cache.AnalysisCache.write', side_effect=AssertionError):
         scene = PlacementScene(0, 0, 1, bundle, [0])
         scene.to_json()
         CandidateEvaluation(candidate).to_json()
@@ -217,10 +217,10 @@ def test_construction_never_touches_analysis_buffers(bundle, candidate, read_onl
 
 def test_contract_module_has_no_runtime_project_dependency_or_io():
     # Isolate this module from the pre-existing package __init__ re-exports.
-    path = Path(__file__).parents[1] / 'src/_3_creative/placement/contracts.py'
+    path = Path(__file__).parents[1] / 'magic_hour_subtitles/_3_creative/placement/contracts.py'
     tree = ast.parse(path.read_text(encoding='utf-8'))
     imports = [node for node in tree.body if isinstance(node, (ast.Import, ast.ImportFrom))]
-    assert all(not (isinstance(node, ast.ImportFrom) and (node.module or '').startswith('src'))
+    assert all(not (isinstance(node, ast.ImportFrom) and (node.module or '').startswith('magic_hour_subtitles'))
                for node in imports)
     spec = importlib.util.spec_from_file_location('_placement_contracts_isolated', path)
     module = importlib.util.module_from_spec(spec)

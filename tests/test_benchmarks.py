@@ -289,14 +289,14 @@ def test_template_window_manifest_is_reproducible_and_self_consistent():
 
 def test_stress_agreement_uses_exported_highlight_not_selector(tmp_path):
     from scripts.benchmark.evaluate_template_windows import accents
-    from src._2_speech.prominence import WordProminence
-    from src.core.models import SemanticFontRole
+    from magic_hour_subtitles._2_speech.prominence import WordProminence
+    from magic_hour_subtitles.core.models import SemanticFontRole
     folder = tmp_path / 'after'
     folder.mkdir()
     manifest = tmp_path / 'manifest.json'
     manifest.write_text(json.dumps({'windows': [{'id': 'clip', 'expected_stress': [
         {'phrase': 'Here brain.', 'words': ['brain'], 'annotation': 'frozen human label'}]}]}))
-    args = SimpleNamespace(manifest=manifest,window=None,output=tmp_path,labels=['after'])
+    args = SimpleNamespace(manifest=manifest,window=None,output=tmp_path,inputs=tmp_path/'inputs',labels=['after'])
     for highlighted, measured_winner, agreement in [(0, 1, False), (1, 0, True)]:
         (folder / 'clip.creative-plan.json').write_text(json.dumps({'captions': [{
             'words': ['Here', 'brain.'], 'word_starts': [0., .2],
@@ -304,9 +304,9 @@ def test_stress_agreement_uses_exported_highlight_not_selector(tmp_path):
         scores = tuple(WordProminence(i,t,.5,.5,.5,0.,SemanticFontRole.BASE,
             selected=i==measured_winner) for i,t in enumerate(['Here','brain.']))
         with patch('scripts.benchmark.evaluate_template_windows.media_sha256',return_value='source'), \
-             patch('src._2_speech.prominence.analyze_word_prominence',return_value=(scores,)):
+             patch('magic_hour_subtitles._2_speech.prominence.analyze_word_prominence',return_value=(scores,)):
             accents(args)
-        report = json.loads((tmp_path / 'accents_after.json').read_text())
+        report = json.loads((folder / 'accents_after.json').read_text())
         assert report['clip']['phrases'][0]['agreement']['after'] is agreement
         assert report['clip']['agreement']['after'] == int(agreement)
 
@@ -314,8 +314,8 @@ def test_stress_agreement_uses_exported_highlight_not_selector(tmp_path):
 def test_stress_labels_reject_changed_phrase_identity(tmp_path):
     import pytest
     from scripts.benchmark.evaluate_template_windows import accents
-    from src._2_speech.prominence import WordProminence
-    from src.core.models import SemanticFontRole
+    from magic_hour_subtitles._2_speech.prominence import WordProminence
+    from magic_hour_subtitles.core.models import SemanticFontRole
     folder = tmp_path / 'after'
     folder.mkdir()
     manifest = tmp_path / 'manifest.json'
@@ -323,9 +323,9 @@ def test_stress_labels_reject_changed_phrase_identity(tmp_path):
         {'phrase': 'Different phrase.', 'words': ['phrase'], 'annotation': 'human label'}]}]}))
     (folder / 'clip.creative-plan.json').write_text(json.dumps({'captions': [{
         'words': ['brain.'], 'word_starts': [0.], 'word_ends': [.2], 'primary_span': [0]}]}))
-    args = SimpleNamespace(manifest=manifest,window=None,output=tmp_path,labels=['after'])
+    args = SimpleNamespace(manifest=manifest,window=None,output=tmp_path,inputs=tmp_path/'inputs',labels=['after'])
     scores = (WordProminence(0,'brain.',.5,.5,.5,0.,SemanticFontRole.BASE,selected=True),)
     with patch('scripts.benchmark.evaluate_template_windows.media_sha256',return_value='source'), \
-         patch('src._2_speech.prominence.analyze_word_prominence',return_value=(scores,)), \
+         patch('magic_hour_subtitles._2_speech.prominence.analyze_word_prominence',return_value=(scores,)), \
          pytest.raises(ValueError,match='differs from its hand label'):
         accents(args)

@@ -2,14 +2,14 @@
 
 import unittest
 
-from src._1_understanding.content_classification import (
+from magic_hour_subtitles._1_understanding.content_classification import (
     GenreCandidate,
     GenrePrediction,
     HeuristicTranscriptGenreClassifier,
     VideoGenre,
 )
-from src.core.models import Word
-from src._1_understanding.semantic_genre import (
+from magic_hour_subtitles.core.models import Word
+from magic_hour_subtitles._1_understanding.semantic_genre import (
     HybridTranscriptGenreClassifier,
     SemanticTranscriptGenreClassifier,
     prepare_semantic_transcript,

@@ -11,14 +11,14 @@ from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
-from src._3_creative.planning.caption_analysis import analyze_captions, WEAK_EMPHASIS_WORDS
-from src._2_speech.caption_chunker import chunk_words, refine_phrase_boundaries
-from src._5_render.compositor import compose
-from src._4_layout.layout import LayoutEngine, resolve_visual_config
-from src.core.models import Caption, FontRole, LayoutConfig, PipelineConfig, StyleConfig, VideoInfo, Word
-from src.pipeline import run_pipeline
-from src._5_render.renderer import SubtitleRenderer
-from src._3_creative.style.styles import EDITORIAL_STYLE_DEFAULTS, POLISHED_STYLE_DEFAULTS, get_word_font_role
+from magic_hour_subtitles._3_creative.planning.caption_analysis import analyze_captions, WEAK_EMPHASIS_WORDS
+from magic_hour_subtitles._2_speech.caption_chunker import chunk_words, refine_phrase_boundaries
+from magic_hour_subtitles._5_render.compositor import compose
+from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_config
+from magic_hour_subtitles.core.models import Caption, FontRole, LayoutConfig, PipelineConfig, StyleConfig, VideoInfo, Word
+from magic_hour_subtitles.pipeline import run_pipeline
+from magic_hour_subtitles._5_render.renderer import SubtitleRenderer
+from magic_hour_subtitles._3_creative.style.styles import EDITORIAL_STYLE_DEFAULTS, POLISHED_STYLE_DEFAULTS, get_word_font_role
 from scripts.benchmark.generate_reference_outputs import build_config, generate
 from scripts.benchmark.evaluate_benchmarks import evaluate
 
@@ -177,12 +177,12 @@ class StyleV2Tests(unittest.TestCase):
             source.write_bytes(b'video')
             config = PipelineConfig(source, Path(directory)/'out.mp4', StyleConfig(), LayoutConfig(),
                                     ai_creative=False, style_v2=True, smart_placement=True, behind_subject=True)
-            with patch('src.pipeline.extract_audio'), \
-                 patch('src.pipeline.transcribe', return_value=plans_for('massive machine')[0].caption.words), \
-                 patch('src.pipeline.VisionAnalyzer') as vision, \
-                 patch('src.pipeline.PlacementPlanner') as planner, \
-                 patch('src.pipeline.OcclusionPlanner') as occlusion, \
-                 patch('src.pipeline.compose') as compose:
+            with patch('magic_hour_subtitles.pipeline.extract_audio'), \
+                 patch('magic_hour_subtitles.pipeline.transcribe', return_value=plans_for('massive machine')[0].caption.words), \
+                 patch('magic_hour_subtitles.pipeline.VisionAnalyzer') as vision, \
+                 patch('magic_hour_subtitles.pipeline.PlacementPlanner') as planner, \
+                 patch('magic_hour_subtitles.pipeline.OcclusionPlanner') as occlusion, \
+                 patch('magic_hour_subtitles.pipeline.compose') as compose:
                 vision.return_value.analyze.return_value = []
                 planner.return_value.plan.return_value = []
                 run_pipeline(config, video_info=self.video)
@@ -200,9 +200,9 @@ class StyleV2Tests(unittest.TestCase):
             video = VideoInfo(320, 240, 25, 1)
             style, layout = resolve_visual_config(video, StyleConfig(style_v2=True), LayoutConfig())
             states = LayoutEngine(video, style, layout).build_dynamic_states(plans_for('massive'))
-            with patch('src._5_render.compositor.run_ffmpeg'), \
-                 patch('src._5_render.compositor.validate_exported_video') as validate, \
-                 patch('src._5_render.compositor._compose_final') as final:
+            with patch('magic_hour_subtitles._5_render.compositor.run_ffmpeg'), \
+                 patch('magic_hour_subtitles._5_render.compositor.validate_exported_video') as validate, \
+                 patch('magic_hour_subtitles._5_render.compositor._compose_final') as final:
                 final.side_effect = lambda _source, _overlay, output, *_args, **_kwargs: output.write_bytes(b'video')
                 compose(root/'input.mp4', root/'output.mp4', states, video, style, behind_subject=True)
                 validate.assert_called_once()

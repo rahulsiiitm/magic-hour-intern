@@ -5,20 +5,20 @@ from unittest.mock import patch
 
 import pytest
 
-from src.core.models import Caption, LayoutConfig, StyleConfig, VideoInfo, Word
-from src._3_creative.style.caption_style_presets import apply_caption_style_preset
-from src._3_creative.style.template_adaptation import (
+from magic_hour_subtitles.core.models import Caption, LayoutConfig, StyleConfig, VideoInfo, Word
+from magic_hour_subtitles._3_creative.style.caption_style_presets import apply_caption_style_preset
+from magic_hour_subtitles._3_creative.style.template_adaptation import (
     adapt_template_plans, apply_template_execution_settings,
 )
-from src._3_creative.style.template_registry import LAUNCH_TEMPLATE_IDS, TEMPLATE_CATALOG
-from src._3_creative.planning.caption_analysis import analyze_captions
-from src._3_creative.planning.creative_plan_compiler import (
+from magic_hour_subtitles._3_creative.style.template_registry import LAUNCH_TEMPLATE_IDS, TEMPLATE_CATALOG
+from magic_hour_subtitles._3_creative.planning.caption_analysis import analyze_captions
+from magic_hour_subtitles._3_creative.planning.creative_plan_compiler import (
     compile_creative_plan, creative_plan_to_layout_input, finalize_creative_plan,
 )
-from src._3_creative.creative_plan_io import load_creative_plan, save_creative_plan
-from src._3_creative.creative_plan_replay import build_states_from_creative_plan
-from src._4_layout.layout import LayoutEngine, resolve_visual_config
-from src._5_render.renderer import SubtitleRenderer
+from magic_hour_subtitles._3_creative.creative_plan_io import load_creative_plan, save_creative_plan
+from magic_hour_subtitles._3_creative.creative_plan_replay import build_states_from_creative_plan
+from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_config
+from magic_hour_subtitles._5_render.renderer import SubtitleRenderer
 
 
 def settings(template_id, video, layout=None):
@@ -93,7 +93,7 @@ def test_final_glyphs_effects_decorations_and_replay_respect_inset(tmp_path, tem
     save_creative_plan(final, path)
     loaded = load_creative_plan(path)
     assert loaded.execution_layout.margin_x == layout.margin_x
-    with patch("src._3_creative.style.template_adaptation.apply_template_execution_settings",
+    with patch("magic_hour_subtitles._3_creative.style.template_adaptation.apply_template_execution_settings",
                side_effect=AssertionError("Replay must not resolve new margins")):
         assert build_states_from_creative_plan(loaded, video) == list(final.approved_states)
 

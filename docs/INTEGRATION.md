@@ -11,8 +11,8 @@ under "Current contract" is verified in this repository; everything under
 
 | Entry | Use |
 |---|---|
-| `src.pipeline.run_pipeline(config, *, video_info=None, progress_callback=None, diagnostics_callback=None) -> Path` | In-process Python API; returns the final MP4 path |
-| `python -m src INPUT -o OUTPUT [options]` / `magic-hour-subtitles` | CLI; builds the same `PipelineConfig` (`src/cli.py`) |
+| `magic_hour_subtitles.pipeline.run_pipeline(config, *, video_info=None, progress_callback=None, diagnostics_callback=None) -> Path` | In-process Python API; returns the final MP4 path |
+| `python -m magic_hour_subtitles INPUT -o OUTPUT [options]` / `magic-hour-subtitles` | CLI; builds the same `PipelineConfig` (`magic_hour_subtitles/cli.py`) |
 | `PipelineConfig(..., creative_plan=<plan.json>)` / `--creative-plan` | Replay a sealed plan with no ASR, alignment, vision or model calls |
 
 `web/server.py` (Studio) is a local review UI built on the same call; it is not
@@ -21,8 +21,8 @@ a service boundary for HQ.
 A minimal deterministic creative run (no optional local LLM/vision calls):
 
 ```python
-from src.core.models import LayoutConfig, PipelineConfig, StyleConfig
-from src.pipeline import run_pipeline
+from magic_hour_subtitles.core.models import LayoutConfig, PipelineConfig, StyleConfig
+from magic_hour_subtitles.pipeline import run_pipeline
 
 config = PipelineConfig(
     input_video="in.mp4", output_video="out.mp4",
@@ -62,7 +62,7 @@ final_path = run_pipeline(config)
   sha256 (`supplied_words_hash`). Re-aligning words that were already aligned
   moved onsets by about 19 ms (under one frame) on the Tom Holland window.
 - **Template:** `caption_style_preset` takes a template id from
-  `src/_3_creative/style/template_registry.py:MANUAL_TEMPLATE_IDS`
+  `magic_hour_subtitles/_3_creative/style/template_registry.py:MANUAL_TEMPLATE_IDS`
   (catalog and status in [TEMPLATES.md](TEMPLATES.md)); `subtitle_mode="normal"`
   produces plain subtitles. Only `redline_kinetic` and `sara` are launch
   templates; the others are experiments with documented exit conditions.
@@ -80,7 +80,7 @@ final_path = run_pipeline(config)
 - `<output>.srt` when `export_srt=True`.
 - `<output>.creative/` only when the optional contextual planner (`ai_creative`)
   runs.
-- `diagnostics_callback` receives a `PipelineDiagnostics` (`src/core/models.py`)
+- `diagnostics_callback` receives a `PipelineDiagnostics` (`magic_hour_subtitles/core/models.py`)
   with the timed words, caption plans, placement plans, occupancy and analysis
   cache diagnostics, and the creative plan.
 
@@ -102,13 +102,22 @@ final_path = run_pipeline(config)
   `imageio-ffmpeg`/`static-ffmpeg`.
 - Models: faster-whisper `distil-large-v3` (downloaded on first use; a missing
   or failing CUDA runtime falls back to a CPU model), `facebook/wav2vec2-base-960h`
-  at a pinned revision (downloaded on first use), YOLO `yolo11n-seg.pt`
-  (Ultralytics downloads it if absent), and the bundled YuNet face model in
-  `assets/models/`. Provision these ahead of time for offline workers.
+  at a pinned revision (downloaded on first use), YOLO `yolo11n-seg.pt`, and
+  the tracked YuNet face model. `assets/models/` is the one folder for model
+  files: local weights placed there (git-ignored, e.g. `yolo11n-seg.pt`) are
+  found by name; otherwise Ultralytics downloads YOLO into the working
+  directory. Provision these ahead of time for offline workers.
 - Fonts and the YuNet model live in the repository's `assets/`. Relative model
   references resolve against the checkout, not the process working directory.
-  A built wheel does **not** contain `assets/`; run from a source checkout or
-  an editable install until packaging is decided.
+- `python -m pip wheel . --no-deps` builds a self-contained wheel (about 37 MB):
+  `setup.py` copies every font with its license file (including the
+  Monotype-licensed Helvetica Now Display that Magic Hour licenses) and the YuNet
+  model into `magic_hour_subtitles/assets/`, which the font registry and model
+  lookup use when there is no checkout. Evaluation media and local weights are
+  never packaged. Verified by installing the wheel into a fresh environment and
+  running from outside the repository: all 302 registered fonts resolve, face
+  detection loads, a live Sara render exports, and a plan sealed by a checkout
+  replays pixel-identically.
 - The sampled-vision cache defaults to `.cache/vision_analyses` relative to the
   process working directory. Run each worker in a directory it owns, or expect
   that cache to be written there.
@@ -127,9 +136,9 @@ renders the approved states without inference.
 
 These need HQ's code before an adapter is written; nothing here is implemented.
 
-1. **Package name.** The import package is `src`, which collides with any host
-   that also has a top-level `src`. Decide whether HQ vendors this repository,
-   runs it as a separate process/service, or the package is renamed.
+1. **Distribution.** The import package is `magic_hour_subtitles` (distribution
+   `magic-hour-subtitles`). Decide whether HQ installs the wheel, vendors the
+   repository, or runs the engine as a separate process/service.
 2. **Invocation boundary.** In-process `run_pipeline` versus a subprocess/CLI or
    a job service. `run_pipeline` is synchronous, prints progress to stdout and
    is not documented as thread-safe; one job per process (and per GPU) is the

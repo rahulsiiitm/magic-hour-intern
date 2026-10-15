@@ -30,18 +30,18 @@ from pathlib import Path
 ROOT = next(p for p in Path(__file__).resolve().parents if (p / "pyproject.toml").is_file())
 sys.path.insert(0, str(ROOT))
 
-from src._0_media.ffmpeg import get_ffmpeg_exe, get_video_info  # noqa: E402
-from src._0_media.identity import media_sha256  # noqa: E402
-from src._3_creative.creative_plan_io import load_creative_plan  # noqa: E402
-from src._3_creative.motion.keyframe_motion import KeyframeMotionPlan, resolve_motion_preset  # noqa: E402
-from src._4_layout.keyframe_sampling import (  # noqa: E402
+from magic_hour_subtitles._0_media.ffmpeg import get_ffmpeg_exe, get_video_info  # noqa: E402
+from magic_hour_subtitles._0_media.identity import media_sha256  # noqa: E402
+from magic_hour_subtitles._3_creative.creative_plan_io import load_creative_plan  # noqa: E402
+from magic_hour_subtitles._3_creative.motion.keyframe_motion import KeyframeMotionPlan, resolve_motion_preset  # noqa: E402
+from magic_hour_subtitles._4_layout.keyframe_sampling import (  # noqa: E402
     animated_caption_from_states,
     build_frame_timeline,
     export_frame_owners,
 )
-from src._5_render.compositor import compose, overlay_frame_clock  # noqa: E402
-from src._5_render.renderer import SubtitleRenderer  # noqa: E402
-from src.core.models import SubtitleState  # noqa: E402
+from magic_hour_subtitles._5_render.compositor import compose, overlay_frame_clock  # noqa: E402
+from magic_hour_subtitles._5_render.renderer import SubtitleRenderer  # noqa: E402
+from magic_hour_subtitles.core.models import SubtitleState  # noqa: E402
 
 OUTPUT = ROOT / "benchmarks/generated/keyframe-motion"
 PRESETS = ("kinetic_punch", "soft_editorial", "line_rise_typewriter")

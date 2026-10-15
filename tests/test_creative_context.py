@@ -6,18 +6,18 @@ from unittest.mock import patch
 
 import pytest
 
-from src._2_speech.canonical_speech import (
+from magic_hour_subtitles._2_speech.canonical_speech import (
     SPEECH_PLAN_SCHEMA_VERSION,
     CanonicalSpeechPlan,
     SpeechProvenance,
 )
-from src._3_creative.creative_context import (
+from magic_hour_subtitles._3_creative.creative_context import (
     CREATIVE_CONTEXT_SCHEMA_VERSION,
     CreativeContext,
 )
-from src._3_creative.semantics.creative_profile import VisualCharacter, VisualDensity
-from src._3_creative.style.style_profiles import SubtitleMode
-from src.core.models import (
+from magic_hour_subtitles._3_creative.semantics.creative_profile import VisualCharacter, VisualDensity
+from magic_hour_subtitles._3_creative.style.style_profiles import SubtitleMode
+from magic_hour_subtitles.core.models import (
     LayoutConfig,
     PipelineConfig,
     StyleConfig,
@@ -25,7 +25,7 @@ from src.core.models import (
     VideoInfo,
     Word,
 )
-from src.pipeline import run_pipeline
+from magic_hour_subtitles.pipeline import run_pipeline
 
 
 def _speech_plan() -> CanonicalSpeechPlan:
@@ -127,18 +127,18 @@ def test_pipeline_exposes_context_only_for_creative_without_extra_work(
         smart_placement=False,
     )
 
-    with patch("src.pipeline.extract_audio") as extract, patch(
-        "src.pipeline.transcribe", return_value=words
-    ) as transcribe, patch("src.pipeline.LayoutEngine") as layout_engine, patch(
-        "src.pipeline.align_words", side_effect=lambda _path, incoming, **_kwargs: incoming
-    ), patch("src.pipeline.compose") as compose, patch(
-        "src.pipeline.build_analysis_bundle"
-    ) as build_analysis, patch("src.pipeline.sample_visual_intent") as sample_visual, patch(
-        "src.pipeline.build_transcript_classifier"
+    with patch("magic_hour_subtitles.pipeline.extract_audio") as extract, patch(
+        "magic_hour_subtitles.pipeline.transcribe", return_value=words
+    ) as transcribe, patch("magic_hour_subtitles.pipeline.LayoutEngine") as layout_engine, patch(
+        "magic_hour_subtitles.pipeline.align_words", side_effect=lambda _path, incoming, **_kwargs: incoming
+    ), patch("magic_hour_subtitles.pipeline.compose") as compose, patch(
+        "magic_hour_subtitles.pipeline.build_analysis_bundle"
+    ) as build_analysis, patch("magic_hour_subtitles.pipeline.sample_visual_intent") as sample_visual, patch(
+        "magic_hour_subtitles.pipeline.build_transcript_classifier"
     ) as build_classifier, patch(
-        "src.pipeline.classify_video_visual"
+        "magic_hour_subtitles.pipeline.classify_video_visual"
     ) as classify_visual, patch(
-        "src._3_creative.planning.creative_planning.runtime.run_contextual_planning"
+        "magic_hour_subtitles._3_creative.planning.creative_planning.runtime.run_contextual_planning"
     ) as contextual_planning:
         build_analysis.side_effect = RuntimeError("analysis unavailable")
         sample_visual.return_value = (VisualDensity.MEDIUM, VisualCharacter.NEUTRAL)

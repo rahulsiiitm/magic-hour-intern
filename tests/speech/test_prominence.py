@@ -3,9 +3,9 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
-from src._3_creative.planning.caption_analysis import analyze_captions
-from src.core.models import Caption, SemanticFontRole, Word
-from src._2_speech.prominence import (
+from magic_hour_subtitles._3_creative.planning.caption_analysis import analyze_captions
+from magic_hour_subtitles.core.models import Caption, SemanticFontRole, Word
+from magic_hour_subtitles._2_speech.prominence import (
     WordProminence,
     analyze_word_prominence,
     apply_word_prominence,
@@ -141,7 +141,7 @@ def test_redline_duration_stress_is_adjusted_for_word_syllables():
 
 
 def test_redline_content_word_wins_near_tie_with_function_word():
-    from src._2_speech.prominence import WordProsody, _score_acoustic_phrases
+    from magic_hour_subtitles._2_speech.prominence import WordProsody, _score_acoustic_phrases
     words = [Word('we', 0., .2), Word('win.', .2, .4)]
     signals = [WordProsody(confidence=1., rms_dbfs=-12., duration_per_syllable=.2)] * 2
     scores = [WordProminence(i,w.text,.5,.5,float(i),0.,SemanticFontRole.BASE)
@@ -186,8 +186,8 @@ def test_redline_stress_uses_the_normalized_audio_clock():
     from unittest.mock import patch
     words = [Word('we',.5,.7),Word('win.',.8,1.)]
     samples = _spoken_audio([replace(w,start=w.start-.5,end=w.end-.5) for w in words],[.8,.05])
-    with patch('src._2_speech.prominence.decode_audio_mono',return_value=samples), \
-         patch('src._2_speech.alignment._audio_time_offset',return_value=.5):
+    with patch('magic_hour_subtitles._2_speech.prominence.decode_audio_mono',return_value=samples), \
+         patch('magic_hour_subtitles._2_speech.alignment._audio_time_offset',return_value=.5):
         row = analyze_word_prominence('offset.mp4',analyze_captions([Caption(words)]),
                                      acoustic_primary=True)[0]
     assert [s.text for s in row if s.selected] == ['win.']
@@ -195,14 +195,14 @@ def test_redline_stress_uses_the_normalized_audio_clock():
 
 
 def test_spoken_phrases_reuse_abbreviation_and_pause_rules():
-    from src._2_speech.caption_chunker import spoken_phrase_ranges
+    from magic_hour_subtitles._2_speech.caption_chunker import spoken_phrase_ranges
     words = [Word('Dr.',0.,.2),Word('Smith.',.2,.4),Word('hello',.4,.6),
              Word('again',1.21,1.4)]
     assert [list(r) for r in spoken_phrase_ranges(words)] == [[0,1],[2],[3]]
 
 
 def _stress_fixture(texts):
-    from src._2_speech.prominence import WordProsody
+    from magic_hour_subtitles._2_speech.prominence import WordProsody
     words = [Word(t, i * .4, (i + 1) * .4) for i, t in enumerate(texts)]
     signals = [WordProsody(confidence=1., rms_dbfs=-20.,
                           duration_per_syllable=.2) for _ in words]
@@ -214,7 +214,7 @@ def _stress_fixture(texts):
 @pytest.mark.parametrize('text', ['pretty', 'Mam', 'we', 'This', "It's"])
 @pytest.mark.parametrize('margin', [.099, .100, .101])
 def test_redline_function_degree_and_honorific_words_require_clear_margin(text, margin):
-    from src._2_speech.prominence import _score_acoustic_phrases
+    from magic_hour_subtitles._2_speech.prominence import _score_acoustic_phrases
     words, signals, scores = _stress_fixture(['bold', 'bright', text, 'strong', 'clear.'])
     signals[2] = replace(signals[2], duration_per_syllable=.2 + margin * .36 / .35)
     scores[2] = replace(scores[2], semantic_score=1.)
@@ -226,7 +226,7 @@ def test_redline_function_degree_and_honorific_words_require_clear_margin(text, 
 
 @pytest.mark.parametrize('lead', [.019, .020, .021])
 def test_redline_last_content_word_has_a_bounded_nuclear_accent_lead(lead):
-    from src._2_speech.prominence import _score_acoustic_phrases
+    from magic_hour_subtitles._2_speech.prominence import _score_acoustic_phrases
     words, signals, scores = _stress_fixture(['bold', 'bright', 'strong', 'clear', 'sharp.'])
     signals[2] = replace(signals[2], duration_per_syllable=.2 + lead * .36 / .35)
     scores[0] = replace(scores[0], semantic_score=.9)
@@ -236,7 +236,7 @@ def test_redline_last_content_word_has_a_bounded_nuclear_accent_lead(lead):
 
 
 def test_redline_additive_energy_and_pitch_trends_do_not_change_scores():
-    from src._2_speech.prominence import _score_acoustic_phrases
+    from magic_hour_subtitles._2_speech.prominence import _score_acoustic_phrases
     words, signals, scores = _stress_fixture(['bold', 'bright', 'strong', 'clear', 'sharp.'])
     signals = [replace(s, rms_dbfs=-20. + (8. if i == 2 else 0.),
                        pitch_peak_semitones=85. + (5. if i == 2 else 0.))
@@ -251,7 +251,7 @@ def test_redline_additive_energy_and_pitch_trends_do_not_change_scores():
 
 
 def test_redline_short_be_and_of_cannot_win_over_content():
-    from src._2_speech.prominence import _score_acoustic_phrases
+    from magic_hour_subtitles._2_speech.prominence import _score_acoustic_phrases
     words, signals, scores = _stress_fixture(['be', 'of', 'strong.'])
     words[0] = replace(words[0], end=words[0].start+.06)
     words[1] = replace(words[1], end=words[1].start+.04)
@@ -263,7 +263,7 @@ def test_redline_short_be_and_of_cannot_win_over_content():
 
 
 def test_redline_duration_eligibility_accepts_either_evidence_threshold():
-    from src._2_speech.prominence import _score_acoustic_phrases
+    from magic_hour_subtitles._2_speech.prominence import _score_acoustic_phrases
     words, signals, scores = _stress_fixture(['bold.'])
     for elapsed, per_syllable, eligible in [(.079,.079,False),(.08,.08,True),
                                            (.119,.0595,False),(.12,.06,True)]:
@@ -274,7 +274,7 @@ def test_redline_duration_eligibility_accepts_either_evidence_threshold():
 
 
 def test_redline_all_function_word_phrase_retains_one_highlight():
-    from src._2_speech.prominence import _score_acoustic_phrases
+    from magic_hour_subtitles._2_speech.prominence import _score_acoustic_phrases
     words, signals, scores = _stress_fixture(['you', 'and', 'me.'])
     row = _score_acoustic_phrases(words, signals, scores)
     assert sum(s.selected for s in row) == 1
@@ -282,7 +282,7 @@ def test_redline_all_function_word_phrase_retains_one_highlight():
 
 
 def test_low_confidence_ctc_word_cannot_receive_acoustic_or_semantic_fallback_accent():
-    from src._2_speech.prominence import _score_acoustic_phrases
+    from magic_hour_subtitles._2_speech.prominence import _score_acoustic_phrases
     words, signals, scores = _stress_fixture(['voice', 'choke.'])
     words[1] = replace(words[1], alignment_score=.02)
     signals[1] = replace(signals[1], rms_dbfs=0., duration_per_syllable=1.)

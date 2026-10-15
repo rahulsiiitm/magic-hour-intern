@@ -7,11 +7,11 @@ from fractions import Fraction
 import numpy as np
 import pytest
 
-from src._0_media.ffmpeg import exact_frame_rate, get_ffmpeg_exe
-from src._4_layout.layout import resolve_visual_config
-from src._5_render import compositor
-from src._5_render.compositor import composite_frame_rate, compose, export_frame_rate, overlay_frame_clock
-from src.core.models import LayoutConfig, RenderedWord, StyleConfig, SubtitleState, VideoInfo
+from magic_hour_subtitles._0_media.ffmpeg import exact_frame_rate, get_ffmpeg_exe
+from magic_hour_subtitles._4_layout.layout import resolve_visual_config
+from magic_hour_subtitles._5_render import compositor
+from magic_hour_subtitles._5_render.compositor import composite_frame_rate, compose, export_frame_rate, overlay_frame_clock
+from magic_hour_subtitles.core.models import LayoutConfig, RenderedWord, StyleConfig, SubtitleState, VideoInfo
 
 FFMPEG = get_ffmpeg_exe()
 W, H, DURATION = 320, 180, 3.0
@@ -61,7 +61,7 @@ def test_export_keeps_advertised_clock_after_decoded_audio_ends(tmp_path, blend)
     import av
     from dataclasses import replace
 
-    from src._0_media.ffmpeg import get_media_duration
+    from magic_hour_subtitles._0_media.ffmpeg import get_media_duration
 
     source = tmp_path / "source.mp4"
     subprocess.run([FFMPEG, "-v", "error", "-y", "-f", "lavfi", "-i",
@@ -173,8 +173,8 @@ def test_real_irregular_pts_keep_picture_caption_audio_and_frame_count_synchroni
     picture; timed overlay states choose the caption on that same clock.
     """
     import av
-    from src._0_media.ffmpeg import get_video_stream_format, get_media_duration
-    from src.core.models import RenderedWord
+    from magic_hour_subtitles._0_media.ffmpeg import get_video_stream_format, get_media_duration
+    from magic_hour_subtitles.core.models import RenderedWord
     source = tmp_path / 'irregular.mp4'
     graph = { 'dropped_bursts': "select='not(between(n,3,4)+between(n,17,24)+eq(mod(n,11),7))'",
               'irregular_durations': "setpts='(N+floor(N/4))/30/TB'",
@@ -209,10 +209,10 @@ def test_real_irregular_pts_keep_picture_caption_audio_and_frame_count_synchroni
     # Caption is in the lower half. Upper picture samples must remain on the
     # authoritative source-PTS clock, including across the long dropped burst.
     assert np.mean(np.abs(actual[:,:45].astype(float)-expected[:,:45])) < 2.0
-    from src._4_layout.text_measurement import measure_rendered_state_bounds
+    from magic_hour_subtitles._4_layout.text_measurement import measure_rendered_state_bounds
     x0,y0,x1,y1 = map(int,measure_rendered_state_bounds(style,states[0]))
     changed = np.mean(np.abs(actual[:,y0:y1,x0:x1].astype(float)-expected[:,y0:y1,x0:x1]),axis=(1,2,3)) > 8.0
-    from src._4_layout.keyframe_sampling import export_frame_index
+    from magic_hour_subtitles._4_layout.keyframe_sampling import export_frame_index
     expected_on, expected_off = export_frame_index(on,rate),export_frame_index(off,rate)
     assert abs(int(np.flatnonzero(changed)[0])-expected_on) <= 1
     assert abs(int(np.flatnonzero(changed)[-1])-(expected_off-1)) <= 1

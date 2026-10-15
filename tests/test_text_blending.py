@@ -4,11 +4,11 @@ from pathlib import Path
 import numpy as np
 import pytest
 from PIL import Image
-from src.core.models import StyleConfig, VideoInfo, SubtitleState, RenderedWord
-from src._5_render.renderer import SubtitleRenderer
-from src._5_render.compositor import _text_composite_filter
-from src._0_media.ffmpeg import run_ffmpeg
-from src._3_creative.creative_plan_io import _execution_encode, _execution_decode
+from magic_hour_subtitles.core.models import StyleConfig, VideoInfo, SubtitleState, RenderedWord
+from magic_hour_subtitles._5_render.renderer import SubtitleRenderer
+from magic_hour_subtitles._5_render.compositor import _text_composite_filter
+from magic_hour_subtitles._0_media.ffmpeg import run_ffmpeg
+from magic_hour_subtitles._3_creative.creative_plan_io import _execution_encode, _execution_decode
 
 
 @pytest.mark.parametrize("support_alpha", [0,128])
@@ -38,7 +38,7 @@ def test_difference_executes_rgb_math_through_fractional_glyph_alpha(tmp_path,su
 
 
 def test_legacy_execution_style_defaults_normal_and_normal_pixels_unchanged():
-    from src._3_creative.typography.typography import FONT_REGISTRY
+    from magic_hour_subtitles._3_creative.typography.typography import FONT_REGISTRY
     for key in ('inter_bold','anton_regular','caveat_bold'):
         style=StyleConfig(font_path=str(FONT_REGISTRY[key].path),font_size=30,style_v3=True)
         encoded=_execution_encode(style,{})
@@ -55,7 +55,7 @@ def test_legacy_execution_style_defaults_normal_and_normal_pixels_unchanged():
 
 
 def test_difference_glyph_layer_excludes_support_and_keeps_geometry():
-    from src._3_creative.typography.typography import FONT_REGISTRY
+    from magic_hour_subtitles._3_creative.typography.typography import FONT_REGISTRY
     video=VideoInfo(240,160,30,1)
     style=StyleConfig(font_path=str(FONT_REGISTRY['anton_regular'].path),font_size=35,style_v3=True,
                       text_blend_mode='difference',shadow_alpha=0,outline_width=0,outline_alpha=0,
@@ -74,9 +74,9 @@ def test_difference_glyph_layer_excludes_support_and_keeps_geometry():
 
 
 def test_local_difference_contrast_does_not_add_black_support_on_white():
-    from src._3_creative.style.readability import apply_local_readability_support
-    from src._3_creative.style.visual_style_plan import ContrastPolicy
-    from src.core.models import FrameAnalysis
+    from magic_hour_subtitles._3_creative.style.readability import apply_local_readability_support
+    from magic_hour_subtitles._3_creative.style.visual_style_plan import ContrastPolicy
+    from magic_hour_subtitles.core.models import FrameAnalysis
     style=StyleConfig(text_blend_mode='difference',outline_width=0,outline_alpha=0,shadow_alpha=0)
     state=SubtitleState([RenderedWord('Word',40,40)],start=0,end=.2)
     frame=FrameAnalysis(frame_index=0,timestamp=0,map_width=80,map_height=80,person_map=None,clutter_map=None,motion_map=None,gray_map=np.full((80,80),255,dtype=np.uint8))
@@ -90,16 +90,16 @@ def test_local_difference_contrast_does_not_add_black_support_on_white():
 
 
 def test_templates_keep_normal_block_blending():
-    from src._3_creative.style.template_registry import TEMPLATE_CATALOG
-    from src._3_creative.style.template_adaptation import apply_template_execution_settings
-    from src.core.models import LayoutConfig
+    from magic_hour_subtitles._3_creative.style.template_registry import TEMPLATE_CATALOG
+    from magic_hour_subtitles._3_creative.style.template_adaptation import apply_template_execution_settings
+    from magic_hour_subtitles.core.models import LayoutConfig
     for identity,spec in TEMPLATE_CATALOG.items():
         style,_=apply_template_execution_settings(StyleConfig(),LayoutConfig(),spec)
         assert style.text_blend_mode == 'normal', identity
 
 
 def test_sparse_phrase_replacement_keeps_color_and_alpha_on_same_frame(tmp_path):
-    from src._5_render.compositor import _write_concat_file
+    from magic_hour_subtitles._5_render.compositor import _write_concat_file
     background=Image.new('RGB',(32,16),'black');background.save(tmp_path/'source.png')
     blank=Image.new('RGBA',(32,16));blank.save(tmp_path/'support.png')
     paths=[]
@@ -127,8 +127,8 @@ def test_sparse_phrase_replacement_keeps_color_and_alpha_on_same_frame(tmp_path)
 
 def test_difference_export_is_bounded_by_approved_source_duration(tmp_path):
     from unittest.mock import patch
-    from src._5_render.compositor import _compose_final
-    with patch('src._5_render.compositor.run_ffmpeg') as ffmpeg:
+    from magic_hour_subtitles._5_render.compositor import _compose_final
+    with patch('magic_hour_subtitles._5_render.compositor.run_ffmpeg') as ffmpeg:
         _compose_final(Path('source.mp4'),Path('support.mkv'),tmp_path/'out.mp4',tmp_path,
                        VideoInfo(320,240,30,.6),behind_subject=False,frame_analyses=[],
                        occlusion_decisions=[],mask_dilate=2,mask_blur=5,
@@ -145,8 +145,8 @@ def test_glyph_layer_changes_on_the_support_layer_frame_at_fractional_rates(tmp_
     # 23.59 fps frame times are not whole milliseconds, and caption handoffs
     # fall between frames; both layers must switch on the same output frame.
     from fractions import Fraction
-    from src._5_render.compositor import _write_concat_file, _rate_argument
-    from src._4_layout.keyframe_sampling import frame_time
+    from magic_hour_subtitles._5_render.compositor import _write_concat_file, _rate_argument
+    from magic_hour_subtitles._4_layout.keyframe_sampling import frame_time
     rate, frames = Fraction(2359, 100), 60
     bounds = list(range(1, frames, 3))
     states = [SubtitleState([], start=float((a + Fraction(phase)) / rate), end=float((b + Fraction(phase)) / rate))

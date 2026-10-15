@@ -12,18 +12,18 @@ from pathlib import Path
 from statistics import mean
 from typing import Any
 
-from src._2_speech.caption_chunker import MAX_WORDS, PORTRAIT_MAX_WORDS
-from src._2_speech.chunking_rules import AVOID_END_WORDS
-from src.core.models import PipelineConfig, PipelineDiagnostics
-from src._3_creative.placement.placement import CANDIDATE_NAMES, HEAD_SAFE_THRESHOLD, ADAPTIVE_HEAD_SAFE_THRESHOLD
-from src._3_creative.style.styles import get_word_font_role, style_metadata
-from src._3_creative.style.style_resolver import (
+from magic_hour_subtitles._2_speech.caption_chunker import MAX_WORDS, PORTRAIT_MAX_WORDS
+from magic_hour_subtitles._2_speech.chunking_rules import AVOID_END_WORDS
+from magic_hour_subtitles.core.models import PipelineConfig, PipelineDiagnostics
+from magic_hour_subtitles._3_creative.placement.placement import CANDIDATE_NAMES, HEAD_SAFE_THRESHOLD, ADAPTIVE_HEAD_SAFE_THRESHOLD
+from magic_hour_subtitles._3_creative.style.styles import get_word_font_role, style_metadata
+from magic_hour_subtitles._3_creative.style.style_resolver import (
     CaptionStyleMode,
     resolve_style_behavior,
     select_caption_style_mode,
 )
-from src.core.models import FontRole
-from src._3_creative.typography.typography import resolve_font_pair
+from magic_hour_subtitles.core.models import FontRole
+from magic_hour_subtitles._3_creative.typography.typography import resolve_font_pair
 
 
 MICRO_CAPTION_SECONDS = 0.55
@@ -139,7 +139,7 @@ def load_manifest(path: Path) -> list[dict[str, str]]:
 def repository_root(manifest_path: Path) -> Path:
     """Locate the checkout independently of manifest directory depth."""
     for parent in manifest_path.resolve().parents:
-        if (parent / "pyproject.toml").is_file() and (parent / "src").is_dir():
+        if (parent / "pyproject.toml").is_file() and (parent / "magic_hour_subtitles").is_dir():
             return parent
     # Temporary standalone manifests retain their previous resolution base.
     return manifest_path.resolve().parent.parent

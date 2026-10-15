@@ -1,8 +1,8 @@
 """Opt-in subject reading zones do not make layout changes during speech."""
 from dataclasses import replace
 import numpy as np
-from src.core.models import Caption, CaptionPlan, CaptionStyle, FrameAnalysis, LayoutConfig, Tone, VideoInfo, Word
-from src._3_creative.placement.placement import PlacementPlanner
+from magic_hour_subtitles.core.models import Caption, CaptionPlan, CaptionStyle, FrameAnalysis, LayoutConfig, Tone, VideoInfo, Word
+from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
 
 
 def fixture():
@@ -81,7 +81,7 @@ def test_scene_cut_releases_zone_only_at_next_caption_boundary():
 
 
 def test_detected_head_direction_prefers_screen_facing_side():
-    from src.core.models import FaceDirectionEvidence
+    from magic_hour_subtitles.core.models import FaceDirectionEvidence
     video,layout,frames,plans,sizes=fixture()
     empty=np.zeros_like(frames[0].person_map)
     planner=PlacementPlanner(video,layout,production=True,subject_reading_zone=True)
@@ -95,7 +95,7 @@ def test_detected_head_direction_prefers_screen_facing_side():
 
 
 def test_portrait_can_use_a_measured_face_aside_when_it_fits():
-    from src.core.models import FaceDirectionEvidence
+    from magic_hour_subtitles.core.models import FaceDirectionEvidence
     video,layout,frames,plans,sizes=fixture()
     video=replace(video,width=600,height=1000)
     evidence=[replace(f,person_map=np.zeros_like(f.person_map),face_boxes=((.55,.2,.75,.4),),
@@ -107,7 +107,7 @@ def test_portrait_can_use_a_measured_face_aside_when_it_fits():
 
 
 def test_fractional_face_boundary_does_not_reject_the_facing_pocket():
-    from src.core.models import FaceDirectionEvidence
+    from magic_hour_subtitles.core.models import FaceDirectionEvidence
     video,layout,frames,_,_=fixture()
     box=(.4034,.2,.6034,.4)
     evidence=[replace(f,face_directions=(FaceDirectionEvidence(box,'right',.95),)) for f in frames]
@@ -153,7 +153,7 @@ def test_large_display_fallback_cannot_dilute_detected_face_safety():
 
 
 def test_safe_face_side_survives_orientation_flicker_until_cut():
-    from src.core.models import FaceDirectionEvidence
+    from magic_hour_subtitles.core.models import FaceDirectionEvidence
     video,layout,frames,plans,_=fixture()
     empty=np.zeros_like(frames[0].person_map)
     evidence=[replace(f,person_map=empty,face_map=empty,face_boxes=((.4,.2,.6,.4),),
@@ -167,7 +167,7 @@ def test_safe_face_side_survives_orientation_flicker_until_cut():
 
 
 def test_changed_subject_position_releases_side_without_cut_detection():
-    from src.core.models import FaceDirectionEvidence
+    from magic_hour_subtitles.core.models import FaceDirectionEvidence
     video,layout,frames,plans,_=fixture()
     empty=np.zeros_like(frames[0].person_map)
     evidence=[]

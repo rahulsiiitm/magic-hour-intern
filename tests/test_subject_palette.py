@@ -8,14 +8,14 @@ from unittest.mock import Mock, patch
 import pytest
 from PIL import Image, ImageDraw
 
-from src._3_creative.palette.subject_palette import (
+from magic_hour_subtitles._3_creative.palette.subject_palette import (
     _step_up_font_weight, apply_subject_accent, resolve_subject_palette,
     run_subject_palette, vivid_accent,
 )
-from src._3_creative.typography.typography import FONT_REGISTRY
-from src.core.models import (Caption, FontRole, LayoutConfig, PipelineConfig, RenderedWord,
+from magic_hour_subtitles._3_creative.typography.typography import FONT_REGISTRY
+from magic_hour_subtitles.core.models import (Caption, FontRole, LayoutConfig, PipelineConfig, RenderedWord,
                              StyleConfig, SubtitleState, VideoInfo, Word)
-from src._3_creative.planning.caption_analysis import analyze_captions
+from magic_hour_subtitles._3_creative.planning.caption_analysis import analyze_captions
 
 
 def frame(color="#D82030"):
@@ -115,7 +115,7 @@ def test_llm_cannot_select_unmeasured_color():
 def test_disabled_vision_does_not_call_models(tmp_path):
     config = PipelineConfig(input_video=tmp_path/"in.mp4", output_video=tmp_path/"out.mp4",
                             style=StyleConfig(), layout=LayoutConfig(), ai_palette=True, ai_vision=False)
-    with patch("src._3_creative.palette.subject_palette.LocalJsonProvider") as provider:
+    with patch("magic_hour_subtitles._3_creative.palette.subject_palette.LocalJsonProvider") as provider:
         _, report = run_subject_palette(config, config.input_video, None, [], [], StyleConfig())
     provider.assert_not_called()
     assert "disabled" in report["fallback_reason"]
@@ -125,7 +125,7 @@ def test_explicit_preference_does_not_need_a_model(tmp_path):
     config = PipelineConfig(input_video=tmp_path/"in.mp4", output_video=tmp_path/"out.mp4",
                             style=StyleConfig(), layout=LayoutConfig(),
                             caption_accent_color="#E31B23", ai_palette=True)
-    with patch("src._3_creative.palette.subject_palette.LocalJsonProvider") as provider:
+    with patch("magic_hour_subtitles._3_creative.palette.subject_palette.LocalJsonProvider") as provider:
         _, report = run_subject_palette(config, config.input_video, None, [], [], StyleConfig())
     provider.assert_not_called()
     assert report["source"] == "user_override"
@@ -170,7 +170,7 @@ def test_font_weight_steps_up_within_the_same_bundled_family():
 
 def test_renderer_weight_boost_expands_solid_glyph_without_outline():
     import numpy as np
-    from src._5_render.renderer import SubtitleRenderer
+    from magic_hour_subtitles._5_render.renderer import SubtitleRenderer
 
     path = str(FONT_REGISTRY["space_grotesk_bold"].path)
     style = StyleConfig(style_v3=True, font_path=path, editorial_font_path=path,
@@ -195,8 +195,8 @@ def test_invalid_user_color_fails_early(value):
 
 @pytest.mark.parametrize("manual", [False, True])
 def test_real_pipeline_delivers_authoritative_accent_to_renderer(tmp_path, manual):
-    from src.pipeline import run_pipeline
-    from src._5_render.renderer import SubtitleRenderer
+    from magic_hour_subtitles.pipeline import run_pipeline
+    from magic_hour_subtitles._5_render.renderer import SubtitleRenderer
     source = tmp_path / "source.mp4"
     source.write_bytes(b"stub input; ASR and frame sampling are mocked")
     config = PipelineConfig(input_video=source, output_video=tmp_path/"out.mp4",
@@ -206,11 +206,11 @@ def test_real_pipeline_delivers_authoritative_accent_to_renderer(tmp_path, manua
     captured = []
     diagnostics = []
     words = [Word("ASUS", 0, .6), Word("laptop", .6, 1.2)]
-    with patch("src.pipeline.extract_audio"), patch("src.pipeline.transcribe", return_value=words), \
-         patch("src.pipeline.align_words", return_value=words), \
-         patch("src._3_creative.palette.subject_palette.LocalJsonProvider", return_value=Provider()), \
-         patch("src._3_creative.palette.subject_palette.sample_frames", return_value=samples()), \
-         patch("src.pipeline.compose", side_effect=lambda **kw: captured.append(kw)):
+    with patch("magic_hour_subtitles.pipeline.extract_audio"), patch("magic_hour_subtitles.pipeline.transcribe", return_value=words), \
+         patch("magic_hour_subtitles.pipeline.align_words", return_value=words), \
+         patch("magic_hour_subtitles._3_creative.palette.subject_palette.LocalJsonProvider", return_value=Provider()), \
+         patch("magic_hour_subtitles._3_creative.palette.subject_palette.sample_frames", return_value=samples()), \
+         patch("magic_hour_subtitles.pipeline.compose", side_effect=lambda **kw: captured.append(kw)):
         run_pipeline(config, video_info=VideoInfo(720, 1280, 30., 3.), diagnostics_callback=diagnostics.append)
     report = diagnostics[0].creative_diagnostics["subject_palette"]
     assert report["source"] == ("user_override" if manual else "llm_scene_palette")

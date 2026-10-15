@@ -25,7 +25,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from src.core.models import (
+from magic_hour_subtitles.core.models import (
     Caption,
     CaptionPlan,
     CaptionStyle,
@@ -40,7 +40,7 @@ from src.core.models import (
     VideoInfo,
     Word,
 )
-from src._3_creative import (
+from magic_hour_subtitles._3_creative import (
     CREATIVE_PLAN_SCHEMA_VERSION,
     CreativeCaption,
     CreativePlan,
@@ -58,9 +58,9 @@ from src._3_creative import (
     replay_creative_plan,
     save_creative_plan,
 )
-from src._3_creative.motion.motion_sequence_plan import MotionSequencePlan, MotionTransition
-from src._3_creative.motion.motion_style_plan import MotionProvenance, MotionStylePlan
-from src._3_creative.planning.caption_treatment_director import (
+from magic_hour_subtitles._3_creative.motion.motion_sequence_plan import MotionSequencePlan, MotionTransition
+from magic_hour_subtitles._3_creative.motion.motion_style_plan import MotionProvenance, MotionStylePlan
+from magic_hour_subtitles._3_creative.planning.caption_treatment_director import (
     AnimationProfileId,
     CaptionComposition,
     CaptionIntent,
@@ -70,7 +70,7 @@ from src._3_creative.planning.caption_treatment_director import (
     TypographyRole,
     VideoStyleBible,
 )
-from src._3_creative.style.visual_style_plan import (
+from magic_hour_subtitles._3_creative.style.visual_style_plan import (
     BackingSpecification,
     ColorPalette,
     ContrastPolicy,
@@ -80,7 +80,7 @@ from src._3_creative.style.visual_style_plan import (
     VisualStylePlan,
     VisualStyleProvenance,
 )
-from src._3_creative.typography.typography import FONT_REGISTRY
+from magic_hour_subtitles._3_creative.typography.typography import FONT_REGISTRY
 
 
 # ---------------------------------------------------------------------------
@@ -387,11 +387,11 @@ def test_replay_pure_offline_no_analysis_called():
     plan = _build_test_plan()
 
     with (
-        patch("src._1_understanding.vision.VisionAnalyzer.analyze") as mock_vision,
-        patch("src._2_speech.transcription.transcribe") as mock_asr,
-        patch("src._2_speech.alignment.align_words") as mock_align,
-        patch("src._0_media.extract_audio") as mock_audio,
-        patch("src._3_creative.creative_plan_replay.compose") as mock_compose,
+        patch("magic_hour_subtitles._1_understanding.vision.VisionAnalyzer.analyze") as mock_vision,
+        patch("magic_hour_subtitles._2_speech.transcription.transcribe") as mock_asr,
+        patch("magic_hour_subtitles._2_speech.alignment.align_words") as mock_align,
+        patch("magic_hour_subtitles._0_media.extract_audio") as mock_audio,
+        patch("magic_hour_subtitles._3_creative.creative_plan_replay.compose") as mock_compose,
         tempfile.TemporaryDirectory() as tmp_dir,
     ):
         dummy_video = Path(tmp_dir) / "video.mp4"
@@ -507,7 +507,7 @@ def test_replay_accepts_path_or_object():
     plan = _build_test_plan()
 
     with (
-        patch("src._3_creative.creative_plan_replay.compose") as mock_compose,
+        patch("magic_hour_subtitles._3_creative.creative_plan_replay.compose") as mock_compose,
         tempfile.TemporaryDirectory() as tmp_dir,
     ):
         dummy_video = Path(tmp_dir) / "video.mp4"

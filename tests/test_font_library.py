@@ -5,8 +5,8 @@ from dataclasses import replace
 
 import pytest
 
-from src._3_creative.typography.typography import FONT_REGISTRY, FONTS_DIR, creative_font_catalog, load_font
-from src._3_creative.planning.creative_planning.contracts import VideoDirection
+from magic_hour_subtitles._3_creative.typography.typography import FONT_REGISTRY, FONTS_DIR, creative_font_catalog, load_font
+from magic_hour_subtitles._3_creative.planning.creative_planning.contracts import VideoDirection
 
 
 @pytest.mark.parametrize('key', sorted(FONT_REGISTRY))
@@ -45,9 +45,9 @@ def test_catalog_excludes_missing_fonts_and_shares_family_metadata(monkeypatch):
 
 
 def test_v2_direction_receives_entire_semantic_catalog():
-    from src._3_creative.planning.caption_analysis import analyze_captions
-    from src._3_creative.planning.creative_planning.planner import plan_creative
-    from src.core.models import Caption,Word,VideoInfo
+    from magic_hour_subtitles._3_creative.planning.caption_analysis import analyze_captions
+    from magic_hour_subtitles._3_creative.planning.creative_planning.planner import plan_creative
+    from magic_hour_subtitles.core.models import Caption,Word,VideoInfo
     key='library_bungee_bungee_regular'
     captured=[]
     class Provider:

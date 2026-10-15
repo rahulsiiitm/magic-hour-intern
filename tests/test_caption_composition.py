@@ -3,15 +3,15 @@ from __future__ import annotations
 import unittest
 from dataclasses import replace
 
-from src._3_creative.planning.caption_analysis import analyze_captions
-from src._4_layout.caption_composition import (
+from magic_hour_subtitles._3_creative.planning.caption_analysis import analyze_captions
+from magic_hour_subtitles._4_layout.caption_composition import (
     CaptionComposition,
     CaptionCompositionPolicy,
     apply_composition_effects,
 )
-from src._3_creative.style.caption_style_presets import apply_caption_style_preset
-from src._4_layout.layout import LayoutEngine, resolve_visual_config
-from src.core.models import (
+from magic_hour_subtitles._3_creative.style.caption_style_presets import apply_caption_style_preset
+from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_config
+from magic_hour_subtitles.core.models import (
     Caption,
     FontRole,
     LayoutConfig,
@@ -20,8 +20,8 @@ from src.core.models import (
     VideoInfo,
     Word,
 )
-from src._5_render.renderer import SubtitleRenderer
-from src._3_creative.typography.typography import measure_word
+from magic_hour_subtitles._5_render.renderer import SubtitleRenderer
+from magic_hour_subtitles._3_creative.typography.typography import measure_word
 
 
 class CaptionCompositionTests(unittest.TestCase):

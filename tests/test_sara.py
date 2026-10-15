@@ -4,23 +4,23 @@ from unittest.mock import patch
 
 from PIL import Image
 
-from src.core.models import Caption, Word, StyleConfig, LayoutConfig, VideoInfo, Placement, RenderedWord, SubtitleState
-from src._2_speech.caption_chunker import chunk_clause_char_blocks
-from src._3_creative.motion.motion_style_plan import css_ease
-from src._3_creative.style.template_registry import resolve_production_template, LAUNCH_TEMPLATE_IDS
-from src._3_creative.style.caption_style_presets import apply_caption_style_preset
-from src._3_creative.style.template_adaptation import (apply_template_execution_settings, adapt_template_plans,
+from magic_hour_subtitles.core.models import Caption, Word, StyleConfig, LayoutConfig, VideoInfo, Placement, RenderedWord, SubtitleState
+from magic_hour_subtitles._2_speech.caption_chunker import chunk_clause_char_blocks
+from magic_hour_subtitles._3_creative.motion.motion_style_plan import css_ease
+from magic_hour_subtitles._3_creative.style.template_registry import resolve_production_template, LAUNCH_TEMPLATE_IDS
+from magic_hour_subtitles._3_creative.style.caption_style_presets import apply_caption_style_preset
+from magic_hour_subtitles._3_creative.style.template_adaptation import (apply_template_execution_settings, adapt_template_plans,
                                                       hold_until_next)
-from src._3_creative.style.balanced_row_treatments import balanced_width_rows
-from src._3_creative.planning.caption_analysis import analyze_captions
-from src._3_creative.planning.creative_plan_compiler import (compile_creative_plan, creative_plan_to_layout_input,
+from magic_hour_subtitles._3_creative.style.balanced_row_treatments import balanced_width_rows
+from magic_hour_subtitles._3_creative.planning.caption_analysis import analyze_captions
+from magic_hour_subtitles._3_creative.planning.creative_plan_compiler import (compile_creative_plan, creative_plan_to_layout_input,
                                                              finalize_creative_plan)
-from src._3_creative.creative_plan_io import save_creative_plan, load_creative_plan
-from src._3_creative.creative_plan_replay import build_states_from_creative_plan
-from src._3_creative.typography.display_text import smart_punctuation
-from src._3_creative.typography.typography import FONT_REGISTRY, shadow_padding
-from src._4_layout.layout import LayoutEngine, resolve_visual_config, approve_execution_geometry
-from src._5_render.renderer import SubtitleRenderer
+from magic_hour_subtitles._3_creative.creative_plan_io import save_creative_plan, load_creative_plan
+from magic_hour_subtitles._3_creative.creative_plan_replay import build_states_from_creative_plan
+from magic_hour_subtitles._3_creative.typography.display_text import smart_punctuation
+from magic_hour_subtitles._3_creative.typography.typography import FONT_REGISTRY, shadow_padding
+from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_config, approve_execution_geometry
+from magic_hour_subtitles._5_render.renderer import SubtitleRenderer
 
 TEXT = "You just pick the style you want. That's the whole thing, honestly, nothing else."
 
@@ -103,7 +103,7 @@ def test_css_ease_and_smart_punctuation():
 def test_rows_lift_and_sealed_replay(tmp_path):
     template, video, style, layout, plans = fixture()
     ranked = [replace(p, primary_span=(4,), hero_score=20.) if i == 0 else p for i, p in enumerate(plans)]
-    with patch('src._3_creative.style.template_adaptation.resolve_phrase_prominence', return_value=ranked):
+    with patch('magic_hour_subtitles._3_creative.style.template_adaptation.resolve_phrase_prominence', return_value=ranked):
         adapted = adapt_template_plans(plans, template, style=style, layout=layout, video_info=video)
     assert adapted == adapt_template_plans(adapted, template, style=style, layout=layout, video_info=video)
     assert [p.caption for p in adapted] == [p.caption for p in plans]
@@ -140,8 +140,8 @@ def test_rows_lift_and_sealed_replay(tmp_path):
 
 
 def test_reading_line_anchor_places_text_box_edge():
-    from src._3_creative.placement.placement import PlacementPlanner
-    from src._3_creative.style.presets import resolve_platform_safe_area
+    from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
+    from magic_hour_subtitles._3_creative.style.presets import resolve_platform_safe_area
     video = VideoInfo(720, 1280, 30, 4.)
     plan = analyze_captions([Caption(words("Hello there"))])[0]
     planner = PlacementPlanner(video, LayoutConfig())
@@ -164,10 +164,10 @@ def test_css_layer_order_keeps_bloom_black():
 
 
 def test_reading_line_ignores_full_bleed_background_planes():
-    from src._1_understanding.occupancy.track import (OccupancyClass, OccupancyRegion, OccupancyTrack,
+    from magic_hour_subtitles._1_understanding.occupancy.track import (OccupancyClass, OccupancyRegion, OccupancyTrack,
                                                       SCHEMA_VERSION, make_evidence)
-    from src._3_creative.placement.placement import PlacementPlanner
-    from src._3_creative.style.presets import resolve_platform_safe_area
+    from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
+    from magic_hour_subtitles._3_creative.style.presets import resolve_platform_safe_area
     video = VideoInfo(720, 1280, 30, 4.)
 
     def region(rect):
@@ -187,7 +187,7 @@ def test_reading_line_ignores_full_bleed_background_planes():
 
 def _face_frames(box=None, facing='right', count=40):
     import numpy as np
-    from src.core.models import FrameAnalysis, FaceDirectionEvidence
+    from magic_hour_subtitles.core.models import FrameAnalysis, FaceDirectionEvidence
     empty = np.zeros((60, 100), dtype=np.uint8)
     return [FrameAnalysis(i/4, i, 100, 60, empty, empty, empty,
             face_directions=(FaceDirectionEvidence(box, facing, .95),) if box else ())
@@ -195,8 +195,8 @@ def _face_frames(box=None, facing='right', count=40):
 
 
 def test_fixed_face_side_reuses_redline_axis_and_keeps_sizes():
-    from src._3_creative.placement.placement import PlacementPlanner
-    from src._3_creative.style.presets import resolve_platform_safe_area
+    from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
+    from magic_hour_subtitles._3_creative.style.presets import resolve_platform_safe_area
     video = VideoInfo(1920,1080,30,10.)
     _,_,style,layout,plans = fixture(video)
     planner = PlacementPlanner(video,layout,safe_area=resolve_platform_safe_area(None,1920,1080))
@@ -213,8 +213,8 @@ def test_fixed_face_side_reuses_redline_axis_and_keeps_sizes():
 
 
 def test_large_side_block_holds_unchanged_fallback_for_epoch():
-    from src._3_creative.placement.placement import PlacementPlanner
-    from src._3_creative.style.presets import resolve_platform_safe_area
+    from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
+    from magic_hour_subtitles._3_creative.style.presets import resolve_platform_safe_area
     _,video,_,layout,plans = fixture(VideoInfo(1920,1080,30,10.))
     planner = PlacementPlanner(video,layout,safe_area=resolve_platform_safe_area(None,1920,1080))
     sizes = [(200,100)]*len(plans);sizes[-1]=(1500,180)
@@ -226,8 +226,8 @@ def test_large_side_block_holds_unchanged_fallback_for_epoch():
 
 
 def test_no_face_and_uncontainable_composition_never_shrink():
-    from src._3_creative.placement.placement import PlacementPlanner
-    from src._3_creative.style.presets import resolve_platform_safe_area
+    from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
+    from magic_hour_subtitles._3_creative.style.presets import resolve_platform_safe_area
     _,video,_,layout,plans = fixture(VideoInfo(1920,1080,30,10.))
     planner=PlacementPlanner(video,layout,safe_area=resolve_platform_safe_area(None,1920,1080))
     no_face=planner.plan_fixed_face_side(plans,[],[(300,100)]*len(plans))
@@ -248,7 +248,7 @@ def test_no_face_and_uncontainable_composition_never_shrink():
 
 def test_sara_defaults_to_face_side_and_explicit_policy_rejects_competing_routes():
     import pytest
-    from src.core.models import PipelineConfig
+    from magic_hour_subtitles.core.models import PipelineConfig
     def config(**kw):
         return PipelineConfig('input.mp4','output.mp4',StyleConfig(),LayoutConfig(),**kw)
     # Automatic creative Sara follows Redline placement, including Studio's palette flags.
@@ -269,7 +269,7 @@ def test_sara_defaults_to_face_side_and_explicit_policy_rejects_competing_routes
 
 
 def test_bounded_hold_interval_does_not_change_default_consumers():
-    from src._3_creative.placement.display_intervals import resolve_caption_display_intervals
+    from magic_hour_subtitles._3_creative.placement.display_intervals import resolve_caption_display_intervals
     _,_,_,_,plans=fixture()
     p=replace(plans[0],hold_until=plans[0].caption.end+.2)
     assert resolve_caption_display_intervals([p],8.)[0][1]==8.
@@ -279,7 +279,7 @@ def test_bounded_hold_interval_does_not_change_default_consumers():
 def _two_face_frames(speaker, other, facing, talking=True):
     # Lip motion (existing resolver evidence) only around the speaker's mouth.
     import numpy as np
-    from src.core.models import FaceDirectionEvidence
+    from magic_hour_subtitles.core.models import FaceDirectionEvidence
     motion = np.zeros((60, 100), dtype=np.uint8)
     if talking:
         x0, y0, x1, y1 = speaker
@@ -290,8 +290,8 @@ def _two_face_frames(speaker, other, facing, talking=True):
 
 
 def test_two_faces_need_decisive_speaker_evidence():
-    from src._3_creative.placement.placement import PlacementPlanner
-    from src._3_creative.style.presets import resolve_platform_safe_area
+    from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
+    from magic_hour_subtitles._3_creative.style.presets import resolve_platform_safe_area
     _,video,_,layout,plans=fixture(VideoInfo(1920,1080,30,10.))
     planner=PlacementPlanner(video,layout,safe_area=resolve_platform_safe_area(None,1920,1080))
     # Without lip-motion evidence the larger face is not assumed to speak.
@@ -302,8 +302,8 @@ def test_two_faces_need_decisive_speaker_evidence():
 
 
 def test_speaker_pocket_can_fit_between_two_faces_without_changing_redline():
-    from src._3_creative.placement.placement import PlacementPlanner
-    from src._3_creative.style.presets import resolve_platform_safe_area
+    from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
+    from magic_hour_subtitles._3_creative.style.presets import resolve_platform_safe_area
     _,video,_,layout,plans=fixture(VideoInfo(1920,1080,30,10.))
     for facing,speaker,other in [('left',(.78,.15,.9,.38),(.15,.15,.23,.30)),
                                   ('right',(.10,.15,.22,.38),(.77,.15,.85,.30))]:
@@ -320,9 +320,9 @@ def test_speaker_pocket_can_fit_between_two_faces_without_changing_redline():
 
 
 def test_speaker_pocket_retains_secondary_face_collision_exclusion():
-    from src._3_creative.placement.placement import PlacementPlanner
-    from src._3_creative.style.presets import resolve_platform_safe_area
-    from src.core.models import FaceDirectionEvidence
+    from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
+    from magic_hour_subtitles._3_creative.style.presets import resolve_platform_safe_area
+    from magic_hour_subtitles.core.models import FaceDirectionEvidence
     _,video,_,layout,plans=fixture(VideoInfo(1920,1080,30,10.))
     frames=[replace(f,face_directions=f.face_directions+(
             FaceDirectionEvidence((.49,.15,.57,.30),'left',.9),))
@@ -342,9 +342,9 @@ def _adapted(video):
 
 
 def _fit(video, frames):
-    from src._3_creative.placement.placement import PlacementPlanner
-    from src._3_creative.style.presets import resolve_platform_safe_area
-    from src._3_creative.style.balanced_row_treatments import fit_face_side_rows
+    from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
+    from magic_hour_subtitles._3_creative.style.presets import resolve_platform_safe_area
+    from magic_hour_subtitles._3_creative.style.balanced_row_treatments import fit_face_side_rows
     template, video, style, layout, plans = _adapted(video)
     engine = LayoutEngine(video, style, layout, composition_policy=template.composition)
     planner = PlacementPlanner(video, layout, face_side_only=True,
@@ -385,10 +385,10 @@ def test_face_side_rows_keep_authored_rows_without_reliable_face():
 
 
 def test_lower_center_fallback_verifies_burned_in_card():
-    from src._1_understanding.occupancy.track import (OccupancyClass, OccupancyRegion, OccupancyTrack,
+    from magic_hour_subtitles._1_understanding.occupancy.track import (OccupancyClass, OccupancyRegion, OccupancyTrack,
                                                       SCHEMA_VERSION, make_evidence)
-    from src._3_creative.placement.placement import PlacementPlanner
-    from src._3_creative.style.presets import resolve_platform_safe_area
+    from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
+    from magic_hour_subtitles._3_creative.style.presets import resolve_platform_safe_area
     _,video,_,layout,plans=fixture(VideoInfo(1920,1080,30,10.))
     sizes=[(1000,143)]*len(plans)
 
@@ -408,10 +408,10 @@ def test_lower_center_fallback_verifies_burned_in_card():
 
 
 def test_per_block_recovery_shares_a_verified_line_and_never_enters_obstruction():
-    from src._1_understanding.occupancy.track import (OccupancyClass, OccupancyRegion, OccupancyTrack,
+    from magic_hour_subtitles._1_understanding.occupancy.track import (OccupancyClass, OccupancyRegion, OccupancyTrack,
                                                       SCHEMA_VERSION, make_evidence)
-    from src._3_creative.placement.placement import PlacementPlanner
-    from src._3_creative.style.presets import resolve_platform_safe_area
+    from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
+    from magic_hour_subtitles._3_creative.style.presets import resolve_platform_safe_area
     _,video,_,layout,plans=fixture(VideoInfo(1920,1080,30,10.))
     # A forbidden card early in the shot and a lower card later: no single line
     # clears both, so each block takes the nearest verified line.

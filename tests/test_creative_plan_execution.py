@@ -1,16 +1,16 @@
 """Deterministic draft -> finalization -> saved execution tests."""
 from dataclasses import replace
 import pytest
-from src.core.models import Caption, Word, StyleConfig, LayoutConfig, VideoInfo
-from src._3_creative.planning.caption_analysis import analyze_captions
-from src._3_creative.style.template_registry import TEMPLATE_CATALOG
-from src._3_creative.style.caption_style_presets import apply_caption_style_preset
-from src._3_creative.planning.creative_plan_compiler import (
+from magic_hour_subtitles.core.models import Caption, Word, StyleConfig, LayoutConfig, VideoInfo
+from magic_hour_subtitles._3_creative.planning.caption_analysis import analyze_captions
+from magic_hour_subtitles._3_creative.style.template_registry import TEMPLATE_CATALOG
+from magic_hour_subtitles._3_creative.style.caption_style_presets import apply_caption_style_preset
+from magic_hour_subtitles._3_creative.planning.creative_plan_compiler import (
     compile_creative_plan, creative_plan_to_layout_input, finalize_creative_plan)
-from src._3_creative.creative_plan_io import save_creative_plan, load_creative_plan
-from src._3_creative.creative_plan_replay import build_states_from_creative_plan
-from src._4_layout.layout import LayoutEngine, resolve_visual_config
-from src._4_layout.temporal import trim_post_speech_tails_at_cuts
+from magic_hour_subtitles._3_creative.creative_plan_io import save_creative_plan, load_creative_plan
+from magic_hour_subtitles._3_creative.creative_plan_replay import build_states_from_creative_plan
+from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_config
+from magic_hour_subtitles._4_layout.temporal import trim_post_speech_tails_at_cuts
 
 
 def test_cut_trim_and_resolved_support_survive_finalization_and_serialization(tmp_path):
@@ -48,18 +48,19 @@ def test_cut_trim_and_resolved_support_survive_finalization_and_serialization(tm
 
 def test_launch_templates_are_manual_and_auto_has_no_catalog_dependency():
     import inspect
-    from src.pipeline import run_pipeline
-    from src._3_creative.style.template_registry import LAUNCH_TEMPLATE_IDS
+    import magic_hour_subtitles.pipeline
+    from magic_hour_subtitles._3_creative.style.template_registry import LAUNCH_TEMPLATE_IDS
     assert LAUNCH_TEMPLATE_IDS == ("redline_kinetic", "sara")
-    source = inspect.getsource(run_pipeline)
+    # The orchestrator delegates to stage functions; check the whole module.
+    source = inspect.getsource(magic_hour_subtitles.pipeline)
     assert "resolve_production_template(\n                content_style_profile" not in source
     assert "auto_template=" not in source
 
 
 def test_occlusion_masks_and_decisions_roundtrip_without_raw_analysis(tmp_path):
     import numpy as np
-    from src.core.models import FrameAnalysis, OcclusionDecision
-    from src._3_creative.creative_plan_replay import compose_creative_plan
+    from magic_hour_subtitles.core.models import FrameAnalysis, OcclusionDecision
+    from magic_hour_subtitles._3_creative.creative_plan_replay import compose_creative_plan
     from unittest.mock import Mock
     video = VideoInfo(720, 1280, 30, 4)
     source = tmp_path / "source.mp4"

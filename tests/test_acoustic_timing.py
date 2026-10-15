@@ -13,16 +13,16 @@ except ImportError:
     raise unittest.SkipTest("cv2 not installed")
 
 
-from src._3_creative.planning.caption_analysis import analyze_captions
-from src._5_render.compositor import _compose_normal, compose
-from src._0_media.ffmpeg import run_ffmpeg
-from src._4_layout.layout import LayoutEngine, resolve_visual_config
-from src.core.models import Caption, FontRole, LayoutConfig, PipelineConfig, StyleConfig, VideoInfo, Word
-from src._2_speech.alignment import (_align_drift_guarded, _align_emissions, _alignment_text,
+from magic_hour_subtitles._3_creative.planning.caption_analysis import analyze_captions
+from magic_hour_subtitles._5_render.compositor import _compose_normal, compose
+from magic_hour_subtitles._0_media.ffmpeg import run_ffmpeg
+from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_config
+from magic_hour_subtitles.core.models import Caption, FontRole, LayoutConfig, PipelineConfig, StyleConfig, VideoInfo, Word
+from magic_hour_subtitles._2_speech.alignment import (_align_drift_guarded, _align_emissions, _alignment_text,
                                     _audio_time_offset, _ctc_path, _refine_onsets_after_pauses, _decoder_onsets)
-from src.pipeline import run_pipeline
-from src._3_creative.style.styles import resolve_dynamic_style
-from src._2_speech.transcription import _transcribe_with_model, transcribe
+from magic_hour_subtitles.pipeline import run_pipeline
+from magic_hour_subtitles._3_creative.style.styles import resolve_dynamic_style
+from magic_hour_subtitles._2_speech.transcription import _transcribe_with_model, transcribe
 
 
 class AcousticTimingTests(unittest.TestCase):
@@ -67,10 +67,10 @@ class AcousticTimingTests(unittest.TestCase):
         self.assertEqual(_refine_onsets_after_pauses(outside, audio, 0.), outside)
 
     def test_redline_and_sara_encoded_words_appear_within_one_export_frame(self):
-        from src._3_creative.style.caption_style_presets import apply_caption_style_preset
-        from src._3_creative.style.template_registry import resolve_production_template
-        from src._3_creative.style.template_adaptation import apply_template_execution_settings, adapt_template_plans
-        from src._5_render.compositor import overlay_frame_clock
+        from magic_hour_subtitles._3_creative.style.caption_style_presets import apply_caption_style_preset
+        from magic_hour_subtitles._3_creative.style.template_registry import resolve_production_template
+        from magic_hour_subtitles._3_creative.style.template_adaptation import apply_template_execution_settings, adapt_template_plans
+        from magic_hour_subtitles._5_render.compositor import overlay_frame_clock
         for template_id in ('redline_kinetic', 'sara'):
             for fps in (23.16, 29.97, 30., 60.):
                 with self.subTest(template=template_id, fps=fps), tempfile.TemporaryDirectory() as temp:
@@ -215,7 +215,7 @@ class AcousticTimingTests(unittest.TestCase):
         self.assertEqual(words[1].start, 23.08)
 
     def test_no_speech_gate_preserves_good_decode_under_music(self):
-        from src._2_speech.transcription import _segment_words
+        from magic_hour_subtitles._2_speech.transcription import _segment_words
         token = SimpleNamespace(word='voice', start=1., end=1.3, probability=.95)
         segments = [SimpleNamespace(start=1., end=1.3, words=[token], no_speech_prob=.9, avg_logprob=-1.4),
                     SimpleNamespace(start=1., end=1.3, words=[token], no_speech_prob=.9, avg_logprob=-.3)]
@@ -228,9 +228,9 @@ class AcousticTimingTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             audio = Path(temp) / 'audio.mp3'
             audio.write_bytes(b'audio')
-            with patch('src._2_speech.transcription._cuda_available', return_value=False), \
-                 patch('src._2_speech.transcription._load_model'), \
-                 patch('src._2_speech.transcription._transcribe_with_model') as run:
+            with patch('magic_hour_subtitles._2_speech.transcription._cuda_available', return_value=False), \
+                 patch('magic_hour_subtitles._2_speech.transcription._load_model'), \
+                 patch('magic_hour_subtitles._2_speech.transcription._transcribe_with_model') as run:
                 with self.assertWarns(RuntimeWarning):
                     transcribe(audio, speech_timing=True)
                 self.assertTrue(run.call_args.kwargs['speech_timing'])
@@ -257,10 +257,10 @@ class AcousticTimingTests(unittest.TestCase):
             source.write_bytes(b'video')
             config = PipelineConfig(source, Path(temp) / 'out.mp4', StyleConfig(), LayoutConfig(), ai_creative=False, style_v3=True)
             diagnostics = []
-            with patch('src.pipeline.transcribe', return_value=words), \
-                 patch('src.pipeline.align_words', return_value=words) as align, \
-                 patch('src.pipeline.VisionAnalyzer.analyze', return_value=[]), \
-                 patch('src.pipeline.compose') as render:
+            with patch('magic_hour_subtitles.pipeline.transcribe', return_value=words), \
+                 patch('magic_hour_subtitles.pipeline.align_words', return_value=words) as align, \
+                 patch('magic_hour_subtitles.pipeline.VisionAnalyzer.analyze', return_value=[]), \
+                 patch('magic_hour_subtitles.pipeline.compose') as render:
                 run_pipeline(config, video_info=VideoInfo(640, 360, 30, 1),
                              diagnostics_callback=diagnostics.append)
             first = render.call_args.kwargs['states'][0].rendered_words[0]

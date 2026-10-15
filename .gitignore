@@ -46,6 +46,9 @@ coverage.xml
 *.pt
 *.onnx
 !assets/models/face_detection_yunet_2023mar.onnx
+# Local model weights live in assets/models; only the YuNet model is tracked.
+assets/models/*/
+*.safetensors
 test_frame.png
 tmp/
 temp/

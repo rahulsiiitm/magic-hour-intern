@@ -12,8 +12,8 @@ from PIL import Image, ImageDraw, ImageFont
 if __package__ in {None, ""}:
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from src._3_creative.planning.caption_analysis import analyze_captions
-from src._3_creative.style.caption_style_presets import (
+from magic_hour_subtitles._3_creative.planning.caption_analysis import analyze_captions
+from magic_hour_subtitles._3_creative.style.caption_style_presets import (
     CAPTION_STYLE_PRESETS,
     FONT_FAMILY_BY_KEY,
     FONT_TYPOGRAPHY_CLASS_BY_KEY,
@@ -21,12 +21,12 @@ from src._3_creative.style.caption_style_presets import (
     apply_caption_style_preset,
     caption_style_preset_metadata,
 )
-from src._5_render.compositor import compose
-from src._0_media.ffmpeg import get_video_info, run_ffmpeg
-from src._4_layout.layout import LayoutEngine, resolve_visual_config
-from src.core.models import Caption, LayoutConfig, StyleConfig, Word
-from src._5_render.renderer import SubtitleRenderer
-from src._3_creative.typography.typography import FONT_REGISTRY
+from magic_hour_subtitles._5_render.compositor import compose
+from magic_hour_subtitles._0_media.ffmpeg import get_video_info, run_ffmpeg
+from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_config
+from magic_hour_subtitles.core.models import Caption, LayoutConfig, StyleConfig, Word
+from magic_hour_subtitles._5_render.renderer import SubtitleRenderer
+from magic_hour_subtitles._3_creative.typography.typography import FONT_REGISTRY
 from scripts.benchmark.utils import write_json
 from scripts.benchmark.evaluate_caption_visuals import VisualSample, discover_manifest
 

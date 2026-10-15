@@ -23,7 +23,7 @@ Validates:
 import pytest
 from pathlib import Path
 
-from src._3_creative.semantics.creative_profile import (
+from magic_hour_subtitles._3_creative.semantics.creative_profile import (
     CreativeProfile,
     CreativeProfiler,
     EmphasisDensity,
@@ -34,14 +34,14 @@ from src._3_creative.semantics.creative_profile import (
     assign_semantic_roles,
     classify_caption_emphasis_intent,
 )
-from src._4_layout.layout import (
+from magic_hour_subtitles._4_layout.layout import (
     BOTTOM_CENTER_SAFE,
     CENTER_MIDDLE,
     LEFT_MIDDLE,
     LayoutEngine,
     resolve_visual_config,
 )
-from src.core.models import (
+from magic_hour_subtitles.core.models import (
     Caption,
     CaptionPlan,
     CaptionStyle,
@@ -55,15 +55,15 @@ from src.core.models import (
     VideoInfo,
     Word,
 )
-from src._3_creative.style.style_library import (
+from magic_hour_subtitles._3_creative.style.style_library import (
     FONT_PAIRINGS,
     STYLE_LIBRARY,
     resolve_creative_style,
     select_creative_style,
 )
-from src._3_creative.style.style_profiles import ContentCategory, MotionIntensity
-from src._3_creative.style.styles import get_word_font_role, resolve_dynamic_style
-from src._3_creative.typography.typography import FONT_REGISTRY, FontConfig
+from magic_hour_subtitles._3_creative.style.style_profiles import ContentCategory, MotionIntensity
+from magic_hour_subtitles._3_creative.style.styles import get_word_font_role, resolve_dynamic_style
+from magic_hour_subtitles._3_creative.typography.typography import FONT_REGISTRY, FontConfig
 
 
 def _make_plan(words_text: list[str], hero_index: int | None = None) -> CaptionPlan:
@@ -333,7 +333,7 @@ def test_14_emotion_modulation_cannot_change_base_xy():
 
 
 def test_15_prosody_inactive_status():
-    from src._2_speech import prosody
+    from magic_hour_subtitles._2_speech import prosody
     # Prosody structures exist and are validated
     profile = prosody.ProsodyProfile(relative_energy=0.8)
     factors = prosody.compute_motion_factors(profile)

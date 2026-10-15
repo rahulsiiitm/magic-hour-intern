@@ -33,20 +33,20 @@ from unittest.mock import patch
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT))
 
-from src._0_media import get_video_info
-from src._0_media.ffmpeg import get_ffmpeg_exe
-from src.core.models import LayoutConfig, PipelineConfig, StyleConfig, VideoInfo
-from src.pipeline import run_pipeline
-from src._3_creative.creative_plan import (
+from magic_hour_subtitles._0_media import get_video_info
+from magic_hour_subtitles._0_media.ffmpeg import get_ffmpeg_exe
+from magic_hour_subtitles.core.models import LayoutConfig, PipelineConfig, StyleConfig, VideoInfo
+from magic_hour_subtitles.pipeline import run_pipeline
+from magic_hour_subtitles._3_creative.creative_plan import (
     CreativePlan,
     validate_creative_plan,
 )
-from src._3_creative.creative_plan_io import (
+from magic_hour_subtitles._3_creative.creative_plan_io import (
     load_creative_plan,
     resolve_creative_plan_assets,
     save_creative_plan,
 )
-from src._3_creative.planning.creative_plan_compiler import compile_creative_plan
+from magic_hour_subtitles._3_creative.planning.creative_plan_compiler import compile_creative_plan
 
 SHOWCASE_ITEMS = [
     {
@@ -165,7 +165,7 @@ def run_showcase():
 
         t_start = time.perf_counter()
 
-        with patch("src._3_creative.planning.creative_plan_compiler.compile_creative_plan", side_effect=mock_compile):
+        with patch("magic_hour_subtitles._3_creative.planning.creative_plan_compiler.compile_creative_plan", side_effect=mock_compile):
             run_pipeline(config, diagnostics_callback=captured_diags.append)
 
         elapsed = time.perf_counter() - t_start

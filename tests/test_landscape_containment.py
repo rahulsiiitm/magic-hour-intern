@@ -3,12 +3,12 @@ from dataclasses import replace
 
 import pytest
 
-from src._3_creative.planning.caption_analysis import analyze_captions
-from src._4_layout.constraints import LayoutConstraints
-from src._4_layout.geometry import Rect
-from src._4_layout.layout import LayoutEngine, resolve_visual_config
-from src._5_render.renderer import SubtitleRenderer
-from src.core.models import Caption, LayoutConfig, Placement, PlacementPlan, StyleConfig, VideoInfo, Word
+from magic_hour_subtitles._3_creative.planning.caption_analysis import analyze_captions
+from magic_hour_subtitles._4_layout.constraints import LayoutConstraints
+from magic_hour_subtitles._4_layout.geometry import Rect
+from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_config
+from magic_hour_subtitles._5_render.renderer import SubtitleRenderer
+from magic_hour_subtitles.core.models import Caption, LayoutConfig, Placement, PlacementPlan, StyleConfig, VideoInfo, Word
 
 
 def make_engine(video, margin=0, constraints=None):
@@ -92,8 +92,8 @@ def test_portrait_containment_preserves_existing_word_geometry(anchor):
 
 
 def test_final_measurement_fits_late_weight_and_keeps_caption_position_stable():
-    from src._4_layout.layout import approve_execution_geometry
-    from src._4_layout.text_measurement import measure_rendered_word_bounds
+    from magic_hour_subtitles._4_layout.layout import approve_execution_geometry
+    from magic_hour_subtitles._4_layout.text_measurement import measure_rendered_word_bounds
     engine = make_engine(VideoInfo(1280, 720, 30, 4), 48)
     plan = make_plan("A wider weighted caption")
     states = engine.build_dynamic_states([plan])

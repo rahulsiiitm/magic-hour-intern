@@ -1,14 +1,14 @@
 """Compiled row/word roles use production measurement, execution and replay."""
 from dataclasses import replace
 import pytest
-from src.core.models import Caption, Word, StyleConfig, LayoutConfig, VideoInfo, ResolvedCaptionLine, ResolvedWordStyle
-from src._3_creative.planning.caption_analysis import analyze_captions
-from src._3_creative.style.template_registry import TEMPLATE_CATALOG
-from src._3_creative.style.caption_style_presets import apply_caption_style_preset
-from src._3_creative.planning.creative_plan_compiler import compile_creative_plan, creative_plan_to_layout_input, finalize_creative_plan
-from src._3_creative.creative_plan_io import save_creative_plan, load_creative_plan
-from src._3_creative.creative_plan_replay import build_states_from_creative_plan
-from src._4_layout.layout import LayoutEngine, resolve_visual_config
+from magic_hour_subtitles.core.models import Caption, Word, StyleConfig, LayoutConfig, VideoInfo, ResolvedCaptionLine, ResolvedWordStyle
+from magic_hour_subtitles._3_creative.planning.caption_analysis import analyze_captions
+from magic_hour_subtitles._3_creative.style.template_registry import TEMPLATE_CATALOG
+from magic_hour_subtitles._3_creative.style.caption_style_presets import apply_caption_style_preset
+from magic_hour_subtitles._3_creative.planning.creative_plan_compiler import compile_creative_plan, creative_plan_to_layout_input, finalize_creative_plan
+from magic_hour_subtitles._3_creative.creative_plan_io import save_creative_plan, load_creative_plan
+from magic_hour_subtitles._3_creative.creative_plan_replay import build_states_from_creative_plan
+from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_config
 
 
 def test_compiled_roles_survive_plan_projection_measurement_and_saved_replay(tmp_path):

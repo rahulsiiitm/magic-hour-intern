@@ -3,7 +3,7 @@
 import pytest
 from PIL import ImageFont
 
-from src._4_layout.geometry import (
+from magic_hour_subtitles._4_layout.geometry import (
     BOTTOM_CENTER_SAFE,
     BOTTOM_CENTER_SAFE_ANCHOR_Y,
     Point,
@@ -13,7 +13,7 @@ from src._4_layout.geometry import (
     resolve_anchor_y,
     within_tolerance,
 )
-from src._4_layout.constraints import (
+from magic_hour_subtitles._4_layout.constraints import (
     AvoidanceSeverity,
     AvoidanceZone,
     LayoutConstraints,
@@ -102,8 +102,8 @@ def test_constraints_hard_vs_soft_avoidance():
 
 
 def test_layout_engine_forbidden_anchor_explicit_fallback():
-    from src.core.models import LayoutConfig, StyleConfig, VideoInfo
-    from src._4_layout.layout import LayoutEngine, resolve_visual_config
+    from magic_hour_subtitles.core.models import LayoutConfig, StyleConfig, VideoInfo
+    from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_config
 
     video = VideoInfo(width=1080, height=1920, fps=30.0, duration=10.0)
     style, layout = resolve_visual_config(video, StyleConfig(style_v3=True), LayoutConfig(position="top"))
@@ -116,8 +116,8 @@ def test_layout_engine_forbidden_anchor_explicit_fallback():
 
 
 def test_layout_engine_ordered_candidates_evaluation():
-    from src.core.models import LayoutConfig, StyleConfig, VideoInfo
-    from src._4_layout.layout import LayoutEngine, resolve_visual_config
+    from magic_hour_subtitles.core.models import LayoutConfig, StyleConfig, VideoInfo
+    from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_config
 
     video = VideoInfo(width=1080, height=1920, fps=30.0, duration=10.0)
     style, layout = resolve_visual_config(video, StyleConfig(style_v3=True), LayoutConfig(position="bottom-center-safe"))
@@ -155,9 +155,9 @@ def test_layout_engine_ordered_candidates_evaluation():
 
 
 def test_layout_geometry_tolerance_verification():
-    from src.core.models import Caption, CaptionPlan, LayoutConfig, StyleConfig, VideoInfo, Word
-    from src._4_layout.layout import LayoutEngine, resolve_visual_config
-    from src._4_layout.geometry import within_tolerance
+    from magic_hour_subtitles.core.models import Caption, CaptionPlan, LayoutConfig, StyleConfig, VideoInfo, Word
+    from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_config
+    from magic_hour_subtitles._4_layout.geometry import within_tolerance
 
     video = VideoInfo(width=1080, height=1920, fps=30.0, duration=10.0)
     style, layout = resolve_visual_config(video, StyleConfig(style_v3=True), LayoutConfig(position="bottom-center-safe"))
@@ -170,7 +170,7 @@ def test_layout_geometry_tolerance_verification():
             Word("tolerances", 1.0, 1.5),
         ]
     )
-    from src._3_creative.planning.caption_analysis import analyze_captions
+    from magic_hour_subtitles._3_creative.planning.caption_analysis import analyze_captions
     plan = analyze_captions([caption])[0]
 
     # Position dynamic caption

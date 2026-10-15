@@ -8,12 +8,12 @@ import pytest
 
 
 @pytest.mark.parametrize('module', [
-    'src.core.models', 'src._2_speech.caption_chunker',
-    'src._3_creative.creative_plan', 'src._3_creative.creative_plan_io',
-    'src._5_render.compositor', 'src.pipeline', 'web.server',
-    'src._3_creative.motion.motion_style_plan',
-    'src._3_creative.motion.motion_sequence_plan',
-    'src._3_creative.motion.keyframe_motion', 'src._4_layout.keyframe_sampling',
+    'magic_hour_subtitles.core.models', 'magic_hour_subtitles._2_speech.caption_chunker',
+    'magic_hour_subtitles._3_creative.creative_plan', 'magic_hour_subtitles._3_creative.creative_plan_io',
+    'magic_hour_subtitles._5_render.compositor', 'magic_hour_subtitles.pipeline', 'web.server',
+    'magic_hour_subtitles._3_creative.motion.motion_style_plan',
+    'magic_hour_subtitles._3_creative.motion.motion_sequence_plan',
+    'magic_hour_subtitles._3_creative.motion.keyframe_motion', 'magic_hour_subtitles._4_layout.keyframe_sampling',
 ])
 def test_canonical_import_in_fresh_process(module):
     result = subprocess.run([sys.executable, '-c', f'import {module}'],
@@ -23,7 +23,7 @@ def test_canonical_import_in_fresh_process(module):
 
 def test_product_cli_does_not_expose_renderer_generations():
     from click.testing import CliRunner
-    from src.cli import main
+    from magic_hour_subtitles.cli import main
     help_result = CliRunner().invoke(main, ['--help'])
     assert help_result.exit_code == 0
     assert '--style ' not in help_result.output
@@ -31,17 +31,17 @@ def test_product_cli_does_not_expose_renderer_generations():
 
 
 def test_current_template_registry_has_only_product_ids():
-    from src._3_creative.style.template_registry import (EXPERIMENTAL_TEMPLATE_IDS, LAUNCH_TEMPLATE_IDS,
+    from magic_hour_subtitles._3_creative.style.template_registry import (EXPERIMENTAL_TEMPLATE_IDS, LAUNCH_TEMPLATE_IDS,
                                                          TEMPLATE_CATALOG)
     assert set(TEMPLATE_CATALOG) == {'normal-subtitle', *LAUNCH_TEMPLATE_IDS, *EXPERIMENTAL_TEMPLATE_IDS}
     assert not set(EXPERIMENTAL_TEMPLATE_IDS) & set(LAUNCH_TEMPLATE_IDS)
 
 
 @pytest.mark.parametrize('relative_path,forbidden', [
-    ('src/_4_layout/layout.py', {
+    ('magic_hour_subtitles/_4_layout/layout.py', {
         'AnimationProfileId', 'CaptionIntent', 'CaptionTreatmentDirector',
     }),
-    ('src/_5_render', {
+    ('magic_hour_subtitles/_5_render', {
         'ContentCategory', 'FontCategory', 'VideoGenre', 'MotionStylePlan',
         'MotionProvenance', 'adapt_template_plans', 'TEMPLATE_CATALOG',
         'redline_kinetic',

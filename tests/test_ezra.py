@@ -1,19 +1,19 @@
 """Ezra (tscaps templates/ezra) identity, isolated-word grammar, motion and placement."""
 from fractions import Fraction
 
-from src.core.models import LayoutConfig, Placement, RenderedWord, StyleConfig, VideoInfo, Word
-from src._2_speech.caption_chunker import chunk_clause_char_blocks
-from src._3_creative.motion.keyframe_motion import (onset_readability_errors, resolve_motion_preset,
+from magic_hour_subtitles.core.models import LayoutConfig, Placement, RenderedWord, StyleConfig, VideoInfo, Word
+from magic_hour_subtitles._2_speech.caption_chunker import chunk_clause_char_blocks
+from magic_hour_subtitles._3_creative.motion.keyframe_motion import (onset_readability_errors, resolve_motion_preset,
                                                     validate_keyframe_motion_plan)
-from src._3_creative.planning.caption_analysis import analyze_captions
-from src._3_creative.style.caption_style_presets import apply_caption_style_preset
-from src._3_creative.style.isolated_word_treatments import isolated_word_index
-from src._3_creative.style.template_adaptation import adapt_template_plans, apply_template_execution_settings
-from src._3_creative.style.template_registry import (EXPERIMENTAL_TEMPLATE_IDS, LAUNCH_TEMPLATE_IDS,
+from magic_hour_subtitles._3_creative.planning.caption_analysis import analyze_captions
+from magic_hour_subtitles._3_creative.style.caption_style_presets import apply_caption_style_preset
+from magic_hour_subtitles._3_creative.style.isolated_word_treatments import isolated_word_index
+from magic_hour_subtitles._3_creative.style.template_adaptation import adapt_template_plans, apply_template_execution_settings
+from magic_hour_subtitles._3_creative.style.template_registry import (EXPERIMENTAL_TEMPLATE_IDS, LAUNCH_TEMPLATE_IDS,
                                                      resolve_production_template)
-from src._3_creative.typography.typography import FONT_REGISTRY
-from src._4_layout.keyframe_sampling import AnimatedCaption, _frame_words
-from src._4_layout.layout import LayoutEngine, resolve_visual_config
+from magic_hour_subtitles._3_creative.typography.typography import FONT_REGISTRY
+from magic_hour_subtitles._4_layout.keyframe_sampling import AnimatedCaption, _frame_words
+from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_config
 
 TEXT = "I'd say sort of more than a memory. It is just a feeling that we share"
 
@@ -105,9 +105,9 @@ def test_entrance_motion_and_frame_relative_slide():
 
 
 def test_landscape_revision_two_size_and_face_side_fallback():
-    from src._3_creative.placement.placement import PlacementPlanner
-    from src._3_creative.style.isolated_word_treatments import plan_isolated_word_face_side
-    from src._3_creative.style.presets import resolve_platform_safe_area
+    from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
+    from magic_hour_subtitles._3_creative.style.isolated_word_treatments import plan_isolated_word_face_side
+    from magic_hour_subtitles._3_creative.style.presets import resolve_platform_safe_area
     video = VideoInfo(1920, 1080, 30, 8.)
     template, style, layout, plans = fixture(video)
     assert template.landscape_face_side and style.font_size == round(1080 * .0502)

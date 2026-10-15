@@ -64,7 +64,7 @@ def test_normal_does_not_enable_profile_routing(tmp_path):
 def test_studio_catalog_uses_production_template_ids():
     from unittest.mock import Mock
     from web.server import StudioRequestHandler
-    from src._3_creative.style.template_registry import EXPERIMENTAL_TEMPLATE_IDS, MANUAL_TEMPLATE_IDS
+    from magic_hour_subtitles._3_creative.style.template_registry import EXPERIMENTAL_TEMPLATE_IDS, MANUAL_TEMPLATE_IDS
     handler = Mock()
     StudioRequestHandler.handle_presets(handler)
     payload = handler.send_json.call_args.args[0]
@@ -147,7 +147,7 @@ def test_serving_rejects_traversal_and_nonmedia(studio_http, path):
 ], ids=["binary", "trailing-crlf", "boundary-lookalike", "large-binary"])
 def test_multipart_preserves_binary_and_ignores_other_fields(studio_http, monkeypatch, payload):
     root, request = studio_http
-    from src.core.models import VideoInfo
+    from magic_hour_subtitles.core.models import VideoInfo
     monkeypatch.setattr(studio, "get_video_info", lambda path: VideoInfo(320, 240, 30, 1))
     body = _multipart([("before", None, b"before"), ("file", "same.mp4", payload),
                        ("after", None, b"after")])
@@ -168,7 +168,7 @@ def test_multipart_preserves_binary_and_ignores_other_fields(studio_http, monkey
 @pytest.mark.parametrize("failure", ["truncated", "multiple-files", "invalid-video", "missing-boundary"])
 def test_bad_uploads_leave_no_published_or_temporary_files(studio_http, monkeypatch, failure):
     root, request = studio_http
-    from src.core.models import VideoInfo
+    from magic_hour_subtitles.core.models import VideoInfo
     monkeypatch.setattr(studio, "get_video_info", Mock(return_value=VideoInfo(320, 240, 30, 1)))
     parts = [("file", "clip.mp4", b"fixture")]
     if failure == "multiple-files":

@@ -5,10 +5,10 @@ import argparse
 import json
 from pathlib import Path
 
-from src._2_speech.caption_chunker import chunk_words
-from src._2_speech.caption_chunker_v2 import phrase_chunk_words
-from src._3_creative.creative_plan_io import load_creative_plan
-from src._3_creative.creative_plan_replay import reconstruct_caption_plans_from_creative_plan
+from magic_hour_subtitles._2_speech.caption_chunker import chunk_words
+from magic_hour_subtitles._2_speech.caption_chunker_v2 import phrase_chunk_words
+from magic_hour_subtitles._3_creative.creative_plan_io import load_creative_plan
+from magic_hour_subtitles._3_creative.creative_plan_replay import reconstruct_caption_plans_from_creative_plan
 
 
 def audit(plan_path: Path) -> dict:

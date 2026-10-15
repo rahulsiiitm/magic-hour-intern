@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 import pytest
 
-from src.core.models import (
+from magic_hour_subtitles.core.models import (
     Caption,
     CaptionPlan,
     CaptionStyle,
@@ -17,11 +17,11 @@ from src.core.models import (
     VideoInfo,
     Word,
 )
-from src._3_creative.planning.creative_plan_compiler import (
+from magic_hour_subtitles._3_creative.planning.creative_plan_compiler import (
     compile_creative_plan,
     creative_plan_to_layout_input,
 )
-from src.pipeline import run_pipeline
+from magic_hour_subtitles.pipeline import run_pipeline
 
 
 def _make_test_words() -> list[Word]:
@@ -44,11 +44,11 @@ def mock_pipeline_environment():
     video_info = VideoInfo(720, 1280, 30.0, 3.5)
 
     with (
-        patch("src.pipeline.transcribe", return_value=words),
-        patch("src.pipeline.align_words", return_value=words),
-        patch("src.pipeline.extract_audio", return_value="dummy_audio.wav"),
-        patch("src.pipeline.compose", return_value="out.mp4"),
-        patch("src._1_understanding.vision.VisionAnalyzer.analyze", return_value=[]),
+        patch("magic_hour_subtitles.pipeline.transcribe", return_value=words),
+        patch("magic_hour_subtitles.pipeline.align_words", return_value=words),
+        patch("magic_hour_subtitles.pipeline.extract_audio", return_value="dummy_audio.wav"),
+        patch("magic_hour_subtitles.pipeline.compose", return_value="out.mp4"),
+        patch("magic_hour_subtitles._1_understanding.vision.VisionAnalyzer.analyze", return_value=[]),
     ):
         yield words, video_info
 
@@ -73,9 +73,9 @@ def test_production_compiler_authority_invoked_once(mock_pipeline_environment):
             content_category=ContentCategory.PRODUCT_TECH,
         )
 
-        from src._3_creative.planning.caption_treatment_director import CaptionTreatmentDirector
+        from magic_hour_subtitles._3_creative.planning.caption_treatment_director import CaptionTreatmentDirector
         resolve_treatments = CaptionTreatmentDirector.plan_captions
-        with patch("src._3_creative.planning.creative_plan_compiler.compile_creative_plan",
+        with patch("magic_hour_subtitles._3_creative.planning.creative_plan_compiler.compile_creative_plan",
                    wraps=compile_creative_plan) as mock_compiler, \
              patch.object(CaptionTreatmentDirector, "plan_captions", autospec=True,
                           side_effect=resolve_treatments) as mock_treatments:
@@ -104,9 +104,9 @@ def test_no_duplicate_motion_modulation(mock_pipeline_environment):
             content_category=ContentCategory.PRODUCT_TECH,
         )
 
-        from src._3_creative.motion.motion_sequence_plan import resolve_motion_sequence_plan
-        with patch("src._3_creative.planning.creative_plan_compiler.resolve_motion_sequence_plan", wraps=resolve_motion_sequence_plan) as mock_seq:
-            with patch("src._3_creative.motion.motion_style_plan.resolve_motion_style_plan") as mock_fallback:
+        from magic_hour_subtitles._3_creative.motion.motion_sequence_plan import resolve_motion_sequence_plan
+        with patch("magic_hour_subtitles._3_creative.planning.creative_plan_compiler.resolve_motion_sequence_plan", wraps=resolve_motion_sequence_plan) as mock_seq:
+            with patch("magic_hour_subtitles._3_creative.motion.motion_style_plan.resolve_motion_style_plan") as mock_fallback:
                 run_pipeline(config, video_info=video_info)
                 # Sequence resolution must be called inside compiler
                 assert mock_seq.call_count == 1
@@ -135,7 +135,7 @@ def test_creative_plan_validation_gate_fails_on_invalid_plan(mock_pipeline_envir
         )
 
         # Mock validate_creative_plan to simulate an invalid plan reaching the gate
-        with patch("src._3_creative.creative_plan.validate_creative_plan", return_value=["Simulated fatal schema violation"]):
+        with patch("magic_hour_subtitles._3_creative.creative_plan.validate_creative_plan", return_value=["Simulated fatal schema violation"]):
             with pytest.raises(ValueError, match="failed validation"):
                 run_pipeline(config, video_info=video_info)
 

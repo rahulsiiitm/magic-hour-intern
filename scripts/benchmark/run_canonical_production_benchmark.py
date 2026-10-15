@@ -29,10 +29,10 @@ if hasattr(sys.stdout, "reconfigure"):
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT))
 
-from src._0_media.ffmpeg import get_video_info, run_ffmpeg
-from src._5_render.export import check_has_audio, validate_exported_video
-from src.core.models import LayoutConfig, PipelineConfig, PipelineDiagnostics, StyleConfig
-from src.pipeline import run_pipeline
+from magic_hour_subtitles._0_media.ffmpeg import get_video_info, run_ffmpeg
+from magic_hour_subtitles._5_render.export import check_has_audio, validate_exported_video
+from magic_hour_subtitles.core.models import LayoutConfig, PipelineConfig, PipelineDiagnostics, StyleConfig
+from magic_hour_subtitles.pipeline import run_pipeline
 
 OUTPUT_DIR = REPO_ROOT / "outputs" / "canonical_benchmark"
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
@@ -97,7 +97,7 @@ def run_bare_cli_test(input_video: Path) -> dict[str, Any]:
 
     cmd = [
         sys.executable,
-        "-m", "src",
+        "-m", "magic_hour_subtitles",
         str(input_video),
         "-o", str(output_video),
     ]

@@ -24,7 +24,7 @@ os.environ.setdefault("OPENCV_LOG_LEVEL", "ERROR")
 import cv2
 import numpy as np
 
-from src._0_media.ffmpeg import get_ffmpeg_exe
+from magic_hour_subtitles._0_media.ffmpeg import get_ffmpeg_exe
 
 
 SCHEMA_VERSION = 1

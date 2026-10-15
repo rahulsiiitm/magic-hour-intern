@@ -2,7 +2,7 @@
 import pytest
 from dataclasses import FrozenInstanceError, replace
 
-from src.core.models import (
+from magic_hour_subtitles.core.models import (
     Caption,
     CaptionPlan,
     LayoutConfig,
@@ -11,13 +11,13 @@ from src.core.models import (
     VideoInfo,
     Word,
 )
-from src._3_creative.motion.motion_style_plan import (
+from magic_hour_subtitles._3_creative.motion.motion_style_plan import (
     MOTION_STYLE_PLAN_SCHEMA_VERSION,
     MotionProvenance,
     MotionStylePlan,
     resolve_motion_style_plan,
 )
-from src._3_creative.planning.caption_treatment_director import (
+from magic_hour_subtitles._3_creative.planning.caption_treatment_director import (
     AnimationProfileId,
     CaptionIntent,
     CaptionTreatmentPlan,
@@ -25,10 +25,10 @@ from src._3_creative.planning.caption_treatment_director import (
     EffectProfileId,
     TypographyRole,
 )
-from src._4_layout.caption_composition import CaptionComposition
-from src.core.models import SemanticFontRole
-from src._3_creative.planning.caption_analysis import analyze_captions
-from src._4_layout.layout import LayoutEngine, resolve_visual_config
+from magic_hour_subtitles._4_layout.caption_composition import CaptionComposition
+from magic_hour_subtitles.core.models import SemanticFontRole
+from magic_hour_subtitles._3_creative.planning.caption_analysis import analyze_captions
+from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_config
 
 
 def test_motion_style_plan_immutability():
@@ -241,8 +241,8 @@ def test_layer4_consumes_minimum_state_duration():
 
 def test_precedence_base_plus_preset():
     """Verify preset applies to MotionStylePlan with PRESET provenance and preset values."""
-    from src._3_creative.motion.motion_style_plan import MotionResolutionSource
-    from src._3_creative.style.caption_style_presets import apply_caption_style_preset, CaptionStylePresetName
+    from magic_hour_subtitles._3_creative.motion.motion_style_plan import MotionResolutionSource
+    from magic_hour_subtitles._3_creative.style.caption_style_presets import apply_caption_style_preset, CaptionStylePresetName
 
     video = VideoInfo(720, 1280, 30.0, 5.0)
     base_style, _ = resolve_visual_config(video, StyleConfig(style_v3=True), LayoutConfig())
@@ -260,8 +260,8 @@ def test_precedence_base_plus_preset():
 
 def test_precedence_preset_plus_treatment_plan():
     """Verify CaptionTreatmentPlan overrides preset provenance and scales preset entrance duration."""
-    from src._3_creative.motion.motion_style_plan import MotionResolutionSource
-    from src._3_creative.style.caption_style_presets import apply_caption_style_preset, CaptionStylePresetName
+    from magic_hour_subtitles._3_creative.motion.motion_style_plan import MotionResolutionSource
+    from magic_hour_subtitles._3_creative.style.caption_style_presets import apply_caption_style_preset, CaptionStylePresetName
 
     video = VideoInfo(720, 1280, 30.0, 5.0)
     base_style, _ = resolve_visual_config(video, StyleConfig(style_v3=True), LayoutConfig())
@@ -291,8 +291,8 @@ def test_precedence_preset_plus_treatment_plan():
 
 def test_precedence_prosody_treatment_modulation():
     """Verify prosody factors on CaptionTreatmentPlan are recorded in provenance."""
-    from src._3_creative.motion.motion_style_plan import MotionResolutionSource
-    from src._2_speech.prosody import CaptionMotionFactors
+    from magic_hour_subtitles._3_creative.motion.motion_style_plan import MotionResolutionSource
+    from magic_hour_subtitles._2_speech.prosody import CaptionMotionFactors
 
     video = VideoInfo(720, 1280, 30.0, 5.0)
     style, _ = resolve_visual_config(video, StyleConfig(style_v3=True), LayoutConfig())
@@ -364,8 +364,8 @@ def test_word_reveal_delay_ms_non_speech_anchored():
 
 def test_temporal_cut_trimming_ownership_and_reexport():
     """Verify trim_post_speech_tails_at_cuts exists in Layer 4 temporal and is re-exported."""
-    from src._4_layout.temporal import trim_post_speech_tails_at_cuts as canonical_trim
-    from src._3_creative.placement.podcast_placement import trim_post_speech_tails_at_cuts as reexported_trim
+    from magic_hour_subtitles._4_layout.temporal import trim_post_speech_tails_at_cuts as canonical_trim
+    from magic_hour_subtitles._3_creative.placement.podcast_placement import trim_post_speech_tails_at_cuts as reexported_trim
 
     assert canonical_trim is reexported_trim, (
         "podcast_placement must re-export the canonical Layer 4 temporal.trim_post_speech_tails_at_cuts"

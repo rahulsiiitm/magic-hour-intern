@@ -7,7 +7,7 @@ layer boundaries, and zero regression across placement, typography, and color.
 from dataclasses import replace
 import pytest
 
-from src.core.models import (
+from magic_hour_subtitles.core.models import (
     Caption,
     LayoutConfig,
     SemanticFontRole,
@@ -15,13 +15,13 @@ from src.core.models import (
     VideoInfo,
     Word,
 )
-from src._2_speech.prosody import CaptionMotionFactors
-from src._4_layout.caption_composition import CaptionComposition
-from src._3_creative.motion.motion_sequence_plan import (
+from magic_hour_subtitles._2_speech.prosody import CaptionMotionFactors
+from magic_hour_subtitles._4_layout.caption_composition import CaptionComposition
+from magic_hour_subtitles._3_creative.motion.motion_sequence_plan import (
     resolve_motion_sequence_plan,
     plan_motion_sequence,
 )
-from src._3_creative.planning.caption_treatment_director import (
+from magic_hour_subtitles._3_creative.planning.caption_treatment_director import (
     AnimationProfileId,
     CaptionIntent,
     CaptionTreatmentPlan,
@@ -29,8 +29,8 @@ from src._3_creative.planning.caption_treatment_director import (
     EffectProfileId,
     TypographyRole,
 )
-from src._4_layout.layout import LayoutEngine, resolve_visual_config
-from src._3_creative.planning.caption_analysis import analyze_captions
+from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_config
+from magic_hour_subtitles._3_creative.planning.caption_analysis import analyze_captions
 
 
 def _make_plan(words_timing, treatment=None):
@@ -409,7 +409,7 @@ def test_layer4_does_not_mutate_or_recompute_pre_resolved_plan():
     engine = LayoutEngine(video, style, layout)
 
     # Patch resolve_motion_style_plan to fail if called
-    with patch("src._3_creative.motion.motion_style_plan.resolve_motion_style_plan") as mock_res:
+    with patch("magic_hour_subtitles._3_creative.motion.motion_style_plan.resolve_motion_style_plan") as mock_res:
         mock_res.side_effect = RuntimeError("Layer 4 must not recompute pre-resolved MotionStylePlan!")
         states = engine.build_dynamic_states([planned])
         assert len(states) > 0

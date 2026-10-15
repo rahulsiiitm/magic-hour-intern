@@ -10,10 +10,10 @@ import math
 from pathlib import Path
 from typing import Any
 
-from src._3_creative.planning.caption_analysis import analyze_captions
-from src._2_speech.caption_chunker import chunk_words
-from src._1_understanding.content_classification import GenreFusion
-from src._1_understanding.content_profile import (
+from magic_hour_subtitles._3_creative.planning.caption_analysis import analyze_captions
+from magic_hour_subtitles._2_speech.caption_chunker import chunk_words
+from magic_hour_subtitles._1_understanding.content_classification import GenreFusion
+from magic_hour_subtitles._1_understanding.content_profile import (
     ContentFormat,
     ContentStyleProfiler,
     PresentationFormat,
@@ -22,24 +22,24 @@ from src._1_understanding.content_profile import (
     resolve_layout_category,
     resolve_podcast_category,
 )
-from src._3_creative.semantics.creative_profile import (
+from magic_hour_subtitles._3_creative.semantics.creative_profile import (
     CreativeProfiler,
     VisualCharacter,
     assign_semantic_roles,
     sample_visual_intent,
 )
-from src._0_media.ffmpeg import get_video_info
-from src._3_creative.palette.palette_registry import resolve_profile_palette
-from src._1_understanding.semantic_genre import build_transcript_classifier
-from src._3_creative.style.style_profiles import (
+from magic_hour_subtitles._0_media.ffmpeg import get_video_info
+from magic_hour_subtitles._3_creative.palette.palette_registry import resolve_profile_palette
+from magic_hour_subtitles._1_understanding.semantic_genre import build_transcript_classifier
+from magic_hour_subtitles._3_creative.style.style_profiles import (
     ContentCategory,
     resolve_podcast_format,
 )
-from src._3_creative.style.template_registry import resolve_production_template
-from src._2_speech.prominence import analyze_word_prominence, apply_word_prominence
-from src._2_speech.transcription import transcribe
-from src._2_speech.transcript_normalizer import normalize_transcript_words
-from src._1_understanding.visual_genre import (
+from magic_hour_subtitles._3_creative.style.template_registry import resolve_production_template
+from magic_hour_subtitles._2_speech.prominence import analyze_word_prominence, apply_word_prominence
+from magic_hour_subtitles._2_speech.transcription import transcribe
+from magic_hour_subtitles._2_speech.transcript_normalizer import normalize_transcript_words
+from magic_hour_subtitles._1_understanding.visual_genre import (
     CategoryVisualGenreClassifier,
     classify_video_visual,
 )

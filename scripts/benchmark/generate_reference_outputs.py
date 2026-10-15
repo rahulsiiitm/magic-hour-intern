@@ -11,16 +11,16 @@ from pathlib import Path
 if __package__ in {None, ""}:
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from src._0_media.ffmpeg import get_video_info
-from src.core.models import (
+from magic_hour_subtitles._0_media.ffmpeg import get_video_info
+from magic_hour_subtitles.core.models import (
     LayoutConfig,
     PipelineConfig,
     PipelineDiagnostics,
     StyleConfig,
     VideoInfo,
 )
-from src.pipeline import run_pipeline
-from src._3_creative.style.style_resolver import CaptionStyleMode, style_flags
+from magic_hour_subtitles.pipeline import run_pipeline
+from magic_hour_subtitles._3_creative.style.style_resolver import CaptionStyleMode, style_flags
 from scripts.benchmark.utils import (
     diagnostics_to_metadata,
     commit_staged_media,

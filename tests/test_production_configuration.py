@@ -9,10 +9,10 @@ from unittest.mock import MagicMock, patch
 
 from click.testing import CliRunner
 
-from src.cli import main
-from src._3_creative.planning.creative_planning.planner import plan_creative
-from src._3_creative.planning.creative_planning.provider import PlanningUnavailable
-from src.core.models import (
+from magic_hour_subtitles.cli import main
+from magic_hour_subtitles._3_creative.planning.creative_planning.planner import plan_creative
+from magic_hour_subtitles._3_creative.planning.creative_planning.provider import PlanningUnavailable
+from magic_hour_subtitles.core.models import (
     Caption,
     CaptionPlan,
     CaptionStyle,
@@ -23,8 +23,8 @@ from src.core.models import (
     VideoInfo,
     Word,
 )
-from src.pipeline import run_pipeline
-from src._3_creative.style.style_resolver import (
+from magic_hour_subtitles.pipeline import run_pipeline
+from magic_hour_subtitles._3_creative.style.style_resolver import (
     CaptionStyleMode,
     resolve_pipeline_style,
 )
@@ -60,9 +60,9 @@ class ProductionConfigurationTests(unittest.TestCase):
             input_file.write_bytes(b"dummy")
             output_file = Path(tmpdir) / "out.mp4"
 
-            with patch("src._0_media.ffmpeg.get_video_info") as mock_info, \
-                 patch("src.pipeline.run_pipeline") as mock_run, \
-                 patch("src.cli._default_font_path", return_value="font.ttf"):
+            with patch("magic_hour_subtitles._0_media.ffmpeg.get_video_info") as mock_info, \
+                 patch("magic_hour_subtitles.pipeline.run_pipeline") as mock_run, \
+                 patch("magic_hour_subtitles.cli._default_font_path", return_value="font.ttf"):
                 mock_info.return_value = VideoInfo(1920, 1080, 30.0, 10.0)
                 result = runner.invoke(main, [str(input_file), "-o", str(output_file)])
 
@@ -81,9 +81,9 @@ class ProductionConfigurationTests(unittest.TestCase):
             words = Path(tmpdir) / "words.json"
             words.write_text('{"schema_version": "timed-words.v1", "words": []}', encoding="utf-8")
 
-            with patch("src._0_media.ffmpeg.get_video_info", return_value=VideoInfo(1920, 1080, 30.0, 10.0)), \
-                 patch("src.pipeline.run_pipeline") as mock_run, \
-                 patch("src.cli._default_font_path", return_value="font.ttf"):
+            with patch("magic_hour_subtitles._0_media.ffmpeg.get_video_info", return_value=VideoInfo(1920, 1080, 30.0, 10.0)), \
+                 patch("magic_hour_subtitles.pipeline.run_pipeline") as mock_run, \
+                 patch("magic_hour_subtitles.cli._default_font_path", return_value="font.ttf"):
                 result = runner.invoke(main, [str(input_file), "-o", str(Path(tmpdir) / "out.mp4"),
                                               "--timed-words", str(words)])
 
@@ -99,9 +99,9 @@ class ProductionConfigurationTests(unittest.TestCase):
             input_file.write_bytes(b"dummy")
             output_file = Path(tmpdir) / "out.mp4"
 
-            with patch("src._0_media.ffmpeg.get_video_info") as mock_info, \
-                 patch("src.pipeline.run_pipeline") as mock_run, \
-                 patch("src.cli._default_font_path", return_value="font.ttf"):
+            with patch("magic_hour_subtitles._0_media.ffmpeg.get_video_info") as mock_info, \
+                 patch("magic_hour_subtitles.pipeline.run_pipeline") as mock_run, \
+                 patch("magic_hour_subtitles.cli._default_font_path", return_value="font.ttf"):
                 mock_info.return_value = VideoInfo(1920, 1080, 30.0, 10.0)
                 result = runner.invoke(main, [str(input_file), "-o", str(output_file), "--auto-classify-content"])
 
@@ -168,7 +168,7 @@ class ProductionConfigurationTests(unittest.TestCase):
 
     def test_ai_creative_with_incompatible_style_rejected_by_pipeline(self):
         """Explicitly combining AI Creative with V1 or V2 must raise ValueError before processing."""
-        with patch("src.pipeline.get_video_info", return_value=VideoInfo(320, 240, 30.0, 1.0)):
+        with patch("magic_hour_subtitles.pipeline.get_video_info", return_value=VideoInfo(320, 240, 30.0, 1.0)):
             config_v1 = PipelineConfig(
                 "input.mp4",
                 "output.mp4",
@@ -230,13 +230,13 @@ class ProductionConfigurationTests(unittest.TestCase):
 
             font_path = Path(__file__).resolve().parent.parent / "assets/fonts/Montserrat/static/Montserrat-Bold.ttf"
 
-            with patch("src._0_media.ffmpeg.get_video_info", return_value=VideoInfo(640, 360, 30.0, 1.0)), \
-                 patch("src.pipeline.extract_audio"), \
-                 patch("src.pipeline.transcribe", return_value=words), \
-                 patch("src.pipeline.align_words", return_value=words), \
-                 patch("src.pipeline.compose", return_value=output_file), \
-                 patch("src._3_creative.planning.creative_planning.runtime.LocalJsonProvider") as mock_provider_cls, \
-                 patch("src.cli._default_font_path", return_value=str(font_path)):
+            with patch("magic_hour_subtitles._0_media.ffmpeg.get_video_info", return_value=VideoInfo(640, 360, 30.0, 1.0)), \
+                 patch("magic_hour_subtitles.pipeline.extract_audio"), \
+                 patch("magic_hour_subtitles.pipeline.transcribe", return_value=words), \
+                 patch("magic_hour_subtitles.pipeline.align_words", return_value=words), \
+                 patch("magic_hour_subtitles.pipeline.compose", return_value=output_file), \
+                 patch("magic_hour_subtitles._3_creative.planning.creative_planning.runtime.LocalJsonProvider") as mock_provider_cls, \
+                 patch("magic_hour_subtitles.cli._default_font_path", return_value=str(font_path)):
                 mock_provider = MagicMock()
                 mock_provider.vision_model = None
                 mock_provider.events = []
@@ -252,7 +252,7 @@ class ProductionConfigurationTests(unittest.TestCase):
     def test_default_local_provider_selects_ollama_path_for_both(self):
         """LocalJsonProvider defaults to llama3.2 and moondream and routes both to Ollama."""
         with tempfile.TemporaryDirectory() as tmpdir:
-            from src._3_creative.planning.creative_planning.provider import LocalJsonProvider
+            from magic_hour_subtitles._3_creative.planning.creative_planning.provider import LocalJsonProvider
             provider = LocalJsonProvider(tmpdir)
             self.assertEqual(provider.model, "llama3.2")
             self.assertEqual(provider.vision_model, "moondream")
@@ -267,9 +267,9 @@ class ProductionConfigurationTests(unittest.TestCase):
             input_file.write_bytes(b"dummy")
             output_file = Path(tmpdir) / "out.mp4"
 
-            with patch("src._0_media.ffmpeg.get_video_info") as mock_info, \
-                 patch("src.pipeline.run_pipeline") as mock_run, \
-                 patch("src.cli._default_font_path", return_value="font.ttf"):
+            with patch("magic_hour_subtitles._0_media.ffmpeg.get_video_info") as mock_info, \
+                 patch("magic_hour_subtitles.pipeline.run_pipeline") as mock_run, \
+                 patch("magic_hour_subtitles.cli._default_font_path", return_value="font.ttf"):
                 mock_info.return_value = VideoInfo(1920, 1080, 30.0, 10.0)
                 result = runner.invoke(main, [str(input_file), "-o", str(output_file)])
 
@@ -287,7 +287,7 @@ class ProductionConfigurationTests(unittest.TestCase):
     def test_explicit_transformers_model_still_uses_transformers_path(self):
         """Explicitly configured Transformers models do not route to Ollama."""
         with tempfile.TemporaryDirectory() as tmpdir:
-            from src._3_creative.planning.creative_planning.provider import LocalJsonProvider
+            from magic_hour_subtitles._3_creative.planning.creative_planning.provider import LocalJsonProvider
             config = PipelineConfig(
                 "input.mp4",
                 "output.mp4",
@@ -311,7 +311,7 @@ class ProductionConfigurationTests(unittest.TestCase):
         """Unreachable Ollama server causes check_availability to raise PlanningUnavailable."""
         import urllib.error
         with tempfile.TemporaryDirectory() as tmpdir:
-            from src._3_creative.planning.creative_planning.provider import LocalJsonProvider
+            from magic_hour_subtitles._3_creative.planning.creative_planning.provider import LocalJsonProvider
             provider = LocalJsonProvider(tmpdir)
             with patch("urllib.request.urlopen", side_effect=urllib.error.URLError("Connection refused")):
                 with self.assertRaises(PlanningUnavailable) as ctx:
@@ -323,7 +323,7 @@ class ProductionConfigurationTests(unittest.TestCase):
         """Ollama failure must never fall back to Transformers loading."""
         import urllib.error
         with tempfile.TemporaryDirectory() as tmpdir:
-            from src._3_creative.planning.creative_planning.provider import LocalJsonProvider
+            from magic_hour_subtitles._3_creative.planning.creative_planning.provider import LocalJsonProvider
             provider = LocalJsonProvider(tmpdir)
             with patch.object(provider, "_load_text") as mock_load_text, \
                  patch.object(provider, "_load_vision") as mock_load_vision, \
@@ -336,7 +336,7 @@ class ProductionConfigurationTests(unittest.TestCase):
     def test_explicit_model_and_env_overrides_are_preserved(self):
         """Resolution order: explicit override -> environment override -> canonical default."""
         import os
-        from src._3_creative.planning.creative_planning.provider import (
+        from magic_hour_subtitles._3_creative.planning.creative_planning.provider import (
             resolve_local_model,
             resolve_local_vision_model,
         )

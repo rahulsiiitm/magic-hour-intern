@@ -7,7 +7,7 @@ and serialization readiness.
 from dataclasses import FrozenInstanceError, replace
 import pytest
 
-from src.core.models import (
+from magic_hour_subtitles.core.models import (
     Caption,
     CaptionPlan,
     CaptionStyle,
@@ -21,8 +21,8 @@ from src.core.models import (
     VideoInfo,
     Word,
 )
-from src._2_speech.canonical_speech import CanonicalSpeechPlan
-from src._3_creative.creative_plan import (
+from magic_hour_subtitles._2_speech.canonical_speech import CanonicalSpeechPlan
+from magic_hour_subtitles._3_creative.creative_plan import (
     CREATIVE_PLAN_SCHEMA_VERSION,
     CreativeCaption,
     CreativePlan,
@@ -34,10 +34,10 @@ from src._3_creative.creative_plan import (
     deterministic_plan_id,
     validate_creative_plan,
 )
-from src._3_creative.motion.motion_sequence_plan import MotionTransition
-from src._3_creative.motion.motion_style_plan import MotionStylePlan, resolve_motion_style_plan
-from src._3_creative.planning.caption_analysis import analyze_captions
-from src._3_creative.planning.caption_treatment_director import (
+from magic_hour_subtitles._3_creative.motion.motion_sequence_plan import MotionTransition
+from magic_hour_subtitles._3_creative.motion.motion_style_plan import MotionStylePlan, resolve_motion_style_plan
+from magic_hour_subtitles._3_creative.planning.caption_analysis import analyze_captions
+from magic_hour_subtitles._3_creative.planning.caption_treatment_director import (
     AnimationProfileId,
     CaptionComposition,
     CaptionIntent,
@@ -47,7 +47,7 @@ from src._3_creative.planning.caption_treatment_director import (
     TypographyRole,
     VideoStyleBible,
 )
-from src._3_creative.style.visual_style_plan import (
+from magic_hour_subtitles._3_creative.style.visual_style_plan import (
     BackingSpecification,
     ColorPalette,
     ContrastPolicy,
@@ -57,7 +57,7 @@ from src._3_creative.style.visual_style_plan import (
     VisualStylePlan,
     VisualStyleProvenance,
 )
-from src._4_layout.layout import resolve_visual_config
+from magic_hour_subtitles._4_layout.layout import resolve_visual_config
 
 
 def _sample_caption_plans():

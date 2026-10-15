@@ -1,15 +1,15 @@
 """Resolved groups/decorations remain measured, stable and replay-only."""
 from dataclasses import replace
 import pytest
-from src.core.models import Caption, Word, StyleConfig, LayoutConfig, VideoInfo, ResolvedCaptionLine, ResolvedWordStyle, ResolvedDecorationLine, SubtitleState
-from src._3_creative.planning.caption_analysis import analyze_captions
-from src._3_creative.style.caption_style_presets import apply_caption_style_preset, CAPTION_STYLE_PRESETS, CaptionStylePresetName
-from src._3_creative.planning.creative_plan_compiler import compile_creative_plan, creative_plan_to_layout_input, finalize_creative_plan
-from src._3_creative.creative_plan_io import save_creative_plan, load_creative_plan, _execution_decode
-from src._3_creative.creative_plan_replay import build_states_from_creative_plan
-from src._4_layout.layout import LayoutEngine, resolve_visual_config, approve_execution_geometry
-from src._4_layout.text_measurement import measure_rendered_word_bounds
-from src._5_render.renderer import SubtitleRenderer
+from magic_hour_subtitles.core.models import Caption, Word, StyleConfig, LayoutConfig, VideoInfo, ResolvedCaptionLine, ResolvedWordStyle, ResolvedDecorationLine, SubtitleState
+from magic_hour_subtitles._3_creative.planning.caption_analysis import analyze_captions
+from magic_hour_subtitles._3_creative.style.caption_style_presets import apply_caption_style_preset, CAPTION_STYLE_PRESETS, CaptionStylePresetName
+from magic_hour_subtitles._3_creative.planning.creative_plan_compiler import compile_creative_plan, creative_plan_to_layout_input, finalize_creative_plan
+from magic_hour_subtitles._3_creative.creative_plan_io import save_creative_plan, load_creative_plan, _execution_decode
+from magic_hour_subtitles._3_creative.creative_plan_replay import build_states_from_creative_plan
+from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_config, approve_execution_geometry
+from magic_hour_subtitles._4_layout.text_measurement import measure_rendered_word_bounds
+from magic_hour_subtitles._5_render.renderer import SubtitleRenderer
 
 
 def fixture():

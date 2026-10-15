@@ -14,10 +14,10 @@ import unittest
 
 import numpy as np
 
-from src._3_creative.planning.caption_analysis import analyze_captions
-from src._4_layout.caption_composition import CaptionComposition, CaptionCompositionPolicy
-from src._4_layout.layout import LayoutEngine, resolve_visual_config
-from src.core.models import (
+from magic_hour_subtitles._3_creative.planning.caption_analysis import analyze_captions
+from magic_hour_subtitles._4_layout.caption_composition import CaptionComposition, CaptionCompositionPolicy
+from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_config
+from magic_hour_subtitles.core.models import (
     Caption,
     ContentCategory,
     FrameAnalysis,
@@ -29,16 +29,16 @@ from src.core.models import (
     VideoInfo,
     Word,
 )
-from src._3_creative.placement.placement import PlacementPlanner
-from src._3_creative.placement.podcast_placement import (
+from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
+from magic_hour_subtitles._3_creative.placement.podcast_placement import (
     PodcastPlacementPlanner,
     PodcastStabilityConfig,
     is_podcast_category,
     trim_post_speech_tails_at_cuts,
 )
-from src._3_creative.style.style_profiles import resolve_caption_behavior_policy, resolve_style_profile
-from src._3_creative.style.style_resolver import resolve_pipeline_style
-from src._3_creative.style.styles import apply_caption_behavior_to_plans
+from magic_hour_subtitles._3_creative.style.style_profiles import resolve_caption_behavior_policy, resolve_style_profile
+from magic_hour_subtitles._3_creative.style.style_resolver import resolve_pipeline_style
+from magic_hour_subtitles._3_creative.style.styles import apply_caption_behavior_to_plans
 
 
 def _make_frame(timestamp: float, cut: bool = False, person: np.ndarray | None = None) -> FrameAnalysis:
@@ -167,7 +167,7 @@ class PipelineIntegrationTests(unittest.TestCase):
         self.assertTrue(all(w.y < 600 for w in s2_words))
 
     def test_portrait_rendered_bbox_respects_bottom_safe_margin(self):
-        from src.core.pipeline_support import _enforce_bottom_safe_margin
+        from magic_hour_subtitles.core.pipeline_support import _enforce_bottom_safe_margin
         words = [Word("bottom", 0.0, 0.5), Word("caption", 0.5, 1.0)]
         plan = analyze_captions([Caption(words)])[0]
         style, layout = resolve_visual_config(
@@ -319,7 +319,7 @@ class PipelineIntegrationTests(unittest.TestCase):
         self.assertIn("bottom-center", placement_plans[0].placement.name)
 
         # Bottom safe margin enforcement
-        from src.core.pipeline_support import _enforce_bottom_safe_margin
+        from magic_hour_subtitles.core.pipeline_support import _enforce_bottom_safe_margin
         placement_plans = _enforce_bottom_safe_margin(
             placement_plans, engine, self.portrait_video, safe_fraction=0.90,
         )
@@ -368,7 +368,7 @@ class PipelineIntegrationTests(unittest.TestCase):
         self.assertEqual(len(placement_plans), 1)
 
         # Bottom safe margin enforcement
-        from src.core.pipeline_support import _enforce_bottom_safe_margin
+        from magic_hour_subtitles.core.pipeline_support import _enforce_bottom_safe_margin
         placement_plans = _enforce_bottom_safe_margin(
             placement_plans, engine, self.portrait_video, safe_fraction=0.90,
         )

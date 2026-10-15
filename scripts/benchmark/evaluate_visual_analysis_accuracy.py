@@ -32,12 +32,12 @@ from typing import Any
 import cv2
 import numpy as np
 
-from src._0_media import get_video_info
-from src._1_understanding.vision import VisionAnalyzer
-from src._2_speech.caption_chunker import chunk_words
-from src._2_speech.transcription import transcribe
-from src._2_speech.transcript_normalizer import normalize_numeric_words, normalize_transcript_words
-from src._3_creative.placement.placement_policy import (
+from magic_hour_subtitles._0_media import get_video_info
+from magic_hour_subtitles._1_understanding.vision import VisionAnalyzer
+from magic_hour_subtitles._2_speech.caption_chunker import chunk_words
+from magic_hour_subtitles._2_speech.transcription import transcribe
+from magic_hour_subtitles._2_speech.transcript_normalizer import normalize_numeric_words, normalize_transcript_words
+from magic_hour_subtitles._3_creative.placement.placement_policy import (
     BOTTOM_CENTER_SAFE,
     CANDIDATE_ZONES_PROPORTIONAL,
     LOWER_CENTER,
@@ -54,7 +54,7 @@ from src._3_creative.placement.placement_policy import (
     SceneEvidence,
     resolve_placement_archetype,
 )
-from src.core.models import Caption, ContentCategory, FrameAnalysis, VideoInfo, VisionConfig
+from magic_hour_subtitles.core.models import Caption, ContentCategory, FrameAnalysis, VideoInfo, VisionConfig
 
 
 def box_iou(b1: tuple[float, float, float, float], b2: tuple[float, float, float, float]) -> float:

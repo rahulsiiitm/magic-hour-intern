@@ -1,7 +1,7 @@
 # Caption engine architecture
 
-`src/pipeline.py:run_pipeline` is the production orchestrator. `src/cli.py`,
-`src/__main__.py` and `web/server.py` construct configuration and call it.
+`magic_hour_subtitles/pipeline.py:run_pipeline` is the production orchestrator. `magic_hour_subtitles/cli.py`,
+`magic_hour_subtitles/__main__.py` and `web/server.py` construct configuration and call it.
 The numbered layers define ownership; understanding and speech work may be
 interleaved as dependencies require.
 
@@ -21,6 +21,25 @@ flowchart TD
     Approved --> Render[Layer 5: _5_render]
     Render --> Output
 ```
+
+`run_pipeline` only orchestrates. A canonical CreativePlan file goes straight
+to replay; any other run passes one private `_PipelineRun` state through named
+stage functions in `magic_hour_subtitles/pipeline.py`, in this order:
+
+| Stage | Functions | Layer it calls into |
+|---|---|---|
+| Config resolution | `_resolve_run_config` | renderer style, route guards, explicit template |
+| Media and speech | `_prepare_media_and_speech` | `_0_media` metadata/audio, `_2_speech` canonical speech plan |
+| Understanding | `_understand_content`, `_resolve_caption_policy` | `_1_understanding` classification/profile; behavior, placement and template defaults |
+| Creative style | `_resolve_visual_style` | `_3_creative` normal-mode guard, presets, typography, visual style plan |
+| Layout and approval | `_plan_and_approve_layout` | segmentation, prominence, creative direction, placement (with recovery), CreativePlan compile/projection, `_4_layout` states, contrast, contextual palette, cut/readability safety, occlusion |
+| Sealing and compose | `_seal_creative_plan`, `_compose_output` | `_3_creative` plan sealing/save, `_5_render` through the sealed plan |
+| Artifacts | `_resolve_animation_policy`, `_print_resolution_summary`, `_write_artifacts` | resolution traces, SRT, occupancy and `PipelineDiagnostics` |
+
+Visual analysis runs at most once, on demand (`_ensure_analysis_bundle`). The
+stages share one ordered `creative_diagnostics` dict because it is sealed into
+the CreativePlan provenance. Callers and tests still patch the layer functions
+through their `magic_hour_subtitles.pipeline` imports.
 
 Auto Designer is future work. It has no implementation or selection route.
 Magic Hour HQ integration contracts and open questions are in
@@ -215,4 +234,4 @@ coverage. Both chunkers and placement engines remain pending separate acceptance
 
 The retired short-form renderer and evaluation-only DesignSystem executor are
 removed. Active podcast format/placement/stability policies remain in the common
-pipeline. `src/qa` holds evaluation metrics; production does not depend on scripts.
+pipeline. `magic_hour_subtitles/qa` holds evaluation metrics; production does not depend on scripts.

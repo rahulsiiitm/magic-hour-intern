@@ -21,7 +21,7 @@ import sys
 import tempfile
 import pytest
 
-from src.core.models import (
+from magic_hour_subtitles.core.models import (
     Caption,
     CaptionPlan,
     CaptionStyle,
@@ -35,7 +35,7 @@ from src.core.models import (
     VideoInfo,
     Word,
 )
-from src._3_creative.creative_plan import (
+from magic_hour_subtitles._3_creative.creative_plan import (
     CREATIVE_PLAN_SCHEMA_VERSION,
     CreativeCaption,
     CreativePlan,
@@ -47,7 +47,7 @@ from src._3_creative.creative_plan import (
     deterministic_plan_id,
     validate_creative_plan,
 )
-from src._3_creative.creative_plan_io import (
+from magic_hour_subtitles._3_creative.creative_plan_io import (
     CreativePlanFingerprintError,
     CreativePlanSchemaError,
     MissingCreativePlanAssetError,
@@ -58,18 +58,18 @@ from src._3_creative.creative_plan_io import (
     resolve_creative_plan_assets,
     save_creative_plan,
 )
-from src._3_creative.creative_plan_replay import (
+from magic_hour_subtitles._3_creative.creative_plan_replay import (
     build_states_from_creative_plan,
     reconstruct_caption_plans_from_creative_plan,
 )
-from src._3_creative.motion.motion_sequence_plan import (
+from magic_hour_subtitles._3_creative.motion.motion_sequence_plan import (
     MotionSequencePlan,
     MotionTransition,
     resolve_motion_sequence_plan,
 )
-from src._3_creative.motion.motion_style_plan import MotionStylePlan, resolve_motion_style_plan
-from src._3_creative.planning.caption_analysis import analyze_captions
-from src._3_creative.planning.caption_treatment_director import (
+from magic_hour_subtitles._3_creative.motion.motion_style_plan import MotionStylePlan, resolve_motion_style_plan
+from magic_hour_subtitles._3_creative.planning.caption_analysis import analyze_captions
+from magic_hour_subtitles._3_creative.planning.caption_treatment_director import (
     AnimationProfileId,
     CaptionComposition,
     CaptionIntent,
@@ -79,7 +79,7 @@ from src._3_creative.planning.caption_treatment_director import (
     TypographyRole,
     VideoStyleBible,
 )
-from src._3_creative.style.visual_style_plan import (
+from magic_hour_subtitles._3_creative.style.visual_style_plan import (
     BackingSpecification,
     ColorPalette,
     ContrastPolicy,
@@ -89,8 +89,8 @@ from src._3_creative.style.visual_style_plan import (
     VisualStylePlan,
     VisualStyleProvenance,
 )
-from src._3_creative.typography.typography import FONT_REGISTRY
-from src._4_layout.layout import resolve_visual_config
+from magic_hour_subtitles._3_creative.typography.typography import FONT_REGISTRY
+from magic_hour_subtitles._4_layout.layout import resolve_visual_config
 
 
 def _make_sample_words() -> list[Word]:
@@ -514,9 +514,9 @@ from pathlib import Path
 # Add repo root to sys.path
 sys.path.insert(0, {str(Path.cwd())!r})
 
-from src.core.models import VideoInfo
-from src._3_creative.creative_plan_io import load_creative_plan, resolve_creative_plan_assets
-from src._3_creative.creative_plan_replay import build_states_from_creative_plan
+from magic_hour_subtitles.core.models import VideoInfo
+from magic_hour_subtitles._3_creative.creative_plan_io import load_creative_plan, resolve_creative_plan_assets
+from magic_hour_subtitles._3_creative.creative_plan_replay import build_states_from_creative_plan
 
 plan_path = {str(plan_file)!r}
 plan = load_creative_plan(plan_path)

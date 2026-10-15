@@ -4,16 +4,19 @@ Evaluation-only tooling; production never imports it. Windows come from
 ``benchmarks/manifests/visual/template_windows.json``. Every render goes through
 the production CLI, optionally from another git revision (``--code-ref``), so
 before/after comparisons use the real pipeline of each revision. Outputs stay
-under the ignored ``benchmarks/generated/`` tree.
+under the ignored ``benchmarks/generated/`` tree, organized by date: prepared
+windows in ``inputs/template-windows/`` and each run in ``<YYYY-MM-DD>/<label>/``.
+``render`` dates a bare label with today's date; other commands take the dated
+label it prints. Comparisons and sheets are written inside the "after" run.
 
     python -m scripts.benchmark.evaluate_template_windows prepare
     python -m scripts.benchmark.evaluate_template_windows render --label rev7 --code-ref 9b1a578
     python -m scripts.benchmark.evaluate_template_windows render --label rev8
-    python -m scripts.benchmark.evaluate_template_windows sheets --label rev8
-    python -m scripts.benchmark.evaluate_template_windows compare --before rev7 --after rev8
-    python -m scripts.benchmark.evaluate_template_windows accents --labels rev7 rev8
-    python -m scripts.benchmark.evaluate_template_windows competitors --label rev8 --times 1.4 3.5 5.6 9.4
-    python -m scripts.benchmark.evaluate_template_windows probe --label rev8
+    python -m scripts.benchmark.evaluate_template_windows sheets --label 2026-10-15/rev8
+    python -m scripts.benchmark.evaluate_template_windows compare --before 2026-10-15/rev7 --after 2026-10-15/rev8
+    python -m scripts.benchmark.evaluate_template_windows accents --labels 2026-10-15/rev7 2026-10-15/rev8
+    python -m scripts.benchmark.evaluate_template_windows competitors --label 2026-10-15/rev8 --times 1.4 3.5 5.6 9.4
+    python -m scripts.benchmark.evaluate_template_windows probe --label 2026-10-15/rev8
 
 A zero exit code is not visual acceptance; review the sheets and videos.
 """
@@ -25,16 +28,18 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from datetime import date
 from pathlib import Path
 
 ROOT = next(p for p in Path(__file__).resolve().parents if (p / "pyproject.toml").is_file())
 sys.path.insert(0, str(ROOT))
 
-from src._0_media.ffmpeg import get_ffmpeg_exe, get_video_info, get_video_stream_format, run_ffmpeg  # noqa: E402
-from src._0_media.identity import media_sha256  # noqa: E402
+from magic_hour_subtitles._0_media.ffmpeg import get_ffmpeg_exe, get_video_info, get_video_stream_format, run_ffmpeg  # noqa: E402
+from magic_hour_subtitles._0_media.identity import media_sha256  # noqa: E402
 
 MANIFEST = ROOT / "benchmarks/manifests/visual/template_windows.json"
-OUTPUT = ROOT / "benchmarks/generated/template-windows"
+OUTPUT = ROOT / "benchmarks/generated"
+INPUTS = OUTPUT / "inputs/template-windows"
 PHONE_WIDTH = {"portrait": 220, "landscape": 390}  # approximate on-phone display width
 
 
@@ -48,7 +53,7 @@ def windows(manifest: Path, only: list[str] | None):
 
 def prepare(args):
     data, selected = windows(args.manifest, args.window)
-    folder = args.output / "inputs"
+    folder = args.inputs
     folder.mkdir(parents=True, exist_ok=True)
     for w in selected:
         source = ROOT / w["source"]
@@ -67,14 +72,29 @@ def prepare(args):
               "WARNING: differs from the recorded cut (encoder build?); results may not match recorded evaluations")
 
 
+# Runtime package names, current first. Revisions before the package rename
+# ship `src`; keep it while before/after comparisons span that rename.
+PACKAGES = ("magic_hour_subtitles", "src")
+
+
+def _package(tree: Path) -> str:
+    """Runtime package of a checkout or exported revision."""
+    return next((name for name in PACKAGES if (tree / name / "__init__.py").is_file()), PACKAGES[0])
+
+
 def _code_tree(ref: str, tmp: Path) -> Path:
     """Export a git revision's runtime tree; reuse the local YOLO weights (no download)."""
-    archive = subprocess.run(["git", "archive", ref, "src", "assets/fonts", "assets/models", "pyproject.toml"],
+    package = next((name for name in PACKAGES if subprocess.run(
+        ["git", "cat-file", "-e", f"{ref}:{name}/__init__.py"], cwd=ROOT).returncode == 0), None)
+    if package is None:
+        raise SystemExit(f"{ref}: no runtime package ({' or '.join(PACKAGES)})")
+    archive = subprocess.run(["git", "archive", ref, package, "assets/fonts", "assets/models", "pyproject.toml"],
                              cwd=ROOT, check=True, capture_output=True).stdout
     subprocess.run(["tar", "-x", "-C", str(tmp)], input=archive, check=True)
-    weights = ROOT / "yolo11n-seg.pt"
+    weights = ROOT / "assets/models/yolo11n-seg.pt"
     if not weights.is_file():
-        raise SystemExit("yolo11n-seg.pt is required in the checkout root; refusing a model download")
+        raise SystemExit("assets/models/yolo11n-seg.pt is required; refusing a model download")
+    # Older revisions only look for the weights in their working directory.
     shutil.copy2(weights, tmp / weights.name)
     return tmp
 
@@ -85,23 +105,29 @@ def render(args):
     if args.plan_only and not args.fixed_speech:
         raise SystemExit('--plan-only requires --fixed-speech')
     _, selected = windows(args.manifest, args.window)
+    if "/" not in args.label:
+        args.label = f"{date.today().isoformat()}/{args.label}"
     out = args.output / args.label
     out.mkdir(parents=True, exist_ok=True)
+    print("run", args.label)
     with tempfile.TemporaryDirectory() as tmp:
         cwd = (args.runtime_directory.resolve() if args.runtime_directory else
                _code_tree(args.code_ref, Path(tmp)) if args.code_ref else ROOT)
+        package = _package(cwd)
         if args.working_changes:
             if not args.code_ref:
                 raise SystemExit('--working-changes requires --code-ref')
-            patch = subprocess.run(['git', 'diff', '--', 'src'], cwd=ROOT,
+            if package != _package(ROOT):
+                raise SystemExit('--working-changes needs a --code-ref with the same package name')
+            patch = subprocess.run(['git', 'diff', '--', package], cwd=ROOT,
                                    check=True, capture_output=True).stdout
             subprocess.run(['git', 'apply', '--'], cwd=cwd, input=patch, check=True)
         for w in selected:
-            source = (args.output / "inputs" / f"{w['id']}.mp4").resolve()
+            source = (args.inputs / f"{w['id']}.mp4").resolve()
             if not source.is_file():
                 raise SystemExit(f"{w['id']}: run 'prepare' first")
             target = (out / f"{w['id']}.mp4").resolve()
-            command = [sys.executable, "-m", "src", str(source), "-o", str(target), "--subtitle-mode", "creative",
+            command = [sys.executable, "-m", package, str(source), "-o", str(target), "--subtitle-mode", "creative",
                        "--caption-style-preset", args.template, "--no-ai-creative", "--no-ai-vision",
                        "--caption-diagnostics", *(["--preset", args.platform] if args.platform else [])]
             if args.fixed_speech:
@@ -114,9 +140,9 @@ def render(args):
 import json, sys
 from contextlib import ExitStack
 from unittest.mock import patch
-from src._0_media.identity import media_sha256
-from src._2_speech.canonical_speech import CanonicalSpeechPlan, CanonicalWord, SpeechProvenance
-from src.core.models import Word
+from magic_hour_subtitles._0_media.identity import media_sha256
+from magic_hour_subtitles._2_speech.canonical_speech import CanonicalSpeechPlan, CanonicalWord, SpeechProvenance
+from magic_hour_subtitles.core.models import Word
 data = json.loads(open(sys.argv.pop(1), encoding='utf-8').read())
 plan_only = sys.argv.pop(1) == 'plan-only'
 cache_path = sys.argv.pop(1)
@@ -133,15 +159,15 @@ provenance = SpeechProvenance(asr_engine='fixed-benchmark', asr_package_version=
 speech = CanonicalSpeechPlan('speech-plan.v1', 'en',
     tuple(CanonicalWord.from_legacy(i, word) for i, word in enumerate(words)), provenance)
 with ExitStack() as stack:
-    stack.enter_context(patch('src.pipeline.build_canonical_speech_plan', return_value=speech))
+    stack.enter_context(patch('magic_hour_subtitles.pipeline.build_canonical_speech_plan', return_value=speech))
     if plan_only:
-        stack.enter_context(patch('src.pipeline.compose', side_effect=lambda **kw: kw['output_path']))
+        stack.enter_context(patch('magic_hour_subtitles.pipeline.compose', side_effect=lambda **kw: kw['output_path']))
     if cache_path:
-        from src._1_understanding.analysis_cache import AnalysisCache
-        stack.enter_context(patch('src._1_understanding.vision.AnalysisCache',
+        from magic_hour_subtitles._1_understanding.analysis_cache import AnalysisCache
+        stack.enter_context(patch('magic_hour_subtitles._1_understanding.vision.AnalysisCache',
                                   return_value=AnalysisCache(cache_path)))
-    from src.cli import main
-    from src.pipeline import run_pipeline as run
+    from magic_hour_subtitles.cli import main
+    from magic_hour_subtitles.pipeline import run_pipeline as run
     def measured_run(config, **kwargs):
         def save(diagnostics):
             from dataclasses import asdict
@@ -153,10 +179,10 @@ with ExitStack() as stack:
                     degraded=p.degraded) for p in diagnostics.placement_plans])
             Path(config.output_video).with_suffix('.metrics.json').write_text(json.dumps(payload,indent=2))
         return run(config,diagnostics_callback=save,**kwargs)
-    stack.enter_context(patch('src.pipeline.run_pipeline', side_effect=measured_run))
+    stack.enter_context(patch('magic_hour_subtitles.pipeline.run_pipeline', side_effect=measured_run))
     main()
 """
-                command = [sys.executable, "-c", wrapper, str(speech),
+                command = [sys.executable, "-c", wrapper.replace(PACKAGES[0], package), str(speech),
                            'plan-only' if args.plan_only else 'export',
                            str(args.shared_analysis_cache.resolve()) if args.shared_analysis_cache else '',
                            *command[3:]]
@@ -209,7 +235,7 @@ def sheets(args):
 
 def compare(args):
     _, selected = windows(args.manifest, args.window)
-    out = args.output / "compare"
+    out = args.output / args.after / "compare"
     out.mkdir(parents=True, exist_ok=True)
     font = str(ROOT / "assets/fonts/Inter/static/Inter_24pt-Bold.ttf").replace("\\", "/").replace(":", "\\:")
     for w in selected:
@@ -219,7 +245,7 @@ def compare(args):
         stack = "hstack" if w["orientation"] == "portrait" else "vstack"
         graph = (f"[0:v]{label % args.before.upper()}[a];[1:v]{label % args.after.upper()}[b];"
                  f"[a][b]{stack}=inputs=2[v]")
-        target = out / f"{w['id']}_{args.before}_vs_{args.after}.mp4"
+        target = out / f"{w['id']}_{Path(args.before).name}_vs_{Path(args.after).name}.mp4"
         run_ffmpeg("-y", "-i", str(args.output / args.before / f"{w['id']}.mp4"),
                    "-i", str(args.output / args.after / f"{w['id']}.mp4"), "-filter_complex", graph,
                    "-map", "[v]", "-map", "1:a?", "-c:v", "libx264", "-crf", "18", "-pix_fmt", "yuv420p",
@@ -231,7 +257,7 @@ def comparison_sheets(args):
     """Compare changed layouts at identical caption clocks, including brief blocks."""
     from PIL import ImageDraw
     _, selected = windows(args.manifest, args.window)
-    out = args.output / 'sheets'
+    out = args.output / args.after / 'sheets'
     out.mkdir(parents=True, exist_ok=True)
     for window in selected:
         frames = []
@@ -255,10 +281,10 @@ def comparison_sheets(args):
 
 def accents(args):
     """Compare exported highlights against independently annotated stress words."""
-    from src.core.models import Caption, Word
-    from src._3_creative.planning.caption_analysis import analyze_captions
-    from src._2_speech.prominence import analyze_word_prominence
-    from src._2_speech.caption_chunker import spoken_phrase_ranges
+    from magic_hour_subtitles.core.models import Caption, Word
+    from magic_hour_subtitles._3_creative.planning.caption_analysis import analyze_captions
+    from magic_hour_subtitles._2_speech.prominence import analyze_word_prominence
+    from magic_hour_subtitles._2_speech.caption_chunker import spoken_phrase_ranges
     _, selected = windows(args.manifest, args.window)
     report = {}
     lines = ['# Acoustic stress and rendered highlights', '',
@@ -267,7 +293,7 @@ def accents(args):
              'Duration is normalized per estimated syllable for ranking. '
              'Speech times are frozen to the first label; all labels must match.', '']
     for w in selected:
-        source = args.output / 'inputs' / f"{w['id']}.mp4"
+        source = args.inputs / f"{w['id']}.mp4"
         source_hash = media_sha256(source)
         if w.get('window_sha256') and source_hash != w['window_sha256']:
             raise ValueError(f"{w['id']}: source differs from the manifest window")
@@ -342,7 +368,7 @@ def accents(args):
         if annotations:
             lines += ['Hand-label agreement: ' + ', '.join(
                 f'{label} {agreement[label]}/{len(rows)}' for label in args.labels) + '.', '']
-    path = args.output / f"accents_{'_vs_'.join(args.labels)}.json"
+    path = args.output / args.labels[-1] / f"accents_{'_vs_'.join(Path(l).name for l in args.labels)}.json"
     path.write_text(json.dumps(report, indent=1), encoding="utf-8")
     path.with_suffix('.md').write_text('\n'.join(lines),encoding='utf-8')
     print(path)
@@ -366,11 +392,11 @@ def competitors(args):
                 draw.rectangle((0, 0, image.width, 14), fill=(0, 0, 0))
                 draw.text((3, 1), f"{name}  source {w['start'] + time:.2f}s", fill=(255, 255, 0))
                 tiles.append(image)
-        _tile(tiles, len(columns), args.output / f"{w['id']}_{args.label}_competitors.png")
+        _tile(tiles, len(columns), args.output / args.label / f"{w['id']}_competitors.png")
 
 
 def probe(args):
-    from src._5_render.export import validate_exported_video
+    from magic_hour_subtitles._5_render.export import validate_exported_video
     _, selected = windows(args.manifest, args.window)
     for w in selected:
         video = args.output / args.label / f"{w['id']}.mp4"
@@ -418,7 +444,7 @@ def placement_report(args):
         lines += [f"| {r['block']} | {r['start']:.2f}s | {r['side']} | {r['line_y']:.1f} / {r['line_y_fraction']:.1%} | {r['block_height']} | {r['reason']} | {r['fallback_reason'] if r['degraded'] else '-'} | {r['text'].replace('|','/')} |" for r in rows]
         lines += ["",f"[Video]({(folder / (window['id']+'.mp4')).resolve().as_posix()})",""]
         lines += [f"[Comparison: {p.stem}]({p.resolve().as_posix()})" for p in
-                  sorted((args.output/'compare').glob(f"{window['id']}_*_vs_{args.label}.mp4"))]
+                  sorted((args.output/args.label/'compare').glob(f"{window['id']}_*_vs_{Path(args.label).name}.mp4"))]
         lines += ["",f"![Phone sheet]({(folder / (window['id']+'_sheet.png')).resolve().as_posix()})",""]
         print(window['id'],len(changes),'changes',changes)
     (folder/'placement-report.json').write_text(json.dumps(report,indent=2),encoding='utf-8')
@@ -430,6 +456,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--manifest", type=Path, default=MANIFEST)
     parser.add_argument("--output", type=Path, default=OUTPUT)
+    parser.add_argument("--inputs", type=Path, default=INPUTS, help="Prepared window clips")
     parser.add_argument("--window", action="append", help="Limit to one window id (repeatable)")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("prepare", help="Cut manifest windows from verified sources")
@@ -442,7 +469,7 @@ def main():
     p.add_argument('--shared-analysis-cache', type=Path,
                    help='Reuse a content-addressed sampled-analysis cache during fixed-speech comparisons')
     p.add_argument("--working-changes", action="store_true",
-                   help="Apply the uncommitted src diff to --code-ref (e.g. a separate template branch)")
+                   help="Apply the uncommitted runtime diff to --code-ref (e.g. a separate template branch)")
     p.add_argument("--fixed-speech", type=Path,
                    help="Directory of matching sealed plans; freeze words/times but recompute layout")
     p.add_argument('--plan-only', action='store_true',

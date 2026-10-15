@@ -5,23 +5,23 @@ import numpy as np
 import pytest
 from dataclasses import replace
 
-from src._1_understanding.occupancy.detectors.source_text import (
+from magic_hour_subtitles._1_understanding.occupancy.detectors.source_text import (
     DETECTOR_ID,
     DETECTOR_VERSION,
     SourceTextRegionDetector,
 )
-from src._1_understanding.occupancy.registry import (
+from magic_hour_subtitles._1_understanding.occupancy.registry import (
     OccupancyDetectorRegistry,
     build_default_registry,
 )
-from src._1_understanding.occupancy.track import (
+from magic_hour_subtitles._1_understanding.occupancy.track import (
     SCHEMA_VERSION,
     OccupancyClass,
     OccupancyRegion,
     OccupancyTrack,
     make_evidence,
 )
-from src.core.models import (
+from magic_hour_subtitles.core.models import (
     Caption,
     CaptionPlan,
     CaptionStyle,
@@ -215,7 +215,7 @@ def _source_region(rect):
 
 
 def test_existing_placement_path_avoids_forbidden_source_text():
-    from src._3_creative.placement.placement import PlacementPlanner
+    from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
 
     video, layout, captions, frames, sizes = _placement_setup()
     track = OccupancyTrack(SCHEMA_VERSION, (_source_region((0.1, 0.70, 0.9, 0.98)),))
@@ -226,7 +226,7 @@ def test_existing_placement_path_avoids_forbidden_source_text():
 
 
 def test_all_forbidden_preserves_deterministic_degraded_fallback():
-    from src._3_creative.placement.placement import PlacementPlanner
+    from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
 
     video, layout, captions, frames, sizes = _placement_setup()
     track = OccupancyTrack(SCHEMA_VERSION, (_source_region((0.0, 0.0, 1.0, 1.0)),))
@@ -237,7 +237,7 @@ def test_all_forbidden_preserves_deterministic_degraded_fallback():
 
 
 def test_source_text_never_makes_top_or_upper_anchor_reachable():
-    from src._3_creative.placement.placement import PlacementPlanner
+    from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
 
     video, layout, captions, frames, sizes = _placement_setup()
     track = OccupancyTrack(SCHEMA_VERSION, (_source_region((0.0, 0.70, 1.0, 1.0)),))
@@ -284,7 +284,7 @@ def test_changing_words_reserve_the_observed_envelope_instead_of_median_width():
     frames = [_detailed_frame(t, text) for t,text in
               ((0., "SOURCE TEXT"), (.2, "SOURCE TEXT HERE"), (.4, "SOURCE TEXT"))]
     regions = SourceTextRegionDetector().detect(frames, VIDEO)
-    from src._1_understanding.occupancy.detectors.source_text import _detect_text_blocks
+    from magic_hour_subtitles._1_understanding.occupancy.detectors.source_text import _detect_text_blocks
     assert len(regions) == 1
     widest = _detect_text_blocks(frames[1])[0]['rect']
     assert regions[0].rect[2] >= widest[2]
@@ -292,9 +292,9 @@ def test_changing_words_reserve_the_observed_envelope_instead_of_median_width():
 
 @pytest.mark.parametrize("policy", ["redline", "sara", "reading-line"])
 def test_template_placement_routes_avoid_detected_text_without_moving_speech(policy):
-    from src._3_creative.placement.placement import PlacementPlanner
-    from src._3_creative.style.presets import resolve_platform_safe_area
-    from src.core.models import FaceDirectionEvidence
+    from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
+    from magic_hour_subtitles._3_creative.style.presets import resolve_platform_safe_area
+    from magic_hour_subtitles.core.models import FaceDirectionEvidence
 
     video = VideoInfo(960, 540, 30., 4.)
     captions = [CaptionPlan(Caption([Word("New caption", .1, .5)]),

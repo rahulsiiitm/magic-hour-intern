@@ -5,11 +5,11 @@ from fractions import Fraction
 
 import pytest
 
-from src._3_creative.motion.keyframe_motion import motion_extent, resolve_motion_preset
-from src._3_creative.placement.placement import PlacementPlanner
-from src._3_creative.style.template_registry import EXPERIMENTAL_TEMPLATE_IDS, TEMPLATE_CATALOG
-from src._4_layout.keyframe_sampling import animate_caption_states, export_frame_owners
-from src.core.models import (Caption, CaptionPlan, CaptionStyle, LayoutConfig, RenderedWord,
+from magic_hour_subtitles._3_creative.motion.keyframe_motion import motion_extent, resolve_motion_preset
+from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
+from magic_hour_subtitles._3_creative.style.template_registry import EXPERIMENTAL_TEMPLATE_IDS, TEMPLATE_CATALOG
+from magic_hour_subtitles._4_layout.keyframe_sampling import animate_caption_states, export_frame_owners
+from magic_hour_subtitles.core.models import (Caption, CaptionPlan, CaptionStyle, LayoutConfig, RenderedWord,
                              SubtitleState, Tone, VideoInfo, Word)
 
 

@@ -4,12 +4,12 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
-from src._3_creative.style.readability import apply_local_readability_support
-from src._3_creative.style.visual_style_plan import ContrastPolicy
-from src._4_layout.layout import resolve_visual_config
-from src._4_layout.text_measurement import measure_rendered_word_bounds
-from src._5_render.renderer import SubtitleRenderer
-from src.core.models import FrameAnalysis, LayoutConfig, RenderedWord, StyleConfig, SubtitleState, VideoInfo
+from magic_hour_subtitles._3_creative.style.readability import apply_local_readability_support
+from magic_hour_subtitles._3_creative.style.visual_style_plan import ContrastPolicy
+from magic_hour_subtitles._4_layout.layout import resolve_visual_config
+from magic_hour_subtitles._4_layout.text_measurement import measure_rendered_word_bounds
+from magic_hour_subtitles._5_render.renderer import SubtitleRenderer
+from magic_hour_subtitles.core.models import FrameAnalysis, LayoutConfig, RenderedWord, StyleConfig, SubtitleState, VideoInfo
 
 
 VIDEO = VideoInfo(1280, 720, 30, 5)

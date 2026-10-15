@@ -2,10 +2,10 @@
 from dataclasses import replace
 import unittest
 
-from src._3_creative.planning.caption_analysis import analyze_captions
-from src._4_layout.caption_composition import CaptionComposition, CaptionCompositionPolicy
-from src._4_layout.layout import LayoutEngine, resolve_visual_config
-from src.core.models import Caption, FontRole, LayoutConfig, StyleConfig, VideoInfo, Word
+from magic_hour_subtitles._3_creative.planning.caption_analysis import analyze_captions
+from magic_hour_subtitles._4_layout.caption_composition import CaptionComposition, CaptionCompositionPolicy
+from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_config
+from magic_hour_subtitles.core.models import Caption, FontRole, LayoutConfig, StyleConfig, VideoInfo, Word
 
 
 class PhraseAccumulationTests(unittest.TestCase):

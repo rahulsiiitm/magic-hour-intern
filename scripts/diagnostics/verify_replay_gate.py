@@ -25,14 +25,14 @@ from unittest.mock import MagicMock, patch
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT))
 
-from src._0_media import get_video_info
-from src.core.models import LayoutConfig, PipelineConfig, StyleConfig, VideoInfo
-from src.pipeline import run_pipeline
-from src._3_creative.creative_plan import (
+from magic_hour_subtitles._0_media import get_video_info
+from magic_hour_subtitles.core.models import LayoutConfig, PipelineConfig, StyleConfig, VideoInfo
+from magic_hour_subtitles.pipeline import run_pipeline
+from magic_hour_subtitles._3_creative.creative_plan import (
     CreativePlan,
     validate_creative_plan,
 )
-from src._3_creative.creative_plan_io import (
+from magic_hour_subtitles._3_creative.creative_plan_io import (
     compute_plan_fingerprint,
     creative_plan_from_dict,
     creative_plan_to_dict,
@@ -40,13 +40,13 @@ from src._3_creative.creative_plan_io import (
     resolve_creative_plan_assets,
     save_creative_plan,
 )
-from src._3_creative.creative_plan_replay import (
+from magic_hour_subtitles._3_creative.creative_plan_replay import (
     build_states_from_creative_plan,
     reconstruct_caption_plans_from_creative_plan,
     render_from_creative_plan,
     replay_creative_plan,
 )
-from src._3_creative.planning.creative_plan_compiler import (
+from magic_hour_subtitles._3_creative.planning.creative_plan_compiler import (
     compile_creative_plan,
     creative_plan_to_layout_input,
 )
@@ -167,8 +167,8 @@ def run_gate():
             caption_diagnostics=False,
         )
 
-        with patch("src._3_creative.planning.creative_plan_compiler.compile_creative_plan", side_effect=mock_compile):
-            with patch("src.pipeline.compose", side_effect=mock_compose):
+        with patch("magic_hour_subtitles._3_creative.planning.creative_plan_compiler.compile_creative_plan", side_effect=mock_compile):
+            with patch("magic_hour_subtitles.pipeline.compose", side_effect=mock_compose):
                 run_pipeline(cfg)
 
         if not captured_plans or not captured_direct_states:
@@ -299,17 +299,17 @@ def run_gate():
     # -------------------------------------------------------------------------
     print("\n--- 4. INTELLIGENCE BYPASS PROOF ---")
     intelligence_targets = [
-        ("compile_creative_plan", "src._3_creative.planning.creative_plan_compiler.compile_creative_plan"),
-        ("CaptionTreatmentDirector", "src._3_creative.planning.caption_treatment_director.CaptionTreatmentDirector"),
-        ("VisionAnalyzer", "src._1_understanding.vision.VisionAnalyzer"),
-        ("transcribe", "src._2_speech.transcription.transcribe"),
-        ("align_words", "src._2_speech.alignment.align_words"),
-        ("analyze_word_prominence", "src._2_speech.prominence.analyze_word_prominence"),
-        ("build_transcript_classifier", "src._1_understanding.semantic_genre.build_transcript_classifier"),
-        ("ContentStyleProfiler", "src._1_understanding.content_profile.ContentStyleProfiler"),
-        ("PlacementPlanner", "src._3_creative.placement.placement.PlacementPlanner"),
-        ("resolve_motion_style_plan", "src._3_creative.motion.motion_style_plan.resolve_motion_style_plan"),
-        ("resolve_motion_sequence_plan", "src._3_creative.motion.motion_sequence_plan.resolve_motion_sequence_plan"),
+        ("compile_creative_plan", "magic_hour_subtitles._3_creative.planning.creative_plan_compiler.compile_creative_plan"),
+        ("CaptionTreatmentDirector", "magic_hour_subtitles._3_creative.planning.caption_treatment_director.CaptionTreatmentDirector"),
+        ("VisionAnalyzer", "magic_hour_subtitles._1_understanding.vision.VisionAnalyzer"),
+        ("transcribe", "magic_hour_subtitles._2_speech.transcription.transcribe"),
+        ("align_words", "magic_hour_subtitles._2_speech.alignment.align_words"),
+        ("analyze_word_prominence", "magic_hour_subtitles._2_speech.prominence.analyze_word_prominence"),
+        ("build_transcript_classifier", "magic_hour_subtitles._1_understanding.semantic_genre.build_transcript_classifier"),
+        ("ContentStyleProfiler", "magic_hour_subtitles._1_understanding.content_profile.ContentStyleProfiler"),
+        ("PlacementPlanner", "magic_hour_subtitles._3_creative.placement.placement.PlacementPlanner"),
+        ("resolve_motion_style_plan", "magic_hour_subtitles._3_creative.motion.motion_style_plan.resolve_motion_style_plan"),
+        ("resolve_motion_sequence_plan", "magic_hour_subtitles._3_creative.motion.motion_sequence_plan.resolve_motion_sequence_plan"),
     ]
 
     bypass_counts = {}
@@ -440,7 +440,7 @@ def run_gate():
     dummy_wrong_vid = scratch_dir / "wrong_media.mp4"
     dummy_wrong_vid.write_bytes(b"dummy")
 
-    with patch("src._3_creative.creative_plan_replay.get_video_info") as mock_info:
+    with patch("magic_hour_subtitles._3_creative.creative_plan_replay.get_video_info") as mock_info:
         # Duration mismatch: plan is ~12-30s, mock returns 500s
         mock_info.return_value = VideoInfo(width=1920, height=1080, fps=30.0, duration=500.0)
         guard_rejected_duration = False

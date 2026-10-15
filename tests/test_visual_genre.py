@@ -4,9 +4,9 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 from PIL import Image
-from src._1_understanding.content_classification import GenreCandidate, GenrePrediction, GenreFusion, RepresentativeFrame, VideoGenre
-from src._0_media.ffmpeg import run_ffmpeg
-from src._1_understanding.visual_genre import (
+from magic_hour_subtitles._1_understanding.content_classification import GenreCandidate, GenrePrediction, GenreFusion, RepresentativeFrame, VideoGenre
+from magic_hour_subtitles._0_media.ffmpeg import run_ffmpeg
+from magic_hour_subtitles._1_understanding.visual_genre import (
     CategoryVisualGenreClassifier,
     LocalCLIPCategoryModel,
     LocalCLIPGenreModel,
@@ -20,7 +20,7 @@ from src._1_understanding.visual_genre import (
 
 def _ffmpeg_available() -> bool:
     try:
-        from src._0_media.ffmpeg import get_ffmpeg_exe
+        from magic_hour_subtitles._0_media.ffmpeg import get_ffmpeg_exe
         get_ffmpeg_exe()
         return True
     except Exception:

@@ -5,9 +5,9 @@ from __future__ import annotations
 import unittest
 from dataclasses import replace
 
-from src._3_creative.planning.caption_analysis import analyze_captions
-from src._4_layout.layout import LayoutEngine, resolve_visual_config
-from src.core.models import (
+from magic_hour_subtitles._3_creative.planning.caption_analysis import analyze_captions
+from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_config
+from magic_hour_subtitles.core.models import (
     Caption,
     CaptionPlan,
     FontRole,
@@ -16,8 +16,8 @@ from src.core.models import (
     VideoInfo,
     Word,
 )
-from src._5_render.renderer import SubtitleRenderer
-from src._3_creative.style.styles import resolve_dynamic_style
+from magic_hour_subtitles._5_render.renderer import SubtitleRenderer
+from magic_hour_subtitles._3_creative.style.styles import resolve_dynamic_style
 
 
 def _make_plan(text: str, duration: float = 0.35, start: float = 0.0) -> CaptionPlan:

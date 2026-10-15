@@ -10,7 +10,7 @@ from pathlib import Path
 if __package__ in {None, ""}:
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from src._0_media.ffmpeg import run_ffmpeg
+from magic_hour_subtitles._0_media.ffmpeg import run_ffmpeg
 from scripts.benchmark.utils import (
     calculate_metrics,
     commit_staged_media,

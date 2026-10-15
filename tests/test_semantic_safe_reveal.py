@@ -2,14 +2,14 @@ from __future__ import annotations
 
 from dataclasses import replace
 
-from src._3_creative.planning.caption_analysis import analyze_captions
-from src._3_creative.style.caption_style_presets import (
+from magic_hour_subtitles._3_creative.planning.caption_analysis import analyze_captions
+from magic_hour_subtitles._3_creative.style.caption_style_presets import (
     CaptionStylePresetName,
     apply_caption_style_preset,
 )
-from src._4_layout.layout import LayoutEngine, resolve_visual_config
-from src.core.pipeline_support import _validate_state_coverage
-from src.core.models import Caption, LayoutConfig, StyleConfig, VideoInfo, Word
+from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_config
+from magic_hour_subtitles.core.pipeline_support import _validate_state_coverage
+from magic_hour_subtitles.core.models import Caption, LayoutConfig, StyleConfig, VideoInfo, Word
 
 
 VIDEO = VideoInfo(720, 1280, 30.0, 12.0)

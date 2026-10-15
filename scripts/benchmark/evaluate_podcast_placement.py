@@ -15,18 +15,18 @@ import json
 from collections import Counter
 from pathlib import Path
 
-from src._5_render.compositor import compose
-from src._0_media.ffmpeg import get_video_info
-from src._4_layout.layout import LayoutEngine
-from src.core.models import VisionConfig
-from src._3_creative.placement.podcast_placement import (
+from magic_hour_subtitles._5_render.compositor import compose
+from magic_hour_subtitles._0_media.ffmpeg import get_video_info
+from magic_hour_subtitles._4_layout.layout import LayoutEngine
+from magic_hour_subtitles.core.models import VisionConfig
+from magic_hour_subtitles._3_creative.placement.podcast_placement import (
     BOTTOM_CENTER_SAFE,
     CENTER_MIDDLE,
     LEFT_MIDDLE,
     RIGHT_MIDDLE,
     PodcastPlacementPlanner,
 )
-from src._1_understanding.vision import VisionAnalyzer
+from magic_hour_subtitles._1_understanding.vision import VisionAnalyzer
 from scripts.benchmark.evaluate_benchmarks import create_comparison_video
 from scripts.benchmark.podcast_stability_evaluation import _style_and_layout
 from scripts.benchmark.evaluate_caption_candidates import prepare
