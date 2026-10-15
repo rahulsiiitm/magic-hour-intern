@@ -34,10 +34,9 @@ from magic_hour_subtitles._5_render.export import check_has_audio, validate_expo
 from magic_hour_subtitles.core.models import LayoutConfig, PipelineConfig, PipelineDiagnostics, StyleConfig
 from magic_hour_subtitles.pipeline import run_pipeline
 
-OUTPUT_DIR = REPO_ROOT / "outputs" / "canonical_benchmark"
-OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-FRAMES_DIR = OUTPUT_DIR / "frames"
-FRAMES_DIR.mkdir(parents=True, exist_ok=True)
+# Set by main_benchmark(): benchmarks/generated/<YYYY-MM-DD>/canonical unless --output.
+OUTPUT_DIR: Path
+FRAMES_DIR: Path
 
 BENCHMARK_VIDEOS = [
     dict(key=name, name=name+".mp4", path=REPO_ROOT/"assets"/"inputs"/(name+".mp4"),
@@ -296,7 +295,16 @@ def run_benchmark_video(video_meta: dict[str, Any]) -> dict[str, Any]:
     return result
 
 
-def main_benchmark():
+def main_benchmark(argv: list[str] | None = None):
+    import argparse
+    global OUTPUT_DIR, FRAMES_DIR
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output", type=Path,
+                        default=REPO_ROOT / "benchmarks" / "generated" / time.strftime("%Y-%m-%d") / "canonical",
+                        help="Run directory (default: benchmarks/generated/<date>/canonical)")
+    OUTPUT_DIR = parser.parse_args(argv).output.resolve()
+    FRAMES_DIR = OUTPUT_DIR / "frames"
+    FRAMES_DIR.mkdir(parents=True, exist_ok=True)
     print("==================================================================")
     print("STARTING CANONICAL PRODUCTION BENCHMARK PASS")
     print("Configuration: deterministic dynamic foundation -> Contextual Planning overlay -> strict validation/fallback -> production renderer")

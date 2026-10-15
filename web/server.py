@@ -9,20 +9,16 @@ from __future__ import annotations
 import json
 import logging
 import mimetypes
-import multiprocessing
-import os
 from pathlib import Path
 import re
 import sys
-import signal
-import subprocess
 import threading
 import time
 import traceback
 import uuid
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import asdict, replace
+from dataclasses import asdict
 from math import isfinite
 from datetime import datetime
 from email.message import Message
@@ -40,7 +36,7 @@ from magic_hour_subtitles._3_creative.style.caption_style_presets import Caption
 from magic_hour_subtitles._1_understanding.content_profile import ContentFormat
 from magic_hour_subtitles._0_media import get_video_info
 from magic_hour_subtitles.core.models import LayoutConfig, PipelineConfig, StyleConfig
-from magic_hour_subtitles.pipeline import run_pipeline
+from magic_hour_subtitles.isolated import PipelineCancelled, run_pipeline_isolated
 
 logger = logging.getLogger("studio_server")
 
@@ -209,130 +205,22 @@ def _studio_diagnostics(diag) -> dict:
     }
 
 
-def _pipeline_process(config: PipelineConfig, connection, workspace: str) -> None:
-    """Spawn target: all model and render work belongs to this process."""
-    if os.name != "nt":
-        os.setsid()
-    # The parent removes this directory even when a hard kill skips finally blocks.
-    tempfile.tempdir = workspace
-    send_lock = threading.Lock()
-
-    def send(kind, payload):
-        with send_lock:
-            connection.send((kind, payload))
-
-    class JobLogHandler(logging.Handler):
-        def emit(self, record):
-            send("log", record.getMessage())
-
-    package = logging.getLogger("magic_hour_subtitles")
-    handler = JobLogHandler()
-    package.addHandler(handler)
-    package.setLevel(logging.INFO)
-    try:
-        result = run_pipeline(
-            config,
-            progress_callback=lambda *progress: send("progress", progress),
-            diagnostics_callback=lambda diag: send("diagnostics", _studio_diagnostics(diag)),
-        )
-        send("result", str(result))
-    except Exception as exc:
-        send("error", f"{type(exc).__name__}: {exc}")
-    finally:
-        package.removeHandler(handler)
-        connection.close()
-
-
-def _stop_pipeline_process(process) -> None:
-    """Reap the worker and its encoder children before allowing the next job."""
-    if process.is_alive():
-        if os.name == "nt":
-            stopped = subprocess.run(
-                ["taskkill", "/PID", str(process.pid), "/T", "/F"],
-                capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW,
-            )
-            if stopped.returncode and process.is_alive():
-                raise RuntimeError(f"Could not stop pipeline process tree: {stopped.stderr.decode(errors='replace')}")
-        else:
-            try:
-                os.killpg(process.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                process.kill()  # Cancellation can arrive before setsid().
-    process.join()
-
-
 def _run_pipeline_isolated(job_id, config, *, progress_callback, diagnostics_callback,
                            timeout_seconds=DEFAULT_JOB_TIMEOUT_SECONDS) -> Path:
-    output = Path(config.output_video).resolve()
-    output.parent.mkdir(parents=True, exist_ok=True)
-    workspace = tempfile.TemporaryDirectory(prefix=f".{output.stem}-job-", dir=output.parent)
-    staged_output = Path(workspace.name) / "export" / output.name
-    staged_output.parent.mkdir()
-    context = multiprocessing.get_context("spawn")
-    receiver, sender = context.Pipe(duplex=False)
-    process = context.Process(target=_pipeline_process,
-                              args=(replace(config, output_video=staged_output), sender, workspace.name))
-    started = False
-    deadline = time.perf_counter() + timeout_seconds
+    """Run a Studio job through the engine's process-isolated runner."""
+    def cancelled():
+        job = get_job(job_id)
+        return job is None or bool(job.get("cancelled"))
+
     try:
-        process.start()
-        started = True
-        sender.close()
-        while True:
-            job = get_job(job_id)
-            if job is None or job.get("cancelled"):
-                raise InterruptedError("Job cancelled by user.")
-            if time.perf_counter() >= deadline:
-                raise TimeoutError(f"Pipeline exceeded {timeout_seconds:g} seconds")
-            if not receiver.poll(0.1):
-                if not process.is_alive():
-                    raise RuntimeError(f"Pipeline exited without a result (exit code {process.exitcode})")
-                continue
-            try:
-                kind, payload = receiver.recv()
-            except EOFError as exc:
-                raise RuntimeError(f"Pipeline exited without a result (exit code {process.exitcode})") from exc
-            if kind == "progress":
-                progress_callback(*payload)
-            elif kind == "diagnostics":
-                creative = payload.get("creative", {})
-                if creative.get("execution_plan_path") == str(staged_output.with_suffix(".creative-plan.json")):
-                    creative["execution_plan_path"] = str(output.with_suffix(".creative-plan.json"))
-                diagnostics_callback(payload)
-            elif kind == "log":
-                append_job_log(job_id, payload)
-            elif kind == "error":
-                raise RuntimeError(payload)
-            elif kind == "result":
-                # Wait for teardown under the same timeout/cancellation checks.
-                while process.is_alive():
-                    if (get_job(job_id) or {}).get("cancelled"):
-                        raise InterruptedError("Job cancelled by user.")
-                    if time.perf_counter() >= deadline:
-                        raise TimeoutError(f"Pipeline exceeded {timeout_seconds:g} seconds")
-                    process.join(timeout=0.1)
-                if process.exitcode:
-                    raise RuntimeError(f"Pipeline failed during teardown (exit code {process.exitcode})")
-                if Path(payload) != staged_output or not staged_output.is_file():
-                    raise RuntimeError("Pipeline did not produce its expected export")
-                if (get_job(job_id) or {}).get("cancelled"):
-                    raise InterruptedError("Job cancelled by user.")
-                # Publish only completed job artifacts; partial files stay private.
-                for artifact in staged_output.parent.iterdir():
-                    if artifact != staged_output:
-                        artifact.replace(output.parent / artifact.name)
-                staged_output.replace(output)
-                return output
-    finally:
-        try:
-            if started:
-                _stop_pipeline_process(process)
-        finally:
-            receiver.close()
-            sender.close()
-            if started and not process.is_alive():
-                process.close()
-            workspace.cleanup()
+        return run_pipeline_isolated(
+            config, timeout_seconds=timeout_seconds, should_cancel=cancelled,
+            progress_callback=progress_callback, diagnostics_summary=_studio_diagnostics,
+            diagnostics_callback=diagnostics_callback,
+            log_callback=lambda _level, message: append_job_log(job_id, message),
+        )
+    except PipelineCancelled as exc:
+        raise InterruptedError("Job cancelled by user.") from exc
 
 
 def run_pipeline_worker(job_id: str, params: dict, *, timeout_seconds=DEFAULT_JOB_TIMEOUT_SECONDS) -> None:

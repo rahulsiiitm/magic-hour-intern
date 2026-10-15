@@ -329,3 +329,19 @@ def test_stress_labels_reject_changed_phrase_identity(tmp_path):
          patch('magic_hour_subtitles._2_speech.prominence.analyze_word_prominence',return_value=(scores,)), \
          pytest.raises(ValueError,match='differs from its hand label'):
         accents(args)
+
+
+def test_chunker_readability_scores_production_boundary_rules():
+    from magic_hour_subtitles.core.models import Caption, Word
+    from scripts.diagnostics.audit_chunkers import readability
+
+    captions = [
+        Caption([Word("Walk", 0., .3), Word("into", .3, .5), Word("the", .5, .6)]),   # weak end, brief
+        Caption([Word("Of", 1., 1.4), Word("course.", 1.4, 2.2)]),                    # weak start
+        Caption([Word("Absolutely-extraordinary-sentence-length", 3., 3.5)]),        # single, too fast
+        Caption([Word("slow", 4., 10.)]),                                             # single, too long
+    ]
+    scores = readability(captions)
+    assert scores["captions"] == 4
+    assert (scores["weak_end"], scores["weak_start"], scores["single_word"]) == (1, 1, 2)
+    assert (scores["too_brief"], scores["too_long"], scores["too_fast"]) == (2, 1, 2)

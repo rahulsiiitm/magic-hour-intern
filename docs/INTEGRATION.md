@@ -12,6 +12,7 @@ under "Current contract" is verified in this repository; everything under
 | Entry | Use |
 |---|---|
 | `magic_hour_subtitles.pipeline.run_pipeline(config, *, video_info=None, progress_callback=None, diagnostics_callback=None) -> Path` | In-process Python API; returns the final MP4 path |
+| `magic_hour_subtitles.isolated.run_pipeline_isolated(config, *, timeout_seconds, should_cancel=None, progress_callback=None, diagnostics_summary=None, diagnostics_callback=None, log_callback=None) -> Path` | Same job in a spawned process with a hard timeout and cancellation (see below) |
 | `python -m magic_hour_subtitles INPUT -o OUTPUT [options]` / `magic-hour-subtitles` | CLI; builds the same `PipelineConfig` (`magic_hour_subtitles/cli.py`) |
 | `PipelineConfig(..., creative_plan=<plan.json>)` / `--creative-plan` | Replay a sealed plan with no ASR, alignment, vision or model calls |
 
@@ -93,6 +94,24 @@ final_path = run_pipeline(config)
 - `progress_callback(stage: str, current: int, total: int)` is called at stage
   boundaries. For the in-process Python API, raising from it cancels
   cooperatively at the next progress point, never mid-model-call.
+- `run_pipeline_isolated` gives hard limits. The job runs in a freshly spawned
+  process; `timeout_seconds` (finite, positive) bounds it including startup and
+  teardown, and `should_cancel()` is polled about every 100 ms. On timeout
+  (`TimeoutError`), cancellation (`PipelineCancelled`, an `InterruptedError`), a
+  raising `progress_callback`, or a child failure (`PipelineFailed`, a
+  `RuntimeError` whose `error_type` names the child's exception), the whole
+  process tree including FFmpeg is killed and the job's private workspace,
+  partial export and scratch files are removed; only a completed export and its
+  sibling artifacts (the sealed plan) are published. Engine log records arrive
+  on `log_callback(level, message)` or are re-emitted on the caller's
+  `magic_hour_subtitles` logger. `diagnostics_summary` runs in the child and
+  must be importable there (a module-level function); it reduces
+  `PipelineDiagnostics` to something picklable for `diagnostics_callback`.
+  Because it uses the `spawn` start method, the calling program's entry module
+  must be importable and guarded by `if __name__ == "__main__":`. Each job
+  loads its models fresh. Verified on `tom_12s` with Sara: a full job published
+  its export and plan in about 58 s; a 15 s limit stopped a running job at
+  15.5 s with nothing published and no encoder left running.
 - Engine reports use the `magic_hour_subtitles` logger (`INFO` for stage reports,
   `WARNING` for degraded routes). The library installs only a `NullHandler`;
   embedding applications configure their own logging. The CLI sends reports to
@@ -134,7 +153,7 @@ final_path = run_pipeline(config)
 
 ### Studio job execution
 
-Studio runs one pipeline job at a time, in a fresh spawned process, with at most
+Studio runs one pipeline job at a time through `run_pipeline_isolated`, with at most
 eight queued jobs. A full queue returns HTTP 503 before accepting more work.
 Queued cancellation skips execution. Running cancellation reports `cancelling`
 until the worker and its encoder children have stopped, then `cancelled`.
@@ -172,9 +191,9 @@ These need HQ's code before an adapter is written; nothing here is implemented.
    `timed-words.v1` (above), and on which media clock its timestamps are.
 4. **Storage.** Local paths in and out; HQ object storage, cache location and
    cleanup policy for `.cache/vision_analyses` and the plan artifacts.
-5. **Cancellation, retries, timeouts.** The Python API offers cooperative
-   cancellation; Studio has process isolation and hard limits as above. HQ
-   still needs to choose its service boundary and retry policy.
+5. **Cancellation, retries, timeouts.** `run_pipeline_isolated` provides hard
+   limits and cancellation; HQ still needs to choose its job timeout, worker
+   concurrency per GPU and retry policy.
 6. **Template exposure.** Which templates HQ ships: the launch pair only, or
    experiments behind a flag.
 7. **Logging.** HQ can attach a handler to `magic_hour_subtitles`; confirm its

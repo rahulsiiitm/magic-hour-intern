@@ -162,4 +162,5 @@ safety or human visual acceptance.
 The cleanup chunker comparison uses reconstructed timed words from all eight
 canonical CreativePlans. Every clip has different greedy/phrase-aware segmentation;
 retain both implementations and the feature flag. Reproduce the comparison with
-`python -m scripts.diagnostics.audit_chunkers` after the production benchmark.
+`python -m scripts.diagnostics.audit_chunkers --plans benchmarks/generated/<date>/canonical`
+after the production benchmark, which writes its run there by default.

@@ -54,9 +54,9 @@ from magic_hour_subtitles._3_creative.creative_context import (
     CREATIVE_CONTEXT_SCHEMA_VERSION,
     CreativeContext,
 )
+from magic_hour_subtitles._4_layout.geometry import is_portrait
 from magic_hour_subtitles._4_layout.layout import (
     LayoutEngine,
-    is_portrait,
     resolve_caption_style,
     resolve_visual_config,
 )

@@ -31,18 +31,22 @@ __all__ = [
 ]
 
 
-def __getattr__(name: str):
-    if name in {
-        "LayoutEngine",
-        "resolve_visual_config",
-        "resolve_caption_style",
-        "resolve_word_scale",
-        "is_portrait",
-        "BOTTOM_CENTER_SAFE",
-        "BOTTOM_CENTER_SAFE_ANCHOR_Y",
-        "POSITION_ANCHORS",
-    }:
-        from . import layout
+_LAZY_OWNERS = {
+    "LayoutEngine": "layout",
+    "resolve_visual_config": "layout",
+    "resolve_caption_style": "layout",
+    "resolve_word_scale": "caption_geometry",
+    "is_portrait": "geometry",
+    "BOTTOM_CENTER_SAFE": "geometry",
+    "BOTTOM_CENTER_SAFE_ANCHOR_Y": "geometry",
+    "POSITION_ANCHORS": "geometry",
+}
 
-        return getattr(layout, name)
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+def __getattr__(name: str):
+    owner = _LAZY_OWNERS.get(name)
+    if owner is None:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    from importlib import import_module
+
+    return getattr(import_module(f".{owner}", __name__), name)

@@ -7,6 +7,11 @@ import math
 from typing import Sequence
 
 
+def is_portrait(video) -> bool:
+    """Taller than wide (``VideoInfo``)."""
+    return video.height > video.width
+
+
 # Vertical position anchors as fractions of video height
 BOTTOM_CENTER_SAFE = "bottom-center-safe"
 BOTTOM_CENTER_SAFE_ANCHOR_Y = 0.84
