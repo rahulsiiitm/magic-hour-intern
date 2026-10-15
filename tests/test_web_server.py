@@ -12,6 +12,7 @@ import pytest
 import web.server as studio
 
 from web.server import build_pipeline_config
+from magic_hour_subtitles import isolated
 
 
 def test_creative_uses_profile_routing_without_free_form_planner(tmp_path):
@@ -233,7 +234,7 @@ def test_invalid_generate_requests_are_rejected_before_queuing(studio_http, monk
     else:
         params = []
     pipeline = Mock()
-    monkeypatch.setattr(studio, "run_pipeline", pipeline)
+    monkeypatch.setattr(studio, "_run_pipeline_isolated", pipeline)
     assert request("/api/generate", method="POST", body=json.dumps(params).encode())[0] == 400
     assert not studio.JOBS
     pipeline.assert_not_called()
@@ -362,7 +363,7 @@ def test_running_cancel_waits_for_worker_teardown(studio_http, monkeypatch):
         stopped.set()
 
 
-def _fake_pipeline_process(config, connection, workspace):
+def _fake_pipeline_process(config, connection, workspace, _summary=None):
     """Importable spawn target; no model, GPU, network, or private media."""
     import os
     if os.name != "nt":
@@ -377,7 +378,7 @@ def _fake_pipeline_process(config, connection, workspace):
     connection.close()
 
 
-def _blocked_pipeline_process(config, connection, workspace):
+def _blocked_pipeline_process(config, connection, workspace, _summary=None):
     import os
     import subprocess
     if os.name != "nt":
@@ -390,7 +391,7 @@ def _blocked_pipeline_process(config, connection, workspace):
     time.sleep(60)
 
 
-def _crashing_pipeline_process(config, connection, workspace):
+def _crashing_pipeline_process(config, connection, workspace, _summary=None):
     import os
     os._exit(7)
 
@@ -401,7 +402,7 @@ def _isolated_config(tmp_path):
 
 def test_spawned_job_returns_progress_diagnostics_and_result(tmp_path, monkeypatch):
     monkeypatch.setattr(studio, "JOBS", {"spawned": {"logs": []}})
-    monkeypatch.setattr(studio, "_pipeline_process", _fake_pipeline_process)
+    monkeypatch.setattr(isolated, "_pipeline_process", _fake_pipeline_process)
     progress, diagnostics = [], []
     result = studio._run_pipeline_isolated("spawned", _isolated_config(tmp_path),
         progress_callback=lambda *p: progress.append(p), diagnostics_callback=diagnostics.append, timeout_seconds=20)
@@ -418,7 +419,7 @@ def test_blocked_process_and_its_child_are_stopped(tmp_path, monkeypatch, stop):
     import ctypes
     import os
     monkeypatch.setattr(studio, "JOBS", {"blocked": {"logs": []}})
-    monkeypatch.setattr(studio, "_pipeline_process", _blocked_pipeline_process)
+    monkeypatch.setattr(isolated, "_pipeline_process", _blocked_pipeline_process)
     child_handles = []
 
     def progress(stage, pid, total):
@@ -448,7 +449,7 @@ def test_blocked_process_and_its_child_are_stopped(tmp_path, monkeypatch, stop):
 
 def test_abrupt_worker_exit_fails_instead_of_hanging(tmp_path, monkeypatch):
     monkeypatch.setattr(studio, "JOBS", {"crash": {"logs": []}})
-    monkeypatch.setattr(studio, "_pipeline_process", _crashing_pipeline_process)
+    monkeypatch.setattr(isolated, "_pipeline_process", _crashing_pipeline_process)
     with pytest.raises(RuntimeError, match="without a result"):
         studio._run_pipeline_isolated("crash", _isolated_config(tmp_path),
             progress_callback=lambda *p: None, diagnostics_callback=lambda d: None, timeout_seconds=20)
