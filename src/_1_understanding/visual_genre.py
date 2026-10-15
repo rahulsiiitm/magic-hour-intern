@@ -13,10 +13,6 @@ from .content_classification import (
 )
 
 
-class FrameDecoder(Protocol):
-    def decode(self, path: str | Path, duration: float) -> tuple[RepresentativeFrame, ...]: ...
-
-
 class OpenCVFrameDecoder:
     """Seek to at most five positions; never walk the entire video."""
 

@@ -34,7 +34,7 @@ Magic Hour HQ integration is outside this repository cleanup.
 | Speech | `transcription.py`, `alignment.py`, `transcript_normalizer.py`, `canonical_speech.py`, chunkers and prominence/prosody: timed words and segmentation |
 | Creative | `planning/caption_analysis.py`, `style/template_registry.py`, `style/template_adaptation.py`, `placement/`, `palette/`, `motion/`: semantic/design decisions and policy safety |
 | Plan | `creative_plan.py`, `planning/creative_plan_compiler.py`, `creative_plan_io.py`: canonical decision contract, projection, sealing, save/load |
-| Layout | `layout.py`, `geometry.py`, `line_breaking.py`, `text_measurement.py`, `contrast_adapter.py`, `temporal.py`: measurement, fitting, containment and approved geometry |
+| Layout | `layout.py`, `geometry.py`, `text_measurement.py`, `keyframe_sampling.py`, `contrast_adapter.py`, `temporal.py`: measurement, fitting, containment and approved geometry |
 | Render | `renderer.py`, `compositor.py`, `export.py`: deterministic rasterization, compositing, encoding and validation; every final export is H.264 High yuv420p with `+faststart`, probed after encoding |
 | Shared | `core/models.py`, `core/contracts.py`, `core/caption_rows.py`, `core/pipeline_support.py`: shared data and orchestration support |
 

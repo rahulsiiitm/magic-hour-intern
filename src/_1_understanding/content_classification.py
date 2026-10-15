@@ -146,10 +146,6 @@ class TranscriptGenreClassifier(Protocol):
     def classify(self, words: Sequence[Word] | str) -> GenrePrediction: ...
 
 
-class VisualGenreClassifier(Protocol):
-    def classify(self, frames: Sequence[RepresentativeFrame]) -> GenrePrediction: ...
-
-
 def sample_frame_timestamps(duration: float, max_frames: int = 5) -> tuple[float, ...]:
     """Return evenly distributed valid timestamps without decoding the video."""
     if duration <= 0 or max_frames <= 0:
@@ -160,13 +156,6 @@ def sample_frame_timestamps(duration: float, max_frames: int = 5) -> tuple[float
     # Avoid the exact final boundary because many decoders treat it as EOF.
     last = max(0.0, duration - min(0.001, duration / 1000.0))
     return tuple(round(last * index / (count - 1), 6) for index in range(count))
-
-
-class NoOpVisualGenreClassifier:
-    """Safe default until a visual model/provider is explicitly configured."""
-
-    def classify(self, frames: Sequence[RepresentativeFrame]) -> GenrePrediction:
-        return GenrePrediction(VideoGenre.UNKNOWN, 0.0, ("visual classifier unavailable",))
 
 
 class HeuristicTranscriptGenreClassifier:

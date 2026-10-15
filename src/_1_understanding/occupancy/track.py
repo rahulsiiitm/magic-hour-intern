@@ -118,10 +118,6 @@ class OccupancyRegion:
         return bx0 < ax1 and bx1 > ax0 and by0 < ay1 and by1 > ay0
 
 
-def _sort_key(r: OccupancyRegion) -> tuple:
-    return (r.t_start, r.detector_id, r.rect)
-
-
 @dataclass(frozen=True)
 class OccupancyTrack:
     """Sparse time-bounded visual occupancy evidence for one source video.
