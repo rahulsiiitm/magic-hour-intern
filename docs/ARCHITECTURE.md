@@ -22,6 +22,25 @@ flowchart TD
     Render --> Output
 ```
 
+`run_pipeline` only orchestrates. A canonical CreativePlan file goes straight
+to replay; any other run passes one private `_PipelineRun` state through named
+stage functions in `src/pipeline.py`, in this order:
+
+| Stage | Functions | Layer it calls into |
+|---|---|---|
+| Config resolution | `_resolve_run_config` | renderer style, route guards, explicit template |
+| Media and speech | `_prepare_media_and_speech` | `_0_media` metadata/audio, `_2_speech` canonical speech plan |
+| Understanding | `_understand_content`, `_resolve_caption_policy` | `_1_understanding` classification/profile; behavior, placement and template defaults |
+| Creative style | `_resolve_visual_style` | `_3_creative` normal-mode guard, presets, typography, visual style plan |
+| Layout and approval | `_plan_and_approve_layout` | segmentation, prominence, creative direction, placement (with recovery), CreativePlan compile/projection, `_4_layout` states, contrast, contextual palette, cut/readability safety, occlusion |
+| Sealing and compose | `_seal_creative_plan`, `_compose_output` | `_3_creative` plan sealing/save, `_5_render` through the sealed plan |
+| Artifacts | `_resolve_animation_policy`, `_print_resolution_summary`, `_write_artifacts` | resolution traces, SRT, occupancy and `PipelineDiagnostics` |
+
+Visual analysis runs at most once, on demand (`_ensure_analysis_bundle`). The
+stages share one ordered `creative_diagnostics` dict because it is sealed into
+the CreativePlan provenance. Callers and tests still patch the layer functions
+through their `src.pipeline` imports.
+
 Auto Designer is future work. It has no implementation or selection route.
 Magic Hour HQ integration contracts and open questions are in
 [INTEGRATION.md](INTEGRATION.md).
