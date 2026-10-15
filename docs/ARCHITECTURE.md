@@ -23,7 +23,8 @@ flowchart TD
 ```
 
 Auto Designer is future work. It has no implementation or selection route.
-Magic Hour HQ integration is outside this repository cleanup.
+Magic Hour HQ integration contracts and open questions are in
+[INTEGRATION.md](INTEGRATION.md).
 
 ## Ownership and actual runtime path
 
@@ -205,8 +206,9 @@ remain in persisted snapshots/configuration adapters. The duplicate `StyleVersio
 enum and root aliases are removed. `CaptionStyleMode` names runtime capabilities;
 product modes are `SubtitleMode.NORMAL` and `SubtitleMode.CREATIVE`.
 
-Studio offers seven launch templates plus Normal. The CLI additionally exposes
-the opt-in keyframe-motion experiment. Older preset definitions remain
+Studio and the CLI offer the six manual templates of `MANUAL_TEMPLATE_IDS`
+(launch `redline_kinetic` and `sara`, plus the experiments listed in
+[TEMPLATES.md](TEMPLATES.md)) and Normal. Older preset definitions remain
 construction/compatibility data, not selectable templates; materializing their
 inherited fields and isolating legacy loading requires more persisted-artifact
 coverage. Both chunkers and placement engines remain pending separate acceptance.
