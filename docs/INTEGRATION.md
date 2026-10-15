@@ -102,9 +102,11 @@ final_path = run_pipeline(config)
   `imageio-ffmpeg`/`static-ffmpeg`.
 - Models: faster-whisper `distil-large-v3` (downloaded on first use; a missing
   or failing CUDA runtime falls back to a CPU model), `facebook/wav2vec2-base-960h`
-  at a pinned revision (downloaded on first use), YOLO `yolo11n-seg.pt`
-  (Ultralytics downloads it if absent), and the bundled YuNet face model in
-  `assets/models/`. Provision these ahead of time for offline workers.
+  at a pinned revision (downloaded on first use), YOLO `yolo11n-seg.pt`, and
+  the tracked YuNet face model. `assets/models/` is the one folder for model
+  files: local weights placed there (git-ignored, e.g. `yolo11n-seg.pt`) are
+  found by name; otherwise Ultralytics downloads YOLO into the working
+  directory. Provision these ahead of time for offline workers.
 - Fonts and the YuNet model live in the repository's `assets/`. Relative model
   references resolve against the checkout, not the process working directory.
   A built wheel does **not** contain `assets/`; run from a source checkout or

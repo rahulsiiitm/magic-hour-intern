@@ -192,15 +192,18 @@ def resolve_bundled_reference(reference: str) -> str:
     """Resolve a relative model/asset path independently of the working directory.
 
     A relative path that exists from the working directory keeps that meaning;
-    otherwise the copy in this source checkout (``assets/models``, local YOLO
-    weights) is used. Anything else, such as an Ultralytics model name it may
+    otherwise the copy in this source checkout is used, then a file of the same
+    name in ``assets/models`` (the one home for model files, e.g. the local
+    ``yolo11n-seg.pt``). Anything else, such as an Ultralytics model name it may
     download, is returned unchanged so the existing fallbacks still apply.
     """
     path = Path(reference)
     if path.is_absolute() or path.exists():
         return reference
-    bundled = _REPOSITORY_ROOT / path
-    return str(bundled) if bundled.exists() else reference
+    for bundled in (_REPOSITORY_ROOT / path, _REPOSITORY_ROOT / "assets" / "models" / path.name):
+        if bundled.exists():
+            return str(bundled)
+    return reference
 
 
 @dataclass(frozen=True)

@@ -169,6 +169,18 @@ def test_bundled_face_model_identity_does_not_depend_on_working_directory(tmp_pa
     assert dict(from_root.model_identities)["face_detection"].startswith("sha256:")
 
 
+def test_model_names_resolve_from_the_dedicated_models_folder(tmp_path, monkeypatch):
+    from src.core import models
+
+    (tmp_path / "assets" / "models").mkdir(parents=True)
+    weights = tmp_path / "assets" / "models" / "local-weights.pt"
+    weights.write_bytes(b"weights")
+    monkeypatch.setattr(models, "_REPOSITORY_ROOT", tmp_path)
+    monkeypatch.chdir(tmp_path / "assets")
+
+    assert models.resolve_bundled_reference("local-weights.pt") == str(weights)
+
+
 def test_changed_source_invalidates_cache_key(tmp_path):
     source, video, config, manifest = _source_and_manifest(tmp_path)
     source.write_bytes(b"changed-media-content")
