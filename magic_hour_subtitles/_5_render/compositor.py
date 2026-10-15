@@ -157,15 +157,19 @@ def compose(
         headline_paths, front_paths = {}, {}
         headline_membership = {start: indices for block in (headline_blocks or ())
                                if block['mode'] == 'BEHIND_SUBJECT' for start,indices in block['states']}
+        # Optional flat card words (any mode); absent on older sealed plans.
+        card_membership = {start: indices for block in (headline_blocks or ())
+                           for start,indices in block.get('card_states', ())}
         def blends_text(state):
             return ((state.visual_style or style).text_blend_mode == "difference"
                     or any(word.resolved_blend_mode == "difference" for word in state.rendered_words))
         blend_glyphs = any(blends_text(state) for state in states)
         for i, state in enumerate(states):
             png_path = tmp / f"state_{i:05d}.png"
-            if state.start in headline_membership:
+            if state.start in headline_membership or state.start in card_membership:
                 from PIL import Image
-                head, front = renderer.render_headline_layers(state, headline_membership[state.start])
+                head, front = renderer.render_headline_layers(state, headline_membership.get(state.start, ()),
+                                                              card_membership.get(state.start, ()))
                 headline_paths[i], front_paths[i] = tmp / f"head_{i:05d}.png", tmp / f"front_{i:05d}.png"
                 head.save(headline_paths[i], "PNG")
                 front.save(front_paths[i], "PNG")
