@@ -481,3 +481,60 @@ def test_recovery_pass_receives_primary_repetition_evidence(tmp_path):
                                            language='en', primary_words=repeated)
     assert [w.text for w in result.words] == [w.text for w in repeated]
     assert result.rejected_loops == ()
+
+
+def _timed_words(tmp_path, words, schema="timed-words.v1"):
+    import json
+    path = tmp_path / "words.json"
+    path.write_text(json.dumps({"schema_version": schema, "words": words}), encoding="utf-8")
+    return path
+
+
+def test_supplied_timed_words_replace_asr_but_are_still_aligned(tmp_path):
+    path = _timed_words(tmp_path, [{"text": "Hello", "start": 0.1, "end": 0.4},
+                                   {"text": "there", "start": 0.5, "end": 0.9, "confidence": 0.2}])
+    transcriber = Mock(side_effect=AssertionError("ASR must not run"))
+    # A weak CTC score that would delete a decoded word; supplied words are authoritative.
+    aligner = Mock(side_effect=lambda _path, words, **_kw: [
+        Word(w.text, w.start + .01, w.end, confidence=w.confidence, asr_start=w.asr_start,
+             asr_end=w.asr_end, alignment_score=.01, alignment_source="wav2vec2-ctc") for w in words])
+
+    plan = _build(tmp_path, [], supplied_words_path=path, transcribe_fn=transcriber,
+                  speech_timing=True, align_words_fn=aligner)
+
+    transcriber.assert_not_called()
+    assert aligner.call_count == 1
+    assert [w.text for w in plan.words] == ["Hello", "there"]
+    assert plan.words[0].start == pytest.approx(.11)
+    assert plan.provenance.asr_engine == "supplied"
+    assert plan.provenance.alignment_state == "applied"
+    assert plan.provenance.rejected_words == () and plan.provenance.recovery_windows == ()
+    assert plan.provenance.supplied_words_hash == hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+@pytest.mark.parametrize(("words", "schema", "message"), (
+    ([{"text": "a", "start": 0., "end": .2}], "other.v1", "schema_version"),
+    ([], "timed-words.v1", "non-empty"),
+    ([{"text": "a", "start": .5, "end": .2}], "timed-words.v1", "start <= end"),
+    ([{"text": "a", "start": .5, "end": .6}, {"text": "b", "start": .1, "end": .2}],
+     "timed-words.v1", "before the previous"),
+    ([{"text": " ", "start": 0., "end": .2}], "timed-words.v1", "empty text"),
+    ([{"text": "a", "start": 0.}], "timed-words.v1", "needs text, start and end"),
+    ([{"text": "a", "start": 0., "end": .1, "confidence": 2}], "timed-words.v1", "confidence"),
+))
+def test_invalid_supplied_timed_words_fail_with_context(tmp_path, words, schema, message):
+    from src._2_speech.canonical_speech import load_supplied_words
+
+    with pytest.raises(ValueError, match=message):
+        load_supplied_words(_timed_words(tmp_path, words, schema))
+
+
+def test_supplied_timed_words_cannot_be_combined_with_a_script(tmp_path):
+    from src.core.models import LayoutConfig, PipelineConfig, StyleConfig
+
+    path = _timed_words(tmp_path, [{"text": "a", "start": 0., "end": .2}])
+    with pytest.raises(ValueError, match="cannot be combined"):
+        _build(tmp_path, [], supplied_words_path=path, transcript_path=path)
+    with pytest.raises(ValueError, match="cannot be combined"):
+        PipelineConfig("in.mp4", "out.mp4", StyleConfig(), LayoutConfig(),
+                       transcript_path=path, timed_words_path=path)

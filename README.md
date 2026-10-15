@@ -203,6 +203,13 @@ python -m src short.mp4 -o reel.mp4 --caption-style-preset redline_kinetic --pre
 python -m src talk.mp4 -o talk_captioned.mp4 --caption-style-preset sara --whisper-prompt "Smriti Mandhana, Magic Hour" --export-srt
 ```
 
+**Use words already timed elsewhere** (`timed-words.v1` JSON, see
+[Integration](docs/INTEGRATION.md)); ASR is skipped, alignment still runs:
+
+```powershell
+python -m src talk.mp4 -o talk_captioned.mp4 --caption-style-preset sara --timed-words talk.words.json
+```
+
 **Replay a reviewed result.** Every creative export writes a plan next to the
 video (`sara.creative-plan.json`). Replaying it renders the same captions with
 no model calls:

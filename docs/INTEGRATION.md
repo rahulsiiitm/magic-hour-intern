@@ -44,8 +44,23 @@ final_path = run_pipeline(config)
   no separate audio input. Any FFmpeg-decodable container works; VFR sources are
   exported constant-rate (see [Architecture](ARCHITECTURE.md)).
 - **Transcript:** `transcript_path` is an optional *script* used to correct the
-  ASR words and their alignment; ASR and alignment still run. There is no
-  supported input for externally timed words.
+  ASR words and their alignment; ASR and alignment still run.
+- **Timed words:** `timed_words_path` (`--timed-words`) replaces ASR with words
+  timed elsewhere, in seconds on the source media clock:
+
+  ```json
+  {"schema_version": "timed-words.v1",
+   "words": [{"text": "Hello", "start": 0.12, "end": 0.48, "confidence": 0.98}]}
+  ```
+
+  `confidence` (0-1) is optional; words must be non-empty and ordered with
+  `0 <= start <= end`, otherwise a `ValueError` names the offending word. The
+  words are still acoustically aligned to the audio (English), but they are
+  authoritative content: no script correction, recovery decode or low-evidence
+  deletion changes them. It cannot be combined with `transcript_path`. The
+  plan's speech provenance records `asr_engine: "supplied"` and the file's
+  sha256 (`supplied_words_hash`). Re-aligning words that were already aligned
+  moved onsets by about 19 ms (under one frame) on the Tom Holland window.
 - **Template:** `caption_style_preset` takes a template id from
   `src/_3_creative/style/template_registry.py:MANUAL_TEMPLATE_IDS`
   (catalog and status in [TEMPLATES.md](TEMPLATES.md)); `subtitle_mode="normal"`
@@ -119,9 +134,8 @@ These need HQ's code before an adapter is written; nothing here is implemented.
    a job service. `run_pipeline` is synchronous, prints progress to stdout and
    is not documented as thread-safe; one job per process (and per GPU) is the
    verified mode.
-3. **Speech input.** Whether HQ already has ASR words with timings. If so, a
-   supported timed-words input at the speech boundary is needed (the benchmark
-   tooling only freezes speech by patching).
+3. **Speech input.** Whether HQ's ASR output can be exported as
+   `timed-words.v1` (above), and on which media clock its timestamps are.
 4. **Storage.** Local paths in and out; HQ object storage, cache location and
    cleanup policy for `.cache/vision_analyses` and the plan artifacts.
 5. **Cancellation, retries, timeouts.** Only cooperative cancellation through

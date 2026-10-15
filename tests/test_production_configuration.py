@@ -73,6 +73,23 @@ class ProductionConfigurationTests(unittest.TestCase):
                 self.assertTrue(passed_config.dynamic_captions)
                 self.assertTrue(passed_config.ai_creative)
 
+    def test_timed_words_cli_option_reaches_the_pipeline_config(self):
+        runner = CliRunner()
+        with tempfile.TemporaryDirectory() as tmpdir:
+            input_file = Path(tmpdir) / "test.mp4"
+            input_file.write_bytes(b"dummy")
+            words = Path(tmpdir) / "words.json"
+            words.write_text('{"schema_version": "timed-words.v1", "words": []}', encoding="utf-8")
+
+            with patch("src._0_media.ffmpeg.get_video_info", return_value=VideoInfo(1920, 1080, 30.0, 10.0)), \
+                 patch("src.pipeline.run_pipeline") as mock_run, \
+                 patch("src.cli._default_font_path", return_value="font.ttf"):
+                result = runner.invoke(main, [str(input_file), "-o", str(Path(tmpdir) / "out.mp4"),
+                                              "--timed-words", str(words)])
+
+                self.assertEqual(result.exit_code, 0, msg=result.output)
+                self.assertEqual(str(mock_run.call_args[0][0].timed_words_path), str(words))
+
 
     def test_auto_classify_content_cli_invocation_promotes_to_v3(self):
         """Passing --auto-classify-content promotes effective style to v3 with ai_creative."""

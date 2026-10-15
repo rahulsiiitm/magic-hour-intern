@@ -694,6 +694,9 @@ class PipelineConfig:
     language: str = "en"
     whisper_prompt: str | None = None
     transcript_path: str | Path | None = None
+    # Externally timed words (timed-words.v1 JSON) used instead of ASR;
+    # see src._2_speech.canonical_speech.load_supplied_words.
+    timed_words_path: str | Path | None = None
     export_srt: bool = False
     whisper_model: str = "distil-large-v3"
     whisper_device: str = "cuda"
@@ -786,6 +789,9 @@ class PipelineConfig:
             if not isinstance(self.caption_accent_color, str) or not re.fullmatch(r"#[0-9a-fA-F]{6}", self.caption_accent_color):
                 raise ValueError("caption_accent_color must be #RRGGBB")
             self.caption_accent_color = self.caption_accent_color.upper()
+        if self.timed_words_path is not None and self.transcript_path is not None:
+            raise ValueError("timed_words_path and transcript_path cannot be combined; "
+                             "supplied timed words are the transcript")
         if self.placement_engine not in {"legacy", "spatiotemporal"}:
             raise ValueError("placement_engine must be legacy or spatiotemporal")
         if self.placement_selector not in {"greedy", "temporal"}:
