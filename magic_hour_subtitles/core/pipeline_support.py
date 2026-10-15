@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from collections import Counter
 from pathlib import Path
 from typing import Callable
@@ -11,6 +12,8 @@ from .._3_creative.placement.placement import HEAD_SAFE_THRESHOLD
 from .._3_creative.typography.display_text import format_display_text
 from .._4_layout.layout import LayoutEngine
 from .models import CaptionPlan, OcclusionDecision, PlacementPlan, VideoInfo, Word
+
+_log = logging.getLogger(__name__)
 
 
 ProgressCallback = Callable[[str, int, int], None]
@@ -22,7 +25,7 @@ def _print_caption_diagnostics(plans: list[CaptionPlan]) -> None:
             f"{word} -> {expression.value}"
             for word, expression in plan.expressions
         ]
-        print(
+        _log.info(
             "\nCaption: " + repr(plan.caption.text)
             + f"\nTone: {plan.tone.value}"
             + f"\nKeywords: {plan.keywords}"
@@ -33,7 +36,7 @@ def _print_caption_diagnostics(plans: list[CaptionPlan]) -> None:
 
 def _print_placement_diagnostics(plans: list[PlacementPlan]) -> None:
     for plan in plans:
-        print(
+        _log.info(
             "\nCaption: " + repr(plan.caption_plan.caption.text)
             + _placement_diagnostic_text(plan)
         )
@@ -98,7 +101,7 @@ def _print_occlusion_diagnostics(
         placement = by_placement.get(id(plan))
         decision = by_plan.get(id(plan))
         if decision is None:
-            print(
+            _log.info(
                 "\nCaption: " + repr(plan.caption.text)
                 + _placement_diagnostic_text(placement)
                 + "\nOcclusion evaluated at chosen placement: yes"
@@ -114,7 +117,7 @@ def _print_occlusion_diagnostics(
             )
             continue
         enabled_count += int(decision.enabled)
-        print(
+        _log.info(
             "\nCaption: " + repr(decision.caption_plan.caption.text)
             + _placement_diagnostic_text(placement)
             + f"\nPerson overlap: {decision.person_overlap:.3f}"
@@ -146,7 +149,7 @@ def _print_occlusion_diagnostics(
     too_short = sum(
         decision.rejection_code == "too_short" for decision in decisions
     )
-    print(
+    _log.info(
         f"\nTOTAL CAPTIONS: {len(plans)}"
         f"\nBEHIND SUBJECT ENABLED: {enabled_count}"
         f"\nREJECTED LOW OVERLAP: {low_overlap}"
@@ -268,9 +271,9 @@ def _validate_state_coverage(words: list[Word], states: list, *, progressive: bo
 
 def _print_word_stage(label: str, words: list[Word]) -> None:
     if not words:
-        print(f"\n{label}: 0 words")
+        _log.info(f"\n{label}: 0 words")
         return
-    print(
+    _log.info(
         f"\n{label}: {len(words)} words"
         f"\n  first: {words[0].text!r} "
         f"{words[0].start:.3f}->{words[0].end:.3f}"
@@ -301,36 +304,36 @@ def _print_dynamic_stage_diagnostics(
     missing = [word.text for word in words if object_counts[id(word)] == 0]
     duplicated = [word.text for word in words if object_counts[id(word)] > 1]
 
-    print(
+    _log.info(
         f"\nCHUNKED: {len(chunked_words)} words, {len(captions)} captions"
         f"\n  first caption start: "
         f"{captions[0].start:.3f}" if captions else "\nCHUNKED: 0 captions"
     )
     if captions:
-        print(f"  last caption end: {captions[-1].end:.3f}")
-    print(f"  missing objects: {missing or 'none'}")
-    print(f"  duplicated objects: {duplicated or 'none'}")
-    print(f"  ordered text/timestamps identical: yes")
+        _log.info(f"  last caption end: {captions[-1].end:.3f}")
+    _log.info(f"  missing objects: {missing or 'none'}")
+    _log.info(f"  duplicated objects: {duplicated or 'none'}")
+    _log.info(f"  ordered text/timestamps identical: yes")
 
-    print(f"\nPLANNED: {planned_word_count} words, {len(plans)} plans")
+    _log.info(f"\nPLANNED: {planned_word_count} words, {len(plans)} plans")
     if states:
-        print(
+        _log.info(
             f"\nSTATES: {len(states)} states"
             f"\n  first: {states[0].start:.3f}->{states[0].end:.3f}"
             f"\n  last:  {states[-1].start:.3f}->{states[-1].end:.3f}"
             f"\n  last transcription word end: {words[-1].end:.3f}"
         )
     else:
-        print("\nSTATES: 0 states")
+        _log.info("\nSTATES: 0 states")
 
-    print(
+    _log.info(
         f"\nTIMELINE NORMALIZATION: dynamic {len(states)}->{len(normalized)} states; "
         f"legacy {len(legacy_states)}->{len(normalized_legacy)} states"
     )
     if normalized:
-        print(f"  normalized dynamic last end: {normalized[-1].end:.3f}")
+        _log.info(f"  normalized dynamic last end: {normalized[-1].end:.3f}")
     if normalized_legacy:
-        print(f"  normalized legacy last end: {normalized_legacy[-1].end:.3f}")
+        _log.info(f"  normalized legacy last end: {normalized_legacy[-1].end:.3f}")
 
 
 def _export_srt(words: list[Word], srt_path: Path, *, captions: list | None = None) -> None:
@@ -411,7 +414,7 @@ def _enforce_bottom_safe_margin(
             adjusted.append(replace(plan, placement=new_placement))
             if diagnostics:
                 norm_bottom = (visual_bottom - correction) / video_info.height
-                print(
+                _log.info(
                     f"SAFE BOTTOM ENFORCED: caption={plan.caption_plan.caption.text!r} "
                     f"raw_bottom={visual_bottom}px allowed={max_allowed_bottom}px "
                     f"correction=-{correction}px final_norm_bottom={norm_bottom:.3f}"
@@ -420,7 +423,7 @@ def _enforce_bottom_safe_margin(
             adjusted.append(plan)
             if diagnostics:
                 norm_bottom = visual_bottom / video_info.height
-                print(
+                _log.info(
                     f"SAFE BOTTOM OK: caption={plan.caption_plan.caption.text!r} "
                     f"visual_bottom={visual_bottom}px allowed={max_allowed_bottom}px "
                     f"norm_bottom={norm_bottom:.3f}"
@@ -439,7 +442,7 @@ def _print_per_plan_diagnostics(
     planner_type: str,
     composition_policy: str | None,
 ) -> None:
-    print("\n--- PER-PLAN CAPTION DIAGNOSTICS ---")
+    _log.info("\n--- PER-PLAN CAPTION DIAGNOSTICS ---")
     placements_by_id = {id(p.caption_plan): p for p in (placement_plans or [])}
     for idx, plan in enumerate(plans):
         pp = placements_by_id.get(id(plan))
@@ -455,11 +458,11 @@ def _print_per_plan_diagnostics(
             margins = None
         hero_idx = getattr(plan, "v3_hero_index", None)
         primary_span = getattr(plan, "primary_span", ())
-        print(
+        _log.info(
             f"Plan {idx}: text={plan.caption.text!r} | category={effective_category} | "
             f"planner={planner_type} | anchor={anchor_name} (y={pos_y}) | "
             f"vis_bottom={vis_bottom} (norm={norm_bottom}) | "
             f"frame_margins_ltrb={margins} | "
             f"hero_idx={hero_idx} | primary_span={primary_span} | composition={composition_policy}"
         )
-    print("------------------------------------\n")
+    _log.info("------------------------------------\n")

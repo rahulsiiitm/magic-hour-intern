@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import os
 import tempfile
 import time
@@ -129,6 +130,7 @@ from magic_hour_subtitles._1_understanding.analysis_cache import MANIFEST_SCHEMA
 from magic_hour_subtitles._1_understanding.vision import VisionAnalyzer, smart_placement_dependencies_available
 
 
+_log = logging.getLogger(__name__)
 DiagnosticsCallback = Callable[[PipelineDiagnostics], None]
 
 
@@ -451,7 +453,7 @@ def _prepare_media_and_speech(run: _PipelineRun, video_info: VideoInfo | None) -
         run.speech_plan = speech_plan
         run.words = speech_plan.to_legacy_words()
         run.creative_diagnostics["speech"] = asdict(speech_plan.provenance)
-        print(f"ASR: {speech_plan.provenance.primary_model} "
+        _log.info(f"ASR: {speech_plan.provenance.primary_model} "
               f"{speech_plan.provenance.primary_device}/{speech_plan.provenance.primary_compute_type}; "
               f"effective={speech_plan.provenance.effective_model} "
               f"{speech_plan.provenance.effective_device}/{speech_plan.provenance.effective_compute_type}; "
@@ -808,7 +810,7 @@ def _apply_caption_styling(run: _PipelineRun) -> None:
 def _print_style_diagnostics(run: _PipelineRun) -> None:
     video_info, resolved_style, resolved_layout = run.video_info, run.resolved_style, run.resolved_layout
     behavior_policy, typography_selection = run.behavior_policy, run.typography_selection
-    print(
+    _log.info(
         f"\nVIDEO ASPECT RATIO: {'portrait' if run.portrait else 'landscape'} "
         f"({video_info.width}x{video_info.height})"
         f"\nRESOLVED FONT SIZE: {resolved_style.font_size}px"
@@ -818,7 +820,7 @@ def _print_style_diagnostics(run: _PipelineRun) -> None:
     )
     if behavior_policy is not None:
         placement_mode = "smart" if run.config.smart_placement else resolved_layout.position
-        print(
+        _log.info(
             "CAPTION BEHAVIOR: "
             f"category={(run.layout_category or ContentCategory.OTHER).value}, "
             f"category_source={run.content_category_source}, "
@@ -831,7 +833,7 @@ def _print_style_diagnostics(run: _PipelineRun) -> None:
             f"editorial={behavior_policy.editorial_allowance.value}"
         )
     if typography_selection is not None:
-        print(
+        _log.info(
             "TYPOGRAPHY: "
             f"category={typography_selection['content_category']}, "
             f"family={typography_selection['style_family']}, "
@@ -888,7 +890,7 @@ def _ensure_analysis_bundle(run: _PipelineRun) -> None:
         run.vision_cache_hit = run.analysis_cache_diagnostics.get("hit") is True
         _notify(run.progress_callback, "Analyzing video frames", 1, 1)
     except Exception as exc:
-        print(f"\nSmart placement unavailable; using fixed caption position: {exc}")
+        _log.warning(f"\nSmart placement unavailable; using fixed caption position: {exc}")
         run.analyses = []
         run.analysis_bundle = None
         run.occupancy_track = EMPTY_TRACK
@@ -947,8 +949,8 @@ def _plan_and_approve_layout(run: _PipelineRun) -> None:
         if style_behavior.is_dynamic and run.template_selection is None and not run.is_normal_mode:
             _direct_creative_treatments(run)
         if config.caption_diagnostics and style_behavior.is_dynamic:
-            print(f"\nCREATIVE PROFILE: {run.creative_diagnostics.get('profile', 'manual style override')}")
-            print(f"STYLE SELECTOR: {run.creative_diagnostics}")
+            _log.info(f"\nCREATIVE PROFILE: {run.creative_diagnostics.get('profile', 'manual style override')}")
+            _log.info(f"STYLE SELECTOR: {run.creative_diagnostics}")
         if run.visual_evidence_required and run.plans:
             _plan_placements(run)
         _compile_canonical_plan(run)
@@ -1513,7 +1515,7 @@ def _recover_placement_failure(run: _PipelineRun, exc: Exception) -> None:
                 placement_engine.measure_dynamic_caption(p) for p in plans])]
         run.placement_source = 'fallback'
         run.placement_fallback_reason = str(exc)
-        print(f'\nSara placement degraded; holding lower-center: {exc}')
+        _log.warning(f'\nSara placement degraded; holding lower-center: {exc}')
         redline_fallback = True
     elif template_selection is not None and template_selection.template.kinetic_grammar:
         from magic_hour_subtitles._3_creative.style.presets import resolve_platform_safe_area
@@ -1528,7 +1530,7 @@ def _recover_placement_failure(run: _PipelineRun, exc: Exception) -> None:
             placement_engine.measure_dynamic_caption(p) for p in fallback_plans])
         run.placement_source = 'fallback'
         run.placement_fallback_reason = str(exc)
-        print(f'\nRedline placement degraded; holding lower-center: {exc}')
+        _log.warning(f'\nRedline placement degraded; holding lower-center: {exc}')
         redline_fallback = True
     else:
         redline_fallback = False
@@ -1545,7 +1547,7 @@ def _recover_placement_failure(run: _PipelineRun, exc: Exception) -> None:
         run.placement_fallback_reason = str(exc)
         run.occupancy_track = EMPTY_TRACK
     if not redline_fallback and (not run.smart_placement_auto_enabled or config.caption_diagnostics):
-        print(
+        _log.warning(
             "\nSmart placement unavailable; using fixed caption position: "
             f"{exc}"
         )
@@ -1633,7 +1635,7 @@ def _compile_canonical_plan(run: _PipelineRun) -> None:
             fallback_reasons=[str(exc)],
         )
         if run.config.caption_diagnostics:
-            print(f"\n[CANONICAL COMPILER FAILURE] {type(exc).__name__}: {exc}")
+            _log.info(f"\n[CANONICAL COMPILER FAILURE] {type(exc).__name__}: {exc}")
         raise
 
 
@@ -1792,7 +1794,7 @@ def _apply_contextual_creative(run: _PipelineRun) -> None:
         )
         creative_diagnostics["contextual"] = contextual_report
         if contextual_report["status"] == "fallback":
-            print("\nContextual planning retained the existing captions: " +
+            _log.warning("\nContextual planning retained the existing captions: " +
                   contextual_report.get("error", "no model treatments passed validation"))
     if (template_selection is None and not run.is_normal_mode
             and any(state.rendered_words for state in run.states)
@@ -1851,7 +1853,7 @@ def _apply_cut_and_readability_safety(run: _PipelineRun) -> None:
         if cut_timestamps:
             run.states, _trim_records = trim_post_speech_tails_at_cuts(run.states, plans, cut_timestamps)
             if config.caption_diagnostics and _trim_records:
-                print(f"\nCUT TAIL TRIM: {len(_trim_records)} state(s) trimmed at cut boundaries")
+                _log.info(f"\nCUT TAIL TRIM: {len(_trim_records)} state(s) trimmed at cut boundaries")
         run.creative_diagnostics["cut_tail_trimming"] = {
             "source": "frame_analysis", "cut_timestamps": cut_timestamps,
             "trim_records": _trim_records,
@@ -1900,7 +1902,7 @@ def _plan_occlusion(run: _PipelineRun) -> None:
             from magic_hour_subtitles._3_creative.style.redline_treatments import gate_redline_occlusion
             run.occlusion_decisions = gate_redline_occlusion(run.occlusion_decisions, analyses)
     except Exception as exc:
-        print(
+        _log.info(
             "\nBehind-subject decisions unavailable; "
             f"using normal captions: {exc}"
         )
@@ -1920,11 +1922,11 @@ def _print_layout_diagnostics(run: _PipelineRun) -> None:
     _print_caption_diagnostics(plans)
     if run.vision_summary is not None:
         device, frame_count, elapsed = run.vision_summary
-        print(
+        _log.info(
             f"\nVISION: device={device}, analyzed_frames={frame_count}, "
             f"analyzed_masks={frame_count}, elapsed={elapsed:.2f}s"
         )
-        print(f"PLANNER: type={run.planner_type}")
+        _log.info(f"PLANNER: type={run.planner_type}")
         _print_placement_diagnostics(placement_plans)
     _print_per_plan_diagnostics(
         plans,
@@ -1969,7 +1971,7 @@ def _print_resolution_summary(run: _PipelineRun) -> None:
         ))
         chosen = ",".join(chosen_regions) if chosen_regions else resolved_layout.position
         retained = any(plan.anchor_retained for plan in run.placement_plans)
-        print(
+        _log.info(
             "\nPLACEMENT PREFERENCE: "
             f"source={run.placement_source}, "
             f"preferred={','.join(run.placement_preference.preferred_regions)}, "
@@ -1982,46 +1984,46 @@ def _print_resolution_summary(run: _PipelineRun) -> None:
         return
     animation_policy = run.animation_policy
     transcript_prediction, visual_prediction = run.transcript_prediction, run.visual_prediction
-    print("\n## AUTO STYLE")
+    _log.info("\n## AUTO STYLE")
     if transcript_prediction is None:
-        print("Transcript prediction: skipped (manual category override)")
-        print("Transcript confidence: n/a")
-        print("Visual prediction: skipped (manual category override)")
-        print("Visual confidence: n/a")
+        _log.info("Transcript prediction: skipped (manual category override)")
+        _log.info("Transcript confidence: n/a")
+        _log.info("Visual prediction: skipped (manual category override)")
+        _log.info("Visual confidence: n/a")
     else:
-        print(f"Transcript prediction: {transcript_prediction.genre.value}")
-        print(f"Transcript confidence: {transcript_prediction.confidence:.3f}")
-        print(f"Visual prediction: {visual_prediction.genre.value}")
-        print(f"Visual confidence: {visual_prediction.confidence:.3f}")
+        _log.info(f"Transcript prediction: {transcript_prediction.genre.value}")
+        _log.info(f"Transcript confidence: {transcript_prediction.confidence:.3f}")
+        _log.info(f"Visual prediction: {visual_prediction.genre.value}")
+        _log.info(f"Visual confidence: {visual_prediction.confidence:.3f}")
     final_confidence = (
         f"{run.content_classification.confidence:.3f}"
         if run.content_classification is not None else "manual"
     )
-    print(f"Semantic category: {(semantic_category or ContentCategory.OTHER).value}")
+    _log.info(f"Semantic category: {(semantic_category or ContentCategory.OTHER).value}")
     if run.content_style_profile is not None:
-        print(f"Presentation: {run.content_style_profile.presentation_format.value}")
-    print(f"Layout category: {(run.layout_category or ContentCategory.OTHER).value}")
+        _log.info(f"Presentation: {run.content_style_profile.presentation_format.value}")
+    _log.info(f"Layout category: {(run.layout_category or ContentCategory.OTHER).value}")
     if run.podcast_format is not None:
-        print(f"Podcast format: {run.podcast_format.value} ({run.podcast_format_source})")
-    print(f"Final confidence: {final_confidence}")
+        _log.info(f"Podcast format: {run.podcast_format.value} ({run.podcast_format_source})")
+    _log.info(f"Final confidence: {final_confidence}")
     if typography_selection is not None:
-        print(
+        _log.info(
             f"Style family: "
             f"{profile.style_family.value if profile else typography_selection['style_family']}"
         )
-        print(f"Style profile: {creative_diagnostics.get('selected') if creative_diagnostics['active'] else typography_selection['font_profile']}")
-        print(f"Normal font: {resolved_style.font_path}")
-        print(f"Hero font: {resolved_style.editorial_font_path}")
-    print(
+        _log.info(f"Style profile: {creative_diagnostics.get('selected') if creative_diagnostics['active'] else typography_selection['font_profile']}")
+        _log.info(f"Normal font: {resolved_style.font_path}")
+        _log.info(f"Hero font: {resolved_style.editorial_font_path}")
+    _log.info(
         f"Composition: "
         f"{composition_policy.composition.value if composition_policy else 'default'}"
     )
-    print(
+    _log.info(
         f"Placement: {profile.placement_policy.value if profile else 'legacy'} "
         f"({'smart' if config.smart_placement else resolved_layout.position})"
     )
-    print(f"Animation policy: {animation_policy or 'legacy'}")
-    print(f"Renderer: {renderer_mode_identifier(style_behavior.mode)}")
+    _log.info(f"Animation policy: {animation_policy or 'legacy'}")
+    _log.info(f"Renderer: {renderer_mode_identifier(style_behavior.mode)}")
     plan_status = (
         creative_diagnostics.get("contextual", {}).get("status")
         if (config.ai_creative or config.creative_plan)
@@ -2035,7 +2037,7 @@ def _print_resolution_summary(run: _PipelineRun) -> None:
     rend_name = renderer_mode_identifier(style_behavior.mode)
     norm_font = Path(resolved_style.font_path).stem if resolved_style.font_path else "default"
     hero_font = Path(resolved_style.editorial_font_path).stem if resolved_style.editorial_font_path else norm_font
-    print(
+    _log.info(
         f"\nPIPELINE RESOLUTION TRACE:\n"
         f"  Category [{cat_name}] -> Style [{style_name}] -> Creative [{plan_status}] "
         f"-> Fonts [{norm_font} / {hero_font}] "
@@ -2135,7 +2137,7 @@ def _write_artifacts(run: _PipelineRun, diagnostics_callback: DiagnosticsCallbac
     """Write the optional SRT and report occupancy and pipeline diagnostics."""
     config = run.config
     if config.caption_diagnostics:
-        print(
+        _log.info(
             f"\nTOTAL PROCESSING TIME: "
             f"{time.perf_counter() - run.pipeline_started:.2f}s"
         )
@@ -2148,7 +2150,7 @@ def _write_artifacts(run: _PipelineRun, diagnostics_callback: DiagnosticsCallbac
     run.creative_diagnostics["analysis_cache"] = run.analysis_cache_diagnostics
 
     if config.caption_diagnostics and occupancy_diagnostics["region_count"] > 0:
-        print(
+        _log.info(
             f"\nOCCUPANCY: schema={occupancy_diagnostics['schema_version']}, "
             f"regions={occupancy_diagnostics['region_count']} "
             f"(forbidden={occupancy_diagnostics['forbidden_region_count']}, "

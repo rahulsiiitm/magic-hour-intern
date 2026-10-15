@@ -203,6 +203,8 @@ inside the repository. Resolved paths prevent traversal and escaping symlinks;
 external footage must be uploaded before generation. Configuration is validated
 before queuing, and worker initialization is covered by terminal-state cleanup.
 
+Engine diagnostics use package logging with no library console handler.
+
 Multipart uploads stream a single file part into a private temporary file,
 excluding boundaries and other fields. Only complete, probed video is published;
 uploads and job exports use unique IDs so repeated names cannot replace another

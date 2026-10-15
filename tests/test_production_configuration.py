@@ -235,6 +235,7 @@ class ProductionConfigurationTests(unittest.TestCase):
                  patch("magic_hour_subtitles.pipeline.transcribe", return_value=words), \
                  patch("magic_hour_subtitles.pipeline.align_words", return_value=words), \
                  patch("magic_hour_subtitles.pipeline.compose", return_value=output_file), \
+                 patch("magic_hour_subtitles.pipeline.build_analysis_bundle", side_effect=RuntimeError("Vision disabled in configuration test")), \
                  patch("magic_hour_subtitles._3_creative.planning.creative_planning.runtime.LocalJsonProvider") as mock_provider_cls, \
                  patch("magic_hour_subtitles.cli._default_font_path", return_value=str(font_path)):
                 mock_provider = MagicMock()
@@ -363,3 +364,44 @@ class ProductionConfigurationTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_engine_logs_silently_unless_the_host_configures_logging():
+    import logging
+
+    import magic_hour_subtitles
+    from magic_hour_subtitles.cli import _ConsoleStreamHandler, _show_run_diagnostics
+
+    package = logging.getLogger(magic_hour_subtitles.__name__)
+    original = list(package.handlers), package.level
+    try:
+        package.handlers = [h for h in package.handlers if not isinstance(h, _ConsoleStreamHandler)]
+        assert any(isinstance(h, logging.NullHandler) for h in package.handlers)
+        _show_run_diagnostics()
+        _show_run_diagnostics()
+        console = [h for h in package.handlers if isinstance(h, _ConsoleStreamHandler)]
+        assert len(console) == 2  # stdout report + stderr warnings, installed once
+    finally:
+        package.handlers, package.level = original[0], original[1]
+
+
+def test_cli_logging_uses_current_streams_and_restores_host_settings():
+    import io
+    import logging
+    from contextlib import redirect_stdout, redirect_stderr
+
+    import click
+    from magic_hour_subtitles.cli import _show_run_diagnostics
+
+    package = logging.getLogger("magic_hour_subtitles")
+    original = list(package.handlers), package.level, package.propagate
+    stdout, stderr = io.StringIO(), io.StringIO()
+    with click.Context(main):
+        _show_run_diagnostics()
+        # Redirection happens after the handler was installed.
+        with redirect_stdout(stdout), redirect_stderr(stderr):
+            package.info("stage report")
+            package.warning("degraded route")
+    assert stdout.getvalue() == "stage report\n"
+    assert stderr.getvalue() == "degraded route\n"
+    assert (package.handlers, package.level, package.propagate) == original

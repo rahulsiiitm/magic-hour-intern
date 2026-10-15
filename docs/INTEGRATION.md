@@ -93,6 +93,10 @@ final_path = run_pipeline(config)
 - `progress_callback(stage: str, current: int, total: int)` is called at stage
   boundaries. Raising from it is the only cancellation mechanism: cooperative,
   at the next progress point, never mid-model-call.
+- Engine reports use the `magic_hour_subtitles` logger (`INFO` for stage reports,
+  `WARNING` for degraded routes). The library installs only a `NullHandler`;
+  embedding applications configure their own logging. The CLI sends reports to
+  stdout and warnings to stderr, then restores the host's logging on exit.
 - Occupancy detector failures are non-fatal and reported in diagnostics
   (`available`, `degraded`, `detector_failures`).
 
@@ -140,7 +144,7 @@ These need HQ's code before an adapter is written; nothing here is implemented.
    `magic-hour-subtitles`). Decide whether HQ installs the wheel, vendors the
    repository, or runs the engine as a separate process/service.
 2. **Invocation boundary.** In-process `run_pipeline` versus a subprocess/CLI or
-   a job service. `run_pipeline` is synchronous, prints progress to stdout and
+   a job service. `run_pipeline` is synchronous, emits diagnostics through logging and
    is not documented as thread-safe; one job per process (and per GPU) is the
    verified mode.
 3. **Speech input.** Whether HQ's ASR output can be exported as
@@ -151,5 +155,5 @@ These need HQ's code before an adapter is written; nothing here is implemented.
    the progress callback exists. Hard limits need a process boundary.
 6. **Template exposure.** Which templates HQ ships: the launch pair only, or
    experiments behind a flag.
-7. **Logging.** Pipeline diagnostics are printed; HQ may need them routed to its
-   logger or structured output.
+7. **Logging.** HQ can attach a handler to `magic_hour_subtitles`; confirm its
+   structured record format and correlation identifiers before writing an adapter.

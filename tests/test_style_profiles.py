@@ -1,9 +1,7 @@
 """Manual policy contracts and static routing through the existing engine."""
 
-import io
 import tempfile
 import unittest
-from contextlib import redirect_stdout
 from dataclasses import FrozenInstanceError, replace
 from pathlib import Path
 from unittest.mock import Mock, patch
@@ -268,15 +266,15 @@ class StyleProfileTests(unittest.TestCase):
                 ai_creative=False, content_category=ContentCategory.PRODUCT_TECH,
                 caption_diagnostics=True,
             )
-            console = io.StringIO()
+            # The run report is emitted on the package logger, not stdout.
             with patch("magic_hour_subtitles.pipeline.transcribe", return_value=words), \
                  patch("magic_hour_subtitles.pipeline.align_words", return_value=words), \
                  patch("magic_hour_subtitles.pipeline.extract_audio"), \
                  patch("magic_hour_subtitles.pipeline.smart_placement_dependencies_available", return_value=False), \
                  patch("magic_hour_subtitles.pipeline.compose"), \
-                 redirect_stdout(console):
+                 self.assertLogs("magic_hour_subtitles", level="INFO") as logs:
                 run_pipeline(config, video_info=VideoInfo(640, 360, 30, 2))
-        output = console.getvalue()
+        output = "\n".join(record.getMessage() for record in logs.records)
         self.assertIn("TYPOGRAPHY: category=product-tech", output)
         self.assertIn("family=polished-promo", output)
         self.assertIn("profile=geometric-tech-space-grotesk", output)

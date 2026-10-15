@@ -6,6 +6,7 @@ Usage:
 
 from __future__ import annotations
 
+import logging
 import re
 import sys
 from pathlib import Path
@@ -42,6 +43,53 @@ if getattr(sys, "frozen", False):
 else:
     _PACKAGE_DIR = Path(__file__).resolve().parent
 _DEFAULT_FONT = FONTS_DIR / "Inter" / "static" / "Inter_24pt-Medium.ttf"
+
+
+class _ConsoleStreamHandler(logging.StreamHandler):
+    """Write to whatever sys.stdout/sys.stderr is when the record is emitted.
+
+    ``main`` can run several times in one process (tests, embedding); a stream
+    captured at the first call would miss later redirections.
+    """
+
+    def __init__(self, stream_name: str) -> None:
+        self._stream_name = stream_name
+        super().__init__()
+
+    @property
+    def stream(self):
+        return getattr(sys, self._stream_name)
+
+    @stream.setter
+    def stream(self, _value) -> None:
+        pass
+
+
+def _show_run_diagnostics() -> None:
+    """Print the engine's run report: INFO to stdout, warnings to stderr."""
+    package = logging.getLogger("magic_hour_subtitles")
+    if any(isinstance(h, _ConsoleStreamHandler) for h in package.handlers):
+        return
+    original = list(package.handlers), package.level, package.propagate
+    report = _ConsoleStreamHandler("stdout")
+    report.addFilter(lambda record: record.levelno < logging.WARNING)
+    warnings = _ConsoleStreamHandler("stderr")
+    warnings.setLevel(logging.WARNING)
+    for handler in (report, warnings):
+        handler.setFormatter(logging.Formatter("%(message)s"))
+        package.addHandler(handler)
+    package.setLevel(logging.INFO)
+    context = click.get_current_context(silent=True)
+    if context is not None:
+        # Restore the host's logging after an embedded CLI invocation.
+        package.propagate = False
+
+        def restore():
+            for handler in (report, warnings):
+                handler.close()
+            package.handlers, package.level, package.propagate = original
+
+        context.call_on_close(restore)
 
 
 def _validate_hex_color(
@@ -287,6 +335,8 @@ def main(
     from .pipeline import run_pipeline
     from magic_hour_subtitles._3_creative.style.presets import resolve_preset
     from magic_hour_subtitles._3_creative.style.style_resolver import CaptionStyleMode, style_flags
+
+    _show_run_diagnostics()
 
     # -- Banner & FFmpeg check --------------------------------------
     console.print(
