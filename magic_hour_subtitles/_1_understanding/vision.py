@@ -126,7 +126,7 @@ class VisionAnalyzer:
         self.device = "unknown"
         self.elapsed_seconds = 0.0
         self.cache_hit = False
-        self.analysis_cache = analysis_cache or AnalysisCache()
+        self.analysis_cache = analysis_cache or AnalysisCache(config.cache_dir)
         self.analysis_manifest: AnalysisManifest | None = None
         self.analysis_cache_diagnostics: dict[str, Any] = {
             "schema_version": MANIFEST_SCHEMA_VERSION,

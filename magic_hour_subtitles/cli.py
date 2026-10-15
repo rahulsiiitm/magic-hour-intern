@@ -6,6 +6,7 @@ Usage:
 
 from __future__ import annotations
 
+import logging
 import re
 import sys
 from pathlib import Path
@@ -42,6 +43,53 @@ if getattr(sys, "frozen", False):
 else:
     _PACKAGE_DIR = Path(__file__).resolve().parent
 _DEFAULT_FONT = FONTS_DIR / "Inter" / "static" / "Inter_24pt-Medium.ttf"
+
+
+class _ConsoleStreamHandler(logging.StreamHandler):
+    """Write to whatever sys.stdout/sys.stderr is when the record is emitted.
+
+    ``main`` can run several times in one process (tests, embedding); a stream
+    captured at the first call would miss later redirections.
+    """
+
+    def __init__(self, stream_name: str) -> None:
+        self._stream_name = stream_name
+        super().__init__()
+
+    @property
+    def stream(self):
+        return getattr(sys, self._stream_name)
+
+    @stream.setter
+    def stream(self, _value) -> None:
+        pass
+
+
+def _show_run_diagnostics() -> None:
+    """Print the engine's run report: INFO to stdout, warnings to stderr."""
+    package = logging.getLogger("magic_hour_subtitles")
+    if any(isinstance(h, _ConsoleStreamHandler) for h in package.handlers):
+        return
+    original = list(package.handlers), package.level, package.propagate
+    report = _ConsoleStreamHandler("stdout")
+    report.addFilter(lambda record: record.levelno < logging.WARNING)
+    warnings = _ConsoleStreamHandler("stderr")
+    warnings.setLevel(logging.WARNING)
+    for handler in (report, warnings):
+        handler.setFormatter(logging.Formatter("%(message)s"))
+        package.addHandler(handler)
+    package.setLevel(logging.INFO)
+    context = click.get_current_context(silent=True)
+    if context is not None:
+        # Restore the host's logging after an embedded CLI invocation.
+        package.propagate = False
+
+        def restore():
+            for handler in (report, warnings):
+                handler.close()
+            package.handlers, package.level, package.propagate = original
+
+        context.call_on_close(restore)
 
 
 def _validate_hex_color(
@@ -222,6 +270,8 @@ def _default_font_path() -> str:
               help="Opt in to measured spatiotemporal placement; NORMAL keeps its existing route.")
 @click.option("--placement-selector", type=click.Choice(["greedy", "temporal"]), default="temporal", show_default=True)
 @click.option("--experimental-portrait-candidates", is_flag=True, help="Evaluation only: permit non-upper portrait side/relational proposals.")
+@click.option("--vision-cache-dir", type=click.Path(file_okay=False, path_type=Path), default=None,
+              help="Frame-analysis cache directory (or MAGIC_HOUR_VISION_CACHE_DIR).")
 def main(
     input_video: str,
     output_video: str | None,
@@ -275,6 +325,7 @@ def main(
     placement_engine: str,
     placement_selector: str,
     experimental_portrait_candidates: bool,
+    vision_cache_dir: Path | None,
 ) -> None:
     """Generate animated subtitles for a video.
 
@@ -283,10 +334,12 @@ def main(
     """
     from magic_hour_subtitles._0_media.ffmpeg import get_ffmpeg_exe, get_ffmpeg_version, get_video_info
     from magic_hour_subtitles._4_layout.layout import resolve_visual_config
-    from magic_hour_subtitles.core.models import LayoutConfig, PipelineConfig, StyleConfig
+    from magic_hour_subtitles.core.models import LayoutConfig, PipelineConfig, StyleConfig, VisionConfig
     from .pipeline import run_pipeline
     from magic_hour_subtitles._3_creative.style.presets import resolve_preset
     from magic_hour_subtitles._3_creative.style.style_resolver import CaptionStyleMode, style_flags
+
+    _show_run_diagnostics()
 
     # -- Banner & FFmpeg check --------------------------------------
     console.print(
@@ -407,6 +460,7 @@ def main(
         output_video=output_path,
         style=style,
         layout=layout_cfg,
+        vision=VisionConfig(cache_dir=vision_cache_dir),
         language=language,
         whisper_prompt=whisper_prompt,
         transcript_path=transcript_path,

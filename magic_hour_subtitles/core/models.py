@@ -236,6 +236,8 @@ class VisionConfig:
     face_margin_x: float = 0.20
     face_margin_y: float = 0.30
     face_model_path: str = "assets/models/face_detection_yunet_2023mar.onnx"
+    # Storage policy is excluded from analysis identity; None uses the environment/default.
+    cache_dir: str | Path | None = None
 
 
 @dataclass(frozen=True)

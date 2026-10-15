@@ -224,6 +224,11 @@ python -m magic_hour_subtitles interview.mp4 -o sara_again.mp4 --creative-plan s
 python scripts/run_web.py --host 127.0.0.1 --port 8080
 ```
 
+Studio runs one job at a time with eight waiting slots and a 30-minute timeout.
+Use `--job-timeout SECONDS` to change the running limit. Cancellation stops the
+worker process and its encoder children. See [integration](docs/INTEGRATION.md)
+for execution, logging and cache configuration.
+
 Run `python -m magic_hour_subtitles --help` for every option.
 
 ---

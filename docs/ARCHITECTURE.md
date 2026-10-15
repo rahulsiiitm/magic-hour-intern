@@ -69,6 +69,10 @@ tail. No speech is repeated or removed to repair the duration discrepancy.
 Source-text occupancy shares the existing vision sampling pass. A bounded
 960px luma map preserves lettering independently of the smaller subject/clutter
 maps; the analysis manifest version invalidates caches that lack this evidence.
+A cache hit replays the stored frame evidence at full float precision, so it is
+bit-identical to a fresh analysis; only manifest identity fields are rounded to
+keep cache keys stable. Changing the stored row encoding bumps the cache format
+version, which changes the key and forces re-analysis.
 The default occupancy registry groups aligned glyphs with OpenCV and tracks
 their time-bounded envelopes before placement. Layer 3 consumes these through
 the existing face/text exclusions; Layer 4 retains measurement and fitting
@@ -202,6 +206,20 @@ files only in Studio uploads/exports, the sample directory, or `assets/inputs`,
 inside the repository. Resolved paths prevent traversal and escaping symlinks;
 external footage must be uploaded before generation. Configuration is validated
 before queuing, and worker initialization is covered by terminal-state cleanup.
+
+`StudioHTTPServer` owns a single executor consumer and a bounded queue (eight
+waiting jobs). Each accepted job runs the production pipeline in a fresh spawned
+process. The parent owns progress/status, receives compact diagnostics and logs,
+and enforces cancellation and a configurable 30-minute default running timeout.
+It stops the process tree, including encoders, before releasing the execution slot.
+Queued cancellation never starts inference; running jobs remain `cancelling`
+until teardown finishes. See [INTEGRATION.md](INTEGRATION.md) for the controls and
+the model-startup cost of process isolation. The synchronous Python API retains
+its cooperative progress-callback contract.
+
+Engine diagnostics use package logging with no library console handler. Vision
+cache storage is configurable through `VisionConfig.cache_dir`, the CLI or
+`MAGIC_HOUR_VISION_CACHE_DIR`; location is excluded from analysis identity.
 
 Multipart uploads stream a single file part into a private temporary file,
 excluding boundaries and other fields. Only complete, probed video is published;

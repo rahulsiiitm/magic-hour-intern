@@ -87,6 +87,35 @@ def test_frame_analysis_round_trip_preserves_all_evidence_and_gray_map(tmp_path)
     assert replay.product_boxes == original.product_boxes
 
 
+def test_cache_hit_replays_float_evidence_bit_identically(tmp_path):
+    _source, _video, _config, manifest = _source_and_manifest(tmp_path)
+    cache = AnalysisCache(tmp_path / "cache")
+    from magic_hour_subtitles.core.models import FaceDirectionEvidence, FrameChromaticEvidence
+    # Values that need all 17 significant digits; a fresh analysis yields these.
+    original = replace(
+        _frame(),
+        timestamp=4 / 30,
+        person_confidence=2 / 3,
+        face_boxes=((1 / 3, 1 / 7, 0.1 + 0.2, 2 / 9),),
+        product_boxes=((1 / 11, 1 / 13, 5 / 17, 7 / 19),),
+        face_directions=(FaceDirectionEvidence((1 / 3, 1 / 7, 0.3, 0.4), "left", 1 / 3),),
+        chroma=FrameChromaticEvidence(100 / 3, 1 / 7, -1 / 9, 1e-17 + 1 / 3, ("#1A2B3C",)),
+    )
+
+    cache.write(manifest, [original], producer_device="cpu")
+    replay = cache.load(manifest).frames[0]
+
+    assert replay.timestamp == original.timestamp == 0.13333333333333333
+    assert replay.person_confidence == original.person_confidence
+    assert replay.face_boxes == original.face_boxes
+    assert replay.product_boxes == original.product_boxes
+    assert replay.face_directions == original.face_directions
+    assert replay.chroma.mean_lightness == original.chroma.mean_lightness
+    assert replay.chroma.mean_saturation == original.chroma.mean_saturation
+    assert replay.chroma.warm_cool_score == original.chroma.warm_cool_score
+    assert replay.chroma.colorfulness == original.chroma.colorfulness
+
+
 def test_same_input_and_config_replays_without_vision_inference(tmp_path):
     source, video, config, manifest = _source_and_manifest(tmp_path)
     cache = AnalysisCache(tmp_path / "cache")
@@ -100,6 +129,22 @@ def test_same_input_and_config_replays_without_vision_inference(tmp_path):
     assert analyzer.elapsed_seconds == 0.0
     assert analyzer.analysis_cache_diagnostics["source"] == "persistent"
     assert np.array_equal(replay[0].gray_map, _frame().gray_map)
+
+
+def test_cache_location_precedence_and_identity(tmp_path, monkeypatch):
+    from magic_hour_subtitles._1_understanding.analysis_cache import DEFAULT_CACHE_DIR
+
+    monkeypatch.delenv("MAGIC_HOUR_VISION_CACHE_DIR", raising=False)
+    assert AnalysisCache().root == DEFAULT_CACHE_DIR
+    monkeypatch.setenv("MAGIC_HOUR_VISION_CACHE_DIR", str(tmp_path / "environment"))
+    assert AnalysisCache().root == tmp_path / "environment"
+    assert VisionAnalyzer(VisionConfig()).analysis_cache.root == tmp_path / "environment"
+    config = VisionConfig(cache_dir=tmp_path / "explicit")
+    assert VisionAnalyzer(config).analysis_cache.root == tmp_path / "explicit"
+    injected = AnalysisCache(tmp_path / "injected")
+    assert VisionAnalyzer(config, analysis_cache=injected).analysis_cache is injected
+    source, video, _, manifest = _source_and_manifest(tmp_path)
+    assert build_analysis_manifest(source, video, config).key == manifest.key
 
 
 def test_memory_clear_preserves_persistent_replay_and_alias_is_memory_only(tmp_path):

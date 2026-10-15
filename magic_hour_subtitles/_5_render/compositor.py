@@ -19,6 +19,7 @@ Layer 5 dependencies on Layer 3:
 
 from __future__ import annotations
 
+import logging
 import tempfile
 from dataclasses import replace
 from pathlib import Path
@@ -41,8 +42,11 @@ from magic_hour_subtitles._3_creative.placement.occlusion_policy import (
 )
 from magic_hour_subtitles._3_creative.style.style_resolver import resolve_style_behavior
 from .export import validate_timeline_assets, validate_exported_video, check_has_audio
+
 from .renderer import SubtitleRenderer
 from magic_hour_subtitles._4_layout.temporal import normalise_timeline
+
+_log = logging.getLogger(__name__)
 
 # Historical public import compatibility.
 _normalise_timeline = normalise_timeline
@@ -356,17 +360,17 @@ def _compose_final(
                 foreground_regions=foreground_regions,
             )
             if occlusion_diagnostics:
-                print("OCCLUSION FINAL: mode=behind-subject, fallback_reason=none")
+                _log.info("OCCLUSION FINAL: mode=behind-subject, fallback_reason=none")
             return
         except Exception as exc:
             if strict_execution or headline_blocks:
                 raise RuntimeError("Approved behind-subject execution failed; refusing to change the saved compositing decision") from exc
-            print(
+            _log.warning(
                 "\nBehind-subject compositing unavailable; "
                 f"using normal captions: {exc}"
             )
             if occlusion_diagnostics:
-                print(f"OCCLUSION FINAL: mode=fallback, fallback_reason={exc}")
+                _log.warning(f"OCCLUSION FINAL: mode=fallback, fallback_reason={exc}")
     if opening_fade_seconds > 0 or render_fps is not None or glyph_video is not None:
         _compose_normal(
             source_video,
@@ -483,7 +487,7 @@ def _compose_behind_subject(
             "PNG",
         )
     if occlusion_diagnostics:
-        print(
+        _log.info(
             "\nOCCLUSION MASKS: "
             f"requested={mask_stats.requested_frames}, "
             f"available={mask_stats.available_frames}, "
