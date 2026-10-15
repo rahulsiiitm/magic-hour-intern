@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 from collections import Counter
 from contextlib import ExitStack
+from datetime import date
 from dataclasses import replace
 import json
 from pathlib import Path
@@ -252,7 +253,8 @@ def evaluate_video(stem, output_dir, render_greedy=False):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--videos', nargs='+', choices=VIDEOS, default=list(VIDEOS))
-    parser.add_argument('--output-dir', type=Path, default=Path('outputs/spatiotemporal_placement'))
+    parser.add_argument('--output-dir', type=Path,
+                        default=Path('benchmarks/generated') / date.today().isoformat() / 'spatiotemporal-placement')
     parser.add_argument('--render-greedy', action='store_true')
     args = parser.parse_args()
     args.output_dir.mkdir(parents=True, exist_ok=True)
