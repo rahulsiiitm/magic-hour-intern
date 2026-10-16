@@ -182,15 +182,14 @@ EXPERIMENTAL_TEMPLATE_IDS = ("milo", "ezra", "glow_script", "pastor")
 # against the reference preview plus human review pass, otherwise DELETE.
 TEMPLATE_CATALOG["milo"] = CaptionTemplateSpec(
     "milo", CAPTION_STYLE_PRESETS[CaptionStylePresetName.MILO], "Milo",
-    version=3, listed=True, max_lines=4, landscape_face_side=True,
-    # Plain rows: .2em flex column gap over Lobster's .217em space x .9.
-    composition=CaptionCompositionPolicy(word_spacing_multiplier=1.024),
+    version=4, listed=True, max_lines=4, landscape_face_side=True,
+    # Natural centered support spacing; no space-between expansion.
+    composition=CaptionCompositionPolicy(word_spacing_multiplier=.9),
     default_placement=PlacementPolicyType.MIDDLE_CENTER_SAFE,
     preferred_regions=("middle-center", "bottom-center"),
-    # 3.5cqh is the portrait reference. Landscape keeps the V3 profile's
-    # landscape/portrait height proportion (.060/.043), as Sara and Ezra do.
-    font_height_ratio=.035, landscape_font_height_ratio=.0488,
-    clause_char_limits=(0, 35), anchor_word_grammar=True,
+    # Phone-readable support; the Anton anchor keeps its relative hierarchy.
+    font_height_ratio=.05, landscape_font_height_ratio=.067,
+    clause_char_limits=(0, 24), max_block_words=4, anchor_word_grammar=True,
     # The segment box (with its .1em top padding) starts at 60% of the height;
     # the planner anchors the first row's line box, .1 x 3.5% lower.
     reading_line_placement=True, reading_line_anchor=("top", .6035), hold_gap_seconds=1.,

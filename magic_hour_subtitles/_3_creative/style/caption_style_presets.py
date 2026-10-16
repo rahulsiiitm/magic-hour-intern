@@ -298,7 +298,7 @@ CAPTION_STYLE_PRESETS[CaptionStylePresetName.MILO] = replace(
     animation_policy=AnimationPolicy.SUBTLE,
     caption_enter_enabled=False, caption_enter_scale_start=1., caption_enter_y_offset_ratio=0.,
     word_reveal_duration_ms=40, highlight_reveal_duration_ms=40, hero_reveal_scale_start=1.,
-    shadow_alpha=179, shadow_offset_ratio=.04, shadow_blur_ratio=.11,
+    shadow_alpha=230, shadow_offset_ratio=.025, shadow_blur_ratio=.09,
     glow_enabled=False, glow_alpha=0, glow_highlight_alpha=0, glow_blur_ratio=.06,
     remove_trailing_punctuation=True,
 )

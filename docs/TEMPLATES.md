@@ -10,7 +10,7 @@ The public renderer-generation selector has been removed.
 | `normal-subtitle` | Restrained body typography and conventional safe placement | Stable: conventional Normal mode |
 | `redline_kinetic` | Subject-aware placement, kinetic support/hero treatment and red accent | Conditional: revision 8; bounded placement fallbacks; product acceptance pending |
 | `sara` | tscaps Sara recreation: IM Fell English, glow stack, balanced rows, per-word fade | Conditional: revision 3 design accepted; not production certified |
-| `milo` | tscaps Milo recreation: Lobster small words over a giant Anton difference-blended last word; landscape face-side composition | Conditional: revision 3 (readability); Studio and CLI; not production certified |
+| `milo` | tscaps Milo recreation: Larger Lobster support over a solid-white Anton last word; landscape face-side composition | Conditional: revision 4 readability pass; final human acceptance pending |
 | `ezra` | tscaps Ezra recreation: left-aligned Inter lines around one isolated Playfair Display word; landscape face-side composition | Conditional: revision 2 experiment; Studio and CLI; acceptance pending |
 | `glow_script` | VEED glow + script word recreation: one centred white Inter Bold line with a black bloom and an occasional Pinyon Script word | Conditional: revision 1 experiment; Studio and CLI; human review against the VEED export pending |
 | `pastor` | A huge yellow Anton headline on every block over short lower-case support, top reading line, pop-from-below headline motion | Conditional: revision 3 experiment; Studio and CLI; a block spanning a cut from forbidden burned-in text can still cover the face |
@@ -363,98 +363,73 @@ Recreates tscaps `templates/milo` (MIT, commit 9a34f7e: `template.json`,
 `style/anchor_word_treatments.py`; preset `MILO`; motion preset
 `milo_entrance`.
 
-- Type: Lobster (OFL, bundled) at 3.5% of frame height in portrait with
-  synthetic bold (Lobster ships one weight; the reference requests 600, which
-  Chromium fakes by stroking the outline 1/24 of the size wide at 9 px, easing
-  to 1/32 at 36 px and above, half on each side) and a `0 .04em .22em` black
-  70% shadow. No outline, glow or backing. Landscape uses 4.88% of frame
-  height: the V3 profile's landscape/portrait proportion (.060/.043), as Sara
-  and Ezra; the raw 3.5cqh reads too small on landscape video.
+**Revision 4 — conditional; founder readability pass, final human acceptance pending.**
+Revision 4 departs from the reference's sizes, spacing, blending and motion for
+phone readability (the founder review found the small words too small, the
+gaps too wide and the grey difference-blended anchor hard to read). Lobster
+support was kept after comparing enlarged Lobster with Inter SemiBold
+(`candidate-milo-inter`); its connected strokes remain a phone-size compromise.
+
+- Type: Lobster (OFL, bundled) at 5% of frame height in portrait and 6.7% in
+  landscape (revision 3: 3.5% / 4.88%), with synthetic bold (Lobster ships one
+  weight; the reference requests 600, which Chromium fakes by stroking the
+  outline 1/24 of the size wide at 9 px, easing to 1/32 at 36 px and above,
+  half on each side). A soft black shadow (alpha 230, .025em offset, .09em
+  blur); no outline, glow or backing.
 - Anchor word: always the block's last word, when the block has 2+ words and
-  it has 3+ characters. Anton, upper case, `clamp(2, 27 / chars, 4.5)` em, white
-  with a per-word difference blend (`ResolvedWordStyle.blend_mode`), so the
-  letters show the inverted video. Revision 3: the anchor keeps the template's
-  soft black shadow on the normal layer, so inverted letters keep a dark edge
-  on mid-grey video where the inversion alone turns grey (the reference has
-  no anchor shadow). Small words share one size,
-  `clamp(.3, clamp(2L, 27, 4.5L) / (block chars - L), 1)` em, wrap within the
-  anchor's width and are spread across it (`justify` rows); each row uses its CSS
-  line box (`line_box_em`, line-height 1.1 small / .95 anchor). Other blocks are
-  one plain centred Lobster row with .2em gaps that never wraps (scaled only
-  to fit the safe area). A row containing one word has a minimum authored size
-  of 4.5% of frame height, including a single small support word above the anchor.
-  Small words never go below .7em (revision 3, both orientations; revision 2
-  applied this in landscape only): below it they keep .7em and wrap into
-  balanced rows within the anchor width (`anchor-word:min-small`), where the
-  reference's .3em floor left top-line words about 1% of the frame tall.
-- The difference blend is always on: the anchor always shows the inverted
-  video, and the readability pass adds no adaptive shadow, edge, backing or
-  solid-fill fallback (the constant anchor shadow above is part of the look) (the shadow and the blend are the template's own
-  readability device), so the look never switches per word or shot.
-- Segmentation: clause punctuation then at most 35 characters; trailing
-  `. , ; : …` removed for display; gap-free 1 s hold; the whole block shows at
-  its start.
-- Motion: ordinary blocks rise .1em from .5 opacity over 250 ms. The first
-  block and any block after a 1 s speech gap slide instead: small words from
-  1.5em left, the anchor from 1.5em right (of each word's own size), 400 ms.
+  it has 3+ characters. Anton, upper case, `clamp(2, 27 / chars, 4.5)` em,
+  solid white with normal blending (revision 3 used a difference blend, which
+  turned grey on mid-tone video). An anchor wider than the safe canvas is
+  fitted on its own first (`anchor-word:canvas-fit`) so final containment
+  does not shrink the support with it.
+- Support words: one size, never below 1em of the support size (revision 3:
+  .7em); when the reference formula would shrink them they wrap into balanced
+  rows within the anchor's width (`anchor-word:min-small`). Rows are centred
+  with natural word gaps (word spacing .9, revision 3: 1.024 justified across
+  the anchor). Each row uses its CSS line box (`line_box_em`, line-height 1.1
+  small / .95 anchor). Other blocks are one plain centred Lobster row. A row
+  containing one word has a minimum authored size of the shared readable floor
+  (`anchor-word:single-line-minimum`).
+- Segmentation: clause punctuation, then at most 24 characters and four words
+  (revision 3: 35 characters); trailing `. , ; : …` removed for display;
+  gap-free 1 s hold; the whole block shows at its start. Word times are unchanged.
+- Motion: every block fades from .65 to 1 opacity over 120 ms at block start,
+  breathing points included. No slide, rise, scale or overshoot (revision 3
+  slid small words and the anchor 1.5em in from opposite sides), so no
+  entrance travel is reserved.
 - Placement: the reading-line planner with the segment top at 60% of the
   height, moving only for verified conflicts, inside platform safe areas.
-  Final geometry approval measures the settled block only
-  (`fit_rest_only`), so the off-safe-area entrance is clipped by the frame
-  instead of shrinking the caption.
 
-Revision 2, landscape only (portrait output is frame-identical to revision 1):
+Landscape face-side composition (`landscape_face_side`,
+`anchor_word_treatments.plan_anchor_word_face_side`):
 
-- Face-side composition (`landscape_face_side`,
-  `anchor_word_treatments.plan_anchor_word_face_side`): per shot epoch of the
-  existing fixed-composition face-side planner (Redline/Sara evidence, shot
-  stability, face clearance, occupancy exclusions, motion reservation), the
-  whole measured composition goes beside the face at 1, .9 or .8 uniform scale
-  when every block of the epoch fits; otherwise the epoch keeps the revision 1
-  reading line. Each block records `milo:face-side:<scale>` or
+- Per shot epoch of the existing fixed-composition face-side planner
+  (Redline/Sara evidence, shot stability, face clearance, occupancy
+  exclusions), the whole measured composition goes beside the face at its
+  authored size when every block of the epoch fits; otherwise the epoch keeps
+  the reading line. Revision 4 no longer shrinks the composition to .9 or .8
+  to fit a pocket. Each block records `milo:face-side:<scale>` or
   `milo:reading-line:<reason>`.
 - No active-speaker evidence exists in this pipeline, so an epoch with more
   than one confident face (`multiple-faces`) keeps the reading line rather than
   assuming the largest face speaks.
-- Entrance travel is reserved toward the face (small words from the left when
-  text is right of the face, the anchor from the right when it is left of it);
-  travel toward the frame edge is clipped by the frame, as in the reference.
-- Portrait: em-relative entrance travel stops at the platform safe area, so the
-  anchor never slides under the right-hand action buttons.
-- A face-side epoch is refused (`anchor-contrast`) when the difference-blended
-  anchor would sit on mid-grey (|255 - 2B| < 64 over more than 40% of its row,
-  and 15 points worse than the reading line): a white difference anchor turns
-  grey there.
+- The revision 2–3 `anchor-contrast` refusal is removed with the difference blend.
 
-Status: revision 2 is DESIGN COMPLETE with CONDITIONAL ACCEPTANCE after
-review of the five comparison sheets (2026-10-10); it is not certified for
-unrestricted production. Face-side coverage must not be raised for the metric's
-sake; the conservative placement and contrast decisions are part of the
-accepted design. Known limitations on the review clips:
+Larger type lowers face-side coverage: Milo's composition needs more room than
+Redline's short blocks, and a readable reading line is preferred over a shrunken
+face-side block. Milo has no exit animation (blocks cut at their gap-free hold,
+as in the reference).
 
-- Tom close-up keeps the reading line: beside the face the white difference
-  anchor would sit on the mid-grey wall and lose contrast.
-- Tom wide keeps the reading line: two people are in shot and no reliable
-  active-speaker evidence exists.
-- Milo's roughly 12em composition, entrance travel and difference blend need
-  more room and contrast than Redline's short blocks, so face-side coverage is
-  naturally lower than Redline's.
-- Milo has no exit animation (blocks cut at their gap-free hold, as in the
-  reference); every settled state stays inside the frame, and entrance travel
-  toward the frame edge is clipped by the frame.
-
-Deviations from the reference, all deliberate: slides start at .5 opacity
-(sampler speech policy) instead of 0; the anchor's -.01em tracking is not
-applied; the shadow uses one offset on both axes; production safe areas can
-shrink very wide anchors in portrait (about 20% for a 6-letter word on
-720x1280) and lift blocks off the platform bottom band; verified conflicts can
-move a block.
+Deviations from the reference, all deliberate: revision 4 sizes, spacing,
+segmentation, solid anchor and fade motion above; the anchor's -.01em tracking
+is not applied; the shadow uses one offset on both axes; production safe areas
+can shrink very wide anchors in portrait and lift blocks off the platform bottom
+band; verified conflicts can move a block.
 
 Evaluation: `benchmarks/evaluations/captions/milo_rev1.json` and
-`milo_rev2.json`; renders under
-`benchmarks/generated/milo/` (ignored). Exit: PROMOTE into
-`LAUNCH_TEMPLATE_IDS` after human review of those renders against tscaps
-references, otherwise DELETE the entry, preset, motion preset and treatment.
+`milo_rev2.json`; renders under `benchmarks/generated/` (ignored). Exit:
+PROMOTE into `LAUNCH_TEMPLATE_IDS` after human review of phone-size renders,
+otherwise DELETE the entry, preset, motion preset and treatment.
 
 ## Ezra (tscaps reference recreation, experiment)
 

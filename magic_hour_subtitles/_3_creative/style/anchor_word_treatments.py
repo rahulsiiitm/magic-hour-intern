@@ -26,15 +26,9 @@ SMALL_MIN_EM = .3
 # (Skia): the outline is stroked with a total width of 1/24 of the font size
 # at 9px, easing to 1/32 at 36px and above, i.e. half of that on each side.
 SYNTHETIC_BOLD_KEYS = ((9., 1 / 24), (36., 1 / 32))
-# Small words shrunk below .7em are unreadable at phone size (audited on the
-# landscape benchmark windows; revision 3 applies it in portrait too, where
-# the reference's .3em floor left top-line words about 1% of the frame tall).
-# They keep .7em and wrap into balanced rows within the anchor width instead.
-SMALL_READABLE_MIN_EM = .7
-# Plain blocks are one row: the reference splits into one line (maxLines 1)
-# and its shrink-to-fit segment never wraps it; final geometry approval scales
-# a row wider than the safe area. Its .2em column gap is the template's word
-# spacing.
+# Revision 4 keeps support at its authored phone-readable size. Wider runs
+# wrap above the anchor instead of shrinking or spreading into airy gaps.
+SMALL_READABLE_MIN_EM = 1.
 
 
 def synthetic_bold(size):
@@ -116,7 +110,7 @@ def compile_anchor_word_treatments(plans, template, *, style, layout, video_info
                 small, reasons = SMALL_READABLE_MIN_EM, ['anchor-word:min-small']
             small *= k
             roles = tuple(ResolvedWordStyle(anchor_face, anchor_scale(anchor_chars) * k, style.font_color,
-                                            uppercase=True, blend_mode="difference")
+                                            uppercase=True, blend_mode="normal")
                           if i == last else ResolvedWordStyle(small_face, small, style.font_color,
                                                                weight_boost=bold(small))
                           for i in range(count))
@@ -127,15 +121,28 @@ def compile_anchor_word_treatments(plans, template, *, style, layout, video_info
         tokens = measuring._dynamic_display_tokens(styled)
         widths = [measuring._dynamic_slot_width(token.text, styled, i) for i, token in enumerate(tokens)]
         if anchored:
-            # Line width is the widest nowrap item (the anchor in practice);
-            # small words wrap within it with no column gap.
+            # Resolve the anchor's existing canvas fit before composing support.
+            # Otherwise final containment shrinks both rows together, undoing
+            # the readable support floor. The visible anchor retains the same
+            # canvas-width footprint; only support grows and reflows beneath it.
+            from ..typography.typography import shadow_padding
+            available = max(1., engine.area_width - 2 * shadow_padding(style))
+            if widths[last] > available:
+                anchor = replace(roles[last], scale=roles[last].scale * available / widths[last] * .98)
+                roles = tuple(anchor if i == last else role for i, role in enumerate(roles))
+                styled = replace(styled, resolved_word_styles=roles)
+                measuring = engine._resolved_plan_engine(styled)
+                widths = [measuring._dynamic_slot_width(token.text, styled, i) for i, token in enumerate(tokens)]
+                reasons.append('anchor-word:canvas-fit')
+            # Support wraps with natural word gaps within the anchor width.
             supporting = list(range(last))
             width = max(widths[i] for i in (*supporting, last))
             small_widths = [widths[i] for i in supporting]
-            spans = (balanced_width_rows(small_widths, 0., [True] * len(small_widths), width, len(small_widths))
-                     if balanced else flex_rows(small_widths, width))
+            gap = style.font_size * small * .217 * .9 * template.composition.word_spacing_multiplier
+            spans = (balanced_width_rows(small_widths, gap, [True] * len(small_widths), width, len(small_widths))
+                     if balanced else flex_rows(small_widths, width, gap))
             rows = [ResolvedCaptionLine(a, b, small_face, small_face, small, small, style.font_color,
-                                        style.font_color, 'justify', reveal_at_block_start=True,
+                                        style.font_color, 'center', reveal_at_block_start=True,
                                         line_box_em=small_box)
                     for a, b in spans]
             rows.append(ResolvedCaptionLine(last, count, anchor_face, anchor_face, roles[last].scale,
@@ -165,27 +172,13 @@ def compile_anchor_word_treatments(plans, template, *, style, layout, video_info
     return result
 
 
-# Landscape face-side composition (Milo revision 2). Whole-composition scales
-# tried, largest first, before an epoch keeps the reference reading line.
-LANDSCAPE_FACE_SIDE_SCALES = (1., .9, .8)
+# Face-side placement keeps the authored size; smaller pockets use the reading line.
+LANDSCAPE_FACE_SIDE_SCALES = (1.,)
 
 
 def entrance_padding(plan, style, breathing):
-    """(left, top, right, bottom) px the milo_entrance motion adds to a block.
-
-    Breathing points slide small words 1.5em (their size) left and the last
-    word 1.5em (its size) right; ordinary blocks rise .1em from below.
-    """
-    from math import ceil
-    roles = plan.resolved_word_styles
-    if not roles:
-        return 0, 0, 0, 0
-    px = [style.font_size * role.scale for role in roles]
-    last = max((i for i, w in enumerate(plan.caption.words) if w.text.strip()), default=len(px) - 1)
-    if breathing:
-        small = max((px[i] for i in range(len(px)) if i != last), default=0.)
-        return ceil(1.5 * small), 0, ceil(1.5 * px[last]), 0
-    return 0, 0, 0, ceil(.1 * max(px))
+    """The opacity-only entrance adds no travel or scale footprint."""
+    return 0, 0, 0, 0
 
 
 def _breathing_points(plans):
@@ -217,44 +210,13 @@ def _single_confident_face(analyses, start, end):
     return bool(counts) and max(counts) <= 1
 
 
-# A white difference-blended anchor shows 255 - B, so its contrast against the
-# backdrop is |255 - 2B|: mid-grey walls (B ~ 96..159) make it vanish.
-DIFFERENCE_POOR_CONTRAST = 64
-
-
-def anchor_poor_contrast(plan, placement, style, video_info, analyses, start, end):
-    """Median fraction of the anchor row whose difference contrast is poor."""
-    import numpy as np
-    roles = plan.resolved_word_styles
-    if not roles or not any(r.blend_mode == 'difference' for r in roles):
-        return 0.
-    p = placement
-    row = min(p.height, round(ANCHOR_LINE_HEIGHT * style.font_size * max(r.scale for r in roles)))
-    vw, vh = video_info.width, video_info.height
-    fractions = []
-    for f in analyses:
-        gray = getattr(f, 'gray_map', None)
-        if not (start <= f.timestamp < end) or not isinstance(gray, np.ndarray) or not gray.size:
-            continue
-        mh, mw = gray.shape[:2]
-        x1 = max(0, int(p.x * mw / vw))
-        x2 = min(mw, max(x1 + 1, round((p.x + p.width) * mw / vw)))
-        y1 = max(0, int((p.y + p.height - row) * mh / vh))
-        y2 = min(mh, max(y1 + 1, round((p.y + p.height) * mh / vh)))
-        crop = gray[y1:y2, x1:x2].astype(np.float32)
-        if crop.size:
-            fractions.append(float((np.abs(255 - 2 * crop) < DIFFERENCE_POOR_CONTRAST).mean()))
-    return float(np.median(fractions)) if fractions else 0.
-
-
 def plan_anchor_word_face_side(plans, template, *, style, layout, video_info, analyses,
                                occupancy_track, safe_area, reading_line, measure):
     """Landscape: the whole Milo composition beside the speaker, else the reading line.
 
     Reuses Redline's fixed-composition face-side planner (shot epochs, face
     clearance, occupancy exclusions, motion reservation). An epoch goes beside
-    the face only when every block in it fits there - at the reference size or
-    a uniformly scaled composition - with exactly one confident face visible;
+    the face only when every block in it fits there - at the authored size - with exactly one confident face visible;
     otherwise it keeps the revision 1 reading-line placement (``reading_line``
     are those plans, index-aligned).
     """
@@ -269,10 +231,7 @@ def plan_anchor_word_face_side(plans, template, *, style, layout, video_info, an
         sizes = [measure(p) for p in scaled]
         pads = [entrance_padding(p, style, b) for p, b in zip(scaled, breathing)]
         runs = {}
-        # Entrance travel is reserved on the face side only: text right of
-        # the face needs room for the small words sliding in from the left,
-        # text left of it for the anchor sliding in from the right. Travel
-        # toward the frame edge is clipped by the frame, as in the reference.
+        # Both side candidates share the opacity-only motion footprint.
         for side, keep in (('FACE_RIGHT', (0, 1, 3)), ('FACE_LEFT', (1, 2, 3))):
             directional = [tuple(v if j in keep else 0 for j, v in enumerate(pad)) for pad in pads]
 
@@ -301,14 +260,6 @@ def plan_anchor_word_face_side(plans, template, *, style, layout, video_info, an
                          'degraded' if face[i].degraded else 'multiple-faces')
                         for i in group if not (face[i].placement.name.startswith('FACE_') and not face[i].degraded
                         and _single_confident_face(analyses, face[i].display_start, face[i].display_end))), None)
-            if why is None and any(
-                    anchor_poor_contrast(scaled[i], face[i].placement, style, video_info, analyses,
-                                         face[i].display_start, face[i].display_end)
-                    > max(.4, anchor_poor_contrast(plans[i], reading_line[i].placement, style, video_info,
-                                                   analyses, face[i].display_start, face[i].display_end) + .15)
-                    for i in group):
-                # Never trade a readable anchor for face-side placement.
-                why = 'anchor-contrast'
             if why is not None:
                 for i in group:
                     reasons[i] = f'milo:reading-line:{why}'
