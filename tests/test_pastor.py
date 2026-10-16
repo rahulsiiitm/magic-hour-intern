@@ -343,15 +343,83 @@ def test_landscape_face_side_only_for_blocks_a_face_pushes_off_the_top_line():
     assert _legible(plan, plan)
     tiny = replace(plan, resolved_word_styles=tuple(replace(w, scale=w.scale * .5)
                                                     for w in plan.resolved_word_styles))
-    assert not _legible(tiny, plan)  # support below 90% of its authored size
-    # Close-ups shrink the whole block together, keeping the hierarchy.
-    from magic_hour_subtitles._3_creative.style.stressed_headline_treatments import CLOSE_UP_MIN_SCALE, _fit_close_up_block
+    assert not _legible(tiny, plan)  # support below its authored size
+    # Narrow pockets may reduce only the headline, never support.
+    from magic_hour_subtitles._3_creative.style.stressed_headline_treatments import _fit_close_up_block
     narrow = _fit_close_up_block(plan, video, style, layout, template.composition, max_width=round(.18 * 1920))
-    ratios = {round(n.scale / a.scale, 3) for n, a in zip(narrow.resolved_word_styles, plan.resolved_word_styles)}
-    assert len(ratios) == 1
-    ratio = next(iter(ratios))
-    assert ratio < 1
-    assert _legible(narrow, plan, CLOSE_UP_MIN_SCALE) == (ratio >= CLOSE_UP_MIN_SCALE)
+    for k, (n, a) in enumerate(zip(narrow.resolved_word_styles, plan.resolved_word_styles)):
+        if k not in plan.primary_span:
+            assert n.scale == a.scale == 1.
+        else:
+            assert 2. <= n.scale <= a.scale
+
+
+def test_close_up_fits_exact_minimum_headline_without_shrinking_support():
+    from dataclasses import replace
+    from magic_hour_subtitles._3_creative.style.stressed_headline_treatments import (
+        compile_stressed_headline_treatments, _fit_close_up_block, _scale_headline)
+    template, video, style, layout = fixture(VideoInfo(1886,1060,30,12.))
+    source = replace(plans_for('all of my brothers')[0], primary_span=(3,), v3_hero_index=3)
+    plan = compile_stressed_headline_treatments([source], template, style=style, layout=layout, video_info=video)[0]
+    engine = LayoutEngine(video,style,layout,composition_policy=template.composition)
+    minimum = _scale_headline(plan, 2./plan.resolved_word_styles[3].scale)
+    width = engine.measure_dynamic_caption(minimum)[0]
+    fitted = _fit_close_up_block(plan,video,style,layout,template.composition,max_width=width)
+    assert fitted.resolved_word_styles[3].scale == pytest.approx(2.)
+    assert [w.scale for w in fitted.resolved_word_styles[:3]] == [1.,1.,1.]
+    assert engine.measure_dynamic_caption(fitted)[0] <= width
+    assert fitted.caption.words == source.caption.words
+
+
+@pytest.mark.parametrize('pocket,height,headline,band', [
+    (650,1000,True,False), (1000,270,True,False),
+    (450,1000,False,False), (10,1000,True,False),
+    (650,1000,True,True), (450,1000,False,True)])
+def test_epoch_fits_or_demotes_blocking_headline_before_lower_line(pocket,height,headline,band):
+    from dataclasses import replace
+    from magic_hour_subtitles.core.models import Placement, PlacementPlan
+    from magic_hour_subtitles._3_creative.style.stressed_headline_treatments import (
+        compile_stressed_headline_treatments, plan_stressed_headline_face_side)
+    from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
+    template,video,style,layout = fixture(VideoInfo(1886,1060,30,12.))
+    sources = plans_for('all of my brothers', 'we can', 'go now')
+    sources[0] = replace(sources[0],primary_span=(3,),v3_hero_index=3)
+    plans = compile_stressed_headline_treatments(sources,template,style=style,layout=layout,video_info=video)
+    engine = LayoutEngine(video,style,layout,composition_policy=template.composition)
+    reading = [PlacementPlan(p,Placement('bottom-center',0,700,500,300),person_present=True,
+                             degraded=True,change_reason='face-occlusion-least-bad') for p in plans]
+    # Model the shared epoch's maximum-box contract: a single wide block rejects
+    # every block. Real face geometry and shot hold are covered by planner tests.
+    def place(self, captions, analyses, sizes):
+        fits = max(w for w,h in sizes) <= pocket and max(h for w,h in sizes) <= height
+        return [replace(reading[i],caption_plan=p,placement=Placement('FACE_RIGHT' if fits and not band else 'bottom-center',
+                        1000,300,w,h), degraded=not fits,change_reason='stable-face-side')
+                for i,(p,(w,h)) in enumerate(zip(captions,sizes))]
+    contexts = [{'speaker_ambiguous':False} for _ in plans]
+    with patch.object(PlacementPlanner,'fixed_face_side_epochs',return_value=[(list(range(3)),contexts)]), patch.object(
+            PlacementPlanner,'fixed_face_side_fits',side_effect=lambda group,size,side: not band and size[0] <= pocket and size[1] <= height), patch.object(
+            PlacementPlanner,'fixed_face_side_fallback',
+            side_effect=lambda group,size: (None, band and size[0] <= pocket and size[1] <= height, None)), patch.object(
+            PlacementPlanner,'plan_fixed_face_side',place), patch(
+            'magic_hour_subtitles._3_creative.style.anchor_word_treatments._single_confident_face',return_value=True):
+        out,placed=plan_stressed_headline_face_side(plans,template,style=style,layout=layout,video_info=video,
+            analyses=[],occupancy_track=None,safe_area=None,reading_line=reading,measure=engine.measure_dynamic_caption)
+    assert [p.caption.words for p in out] == [p.caption.words for p in plans]
+    assert not out[1].primary_span and not out[2].primary_span  # no budget reassignment
+    if pocket == 10:
+        assert all(p.degraded for p in placed)
+        assert out[0].primary_span == plans[0].primary_span  # original fallback preserved
+    else:
+        assert all(p.placement.name == ('bottom-center' if band else 'FACE_RIGHT') and not p.degraded for p in placed)
+        assert bool(out[0].primary_span) == headline
+        assert all(w.scale == 1. for p in out for k,w in enumerate(p.resolved_word_styles) if k not in p.primary_span)
+        if pocket == 450:
+            mode = 'close-up-band' if band else 'face-side'
+            assert f'pastor:{mode}:headline-demoted' in out[0].prominence_reasons
+        elif band:
+            assert not any('headline-demoted' in r for p in out for r in p.prominence_reasons)
+            assert all(any(r.startswith('pastor:close-up-band:width=') for r in p.prominence_reasons) for p in out)
+
 
 def test_headline_fades_only_when_spoken():
     from dataclasses import replace
