@@ -562,8 +562,18 @@ founder review found distracting and flash-like.
   epoch whose top-line blocks a face pushed off goes beside the speaker
   instead, using the shared fixed-composition face-side planner and refitting
   every block of the epoch to 45%, 40% or 34% of the frame width, then the
-  close-up fallbacks (narrower widths, then the verified lower band,
-  `pastor:close-up-band`). Type never goes below 6.5% of the frame height in
+  close-up widths (28% down to 18%). Support retains its authored 6.7%
+  landscape size; only the headline shrinks, with an exact 2x-support minimum.
+  Support can wrap. If width fitting fails, an additional minimum-headline
+  pass checks height-constrained pockets. Only after these attempts does an
+  individually unfit headline become ordinary support
+  (`pastor:face-side:headline-demoted`); its budget slot is consumed, never
+  transferred to a neighbouring block. The shared planner still verifies the
+  epoch's largest rectangle against every frame context. If the epoch cannot
+  fit, try the verified lower band (`pastor:close-up-band`), first with every
+  headline kept, then demoting only headlines that do not fit the band itself
+  (`pastor:close-up-band:headline-demoted`), then retain the existing
+  reading-line fallback. Type never goes below 6.5% of frame height in
   landscape (`font-below-readable-floor`; the shared 4.5% floor is unchanged
   for other templates). A block whose frames hold two confident faces keeps
   the reading line (`pastor:reading-line:ambiguous-speaker`). Each block
@@ -577,11 +587,27 @@ founder review found distracting and flash-like.
   the headline no longer appears before it is spoken (revision 3 popped it in
   at block start).
 
-Known limitation: in a landscape close-up, a headline block can be too large for
-the pocket beside the face, so the whole shot keeps a held lower line below the
-face (degraded, `shot-has-no-clear-face-position`). On the clean Tom review
-window this applies to 9 of 11 blocks; the text stays readable and clear of the
-face but overlaps the microphone.
+Close-up verification: on the clean `tom_clean_12s` review window, the PR #38
+baseline has 9/11 degraded blocks; headline-only fitting reduces that to 0/11.
+All three headlines remain. Blocks 1-10 sit on `FACE_RIGHT`; block 0 keeps its
+clear reading line. At 1886x1060, support stays 71px (6.70%); "BROTHERS" reduces
+from 164px to 142px (2x support), while "MEMORY" and "JOB" stay 164px. Phone-width
+390px/1170px comparisons show clear face separation; the microphone boom still
+passes behind some text. Portrait `asus_motion_12s` remains identical across
+all 369 decoded frames, including its existing 1/11 degraded blocks. Narrower
+or occupied pockets can still require the lower-line fallback; fitting never
+reduces support to rescue them.
+
+Across all seven manifest windows (plan-only, frozen speech, versus the PR #38
+head): `habits_12s`, `tom_wide_12s`, `asus_12s` and `asus_motion_12s` are
+unchanged. `smriti_12s` drops from 9 to 4 degraded blocks; one of its four
+headlines ("not changed") is demoted to fit beside the face. `tom_12s` drops
+from 9 to 0 degraded blocks but loses all three headlines: its source has
+burned-in captions, so the only verified position is a short lower band that
+cannot hold a headline at the 2:1 minimum. Those blocks show as clean support
+rows instead of headlines over the microphone. The same footage without
+burned-in text (`tom_clean_12s`) keeps all three headlines beside the face. Revision 4, headline selection, word timestamps
+and 120ms fades are unchanged.
 
 Exit: PROMOTE into `LAUNCH_TEMPLATE_IDS` after the template-window benchmark
 and human review, otherwise DELETE the entry, preset, palette, motion preset,
