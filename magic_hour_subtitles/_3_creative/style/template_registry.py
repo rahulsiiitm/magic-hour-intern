@@ -231,37 +231,27 @@ TEMPLATE_CATALOG["ezra"] = CaptionTemplateSpec(
         provenance=MotionProvenance(source="preset", reasons=("template:ezra",))),
 )
 
-# Experiment. Owner: Pastor template thread. Redline revision 8 speech
-# grammar (segmentation, acoustic phrase stress, punch splits, per-word onset
-# reveal) with its own look: every block's stressed (else strongest) content
-# word, plus one adjacent content word, as a huge upper-case Anton headline in
-# yellow; the rest as short lower-case support beneath it (filler blocks join
-# a neighbour), held on a top reading line that moves only for verified
-# face/occupancy conflicts. Headline words pop in from below. Revision 2:
-# headline on every block, fitted to the frame width; larger support.
-# Revision 3: larger landscape type and close-up face-side fit.
-# Status: experiment (Studio and CLI).
-# Exit: PROMOTE into LAUNCH_TEMPLATE_IDS after the template-window benchmark
-# plus human review pass, otherwise DELETE the entry, preset, palette, motion
-# preset and treatment.
+# Experiment. Owner: Pastor template. Revision 4 retains yellow Anton over
+# Montserrat support, headlines on about one block in three and calm spoken fades.
+# Exit: promote after matched-window human acceptance, otherwise delete.
 TEMPLATE_CATALOG["pastor"] = replace(
     TEMPLATE_CATALOG["redline_kinetic"], template_id="pastor", label="Pastor",
     preset=CAPTION_STYLE_PRESETS[CaptionStylePresetName.PASTOR],
-    version=3, palette_id=PaletteId.PASTOR_YELLOW, max_lines=3,
-    # Anton's narrow space nearly closes when two headline words pop; 1.3x
-    # keeps them apart through pastor_pop's 1.04x overshoot.
-    composition=CaptionCompositionPolicy(word_spacing_multiplier=1.3),
+    version=4, palette_id=PaletteId.PASTOR_YELLOW, max_lines=3,
+    # Natural word spacing; opacity-only motion cannot collide on overshoot.
+    composition=CaptionCompositionPolicy(word_spacing_multiplier=1.),
     default_placement=PlacementPolicyType.MIDDLE_CENTER_SAFE,
     preferred_regions=("middle-center",),
     kinetic_grammar=False, stressed_headline_grammar=True, block_readability=True,
+    font_height_ratio=.05, landscape_font_height_ratio=.067,
     reading_line_placement=True, reading_line_anchor=("top", .07),
     # The top band is where faces are: any real overlap moves the block.
     reading_line_face_overlap=.01,
     # Landscape: beside the speaker when a face blocks the top line.
     landscape_face_side=True,
-    keyframe_motion="pastor_pop",
-    # The headline pops in when its block starts, even before it is spoken.
-    primary_at_block_start=True,
+    keyframe_motion="pastor_fade",
+    # Headlines reveal on their spoken word, never early.
+    primary_at_block_start=False,
     motion=MotionStylePlan(caption_enter_enabled=False,
         caption_enter_scale_start=1., caption_enter_y_offset_ratio=0.,
         word_reveal_duration_ms=40., highlight_reveal_duration_ms=40.,

@@ -21,7 +21,7 @@ from magic_hour_subtitles._3_creative.style.template_registry import (EXPERIMENT
 from magic_hour_subtitles._3_creative.typography.typography import FONT_REGISTRY
 from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_config
 
-YELLOW, SOFT = '#F2E14C', '#FBF4D2'
+YELLOW, SOFT = '#F2E14C', '#FFFFFF'
 
 
 def fixture(video=VideoInfo(1080, 1920, 30, 20.)):
@@ -39,18 +39,17 @@ def plans_for(*phrases):
 
 
 def test_support_keeps_I_and_spoken_runs_around_the_headline():
-    from magic_hour_subtitles._3_creative.typography.display_text import lowercase_display_text
-    assert [lowercase_display_text(t) for t in ('I', 'I,', "I'm", 'I’ve', 'BREAK', 'AI')] == [
-        'I','I,',"I'm",'I’ve','break','ai']
+    from dataclasses import replace
+    from magic_hour_subtitles._3_creative.style.stressed_headline_treatments import compile_stressed_headline_treatments
     template, video, style, layout = fixture()
-    plans = plans_for('I break bad habits today')
-    plan = adapt_template_plans(plans,template,stress(plans,(3,)),style=style,layout=layout,
-                               video_info=video)[0]
-    support = [row.indices for row in plan.resolved_lines if row.indices != plan.primary_span]
-    assert support == [(0,1),(4,)]
-    tokens = LayoutEngine(video,style,layout)._resolved_plan_engine(plan)._dynamic_display_tokens(plan)
-    assert tokens[0].text == 'I'
-    assert [w for p in plans for w in p.caption.words] == plan.caption.words
+    # Isolate one admitted headline to test its surrounding spoken runs.
+    template = replace(template, hero_fraction=1.)
+    plan = replace(plans_for('I break bad habits today')[0], primary_span=(3,), v3_hero_index=3, hero_score=19.)
+    out = compile_stressed_headline_treatments([plan], template, style=style, layout=layout, video_info=video)[0]
+    assert [row.indices for row in out.resolved_lines] == [(3,), (0,1,2), (4,)]
+    assert out.caption.words == plan.caption.words
+    texts = [w.text for w in LayoutEngine(video,style,layout).build_dynamic_states([out])[-1].rendered_words]
+    assert 'I' in texts and 'HABITS' in texts
 
 
 def test_reading_line_shot_lock_keeps_top_edge_through_size_and_clear_face_changes():
@@ -166,39 +165,35 @@ def test_identity_fonts_palette_and_redline_speech_grammar():
     # Any real overlap with a face in the top band moves the block (planner default: 20%).
     from magic_hour_subtitles._3_creative.placement.placement import READING_LINE_FACE_OVERLAP
     assert template.reading_line_face_overlap < READING_LINE_FACE_OVERLAP
-    assert template.keyframe_motion == 'pastor_pop' and template.frame_exact_export
+    assert template.keyframe_motion == 'pastor_fade' and template.frame_exact_export
 
 
-def test_stressed_word_becomes_huge_upper_case_headline_above_quiet_support():
+def test_about_one_block_in_three_becomes_a_headline():
+    from dataclasses import replace
+    from magic_hour_subtitles._3_creative.style.stressed_headline_treatments import (
+        HEADLINE_BLOCK_INTERVAL, HEADLINE_MIN_GAP_SECONDS, compile_stressed_headline_treatments)
     template, video, style, layout = fixture()
-    plans = plans_for('you have to break habits', 'this is the power of ambition')
-    adapted = adapt_template_plans(plans, template, stress(plans, (3, 5)), style=style, layout=layout,
-                                   video_info=video)
-    assert [w for p in adapted for w in p.caption.words] == [w for p in plans for w in p.caption.words]
-    first = adapted[0]
-    # "break" was stressed; the adjacent content word "habits" joins it.
-    assert first.primary_span == (3, 4) and first.design_intensity == 'ACCENT'
-    assert [row.indices for row in first.resolved_lines] == [(3, 4), (0, 1, 2)]
-    assert first.resolved_lines[0].gap_after_em > 0
-    # Two headline words stay apart through the 1.08x pop overshoot.
-    states = LayoutEngine(video, style, layout, composition_policy=template.composition).build_dynamic_states([first])
-    big = [w for w in states[-1].rendered_words if w.text in ('BREAK', 'HABITS')]
-    from magic_hour_subtitles._4_layout.text_measurement import measure_rendered_word_bounds
-    left, right = (measure_rendered_word_bounds(style, w) for w in sorted(big, key=lambda w: w.x))
-    grow = (motion_extent(resolve_motion_preset('pastor_pop')).max_scale - 1) / 2 * max(
-        left[2] - left[0], right[2] - right[0])
-    assert right[0] - left[2] > 2 * grow
-    for k, role in enumerate(first.resolved_word_styles):
-        big = k in first.primary_span
-        assert role.uppercase == big and role.lowercase == (not big)
-        assert role.color == (YELLOW if big else SOFT)
-        # The headline is fitted to the frame; support keeps its authored size.
-        assert role.scale >= 2 * SUPPORT_SCALE if big else role.scale == SUPPORT_SCALE
-    engine = LayoutEngine(video, style, layout, composition_policy=template.composition)
-    texts = [w.text for w in engine.build_dynamic_states([first])[-1].rendered_words if w.text]
-    assert texts == ['BREAK', 'HABITS', 'you', 'have', 'to']  # headline row first
-    # Idempotent: replanning sealed plans changes nothing.
-    assert adapted == adapt_template_plans(adapted, template, style=style, layout=layout, video_info=video)
+    plans = [replace(p, primary_span=(1,), v3_hero_index=1, hero_score=19.-i*.1)
+             for i,p in enumerate(plans_for(*(['steady progress today']*20)))]
+    out = compile_stressed_headline_treatments(plans,template,style=style,layout=layout,video_info=video)
+    picked = [i for i,p in enumerate(out) if p.primary_span]
+    # Never on consecutive blocks: a giant word must not swap in block after block.
+    assert len(picked) == 7
+    assert all(b-a >= HEADLINE_BLOCK_INTERVAL for a,b in zip(picked, picked[1:]))
+    assert all(out[b].caption.start-out[a].caption.start >= HEADLINE_MIN_GAP_SECONDS
+               for a,b in zip(picked, picked[1:]))
+    # Redline's strongest hero ranks first and keeps its HERO label.
+    assert picked[0] == 0 and out[0].design_intensity == 'HERO'
+    for p in out:
+        assert p.caption.words == plans[out.index(p)].caption.words
+        for k,role in enumerate(p.resolved_word_styles):
+            assert role.color == (YELLOW if k in p.primary_span else SOFT)
+        if p.primary_span:
+            assert p.primary_span == (1,) and p.design_intensity in ('HERO', 'ACCENT')
+            assert p.resolved_word_styles[1].scale >= 2.
+        else:
+            assert p.design_intensity == 'BASE'
+    assert out == adapt_template_plans(out,template,style=style,layout=layout,video_info=video)
 
 
 def test_headline_companions_and_unaccented_blocks():
@@ -221,42 +216,48 @@ def test_headline_companions_and_unaccented_blocks():
     anyone, car = plans_for("don't tell anyone", 'my first car')
     assert headline_indices(replace(anyone, primary_span=(0,), v3_hero_index=0)) == (2,)
     assert headline_indices(replace(car, primary_span=(), v3_hero_index=None)) == (1, 2)
+    # "else" is weak: it never leads a block that has a content word.
+    (anything,) = plans_for('something else entirely')
+    from magic_hour_subtitles._3_creative.style.stressed_headline_treatments import headline_key
+    assert headline_key(replace(anything, primary_span=(1,), v3_hero_index=1)) == 2
 
 
-def test_every_block_gets_a_headline_and_filler_joins_a_neighbour():
-    template, video, style, layout = fixture()
-    plans = plans_for('that we,', 'build better habits', 'every morning')
-    # Filler sits right before the next phrase.
-    words = [Word(w.text, 2.4 + j * .3, 2.4 + (j + 1) * .3) for j, w in enumerate(plans[0].caption.words)]
-    plans = analyze_captions([Caption(words), plans[1].caption, plans[2].caption])
-    adapted = adapt_template_plans(plans, template, stress(plans, (0, 0, 0)), style=style, layout=layout,
-                                   video_info=video)
-    assert [w for p in adapted for w in p.caption.words] == [w for p in plans for w in p.caption.words]
-    assert [[w.text for w in p.caption.words] for p in adapted] == [
-        ['that', 'we,', 'build', 'better', 'habits'], ['every', 'morning']]
-    for plan in adapted:
-        assert plan.primary_span and plan.design_intensity in ('ACCENT', 'HERO')
-        assert all(plan.resolved_word_styles[k].uppercase for k in plan.primary_span)
-    # The stressed function word "that" is not the headline; "build better" is.
-    assert [adapted[0].caption.words[k].text for k in adapted[0].primary_span] == ['build', 'better']
-    assert adapted[0].resolved_lines[0].indices == adapted[0].primary_span
+def test_filler_and_neighbouring_blocks_stay_support_only():
+    template,video,style,layout = fixture()
+    plans = plans_for('that we,','build better habits','every morning')
+    out = adapt_template_plans(plans,template,stress(plans,(0,0,0)),style=style,layout=layout,video_info=video)
+    assert [w for p in out for w in p.caption.words] == [w for p in plans for w in p.caption.words]
+    # One headline in three blocks: the strongest content word ("morning"
+    # outranks "build"); filler never headlines.
+    assert [p.primary_span for p in out] == [(), (), (1,)]
+    assert [p.design_intensity for p in out] == ['BASE', 'BASE', 'ACCENT']
+    assert all(len(p.caption.words)<=4 for p in out)
+
+def test_blocks_without_stress_evidence_never_headline():
+    from dataclasses import replace
+    from magic_hour_subtitles._3_creative.style.stressed_headline_treatments import compile_stressed_headline_treatments
+    template,video,style,layout = fixture()
+    plans = [replace(p, primary_span=(), v3_hero_index=None) for p in plans_for('build better habits','every morning')]
+    out = compile_stressed_headline_treatments(plans,template,style=style,layout=layout,video_info=video)
+    assert all(not p.primary_span and p.design_intensity == 'BASE' for p in out)
 
 
-def test_headline_spans_the_safe_width_and_caps_its_height():
-    from magic_hour_subtitles._3_creative.style.stressed_headline_treatments import (HEADLINE_MAX_HEIGHT, _headline_only)
-    for video in (VideoInfo(720, 1280, 30, 10.), VideoInfo(1920, 1080, 30, 10.)):
-        template, video, style, layout = fixture(video)
-        engine = LayoutEngine(video, style, layout, composition_policy=template.composition)
-        long_word, short_word = adapt_template_plans(
-            plans := plans_for('this is transformation', 'duo.'), template, stress(plans, (2, 0)),
-            style=style, layout=layout, video_info=video)
-        width, height = engine.measure_dynamic_caption(_headline_only(long_word))
-        share = .85 if video.height > video.width else .40
-        assert .9 * min(share * video.width, engine.area_width) <= width <= engine.area_width
-        assert height <= HEADLINE_MAX_HEIGHT * video.height + 2
-        # A short word is height-capped rather than stretched to the width.
-        _, short_height = engine.measure_dynamic_caption(_headline_only(short_word))
-        assert short_height >= .95 * HEADLINE_MAX_HEIGHT * video.height
+def test_admitted_headline_keeps_hierarchy_and_fits_safe_canvas():
+    from dataclasses import replace
+    from magic_hour_subtitles._3_creative.style.stressed_headline_treatments import compile_stressed_headline_treatments
+    for video in (VideoInfo(720,1280,30,10.),VideoInfo(1920,1080,30,10.)):
+        template,video,style,layout = fixture(video)
+        plan = replace(plans_for('make good habits')[0],primary_span=(1,),v3_hero_index=1,hero_score=19.)
+        out = compile_stressed_headline_treatments([plan],replace(template,hero_fraction=1.),
+            style=style,layout=layout,video_info=video)[0]
+        engine = LayoutEngine(video,style,layout,composition_policy=template.composition)
+        assert engine.measure_dynamic_caption(out)[0] <= engine.area_width
+        # The content word "habits" leads; weak "good" joins only while the pair
+        # keeps twice the support size, otherwise it returns to support.
+        head = out.primary_span
+        assert head in ((2,), (1, 2))
+        styles = out.resolved_word_styles
+        assert min(styles[i].scale for i in head) >= 2*max(styles[i].scale for i in range(3) if i not in head)
 
 
 def test_landing_accent_splits_into_its_own_headline_block():
@@ -267,9 +268,9 @@ def test_landing_accent_splits_into_its_own_headline_block():
     # Redline's punch split: the lead-in stays quiet, the landing word is alone.
     assert [[w.text for w in p.caption.words] for p in adapted] == [
         ['this', 'is', 'the', 'power', 'of'], ['ambition']]
-    # The lead-in still carries its own headline: its strongest content word.
-    assert adapted[0].design_intensity == 'ACCENT' and adapted[0].primary_span == (3,)
-    assert adapted[1].primary_span == (0,) and adapted[1].resolved_word_styles[0].uppercase
+    # Only one of two adjacent blocks headlines: the landing word.
+    assert adapted[0].design_intensity == 'BASE' and not adapted[0].primary_span
+    assert adapted[1].primary_span == (0,) and adapted[1].design_intensity == 'ACCENT'
 
 
 def test_wide_support_wraps_and_blocks_fit_the_canvas():
@@ -283,21 +284,19 @@ def test_wide_support_wraps_and_blocks_fit_the_canvas():
         assert width <= engine.area_width
         covered = sorted(k for row in plan.resolved_lines for k in row.indices)
         assert covered == list(range(len(plan.caption.words)))
-    # The landing word split off; the lead-in's support wraps beneath its own headline.
-    assert [len(p.resolved_lines) for p in adapted] == [3, 1, 1]
-    assert adapted[0].design_intensity == 'ACCENT' and adapted[2].primary_span == (0,)
+    # The landing word split off; the lead-in's wide support wraps into two rows.
+    assert [len(p.resolved_lines) for p in adapted] == [2, 1, 1]
+    # Three adjacent blocks share one headline: the strongest content word.
+    assert [p.primary_span for p in adapted] == [(), (), (0,)]
 
 
-def test_pastor_pop_motion_rises_with_overshoot_and_stays_readable():
-    plan = resolve_motion_preset('pastor_pop')
+def test_pastor_motion_is_a_short_readable_fade_without_overshoot():
+    plan=resolve_motion_preset('pastor_fade')
     assert not validate_keyframe_motion_plan(plan) and not onset_readability_errors(plan)
-    extent = motion_extent(plan)
-    assert extent.max_scale > 1.03  # overshoot
-    assert extent.dy_em[1] >= .35 and extent.dy_em[0] < 0  # from below, slight upward overshoot
-    assert {t.targets for t in plan.tracks} == {'primary', 'non_primary'}
-    # The headline pops at full opacity: its yellow is never dimmed.
-    assert all(value == 1. for t in plan.tracks if t.targets == 'primary'
-               for kf in t.keyframes for name, value in kf.values if name == 'opacity')
+    extent=motion_extent(plan)
+    assert extent.max_scale == 1.
+    assert extent.dy_em == (0.,0.) and extent.dx_em == (0.,0.)
+    assert all(name == 'opacity' for t in plan.tracks for k in t.keyframes for name,value in k.values)
 
 
 def test_sealed_plan_replays_without_regrammar(tmp_path):
@@ -315,7 +314,7 @@ def test_sealed_plan_replays_without_regrammar(tmp_path):
     path = tmp_path / 'plan.json'
     save_creative_plan(final, path)
     loaded = load_creative_plan(path)
-    assert loaded.template_id == 'pastor' and loaded.template_revision == 3
+    assert loaded.template_id == 'pastor' and loaded.template_revision == 4
     assert any(role.lowercase for c in loaded.captions for role in c.resolved_word_styles)
     with patch('magic_hour_subtitles._3_creative.style.template_registry.TEMPLATE_CATALOG', {}), patch(
             'magic_hour_subtitles._3_creative.style.template_adaptation.adapt_template_plans',
@@ -353,57 +352,29 @@ def test_landscape_face_side_only_for_blocks_a_face_pushes_off_the_top_line():
     ratio = next(iter(ratios))
     assert ratio < 1
     assert _legible(narrow, plan, CLOSE_UP_MIN_SCALE) == (ratio >= CLOSE_UP_MIN_SCALE)
-    # A long height-capped headline under 2x its support keeps its own ratio.
-    head = set(plan.primary_span)
-    close = replace(plan, resolved_word_styles=tuple(replace(w, scale=1.8) if k in head else replace(w, scale=1.)
-                                                     for k, w in enumerate(plan.resolved_word_styles)))
-    assert _legible(close, close)
-    squeezed = replace(close, resolved_word_styles=tuple(replace(w, scale=1.5) if k in head else w
-                                                         for k, w in enumerate(close.resolved_word_styles)))
-    assert not _legible(squeezed, close)
 
-
-def test_headline_words_pop_at_full_opacity_when_spoken_after_support():
+def test_headline_fades_only_when_spoken():
+    from dataclasses import replace
     from fractions import Fraction
+    from magic_hour_subtitles._3_creative.style.stressed_headline_treatments import compile_stressed_headline_treatments
     from magic_hour_subtitles._4_layout.keyframe_sampling import animate_caption_states
-    template, video, style, layout = fixture()
-    plans = plans_for('you have to break habits')
-    plan = adapt_template_plans(plans, template, stress(plans, (3,)), style=style, layout=layout,
-                                video_info=video)[0]
-    layout_states = LayoutEngine(video, style, layout,
-                                 composition_policy=template.composition).build_dynamic_states([plan])
-    # The headline row renders first although "you have to" is spoken first.
-    assert [w.text for w in layout_states[-1].rendered_words][:2] == ['BREAK', 'HABITS']
-    assert template.primary_at_block_start
-    states, _ = animate_caption_states(layout_states, [plan], 'pastor_pop', rate=Fraction(30),
-                                       video_duration=video.duration, font_size=style.font_size,
-                                       primary_at_block_start=True)
-    words = [w for s in states for w in s.rendered_words if w.text]
-    # The headline is on screen from the block's first frame, before "break" is
-    # spoken; support keeps its spoken onsets.
-    first = {w.text for w in states[0].rendered_words if w.text}
-    assert {'BREAK', 'HABITS', 'you'} <= first and 'have' not in first
-    onset = lambda text: min(s.start for s in states for w in s.rendered_words if w.text == text)  # noqa: E731
-    assert onset('to') >= plan.caption.words[2].start - 1 / 30
-    spoken, _ = animate_caption_states(layout_states, [plan], 'pastor_pop', rate=Fraction(30),
-                                       video_duration=video.duration, font_size=style.font_size)
-    assert 'BREAK' not in {w.text for w in spoken[0].rendered_words}  # opt-in only
-    for text in ('BREAK', 'HABITS'):
-        drawn = [w for w in words if w.text == text]
-        assert min(w.opacity for w in drawn) == 1.  # never dimmed
-        assert len({round(w.scale, 3) for w in drawn}) > 1  # pops
-    assert min(w.opacity for w in words if w.text == 'you') < 1.  # support fades in
+    template,video,style,layout=fixture()
+    source=replace(plans_for('you can build habits')[0],primary_span=(2,),v3_hero_index=2,hero_score=19.)
+    plan=compile_stressed_headline_treatments([source],replace(template,hero_fraction=1.),
+        style=style,layout=layout,video_info=video)[0]
+    raw=LayoutEngine(video,style,layout,composition_policy=template.composition).build_dynamic_states([plan])
+    assert not template.primary_at_block_start
+    states,_=animate_caption_states(raw,[plan],template.keyframe_motion,rate=Fraction(30),
+        video_duration=video.duration,font_size=style.font_size,primary_at_block_start=template.primary_at_block_start)
+    assert 'BUILD' not in {w.text for w in states[0].rendered_words}
+    onset=min(s.start for s in states if any(w.text=='BUILD' for w in s.rendered_words))
+    assert abs(onset-source.caption.words[2].start)<=1/30
+    drawn=[w for s in states for w in s.rendered_words if w.text=='BUILD']
+    assert len({w.scale for w in drawn})==1
+    assert min(w.opacity for w in drawn)>=.65 and max(w.opacity for w in drawn)==1.
 
 
-def test_landscape_support_is_larger_than_the_resolved_body_size():
-    from magic_hour_subtitles._3_creative.style.stressed_headline_treatments import LANDSCAPE_SUPPORT_GROWTH
-    template = resolve_production_template(explicit_template='pastor').template
-    sizes = {}
-    for video in (VideoInfo(1280, 720, 24, 10.), VideoInfo(720, 1280, 24, 10.)):
-        style, layout = resolve_visual_config(video, StyleConfig(style_v3=True), LayoutConfig())
-        style = apply_caption_style_preset(style, template.preset)
-        base = style.font_size
-        style, _ = apply_template_execution_settings(style, layout, template, video)
-        sizes[video.width > video.height] = (base, style.font_size)
-    assert sizes[True][1] == round(sizes[True][0] * LANDSCAPE_SUPPORT_GROWTH)
-    assert sizes[False][1] == sizes[False][0]  # portrait unchanged
+def test_support_has_explicit_phone_sizes_in_both_orientations():
+    for video,ratio in ((VideoInfo(1280,720,24,10.),.067),(VideoInfo(720,1280,24,10.),.05)):
+        template,video,style,layout=fixture(video)
+        assert style.font_size == round(video.height*ratio)

@@ -1,14 +1,9 @@
-"""Pastor grammar: a huge headline on every block over short quiet support.
+"""Moderate stressed Anton headlines above sturdy support, with calm spoken reveals.
 
-Every block carries a headline: its sealed acoustic phrase winner (Redline's
-``apply_redline_phrase_stress``) when that is a content word, otherwise its
-strongest content word by measured prominence, optionally joined by one
-adjacent content word ("BAD HABITS"). A block with no content word at all
-("that we,") is filler and joins a neighbouring block's support. The headline
-sits on its own upper row in the hero face, sized to a share of the frame
-width; every other word follows beneath it, in spoken order, as lower-case
-support. Word objects, timestamps and reveal onsets are unchanged: only block
-boundaries, roles and rows are resolved here, and Layer 4 measures them.
+About one block in three carries a headline: the strongest stressed blocks
+whose headline is a content word, kept apart by a block interval and a minimum
+gap in seconds so a giant word never swaps in on consecutive blocks. Other
+blocks stay support-only. Word objects and timestamps are preserved.
 """
 from dataclasses import replace
 
@@ -26,10 +21,7 @@ SUPPORT_SCALE = 1.
 # where it sits beside the speaker) unless its height would pass the cap.
 HEADLINE_WIDTH_PORTRAIT = .85
 HEADLINE_WIDTH_LANDSCAPE = .50
-# Landscape support size relative to the resolved body size (revision 3:
-# revision 2 read too small on landscape footage).
-LANDSCAPE_SUPPORT_GROWTH = 1.3
-HEADLINE_MAX_HEIGHT = .15
+HEADLINE_MAX_HEIGHT = .18
 # Rounding headroom inside the platform-safe canvas, so a full-width headline
 # is not shrunk a whole fit step for a pixel.
 HEADLINE_CANVAS_SHARE = .98
@@ -45,7 +37,10 @@ HEADLINE_FIT_STEPS = (1., .85, .72, .6, .5)
 # Filler joins a neighbour only across a short pause and while the merged
 # block (and so its support) stays short.
 FILLER_MERGE_GAP_SECONDS = .6
-MAX_MERGED_BLOCK_WORDS = 7
+MAX_MERGED_BLOCK_WORDS = 4
+# Headline budget: at most one block in this many, and this far apart in time.
+HEADLINE_BLOCK_INTERVAL = 3
+HEADLINE_MIN_GAP_SECONDS = 2.
 
 
 # Lexically weak but still meaningful words ("ANYONE", "EVERYTHING", "NEW"):
@@ -56,7 +51,7 @@ WEAK_HEADLINE_WORDS = frozenset({
     "somebody", "everywhere", "nowhere", "people", "person", "thing", "things", "stuff",
     "time", "day", "way", "side", "part", "lot", "all", "one", "two", "first", "new", "old",
     "more", "most", "good", "bad", "big", "little", "small", "never", "always", "today",
-    "tomorrow", "tonight", "yesterday", "later", "soon",
+    "tomorrow", "tonight", "yesterday", "later", "soon", "else",
 })
 
 
@@ -115,6 +110,37 @@ def headline_indices(plan, word_stress=None):
                 <= MAX_HEADLINE_CHARS):
             return tuple(sorted((key, neighbour)))
     return (key,)
+
+
+def select_headline_blocks(plans, word_stress=None, heroes=()):
+    """Blocks that carry a headline: about one in ``HEADLINE_BLOCK_INTERVAL``.
+
+    A candidate's headline is a content word with stress evidence: the block
+    holds a phrase stress winner, or its headline word was measured (a spoken
+    phrase has one winner but often spans several blocks). Redline heroes rank
+    first, then phrase winners, then the headline's measured stress, then its
+    length; each pick keeps ``HEADLINE_BLOCK_INTERVAL`` blocks and
+    ``HEADLINE_MIN_GAP_SECONDS`` from every other.
+    """
+    scores = word_stress or {}
+
+    def rank(i):
+        plan = plans[i]
+        word = plan.caption.words[headline_key(plan, word_stress)]
+        return (i in heroes, bool(plan.primary_span), scores.get(_word_key(word), 0.),
+                len(clean_token(word.text)), -i)
+
+    candidates = [i for i, plan in enumerate(plans)
+                  if (key := headline_key(plan, word_stress)) is not None
+                  and _content_word(plan.caption.words[key].text)
+                  and (plan.primary_span or _word_key(plan.caption.words[key]) in scores)]
+    chosen = []
+    for i in sorted(candidates, key=rank, reverse=True):
+        if all(abs(i - j) >= HEADLINE_BLOCK_INTERVAL
+               and abs(plans[i].caption.start - plans[j].caption.start) >= HEADLINE_MIN_GAP_SECONDS
+               for j in chosen):
+            chosen.append(i)
+    return set(chosen)
 
 
 def _join(first, second, lead_second):
@@ -199,6 +225,7 @@ def compile_stressed_headline_treatments(plans, template, *, style=None, layout=
     hero = str(FONT_REGISTRY[template.preset.hero_font].path)
     plans = merge_filler_blocks(plans, word_stress)
     heroes = set(select_hero_blocks(plans, template))
+    headlined = select_headline_blocks(plans, word_stress, heroes)
     measured = style is not None and layout is not None and video_info is not None
 
     def resolve(plan, headline, key, intensity):
@@ -230,8 +257,9 @@ def compile_stressed_headline_treatments(plans, template, *, style=None, layout=
 
     result = []
     for i, plan in enumerate(plans):
-        headline, key = headline_indices(plan, word_stress), headline_key(plan, word_stress)
-        intensity = 'HERO' if headline and i in heroes else 'ACCENT' if headline else 'BASE'
+        headline = headline_indices(plan, word_stress) if i in headlined else ()
+        key = headline_key(plan, word_stress) if headline else None
+        intensity = ('HERO' if i in heroes else 'ACCENT') if headline else 'BASE'
         resolved = resolve(plan, headline, key, intensity)
         if measured and len(headline) == 2 and _headline_ratio(resolved) < MIN_HEADLINE_RATIO:
             # A companion that keeps the headline from dominating goes back to support.
@@ -383,7 +411,7 @@ def plan_stressed_headline_face_side(plans, template, *, style, layout, video_in
     reasons = ['pastor:reading-line'] * len(plans)
     decided = set()
     from magic_hour_subtitles._4_layout.resolved_caption_fit import minimum_readable_font_size
-    floor = minimum_readable_font_size(video_info)
+    floor = max(minimum_readable_font_size(video_info), round(video_info.height * .065))
     # A block whose frames hold two faces (typically one spanning a cut into a
     # wide shot) keeps the reading line on its own instead of holding its
     # whole epoch off the speaker's side.

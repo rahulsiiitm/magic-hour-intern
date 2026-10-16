@@ -566,19 +566,10 @@ MOTION_PRESETS: Mapping[str, Callable[[], KeyframeMotionPlan]] = {
     "ezra_entrance": lambda: KeyframeMotionPlan((
         fade_in("word", from_opacity=.65, duration_s=.12),
     ), "ezra_entrance"),
-    # Pastor (after Submagic's newer Hormozi look): each headline word (the
-    # caption's primary span) pops in from below on its own onset, scaling
-    # .7 -> 1.04 -> 1 while rising .35em with a slight upward overshoot,
-    # 220 ms, at full opacity (the headline yellow is never dimmed). Quiet
-    # support words fade from .65. A larger scale peak runs two adjacent
-    # headline words into each other.
-    "pastor_pop": lambda: KeyframeMotionPlan((
-        fade_in("word", from_opacity=0.65, duration_s=0.08, easing_name="quad_out", targets="non_primary"),
-        scale_in("word", from_scale=0.7, peak=1.04, peak_at=0.6, from_opacity=1.0,
-                 duration_s=0.22, easing_name="soft_out", targets="primary"),
-        rise_in("word", distance_em=0.35, from_opacity=1.0, duration_s=0.22,
-                easing_name="spring_out", targets="primary"),
-    ), "pastor_pop"),
+    # Pastor: short fades on speech onset, with no scale or travel.
+    "pastor_fade": lambda: KeyframeMotionPlan((
+        fade_in("word", from_opacity=.65, duration_s=.12),
+    ), "pastor_fade"),
 }
 
 

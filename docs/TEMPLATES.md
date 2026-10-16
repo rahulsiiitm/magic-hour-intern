@@ -13,7 +13,7 @@ The public renderer-generation selector has been removed.
 | `milo` | tscaps Milo recreation: Larger Lobster support over a solid-white Anton last word; landscape face-side composition | Conditional: revision 4 readability pass; final human acceptance pending |
 | `ezra` | tscaps Ezra recreation: left-aligned Inter lines around one isolated Playfair Display word; landscape face-side composition | Conditional: revision 3 readability pass; final human acceptance pending |
 | `glow_script` | VEED glow + script word recreation: one centred white Inter Bold line with a black bloom and an occasional Pinyon Script word | Conditional: revision 1 experiment; Studio and CLI; human review against the VEED export pending |
-| `pastor` | A huge yellow Anton headline on every block over short lower-case support, top reading line, pop-from-below headline motion | Conditional: revision 3 experiment; Studio and CLI; a block spanning a cut from forbidden burned-in text can still cover the face |
+| `pastor` | Yellow Anton headlines on about one block in three over white support, spoken-onset fades | Conditional: revision 4 readability pass; final human acceptance pending; cut-spanning occupancy limitation remains |
 
 Status vocabulary: **stable** describes the established conventional mode;
 **conditional** requires the stated review or content constraints; **unstable**
@@ -497,112 +497,91 @@ otherwise DELETE the entry, preset, motion preset and treatment.
 ## Pastor (experiment)
 
 Owner module: `style/stressed_headline_treatments.py`; preset `PASTOR`;
-palette `PASTOR_YELLOW`; motion preset `pastor_pop`. The look follows the
-Pastor row of the project's caption-style comparison sheet; the headline motion
-borrows Submagic's newer Hormozi entrance. It is not a frame-matched
-reference recreation.
+palette `PASTOR_YELLOW`; motion preset `pastor_fade`. The look follows the
+Pastor row of the project's caption-style comparison sheet. It is not a
+frame-matched reference recreation.
+
+**Revision 4 — conditional; founder readability pass, final human acceptance pending.**
+Revision 4 removes the pop-in motion and the headline on every block, which the
+founder review found distracting and flash-like.
 
 - Speech grammar is Redline revision 8's: segmentation (weak boundary words,
   four-word blocks, released hanging words), acoustic phrase stress
-  (`apply_redline_phrase_stress`, including its `stress:unavailable` semantic
-  fallback), the landing punch split and onset-locked per-word reveal (no
-  perceptual offset) for support words. Word objects and timestamps never
-  change.
-- Headline timing (revision 2, chosen in review): the headline pops in on its
-  block's first onset, even before it is spoken, so every block shows its big
-  word for the whole block (`primary_at_block_start`, applied by
-  `keyframe_sampling.animate_caption_states`). Support words keep their
-  spoken onsets.
-- Every block has a headline (revision 2). It leads with the block's stress
-  winner when that is a content word; otherwise with the block's strongest
-  content word (measured word prominence, then length). Function words
-  (articles, pronouns, auxiliaries, prepositions, fillers) never headline;
-  weak words such as "anyone", "everything", "new" or "first"
-  (`WEAK_HEADLINE_WORDS`) do only when the block has no content word. One
-  adjacent word joins when both are eligible, at least one is a content word
-  and together they have at most 14 letters ("BREAK HABITS", "FIRST CAR"). A
-  pair that would fall below twice the support size drops its companion back
-  to support. Redline's rare hero blocks (10%, 6 s apart) are labelled `HERO`
-  and sized like every other headline.
+  (`apply_redline_phrase_stress`) and onset-locked per-word reveal (no
+  perceptual offset). Word objects and timestamps never change.
+- Headlines are moderate (`select_headline_blocks`): about one block in three.
+  A candidate block's headline (`headline_key`: the phrase stress winner when it
+  is a content word, else the block's strongest measured content word) is a
+  content word with stress evidence: a phrase winner in the block, or a measured
+  score for that word (one spoken phrase often spans several blocks).
+  Candidates rank by Redline hero status, then phrase winners, then the
+  headline's measured stress, then its length; each headline keeps at least
+  three blocks (`HEADLINE_BLOCK_INTERVAL`) and two seconds
+  (`HEADLINE_MIN_GAP_SECONDS`) from every other, so a giant word never swaps in
+  on consecutive blocks. One adjacent eligible word may join it while the pair
+  keeps twice the support size ("GOOD HABITS"). Redline heroes are labelled
+  `HERO`, other headlines `ACCENT`; all are sized alike. Blocks without stress
+  evidence never headline. Every other block is support only. Revision 3 gave
+  every block a headline; the first revision 4 draft kept only Redline's 10%
+  hero budget, which left about one headline per 12-second clip.
 - Filler: a block with no eligible word ("that we,", "I can say,") joins the
   following block's support (else the previous block's, preferring a
   neighbour with a headline) across a pause of at most .6 s while the merged
-  block stays at most 7 words (`pastor:merged-filler`). Filler that cannot
-  merge stays alone as support only.
+  block stays at most four words (revision 3: seven; `pastor:merged-filler`).
+  Filler that cannot merge stays alone as support only.
 - Headline size: bundled Anton, upper case, always full `#F2E14C`, fitted so
   the headline row spans 85% of the frame width in portrait (50% in
-  landscape, revision 3), never wider than the platform-safe canvas and never taller than
-  15% of the frame height (short words are height-capped). In portrait the
-  canvas is the platform action-rail inset (12% each side with no
-  `--preset`), not the generic 15% portrait margin, so the widest headline is
-  about 76% of the width. It sits on its own upper row and is the caption's
-  primary span.
-- Support: every other word, in spoken order, beneath the headline (.3em
-  gap) in bundled Montserrat SemiBold at 1.4x the revision 1 size
-  (`font_size_multiplier=.9`; 1.3x larger again in landscape,
-  `LANDSCAPE_SUPPORT_GROWTH`, revision 3), lower case (display only, via
-  `ResolvedWordStyle.lowercase`, preserving the pronoun `I` and its contractions),
-  near-white soft yellow `#FBF4D2`. Support before and after the headline uses
-  separate rows so disconnected parts of a phrase cannot read as one sentence. Support
-  wider than the canvas wraps into two balanced rows; a too-wide headline
-  shrinks on its own (down to 50%) before the whole block shrinks.
-- Readability: a slight soft shadow; no outline, glow or backing. Contrast uses
-  Redline's large-display policy.
+  landscape), never wider than the platform-safe canvas and never taller than
+  18% of the frame height (revision 3: 15%; raised to keep the hierarchy over
+  larger support). It sits on its own upper row and is the caption's primary
+  span; a too-wide headline shrinks on its own (down to 50%) before the whole
+  block shrinks.
+- Support: bundled Montserrat SemiBold, pure white (revision 3: `#FBF4D2`), at
+  5% of frame height in portrait and 6.7% in landscape (replacing the
+  profile-derived size and revision 3's 1.3x landscape growth), lower case
+  (display only, via `ResolvedWordStyle.lowercase`, preserving the pronoun `I`
+  and its contractions). Support before and after the headline uses separate
+  rows. Support wider than the canvas wraps into two balanced rows. Word
+  spacing is 1.0 (revision 3: 1.3, which only protected the pop overshoot).
+- Readability: a soft black shadow (alpha 230, .025em offset, .09em blur;
+  revision 3: alpha 150); no outline, glow or backing. Contrast uses Redline's
+  large-display policy.
 - Placement: the reading-line planner with the block's top edge at 7% of the
-  height, clamped inside the platform safe area (12% with no `--preset`, 8% for
-  TikTok/Shorts), moving only vertically for verified
-  face/occupancy conflicts. The authored edge is held using each block's actual
-  measured size (below-face blocks hold their bottom edge and face-side blocks
-  their centre); the final position stays held until a scene cut or a verified face/source-text
-  conflict, including after landscape face-side adaptation. Any overlap above 1% of a confident face box is a
-  conflict (`reading_line_face_overlap`; other reading-line templates keep the
-  planner's 20%), so in portrait the block drops below a face in the top band.
-  When every position on the line conflicts (a close-up whose face fills the
-  band), the shot-locked line takes the position covering the least face area
-  among those without hard occupancy (`<conflict>-least-bad`, degraded), not
-  the top line over the forehead. Hard occupancy still outranks the face: a
-  block spanning a cut from a shot whose burned-in text forbids every lower
-  position keeps the clear top line even if it covers the face after the cut.
-  Filler and headline stay in one block; the support rows are lower in frame
-  only within it.
+  height, clamped inside the platform safe area, moving only vertically for
+  verified face/occupancy conflicts, held until a scene cut or a verified
+  face/source-text conflict. Any overlap above 1% of a confident face box is a
+  conflict (`reading_line_face_overlap`), so in portrait the block drops below a
+  face in the top band. When every position conflicts, the shot-locked line
+  takes the position covering the least face area among those without hard
+  occupancy (`<conflict>-least-bad`, degraded). Hard occupancy still outranks
+  the face: a block spanning a cut from a shot whose burned-in text forbids
+  every lower position keeps the clear top line even if it covers the face
+  after the cut.
 - Landscape (`landscape_face_side`,
   `stressed_headline_treatments.plan_stressed_headline_face_side`): a shot
-  epoch whose top-line blocks a face pushed off (a `face-occlusion` shift, the
-  line held after one, or a close-up: no conflict-free position on the line
-  while a face is present; occupancy shifts do not count) goes beside the
-  speaker instead of dropping over the body. It uses the shared
-  fixed-composition face-side planner (shot epochs, facing side else the
-  opposite side, face clearance, occupancy exclusions, `pastor_pop` motion
-  reserved in headline em), refitting every block of the epoch to 45%, 40% or
-  34% of the frame width. The epoch moves only when every block fits beside
-  the single confident face, support keeps at least 90% of its size and the
-  headline stays at least twice the support. Otherwise it keeps the reading
-  line. In a close-up epoch support may shrink to 60% of its authored size
-  at any width; if it still does not fit, it tries 28% down to 18% of the
-  frame width in 1% steps, shrinking every role of the block together, never
-  below the readable type floor (`font-below-readable-floor`). If nothing
-  fits beside the face, the planner's verified lower band (clear of faces and
-  source text) is used at the same limits (`pastor:close-up-band`). The
-  headline keeps twice the support, or its authored ratio when a long
-  height-capped headline was already closer. A block whose frames hold two
-  confident faces (typically one spanning a cut into a wide shot) keeps the
-  reading line on its own (`pastor:reading-line:ambiguous-speaker`) rather
-  than holding its whole epoch off the speaker's side. Each block records
-  `pastor:face-side:width=<ratio>` or `pastor:reading-line[:<reason>]`.
-  Portrait is unchanged.
+  epoch whose top-line blocks a face pushed off goes beside the speaker
+  instead, using the shared fixed-composition face-side planner and refitting
+  every block of the epoch to 45%, 40% or 34% of the frame width, then the
+  close-up fallbacks (narrower widths, then the verified lower band,
+  `pastor:close-up-band`). Type never goes below 6.5% of the frame height in
+  landscape (`font-below-readable-floor`; the shared 4.5% floor is unchanged
+  for other templates). A block whose frames hold two confident faces keeps
+  the reading line (`pastor:reading-line:ambiguous-speaker`). Each block
+  records `pastor:face-side:width=<ratio>` or `pastor:reading-line[:<reason>]`.
 - Persistent source text uses the shared sampled-luma occupancy detector,
   including burned-in subtitles and overlay cards. Unsampled brief overlays
-  remain a detection limit; infeasible face/text layouts report degraded placement.
-- Motion (`pastor_pop`): each headline word scales .7 -> 1.04 -> 1 at full
-  opacity (the yellow is never dimmed) while rising .35em with a slight
-  upward overshoot, 220 ms from the block's first onset; support words fade from .65
-  over 80 ms. The headline row renders above earlier-spoken support, so the
-  sampler maps the caption's primary span to rendered word order
-  (`keyframe_sampling._rendered_primary_span`; revision 1 popped the wrong
-  words when the headline was not spoken first). Final geometry approval
-  measures the settled block (`fit_rest_only`); the plan exports frame-exact.
-  Word spacing is 1.3x so two headline words stay apart through the
-  overshoot (a 1.08x peak ran them together).
+  remain a detection limit; infeasible face/text layouts report degraded
+  placement.
+- Motion (`pastor_fade`): every word, headline included, fades from .65 to 1
+  over 120 ms at its own spoken onset. No scale, rise, spring or overshoot, and
+  the headline no longer appears before it is spoken (revision 3 popped it in
+  at block start).
+
+Known limitation: in a landscape close-up, a headline block can be too large for
+the pocket beside the face, so the whole shot keeps a held lower line below the
+face (degraded, `shot-has-no-clear-face-position`). On the clean Tom review
+window this applies to 9 of 11 blocks; the text stays readable and clear of the
+face but overlaps the microphone.
 
 Exit: PROMOTE into `LAUNCH_TEMPLATE_IDS` after the template-window benchmark
 and human review, otherwise DELETE the entry, preset, palette, motion preset,

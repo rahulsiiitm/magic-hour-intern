@@ -63,9 +63,6 @@ def apply_template_execution_settings(style, layout, template, video_info=None, 
         style = replace(style, perceptual_word_offset_ms=0, numeric_font_path=style.font_path,
                         white_glow_enabled=False, outline_width=0, outline_alpha=0,
                         backplate_enabled=False, backplate_alpha=0)
-        if video_info is not None and video_info.width > video_info.height:
-            from .stressed_headline_treatments import LANDSCAPE_SUPPORT_GROWTH
-            style = replace(style, font_size=round(style.font_size * LANDSCAPE_SUPPORT_GROWTH))
     if template.font_height_ratio is not None and video_info is not None:
         # Fixed reference size (CSS cqh): no auto-shrink or scale range.
         ratio = template.font_height_ratio
