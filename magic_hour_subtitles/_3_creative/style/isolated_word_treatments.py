@@ -22,7 +22,7 @@ from ..typography.typography import FONT_REGISTRY
 from .anchor_word_treatments import flex_rows, line_box
 
 # Reference values (tscaps templates/ezra template.json and style.scss @ 9a34f7e).
-TEXT_COLOR = "#F5F0D0"
+TEXT_COLOR = "#FFFFFF"
 MIN_LETTERS = 4
 MIN_SECONDS_ON_SCREEN, FALLBACK_MIN_SECONDS_ON_SCREEN = .8, .6
 WORD_MARGIN_EM = .08          # Each side of every inline-block word.
@@ -144,11 +144,8 @@ LANDSCAPE_FACE_SIDE_WRAPS = (None, .40, .34, .28)
 
 
 def _entrance_padding(width, height):
-    """Small words scale from 1.05 about their bottom-left corner: reserve the
-    growth up and right. The big word's frame-wide slide is clipped by the
-    frame, as in the reference, so it is not reserved."""
-    from math import ceil
-    return 0, ceil(.05 * height), ceil(.05 * width), 0
+    """Opacity-only reveals need no motion reservation."""
+    return 0, 0, 0, 0
 
 
 def plan_isolated_word_face_side(plans, template, *, style, layout, video_info, analyses,

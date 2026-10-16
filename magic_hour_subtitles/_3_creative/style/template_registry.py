@@ -204,22 +204,20 @@ TEMPLATE_CATALOG["milo"] = CaptionTemplateSpec(
 
 # Experiment (tscaps reference recreation). Owner: Ezra template thread.
 # Recreates tscaps templates/ezra (MIT): template.json and style.scss at commit
-# 9a34f7e. Status: experiment (Studio and CLI). Revision 2 changes
-# landscape only: larger type and Milo's face-side composition policy.
+# 9a34f7e. Revision 3 improves phone readability in both orientations.
 # Exit: PROMOTE into LAUNCH_TEMPLATE_IDS after the template-window benchmark
 # against the reference preview plus human review pass, otherwise DELETE.
 TEMPLATE_CATALOG["ezra"] = CaptionTemplateSpec(
     "ezra", CAPTION_STYLE_PRESETS[CaptionStylePresetName.EZRA], "Ezra",
-    version=2, listed=True, max_lines=6, landscape_face_side=True,
+    version=3, listed=True, max_lines=6, landscape_face_side=True,
     # Words are inline blocks .08em margins apart (.16em): .692 of the
     # .9 x .257em measured Inter space.
     composition=CaptionCompositionPolicy(word_spacing_multiplier=.692),
     default_placement=PlacementPolicyType.MIDDLE_CENTER_SAFE,
     preferred_regions=("middle-center", "bottom-center"),
     # template.json: bare boundary splitter (sentence mode), then 6-35 chars.
-    # 3.6cqh is the portrait reference. Landscape keeps the V3 profile's
-    # landscape/portrait height proportion (.060/.043), not the raw cqh.
-    font_height_ratio=.036, landscape_font_height_ratio=.0502,
+    # Readable on a phone in both orientations; Playfair keeps the emphasis.
+    font_height_ratio=.05, landscape_font_height_ratio=.067,
     clause_char_limits=(6, 35), sentence_boundaries_only=True,
     isolated_word_grammar=True,
     # Segment box top-left at 6% of the width and 55% of the height.
