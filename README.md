@@ -109,10 +109,10 @@ NORMAL is a product mode; CREATIVE renders one explicitly selected template.
 | `normal-subtitle` | Restrained body typography, conventional safe placement | Normal mode |
 | `redline_kinetic` | Face-side kinetic support/hero text with a red key word | Revision 8 |
 | `sara` | IM Fell English with a shade, grey haze and black bloom, balanced rows, per-word fade | Revision 3, conditionally accepted |
-| `milo` | Lobster small words over a giant Difference-blended Anton last word | Experiment (Studio and CLI) |
+| `milo` | Larger Lobster support over a solid-white Anton last word | Experiment (Studio and CLI) |
 | `ezra` | Left-aligned Inter lines around one isolated Playfair Display word | Experiment (Studio and CLI) |
 | `glow_script` | VEED-style glowing white Inter line beside or over the speaker with an occasional Pinyon Script word | Experiment (Studio and CLI) |
-| `pastor` | A huge yellow Anton headline on every block over short lower-case support, top of frame | Experiment (Studio and CLI) |
+| `pastor` | Yellow Anton headlines on about one block in three over white support, calm spoken-onset fades | Experiment (Studio and CLI) |
 
 Template details, revisions and known limitations live in
 [Current templates](docs/TEMPLATES.md).

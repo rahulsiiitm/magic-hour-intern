@@ -182,15 +182,14 @@ EXPERIMENTAL_TEMPLATE_IDS = ("milo", "ezra", "glow_script", "pastor")
 # against the reference preview plus human review pass, otherwise DELETE.
 TEMPLATE_CATALOG["milo"] = CaptionTemplateSpec(
     "milo", CAPTION_STYLE_PRESETS[CaptionStylePresetName.MILO], "Milo",
-    version=3, listed=True, max_lines=4, landscape_face_side=True,
-    # Plain rows: .2em flex column gap over Lobster's .217em space x .9.
-    composition=CaptionCompositionPolicy(word_spacing_multiplier=1.024),
+    version=4, listed=True, max_lines=4, landscape_face_side=True,
+    # Natural centered support spacing; no space-between expansion.
+    composition=CaptionCompositionPolicy(word_spacing_multiplier=.9),
     default_placement=PlacementPolicyType.MIDDLE_CENTER_SAFE,
     preferred_regions=("middle-center", "bottom-center"),
-    # 3.5cqh is the portrait reference. Landscape keeps the V3 profile's
-    # landscape/portrait height proportion (.060/.043), as Sara and Ezra do.
-    font_height_ratio=.035, landscape_font_height_ratio=.0488,
-    clause_char_limits=(0, 35), anchor_word_grammar=True,
+    # Phone-readable support; the Anton anchor keeps its relative hierarchy.
+    font_height_ratio=.05, landscape_font_height_ratio=.067,
+    clause_char_limits=(0, 24), max_block_words=4, anchor_word_grammar=True,
     # The segment box (with its .1em top padding) starts at 60% of the height;
     # the planner anchors the first row's line box, .1 x 3.5% lower.
     reading_line_placement=True, reading_line_anchor=("top", .6035), hold_gap_seconds=1.,
@@ -205,22 +204,20 @@ TEMPLATE_CATALOG["milo"] = CaptionTemplateSpec(
 
 # Experiment (tscaps reference recreation). Owner: Ezra template thread.
 # Recreates tscaps templates/ezra (MIT): template.json and style.scss at commit
-# 9a34f7e. Status: experiment (Studio and CLI). Revision 2 changes
-# landscape only: larger type and Milo's face-side composition policy.
+# 9a34f7e. Revision 3 improves phone readability in both orientations.
 # Exit: PROMOTE into LAUNCH_TEMPLATE_IDS after the template-window benchmark
 # against the reference preview plus human review pass, otherwise DELETE.
 TEMPLATE_CATALOG["ezra"] = CaptionTemplateSpec(
     "ezra", CAPTION_STYLE_PRESETS[CaptionStylePresetName.EZRA], "Ezra",
-    version=2, listed=True, max_lines=6, landscape_face_side=True,
+    version=3, listed=True, max_lines=6, landscape_face_side=True,
     # Words are inline blocks .08em margins apart (.16em): .692 of the
     # .9 x .257em measured Inter space.
     composition=CaptionCompositionPolicy(word_spacing_multiplier=.692),
     default_placement=PlacementPolicyType.MIDDLE_CENTER_SAFE,
     preferred_regions=("middle-center", "bottom-center"),
     # template.json: bare boundary splitter (sentence mode), then 6-35 chars.
-    # 3.6cqh is the portrait reference. Landscape keeps the V3 profile's
-    # landscape/portrait height proportion (.060/.043), not the raw cqh.
-    font_height_ratio=.036, landscape_font_height_ratio=.0502,
+    # Readable on a phone in both orientations; Playfair keeps the emphasis.
+    font_height_ratio=.05, landscape_font_height_ratio=.067,
     clause_char_limits=(6, 35), sentence_boundaries_only=True,
     isolated_word_grammar=True,
     # Segment box top-left at 6% of the width and 55% of the height.
@@ -234,37 +231,27 @@ TEMPLATE_CATALOG["ezra"] = CaptionTemplateSpec(
         provenance=MotionProvenance(source="preset", reasons=("template:ezra",))),
 )
 
-# Experiment. Owner: Pastor template thread. Redline revision 8 speech
-# grammar (segmentation, acoustic phrase stress, punch splits, per-word onset
-# reveal) with its own look: every block's stressed (else strongest) content
-# word, plus one adjacent content word, as a huge upper-case Anton headline in
-# yellow; the rest as short lower-case support beneath it (filler blocks join
-# a neighbour), held on a top reading line that moves only for verified
-# face/occupancy conflicts. Headline words pop in from below. Revision 2:
-# headline on every block, fitted to the frame width; larger support.
-# Revision 3: larger landscape type and close-up face-side fit.
-# Status: experiment (Studio and CLI).
-# Exit: PROMOTE into LAUNCH_TEMPLATE_IDS after the template-window benchmark
-# plus human review pass, otherwise DELETE the entry, preset, palette, motion
-# preset and treatment.
+# Experiment. Owner: Pastor template. Revision 4 retains yellow Anton over
+# Montserrat support, headlines on about one block in three and calm spoken fades.
+# Exit: promote after matched-window human acceptance, otherwise delete.
 TEMPLATE_CATALOG["pastor"] = replace(
     TEMPLATE_CATALOG["redline_kinetic"], template_id="pastor", label="Pastor",
     preset=CAPTION_STYLE_PRESETS[CaptionStylePresetName.PASTOR],
-    version=3, palette_id=PaletteId.PASTOR_YELLOW, max_lines=3,
-    # Anton's narrow space nearly closes when two headline words pop; 1.3x
-    # keeps them apart through pastor_pop's 1.04x overshoot.
-    composition=CaptionCompositionPolicy(word_spacing_multiplier=1.3),
+    version=4, palette_id=PaletteId.PASTOR_YELLOW, max_lines=3,
+    # Natural word spacing; opacity-only motion cannot collide on overshoot.
+    composition=CaptionCompositionPolicy(word_spacing_multiplier=1.),
     default_placement=PlacementPolicyType.MIDDLE_CENTER_SAFE,
     preferred_regions=("middle-center",),
     kinetic_grammar=False, stressed_headline_grammar=True, block_readability=True,
+    font_height_ratio=.05, landscape_font_height_ratio=.067,
     reading_line_placement=True, reading_line_anchor=("top", .07),
     # The top band is where faces are: any real overlap moves the block.
     reading_line_face_overlap=.01,
     # Landscape: beside the speaker when a face blocks the top line.
     landscape_face_side=True,
-    keyframe_motion="pastor_pop",
-    # The headline pops in when its block starts, even before it is spoken.
-    primary_at_block_start=True,
+    keyframe_motion="pastor_fade",
+    # Headlines reveal on their spoken word, never early.
+    primary_at_block_start=False,
     motion=MotionStylePlan(caption_enter_enabled=False,
         caption_enter_scale_start=1., caption_enter_y_offset_ratio=0.,
         word_reveal_duration_ms=40., highlight_reveal_duration_ms=40.,
@@ -282,14 +269,14 @@ TEMPLATE_CATALOG["pastor"] = replace(
 # export, otherwise DELETE.
 TEMPLATE_CATALOG["glow_script"] = CaptionTemplateSpec(
     "glow_script", CAPTION_STYLE_PRESETS[CaptionStylePresetName.GLOW_SCRIPT], "Glow Script",
-    version=1, listed=True, max_lines=1,
+    version=2, listed=True, max_lines=1,
     # Tight word gaps, as the reference's tracked-in lines.
     composition=CaptionCompositionPolicy(word_spacing_multiplier=.8),
     default_placement=PlacementPolicyType.MIDDLE_CENTER_SAFE,
     preferred_regions=("middle-center", "bottom-center"),
-    # Reference line widths at 720p match Inter at 6.1% of the height.
+    # Revision 2 raises landscape body size for inline phone viewing.
     # Portrait: 4.5% reads at phone size; long lines wrap into two rows.
-    font_height_ratio=.045, landscape_font_height_ratio=.061,
+    font_height_ratio=.045, landscape_font_height_ratio=.067,
     # Phrase/punctuation blocks of at most 5 words on one line.
     clause_char_limits=(0, 26), max_block_words=5, script_word_grammar=True,
     # Landscape: beside the speaker's face (Sara/Redline face-side policy),
@@ -299,10 +286,10 @@ TEMPLATE_CATALOG["glow_script"] = CaptionTemplateSpec(
     reading_line_placement=True, reading_line_anchor=("center", .5), reading_line_face_column=True,
     landscape_face_side=True, hold_gap_seconds=1.,
     frame_exact_export=True,
-    # Body words pop in on their onset; the script word fades in over 70 ms.
+    # Body and occasional script words fade in over 70 ms.
     motion=MotionStylePlan(caption_enter_enabled=False,
         caption_enter_scale_start=1., caption_enter_y_offset_ratio=0.,
-        word_reveal_duration_ms=0., highlight_reveal_duration_ms=70.,
+        word_reveal_duration_ms=70., highlight_reveal_duration_ms=70.,
         normal_reveal_scale=1., highlight_reveal_scale=1.,
         highlight_reveal_kind="fade", word_reveal_delay_ms=0, perceptual_word_offset_ms=0,
         provenance=MotionProvenance(source="preset", reasons=("template:glow_script",))),

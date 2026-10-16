@@ -10,10 +10,10 @@ The public renderer-generation selector has been removed.
 | `normal-subtitle` | Restrained body typography and conventional safe placement | Stable: conventional Normal mode |
 | `redline_kinetic` | Subject-aware placement, kinetic support/hero treatment and red accent | Conditional: revision 8; bounded placement fallbacks; product acceptance pending |
 | `sara` | tscaps Sara recreation: IM Fell English, glow stack, balanced rows, per-word fade | Conditional: revision 3 design accepted; not production certified |
-| `milo` | tscaps Milo recreation: Lobster small words over a giant Anton difference-blended last word; landscape face-side composition | Conditional: revision 3 (readability); Studio and CLI; not production certified |
-| `ezra` | tscaps Ezra recreation: left-aligned Inter lines around one isolated Playfair Display word; landscape face-side composition | Conditional: revision 2 experiment; Studio and CLI; acceptance pending |
-| `glow_script` | VEED glow + script word recreation: one centred white Inter Bold line with a black bloom and an occasional Pinyon Script word | Conditional: revision 1 experiment; Studio and CLI; human review against the VEED export pending |
-| `pastor` | A huge yellow Anton headline on every block over short lower-case support, top reading line, pop-from-below headline motion | Conditional: revision 3 experiment; Studio and CLI; a block spanning a cut from forbidden burned-in text can still cover the face |
+| `milo` | tscaps Milo recreation: Larger Lobster support over a solid-white Anton last word; landscape face-side composition | Conditional: revision 4 readability pass; final human acceptance pending |
+| `ezra` | tscaps Ezra recreation: left-aligned Inter lines around one isolated Playfair Display word; landscape face-side composition | Conditional: revision 3 readability pass; final human acceptance pending |
+| `glow_script` | VEED glow + script word recreation: one centred white Inter Bold line with a black bloom and an occasional Pinyon Script word | Conditional: revision 2 readability pass; final human acceptance pending |
+| `pastor` | Yellow Anton headlines on about one block in three over white support, spoken-onset fades | Conditional: revision 4 readability pass; final human acceptance pending; cut-spanning occupancy limitation remains |
 
 Status vocabulary: **stable** describes the established conventional mode;
 **conditional** requires the stated review or content constraints; **unstable**
@@ -363,112 +363,90 @@ Recreates tscaps `templates/milo` (MIT, commit 9a34f7e: `template.json`,
 `style/anchor_word_treatments.py`; preset `MILO`; motion preset
 `milo_entrance`.
 
-- Type: Lobster (OFL, bundled) at 3.5% of frame height in portrait with
-  synthetic bold (Lobster ships one weight; the reference requests 600, which
-  Chromium fakes by stroking the outline 1/24 of the size wide at 9 px, easing
-  to 1/32 at 36 px and above, half on each side) and a `0 .04em .22em` black
-  70% shadow. No outline, glow or backing. Landscape uses 4.88% of frame
-  height: the V3 profile's landscape/portrait proportion (.060/.043), as Sara
-  and Ezra; the raw 3.5cqh reads too small on landscape video.
+**Revision 4 — conditional; founder readability pass, final human acceptance pending.**
+Revision 4 departs from the reference's sizes, spacing, blending and motion for
+phone readability (the founder review found the small words too small, the
+gaps too wide and the grey difference-blended anchor hard to read). Lobster
+support was kept after comparing enlarged Lobster with Inter SemiBold
+(`candidate-milo-inter`); its connected strokes remain a phone-size compromise.
+
+- Type: Lobster (OFL, bundled) at 5% of frame height in portrait and 6.7% in
+  landscape (revision 3: 3.5% / 4.88%), with synthetic bold (Lobster ships one
+  weight; the reference requests 600, which Chromium fakes by stroking the
+  outline 1/24 of the size wide at 9 px, easing to 1/32 at 36 px and above,
+  half on each side). A soft black shadow (alpha 230, .025em offset, .09em
+  blur); no outline, glow or backing.
 - Anchor word: always the block's last word, when the block has 2+ words and
-  it has 3+ characters. Anton, upper case, `clamp(2, 27 / chars, 4.5)` em, white
-  with a per-word difference blend (`ResolvedWordStyle.blend_mode`), so the
-  letters show the inverted video. Revision 3: the anchor keeps the template's
-  soft black shadow on the normal layer, so inverted letters keep a dark edge
-  on mid-grey video where the inversion alone turns grey (the reference has
-  no anchor shadow). Small words share one size,
-  `clamp(.3, clamp(2L, 27, 4.5L) / (block chars - L), 1)` em, wrap within the
-  anchor's width and are spread across it (`justify` rows); each row uses its CSS
-  line box (`line_box_em`, line-height 1.1 small / .95 anchor). Other blocks are
-  one plain centred Lobster row with .2em gaps that never wraps (scaled only
-  to fit the safe area). A row containing one word has a minimum authored size
-  of 4.5% of frame height, including a single small support word above the anchor.
-  Small words never go below .7em (revision 3, both orientations; revision 2
-  applied this in landscape only): below it they keep .7em and wrap into
-  balanced rows within the anchor width (`anchor-word:min-small`), where the
-  reference's .3em floor left top-line words about 1% of the frame tall.
-- The difference blend is always on: the anchor always shows the inverted
-  video, and the readability pass adds no adaptive shadow, edge, backing or
-  solid-fill fallback (the constant anchor shadow above is part of the look) (the shadow and the blend are the template's own
-  readability device), so the look never switches per word or shot.
-- Segmentation: clause punctuation then at most 35 characters; trailing
-  `. , ; : …` removed for display; gap-free 1 s hold; the whole block shows at
-  its start.
-- Motion: ordinary blocks rise .1em from .5 opacity over 250 ms. The first
-  block and any block after a 1 s speech gap slide instead: small words from
-  1.5em left, the anchor from 1.5em right (of each word's own size), 400 ms.
+  it has 3+ characters. Anton, upper case, `clamp(2, 27 / chars, 4.5)` em,
+  solid white with normal blending (revision 3 used a difference blend, which
+  turned grey on mid-tone video). An anchor wider than the safe canvas is
+  fitted on its own first (`anchor-word:canvas-fit`) so final containment
+  does not shrink the support with it.
+- Support words: one size, never below 1em of the support size (revision 3:
+  .7em); when the reference formula would shrink them they wrap into balanced
+  rows within the anchor's width (`anchor-word:min-small`). Rows are centred
+  with natural word gaps (word spacing .9, revision 3: 1.024 justified across
+  the anchor). Each row uses its CSS line box (`line_box_em`, line-height 1.1
+  small / .95 anchor). Other blocks are one plain centred Lobster row. A row
+  containing one word has a minimum authored size of the shared readable floor
+  (`anchor-word:single-line-minimum`).
+- Segmentation: clause punctuation, then at most 24 characters and four words
+  (revision 3: 35 characters); trailing `. , ; : …` removed for display;
+  gap-free 1 s hold; the whole block shows at its start. Word times are unchanged.
+- Motion: every block fades from .65 to 1 opacity over 120 ms at block start,
+  breathing points included. No slide, rise, scale or overshoot (revision 3
+  slid small words and the anchor 1.5em in from opposite sides), so no
+  entrance travel is reserved.
 - Placement: the reading-line planner with the segment top at 60% of the
   height, moving only for verified conflicts, inside platform safe areas.
-  Final geometry approval measures the settled block only
-  (`fit_rest_only`), so the off-safe-area entrance is clipped by the frame
-  instead of shrinking the caption.
 
-Revision 2, landscape only (portrait output is frame-identical to revision 1):
+Landscape face-side composition (`landscape_face_side`,
+`anchor_word_treatments.plan_anchor_word_face_side`):
 
-- Face-side composition (`landscape_face_side`,
-  `anchor_word_treatments.plan_anchor_word_face_side`): per shot epoch of the
-  existing fixed-composition face-side planner (Redline/Sara evidence, shot
-  stability, face clearance, occupancy exclusions, motion reservation), the
-  whole measured composition goes beside the face at 1, .9 or .8 uniform scale
-  when every block of the epoch fits; otherwise the epoch keeps the revision 1
-  reading line. Each block records `milo:face-side:<scale>` or
+- Per shot epoch of the existing fixed-composition face-side planner
+  (Redline/Sara evidence, shot stability, face clearance, occupancy
+  exclusions), the whole measured composition goes beside the face at its
+  authored size when every block of the epoch fits; otherwise the epoch keeps
+  the reading line. Revision 4 no longer shrinks the composition to .9 or .8
+  to fit a pocket. Each block records `milo:face-side:<scale>` or
   `milo:reading-line:<reason>`.
 - No active-speaker evidence exists in this pipeline, so an epoch with more
   than one confident face (`multiple-faces`) keeps the reading line rather than
   assuming the largest face speaks.
-- Entrance travel is reserved toward the face (small words from the left when
-  text is right of the face, the anchor from the right when it is left of it);
-  travel toward the frame edge is clipped by the frame, as in the reference.
-- Portrait: em-relative entrance travel stops at the platform safe area, so the
-  anchor never slides under the right-hand action buttons.
-- A face-side epoch is refused (`anchor-contrast`) when the difference-blended
-  anchor would sit on mid-grey (|255 - 2B| < 64 over more than 40% of its row,
-  and 15 points worse than the reading line): a white difference anchor turns
-  grey there.
+- The revision 2–3 `anchor-contrast` refusal is removed with the difference blend.
 
-Status: revision 2 is DESIGN COMPLETE with CONDITIONAL ACCEPTANCE after
-review of the five comparison sheets (2026-10-10); it is not certified for
-unrestricted production. Face-side coverage must not be raised for the metric's
-sake; the conservative placement and contrast decisions are part of the
-accepted design. Known limitations on the review clips:
+Larger type lowers face-side coverage: Milo's composition needs more room than
+Redline's short blocks, and a readable reading line is preferred over a shrunken
+face-side block. Milo has no exit animation (blocks cut at their gap-free hold,
+as in the reference).
 
-- Tom close-up keeps the reading line: beside the face the white difference
-  anchor would sit on the mid-grey wall and lose contrast.
-- Tom wide keeps the reading line: two people are in shot and no reliable
-  active-speaker evidence exists.
-- Milo's roughly 12em composition, entrance travel and difference blend need
-  more room and contrast than Redline's short blocks, so face-side coverage is
-  naturally lower than Redline's.
-- Milo has no exit animation (blocks cut at their gap-free hold, as in the
-  reference); every settled state stays inside the frame, and entrance travel
-  toward the frame edge is clipped by the frame.
-
-Deviations from the reference, all deliberate: slides start at .5 opacity
-(sampler speech policy) instead of 0; the anchor's -.01em tracking is not
-applied; the shadow uses one offset on both axes; production safe areas can
-shrink very wide anchors in portrait (about 20% for a 6-letter word on
-720x1280) and lift blocks off the platform bottom band; verified conflicts can
-move a block.
+Deviations from the reference, all deliberate: revision 4 sizes, spacing,
+segmentation, solid anchor and fade motion above; the anchor's -.01em tracking
+is not applied; the shadow uses one offset on both axes; production safe areas
+can shrink very wide anchors in portrait and lift blocks off the platform bottom
+band; verified conflicts can move a block.
 
 Evaluation: `benchmarks/evaluations/captions/milo_rev1.json` and
-`milo_rev2.json`; renders under
-`benchmarks/generated/milo/` (ignored). Exit: PROMOTE into
-`LAUNCH_TEMPLATE_IDS` after human review of those renders against tscaps
-references, otherwise DELETE the entry, preset, motion preset and treatment.
+`milo_rev2.json`; renders under `benchmarks/generated/` (ignored). Exit:
+PROMOTE into `LAUNCH_TEMPLATE_IDS` after human review of phone-size renders,
+otherwise DELETE the entry, preset, motion preset and treatment.
 
 ## Ezra (tscaps reference recreation, experiment)
 
 Recreates tscaps `templates/ezra` (MIT, commit 9a34f7e: `template.json`,
 `style.scss`) on the CreativePlan pipeline. Owner module:
 `style/isolated_word_treatments.py`; preset `EZRA`; motion preset
-`ezra_entrance`. Portrait is the reference; revision 2 changes landscape only
-(see below).
+`ezra_entrance`.
 
-- Type: Inter Regular (bundled 28pt optical cut; Chrome's automatic optical
-  size clamps to the axis maximum at these sizes) at 3.6% of frame height in
-  portrait and 5.02% in landscape (revision 2, see below),
-  `#f5f0d0`. Every word carries `0 .03em .25em` black over a wide
-  `0 0 .5em` black haze at 21.25%; no outline, glow or backing.
+**Revision 3 — conditional; founder readability pass, final human acceptance pending.**
+Revision 3 changes both orientations for phone readability (the founder review
+found the thin cream body too small).
+
+- Type: Inter SemiBold (bundled 28pt optical cut), pure white, at 5% of frame
+  height in portrait and 6.7% in landscape (revision 2: Inter Regular,
+  `#f5f0d0`, 3.6% / 5.02%). Every word carries `0 .03em .25em` black over a
+  black haze of alpha 190 and .12em blur (revision 2: 21.25% at .25em, the
+  reference value); no outline, glow or backing.
 - Segmentation: sentence punctuation only (a bare tscaps `boundary` splitter
   defaults to sentence mode), then 6-35 characters; gap-free 1 s hold.
 - Isolated word (`isolated-word` line splitter): the latest word, never the
@@ -487,159 +465,123 @@ Recreates tscaps `templates/ezra` (MIT, commit 9a34f7e: `template.json`,
 - Placement: the reading-line planner with the segment's top-left at 6% of the
   width and 55% of the height (`reading_line_left`), moving only vertically
   for verified conflicts. Only the platform's left inset bounds the left edge.
-- Motion: each word enters at its own onset. Small words scale from 1.05
-  (bottom-left origin in the reference) over 120 ms; the big word slides in
-  from one frame width to the left (`dx_frame`) over 200 ms; both
-  `cubic-bezier(.25, .46, .45, .94)`. Frame-relative travel is not reserved by
-  placement; it is clipped by the frame, and final geometry approval measures
-  the settled block only.
+- Motion: each word fades from .65 to 1 over 120 ms at its own spoken onset.
+  The reference's 1.05 small-word scale and the big word's frame-wide slide
+  are removed, so no entrance travel is reserved.
 
-Revision 2, landscape only (portrait output is unchanged):
+Landscape face-side composition (`landscape_face_side`,
+`isolated_word_treatments.plan_isolated_word_face_side`), with Milo's evidence
+policy: per shot epoch of the shared fixed-composition face-side planner (shot
+stability, face clearance, occupancy exclusions), the whole measured
+composition goes beside the single confident face when every block of the
+epoch fits, first with the reference wrap and then with the small lines wrapped
+at 40%, 34% or 28% of the width (sizes never change). Otherwise the epoch keeps
+the bottom-left reading line. Accepted blocks share the top-left corner of the
+epoch's verified largest box, so line starts never jump within an epoch. Each
+block records `ezra:face-side[:wrap=<ratio>]` or `ezra:reading-line:<reason>`
+(`no-reliable-face`, `does-not-fit-beside-face`, `multiple-faces`,
+`degraded`). Larger type can lower face-side coverage; a readable lower line is
+preferred over miniature type in a close-up pocket.
 
-- Size: 5.02% of frame height, the V3 profile's landscape/portrait proportion
-  (.060/.043) applied to the reference, as for Sara; the reference's 3.6cqh is
-  about 39 px at 1080p and unreadable at phone size.
-- Face-side composition (`landscape_face_side`,
-  `isolated_word_treatments.plan_isolated_word_face_side`), with Milo
-  revision 2's evidence policy: per shot epoch of the shared fixed-composition
-  face-side planner (shot stability, face clearance, occupancy exclusions,
-  motion reservation), the whole measured composition goes beside the single
-  confident face when every block of the epoch fits, first with the reference
-  wrap and then with the small lines wrapped at 40%, 34% or 28% of the width
-  (sizes never change). Otherwise the epoch keeps the bottom-left reading line
-  of revision 1. Accepted blocks share the top-left corner of the epoch's
-  verified largest box (the planner would centre each block in it), so line
-  starts never jump within an epoch. Each block records
-  `ezra:face-side[:wrap=<ratio>]` or
-  `ezra:reading-line:<reason>` (`no-reliable-face`, `does-not-fit-beside-face`,
-  `multiple-faces`, `degraded`).
-- The small words' 1.05 entrance scale is reserved toward the top and right;
-  the big word's frame-wide slide is not reserved and is clipped by the frame,
-  as in the reference. A block right of the face slides in from the right edge
-  instead (`mirror_frame_travel`), so the entrance never crosses the speaker.
-
-Deviations from the reference, all deliberate: entrances start at the
-readable-onset opacity (.5) instead of 0; word scaling uses the renderer's
-origin, not the bottom-left corner; shadow and haze radii follow the base size,
+Deviations from the reference, all deliberate: revision 3 weight, colour,
+sizes, haze and fade motion above; shadow and haze radii follow the base size,
 so the big word's are smaller than the reference's; final geometry approval
 keeps shadow support inside the platform left inset, which moves portrait
-blocks about 1.5-2% of the width right on 720-wide clips.
+blocks slightly right on 720-wide clips.
 
 Evaluation: `benchmarks/evaluations/captions/ezra_rev1.json` and
-`ezra_rev2.json`; renders under
-`benchmarks/generated/ezra/` (ignored). Exit: PROMOTE into
-`LAUNCH_TEMPLATE_IDS` after human review of those renders against tscaps
-references, otherwise DELETE the entry, preset, motion preset and treatment.
+`ezra_rev2.json`; renders under `benchmarks/generated/` (ignored). Exit:
+PROMOTE into `LAUNCH_TEMPLATE_IDS` after human review of phone-size renders,
+otherwise DELETE the entry, preset, motion preset and treatment.
 
 ## Pastor (experiment)
 
 Owner module: `style/stressed_headline_treatments.py`; preset `PASTOR`;
-palette `PASTOR_YELLOW`; motion preset `pastor_pop`. The look follows the
-Pastor row of the project's caption-style comparison sheet; the headline motion
-borrows Submagic's newer Hormozi entrance. It is not a frame-matched
-reference recreation.
+palette `PASTOR_YELLOW`; motion preset `pastor_fade`. The look follows the
+Pastor row of the project's caption-style comparison sheet. It is not a
+frame-matched reference recreation.
+
+**Revision 4 — conditional; founder readability pass, final human acceptance pending.**
+Revision 4 removes the pop-in motion and the headline on every block, which the
+founder review found distracting and flash-like.
 
 - Speech grammar is Redline revision 8's: segmentation (weak boundary words,
   four-word blocks, released hanging words), acoustic phrase stress
-  (`apply_redline_phrase_stress`, including its `stress:unavailable` semantic
-  fallback), the landing punch split and onset-locked per-word reveal (no
-  perceptual offset) for support words. Word objects and timestamps never
-  change.
-- Headline timing (revision 2, chosen in review): the headline pops in on its
-  block's first onset, even before it is spoken, so every block shows its big
-  word for the whole block (`primary_at_block_start`, applied by
-  `keyframe_sampling.animate_caption_states`). Support words keep their
-  spoken onsets.
-- Every block has a headline (revision 2). It leads with the block's stress
-  winner when that is a content word; otherwise with the block's strongest
-  content word (measured word prominence, then length). Function words
-  (articles, pronouns, auxiliaries, prepositions, fillers) never headline;
-  weak words such as "anyone", "everything", "new" or "first"
-  (`WEAK_HEADLINE_WORDS`) do only when the block has no content word. One
-  adjacent word joins when both are eligible, at least one is a content word
-  and together they have at most 14 letters ("BREAK HABITS", "FIRST CAR"). A
-  pair that would fall below twice the support size drops its companion back
-  to support. Redline's rare hero blocks (10%, 6 s apart) are labelled `HERO`
-  and sized like every other headline.
+  (`apply_redline_phrase_stress`) and onset-locked per-word reveal (no
+  perceptual offset). Word objects and timestamps never change.
+- Headlines are moderate (`select_headline_blocks`): about one block in three.
+  A candidate block's headline (`headline_key`: the phrase stress winner when it
+  is a content word, else the block's strongest measured content word) is a
+  content word with stress evidence: a phrase winner in the block, or a measured
+  score for that word (one spoken phrase often spans several blocks).
+  Candidates rank by Redline hero status, then phrase winners, then the
+  headline's measured stress, then its length; each headline keeps at least
+  three blocks (`HEADLINE_BLOCK_INTERVAL`) and two seconds
+  (`HEADLINE_MIN_GAP_SECONDS`) from every other, so a giant word never swaps in
+  on consecutive blocks. One adjacent eligible word may join it while the pair
+  keeps twice the support size ("GOOD HABITS"). Redline heroes are labelled
+  `HERO`, other headlines `ACCENT`; all are sized alike. Blocks without stress
+  evidence never headline. Every other block is support only. Revision 3 gave
+  every block a headline; the first revision 4 draft kept only Redline's 10%
+  hero budget, which left about one headline per 12-second clip.
 - Filler: a block with no eligible word ("that we,", "I can say,") joins the
   following block's support (else the previous block's, preferring a
   neighbour with a headline) across a pause of at most .6 s while the merged
-  block stays at most 7 words (`pastor:merged-filler`). Filler that cannot
-  merge stays alone as support only.
+  block stays at most four words (revision 3: seven; `pastor:merged-filler`).
+  Filler that cannot merge stays alone as support only.
 - Headline size: bundled Anton, upper case, always full `#F2E14C`, fitted so
   the headline row spans 85% of the frame width in portrait (50% in
-  landscape, revision 3), never wider than the platform-safe canvas and never taller than
-  15% of the frame height (short words are height-capped). In portrait the
-  canvas is the platform action-rail inset (12% each side with no
-  `--preset`), not the generic 15% portrait margin, so the widest headline is
-  about 76% of the width. It sits on its own upper row and is the caption's
-  primary span.
-- Support: every other word, in spoken order, beneath the headline (.3em
-  gap) in bundled Montserrat SemiBold at 1.4x the revision 1 size
-  (`font_size_multiplier=.9`; 1.3x larger again in landscape,
-  `LANDSCAPE_SUPPORT_GROWTH`, revision 3), lower case (display only, via
-  `ResolvedWordStyle.lowercase`, preserving the pronoun `I` and its contractions),
-  near-white soft yellow `#FBF4D2`. Support before and after the headline uses
-  separate rows so disconnected parts of a phrase cannot read as one sentence. Support
-  wider than the canvas wraps into two balanced rows; a too-wide headline
-  shrinks on its own (down to 50%) before the whole block shrinks.
-- Readability: a slight soft shadow; no outline, glow or backing. Contrast uses
-  Redline's large-display policy.
+  landscape), never wider than the platform-safe canvas and never taller than
+  18% of the frame height (revision 3: 15%; raised to keep the hierarchy over
+  larger support). It sits on its own upper row and is the caption's primary
+  span; a too-wide headline shrinks on its own (down to 50%) before the whole
+  block shrinks.
+- Support: bundled Montserrat SemiBold, pure white (revision 3: `#FBF4D2`), at
+  5% of frame height in portrait and 6.7% in landscape (replacing the
+  profile-derived size and revision 3's 1.3x landscape growth), lower case
+  (display only, via `ResolvedWordStyle.lowercase`, preserving the pronoun `I`
+  and its contractions). Support before and after the headline uses separate
+  rows. Support wider than the canvas wraps into two balanced rows. Word
+  spacing is 1.0 (revision 3: 1.3, which only protected the pop overshoot).
+- Readability: a soft black shadow (alpha 230, .025em offset, .09em blur;
+  revision 3: alpha 150); no outline, glow or backing. Contrast uses Redline's
+  large-display policy.
 - Placement: the reading-line planner with the block's top edge at 7% of the
-  height, clamped inside the platform safe area (12% with no `--preset`, 8% for
-  TikTok/Shorts), moving only vertically for verified
-  face/occupancy conflicts. The authored edge is held using each block's actual
-  measured size (below-face blocks hold their bottom edge and face-side blocks
-  their centre); the final position stays held until a scene cut or a verified face/source-text
-  conflict, including after landscape face-side adaptation. Any overlap above 1% of a confident face box is a
-  conflict (`reading_line_face_overlap`; other reading-line templates keep the
-  planner's 20%), so in portrait the block drops below a face in the top band.
-  When every position on the line conflicts (a close-up whose face fills the
-  band), the shot-locked line takes the position covering the least face area
-  among those without hard occupancy (`<conflict>-least-bad`, degraded), not
-  the top line over the forehead. Hard occupancy still outranks the face: a
-  block spanning a cut from a shot whose burned-in text forbids every lower
-  position keeps the clear top line even if it covers the face after the cut.
-  Filler and headline stay in one block; the support rows are lower in frame
-  only within it.
+  height, clamped inside the platform safe area, moving only vertically for
+  verified face/occupancy conflicts, held until a scene cut or a verified
+  face/source-text conflict. Any overlap above 1% of a confident face box is a
+  conflict (`reading_line_face_overlap`), so in portrait the block drops below a
+  face in the top band. When every position conflicts, the shot-locked line
+  takes the position covering the least face area among those without hard
+  occupancy (`<conflict>-least-bad`, degraded). Hard occupancy still outranks
+  the face: a block spanning a cut from a shot whose burned-in text forbids
+  every lower position keeps the clear top line even if it covers the face
+  after the cut.
 - Landscape (`landscape_face_side`,
   `stressed_headline_treatments.plan_stressed_headline_face_side`): a shot
-  epoch whose top-line blocks a face pushed off (a `face-occlusion` shift, the
-  line held after one, or a close-up: no conflict-free position on the line
-  while a face is present; occupancy shifts do not count) goes beside the
-  speaker instead of dropping over the body. It uses the shared
-  fixed-composition face-side planner (shot epochs, facing side else the
-  opposite side, face clearance, occupancy exclusions, `pastor_pop` motion
-  reserved in headline em), refitting every block of the epoch to 45%, 40% or
-  34% of the frame width. The epoch moves only when every block fits beside
-  the single confident face, support keeps at least 90% of its size and the
-  headline stays at least twice the support. Otherwise it keeps the reading
-  line. In a close-up epoch support may shrink to 60% of its authored size
-  at any width; if it still does not fit, it tries 28% down to 18% of the
-  frame width in 1% steps, shrinking every role of the block together, never
-  below the readable type floor (`font-below-readable-floor`). If nothing
-  fits beside the face, the planner's verified lower band (clear of faces and
-  source text) is used at the same limits (`pastor:close-up-band`). The
-  headline keeps twice the support, or its authored ratio when a long
-  height-capped headline was already closer. A block whose frames hold two
-  confident faces (typically one spanning a cut into a wide shot) keeps the
-  reading line on its own (`pastor:reading-line:ambiguous-speaker`) rather
-  than holding its whole epoch off the speaker's side. Each block records
-  `pastor:face-side:width=<ratio>` or `pastor:reading-line[:<reason>]`.
-  Portrait is unchanged.
+  epoch whose top-line blocks a face pushed off goes beside the speaker
+  instead, using the shared fixed-composition face-side planner and refitting
+  every block of the epoch to 45%, 40% or 34% of the frame width, then the
+  close-up fallbacks (narrower widths, then the verified lower band,
+  `pastor:close-up-band`). Type never goes below 6.5% of the frame height in
+  landscape (`font-below-readable-floor`; the shared 4.5% floor is unchanged
+  for other templates). A block whose frames hold two confident faces keeps
+  the reading line (`pastor:reading-line:ambiguous-speaker`). Each block
+  records `pastor:face-side:width=<ratio>` or `pastor:reading-line[:<reason>]`.
 - Persistent source text uses the shared sampled-luma occupancy detector,
   including burned-in subtitles and overlay cards. Unsampled brief overlays
-  remain a detection limit; infeasible face/text layouts report degraded placement.
-- Motion (`pastor_pop`): each headline word scales .7 -> 1.04 -> 1 at full
-  opacity (the yellow is never dimmed) while rising .35em with a slight
-  upward overshoot, 220 ms from the block's first onset; support words fade from .65
-  over 80 ms. The headline row renders above earlier-spoken support, so the
-  sampler maps the caption's primary span to rendered word order
-  (`keyframe_sampling._rendered_primary_span`; revision 1 popped the wrong
-  words when the headline was not spoken first). Final geometry approval
-  measures the settled block (`fit_rest_only`); the plan exports frame-exact.
-  Word spacing is 1.3x so two headline words stay apart through the
-  overshoot (a 1.08x peak ran them together).
+  remain a detection limit; infeasible face/text layouts report degraded
+  placement.
+- Motion (`pastor_fade`): every word, headline included, fades from .65 to 1
+  over 120 ms at its own spoken onset. No scale, rise, spring or overshoot, and
+  the headline no longer appears before it is spoken (revision 3 popped it in
+  at block start).
+
+Known limitation: in a landscape close-up, a headline block can be too large for
+the pocket beside the face, so the whole shot keeps a held lower line below the
+face (degraded, `shot-has-no-clear-face-position`). On the clean Tom review
+window this applies to 9 of 11 blocks; the text stays readable and clear of the
+face but overlaps the microphone.
 
 Exit: PROMOTE into `LAUNCH_TEMPLATE_IDS` after the template-window benchmark
 and human review, otherwise DELETE the entry, preset, palette, motion preset,
@@ -652,69 +594,64 @@ export `benchmarks/veed_outputs/tom_holland_social_anxiety_01.mp4` (VEED's
 preset name is not identified). Owner module:
 `style/script_word_treatments.py`; preset `GLOW_SCRIPT`.
 
+**Revision 2 — conditional; founder readability pass, final human acceptance pending.**
+
 - Type: Inter Bold (bundled 28pt cut), white, -.045em tracking and .8 word
-  spacing, at 6.1% of frame height in landscape (matched to the reference's
-  line widths) and 4.5% in portrait (readable at phone size). No outline (a
-  white stroke made the type read too heavy); a black glow is the only
-  support: a centred shade (0.24em CSS blur, 59%), a black halo (0.14em,
-  71%) and a wide black bloom (0.3em, 59%). No backing, and no adaptive shade,
-  edge or backing from the readability pass (as Sara), so support never
-  switches on for some words only. The reference blooms in white; black reads
-  on bright and dark frames alike.
+  spacing, at 6.7% of frame height in landscape (revision 1: 6.1%, matched to
+  the reference's line widths; raised for inline phone viewing) and 4.5% in
+  portrait. No outline; a black glow is the only support: a centred shade
+  (0.24em CSS blur, 59%), a black halo (0.14em, 71%) and a wide black bloom
+  (0.3em, 59%). No backing, and no adaptive shade, edge or backing from the
+  readability pass, so support never switches on for some words only.
 - Segmentation: sentence or clause punctuation, then at most 26 characters and
   5 words per block, one centred line (two rows beside a face in landscape,
-  up to three in portrait, see below); gap-free 1 s hold.
-- Script word: every block of two or more words sets one word in Pinyon
+  up to three in portrait); gap-free 1 s hold. The clause chunker's shared
+  0.35-second display-duration guard joins a block that would be replaced
+  sooner with a neighbour, and runs again after the word-count split.
+- Script word: at most one block in three, at least three seconds apart
+  (revision 1: every block of two or more words), sets one word in Pinyon
   Script at 2em on the same baseline, carried as the primary span: its first
   short adverb or quantifier ("all", "only", "just", "sort", ...), as the
-  reference does, else its most stressed spoken word (the shared speech
-  prominence scores), else its longest content word. Candidates have 2-9
-  letters and are never articles, conjunctions, short prepositions or
-  pronouns; single-word blocks stay plain. (The reference lifts about one
-  block in five; that read as too few highlights.) The script word keeps .25em of
-  clear air on each side (`ResolvedWordStyle.space_em`; body words sit .14em
-  apart), so its hairlines never touch the body type. Each block records
-  `script-word:resolved` or `script-word:plain`.
+  reference does, else its most stressed spoken word, else its longest content
+  word. Candidates have 2-9 letters and are never articles, conjunctions, short
+  prepositions or pronouns; single-word blocks stay plain. The script word
+  keeps .25em of clear air on each side (`ResolvedWordStyle.space_em`). Each
+  block records `script-word:resolved` or `script-word:plain`.
 - Placement, landscape: Sara/Redline's face-side policy
   (`landscape_face_side`, `script_word_treatments.plan_script_word_face_side`).
-  Per shot epoch of the shared fixed-composition planner, the line goes beside
-  the single confident face, facing side first; when the epoch's widest line
-  does not fit, every block wraps into two balanced centred rows within the
-  pocket, or three when the script word needs a row of its own (never a
-  one-word body row; .35em extra above a lower script row). Type
-  never shrinks. Otherwise (no reliable face, two faces in shot, or no fit)
-  the epoch keeps the frame-centred line at 50% of the height, which steps off
-  a detected face. Each block records `glow-script:face-side[:rows=2]` or
-  `glow-script:reading-line:<reason>`.
-- Portrait rows: a line wider than the text area (frame width less the
-  platform side insets) wraps into two balanced centred rows, or three when
-  the 2em script word needs a row of its own; only the script word may stand
-  alone on a row.
+  Per shot epoch, the line goes beside the single confident face, facing side
+  first; when the epoch's widest line does not fit, every block wraps into two
+  balanced centred rows within the pocket, or three when the script word needs
+  a row of its own. Type never shrinks. Otherwise the epoch keeps the
+  frame-centred line at 50% of the height. Each block records
+  `glow-script:face-side[:rows=2]` or `glow-script:reading-line:<reason>`.
 - Placement, portrait: the line centred at 50% of the height over the
-  speaker's face column (`reading_line_face_column`): the median centre of the
-  one verified face in most of the block's frames, held until it moves 6% of
-  the width. It may overlay that face, as in the reference; only occupancy
-  conflicts move it. Without one verified face it centres on the frame.
-- Motion: body words pop in on their onset (no fade or scale); the script word
-  fades in over 70 ms. The whole line clears at the next block.
+  speaker's face column (`reading_line_face_column`), held until it moves 6% of
+  the width; it may overlay that face, as in the reference, and only occupancy
+  conflicts move it. Lines wider than the text area wrap into two balanced rows,
+  or three when the script word needs its own row.
+- Motion: body and script words fade in over 70 ms at their spoken onsets
+  (revision 1: body words appeared instantly). The whole line clears at the
+  next block.
 
 Deviations from the reference, all deliberate: landscape lines sit beside the
-face instead of over it, as Sara and Redline do; the script word keeps clear
-air instead of overlapping its neighbours; the line is laid out at its final
-width, so it does not re-centre when the script word arrives; Pinyon Script
-(chosen for this template) replaces VEED's thinner monoline script; the halo
+face; the script word is rarer and keeps clear air; the line is laid out at its
+final width; Pinyon Script replaces VEED's thinner monoline script; the halo
 and bloom are black instead of white.
 
 Evaluation: `benchmarks/evaluations/captions/glow_script_rev1.json`; renders
-under `benchmarks/generated/glow_script/` (ignored). Exit: PROMOTE into
+under `benchmarks/generated/` (ignored). Exit: PROMOTE into
 `LAUNCH_TEMPLATE_IDS` after human review against the VEED export, otherwise
 DELETE the entry, preset and treatment.
 
-VEED glow script uses the clause chunker's shared 0.35-second display-duration
-guard. A block that the next block would replace sooner joins a neighboring
-block within the character budget and the one-second hold-gap limit. The guard
-runs again after the word-count split, which can otherwise recreate a flash.
-Words and speech timestamps never change.
+Founder readability evidence for Milo, Ezra, Pastor and Glow Script (local,
+ignored): `benchmarks/generated/2026-10-16/founder-review/`, with
+`before-<template>` and `after-<template>` renders of the clean
+`tom_clean_12s` landscape and `asus_motion_12s` portrait windows and their
+phone-size comparison sheets. Sara and Redline are unchanged controls; Redline is
+reviewed on the clean input because its earlier review clip had burned-in
+subtitles. These windows are bounded review evidence, not production
+certification.
 
 ## Keyframe motion (experiment)
 

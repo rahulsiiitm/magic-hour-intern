@@ -298,7 +298,7 @@ CAPTION_STYLE_PRESETS[CaptionStylePresetName.MILO] = replace(
     animation_policy=AnimationPolicy.SUBTLE,
     caption_enter_enabled=False, caption_enter_scale_start=1., caption_enter_y_offset_ratio=0.,
     word_reveal_duration_ms=40, highlight_reveal_duration_ms=40, hero_reveal_scale_start=1.,
-    shadow_alpha=179, shadow_offset_ratio=.04, shadow_blur_ratio=.11,
+    shadow_alpha=230, shadow_offset_ratio=.025, shadow_blur_ratio=.09,
     glow_enabled=False, glow_alpha=0, glow_highlight_alpha=0, glow_blur_ratio=.06,
     remove_trailing_punctuation=True,
 )
@@ -307,14 +307,14 @@ CAPTION_STYLE_PRESETS[CaptionStylePresetName.MILO] = replace(
 # isolated Playfair Display 800 word (sizes and rows:
 # style.isolated_word_treatments). Every word carries text-shadow
 # 0 .03em .25em black over a wide 0 0 .5em black haze at 21.25% (.25 contrast
-# x .85); the drop shadow paints above the haze. Blur ratios are halved CSS
+# x .85) in the reference; revision 3 strengthens the haze. Blur ratios are halved CSS
 # radii, as for Sara.
 CAPTION_STYLE_PRESETS[CaptionStylePresetName.EZRA] = replace(
     CAPTION_STYLE_PRESETS[CaptionStylePresetName.CINEMATIC_MINIMAL],
     name=CaptionStylePresetName.EZRA,
-    primary_font="library_inter_static_inter_28pt_regular",
+    primary_font="library_inter_static_inter_28pt_semibold",
     hero_font="library_playfair_display_static_playfairdisplay_extrabold",
-    font_size_multiplier=1., hero_scale=1., hero_color="#F5F0D0",
+    font_size_multiplier=1., hero_scale=1., hero_color="#FFFFFF",
     uppercase=False, primary_tracking_em=0., highlight_tracking_em=0.,
     hero_baseline_adjustment_em=0., max_emphasis_words=1,
     animation_policy=AnimationPolicy.SUBTLE,
@@ -322,7 +322,7 @@ CAPTION_STYLE_PRESETS[CaptionStylePresetName.EZRA] = replace(
     word_reveal_duration_ms=120, highlight_reveal_duration_ms=120, hero_reveal_scale_start=1.,
     shadow_alpha=255, shadow_offset_ratio=.03, shadow_blur_ratio=.125,
     glow_enabled=False, glow_alpha=0, glow_highlight_alpha=0, glow_blur_ratio=.06,
-    haze_rgb=(0, 0, 0), haze_alpha=54, haze_blur_ratio=.25,
+    haze_rgb=(0, 0, 0), haze_alpha=190, haze_blur_ratio=.12,
 )
 
 # Recreates a VEED automatic-caption look (glow + script word): tightly
@@ -354,7 +354,7 @@ CAPTION_STYLE_PRESETS[CaptionStylePresetName.GLOW_SCRIPT] = replace(
 
 # Pastor: one or two huge Anton headline words over short, quieter Montserrat
 # support (roles and rows: style.stressed_headline_treatments). Colors come
-# from PaletteId.PASTOR_YELLOW; a slight soft shadow is the only support.
+# from PaletteId.PASTOR_YELLOW; a soft black shadow separates bright backgrounds.
 CAPTION_STYLE_PRESETS[CaptionStylePresetName.PASTOR] = replace(
     CAPTION_STYLE_PRESETS[CaptionStylePresetName.REDLINE_KINETIC],
     name=CaptionStylePresetName.PASTOR,
@@ -363,7 +363,7 @@ CAPTION_STYLE_PRESETS[CaptionStylePresetName.PASTOR] = replace(
     font_size_multiplier=.9, hero_scale=1., hero_color="#F2E14C",
     uppercase=False, primary_tracking_em=0., highlight_tracking_em=0.,
     word_reveal_duration_ms=40, highlight_reveal_duration_ms=40, hero_reveal_scale_start=1.,
-    shadow_alpha=150, shadow_offset_ratio=.03, shadow_blur_ratio=.05,
+    shadow_alpha=230, shadow_offset_ratio=.025, shadow_blur_ratio=.09,
 )
 
 FONT_FAMILY_BY_KEY = {
