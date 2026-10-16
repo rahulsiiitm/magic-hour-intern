@@ -269,14 +269,14 @@ TEMPLATE_CATALOG["pastor"] = replace(
 # export, otherwise DELETE.
 TEMPLATE_CATALOG["glow_script"] = CaptionTemplateSpec(
     "glow_script", CAPTION_STYLE_PRESETS[CaptionStylePresetName.GLOW_SCRIPT], "Glow Script",
-    version=1, listed=True, max_lines=1,
+    version=2, listed=True, max_lines=1,
     # Tight word gaps, as the reference's tracked-in lines.
     composition=CaptionCompositionPolicy(word_spacing_multiplier=.8),
     default_placement=PlacementPolicyType.MIDDLE_CENTER_SAFE,
     preferred_regions=("middle-center", "bottom-center"),
-    # Reference line widths at 720p match Inter at 6.1% of the height.
+    # Revision 2 raises landscape body size for inline phone viewing.
     # Portrait: 4.5% reads at phone size; long lines wrap into two rows.
-    font_height_ratio=.045, landscape_font_height_ratio=.061,
+    font_height_ratio=.045, landscape_font_height_ratio=.067,
     # Phrase/punctuation blocks of at most 5 words on one line.
     clause_char_limits=(0, 26), max_block_words=5, script_word_grammar=True,
     # Landscape: beside the speaker's face (Sara/Redline face-side policy),
@@ -286,10 +286,10 @@ TEMPLATE_CATALOG["glow_script"] = CaptionTemplateSpec(
     reading_line_placement=True, reading_line_anchor=("center", .5), reading_line_face_column=True,
     landscape_face_side=True, hold_gap_seconds=1.,
     frame_exact_export=True,
-    # Body words pop in on their onset; the script word fades in over 70 ms.
+    # Body and occasional script words fade in over 70 ms.
     motion=MotionStylePlan(caption_enter_enabled=False,
         caption_enter_scale_start=1., caption_enter_y_offset_ratio=0.,
-        word_reveal_duration_ms=0., highlight_reveal_duration_ms=70.,
+        word_reveal_duration_ms=70., highlight_reveal_duration_ms=70.,
         normal_reveal_scale=1., highlight_reveal_scale=1.,
         highlight_reveal_kind="fade", word_reveal_delay_ms=0, perceptual_word_offset_ms=0,
         provenance=MotionProvenance(source="preset", reasons=("template:glow_script",))),

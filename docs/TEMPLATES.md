@@ -12,7 +12,7 @@ The public renderer-generation selector has been removed.
 | `sara` | tscaps Sara recreation: IM Fell English, glow stack, balanced rows, per-word fade | Conditional: revision 3 design accepted; not production certified |
 | `milo` | tscaps Milo recreation: Larger Lobster support over a solid-white Anton last word; landscape face-side composition | Conditional: revision 4 readability pass; final human acceptance pending |
 | `ezra` | tscaps Ezra recreation: left-aligned Inter lines around one isolated Playfair Display word; landscape face-side composition | Conditional: revision 3 readability pass; final human acceptance pending |
-| `glow_script` | VEED glow + script word recreation: one centred white Inter Bold line with a black bloom and an occasional Pinyon Script word | Conditional: revision 1 experiment; Studio and CLI; human review against the VEED export pending |
+| `glow_script` | VEED glow + script word recreation: one centred white Inter Bold line with a black bloom and an occasional Pinyon Script word | Conditional: revision 2 readability pass; final human acceptance pending |
 | `pastor` | Yellow Anton headlines on about one block in three over white support, spoken-onset fades | Conditional: revision 4 readability pass; final human acceptance pending; cut-spanning occupancy limitation remains |
 
 Status vocabulary: **stable** describes the established conventional mode;
@@ -594,69 +594,64 @@ export `benchmarks/veed_outputs/tom_holland_social_anxiety_01.mp4` (VEED's
 preset name is not identified). Owner module:
 `style/script_word_treatments.py`; preset `GLOW_SCRIPT`.
 
+**Revision 2 — conditional; founder readability pass, final human acceptance pending.**
+
 - Type: Inter Bold (bundled 28pt cut), white, -.045em tracking and .8 word
-  spacing, at 6.1% of frame height in landscape (matched to the reference's
-  line widths) and 4.5% in portrait (readable at phone size). No outline (a
-  white stroke made the type read too heavy); a black glow is the only
-  support: a centred shade (0.24em CSS blur, 59%), a black halo (0.14em,
-  71%) and a wide black bloom (0.3em, 59%). No backing, and no adaptive shade,
-  edge or backing from the readability pass (as Sara), so support never
-  switches on for some words only. The reference blooms in white; black reads
-  on bright and dark frames alike.
+  spacing, at 6.7% of frame height in landscape (revision 1: 6.1%, matched to
+  the reference's line widths; raised for inline phone viewing) and 4.5% in
+  portrait. No outline; a black glow is the only support: a centred shade
+  (0.24em CSS blur, 59%), a black halo (0.14em, 71%) and a wide black bloom
+  (0.3em, 59%). No backing, and no adaptive shade, edge or backing from the
+  readability pass, so support never switches on for some words only.
 - Segmentation: sentence or clause punctuation, then at most 26 characters and
   5 words per block, one centred line (two rows beside a face in landscape,
-  up to three in portrait, see below); gap-free 1 s hold.
-- Script word: every block of two or more words sets one word in Pinyon
+  up to three in portrait); gap-free 1 s hold. The clause chunker's shared
+  0.35-second display-duration guard joins a block that would be replaced
+  sooner with a neighbour, and runs again after the word-count split.
+- Script word: at most one block in three, at least three seconds apart
+  (revision 1: every block of two or more words), sets one word in Pinyon
   Script at 2em on the same baseline, carried as the primary span: its first
   short adverb or quantifier ("all", "only", "just", "sort", ...), as the
-  reference does, else its most stressed spoken word (the shared speech
-  prominence scores), else its longest content word. Candidates have 2-9
-  letters and are never articles, conjunctions, short prepositions or
-  pronouns; single-word blocks stay plain. (The reference lifts about one
-  block in five; that read as too few highlights.) The script word keeps .25em of
-  clear air on each side (`ResolvedWordStyle.space_em`; body words sit .14em
-  apart), so its hairlines never touch the body type. Each block records
-  `script-word:resolved` or `script-word:plain`.
+  reference does, else its most stressed spoken word, else its longest content
+  word. Candidates have 2-9 letters and are never articles, conjunctions, short
+  prepositions or pronouns; single-word blocks stay plain. The script word
+  keeps .25em of clear air on each side (`ResolvedWordStyle.space_em`). Each
+  block records `script-word:resolved` or `script-word:plain`.
 - Placement, landscape: Sara/Redline's face-side policy
   (`landscape_face_side`, `script_word_treatments.plan_script_word_face_side`).
-  Per shot epoch of the shared fixed-composition planner, the line goes beside
-  the single confident face, facing side first; when the epoch's widest line
-  does not fit, every block wraps into two balanced centred rows within the
-  pocket, or three when the script word needs a row of its own (never a
-  one-word body row; .35em extra above a lower script row). Type
-  never shrinks. Otherwise (no reliable face, two faces in shot, or no fit)
-  the epoch keeps the frame-centred line at 50% of the height, which steps off
-  a detected face. Each block records `glow-script:face-side[:rows=2]` or
-  `glow-script:reading-line:<reason>`.
-- Portrait rows: a line wider than the text area (frame width less the
-  platform side insets) wraps into two balanced centred rows, or three when
-  the 2em script word needs a row of its own; only the script word may stand
-  alone on a row.
+  Per shot epoch, the line goes beside the single confident face, facing side
+  first; when the epoch's widest line does not fit, every block wraps into two
+  balanced centred rows within the pocket, or three when the script word needs
+  a row of its own. Type never shrinks. Otherwise the epoch keeps the
+  frame-centred line at 50% of the height. Each block records
+  `glow-script:face-side[:rows=2]` or `glow-script:reading-line:<reason>`.
 - Placement, portrait: the line centred at 50% of the height over the
-  speaker's face column (`reading_line_face_column`): the median centre of the
-  one verified face in most of the block's frames, held until it moves 6% of
-  the width. It may overlay that face, as in the reference; only occupancy
-  conflicts move it. Without one verified face it centres on the frame.
-- Motion: body words pop in on their onset (no fade or scale); the script word
-  fades in over 70 ms. The whole line clears at the next block.
+  speaker's face column (`reading_line_face_column`), held until it moves 6% of
+  the width; it may overlay that face, as in the reference, and only occupancy
+  conflicts move it. Lines wider than the text area wrap into two balanced rows,
+  or three when the script word needs its own row.
+- Motion: body and script words fade in over 70 ms at their spoken onsets
+  (revision 1: body words appeared instantly). The whole line clears at the
+  next block.
 
 Deviations from the reference, all deliberate: landscape lines sit beside the
-face instead of over it, as Sara and Redline do; the script word keeps clear
-air instead of overlapping its neighbours; the line is laid out at its final
-width, so it does not re-centre when the script word arrives; Pinyon Script
-(chosen for this template) replaces VEED's thinner monoline script; the halo
+face; the script word is rarer and keeps clear air; the line is laid out at its
+final width; Pinyon Script replaces VEED's thinner monoline script; the halo
 and bloom are black instead of white.
 
 Evaluation: `benchmarks/evaluations/captions/glow_script_rev1.json`; renders
-under `benchmarks/generated/glow_script/` (ignored). Exit: PROMOTE into
+under `benchmarks/generated/` (ignored). Exit: PROMOTE into
 `LAUNCH_TEMPLATE_IDS` after human review against the VEED export, otherwise
 DELETE the entry, preset and treatment.
 
-VEED glow script uses the clause chunker's shared 0.35-second display-duration
-guard. A block that the next block would replace sooner joins a neighboring
-block within the character budget and the one-second hold-gap limit. The guard
-runs again after the word-count split, which can otherwise recreate a flash.
-Words and speech timestamps never change.
+Founder readability evidence for Milo, Ezra, Pastor and Glow Script (local,
+ignored): `benchmarks/generated/2026-10-16/founder-review/`, with
+`before-<template>` and `after-<template>` renders of the clean
+`tom_clean_12s` landscape and `asus_motion_12s` portrait windows and their
+phone-size comparison sheets. Sara and Redline are unchanged controls; Redline is
+reviewed on the clean input because its earlier review clip had burned-in
+subtitles. These windows are bounded review evidence, not production
+certification.
 
 ## Keyframe motion (experiment)
 

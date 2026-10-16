@@ -1,7 +1,7 @@
-"""One centred glowing line with a script word in every phrase (VEED glow script).
+"""One centred glowing line with an occasional script word (VEED glow script).
 
-Every block is one centred row in the body face. Each block of two or more
-words swaps one word for the script face at about twice the body size, on the
+Every block is one centred row in the body face. Occasional blocks of two or
+more words swap one word for the script face at about twice the body size, on the
 same baseline: its first short adverb or quantifier ("all", "only", "just"),
 as the reference does, else its most stressed spoken word (the shared speech
 prominence scores), else its longest content word. Single-word blocks stay
@@ -75,6 +75,7 @@ def compile_script_word_treatments(plans, template, word_prominence=(), *, style
     body = str(FONT_REGISTRY[preset.primary_font].path)
     script = str(FONT_REGISTRY[preset.hero_font].path)
     result = []
+    last_script_index, last_script_time = -3, float("-inf")
     for index, plan in enumerate(plans):
         count = len(plan.caption.words)
         plan = replace(plan, prominence_reasons=tuple(r for r in plan.prominence_reasons
@@ -82,6 +83,12 @@ def compile_script_word_treatments(plans, template, word_prominence=(), *, style
         row = word_prominence[index] if word_prominence and index < len(word_prominence) else ()
         stress = [item.score for item in row] if len(row) == count else ()
         pick = script_word_index([w.text for w in plan.caption.words], stress)
+        # At most one in three blocks, at least three seconds apart.
+        if pick is not None:
+            if index-last_script_index < 3 or plan.caption.start-last_script_time < 3.:
+                pick = None
+            else:
+                last_script_index, last_script_time = index, plan.caption.start
         roles = tuple(ResolvedWordStyle(script, SCRIPT_SCALE, TEXT_COLOR, space_em=SCRIPT_SPACE_EM) if i == pick
                       else ResolvedWordStyle(body, 1., TEXT_COLOR) for i in range(count))
         line = ResolvedCaptionLine(0, count, body, script if pick is not None else body, 1.,
@@ -164,8 +171,7 @@ def plan_script_word_face_side(plans, template, *, style, layout, video_info, an
     the pocket (three when the script word needs its own row), facing side
     first. Type never shrinks. An epoch that
     still does not fit keeps the frame-centred reading line (``reading_line``,
-    index-aligned) and its one-line blocks. Body words pop and the script word
-    only fades, so no motion is reserved.
+    index-aligned) and its one-line blocks. All words fade without travel, so no motion is reserved.
     """
     from magic_hour_subtitles._4_layout.layout import LayoutEngine
     from ..placement.placement import PlacementPlanner

@@ -57,7 +57,7 @@ def test_identity_fonts_and_glow():
     assert 'glow_script' in EXPERIMENTAL_TEMPLATE_IDS and 'glow_script' not in LAUNCH_TEMPLATE_IDS
     body, script = FONT_REGISTRY[template.preset.primary_font], FONT_REGISTRY[template.preset.hero_font]
     assert body.path.name == 'Inter_28pt-Bold.ttf' and script.path.name == 'PinyonScript-Regular.ttf'
-    assert style.font_size == round(720 * .061) and layout.max_lines == 3
+    assert style.font_size == round(720 * .067) and layout.max_lines == 3
     # Black glow: centred shade, halo and a wider bloom; no backing.
     assert style.white_glow_enabled and style.white_glow_color == (0, 0, 0)
     assert style.black_glow_enabled and style.black_glow_color == (0, 0, 0)
@@ -66,7 +66,7 @@ def test_identity_fonts_and_glow():
     assert style.white_glow_alpha == 150 and style.black_glow_alpha == 180
     # No outline: a white stroke made Inter Bold read too heavy.
     assert style.outline_width == 0 and style.outline_alpha == 0 and not style.backplate_enabled
-    assert template.motion.word_reveal_duration_ms == 0 and template.motion.highlight_reveal_duration_ms == 70
+    assert template.motion.word_reveal_duration_ms == 70 and template.motion.highlight_reveal_duration_ms == 70
     assert template.frame_exact_export and template.reading_line_anchor == ('center', .5)
 
 
@@ -85,7 +85,7 @@ def test_blocks_are_one_line_or_two_balanced_rows_in_portrait():
         _template, style, layout, plans = fixture(video)
         engine = LayoutEngine(video, style, layout)
         portrait = video.height > video.width
-        assert style.font_size == round(video.height * (.045 if portrait else .061))
+        assert style.font_size == round(video.height * (.045 if portrait else .067))
         for plan in plans:
             assert len(plan.caption.words) <= 5
             assert all(line.alignment == 'center' for line in plan.resolved_lines)
@@ -107,13 +107,13 @@ def test_script_word_picker():
     assert script_word_index(['home,']) is None                             # single word stays plain
 
 
-def test_every_phrase_has_a_sized_script_word():
+def test_occasional_script_words_keep_size_and_spacing_budget():
     _template, _style, _layout, plans = fixture(VideoInfo(1282, 720, 30, 40.))
     picked = [i for i, p in enumerate(plans) if p.primary_span]
-    # Every phrase with an eligible word carries one (here all but one).
-    assert picked == [i for i, p in enumerate(plans)
-                      if script_word_index([w.text for w in p.caption.words]) is not None]
-    assert len(picked) >= len(plans) - 2
+    assert picked
+    assert len(picked) <= (len(plans)+2)//3
+    assert all(b-a >= 3 and plans[b].caption.start-plans[a].caption.start >= 3.
+               for a,b in zip(picked,picked[1:]))
     for plan in plans:
         roles = plan.resolved_word_styles
         for i, role in enumerate(roles):
