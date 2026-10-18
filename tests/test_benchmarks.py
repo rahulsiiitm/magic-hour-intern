@@ -345,3 +345,140 @@ def test_chunker_readability_scores_production_boundary_rules():
     assert scores["captions"] == 4
     assert (scores["weak_end"], scores["weak_start"], scores["single_word"]) == (1, 1, 2)
     assert (scores["too_brief"], scores["too_long"], scores["too_fast"]) == (2, 1, 2)
+
+
+
+def test_provider_benchmark_reports_failures_and_invalid_indices(monkeypatch, capsys):
+    from scripts.benchmark import benchmark_llm_providers as benchmark
+    monkeypatch.setenv("GEMINI_API_KEY", "unit-test-key")
+    monkeypatch.delenv("CREATIVE_BACKEND", raising=False)
+    monkeypatch.setattr(benchmark.LocalJsonProvider, "check_availability", lambda self: None)
+    for response in (None, {"emphasis": [-1]}, {"emphasis": [True]}, {"emphasis": []}, {"emphasis": [1, 1]}):
+        def request(self, *args):
+            if response is None:
+                raise benchmark.PlanningUnavailable("offline")
+            return response
+        monkeypatch.setattr(benchmark.LocalJsonProvider, "request", request)
+        assert benchmark.run_benchmark() == 1
+        output = capsys.readouterr().out
+        assert "Valid requests: 0/5; failures: 5" in output
+        assert "100%" not in output
+    def success(self, *args):
+        self.events.append(dict(backend="gemini", model="gemini-3.7-flash"))
+        return {"emphasis": [1]}
+    monkeypatch.setattr(benchmark.LocalJsonProvider, "request", success)
+    assert benchmark.run_benchmark() == 0
+    assert "Valid requests: 5/5; failures: 0" in capsys.readouterr().out
+    def mixed(self, *args):
+        if len(self.events) == 4:
+            raise benchmark.PlanningUnavailable("last request failed")
+        return success(self, *args)
+    monkeypatch.setattr(benchmark.LocalJsonProvider, "request", mixed)
+    assert benchmark.run_benchmark() == 1
+    assert "Valid requests: 4/5; failures: 1" in capsys.readouterr().out
+    def local(self, *args):
+        self.events.append(dict(backend="ollama", model="local"))
+        return {"emphasis": [1]}
+    monkeypatch.setattr(benchmark.LocalJsonProvider, "request", local)
+    assert benchmark.run_benchmark() == 1
+    assert "Valid requests: 0/5; failures: 5" in capsys.readouterr().out
+
+
+def test_provider_benchmark_uses_production_text_only_prominence():
+    import numpy as np
+    from scripts.benchmark.benchmark_llm_providers import production_emphasis_indices
+    from magic_hour_subtitles._2_speech.prominence import analyze_word_prominence
+    from magic_hour_subtitles._3_creative.planning.caption_analysis import analyze_captions
+    from magic_hour_subtitles.core.models import Caption, Word
+    text = "The extraordinary result changed everything"
+    plans = analyze_captions([Caption([Word(t, i*.3, (i+1)*.3) for i,t in enumerate(text.split())])])
+    expected = [s.word_index for s in analyze_word_prominence(np.array([], dtype=float), plans)[0] if s.selected]
+    assert production_emphasis_indices(text) == expected
+
+
+def test_environment_checker_accepts_canonical_layout_without_generated_outputs(monkeypatch):
+    from scripts.diagnostics import check_benchmark_environment as checker
+    # The checkout's canonical source directories exist; generated/retired
+    # output directories must never be prerequisites for running benchmarks.
+    monkeypatch.setattr(checker, "check_import", lambda *a: (checker.CheckResult("OK", "mocked dependency"),
+                        SimpleNamespace(get_cuda_device_count=lambda: 0)))
+    monkeypatch.setattr(checker, "get_ffmpeg_version", lambda: "mocked FFmpeg")
+    results = checker.collect_environment_results(checker.DEFAULT_MANIFEST)
+    assert not [r for r in results if r.blocking and "Benchmark directory" in r.message]
+    assert not any("baseline_outputs" in r.message or "reports/media" in r.message for r in results)
+
+
+def test_template_audit_requires_diagnostics_and_real_contextual_success(tmp_path, monkeypatch):
+    from scripts.diagnostics import test_all_templates_with_gemini as audit
+    from magic_hour_subtitles.core.models import VideoInfo
+    monkeypatch.setattr(audit, "get_video_info", lambda *a: VideoInfo(640, 360, 30., 1.))
+    monkeypatch.setattr(audit, "check_has_audio", lambda *a: True)
+    monkeypatch.setattr(audit, "validate_exported_video", lambda *a, **kw: VideoInfo(640, 360, 30., 1.))
+    monkeypatch.setattr(audit, "TEMPLATES_TO_TEST", ("sara", "normal-subtitle"))
+
+    def pipeline(config, diagnostics_callback):
+        diag = SimpleNamespace(caption_plans=[1], subtitle_states=[1], creative_diagnostics={})
+        diagnostics_callback(diag)
+        return config.output_video
+    monkeypatch.setattr(audit, "run_pipeline", pipeline)
+    assert audit.run_audit(tmp_path/'in.mp4', tmp_path/'manual', include_gemini=False) == 0
+    assert audit.run_audit(tmp_path/'in.mp4', tmp_path/'missing-cloud') == 1
+    rows = json.loads((tmp_path/'missing-cloud'/'summary.json').read_text())
+    assert [r['status'] for r in rows] == ['passed', 'passed', 'failed']
+
+    def contextual_pipeline(config, diagnostics_callback):
+        contextual = not config.caption_style_preset and config.subtitle_mode != "normal"
+        report = {'contextual': dict(status='applied', requests=[dict(backend='gemini', model='gemini-3.7-flash', cached=False)])} if contextual else {}
+        diagnostics_callback(SimpleNamespace(caption_plans=[1], subtitle_states=[1], creative_diagnostics=report))
+        return config.output_video
+    monkeypatch.setattr(audit, "run_pipeline", contextual_pipeline)
+    assert audit.run_audit(tmp_path/'in.mp4', tmp_path/'applied-cloud') == 0
+    rows = json.loads((tmp_path/'applied-cloud'/'summary.json').read_text())
+    assert rows[-1]['gemini_requests'] == 1 and rows[-1]['effective_models'] == ['gemini-3.7-flash']
+    monkeypatch.setattr(audit, "run_pipeline", lambda *a, **kw: tmp_path/'out.mp4')
+    assert audit.run_audit(tmp_path/'in.mp4', tmp_path/'no-diagnostics', include_gemini=False) == 1
+
+
+def test_production_verifier_handles_video_info_and_serializes_measured_stages(tmp_path, monkeypatch):
+    from scripts.diagnostics import verify_production_path as verifier
+    from magic_hour_subtitles.core.models import VideoInfo, LayoutConfig, StyleConfig, PipelineDiagnostics
+    info = VideoInfo(640, 360, 30., 1.)
+    diag = PipelineDiagnostics(info, (), (), (), (), StyleConfig(), LayoutConfig(), .1)
+    monkeypatch.setattr(verifier, "get_video_info", lambda *a: info)
+    monkeypatch.setattr(verifier, "check_has_audio", lambda *a: False)
+    monkeypatch.setattr(verifier, "validate_exported_video", lambda *a, **kw: info)
+    monkeypatch.setattr(verifier.torch.cuda, "is_available", lambda: False)
+    def pipeline(config, **kwargs):
+        output = Path(config.output_video)
+        output.write_bytes(b'export')
+        kwargs['progress_callback']('Transcribing with faster-whisper', 0, 1)
+        kwargs['diagnostics_callback'](diag)
+        return output
+    monkeypatch.setattr(verifier, "run_pipeline", pipeline)
+    verifier.main(['--input', str(tmp_path/'input.mp4'), '--output', str(tmp_path/'out')])
+    summary = json.loads((tmp_path/'out'/'production_verification_summary.json').read_text())
+    assert summary['export_validation']['has_audio'] is False
+    assert 'Transcribing with faster-whisper' in summary['stage_runtime_seconds']
+    assert 'per_layer_runtime' not in summary
+
+
+
+def test_head_pose_benchmark_calls_production_classifier_with_frame_dimensions(tmp_path, monkeypatch):
+    import numpy as np
+    from scripts.benchmark import benchmark_head_pose as benchmark
+    cap = SimpleNamespace(isOpened=lambda: True, get=lambda *a: 30.,
+                          read=iter([(True, np.zeros((10,20,3), dtype=np.uint8)), (False, None)]).__next__,
+                          release=lambda: None)
+    row = [1,2,3]
+    detector = SimpleNamespace(setInputSize=lambda size: None, detect=lambda frame: (None, [row]))
+    monkeypatch.setattr(benchmark.cv2, "VideoCapture", lambda *a: cap)
+    monkeypatch.setattr(benchmark.cv2, "FaceDetectorYN", SimpleNamespace(create=lambda *a, **kw: detector))
+    calls = []
+    def classify(detection, w, h):
+        calls.append((detection, w, h))
+        return 'right'
+    monkeypatch.setattr(benchmark, "_face_facing_direction", classify)
+    result = benchmark.benchmark_clips([tmp_path/'clip.mp4'], tmp_path/'pose.json')[0]
+    assert calls == [(row, 20, 10)]
+    assert result['direction_distribution'] == dict(left=0, front=0, right=1)
+    assert result['accuracy_measured'] is False

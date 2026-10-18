@@ -35,6 +35,26 @@ the live Gemini integration test, configure `GEMINI_API_KEY` or `GOOGLE_API_KEY`
 and run `$env:RUN_LIVE_GEMINI_TESTS="1"; python -m pytest -q tests/test_gemini_provider.py`.
 Leave that variable unset for ordinary offline runs.
 
+`python -m scripts.benchmark.benchmark_llm_providers` is an opt-in cloud
+emphasis probe. It compares the production text-only prominence selector,
+reports actual valid/failed requests, and exits nonzero for failures or malformed
+indices. Its five illustrative anchor lists are qualitative references;
+semantic accuracy and GPU memory are not measured.
+
+`python -m scripts.benchmark.benchmark_head_pose <video.mp4>` measures the
+production facing classifier's latency and direction distribution. It uses no
+second pose implementation and makes no ground-truth accuracy claim.
+
+`python -m scripts.diagnostics.test_all_templates_with_gemini --input <video.mp4>`
+captures actual pipeline diagnostics. NORMAL/manual templates must suppress
+contextual requests; a separate template-free case requires applied Gemini
+planning and records effective models, requests and cached responses. Use
+`--skip-gemini` for offline template verification. Export validation is not
+subjective visual acceptance.
+`python -m scripts.diagnostics.verify_production_path --input <video.mp4>`
+records actual progress-stage intervals, without inventing separate timings for
+layers that share a stage, and checks the exported audio/video streams.
+
 The production benchmark runs the real pipeline and a CLI invocation. It requires
 local ASR/alignment/vision assets and local creative models when enabled. Report
 per-clip errors: process exit zero alone does not prove export success. Offline
