@@ -127,7 +127,7 @@ final_path = run_pipeline(config)
 
 - Python 3.10+, dependencies from `pyproject.toml`. FFmpeg comes from
   `imageio-ffmpeg`/`static-ffmpeg`.
-- Models: faster-whisper `distil-large-v3` (downloaded on first use; a missing
+- Models: faster-whisper `large-v3-turbo` (downloaded on first use; a missing
   or failing CUDA runtime falls back to a CPU model), `facebook/wav2vec2-base-960h`
   at a pinned revision (downloaded on first use), YOLO `yolo11n-seg.pt`, and
   the tracked YuNet face model. `assets/models/` is the one folder for model

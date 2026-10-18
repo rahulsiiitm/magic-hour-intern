@@ -707,7 +707,7 @@ class PipelineConfig:
     # see magic_hour_subtitles._2_speech.canonical_speech.load_supplied_words.
     timed_words_path: str | Path | None = None
     export_srt: bool = False
-    whisper_model: str = "distil-large-v3"
+    whisper_model: str = "large-v3-turbo"
     whisper_device: str = "cuda"
     whisper_compute_type: str = "float16"
     cpu_model: str | None = None

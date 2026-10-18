@@ -209,7 +209,7 @@ class TranscriberTests(unittest.TestCase):
         self.assertEqual(
             load_model.call_args_list,
             [
-                call("distil-large-v3", "cuda", "float16"),
+                call("large-v3-turbo", "cuda", "float16"),
                 call("small.en", "cpu", "int8"),
             ],
         )

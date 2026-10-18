@@ -216,7 +216,7 @@ class StyleV2BenchmarkTests(unittest.TestCase):
                 config, _ = build_config(Path('in.mp4'), Path('out.mp4'), style_v1=v1, style_v2=v2)
                 self.assertTrue(config.smart_placement)
                 self.assertEqual(config.behind_subject, not v2)
-                self.assertEqual(config.whisper_model, 'distil-large-v3')
+                self.assertEqual(config.whisper_model, 'large-v3-turbo')
 
     def test_generation_and_evaluation_paths(self):
         with tempfile.TemporaryDirectory() as directory:

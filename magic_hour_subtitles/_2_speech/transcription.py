@@ -16,7 +16,7 @@ from typing import Any
 from magic_hour_subtitles.core.models import Word
 
 
-DEFAULT_GPU_MODEL = "distil-large-v3"
+DEFAULT_GPU_MODEL = "large-v3-turbo"
 DEFAULT_CPU_MODEL_ENGLISH = "small.en"
 DEFAULT_CPU_MODEL_MULTILINGUAL = "small"
 PROMPT_CHAR_LIMIT = 500
