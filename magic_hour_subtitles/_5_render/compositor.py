@@ -20,6 +20,7 @@ Layer 5 dependencies on Layer 3:
 from __future__ import annotations
 
 import logging
+import os
 import tempfile
 from dataclasses import replace
 from pathlib import Path
@@ -145,7 +146,10 @@ def compose(
     style_behavior = resolve_style_behavior(style)
     renderer = SubtitleRenderer(video_info, style)
 
-    with tempfile.TemporaryDirectory(prefix="src_") as tmp_dir, \
+    tmp_base = os.environ.get("MAGIC_HOUR_TMP_DIR")
+    if tmp_base and not Path(tmp_base).is_dir():
+        Path(tmp_base).mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="src_", dir=tmp_base) as tmp_dir, \
          tempfile.TemporaryDirectory(prefix=f".{output_path.stem}_", dir=output_path.parent) as staging_dir:
         tmp = Path(tmp_dir)
         staged_output = Path(staging_dir) / output_path.name

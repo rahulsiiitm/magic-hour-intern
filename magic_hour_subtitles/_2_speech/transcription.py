@@ -190,8 +190,10 @@ def _load_model(model_size: str, device: str, compute_type: str, *, local_files_
             "faster-whisper is not installed. Run: pip install -r requirements.txt"
         ) from exc
 
+    from magic_hour_subtitles.core.models import resolve_bundled_reference
+    resolved_model = resolve_bundled_reference(model_size)
     return WhisperModel(
-        model_size,
+        resolved_model,
         device=device,
         compute_type=compute_type,
         **({"local_files_only": True} if local_files_only else {}),

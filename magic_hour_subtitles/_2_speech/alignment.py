@@ -93,14 +93,16 @@ def _load_aligner():
         raise RuntimeError(
             "Word-level alignment requires transformers. Install the project dependencies."
         ) from exc
+    from magic_hour_subtitles.core.models import resolve_bundled_reference
+    resolved_model = resolve_bundled_reference(ALIGNMENT_MODEL)
     options = {"revision": ALIGNMENT_REVISION, "local_files_only": True}
     try:
-        processor = Wav2Vec2Processor.from_pretrained(ALIGNMENT_MODEL, **options)
-        model = Wav2Vec2ForCTC.from_pretrained(ALIGNMENT_MODEL, **options).eval()
+        processor = Wav2Vec2Processor.from_pretrained(resolved_model, **options)
+        model = Wav2Vec2ForCTC.from_pretrained(resolved_model, **options).eval()
     except OSError:
         options["local_files_only"] = False
-        processor = Wav2Vec2Processor.from_pretrained(ALIGNMENT_MODEL, **options)
-        model = Wav2Vec2ForCTC.from_pretrained(ALIGNMENT_MODEL, **options).eval()
+        processor = Wav2Vec2Processor.from_pretrained(resolved_model, **options)
+        model = Wav2Vec2ForCTC.from_pretrained(resolved_model, **options).eval()
     return processor, model
 
 

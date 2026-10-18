@@ -270,7 +270,15 @@ def run_pipeline(
     progress_callback: ProgressCallback | None = None,
     diagnostics_callback: DiagnosticsCallback | None = None,
 ) -> Path:
-    """Run the configured pipeline and return the final captioned MP4 path."""
+    """Run the configured pipeline and return the final captioned MP4 path.
+
+    Concurrency & Thread-Safety Note:
+    ``run_pipeline`` executes synchronously and mutates process-global state
+    (CUDA device memory, OpenCV logger level, cached model instances). It is not
+    thread-safe. For multi-job server deployments, web worker queues, timeouts,
+    cancellation, and hard process cleanup, call
+    ``magic_hour_subtitles.isolated.run_pipeline_isolated`` instead.
+    """
     # Canonical replay is detected before models, ASR, or alignment are touched.
     # Legacy contextual-plan files retain their existing compatibility route.
     if config.creative_plan:
@@ -407,7 +415,10 @@ def _prepare_media_and_speech(run: _PipelineRun, video_info: VideoInfo | None) -
         run.style_behavior.progressive_reveal
         and config.style.speech_anchored_reveal is not False
     )
-    with tempfile.TemporaryDirectory(prefix="src_") as tmp:
+    tmp_base = os.environ.get("MAGIC_HOUR_TMP_DIR")
+    if tmp_base and not Path(tmp_base).is_dir():
+        Path(tmp_base).mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="src_", dir=tmp_base) as tmp:
         if speech_timing:
             # PyAV decodes the original audio directly. Re-encoding to MP3
             # changes acoustic boundaries and can move ASR words into pauses.

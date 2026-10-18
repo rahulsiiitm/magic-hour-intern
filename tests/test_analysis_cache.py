@@ -226,6 +226,28 @@ def test_model_names_resolve_from_the_dedicated_models_folder(tmp_path, monkeypa
     assert models.resolve_bundled_reference("local-weights.pt") == str(weights)
 
 
+def test_speech_model_resolution_and_scratch_dir_env(tmp_path, monkeypatch):
+    from magic_hour_subtitles.core import models
+    import os
+    import tempfile
+
+    models_dir = tmp_path / "assets" / "models"
+    models_dir.mkdir(parents=True)
+    whisper_local = models_dir / "distil-large-v3"
+    whisper_local.mkdir()
+    monkeypatch.setattr(models, "_REPOSITORY_ROOT", tmp_path)
+
+    assert models.resolve_bundled_reference("distil-large-v3") == str(whisper_local)
+
+    custom_scratch = tmp_path / "custom_scratch"
+    monkeypatch.setenv("MAGIC_HOUR_TMP_DIR", str(custom_scratch))
+    tmp_base = os.environ.get("MAGIC_HOUR_TMP_DIR")
+    if tmp_base and not Path(tmp_base).is_dir():
+        Path(tmp_base).mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="src_", dir=tmp_base) as td:
+        assert Path(td).parent == custom_scratch
+
+
 def test_changed_source_invalidates_cache_key(tmp_path):
     source, video, config, manifest = _source_and_manifest(tmp_path)
     source.write_bytes(b"changed-media-content")

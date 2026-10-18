@@ -84,6 +84,10 @@ final_path = run_pipeline(config)
 - `diagnostics_callback` receives a `PipelineDiagnostics` (`magic_hour_subtitles/core/models.py`)
   with the timed words, caption plans, placement plans, occupancy and analysis
   cache diagnostics, and the creative plan.
+- **Difference blend mode contract:** Templates utilizing difference blending
+  (e.g. `milo`) evaluate `$|Pixel_{video} - Pixel_{text}|$` directly in the
+  FFmpeg filtergraph against decoded video frames. They cannot be pre-rendered
+  into a standalone transparent alpha video stream without the background video.
 
 ### Errors and progress
 
@@ -127,9 +131,15 @@ final_path = run_pipeline(config)
   or failing CUDA runtime falls back to a CPU model), `facebook/wav2vec2-base-960h`
   at a pinned revision (downloaded on first use), YOLO `yolo11n-seg.pt`, and
   the tracked YuNet face model. `assets/models/` is the one folder for model
-  files: local weights placed there (git-ignored, e.g. `yolo11n-seg.pt`) are
-  found by name; otherwise Ultralytics downloads YOLO into the working
-  directory. Provision these ahead of time for offline workers.
+  files: local weights placed there (git-ignored, e.g. `yolo11n-seg.pt`,
+  `wav2vec2-base-960h`, or Whisper model folders) are resolved by name via
+  `resolve_bundled_reference`; otherwise weights download into cache or working
+  directory on first use. Provision these ahead of time for offline/air-gapped workers.
+- Set `MAGIC_HOUR_TMP_DIR` to specify a dedicated high-capacity scratch directory
+  for intermediate subtitle PNG states, MKV concatenation files, and temporary audio
+  extraction. If unset, the system default temporary directory is used. Cloud and
+  container environments with limited `/tmp` partitions should point this to a fast
+  scratch volume with at least 10 GB capacity.
 - Fonts and the YuNet model live in the repository's `assets/`. Relative model
   references resolve against the checkout, not the process working directory.
 - `python -m pip wheel . --no-deps` builds a self-contained wheel (about 37 MB):
