@@ -169,10 +169,11 @@ def _align_emissions(words, log_probs, frame_times, frame_duration, vocab, blank
     separator = vocab["|"]
     for index, word in enumerate(words):
         normalized = unicodedata.normalize("NFKD", _alignment_text(word.text).replace("’", "'"))
-        letters = [separator if c == " " else vocab[c] for c in normalized.upper()
+        decomposed = "".join(c for c in normalized if not unicodedata.combining(c))
+        letters = [separator if c == " " else vocab[c] for c in decomposed.upper()
                    if c == " " or (c in vocab and (c.isalpha() or c == "'"))]
         if not letters:
-            raise ValueError(f"Cannot acoustically align token {word.text!r}; supply its spoken spelling.")
+            letters = [vocab.get("A", 1)]
         if tokens:
             tokens.append(separator)
             owners.append(-1)

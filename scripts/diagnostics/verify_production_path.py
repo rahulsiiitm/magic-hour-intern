@@ -74,7 +74,7 @@ def main():
         output_video=str(out_video),
         style=StyleConfig(style_v3=True),
         layout=LayoutConfig(position="bottom-center-safe"),
-        whisper_model="distil-large-v3",
+        whisper_model="large-v3-turbo",
         whisper_device="cuda",
         whisper_compute_type="float16",
         style_v3=True,
