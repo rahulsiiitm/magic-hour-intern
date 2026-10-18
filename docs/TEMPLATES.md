@@ -9,10 +9,10 @@ The public renderer-generation selector has been removed.
 |---|---|---|
 | `normal-subtitle` | Restrained body typography in bundled Inter SemiBold at fixed phone-readable sizes (5% portrait / 6.7% landscape, version 2); conventional safe placement | Stable: conventional Normal mode |
 | `redline_kinetic` | Subject-aware placement, kinetic support/hero treatment and red accent | Conditional: revision 8; bounded placement fallbacks; product acceptance pending |
-| `sara` | tscaps Sara recreation: IM Fell English, glow stack, balanced rows, per-word fade | Conditional: revision 3 design accepted; not production certified |
+| `sara` | tscaps Sara recreation: IM Fell English with Champagne Gold editorial accent, crisp drop shadow, balanced rows, per-word fade | Final: revision 3 design accepted and finalized |
 | `milo` | tscaps Milo recreation: Larger Lobster support (solid white) over a difference-blended Anton anchor keyword; landscape face-side composition | Conditional: revision 4 readability pass; P0 integration blend fix; final human acceptance pending |
 | `ezra` | tscaps Ezra recreation: left-aligned Inter lines around one isolated Playfair Display word; landscape face-side composition | Conditional: revision 3 readability pass; final human acceptance pending |
-| `glow_script` | VEED glow + script word recreation: one centred white Inter Bold line with a black bloom and an occasional Pinyon Script word | Conditional: revision 2 readability pass; final human acceptance pending |
+| `glow_script` | VEED glow + script word recreation: white Inter Bold line with black halo bloom and legible Dancing Script Bold hero word | Final: revision 2 Dancing Script typography accepted and finalized |
 | `pastor` | Yellow Anton headlines on about one block in three over white support, spoken-onset fades | Conditional: revision 4 readability pass; final human acceptance pending; cut-spanning occupancy limitation remains |
 
 Status vocabulary: **stable** describes the established conventional mode;

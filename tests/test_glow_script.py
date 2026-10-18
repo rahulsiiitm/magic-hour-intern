@@ -56,7 +56,7 @@ def test_identity_fonts_and_glow():
     template, style, layout, _ = fixture(VideoInfo(1282, 720, 30, 40.))
     assert 'glow_script' in EXPERIMENTAL_TEMPLATE_IDS and 'glow_script' not in LAUNCH_TEMPLATE_IDS
     body, script = FONT_REGISTRY[template.preset.primary_font], FONT_REGISTRY[template.preset.hero_font]
-    assert body.path.name == 'Inter_28pt-Bold.ttf' and script.path.name == 'PinyonScript-Regular.ttf'
+    assert body.path.name == 'Inter_28pt-Bold.ttf' and script.path.name == 'DancingScript-Bold.ttf'
     assert style.font_size == round(720 * .067) and layout.max_lines == 3
     # Black glow: centred shade, halo and a wider bloom; no backing.
     assert style.white_glow_enabled and style.white_glow_color == (0, 0, 0)
@@ -119,7 +119,7 @@ def test_occasional_script_words_keep_size_and_spacing_budget():
         for i, role in enumerate(roles):
             script = i in plan.primary_span
             assert role.scale == (SCRIPT_SCALE if script else 1.) and role.color == '#FFFFFF'
-            assert role.font_path.endswith('PinyonScript-Regular.ttf' if script else 'Inter_28pt-Bold.ttf')
+            assert role.font_path.endswith('DancingScript-Bold.ttf' if script else 'Inter_28pt-Bold.ttf')
             assert role.space_em == (SCRIPT_SPACE_EM if script else None)
     # Re-adaptation is idempotent and timing never changes.
     template = resolve_production_template(explicit_template='glow_script').template

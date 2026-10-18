@@ -262,26 +262,22 @@ CAPTION_STYLE_PRESETS[CaptionStylePresetName.REDLINE_KINETIC] = replace(
 )
 
 # Sara recreates tscaps templates/sara (MIT, Franco Zanardi) at commit 9a34f7e.
-# CSS text-shadow blur radii are two Gaussian standard deviations; Pillow blurs
-# by standard deviation, so each CSS radius ratio is halved here.
+# Upgraded with Champagne Gold emphasis and crisp high-contrast shadow (no grey haze).
 CAPTION_STYLE_PRESETS[CaptionStylePresetName.SARA] = replace(
     CAPTION_STYLE_PRESETS[CaptionStylePresetName.CINEMATIC_MINIMAL],
     name=CaptionStylePresetName.SARA,
     primary_font="library_im_fell_english_imfeenrm28p",
     hero_font="library_im_fell_english_imfeenrm28p",
-    font_size_multiplier=1., hero_scale=1.4, hero_color="#FFFFFF",
+    font_size_multiplier=1., hero_scale=1.4, hero_color="#E5C378",
     uppercase=False, primary_tracking_em=-.048, highlight_tracking_em=-.048,
     hero_baseline_adjustment_em=0., max_emphasis_words=1,
     animation_policy=AnimationPolicy.SUBTLE,
     caption_enter_enabled=False, caption_enter_scale_start=1., caption_enter_y_offset_ratio=0.,
     word_reveal_duration_ms=160, highlight_reveal_duration_ms=160, hero_reveal_scale_start=1.,
-    # Soft shade: 0.084em offset, 0.238em blur, black at 50%.
-    shadow_alpha=128, shadow_offset_ratio=.084, shadow_blur_ratio=.119,
-    # Black bloom (the reference blooms in the text color): 0.286em blur.
-    glow_rgb=(0, 0, 0), glow_enabled=True, glow_alpha=255, glow_highlight_alpha=255, glow_blur_ratio=.143,
-    # Grey haze #6a6a6a tight against the glyphs: 0.159em blur.
-    haze_rgb=(0x6a, 0x6a, 0x6a), haze_alpha=255, haze_blur_ratio=.0795,
-    shadow_under_glow=True, smart_punctuation=True,
+    shadow_alpha=220, shadow_offset_ratio=.035, shadow_blur_ratio=.065,
+    glow_enabled=False, glow_alpha=0, glow_highlight_alpha=0, glow_blur_ratio=.06,
+    haze_rgb=(0, 0, 0), haze_alpha=0, haze_blur_ratio=.06,
+    shadow_under_glow=False, smart_punctuation=True,
 )
 
 # Recreates tscaps templates/milo (MIT) @ 9a34f7e: Lobster small words over an
@@ -327,16 +323,12 @@ CAPTION_STYLE_PRESETS[CaptionStylePresetName.EZRA] = replace(
 )
 
 # Recreates a VEED automatic-caption look (glow + script word): tightly
-# tracked white Inter Bold in a black glow (centred shade, halo and wide
-# bloom; the reference blooms in white; black reads on any frame), no
-# backing; one occasional Pinyon Script word (sizes:
-# style.script_word_treatments). Blur ratios are halved CSS radii, as for
-# Sara; CSS paint order keeps both glows black at their edges.
+# tracked white Inter Bold in a black glow with legible Dancing Script Bold hero word.
 CAPTION_STYLE_PRESETS[CaptionStylePresetName.GLOW_SCRIPT] = replace(
     CAPTION_STYLE_PRESETS[CaptionStylePresetName.CINEMATIC_MINIMAL],
     name=CaptionStylePresetName.GLOW_SCRIPT,
     primary_font="library_inter_static_inter_28pt_bold",
-    hero_font="library_pinyon_script_pinyonscript_regular",
+    hero_font="library_dancing_script_static_dancingscript_bold",
     font_size_multiplier=1., hero_scale=1., hero_color="#FFFFFF",
     uppercase=False, primary_tracking_em=-.045, highlight_tracking_em=0.,
     hero_baseline_adjustment_em=0., max_emphasis_words=1,
@@ -575,7 +567,7 @@ def apply_caption_style_preset(
         smart_punctuation=preset.smart_punctuation,
         remove_trailing_punctuation=preset.remove_trailing_punctuation,
         **({} if preset.haze_rgb is None else dict(
-            black_glow_enabled=True, black_glow_color=preset.haze_rgb,
+            black_glow_enabled=preset.haze_alpha > 0, black_glow_color=preset.haze_rgb,
             black_glow_alpha=preset.haze_alpha, black_glow_blur_ratio=preset.haze_blur_ratio,
             optical_core_glow_enabled=False)),
     )

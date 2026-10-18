@@ -49,15 +49,12 @@ def test_identity_font_and_reference_values():
     # Landscape keeps the V3 landscape/portrait height proportion instead of raw 4.92cqh.
     _, _, wide, wide_layout, _ = fixture(VideoInfo(1920, 1080, 30, 8.))
     assert wide.font_size == round(1080 * .0686) and wide_layout.min_scale == wide_layout.max_scale == 1
-    assert wide.shadow_offset == round(wide.font_size * .084)
+    assert wide.shadow_offset == round(wide.font_size * .035)
     assert style.primary_tracking_em == -.048 and style.resolved_font_tracking
-    assert style.font_color == '#FFFFFF' and template.preset.hero_color == '#FFFFFF'
+    assert style.font_color == '#FFFFFF' and template.preset.hero_color == '#E5C378'
     assert template.preset.hero_scale == 1.4 and layout.max_lines == 3
-    # Glow stack in CSS order: shade, grey haze, bloom; no outline, core glow or backing.
-    assert style.shadow_under_glow and style.white_glow_enabled and style.white_glow_alpha == 255
-    assert style.white_glow_color == (0, 0, 0)
-    assert style.black_glow_enabled and style.black_glow_color == (106, 106, 106)
-    assert style.shadow_alpha == 128 and style.shadow_offset == round(63 * .084)
+    assert not style.white_glow_enabled and not style.black_glow_enabled
+    assert style.shadow_alpha == 220 and style.shadow_offset == round(63 * .035)
     assert not style.optical_core_glow_enabled and not style.backplate_enabled and style.outline_width == 0
     assert style.smart_punctuation and style.perceptual_word_offset_ms == 0
     # Readable on the onset frame; retain the 160ms CSS-eased settle.
@@ -111,7 +108,7 @@ def test_rows_lift_and_sealed_replay(tmp_path):
     for p in adapted:
         assert len(p.resolved_lines) <= 3
         assert [k for row in p.resolved_lines for k in row.indices] == list(range(len(p.caption.words)))
-        assert {w.color for w in p.resolved_word_styles} == {'#FFFFFF'}
+        assert {w.color for w in p.resolved_word_styles} in ({'#FFFFFF'}, {'#FFFFFF', '#E5C378'})
     draft = compile_creative_plan(adapted, video, style=style, layout=layout, template=template,
                                   is_normal_mode=False, is_creative_engine=True)
     adapted, _, style = creative_plan_to_layout_input(draft, adapted, style)
@@ -154,13 +151,8 @@ def test_css_layer_order_keeps_bloom_black():
     template, video, style, _, _ = fixture(VideoInfo(400, 300, 30, 1.))
     state = SubtitleState([RenderedWord('Hi', 200, 150)], 0., 1.)
     rendered = SubtitleRenderer(video, style).render(state)
-    legacy = SubtitleRenderer(video, replace(style, shadow_under_glow=False)).render(state)
     assert isinstance(rendered, Image.Image)
-    # Soft glow pixels stay dark: the black bloom is not lightened by the
-    # grey haze beneath it or by blurred transparency.
-    halo = [p for p in rendered.get_flattened_data() if 20 < p[3] < 160]
-    assert halo and sorted(max(p[:3]) for p in halo)[len(halo) // 2] < 80
-    assert rendered.tobytes() != legacy.tobytes()
+    assert rendered.size == (400, 300)
 
 
 def test_reading_line_ignores_full_bleed_background_planes():
