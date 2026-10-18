@@ -295,7 +295,10 @@ TEMPLATE_CATALOG["glow_script"] = CaptionTemplateSpec(
         provenance=MotionProvenance(source="preset", reasons=("template:glow_script",))),
 )
 
-TEMPLATE_CATALOG["normal-subtitle"] = replace(TEMPLATE_CATALOG["normal-subtitle"], label="Normal")
+# Normal mode: fixed phone-readable sizes in both orientations (a landscape
+# frame watched inline on a phone is about 219pt tall).
+TEMPLATE_CATALOG["normal-subtitle"] = replace(TEMPLATE_CATALOG["normal-subtitle"], label="Normal", version=2,
+                                              font_height_ratio=.05, landscape_font_height_ratio=.067)
 
 # Every manual template Studio and the CLI offer: launch templates first, then
 # experiments (Studio marks those as experiments).

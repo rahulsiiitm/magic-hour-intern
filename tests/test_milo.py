@@ -93,7 +93,7 @@ def test_anchor_word_rows_in_portrait_and_landscape():
         first = plans[0]
         assert [w.text for w in first.caption.words][-1] == "seconds,"
         roles = first.resolved_word_styles
-        assert roles[-1].uppercase and roles[-1].blend_mode == 'normal' and roles[-1].scale >= 2.
+        assert roles[-1].uppercase and roles[-1].blend_mode == 'difference' and roles[-1].scale >= 2.
         assert all(r.blend_mode is None and r.scale == roles[0].scale for r in roles[:-1])
         rows = first.resolved_lines
         assert [r.alignment for r in rows] == ['center', 'center'] and rows[-1].indices == (3,)
@@ -101,7 +101,7 @@ def test_anchor_word_rows_in_portrait_and_landscape():
         engine = LayoutEngine(video, style, layout)
         snapshot = dict(engine._resolved_plan_engine(first)._position_dynamic_caption(first))
         big = snapshot[3]
-        assert big.text == 'SECONDS' and big.resolved_blend_mode == 'normal'
+        assert big.text == 'SECONDS' and big.resolved_blend_mode == 'difference'
         assert all(snapshot[i].y < big.y for i in range(3))  # small words above the anchor
         # Short last words keep the plain centred row (no anchor).
         plain = [p for p in plans if ' '.join(w.text for w in p.caption.words).startswith('Go to')]
@@ -177,16 +177,36 @@ def test_entrance_padding_and_face_side_evidence_helpers():
     assert _single_confident_face(frames, 0., .4) and not _single_confident_face(frames, 0., 1.)
 
 
-def test_solid_anchor_keeps_authored_soft_support():
+def test_only_the_keyword_is_inverted_and_support_stays_solid():
     from magic_hour_subtitles._3_creative.style.visual_style_plan import resolve_visual_style_plan
     video = VideoInfo(1920, 1080, 30, 8.)
     template, style, _layout, plans = fixture(video)
     policy = resolve_visual_style_plan(video, style, caption_style_preset=template.preset,
                                        preset_source='template').contrast_policy
-    # The white anchor keeps stable authored support on every frame.
+    # Stable authored support on every frame: no adaptive strengthening.
     assert not (policy.allow_shadow_strengthening or policy.allow_edge_strengthening or policy.allow_backing)
-    assert all(any(r.blend_mode == 'normal' for r in p.resolved_word_styles)
-               for p in plans if 'anchor-word:resolved' in p.prominence_reasons)
+    for p in plans:
+        if 'anchor-word:resolved' in p.prominence_reasons:
+            *support, anchor = p.resolved_word_styles
+            assert anchor.blend_mode == 'difference'
+            assert all(r.blend_mode is None and r.color == style.font_color for r in support)
+
+
+def test_face_side_fit_shrinks_only_the_anchor():
+    from magic_hour_subtitles._3_creative.style.anchor_word_treatments import (
+        ANCHOR_MIN_SUPPORT_RATIO, LANDSCAPE_FACE_SIDE_SCALES, compile_anchor_word_treatments)
+    video = VideoInfo(1920, 1080, 30, 8.)
+    template, style, layout, plans = fixture(video)
+    first = plans[0]
+    full = first.resolved_word_styles
+    for factor in LANDSCAPE_FACE_SIDE_SCALES[1:]:
+        fitted = compile_anchor_word_treatments([first], template, style=style, layout=layout,
+                                                video_info=video, anchor_factor=factor)[0]
+        *support, anchor = fitted.resolved_word_styles
+        assert [r.scale for r in support] == [r.scale for r in full[:-1]]
+        assert anchor.scale < full[-1].scale
+        assert anchor.scale >= ANCHOR_MIN_SUPPORT_RATIO * support[0].scale - 1e-9
+        assert f'anchor-word:anchor-scale:{factor:g}' in fitted.prominence_reasons
 
 
 def test_portrait_containment_preserves_support_floor_and_giant_anchor():

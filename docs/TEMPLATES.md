@@ -7,10 +7,10 @@ The public renderer-generation selector has been removed.
 
 | ID | Grammar | Status |
 |---|---|---|
-| `normal-subtitle` | Restrained body typography and conventional safe placement | Stable: conventional Normal mode |
+| `normal-subtitle` | Restrained body typography in bundled Inter SemiBold at fixed phone-readable sizes (5% portrait / 6.7% landscape, version 2); conventional safe placement | Stable: conventional Normal mode |
 | `redline_kinetic` | Subject-aware placement, kinetic support/hero treatment and red accent | Conditional: revision 8; bounded placement fallbacks; product acceptance pending |
 | `sara` | tscaps Sara recreation: IM Fell English, glow stack, balanced rows, per-word fade | Conditional: revision 3 design accepted; not production certified |
-| `milo` | tscaps Milo recreation: Larger Lobster support over a solid-white Anton last word; landscape face-side composition | Conditional: revision 4 readability pass; final human acceptance pending |
+| `milo` | tscaps Milo recreation: Larger Lobster support (solid white) over a difference-blended Anton anchor keyword; landscape face-side composition | Conditional: revision 4 readability pass; P0 integration blend fix; final human acceptance pending |
 | `ezra` | tscaps Ezra recreation: left-aligned Inter lines around one isolated Playfair Display word; landscape face-side composition | Conditional: revision 3 readability pass; final human acceptance pending |
 | `glow_script` | VEED glow + script word recreation: one centred white Inter Bold line with a black bloom and an occasional Pinyon Script word | Conditional: revision 2 readability pass; final human acceptance pending |
 | `pastor` | Yellow Anton headlines on about one block in three over white support, spoken-onset fades | Conditional: revision 4 readability pass; final human acceptance pending; cut-spanning occupancy limitation remains |
@@ -363,11 +363,12 @@ Recreates tscaps `templates/milo` (MIT, commit 9a34f7e: `template.json`,
 `style/anchor_word_treatments.py`; preset `MILO`; motion preset
 `milo_entrance`.
 
-**Revision 4 — conditional; founder readability pass, final human acceptance pending.**
-Revision 4 departs from the reference's sizes, spacing, blending and motion for
-phone readability (the founder review found the small words too small, the
-gaps too wide and the grey difference-blended anchor hard to read). Lobster
-support was kept after comparing enlarged Lobster with Inter SemiBold
+**Revision 4 / P0 integration blend fix — conditional; founder readability pass, final human acceptance pending.**
+Revision 4 departs from the reference's sizes, spacing and motion for phone
+readability (the founder review found the small words too small and the gaps
+too wide). The P0 integration pass restores the reference's difference blend
+but applies it only to the anchor keyword; support words stay solid white.
+Lobster support was kept after comparing enlarged Lobster with Inter SemiBold
 (`candidate-milo-inter`); its connected strokes remain a phone-size compromise.
 
 - Type: Lobster (OFL, bundled) at 5% of frame height in portrait and 6.7% in
@@ -378,11 +379,12 @@ support was kept after comparing enlarged Lobster with Inter SemiBold
   blur); no outline, glow or backing.
 - Anchor word: always the block's last word, when the block has 2+ words and
   it has 3+ characters. Anton, upper case, `clamp(2, 27 / chars, 4.5)` em,
-  solid white with normal blending (revision 3 used a difference blend, which
-  turned grey on mid-tone video). An anchor wider than the safe canvas is
-  fitted on its own first (`anchor-word:canvas-fit`) so final containment
-  does not shrink the support with it.
-- Support words: one size, never below 1em of the support size (revision 3:
+  white in CSS `difference` blend mode (the video shows through it; revision 4
+  had used normal blending, but difference matches the reference and stays
+  readable because only the keyword inverts, not the support). An anchor wider
+  than the safe canvas is fitted on its own first (`anchor-word:canvas-fit`)
+  so final containment does not shrink the support with it.
+- Support words: solid white with normal blending (not inverted), one size, never below 1em of the support size (revision 3:
   .7em); when the reference formula would shrink them they wrap into balanced
   rows within the anchor's width (`anchor-word:min-small`). Rows are centred
   with natural word gaps (word spacing .9, revision 3: 1.024 justified across
@@ -413,7 +415,8 @@ Landscape face-side composition (`landscape_face_side`,
 - No active-speaker evidence exists in this pipeline, so an epoch with more
   than one confident face (`multiple-faces`) keeps the reading line rather than
   assuming the largest face speaks.
-- The revision 2–3 `anchor-contrast` refusal is removed with the difference blend.
+- The revision 2–3 `anchor-contrast` refusal is removed; it is not needed when only
+  the anchor keyword uses difference blend and support stays solid white.
 
 Larger type lowers face-side coverage: Milo's composition needs more room than
 Redline's short blocks, and a readable reading line is preferred over a shrunken

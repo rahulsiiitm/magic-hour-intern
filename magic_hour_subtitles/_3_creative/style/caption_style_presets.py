@@ -227,18 +227,19 @@ CAPTION_STYLE_PRESETS[CaptionStylePresetName.UNIVERSAL_FALLBACK] = CaptionStyleP
     True, 45, 65, 0.060, 0.92,
 )
 
-# NORMAL_SUBTITLE: dedicated preset for NORMAL mode.
-# Uses Akzidenz Grotesk (Inter Medium) typography for neutral, conventional subtitle delivery.
-# Strictly medium-only font weight with no bold styling.
+# NORMAL_SUBTITLE: dedicated preset for NORMAL mode: neutral, conventional
+# subtitles in bundled Inter SemiBold (600), no emphasis. SemiBold and a firm
+# soft shadow keep the default mode readable on a phone (Medium at 5.9% of
+# frame height read thinner than every creative template).
 CAPTION_STYLE_PRESETS[CaptionStylePresetName.NORMAL_SUBTITLE] = CaptionStylePreset(
     CaptionStylePresetName.NORMAL_SUBTITLE,
     StyleFamily.CLEAN_EDITORIAL,
     FontCategory.MODERN_GROTESK,
-    "akzidenz_grotesk_medium", "akzidenz_grotesk_medium",
+    "library_inter_static_inter_24pt_semibold", "library_inter_static_inter_24pt_semibold",
     0.98, 1.00, "#F7E7CE", False, -0.010, 0.0, 0.0, 0,
     AnimationPolicy.SUBTLE,
     True, 200, 0.98, 0.005, 140, 180,
-    140, 0.035, 0.055,
+    210, 0.03, 0.08,
     True, 45, 60, 0.060, 0.94,
 )
 

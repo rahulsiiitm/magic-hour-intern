@@ -71,15 +71,15 @@ def flex_rows(widths, max_width, gap=0.):
 
 
 def compile_anchor_word_treatments(plans, template, *, style, layout, video_info,
-                                   composition_scale=1.):
+                                   anchor_factor=1.):
     """Seal per-word roles and rows for every block.
 
-    ``composition_scale`` uniformly scales a whole composition (landscape
-    face-side fitting); 1 is the reference size.
+    ``anchor_factor`` shrinks only the anchor word (landscape face-side
+    fitting), never below ``ANCHOR_MIN_SUPPORT_RATIO`` x its support; the
+    support words always keep their authored phone-readable size.
     """
     from .balanced_row_treatments import balanced_width_rows
     landscape = video_info.width > video_info.height
-    k = composition_scale
     from magic_hour_subtitles._4_layout.layout import LayoutEngine
     preset = template.preset
     small_face = str(FONT_REGISTRY[preset.primary_font].path)
@@ -95,7 +95,7 @@ def compile_anchor_word_treatments(plans, template, *, style, layout, video_info
         count = len(plan.caption.words)
         plan = replace(plan, prominence_reasons=tuple(r for r in plan.prominence_reasons
                                                       if not r.startswith('anchor-word:')))
-        plain = [ResolvedWordStyle(small_face, k, style.font_color, weight_boost=bold(k))] * count
+        plain = [ResolvedWordStyle(small_face, 1., style.font_color, weight_boost=bold(1.))] * count
         tokens = engine._resolved_plan_engine(replace(plan, resolved_word_styles=tuple(plain),
                                                       resolved_lines=()))._dynamic_display_tokens(plan)
         texts = [token.text for token in tokens]
@@ -108,9 +108,12 @@ def compile_anchor_word_treatments(plans, template, *, style, layout, video_info
             balanced = small < SMALL_READABLE_MIN_EM
             if balanced:
                 small, reasons = SMALL_READABLE_MIN_EM, ['anchor-word:min-small']
-            small *= k
-            roles = tuple(ResolvedWordStyle(anchor_face, anchor_scale(anchor_chars) * k, style.font_color,
-                                            uppercase=True, blend_mode="normal")
+            big = max(anchor_scale(anchor_chars) * anchor_factor,
+                      min(anchor_scale(anchor_chars), ANCHOR_MIN_SUPPORT_RATIO * small))
+            # The keyword alone keeps the reference's difference blend (the
+            # video shows through it); support words stay solid white.
+            roles = tuple(ResolvedWordStyle(anchor_face, big, style.font_color,
+                                            uppercase=True, blend_mode="difference")
                           if i == last else ResolvedWordStyle(small_face, small, style.font_color,
                                                                weight_boost=bold(small))
                           for i in range(count))
@@ -150,12 +153,12 @@ def compile_anchor_word_treatments(plans, template, *, style, layout, video_info
                                             'center', reveal_at_block_start=True, line_box_em=anchor_box))
             reason = 'anchor-word:resolved'
         else:
-            rows = [ResolvedCaptionLine(0, count, small_face, small_face, k, k, style.font_color,
+            rows = [ResolvedCaptionLine(0, count, small_face, small_face, 1., 1., style.font_color,
                                         style.font_color, 'center', reveal_at_block_start=True,
                                         line_box_em=small_box)]
             reason = 'anchor-word:plain'
-        if k != 1.:
-            reasons.append(f'anchor-word:composition-scale:{k:g}')
+        if anchor_factor != 1.:
+            reasons.append(f'anchor-word:anchor-scale:{anchor_factor:g}')
         from magic_hour_subtitles._4_layout.resolved_caption_fit import minimum_readable_font_size
         floor_scale = minimum_readable_font_size(video_info)/style.font_size
         word_styles = list(styled.resolved_word_styles)
@@ -172,8 +175,10 @@ def compile_anchor_word_treatments(plans, template, *, style, layout, video_info
     return result
 
 
-# Face-side placement keeps the authored size; smaller pockets use the reading line.
-LANDSCAPE_FACE_SIDE_SCALES = (1.,)
+# Face-side fitting shrinks only the anchor, largest first; support keeps its
+# authored size. The anchor never drops below twice the support.
+LANDSCAPE_FACE_SIDE_SCALES = (1., .85, .72, .6)
+ANCHOR_MIN_SUPPORT_RATIO = 2.
 
 
 def entrance_padding(plan, style, breathing):
@@ -216,9 +221,10 @@ def plan_anchor_word_face_side(plans, template, *, style, layout, video_info, an
 
     Reuses Redline's fixed-composition face-side planner (shot epochs, face
     clearance, occupancy exclusions, motion reservation). An epoch goes beside
-    the face only when every block in it fits there - at the authored size - with exactly one confident face visible;
-    otherwise it keeps the revision 1 reading-line placement (``reading_line``
-    are those plans, index-aligned).
+    the face only when every block in it fits there - support at its authored
+    size, the anchor at most shrunk to ``LANDSCAPE_FACE_SIDE_SCALES`` - with
+    exactly one confident face visible; otherwise it keeps the reading-line
+    placement (``reading_line``, index-aligned).
     """
     from ..placement.placement import PlacementPlanner
     breathing = _breathing_points(plans)
@@ -227,7 +233,7 @@ def plan_anchor_word_face_side(plans, template, *, style, layout, video_info, an
     decided = set()
     for k in LANDSCAPE_FACE_SIDE_SCALES:
         scaled = plans if k == 1. else compile_anchor_word_treatments(
-            plans, template, style=style, layout=layout, video_info=video_info, composition_scale=k)
+            plans, template, style=style, layout=layout, video_info=video_info, anchor_factor=k)
         sizes = [measure(p) for p in scaled]
         pads = [entrance_padding(p, style, b) for p, b in zip(scaled, breathing)]
         runs = {}
