@@ -108,7 +108,7 @@ def test_rows_lift_and_sealed_replay(tmp_path):
     for p in adapted:
         assert len(p.resolved_lines) <= 3
         assert [k for row in p.resolved_lines for k in row.indices] == list(range(len(p.caption.words)))
-        assert {w.color for w in p.resolved_word_styles} in ({'#FFFFFF'}, {'#FFFFFF', '#E5C378'})
+        assert {w.color for w in p.resolved_word_styles} <= {'#FFFFFF', '#E5C378'}
     draft = compile_creative_plan(adapted, video, style=style, layout=layout, template=template,
                                   is_normal_mode=False, is_creative_engine=True)
     adapted, _, style = creative_plan_to_layout_input(draft, adapted, style)
@@ -204,17 +204,18 @@ def test_fixed_face_side_reuses_redline_axis_and_keeps_sizes():
     assert [p.caption_plan for p in result] == plans
 
 
-def test_large_side_block_holds_unchanged_fallback_for_epoch():
+def test_large_side_block_does_not_displace_other_blocks_from_face_side():
     from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
     from magic_hour_subtitles._3_creative.style.presets import resolve_platform_safe_area
     _,video,_,layout,plans = fixture(VideoInfo(1920,1080,30,10.))
     planner = PlacementPlanner(video,layout,safe_area=resolve_platform_safe_area(None,1920,1080))
     sizes = [(200,100)]*len(plans);sizes[-1]=(1500,180)
     result = planner.plan_fixed_face_side(plans,_face_frames((.45,.2,.60,.45)),sizes)
-    assert {p.placement.name for p in result} == {'bottom-center'}
+    assert all(p.placement.name == 'FACE_RIGHT' for p in result[:-1])
+    assert result[-1].placement.name == 'bottom-center'
     assert [(p.placement.width,p.placement.height) for p in result] == sizes
-    assert len({p.placement.x+p.placement.width/2 for p in result}) == 1
-    assert len({p.placement.y+p.placement.height/2 for p in result}) == 1
+    assert all(not p.degraded for p in result[:-1])
+
 
 
 def test_no_face_and_uncontainable_composition_never_shrink():

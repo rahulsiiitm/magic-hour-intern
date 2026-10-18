@@ -192,6 +192,10 @@ class LocalJsonProvider:
             # Prior cache entries may contain approvals manufactured from parse
             # failures. Keep persisted plan versions and other stage caches intact.
             material += "\nstrict-review-json"
+        if backend == "gemini":
+            # Earlier entries omitted the successful retry model. Do not replay
+            # them as though they came from the originally requested model.
+            material += "\ngemini-provenance-v1:" + json.dumps(GEMINI_FALLBACK_MODELS)
         return self.cache_dir / stage / f"{hashlib.sha256(material.encode()).hexdigest()}.json"
 
     @staticmethod
@@ -658,6 +662,7 @@ class LocalJsonProvider:
                     parts = candidates[0].get("content", {}).get("parts", [])
                     if not parts or "text" not in parts[0]:
                         raise PlanningUnavailable(f"Gemini returned invalid part schema: {raw}")
+                    self._stage_stats["model"] = m
                     return parts[0]["text"]
             except urllib.error.HTTPError as exc:
                 last_error = exc
@@ -728,6 +733,7 @@ class LocalJsonProvider:
                     res_parts = candidates[0].get("content", {}).get("parts", [])
                     if not res_parts or "text" not in res_parts[0]:
                         raise PlanningUnavailable(f"Gemini vision returned invalid part schema: {raw}")
+                    self._stage_stats["model"] = m
                     return res_parts[0]["text"]
             except urllib.error.HTTPError as exc:
                 last_error = exc
@@ -959,6 +965,7 @@ class LocalJsonProvider:
         is_vision = bool(images)
         backend, target_model = self._backend_and_model(self.vision_model if is_vision else self.model)
         is_gemini, is_ollama = backend == "gemini", backend == "ollama"
+        requested_model = self.vision_model if is_vision else self.model
 
         captions_count = 0
         if isinstance(payload, dict):
@@ -979,12 +986,19 @@ class LocalJsonProvider:
         if path.is_file():
             try:
                 cached = json.loads(path.read_text(encoding="utf-8"))
+                effective_model = target_model
+                if is_gemini:
+                    effective_model = cached["effective_model"]
+                    cached = cached["result"]
+                    if not isinstance(effective_model, str) or not effective_model:
+                        raise ValueError("Cached Gemini result has no model provenance")
                 if isinstance(cached, dict):
                     self.events.append(dict(
                         stage=stage,
                         cached=True,
                         backend="gemini" if is_gemini else ("ollama" if is_ollama else "local"),
-                        model=target_model,
+                        model=effective_model,
+                        requested_model=requested_model,
                         elapsed_seconds=0.0,
                         prompt_chars=0,
                         input_tokens=0,
@@ -994,13 +1008,13 @@ class LocalJsonProvider:
                         observations_count=observations_count,
                     ))
                     return self._constrain_result(stage, cached, payload)
-            except (OSError, ValueError):
+            except (OSError, ValueError, KeyError, TypeError):
                 pass
         if time.monotonic() >= self.deadline:
             raise PlanningUnavailable("Local creative planning time budget exhausted")
         started = time.monotonic()
         self._request_deadline = min(self.deadline, started + self.timeout)
-        self._stage_stats = {"prompt_chars": 0, "input_tokens": 0, "output_tokens": 0}
+        self._stage_stats = {"prompt_chars": 0, "input_tokens": 0, "output_tokens": 0, "model": target_model}
         try:
             resolved_max_tokens = max_tokens if max_tokens is not None else (256 if stage == "direction" else 4096)
             if is_vision:
@@ -1056,12 +1070,14 @@ class LocalJsonProvider:
             raise PlanningUnavailable(f"Local model inference failed: {exc}") from exc
         finally:
             self._request_deadline = None
-        self._write_cache(path, result)
+        effective_model = self._stage_stats["model"]
+        self._write_cache(path, dict(effective_model=effective_model, result=result) if is_gemini else result)
         self.events.append(dict(
             stage=stage,
             cached=False,
             backend="gemini" if is_gemini else ("ollama" if is_ollama else "local"),
-            model=target_model,
+            model=effective_model,
+            requested_model=requested_model,
             elapsed_seconds=round(time.monotonic() - started, 3),
             prompt_chars=self._stage_stats.get("prompt_chars", 0),
             input_tokens=self._stage_stats.get("input_tokens", 0),

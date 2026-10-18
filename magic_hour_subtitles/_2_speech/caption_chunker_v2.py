@@ -435,13 +435,14 @@ def _split_utterances(
     """
     if not words:
         return []
+    from .chunking_rules import is_utterance_boundary
     utterances: list[list[Word]] = []
     current: list[Word] = []
     for index, word in enumerate(words):
         current.append(word)
         next_word = words[index + 1] if index + 1 < len(words) else None
         pause = pause_after(word, next_word)
-        if STRONG_END_RE.search(word.text) or (next_word is not None and pause >= pause_break_seconds):
+        if STRONG_END_RE.search(word.text) or (next_word is not None and (pause >= pause_break_seconds or is_utterance_boundary(word, next_word))):
             utterances.append(current)
             current = []
     if current:

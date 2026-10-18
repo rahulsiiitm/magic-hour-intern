@@ -1099,7 +1099,7 @@ def test_fully_omitted_batch_gets_deterministic_support_treatments(setup):
 
     assert set(result) == {0, 1, 2, 3}
     assert caption_calls == [[0, 1, 2, 3]]
-    assert all(treatment.role == "SUPPORT" for treatment in result.values())
+    assert sum(bool(t.emphasis) and t.role == "EMPHASIS" for t in result.values()) >= 2
     assert report["fallback_count"] == 0
     assert report["filled_captions"] == [0, 1, 2, 3]
     assert {row["planner_status"] for row in report["caption_diagnostics"]} == {
@@ -1329,3 +1329,46 @@ def test_fallback_when_no_acceptable_visual_zone(setup):
 
 
 
+
+
+@pytest.mark.parametrize("emphasis,expected", [([1], (2,)), ([2], (2,)), ([1, 2], (2,)), ([], (2,))])
+def test_contextual_keywords_use_content_shortlist_without_rewriting_speech(setup, emphasis, expected):
+    seen = []
+    class ContentProvider(OfflineProvider):
+        def request(self, stage, instruction, payload, images=()):
+            if stage == "captions":
+                seen.extend(payload["captions"])
+                return {"treatments": [proposal(i, emphasis=emphasis) for i in payload["target_ids"]]}
+            return super().request(stage, instruction, payload, images)
+    words = [list(p.caption.words) for p in setup[3]]
+    result, report = plan_creative(ContentProvider(), setup[3], setup[2], allowed_anchors=["center"])
+    assert result[0].emphasis == expected
+    assert any(c["word"] == "possible" and c["index"] == 2 for c in seen[0]["keyword_candidates"])
+    assert [list(p.caption.words) for p in setup[3]] == words
+
+
+def test_filler_only_treatment_becomes_readable_support(setup):
+    from magic_hour_subtitles._3_creative.planning.creative_planning.planner import _refine_emphasis
+    plans = analyze_captions([Caption([Word(t, i*.2, (i+1)*.2) for i,t in enumerate(["it", "is", "the"])])])
+    treatment = Treatment.parse(proposal(emphasis=[1], role="HERO"), plans, VideoDirection.parse(DIRECTION), set())
+    result = _refine_emphasis(treatment, plans[0])
+    assert result.emphasis == () and result.role == "SUPPORT" and result.animation == "none"
+    assert all(line.keyword_font == line.primary_font and line.keyword_scale == 1. for line in result.lines)
+
+
+def test_contextual_cadence_promotes_visible_profession_keywords_even_in_support(setup):
+    texts = ["a comedian", "his job", "a photographer", "my passion is ceramics"]
+    plans = analyze_captions([Caption([Word(t,i+j*.1,i+(j+1)*.1) for j,t in enumerate(text.split())]) for i,text in enumerate(texts)])
+    class Quiet(OfflineProvider):
+        def request(self, stage, instruction, payload, images=()):
+            if stage in ('captions','repair'):
+                return {'treatments':[proposal(i, emphasis=[], role='SUPPORT', animation='none', lines=[dict(
+                    word_start=0, word_end=len(plans[i].caption.words), primary_font='manrope_extra_bold', keyword_font='manrope_extra_bold',
+                    primary_color='#FFFFFF',keyword_color='#FFFFFF',primary_scale=1.,keyword_scale=1.,alignment='center')]) for i in payload['target_ids']]}
+            return super().request(stage,instruction,payload,images)
+    result, report = plan_creative(Quiet(),plans,setup[2],allowed_anchors=['center'])
+    for i,expected in [(0,'comedian'),(2,'photographer'),(3,'ceramics')]:
+        t=result[i]
+        assert [plans[i].caption.words[k].text for k in t.emphasis] == [expected]
+        assert t.role == 'EMPHASIS' and all(line.keyword_scale >= 1.2 and line.keyword_font != line.primary_font for line in t.lines)
+    assert all(result[i].emphasis or result[i+1].emphasis for i in range(len(plans)-1))

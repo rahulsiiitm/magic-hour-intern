@@ -178,15 +178,17 @@ def test_plan_rejects_invalid_compiled_roles():
     assert any('invalid resolved typography' in e for e in errors)
 
 
-def test_quiet_beats_have_structural_variation_without_extra_semantic_emphasis():
+def test_quiet_content_beats_receive_cadence_without_inventing_heroes():
     from magic_hour_subtitles._3_creative.style.redline_treatments import compile_redline_treatments
     template, _, _, _, plans = fixture()
     quiet = [replace(p, primary_span=(), hero_score=0.) for p in plans]
     result = compile_redline_treatments(quiet, template)
     assert result == compile_redline_treatments(quiet, template)
     assert {p.design_composition for p in result} >= {'inline_build', 'support_leadin', 'asymmetric_stack'}
-    assert all(p.design_intensity == 'BASE' and not p.primary_span for p in result)
-    assert all(w.color == '#FFFFFF' for p in result for w in p.resolved_word_styles)
+    assert sum(bool(p.primary_span) for p in result) >= (len(result)+1)//2
+    assert all(a.primary_span or b.primary_span for a,b in zip(result,result[1:]))
+    assert all(p.design_intensity != 'HERO' for p in result)
+    assert all(p.resolved_word_styles[p.primary_span[0]].color == '#FD060A' for p in result if p.primary_span)
     assert [p.caption for p in result] == [p.caption for p in quiet]
     for p in result:
         if p.resolved_lines:
@@ -202,7 +204,8 @@ def test_hero_red_and_recovery_are_persisted_before_rendering():
     result = compile_redline_treatments(controlled, template)
     assert result[0].design_intensity == 'HERO'
     assert result[0].resolved_word_styles[-1].color == '#FD060A'
-    assert result[1].design_intensity == 'BASE' and result[1].design_composition == 'inline_build'
+    assert result[1].design_intensity == 'ACCENT' and result[1].hero_score == 7.
+    assert result[1].resolved_word_styles[result[1].primary_span[0]].color == '#FD060A'
 
 
 def test_real_helvetica_face_has_required_glyphs_and_stable_raster():
@@ -734,7 +737,7 @@ def test_long_blocks_split_at_natural_breaks_without_flashes():
                for t in LAUNCH_TEMPLATE_IDS if t != 'redline_kinetic')
 
 
-def test_redline_pocket_never_squeezes_key_word_and_refits_whole_epoch_for_fallback():
+def test_redline_pocket_never_squeezes_key_word_in_narrow_fixture():
     import numpy as np
     from magic_hour_subtitles.core.models import FrameAnalysis, FaceDirectionEvidence
     from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
@@ -753,7 +756,81 @@ def test_redline_pocket_never_squeezes_key_word_and_refits_whole_epoch_for_fallb
             key = before.primary_span[0]
             assert (after.resolved_word_styles[key].scale
                     >= POCKET_KEY_STEPS[-1] * before.resolved_word_styles[key].scale * .99)
-    # One tracking epoch: either every block sits beside the face or every
-    # block was refitted for the lower band (never side-shrunk blocks below).
+    # This narrow fixture needs lower-band fits for all blocks; the mixed-fit
+    # regression below verifies that other blocks retain usable side pockets.
     lower = {'redline:lower-center-fit' in p.prominence_reasons for p in fitted}
     assert len(lower) == 1
+
+
+def test_redline_role_subjects_override_loud_fillers_without_inheriting_hero_strength():
+    from magic_hour_subtitles._3_creative.style.redline_treatments import compile_redline_treatments
+    template,_,_,_,_=fixture()
+    texts=['a comedian','his job','a photographer','my passion is ceramics']
+    plans=analyze_captions([Caption([Word(t,i+j*.2,i+(j+1)*.2,alignment_score=.95) for j,t in enumerate(text.split())]) for i,text in enumerate(texts)])
+    plans=[replace(p,primary_span=(0,),hero_score=30.,hero_reason='stress:phrase-winner') for p in plans]
+    result=compile_redline_treatments(plans,template)
+    for i,expected in [(0,'comedian'),(2,'photographer'),(3,'ceramics')]:
+        p=result[i]
+        assert [p.caption.words[k].text for k in p.primary_span] == [expected]
+        assert p.design_intensity == 'ACCENT' and p.hero_score == 7.
+    assert [p.caption for p in result] == [p.caption for p in plans]
+    repeated=compile_redline_treatments(result,template)
+    assert [(p.primary_span,p.resolved_word_styles,p.hero_score) for p in result] == [
+        (p.primary_span,p.resolved_word_styles,p.hero_score) for p in repeated]
+
+
+def test_redline_cadence_cannot_certify_unsupported_words_and_keeps_contrast_beats():
+    from magic_hour_subtitles._3_creative.style.redline_treatments import compile_redline_treatments
+    template,_,_,_,_=fixture()
+    plans=analyze_captions([Caption([Word('voice',0.,.3,alignment_score=.02)]),
+        Caption([Word('photographer',.4,.8,alignment_score=.03)]),
+        Caption([Word('You',1.,1.3,alignment_score=.9)]),
+        Caption([Word('future',1.4,1.8,alignment_score=.9)])])
+    plans=[replace(p,primary_span=(0,),hero_score=22.) for p in plans]
+    result=compile_redline_treatments(plans,template)
+    assert all(not p.primary_span and p.design_intensity == 'BASE' for p in result[:2])
+    assert result[2].primary_span == (0,) and result[2].hero_score == 22.
+    assert result[3].primary_span == (0,) and result[3].hero_score == 22.
+
+
+def test_redline_content_words_replace_generic_stress_and_quiet_blocks_keep_cadence():
+    from magic_hour_subtitles._3_creative.style.redline_treatments import compile_redline_treatments
+    template,_,_,_,_=fixture()
+    texts=['this robot','seems to be','looks tired','running on empty','a champion','his passion is boxing']
+    plans=analyze_captions([Caption([Word(t,i+j*.2,i+(j+1)*.2) for j,t in enumerate(text.split())]) for i,text in enumerate(texts)])
+    plans=[replace(p,primary_span=(),hero_score=0.) for p in plans]
+    plans[0]=replace(plans[0],primary_span=(0,),hero_score=20.)
+    result=compile_redline_treatments(plans,template)
+    assert result[0].caption.words[result[0].primary_span[0]].text == 'robot'
+    assert sum(bool(p.primary_span) for p in result) >= 3
+    assert all(p.hero_score == 7. for p in result if p.primary_span)
+
+
+def test_redline_content_selection_does_not_stem_nouns_into_stopwords():
+    from magic_hour_subtitles._3_creative.style.redline_treatments import compile_redline_treatments
+    template,_,_,_,_=fixture()
+    plan=analyze_captions([Caption([Word('the',0.,.2),Word('news',.2,.5)])])[0]
+    plan=replace(plan,primary_span=(),hero_score=0.)
+    result=compile_redline_treatments([plan],template)[0]
+    assert result.primary_span == (1,) and result.resolved_word_styles[1].color == '#FD060A'
+
+
+def test_redline_oversized_neighbour_does_not_push_readable_blocks_below_face():
+    import numpy as np
+    from magic_hour_subtitles.core.models import FrameAnalysis,FaceDirectionEvidence
+    from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
+    from magic_hour_subtitles._3_creative.style.redline_treatments import compile_redline_treatments,fit_redline_subject_pockets
+    template,video,style,layout,_=fixture()
+    texts=['a win','electroencephalographically','a goal']
+    plans=analyze_captions([Caption([Word(t,i*2+j*.3,i*2+(j+1)*.3) for j,t in enumerate(text.split())]) for i,text in enumerate(texts)])
+    authored=compile_redline_treatments(plans,template)
+    empty=np.zeros((60,100),dtype=np.uint8)
+    frames=[FrameAnalysis(float(i),i*30,100,60,empty,empty,empty,person_confidence=.9,
+        face_directions=(FaceDirectionEvidence((.46,.15,.55,.50),'right',.95),)) for i in range(61)]
+    planner=PlacementPlanner(video,layout,production=True,face_side_only=True,font_size=style.font_size)
+    fitted=fit_redline_subject_pockets(authored,planner,frames,video,style,layout,template.composition)
+    engine=LayoutEngine(video,style,layout,composition_policy=template.composition)
+    placed=planner.plan_fixed_face_side(fitted,frames,[engine.measure_dynamic_caption(p) for p in fitted])
+    assert all(placed[i].placement.name == 'FACE_RIGHT' and not placed[i].degraded for i in [0,2])
+    assert all('redline:lower-center-fit' not in fitted[i].prominence_reasons for i in [0,2])
+    assert [p.caption for p in fitted] == [p.caption for p in authored]

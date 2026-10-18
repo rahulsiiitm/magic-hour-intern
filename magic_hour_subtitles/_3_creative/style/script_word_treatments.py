@@ -1,12 +1,11 @@
 """One centred glowing line with an occasional script word (VEED glow script).
 
-Every block is one centred row in the body face. Occasional blocks of two or
-more words swap one word for the script face at about twice the body size, on the
-same baseline: its first short adverb or quantifier ("all", "only", "just"),
-as the reference does, else its most stressed spoken word (the shared speech
-prominence scores), else its longest content word. Single-word blocks stay
-plain. In portrait a line wider than the frame's text area wraps into two
-balanced centred rows. Word objects, timing and segmentation never change.
+Blocks use a centred body row and a script content word on the same baseline.
+Shared keyword selection covers each two-phrase window when meaningful content
+is available, prioritizing role and passion subjects. Speech prominence breaks
+local ties; long words remain eligible and measured layout owns their fit.
+Portrait lines wrap into balanced rows. Word objects, timing and segmentation
+never change.
 """
 from dataclasses import replace
 import re
@@ -14,6 +13,7 @@ import re
 from magic_hour_subtitles.core.models import ResolvedCaptionLine, ResolvedWordStyle
 from ..semantics.phrase_prominence import clean_token
 from ..typography.typography import FONT_REGISTRY
+from ..planning.caption_analysis import WEAK_EMPHASIS_WORDS, select_phrase_keywords
 
 TEXT_COLOR = "#FFFFFF"
 # Script word size in em of the body size: Pinyon's 't' rises about as far
@@ -22,12 +22,6 @@ SCRIPT_SCALE = 2.
 # Ink gap each side of the script word, in em of the body size (body words
 # sit .14em apart): clear air so its hairlines never touch the body type.
 SCRIPT_SPACE_EM = .25
-# The reference lifts short adverbs and quantifiers, not the semantic keyword.
-SCRIPT_WORDS = frozenset({
-    "all", "only", "just", "sort", "kind", "very", "really", "never", "always", "still",
-    "each", "every", "whole", "truly", "totally", "actually", "literally", "completely",
-    "simply", "almost",
-})
 # Words that read badly as a lone flourish: articles, conjunctions, short
 # prepositions and pronouns.
 SCRIPT_REJECT = frozenset({
@@ -35,8 +29,8 @@ SCRIPT_REJECT = frozenset({
     "as", "if", "so", "it", "its", "i", "me", "my", "we", "us", "he", "him", "she", "her",
     "they", "them", "you", "is", "was", "be", "am", "are", "do", "did", "um", "uh",
 })
-# Letters a script word may have: short enough to keep the line one line.
-SCRIPT_LETTERS = (2, 9)
+# Long content words remain eligible; measured layout owns wrapping and fit.
+SCRIPT_MIN_LETTERS = 2
 _WORD = re.compile(r"^[^\W\d_]+(?:'[^\W\d_]+)?$")
 
 
@@ -46,15 +40,11 @@ def script_word_index(texts, stress=()):
     ``stress`` holds the block's per-word speech prominence scores (empty
     without audio evidence).
     """
-    if len(texts) < 2:
+    if not texts:
         return None
     tokens = [clean_token(t) for t in texts]
-    low, high = SCRIPT_LETTERS
     eligible = [i for i, t in enumerate(tokens)
-                if _WORD.match(t) and low <= len(t) <= high and t not in SCRIPT_REJECT]
-    preferred = [i for i in eligible if tokens[i] in SCRIPT_WORDS]
-    if preferred:
-        return preferred[0]
+                if _WORD.match(t) and len(t) >= SCRIPT_MIN_LETTERS and t not in SCRIPT_REJECT and t not in WEAK_EMPHASIS_WORDS]
     if not eligible:
         return None
     if len(stress) == len(texts):
@@ -75,20 +65,22 @@ def compile_script_word_treatments(plans, template, word_prominence=(), *, style
     body = str(FONT_REGISTRY[preset.primary_font].path)
     script = str(FONT_REGISTRY[preset.hero_font].path)
     result = []
-    last_script_index, last_script_time = -3, float("-inf")
+    candidates = []
+    for index, plan in enumerate(plans):
+        texts = [w.text for w in plan.caption.words]
+        row = word_prominence[index] if word_prominence and index < len(word_prominence) else ()
+        stress = [item.score for item in row] if len(row) == len(texts) else ()
+        pick = script_word_index(texts, stress)
+        eligible = [k for k, text in enumerate(texts)
+                    if _WORD.match(clean_token(text)) and len(clean_token(text)) >= SCRIPT_MIN_LETTERS
+                    and clean_token(text) not in SCRIPT_REJECT | WEAK_EMPHASIS_WORDS]
+        candidates.append(([pick] if pick is not None else []) + [k for k in eligible if k != pick])
+    selected = select_phrase_keywords([p.caption for p in plans], candidates=candidates)
     for index, plan in enumerate(plans):
         count = len(plan.caption.words)
         plan = replace(plan, prominence_reasons=tuple(r for r in plan.prominence_reasons
                                                       if not r.startswith("script-word:")))
-        row = word_prominence[index] if word_prominence and index < len(word_prominence) else ()
-        stress = [item.score for item in row] if len(row) == count else ()
-        pick = script_word_index([w.text for w in plan.caption.words], stress)
-        # At most one in three blocks, at least three seconds apart.
-        if pick is not None:
-            if index-last_script_index < 3 or plan.caption.start-last_script_time < 3.:
-                pick = None
-            else:
-                last_script_index, last_script_time = index, plan.caption.start
+        pick = selected.get(index)
         roles = tuple(ResolvedWordStyle(script, SCRIPT_SCALE, TEXT_COLOR, space_em=SCRIPT_SPACE_EM) if i == pick
                       else ResolvedWordStyle(body, 1., TEXT_COLOR) for i in range(count))
         line = ResolvedCaptionLine(0, count, body, script if pick is not None else body, 1.,
@@ -162,26 +154,27 @@ def _balanced_rows(plan, engine, budget, max_rows=MAX_ROWS):
 
 def plan_script_word_face_side(plans, template, *, style, layout, video_info, analyses,
                                occupancy_track, safe_area, reading_line, measure):
-    """Landscape: each block beside the speaker, else the centred reading line.
+    """Each block beside the speaker, else a verified safe placement.
 
     Same evidence policy as Sara's face-side placement (shared fixed-composition
     planner: shot epochs, face clearance, occupancy exclusions; one confident
-    face only). An epoch keeps one line when its widest block fits beside the
-    face; otherwise every block wraps into two balanced centred rows within
+    face only). Each block keeps one line when it fits beside the
+    face; otherwise it wraps into two balanced centred rows within
     the pocket (three when the script word needs its own row), facing side
-    first. Type never shrinks. An epoch that
-    still does not fit keeps the frame-centred reading line (``reading_line``,
-    index-aligned) and its one-line blocks. All words fade without travel, so no motion is reserved.
+    first. Type never shrinks. Blocks that still do not fit use the shared
+    planner's safe fallback. All words fade without travel, so no motion is reserved.
     """
     from magic_hour_subtitles._4_layout.layout import LayoutEngine
     from ..placement.placement import PlacementPlanner
     from ..typography.typography import shadow_padding
-    from .anchor_word_treatments import _face_side_epochs, _single_confident_face
     planner = PlacementPlanner(video_info, layout, production=True, occupancy_track=occupancy_track,
                                face_side_only=True, safe_area=safe_area)
     rows_engine = LayoutEngine(video_info, style, layout, composition_policy=template.composition)
     candidates = list(plans)
-    for indices, group in planner.fixed_face_side_epochs(plans, analyses):
+    contexts = {i: [context] for indices, group in planner.fixed_face_side_epochs(plans, analyses)
+                for i, context in zip(indices, group)}
+    for i, group in contexts.items():
+        indices = [i]
         widest = (max(measure(plans[i])[0] for i in indices), max(measure(plans[i])[1] for i in indices))
         for which in ('facing', 'opposite'):
             sided = planner.face_side_group(group, which)
@@ -199,20 +192,48 @@ def plan_script_word_face_side(plans, template, *, style, layout, video_info, an
                     candidates[i] = p
                 break
     face = planner.plan_fixed_face_side(candidates, analyses, [measure(p) for p in candidates])
-    out_plans, out_placements = list(plans), list(reading_line)
-    reasons = ['glow-script:reading-line'] * len(plans)
-    for group in _face_side_epochs(face):
-        why = next((('no-reliable-face' if not face[i].person_present else
-                     'does-not-fit-beside-face' if not face[i].placement.name.startswith('FACE_') else
-                     'degraded' if face[i].degraded else 'multiple-faces')
-                    for i in group if not (face[i].placement.name.startswith('FACE_') and not face[i].degraded
-                    and _single_confident_face(analyses, face[i].display_start, face[i].display_end))), None)
-        for i in group:
-            if why is None:
-                out_plans[i], out_placements[i] = candidates[i], face[i]
-                rows = len(candidates[i].resolved_lines)
-                reasons[i] = 'glow-script:face-side' + (f':rows={rows}' if rows > 1 else '')
-            else:
-                reasons[i] = f'glow-script:reading-line:{why}'
-    out_plans = [replace(p, prominence_reasons=(*p.prominence_reasons, r)) for p, r in zip(out_plans, reasons)]
-    return out_plans, [replace(pl, caption_plan=p) for pl, p in zip(out_placements, out_plans)]
+    # A long accent must not turn an otherwise safe caption into an overlap.
+    # Reduce only its 2em flourish, bounded above the unchanged body size, and
+    # accept a trial only when the existing placement verifier approves it.
+    for i in range(len(candidates)):
+        if not face[i].degraded or not candidates[i].primary_span:
+            continue
+        original = candidates[i]
+        verified_fallback = None
+        for scale in (1.8, 1.6, 1.4):
+            fitted = replace(original,
+                resolved_word_styles=tuple(replace(role, scale=scale) if k in original.primary_span else role
+                    for k, role in enumerate(original.resolved_word_styles)),
+                resolved_lines=tuple(replace(line, keyword_scale=scale) for line in original.resolved_lines),
+                prominence_reasons=(*original.prominence_reasons, f'script-word:safe-fit:{scale:.1f}em'))
+            options = []
+            for which in ('facing', 'opposite'):
+                sided = planner.face_side_group(contexts[i], which)
+                budget = sided[0]['width'] - 2 * shadow_padding(style) if sided else 0.
+                wrapped = _balanced_rows(fitted, rows_engine, budget, SCRIPT_ROW_MAX_ROWS) if budget > 0 else None
+                if wrapped is not None:
+                    options.append(wrapped)
+            options.append(fitted)
+            for option in options:
+                trial = [*candidates[:i], option, *candidates[i+1:]]
+                placed = planner.plan_fixed_face_side(trial, analyses, [measure(p) for p in trial])
+                if not placed[i].degraded and placed[i].placement.name.startswith('FACE_'):
+                    candidates, face = trial, placed
+                    break
+                if not placed[i].degraded and verified_fallback is None:
+                    verified_fallback = trial, placed
+            if not face[i].degraded:
+                break
+        if face[i].degraded and verified_fallback is not None:
+            candidates, face = verified_fallback
+    # The shared planner returns a verified safe fallback when a side does
+    # not fit. Never put a failed side candidate back over the person's face.
+    out_plans, out_placements = list(candidates), list(face)
+    for i, placed in enumerate(face):
+        if placed.placement.name.startswith('FACE_') and not placed.degraded:
+            reason = 'glow-script:face-side'
+        else:
+            reason = 'glow-script:safe-fallback:' + (placed.fallback_reason or 'no-face-side-fit')
+        out_plans[i] = replace(out_plans[i], prominence_reasons=(*out_plans[i].prominence_reasons, reason))
+        out_placements[i] = replace(placed, caption_plan=out_plans[i])
+    return out_plans, out_placements

@@ -668,4 +668,17 @@ def resolve_phrase_prominence(
             keyword_indices=compat_keyword_indices,
         ))
 
+    if keyword_threshold < float('inf'):
+        from ..planning.caption_analysis import select_phrase_keywords
+        existing = {i: (p.primary_span or p.keyword_spans[0])[0]
+                    for i, p in enumerate(resolved_plans) if p.primary_span or p.keyword_spans}
+        selected = select_phrase_keywords([p.caption for p in resolved_plans], selected=existing)
+        for i, key in selected.items():
+            p = resolved_plans[i]
+            if key in p.primary_span or any(key in span for span in p.keyword_spans):
+                continue
+            spans = tuple(sorted(((key,), *p.keyword_spans)[:2], key=lambda span: span[0]))
+            resolved_plans[i] = replace(p, keyword_spans=spans,
+                keyword_indices=tuple(sorted(k for span in spans for k in span)),
+                prominence_reasons=(*p.prominence_reasons, 'keyword:two-phrase-cadence'))
     return resolved_plans

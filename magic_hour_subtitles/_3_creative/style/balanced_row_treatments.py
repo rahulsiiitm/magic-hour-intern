@@ -108,16 +108,12 @@ def _rewrap(plan, engine, budget, max_rows, face, preset, style):
 
 
 def fit_face_side_rows(plans, planner, analyses, template, engine, *, style, layout, video_info):
-    """Re-wrap Sara's rows so an epoch can sit beside the held face.
+    """Re-wrap each Sara block inside its held shot's face envelope.
 
-    Uses the planner's own epochs and fit test, so this decision is exactly
-    what ``plan_fixed_face_side`` will place. Per epoch the authored rows are
-    kept when they fit; otherwise the widest measured budget (the pocket,
-    then narrower reference widths) whose every block fits wins. Font, roles,
-    glow and timing never change; failing epochs keep their authored rows
-    and take the existing lower-center fallback. Each block records its
-    decision in a ``sara-face-side:`` reason. ``engine`` is the placement
-    measurement engine, so sizes match what the planner will place.
+    Use the planner's measured side pockets and fit test. A failing block keeps
+    its authored rows and the shared safe fallback without displacing fitting
+    neighbours. Font, roles, glow and timing never change. Each block records
+    its measured decision in a ``sara-face-side:`` reason.
     """
     from magic_hour_subtitles._4_layout.layout import LayoutEngine
     from ..typography.typography import shadow_padding
@@ -126,15 +122,16 @@ def fit_face_side_rows(plans, planner, analyses, template, engine, *, style, lay
     rows_engine = LayoutEngine(video_info, style, layout, composition_policy=template.composition)
     effect = 2 * shadow_padding(style)
     result = list(plans)
-    for indices, group in planner.fixed_face_side_epochs(plans, analyses):
+    blocks = (([i], [context]) for indices, contexts in planner.fixed_face_side_epochs(plans, analyses)
+              for i, context in zip(indices, contexts))
+    for indices, group in blocks:
         original = {i: engine.measure_dynamic_caption(plans[i]) for i in indices}
         maximum = lambda sizes: (max(w for w, _ in sizes.values()), max(h for _, h in sizes.values()))
         reliable = all(c['face_reliable'] and c['side'] for c in group)
         ambiguous = any(c['speaker_ambiguous'] for c in group)
         chosen, sizes, side, pocket = None, original, '-', 0
         decision = 'no-reliable-face' if not reliable else 'ambiguous-speaker' if ambiguous else 'no-readable-wrap-fits'
-        # Facing side first, then the pocket behind the held face; one side
-        # holds for the whole epoch, so text never alternates within a shot.
+        # Facing side first, then the pocket behind the held face.
         for which in (('facing', 'opposite') if reliable and not ambiguous else ()):
             sided = planner.face_side_group(group, which)
             if sided is None:

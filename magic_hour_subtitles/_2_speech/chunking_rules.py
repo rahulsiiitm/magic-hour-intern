@@ -10,6 +10,33 @@ from magic_hour_subtitles.core.models import Word
 PAUSE_BREAK_SECONDS = 0.45
 PREFERRED_MIN_CAPTION_DURATION = 0.55
 
+
+def is_utterance_boundary(before: Word, after: Word) -> bool:
+    """Evidence that caption merging must not cross this word boundary.
+
+    Speaker labels are authoritative when supplied. With no diarization,
+    explicit dialogue markers are conservative boundaries, not a claim to
+    identify an unseen speaker.
+    """
+    if before.speaker_id is not None and after.speaker_id is not None and before.speaker_id != after.speaker_id:
+        return True
+    marker = re.match(r'^(?:[-–—](?:\s|$)|["“])', after.text)
+    return bool(marker)
+
+
+def split_utterances(words: list[Word], boundary_times=()) -> list[list[Word]]:
+    """Partition word order at utterances and cuts, assigning straddlers by midpoint."""
+    from bisect import bisect_right
+    cuts = sorted(boundary_times)
+    groups = []
+    for word in words:
+        if (not groups or is_utterance_boundary(groups[-1][-1], word)
+                or bisect_right(cuts, (groups[-1][-1].start + groups[-1][-1].end) / 2)
+                   != bisect_right(cuts, (word.start + word.end) / 2)):
+            groups.append([])
+        groups[-1].append(word)
+    return groups
+
 AVOID_END_WORDS = frozenset({
     "the", "a", "an", "and", "or", "but", "to", "of", "in", "for", "with",
     "his", "her", "their", "our", "my", "your", "its", "this", "that",

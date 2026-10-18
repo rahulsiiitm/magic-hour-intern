@@ -565,7 +565,7 @@ def _extract_face_and_head_evidence(
                         yunet_faces.append((ex0, ey0, ex1, ey1, fcx, fcy, score))
                         if face_directions_out is not None and len(d) >= 15:
                             from magic_hour_subtitles.core.models import FaceDirectionEvidence
-                            facing = _face_facing_direction(d)
+                            facing = _face_facing_direction(d, w, h)
                             face_directions_out.append(FaceDirectionEvidence(
                                 (ex0/w, ey0/h, ex1/w, ey1/h), facing, score))
         except Exception as exc:
@@ -692,17 +692,18 @@ def _extract_face_and_head_evidence(
     return face_mask, tuple(protected_boxes)
 
 
-# Anthropometric 3D face reference landmarks for solvePnP (in mm)
+# Anthropometric reference in mm: x right, y down, z into the image.
+# A neutral face has identity rotation; eyes/mouth are behind its nose.
 _FACE_MODEL_3D = np.array([
     (0.0, 0.0, 0.0),             # Nose tip
-    (-30.0, 35.0, -30.0),        # Image-left eye (subject right eye)
-    (30.0, 35.0, -30.0),         # Image-right eye (subject left eye)
-    (-25.0, -40.0, -25.0),       # Image-left mouth
-    (25.0, -40.0, -25.0),        # Image-right mouth
+    (-30.0, -35.0, 30.0),        # Image-left eye (subject right eye)
+    (30.0, -35.0, 30.0),         # Image-right eye (subject left eye)
+    (-25.0, 40.0, 25.0),         # Image-left mouth
+    (25.0, 40.0, 25.0),          # Image-right mouth
 ], dtype=np.float64)
 
 
-def _face_facing_direction(detection) -> str:
+def _face_facing_direction(detection, frame_width: int, frame_height: int) -> str:
     """Calculate 3D facing direction via Perspective-n-Point (solvePnP) with 2D fallback.
 
     Decouples head tilt (roll) from horizontal turn (yaw).
@@ -724,18 +725,27 @@ def _face_facing_direction(detection) -> str:
                         (rmx, rmy),
                         (lmx, lmy),
                     ], dtype=np.float64)
-                    w = max(10.0, float(detection[2]) if detection[2] > 0 else 100.0)
-                    h = max(10.0, float(detection[3]) if detection[3] > 0 else 100.0)
-                    focal = w * 1.5
+                    w, h = frame_width, frame_height
+                    if w <= 0 or h <= 0:
+                        raise ValueError("Head pose requires positive frame dimensions")
+                    # Landmarks are in frame coordinates, so intrinsics must be too.
+                    # Focal length is an estimate; YuNet does not provide calibration.
+                    focal = float(w)
                     cam = np.array([[focal, 0, w / 2.0], [0, focal, h / 2.0], [0, 0, 1.0]], dtype=np.float64)
                     dist = np.zeros((4, 1), dtype=np.float64)
-                    success, rvec, _ = cv2.solvePnP(_FACE_MODEL_3D, image_points, cam, dist, flags=cv2.SOLVEPNP_EPNP)
+                    success, rvec, tvec = cv2.solvePnP(_FACE_MODEL_3D, image_points, cam, dist, flags=cv2.SOLVEPNP_EPNP)
                     if success:
+                        rvec, tvec = cv2.solvePnPRefineLM(_FACE_MODEL_3D, image_points, cam, dist, rvec, tvec)
                         rmat, _ = cv2.Rodrigues(rvec)
+                        projected, _ = cv2.projectPoints(_FACE_MODEL_3D, rvec, tvec, cam, dist)
+                        error = np.sqrt(np.mean(np.sum((projected.reshape(-1, 2) - image_points) ** 2, axis=1)))
+                        depths = (_FACE_MODEL_3D @ rmat.T + tvec.reshape(1, 3))[:, 2]
                         angles, _, _, _, _, _ = cv2.RQDecomp3x3(rmat)
                         screen_yaw = -float(angles[1])
-                        return "right" if screen_yaw >= 10.0 else "left" if screen_yaw <= -10.0 else "front"
-                except Exception:
+                        if (np.isfinite(error) and np.all(depths > 0)
+                                and error <= .15 * hypot(lx-rx, ly-ry) and abs(screen_yaw) <= 85):
+                            return "right" if screen_yaw >= 10.0 else "left" if screen_yaw <= -10.0 else "front"
+                except (cv2.error, ValueError, np.linalg.LinAlgError):
                     pass
 
     # Fallback to coarse 2D ratio when full 3D landmarks or solvePnP fail
@@ -747,7 +757,7 @@ def _face_facing_direction(detection) -> str:
     if eye_width < 2 or not (detection[0] <= nx <= detection[0] + detection[2]
                             and detection[1] <= ny <= detection[1] + detection[3]):
         return "front"
-    offset = (nx - (ax + bx) / 2) / eye_width
+    offset = ((nx - (ax + bx) / 2) * (bx - ax) + (ny - (ay + by) / 2) * (by - ay)) / eye_width ** 2
     return "right" if offset >= .15 else "left" if offset <= -.15 else "front"
 
 

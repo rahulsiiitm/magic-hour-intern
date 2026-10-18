@@ -161,7 +161,7 @@ TEMPLATE_CATALOG["sara"] = CaptionTemplateSpec(
     reading_line_placement=True, reading_line_anchor=("top", .62), hold_gap_seconds=1.,
     frame_exact_export=True,
     block_readability=True,
-    emphasis_threshold=11., emphasis_fraction=.25, emphasis_gap_seconds=2.,
+    emphasis_threshold=11., emphasis_fraction=.5, emphasis_gap_seconds=0.,
     motion=MotionStylePlan(caption_enter_enabled=False,
         caption_enter_scale_start=1., caption_enter_y_offset_ratio=0.,
         word_reveal_duration_ms=160., highlight_reveal_duration_ms=160.,

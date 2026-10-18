@@ -54,7 +54,11 @@ final_path = run_pipeline(config)
    "words": [{"text": "Hello", "start": 0.12, "end": 0.48, "confidence": 0.98}]}
   ```
 
-  `confidence` (0-1) is optional; words must be non-empty and ordered with
+  `confidence` (0-1) and a non-empty string `speaker_id` are optional.
+  Different supplied speaker IDs are hard caption boundaries, including during
+  short-caption merging. Detected shot cuts and explicit dialogue markers also
+  partition caption groups; this is not acoustic diarization of off-screen voices.
+  Words must be non-empty and ordered with
   `0 <= start <= end`, otherwise a `ValueError` names the offending word. The
   words are still acoustically aligned to the audio (English), but they are
   authoritative content: no script correction, recovery decode or low-evidence
@@ -62,6 +66,12 @@ final_path = run_pipeline(config)
   plan's speech provenance records `asr_engine: "supplied"` and the file's
   sha256 (`supplied_words_hash`). Re-aligning words that were already aligned
   moved onsets by about 19 ms (under one frame) on the Tom Holland window.
+  Accented Latin spelling is decomposed for the English acoustic vocabulary.
+  Unsupported-script or symbol-only words raise `ValueError` asking for their
+  spoken English spelling; unrelated letters never stand in for acoustic evidence.
+  Automatic English display text corrects sentence starts and the pronoun `I`
+  without rewriting speech. Supplied/script spelling and canonical ASR provenance
+  remain authoritative; caption wrapping alone never starts a new sentence.
 - **Template:** `caption_style_preset` takes a template id from
   `magic_hour_subtitles/_3_creative/style/template_registry.py:MANUAL_TEMPLATE_IDS`
   (catalog and status in [TEMPLATES.md](TEMPLATES.md)); `subtitle_mode="normal"`
@@ -140,6 +150,10 @@ final_path = run_pipeline(config)
   extraction. If unset, the system default temporary directory is used. Cloud and
   container environments with limited `/tmp` partitions should point this to a fast
   scratch volume with at least 10 GB capacity.
+  Isolated jobs allocate a private child directory on that volume. The parent
+  removes only that job's directory after success, failure, timeout or
+  cancellation. Export staging stays beside the destination for publication on
+  the same filesystem; the caller's scratch root and other jobs are preserved.
 - Fonts and the YuNet model live in the repository's `assets/`. Relative model
   references resolve against the checkout, not the process working directory.
 - `python -m pip wheel . --no-deps` builds a self-contained wheel (about 37 MB):

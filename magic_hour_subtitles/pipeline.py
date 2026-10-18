@@ -722,6 +722,11 @@ def _apply_normal_mode_guard(run: _PipelineRun) -> None:
 
 def _capitalize_opening_word(run: _PipelineRun) -> None:
     words = run.words
+    if (run.config.language.lower().startswith("en")
+            and run.config.timed_words_path is None and run.config.transcript_path is None):
+        from magic_hour_subtitles._2_speech.transcript_normalizer import normalize_sentence_case
+        words = normalize_sentence_case(words)
+        run.words = words
     if run.style_behavior.progressive_reveal and words:
         # Capitalize the first alphabetic character, preserving acronyms and
         # punctuation. Plan the opening highlight before measuring any caption.
@@ -988,7 +993,38 @@ def _plan_and_approve_layout(run: _PipelineRun) -> None:
 
 def _segment_captions(run: _PipelineRun) -> None:
     """Chunk words into captions and analyze them into caption plans."""
-    words, template_selection = run.words, run.template_selection
+    from magic_hour_subtitles._2_speech.chunking_rules import split_utterances
+    words = run.words
+    template_selection = run.template_selection
+    if run.visual_evidence_required:
+        _ensure_analysis_bundle(run)
+    cuts = sorted(set(f.timestamp for f in run.analyses if f.scene_cut)
+                  | set(PlacementPlanner._visual_cuts(run.analyses)))
+    groups = split_utterances(words, cuts)
+    captions = [caption for group in groups for caption in _segment_caption_group(run, group)]
+    analysis_options, portrait = run.analysis_options, run.portrait
+    _validate_caption_coverage(words, captions)
+    run.captions = captions
+    plans = analyze_captions(captions, **analysis_options)
+    if portrait:
+        plans = [
+            replace(
+                plan,
+                style=resolve_caption_style(run.video_info, plan.style),
+            )
+            if isinstance(plan, CaptionPlan)
+            else plan
+            for plan in plans
+        ]
+    plans = apply_caption_behavior_to_plans(
+        plans, run.behavior_policy if template_selection is None else None)
+    _validate_plan_coverage(words, plans)
+    run.plans = plans
+
+
+def _segment_caption_group(run: _PipelineRun, words: list[Word]) -> list[Caption]:
+    """All chunking/merging stays inside a verified utterance/scene boundary."""
+    template_selection = run.template_selection
     style_behavior, resolved_layout = run.style_behavior, run.resolved_layout
     analysis_options, portrait = run.analysis_options, run.portrait
     chunk_engine = run.engine
@@ -1061,23 +1097,7 @@ def _segment_captions(run: _PipelineRun) -> None:
                     captions, line_count=line_count,
                     max_lines=resolved_layout.max_lines,
                     max_words=(block_words + 1) if block_words else 6)
-    _validate_caption_coverage(words, captions)
-    run.captions = captions
-    plans = analyze_captions(captions, **analysis_options)
-    if portrait:
-        plans = [
-            replace(
-                plan,
-                style=resolve_caption_style(run.video_info, plan.style),
-            )
-            if isinstance(plan, CaptionPlan)
-            else plan
-            for plan in plans
-        ]
-    plans = apply_caption_behavior_to_plans(
-        plans, run.behavior_policy if template_selection is None else None)
-    _validate_plan_coverage(words, plans)
-    run.plans = plans
+    return captions
 
 
 def _resolve_caption_prominence(run: _PipelineRun) -> None:
@@ -1437,6 +1457,9 @@ def _plan_legacy_placements(run: _PipelineRun) -> None:
         if config.sara_placement_policy == "face-side":
             run.placement_plans = planner.plan_fixed_face_side(plans,analyses,caption_sizes)
             run.planner_type = "sara-face-side"
+        elif template_selection is not None and template_selection.template.kinetic_grammar:
+            run.placement_plans = planner.plan_fixed_face_side(plans,analyses,caption_sizes)
+            run.planner_type = "redline-face-side"
         elif template_selection is not None and template_selection.template.reading_line_placement:
             _plan_reading_line_placements(run, planner, caption_sizes)
         else:
@@ -1474,9 +1497,8 @@ def _plan_reading_line_placements(run: _PipelineRun, planner: PlacementPlanner, 
             and video_info.width > video_info.height))
     run.planner_type = "reading-line"
     if (template.landscape_face_side
-            and video_info.width > video_info.height):
-        # Whole composition beside the speaker per shot epoch when it
-        # fits; else this reading line.
+            and (video_info.width > video_info.height or template.script_word_grammar)):
+        # Prefer a readable side pocket, retaining safe fallback geometry.
         from magic_hour_subtitles._3_creative.style.template_adaptation import (
             landscape_face_side_planner)
         plan_face_side = landscape_face_side_planner(template)
@@ -1491,14 +1513,16 @@ def _plan_reading_line_placements(run: _PipelineRun, planner: PlacementPlanner, 
             measure=run.placement_engine.measure_dynamic_caption)
         from magic_hour_subtitles._4_layout.resolved_caption_fit import below_readable_floor
         plans, placement_plans = run.plans, run.placement_plans
+        safe_placements = None
         for i,(plan,placed) in enumerate(zip(plans,placement_plans)):
             if placed.placement.name.startswith('FACE_') and below_readable_floor(
                     plan, resolved_style, video_info):
-                # Keep the original composition on its verified reading
-                # line instead of accepting miniature face-side type.
+                if template.script_word_grammar and safe_placements is None:
+                    safe_placements = planner.plan_fixed_face_side(reading_plans, analyses,
+                        [run.placement_engine.measure_dynamic_caption(p) for p in reading_plans])
                 plans[i] = replace(reading_plans[i],prominence_reasons=(
                     *reading_plans[i].prominence_reasons,'face-side:minimum-font-fallback'))
-                placement_plans[i] = replace(reading_placements[i],caption_plan=plans[i],
+                placement_plans[i] = replace((safe_placements or reading_placements)[i],caption_plan=plans[i],
                     fallback_reason='face-side-font-below-readable-floor')
         run.planner_type = "anchor-word-face-side"
     if template.stressed_headline_grammar:
@@ -2089,7 +2113,9 @@ def _seal_creative_plan(run: _PipelineRun) -> None:
     if template_selection is not None and template_selection.template.keyframe_motion:
         # Saved with the plan, so replay exports on the same exact clock.
         compositor_settings = {**compositor_settings, "frame_exact_output": True}
-    if (template_selection is not None and template_selection.template.frame_exact_export
+    if run.style_behavior.progressive_reveal:
+        compositor_settings = {**compositor_settings, "causal_word_reveal": True}
+    if ((run.style_behavior.progressive_reveal or (template_selection is not None and template_selection.template.frame_exact_export))
             and not compositor_settings.get("behind_subject")
             and not compositor_settings.get("headline_blocks")):
         # Composite on the exact export clock (sealed for replay); fractional
@@ -2128,6 +2154,9 @@ def _compose_output(run: _PipelineRun) -> None:
         style=run.resolved_style,
         progress_callback=run.progress_callback,
     )
+    if run.style_behavior.progressive_reveal and not config.behind_subject:
+        compose_kwargs["frame_exact_output"] = True
+        compose_kwargs["causal_word_reveal"] = True
     if config.behind_subject:
         compose_kwargs.update({
             "behind_subject": True,

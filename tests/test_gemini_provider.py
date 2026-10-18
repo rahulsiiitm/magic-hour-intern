@@ -18,6 +18,32 @@ from magic_hour_subtitles._3_creative.planning.creative_planning.provider import
 )
 
 
+@pytest.mark.parametrize("images", [(), ("data:image/jpeg;base64,ZmFrZQ==",)])
+def test_successful_retry_model_survives_cache_replay(tmp_path, monkeypatch, images):
+    monkeypatch.setenv("GEMINI_API_KEY", "unit-test-key")
+    requested, effective = "gemini-3.5-flash", "gemini-3.7-flash"
+    response = MagicMock()
+    response.__enter__.return_value = response
+    response.read.return_value = json.dumps({"candidates": [{"content": {
+        "parts": [{"text": '{"status":"ok"}'}]}}]}).encode()
+    failure = urllib.error.HTTPError("https://example.test", 404, "model unavailable", {}, None)
+    provider = LocalJsonProvider(tmp_path, model=requested, vision_model=requested)
+    with patch("urllib.request.urlopen", side_effect=[failure, response]) as http:
+        result = provider.request("provenance", "test", {}, images)
+    assert result == {"status": "ok"}
+    assert len(http.call_args_list) == 2
+    assert effective in http.call_args_list[-1].args[0].full_url
+    assert provider.events[-1]["model"] == effective
+    assert provider.events[-1]["requested_model"] == requested
+    cached = LocalJsonProvider(tmp_path, model=requested, vision_model=requested)
+    with patch("urllib.request.urlopen", side_effect=AssertionError("cache must avoid HTTP")):
+        assert cached.request("provenance", "test", {}, images) == result
+    assert cached.events[-1]["cached"] is True
+    assert cached.events[-1]["model"] == effective
+    assert cached.events[-1]["requested_model"] == requested
+    assert "unit-test-key" not in next(tmp_path.rglob("*.json")).read_text()
+
+
 @pytest.fixture(autouse=True)
 def isolate_model_overrides(monkeypatch):
     for name in ("CREATIVE_BACKEND", "CREATIVE_LOCAL_MODEL", "CREATIVE_LOCAL_VISION_MODEL"):

@@ -552,5 +552,63 @@ class TestTomHollandImprovements(unittest.TestCase):
             self.assertGreaterEqual(len(c.words), 1)
 
 
+
+class SpeakerSeparationTests(unittest.TestCase):
+    def test_dialogue_marker_splits_speakers(self):
+        # Speaker 1: "Yeah" -> Speaker 2: "- What happened?"
+        words = [
+            Word("Yeah", start=1.0, end=1.3),
+            Word("-", start=1.5, end=1.55),
+            Word("What", start=1.56, end=1.8),
+            Word("happened?", start=1.85, end=2.3),
+        ]
+        captions = chunk_words(words)
+        self.assertGreaterEqual(len(captions), 2)
+        self.assertEqual(captions[0].words[0].text, "Yeah")
+        self.assertEqual(captions[1].words[0].text, "-")
+
+    def test_conversational_pause_with_capitalization_splits_speakers(self):
+        # Speaker 1: "I agree" -> Pause 0.35s -> Speaker 2: "Are you sure"
+        words = [
+            Word("I", start=1.0, end=1.2),
+            Word("agree", start=1.25, end=1.6),
+            Word("Are", start=1.95, end=2.2),  # 0.35s pause + capital
+            Word("you", start=2.25, end=2.4),
+            Word("sure?", start=2.45, end=2.8),
+        ]
+        captions = chunk_words(words)
+        self.assertEqual(len(captions), 2)
+        texts = [c.text for c in captions]
+        self.assertEqual(texts[0], "I agree")
+        self.assertEqual(texts[1], "Are you sure?")
+        for t in texts:
+            self.assertNotIn("agree Are", t)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
+
+def test_speaker_boundary_survives_all_chunkers_and_micro_merges():
+    from magic_hour_subtitles._2_speech.caption_chunker import chunk_clause_char_blocks, merge_micro_captions
+    words = [Word("hello", 0, .2, speaker_id="a"), Word("there", .2, .4, speaker_id="a"),
+             Word("thanks", .4, .6, speaker_id="b"), Word("friend", .6, .8, speaker_id="b")]
+    for chunker in (chunk_words, lambda w: chunk_clause_char_blocks(w, min_chars=20, max_chars=40), phrase_chunk_words):
+        captions = chunker(words)
+        captions = merge_micro_captions(captions, line_count=lambda c: 1, max_lines=2)
+        assert [w for c in captions for w in c.words] == words
+        assert all(len({w.speaker_id for w in c.words}) == 1 for c in captions)
+
+
+def test_shot_boundary_partitions_words_before_caption_merging():
+    from magic_hour_subtitles._2_speech.chunking_rules import split_utterances
+    words = [Word("hello", .1, .3), Word("there", .3, .5), Word("thank", .5, .7), Word("you", .7, .9)]
+    groups = split_utterances(words, [.5])
+    assert groups == [words[:2], words[2:]]
+    assert split_utterances(words) == [words]
+
+
+def test_scene_cut_inside_early_word_does_not_attach_it_to_previous_speaker():
+    from magic_hour_subtitles._2_speech.chunking_rules import split_utterances
+    words = [Word("them", .38, .57), Word("I'd", .60, 1.13), Word("say", 1.14, 1.26)]
+    assert split_utterances(words, [.85]) == [words[:1], words[1:]]

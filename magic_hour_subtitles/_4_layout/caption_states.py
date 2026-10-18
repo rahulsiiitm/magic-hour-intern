@@ -446,7 +446,7 @@ class CaptionStateBuilder:
 
             max_allowed = max(min_allowed, safe_upper[i])
             actual = min(max(desired, min_allowed), max_allowed)
-            actual = max(raw_s, actual)
+            actual = max(min_allowed, actual)
 
             visual_starts[i] = actual
             if abs(actual - desired) > 1e-4:

@@ -52,6 +52,7 @@ class Word:
     aligned_end: float | None = None
     alignment_score: float | None = None
     alignment_source: str = "asr"
+    speaker_id: str | None = None
 
     @property
     def raw_start(self) -> float:
@@ -62,7 +63,7 @@ class Word:
         return self.asr_end if self.asr_end is not None else self.end
 
     def visual_reveal_time(self, offset_ms: float = 30.0) -> float:
-        base = self.aligned_start if self.aligned_start is not None else self.start
+        base = max(self.start, self.aligned_start if self.aligned_start is not None else self.start)
         return base + offset_ms / 1000.0
 
 

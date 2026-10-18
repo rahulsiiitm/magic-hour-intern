@@ -1,10 +1,10 @@
 """Deterministic manual adaptation before measurement and plan finalization."""
 from dataclasses import replace
-from math import ceil, floor
+from math import ceil
 
 from magic_hour_subtitles.core.models import ExpressionType
-from ..planning.caption_analysis import V3_HERO_REJECT
-from ..semantics.phrase_prominence import resolve_phrase_prominence, clean_token, STOPWORDS
+from ..planning.caption_analysis import select_phrase_keywords
+from ..semantics.phrase_prominence import resolve_phrase_prominence
 from ..palette.palette_registry import resolve_palette
 
 
@@ -196,27 +196,7 @@ def adapt_template_plans(plans, template, word_prominence=None, *, style=None, l
             template, style=style, layout=layout, video_info=video_info)
     ranked = resolve_phrase_prominence(plans, category=None, word_prominence=word_prominence,
         primary_threshold=template.emphasis_threshold, keyword_threshold=float("inf"))
-    budget = floor(len(plans) * template.emphasis_fraction)
-    eligible = sorted((i for i, p in enumerate(ranked) if p.primary_span
-                       and p.hero_score >= template.emphasis_threshold),
-                      key=lambda i: (-ranked[i].hero_score, i))
-    selected = {}
-    for i in eligible:
-        if len(selected) >= budget:
-            break
-        if any(abs(i-j) <= 1 or
-               abs(ranked[i].caption.start-ranked[j].caption.start) < template.emphasis_gap_seconds
-               for j in selected):
-            continue
-        candidates = [k for k in ranked[i].primary_span
-                      if clean_token(ranked[i].caption.words[k].text) not in STOPWORDS | V3_HERO_REJECT
-                      and clean_token(ranked[i].caption.words[k].text) not in {"right", "clearly", "wow", "usually"}]
-        if candidates:
-            # Existing acoustic prominence breaks ties within a semantic span.
-            scores = word_prominence[i] if word_prominence and i < len(word_prominence) else ()
-            selected[i] = max(candidates, key=lambda k: (
-                getattr(scores[k], "score", 0.) if k < len(scores) else 0.,
-                len(clean_token(ranked[i].caption.words[k].text)), -k))
+    selected = select_phrase_keywords([p.caption for p in ranked])
     adapted = [replace(p, primary_span=(selected[i],) if i in selected else (),
         keyword_spans=(), keyword_indices=(),
         v3_hero_index=selected.get(i), hero_emphasis_index=selected.get(i),
@@ -224,7 +204,7 @@ def adapt_template_plans(plans, template, word_prominence=None, *, style=None, l
         expression_types=(ExpressionType.NONE,) * len(p.caption.words),
         emphasis_intent=None, treatment_plan=None,
         prominence_reasons=(*p.prominence_reasons,
-            "template:accent-selected" if i in selected else "template:quiet-budget"))
+            "template:accent-selected" if i in selected else "template:quiet-cadence"))
         for i, p in enumerate(ranked)]
     if template.hold_gap_seconds is not None:
         adapted = hold_until_next(adapted, template.hold_gap_seconds,

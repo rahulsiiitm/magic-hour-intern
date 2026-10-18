@@ -113,10 +113,10 @@ NORMAL is a product mode; CREATIVE renders one explicitly selected template.
 |---|---|---|
 | `normal-subtitle` | Restrained body typography in Inter SemiBold at fixed phone-readable sizes (5% portrait / 6.7% landscape, version 2); conventional safe placement | Normal mode (Stable) |
 | `redline_kinetic` | Face-side kinetic support/hero text with highest-acoustic-beat motorsport red keyword | Revision 8 (Launch) |
-| `sara` | IM Fell English with a shade, grey haze and black bloom, balanced rows, per-word fade | Revision 3 (Launch) |
+| `sara` | IM Fell English with Champagne Gold emphasis and a crisp shadow, balanced rows, per-word fade | Revision 3 (Launch) |
 | `milo` | Larger Lobster cursive support over a difference-blended Anton anchor keyword; landscape face-side composition | Experiment (Studio and CLI) |
 | `ezra` | Left-aligned Inter lines around one isolated Playfair Display word | Experiment (Studio and CLI) |
-| `glow_script` | VEED-style glowing white Inter line beside or over the speaker with an occasional Pinyon Script word | Experiment (Studio and CLI) |
+| `glow_script` | VEED-style glowing white Inter line beside or over the speaker with an occasional Dancing Script Bold word | Experiment (Studio and CLI) |
 | `pastor` | Yellow Anton headlines on about one block in three over white support, calm spoken-onset fades | Experiment (Studio and CLI) |
 
 ### Visual Examples
@@ -126,7 +126,7 @@ NORMAL is a product mode; CREATIVE renders one explicitly selected template.
 ![Redline Kinetic Template](docs/images/template_redline_kinetic.png)
 
 #### Sara (Revision 3)
-*Balanced-row serif typography in IM Fell English with soft grey haze and black bloom on a centered reading line.*
+*Balanced-row serif typography in IM Fell English with Champagne Gold emphasis and a crisp shadow.*
 ![Sara Template](docs/images/template_sara.png)
 
 #### Milo (Revision 5)
@@ -313,7 +313,7 @@ ignored locations such as `benchmarks/generated/`.
 
 ### Phase 3: Template Library
 - [x] Redline revision 8 face-side placement
-- [x] Sara revision 3 with face-side placement and black bloom
+- [x] Sara revision 3 with face-side placement and Champagne Gold emphasis
 - [x] Keyframe motion engine on the exact overlay frame clock
 - [x] Offer every manual template (Milo, Ezra, glow script, Pastor) in Studio
 - [x] Remove the draft templates in favour of full-fidelity recreations

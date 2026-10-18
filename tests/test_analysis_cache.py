@@ -53,6 +53,20 @@ def _source_and_manifest(tmp_path, config: VisionConfig | None = None):
     return source, video, config, build_analysis_manifest(source, video, config)
 
 
+def test_head_pose_correction_invalidates_previous_analyzer_cache(tmp_path, monkeypatch):
+    from magic_hour_subtitles._1_understanding import analysis_cache
+    source, video, config, current = _source_and_manifest(tmp_path)
+    cache = AnalysisCache(tmp_path / "cache")
+    with monkeypatch.context() as old:
+        old.setattr(analysis_cache, "VISION_ANALYZER_VERSION", "vision-analyzer.v4")
+        previous = build_analysis_manifest(source, video, config)
+    cache.write(previous, [_frame()], producer_device="cpu")
+    assert cache.load(previous).hit
+    assert not cache.load(current).hit
+    cache.write(current, [_frame()], producer_device="cpu")
+    assert cache.load(current).hit
+
+
 def test_frame_analysis_round_trip_preserves_all_evidence_and_gray_map(tmp_path):
     _source, _video, _config, manifest = _source_and_manifest(tmp_path)
     cache = AnalysisCache(tmp_path / "cache")

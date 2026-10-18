@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -9,6 +10,7 @@ from unittest.mock import patch
 from magic_hour_subtitles._1_understanding.occupancy import EMPTY_TRACK
 from magic_hour_subtitles.core.models import (
     Caption,
+    FrameAnalysis,
     LayoutConfig,
     PipelineConfig,
     StyleConfig,
@@ -57,7 +59,7 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(result, output_path)
         transcribe.assert_called_once()
         layout_engine.assert_called_once_with(video_info, style, layout)
-        layout_engine.return_value.build_states.assert_called_once_with(words)
+        layout_engine.return_value.build_states.assert_called_once_with([replace(words[0], text="Hello")])
         layout_engine.return_value.build_dynamic_states.assert_not_called()
         compose.assert_called_once()
         self.assertEqual(compose.call_args.kwargs["states"], states)
@@ -112,7 +114,7 @@ class PipelineTests(unittest.TestCase):
             with patch("magic_hour_subtitles.pipeline.VisionAnalyzer") as vision_analyzer:
                 run_pipeline(config, video_info=video_info)
 
-        chunk_words.assert_called_once_with(words, portrait=False)
+        chunk_words.assert_called_once_with([replace(words[0], text="Dynamic")], portrait=False)
         analyze_captions.assert_called_once_with(captions)
         layout_engine.return_value.build_dynamic_states.assert_called_once_with(plans)
         layout_engine.return_value.build_states.assert_not_called()
@@ -161,7 +163,7 @@ class PipelineTests(unittest.TestCase):
 
             run_pipeline(config, video_info=VideoInfo(320, 640, 30.0, 1.0))
 
-        chunk_words.assert_called_once_with(words, portrait=True)
+        chunk_words.assert_called_once_with([replace(words[0], text="Portrait")], portrait=True)
         resolved_style = layout_engine.call_args.args[1]
         resolved_layout = layout_engine.call_args.args[2]
         self.assertEqual(resolved_style.font_size, 25)
@@ -241,7 +243,7 @@ class PipelineTests(unittest.TestCase):
         words = [Word("placed", 0.0, 0.5)]
         captions = [Caption(words=words)]
         plans = [SimpleNamespace(caption=captions[0])]
-        analyses = [object()]
+        analyses = [FrameAnalysis(0., 0, 16, 9, None, None, None)]
         positioned_plans = [object()]
         states = [SubtitleState(start=0.0, end=0.5)]
         transcribe.return_value = words
@@ -319,7 +321,7 @@ class PipelineTests(unittest.TestCase):
         words = [Word("behind", 0.0, 0.5)]
         captions = [Caption(words=words)]
         plans = [SimpleNamespace(caption=captions[0])]
-        analyses = [object()]
+        analyses = [FrameAnalysis(0., 0, 16, 9, None, None, None)]
         positioned_plans = [object()]
         decisions = [object()]
         states = [SubtitleState(start=0.0, end=0.5)]

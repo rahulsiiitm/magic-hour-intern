@@ -72,7 +72,7 @@ class AcousticTimingTests(unittest.TestCase):
         from magic_hour_subtitles._3_creative.style.template_adaptation import apply_template_execution_settings, adapt_template_plans
         from magic_hour_subtitles._5_render.compositor import overlay_frame_clock
         for template_id in ('redline_kinetic', 'sara'):
-            for fps in (23.16, 29.97, 30., 60.):
+            for fps in (23.16, 25.9, 29.97, 30., 60.):
                 with self.subTest(template=template_id, fps=fps), tempfile.TemporaryDirectory() as temp:
                     source, output = Path(temp)/'source.mp4', Path(temp)/'out.mp4'
                     run_ffmpeg('-v', 'error', '-y', '-f', 'lavfi', '-i',
@@ -87,7 +87,8 @@ class AcousticTimingTests(unittest.TestCase):
                         aligned_start=onset, aligned_end=.9)])]), template, style=style, layout=layout, video_info=video)
                     engine = LayoutEngine(video, style, layout, composition_policy=template.composition)
                     states = engine.build_dynamic_states(plans)
-                    compose(source, output, states, video, style, frame_exact_output=template.frame_exact_export)
+                    compose(source, output, states, video, style, frame_exact_output=template.frame_exact_export,
+                            causal_word_reveal=True)
                     capture = cv2.VideoCapture(str(output))
                     first_visible = None
                     output_fps = capture.get(cv2.CAP_PROP_FPS)
@@ -105,9 +106,8 @@ class AcousticTimingTests(unittest.TestCase):
                         capture.release()
                     self.assertIsNotNone(first_visible)
                     clock = overlay_frame_clock(video, style, frame_exact_output=template.frame_exact_export)
-                    # FFmpeg quantizes sparse alpha PTS onto the output clock;
-                    # the nearest frame can precede an off-grid onset slightly.
-                    self.assertLessEqual(abs(first_visible-onset), float(1/clock)+.002)
+                    self.assertGreaterEqual(first_visible, onset - 1e-6)
+                    self.assertLessEqual(first_visible-onset, float(1/clock)+.002)
 
     def test_numeric_alignment_keeps_display_text_and_acoustic_bounds(self):
         vocab = {'<pad>': 0, '|': 1, **{c: i + 2 for i, c in enumerate('ABCDEFGHIJKLMNOPQRSTUVWXYZ')}}
@@ -355,3 +355,24 @@ class AcousticTimingTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+def test_short_word_cannot_absorb_a_measured_silent_pause():
+    import magic_hour_subtitles._2_speech.alignment as alignment
+    t = np.arange(19200) / 16000
+    audio = np.zeros(len(t))
+    audio[1600:4000] = .2 * np.sin(2*np.pi*900*t[1600:4000])
+    audio[11200:16000] = .2 * np.sin(2*np.pi*900*t[11200:16000])
+    words = [Word("hello", .15, .25, asr_start=.1, asr_end=.25, alignment_score=.99),
+             Word("more", .8, .95, asr_start=.25, asr_end=.95, alignment_score=.99)]
+    processor = SimpleNamespace(tokenizer=SimpleNamespace(get_vocab=lambda: {}))
+    model = SimpleNamespace(config=SimpleNamespace(pad_token_id=0))
+    with patch('faster_whisper.audio.decode_audio',return_value=audio), \
+         patch.object(alignment,'_load_aligner',return_value=(processor,model)), \
+         patch.object(alignment,'_emissions',return_value=(np.zeros((1,2)),np.array([0.]),.02)), \
+         patch.object(alignment,'_audio_time_offset',return_value=0.), \
+         patch.object(alignment,'_align_drift_guarded',return_value=words):
+        result = alignment.align_words('fixture.wav',words)
+    assert abs(result[1].start - .7) <= .015
+    assert result[1].asr_start == .25 and result[1].end == .95
+    assert result[1].alignment_source == 'speech-band-attack/ctc-evidence'

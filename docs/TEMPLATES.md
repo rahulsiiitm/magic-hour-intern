@@ -113,19 +113,20 @@ and smaller changes that stand out at least 8x from the frames on either side
 (two dark shots of one set).
 A main-face move greater than 12% of the frame or a 1.25x size change
 re-anchors the line without changing side; only a cut or a clear opposite
-majority held for two consecutive captions changes the side. Bodies and physical
+majority held for two consecutive captions changes the preferred side. Bodies and physical
 objects are allowed beneath captions. Text/cards from hard or strong-cost
-occupancy and platform safe areas remain hard exclusions. If a measured block
+occupancy and platform safe areas remain hard exclusions.
 The block hugs the face: its inner edge sits just past the face margin (rounded
 away from the face), like a speech bubble, rather than centred in the free space.
 A large red key word is reduced on its own first (100% down to 50% of its
 authored size) before the block is refitted. If the block still cannot fit
 beside the face (support >=55% of authored scale, the key word >=50% of its
 authored scale and at least 1.3x its support, everything >=4.5% frame height),
-every block of that tracking epoch uses the shot's lower-center band (`epoch-side-fit-fallback`
-for the blocks that would have fit), so captions never hop between the face side
-and the bottom within one shot. Those blocks are refitted for the band from their
-authored sizes rather than keeping a size shrunk for the pocket, so a punch word
+the opposite pocket is tried before that block uses the shot's safe lower band.
+Fitting and placement reuse the shared held-face envelope and per-block verifier;
+an oversized neighbour no longer forces fitting captions below the face. A
+fallback block is refitted for the band from its authored sizes rather than
+keeping a size shrunk for the pocket, so a punch word
 never lands below its support size. Each fallback records why in
 its sealed reasons (`redline:side-rejected:` no-confident-face, pocket-too-small,
 face-overlap, outside-safe-area or occupancy). No grid or additional object model is used. Unsatisfiable placement exports
@@ -167,9 +168,14 @@ truth. A simple vowel-group estimate adjusts duration for syllable count and
 can be inaccurate for names and non-English speech.
 
 Hero size, rarity (at most 10% of blocks) and six-second spacing remain bounded.
-Hero strength follows the selected acoustic score, including generic words;
-normal accents cover every phrase. Word timestamps are unchanged, and the
-selected color/geometry is sealed before replay.
+Hero strength follows retained acoustic content/contrast beats. The visual
+compiler additionally applies the shared two-block content cadence, prioritizing
+role/identity and passion subjects over generic stress and filling quiet gaps.
+It may move a generic beat such as "this robot" onto "robot"; a standalone
+contrast beat remains eligible. Newly selected semantic words receive normal
+red accents, not the old word's acoustic hero score. The 0.1 CTC evidence guard
+still applies to every added or retained accent. Word timestamps are unchanged,
+and the selected color/geometry is sealed before replay.
 
 **Segmentation.** The established greedy chunker runs unchanged. Redline adds
 modals and clause-opening pronouns (`weak_boundary_words`) to the boundary
@@ -232,20 +238,19 @@ engineering needed to run on real speech is added.
 every word, 4.92% of frame height (`4.92cqh`) in portrait, -0.048em tracking,
 white, no outline. Landscape uses 6.86% of frame height: the V3 profile's
 landscape/portrait height proportion (.060/.043) applied to the reference, so
-1080p landscape text is about 74 px instead of 53 px. Selected words are lifted 1.4x in the same face and color (the
+1080p landscape text is about 74 px instead of 53 px. Selected words are lifted 1.4x in the same face with Champagne Gold `#E5C378` emphasis (the
 reference's `.emphasis/.accent/.entity` tags). Tags come from the existing
-deterministic emphasis selection (threshold 11, at most 25% of blocks, 2 s
-apart); tscaps assigns them with an LLM or by hand. Smart punctuation renders
+shared content-word ranking and two-phrase cadence: at least one meaningful
+accent per two consecutive blocks when content is available. Role/identity and
+passion subjects take priority even beside another accent. The earlier 25% cap
+and two-second spacing no longer suppress these subjects; tscaps assigns tags
+with an LLM or by hand. Smart punctuation renders
 curly apostrophes/quotes, ellipses and em dashes (display only).
 
-**Glow.** CSS paint order is reproduced: a soft black shade at 50% (offset
-0.084em, blur 0.238em), a grey `#6a6a6a` haze hugging the glyphs (0.159em), and
-a black bloom (0.286em) on top; the reference blooms in the text color (white),
-Sara's default is black at the same size and strength. CSS blur radii are two
-standard deviations, so the Gaussian ratios are halved. In this mode glow
-layers blur over a transparent canvas of their own color, so the bloom keeps
-its color at its edges. Core glow, backing panels, adaptive edges and shadow strengthening are
-disabled: the haze is the template's readability device.
+**Shadow and accent.** The accepted Sara preset uses Champagne Gold emphasis
+and a crisp black shadow (alpha 220, offset 0.035em, blur 0.065em). Grey haze
+and bloom are disabled. Core glow, backing panels and adaptive edges remain
+disabled; the shadow supplies separation without changing the authored rows.
 
 **Segmentation and rows.** Blocks end at sentence or clause punctuation, then
 hold 9-34 characters (greedy, no boundary scores, as tscaps runs locally).
@@ -274,7 +279,7 @@ horizontally centered (the reference alignment); this is Sara Classic, selected
 with `--sara-placement-policy classic`. Revision 2 defaults automatic creative
 Sara (CLI and Studio) to face-side placement, which moves the complete Sara
 composition beside a reliable face, using Redline revision 8's facing-side,
-lip-height and tracking/reset policy. Font, glow, 160ms fades, emphasis, rows
+lip-height and tracking/reset policy. Font, shadow, 160ms fades, emphasis, rows
 and scales remain authored; side fit never resizes or reflows. If any block in
 the tracking epoch cannot fit, the epoch holds safe bottom-center. The
 side pocket is measured from the held face's envelope; secondary
@@ -287,18 +292,18 @@ composition holds one lower-center axis, marked degraded with its reason
 (`measured-block-exceeds-safe-fallback`, `placement-error:<type>`); epochs
 without a reliable face record `no-reliable-face`.
 
-**Adaptive face-side rows (revision 3).** Before placement, each tracking
-epoch with a reliable face keeps its authored rows when the epoch's largest
-block fits the side pocket. Otherwise the same balanced-row split is re-run at
+**Adaptive face-side rows.** Before placement, each block within a tracking
+epoch with a reliable face keeps its authored rows when it fits the side
+pocket. Otherwise the same balanced-row split is re-run at
 the widest budget that fits: the measured pocket, then 45%, 42% and 38% of frame
 width when narrower. The budget excludes the measured glow/shade padding; the
 fit uses the placement planner's own epoch and safety test. The facing
-pocket is tried first, then the pocket behind the held face; one side holds for
-the whole epoch. A wrap is rejected
+pocket is tried first, then the pocket behind the held face. A wrap is rejected
 when it needs more than three rows, a row overflows (one long word), or a block
 of three or more words would leave a one-word row. Font size, roles, glow,
-fades and timing never change. Epochs with no acceptable wrap keep authored
-rows and the lower-center fallback. Every block seals a `sara-face-side:`
+fades and timing never change. Each block is fitted independently inside the held face envelope: a wide neighbour
+does not force fitting captions below the face. Blocks with no acceptable wrap keep
+authored rows and the shared safe fallback. Every block seals a `sara-face-side:`
 reason with the decision, face reliability, speaker evidence, side, pocket
 width, row counts and measured box before/after (layout diagnostics only; no
 emphasis consumer reads them). Revision 1 and 2 plans replay their sealed layouts.
@@ -341,14 +346,13 @@ fall on a different word. Word slots include glyph overhang beyond the advance
 (for example a final "f"), so a few gaps are slightly wider. The final block
 still trims at detected cuts. Full-bleed background planes (a desk detected as
 a card) no longer move blocks; real burned-in cards and the platform safe area
-still can. Shade and haze radii do not grow with a lifted word. Sara exports with
+still can. The shadow radius does not grow with a lifted word. Sara exports with
 `frame_exact_output` (see [architecture](ARCHITECTURE.md)): on fractional and
 variable-rate sources the default conversion would show each frame about
 40-50 ms late.
 
-**Readability.** The grey haze keeps text legible on dark and mid-tone
-backgrounds; very bright busy imagery (a beach wallpaper behind text) is the
-weakest case. Landscape deliberately departs from the raw reference scale
+**Readability.** The crisp shadow separates the white body text and gold
+emphasis from the background. Bright busy imagery remains the weakest case. Landscape deliberately departs from the raw reference scale
 (see Typography), which rendered text about 11 pt tall on a phone.
 
 Reference comparison renders the same words and lifted-word tags through the
@@ -637,35 +641,35 @@ preset name is not identified). Owner module:
   up to three in portrait); gap-free 1 s hold. The clause chunker's shared
   0.35-second display-duration guard joins a block that would be replaced
   sooner with a neighbour, and runs again after the word-count split.
-- Script word: at most one block in three, at least three seconds apart
-  (revision 1: every block of two or more words), sets one word in Pinyon
-  Script at 2em on the same baseline, carried as the primary span: its first
-  short adverb or quantifier ("all", "only", "just", "sort", ...), as the
-  reference does, else its most stressed spoken word, else its longest content
-  word. Candidates have 2-9 letters and are never articles, conjunctions, short
-  prepositions or pronouns; single-word blocks stay plain. The script word
+- Script word: the shared two-phrase cadence selects meaningful keywords in
+  at least half the blocks when meaningful content permits. Role and passion subjects may appear in
+  adjacent accented blocks. Each selected word uses Dancing
+  Script Bold at 2em on the same baseline, carried as the primary span: its most
+  stressed eligible content word, else its longest content word. Shared weak-word
+  exclusions prevent fillers such as "just" or "all" taking priority over
+  "feeling" or "amazing". Candidates have at least two letters; long professions
+  such as "photographer" remain eligible. Single-word content blocks may receive
+  an accent. Articles, conjunctions, short prepositions and pronouns stay plain. The script word
   keeps .25em of clear air on each side (`ResolvedWordStyle.space_em`). Each
   block records `script-word:resolved` or `script-word:plain`.
-- Placement, landscape: Sara/Redline's face-side policy
+- Placement, both orientations: Sara/Redline's face-side policy
   (`landscape_face_side`, `script_word_treatments.plan_script_word_face_side`).
-  Per shot epoch, the line goes beside the single confident face, facing side
-  first; when the epoch's widest line does not fit, every block wraps into two
+  The shot holds the face envelope; each block tries both sides, facing side
+  first. A block that does not fit wraps into two
   balanced centred rows within the pocket, or three when the script word needs
-  a row of its own. Type never shrinks. Otherwise the epoch keeps the
-  frame-centred line at 50% of the height. Each block records
-  `glow-script:face-side[:rows=2]` or `glow-script:reading-line:<reason>`.
-- Placement, portrait: the line centred at 50% of the height over the
-  speaker's face column (`reading_line_face_column`), held until it moves 6% of
-  the width; it may overlay that face, as in the reference, and only occupancy
-  conflicts move it. Lines wider than the text area wrap into two balanced rows,
-  or three when the script word needs its own row.
+  a row of its own. Body type never shrinks. If a long 2em script accent makes
+  even the safe fallback fail verification, only that accent can step down to
+  1.8, 1.6 or 1.4em; the first verified placement wins. A failed side fit uses the shared safe
+  fallback, rather than restoring a line over the face. Oversized neighbouring
+  blocks do not prevent a fitting block from using side space. Each block records
+  `glow-script:face-side` or `glow-script:safe-fallback:<reason>`.
 - Motion: body and script words fade in over 70 ms at their spoken onsets
   (revision 1: body words appeared instantly). The whole line clears at the
   next block.
 
 Deviations from the reference, all deliberate: landscape lines sit beside the
 face; the script word is rarer and keeps clear air; the line is laid out at its
-final width; Pinyon Script replaces VEED's thinner monoline script; the halo
+final width; Dancing Script Bold replaces VEED's thinner monoline script; the halo
 and bloom are black instead of white.
 
 Evaluation: `benchmarks/evaluations/captions/glow_script_rev1.json`; renders

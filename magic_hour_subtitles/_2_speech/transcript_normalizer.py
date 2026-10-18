@@ -14,6 +14,27 @@ DEFAULT_MIN_TOKEN_CONFIDENCE = 0.45
 MIN_ACRONYM_LENGTH = 2
 MAX_ACRONYM_LENGTH = 6
 
+
+def normalize_sentence_case(words: Sequence[Word]) -> list[Word]:
+    """Correct English sentence starts and I without recasing names/brands.
+
+    A caption/line break alone is never a sentence boundary. Preserve lexical
+    content, token count, timing and speaker provenance.
+    """
+    result = []
+    sentence_start = True
+    previous = None
+    for word in words:
+        text = re.sub(r"\bi(?=(?:['’](?:m|d|ll|ve)\b)|\b)", "I", word.text)
+        turn = previous is not None and previous.speaker_id is not None and word.speaker_id is not None and previous.speaker_id != word.speaker_id
+        if sentence_start or turn:
+            text = re.sub(r"[A-Za-z]", lambda m: m.group().upper(), text, count=1)
+        result.append(replace(word, text=text) if text != word.text else word)
+        abbreviation = re.search(r"\b(?:Mr|Mrs|Ms|Dr|Prof|St)\.$|(?:\b[A-Za-z]\.){2,}$", text, re.I)
+        sentence_start = bool(re.search(r"[.!?][\"'’”)]*$", text)) and not abbreviation
+        previous = word
+    return result
+
 _SINGLE_LETTER_RE = re.compile(
     r"^(?P<prefix>[^A-Za-z]*)(?P<letter>[A-Za-z])(?P<suffix>[^A-Za-z]*)$"
 )
@@ -51,6 +72,8 @@ def normalize_numeric_words(
         current = words[index]
         while index + 1 < len(words):
             following = words[index + 1]
+            if current.speaker_id is not None and following.speaker_id is not None and current.speaker_id != following.speaker_id:
+                break
             if following.start - current.end > max_numeric_gap_seconds:
                 break
             merged_text = _try_merge_numeric_tokens(current.text, following.text)
@@ -144,6 +167,8 @@ def normalize_transcript_words(
             candidate_match = _single_letter_parts(candidate.text)
             if (
                 candidate_match is None
+                or (previous_word.speaker_id is not None and candidate.speaker_id is not None
+                    and previous_word.speaker_id != candidate.speaker_id)
                 or candidate.confidence < min_token_confidence
                 or bool(previous_match.group("suffix"))
                 or bool(candidate_match.group("prefix"))

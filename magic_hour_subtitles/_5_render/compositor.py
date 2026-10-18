@@ -27,6 +27,7 @@ from pathlib import Path
 from typing import Callable
 
 from fractions import Fraction
+from math import ceil
 
 from magic_hour_subtitles._0_media.ffmpeg import exact_frame_rate, run_ffmpeg
 from magic_hour_subtitles.core.models import (
@@ -114,6 +115,7 @@ def compose(
     headline_mask_min_confidence: float = .75,
     headline_mask_max_dropout_frames: int = 2,
     frame_exact_output: bool = False,
+    causal_word_reveal: bool = False,
 ) -> Path:
     """Render subtitle states and burn them onto the source video.
 
@@ -220,7 +222,9 @@ def compose(
 
         # Write the concat demuxer list.
         concat_path = tmp / "concat.txt"
-        _write_concat_file(concat_path, states, png_paths, video_info.duration)
+        reveal_clock = (overlay_frame_clock(video_info, style, frame_exact_output=frame_exact_output)
+                        if causal_word_reveal else None)
+        _write_concat_file(concat_path, states, png_paths, video_info.duration, frame_clock=reveal_clock)
 
         # Create the subtitle overlay video (PNG codec with alpha).
         overlay_video = tmp / "subtitle_overlay.mkv"
@@ -242,7 +246,7 @@ def compose(
         if blend_glyphs:
             validate_timeline_assets(states, glyph_paths)
             glyph_concat = tmp / "glyph_concat.txt"
-            _write_concat_file(glyph_concat, states, glyph_paths, video_info.duration)
+            _write_concat_file(glyph_concat, states, glyph_paths, video_info.duration, frame_clock=reveal_clock)
             glyph_video = tmp / "glyph_overlay.mkv"
             run_ffmpeg("-y", "-f", "concat", "-safe", "0", "-i", str(glyph_concat),
                        "-fps_mode", "vfr", "-c:v", "png", "-pix_fmt", "rgba", str(glyph_video))
@@ -693,6 +697,7 @@ def _write_concat_file(
     states: list[SubtitleState],
     png_paths: list[Path],
     video_duration: float,
+    *, frame_clock: Fraction | None = None,
 ) -> None:
     """Build the FFmpeg concat demuxer input file.
 
@@ -710,19 +715,29 @@ def _write_concat_file(
     cursor = 0.0
 
     for state, png_path in zip(states, png_paths):
-        gap = state.start - cursor
+        # A sparse overlay otherwise rounds onto a preceding output frame.
+        # Sample causally: a word may first appear on the first frame AT/AFTER
+        # its onset. Legacy saved plans omit frame_clock and retain their clock.
+        start, end = state.start, state.end
+        if frame_clock is not None:
+            rate = float(frame_clock)
+            start = ceil(start * rate - 1e-8) / rate
+            end = ceil(end * rate - 1e-8) / rate
+            if end <= start:
+                continue
+        gap = start - cursor
         if gap > 0:
             lines.append(f"file '{_escape_path(blank_path)}'")
             lines.append("option framerate 1000")
             lines.append(f"duration {gap:.6f}")
 
-        duration = state.end - state.start
+        duration = end - start
         lines.append(f"file '{_escape_path(png_path)}'")
         # PNG's default 25 FPS rounds concat timestamps to 40 ms. The MKV
         # overlay supports millisecond timestamps; retain sparse VFR states.
         lines.append("option framerate 1000")
         lines.append(f"duration {duration:.6f}")
-        cursor = state.end
+        cursor = end
 
     # After the last subtitle, show blank for the remainder of the video
     remaining = video_duration - cursor
