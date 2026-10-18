@@ -20,6 +20,7 @@ import subprocess
 import tempfile
 import threading
 import time
+from contextlib import ExitStack
 from dataclasses import replace
 from math import isfinite
 from pathlib import Path
@@ -54,6 +55,7 @@ def _pipeline_process(config: PipelineConfig, connection, workspace: str,
         os.setsid()
     # The parent removes this directory even when a hard kill skips finally blocks.
     tempfile.tempdir = workspace
+    os.environ["MAGIC_HOUR_TMP_DIR"] = workspace
     send_lock = threading.Lock()
 
     def send(kind, payload):
@@ -129,74 +131,82 @@ def run_pipeline_isolated(
         raise ValueError("timeout_seconds must be finite and positive")
     output = Path(config.output_video).resolve()
     output.parent.mkdir(parents=True, exist_ok=True)
-    workspace = tempfile.TemporaryDirectory(prefix=f".{output.stem}-job-", dir=output.parent)
-    staged_output = Path(workspace.name) / "export" / output.name
-    staged_output.parent.mkdir()
-    staged_plan = str(staged_output.with_suffix(".creative-plan.json"))
-    context = multiprocessing.get_context("spawn")
-    receiver, sender = context.Pipe(duplex=False)
-    process = context.Process(target=_pipeline_process, args=(
-        replace(config, output_video=staged_output), sender, workspace.name, diagnostics_summary))
-    deadline = time.perf_counter() + timeout_seconds
-    log = log_callback or (lambda level, message: logging.getLogger("magic_hour_subtitles").log(level, message))
+    with ExitStack() as cleanup:
+        workspace = cleanup.enter_context(tempfile.TemporaryDirectory(
+            prefix=f".{output.stem}-job-", dir=output.parent))
+        scratch_base = os.environ.get("MAGIC_HOUR_TMP_DIR")
+        if scratch_base:
+            Path(scratch_base).mkdir(parents=True, exist_ok=True)
+            scratch = cleanup.enter_context(tempfile.TemporaryDirectory(
+                prefix=f".{output.stem}-job-", dir=scratch_base))
+        else:
+            scratch = workspace
+        staged_output = Path(workspace) / "export" / output.name
+        staged_output.parent.mkdir()
+        staged_plan = str(staged_output.with_suffix(".creative-plan.json"))
+        context = multiprocessing.get_context("spawn")
+        receiver, sender = context.Pipe(duplex=False)
+        process = context.Process(target=_pipeline_process, args=(
+            replace(config, output_video=staged_output), sender, scratch, diagnostics_summary))
+        deadline = time.perf_counter() + timeout_seconds
+        log = log_callback or (lambda level, message: logging.getLogger("magic_hour_subtitles").log(level, message))
 
-    def check_limits():
-        if should_cancel is not None and should_cancel():
-            raise PipelineCancelled("Pipeline cancelled.")
-        if time.perf_counter() >= deadline:
-            raise TimeoutError(f"Pipeline exceeded {timeout_seconds:g} seconds")
+        def check_limits():
+            if should_cancel is not None and should_cancel():
+                raise PipelineCancelled("Pipeline cancelled.")
+            if time.perf_counter() >= deadline:
+                raise TimeoutError(f"Pipeline exceeded {timeout_seconds:g} seconds")
 
-    started = False
-    try:
-        process.start()
-        started = True
-        sender.close()
-        while True:
-            check_limits()
-            if not receiver.poll(0.1):
-                if not process.is_alive():
-                    raise RuntimeError(f"Pipeline exited without a result (exit code {process.exitcode})")
-                continue
-            try:
-                kind, payload = receiver.recv()
-            except EOFError as exc:
-                raise RuntimeError(f"Pipeline exited without a result (exit code {process.exitcode})") from exc
-            if kind == "progress":
-                if progress_callback is not None:
-                    progress_callback(*payload)
-            elif kind == "diagnostics":
-                creative = payload.get("creative", {}) if isinstance(payload, dict) else {}
-                if creative.get("execution_plan_path") == staged_plan:
-                    creative["execution_plan_path"] = str(output.with_suffix(".creative-plan.json"))
-                if diagnostics_callback is not None:
-                    diagnostics_callback(payload)
-            elif kind == "log":
-                log(*payload)
-            elif kind == "error":
-                raise PipelineFailed(*payload)
-            elif kind == "result":
-                # Wait for teardown under the same timeout/cancellation checks.
-                while process.is_alive():
-                    check_limits()
-                    process.join(timeout=0.1)
-                if process.exitcode:
-                    raise RuntimeError(f"Pipeline failed during teardown (exit code {process.exitcode})")
-                if Path(payload) != staged_output or not staged_output.is_file():
-                    raise RuntimeError("Pipeline did not produce its expected export")
-                check_limits()
-                # Publish only completed job artifacts; partial files stay private.
-                for artifact in staged_output.parent.iterdir():
-                    if artifact != staged_output:
-                        artifact.replace(output.parent / artifact.name)
-                staged_output.replace(output)
-                return output
-    finally:
+        started = False
         try:
-            if started:
-                _stop_process_tree(process)
-        finally:
-            receiver.close()
+            process.start()
+            started = True
             sender.close()
-            if started and not process.is_alive():
-                process.close()
-            workspace.cleanup()
+            while True:
+                check_limits()
+                if not receiver.poll(0.1):
+                    if not process.is_alive():
+                        raise RuntimeError(f"Pipeline exited without a result (exit code {process.exitcode})")
+                    continue
+                try:
+                    kind, payload = receiver.recv()
+                except EOFError as exc:
+                    raise RuntimeError(f"Pipeline exited without a result (exit code {process.exitcode})") from exc
+                if kind == "progress":
+                    if progress_callback is not None:
+                        progress_callback(*payload)
+                elif kind == "diagnostics":
+                    creative = payload.get("creative", {}) if isinstance(payload, dict) else {}
+                    if creative.get("execution_plan_path") == staged_plan:
+                        creative["execution_plan_path"] = str(output.with_suffix(".creative-plan.json"))
+                    if diagnostics_callback is not None:
+                        diagnostics_callback(payload)
+                elif kind == "log":
+                    log(*payload)
+                elif kind == "error":
+                    raise PipelineFailed(*payload)
+                elif kind == "result":
+                    # Wait for teardown under the same timeout/cancellation checks.
+                    while process.is_alive():
+                        check_limits()
+                        process.join(timeout=0.1)
+                    if process.exitcode:
+                        raise RuntimeError(f"Pipeline failed during teardown (exit code {process.exitcode})")
+                    if Path(payload) != staged_output or not staged_output.is_file():
+                        raise RuntimeError("Pipeline did not produce its expected export")
+                    check_limits()
+                    # Publish only completed job artifacts; partial files stay private.
+                    for artifact in staged_output.parent.iterdir():
+                        if artifact != staged_output:
+                            artifact.replace(output.parent / artifact.name)
+                    staged_output.replace(output)
+                    return output
+        finally:
+            try:
+                if started:
+                    _stop_process_tree(process)
+            finally:
+                receiver.close()
+                sender.close()
+                if started and not process.is_alive():
+                    process.close()
