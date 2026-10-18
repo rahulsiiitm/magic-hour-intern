@@ -538,3 +538,16 @@ def test_supplied_timed_words_cannot_be_combined_with_a_script(tmp_path):
     with pytest.raises(ValueError, match="cannot be combined"):
         PipelineConfig("in.mp4", "out.mp4", StyleConfig(), LayoutConfig(),
                        transcript_path=path, timed_words_path=path)
+
+
+def test_align_emissions_supports_accented_latin_and_special_tokens():
+    import numpy as np
+    from magic_hour_subtitles._2_speech.alignment import _align_emissions
+    vocab = {"|": 0, "A": 1, "B": 2, "C": 3, "E": 4, "F": 5, "N": 6, "O": 7, "R": 8, "S": 9, "U": 10, "M": 11, "H": 12}
+    words = [_word("Café", 0.0, 0.5), _word("Señor", 0.5, 1.0), _word("München", 1.0, 1.5)]
+    log_probs = np.zeros((40, len(vocab)), dtype=np.float32)
+    frame_times = np.linspace(0.0, 1.5, 40)
+    aligned = _align_emissions(words, log_probs, frame_times, 0.05, vocab, blank=0)
+    assert len(aligned) == 3
+    assert [w.text for w in aligned] == ["Café", "Señor", "München"]
+

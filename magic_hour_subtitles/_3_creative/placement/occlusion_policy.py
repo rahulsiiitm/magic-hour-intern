@@ -395,7 +395,8 @@ def clean_person_mask(
     valid = _valid_mask(mask)
     if valid is None:
         raise ValueError("Person mask must be a non-empty two-dimensional array.")
-    resized = cv2.resize(valid, (width, height), interpolation=cv2.INTER_LINEAR)
+    interp = cv2.INTER_CUBIC if (width > valid.shape[1] and height > valid.shape[0]) else cv2.INTER_LINEAR
+    resized = cv2.resize(valid, (width, height), interpolation=interp)
     binary = np.where(resized >= 128, 255, 0).astype(np.uint8)
     close_kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
     cleaned = cv2.morphologyEx(binary, cv2.MORPH_CLOSE, close_kernel)
