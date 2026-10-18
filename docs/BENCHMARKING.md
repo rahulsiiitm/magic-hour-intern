@@ -30,6 +30,11 @@ python -m scripts.diagnostics.template_smoke --output benchmarks/generated/templ
 python -m scripts.diagnostics.template_smoke --output benchmarks/generated/template-after --compare benchmarks/generated/template-before/snapshot.json --render
 ```
 
+Provider unit tests mock HTTP and never require cloud credentials. To opt into
+the live Gemini integration test, configure `GEMINI_API_KEY` or `GOOGLE_API_KEY`
+and run `$env:RUN_LIVE_GEMINI_TESTS="1"; python -m pytest -q tests/test_gemini_provider.py`.
+Leave that variable unset for ordinary offline runs.
+
 The production benchmark runs the real pipeline and a CLI invocation. It requires
 local ASR/alignment/vision assets and local creative models when enabled. Report
 per-clip errors: process exit zero alone does not prove export success. Offline

@@ -187,13 +187,23 @@ and Studio use explicit defaults. For deterministic CLI execution use
 CLI overrides and `CREATIVE_LOCAL_MODEL` / `CREATIVE_LOCAL_VISION_MODEL` select
 providers. Caches and `.creative/` artifacts are generated local data.
 
+`CREATIVE_BACKEND=gemini` selects cloud planning with `GEMINI_API_KEY` (or
+`GOOGLE_API_KEY`); explicit Gemini model names also select that provider.
+Without a backend override, unavailable Ollama models may cascade to Gemini
+when a key is configured. `CREATIVE_BACKEND=ollama` keeps inference local.
+Text and vision route independently; a cascade changes only Ollama routes,
+preserving explicit Transformers models. Generation, cache identity and events
+use the resolved model. Gemini credentials travel in the `x-goog-api-key`
+header, rather than request URLs.
+
 Palette authority is explicit user accent, explicit template, measured subject
 evidence, then deterministic fallback. Selection cannot change speech timing or
 base placement. Provider requests share an overall deadline and a per-request
 budget. Local Transformers generation receives the remaining budget as `max_time`;
 late results from loading, preprocessing or generation are rejected before caching.
 This is cooperative: model loading and an in-progress generation step are not
-forcibly interrupted. Ollama HTTP calls use the remaining request budget.
+forcibly interrupted. Ollama and Gemini HTTP calls use the remaining request
+budget; availability probes also respect the overall deadline.
 Invalid review JSON/IDs report review failure, including failed batches; they
 cannot become empty approvals. Review cache keys isolate older permissive results
 without changing saved-plan versions. Model confidence does not establish

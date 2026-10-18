@@ -1,4 +1,4 @@
-"""Local Transformers JSON provider with atomic response caching."""
+"""Local and cloud JSON inference with bounded requests and atomic caching."""
 import base64
 import hashlib
 import json
@@ -104,7 +104,9 @@ class LocalJsonProvider:
         self._text_runtime = None
         self._vision_runtime = None
         self._request_deadline = None
-        self._active_backend = "gemini" if self._is_gemini(self.model) else ("ollama" if self._is_ollama(self.model) else "transformers")
+        # A fallback applies only to Ollama models. Explicit text and vision
+        # choices retain independent routing, including mixed local/cloud jobs.
+        self._active_backend = None
 
     def _remaining_time(self):
         now = time.monotonic()
@@ -123,7 +125,7 @@ class LocalJsonProvider:
         if os.environ.get("CREATIVE_BACKEND") in ("ollama", "transformers", "local", "hf"):
             return False
         name_lower = model_name.lower()
-        if name_lower.startswith(("gemini", "google/", "models/gemini")):
+        if name_lower.startswith(("gemini", "google/gemini", "models/gemini")):
             return True
         return False
 
@@ -162,19 +164,24 @@ class LocalJsonProvider:
             return model_name[len("ollama:"):]
         if model_name.startswith("gemini/"):
             return model_name[len("gemini/"):]
+        if model_name.startswith(("google/gemini", "models/gemini")):
+            return model_name.split("/", 1)[1]
         if model_name.lower() in ("gemini", "gemini-flash"):
             return CANONICAL_GEMINI_MODEL
         return model_name
 
+    def _backend_and_model(self, model):
+        if self._is_gemini(model):
+            clean = self._clean_model_name(model)
+            return "gemini", clean if clean.startswith("gemini") else CANONICAL_GEMINI_MODEL
+        if self._is_ollama(model):
+            if self._active_backend == "gemini":
+                return "gemini", CANONICAL_GEMINI_MODEL
+            return "ollama", self._clean_model_name(model)
+        return "transformers-local", model
+
     def _cache_path(self, stage, instruction, payload, images):
-        target_model = self.vision_model if images else self.model
-        if getattr(self, "_active_backend", None) == "gemini" or self._is_gemini(target_model):
-            backend = "gemini"
-            target_model = CANONICAL_GEMINI_MODEL if not self._is_gemini(target_model) else target_model
-        elif self._is_ollama(target_model):
-            backend = "ollama"
-        else:
-            backend = "transformers-local"
+        backend, target_model = self._backend_and_model(self.vision_model if images else self.model)
         material = json.dumps(
             dict(version=VERSION, backend=backend, model=target_model,
                  vision_transport=("completion-v1" if images and self._clean_model_name(target_model or "").split(":")[0] == "moondream" else "chat"),
@@ -589,10 +596,10 @@ class LocalJsonProvider:
                 "Gemini Creative Planning unavailable: GEMINI_API_KEY or GOOGLE_API_KEY is not set. "
                 "Using deterministic V3 fallback."
             )
-        ping_url = f"https://generativelanguage.googleapis.com/v1beta/models?key={api_key}"
+        ping_url = "https://generativelanguage.googleapis.com/v1beta/models"
         try:
-            req = urllib.request.Request(ping_url, headers={"Accept": "application/json"})
-            with urllib.request.urlopen(req, timeout=min(2.0, self.timeout)) as resp:
+            req = urllib.request.Request(ping_url, headers={"Accept": "application/json", "x-goog-api-key": api_key})
+            with urllib.request.urlopen(req, timeout=min(2.0, self._remaining_time())) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
                 if "models" not in data:
                     raise PlanningUnavailable(
@@ -612,7 +619,7 @@ class LocalJsonProvider:
         if not api_key:
             raise PlanningUnavailable("GEMINI_API_KEY or GOOGLE_API_KEY not set")
 
-        target_model = self._clean_model_name(self.model)
+        _, target_model = self._backend_and_model(self.model)
         models_to_try = [target_model]
         for fb in GEMINI_FALLBACK_MODELS:
             if fb not in models_to_try:
@@ -638,8 +645,8 @@ class LocalJsonProvider:
         last_error = None
         for m in models_to_try:
             model_path = m if m.startswith("models/") else f"models/{m}"
-            url = f"https://generativelanguage.googleapis.com/v1beta/{model_path}:generateContent?key={api_key}"
-            headers = {"Content-Type": "application/json"}
+            url = f"https://generativelanguage.googleapis.com/v1beta/{model_path}:generateContent"
+            headers = {"Content-Type": "application/json", "x-goog-api-key": api_key}
             req = urllib.request.Request(url, data=data, headers=headers)
             attempt_timeout = min(8.0, self._remaining_time())
             try:
@@ -672,7 +679,7 @@ class LocalJsonProvider:
         if not api_key:
             raise PlanningUnavailable("GEMINI_API_KEY or GOOGLE_API_KEY not set")
 
-        target_model = self._clean_model_name(self.vision_model or self.model)
+        _, target_model = self._backend_and_model(self.vision_model or self.model)
         models_to_try = [target_model]
         for fb in GEMINI_FALLBACK_MODELS:
             if fb not in models_to_try:
@@ -708,8 +715,8 @@ class LocalJsonProvider:
         last_error = None
         for m in models_to_try:
             model_path = m if m.startswith("models/") else f"models/{m}"
-            url = f"https://generativelanguage.googleapis.com/v1beta/{model_path}:generateContent?key={api_key}"
-            headers = {"Content-Type": "application/json"}
+            url = f"https://generativelanguage.googleapis.com/v1beta/{model_path}:generateContent"
+            headers = {"Content-Type": "application/json", "x-goog-api-key": api_key}
             req = urllib.request.Request(url, data=data, headers=headers)
             attempt_timeout = min(8.0, self._remaining_time())
             try:
@@ -748,7 +755,6 @@ class LocalJsonProvider:
 
         if is_text_gemini or is_vision_gemini:
             self._check_gemini_availability()
-            return
 
         is_text_ollama = self._is_ollama(self.model)
         is_vision_ollama = self._is_ollama(self.vision_model) if is_vision_enabled else False
@@ -763,7 +769,7 @@ class LocalJsonProvider:
 
         try:
             req = urllib.request.Request(tags_url, headers={"Accept": "application/json"})
-            with urllib.request.urlopen(req, timeout=min(2.0, self.timeout)) as resp:
+            with urllib.request.urlopen(req, timeout=min(2.0, self._remaining_time())) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
                 installed_tags = [m.get("name", "") for m in data.get("models", [])]
         except Exception as exc:
@@ -951,15 +957,8 @@ class LocalJsonProvider:
     def request(self, stage, instruction, payload, images=(), max_tokens=None, **kwargs):
         path = self._cache_path(stage, instruction, payload, images)
         is_vision = bool(images)
-        target_model = self.vision_model if is_vision else self.model
-        if getattr(self, "_active_backend", None) == "gemini":
-            is_gemini = True
-            is_ollama = False
-            effective_model = CANONICAL_GEMINI_MODEL
-        else:
-            is_gemini = self._is_gemini(target_model)
-            is_ollama = self._is_ollama(target_model)
-            effective_model = target_model
+        backend, target_model = self._backend_and_model(self.vision_model if is_vision else self.model)
+        is_gemini, is_ollama = backend == "gemini", backend == "ollama"
 
         captions_count = 0
         if isinstance(payload, dict):
