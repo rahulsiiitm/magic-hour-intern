@@ -46,7 +46,9 @@ def test_support_keeps_I_and_spoken_runs_around_the_headline():
     template = replace(template, hero_fraction=1.)
     plan = replace(plans_for('I break bad habits today')[0], primary_span=(3,), v3_hero_index=3, hero_score=19.)
     out = compile_stressed_headline_treatments([plan], template, style=style, layout=layout, video_info=video)[0]
-    assert [row.indices for row in out.resolved_lines] == [(3,), (0,1,2), (4,)]
+    # Spoken order: support before the headline above it, after it below.
+    assert [row.indices for row in out.resolved_lines] == [(0,1,2), (3,), (4,)]
+    assert [row.gap_after_em > 0 for row in out.resolved_lines] == [True, True, False]
     assert out.caption.words == plan.caption.words
     texts = [w.text for w in LayoutEngine(video,style,layout).build_dynamic_states([out])[-1].rendered_words]
     assert 'I' in texts and 'HABITS' in texts
@@ -446,3 +448,44 @@ def test_support_has_explicit_phone_sizes_in_both_orientations():
     for video,ratio in ((VideoInfo(1280,720,24,10.),.067),(VideoInfo(720,1280,24,10.),.05)):
         template,video,style,layout=fixture(video)
         assert style.font_size == round(video.height*ratio)
+
+
+def test_shot_that_cannot_sit_beside_the_face_takes_one_safe_band_not_the_face_line():
+    from dataclasses import replace
+    from magic_hour_subtitles.core.models import Placement, PlacementPlan
+    from magic_hour_subtitles._3_creative.style.stressed_headline_treatments import (
+        compile_stressed_headline_treatments, plan_stressed_headline_face_side)
+    from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
+    template,video,style,layout = fixture(VideoInfo(1886,1060,30,12.))
+    sources = plans_for('all of my brothers', 'we can', 'go now')
+    sources[0] = replace(sources[0],primary_span=(3,),v3_hero_index=3)
+    plans = compile_stressed_headline_treatments(sources,template,style=style,layout=layout,video_info=video)
+    engine = LayoutEngine(video,style,layout,composition_policy=template.composition)
+    # The reading line could only hold a degraded spot across the face.
+    reading = [PlacementPlan(p,Placement('offset-center',0,500,500,300),person_present=True,
+                             degraded=True,change_reason='face-occlusion-least-bad',
+                             display_start=0.,display_end=12.) for p in plans]
+    import numpy as np
+    from magic_hour_subtitles.core.models import FaceDirectionEvidence, FrameAnalysis
+    empty = np.zeros((90,160),np.uint8)
+    face = FaceDirectionEvidence((.05,.5,.2,.75),'right',.95)
+    analyses = [FrameAnalysis(t,int(t*30),160,90,empty,empty,empty,face_directions=(face,)) for t in (1.,5.,9.)]
+    def place(self, captions, analyses, sizes):
+        return [replace(reading[i],caption_plan=p,placement=Placement('bottom-center',0,700,w,h),degraded=True)
+                for i,(p,(w,h)) in enumerate(zip(captions,sizes))]
+    band = lambda group,size: (Placement('bottom-center',300,760,size[0],size[1],'center'), True, None)
+    def place(self, captions, analyses, sizes):
+        return [replace(reading[i],caption_plan=p,placement=Placement('bottom-center',0,700,w,h),degraded=True)
+                for i,(p,(w,h)) in enumerate(zip(captions,sizes))]
+    contexts = [{'speaker_ambiguous':False} for _ in plans]
+    with patch.object(PlacementPlanner,'fixed_face_side_epochs',return_value=[(list(range(3)),contexts)]), patch.object(
+            PlacementPlanner,'fixed_face_side_fits',return_value=False), patch.object(
+            PlacementPlanner,'fixed_face_side_fallback',side_effect=band), patch.object(
+            PlacementPlanner,'plan_fixed_face_side',place), patch(
+            'magic_hour_subtitles._3_creative.style.anchor_word_treatments._single_confident_face',return_value=True):
+        out,placed=plan_stressed_headline_face_side(plans,template,style=style,layout=layout,video_info=video,
+            analyses=analyses,occupancy_track=None,safe_area=None,reading_line=reading,measure=engine.measure_dynamic_caption)
+    assert all(p.placement.name == 'bottom-center' and not p.degraded for p in placed)
+    assert {p.placement.y for p in placed} == {760}  # one top edge for the whole shot
+    assert all('pastor:shot-safe-band' in p.prominence_reasons for p in out)
+    assert out[0].primary_span == plans[0].primary_span  # the headline is kept

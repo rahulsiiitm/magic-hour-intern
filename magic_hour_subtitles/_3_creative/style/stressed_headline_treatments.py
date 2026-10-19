@@ -242,11 +242,16 @@ def compile_stressed_headline_treatments(plans, template, *, style=None, layout=
                 runs[-1].append(k)
             else:
                 runs.append([k])
-        rows = ((headline,) if headline else ()) + tuple(tuple(run) for run in runs)
+        # Rows follow spoken order: support before the headline above it,
+        # support after it below, so the block reads as said.
+        rows = sorted(((headline,) if headline else ()) + tuple(tuple(run) for run in runs),
+                      key=lambda row: row[0])
+        at = rows.index(headline) if headline else None
         lines = tuple(ResolvedCaptionLine(
             row[0], row[-1] + 1, body, hero, SUPPORT_SCALE, HEADLINE_SCALE, palette.primary, palette.accent,
             'center', word_indices=row,
-            gap_after_em=HEADLINE_GAP_EM if row is headline and support else 0.) for row in rows)
+            gap_after_em=HEADLINE_GAP_EM if at is not None and k + 1 < len(rows) and k in (at - 1, at) else 0.)
+            for k, row in enumerate(rows))
         reason = 'pastor:' + intensity.lower()
         resolved = replace(plan, resolved_lines=lines, resolved_word_styles=roles,
             primary_span=headline, v3_hero_index=key, design_intensity=intensity,
@@ -290,16 +295,22 @@ def _wrap_support(plan, video, style, layout, composition, max_width):
     from magic_hour_subtitles._4_layout.layout import LayoutEngine
     engine = LayoutEngine(video, style, layout, composition_policy=composition)
     area = min(engine.area_width, max_width) if max_width is not None else engine.area_width
-    support = plan.resolved_lines[-1]
+    head = tuple(plan.primary_span)
+    rows_ = [k for k, line in enumerate(plan.resolved_lines) if line.indices != head]
+    if not rows_:
+        return plan
+    at = max(rows_, key=lambda k: len(plan.resolved_lines[k].indices))
+    support = plan.resolved_lines[at]
     words = support.indices
     if engine.measure_dynamic_caption(plan)[0] <= area or len(words) < 2 or (
             len(plan.resolved_lines) >= layout.max_lines):
         return plan
     def split(cut):
         rows = (words[:cut], words[cut:])
-        return replace(plan, resolved_lines=(*plan.resolved_lines[:-1], *(
-            replace(support, word_start=row[0], word_end=row[-1] + 1, word_indices=row)
-            for row in rows)))
+        return replace(plan, resolved_lines=(*plan.resolved_lines[:at], *(
+            replace(support, word_start=row[0], word_end=row[-1] + 1, word_indices=row,
+                    gap_after_em=support.gap_after_em if row is rows[-1] else 0.)
+            for row in rows), *plan.resolved_lines[at + 1:]))
     best = min((split(cut) for cut in range(1, len(words))),
                key=lambda candidate: engine.measure_dynamic_caption(candidate)[0])
     # Only wrap when support, not the headline, is what is too wide.
@@ -314,7 +325,7 @@ def fit_stressed_headline_block(plan, video, style, layout, composition, max_wid
     every role together.
     """
     from magic_hour_subtitles._4_layout.resolved_caption_fit import fit_resolved_caption
-    if plan.resolved_lines and plan.resolved_lines[-1].indices != tuple(plan.primary_span):
+    if any(line.indices != tuple(plan.primary_span) for line in plan.resolved_lines):
         plan = _wrap_support(plan, video, style, layout, composition, max_width)
     fitted = plan
     for factor in (HEADLINE_FIT_STEPS if plan.primary_span else (1.,)):
@@ -381,11 +392,36 @@ def _fit_close_up_block(plan, video, style, layout, composition, max_width, *, m
         factors = (minimum,)
     for factor in factors:
         candidate = _scale_headline(plan, factor)
-        if candidate.resolved_lines and candidate.resolved_lines[-1].indices != tuple(candidate.primary_span):
+        if any(line.indices != tuple(candidate.primary_span) for line in candidate.resolved_lines):
             candidate = _wrap_support(candidate, video, style, layout, composition, max_width)
         if engine.measure_dynamic_caption(candidate)[0] <= max_width:
             return candidate
     return candidate
+
+
+# Share of a tight face box (forehead to chin, no safety margin) a reading
+# line may cover before the shot moves off it.
+MAX_FACE_CROSSING = .02
+
+
+def _crosses_face(placement_plan, analyses, video):
+    """Whether the block's rectangle covers a confident face's own box."""
+    p = placement_plan.placement
+    start, end = placement_plan.display_start, placement_plan.display_end
+    for frame in analyses:
+        if not start <= frame.timestamp <= end:
+            continue
+        for face in frame.face_directions:
+            if face.confidence < .7:
+                continue
+            x0, y0, x1, y1 = (face.box[0] * video.width, face.box[1] * video.height,
+                              face.box[2] * video.width, face.box[3] * video.height)
+            area = max(1., (x1 - x0) * (y1 - y0))
+            overlap = (max(0., min(x1, p.x + p.width) - max(x0, p.x))
+                       * max(0., min(y1, p.y + p.height) - max(y0, p.y)))
+            if overlap / area > MAX_FACE_CROSSING:
+                return True
+    return False
 
 
 def _support_only(plan, template, *, band=False):
@@ -524,6 +560,107 @@ def plan_stressed_headline_face_side(plans, template, *, style, layout, video_in
                 out_plans[i], out_placements[i] = fitted[i], face[i]
                 reasons[i] = f'pastor:face-side:width={ratio:g}'
             decided |= set(group)
+    # A shot that cannot sit beside the face as one composition must not fall
+    # back to a reading line across it. First, every block keeps its headline:
+    # tall headline blocks usually fit beside the face even when wide support
+    # lines do not, so each block takes the planner's own verified position
+    # (beside the face, else its lower-center line). Only when some block has
+    # no verified position does the whole shot take one lower-center band,
+    # making room as close-ups do. Blocks hang from the band's top edge.
+    from magic_hour_subtitles.core.models import Placement
+    for indices, contexts in epochs:
+        group = [kept[k] for k in indices]
+        if decided & set(group) or not any(_crosses_face(reading_line[i], analyses, video_info) for i in group):
+            # Text that only touches a face's safety margin (a chest-level line
+            # below the chin) keeps its reading line and headlines.
+            continue
+        planner = PlacementPlanner(video_info, layout, production=True, occupancy_track=occupancy_track,
+                                   face_side_only=True, safe_area=safe_area, motion_padding=motion_padding)
+        placed_mix = False
+        for ratio in widths:
+            side_fit = {i: _fit_close_up_block(plans[i], video_info, style, layout, template.composition,
+                                               max_width=round(video_info.width * ratio))
+                        for i in group}
+            if not all(_legible(side_fit[i], side_fit[i]) and all(
+                    round(style.font_size * w.scale) >= floor for w in side_fit[i].resolved_word_styles)
+                       for i in group):
+                continue
+            mixed = planner.plan_fixed_face_side([side_fit[i] for i in group], analyses,
+                                                 [measure(side_fit[i]) for i in group])
+            if all(not p.degraded and (p.placement.name.startswith('FACE_') or p.placement.name == 'bottom-center')
+                   for p in mixed):
+                for i, p in zip(group, mixed):
+                    out_plans[i], out_placements[i] = side_fit[i], p
+                    reasons[i] = f'pastor:shot-face-side-or-band:width={ratio:g}'
+                placed_mix = True
+                break
+        if placed_mix:
+            decided |= set(group)
+            continue
+        # Make room as close-ups do: headlines at their 2:1 minimum, then the
+        # tallest headlines become support one by one. Support never shrinks.
+        candidates = {i: plans[i] for i in group}
+        minimal = {i: _fit_close_up_block(plans[i], video_info, style, layout, template.composition,
+                                          max_width=video_info.width, minimum_headline=True)
+                   for i in group}
+        attempts = [dict(candidates), dict(minimal)]
+        demoted = dict(minimal)
+        for i in sorted((i for i in group if plans[i].primary_span), key=lambda i: -measure(minimal[i])[1]):
+            demoted = {**demoted, i: _support_only(plans[i], template, band=True)}
+            attempts.append(demoted)
+        def place_shot(attempt):
+            """Verified lower-center placements for the whole shot, or None."""
+            sizes = [measure(attempt[i]) for i in group]
+            maximum = (max(w for w, _ in sizes), max(h for _, h in sizes))
+            band, verified, _note = probe.fixed_face_side_fallback(contexts, maximum)
+            if band is None:
+                return None
+            if verified:
+                return [Placement('bottom-center', round(band.x + (maximum[0] - width) / 2), band.y,
+                                  width, height, 'center') for width, height in sizes]
+            # Source text in part of the shot: blocks share one lower line
+            # wherever they can and step only where it blocks them.
+            runs = probe.fixed_face_side_runs(contexts, sizes, band.y + maximum[1] / 2)
+            return [p for p, _ok, _n in runs] if all(ok for _p, ok, _n in runs) else None
+
+        placements = None
+        for attempt in attempts:
+            placements = place_shot(attempt)
+            if placements is not None:
+                break
+        if placements is None:
+            continue
+        # Give back any headline the shot still has room for, shortest first.
+        for i in sorted((i for i in group if attempt[i] is not minimal[i] and plans[i].primary_span),
+                        key=lambda i: measure(minimal[i])[1]):
+            restored = place_shot({**attempt, i: minimal[i]})
+            if restored is not None:
+                attempt, placements = {**attempt, i: minimal[i]}, restored
+        for i, p in zip(group, placements):
+            out_plans[i], reasons[i] = attempt[i], 'pastor:shot-safe-band'
+            out_placements[i] = replace(reading_line[i], placement=p, persistent_anchor=p.name,
+                                        degraded=False, fallback_reason='shot-safe-band',
+                                        change_reason=reading_line[i].change_reason)
+        # A headline the shared band had no room for may still fit on its own
+        # (its words may come after transient source text has gone): judged
+        # alone, beside the face or on its own verified lower line, it keeps
+        # its yellow word.
+        for i in group:
+            if not plans[i].primary_span or out_plans[i].primary_span:
+                continue
+            for ratio in widths:
+                alone = _fit_close_up_block(plans[i], video_info, style, layout, template.composition,
+                                            max_width=round(video_info.width * ratio))
+                if not _legible(alone, alone) or any(round(style.font_size * w.scale) < floor
+                                                     for w in alone.resolved_word_styles):
+                    continue
+                single = planner.plan_fixed_face_side([alone], analyses, [measure(alone)])[0]
+                if not single.degraded and (single.placement.name.startswith('FACE_')
+                                            or single.placement.name == 'bottom-center'):
+                    out_plans[i], out_placements[i] = alone, single
+                    reasons[i] = f'pastor:headline-restored:width={ratio:g}'
+                    break
+        decided |= set(group)
     for i, reason in enumerate(reasons):
         out_plans[i] = replace(out_plans[i], prominence_reasons=(*out_plans[i].prominence_reasons, reason))
         out_placements[i] = replace(out_placements[i], caption_plan=out_plans[i])
