@@ -88,7 +88,9 @@ CreativePlans retain their approved geometry and no inference runs on replay.
 Speech alignment separates decoder word onsets from CTC letter-posterior peaks.
 Connected speech uses decoder onsets; sustained 500–4000 Hz attacks after
 pauses refine boundaries on a 5 ms clock, with a 250 ms search around the CTC
-peak. This excludes bass music from the attack measurement. CTC occurrence
+peak. This excludes bass music from the attack measurement. The attack is the
+last rise before the CTC peak, so a previous word's echo inside the pause cannot
+pull the onset early. CTC occurrence
 evidence also checks short decoder words that absorbed a silent pause: a clear
 sustained speech-band attack after a CTC-confirmed pause can delay their onset,
 without moving connected speech or applying a global audio shift. CTC occurrence

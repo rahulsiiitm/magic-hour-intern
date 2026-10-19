@@ -61,6 +61,10 @@ FACE_SIDE_SIZE_CHANGE = 1.25
 FACE_SIDE_MOVE_THRESHOLD = .12
 # Share of a block's visible frames that must contain a confident face.
 FACE_SIDE_MIN_PRESENCE = .5
+# A second confident face at least this share of the largest face's height
+# makes a two-person shot: text stays centered instead of favouring either
+# person. Smaller faces (thumbnails, posters) keep the lip-motion check.
+TWO_PERSON_FACE_RATIO = .5
 # Text line within the (margin-expanded) face box: lip level, so a caption
 # reads like a speech bubble beside the speaker's mouth.
 FACE_SIDE_LINE = .68
@@ -566,8 +570,11 @@ class PlacementPlanner:
                 frames = c['frames']
                 multi = bool(frames) and sum(sum(d.confidence >= .7 for d in f.face_directions) >= 2
                                              for f in frames) >= FACE_SIDE_MIN_PRESENCE*len(frames)
+                shared = bool(frames) and sum(_two_person_frame(f) for f in frames) >= FACE_SIDE_MIN_PRESENCE*len(frames)
                 c['speaker_evidence'], c['speaker_ambiguous'] = None, False
-                if multi and c['face_reliable'] and c['reference_center'] is not None:
+                if shared:
+                    c['speaker_evidence'], c['speaker_ambiguous'] = 'two-person-shot', True
+                elif multi and c['face_reliable'] and c['reference_center'] is not None:
                     speaker = resolve_active_speaker_v2(frames, None)
                     held = 'left' if c['reference_center'][0] < .5 else 'right'
                     c['speaker_evidence'] = f"{speaker.speaker_id}@{speaker.confidence:.2f}"
@@ -1942,6 +1949,12 @@ class PlacementPlanner:
         )
 
 
+
+
+def _two_person_frame(frame: FrameAnalysis) -> bool:
+    """Two confident faces of comparable height share the frame."""
+    heights = sorted((d.box[3]-d.box[1] for d in frame.face_directions if d.confidence >= .7), reverse=True)
+    return len(heights) >= 2 and heights[1] >= TWO_PERSON_FACE_RATIO*heights[0]
 
 
 def _foreground_map(frame: FrameAnalysis) -> np.ndarray:
