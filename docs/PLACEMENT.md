@@ -86,8 +86,10 @@ placement error, holds one degraded lower-center axis without resizing.
 Sara revision 3 may re-wrap an epoch's rows narrower (never smaller type)
 before this planner runs; `fixed_face_side_epochs`/`fixed_face_side_fits`
 share the exact epoch and fit test with `plan_fixed_face_side`. Sara epochs try the
-facing then the opposite pocket, treat multi-face blocks without decisive
-lip-motion evidence as speaker-ambiguous, and verify every lower-center axis
+facing then the opposite pocket, treat two-person shots (a second face at
+least half the largest face's height, `TWO_PERSON_FACE_RATIO`) and other
+multi-face blocks without decisive lip-motion evidence as speaker-ambiguous,
+and verify every lower-center axis
 (`fixed_face_side_fallback`). When no shared axis verifies,
 `fixed_face_side_runs` places blocks individually on vertical lines that keep
 consecutive blocks together; a block with no verified line is degraded and

@@ -38,6 +38,18 @@ class AcousticTimingTests(unittest.TestCase):
         music = .15 * np.sin(2 * np.pi * 100 * t)
         self.assertEqual(_refine_onsets_after_pauses(words, music, 0., speech_band=True), words)
 
+    def test_vocal_attack_skips_previous_word_echo_inside_the_pause(self):
+        # "work ... they": a brief echo of the first word sits in near-silence
+        # before the second word's real attack at 0.5 s.
+        t = np.arange(16000) / 16000
+        audio = 1e-4 * np.sin(2 * np.pi * 900 * t)
+        audio[:2400] += .2 * np.sin(2 * np.pi * 900 * t[:2400])
+        audio[4800:5600] += .01 * np.sin(2 * np.pi * 900 * t[4800:5600])
+        audio[8000:12000] += .2 * np.sin(2 * np.pi * 900 * t[8000:12000])
+        words = [Word('work', 0., .15), Word('they', .52, .75)]
+        corrected = _refine_onsets_after_pauses(words, audio, 0., speech_band=True)
+        self.assertAlmostEqual(corrected[1].start, .5, delta=.015)
+
     def test_pause_attack_refines_ctc_spike_without_changing_asr_or_end(self):
         audio = np.full(16000, 1e-4)
         audio[8000:12800] = .3 * np.sin(np.arange(4800) * 2 * np.pi * 220 / 16000)
