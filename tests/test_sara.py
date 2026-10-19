@@ -288,18 +288,32 @@ def test_two_faces_need_decisive_speaker_evidence():
     _,video,_,layout,plans=fixture(VideoInfo(1920,1080,30,10.))
     planner=PlacementPlanner(video,layout,safe_area=resolve_platform_safe_area(None,1920,1080))
     # Without lip-motion evidence the larger face is not assumed to speak.
-    silent=_two_face_frames((.78,.15,.9,.38),(.15,.15,.23,.30),'left',talking=False)
+    silent=_two_face_frames((.78,.15,.9,.38),(.15,.15,.23,.25),'left',talking=False)
     result=planner.plan_fixed_face_side(plans,silent,[(300,100)]*len(plans))
     assert all(p.placement.name=='bottom-center' and p.fallback_reason.startswith('ambiguous-speaker')
                and not p.degraded for p in result)
 
 
-def test_speaker_pocket_can_fit_between_two_faces_without_changing_redline():
+def test_two_person_shot_stays_centered_even_with_a_clear_speaker():
     from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
     from magic_hour_subtitles._3_creative.style.presets import resolve_platform_safe_area
     _,video,_,layout,plans=fixture(VideoInfo(1920,1080,30,10.))
-    for facing,speaker,other in [('left',(.78,.15,.9,.38),(.15,.15,.23,.30)),
-                                  ('right',(.10,.15,.22,.38),(.77,.15,.85,.30))]:
+    planner=PlacementPlanner(video,layout,safe_area=resolve_platform_safe_area(None,1920,1080))
+    # The second face is 65% of the speaker's height: neither person is favoured.
+    frames=_two_face_frames((.78,.15,.9,.38),(.15,.15,.23,.30),'left')
+    result=planner.plan_fixed_face_side(plans,frames,[(700,100)]*len(plans))
+    assert all(p.placement.name=='bottom-center' and p.fallback_reason.startswith('ambiguous-speaker')
+               for p in result)
+
+
+def test_speaker_pocket_can_fit_beside_a_small_second_face_without_changing_redline():
+    from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
+    from magic_hour_subtitles._3_creative.style.presets import resolve_platform_safe_area
+    _,video,_,layout,plans=fixture(VideoInfo(1920,1080,30,10.))
+    # A second face under half the speaker's height (a background person or
+    # thumbnail) keeps the lip-motion speaker check.
+    for facing,speaker,other in [('left',(.78,.15,.9,.38),(.15,.15,.23,.25)),
+                                  ('right',(.10,.15,.22,.38),(.77,.15,.85,.25))]:
         frames=_two_face_frames(speaker,other,facing)
         planner=PlacementPlanner(video,layout,safe_area=resolve_platform_safe_area(None,1920,1080))
         sizes=[(700,100)]*len(plans)
