@@ -103,7 +103,7 @@ def test_anchor_word_rows_in_portrait_and_landscape():
         big = snapshot[3]
         assert big.text == 'SECONDS' and big.resolved_blend_mode == 'difference'
         assert all(snapshot[i].y < big.y for i in range(3))  # small words above the anchor
-        # Short last words keep the plain centred row (no anchor).
+        # A filler-only block keeps the plain centred row (no anchor).
         plain = [p for p in plans if ' '.join(w.text for w in p.caption.words).startswith('Go to')]
         assert plain and 'anchor-word:plain' in plain[0].prominence_reasons
 
@@ -153,9 +153,11 @@ def test_small_words_keep_a_readable_minimum_in_both_orientations():
     # The reference .45em top line keeps .7em in both orientations (revision 3).
     assert portrait.resolved_word_styles[0].scale == landscape.resolved_word_styles[0].scale == 1.
     assert 'anchor-word:min-small' in portrait.prominence_reasons
-    assert landscape.resolved_word_styles[-1].scale >= portrait.resolved_word_styles[-1].scale >= 2.
-    small_rows = [r for r in landscape.resolved_lines if r.indices != (7,)]
-    assert len(small_rows) >= 2 and landscape.resolved_lines[-1].indices == (7,)
+    anchor = next(i for i, r in enumerate(landscape.resolved_word_styles) if r.uppercase)
+    assert landscape.caption.words[anchor].text in ("mum", "dad")
+    assert landscape.resolved_word_styles[anchor].scale >= portrait.resolved_word_styles[anchor].scale >= 2.
+    small_rows = [r for r in landscape.resolved_lines if r.indices != (anchor,)]
+    assert len(small_rows) >= 2 and any(r.indices == (anchor,) for r in landscape.resolved_lines)
 
 
 def test_entrance_padding_and_face_side_evidence_helpers():
@@ -177,7 +179,7 @@ def test_entrance_padding_and_face_side_evidence_helpers():
     assert _single_confident_face(frames, 0., .4) and not _single_confident_face(frames, 0., 1.)
 
 
-def test_only_the_keyword_is_inverted_and_support_stays_solid():
+def test_only_the_anchor_is_difference_blended_and_support_stays_solid():
     from magic_hour_subtitles._3_creative.style.visual_style_plan import resolve_visual_style_plan
     video = VideoInfo(1920, 1080, 30, 8.)
     template, style, _layout, plans = fixture(video)
@@ -187,9 +189,10 @@ def test_only_the_keyword_is_inverted_and_support_stays_solid():
     assert not (policy.allow_shadow_strengthening or policy.allow_edge_strengthening or policy.allow_backing)
     for p in plans:
         if 'anchor-word:resolved' in p.prominence_reasons:
-            *support, anchor = p.resolved_word_styles
+            anchor = next(r for r in p.resolved_word_styles if r.uppercase)
             assert anchor.blend_mode == 'difference'
-            assert all(r.blend_mode is None and r.color == style.font_color for r in support)
+            assert all(r.blend_mode is None and r.color == style.font_color
+                       for r in p.resolved_word_styles if r is not anchor)
 
 
 def test_face_side_fit_shrinks_only_the_anchor():
@@ -220,4 +223,57 @@ def test_portrait_containment_preserves_support_floor_and_giant_anchor():
     states,_=approve_execution_geometry(states,plans,video,style,layout)
     drawn=[w for state in states for w in state.rendered_words if w.text]
     assert min(w.scale*style.font_size for w in drawn)>=video.height*.045
-    assert min(w.scale for w in drawn if w.text=='PORTS')>=2.
+    assert max(w.scale for w in drawn)>=2.
+
+
+def test_anchor_is_the_meaningful_word_and_reading_order_is_kept():
+    video = VideoInfo(1920, 1080, 30, 8.)
+    template, style, layout, _ = fixture(video)
+    plan = adapt_template_plans(analyze_captions([Caption(words("you still want ambition to win"))]),
+                                template, style=style, layout=layout, video_info=video)[0]
+    texts = [w.text for w in plan.caption.words]
+    anchor = next(i for i, r in enumerate(plan.resolved_word_styles) if r.uppercase)
+    assert texts[anchor] == "ambition"
+    rows = [r.indices for r in plan.resolved_lines]
+    assert [i for row in rows for i in row] == list(range(len(texts)))
+    assert (anchor,) in rows and rows[-1] != (anchor,)
+    snapshot = dict(LayoutEngine(video, style, layout)._resolved_plan_engine(plan)._position_dynamic_caption(plan))
+    assert all(snapshot[i].y < snapshot[anchor].y for i in range(anchor))
+    assert all(snapshot[i].y > snapshot[anchor].y for i in range(anchor + 1, len(texts)))
+    # Contractions never become the anchor, with either apostrophe.
+    for text in ("probably you're more", "probably you’re more"):
+        weak = adapt_template_plans(analyze_captions([Caption(words(text))]),
+                                    template, style=style, layout=layout, video_info=video)[0]
+        assert not any(r.uppercase and w.text.lower().startswith("you")
+                       for w, r in zip(weak.caption.words, weak.resolved_word_styles))
+    # Filler-only blocks never get a giant word.
+    filler = adapt_template_plans(analyze_captions([Caption(words("and that was it"))]),
+                                  template, style=style, layout=layout, video_info=video)[0]
+    assert 'anchor-word:plain' in filler.prominence_reasons
+
+
+def test_difference_anchor_falls_back_to_solid_only_where_the_inversion_does_not_read():
+    from magic_hour_subtitles.core.models import FrameAnalysis
+    from magic_hour_subtitles._3_creative.style.readability import resolve_difference_blend_readability
+    from magic_hour_subtitles._3_creative.style.visual_style_plan import resolve_visual_style_plan
+    video = VideoInfo(1920, 1080, 30, 4.)
+    template, style, _layout, _ = fixture(video)
+    policy = resolve_visual_style_plan(video, style, caption_style_preset=template.preset,
+                                       preset_source='template').contrast_policy
+    anchor = RenderedWord('SECONDS', 960, 600, resolved_blend_mode='difference', asr_start=.5)
+    support = RenderedWord('first', 960, 400, asr_start=.2)
+    states = [SubtitleState([support, anchor], .2, 1.8), SubtitleState([support, anchor], 2.2, 3.8)]
+    boxes = [[(900, 360, 1020, 410), (700, 500, 1220, 640)]] * 2
+
+    def frames(level):
+        gray = np.full((90, 160), level, dtype=np.uint8)
+        empty = np.zeros((90, 160), np.uint8)
+        return [FrameAnalysis(t, int(t * 30), 160, 90, empty, empty, empty, gray_map=gray)
+                for t in (.25, 1., 1.5, 2.3, 3., 3.5)]
+
+    dark, _ = resolve_difference_blend_readability(states, style, video, frames(15), boxes, policy, [0, 1])
+    assert all(s.rendered_words[1].resolved_blend_mode == 'difference' for s in dark)
+    grey, records = resolve_difference_blend_readability(states, style, video, frames(128), boxes, policy, [0, 1])
+    assert all(s.rendered_words[1].resolved_blend_mode == 'normal' for s in grey)
+    assert all(s.rendered_words[0].resolved_blend_mode is None for s in grey)
+    assert {r['treatment'] for r in records} == {'solid'}
