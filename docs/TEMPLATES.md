@@ -373,8 +373,10 @@ Recreates tscaps `templates/milo` (MIT, commit 9a34f7e: `template.json`,
 **Revision 4 / P0 integration blend fix — conditional; founder readability pass, final human acceptance pending.**
 Revision 4 departs from the reference's sizes, spacing and motion for phone
 readability (the founder review found the small words too small and the gaps
-too wide). The P0 integration pass restores the reference's difference blend
-but applies it only to the anchor keyword; support words stay solid white.
+too wide). Anchor revision (2026-10-19): the anchor is the block's most
+meaningful word instead of its last word. It keeps the reference's difference
+blend wherever the inverted picture reads, and is drawn solid white only for
+blocks where it would not (mid-tone backgrounds invert to a similar tone).
 Lobster support was kept after comparing enlarged Lobster with Inter SemiBold
 (`candidate-milo-inter`); its connected strokes remain a phone-size compromise.
 
@@ -384,11 +386,19 @@ Lobster support was kept after comparing enlarged Lobster with Inter SemiBold
   outline 1/24 of the size wide at 9 px, easing to 1/32 at 36 px and above,
   half on each side). A soft black shadow (alpha 230, .025em offset, .09em
   blur); no outline, glow or backing.
-- Anchor word: always the block's last word, when the block has 2+ words and
-  it has 3+ characters. Anton, upper case, `clamp(2, 27 / chars, 4.5)` em,
-  white in CSS `difference` blend mode (the video shows through it; revision 4
-  had used normal blending, but difference matches the reference and stays
-  readable because only the keyword inverts, not the support). An anchor wider
+- Anchor word: the block's most meaningful word of 3+ characters: a
+  speech-selected primary content word, else the first word of the shared
+  content ranking (`rank_content_keywords`, which excludes filler), never a
+  conjunction such as "whether" (`ANCHOR_EXCLUDED_WORDS`). The reference used
+  the last word, which made fillers ("that", "the", "had") giant. Words before
+  the anchor sit above it and words after it below, keeping reading order. A
+  block of 2+ words with no such word stays one plain row. Anton, upper case,
+  `clamp(2, 27 / chars, 4.5)` em, white in CSS `difference` blend (the video
+  shows through it). `readability.resolve_difference_blend_readability`
+  measures the inverted anchor against the gray-map pixels under it over its
+  whole block; when more than 25% of them miss the contrast target in any
+  sample (pink shirt to green, grey to grey), that block's anchor is drawn
+  solid white (`blend_readability` safety record). An anchor wider
   than the safe canvas is fitted on its own first (`anchor-word:canvas-fit`)
   so final containment does not shrink the support with it.
 - Support words: solid white with normal blending (not inverted), one size, never below 1em of the support size (revision 3:
@@ -422,8 +432,8 @@ Landscape face-side composition (`landscape_face_side`,
 - No active-speaker evidence exists in this pipeline, so an epoch with more
   than one confident face (`multiple-faces`) keeps the reading line rather than
   assuming the largest face speaks.
-- The revision 2–3 `anchor-contrast` refusal is removed; it is not needed when only
-  the anchor keyword uses difference blend and support stays solid white.
+- The revision 2–3 `anchor-contrast` refusal stays removed; the per-block blend
+  readability check replaces it, and support stays solid white.
 
 Larger type lowers face-side coverage: Milo's composition needs more room than
 Redline's short blocks, and a readable reading line is preferred over a shrunken
@@ -543,9 +553,11 @@ founder review found distracting and flash-like.
   the headline row spans 85% of the frame width in portrait (50% in
   landscape), never wider than the platform-safe canvas and never taller than
   18% of the frame height (revision 3: 15%; raised to keep the hierarchy over
-  larger support). It sits on its own upper row and is the caption's primary
-  span; a too-wide headline shrinks on its own (down to 50%) before the whole
-  block shrinks.
+  larger support). It sits on its own row in spoken order: support said
+  before it sits above, support said after it below (2026-10-19; earlier
+  revisions lifted it above the whole sentence, so "I'm sure that" read
+  "SURE / I'm that"). It is the caption's primary span; a too-wide headline
+  shrinks on its own (down to 50%) before the whole block shrinks.
 - Support: bundled Montserrat SemiBold, pure white (revision 3: `#FBF4D2`), at
   5% of frame height in portrait and 6.7% in landscape (replacing the
   profile-derived size and revision 3's 1.3x landscape growth), lower case
@@ -582,12 +594,16 @@ founder review found distracting and flash-like.
   epoch's largest rectangle against every frame context. If the epoch cannot
   fit, try the verified lower band (`pastor:close-up-band`), first with every
   headline kept, then demoting only headlines that do not fit the band itself
-  (`pastor:close-up-band:headline-demoted`), then retain the existing
-  reading-line fallback. Type never goes below 6.5% of frame height in
+  (`pastor:close-up-band:headline-demoted`). A shot still pushed off a face
+  then takes one verified lower-center position for all its blocks, clear of
+  faces and source text, with every block hanging from the same top edge
+  (`pastor:shot-safe-band`), instead of a degraded reading line across the
+  face. Only when no such position verifies does the reading-line fallback remain. Type never goes below 6.5% of frame height in
   landscape (`font-below-readable-floor`; the shared 4.5% floor is unchanged
   for other templates). A block whose frames hold two confident faces keeps
   the reading line (`pastor:reading-line:ambiguous-speaker`). Each block
-  records `pastor:face-side:width=<ratio>` or `pastor:reading-line[:<reason>]`.
+  records `pastor:face-side:width=<ratio>`, `pastor:shot-safe-band` or
+  `pastor:reading-line[:<reason>]`.
 - Persistent source text uses the shared sampled-luma occupancy detector,
   including burned-in subtitles and overlay cards. Unsampled brief overlays
   remain a detection limit; infeasible face/text layouts report degraded

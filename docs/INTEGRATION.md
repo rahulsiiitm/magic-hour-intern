@@ -94,10 +94,11 @@ final_path = run_pipeline(config)
 - `diagnostics_callback` receives a `PipelineDiagnostics` (`magic_hour_subtitles/core/models.py`)
   with the timed words, caption plans, placement plans, occupancy and analysis
   cache diagnostics, and the creative plan.
-- **Difference blend mode contract:** Templates utilizing difference blending
-  (e.g. `milo`) evaluate `$|Pixel_{video} - Pixel_{text}|$` directly in the
-  FFmpeg filtergraph against decoded video frames. They cannot be pre-rendered
-  into a standalone transparent alpha video stream without the background video.
+- **Difference blend mode contract:** Words sealed with difference blending
+  evaluate `$|Pixel_{video} - Pixel_{text}|$` directly in the FFmpeg filtergraph
+  against decoded video frames, so they cannot be pre-rendered into a standalone
+  transparent alpha stream. Milo's anchor uses it wherever the inverted picture
+  reads (sealed per block in the `blend_readability` safety record).
 
 ### Errors and progress
 
