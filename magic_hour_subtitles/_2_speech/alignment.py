@@ -326,7 +326,11 @@ def _refine_onsets_after_pauses(words: list[Word], audio: np.ndarray, time_offse
                          and np.percentile(levels[k:k + 8], 20) > threshold]
             if not crossings:
                 continue
-            onset_seconds = max(previous_end, time_offset + crossings[0] * hop)
+            # The previous word's decay or room echo can briefly cross the
+            # threshold inside the pause; the word starts at the last rise
+            # before its letter evidence, not the first one after silence.
+            leading = [k for k in crossings if k <= start]
+            onset_seconds = max(previous_end, time_offset + (leading[-1] if leading else crossings[0]) * hop)
             result[index] = replace(word, start=onset_seconds, aligned_start=onset_seconds)
             continue
         if levels[start] <= threshold:
