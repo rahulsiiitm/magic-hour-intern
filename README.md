@@ -130,7 +130,7 @@ NORMAL is a product mode; CREATIVE renders one explicitly selected template.
 ![Sara Template](docs/images/template_sara.png)
 
 #### Milo (Revision 5)
-*Playful Lobster cursive support around a bold Anton anchor on the phrase's most meaningful word, difference-blended where the video allows.*
+*Playful Lobster cursive support around a bold Anton anchor on the phrase's most meaningful word, difference-blended against the video.*
 ![Milo Template](docs/images/template_milo.png)
 
 #### Normal Subtitles (Version 2)

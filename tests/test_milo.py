@@ -252,33 +252,6 @@ def test_anchor_is_the_meaningful_word_and_reading_order_is_kept():
     assert 'anchor-word:plain' in filler.prominence_reasons
 
 
-def test_difference_anchor_falls_back_to_solid_only_where_the_inversion_does_not_read():
-    from magic_hour_subtitles.core.models import FrameAnalysis
-    from magic_hour_subtitles._3_creative.style.readability import resolve_difference_blend_readability
-    from magic_hour_subtitles._3_creative.style.visual_style_plan import resolve_visual_style_plan
-    video = VideoInfo(1920, 1080, 30, 4.)
-    template, style, _layout, _ = fixture(video)
-    policy = resolve_visual_style_plan(video, style, caption_style_preset=template.preset,
-                                       preset_source='template').contrast_policy
-    anchor = RenderedWord('SECONDS', 960, 600, resolved_blend_mode='difference', asr_start=.5)
-    support = RenderedWord('first', 960, 400, asr_start=.2)
-    states = [SubtitleState([support, anchor], .2, 1.8), SubtitleState([support, anchor], 2.2, 3.8)]
-    boxes = [[(900, 360, 1020, 410), (700, 500, 1220, 640)]] * 2
-
-    def frames(level):
-        gray = np.full((90, 160), level, dtype=np.uint8)
-        empty = np.zeros((90, 160), np.uint8)
-        return [FrameAnalysis(t, int(t * 30), 160, 90, empty, empty, empty, gray_map=gray)
-                for t in (.25, 1., 1.5, 2.3, 3., 3.5)]
-
-    dark, _ = resolve_difference_blend_readability(states, style, video, frames(15), boxes, policy, [0, 1])
-    assert all(s.rendered_words[1].resolved_blend_mode == 'difference' for s in dark)
-    grey, records = resolve_difference_blend_readability(states, style, video, frames(128), boxes, policy, [0, 1])
-    assert all(s.rendered_words[1].resolved_blend_mode == 'normal' for s in grey)
-    assert all(s.rendered_words[0].resolved_blend_mode is None for s in grey)
-    assert {r['treatment'] for r in records} == {'solid'}
-
-
 def test_plain_blocks_are_not_small_print():
     from magic_hour_subtitles._3_creative.style.anchor_word_treatments import PLAIN_BLOCK_EM
     video = VideoInfo(1920, 1080, 30, 8.)
