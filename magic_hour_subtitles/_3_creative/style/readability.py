@@ -221,3 +221,55 @@ def unify_block_readability_support(states, base, blocks):
                             shadow_alpha=shadow.shadow_alpha))
     return result, records
 
+
+
+# A block whose text sits on pixels at least this bright (median gray-map luma
+# under its words, in any sampled frame of its display) gets a dark backdrop:
+# white text needs separation there. Darker frames keep the authored look.
+BRIGHT_BACKDROP_LUMA = 140
+BACKDROP_GLOW_ALPHA = 255
+BACKDROP_GLOW_BLUR_RATIO = .07
+# A tight dark core hugging each glyph, as the shared optical core glow.
+BACKDROP_CORE_ALPHA = 245
+BACKDROP_CORE_BLUR_RATIO = .03
+BACKDROP_SHADOW_ALPHA = 255
+
+
+def apply_bright_backdrop_shadow(
+    states: list[SubtitleState], base: StyleConfig, video: VideoInfo,
+    analyses: list[FrameAnalysis], regions: list[list[tuple[int, int, int, int]]],
+    block_of: list[int | None],
+) -> tuple[list[SubtitleState], list[dict]]:
+    """Add a black centred glow and stronger shadow to blocks over bright backgrounds.
+
+    A whole block switches together, so a phrase never changes treatment
+    mid-display. Without local evidence the authored look is kept.
+    """
+    frames = [f for f in analyses if isinstance(f.gray_map, np.ndarray) and f.gray_map.size]
+    brightest: dict[int, float] = {}
+    for state, boxes, block in zip(states, regions, block_of, strict=True):
+        if block is None or not frames:
+            continue
+        nearest = min(frames, key=lambda f: abs(f.timestamp - state.start))
+        candidates = ([nearest] if abs(nearest.timestamp - state.start) <= MAX_EVIDENCE_DISTANCE_SECONDS else []) + [
+            f for f in frames if state.start < f.timestamp < state.end]
+        for frame in candidates:
+            pixels = [p for word, box in zip(state.rendered_words, boxes, strict=True)
+                      if word.text and word.opacity > 0 for p in _local_pixels(frame, box, video)]
+            if pixels:
+                brightest[block] = max(brightest.get(block, 0.), float(np.median(pixels)))
+    lit = {block for block, luma in brightest.items() if luma >= BRIGHT_BACKDROP_LUMA}
+    result = []
+    for state, block in zip(states, block_of, strict=True):
+        if block in lit:
+            style = state.visual_style or base
+            state = replace(state, visual_style=replace(style, black_glow_enabled=True,
+                black_glow_color=(0, 0, 0), black_glow_alpha=BACKDROP_GLOW_ALPHA,
+                black_glow_blur_ratio=BACKDROP_GLOW_BLUR_RATIO, optical_core_glow_enabled=True,
+                optical_core_glow_alpha=BACKDROP_CORE_ALPHA, optical_core_glow_blur_ratio=BACKDROP_CORE_BLUR_RATIO,
+                shadow_alpha=max(style.shadow_alpha, BACKDROP_SHADOW_ALPHA)))
+        result.append(state)
+    records = [dict(block=block, median_luma=round(luma, 1),
+                    treatment="dark-backdrop" if block in lit else "authored")
+               for block, luma in sorted(brightest.items())]
+    return result, records
