@@ -400,8 +400,9 @@ def _fit_close_up_block(plan, video, style, layout, composition, max_width, *, m
 
 
 # Share of a tight face box (forehead to chin, no safety margin) a reading
-# line may cover before the shot moves off it.
-MAX_FACE_CROSSING = .02
+# line may cover before the shot moves off it. A chest-level headline grazing
+# the chin measures up to ~6%; text across a mouth or face measures 12%+.
+MAX_FACE_CROSSING = .10
 
 
 def _crosses_face(placement_plan, analyses, video):
@@ -647,6 +648,11 @@ def plan_stressed_headline_face_side(plans, template, *, style, layout, video_in
         # its yellow word.
         for i in group:
             if not plans[i].primary_span or out_plans[i].primary_span:
+                continue
+            if not _crosses_face(reading_line[i], analyses, video_info):
+                # Its own reading-line spot never crossed a face: keep it there.
+                out_plans[i], out_placements[i] = plans[i], reading_line[i]
+                reasons[i] = 'pastor:headline-restored:reading-line'
                 continue
             for ratio in widths:
                 alone = _fit_close_up_block(plans[i], video_info, style, layout, template.composition,

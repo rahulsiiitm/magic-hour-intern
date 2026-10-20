@@ -68,11 +68,14 @@ def test_isolated_word_follows_time_on_screen():
 def test_rows_left_aligned_with_big_word_second():
     for video in (VideoInfo(720, 1280, 30, 8.), VideoInfo(1920, 1080, 30, 8.)):
         _template, style, layout, plans = fixture(video)
-        first = plans[0]
-        assert [w.text for w in first.caption.words] == "I'd say sort of more than a memory.".split()
+        # "memory." leaves too soon and the other 4+ letter words are filler
+        # ("sort", "more", "than"): the block stays one plain line.
+        assert [w.text for w in plans[0].caption.words] == "I'd say sort of more than a memory.".split()
+        assert not plans[0].primary_span and all(r.scale == 1. for r in plans[0].resolved_word_styles)
+        first = plans[1]
         rows = first.resolved_lines
-        big = rows[1].indices
-        assert len(big) == 1 and first.primary_span == big
+        big = first.primary_span
+        assert len(big) == 1 and (big[0],) in [r.indices for r in rows]
         assert all(r.alignment == 'left' and r.line_box_em for r in rows)
         roles = first.resolved_word_styles
         assert 1.2 <= roles[big[0]].scale <= 2.1 and all(r.scale == 1. for i, r in enumerate(roles) if i != big[0])
@@ -135,3 +138,10 @@ def test_fade_has_no_frame_travel_on_either_side_of_face():
     assert dict(_frame_words(plan, caption, 0, Fraction(30)))[0].x == 900
     mirrored = replace(caption, mirror_frame_travel=True)
     assert dict(_frame_words(plan, mirrored, 0, Fraction(30)))[0].x == 900
+
+
+def test_isolated_word_is_never_filler():
+    assert isolated_word_index(['so', 'of', 'more', 'than', 'a', 'memory'], [0, .2, .4, .6, .8, 1.], 3.,
+                               eligible={5}) == 5
+    assert isolated_word_index(['I', 'think', 'that', 'than'], [0, .2, .4, .6], 3., eligible={1}) == 1
+    assert isolated_word_index(['and', 'that', 'was'], [0, .2, .4], 3., eligible=set()) is None
