@@ -286,12 +286,25 @@ remain in persisted snapshots/configuration adapters. The duplicate `StyleVersio
 enum and root aliases are removed. `CaptionStyleMode` names runtime capabilities;
 product modes are `SubtitleMode.NORMAL` and `SubtitleMode.CREATIVE`.
 
-Studio and the CLI offer the six manual templates of `MANUAL_TEMPLATE_IDS`
-(launch `redline_kinetic` and `sara`, plus the experiments listed in
-[TEMPLATES.md](TEMPLATES.md)) and Normal. Older preset definitions remain
-construction/compatibility data, not selectable templates; materializing their
-inherited fields and isolating legacy loading requires more persisted-artifact
-coverage. Both chunkers and placement engines remain pending separate acceptance.
+Studio and the CLI offer the six final manual templates of
+`MANUAL_TEMPLATE_IDS` ([TEMPLATES.md](TEMPLATES.md)) and Normal. Older preset
+definitions (`clean-editorial`, `podcast-short-*`, the automatic font pairings
+such as `social_playful`) are not selectable templates: they drive the
+automatic creative route used when no template is chosen, and several manual
+templates inherit their defaults. Removing them needs that route retired and
+their inherited values materialized first.
+
+Deferred migrations, each blocked on separately approved behavior evidence:
+
+1. **Chunkers:** greedy and phrase-aware chunking give different captions on
+   every dedicated clip; both stay until a behavior migration is approved.
+2. **Placement:** `legacy` stays the default; `spatiotemporal` is blocked by
+   forbidden collisions on the ASUS clip.
+3. **Preset data:** see above.
+4. **Renderer/config snapshots:** `style_v1/v2/v3` and internal
+   classic/editorial/polished branches remain until unsealed-replay
+   equivalence fixtures exist; sealed replay stays authoritative.
+5. **Benchmark tooling:** some helpers still accept historical metadata names.
 
 The retired short-form renderer and evaluation-only DesignSystem executor are
 removed. Active podcast format/placement/stability policies remain in the common

@@ -7,7 +7,7 @@
 [![ASR](https://img.shields.io/badge/ASR-faster--whisper-green.svg)](https://github.com/SYSTRAN/faster-whisper)
 [![Tests](https://img.shields.io/badge/Tests-pytest-informational.svg)](tests/)
 [![License](https://img.shields.io/badge/License-MIT-lightgrey.svg)](LICENSE)
-[![Status](https://img.shields.io/badge/Status-Active_Development-yellow.svg)]()
+[![Status](https://img.shields.io/badge/Status-Integration_Ready-green.svg)]()
 
 A local engine that turns a talking video into word-timed, designed captions.
 It transcribes and force-aligns speech, reads the frame (faces, subjects,
@@ -112,12 +112,12 @@ NORMAL is a product mode; CREATIVE renders one explicitly selected template.
 | Template | Look | Status |
 |---|---|---|
 | `normal-subtitle` | Restrained body typography in Inter SemiBold at fixed phone-readable sizes (5% portrait / 6.7% landscape, version 2); conventional safe placement | Normal mode (Stable) |
-| `redline_kinetic` | Face-side kinetic support/hero text with highest-acoustic-beat motorsport red keyword | Revision 8 (Launch) |
-| `sara` | IM Fell English with Champagne Gold emphasis and a crisp shadow, balanced rows, per-word fade | Revision 3 (Launch) |
-| `milo` | Larger Lobster cursive support over a difference-blended Anton anchor keyword; landscape face-side composition | Experiment (Studio and CLI) |
-| `ezra` | Left-aligned Inter lines around one isolated Playfair Display word | Experiment (Studio and CLI) |
-| `glow_script` | VEED-style glowing white Inter line beside or over the speaker with an occasional Dancing Script Bold word | Experiment (Studio and CLI) |
-| `pastor` | Yellow Anton headlines on about one block in three over white support, calm spoken-onset fades | Experiment (Studio and CLI) |
+| `redline_kinetic` | Face-side kinetic support/hero text with highest-acoustic-beat motorsport red keyword | Revision 8 (Final) |
+| `sara` | IM Fell English with Champagne Gold emphasis and a crisp shadow, balanced rows, per-word fade | Revision 3 (Final) |
+| `milo` | Lobster support around a difference-blended Anton anchor on the most meaningful word; landscape face-side composition | Final |
+| `ezra` | Left-aligned Inter lines around one meaningful isolated Playfair Display word | Final |
+| `glow_script` | VEED-style glowing white Inter line beside the speaker with a Dancing Script Bold hero word | Final |
+| `pastor` | Yellow Anton headlines on about one block in three, kept off faces and in spoken order, calm fades | Final |
 
 ### Visual Examples
 
@@ -317,7 +317,7 @@ ignored locations such as `benchmarks/generated/`.
 - [x] Keyframe motion engine on the exact overlay frame clock
 - [x] Offer every manual template (Milo, Ezra, glow script, Pastor) in Studio
 - [x] Remove the draft templates in favour of full-fidelity recreations
-- [ ] Finish human review of the four experiments and promote or delete each
+- [x] Founder review of all six templates; all marked Final
 
 ### Phase 4: Speech Robustness
 - [x] Drift-guarded alignment for music and sound effects
@@ -335,7 +335,7 @@ ignored locations such as `benchmarks/generated/`.
 - [ ] Magic Hour HQ integration
 
 Deferred migrations and their blockers are recorded in
-[Cleanup results](docs/REPOSITORY_CLEANUP_RESULTS.md).
+[Architecture](docs/ARCHITECTURE.md#protected-migrations).
 
 ---
 
@@ -347,8 +347,6 @@ Deferred migrations and their blockers are recorded in
 - [Fonts and asset validation](docs/FONT_LIBRARY.md)
 - [Benchmarking](docs/BENCHMARKING.md)
 - [Integration contract and open HQ questions](docs/INTEGRATION.md)
-- [Cleanup audit](docs/REPOSITORY_CLEANUP_AUDIT.md) and
-  [results](docs/REPOSITORY_CLEANUP_RESULTS.md)
 
 Contributors should read [AGENTS.md](AGENTS.md), the repository operating policy.
 

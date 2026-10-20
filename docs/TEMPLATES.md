@@ -1,7 +1,7 @@
 # Current caption templates
 
 NORMAL is a product mode. CREATIVE supports six manual templates, all offered in
-Studio and the CLI: Redline and Sara, and four experiments. Auto Designer
+Studio and the CLI, all final. Auto Designer
 is not implemented. Classification supplies context, not manual design selection.
 The public renderer-generation selector has been removed.
 
@@ -20,9 +20,10 @@ Status vocabulary: **stable** describes the established conventional mode;
 has known unresolved behavior failures. These labels do not certify every input.
 
 `style/template_registry.py` owns identity, revisions, product labels,
-placement vocabulary, composition and motion. `MANUAL_TEMPLATE_IDS` (launch
-templates, then `EXPERIMENTAL_TEMPLATE_IDS`) is the one list Studio and the CLI
-offer; Studio marks experiments. Landscape face-side templates are placed by
+placement vocabulary, composition and motion. `MANUAL_TEMPLATE_IDS` is the one
+list Studio and the CLI offer; all six templates are final. The internal split
+into `LAUNCH_TEMPLATE_IDS` (the original Redline/Sara pair) and
+`EXPERIMENTAL_TEMPLATE_IDS` only scopes launch-pair rules such as margins. Landscape face-side templates are placed by
 the grammar planner `template_adaptation.landscape_face_side_planner` returns,
 and every face-side placement then passes the shared readable-type floor
 (`resolved_caption_fit.below_readable_floor`, 4.5% of frame height) or keeps
@@ -32,8 +33,6 @@ specialized treatment modules own measured group planning. The compiler records
 the selected identity/revision in CreativePlan.
 
 Status is documentation, not runtime behavior.
-Redline revision 8 is being revised following explicit user feedback; prior
-engineering acceptance does not cover the current design changes.
 
 ## Template development strategy
 
@@ -363,7 +362,7 @@ real tscaps engine (`@tscaps/engine` built from the pinned commit, Chrome via
 Playwright) and compares frames at matched timestamps. tscaps is an external
 tool; it is not a repository dependency.
 
-## Milo (tscaps reference recreation, experiment)
+## Milo (tscaps reference recreation)
 
 Recreates tscaps `templates/milo` (MIT, commit 9a34f7e: `template.json`,
 `style.scss`) on the CreativePlan pipeline. Owner module:
@@ -442,10 +441,8 @@ band; verified conflicts can move a block.
 
 Evaluation: `benchmarks/evaluations/captions/milo_rev1.json` and
 `milo_rev2.json`; renders under `benchmarks/generated/` (ignored). Exit:
-PROMOTE into `LAUNCH_TEMPLATE_IDS` after human review of phone-size renders,
-otherwise DELETE the entry, preset, motion preset and treatment.
 
-## Ezra (tscaps reference recreation, experiment)
+## Ezra (tscaps reference recreation)
 
 Isolated word (2026-10-20): only meaningful words qualify (the shared content
 ranking without filler such as "that", "than", "like"; `isolated_word_treatments.meaningful_indices`);
@@ -510,10 +507,8 @@ blocks slightly right on 720-wide clips.
 
 Evaluation: `benchmarks/evaluations/captions/ezra_rev1.json` and
 `ezra_rev2.json`; renders under `benchmarks/generated/` (ignored). Exit:
-PROMOTE into `LAUNCH_TEMPLATE_IDS` after human review of phone-size renders,
-otherwise DELETE the entry, preset, motion preset and treatment.
 
-## Pastor (experiment)
+## Pastor
 
 Owner module: `style/stressed_headline_treatments.py`; preset `PASTOR`;
 palette `PASTOR_YELLOW`; motion preset `pastor_fade`. The look follows the
@@ -639,11 +634,8 @@ rows instead of headlines over the microphone. The same footage without
 burned-in text (`tom_clean_12s`) keeps all three headlines beside the face. Revision 4, headline selection, word timestamps
 and 120ms fades are unchanged.
 
-Exit: PROMOTE into `LAUNCH_TEMPLATE_IDS` after the template-window benchmark
-and human review, otherwise DELETE the entry, preset, palette, motion preset,
-treatment and `lowercase` role.
 
-## Glow script (VEED reference recreation, experiment)
+## Glow script (VEED reference recreation)
 
 Recreates VEED's automatic "glow + script word" captions from the unedited
 export `benchmarks/veed_outputs/tom_holland_social_anxiety_01.mp4` (VEED's
@@ -709,7 +701,7 @@ reviewed on the clean input because its earlier review clip had burned-in
 subtitles. These windows are bounded review evidence, not production
 certification.
 
-## Keyframe motion (experiment)
+## Keyframe motion
 
 `motion/keyframe_motion.py` describes motion as data: easing, keyframe tracks
 on caption, line or word scope, speech-clock anchors, recipes ported from the
@@ -719,7 +711,7 @@ the compositor's overlay clock (`compositor.overlay_frame_clock`) into
 frame-aligned states that keep the layout's geometry and word onsets.
 
 A template opts in with `CaptionTemplateSpec.keyframe_motion`. Only the
-experiments `milo`, `ezra` and `pastor` do; every other template keeps its
+templates `milo`, `ezra` and `pastor` do; every other template keeps its
 layout reveal and exports bit-identically. For that template the pipeline
 reserves the preset's motion extent in face-side placement, re-animates the
 layout states before contrast/readability approval, and saves
