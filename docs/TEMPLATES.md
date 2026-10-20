@@ -406,7 +406,7 @@ Lobster support was kept after comparing enlarged Lobster with Inter SemiBold
   rows within the anchor's width (`anchor-word:min-small`). Rows are centred
   with natural word gaps (word spacing .9, revision 3: 1.024 justified across
   the anchor). Each row uses its CSS line box (`line_box_em`, line-height 1.1
-  small / .95 anchor). Other blocks are one plain centred Lobster row. A row
+  small / .95 anchor). Other blocks are one plain centred Lobster row at 1.5em (`PLAIN_BLOCK_EM`, shrunk only to fit the canvas), so filler-only blocks do not read as small print between giant anchors. A row
   containing one word has a minimum authored size of the shared readable floor
   (`anchor-word:single-line-minimum`).
 - Segmentation: clause punctuation, then at most 24 characters and four words

@@ -277,3 +277,17 @@ def test_difference_anchor_falls_back_to_solid_only_where_the_inversion_does_not
     assert all(s.rendered_words[1].resolved_blend_mode == 'normal' for s in grey)
     assert all(s.rendered_words[0].resolved_blend_mode is None for s in grey)
     assert {r['treatment'] for r in records} == {'solid'}
+
+
+def test_plain_blocks_are_not_small_print():
+    from magic_hour_subtitles._3_creative.style.anchor_word_treatments import PLAIN_BLOCK_EM
+    video = VideoInfo(1920, 1080, 30, 8.)
+    template, style, layout, _ = fixture(video)
+    plan = adapt_template_plans(analyze_captions([Caption(words("and that was it"))]),
+                                template, style=style, layout=layout, video_info=video)[0]
+    assert 'anchor-word:plain' in plan.prominence_reasons
+    assert all(r.scale == PLAIN_BLOCK_EM for r in plan.resolved_word_styles)
+    long_plan = adapt_template_plans(analyze_captions([Caption(words("and so it was that he did it then " * 2))]),
+                                     template, style=style, layout=layout, video_info=video)[0]
+    width, _ = LayoutEngine(video, style, layout, composition_policy=template.composition).measure_dynamic_caption(long_plan)
+    assert width <= video.width

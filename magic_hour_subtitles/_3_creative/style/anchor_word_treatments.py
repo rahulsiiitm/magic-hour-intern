@@ -33,6 +33,9 @@ SYNTHETIC_BOLD_KEYS = ((9., 1 / 24), (36., 1 / 32))
 # Revision 4 keeps support at its authored phone-readable size. Wider runs
 # wrap above the anchor instead of shrinking or spreading into airy gaps.
 SMALL_READABLE_MIN_EM = 1.
+# A block without an anchor (filler only) is one row of Lobster at this size,
+# so it does not read as stray small print between giant anchors.
+PLAIN_BLOCK_EM = 1.5
 
 
 def synthetic_bold(size):
@@ -147,7 +150,8 @@ def compile_anchor_word_treatments(plans, template, *, style, layout, video_info
                                                                weight_boost=bold(small))
                           for i in range(count))
         else:
-            roles = tuple(plain)
+            roles = tuple(ResolvedWordStyle(small_face, PLAIN_BLOCK_EM, style.font_color,
+                                            weight_boost=bold(PLAIN_BLOCK_EM)) for _ in range(count))
         styled = replace(plan, resolved_word_styles=roles, resolved_lines=())
         measuring = engine._resolved_plan_engine(styled)
         tokens = measuring._dynamic_display_tokens(styled)
@@ -193,8 +197,17 @@ def compile_anchor_word_treatments(plans, template, *, style, layout, video_info
                     *support_rows(anchor_end, count)]
             reason = 'anchor-word:resolved'
         else:
-            rows = [ResolvedCaptionLine(0, count, small_face, small_face, 1., 1., style.font_color,
-                                        style.font_color, 'center', reveal_at_block_start=True,
+            from ..typography.typography import shadow_padding
+            available = max(1., engine.area_width - 2 * shadow_padding(style))
+            gap = style.font_size * PLAIN_BLOCK_EM * .217 * .9 * template.composition.word_spacing_multiplier
+            line = sum(widths) + gap * max(0, sum(1 for t in texts if t) - 1)
+            plain_scale = PLAIN_BLOCK_EM * min(1., available / max(1., line) * .98)
+            if plain_scale < PLAIN_BLOCK_EM:
+                roles = tuple(replace(r, scale=plain_scale, weight_boost=bold(plain_scale)) for r in roles)
+                styled = replace(styled, resolved_word_styles=roles)
+            rows = [ResolvedCaptionLine(0, count, small_face, small_face, roles[0].scale, roles[0].scale,
+                                        style.font_color, style.font_color,
+                                        'center', reveal_at_block_start=True,
                                         line_box_em=small_box)]
             reason = 'anchor-word:plain'
         if anchor_factor != 1.:
