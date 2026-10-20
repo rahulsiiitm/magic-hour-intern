@@ -10,7 +10,7 @@ The public renderer-generation selector has been removed.
 | `normal-subtitle` | Restrained body typography in bundled Inter SemiBold at fixed phone-readable sizes (5% portrait / 6.7% landscape, version 2); conventional safe placement | Stable: conventional Normal mode |
 | `redline_kinetic` | Subject-aware placement, kinetic support/hero treatment and red accent | Final: revision 8 rechecked against founder review clips and accepted (2026-10-20) |
 | `sara` | tscaps Sara recreation: IM Fell English with Champagne Gold editorial accent, crisp drop shadow, balanced rows, per-word fade | Final: revision 3 design accepted and finalized |
-| `milo` | tscaps Milo recreation: Larger Lobster support (solid white) over a difference-blended Anton anchor keyword; landscape face-side composition | Final: founder readability recommendations addressed and accepted (2026-10-20) |
+| `milo` | tscaps Milo recreation: Larger Lobster support (solid white) around a solid white Anton anchor keyword; landscape face-side composition | Final: founder readability recommendations addressed and accepted (2026-10-20) |
 | `ezra` | tscaps Ezra recreation: left-aligned Inter lines around one isolated Playfair Display word; landscape face-side composition | Final: founder readability recommendations addressed and accepted (2026-10-20) |
 | `glow_script` | VEED glow + script word recreation: white Inter Bold line with black halo bloom and legible Dancing Script Bold hero word | Final: revision 2 Dancing Script typography accepted and finalized |
 | `pastor` | Yellow Anton headlines on about one block in three over white support, spoken-onset fades | Final: founder readability recommendations addressed and accepted (2026-10-20) |
@@ -373,8 +373,8 @@ Recreates tscaps `templates/milo` (MIT, commit 9a34f7e: `template.json`,
 Revision 4 departs from the reference's sizes, spacing and motion for phone
 readability (the founder review found the small words too small and the gaps
 too wide). Anchor revision (2026-10-19): the anchor is the block's most
-meaningful word instead of its last word, and always keeps the reference's
-difference blend (mid-tone backgrounds invert to similar tones by design).
+meaningful word instead of its last word. Anchor revision (2026-10-21): the
+anchor is solid white; the reference's difference blend was removed.
 Lobster support was kept after comparing enlarged Lobster with Inter SemiBold
 (`candidate-milo-inter`); its connected strokes remain a phone-size compromise.
 
@@ -391,8 +391,7 @@ Lobster support was kept after comparing enlarged Lobster with Inter SemiBold
   the last word, which made fillers ("that", "the", "had") giant. Words before
   the anchor sit above it and words after it below, keeping reading order. A
   block of 2+ words with no such word stays one plain row. Anton, upper case,
-  `clamp(2, 27 / chars, 4.5)` em, white in CSS `difference` blend (the video
-  shows through it), on every block. An anchor wider
+  `clamp(2, 27 / chars, 4.5)` em, solid white with normal blending. An anchor wider
   than the safe canvas is fitted on its own first (`anchor-word:canvas-fit`)
   so final containment does not shrink the support with it.
 - Support words: solid white with normal blending (not inverted), one size, never below 1em of the support size (revision 3:
