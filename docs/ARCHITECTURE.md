@@ -103,7 +103,14 @@ primary phrases in gaps remain, including when recovery returns no words.
 A complementary VAD pass can refine an omitted utterance when the unfiltered
 primary decode agrees on at least three words and half its tokens at the same
 time. VAD-only utterances are not added. Competing decodes at the same occurrence
-retain recovery authority. A recovery run of four or more identical consecutive
+retain recovery authority. Recovered words that are the primary's word at the same occurrence (350 ms)
+keep the primary's punctuation and case. English transcription without a caller
+prompt uses a style-only punctuated prompt (`transcription.DEFAULT_ENGLISH_PROMPT`):
+with previous-text conditioning disabled, large-v3-turbo otherwise writes
+unpunctuated lower case, and caption chunking needs sentence punctuation. A
+caller prompt replaces it; the provenance fingerprint records the prompt used.
+Known cost: a fragment in the first half second from a previous shot can be
+dropped (Tom Holland clip: "close to them"). A recovery run of four or more identical consecutive
 tokens ("no, no, no, no" over music) is rejected only when the primary decode
 does not also repeat that token at least four times at the same occurrence
 (350 ms timing tolerance). Agreed repetitions stay. Rejected runs are recorded
