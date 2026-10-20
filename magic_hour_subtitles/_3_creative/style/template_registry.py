@@ -115,6 +115,9 @@ class CaptionTemplateSpec:
     # Reading line centred on the single verified face's column (not the
     # frame) and allowed to overlay that face. False keeps it frame-centred.
     reading_line_face_column: bool = False
+    # Black glow and stronger shadow on blocks over bright backgrounds
+    # (readability.apply_bright_backdrop_shadow). False keeps the authored look.
+    bright_backdrop_shadow: bool = False
 
 
 LAUNCH_TEMPLATE_IDS = ("redline_kinetic", "sara")
@@ -293,6 +296,12 @@ TEMPLATE_CATALOG["glow_script"] = CaptionTemplateSpec(
 # frame watched inline on a phone is about 219pt tall).
 TEMPLATE_CATALOG["normal-subtitle"] = replace(TEMPLATE_CATALOG["normal-subtitle"], label="Normal", version=2,
                                               font_height_ratio=.05, landscape_font_height_ratio=.067)
+
+# White-text templates without a heavy authored shadow get a dark backdrop on
+# bright frames. Redline (red, heavy shadow) and Milo (the blend turns dark on
+# white) already separate there.
+for _template_id in ("sara", "ezra", "glow_script", "pastor"):
+    TEMPLATE_CATALOG[_template_id] = replace(TEMPLATE_CATALOG[_template_id], bright_backdrop_shadow=True)
 
 # Every manual template Studio and the CLI offer.
 MANUAL_TEMPLATE_IDS = (*LAUNCH_TEMPLATE_IDS, *EXPERIMENTAL_TEMPLATE_IDS)

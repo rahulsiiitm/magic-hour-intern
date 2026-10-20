@@ -201,10 +201,24 @@ frame counts are not preserved by this intentionally filled CFR export.
 ## Existing optional contextual planning
 
 CREATIVE without a manual template may use `planning/creative_planning/` for
-bounded local model treatments and `palette/subject_palette.py` for measured
+bounded local or cloud model treatments and `palette/subject_palette.py` for measured
 accent selection. They feed the existing plan/layout/render foundation and cannot
 replace manual-template or NORMAL styling. Unavailable/invalid responses retain
 deterministic treatments. Review permits a bounded repair pass.
+
+**Manual templates intentionally bypass the contextual planner, including Gemini
+keyword/emphasis selection.** This preserves each template's authored emphasis,
+typography, palette, placement and motion rules. Setting `--ai-creative`, choosing
+a Gemini model or configuring its API key does not override that boundary.
+Suppressed contextual planning and zero Gemini requests are expected for these
+template runs; they do not indicate a provider failure or missing integration.
+
+Template emphasis still runs: Redline combines measured acoustic stress with
+deterministic content-word selection; Sara and Glow Script use the shared
+deterministic phrase-keyword selector. Sharing keyword utilities with the
+contextual planner does not invoke an LLM. Speech transcription, alignment and
+scene/face analysis can still use their own models.
+
 The contextual request includes deterministic content-word candidates plus
 neighbouring captions. Valid contextual choices remain; filler-only spans are
 trimmed or replaced by the shared lexical ranking, and filler-only captions
@@ -217,8 +231,9 @@ planning. An empty LLM emphasis or SUPPORT role cannot silently erase the cadenc
 selected words receive an explicit visible accent treatment. Filler-only phrases
 stay plain. These guards do not rewrite words or their timing.
 
-The CLI enables contextual planning and vision by default; Python configuration
-and Studio use explicit defaults. For deterministic CLI execution use
+The CLI enables contextual planning and vision by default when no manual template
+is selected; Python configuration and Studio use explicit defaults. For
+deterministic CLI execution use
 `--no-ai-creative --no-ai-vision`. Model defaults are `llama3.2` and `moondream`;
 CLI overrides and `CREATIVE_LOCAL_MODEL` / `CREATIVE_LOCAL_VISION_MODEL` select
 providers. Caches and `.creative/` artifacts are generated local data.
