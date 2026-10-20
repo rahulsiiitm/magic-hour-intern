@@ -1904,18 +1904,6 @@ def _apply_cut_and_readability_safety(run: _PipelineRun) -> None:
             visual_style_plan.contrast_policy,
         )
         run.creative_diagnostics["local_readability"] = readability_records
-        if any(w.resolved_blend_mode == "difference" for state in run.states for w in state.rendered_words):
-            # Difference-blended words keep the blend only where it reads.
-            from bisect import bisect_right
-            from magic_hour_subtitles._3_creative.style.readability import resolve_difference_blend_readability
-            starts = [plan.caption.start for plan in run.plans]
-            block_of = [bisect_right(starts, state.start + 1e-6) - 1 if starts else None for state in run.states]
-            regions = [[measure_rendered_word_bounds(state.visual_style or resolved_style, word)
-                        for word in state.rendered_words] for state in run.states]
-            run.states, blend_records = resolve_difference_blend_readability(
-                run.states, resolved_style, run.video_info, analyses, regions,
-                visual_style_plan.contrast_policy, block_of)
-            run.creative_diagnostics["blend_readability"] = blend_records
     if (template_selection is not None and template_selection.template.block_readability
             and visual_style_plan is not None):
         # Contrast tiers and local readability decide support per reveal
@@ -2139,7 +2127,7 @@ def _seal_creative_plan(run: _PipelineRun) -> None:
         video_info=run.video_info, source_video=run.input_path, composition=run.composition_policy,
         safety={key: creative_diagnostics[key] for key in
             ("contrast_adaptations", "local_readability", "block_readability", "cut_tail_trimming",
-             "subject_palette", "final_geometry", "blend_readability")
+             "subject_palette", "final_geometry")
             if key in creative_diagnostics}, compositor=compositor_settings, visual_style=run.visual_style_plan,
         speech_provenance=creative_diagnostics.get("speech"))
     run.states = list(run.creative_plan.approved_states)

@@ -374,9 +374,8 @@ Recreates tscaps `templates/milo` (MIT, commit 9a34f7e: `template.json`,
 Revision 4 departs from the reference's sizes, spacing and motion for phone
 readability (the founder review found the small words too small and the gaps
 too wide). Anchor revision (2026-10-19): the anchor is the block's most
-meaningful word instead of its last word. It keeps the reference's difference
-blend wherever the inverted picture reads, and is drawn solid white only for
-blocks where it would not (mid-tone backgrounds invert to a similar tone).
+meaningful word instead of its last word, and always keeps the reference's
+difference blend (mid-tone backgrounds invert to similar tones by design).
 Lobster support was kept after comparing enlarged Lobster with Inter SemiBold
 (`candidate-milo-inter`); its connected strokes remain a phone-size compromise.
 
@@ -394,11 +393,7 @@ Lobster support was kept after comparing enlarged Lobster with Inter SemiBold
   the anchor sit above it and words after it below, keeping reading order. A
   block of 2+ words with no such word stays one plain row. Anton, upper case,
   `clamp(2, 27 / chars, 4.5)` em, white in CSS `difference` blend (the video
-  shows through it). `readability.resolve_difference_blend_readability`
-  measures the inverted anchor against the gray-map pixels under it over its
-  whole block; when more than 25% of them miss the contrast target in any
-  sample (pink shirt to green, grey to grey), that block's anchor is drawn
-  solid white (`blend_readability` safety record). An anchor wider
+  shows through it), on every block. An anchor wider
   than the safe canvas is fitted on its own first (`anchor-word:canvas-fit`)
   so final containment does not shrink the support with it.
 - Support words: solid white with normal blending (not inverted), one size, never below 1em of the support size (revision 3:
@@ -432,8 +427,7 @@ Landscape face-side composition (`landscape_face_side`,
 - No active-speaker evidence exists in this pipeline, so an epoch with more
   than one confident face (`multiple-faces`) keeps the reading line rather than
   assuming the largest face speaks.
-- The revision 2–3 `anchor-contrast` refusal stays removed; the per-block blend
-  readability check replaces it, and support stays solid white.
+- The revision 2–3 `anchor-contrast` refusal stays removed; support stays solid white.
 
 Larger type lowers face-side coverage: Milo's composition needs more room than
 Redline's short blocks, and a readable reading line is preferred over a shrunken

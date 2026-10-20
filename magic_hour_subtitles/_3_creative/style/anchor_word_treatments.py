@@ -7,8 +7,7 @@ sit above, words after it below, so reading order is kept. A block without a
 content word of at least three characters stays one plain centred row. The
 anchor gets its own face, upper case and a size that keeps its width roughly
 constant and the reference's difference blend (the video shows through it).
-Where the inverted picture would not read, the readability pass draws that
-anchor solid white instead. Sizes follow the
+Sizes follow the
 reference CSS formulas; widths and rows are measured with the production
 LayoutEngine. Word objects, timing and segmentation never change.
 """
@@ -141,9 +140,7 @@ def compile_anchor_word_treatments(plans, template, *, style, layout, video_info
                 small, reasons = SMALL_READABLE_MIN_EM, ['anchor-word:min-small']
             big = max(anchor_scale(anchor_chars) * anchor_factor,
                       min(anchor_scale(anchor_chars), ANCHOR_MIN_SUPPORT_RATIO * small))
-            # The anchor keeps the reference's difference blend; the local
-            # readability pass turns it solid white only where the inverted
-            # picture would not read (readability.resolve_difference_blend_readability).
+            # The anchor always keeps the reference's difference blend.
             roles = tuple(ResolvedWordStyle(anchor_face, big, style.font_color,
                                             uppercase=True, blend_mode="difference")
                           if i == anchor_at else ResolvedWordStyle(small_face, small, style.font_color,
