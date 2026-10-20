@@ -5,6 +5,11 @@ Studio and the CLI, all final. Auto Designer
 is not implemented. Classification supplies context, not manual design selection.
 The public renderer-generation selector has been removed.
 
+Manual templates intentionally use their own keyword/emphasis rules and bypass
+Gemini contextual planning, even with `--ai-creative` enabled. See
+[the contextual planning boundary](ARCHITECTURE.md#existing-optional-contextual-planning)
+for model routing and the expected diagnostics.
+
 | ID | Grammar | Status |
 |---|---|---|
 | `normal-subtitle` | Restrained body typography in bundled Inter SemiBold at fixed phone-readable sizes (5% portrait / 6.7% landscape, version 2); conventional safe placement | Stable: conventional Normal mode |
@@ -33,6 +38,16 @@ specialized treatment modules own measured group planning. The compiler records
 the selected identity/revision in CreativePlan.
 
 Status is documentation, not runtime behavior.
+
+**Bright-background shadow.** Sara, Glow Script, Ezra and Pastor keep their
+authored look except where a caption block sits on bright pixels (median
+gray-map luma under its words of 140 or more in any sampled frame, such as a
+whiteboard). That whole block then gets a black centred glow, a tight dark core
+around each glyph and a full-strength drop shadow
+(`CaptionTemplateSpec.bright_backdrop_shadow`,
+`readability.apply_bright_backdrop_shadow`), sealed in the `backdrop_shadow`
+safety record. Redline already separates from bright frames with its heavy
+shadow; Milo's white anchor keeps its own soft shadow.
 
 ## Template development strategy
 
