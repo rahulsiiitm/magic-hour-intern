@@ -541,13 +541,12 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
 
     def handle_presets(self):
         from magic_hour_subtitles._3_creative.style.template_registry import (
-            EXPERIMENTAL_TEMPLATE_IDS, MANUAL_TEMPLATE_IDS, TEMPLATE_CATALOG)
+            MANUAL_TEMPLATE_IDS, TEMPLATE_CATALOG)
         presets = [
             {"id": "auto", "label": "Auto",
              "description": "Independent caption design (existing creative route)"},
             *[{"id": template_id,
-               "label": TEMPLATE_CATALOG[template_id].label
-                        + (" (experiment)" if template_id in EXPERIMENTAL_TEMPLATE_IDS else ""),
+               "label": TEMPLATE_CATALOG[template_id].label,
                "description": "Renderer-backed caption template"}
               for template_id in MANUAL_TEMPLATE_IDS],
         ]

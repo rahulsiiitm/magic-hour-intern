@@ -171,15 +171,14 @@ TEMPLATE_CATALOG["sara"] = CaptionTemplateSpec(
         provenance=MotionProvenance(source="preset", reasons=("template:sara",))),
 )
 
-# Experiments: offered in Studio and the CLI, marked as experiments, until
-# promoted into LAUNCH_TEMPLATE_IDS.
+# Final templates added after the original Redline/Sara pair. The two groups
+# stay separate because launch-pair rules (margins, Redline grammar checks)
+# are scoped to LAUNCH_TEMPLATE_IDS; Studio and the CLI offer both alike.
 EXPERIMENTAL_TEMPLATE_IDS = ("milo", "ezra", "glow_script", "pastor")
 
-# Experiment (tscaps reference recreation). Owner: Milo template thread.
+# Final (tscaps reference recreation). Owner: Milo template thread.
 # Recreates tscaps templates/milo (MIT): template.json and style.scss at commit
-# 9a34f7e. Status: experiment (Studio and CLI).
-# Exit: PROMOTE into LAUNCH_TEMPLATE_IDS after the template-window benchmark
-# against the reference preview plus human review pass, otherwise DELETE.
+# 9a34f7e. Status: final.
 TEMPLATE_CATALOG["milo"] = CaptionTemplateSpec(
     "milo", CAPTION_STYLE_PRESETS[CaptionStylePresetName.MILO], "Milo",
     version=4, listed=True, max_lines=4, landscape_face_side=True,
@@ -202,11 +201,9 @@ TEMPLATE_CATALOG["milo"] = CaptionTemplateSpec(
         provenance=MotionProvenance(source="preset", reasons=("template:milo",))),
 )
 
-# Experiment (tscaps reference recreation). Owner: Ezra template thread.
+# Final (tscaps reference recreation). Owner: Ezra template thread.
 # Recreates tscaps templates/ezra (MIT): template.json and style.scss at commit
 # 9a34f7e. Revision 3 improves phone readability in both orientations.
-# Exit: PROMOTE into LAUNCH_TEMPLATE_IDS after the template-window benchmark
-# against the reference preview plus human review pass, otherwise DELETE.
 TEMPLATE_CATALOG["ezra"] = CaptionTemplateSpec(
     "ezra", CAPTION_STYLE_PRESETS[CaptionStylePresetName.EZRA], "Ezra",
     version=3, listed=True, max_lines=6, landscape_face_side=True,
@@ -231,9 +228,8 @@ TEMPLATE_CATALOG["ezra"] = CaptionTemplateSpec(
         provenance=MotionProvenance(source="preset", reasons=("template:ezra",))),
 )
 
-# Experiment. Owner: Pastor template. Revision 4 retains yellow Anton over
-# Montserrat support, headlines on about one block in three and calm spoken fades.
-# Exit: promote after matched-window human acceptance, otherwise delete.
+# Final. Revision 4 retains yellow Anton over Montserrat support, headlines on
+# about one block in three and calm spoken fades.
 TEMPLATE_CATALOG["pastor"] = replace(
     TEMPLATE_CATALOG["redline_kinetic"], template_id="pastor", label="Pastor",
     preset=CAPTION_STYLE_PRESETS[CaptionStylePresetName.PASTOR],
@@ -261,12 +257,10 @@ TEMPLATE_CATALOG["pastor"] = replace(
 )
 
 
-# Experiment (VEED reference recreation). Owner: glow script template thread.
+# Final (VEED reference recreation). Owner: glow script template thread.
 # Recreates VEED's automatic "glow + script word" captions from the export
 # benchmarks/veed_outputs/tom_holland_social_anxiety_01.mp4 (preset name not
-# identified). Status: experiment (Studio and CLI).
-# Exit: PROMOTE into LAUNCH_TEMPLATE_IDS after human review against the VEED
-# export, otherwise DELETE.
+# identified). Status: final.
 TEMPLATE_CATALOG["glow_script"] = CaptionTemplateSpec(
     "glow_script", CAPTION_STYLE_PRESETS[CaptionStylePresetName.GLOW_SCRIPT], "Glow Script",
     version=2, listed=True, max_lines=1,
@@ -300,8 +294,7 @@ TEMPLATE_CATALOG["glow_script"] = CaptionTemplateSpec(
 TEMPLATE_CATALOG["normal-subtitle"] = replace(TEMPLATE_CATALOG["normal-subtitle"], label="Normal", version=2,
                                               font_height_ratio=.05, landscape_font_height_ratio=.067)
 
-# Every manual template Studio and the CLI offer: launch templates first, then
-# experiments (Studio marks those as experiments).
+# Every manual template Studio and the CLI offer.
 MANUAL_TEMPLATE_IDS = (*LAUNCH_TEMPLATE_IDS, *EXPERIMENTAL_TEMPLATE_IDS)
 
 FALLBACK_TEMPLATE_ID = "normal-subtitle"

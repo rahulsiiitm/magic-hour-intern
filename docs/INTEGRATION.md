@@ -74,9 +74,8 @@ final_path = run_pipeline(config)
   remain authoritative; caption wrapping alone never starts a new sentence.
 - **Template:** `caption_style_preset` takes a template id from
   `magic_hour_subtitles/_3_creative/style/template_registry.py:MANUAL_TEMPLATE_IDS`
-  (catalog and status in [TEMPLATES.md](TEMPLATES.md)); `subtitle_mode="normal"`
-  produces plain subtitles. Only `redline_kinetic` and `sara` are launch
-  templates; the others are experiments with documented exit conditions.
+  (catalog and status in [TEMPLATES.md](TEMPLATES.md)); all six templates and
+  `normal-subtitle` are final.
 - **Platform safe areas:** `platform` (`tiktok`, `reels`, `shorts`).
 
 ### Outputs
@@ -237,7 +236,7 @@ These need HQ's code before an adapter is written; nothing here is implemented.
 5. **Cancellation, retries, timeouts.** `run_pipeline_isolated` provides hard
    limits and cancellation; HQ still needs to choose its job timeout, worker
    concurrency per GPU and retry policy.
-6. **Template exposure.** Which templates HQ ships: the launch pair only, or
-   experiments behind a flag.
+6. **Template exposure.** All six templates are final; HQ chooses which to
+   expose.
 7. **Logging.** HQ can attach a handler to `magic_hour_subtitles`; confirm its
    structured record format and correlation identifiers before writing an adapter.
