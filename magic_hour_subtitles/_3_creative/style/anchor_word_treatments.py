@@ -6,7 +6,7 @@ put fillers such as "that" or "the" in giant type. Support words before it
 sit above, words after it below, so reading order is kept. A block without a
 content word of at least three characters stays one plain centred row. The
 anchor gets its own face, upper case and a size that keeps its width roughly
-constant and the reference's difference blend (the video shows through it).
+constant, drawn solid white like the support (no difference blend).
 Sizes follow the
 reference CSS formulas; widths and rows are measured with the production
 LayoutEngine. Word objects, timing and segmentation never change.
@@ -140,9 +140,9 @@ def compile_anchor_word_treatments(plans, template, *, style, layout, video_info
                 small, reasons = SMALL_READABLE_MIN_EM, ['anchor-word:min-small']
             big = max(anchor_scale(anchor_chars) * anchor_factor,
                       min(anchor_scale(anchor_chars), ANCHOR_MIN_SUPPORT_RATIO * small))
-            # The anchor always keeps the reference's difference blend.
+            # Solid white with normal blending (no inversion).
             roles = tuple(ResolvedWordStyle(anchor_face, big, style.font_color,
-                                            uppercase=True, blend_mode="difference")
+                                            uppercase=True)
                           if i == anchor_at else ResolvedWordStyle(small_face, small, style.font_color,
                                                                weight_boost=bold(small))
                           for i in range(count))

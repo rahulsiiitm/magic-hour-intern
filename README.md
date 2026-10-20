@@ -114,7 +114,7 @@ NORMAL is a product mode; CREATIVE renders one explicitly selected template.
 | `normal-subtitle` | Restrained body typography in Inter SemiBold at fixed phone-readable sizes (5% portrait / 6.7% landscape, version 2); conventional safe placement | Normal mode (Stable) |
 | `redline_kinetic` | Face-side kinetic support/hero text with highest-acoustic-beat motorsport red keyword | Revision 8 (Final) |
 | `sara` | IM Fell English with Champagne Gold emphasis and a crisp shadow, balanced rows, per-word fade | Revision 3 (Final) |
-| `milo` | Lobster support around a difference-blended Anton anchor on the most meaningful word; landscape face-side composition | Final |
+| `milo` | Lobster support around a solid white Anton anchor on the most meaningful word; landscape face-side composition | Final |
 | `ezra` | Left-aligned Inter lines around one meaningful isolated Playfair Display word | Final |
 | `glow_script` | VEED-style glowing white Inter line beside the speaker with a Dancing Script Bold hero word | Final |
 | `pastor` | Yellow Anton headlines on about one block in three, kept off faces and in spoken order, calm fades | Final |
@@ -130,7 +130,7 @@ NORMAL is a product mode; CREATIVE renders one explicitly selected template.
 ![Sara Template](docs/images/template_sara.png)
 
 #### Milo (Revision 5)
-*Playful Lobster cursive support around a bold Anton anchor on the phrase's most meaningful word, difference-blended against the video.*
+*Playful Lobster cursive support around a bold Anton anchor on the phrase's most meaningful word, in solid white.*
 ![Milo Template](docs/images/template_milo.png)
 
 #### Normal Subtitles (Version 2)

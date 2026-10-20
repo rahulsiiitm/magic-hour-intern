@@ -96,7 +96,8 @@ final_path = run_pipeline(config)
 - **Difference blend mode contract:** Words sealed with difference blending
   evaluate `$|Pixel_{video} - Pixel_{text}|$` directly in the FFmpeg filtergraph
   against decoded video frames, so they cannot be pre-rendered into a standalone
-  transparent alpha stream. Milo's anchor always uses it.
+  transparent alpha stream. No current template uses it; Milo plans saved
+  before 2026-10-21 still replay with their sealed difference-blended anchors.
 
 ### Errors and progress
 
