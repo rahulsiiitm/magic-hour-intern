@@ -453,6 +453,11 @@ otherwise DELETE the entry, preset, motion preset and treatment.
 
 ## Ezra (tscaps reference recreation, experiment)
 
+Isolated word (2026-10-20): only meaningful words qualify (the shared content
+ranking without filler such as "that", "than", "like"; `isolated_word_treatments.meaningful_indices`);
+the reference's latest-word and on-screen-time rules still apply among them. A
+block without one stays plain.
+
 Recreates tscaps `templates/ezra` (MIT, commit 9a34f7e: `template.json`,
 `style.scss`) on the CreativePlan pipeline. Owner module:
 `style/isolated_word_treatments.py`; preset `EZRA`; motion preset
@@ -598,7 +603,12 @@ founder review found distracting and flash-like.
   then takes one verified lower-center position for all its blocks, clear of
   faces and source text, with every block hanging from the same top edge
   (`pastor:shot-safe-band`), instead of a degraded reading line across the
-  face. Only when no such position verifies does the reading-line fallback remain. Type never goes below 6.5% of frame height in
+  face. A shot moves only when its text crosses a tight face box (forehead to
+  chin) by more than 10% (`MAX_FACE_CROSSING`); chest-level text grazing a chin
+  stays. Within a moved shot, blocks first take verified beside-face or lower
+  positions with headlines kept; a headline whose own reading-line spot never
+  crossed a face keeps that spot (`pastor:headline-restored:*`). Only when no
+  such position verifies does the reading-line fallback remain. Type never goes below 6.5% of frame height in
   landscape (`font-below-readable-floor`; the shared 4.5% floor is unchanged
   for other templates). A block whose frames hold two confident faces keeps
   the reading line (`pastor:reading-line:ambiguous-speaker`). Each block
