@@ -8,7 +8,7 @@ The public renderer-generation selector has been removed.
 | ID | Grammar | Status |
 |---|---|---|
 | `normal-subtitle` | Restrained body typography in bundled Inter SemiBold at fixed phone-readable sizes (5% portrait / 6.7% landscape, version 2); conventional safe placement | Stable: conventional Normal mode |
-| `redline_kinetic` | Subject-aware placement, kinetic support/hero treatment and red accent | Conditional: revision 8; bounded placement fallbacks; product acceptance pending |
+| `redline_kinetic` | Subject-aware placement, kinetic support/hero treatment and red accent | Final: revision 8 rechecked against founder review clips and accepted (2026-10-20) |
 | `sara` | tscaps Sara recreation: IM Fell English with Champagne Gold editorial accent, crisp drop shadow, balanced rows, per-word fade | Final: revision 3 design accepted and finalized |
 | `milo` | tscaps Milo recreation: Larger Lobster support (solid white) over a difference-blended Anton anchor keyword; landscape face-side composition | Final: founder readability recommendations addressed and accepted (2026-10-20) |
 | `ezra` | tscaps Ezra recreation: left-aligned Inter lines around one isolated Playfair Display word; landscape face-side composition | Final: founder readability recommendations addressed and accepted (2026-10-20) |
