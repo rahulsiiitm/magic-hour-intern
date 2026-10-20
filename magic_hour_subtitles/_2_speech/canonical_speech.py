@@ -6,7 +6,7 @@ import hashlib
 import json
 import math
 import warnings
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Callable
 
@@ -195,6 +195,9 @@ def _merge_recovery_words(primary: list[Word], corroboration: list[Word],
     Recovery retains authority over competing decodes at the same occurrence.
     A span where the recovery decoder looped (``rejected_spans``) is the one
     exception: overlapping words cannot return, but the rest of a phrase stays.
+    A recovered word that is the primary's word at the same occurrence keeps
+    the primary's punctuation and case: the recovery decode is unpunctuated,
+    and sentence and clause boundaries drive caption grouping.
     """
     from magic_hour_subtitles._2_speech.caption_chunker import spoken_phrase_ranges
     token = lambda w: ''.join(c.lower() for c in w.text if c.isalnum())
@@ -209,7 +212,12 @@ def _merge_recovery_words(primary: list[Word], corroboration: list[Word],
     primary = [w for w in primary if not looped(w)]
     corroboration = [w for w in corroboration if not looped(w)]
     recovery = [w for w in recovery if not looped(w)]
-    result = list(recovery)
+
+    def primary_display(word: Word) -> Word:
+        same = next((p for p in primary if token(p) == token(word) and abs(p.start - word.start) <= .35), None)
+        return replace(word, text=same.text) if same is not None and same.text != word.text else word
+
+    result = [primary_display(w) for w in recovery]
     for phrase in spoken_phrase_ranges(corroboration):
         utterance = [corroboration[i] for i in phrase]
         if overlaps(utterance, recovery):
