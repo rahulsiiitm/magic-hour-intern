@@ -35,6 +35,39 @@ def normalize_sentence_case(words: Sequence[Word]) -> list[Word]:
         previous = word
     return result
 
+LYRIC_MIN_WORDS = 20
+# Whisper punctuates speech but often returns sung lyrics with no marks at all,
+# capitalizing each lyric line instead ("to say goodbye Remember me Though I").
+LYRIC_MAX_PUNCTUATION_RATIO = 1 / 40
+LYRIC_LINE_PAUSE_SECONDS = 1.
+
+
+def punctuate_lyric_lines(words: Sequence[Word]) -> list[Word]:
+    """End unpunctuated lyric lines so captions break at them.
+
+    Applies only to a transcript with almost no punctuation whose capitals
+    mark line starts: a capitalized word other than "I" closes the previous
+    line, as does a pause of LYRIC_LINE_PAUSE_SECONDS or the last word.
+    Timing, token count and provenance are unchanged; punctuated speech is
+    returned as is.
+    """
+    words = list(words)
+    marked = sum(bool(re.search(r"[.,!?;:]", w.text)) for w in words)
+    starts = [i for i in range(1, len(words)) if re.match(r"[\"“(]?[A-Z]", words[i].text)
+              and not re.match(r"I(?:['’]\w+)?\b", words[i].text)]
+    if len(words) < LYRIC_MIN_WORDS or marked > len(words) * LYRIC_MAX_PUNCTUATION_RATIO or not starts:
+        return words
+    starts = set(starts)
+    result = []
+    for i, word in enumerate(words):
+        last = i + 1 == len(words)
+        ends = last or i + 1 in starts or words[i + 1].start - word.end >= LYRIC_LINE_PAUSE_SECONDS
+        if ends and not re.search(r"[.,!?;:][\"'’”)]*$", word.text):
+            word = replace(word, text=word.text + ".")
+        result.append(word)
+    return result
+
+
 _SINGLE_LETTER_RE = re.compile(
     r"^(?P<prefix>[^A-Za-z]*)(?P<letter>[A-Za-z])(?P<suffix>[^A-Za-z]*)$"
 )
