@@ -93,7 +93,10 @@ last rise before the CTC peak, so a previous word's echo inside the pause cannot
 pull the onset early. CTC occurrence
 evidence also checks short decoder words that absorbed a silent pause: a clear
 sustained speech-band attack after a CTC-confirmed pause can delay their onset,
-without moving connected speech or applying a global audio shift. CTC occurrence
+without moving connected speech or applying a global audio shift. A decoder
+onset may not lead a confident CTC peak near its ASR span by more than 100 ms
+(`MAX_ONSET_LEAD_SECONDS`, source `ctc-capped-whisper-onset`); Whisper otherwise
+showed words up to ~0.5 s before they were spoken in connected speech and song. CTC occurrence
 drift beyond 200 ms is re-anchored locally. Speech timing disables destructive
 VAD cropping and temperature fallback. Distil-large-v3 remains the primary
 model; poorly supported English spans route to deterministic 30-second windows
