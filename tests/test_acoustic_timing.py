@@ -126,7 +126,9 @@ class AcousticTimingTests(unittest.TestCase):
         cases = {'2026': 'two thousand twenty six', '50%': 'fifty percent',
                  '$100': 'one hundred dollars', '$1.50': 'one dollar fifty cents',
                  '-3.14': 'minus three point one four', '1,200.': 'one thousand two hundred',
-                 '007': 'zero zero seven', '£0.01': 'zero pounds one penny'}
+                 '007': 'zero zero seven', '£0.01': 'zero pounds one penny',
+                 # Model numbers: digits must be spoken or their audio falls outside the word.
+                 '386H': 'three hundred eighty six H', '4K.': 'four K', 'RTX-5090': 'RTX five thousand ninety'}
         for text, spoken in cases.items():
             with self.subTest(text=text):
                 self.assertEqual(_alignment_text(text), spoken)
