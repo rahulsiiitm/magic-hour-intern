@@ -20,18 +20,21 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-          cache-dependency-path: pyproject.toml
+          cache-dependency-path: |
+            pyproject.toml
+            .github/ci-constraints.txt
 
       # opencv-python needs the system GL/GLib runtime on a bare runner.
       - name: System libraries
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libgl1 libglib2.0-0
 
-      # CPU-only torch keeps the install small; the suite needs no GPU.
+      # CPU-only torch/torchvision keep the install small (the suite needs no
+      # GPU); every other pinned package comes from PyPI at the verified version.
       - name: Install
         run: |
           python -m pip install --upgrade pip
-          pip install torch --index-url https://download.pytorch.org/whl/cpu
-          pip install -e ".[test]"
+          pip install -c .github/ci-constraints.txt torch torchvision --index-url https://download.pytorch.org/whl/cpu
+          pip install -c .github/ci-constraints.txt -e ".[test]"
 
       - name: Test
         run: python -m pytest -q -p no:cacheprovider
