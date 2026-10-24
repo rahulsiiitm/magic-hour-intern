@@ -1,10 +1,12 @@
-"""Day 8 controlled subtitle evaluation; never changes production defaults.
+"""Controlled subtitle candidate evaluation; never changes production defaults.
 
 Run as ``python -m scripts.benchmark.evaluate_caption_candidates --manifest ...``.
 The manifest supplies local benchmark excerpts and existing typography presets.
 One production planning pass supplies immutable aligned words and caption groups.
 """
 from __future__ import annotations
+
+from datetime import date
 
 import argparse
 from collections import Counter
@@ -403,7 +405,7 @@ def evaluate_sample(sample, root, candidates, *, witness=False):
 
 
 def summarize_reports(root):
-    """Descriptive measurements only; editorial decisions live in the Day 8 report."""
+    """Descriptive measurements only; editorial decisions live in the review report."""
     rows = []
     artifacts = []
     for path in sorted(root.glob("*/evaluation.json")):
@@ -435,7 +437,7 @@ def summarize_reports(root):
     summary = dict(evaluation_only=True, rows=rows, artifacts=artifacts,
                    note="No combined quality score. Null encoded fields mean no transport witness was run for that candidate. Source ASR/CTC truth requires audio review.")
     write_json(root/"measurements.json", summary)
-    lines = ["# Day 8 measured results", "", summary["note"], "",
+    lines = ["# Caption candidate measured results", "", summary["note"], "",
              "| Sample | Candidate | Words / captions | Heroes | Early / missing | Outside safe | Encoded early / missing |",
              "|---|---|---:|---:|---:|---:|---:|"]
     for r in rows:
@@ -450,7 +452,7 @@ def summarize_reports(root):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--manifest", type=Path, required=True)
-    parser.add_argument("--output-dir", type=Path, default=Path("outputs/day8"))
+    parser.add_argument("--output-dir", type=Path, default=Path("benchmarks/generated") / date.today().isoformat() / "caption-candidates")
     parser.add_argument("--video-id", action="append")
     parser.add_argument("--candidate", action="append", choices=CANDIDATES)
     parser.add_argument("--timing-witness", action="store_true", help="Decode a marked diagnostic copy to verify encoded word onsets")

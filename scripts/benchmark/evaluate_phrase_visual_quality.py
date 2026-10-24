@@ -1,4 +1,4 @@
-"""Day 16 Phase 2: Comprehensive Visual Quality & Stress Evaluation Harness.
+"""Phrase prominence visual quality and stress evaluation harness.
 
 Runs across 8 representative benchmark videos spanning all content categories:
 1. tom_holland_production_test_12s.mp4 (PODCAST_INTERVIEW / TALKING_HEAD)
@@ -203,8 +203,8 @@ def evaluate_video_clip(clip_info: dict) -> dict:
     # 2. Baseline V3 planning
     baseline_plans = analyze_captions(captions)
 
-    # 3. Day 16 Semantic Phrase Prominence
-    day16_plans = resolve_phrase_prominence(
+    # 3. Semantic phrase prominence
+    prominence_plans = resolve_phrase_prominence(
         baseline_plans,
         category=clip_info["category"],
     )
@@ -222,7 +222,7 @@ def evaluate_video_clip(clip_info: dict) -> dict:
     is_script_font = any(s in highlight_font_path.lower() for s in ["script", "allura", "italianno", "alexbrush", "dancing"])
 
     # Temporal density analysis
-    temporal_stats = compute_temporal_density(day16_plans)
+    temporal_stats = compute_temporal_density(prominence_plans)
 
     # Caption-by-caption inspection
     caption_evaluations = []
@@ -230,7 +230,7 @@ def evaluate_video_clip(clip_info: dict) -> dict:
 
     failure_counts = defaultdict(int)
 
-    for idx, (b_plan, d_plan) in enumerate(zip(baseline_plans, day16_plans)):
+    for idx, (b_plan, d_plan) in enumerate(zip(baseline_plans, prominence_plans)):
         caption = d_plan.caption
         M = len(caption.words)
         p_span = d_plan.primary_span
@@ -397,9 +397,9 @@ def main():
     # Generate Markdown Report
     md_path = out_dir / "phrase_visual_quality_evaluation.md"
     with open(md_path, "w", encoding="utf-8") as f:
-        f.write("# Day 16 Phase 2: Phrase Prominence Visual Quality & Stress Evaluation Report\n\n")
+        f.write("# Phrase Prominence Visual Quality & Stress Evaluation Report\n\n")
         f.write("## 1. Executive Summary\n\n")
-        f.write("This report evaluates the visual quality, layout safety, typography readability, and temporal density of Day 16's deterministic semantic phrase prominence engine across **8 representative benchmark videos** spanning **6 content categories**.\n\n")
+        f.write("This report evaluates the visual quality, layout safety, typography readability, and temporal density of the deterministic semantic phrase prominence engine across **8 representative benchmark videos** spanning **6 content categories**.\n\n")
 
         # Table: Overview
         f.write("### Benchmark Overview & Prominence Coverage\n\n")

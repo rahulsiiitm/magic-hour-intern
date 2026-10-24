@@ -158,7 +158,10 @@ assumptions.
 
 Scripts are grouped into benchmark, diagnostics, maintenance and showcase.
 `scripts/run_web.py` remains the Studio launcher. Prefer `python -m scripts.…` for
-package imports. Historical one-off podcast renderers and contextual-evaluation
+package imports. `python -m scripts.showcase.run_founder_showcase` renders each
+template on the clip that suits it through the production CLI, into
+`benchmarks/generated/<date>/founder-showcase/`. Historical one-off podcast
+renderers, the podcast V1/V2 placement studies and contextual-evaluation
 scripts are removed. Retained helpers may still reference old metadata/internal
 style flags: compatibility tooling, not product architectures. Do not run their
 retired-media defaults; supply dedicated inputs/current metadata. Remaining
