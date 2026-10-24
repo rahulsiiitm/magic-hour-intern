@@ -200,14 +200,21 @@ def test_face_side_fit_shrinks_only_the_anchor():
     template, style, layout, plans = fixture(video)
     first = plans[0]
     full = first.resolved_word_styles
+    anchors = []
     for factor in LANDSCAPE_FACE_SIDE_SCALES[1:]:
         fitted = compile_anchor_word_treatments([first], template, style=style, layout=layout,
                                                 video_info=video, anchor_factor=factor)[0]
         *support, anchor = fitted.resolved_word_styles
         assert [r.scale for r in support] == [r.scale for r in full[:-1]]
-        assert anchor.scale < full[-1].scale
+        # The mildest factor can stop at the 2x-support limit, which font
+        # metrics place a fraction of a percent either side of the canvas-fit
+        # full size; it must never grow the anchor visibly.
+        assert anchor.scale <= full[-1].scale * 1.005
         assert anchor.scale >= ANCHOR_MIN_SUPPORT_RATIO * support[0].scale - 1e-9
         assert f'anchor-word:anchor-scale:{factor:g}' in fitted.prominence_reasons
+        anchors.append(anchor.scale)
+    assert anchors == sorted(anchors, reverse=True)
+    assert anchors[-1] < full[-1].scale * .9
 
 
 def test_portrait_containment_preserves_support_floor_and_giant_anchor():

@@ -1,0 +1,15 @@
+# CI installs the versions the suite is verified against locally, so a new
+# upstream release cannot silently change pixel metrics or break imports.
+# Raise a pin only together with a passing local + CI run.
+torch==2.6.0
+torchvision==0.21.0
+av==18.1.0
+numpy==2.5.2
+Pillow==12.3.0
+ctranslate2==4.8.2
+faster-whisper==1.2.1
+onnxruntime==1.29.0
+opencv-python==4.11.0.86
+transformers==4.57.6
+tokenizers==0.22.2
+ultralytics==8.4.138
