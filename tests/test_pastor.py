@@ -433,9 +433,8 @@ def test_headline_fades_only_when_spoken():
     plan=compile_stressed_headline_treatments([source],replace(template,hero_fraction=1.),
         style=style,layout=layout,video_info=video)[0]
     raw=LayoutEngine(video,style,layout,composition_policy=template.composition).build_dynamic_states([plan])
-    assert not template.primary_at_block_start
     states,_=animate_caption_states(raw,[plan],template.keyframe_motion,rate=Fraction(30),
-        video_duration=video.duration,font_size=style.font_size,primary_at_block_start=template.primary_at_block_start)
+        video_duration=video.duration,font_size=style.font_size)
     assert 'BUILD' not in {w.text for w in states[0].rendered_words}
     onset=min(s.start for s in states if any(w.text=='BUILD' for w in s.rendered_words))
     assert abs(onset-source.caption.words[2].start)<=1/30

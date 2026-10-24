@@ -31,7 +31,7 @@ from magic_hour_subtitles._3_creative.placement.engine import PlacementFailure, 
 from magic_hour_subtitles._3_creative.placement.intent import resolve_placement_intent
 from magic_hour_subtitles._3_creative.placement.scene import build_placement_scenes
 from magic_hour_subtitles._3_creative.placement.scoring import FeatureExtractor
-from magic_hour_subtitles._3_creative.placement.podcast_placement import trim_post_speech_tails_at_cuts
+from magic_hour_subtitles._4_layout.temporal import trim_post_speech_tails_at_cuts
 from magic_hour_subtitles._4_layout.caption_composition import CaptionComposition, CaptionCompositionPolicy
 from magic_hour_subtitles._4_layout.layout import LayoutEngine
 from magic_hour_subtitles._5_render.compositor import compose

@@ -34,8 +34,8 @@ from magic_hour_subtitles._3_creative.placement.podcast_placement import (
     PodcastPlacementPlanner,
     PodcastStabilityConfig,
     is_podcast_category,
-    trim_post_speech_tails_at_cuts,
 )
+from magic_hour_subtitles._4_layout.temporal import trim_post_speech_tails_at_cuts
 from magic_hour_subtitles._3_creative.style.style_profiles import resolve_caption_behavior_policy, resolve_style_profile
 from magic_hour_subtitles._3_creative.style.style_resolver import resolve_pipeline_style
 from magic_hour_subtitles._3_creative.style.styles import apply_caption_behavior_to_plans
@@ -312,7 +312,7 @@ class PipelineIntegrationTests(unittest.TestCase):
         planner = PodcastPlacementPlanner(
             self.portrait_video, layout,
             category="podcast-interview",
-            stability=PodcastStabilityConfig(enable_v1_1=True),
+            stability=PodcastStabilityConfig(),
         )
         placement_plans, decisions = planner.plan_placements(plans, frames, engine)
         self.assertEqual(len(placement_plans), 1)

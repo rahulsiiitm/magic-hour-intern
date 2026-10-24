@@ -1,4 +1,4 @@
-"""Tests for PHRASE_AWARE_CHUNKING_V2 (caption_chunker_v2.py).
+"""Tests for the global phrase chunker (phrase_chunker.py).
 
 Coverage:
  - Linguistic constraints: no article/conjunction/prep ends when avoidable
@@ -20,7 +20,7 @@ from dataclasses import dataclass
 
 from magic_hour_subtitles.core.models import Word, Caption
 from magic_hour_subtitles._2_speech.caption_chunker import chunk_words, refine_phrase_boundaries
-from magic_hour_subtitles._2_speech.caption_chunker_v2 import phrase_chunk_words, ChunkDiagnostics
+from magic_hour_subtitles._2_speech.phrase_chunker import phrase_chunk_words, ChunkDiagnostics
 
 
 # ---------------------------------------------------------------------------

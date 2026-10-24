@@ -1,4 +1,4 @@
-"""Verify Phase 0 through the canonical production pipeline on the Smriti fixture."""
+"""Verify occupancy detection through the canonical production pipeline on the Smriti fixture."""
 
 from __future__ import annotations
 

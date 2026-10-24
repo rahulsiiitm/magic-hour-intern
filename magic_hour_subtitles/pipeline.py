@@ -1043,8 +1043,8 @@ def _segment_caption_group(run: _PipelineRun, words: list[Word]) -> list[Caption
             from magic_hour_subtitles._2_speech.caption_chunker import _merge_flashing_clause_blocks
             captions = _merge_flashing_clause_blocks(captions, max_chars)
     elif style_behavior.progressive_reveal and run.config.phrase_aware_chunking:
-        # PHRASE_AWARE_CHUNKING_V2: global DP optimisation.
-        from magic_hour_subtitles._2_speech.caption_chunker_v2 import phrase_chunk_words
+        # Global phrase chunker: DP optimisation over candidate chunks.
+        from magic_hour_subtitles._2_speech.phrase_chunker import phrase_chunk_words
         line_count = lambda caption: chunk_engine.dynamic_line_count(
             analyze_captions([caption], **analysis_options)[0]
         )
@@ -1394,7 +1394,7 @@ def _plan_legacy_placements(run: _PipelineRun) -> None:
             video_info,
             resolved_layout,
             category=ContentCategory.PODCAST_INTERVIEW.value,
-            stability=PodcastStabilityConfig(enable_v1_1=True),
+            stability=PodcastStabilityConfig(),
             speaker_adjacent=podcast_format is PodcastFormat.LONG_FORM,
             occupancy_track=occupancy_track,
         )
@@ -1402,7 +1402,7 @@ def _plan_legacy_placements(run: _PipelineRun) -> None:
             run.plans, analyses, placement_engine
         )
         run.placement_plans = podcast_plans
-        run.planner_type = "podcast-v1.1-long-form-adjacent" if podcast_format is PodcastFormat.LONG_FORM else "podcast-v1.1-short-form"
+        run.planner_type = "podcast-long-form-adjacent" if podcast_format is PodcastFormat.LONG_FORM else "podcast-short-form"
     elif getattr(config, "layer3_placement", False) and not (
         template_selection and template_selection.template.preferred_regions
     ):
@@ -1712,8 +1712,7 @@ def _build_dynamic_states(run: _PipelineRun) -> None:
             if template_selection.template.isolated_word_grammar and placement_plans else (),
             # Portrait: platform UI overlays the frame edges, so a slide
             # stops at the safe area instead of passing under the buttons.
-            travel_rooms=_portrait_travel_rooms(placement_plans, video_info, run.config.platform),
-            primary_at_block_start=template_selection.template.primary_at_block_start)
+            travel_rooms=_portrait_travel_rooms(placement_plans, video_info, run.config.platform))
     run.states = states
 
     creative_plan = run.creative_plan

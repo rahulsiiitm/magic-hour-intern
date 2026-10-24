@@ -327,7 +327,7 @@ of comparable size (the second at least half the largest face's height), the
 block is a two-person shot: it holds lower-center so neither person is
 favoured, whoever speaks (`speaker=two-person-shot`). When the extra faces are
 smaller, face-side placement requires the existing lip-motion resolver
-(`resolve_active_speaker_v2`) to decisively name the held face's half of the
+(`resolve_active_speaker`) to decisively name the held face's half of the
 frame; face size is never treated as speaker evidence. Otherwise the epoch is
 `ambiguous-speaker` and holds lower-center.
 
