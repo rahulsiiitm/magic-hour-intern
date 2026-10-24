@@ -1712,8 +1712,7 @@ def _build_dynamic_states(run: _PipelineRun) -> None:
             if template_selection.template.isolated_word_grammar and placement_plans else (),
             # Portrait: platform UI overlays the frame edges, so a slide
             # stops at the safe area instead of passing under the buttons.
-            travel_rooms=_portrait_travel_rooms(placement_plans, video_info, run.config.platform),
-            primary_at_block_start=template_selection.template.primary_at_block_start)
+            travel_rooms=_portrait_travel_rooms(placement_plans, video_info, run.config.platform))
     run.states = states
 
     creative_plan = run.creative_plan

@@ -196,14 +196,12 @@ def animated_caption_from_states(
     frame_width: int = 0,
     mirror_frame_travel: bool = False,
     travel_room: tuple[int, int] | None = None,
-    primary_at_start: bool = False,
 ) -> AnimatedCaption:
     """Re-animate one caption's approved states.
 
     The last state carries the rest geometry; each word's reveal time is the
     start of the first state that draws it, so onsets match the approved
-    timeline exactly. ``primary_at_start`` moves the primary span's reveal to
-    the caption's first onset.
+    timeline exactly.
     """
     if not states:
         raise ValueError("A caption needs at least one approved state")
@@ -223,8 +221,7 @@ def animated_caption_from_states(
         raise ValueError(f"Final state words never revealed: {missing}")
     return AnimatedCaption(
         words=rest,
-        reveal_times=tuple(ordered[0].start if primary_at_start and i in primary_span else reveals[k]
-                           for i, k in enumerate(keys)),
+        reveal_times=tuple(reveals[k] for k in keys),
         line_of_word=_rows(rest),
         start=ordered[0].start,
         end=final.end,
@@ -556,7 +553,6 @@ def animate_caption_states(
     frame_width: int = 0,
     mirrored: Sequence[bool] = (),
     travel_rooms: Sequence[tuple[int, int] | None] = (),
-    primary_at_block_start: bool = False,
 ) -> tuple[list[SubtitleState], dict[str, Any]]:
     """Replace each caption's layout reveal states with keyframe motion.
 
@@ -565,9 +561,7 @@ def animate_caption_states(
     clock. Runs before contrast/readability approval, which then evaluates
     the animated states themselves. ``mirrored`` (index-aligned with
     ``plans``) flips frame-relative travel for those captions; ``travel_rooms``
-    (index-aligned) bounds their em-relative travel. ``primary_at_block_start``
-    reveals each caption's primary span on the caption's first onset (Pastor's
-    headline); every other word keeps its own onset.
+    (index-aligned) bounds their em-relative travel.
     """
     motion = resolve_motion_preset(preset_id)
     starts = [plan.caption.start for plan in plans] + [float("inf")]
@@ -587,7 +581,6 @@ def animate_caption_states(
         primary = (_rendered_primary_span(plan) if len(final_words) == len(plan.caption.words) else ())
         animated.append((animated_caption_from_states(group, font_size=font_size, primary_span=primary,
                                                       label=f"caption[{index}]",
-                                                      primary_at_start=primary_at_block_start,
                                                       breathing_point=breathing,
                                                       frame_width=frame_width,
                                                       mirror_frame_travel=bool(
