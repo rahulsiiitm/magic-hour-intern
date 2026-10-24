@@ -7,7 +7,7 @@ from pathlib import Path
 
 from magic_hour_subtitles._2_speech.caption_chunker import chunk_words
 from magic_hour_subtitles._2_speech.chunking_rules import AVOID_END_WORDS, AVOID_START_WORDS
-from magic_hour_subtitles._2_speech.caption_chunker_v2 import phrase_chunk_words
+from magic_hour_subtitles._2_speech.phrase_chunker import phrase_chunk_words
 from magic_hour_subtitles._3_creative.creative_plan_io import load_creative_plan
 from magic_hour_subtitles._3_creative.creative_plan_replay import reconstruct_caption_plans_from_creative_plan
 

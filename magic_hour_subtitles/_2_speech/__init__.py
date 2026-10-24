@@ -5,7 +5,7 @@ from . import (
     alignment,
     canonical_speech,
     caption_chunker,
-    caption_chunker_v2,
+    phrase_chunker,
     chunking_rules,
     pause_analyzer,
     prominence,
@@ -21,7 +21,7 @@ from .canonical_speech import (
     build_canonical_speech_plan,
 )
 from .caption_chunker import chunk_words, fit_captions_to_line_limit, merge_micro_captions
-from .caption_chunker_v2 import phrase_chunk_words
+from .phrase_chunker import phrase_chunk_words
 from .pause_analyzer import analyze_speech_pauses, classify_pause
 from .prominence import (
     WordProminence,
@@ -52,7 +52,7 @@ __all__ = [
     "build_canonical_speech_plan",
     "canonical_speech",
     "caption_chunker",
-    "caption_chunker_v2",
+    "phrase_chunker",
     "chunk_words",
     "chunking_rules",
     "classify_pause",
