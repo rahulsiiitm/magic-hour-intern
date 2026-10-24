@@ -1,9 +1,16 @@
 """Generate visual showcase assets and diagrams for README documentation."""
 from __future__ import annotations
 
+import json
 import math
 from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
+
+from magic_hour_subtitles._0_media.ffmpeg import get_ffmpeg_exe
 
 from magic_hour_subtitles._3_creative.typography.typography import load_font, FONT_REGISTRY, FONTS_DIR
 
@@ -146,225 +153,55 @@ def render_hero_banner():
     print("Saved magic_hour_hero.png")
 
 
-def render_redline_showcase():
-    width, height = 900, 520
-    img = create_gradient(width, height, (18, 18, 24), (10, 10, 14))
-    draw = ImageDraw.Draw(img)
-
-    # Card border
-    draw_rounded_card(draw, (20, 20, width - 20, height - 20), radius=16, fill=(15, 17, 23, 240), outline=(45, 55, 72, 160), width=1)
-
-    # Template header bar
-    draw.text((50, 46), "TEMPLATE: REDLINE KINETIC", fill=(255, 255, 255), font=get_font("Inter_24pt-Bold.ttf", 20))
-    draw_rounded_card(draw, (360, 44, 470, 72), radius=10, fill=(239, 68, 68, 40), outline=(239, 68, 68, 160))
-    draw.text((375, 50), "REVISION 8", fill=(252, 165, 165), font=get_font("Inter_24pt-SemiBold.ttf", 12))
-
-    draw.text((50, 80), "Face-side kinetic support with highest-acoustic-beat motorsport red emphasis", fill=(148, 163, 184), font=get_font("Inter_24pt-Regular.ttf", 14))
-
-    # Preview canvas area (simulating video frame 16:9)
-    pv_x0, pv_y0, pv_x1, pv_y1 = 50, 120, width - 50, height - 60
-    draw_rounded_card(draw, (pv_x0, pv_y0, pv_x1, pv_y1), radius=12, fill=(6, 7, 10, 255), outline=(30, 41, 59, 200))
-
-    # Face anchor mock on left side
-    face_cx, face_cy = pv_x0 + 160, pv_y0 + 150
-    draw.ellipse([(face_cx - 65, face_cy - 65), (face_cx + 65, face_cy + 65)], fill=(24, 30, 45, 200))
-    draw.ellipse([(face_cx - 40, face_cy - 40), (face_cx + 40, face_cy + 40)], fill=(37, 47, 69, 230))
-    draw_rounded_card(draw, (face_cx - 80, face_cy - 85, face_cx + 80, face_cy + 85), radius=8, fill=(0, 0, 0, 0), outline=(59, 130, 246, 120), width=1)
-    draw.text((face_cx - 72, face_cy - 80), "Speaker (Anchor)", fill=(147, 197, 253, 180), font=get_font("Inter_24pt-Regular.ttf", 10))
-
-    # Captions placed beside face (middle-right)
-    font_support = get_font("Inter_24pt-Bold.ttf", 44)
-    font_hero = get_font("Anton-Regular.ttf", 64)
-
-    cap_x = pv_x0 + 340
-    cap_y = pv_y0 + 100
-
-    draw.text((cap_x, cap_y), "WHEN YOU FIND", fill=(255, 255, 255), font=font_support)
-    draw.text((cap_x, cap_y + 54), "YOUR", fill=(255, 255, 255), font=font_support)
-    # Redline emphasis word in Motorsport Red (#FF2B00)
-    draw.text((cap_x + 155, cap_y + 40), "PASSION", fill=(255, 43, 0), font=font_hero)
-    draw.text((cap_x, cap_y + 120), "EVERYTHING CHANGES", fill=(255, 255, 255), font=font_support)
-
-    # Annotations
-    draw.line([(cap_x + 360, cap_y + 70), (cap_x + 420, cap_y + 40)], fill=(239, 68, 68, 200), width=2)
-    draw.text((cap_x + 320, cap_y + 20), "Acoustic Beat (#FF2B00)", fill=(252, 165, 165), font=get_font("Inter_24pt-SemiBold.ttf", 11))
-
-    # Bottom safe area line
-    draw.line([(pv_x0 + 20, pv_y1 - 30), (pv_x1 - 20, pv_y1 - 30)], fill=(34, 197, 94, 70), width=1)
-    draw.text((pv_x0 + 30, pv_y1 - 24), "Safe Area Boundary (TikTok / Instagram Reels / YouTube Shorts)", fill=(34, 197, 94, 160), font=get_font("Inter_24pt-Regular.ttf", 10))
-
-    img.save(OUTPUT_DIR / "template_redline_kinetic.png", "PNG")
-    print("Saved template_redline_kinetic.png")
+# Template examples are real production renders: each template runs through
+# the CLI on a plain synthetic background with fixed timed words (no ASR, no
+# model calls), so the README always shows what the product draws.
+TEMPLATE_EXAMPLES = {
+    "redline_kinetic": "Nothing in this world is impossible if you chase it",
+    "sara": "The secret to quiet mastery is patience and consistency",
+    "milo": "Your voice can change everything",
+    "ezra": "Growth always starts with one brave decision",
+    "pastor": "You can build habits that change your life",
+    "glow_script": "We had this amazing feeling as a family",
+    "normal-subtitle": "Clean captions that stay out of the way",
+}
+WORD_SECONDS = 0.32
 
 
-def render_sara_showcase():
-    width, height = 900, 520
-    img = create_gradient(width, height, (18, 19, 24), (10, 11, 15))
-    draw = ImageDraw.Draw(img)
-
-    draw_rounded_card(draw, (20, 20, width - 20, height - 20), radius=16, fill=(16, 17, 23, 240), outline=(45, 55, 72, 160), width=1)
-
-    draw.text((50, 46), "TEMPLATE: SARA", fill=(255, 255, 255), font=get_font("Inter_24pt-Bold.ttf", 20))
-    draw_rounded_card(draw, (235, 44, 345, 72), radius=10, fill=(168, 85, 247, 40), outline=(168, 85, 247, 160))
-    draw.text((250, 50), "REVISION 3", fill=(233, 213, 255), font=get_font("Inter_24pt-SemiBold.ttf", 12))
-
-    draw.text((50, 80), "IM Fell English serif with soft grey haze, black bloom, balanced rows and per-word reveal", fill=(148, 163, 184), font=get_font("Inter_24pt-Regular.ttf", 14))
-
-    pv_x0, pv_y0, pv_x1, pv_y1 = 50, 120, width - 50, height - 60
-    draw_rounded_card(draw, (pv_x0, pv_y0, pv_x1, pv_y1), radius=12, fill=(8, 9, 12, 255), outline=(30, 41, 59, 200))
-
-    # Centered reading line position
-    font_sara = get_font("IMFeENrm28P.ttf", 46)
-
-    # Create soft glow / haze layer
-    haze = Image.new("RGBA", (width, height), (0, 0, 0, 0))
-    h_draw = ImageDraw.Draw(haze)
-
-    text_line1 = "The secret to quiet mastery"
-    text_line2 = "is patience and consistency"
-
-    cx = width // 2
-    # Measure
-    bbox1 = font_sara.getbbox(text_line1)
-    w1 = bbox1[2] - bbox1[0]
-    bbox2 = font_sara.getbbox(text_line2)
-    w2 = bbox2[2] - bbox2[0]
-
-    y1 = pv_y0 + 110
-    y2 = pv_y0 + 175
-
-    # Bloom shadows
-    for dx, dy in [(-2, -2), (2, -2), (-2, 2), (2, 2), (0, 3)]:
-        h_draw.text((cx - w1 // 2 + dx, y1 + dy), text_line1, fill=(0, 0, 0, 180), font=font_sara)
-        h_draw.text((cx - w2 // 2 + dx, y2 + dy), text_line2, fill=(0, 0, 0, 180), font=font_sara)
-
-    haze = haze.filter(ImageFilter.GaussianBlur(4))
-    img = Image.alpha_composite(img, haze)
-    draw = ImageDraw.Draw(img)
-
-    # Main text in warm off-white
-    draw.text((cx - w1 // 2, y1), text_line1, fill=(248, 250, 252), font=font_sara)
-    draw.text((cx - w2 // 2, y2), text_line2, fill=(248, 250, 252), font=font_sara)
-
-    # Subtitle reading-line anchor annotation
-    draw.line([(cx - 280, y1 - 25), (cx + 280, y1 - 25)], fill=(168, 85, 247, 90), width=1)
-    draw.text((cx - 110, y1 - 42), "Reading Line Anchor (Top 62%)", fill=(216, 180, 254), font=get_font("Inter_24pt-SemiBold.ttf", 11))
-
-    # Bottom safe area line
-    draw.line([(pv_x0 + 20, pv_y1 - 30), (pv_x1 - 20, pv_y1 - 30)], fill=(34, 197, 94, 70), width=1)
-    draw.text((pv_x0 + 30, pv_y1 - 24), "Balanced Rows (60% width target) • Natural Clause Chunking", fill=(148, 163, 184), font=get_font("Inter_24pt-Regular.ttf", 10))
-
-    img.save(OUTPUT_DIR / "template_sara.png", "PNG")
-    print("Saved template_sara.png")
+def _render_background(path: Path, seconds: float) -> None:
+    subprocess.run([get_ffmpeg_exe(), "-y", "-loglevel", "error",
+                    "-f", "lavfi", "-i", f"gradients=s=1280x720:c0=0x1d2b3a:c1=0x3a2b1d:d={seconds}:speed=0.001,format=yuv420p",
+                    "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo",
+                    "-t", str(seconds), "-c:v", "libx264", "-c:a", "aac", "-shortest", str(path)], check=True)
 
 
-def render_milo_showcase():
-    width, height = 900, 520
-    img = create_gradient(width, height, (18, 18, 24), (10, 10, 14))
-    draw = ImageDraw.Draw(img)
+def render_template_showcase(template: str, text: str, work: Path) -> None:
+    words = text.split()
+    timed = [{"text": w, "start": round(.3 + i * WORD_SECONDS, 2),
+              "end": round(.3 + i * WORD_SECONDS + .28, 2), "confidence": .99}
+             for i, w in enumerate(words)]
+    seconds = math.ceil(.3 + len(words) * WORD_SECONDS + 1.5)
+    source, words_path = work / f"{template}_bg.mp4", work / f"{template}.words.json"
+    output = work / f"{template}.mp4"
+    _render_background(source, seconds)
+    words_path.write_text(json.dumps({"schema_version": "timed-words.v1", "words": timed}), encoding="utf-8")
+    command = [sys.executable, "-m", "magic_hour_subtitles", str(source), "-o", str(output),
+               "--timed-words", str(words_path), "--no-ai-creative", "--no-ai-vision"]
+    command += (["--subtitle-mode", "normal"] if template == "normal-subtitle"
+                else ["--caption-style-preset", template])
+    subprocess.run(command, check=True, stdin=subprocess.DEVNULL, capture_output=True)
+    # A block with an accented word (else the longest), just before it ends,
+    # shows the template fully revealed.
+    plan = json.loads((work / f"{template}.creative-plan.json").read_text(encoding="utf-8"))
 
-    draw_rounded_card(draw, (20, 20, width - 20, height - 20), radius=16, fill=(16, 17, 23, 240), outline=(45, 55, 72, 160), width=1)
+    def accented(caption):
+        return any(role != "base" for role in caption.get("word_roles") or ())
 
-    draw.text((50, 46), "TEMPLATE: MILO", fill=(255, 255, 255), font=get_font("Inter_24pt-Bold.ttf", 20))
-    draw_rounded_card(draw, (240, 44, 385, 72), radius=10, fill=(234, 179, 8, 40), outline=(234, 179, 8, 160))
-    draw.text((255, 50), "DIFFERENCE BLEND", fill=(254, 240, 138), font=get_font("Inter_24pt-SemiBold.ttf", 11))
-
-    draw.text((50, 80), "Lobster script support over an Anton anchor keyword with video difference blend inversion", fill=(148, 163, 184), font=get_font("Inter_24pt-Regular.ttf", 14))
-
-    pv_x0, pv_y0, pv_x1, pv_y1 = 50, 120, width - 50, height - 60
-    draw_rounded_card(draw, (pv_x0, pv_y0, pv_x1, pv_y1), radius=12, fill=(10, 12, 16, 255), outline=(30, 41, 59, 200))
-
-    # Mock video background behind the text with lighter background on one side to demo difference blend
-    mock_bg = Image.new("RGBA", (width, height), (0, 0, 0, 0))
-    mb_draw = ImageDraw.Draw(mock_bg)
-    # Bright patch simulating speaker shirt or background object
-    mb_draw.rectangle([pv_x0 + 440, pv_y0 + 130, pv_x0 + 640, pv_y0 + 260], fill=(220, 225, 235, 255))
-    mb_draw.rectangle([pv_x0 + 220, pv_y0 + 130, pv_x0 + 440, pv_y0 + 260], fill=(30, 35, 45, 255))
-
-    font_lobster = get_font("Lobster-Regular.ttf", 46)
-    font_anton = get_font("Anton-Regular.ttf", 74)
-
-    cx = width // 2
-    support_text = "making words"
-    anchor_text = "STAND OUT"
-
-    sb = font_lobster.getbbox(support_text)
-    sw = sb[2] - sb[0]
-
-    ab = font_anton.getbbox(anchor_text)
-    aw = ab[2] - ab[0]
-
-    y_sup = pv_y0 + 75
-    y_anc = pv_y0 + 140
-
-    # Draw Lobster support
-    draw.text((cx - sw // 2, y_sup), support_text, fill=(255, 255, 255), font=font_lobster)
-
-    # For the anchor word, show difference blending simulation
-    # White over dark turns white; white over light turns dark inverted
-    # Half of STAND OUT is on dark (white letters), half on light (black letters)
-    draw.text((cx - aw // 2, y_anc), anchor_text, fill=(255, 255, 255), font=font_anton)
-    # Invert on the light patch
-    draw_rounded_card(draw, (pv_x0 + 460, y_anc + 5, pv_x0 + 710, y_anc + 75), radius=4, fill=(240, 244, 248, 255))
-    draw.text((cx - aw // 2, y_anc), anchor_text, fill=(15, 17, 23), font=font_anton)
-
-    # Difference blend indicator
-    draw.line([(pv_x0 + 460, y_anc - 15), (pv_x0 + 460, y_anc + 95)], fill=(234, 179, 8, 200), width=2)
-    draw.text((pv_x0 + 465, y_anc - 30), "Difference Inversion Boundary", fill=(254, 240, 138), font=get_font("Inter_24pt-SemiBold.ttf", 11))
-
-    # Safe line
-    draw.line([(pv_x0 + 20, pv_y1 - 30), (pv_x1 - 20, pv_y1 - 30)], fill=(34, 197, 94, 70), width=1)
-    draw.text((pv_x0 + 30, pv_y1 - 24), "Milo Revision 5 • Keyword Difference Blend • Solid White Lobster Support", fill=(148, 163, 184), font=get_font("Inter_24pt-Regular.ttf", 10))
-
-    img.save(OUTPUT_DIR / "template_milo.png", "PNG")
-    print("Saved template_milo.png")
-
-
-def render_normal_showcase():
-    width, height = 900, 520
-    img = create_gradient(width, height, (18, 18, 24), (10, 10, 14))
-    draw = ImageDraw.Draw(img)
-
-    draw_rounded_card(draw, (20, 20, width - 20, height - 20), radius=16, fill=(16, 17, 23, 240), outline=(45, 55, 72, 160), width=1)
-
-    draw.text((50, 46), "MODE: NORMAL SUBTITLES", fill=(255, 255, 255), font=get_font("Inter_24pt-Bold.ttf", 20))
-    draw_rounded_card(draw, (325, 44, 435, 72), radius=10, fill=(34, 197, 94, 40), outline=(34, 197, 94, 160))
-    draw.text((340, 50), "VERSION 2", fill=(187, 247, 208), font=get_font("Inter_24pt-SemiBold.ttf", 11))
-
-    draw.text((50, 80), "Restrained body typography in Inter SemiBold at fixed phone-readable sizes with safe placement", fill=(148, 163, 184), font=get_font("Inter_24pt-Regular.ttf", 14))
-
-    pv_x0, pv_y0, pv_x1, pv_y1 = 50, 120, width - 50, height - 60
-    draw_rounded_card(draw, (pv_x0, pv_y0, pv_x1, pv_y1), radius=12, fill=(9, 10, 14, 255), outline=(30, 41, 59, 200))
-
-    font_normal = get_font("Inter_24pt-SemiBold.ttf", 36)
-    sub_text1 = "Clear, phone-readable captions"
-    sub_text2 = "strictly inside platform safe zones"
-
-    cx = width // 2
-    b1 = font_normal.getbbox(sub_text1)
-    w1 = b1[2] - b1[0]
-    b2 = font_normal.getbbox(sub_text2)
-    w2 = b2[2] - b2[0]
-
-    y1 = pv_y1 - 150
-    y2 = pv_y1 - 95
-
-    # Contrast backing box
-    pad_x, pad_y = 16, 8
-    draw_rounded_card(draw, (cx - w1 // 2 - pad_x, y1 - pad_y, cx + w1 // 2 + pad_x, y1 + (b1[3] - b1[1]) + pad_y), radius=6, fill=(0, 0, 0, 160))
-    draw_rounded_card(draw, (cx - w2 // 2 - pad_x, y2 - pad_y, cx + w2 // 2 + pad_x, y2 + (b2[3] - b2[1]) + pad_y), radius=6, fill=(0, 0, 0, 160))
-
-    draw.text((cx - w1 // 2, y1), sub_text1, fill=(255, 255, 255), font=font_normal)
-    draw.text((cx - w2 // 2, y2), sub_text2, fill=(255, 255, 255), font=font_normal)
-
-    # Safe boundaries
-    draw.line([(pv_x0 + 40, pv_y1 - 40), (pv_x1 - 40, pv_y1 - 40)], fill=(34, 197, 94, 120), width=1)
-    draw.line([(pv_x0 + 40, pv_y0 + 40), (pv_x0 + 40, pv_y1 - 40)], fill=(34, 197, 94, 60), width=1)
-    draw.line([(pv_x1 - 40, pv_y0 + 40), (pv_x1 - 40, pv_y1 - 40)], fill=(34, 197, 94, 60), width=1)
-    draw.text((pv_x0 + 50, pv_y1 - 32), "Bottom-Center Safe Anchor • 5% Portrait / 6.7% Landscape Height", fill=(134, 239, 172), font=get_font("Inter_24pt-Regular.ttf", 10))
-
-    img.save(OUTPUT_DIR / "template_normal.png", "PNG")
-    print("Saved template_normal.png")
+    block = max(plan["captions"], key=lambda c: (accented(c), len(c["words"])))
+    frame = OUTPUT_DIR / f"template_{template.replace('-subtitle', '')}.png"
+    subprocess.run([get_ffmpeg_exe(), "-y", "-loglevel", "error", "-ss", f"{block['end'] - .05:.3f}",
+                    "-i", str(output), "-frames:v", "1", "-vf", "scale=900:-2", str(frame)], check=True)
+    print(f"Saved {frame.name}")
 
 
 def render_architecture_overview():
@@ -423,9 +260,8 @@ def render_architecture_overview():
 
 if __name__ == "__main__":
     render_hero_banner()
-    render_redline_showcase()
-    render_sara_showcase()
-    render_milo_showcase()
-    render_normal_showcase()
+    with tempfile.TemporaryDirectory() as work:
+        for template, text in TEMPLATE_EXAMPLES.items():
+            render_template_showcase(template, text, Path(work))
     render_architecture_overview()
     print("All README assets generated successfully in docs/images/")

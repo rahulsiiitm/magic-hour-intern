@@ -121,17 +121,34 @@ NORMAL is a product mode; CREATIVE renders one explicitly selected template.
 
 ### Visual Examples
 
+Each example is a frame from a real render: the production CLI on a plain
+synthetic background with fixed timed words
+(`python -m scripts.showcase.generate_readme_assets`).
+
 #### Redline Kinetic (Revision 8)
-*Face-side kinetic placement with acoustic stress keyword highlighted in Motorsport Red (`#FF2B00`).*
+*Face-side kinetic support/hero text. The Motorsport Red (`#FF2B00`) hero word
+follows acoustic stress in real speech, so this silent example shows no hero.*
 ![Redline Kinetic Template](docs/images/template_redline_kinetic.png)
 
 #### Sara (Revision 3)
 *Balanced-row serif typography in IM Fell English with Champagne Gold emphasis and a crisp shadow.*
 ![Sara Template](docs/images/template_sara.png)
 
-#### Milo (Revision 5)
-*Playful Lobster cursive support around a bold Anton anchor on the phrase's most meaningful word, in solid white.*
+#### Milo
+*Lobster support around a solid white Anton anchor on the phrase's most meaningful word.*
 ![Milo Template](docs/images/template_milo.png)
+
+#### Ezra
+*Left-aligned Inter lines around one meaningful isolated Playfair Display word.*
+![Ezra Template](docs/images/template_ezra.png)
+
+#### Pastor
+*Yellow Anton headlines over white support, on about one block in three.*
+![Pastor Template](docs/images/template_pastor.png)
+
+#### Glow Script
+*A glowing white Inter line with a Dancing Script Bold hero word.*
+![Glow Script Template](docs/images/template_glow_script.png)
 
 #### Normal Subtitles (Version 2)
 *Clean, phone-readable Inter SemiBold body typography strictly bounded by platform safe zones.*
@@ -271,6 +288,11 @@ Studio runs one job at a time with eight waiting slots and a 30-minute timeout.
 Use `--job-timeout SECONDS` to change the running limit. Cancellation stops the
 worker process and its encoder children. See [integration](docs/INTEGRATION.md)
 for execution, logging and cache configuration.
+
+**Google Colab.** [`notebooks/Magic_Hour_Dynamic_Subtitles_Demo.ipynb`](notebooks/Magic_Hour_Dynamic_Subtitles_Demo.ipynb)
+installs the project (from `requirements-colab.txt`), uploads a video, picks a
+template and renders it on a Colab GPU. The repository is private, so add a
+GitHub token with read access as the Colab secret `GH_TOKEN` first.
 
 Run `python -m magic_hour_subtitles --help` for every option.
 
