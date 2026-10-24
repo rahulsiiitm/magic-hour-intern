@@ -187,8 +187,7 @@ false positives on textured footage and missed short/stylized text alongside
 matched before/after placement. Zero off-frame glyphs does not certify face
 safety or human visual acceptance.
 
-The cleanup chunker comparison uses reconstructed timed words from all eight
-canonical CreativePlans. Every clip has different greedy/phrase-aware segmentation;
-retain both implementations and the feature flag. Reproduce the comparison with
-`python -m scripts.diagnostics.audit_chunkers --plans benchmarks/generated/<date>/canonical`
-after the production benchmark, which writes its run there by default.
+The chunker comparison (greedy vs the global phrase chunker, on timed words
+from all eight canonical CreativePlans) settled on greedy; the phrase chunker
+and its comparison tooling are retired. The measured numbers are recorded in
+[INTEGRATION.md](INTEGRATION.md#fixed-behavior-defaults).

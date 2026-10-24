@@ -324,15 +324,13 @@ their inherited values materialized first.
 
 Deferred migrations, each blocked on separately approved behavior evidence:
 
-1. **Chunkers:** greedy and phrase-aware chunking give different captions on
-   every dedicated clip; both stay until a behavior migration is approved.
-2. **Placement:** `legacy` stays the default; `spatiotemporal` is blocked by
+1. **Placement:** `legacy` stays the default; `spatiotemporal` is blocked by
    forbidden collisions on the ASUS clip.
-3. **Preset data:** see above.
-4. **Renderer/config snapshots:** `style_v1/v2/v3` and internal
+2. **Preset data:** see above.
+3. **Renderer/config snapshots:** `style_v1/v2/v3` and internal
    classic/editorial/polished branches remain until unsealed-replay
    equivalence fixtures exist; sealed replay stays authoritative.
-5. **Benchmark tooling:** some helpers still accept historical metadata names.
+4. **Benchmark tooling:** some helpers still accept historical metadata names.
 
 The retired short-form renderer and evaluation-only DesignSystem executor are
 removed. Active podcast format/placement/stability policies remain in the common

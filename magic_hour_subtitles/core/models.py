@@ -728,9 +728,6 @@ class PipelineConfig:
     style_v1: bool = False
     style_v2: bool = False
     style_v3: bool = False
-    # Opt-in: use the global phrase chunker (phrase_chunker.py) instead of the greedy one.
-    # Only active when style_v3=True.  Does not affect any other pipeline.
-    phrase_aware_chunking: bool = False
     # None preserves the legacy flow; a category explicitly enables policy routing.
     content_category: ContentCategory | str | None = None
     # Explicit content format profile; overrides automatic classification.

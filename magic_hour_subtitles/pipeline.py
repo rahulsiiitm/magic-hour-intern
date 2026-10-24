@@ -1042,25 +1042,6 @@ def _segment_caption_group(run: _PipelineRun, words: list[Word]) -> list[Caption
                 captions, max_words=template_selection.template.max_block_words)
             from magic_hour_subtitles._2_speech.caption_chunker import _merge_flashing_clause_blocks
             captions = _merge_flashing_clause_blocks(captions, max_chars)
-    elif style_behavior.progressive_reveal and run.config.phrase_aware_chunking:
-        # Global phrase chunker: DP optimisation over candidate chunks.
-        from magic_hour_subtitles._2_speech.phrase_chunker import phrase_chunk_words
-        line_count = lambda caption: chunk_engine.dynamic_line_count(
-            analyze_captions([caption], **analysis_options)[0]
-        )
-        captions = phrase_chunk_words(
-            words,
-            portrait=portrait,
-            measure_width=chunk_engine.measure_words_width,
-            safe_width=float(chunk_engine.area_width),
-            line_count=line_count,
-            max_lines=resolved_layout.max_lines,
-        )
-        captions = fit_captions_to_line_limit(
-            captions,
-            max_lines=resolved_layout.max_lines,
-            line_count=line_count,
-        )
     else:
         captions = chunk_words(
             words, portrait=portrait,

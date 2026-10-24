@@ -37,7 +37,6 @@ from magic_hour_subtitles._2_speech.alignment import align_words
 from magic_hour_subtitles.core.models import Word
 from magic_hour_subtitles._2_speech.transcript_normalizer import normalize_numeric_words, normalize_transcript_words
 from magic_hour_subtitles._2_speech.caption_chunker import chunk_words
-from magic_hour_subtitles._2_speech.phrase_chunker import phrase_chunk_words
 from magic_hour_subtitles._0_media.ffmpeg import get_video_info
 
 

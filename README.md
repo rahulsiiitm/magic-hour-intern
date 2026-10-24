@@ -74,7 +74,7 @@ speech can run interleaved; everything downstream consumes the sealed plan.
 
 ### Layer 2: Speech (`magic_hour_subtitles/_2_speech`)
 - Local transcription with faster-whisper, transcript normalization and forced word alignment with drift guarding.
-- Greedy and phrase-aware chunking, prominence and optional acoustic prosody extraction.
+- Greedy and clause-character chunking, prominence and optional acoustic prosody extraction.
 
 ### Layer 3: Creative (`magic_hour_subtitles/_3_creative`)
 - Subsystems: `style/` (template registry, style presets, readability, specialized treatments), `palette/` (color schemes), `motion/` (keyframe motion engine), `placement/` (face-side epochs, reading lines, scene-cut detection, safe boundaries), `typography/` (font library, pairing contracts), `planning/` (contextual compiler), and `semantics/`.
@@ -343,8 +343,7 @@ ignored locations such as `benchmarks/generated/`.
 
 ### Phase 4: Speech Robustness
 - [x] Drift-guarded alignment for music and sound effects
-- [ ] Consolidate greedy and phrase-aware chunking behind an approved behavior
-      migration
+- [x] Retire the unpromoted global phrase chunker (greedy measured better)
 
 ### Phase 5: Cleanup and Migrations
 - [ ] Move old preset and saved-artifact loading to an explicit boundary
