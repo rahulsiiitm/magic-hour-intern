@@ -1,4 +1,4 @@
-"""Focused deterministic tests for Podcast Placement V1.1 candidate."""
+"""Focused deterministic tests for shot-stable podcast placement."""
 from dataclasses import replace
 import pytest
 
@@ -7,8 +7,9 @@ from magic_hour_subtitles.core.models import (
 )
 from magic_hour_subtitles._3_creative.placement.podcast_placement import (
     BOTTOM_CENTER_SAFE, LEFT_MIDDLE, RIGHT_MIDDLE,
-    PodcastPlacementPlanner, PodcastStabilityConfig, trim_post_speech_tails_at_cuts
+    PodcastPlacementPlanner, PodcastStabilityConfig,
 )
+from magic_hour_subtitles._4_layout.temporal import trim_post_speech_tails_at_cuts
 from test_podcast_placement import _make_frame_analysis, _make_plan
 
 
@@ -39,7 +40,7 @@ def test_zero_sample_caption_borrows_nearby_valid_sample(video_info, layout_conf
     # Person is on the right side (.75), so LEFT_MIDDLE is safe.
     planner = PodcastPlacementPlanner(
         video_info, layout_config,
-        stability=PodcastStabilityConfig(enable_v1_1=True, max_borrow_sample_distance_seconds=0.50)
+        stability=PodcastStabilityConfig(max_borrow_sample_distance_seconds=0.50)
     )
     plan = _make_plan("One", 0.2, 0.3)
     frame = _make_fa(0.5, 0, [(0.75, 0.5, 0.3, 0.8)], person_confidence=0.95)
@@ -55,7 +56,7 @@ def test_sample_too_far_is_rejected(video_info, layout_config):
     # Nearest frame is at 1.0s (distance 0.85s > 0.50s).
     planner = PodcastPlacementPlanner(
         video_info, layout_config,
-        stability=PodcastStabilityConfig(enable_v1_1=True, max_borrow_sample_distance_seconds=0.50)
+        stability=PodcastStabilityConfig(max_borrow_sample_distance_seconds=0.50)
     )
     plan = _make_plan("One", 0.1, 0.2)
     frame = _make_fa(1.0, 0, [(0.75, 0.5, 0.3, 0.8)], person_confidence=0.95)
@@ -71,7 +72,7 @@ def test_sample_across_cut_is_rejected(video_info, layout_config):
     # Cut occurs at 0.55s between the frame and caption.
     planner = PodcastPlacementPlanner(
         video_info, layout_config,
-        stability=PodcastStabilityConfig(enable_v1_1=True, max_borrow_sample_distance_seconds=0.50)
+        stability=PodcastStabilityConfig(max_borrow_sample_distance_seconds=0.50)
     )
     plan = _make_plan("One", 0.6, 0.7)
     frame = _make_fa(0.5, 0, [(0.75, 0.5, 0.3, 0.8)], person_confidence=0.95)
@@ -88,7 +89,7 @@ def test_recent_reliable_anchor_survives_temporary_detector_uncertainty(video_in
     # Anchor LEFT_MIDDLE should be retained.
     planner = PodcastPlacementPlanner(
         video_info, layout_config,
-        stability=PodcastStabilityConfig(enable_v1_1=True, max_stale_evidence_seconds=2.0)
+        stability=PodcastStabilityConfig(max_stale_evidence_seconds=2.0)
     )
     plan0 = _make_plan("First phrase", 0.0, 1.0)
     plan1 = _make_plan("Second phrase", 1.2, 2.0)
@@ -110,7 +111,7 @@ def test_stale_evidence_eventually_falls_back(video_info, layout_config):
     # Stale evidence window expired, so it must fall back to bottom-center.
     planner = PodcastPlacementPlanner(
         video_info, layout_config,
-        stability=PodcastStabilityConfig(enable_v1_1=True, max_stale_evidence_seconds=2.0)
+        stability=PodcastStabilityConfig(max_stale_evidence_seconds=2.0)
     )
     plan0 = _make_plan("First phrase", 0.0, 1.0)
     plan1 = _make_plan("Delayed phrase", 4.0, 5.0)
@@ -131,7 +132,7 @@ def test_reliable_unsafe_evidence_escapes_immediately(video_info, layout_config)
     # LEFT_MIDDLE becomes unsafe, so it must immediately escape to RIGHT_MIDDLE!
     planner = PodcastPlacementPlanner(
         video_info, layout_config,
-        stability=PodcastStabilityConfig(enable_v1_1=True, max_stale_evidence_seconds=2.0)
+        stability=PodcastStabilityConfig(max_stale_evidence_seconds=2.0)
     )
     plan0 = _make_plan("First phrase", 0.0, 1.0)
     plan1 = _make_plan("Second phrase", 1.2, 2.0)
@@ -194,15 +195,3 @@ def test_no_cut_means_existing_hold_unchanged():
     assert len(records) == 0
 
 
-def test_existing_v1_behavior_unchanged_when_v1_1_disabled(video_info, layout_config):
-    # When enable_v1_1 is False (default), a zero-sample caption falls back to bottom-center.
-    planner_v1 = PodcastPlacementPlanner(
-        video_info, layout_config,
-        stability=PodcastStabilityConfig(enable_v1_1=False)
-    )
-    plan = _make_plan("One", 0.2, 0.3)
-    frame = _make_fa(0.5, 0, [(0.75, 0.5, 0.3, 0.8)], person_confidence=0.95)
-
-    _, decisions_v1 = planner_v1.plan_placements([plan], [frame])
-    assert decisions_v1[0].final_placement == BOTTOM_CENTER_SAFE
-    assert decisions_v1[0].fallback_reason == "no_visual_samples"

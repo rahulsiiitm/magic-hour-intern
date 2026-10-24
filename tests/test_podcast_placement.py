@@ -243,7 +243,7 @@ class TestPodcastPlacement(unittest.TestCase):
             _make_frame_analysis(t, i, [(0.25, 0.5, 0.35, 0.70)])
             for i, t in enumerate((1.5, 2.0, 2.5))
         ]
-        stability = PodcastStabilityConfig(enable_v1_1=True)
+        stability = PodcastStabilityConfig()
         baseline, baseline_decisions = PodcastPlacementPlanner(
             self.video, self.layout, category="podcast-interview", stability=stability,
         ).plan_placements([plan], frames)
@@ -267,7 +267,7 @@ class TestPodcastPlacement(unittest.TestCase):
         ]
         planner = PodcastPlacementPlanner(
             self.video, self.layout, category="podcast-interview",
-            stability=PodcastStabilityConfig(enable_v1_1=True),
+            stability=PodcastStabilityConfig(),
             speaker_adjacent=True,
         )
         placements, decisions = planner.plan_placements([plan], frames)
@@ -286,7 +286,7 @@ class TestPodcastPlacement(unittest.TestCase):
         ]
         planner = PodcastPlacementPlanner(
             self.video, self.layout, category="podcast-interview",
-            stability=PodcastStabilityConfig(enable_v1_1=True),
+            stability=PodcastStabilityConfig(),
             speaker_adjacent=True,
         )
         _, decisions = planner.plan_placements([plan], frames)
@@ -302,7 +302,7 @@ class TestPodcastPlacement(unittest.TestCase):
         ]
         planner = PodcastPlacementPlanner(
             self.video, self.layout, category="podcast-interview",
-            stability=PodcastStabilityConfig(enable_v1_1=True),
+            stability=PodcastStabilityConfig(),
             speaker_adjacent=True,
         )
         near_face = planner._speaker_adjacent_coordinate(LEFT_MIDDLE, (280, 70), frames)
@@ -333,7 +333,7 @@ class TestPodcastPlacement(unittest.TestCase):
         ]
         planner = PodcastPlacementPlanner(
             self.video, self.layout, category="podcast-interview",
-            stability=PodcastStabilityConfig(enable_v1_1=True),
+            stability=PodcastStabilityConfig(),
             speaker_adjacent=True,
         )
         _, decisions = planner.plan_placements(plans, first + second)
@@ -352,7 +352,7 @@ class TestPodcastPlacement(unittest.TestCase):
         ]
         planner = PodcastPlacementPlanner(
             self.video, self.layout, category="podcast-interview",
-            stability=PodcastStabilityConfig(enable_v1_1=True),
+            stability=PodcastStabilityConfig(),
             speaker_adjacent=True,
         )
         _, decisions = planner.plan_placements(plans, frames)

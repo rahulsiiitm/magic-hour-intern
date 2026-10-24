@@ -1394,7 +1394,7 @@ def _plan_legacy_placements(run: _PipelineRun) -> None:
             video_info,
             resolved_layout,
             category=ContentCategory.PODCAST_INTERVIEW.value,
-            stability=PodcastStabilityConfig(enable_v1_1=True),
+            stability=PodcastStabilityConfig(),
             speaker_adjacent=podcast_format is PodcastFormat.LONG_FORM,
             occupancy_track=occupancy_track,
         )
@@ -1402,7 +1402,7 @@ def _plan_legacy_placements(run: _PipelineRun) -> None:
             run.plans, analyses, placement_engine
         )
         run.placement_plans = podcast_plans
-        run.planner_type = "podcast-v1.1-long-form-adjacent" if podcast_format is PodcastFormat.LONG_FORM else "podcast-v1.1-short-form"
+        run.planner_type = "podcast-long-form-adjacent" if podcast_format is PodcastFormat.LONG_FORM else "podcast-short-form"
     elif getattr(config, "layer3_placement", False) and not (
         template_selection and template_selection.template.preferred_regions
     ):

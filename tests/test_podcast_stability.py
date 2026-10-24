@@ -96,7 +96,7 @@ def test_render_geometry_and_deterministic_pipeline_contract(planner):
 
 
 def test_wide_captions_stay_inside_margins(planner):
-    coordinates, _ = planner.v1_metrics([], (1000,100))
+    coordinates, _ = planner.anchor_metrics([], (1000,100))
     for rect in coordinates.values():
         assert rect.x >= planner.layout.margin_x
         assert rect.x+rect.width <= planner.video.width-planner.layout.margin_x
@@ -122,10 +122,3 @@ def test_uncertain_composition_keeps_observed_safe_anchor(planner):
     _, decisions = planner.plan_placements(plans,frames)
     assert [d.final_placement for d in decisions] == [LEFT_MIDDLE]*3
     assert decisions[1].selection_reason == "uncertain_composition_retained"
-
-
-def test_missing_after_safe_placement_falls_back(planner):
-    plans = [_make_plan("Probe",0,1), _make_plan("Probe",1,2)]
-    frames = [_make_frame_analysis(.5,0,[(.75,.5,.3,.8)]), _make_frame_analysis(1.5,1,[])]
-    _, decisions = planner.plan_placements(plans,frames)
-    assert [d.final_placement for d in decisions] == [LEFT_MIDDLE,BOTTOM_CENTER_SAFE]
