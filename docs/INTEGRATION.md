@@ -58,6 +58,10 @@ final_path = run_pipeline(config)
   Different supplied speaker IDs are hard caption boundaries, including during
   short-caption merging. Detected shot cuts and explicit dialogue markers also
   partition caption groups; this is not acoustic diarization of off-screen voices.
+  A cut inside a sentence splits it only when the clause fragments on both
+  sides last at least 0.8 s (`chunking_rules.MIN_CUT_GROUP_SECONDS`); a cut
+  after clause punctuation always splits. Fast edits such as trailers otherwise
+  flash one-word captions.
   Words must be non-empty and ordered with
   `0 <= start <= end`, otherwise a `ValueError` names the offending word. The
   words are still acoustically aligned to the audio (English), but they are

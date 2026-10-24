@@ -602,13 +602,35 @@ def test_speaker_boundary_survives_all_chunkers_and_micro_merges():
 
 def test_shot_boundary_partitions_words_before_caption_merging():
     from magic_hour_subtitles._2_speech.chunking_rules import split_utterances
-    words = [Word("hello", .1, .3), Word("there", .3, .5), Word("thank", .5, .7), Word("you", .7, .9)]
-    groups = split_utterances(words, [.5])
+    words = [Word("hello", .1, .5), Word("there", .5, 1.0), Word("thank", 1.0, 1.5), Word("you", 1.5, 2.0)]
+    groups = split_utterances(words, [1.0])
     assert groups == [words[:2], words[2:]]
     assert split_utterances(words) == [words]
 
 
+def test_cut_does_not_leave_an_unreadably_short_sentence_fragment():
+    from magic_hour_subtitles._2_speech.chunking_rules import split_utterances
+    # Trailer edit: "But / then I / start feeling like" across two quick cuts.
+    words = [Word("But", 27.96, 28.43), Word("then", 28.48, 28.59), Word("I", 28.64, 28.73),
+             Word("start", 28.93, 29.2), Word("feeling", 29.2, 29.45), Word("like", 29.45, 29.68)]
+    assert split_utterances(words, [28.45, 28.9]) == [words]
+
+
+def test_cut_after_a_finished_sentence_always_splits():
+    from magic_hour_subtitles._2_speech.chunking_rules import split_utterances
+    words = [Word("Hey!", 27.14, 27.32), Word("But", 27.96, 28.43), Word("then", 28.48, 29.1)]
+    assert split_utterances(words, [27.5]) == [words[:1], words[1:]]
+
+
 def test_scene_cut_inside_early_word_does_not_attach_it_to_previous_speaker():
     from magic_hour_subtitles._2_speech.chunking_rules import split_utterances
-    words = [Word("them", .38, .57), Word("I'd", .60, 1.13), Word("say", 1.14, 1.26)]
-    assert split_utterances(words, [.85]) == [words[:1], words[1:]]
+    words = [Word("to", -.3, -.1), Word("them", .38, .57), Word("I'd", .60, 1.13), Word("say", 1.14, 1.66)]
+    assert split_utterances(words, [.85]) == [words[:2], words[2:]]
+
+
+def test_clause_char_blocks_do_not_strand_the_last_word():
+    from magic_hour_subtitles._2_speech.caption_chunker import chunk_clause_char_blocks
+    words = [Word(t, i * .4, i * .4 + .35) for i, t in enumerate("Though I have to say goodbye.".split())]
+    blocks = chunk_clause_char_blocks(words, min_chars=0, max_chars=26)
+    assert len(blocks) == 2 and len(blocks[-1].words) > 1
+    assert [w for b in blocks for w in b.words] == words

@@ -304,7 +304,8 @@ def chunk_clause_char_blocks(words: list[Word], *, min_chars: int, max_chars: in
     A tail too short on its own joins the current block. Engineering guards
     beyond the reference: dotted abbreviations do not end clauses mid-sentence,
     a cut avoids leaving a phrase-opening word ("the", "and") at a block end
-    when another valid cut exists, and a block that would flash for less than
+    when another valid cut exists, a clause never ends on a one-word block
+    when another cut exists, and a block that would flash for less than
     ``MIN_CLAUSE_DISPLAY_SECONDS`` joins a neighbour within ``max_chars``.
     Word objects and timestamps are unchanged.
     """
@@ -344,6 +345,8 @@ def chunk_clause_char_blocks(words: list[Word], *, min_chars: int, max_chars: in
                 else:
                     # Without boundary scores the last valid cut wins.
                     valid = [k for k in range(low, high + 1) if weight(clause, k, n) >= min_chars]
+                    # Never strand a clause's last word ("…to say | goodbye.").
+                    valid = [k for k in valid if n - k != 1] or valid
                     strong = [k for k in valid
                               if normalize_chunk_token(clause[k - 1].text) not in PHRASE_OPENING_WORDS]
                     end = (strong or valid)[-1] if valid else n

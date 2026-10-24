@@ -724,8 +724,9 @@ def _capitalize_opening_word(run: _PipelineRun) -> None:
     words = run.words
     if (run.config.language.lower().startswith("en")
             and run.config.timed_words_path is None and run.config.transcript_path is None):
-        from magic_hour_subtitles._2_speech.transcript_normalizer import normalize_sentence_case
-        words = normalize_sentence_case(words)
+        from magic_hour_subtitles._2_speech.transcript_normalizer import (normalize_sentence_case,
+                                                                          punctuate_lyric_lines)
+        words = normalize_sentence_case(punctuate_lyric_lines(words))
         run.words = words
     if run.style_behavior.progressive_reveal and words:
         # Capitalize the first alphabetic character, preserving acronyms and

@@ -388,3 +388,26 @@ def test_short_word_cannot_absorb_a_measured_silent_pause():
     assert abs(result[1].start - .7) <= .015
     assert result[1].asr_start == .25 and result[1].end == .95
     assert result[1].alignment_source == 'speech-band-attack/ctc-evidence'
+
+
+def test_whisper_onset_cannot_lead_confident_ctc_evidence():
+    import magic_hour_subtitles._2_speech.alignment as alignment
+    audio = np.zeros(16000)
+    # Connected speech: Whisper starts "I" 430 ms before its letter evidence.
+    asr = [Word("But", .10, .50, asr_start=.10, asr_end=.50),
+           Word("I", .50, .90, asr_start=.50, asr_end=.90)]
+    ctc = [Word("But", .12, .45, asr_start=.10, asr_end=.50, alignment_score=.9),
+           Word("I", .93, .98, asr_start=.50, asr_end=.90, alignment_score=.9)]
+    processor = SimpleNamespace(tokenizer=SimpleNamespace(get_vocab=lambda: {}))
+    model = SimpleNamespace(config=SimpleNamespace(pad_token_id=0))
+    with patch('faster_whisper.audio.decode_audio', return_value=audio), \
+         patch.object(alignment, '_load_aligner', return_value=(processor, model)), \
+         patch.object(alignment, '_emissions', return_value=(np.zeros((1, 2)), np.array([0.]), .02)), \
+         patch.object(alignment, '_audio_time_offset', return_value=0.), \
+         patch.object(alignment, '_align_drift_guarded', return_value=ctc), \
+         patch.object(alignment, '_refine_onsets_after_pauses', return_value=ctc):
+        result = alignment.align_words('fixture.wav', asr)
+    assert result[0].start == .10  # within the allowed lead: Whisper onset kept
+    assert abs(result[1].start - .83) < 1e-9
+    assert result[1].alignment_source == 'ctc-capped-whisper-onset'
+    assert result[1].asr_start == .50

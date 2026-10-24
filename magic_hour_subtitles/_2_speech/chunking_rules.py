@@ -25,17 +25,66 @@ def is_utterance_boundary(before: Word, after: Word) -> bool:
 
 
 def split_utterances(words: list[Word], boundary_times=()) -> list[list[Word]]:
-    """Partition word order at utterances and cuts, assigning straddlers by midpoint."""
+    """Partition word order at utterances and cuts, assigning straddlers by midpoint.
+
+    A cut only splits a sentence when the clause fragments it leaves on both
+    sides stay readable: a fragment shorter than MIN_CUT_GROUP_SECONDS (the
+    words after the last clause mark before the cut, or up to the first one
+    after it) joins across the cut. Fast edits such as trailers otherwise
+    flash one-word captions. Utterance boundaries and a cut right after clause
+    punctuation always split.
+    """
     from bisect import bisect_right
     cuts = sorted(boundary_times)
-    groups = []
+    groups, cut_only = [], []
     for word in words:
-        if (not groups or is_utterance_boundary(groups[-1][-1], word)
-                or bisect_right(cuts, (groups[-1][-1].start + groups[-1][-1].end) / 2)
-                   != bisect_right(cuts, (word.start + word.end) / 2)):
+        utterance = bool(groups) and is_utterance_boundary(groups[-1][-1], word)
+        crossed = bool(groups) and (bisect_right(cuts, (groups[-1][-1].start + groups[-1][-1].end) / 2)
+                                    != bisect_right(cuts, (word.start + word.end) / 2))
+        if not groups or utterance or crossed:
+            if groups:
+                cut_only.append(not utterance and not _ends_clause(groups[-1][-1]))
             groups.append([])
         groups[-1].append(word)
+    index = 0
+    while index < len(cut_only):
+        left, right = groups[index], groups[index + 1]
+        if cut_only[index] and min(_span(_tail_fragment(left)), _span(_head_fragment(right))) < MIN_CUT_GROUP_SECONDS:
+            groups[index:index + 2] = [left + right]
+            del cut_only[index]
+            index = max(0, index - 1)
+            continue
+        index += 1
     return groups
+
+
+MIN_CUT_GROUP_SECONDS = 0.8
+SENTENCE_MARKS = (".", "?", "!")
+CLAUSE_MARKS = (*SENTENCE_MARKS, ",", ";", ":")
+
+
+def _span(words: list[Word]) -> float:
+    return words[-1].end - words[0].start
+
+
+def _ends_clause(word: Word, marks=CLAUSE_MARKS) -> bool:
+    return word.text.rstrip("\"”’')").endswith(marks)
+
+
+def _tail_fragment(words: list[Word]) -> list[Word]:
+    """Words after the last clause mark (the piece a cut would strand)."""
+    for index in range(len(words) - 2, -1, -1):
+        if _ends_clause(words[index]):
+            return words[index + 1:]
+    return words
+
+
+def _head_fragment(words: list[Word]) -> list[Word]:
+    """Words up to and including the first clause mark."""
+    for index, word in enumerate(words):
+        if _ends_clause(word):
+            return words[:index + 1]
+    return words
 
 AVOID_END_WORDS = frozenset({
     "the", "a", "an", "and", "or", "but", "to", "of", "in", "for", "with",

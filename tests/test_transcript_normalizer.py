@@ -290,3 +290,22 @@ def test_numeric_and_acronym_normalization_cannot_cross_speakers():
     assert normalize_transcript_words(words) == words
     numbers = [Word("1,", 0, .1, speaker_id="a"), Word("000", .1, .2, speaker_id="b")]
     assert normalize_numeric_words(numbers) == numbers
+
+
+def test_unpunctuated_lyrics_end_each_capitalized_line():
+    from magic_hour_subtitles._2_speech.transcript_normalizer import punctuate_lyric_lines
+    text = ("Remember me Though I have to say goodbye Remember me Don't let it make you cry "
+            "For even if I'm far away I hold you in my heart").split()
+    words = [Word(t, i * .3, i * .3 + .25) for i, t in enumerate(text)]
+    result = " ".join(w.text for w in punctuate_lyric_lines(words))
+    assert result == ("Remember me. Though I have to say goodbye. Remember me. Don't let it make you cry. "
+                      "For even if I'm far away I hold you in my heart.")
+    assert [(w.start, w.end) for w in punctuate_lyric_lines(words)] == [(w.start, w.end) for w in words]
+
+
+def test_punctuated_speech_is_not_treated_as_lyrics():
+    from magic_hour_subtitles._2_speech.transcript_normalizer import punctuate_lyric_lines
+    text = ("If things don't work out, you can always come home. And come back a failure? "
+            "My name's Kiki, and I'm a witch. Do you think you can deliver this by tonight?").split()
+    words = [Word(t, i * .3, i * .3 + .25) for i, t in enumerate(text)]
+    assert punctuate_lyric_lines(words) == words

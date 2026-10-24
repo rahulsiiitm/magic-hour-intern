@@ -276,6 +276,10 @@ ONSET_MIN_PAUSE_SECONDS = .12
 ONSET_MAX_SHIFT_SECONDS = .25
 ONSET_MIN_RISE_DB = 15.
 ONSET_RISE_FRACTION = .3
+# Whisper word starts can run ahead of the sound in connected speech or
+# singing. A word with confident CTC letter evidence near its ASR span may
+# appear at most this far before that evidence.
+MAX_ONSET_LEAD_SECONDS = .1
 
 
 def _refine_onsets_after_pauses(words: list[Word], audio: np.ndarray, time_offset: float,
@@ -397,6 +401,12 @@ def align_words(audio_path: str | Path, words: list[Word], *, language: str = "e
                 and (i + 1 == len(decoded) or attack.start < decoded[i + 1].start)):
             decoded[i] = replace(decoded[i], start=attack.start, aligned_start=attack.start,
                                  alignment_source="speech-band-attack/ctc-evidence")
+            continue
+        capped = peak.start - MAX_ONSET_LEAD_SECONDS
+        if (peak.alignment_score >= .1 and decoded[i].start < capped
+                and peak.start <= end + time_offset + DRIFT_TOLERANCE_SECONDS and capped < decoded[i].end - .05):
+            decoded[i] = replace(decoded[i], start=capped, aligned_start=capped,
+                                 alignment_source="ctc-capped-whisper-onset")
     return decoded
 
 
