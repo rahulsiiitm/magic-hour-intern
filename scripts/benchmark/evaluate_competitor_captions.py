@@ -121,7 +121,6 @@ def _magic_hour_run(clip: dict[str, Any], output_dir: Path) -> dict[str, Any]:
         layout=LayoutConfig(),
         style_v3=True,
         dynamic_captions=True,
-        phrase_aware_chunking=True,
         placement_engine="spatiotemporal",
         placement_selector="temporal",
         caption_diagnostics=True,

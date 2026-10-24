@@ -202,10 +202,10 @@ model startup costs. Persistent model and vision caches can still be reused.
 Integrators get the behavior measured on the eight canonical clips on
 2026-10-15 (all eight exports passed integrity checks):
 
-- **Segmentation: greedy chunker (`phrase_aware_chunking=False`).** Phrase-aware
-  chunking had marginally fewer too-fast (181 vs 189) and too-brief (74 vs 77)
-  captions but nearly double the weak line endings (17 vs 9) over 377/383
-  captions, so it is not the default.
+- **Segmentation: greedy chunker** (templates with clause limits use clause
+  blocks). The global phrase chunker had marginally fewer too-fast (181 vs 189)
+  and too-brief (74 vs 77) captions but nearly double the weak line endings
+  (17 vs 9) over 377/383 captions; it was never promoted and has been removed.
 - **Placement: `legacy` engine.** `spatiotemporal` (temporal selector) cut face
   interference about tenfold, removed top/safe-area violations and halved
   oscillation, but recorded two forbidden source-text collisions on ASUS
@@ -213,8 +213,8 @@ Integrators get the behavior measured on the eight canonical clips on
   placement time. Promotion requires no forbidden-collision regression, so it
   remains opt-in (`placement_engine="spatiotemporal"`).
 
-Both measurements are reproducible with `audit_chunkers` and
-`evaluate_spatiotemporal_placement` (see [BENCHMARKING.md](BENCHMARKING.md)).
+The placement measurement is reproducible with `evaluate_spatiotemporal_placement`
+(see [BENCHMARKING.md](BENCHMARKING.md)).
 
 ### Determinism
 

@@ -80,7 +80,6 @@ def main(argv=None):
         whisper_device="cuda",
         whisper_compute_type="float16",
         style_v3=True,
-        phrase_aware_chunking=True,
         auto_classify_content=True,
         smart_placement=True,
         dynamic_captions=True,

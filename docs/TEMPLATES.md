@@ -59,7 +59,7 @@ timing and easing, word grouping and rhythm, and outlines/shadows/backgrounds.
 The reference is not reinterpreted or mixed with other styles.
 
 Magic Hour adapts only the engineering needed to run it on real content: ASR
-timing and alignment, phrase-aware chunking, text measurement and fitting,
+timing and alignment, caption chunking, text measurement and fitting,
 resolution/aspect handling, playable export, platform safe areas, deterministic
 CreativePlans/replay, and necessary readability/collision safeguards. Smart
 placement stays available but does not override the reference's composition.

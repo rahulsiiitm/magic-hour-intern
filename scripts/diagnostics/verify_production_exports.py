@@ -58,7 +58,6 @@ def run_export_and_verify():
         smart_placement=True,  # Normal mode should force this to False
         content_category=ContentCategory.PODCAST_INTERVIEW,
         style_v3=True,
-        phrase_aware_chunking=True,
     )
 
     t0 = time.perf_counter()
@@ -109,7 +108,6 @@ def run_export_and_verify():
         layer3_placement=True,
         content_category=ContentCategory.PODCAST_INTERVIEW,
         style_v3=True,
-        phrase_aware_chunking=True,
     )
 
     t0 = time.perf_counter()
@@ -165,7 +163,6 @@ def run_export_and_verify():
         layer3_placement=True,
         content_category=ContentCategory.PODCAST_INTERVIEW,
         style_v3=True,
-        phrase_aware_chunking=True,
     )
 
     t0 = time.perf_counter()

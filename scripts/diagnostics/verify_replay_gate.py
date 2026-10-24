@@ -163,7 +163,6 @@ def run_gate():
             layout=LayoutConfig(),
             style_v3=True,
             dynamic_captions=True,
-            phrase_aware_chunking=True,
             caption_diagnostics=False,
         )
 
