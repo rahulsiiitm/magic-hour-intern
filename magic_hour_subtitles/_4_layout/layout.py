@@ -508,7 +508,8 @@ def fit_caption_font_size(
     return current_size, diagnostics
 
 
-def approve_execution_geometry(states, plans, video, style, layout, *, fit_rest_only=False):
+def approve_execution_geometry(states, plans, video, style, layout, *, fit_rest_only=False,
+                               placed_by_template=False):
     """Final Layer 4 measurement after late typography/weight decisions.
 
     Layout states before this gate are provisional. One caption receives one
@@ -517,6 +518,9 @@ def approve_execution_geometry(states, plans, video, style, layout, *, fit_rest_
     ``fit_rest_only`` measures only fully opaque (rest) states, so an entrance
     that travels in from beyond the safe area is clipped by the frame, as in
     CSS, instead of shrinking the settled caption.
+    ``placed_by_template`` is for templates that position every glyph from a
+    measured reference (the lime card): their geometry is only checked to lie
+    inside the frame, never refitted, so no block is moved or resized.
     """
     from math import ceil, floor
     from magic_hour_subtitles._4_layout.text_measurement import measure_rendered_state_bounds
@@ -537,6 +541,14 @@ def approve_execution_geometry(states, plans, video, style, layout, *, fit_rest_
         groups.setdefault(caption_index, []).append(index)
     records = []
     for caption_index, indices in groups.items():
+        if placed_by_template:
+            bounds = [b for b in (measure_rendered_state_bounds(style, result[i]) for i in indices)
+                      if b is not None]
+            if (min(b[0] for b in bounds) < 0 or min(b[1] for b in bounds) < 0
+                    or max(b[2] for b in bounds) > video.width or max(b[3] for b in bounds) > video.height):
+                raise ValueError(f"Template-placed caption {caption_index} extends outside the frame")
+            records.append(dict(caption_index=caption_index, scale=1.0, dx=0, dy=0))
+            continue
         factor = 1.0
         measured = indices
         if fit_rest_only:

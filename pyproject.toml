@@ -27,6 +27,13 @@ magic-hour-subtitles = "magic_hour_subtitles.cli:main"
 
 [project.optional-dependencies]
 font-tools = ["fonttools>=4.0"]
+# The opt-in "sam2" person matte backend (_1_understanding/person_matte.py):
+# SAM 2.1 video tracking (Apache-2.0; pinned because the matte streams frames
+# into its predictor state) and BiRefNet edge matting (MIT; its model code
+# loads through transformers and needs timm/einops/kornia). Install sam2 with
+# SAM2_BUILD_CUDA=0 and --no-build-isolation so it builds against the existing
+# torch. Weights stay local in assets/models (see docs/TEMPLATES.md).
+person-matte = ["sam2==1.1.0", "timm>=1.0", "einops>=0.8", "kornia>=0.8"]
 test = [
     "pytest>=8.0",
 ]

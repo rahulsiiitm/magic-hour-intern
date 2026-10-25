@@ -13,8 +13,7 @@ Metrics, per sampled frame (``--fps``):
 - occlusion: share of keyword glyph area hidden by the person. Hidden glyphs
   cannot be seen in an export, so it is estimated identically for both: the
   card's visible glyph density (dark / (dark + lime) outside the person) times
-  the person area inside the card. For ours the exact per-word and worst-letter
-  shares recorded at planning time are reported too.
+  the person area inside the card.
 - onset lag: each card appearance minus the spoken onset of its word. Our card
   words come from the plan; competitor words come from ``--labels`` (a JSON
   list of {"time": appearance seconds, "word": "..."} read off the export).
@@ -206,20 +205,16 @@ def main(argv=None):
 
     words = word_onsets(plan, 0.)
     records = plan.execution_safety.get("keyword_cards", [])
-    shown = [c for c in records if c["mode"] != "SKIPPED"]
     ours_lags = []
-    for card in shown:
+    for card in records:
         appearance = min((s for s in report["ours"]["card_appearances"] if abs(s - card["start"]) <= .5),
                          key=lambda s: abs(s - card["start"]), default=None)
-        if appearance is not None:
-            ours_lags.append(dict(word=card["text"], word_onset=card["word_onset"], appearance=appearance,
-                                  lag=round(appearance - card["word_onset"], 3)))
+        value = None if appearance is None else lag(appearance, card["text"].split()[0], words)
+        ours_lags.append(dict(word=card["text"], appearance=appearance,
+                              lag=None if value is None else round(value, 3)))
     report["ours"]["onset_lags"] = ours_lags
-    report["ours"]["plan_cards"] = dict(shown=len(shown), skipped=len(records) - len(shown),
-        word_occluded_p90=summarise([c["word_occluded_p90"] for c in shown]),
-        letter_occluded_p90=summarise([c["letter_occluded_p90"] for c in shown]),
-        centered_word_occluded_p90=summarise([c["centered_word_occluded_p90"] for c in records]),
-        centered_letter_occluded_p90=summarise([c["centered_letter_occluded_p90"] for c in records]))
+    report["ours"]["plan_cards"] = dict(shown=len(records),
+        behind_subject=sum(c["mode"] == "BEHIND_SUBJECT" for c in records))
     if args.labels:
         labels = json.loads(args.labels.read_text(encoding="utf-8"))
         competitor_lags = []

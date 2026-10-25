@@ -1,75 +1,73 @@
-"""Lime keyword card: one or two spoken keywords on a huge card behind the speaker.
+"""Lime card: VEED's split caption, the phrase's opening words on a huge lime card.
 
-Experiment (template ``lime_card``). The subtitle line is planned, placed and
-contrast-approved like any reading-line template; this pass then adds a second,
-simultaneous layer to the approved states: a lime card (a resolved decoration
-line) carrying the block's most prominent word in huge black type. The keyword
-is duplicated: it stays in the subtitle line too.
+Experiment (template ``lime_card``), recreated from VEED's export of
+``assets/inputs/smriti_mandhana_emotions_interview_clip.mp4``. Each caption
+block is split in two simultaneous layers:
 
-Execution reuses the compositor's headline blocks. Card words are drawn flat
-(no shadow, outline or backplate) through ``card_states``; ``states`` lists the
-words clipped behind the person mask. Each card is placed where the person
-covers at most ``MAX_OCCLUDED_GLYPH_SHARE`` of its glyph area (largest size
-first). If no candidate achieves that, the whole card may be drawn in front
-of the speaker only where it covers no face or head; otherwise the phrase gets
-no card.
+- the card: the block's opening word (two words when the first is a short
+  lead such as "and", "i'm", "of"), lower case with its punctuation, in
+  near-black italic type on a lime rectangle behind the speaker;
+- the subtitle line: the rest of the block, plain white, bottom-centred,
+  shown whole for the phrase (no word-by-word reveal).
+
+Motion, measured frame by frame on the export: the card text appears dark
+("ghost") with the subtitle line; about 0.15 s later the lime rectangle wipes
+in from its right edge (quadratic ease-out over 0.136 s while sliding 5.8% of
+the frame width into place); everything cuts out with the phrase. The card is
+always drawn behind the person mask; letters it covers are simply hidden.
+
+Execution reuses the compositor's headline blocks: ``states`` lists the card
+word clipped behind the person, ``card_states`` draws it flat (no shadow,
+outline or backplate). The compositor mattes the speaker on every output
+frame at full resolution (``_1_understanding.person_matte``).
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
-from math import ceil, floor
+from math import ceil
 
-import numpy as np
-from PIL import Image, ImageDraw
-
-from magic_hour_subtitles._2_speech.prominence import _STRESS_MARGIN_WORDS
+from magic_hour_subtitles._2_speech.chunking_rules import AVOID_END_WORDS
 from magic_hour_subtitles.core.models import FontRole, RenderedWord, ResolvedDecorationLine, SubtitleState
 
-CARD_COLOR = "#B6FF3A"
-KEYWORD_COLOR = "#000000"
-KEYWORD_FONT_KEY = "library_inter_static_inter_28pt_blackitalic"
-# Legibility threshold, per letter: behind the speaker, no letter may lose more
-# than this share of its ink to the person mask (90th percentile over the
-# card's life). A whole-word share hides which letter is lost: on the template
-# windows 14% of the word was enough to erase an initial ("_mbition"), and
-# VEED's cards lose whole letters ("sp_cific"). A quarter of one letter keeps
-# every letter shape recognisable.
-MAX_OCCLUDED_GLYPH_SHARE = .25
-# Nominal keyword size and padding, as fractions of frame height / font size.
-KEYWORD_HEIGHT_RATIO = .34
-MIN_KEYWORD_HEIGHT_RATIO = .12
-CARD_PAD_X_EM = .14
-CARD_PAD_Y_EM = .07
-# Fraction of frame height above the card (VEED's card starts at about 13%).
-CARD_TOP_RATIO = .12
-MIN_CARD_SECONDS = .6
-# Without a legible behind-speaker fit, a card may be drawn in front only where
-# it covers no detected face/head (at most this share of the card, any sample);
-# otherwise the phrase has no card.
-MAX_FRONT_CARD_HEAD_SHARE = .01
-MASK_MIN_CONFIDENCE = .75
-MASK_DILATE, MASK_BLUR = 2, 5
-SAMPLE_FPS = 6.
-# Short words that read as one unit with the keyword after them ("i believe").
-LEAD_WORDS = frozenset({"i", "i'm", "of", "at", "so", "too", "not"})
-# Fillers, contractions and light verbs that carry no meaning on their own.
-NON_CARD_WORDS = frozenset({"yeah", "okay", "ok", "like", "kind", "lot", "thing", "things", "one",
-                            "say", "said", "get", "got", "took", "saw", "know", "mean", "actually",
-                            "can't", "don't", "didn't", "won't", "isn't", "wasn't", "it's", "that's",
-                            "you're", "i'm", "i've", "we're", "they're"})
-_STRIP = ".,!?;:\"“”‘…"
+CARD_COLOR = "#95FE1A"
+TEXT_COLOR = "#161616"
+CARD_FONT_KEY = "library_inter_static_inter_28pt_mediumitalic"
+# Geometry as fractions of the frame, measured on the 1282x720 export. The
+# largest card spans 11.1%-63.5% of the height and at most 77.5% of the width,
+# centred. Smaller cards keep the point 20% down that largest card fixed.
+MAX_CARD_WIDTH_RATIO = .775
+MAX_CARD_HEIGHT_RATIO = .524
+CARD_ANCHOR_RATIO = .111 + .2 * MAX_CARD_HEIGHT_RATIO
+CARD_ANCHOR_SHARE = .2
+# Card height and horizontal ink padding per font size; baseline position in the card.
+CARD_HEIGHT_EM = 1.05
+CARD_PAD_X_EM = .044
+CARD_BASELINE_SHARE = .70
+# Motion: ghost text first, then the wipe.
+WIPE_DELAY_SECONDS = .15
+WIPE_SECONDS = 4 / 30
+WIPE_SLIDE_RATIO = .058
+# Opening words too weak to stand alone take the next word with them, as VEED's
+# "i'm sure", "of course", "a lot", "the video": short words and function words.
+LEAD_MAX_LETTERS = 3
+LEAD_WORDS = AVOID_END_WORDS | frozenset({
+    "have", "has", "had", "were", "was", "are", "will", "would", "could", "should",
+    "because", "when", "what", "just", "then", "there", "some"})
+# Subtitle line, measured on the 1282x720 export: baseline 89.9% down the
+# frame (Inter x-height 4.7% of the height; the template's font size matches).
+SUBTITLE_BASELINE_RATIO = .899
+SUBTITLE_MAX_WIDTH_RATIO = .9
+_PUNCT = ".,!?;:\"“”‘’…"
 
 
 @dataclass(frozen=True)
 class CardChoice:
     caption_index: int
-    word_indices: tuple[int, ...]
+    word_count: int
     text: str
     start: float
     end: float
-    word_onset: float
-    score: float
 
 
 def sentence_case_words(words):
@@ -80,7 +78,7 @@ def sentence_case_words(words):
     result, sentence_start = [], True
     for word in words:
         text = word.text
-        bare = text.strip(_STRIP).lower()
+        bare = text.strip(_PUNCT).lower()
         if bare == "i" or bare.startswith(("i'", "i’")):
             text = text.replace("i", "I", 1)
         elif sentence_start and text[:1].isalpha():
@@ -90,264 +88,193 @@ def sentence_case_words(words):
     return result
 
 
-def keyword_font_path() -> str:
+def card_font_path() -> str:
     from magic_hour_subtitles._3_creative.typography.typography import FONT_REGISTRY
-    return str(FONT_REGISTRY[KEYWORD_FONT_KEY].path)
+    return str(FONT_REGISTRY[CARD_FONT_KEY].path)
 
 
-def choose_card_words(plans, word_prominence, states) -> list[CardChoice]:
-    """One card per caption block from its prominence winner, timed to speech.
+def card_head(texts: list[str]) -> int:
+    """How many opening words go on the card: one, or two after a short lead word."""
+    if not texts or not any(c.isalnum() for c in texts[0]):
+        return 0
+    first = texts[0].strip()
+    bare = first.strip(_PUNCT).lower()
+    if (len(texts) > 1 and (len(bare) <= LEAD_MAX_LETTERS or bare in LEAD_WORDS)
+            and not first.endswith(tuple(_PUNCT))):
+        return 2
+    return 1
 
-    Only content words qualify (not the words prominence treats as needing
-    extra stress evidence, "very", "will", "that", nor ``NON_CARD_WORDS``);
-    a block without one has no card.
 
-    Onset is the first card word's spoken start; the card leaves with its
-    phrase (the block's last subtitle state), never overlapping the next card.
-    """
+def choose_cards(plans, states) -> list[CardChoice]:
+    """One card per caption block, shown for the block's whole display interval."""
     starts = [plan.caption.start for plan in plans] + [float("inf")]
     choices = []
     for ci, plan in enumerate(plans):
-        words = plan.caption.words
-        scores = list(word_prominence[ci]) if ci < len(word_prominence or ()) else []
-        candidates = [s for s in scores if _clean(words[s.word_index].text)
-                      and _clean(words[s.word_index].text) not in _STRESS_MARGIN_WORDS | NON_CARD_WORDS
-                      and s.semantic_score > 0]
-        if not candidates:
+        texts = [w.text for w in plan.caption.words]
+        count = card_head(texts)
+        if not count:
             continue
-        best = max(candidates, key=lambda s: (s.selected, s.score))
-        indices = (best.word_index,)
-        lead = best.word_index - 1
-        if lead >= 0 and _clean(words[lead].text) in LEAD_WORDS and _clean(words[best.word_index].text) not in LEAD_WORDS:
-            indices = (lead, best.word_index)
-        text = " ".join(_clean(words[i].text) for i in indices)
-        phrase_end = max((s.end for s in states if starts[ci] <= s.start < starts[ci + 1]),
-                         default=plan.caption.end)
-        onset = words[indices[0]].start
-        choices.append(CardChoice(ci, indices, text, onset, max(phrase_end, onset + MIN_CARD_SECONDS),
-                                  onset, best.score))
-    result = []
-    for i, choice in enumerate(choices):
-        end = choice.end if i + 1 == len(choices) else min(choice.end, choices[i + 1].start)
-        if end - choice.start >= MIN_CARD_SECONDS / 2:
-            result.append(replace(choice, end=end))
-    return result
-
-
-def _clean(text: str) -> str:
-    return text.strip().strip(_STRIP).lower()
+        shown = [s for s in states if starts[ci] - 1e-6 <= s.start < starts[ci + 1] and s.rendered_words]
+        if not shown:
+            continue
+        choices.append(CardChoice(ci, count, " ".join(texts[:count]).lower(),
+                                  min(s.start for s in shown), max(s.end for s in shown)))
+    return choices
 
 
 @dataclass(frozen=True)
 class CardGeometry:
-    name: str
     font_px: int
-    x: int  # keyword slot centre (renderer convention)
+    x: int  # text slot centre (renderer convention)
     baseline: int
     card: tuple[int, int, int, int]  # x0, y0, x1, y1
 
 
-def fit_card(text, video, safe, *, align="center", scale=1., top_ratio=CARD_TOP_RATIO) -> CardGeometry:
-    """Measured fit: padded ink box inside the safe area, never touching the card edge."""
+def fit_card(text, video) -> CardGeometry:
+    """Text spans the card width; the card height follows the type, capped."""
     from magic_hour_subtitles._3_creative.typography.typography import measure_text
-    path = keyword_font_path()
-    left, top, right, bottom = safe
-    size = max(8, round(video.height * KEYWORD_HEIGHT_RATIO * scale))
-    for _ in range(40):
-        run = measure_text(path, size, text)
-        ref = measure_text(path, size, "lhgy")  # constant card height per size
-        pad_x, pad_y = ceil(size * CARD_PAD_X_EM), ceil(size * CARD_PAD_Y_EM)
-        ink_w = run.bbox[2] - run.bbox[0]
-        width = ink_w + 2 * pad_x
-        y_top = min(run.bbox[1], ref.bbox[1]) - pad_y
-        y_bottom = max(run.bbox[3], ref.bbox[3]) + pad_y
-        if width <= right - left and y_bottom - y_top <= bottom - top:
-            break
-        size = max(8, floor(size * min(.97, (right - left) / max(1, width))))
-    if size < video.height * MIN_KEYWORD_HEIGHT_RATIO:
-        raise ValueError(f"Keyword card '{text}' cannot fit inside the safe area")
-    x0 = left if align == "left" else right - width if align == "right" else round((left + right - width) / 2)
-    card_top = max(top, round(video.height * top_ratio))
-    baseline = card_top - floor(y_top)
-    card = (int(x0), int(card_top), int(x0 + width), int(ceil(baseline + y_bottom)))
-    ink_x0 = x0 + pad_x
+    path = card_font_path()
+    reference = measure_text(path, 1000, text)
+    ink_per_em = (reference.bbox[2] - reference.bbox[0]) / 1000
+    size = min(video.width * MAX_CARD_WIDTH_RATIO / (ink_per_em + 2 * CARD_PAD_X_EM),
+               video.height * MAX_CARD_HEIGHT_RATIO / CARD_HEIGHT_EM)
+    size = max(8, int(size))
+    run = measure_text(path, size, text)
+    pad = ceil(size * CARD_PAD_X_EM)
+    width = round(run.bbox[2] - run.bbox[0]) + 2 * pad
+    height = round(size * CARD_HEIGHT_EM)
+    x0 = round((video.width - width) / 2)
+    y0 = round(video.height * CARD_ANCHOR_RATIO - CARD_ANCHOR_SHARE * height)
+    baseline = y0 + round(CARD_BASELINE_SHARE * height)
     # Renderer: draw origin = slot - (min(0,bbox0) + max(advance,bbox2)) / 2.
-    origin = ink_x0 - run.bbox[0]
+    origin = x0 + pad - run.bbox[0]
     slot = origin + (min(0, run.bbox[0]) + max(run.advance, run.bbox[2])) / 2
-    return CardGeometry(f"{align}@{scale:g}" + ("" if top_ratio == CARD_TOP_RATIO else "-top"), size, round(slot), int(baseline), card)
+    return CardGeometry(size, round(slot), baseline, (x0, y0, x0 + width, y0 + height))
 
 
-def letter_masks(text, geometry: CardGeometry, video):
-    """Per-letter glyph masks cropped to the card: (box, [mask per visible letter])."""
-    from magic_hour_subtitles._3_creative.typography.typography import measure_text
-    run = measure_text(keyword_font_path(), geometry.font_px, text)
-    origin = geometry.x - (min(0, run.bbox[0]) + max(run.advance, run.bbox[2])) / 2
-    x0, y0, x1, y1 = geometry.card
-    letters = []
-    for i, char in enumerate(text):
-        if char.isspace():
-            continue
-        image = Image.new("L", (x1 - x0, y1 - y0))
-        ImageDraw.Draw(image).text((origin - x0 + run.font.getlength(text[:i]), geometry.baseline - y0),
-                                   char, font=run.font, anchor="ls", fill=255)
-        mask = np.asarray(image) > 127
-        if mask.any():
-            letters.append(mask)
-    return (x0, y0, x1, y1), letters
+def wipe_rectangles(geometry: CardGeometry, video, fps: float):
+    """(time offset from the wipe start, x0, x1) per output frame until the card is whole."""
+    x0, _, x1, _ = geometry.card
+    width, slide = x1 - x0, video.width * WIPE_SLIDE_RATIO
+    frame = 1 / max(1., fps)
+    steps, t = [], 0.
+    while True:
+        # VEED's first visible wipe frame is a quarter through the ease.
+        u = min(1., (t + frame) / WIPE_SECONDS) if WIPE_SECONDS > 0 else 1.
+        p = 1 - (1 - u) ** 2
+        right = round(x1 + (1 - p) * slide)
+        steps.append((t, max(0, right - round(p * width)), min(video.width, right)))
+        if u >= 1:
+            return steps
+        t += frame
 
 
-def occlusion(text, geometry: CardGeometry, video, masks) -> tuple[float, float]:
-    """90th-percentile (worst-letter share, whole-word share) under the person mask."""
-    (x0, y0, x1, y1), letters = letter_masks(text, geometry, video)
-    if not letters or not masks:
-        return 0., 0.
-    word = np.logical_or.reduce(letters)
-    worst, total = [], []
-    for mask in masks:
-        person = mask[y0:y1, x0:x1] > 127
-        worst.append(max(float((m & person).sum()) / m.sum() for m in letters))
-        total.append(float((word & person).sum()) / word.sum())
-    return float(np.percentile(worst, 90)), float(np.percentile(total, 90))
+def _subtitle_line(state, count, style, video):
+    """The block's words after the card's ``count``, on VEED's fixed subtitle line.
 
-
-def head_masks(analyses, start, end, video):
-    """Face/head evidence masks at output size for samples over [start, end]."""
-    import cv2
-    frames = [f for f in analyses if start - .25 <= f.timestamp <= end + .25]
-    masks = []
-    for frame in frames:
-        face = frame.face_map
-        if isinstance(face, np.ndarray) and face.size:
-            masks.append(cv2.resize(face, (video.width, video.height), interpolation=cv2.INTER_NEAREST) > 127)
-    return masks
-
-
-def head_share(geometry: CardGeometry, heads) -> float:
-    """Largest share of the card rectangle any face/head region covers."""
-    x0, y0, x1, y1 = geometry.card
-    return max((float(m[y0:y1, x0:x1].mean()) for m in heads), default=0.)
-
-
-# Card sizes (fractions of the nominal keyword height) and alignments to try,
-# largest first; VEED's centred full-size card is the first candidate.
-CARD_SCALES = (1., .85, .7, .58, .48, .4)
-CARD_ALIGNS = ("center", "left", "right")
-
-
-# Card top edges: VEED's band, then the top of the safe area (above heads).
-CARD_TOPS = (CARD_TOP_RATIO, 0.)
-
-
-def _candidates(choice, words_text):
-    texts = [choice.text] + ([words_text[-1]] if len(words_text) > 1 else [])
-    for scale in CARD_SCALES:
-        for text in texts:
-            for top in CARD_TOPS:
-                for align in CARD_ALIGNS:
-                    yield text, align, scale, top
-
-
-def plan_keyword_cards(states, plans, word_prominence, video, analyses, safe, style):
-    """Add card layers to approved states; return states, compositor settings, records.
-
-    Modes: BEHIND_SUBJECT (glyph occlusion within the legibility threshold) or
-    FOREGROUND (no candidate is legible behind the speaker, or no continuous
-    person mask): the whole card is drawn in front at its least occluded fit.
+    VEED never moves or resizes this line: one baseline, one size, centred. It
+    keeps the layout's word spacing at full size and drops per-state
+    readability support (VEED draws plain white text with no backing).
     """
-    from magic_hour_subtitles._3_creative.placement.occlusion_policy import (
-        MAX_DROPOUT_FRAMES, TemporalMaskProvider, iter_dense_masks)
-    choices = choose_card_words(plans, word_prominence, states)
-    provider = TemporalMaskProvider(analyses, output_width=video.width, output_height=video.height,
-        dilate=MASK_DILATE, blur=MASK_BLUR, mask_kind="person", min_confidence=MASK_MIN_CONFIDENCE)
+    from magic_hour_subtitles._3_creative.typography.typography import measure_word
+    kept = list(state.rendered_words)[count:]
+    if not kept:
+        return replace(state, rendered_words=[])
+    font_style = state.visual_style or style
+
+    def span(items):
+        edges = []
+        for w in items:
+            half = measure_word(font_style, w.text, w.font_role, w.scale, w.resolved_font_path).width / 2
+            edges += [w.x - half, w.x + half]
+        return min(edges), max(edges)
+
+    left, right = span(kept)
+    # The layout may have shrunk a long block; undo it, then fit the frame.
+    natural = max(w.scale for w in kept)
+    scale = min(1., SUBTITLE_MAX_WIDTH_RATIO * video.width * natural / max(1., right - left))
+    centre, baseline = video.width / 2, round(SUBTITLE_BASELINE_RATIO * video.height)
+    return replace(state, visual_style=None, rendered_words=[
+        replace(w, x=round(centre + (w.x - (left + right) / 2) * scale / natural), y=baseline,
+                scale=scale, y_offset=0) for w in kept])
+
+
+def plan_keyword_cards(states, plans, video, analyses, style):
+    """Split each block onto the card and the subtitle line; return states, compositor, records."""
+    from magic_hour_subtitles._3_creative.placement.occlusion_policy import MAX_DROPOUT_FRAMES
+    choices = choose_cards(plans, states)
+    by_caption = {c.caption_index: c for c in choices}
+    starts = [plan.caption.start for plan in plans] + [float("inf")]
+    block_of = [next((i for i in range(len(plans)) if starts[i] - 1e-6 <= s.start < starts[i + 1]), None)
+                for s in states]
+    # VEED shows each subtitle line whole for its phrase: every state of a
+    # block takes the block's complete line (its fullest approved state).
+    full = {}
+    for ci, state in zip(block_of, states):
+        if ci is not None and len(state.rendered_words) >= len(full.get(ci, ())):
+            full[ci] = state.rendered_words
+    trimmed = []
+    for ci, state in zip(block_of, states):
+        if ci is not None and state.rendered_words:
+            state = replace(state, rendered_words=list(full[ci]))
+        choice = by_caption.get(ci)
+        trimmed.append(_subtitle_line(state, choice.word_count if choice else 0, style, video))
+    fps = min(30., max(1., video.fps))
+    # With video analysis the card goes behind the speaker, matted per frame.
+    behind = bool(analyses)
     cards, records = [], []
     for choice in choices:
-        times = np.arange(choice.start, choice.end, 1 / SAMPLE_FPS)
-        masks = [m for m in (provider.mask_at(float(t)) for t in times) if m is not None] if analyses else []
-        continuous = bool(analyses) and len(masks) == len(times)
-        if continuous:
-            try:
-                fps = max(30, round(video.fps))
-                _, _, dense = iter_dense_masks(provider, [], replace(video, fps=fps, duration=choice.end),
-                    max_fps=fps, active_intervals=[(choice.start, choice.end)], require_continuity=True)
-                for _ in dense:
-                    pass
-            except ValueError:
-                continuous = False
-        words_text = choice.text.split(" ")
-        measured = []
-        for text, align, scale, top in _candidates(choice, words_text):
-            try:
-                geometry = fit_card(text, video, safe, align=align, scale=scale, top_ratio=top)
-            except ValueError:
-                continue
-            share, word_share = occlusion(text, geometry, video, masks) if continuous else (0., 0.)
-            measured.append((text, geometry, share, word_share))
-            if share <= MAX_OCCLUDED_GLYPH_SHARE:
-                break
-        if not measured:
-            continue
-        text, geometry, share, word_share = min(measured, key=lambda m: (m[2] > MAX_OCCLUDED_GLYPH_SHARE, m[2]))
-        mode = "BEHIND_SUBJECT" if continuous and share <= MAX_OCCLUDED_GLYPH_SHARE else "FOREGROUND"
-        if mode == "FOREGROUND" and analyses:
-            # A card in front may cover a gesture, never a head: take the
-            # largest candidate clear of every detected face/head region.
-            heads = head_masks(analyses, choice.start, choice.end, video)
-            front = next(((t, g, head_share(g, heads)) for t, g, *_ in measured
-                          if head_share(g, heads) <= MAX_FRONT_CARD_HEAD_SHARE), None)
-            if front is None:
-                records.append(dict(text=choice.text, caption_index=choice.caption_index,
-                    word_onset=round(choice.word_onset, 3), mode="SKIPPED", person_mask=continuous,
-                    best_letter_occluded_p90=round(share, 4),
-                    centered_letter_occluded_p90=round(measured[0][2], 4),
-                    centered_word_occluded_p90=round(measured[0][3], 4)))
-                continue
-            text, geometry, _ = front
-            share = word_share = 0.
-        if text != choice.text:
-            choice = replace(choice, text=text)
-        cards.append((choice, geometry, mode))
+        geometry = fit_card(choice.text, video)
+        cards.append((choice, geometry, behind))
         records.append(dict(text=choice.text, caption_index=choice.caption_index,
-            word_onset=round(choice.word_onset, 3), start=round(choice.start, 3), end=round(choice.end, 3),
-            placement=geometry.name, font_px=geometry.font_px, card=list(geometry.card), mode=mode,
-            person_mask=continuous, letter_occluded_p90=round(share, 4), word_occluded_p90=round(word_share, 4),
-            centered_letter_occluded_p90=round(measured[0][2], 4),
-            centered_word_occluded_p90=round(measured[0][3], 4),
-            score=round(choice.score, 3)))
-    states, blocks = _splice_cards(states, cards, style)
+            start=round(choice.start, 3), end=round(choice.end, 3), font_px=geometry.font_px,
+            card=list(geometry.card), mode="BEHIND_SUBJECT" if behind else "FOREGROUND"))
+    result, blocks = _splice_cards(trimmed, cards, style, video, fps)
     compositor = dict(behind_subject=any(b["mode"] == "BEHIND_SUBJECT" for b in blocks),
-        headline_blocks=tuple(blocks), frame_analyses=[replace(f, foreground_map=f.person_map,
-            clutter_map=None, motion_map=None, gray_map=None, text_gray_map=None, chroma=None,
-            face_map=None, face_boxes=(), face_directions=(), product_map=None, product_boxes=()) for f in analyses],
-        mask_dilate=MASK_DILATE, mask_blur=MASK_BLUR, headline_mask_min_confidence=MASK_MIN_CONFIDENCE,
-        headline_mask_max_dropout_frames=MAX_DROPOUT_FRAMES)
-    return states, compositor, records
+        headline_blocks=tuple(blocks),
+        frame_analyses=[replace(f, foreground_map=f.person_map, clutter_map=None, motion_map=None,
+            gray_map=None, text_gray_map=None, chroma=None, face_map=None, face_boxes=(),
+            face_directions=(), product_map=None, product_boxes=()) for f in analyses],
+        headline_mask_max_dropout_frames=MAX_DROPOUT_FRAMES, dense_person_matte=True,
+        # Tracked and edge-matted: crisp hair, little flicker (docs/TEMPLATES.md).
+        person_matte_backend="sam2")
+    return result, compositor, records
 
 
-def card_layer(choice: CardChoice, geometry: CardGeometry, font_size: int):
-    x0, y0, x1, y1 = geometry.card
-    word = RenderedWord(text=choice.text, x=geometry.x, y=geometry.baseline, scale=geometry.font_px / font_size,
-        font_role=FontRole.HIGHLIGHT, asr_start=choice.word_onset, asr_end=choice.end,
-        raw_start=choice.word_onset, raw_end=choice.end, aligned_start=choice.word_onset,
+def _card_word(choice: CardChoice, geometry: CardGeometry, font_size: int) -> RenderedWord:
+    return RenderedWord(text=choice.text, x=geometry.x, y=geometry.baseline, scale=geometry.font_px / font_size,
+        font_role=FontRole.HIGHLIGHT, asr_start=choice.start, asr_end=choice.end,
+        raw_start=choice.start, raw_end=choice.end, aligned_start=choice.start,
         aligned_end=choice.end, visual_reveal_time=choice.start,
-        resolved_font_path=keyword_font_path(), resolved_color=KEYWORD_COLOR)
-    # A horizontal line of thickness h centred on y is the card rectangle.
-    line = ResolvedDecorationLine(x1=x0, x2=x1, y=round((y0 + y1) / 2), thickness=y1 - y0, color=CARD_COLOR)
-    return word, line
+        resolved_font_path=card_font_path(), resolved_color=TEXT_COLOR)
 
 
-def _splice_cards(states, cards, style):
-    """Split states at card boundaries and add each card's word and rectangle.
+def _card_frames(choice, geometry, video, fps):
+    """(start, end, card x-range or None) segments: ghost, wipe frames, whole card."""
+    wipe_start = min(choice.end, choice.start + WIPE_DELAY_SECONDS)
+    segments = [(choice.start, wipe_start, None)]
+    for offset, x0, x1 in wipe_rectangles(geometry, video, fps):
+        t = wipe_start + offset
+        if t >= choice.end:
+            break
+        segments.append((t, None, (x0, x1)))
+    bounds = [s[0] for s in segments[1:]] + [choice.end]
+    return [(a, b, rect) for (a, _, rect), b in zip(segments, bounds) if b - a > 1e-6]
+
+
+def _splice_cards(states, cards, style, video, fps):
+    """Split states at card frame boundaries and add each card's word and rectangle.
 
     Gaps inside a card interval get card-only states. Returns the new states
     and one compositor headline block per card.
     """
     if not cards:
         return list(states), []
+    frames = {id(choice): _card_frames(choice, geometry, video, fps) for choice, geometry, _ in cards}
+    cuts_all = sorted({t for segs in frames.values() for a, b, _ in segs for t in (a, b)})
     result = []
-    timeline = sorted(states, key=lambda s: s.start)
-    for state in timeline:
-        cuts = sorted({state.start, state.end, *(t for c, _, _ in cards for t in (c.start, c.end)
-                                                    if state.start < t < state.end)})
+    for state in sorted(states, key=lambda s: s.start):
+        cuts = sorted({state.start, state.end, *(t for t in cuts_all if state.start < t < state.end)})
         result.extend(replace(state, start=a, end=b) for a, b in zip(cuts, cuts[1:]))
     for choice, _, _ in cards:
         covered = sorted((s.start, s.end) for s in result if s.end > choice.start and s.start < choice.end)
@@ -361,18 +288,25 @@ def _splice_cards(states, cards, style):
         result.extend(SubtitleState(rendered_words=[], start=a, end=b) for a, b in gaps)
     result.sort(key=lambda s: s.start)
     blocks = []
-    for choice, geometry, mode in cards:
+    for choice, geometry, behind in cards:
         rows, card_rows = [], []
+        _, y0, _, y1 = geometry.card
         for i, state in enumerate(result):
             if not (choice.start - 1e-6 <= state.start and state.end <= choice.end + 1e-6):
                 continue
-            word, line = card_layer(choice, geometry, (state.visual_style or style).font_size)
+            rect = next((r for a, b, r in frames[id(choice)] if a - 1e-6 <= state.start < b - 1e-6), None)
+            word = _card_word(choice, geometry, (state.visual_style or style).font_size)
+            lines = state.decoration_lines
+            if rect is not None:
+                # A horizontal line of thickness h centred on y is the card rectangle.
+                lines = (*lines, ResolvedDecorationLine(x1=rect[0], x2=rect[1], y=round((y0 + y1) / 2),
+                                                        thickness=y1 - y0, color=CARD_COLOR))
             index = len(state.rendered_words)
-            result[i] = replace(state, rendered_words=[*state.rendered_words, word],
-                                decoration_lines=(*state.decoration_lines, line))
+            result[i] = replace(state, rendered_words=[*state.rendered_words, word], decoration_lines=lines)
             card_rows.append((state.start, (index,)))
-            rows.append((state.start, (index,) if mode == "BEHIND_SUBJECT" else ()))
+            rows.append((state.start, (index,) if behind else ()))
         if rows:
-            blocks.append(dict(start=choice.start, end=choice.end, mode=mode,
+            blocks.append(dict(start=choice.start, end=choice.end,
+                               mode="BEHIND_SUBJECT" if behind else "FOREGROUND",
                                states=tuple(rows), card_states=tuple(card_rows)))
     return result, blocks

@@ -999,7 +999,10 @@ def _segment_captions(run: _PipelineRun) -> None:
             captions = split_long_captions(
                 captions, max_words=template_selection.template.max_block_words)
             from magic_hour_subtitles._2_speech.caption_chunker import _merge_flashing_clause_blocks
-            captions = _merge_flashing_clause_blocks(captions, max_chars)
+            template = template_selection.template
+            captions = _merge_flashing_clause_blocks(captions, max_chars, **(dict(
+                min_seconds=template.min_block_seconds, keep_sentences=template.sentence_boundaries_only)
+                if template.min_block_seconds else {}))
     elif style_behavior.progressive_reveal and run.config.phrase_aware_chunking:
         # PHRASE_AWARE_CHUNKING_V2: global DP optimisation.
         from magic_hour_subtitles._2_speech.caption_chunker_v2 import phrase_chunk_words
@@ -1915,18 +1918,10 @@ def _plan_occlusion(run: _PipelineRun) -> None:
 
 
 def _apply_keyword_cards(run: _PipelineRun) -> None:
-    """Add the lime card layer after the subtitle line's safety approval."""
-    from math import ceil, floor
+    """Split each block onto the lime card and the approved subtitle line."""
     from magic_hour_subtitles._3_creative.style.keyword_card_treatments import plan_keyword_cards
-    video, layout = run.video_info, run.resolved_layout
-    # The same safe rectangle the final geometry gate measures against.
-    safe = LayoutEngine(video, run.resolved_style, layout).constraints.safe_area
-    bounds = (ceil(max(0, layout.margin_x, safe.left)), ceil(max(0, layout.margin_y, safe.top)),
-              floor(min(video.width, video.width - layout.margin_x, safe.right)),
-              floor(min(video.height, video.height - layout.margin_y, safe.bottom)))
     run.states, run.keyword_card_compositor, records = plan_keyword_cards(
-        run.states, run.plans, run.word_prominence or (), video, run.analyses or [], bounds,
-        run.resolved_style)
+        run.states, run.plans, run.video_info, run.analyses or [], run.resolved_style)
     run.creative_diagnostics["keyword_cards"] = records
 
 

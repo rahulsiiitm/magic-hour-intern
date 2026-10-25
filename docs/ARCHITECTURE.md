@@ -92,7 +92,9 @@ primary phrases in gaps remain, including when recovery returns no words.
 A complementary VAD pass can refine an omitted utterance when the unfiltered
 primary decode agrees on at least three words and half its tokens at the same
 time. VAD-only utterances are not added. Competing decodes at the same occurrence
-retain recovery authority. A recovery run of four or more identical consecutive
+retain recovery authority. The large-v3-turbo recovery decode is unpunctuated, so a
+recovered word that is the primary's word at the same occurrence (350 ms) keeps the
+primary's punctuation and case; sentence and clause chunking depend on it. A recovery run of four or more identical consecutive
 tokens ("no, no, no, no" over music) is rejected only when the primary decode
 does not also repeat that token at least four times at the same occurrence
 (350 ms timing tolerance). Agreed repetitions stay. Rejected runs are recorded

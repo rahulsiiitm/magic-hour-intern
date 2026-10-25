@@ -68,6 +68,10 @@ class CaptionTemplateSpec:
     # Only sentence punctuation ends a block (tscaps boundary mode "sentence",
     # the default of a bare {"type": "boundary"}); False also ends at clauses.
     sentence_boundaries_only: bool = False
+    # Shortest display a clause block keeps before joining a neighbour in the
+    # same sentence (clause_char_limits with max_block_words). None keeps the
+    # shared flash guard.
+    min_block_seconds: float | None = None
     # One face per block; rows balanced by measured width within this fraction
     # of frame width (up to ``max_lines`` rows).
     balanced_row_width_ratio: float | None = None
@@ -115,8 +119,8 @@ class CaptionTemplateSpec:
     # Reading line centred on the single verified face's column (not the
     # frame) and allowed to overlay that face. False keeps it frame-centred.
     reading_line_face_column: bool = False
-    # A lime card behind the speaker repeating each block's most prominent
-    # word (magic_hour_subtitles._3_creative.style.keyword_card_treatments).
+    # Each block's opening word(s) on a lime card behind the speaker, the
+    # rest on the subtitle line (magic_hour_subtitles._3_creative.style.keyword_card_treatments).
     # False leaves every existing template unchanged.
     keyword_card_grammar: bool = False
 
@@ -313,24 +317,31 @@ TEMPLATE_CATALOG["glow_script"] = CaptionTemplateSpec(
 )
 
 # Experiment (VEED reference recreation). Owner: lime card experiment branch
-# (codex/veed-lime-card-experiment). Recreates and improves VEED's "lime
-# keyword card" export of assets/inputs/smriti_mandhana_emotions_interview_clip.mp4:
-# a white bottom subtitle line plus a huge lime card behind the speaker
-# showing the block's most prominent word. Status: CLI only
+# (codex/veed-lime-card-experiment). Recreates VEED's "lime card" export of
+# assets/inputs/smriti_mandhana_emotions_interview_clip.mp4: each block's
+# opening word(s) on a huge lime card behind the speaker, the rest on a plain
+# white bottom subtitle line. Status: CLI only
 # (--caption-style-preset lime_card, CLI_ONLY_TEMPLATE_IDS); deliberately
 # outside EXPERIMENTAL_TEMPLATE_IDS, so Studio does not offer it.
 # Exit: PROMOTE after founder review of the VEED comparison, otherwise DELETE
 # the entry, preset and keyword_card_treatments.
 TEMPLATE_CATALOG["lime_card"] = CaptionTemplateSpec(
     "lime_card", CAPTION_STYLE_PRESETS[CaptionStylePresetName.LIME_CARD], "Lime Card",
-    version=1, listed=False, max_lines=1,
+    version=2, listed=False, max_lines=1,
     default_placement=PlacementPolicyType.BOTTOM_CENTER_SAFE,
     preferred_regions=("bottom-center",),
-    font_height_ratio=.04, landscape_font_height_ratio=.052,
-    # A few words at a time on one line.
-    clause_char_limits=(0, 30), max_block_words=5,
-    reading_line_placement=True, reading_line_anchor=("bottom", .9), hold_gap_seconds=.6,
-    block_readability=True, keyword_card_grammar=True,
+    # VEED's subtitle line is Inter at 9.1% of the frame height (x-height 4.7%
+    # and line widths on the 720p export); portrait keeps the earlier ratio.
+    font_height_ratio=.058, landscape_font_height_ratio=.091,
+    # A few words at a time on one line. VEED's line reaches 75% of the width;
+    # layout still counts the card's opening words, so allow 85%.
+    # VEED's phrases cross commas and break at sentence ends.
+    clause_char_limits=(0, 30), sentence_boundaries_only=True, max_block_words=5,
+    # VEED holds each card about 1.2 s; very short phrases join a neighbour.
+    min_block_seconds=.8,
+    composition=CaptionCompositionPolicy(caption_width_ratio=.85),
+    reading_line_placement=True, reading_line_anchor=("bottom", .95), hold_gap_seconds=.6,
+    keyword_card_grammar=True,
     emphasis_threshold=float("inf"), emphasis_fraction=0.,
     motion=MotionStylePlan(caption_enter_enabled=False,
         caption_enter_scale_start=1., caption_enter_y_offset_ratio=0.,

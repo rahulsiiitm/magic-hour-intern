@@ -538,3 +538,12 @@ def test_supplied_timed_words_cannot_be_combined_with_a_script(tmp_path):
     with pytest.raises(ValueError, match="cannot be combined"):
         PipelineConfig("in.mp4", "out.mp4", StyleConfig(), LayoutConfig(),
                        transcript_path=path, timed_words_path=path)
+
+
+def test_recovered_words_keep_the_primary_punctuation_and_case():
+    primary = [_word('things,', 1., 1.2), _word('okay?', 1.2, 1.4), _word('Clearly,', 1.6, 1.9)]
+    recovery = [_word('things', 1.02, 1.2), _word('okay', 1.21, 1.4), _word('clearly', 1.62, 1.9),
+                _word('wow', 2.5, 2.7)]
+    merged = _merge_recovery_words(primary, primary, recovery)
+    assert [w.text for w in merged] == ['things,', 'okay?', 'Clearly,', 'wow']
+    assert [w.start for w in merged] == [w.start for w in recovery]
