@@ -61,6 +61,10 @@ FACE_SIDE_SIZE_CHANGE = 1.25
 FACE_SIDE_MOVE_THRESHOLD = .12
 # Share of a block's visible frames that must contain a confident face.
 FACE_SIDE_MIN_PRESENCE = .5
+# A second confident face at least this share of the largest face's height
+# makes a two-person shot: text stays centered instead of favouring either
+# person. Smaller faces (thumbnails, posters) keep the lip-motion check.
+TWO_PERSON_FACE_RATIO = .5
 # Text line within the (margin-expanded) face box: lip level, so a caption
 # reads like a speech bubble beside the speaker's mouth.
 FACE_SIDE_LINE = .68
@@ -546,7 +550,7 @@ class PlacementPlanner:
         the held face's half of the frame (face size is never evidence).
         """
         from .display_intervals import resolve_caption_display_intervals
-        from .podcast_placement import resolve_active_speaker_v2
+        from .podcast_placement import resolve_active_speaker
         cuts = [f.timestamp for f in analyses if f.scene_cut]
         intervals = resolve_caption_display_intervals(captions, self.video.duration,
                                                       cuts, bounded_holds=True)
@@ -566,9 +570,12 @@ class PlacementPlanner:
                 frames = c['frames']
                 multi = bool(frames) and sum(sum(d.confidence >= .7 for d in f.face_directions) >= 2
                                              for f in frames) >= FACE_SIDE_MIN_PRESENCE*len(frames)
+                shared = bool(frames) and sum(_two_person_frame(f) for f in frames) >= FACE_SIDE_MIN_PRESENCE*len(frames)
                 c['speaker_evidence'], c['speaker_ambiguous'] = None, False
-                if multi and c['face_reliable'] and c['reference_center'] is not None:
-                    speaker = resolve_active_speaker_v2(frames, None)
+                if shared:
+                    c['speaker_evidence'], c['speaker_ambiguous'] = 'two-person-shot', True
+                elif multi and c['face_reliable'] and c['reference_center'] is not None:
+                    speaker = resolve_active_speaker(frames, None)
                     held = 'left' if c['reference_center'][0] < .5 else 'right'
                     c['speaker_evidence'] = f"{speaker.speaker_id}@{speaker.confidence:.2f}"
                     c['speaker_ambiguous'] = not (speaker.confidence >= .85 and speaker.speaker_id == held)
@@ -686,11 +693,12 @@ class PlacementPlanner:
             self.occupancy_track = track
 
     def plan_fixed_face_side(self, captions, analyses, sizes):
-        """Redline tracking with one unchanged-composition mode per epoch.
+        """Fixed-composition tracking with a held face envelope per epoch.
 
         Reserve the largest measured block, then translate each original size.
         Never invoke a typography fitter or clamp a block's dimensions. An
-        epoch holds the facing side, else the opposite side, else one verified
+        Prefer a shared side, then fit each block independently when an oversized
+        neighbour prevents it. Try facing and opposite pockets before a verified
         lower-center axis; an unverified axis is degraded and says why.
         """
         if len(captions) != len(sizes):
@@ -714,8 +722,12 @@ class PlacementPlanner:
             with self._without_background_planes():
                 for k,(i,c) in enumerate(zip(indices,group)):
                     block_verified, block_note = verified, note
-                    if which:
-                        p = self.face_side_candidate(sided[k],sizes[i])
+                    block_which = which or next((w for w in ('facing', 'opposite')
+                        if self.fixed_face_side_fits([c], sizes[i], w)), None)
+                    if block_which:
+                        block_context = self.face_side_group([c], block_which)[0]
+                        p = self.face_side_candidate(block_context, sizes[i])
+                        block_verified, block_note = True, None
                     elif runs:
                         p, block_verified, run_note = runs[k]
                         block_note = 'shared-axis-rejected;'+run_note
@@ -724,14 +736,14 @@ class PlacementPlanner:
                         cx = fallback.x + maximum[0]/2
                         cy = fallback.y + maximum[1]/2
                         p = Placement('bottom-center',round(cx-width/2),round(cy-height/2),width,height,'center')
-                    reason = (c['reason'] + (':opposite-side' if which == 'opposite' else '') if which
+                    reason = (c['reason'] + (':opposite-side' if block_which == 'opposite' else '') if block_which
                               else c['reason']+':fixed-composition-fallback')
                     previous = result[i-1].placement.name if i and result[i-1] else ''
                     result[i] = PlacementPlan(captions[i],p,persistent_anchor=p.name,previous_anchor=previous,
                         anchor_retained=c['reason']=='stable-face-side',change_reason=reason,
                         scene_cut=c['reason']=='scene-cut',display_start=c['start'],display_end=c['end'],
                         person_present=c['face_reliable'],degraded=not block_verified,
-                        fallback_reason=None if which else ';'.join(x for x in (base, block_note) if x))
+                        fallback_reason=None if block_which else ';'.join(x for x in (base, block_note) if x))
         return result
 
     def _plan_face_side(self, captions, analyses, sizes):
@@ -1937,6 +1949,12 @@ class PlacementPlanner:
         )
 
 
+
+
+def _two_person_frame(frame: FrameAnalysis) -> bool:
+    """Two confident faces of comparable height share the frame."""
+    heights = sorted((d.box[3]-d.box[1] for d in frame.face_directions if d.confidence >= .7), reverse=True)
+    return len(heights) >= 2 and heights[1] >= TWO_PERSON_FACE_RATIO*heights[0]
 
 
 def _foreground_map(frame: FrameAnalysis) -> np.ndarray:

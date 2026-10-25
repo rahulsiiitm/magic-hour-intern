@@ -16,6 +16,8 @@ from .chunking_rules import (
     STRONG_END_RE,
     is_bound_pair,
     is_strong_sentence_end,
+    is_utterance_boundary,
+    split_utterances,
     normalize_chunk_token,
 )
 from magic_hour_subtitles.core.models import Caption, Word
@@ -41,6 +43,10 @@ def chunk_words(
     """Group words naturally while preserving the original Word objects."""
     if not words:
         return []
+    groups = split_utterances(words)
+    if len(groups) > 1:
+        return [caption for group in groups for caption in chunk_words(
+            group, portrait=portrait, phrase_polish=phrase_polish)]
 
     target_min_words = (
         PORTRAIT_TARGET_MIN_WORDS if portrait else TARGET_MIN_WORDS
@@ -73,8 +79,15 @@ def chunk_words(
         )
 
         is_strong = is_strong_sentence_end(word.text)
-        # Acoustic boundaries take precedence over avoiding short captions.
-        pause_split = pause > PAUSE_BREAK_SECONDS
+        next_is_dialogue = (
+            next_word is not None
+            and (
+                next_word.text.startswith(("-", "–", "—", '"', "“"))
+                or (pause >= 0.28 and next_word.text[:1].isupper() and not is_bound_pair(word.text, next_word.text))
+            )
+        )
+        # Acoustic boundaries and speaker turns take precedence over avoiding short captions.
+        pause_split = pause > PAUSE_BREAK_SECONDS or next_is_dialogue
 
         if is_strong or pause_split:
             _emit_all(captions, pending)
@@ -291,7 +304,8 @@ def chunk_clause_char_blocks(words: list[Word], *, min_chars: int, max_chars: in
     A tail too short on its own joins the current block. Engineering guards
     beyond the reference: dotted abbreviations do not end clauses mid-sentence,
     a cut avoids leaving a phrase-opening word ("the", "and") at a block end
-    when another valid cut exists, and a block that would flash for less than
+    when another valid cut exists, a clause never ends on a one-word block
+    when another cut exists, and a block that would flash for less than
     ``MIN_CLAUSE_DISPLAY_SECONDS`` joins a neighbour within ``max_chars``.
     Word objects and timestamps are unchanged.
     """
@@ -300,7 +314,11 @@ def chunk_clause_char_blocks(words: list[Word], *, min_chars: int, max_chars: in
     clauses, current = [], []
     for index, word in enumerate(words):
         current.append(word)
-        if _ends_clause(words, index, ends):
+        next_w = words[index + 1] if index + 1 < len(words) else None
+        pause = (next_w.start - word.end) if next_w is not None else 0.0
+        dialogue_speaker_turn = next_w is not None and next_w.text.startswith(("-", "–", "—", '"', "“"))
+        if (_ends_clause(words, index, ends) or dialogue_speaker_turn or pause >= 1.0
+                or (next_w is not None and is_utterance_boundary(word, next_w))):
             clauses.append(current)
             current = []
     if current:
@@ -327,6 +345,8 @@ def chunk_clause_char_blocks(words: list[Word], *, min_chars: int, max_chars: in
                 else:
                     # Without boundary scores the last valid cut wins.
                     valid = [k for k in range(low, high + 1) if weight(clause, k, n) >= min_chars]
+                    # Never strand a clause's last word ("…to say | goodbye.").
+                    valid = [k for k in valid if n - k != 1] or valid
                     strong = [k for k in valid
                               if normalize_chunk_token(clause[k - 1].text) not in PHRASE_OPENING_WORDS]
                     end = (strong or valid)[-1] if valid else n
@@ -356,6 +376,10 @@ def _merge_flashing_clause_blocks(captions: list[Caption], max_chars: int, *,
         nxt = blocks[index + 1] if index + 1 < len(blocks) else None
         held = nxt is not None and nxt[0].start - block[-1].end <= CLAUSE_HOLD_SECONDS
         if not held or nxt[0].start - block[0].start >= min_seconds:
+            index += 1
+            continue
+        pause_to_next = nxt[0].start - block[-1].end
+        if pause_to_next >= 0.25 or is_utterance_boundary(block[-1], nxt[0]):
             index += 1
             continue
         if joinable(block) and chars(block + nxt) <= max_chars:
@@ -490,7 +514,14 @@ def _safe_micro_merge(
         return False
     if STRONG_END_RE.search(left.words[-1].text):
         return False
-    if right.start - left.end > PAUSE_BREAK_SECONDS:
+    pause = right.start - left.end
+    if is_utterance_boundary(left.words[-1], right.words[0]):
+        return False
+    if pause > PAUSE_BREAK_SECONDS:
+        return False
+    if right.words[0].text.startswith(("-", "–", "—", '"', "“")):
+        return False
+    if pause >= 0.25 and right.words[0].text[:1].isupper() and not is_bound_pair(left.words[-1].text, right.words[0].text):
         return False
     if len(combined.words) > max_words:
         return False

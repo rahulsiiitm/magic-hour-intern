@@ -2,11 +2,12 @@
 from dataclasses import replace
 from math import floor
 import re
-from magic_hour_subtitles.core.models import ResolvedCaptionLine, ResolvedWordStyle
+from magic_hour_subtitles.core.models import ExpressionType, ResolvedCaptionLine, ResolvedWordStyle
 from magic_hour_subtitles.core.caption_rows import group_caption_rows
 from ..typography.typography import FONT_REGISTRY
 from ..palette.palette_registry import resolve_palette
 from ..semantics.phrase_prominence import clean_token, STOPWORDS
+from ..planning.caption_analysis import rank_content_keywords, select_phrase_keywords
 
 
 # Rhythm: an accent that ends its block can land alone as a "punch" caption.
@@ -107,7 +108,48 @@ def select_hero_blocks(plans, template):
     return heroes
 
 
+def _select_redline_content_keywords(plans):
+    """Keep acoustic beats while giving supported content words visual priority.
+
+    Redline's speech scorer remains acoustic and is shared with other styles.
+    This visual grammar adds the shared two-phrase cadence and role/passion
+    priorities without certifying low-confidence words or promoting a quiet
+    semantic selection to an acoustically strong hero.
+    """
+    def trusted(word):
+        return word.alignment_score is None or word.alignment_score >= .1
+
+    candidates = [tuple(k for k in rank_content_keywords(p.caption)
+                        if trusted(p.caption.words[k]) and clean_token(p.caption.words[k].text) not in STOPWORDS)
+                  for p in plans]
+    preferred = {}
+    for i, plan in enumerate(plans):
+        if plan.primary_span and candidates[i]:
+            key = plan.primary_span[0]
+            preferred[i] = key if key in candidates[i] else candidates[i][0]
+    selected = select_phrase_keywords([p.caption for p in plans], candidates=candidates, selected=preferred)
+    result = []
+    for i, plan in enumerate(plans):
+        original = plan.primary_span[0] if plan.primary_span else None
+        retained = original if original is not None and trusted(plan.caption.words[original]) else None
+        key = selected.get(i, retained)
+        if key == original:
+            result.append(plan)
+            continue
+        result.append(replace(plan, primary_span=(key,) if key is not None else (),
+            v3_hero_index=key, hero_emphasis_index=key, confident_emphasis_index=key,
+            keyword_spans=(), keyword_indices=(), semantic_font_roles=(),
+            expression_types=(ExpressionType.NONE,) * len(plan.caption.words),
+            emphasis_intent=None, treatment_plan=None,
+            hero_score=7. if key is not None else 0.,
+            hero_reason='content-keyword' if key is not None else 'unsupported-word',
+            prominence_reasons=(*plan.prominence_reasons,
+                'redline:content-keyword-cadence' if key is not None else 'redline:unsupported-word')))
+    return result
+
+
 def compile_redline_treatments(plans, template, *, style=None, layout=None, video_info=None):
+    plans = _select_redline_content_keywords(plans)
     palette = resolve_palette(template.palette_id)
     body = str(FONT_REGISTRY[template.preset.primary_font].path)
     hero = str(FONT_REGISTRY[template.preset.hero_font].path)
@@ -241,20 +283,18 @@ def _scale_key(plan, key, factor):
 
 
 def fit_redline_subject_pockets(plans, planner, analyses, video, style, layout, composition):
-    """Fit the facing pocket, or one shot-stable lower-center band.
+    """Fit each unchanged composition inside its held face envelope.
 
-    Font roles retain at least 55% of their authored scale and a 4.5% frame-height floor;
-    the key word keeps at least the smallest authored step (50%), so a punch
-    word is never squeezed below its support. When any block of a tracking
-    epoch cannot fit beside the face, every block of that epoch is refitted for
-    the lower-center band from its authored size: a block shrunk for the
-    pocket must not move to the wide band at its shrunken size.
-    The planner owns faces, shot stability, occupancy and platform geometry.
+    Try both side pockets before fitting a safe lower band. Oversized neighbours
+    do not displace blocks that fit. Preserve the established role-scale bounds,
+    keyword dominance and readable floor; the shared planner verifies placement.
     """
     from magic_hour_subtitles._4_layout.layout import LayoutEngine
     from magic_hour_subtitles._4_layout.resolved_caption_fit import minimum_readable_font_size
     engine = LayoutEngine(video, style, layout, composition_policy=composition)
-    contexts = planner.face_side_contexts(plans, analyses)
+    by_index = {i: context for indices, group in planner.fixed_face_side_epochs(plans, analyses)
+                for i, context in zip(indices, group)}
+    contexts = [by_index[i] for i in range(len(plans))]
 
     def fit(plan, width, height):
         if width <= 0 or height <= 0:
@@ -280,43 +320,41 @@ def fit_redline_subject_pockets(plans, planner, analyses, video, style, layout, 
                 return fitted
         return None
 
-    sided, rejections = [], []
-    for plan, context in zip(plans, contexts):
-        fitted = fit(plan, context['width'], context['height']) if context['side'] else None
-        rejection = ('no-confident-face' if not context['side'] else
-                     'pocket-too-small' if fitted is None else None)
-        if fitted is not None and planner.face_side_candidate(context, engine.measure_dynamic_caption(fitted)) is None:
-            rejection = getattr(planner, 'face_side_rejection', None) or 'rejected'
-            fitted = None
-        sided.append(fitted)
-        rejections.append(rejection)
-    fallback_epochs = {context['epoch'] for context, fitted in zip(contexts, sided) if fitted is None}
-
     result = []
-    degraded_epochs = {}
-    for plan, context, fitted, rejection in zip(plans, contexts, sided, rejections):
-        if context['epoch'] not in fallback_epochs:
+    for plan, context in zip(plans, contexts):
+        fitted = None
+        for which in ('facing', 'opposite'):
+            sided = planner.face_side_group([context], which)
+            if sided is None or not context['face_reliable'] or context['speaker_ambiguous']:
+                continue
+            candidate = fit(plan, sided[0]['width'], sided[0]['height'])
+            if candidate is not None and planner.fixed_face_side_fits(
+                    [context], engine.measure_dynamic_caption(candidate), which):
+                fitted = candidate
+                break
+        if fitted is not None:
             result.append(fitted)
             continue
+        rejection = ('no-confident-face' if not context['side'] else
+                     'ambiguous-speaker' if context['speaker_ambiguous'] else 'pocket-too-small')
         plan = replace(plan, prominence_reasons=(*plan.prominence_reasons,
-                       'redline:side-rejected:'+(rejection or 'epoch-fallback')))
+                       'redline:side-rejected:'+rejection))
         band = context['fallback_band']
-        if band is None or context['epoch'] in degraded_epochs:
+        degraded_reason = None
+        if band is None:
             band = context['emergency_band']
-            degraded_epochs.setdefault(context['epoch'], 'no-face-text-safe-lower-center-band')
+            degraded_reason = 'no-face-text-safe-lower-center-band'
         fitted = fit(plan, context['safe_right']-context['safe_left'], band[1]-band[0])
         if fitted is None:
             band = context['emergency_band']
-            degraded_epochs[context['epoch']] = 'readable-scale-unavailable-in-safe-band'
+            degraded_reason = 'readable-scale-unavailable-in-safe-band'
             fitted = fit(plan, context['safe_right']-context['safe_left'],band[1]-band[0])
             if fitted is None:
-                # Export the bounded lower-center fit and expose the
-                # authored-scale/readability conflict in the sealed plan.
                 fitted = _fit_redline_block(plan,video,style,layout,composition,
                     max_width=context['safe_right']-context['safe_left'],max_height=band[1]-band[0])
         fitted = replace(fitted, prominence_reasons=(*fitted.prominence_reasons, 'redline:lower-center-fit'))
-        if context['epoch'] in degraded_epochs:
+        if degraded_reason:
             fitted = replace(fitted,prominence_reasons=(*fitted.prominence_reasons,
-                'redline:degraded:'+degraded_epochs[context['epoch']]))
+                'redline:degraded:'+degraded_reason))
         result.append(fitted)
     return result

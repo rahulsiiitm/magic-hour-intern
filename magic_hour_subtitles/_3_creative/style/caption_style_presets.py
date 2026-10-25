@@ -228,18 +228,19 @@ CAPTION_STYLE_PRESETS[CaptionStylePresetName.UNIVERSAL_FALLBACK] = CaptionStyleP
     True, 45, 65, 0.060, 0.92,
 )
 
-# NORMAL_SUBTITLE: dedicated preset for NORMAL mode.
-# Uses Akzidenz Grotesk (Inter Medium) typography for neutral, conventional subtitle delivery.
-# Strictly medium-only font weight with no bold styling.
+# NORMAL_SUBTITLE: dedicated preset for NORMAL mode: neutral, conventional
+# subtitles in bundled Inter SemiBold (600), no emphasis. SemiBold and a firm
+# soft shadow keep the default mode readable on a phone (Medium at 5.9% of
+# frame height read thinner than every creative template).
 CAPTION_STYLE_PRESETS[CaptionStylePresetName.NORMAL_SUBTITLE] = CaptionStylePreset(
     CaptionStylePresetName.NORMAL_SUBTITLE,
     StyleFamily.CLEAN_EDITORIAL,
     FontCategory.MODERN_GROTESK,
-    "akzidenz_grotesk_medium", "akzidenz_grotesk_medium",
+    "library_inter_static_inter_24pt_semibold", "library_inter_static_inter_24pt_semibold",
     0.98, 1.00, "#F7E7CE", False, -0.010, 0.0, 0.0, 0,
     AnimationPolicy.SUBTLE,
     True, 200, 0.98, 0.005, 140, 180,
-    140, 0.035, 0.055,
+    210, 0.03, 0.08,
     True, 45, 60, 0.060, 0.94,
 )
 
@@ -262,26 +263,22 @@ CAPTION_STYLE_PRESETS[CaptionStylePresetName.REDLINE_KINETIC] = replace(
 )
 
 # Sara recreates tscaps templates/sara (MIT, Franco Zanardi) at commit 9a34f7e.
-# CSS text-shadow blur radii are two Gaussian standard deviations; Pillow blurs
-# by standard deviation, so each CSS radius ratio is halved here.
+# Upgraded with Champagne Gold emphasis and crisp high-contrast shadow (no grey haze).
 CAPTION_STYLE_PRESETS[CaptionStylePresetName.SARA] = replace(
     CAPTION_STYLE_PRESETS[CaptionStylePresetName.CINEMATIC_MINIMAL],
     name=CaptionStylePresetName.SARA,
     primary_font="library_im_fell_english_imfeenrm28p",
     hero_font="library_im_fell_english_imfeenrm28p",
-    font_size_multiplier=1., hero_scale=1.4, hero_color="#FFFFFF",
+    font_size_multiplier=1., hero_scale=1.4, hero_color="#E5C378",
     uppercase=False, primary_tracking_em=-.048, highlight_tracking_em=-.048,
     hero_baseline_adjustment_em=0., max_emphasis_words=1,
     animation_policy=AnimationPolicy.SUBTLE,
     caption_enter_enabled=False, caption_enter_scale_start=1., caption_enter_y_offset_ratio=0.,
     word_reveal_duration_ms=160, highlight_reveal_duration_ms=160, hero_reveal_scale_start=1.,
-    # Soft shade: 0.084em offset, 0.238em blur, black at 50%.
-    shadow_alpha=128, shadow_offset_ratio=.084, shadow_blur_ratio=.119,
-    # Black bloom (the reference blooms in the text color): 0.286em blur.
-    glow_rgb=(0, 0, 0), glow_enabled=True, glow_alpha=255, glow_highlight_alpha=255, glow_blur_ratio=.143,
-    # Grey haze #6a6a6a tight against the glyphs: 0.159em blur.
-    haze_rgb=(0x6a, 0x6a, 0x6a), haze_alpha=255, haze_blur_ratio=.0795,
-    shadow_under_glow=True, smart_punctuation=True,
+    shadow_alpha=220, shadow_offset_ratio=.035, shadow_blur_ratio=.065,
+    glow_enabled=False, glow_alpha=0, glow_highlight_alpha=0, glow_blur_ratio=.06,
+    haze_rgb=(0, 0, 0), haze_alpha=0, haze_blur_ratio=.06,
+    shadow_under_glow=False, smart_punctuation=True,
 )
 
 # Recreates tscaps templates/milo (MIT) @ 9a34f7e: Lobster small words over an
@@ -299,7 +296,7 @@ CAPTION_STYLE_PRESETS[CaptionStylePresetName.MILO] = replace(
     animation_policy=AnimationPolicy.SUBTLE,
     caption_enter_enabled=False, caption_enter_scale_start=1., caption_enter_y_offset_ratio=0.,
     word_reveal_duration_ms=40, highlight_reveal_duration_ms=40, hero_reveal_scale_start=1.,
-    shadow_alpha=179, shadow_offset_ratio=.04, shadow_blur_ratio=.11,
+    shadow_alpha=230, shadow_offset_ratio=.025, shadow_blur_ratio=.09,
     glow_enabled=False, glow_alpha=0, glow_highlight_alpha=0, glow_blur_ratio=.06,
     remove_trailing_punctuation=True,
 )
@@ -308,14 +305,14 @@ CAPTION_STYLE_PRESETS[CaptionStylePresetName.MILO] = replace(
 # isolated Playfair Display 800 word (sizes and rows:
 # style.isolated_word_treatments). Every word carries text-shadow
 # 0 .03em .25em black over a wide 0 0 .5em black haze at 21.25% (.25 contrast
-# x .85); the drop shadow paints above the haze. Blur ratios are halved CSS
+# x .85) in the reference; revision 3 strengthens the haze. Blur ratios are halved CSS
 # radii, as for Sara.
 CAPTION_STYLE_PRESETS[CaptionStylePresetName.EZRA] = replace(
     CAPTION_STYLE_PRESETS[CaptionStylePresetName.CINEMATIC_MINIMAL],
     name=CaptionStylePresetName.EZRA,
-    primary_font="library_inter_static_inter_28pt_regular",
+    primary_font="library_inter_static_inter_28pt_semibold",
     hero_font="library_playfair_display_static_playfairdisplay_extrabold",
-    font_size_multiplier=1., hero_scale=1., hero_color="#F5F0D0",
+    font_size_multiplier=1., hero_scale=1., hero_color="#FFFFFF",
     uppercase=False, primary_tracking_em=0., highlight_tracking_em=0.,
     hero_baseline_adjustment_em=0., max_emphasis_words=1,
     animation_policy=AnimationPolicy.SUBTLE,
@@ -323,20 +320,16 @@ CAPTION_STYLE_PRESETS[CaptionStylePresetName.EZRA] = replace(
     word_reveal_duration_ms=120, highlight_reveal_duration_ms=120, hero_reveal_scale_start=1.,
     shadow_alpha=255, shadow_offset_ratio=.03, shadow_blur_ratio=.125,
     glow_enabled=False, glow_alpha=0, glow_highlight_alpha=0, glow_blur_ratio=.06,
-    haze_rgb=(0, 0, 0), haze_alpha=54, haze_blur_ratio=.25,
+    haze_rgb=(0, 0, 0), haze_alpha=190, haze_blur_ratio=.12,
 )
 
 # Recreates a VEED automatic-caption look (glow + script word): tightly
-# tracked white Inter Bold in a black glow (centred shade, halo and wide
-# bloom; the reference blooms in white; black reads on any frame), no
-# backing; one occasional Pinyon Script word (sizes:
-# style.script_word_treatments). Blur ratios are halved CSS radii, as for
-# Sara; CSS paint order keeps both glows black at their edges.
+# tracked white Inter Bold in a black glow with legible Dancing Script Bold hero word.
 CAPTION_STYLE_PRESETS[CaptionStylePresetName.GLOW_SCRIPT] = replace(
     CAPTION_STYLE_PRESETS[CaptionStylePresetName.CINEMATIC_MINIMAL],
     name=CaptionStylePresetName.GLOW_SCRIPT,
     primary_font="library_inter_static_inter_28pt_bold",
-    hero_font="library_pinyon_script_pinyonscript_regular",
+    hero_font="library_dancing_script_static_dancingscript_bold",
     font_size_multiplier=1., hero_scale=1., hero_color="#FFFFFF",
     uppercase=False, primary_tracking_em=-.045, highlight_tracking_em=0.,
     hero_baseline_adjustment_em=0., max_emphasis_words=1,
@@ -355,7 +348,7 @@ CAPTION_STYLE_PRESETS[CaptionStylePresetName.GLOW_SCRIPT] = replace(
 
 # Pastor: one or two huge Anton headline words over short, quieter Montserrat
 # support (roles and rows: style.stressed_headline_treatments). Colors come
-# from PaletteId.PASTOR_YELLOW; a slight soft shadow is the only support.
+# from PaletteId.PASTOR_YELLOW; a soft black shadow separates bright backgrounds.
 CAPTION_STYLE_PRESETS[CaptionStylePresetName.PASTOR] = replace(
     CAPTION_STYLE_PRESETS[CaptionStylePresetName.REDLINE_KINETIC],
     name=CaptionStylePresetName.PASTOR,
@@ -364,7 +357,7 @@ CAPTION_STYLE_PRESETS[CaptionStylePresetName.PASTOR] = replace(
     font_size_multiplier=.9, hero_scale=1., hero_color="#F2E14C",
     uppercase=False, primary_tracking_em=0., highlight_tracking_em=0.,
     word_reveal_duration_ms=40, highlight_reveal_duration_ms=40, hero_reveal_scale_start=1.,
-    shadow_alpha=150, shadow_offset_ratio=.03, shadow_blur_ratio=.05,
+    shadow_alpha=230, shadow_offset_ratio=.025, shadow_blur_ratio=.09,
 )
 
 # Lime card (experiment): VEED's plain white Inter subtitle line, no shadow or
@@ -593,7 +586,7 @@ def apply_caption_style_preset(
         smart_punctuation=preset.smart_punctuation,
         remove_trailing_punctuation=preset.remove_trailing_punctuation,
         **({} if preset.haze_rgb is None else dict(
-            black_glow_enabled=True, black_glow_color=preset.haze_rgb,
+            black_glow_enabled=preset.haze_alpha > 0, black_glow_color=preset.haze_rgb,
             black_glow_alpha=preset.haze_alpha, black_glow_blur_ratio=preset.haze_blur_ratio,
             optical_core_glow_enabled=False)),
     )

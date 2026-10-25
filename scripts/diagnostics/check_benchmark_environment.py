@@ -23,12 +23,10 @@ from scripts.benchmark.utils import (
 
 DEFAULT_MANIFEST = Path(__file__).resolve().parents[2] / "benchmarks" / "manifests" / "production" / "canonical.json"
 REQUIRED_BENCHMARK_DIRS = (
-    "inputs",
-    "baseline_outputs",
-    "veed_outputs",
-    "metadata",
-    "reports",
-    "reports/media",
+    "datasets",
+    "manifests",
+    "competitor",
+    "evaluations",
 )
 
 
@@ -168,13 +166,6 @@ def collect_environment_results(manifest_path: Path) -> list[CheckResult]:
             f"{video['id']} input found: {input_path}"
             if input_path.is_file()
             else f"{video['id']} input not found: {input_path}",
-        ))
-        veed_path = benchmark_dir / "veed_outputs" / f"{video['id']}.mp4"
-        results.append(CheckResult(
-            "OK" if veed_path.is_file() else "WARN",
-            f"{video['id']} Veed output found: {veed_path}"
-            if veed_path.is_file()
-            else f"{video['id']} Veed output not found: {veed_path}",
         ))
     return results
 

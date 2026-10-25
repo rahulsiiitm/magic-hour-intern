@@ -37,10 +37,10 @@ def test_identity_fonts_and_reference_values():
     template, style, layout, _ = fixture(VideoInfo(720, 1280, 30, 8.))
     assert 'ezra' in EXPERIMENTAL_TEMPLATE_IDS and 'ezra' not in LAUNCH_TEMPLATE_IDS
     small, big = FONT_REGISTRY[template.preset.primary_font], FONT_REGISTRY[template.preset.hero_font]
-    assert small.path.name == 'Inter_28pt-Regular.ttf' and big.path.name == 'PlayfairDisplay-ExtraBold.ttf'
+    assert small.path.name == 'Inter_28pt-SemiBold.ttf' and big.path.name == 'PlayfairDisplay-ExtraBold.ttf'
     # 3.6cqh; 0 .03em .25em black shadow over a 0 0 .5em black haze at 21.25%.
-    assert style.font_size == round(1280 * .036)
-    assert style.shadow_alpha == 255 and style.black_glow_enabled and style.black_glow_alpha == 54
+    assert style.font_size == round(1280 * .05)
+    assert style.shadow_alpha == 255 and style.black_glow_enabled and style.black_glow_alpha == 190
     assert not style.shadow_under_glow and not style.white_glow_enabled
     assert style.outline_width == 0 and not style.backplate_enabled
     assert template.clause_char_limits == (6, 35) and template.sentence_boundaries_only
@@ -68,11 +68,14 @@ def test_isolated_word_follows_time_on_screen():
 def test_rows_left_aligned_with_big_word_second():
     for video in (VideoInfo(720, 1280, 30, 8.), VideoInfo(1920, 1080, 30, 8.)):
         _template, style, layout, plans = fixture(video)
-        first = plans[0]
-        assert [w.text for w in first.caption.words] == "I'd say sort of more than a memory.".split()
+        # "memory." leaves too soon and the other 4+ letter words are filler
+        # ("sort", "more", "than"): the block stays one plain line.
+        assert [w.text for w in plans[0].caption.words] == "I'd say sort of more than a memory.".split()
+        assert not plans[0].primary_span and all(r.scale == 1. for r in plans[0].resolved_word_styles)
+        first = plans[1]
         rows = first.resolved_lines
-        big = rows[1].indices
-        assert len(big) == 1 and first.primary_span == big
+        big = first.primary_span
+        assert len(big) == 1 and (big[0],) in [r.indices for r in rows]
         assert all(r.alignment == 'left' and r.line_box_em for r in rows)
         roles = first.resolved_word_styles
         assert 1.2 <= roles[big[0]].scale <= 2.1 and all(r.scale == 1. for i, r in enumerate(roles) if i != big[0])
@@ -90,7 +93,7 @@ def test_rows_left_aligned_with_big_word_second():
         assert abs(left(isolated) - left(start) - margins) <= 2
 
 
-def test_entrance_motion_and_frame_relative_slide():
+def test_entrance_fades_without_travel_or_scale():
     plan = resolve_motion_preset('ezra_entrance')
     assert validate_keyframe_motion_plan(plan) == [] and onset_readability_errors(plan) == []
     rest = RenderedWord('word', 100, 50, is_current=True)
@@ -98,8 +101,8 @@ def test_entrance_motion_and_frame_relative_slide():
                               font_size=40, primary_span=(1,), frame_width=720)
     rate = Fraction(30)
     onset = dict(_frame_words(plan, caption, 0, rate))
-    assert onset[1].x == 100 - 720 and round(onset[1].opacity, 2) == .5  # one frame width left
-    assert onset[0].x == 100 and onset[0].scale == 1.05
+    assert onset[1].x == 100 and round(onset[1].opacity, 2) == .65
+    assert onset[0].x == 100 and onset[0].scale == 1.
     settled = dict(_frame_words(plan, caption, 7, rate))
     assert settled[1].x == 100 and settled[0].scale == 1. and settled[0].opacity == 1.
 
@@ -110,8 +113,8 @@ def test_landscape_revision_two_size_and_face_side_fallback():
     from magic_hour_subtitles._3_creative.style.presets import resolve_platform_safe_area
     video = VideoInfo(1920, 1080, 30, 8.)
     template, style, layout, plans = fixture(video)
-    assert template.landscape_face_side and style.font_size == round(1080 * .0502)
-    assert fixture(VideoInfo(720, 1280, 30, 8.))[1].font_size == round(1280 * .036)
+    assert template.landscape_face_side and style.font_size == round(1080 * .067)
+    assert fixture(VideoInfo(720, 1280, 30, 8.))[1].font_size == round(1280 * .05)
     engine = LayoutEngine(video, style, layout)
     measure = lambda p: engine._resolved_plan_engine(p).measure_dynamic_caption(p)
     area = resolve_platform_safe_area(None, 1920, 1080)
@@ -126,12 +129,19 @@ def test_landscape_revision_two_size_and_face_side_fallback():
     assert all(p.prominence_reasons[-1] == 'ezra:reading-line:no-reliable-face' for p in out_plans)
 
 
-def test_slide_mirrors_for_text_right_of_the_face():
+def test_fade_has_no_frame_travel_on_either_side_of_face():
     from dataclasses import replace
     plan = resolve_motion_preset('ezra_entrance')
     rest = RenderedWord('word', 900, 50, is_current=True)
     caption = AnimatedCaption(words=(rest,), reveal_times=(0.,), line_of_word=(0,), start=0., end=2.,
                               font_size=40, primary_span=(0,), frame_width=1920)
-    assert dict(_frame_words(plan, caption, 0, Fraction(30)))[0].x == 900 - 1920
+    assert dict(_frame_words(plan, caption, 0, Fraction(30)))[0].x == 900
     mirrored = replace(caption, mirror_frame_travel=True)
-    assert dict(_frame_words(plan, mirrored, 0, Fraction(30)))[0].x == 900 + 1920
+    assert dict(_frame_words(plan, mirrored, 0, Fraction(30)))[0].x == 900
+
+
+def test_isolated_word_is_never_filler():
+    assert isolated_word_index(['so', 'of', 'more', 'than', 'a', 'memory'], [0, .2, .4, .6, .8, 1.], 3.,
+                               eligible={5}) == 5
+    assert isolated_word_index(['I', 'think', 'that', 'than'], [0, .2, .4, .6], 3., eligible={1}) == 1
+    assert isolated_word_index(['and', 'that', 'was'], [0, .2, .4], 3., eligible=set()) is None

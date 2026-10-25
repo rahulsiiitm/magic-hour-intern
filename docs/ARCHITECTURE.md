@@ -73,6 +73,12 @@ A cache hit replays the stored frame evidence at full float precision, so it is
 bit-identical to a fresh analysis; only manifest identity fields are rounded to
 keep cache keys stable. Changing the stored row encoding bumps the cache format
 version, which changes the key and forces re-analysis.
+YuNet's five landmarks use the sampled frame's coordinates. Head pose uses
+frame-sized estimated camera intrinsics and an image-axis 3D reference;
+non-finite, behind-camera or poorly reprojected fits fall back to the coarse
+eye/nose ratio. This estimates screen-facing direction, not gaze or calibrated
+pose accuracy. `vision-analyzer.v5` invalidates evidence from the earlier pose
+algorithm without removing existing caches.
 The default occupancy registry groups aligned glyphs with OpenCV and tracks
 their time-bounded envelopes before placement. Layer 3 consumes these through
 the existing face/text exclusions; Layer 4 retains measurement and fitting
@@ -82,7 +88,18 @@ CreativePlans retain their approved geometry and no inference runs on replay.
 Speech alignment separates decoder word onsets from CTC letter-posterior peaks.
 Connected speech uses decoder onsets; sustained 500–4000 Hz attacks after
 pauses refine boundaries on a 5 ms clock, with a 250 ms search around the CTC
-peak. This excludes bass music from the attack measurement. CTC occurrence
+peak. This excludes bass music from the attack measurement. The attack is the
+last rise before the CTC peak, so a previous word's echo inside the pause cannot
+pull the onset early. CTC occurrence
+evidence also checks short decoder words that absorbed a silent pause: a clear
+sustained speech-band attack after a CTC-confirmed pause can delay their onset,
+without moving connected speech or applying a global audio shift. A decoder
+onset may not lead a confident CTC peak near its ASR span by more than 100 ms
+(`MAX_ONSET_LEAD_SECONDS`, source `ctc-capped-whisper-onset`); Whisper otherwise
+showed words up to ~0.5 s before they were spoken in connected speech and song.
+Unpunctuated lyric transcripts, whose only structure is a capital at each line
+start, get a full stop at every line end before sentence casing
+(`transcript_normalizer.punctuate_lyric_lines`); punctuated speech is unchanged. CTC occurrence
 drift beyond 200 ms is re-anchored locally. Speech timing disables destructive
 VAD cropping and temperature fallback. Distil-large-v3 remains the primary
 model; poorly supported English spans route to deterministic 30-second windows
@@ -92,9 +109,14 @@ primary phrases in gaps remain, including when recovery returns no words.
 A complementary VAD pass can refine an omitted utterance when the unfiltered
 primary decode agrees on at least three words and half its tokens at the same
 time. VAD-only utterances are not added. Competing decodes at the same occurrence
-retain recovery authority. The large-v3-turbo recovery decode is unpunctuated, so a
-recovered word that is the primary's word at the same occurrence (350 ms) keeps the
-primary's punctuation and case; sentence and clause chunking depend on it. A recovery run of four or more identical consecutive
+retain recovery authority. Recovered words that are the primary's word at the same occurrence (350 ms)
+keep the primary's punctuation and case. English transcription without a caller
+prompt uses a style-only punctuated prompt (`transcription.DEFAULT_ENGLISH_PROMPT`):
+with previous-text conditioning disabled, large-v3-turbo otherwise writes
+unpunctuated lower case, and caption chunking needs sentence punctuation. A
+caller prompt replaces it; the provenance fingerprint records the prompt used.
+Known cost: a fragment in the first half second from a previous shot can be
+dropped (Tom Holland clip: "close to them"). A recovery run of four or more identical consecutive
 tokens ("no, no, no, no" over music) is rejected only when the primary decode
 does not also repeat that token at least four times at the same occurrence
 (350 ms timing tolerance). Agreed repetitions stay. Rejected runs are recorded
@@ -117,9 +139,14 @@ and duration per estimated syllable on the same normalized media clock. It ranks
 within sentence/breath groups from `caption_chunker.py`, across visual blocks;
 RMS and pitch contours are detrended before scoring (35% duration, 35% pitch,
 30% RMS). The last content word gets a 0.02 nuclear-accent lead; function, degree and honorific
-words require a 0.10 lead over content words. `redline_treatments.py` seals one red
-word per phrase without repetition or global accent gates. Unavailable audio
-uses a recorded semantic fallback. Other templates retain their existing scoring.
+words require a 0.10 lead over content words. Unavailable audio uses a recorded
+semantic fallback. Redline's visual owner, `redline_treatments.py`, then applies
+the shared content-keyword cadence: supported content and role/passion subjects
+take priority over generic stress, and quiet display blocks receive a meaningful
+accent at least every two blocks when supported words are available. Standalone
+contrast beats remain. Added or replaced semantic accents use normal accent
+strength, never the previous word's acoustic hero score. The speech scorer and
+other templates retain their existing acoustic policy.
 
 Manual CREATIVE prepares media, builds the analysis bundle and canonical speech
 plan, analyzes captions, resolves the explicit template, adapts its grammar with
@@ -157,14 +184,16 @@ Unsealed older canonical plans retain reconstruction compatibility. Older contex
 files retain a loading adapter and may require ordinary speech preparation; they
 are not sealed execution artifacts.
 
-Progressive-reveal exports composite on a filled 30+ FPS clock and convert to
-fractional source rates (23.98, 23.16, 29.97 FPS) at encode, which shows each
-frame a composite about 1.5 frames old. The opt-in compositor flag
+Legacy progressive-reveal exports composite on a filled 30+ FPS clock and convert
+to fractional source rates at encode. New progressive exports seal the compositor flag
 `frame_exact_output` composites directly on the exact rational source rate
 instead (normal compositing only; behind-subject and headline occlusion are
-rejected). Templates opt in through `CaptionTemplateSpec.frame_exact_export`;
-the flag is sealed in the plan's compositor settings, so replay exports on the
-same clock. Integer-rate sources and all other templates are unchanged.
+rejected). Templates can also opt in through `CaptionTemplateSpec.frame_exact_export`.
+New progressive exports additionally seal `causal_word_reveal`: sparse state
+boundaries round forward to the first output frame at or after onset, including
+the difference-blended glyph stream. A word cannot bypass its canonical onset
+through an earlier alignment timestamp. Both flags are sealed in compositor
+settings; older saved plans retain their original clocks on replay.
 
 The export contract is constant-rate, including for VFR inputs. The source `fps`
 filter consumes decoded presentation timestamps before overlay, filling dropped
@@ -178,16 +207,54 @@ frame counts are not preserved by this intentionally filled CFR export.
 ## Existing optional contextual planning
 
 CREATIVE without a manual template may use `planning/creative_planning/` for
-bounded local model treatments and `palette/subject_palette.py` for measured
+bounded local or cloud model treatments and `palette/subject_palette.py` for measured
 accent selection. They feed the existing plan/layout/render foundation and cannot
 replace manual-template or NORMAL styling. Unavailable/invalid responses retain
 deterministic treatments. Review permits a bounded repair pass.
 
-The CLI enables contextual planning and vision by default; Python configuration
-and Studio use explicit defaults. For deterministic CLI execution use
+**Manual templates intentionally bypass the contextual planner, including Gemini
+keyword/emphasis selection.** This preserves each template's authored emphasis,
+typography, palette, placement and motion rules. Setting `--ai-creative`, choosing
+a Gemini model or configuring its API key does not override that boundary.
+Suppressed contextual planning and zero Gemini requests are expected for these
+template runs; they do not indicate a provider failure or missing integration.
+
+Template emphasis still runs: Redline combines measured acoustic stress with
+deterministic content-word selection; Sara and Glow Script use the shared
+deterministic phrase-keyword selector. Sharing keyword utilities with the
+contextual planner does not invoke an LLM. Speech transcription, alignment and
+scene/face analysis can still use their own models.
+
+The contextual request includes deterministic content-word candidates plus
+neighbouring captions. Valid contextual choices remain; filler-only spans are
+trimmed or replaced by the shared lexical ranking, and filler-only captions
+become plain support. Shared selection in `planning/caption_analysis.py` covers
+each two-phrase window with content emphasis when possible, and emphasizes at
+least half the phrases when meaningful content permits. Role/identity and passion statements take
+priority over spacing limits; no closed job-title dictionary is needed. This
+policy is shared by general phrase prominence, Sara, Glow Script and contextual
+planning. An empty LLM emphasis or SUPPORT role cannot silently erase the cadence:
+selected words receive an explicit visible accent treatment. Filler-only phrases
+stay plain. These guards do not rewrite words or their timing.
+
+The CLI enables contextual planning and vision by default when no manual template
+is selected; Python configuration and Studio use explicit defaults. For
+deterministic CLI execution use
 `--no-ai-creative --no-ai-vision`. Model defaults are `llama3.2` and `moondream`;
 CLI overrides and `CREATIVE_LOCAL_MODEL` / `CREATIVE_LOCAL_VISION_MODEL` select
 providers. Caches and `.creative/` artifacts are generated local data.
+
+`CREATIVE_BACKEND=gemini` selects cloud planning with `GEMINI_API_KEY` (or
+`GOOGLE_API_KEY`); explicit Gemini model names also select that provider.
+Without a backend override, unavailable Ollama models may cascade to Gemini
+when a key is configured. `CREATIVE_BACKEND=ollama` keeps inference local.
+Text and vision route independently; a cascade changes only Ollama routes,
+preserving explicit Transformers models. Generation, cache identity and events
+use the resolved route. Events retain `requested_model` and put the successful
+candidate in `model`, including Gemini retries and later cache hits. Gemini
+cache entries store that provenance; older entries without it are invalidated
+through the cache key. Gemini credentials travel in the `x-goog-api-key`
+header, rather than request URLs.
 
 Palette authority is explicit user accent, explicit template, measured subject
 evidence, then deterministic fallback. Selection cannot change speech timing or
@@ -195,7 +262,8 @@ base placement. Provider requests share an overall deadline and a per-request
 budget. Local Transformers generation receives the remaining budget as `max_time`;
 late results from loading, preprocessing or generation are rejected before caching.
 This is cooperative: model loading and an in-progress generation step are not
-forcibly interrupted. Ollama HTTP calls use the remaining request budget.
+forcibly interrupted. Ollama and Gemini HTTP calls use the remaining request
+budget; availability probes also respect the overall deadline.
 Invalid review JSON/IDs report review failure, including failed batches; they
 cannot become empty approvals. Review cache keys isolate older permissive results
 without changing saved-plan versions. Model confidence does not establish
@@ -246,12 +314,23 @@ remain in persisted snapshots/configuration adapters. The duplicate `StyleVersio
 enum and root aliases are removed. `CaptionStyleMode` names runtime capabilities;
 product modes are `SubtitleMode.NORMAL` and `SubtitleMode.CREATIVE`.
 
-Studio and the CLI offer the six manual templates of `MANUAL_TEMPLATE_IDS`
-(launch `redline_kinetic` and `sara`, plus the experiments listed in
-[TEMPLATES.md](TEMPLATES.md)) and Normal. Older preset definitions remain
-construction/compatibility data, not selectable templates; materializing their
-inherited fields and isolating legacy loading requires more persisted-artifact
-coverage. Both chunkers and placement engines remain pending separate acceptance.
+Studio and the CLI offer the six final manual templates of
+`MANUAL_TEMPLATE_IDS` ([TEMPLATES.md](TEMPLATES.md)) and Normal. Older preset
+definitions (`clean-editorial`, `podcast-short-*`, the automatic font pairings
+such as `social_playful`) are not selectable templates: they drive the
+automatic creative route used when no template is chosen, and several manual
+templates inherit their defaults. Removing them needs that route retired and
+their inherited values materialized first.
+
+Deferred migrations, each blocked on separately approved behavior evidence:
+
+1. **Placement:** `legacy` stays the default; `spatiotemporal` is blocked by
+   forbidden collisions on the ASUS clip.
+2. **Preset data:** see above.
+3. **Renderer/config snapshots:** `style_v1/v2/v3` and internal
+   classic/editorial/polished branches remain until unsealed-replay
+   equivalence fixtures exist; sealed replay stays authoritative.
+4. **Benchmark tooling:** some helpers still accept historical metadata names.
 
 The retired short-form renderer and evaluation-only DesignSystem executor are
 removed. Active podcast format/placement/stability policies remain in the common

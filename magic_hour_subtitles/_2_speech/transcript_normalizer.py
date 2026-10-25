@@ -14,6 +14,60 @@ DEFAULT_MIN_TOKEN_CONFIDENCE = 0.45
 MIN_ACRONYM_LENGTH = 2
 MAX_ACRONYM_LENGTH = 6
 
+
+def normalize_sentence_case(words: Sequence[Word]) -> list[Word]:
+    """Correct English sentence starts and I without recasing names/brands.
+
+    A caption/line break alone is never a sentence boundary. Preserve lexical
+    content, token count, timing and speaker provenance.
+    """
+    result = []
+    sentence_start = True
+    previous = None
+    for word in words:
+        text = re.sub(r"\bi(?=(?:['’](?:m|d|ll|ve)\b)|\b)", "I", word.text)
+        turn = previous is not None and previous.speaker_id is not None and word.speaker_id is not None and previous.speaker_id != word.speaker_id
+        if sentence_start or turn:
+            text = re.sub(r"[A-Za-z]", lambda m: m.group().upper(), text, count=1)
+        result.append(replace(word, text=text) if text != word.text else word)
+        abbreviation = re.search(r"\b(?:Mr|Mrs|Ms|Dr|Prof|St)\.$|(?:\b[A-Za-z]\.){2,}$", text, re.I)
+        sentence_start = bool(re.search(r"[.!?][\"'’”)]*$", text)) and not abbreviation
+        previous = word
+    return result
+
+LYRIC_MIN_WORDS = 20
+# Whisper punctuates speech but often returns sung lyrics with no marks at all,
+# capitalizing each lyric line instead ("to say goodbye Remember me Though I").
+LYRIC_MAX_PUNCTUATION_RATIO = 1 / 40
+LYRIC_LINE_PAUSE_SECONDS = 1.
+
+
+def punctuate_lyric_lines(words: Sequence[Word]) -> list[Word]:
+    """End unpunctuated lyric lines so captions break at them.
+
+    Applies only to a transcript with almost no punctuation whose capitals
+    mark line starts: a capitalized word other than "I" closes the previous
+    line, as does a pause of LYRIC_LINE_PAUSE_SECONDS or the last word.
+    Timing, token count and provenance are unchanged; punctuated speech is
+    returned as is.
+    """
+    words = list(words)
+    marked = sum(bool(re.search(r"[.,!?;:]", w.text)) for w in words)
+    starts = [i for i in range(1, len(words)) if re.match(r"[\"“(]?[A-Z]", words[i].text)
+              and not re.match(r"I(?:['’]\w+)?\b", words[i].text)]
+    if len(words) < LYRIC_MIN_WORDS or marked > len(words) * LYRIC_MAX_PUNCTUATION_RATIO or not starts:
+        return words
+    starts = set(starts)
+    result = []
+    for i, word in enumerate(words):
+        last = i + 1 == len(words)
+        ends = last or i + 1 in starts or words[i + 1].start - word.end >= LYRIC_LINE_PAUSE_SECONDS
+        if ends and not re.search(r"[.,!?;:][\"'’”)]*$", word.text):
+            word = replace(word, text=word.text + ".")
+        result.append(word)
+    return result
+
+
 _SINGLE_LETTER_RE = re.compile(
     r"^(?P<prefix>[^A-Za-z]*)(?P<letter>[A-Za-z])(?P<suffix>[^A-Za-z]*)$"
 )
@@ -51,6 +105,8 @@ def normalize_numeric_words(
         current = words[index]
         while index + 1 < len(words):
             following = words[index + 1]
+            if current.speaker_id is not None and following.speaker_id is not None and current.speaker_id != following.speaker_id:
+                break
             if following.start - current.end > max_numeric_gap_seconds:
                 break
             merged_text = _try_merge_numeric_tokens(current.text, following.text)
@@ -144,6 +200,8 @@ def normalize_transcript_words(
             candidate_match = _single_letter_parts(candidate.text)
             if (
                 candidate_match is None
+                or (previous_word.speaker_id is not None and candidate.speaker_id is not None
+                    and previous_word.speaker_id != candidate.speaker_id)
                 or candidate.confidence < min_token_confidence
                 or bool(previous_match.group("suffix"))
                 or bool(candidate_match.group("prefix"))

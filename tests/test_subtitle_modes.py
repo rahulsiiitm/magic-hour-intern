@@ -114,34 +114,32 @@ def test_normal_subtitle_preset_properties():
     # Must have its own identity in registry
     assert CaptionStylePresetName.NORMAL_SUBTITLE in CAPTION_STYLE_PRESETS
 
-    # Uses Akzidenz Grotesk typography for clean, neutral delivery
-    assert preset.primary_font == "akzidenz_grotesk_medium"
-    assert preset.hero_font == "akzidenz_grotesk_medium"
+    # Bundled Inter SemiBold for clean, neutral delivery that reads on a phone
+    assert preset.primary_font == "library_inter_static_inter_24pt_semibold"
+    assert preset.hero_font == preset.primary_font
     assert preset.hero_scale == 1.00
     assert preset.max_emphasis_words == 0
-    assert FONT_FAMILY_BY_KEY[preset.primary_font] == "Akzidenz Grotesk"
+    # Fixed phone-readable sizes in both orientations.
+    from magic_hour_subtitles._3_creative.style.template_registry import TEMPLATE_CATALOG
+    normal = TEMPLATE_CATALOG["normal-subtitle"]
+    assert normal.version == 2
+    assert (normal.font_height_ratio, normal.landscape_font_height_ratio) == (.05, .067)
 
 
-def test_normal_mode_uses_akzidenz_grotesk_rather_than_montserrat():
-    """Verify NORMAL mode resolves Akzidenz Grotesk typography and never Montserrat."""
+def test_normal_mode_uses_inter_semibold_rather_than_montserrat():
+    """Verify NORMAL mode resolves bundled Inter SemiBold and never Montserrat."""
     preset = resolve_caption_style_preset(CaptionStylePresetName.NORMAL_SUBTITLE)
-    assert "akzidenz" in preset.primary_font.lower()
     assert "montserrat" not in preset.primary_font.lower()
-    assert FONT_FAMILY_BY_KEY[preset.primary_font] == "Akzidenz Grotesk"
-    assert FONT_FAMILY_BY_KEY[preset.hero_font] == "Akzidenz Grotesk"
 
-    # Verify font metadata reports Akzidenz Grotesk
     from magic_hour_subtitles._3_creative.style.caption_style_presets import caption_style_preset_metadata
     from magic_hour_subtitles._3_creative.typography.typography import FONT_REGISTRY
     style = StyleConfig(style_v3=True)
     meta = caption_style_preset_metadata(preset, style)
-    assert meta["normal_font_family"] == "Akzidenz Grotesk"
-    assert meta["hero_font_family"] == "Akzidenz Grotesk"
-    assert "Montserrat" not in meta["normal_font_family"]
-    # Verify underlying file is Inter 24pt Medium (neutral Neo-Grotesque with weight 500, no bold)
+    assert meta["normal_font_family"] == meta["hero_font_family"] == "Inter"
+    # Underlying file: Inter 24pt SemiBold (600), the neutral grotesque one step heavier than Medium.
     primary_config = FONT_REGISTRY[preset.primary_font]
-    assert primary_config.path.name == "Inter_24pt-Medium.ttf"
-    assert primary_config.weight == 500
+    assert primary_config.path.name == "Inter_24pt-SemiBold.ttf"
+    assert primary_config.weight == 600
 
 
 # ---------------------------------------------------------------------------

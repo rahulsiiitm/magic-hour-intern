@@ -1,11 +1,13 @@
 # Magic Hour Captions: Scene-Aware Caption Engine
 
+![Magic Hour Captions Engine](docs/images/magic_hour_hero.png)
+
 [![Python](https://img.shields.io/badge/Python-3.10%2B-blue.svg)](https://www.python.org/)
 [![FFmpeg](https://img.shields.io/badge/Render-FFmpeg%20H.264-orange.svg)](https://ffmpeg.org/)
 [![ASR](https://img.shields.io/badge/ASR-faster--whisper-green.svg)](https://github.com/SYSTRAN/faster-whisper)
 [![Tests](https://img.shields.io/badge/Tests-pytest-informational.svg)](tests/)
 [![License](https://img.shields.io/badge/License-MIT-lightgrey.svg)](LICENSE)
-[![Status](https://img.shields.io/badge/Status-Active_Development-yellow.svg)]()
+[![Status](https://img.shields.io/badge/Status-Integration_Ready-green.svg)]()
 
 A local engine that turns a talking video into word-timed, designed captions.
 It transcribes and force-aligns speech, reads the frame (faces, subjects,
@@ -51,12 +53,14 @@ This project addresses each of those as a first-class step:
 
 ## System Architecture
 
+![System Architecture](docs/images/architecture_overview.png)
+
 ```text
 video -> media -> understanding + speech -> creative -> CreativePlan
       -> layout approval -> deterministic render -> output
 ```
 
-The numbered packages under `magic_hour_subtitles/` are ownership boundaries. Understanding and
+The numbered packages under `magic_hour_subtitles/` are strict ownership boundaries. Understanding and
 speech can run interleaved; everything downstream consumes the sealed plan.
 
 ### Layer 0: Media (`magic_hour_subtitles/_0_media`)
@@ -64,32 +68,33 @@ speech can run interleaved; everything downstream consumes the sealed plan.
 - Encoding helpers shared by every export path.
 
 ### Layer 1: Understanding (`magic_hour_subtitles/_1_understanding`)
-- Sampled-frame vision: faces and facing direction, subjects, motion and
-  lip-motion maps.
-- Occupancy tracking for forbidden or costly regions such as burned-in text,
-  subscribe cards and modals.
-- A cached analysis bundle shared by every later layer.
+- Sampled-frame vision: faces and facing direction (YuNet), subjects (YOLO), motion and lip-motion maps.
+- Occupancy tracking (`occupancy/`): spatial and temporal tracking for forbidden or costly regions such as burned-in text, subscribe cards, platform UI and modals.
+- Content and visual genre profiling with a cached analysis bundle shared by every later layer.
 
 ### Layer 2: Speech (`magic_hour_subtitles/_2_speech`)
-- Local transcription with faster-whisper, transcript normalization and
-  forced word alignment with drift guarding.
-- Greedy and phrase-aware chunking, prominence and optional acoustic prosody.
+- Local transcription with faster-whisper, transcript normalization and forced word alignment with drift guarding.
+- Greedy and clause-character chunking, prominence and optional acoustic prosody extraction.
 
 ### Layer 3: Creative (`magic_hour_subtitles/_3_creative`)
-- Template registry, style presets, palettes and keyframe motion presets.
-- Placement planning: face-side epochs, reading lines, scene-cut detection,
-  speaker evidence and verified fallbacks.
-- The CreativePlan compiler, which seals every decision and its reason.
+- Subsystems: `style/` (template registry, style presets, readability, specialized treatments), `palette/` (color schemes), `motion/` (keyframe motion engine), `placement/` (face-side epochs, reading lines, scene-cut detection, safe boundaries), `typography/` (font library, pairing contracts), `planning/` (contextual compiler), and `semantics/`.
+- The CreativePlan compiler, which seals every typography, timing, placement and motion decision.
 
 ### Layer 4: Layout (`magic_hour_subtitles/_4_layout`)
 - Text measurement, line breaking, balanced rows and shared fit per caption.
-- Keyframe motion sampling on the overlay frame clock.
+- Keyframe motion sampling on the exact overlay frame clock.
 - Contrast/readability approval and containment of the animated footprint.
 
 ### Layer 5: Render (`magic_hour_subtitles/_5_render`)
-- Deterministic rasterization of approved states, including Difference
-  blending and behind-subject compositing.
+- Deterministic rasterization of approved states, including Difference blending and behind-subject compositing.
 - Every export is H.264 High `yuv420p` with `+faststart`, probed after encoding.
+
+### Quality Assurance (`magic_hour_subtitles/qa`)
+- Analytical interval collisions between placed captions and forbidden occupancy regions.
+- Render QA with decoded-frame sampling (250 ms resolution) against `OccupancyTrack`.
+
+### Process Isolation (`magic_hour_subtitles/isolated.py`)
+- Independent process execution with hard timeouts, process tree termination (killing FFmpeg children), and cooperative cancellation.
 
 ### Studio (`web/`)
 - A local web UI for uploading clips, choosing a template and reviewing exports.
@@ -106,13 +111,48 @@ NORMAL is a product mode; CREATIVE renders one explicitly selected template.
 
 | Template | Look | Status |
 |---|---|---|
-| `normal-subtitle` | Restrained body typography, conventional safe placement | Normal mode |
-| `redline_kinetic` | Face-side kinetic support/hero text with a red key word | Revision 8 |
-| `sara` | IM Fell English with a shade, grey haze and black bloom, balanced rows, per-word fade | Revision 3, conditionally accepted |
-| `milo` | Lobster small words over a giant Difference-blended Anton last word | Experiment (Studio and CLI) |
-| `ezra` | Left-aligned Inter lines around one isolated Playfair Display word | Experiment (Studio and CLI) |
-| `glow_script` | VEED-style glowing white Inter line beside or over the speaker with an occasional Pinyon Script word | Experiment (Studio and CLI) |
-| `pastor` | A huge yellow Anton headline on every block over short lower-case support, top of frame | Experiment (Studio and CLI) |
+| `normal-subtitle` | Restrained body typography in Inter SemiBold at fixed phone-readable sizes (5% portrait / 6.7% landscape, version 2); conventional safe placement | Normal mode (Stable) |
+| `redline_kinetic` | Face-side kinetic support/hero text with highest-acoustic-beat motorsport red keyword | Revision 8 (Final) |
+| `sara` | IM Fell English with Champagne Gold emphasis and a crisp shadow, balanced rows, per-word fade | Revision 3 (Final) |
+| `milo` | Lobster support around a solid white Anton anchor on the most meaningful word; landscape face-side composition | Final |
+| `ezra` | Left-aligned Inter lines around one meaningful isolated Playfair Display word | Final |
+| `glow_script` | VEED-style glowing white Inter line beside the speaker with a Dancing Script Bold hero word | Final |
+| `pastor` | Yellow Anton headlines on about one block in three, kept off faces and in spoken order, calm fades | Final |
+
+### Visual Examples
+
+Each example is a frame from a real render: the production CLI on a plain
+synthetic background with fixed timed words
+(`python -m scripts.showcase.generate_readme_assets`).
+
+#### Redline Kinetic (Revision 8)
+*Face-side kinetic support/hero text. The Motorsport Red (`#FF2B00`) hero word
+follows acoustic stress in real speech, so this silent example shows no hero.*
+![Redline Kinetic Template](docs/images/template_redline_kinetic.png)
+
+#### Sara (Revision 3)
+*Balanced-row serif typography in IM Fell English with Champagne Gold emphasis and a crisp shadow.*
+![Sara Template](docs/images/template_sara.png)
+
+#### Milo
+*Lobster support around a solid white Anton anchor on the phrase's most meaningful word.*
+![Milo Template](docs/images/template_milo.png)
+
+#### Ezra
+*Left-aligned Inter lines around one meaningful isolated Playfair Display word.*
+![Ezra Template](docs/images/template_ezra.png)
+
+#### Pastor
+*Yellow Anton headlines over white support, on about one block in three.*
+![Pastor Template](docs/images/template_pastor.png)
+
+#### Glow Script
+*A glowing white Inter line with a Dancing Script Bold hero word.*
+![Glow Script Template](docs/images/template_glow_script.png)
+
+#### Normal Subtitles (Version 2)
+*Clean, phone-readable Inter SemiBold body typography strictly bounded by platform safe zones.*
+![Normal Subtitles Mode](docs/images/template_normal.png)
 
 Template details, revisions and known limitations live in
 [Current templates](docs/TEMPLATES.md).
@@ -125,20 +165,40 @@ Template details, revisions and known limitations live in
 magic-hour-intern/
 ├── magic_hour_subtitles/
 │   ├── _0_media/          # FFmpeg probing, extraction, encoding, identity
-│   ├── _1_understanding/  # Vision, occupancy, analysis bundle and cache
-│   ├── _2_speech/         # Transcription, alignment, chunking, prosody
-│   ├── _3_creative/       # Templates, styles, placement, motion, CreativePlan
-│   ├── _4_layout/         # Measurement, fitting, keyframe sampling, approval
-│   ├── _5_render/         # Renderer, compositor, export validation
-│   ├── core/              # Shared models and contracts
+│   ├── _1_understanding/  # Vision (YuNet, YOLO), occupancy tracking, analysis cache
+│   │   └── occupancy/     # Occupancy track, spatial/temporal detectors, registry
+│   ├── _2_speech/         # Transcription (faster-whisper), alignment, chunking, prosody
+│   ├── _3_creative/       # Templates, styles, placement, motion, typography, CreativePlan
+│   │   ├── motion/        # Keyframe motion engine, reveal easing
+│   │   ├── palette/       # Color palette definitions and registry
+│   │   ├── placement/     # Face-side epochs, reading lines, spatiotemporal candidates
+│   │   ├── planning/      # Contextual creative planning, plan compiler
+│   │   ├── semantics/     # Semantic phrase prominence and boundary scoring
+│   │   ├── style/         # Template catalog, presets, specialized treatments, readability
+│   │   └── typography/    # Font registry, optical scaling, font pair contracts
+│   ├── _4_layout/         # Measurement, fitting, keyframe sampling, contrast approval
+│   ├── _5_render/         # Subtitle rasterization, difference blending, compositor
+│   ├── core/              # Shared data models, contracts, pipeline support
+│   ├── qa/                # Exact interval collision checks, render QA metrics
+│   ├── isolated.py        # Process isolation, hard timeout, and process-tree cleanup
 │   ├── cli.py             # Command-line entry point
 │   └── pipeline.py        # Production orchestrator
-├── web/                   # Studio UI and local server
-├── scripts/               # benchmark/, diagnostics/, maintenance/, showcase/, run_web.py
-├── benchmarks/            # Dataset metadata, manifests, evaluation specs (generated/ is ignored)
-├── assets/                # Fonts, models (assets/models) and evaluation inputs
-├── docs/                  # Architecture, templates, placement, fonts, benchmarking
-└── tests/                 # Subsystem tests (pytest)
+├── web/                   # Studio web UI and local server (single-job queue, 30m timeout)
+├── scripts/
+│   ├── benchmark/         # Dataset evaluation and competitor comparison runners
+│   ├── diagnostics/       # Diagnostic tooling and probe scripts
+│   ├── maintenance/       # Repository hygiene and verification helpers
+│   ├── showcase/          # Visual asset generation, font previews, caption comparisons
+│   └── run_web.py         # Studio UI launcher
+├── benchmarks/            # Dataset metadata, manifests, evaluation specifications
+├── assets/
+│   ├── fonts/             # Bundled verified fonts (Inter, Anton, Lobster, Playfair, etc.)
+│   ├── models/            # Tracked YuNet face detector ONNX model
+│   └── inputs/            # Curated reference evaluation video footage
+├── docs/
+│   ├── images/            # Showcase images and architecture diagrams
+│   └── *.md               # Architecture, templates, placement, fonts, benchmarking guides
+└── tests/                 # 2,200+ subsystem tests (pytest)
 ```
 
 ---
@@ -229,6 +289,11 @@ Use `--job-timeout SECONDS` to change the running limit. Cancellation stops the
 worker process and its encoder children. See [integration](docs/INTEGRATION.md)
 for execution, logging and cache configuration.
 
+**Google Colab.** [`notebooks/Magic_Hour_Dynamic_Subtitles_Demo.ipynb`](notebooks/Magic_Hour_Dynamic_Subtitles_Demo.ipynb)
+installs the project (from `requirements-colab.txt`), uploads a video, picks a
+template and renders it on a Colab GPU. The repository is private, so add a
+GitHub token with read access as the Colab secret `GH_TOKEN` first.
+
 Run `python -m magic_hour_subtitles --help` for every option.
 
 ---
@@ -270,16 +335,15 @@ ignored locations such as `benchmarks/generated/`.
 
 ### Phase 3: Template Library
 - [x] Redline revision 8 face-side placement
-- [x] Sara revision 3 with face-side placement and black bloom
+- [x] Sara revision 3 with face-side placement and Champagne Gold emphasis
 - [x] Keyframe motion engine on the exact overlay frame clock
 - [x] Offer every manual template (Milo, Ezra, glow script, Pastor) in Studio
 - [x] Remove the draft templates in favour of full-fidelity recreations
-- [ ] Finish human review of the four experiments and promote or delete each
+- [x] Founder review of all six templates; all marked Final
 
 ### Phase 4: Speech Robustness
 - [x] Drift-guarded alignment for music and sound effects
-- [ ] Consolidate greedy and phrase-aware chunking behind an approved behavior
-      migration
+- [x] Retire the unpromoted global phrase chunker (greedy measured better)
 
 ### Phase 5: Cleanup and Migrations
 - [ ] Move old preset and saved-artifact loading to an explicit boundary
@@ -292,7 +356,7 @@ ignored locations such as `benchmarks/generated/`.
 - [ ] Magic Hour HQ integration
 
 Deferred migrations and their blockers are recorded in
-[Cleanup results](docs/REPOSITORY_CLEANUP_RESULTS.md).
+[Architecture](docs/ARCHITECTURE.md#protected-migrations).
 
 ---
 
@@ -304,8 +368,6 @@ Deferred migrations and their blockers are recorded in
 - [Fonts and asset validation](docs/FONT_LIBRARY.md)
 - [Benchmarking](docs/BENCHMARKING.md)
 - [Integration contract and open HQ questions](docs/INTEGRATION.md)
-- [Cleanup audit](docs/REPOSITORY_CLEANUP_AUDIT.md) and
-  [results](docs/REPOSITORY_CLEANUP_RESULTS.md)
 
 Contributors should read [AGENTS.md](AGENTS.md), the repository operating policy.
 

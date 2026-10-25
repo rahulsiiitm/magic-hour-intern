@@ -830,3 +830,37 @@ class CaptionAnalysisTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_keyword_cadence_and_role_subjects_are_shared_and_not_title_whitelisted():
+    from magic_hour_subtitles._3_creative.planning.caption_analysis import select_phrase_keywords, rank_content_keywords
+    from magic_hour_subtitles.core.models import Caption, Word
+    texts = ["his job", "a comedian", "from home", "she was a photographer", "an astronomer", "my passion is ceramics"]
+    captions = [Caption([Word(t, i+j*.1, i+(j+1)*.1) for j,t in enumerate(text.split())]) for i,text in enumerate(texts)]
+    selected = select_phrase_keywords(captions)
+    assert len(selected) >= (len(captions)+1)//2
+    assert all(i in selected or i+1 in selected for i in range(len(captions)-1))
+    for i, expected in [(1,"comedian"),(3,"photographer"),(4,"astronomer"),(5,"ceramics")]:
+        assert captions[i].words[selected[i]].text == expected
+        assert captions[i].words[rank_content_keywords(captions[i])[0]].text == expected
+    assert select_phrase_keywords([]) == {}
+    filler = Caption([Word("and",0,.1),Word("the",.1,.2)])
+    assert select_phrase_keywords([filler,filler]) == {}
+
+
+def test_keyword_cadence_preserves_valid_contextual_choice_and_input_words():
+    from magic_hour_subtitles._3_creative.planning.caption_analysis import select_phrase_keywords
+    from magic_hour_subtitles.core.models import Caption, Word
+    captions = [Caption([Word("build",0,.2),Word("friendship",.2,.4)]), Caption([Word("share",.4,.6),Word("stories",.6,.8)])]
+    selected = select_phrase_keywords(captions, selected={0:0})
+    assert selected[0] == 0
+    assert captions[0].words[0].text == "build" and captions[0].words[0].start == 0
+
+
+def test_keyword_density_counts_all_phrases_without_highlighting_fillers():
+    from magic_hour_subtitles._3_creative.planning.caption_analysis import select_phrase_keywords
+    from magic_hour_subtitles.core.models import Caption, Word
+    texts=['and the','we were','just like','it was','photography','ceramics','comedy','astronomy']
+    captions=[Caption([Word(t,i+j*.1,i+(j+1)*.1) for j,t in enumerate(text.split())]) for i,text in enumerate(texts)]
+    selected=select_phrase_keywords(captions)
+    assert len(selected) == 4 and set(selected) == {4,5,6,7}

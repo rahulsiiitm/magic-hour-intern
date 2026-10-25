@@ -54,7 +54,15 @@ final_path = run_pipeline(config)
    "words": [{"text": "Hello", "start": 0.12, "end": 0.48, "confidence": 0.98}]}
   ```
 
-  `confidence` (0-1) is optional; words must be non-empty and ordered with
+  `confidence` (0-1) and a non-empty string `speaker_id` are optional.
+  Different supplied speaker IDs are hard caption boundaries, including during
+  short-caption merging. Detected shot cuts and explicit dialogue markers also
+  partition caption groups; this is not acoustic diarization of off-screen voices.
+  A cut inside a sentence splits it only when the clause fragments on both
+  sides last at least 0.8 s (`chunking_rules.MIN_CUT_GROUP_SECONDS`); a cut
+  after clause punctuation always splits. Fast edits such as trailers otherwise
+  flash one-word captions.
+  Words must be non-empty and ordered with
   `0 <= start <= end`, otherwise a `ValueError` names the offending word. The
   words are still acoustically aligned to the audio (English), but they are
   authoritative content: no script correction, recovery decode or low-evidence
@@ -62,11 +70,16 @@ final_path = run_pipeline(config)
   plan's speech provenance records `asr_engine: "supplied"` and the file's
   sha256 (`supplied_words_hash`). Re-aligning words that were already aligned
   moved onsets by about 19 ms (under one frame) on the Tom Holland window.
+  Accented Latin spelling is decomposed for the English acoustic vocabulary.
+  Unsupported-script or symbol-only words raise `ValueError` asking for their
+  spoken English spelling; unrelated letters never stand in for acoustic evidence.
+  Automatic English display text corrects sentence starts and the pronoun `I`
+  without rewriting speech. Supplied/script spelling and canonical ASR provenance
+  remain authoritative; caption wrapping alone never starts a new sentence.
 - **Template:** `caption_style_preset` takes a template id from
   `magic_hour_subtitles/_3_creative/style/template_registry.py:MANUAL_TEMPLATE_IDS`
-  (catalog and status in [TEMPLATES.md](TEMPLATES.md)); `subtitle_mode="normal"`
-  produces plain subtitles. Only `redline_kinetic` and `sara` are launch
-  templates; the others are experiments with documented exit conditions.
+  (catalog and status in [TEMPLATES.md](TEMPLATES.md)); all six templates and
+  `normal-subtitle` are final.
 - **Platform safe areas:** `platform` (`tiktok`, `reels`, `shorts`).
 
 ### Outputs
@@ -84,6 +97,11 @@ final_path = run_pipeline(config)
 - `diagnostics_callback` receives a `PipelineDiagnostics` (`magic_hour_subtitles/core/models.py`)
   with the timed words, caption plans, placement plans, occupancy and analysis
   cache diagnostics, and the creative plan.
+- **Difference blend mode contract:** Words sealed with difference blending
+  evaluate `$|Pixel_{video} - Pixel_{text}|$` directly in the FFmpeg filtergraph
+  against decoded video frames, so they cannot be pre-rendered into a standalone
+  transparent alpha stream. No current template uses it; Milo plans saved
+  before 2026-10-21 still replay with their sealed difference-blended anchors.
 
 ### Errors and progress
 
@@ -123,13 +141,23 @@ final_path = run_pipeline(config)
 
 - Python 3.10+, dependencies from `pyproject.toml`. FFmpeg comes from
   `imageio-ffmpeg`/`static-ffmpeg`.
-- Models: faster-whisper `distil-large-v3` (downloaded on first use; a missing
+- Models: faster-whisper `large-v3-turbo` (downloaded on first use; a missing
   or failing CUDA runtime falls back to a CPU model), `facebook/wav2vec2-base-960h`
   at a pinned revision (downloaded on first use), YOLO `yolo11n-seg.pt`, and
   the tracked YuNet face model. `assets/models/` is the one folder for model
-  files: local weights placed there (git-ignored, e.g. `yolo11n-seg.pt`) are
-  found by name; otherwise Ultralytics downloads YOLO into the working
-  directory. Provision these ahead of time for offline workers.
+  files: local weights placed there (git-ignored, e.g. `yolo11n-seg.pt`,
+  `wav2vec2-base-960h`, or Whisper model folders) are resolved by name via
+  `resolve_bundled_reference`; otherwise weights download into cache or working
+  directory on first use. Provision these ahead of time for offline/air-gapped workers.
+- Set `MAGIC_HOUR_TMP_DIR` to specify a dedicated high-capacity scratch directory
+  for intermediate subtitle PNG states, MKV concatenation files, and temporary audio
+  extraction. If unset, the system default temporary directory is used. Cloud and
+  container environments with limited `/tmp` partitions should point this to a fast
+  scratch volume with at least 10 GB capacity.
+  Isolated jobs allocate a private child directory on that volume. The parent
+  removes only that job's directory after success, failure, timeout or
+  cancellation. Export staging stays beside the destination for publication on
+  the same filesystem; the caller's scratch root and other jobs are preserved.
 - Fonts and the YuNet model live in the repository's `assets/`. Relative model
   references resolve against the checkout, not the process working directory.
 - `python -m pip wheel . --no-deps` builds a self-contained wheel (about 37 MB):
@@ -174,10 +202,10 @@ model startup costs. Persistent model and vision caches can still be reused.
 Integrators get the behavior measured on the eight canonical clips on
 2026-10-15 (all eight exports passed integrity checks):
 
-- **Segmentation: greedy chunker (`phrase_aware_chunking=False`).** Phrase-aware
-  chunking had marginally fewer too-fast (181 vs 189) and too-brief (74 vs 77)
-  captions but nearly double the weak line endings (17 vs 9) over 377/383
-  captions, so it is not the default.
+- **Segmentation: greedy chunker** (templates with clause limits use clause
+  blocks). The global phrase chunker had marginally fewer too-fast (181 vs 189)
+  and too-brief (74 vs 77) captions but nearly double the weak line endings
+  (17 vs 9) over 377/383 captions; it was never promoted and has been removed.
 - **Placement: `legacy` engine.** `spatiotemporal` (temporal selector) cut face
   interference about tenfold, removed top/safe-area violations and halved
   oscillation, but recorded two forbidden source-text collisions on ASUS
@@ -185,8 +213,8 @@ Integrators get the behavior measured on the eight canonical clips on
   placement time. Promotion requires no forbidden-collision regression, so it
   remains opt-in (`placement_engine="spatiotemporal"`).
 
-Both measurements are reproducible with `audit_chunkers` and
-`evaluate_spatiotemporal_placement` (see [BENCHMARKING.md](BENCHMARKING.md)).
+The placement measurement is reproducible with `evaluate_spatiotemporal_placement`
+(see [BENCHMARKING.md](BENCHMARKING.md)).
 
 ### Determinism
 
@@ -213,7 +241,7 @@ These need HQ's code before an adapter is written; nothing here is implemented.
 5. **Cancellation, retries, timeouts.** `run_pipeline_isolated` provides hard
    limits and cancellation; HQ still needs to choose its job timeout, worker
    concurrency per GPU and retry policy.
-6. **Template exposure.** Which templates HQ ships: the launch pair only, or
-   experiments behind a flag.
+6. **Template exposure.** All six templates are final; HQ chooses which to
+   expose.
 7. **Logging.** HQ can attach a handler to `magic_hour_subtitles`; confirm its
    structured record format and correlation identifiers before writing an adapter.

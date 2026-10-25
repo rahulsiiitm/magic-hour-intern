@@ -1,18 +1,19 @@
-"""Full production-path verification using genuine distil-large-v3 on CUDA.
+"""Full production-path verification using the configured large-v3-turbo CUDA path.
 
-Traces Layers 0-5 and records per-layer runtime, peak VRAM, classification,
+Traces pipeline progress stages and records measured stage runtime, peak VRAM, classification,
 caption count, placement archetype, fallbacks, and export validation.
 """
 
 from __future__ import annotations
 
+import argparse
 import json
 import time
 from pathlib import Path
 import torch
 
-from magic_hour_subtitles._0_media.ffmpeg import get_video_info, run_ffmpeg
-from magic_hour_subtitles._5_render.export import validate_exported_video
+from magic_hour_subtitles._0_media.ffmpeg import get_video_info
+from magic_hour_subtitles._5_render.export import check_has_audio, validate_exported_video
 from magic_hour_subtitles.core.models import (
     LayoutConfig,
     PipelineConfig,
@@ -22,18 +23,19 @@ from magic_hour_subtitles.core.models import (
 from magic_hour_subtitles.pipeline import run_pipeline
 
 
-def main():
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--input", type=Path, required=True)
+    parser.add_argument("--output", type=Path, default=Path("outputs/production_verification"))
+    args = parser.parse_args(argv)
     print("=" * 70)
-    print("   GENUINE PRODUCTION-PATH VERIFICATION (distil-large-v3 CUDA FP16)  ")
+    print("   GENUINE PRODUCTION-PATH VERIFICATION (large-v3-turbo CUDA FP16)  ")
     print("=" * 70 + "\n")
 
-    input_source = Path("assets/inputs/tom_holland_social_anxiety_01.mp4")
-    if not input_source.exists():
-        input_source = Path("assets/inputs/tom_holland_production_test_12s.mp4")
-
-    out_dir = Path("outputs/production_verification")
+    input_source = args.input
+    out_dir = args.output
     out_dir.mkdir(parents=True, exist_ok=True)
-    out_video = out_dir / "tom_holland_production_distil_large_v3.mp4"
+    out_video = out_dir / "production.mp4"
 
     video_info = get_video_info(input_source)
     print(f"Input Video: {input_source}")
@@ -74,11 +76,10 @@ def main():
         output_video=str(out_video),
         style=StyleConfig(style_v3=True),
         layout=LayoutConfig(position="bottom-center-safe"),
-        whisper_model="distil-large-v3",
+        whisper_model="large-v3-turbo",
         whisper_device="cuda",
         whisper_compute_type="float16",
         style_v3=True,
-        phrase_aware_chunking=True,
         auto_classify_content=True,
         smart_placement=True,
         dynamic_captions=True,
@@ -100,43 +101,26 @@ def main():
     peak_vram_mb = peak_vram_bytes / (1024 * 1024) if peak_vram_bytes > 0 else 0.0
 
     # Post-export validation (Layer 5)
-    actual_info = validate_exported_video(result_path, video_info)
+    actual_info = validate_exported_video(result_path, video_info, require_audio=check_has_audio(input_source), duration_tolerance=.5)
     export_val = {
         "is_valid": True,
         "duration_valid": abs(actual_info.duration - video_info.duration) <= 0.5,
         "resolution_valid": (actual_info.width == video_info.width and actual_info.height == video_info.height),
-        "has_audio": True,
+        "has_audio": check_has_audio(result_path),
         "exported_width": actual_info.width,
         "exported_height": actual_info.height,
         "exported_duration": round(actual_info.duration, 2),
     }
 
-    # Analyze stage timings
-    # 1. Layer 0 (Media probe / Audio extraction)
-    # 2. Layer 1 (Content understanding / classification / vision)
-    # 3. Layer 2 (Speech transcription / alignment / chunking)
-    # 4. Layer 3 (Creative direction / planning / placement)
-    # 5. Layer 4 (Layout measurement / geometry)
-    # 6. Layer 5 (Rendering / compositing / export)
-
     d = captured_diagnostics[0] if captured_diagnostics else None
-
-    # Calculate approximate layer times from stage markers
-    t_audio_start = timestamps.get("Extracting audio", t_start)
-    t_whisper_start = timestamps.get("Transcribing with faster-whisper", t_audio_start)
-    t_classify_start = timestamps.get("Classifying content profile", t_whisper_start)
-    t_layout_start = timestamps.get("Calculating layout", t_classify_start)
-    t_frames_start = timestamps.get("Analyzing video frames", t_layout_start)
-    t_compose_start = timestamps.get("Compositing subtitles", t_frames_start)
-
-    layer_0_time = max(0.0, t_whisper_start - t_audio_start)
-    layer_2_time = max(0.0, t_classify_start - t_whisper_start)
-    layer_1_time = max(0.0, (t_layout_start - t_classify_start) + (t_compose_start - t_frames_start if "Analyzing video frames" in timestamps else 0.0))
-    # Layout stage in pipeline encapsulates Chunking (L2) + Creative Planning (L3) + Layout Resolution (L4)
-    layout_stage_duration = max(0.0, (t_frames_start if "Analyzing video frames" in timestamps else t_compose_start) - t_layout_start)
-    layer_3_time = layout_stage_duration * 0.45
-    layer_4_time = layout_stage_duration * 0.55
-    layer_5_time = max(0.0, t_end - (timestamps.get("Compositing subtitles", t_frames_start)))
+    if d is None:
+        raise RuntimeError("Pipeline completed without diagnostics")
+    # Attribute each interval to its latest observed stage, without inventing
+    # separate layer timings for stages that combine multiple responsibilities.
+    stage_seconds = {}
+    marks = [("Startup", t_start), *stage_log, ("Complete", t_end)]
+    for (stage, begin), (_, end) in zip(marks, marks[1:]):
+        stage_seconds[stage] = stage_seconds.get(stage, 0.) + max(0., end-begin)
 
     print("\n" + "=" * 70)
     print("   PRODUCTION-PATH VERIFICATION RESULTS")
@@ -148,7 +132,7 @@ def main():
     print(f"Export Valid:          {export_val['is_valid']}")
     print(f"Duration Match:        {export_val['duration_valid']} (src: {video_info.duration:.2f}s, out: {export_val['exported_duration']:.2f}s)")
     print(f"Resolution Match:      {export_val['resolution_valid']} ({export_val['exported_width']}x{export_val['exported_height']})")
-    print(f"Audio Preserved:       {export_val['has_audio']}")
+    print(f"Audio Stream Present:       {export_val['has_audio']}")
     print("-" * 70)
 
     if d:
@@ -166,13 +150,9 @@ def main():
         print(f"Renderer Version:      {d.renderer_mode}")
 
     print("-" * 70)
-    print("Per-Layer Runtime Estimates:")
-    print(f"  Layer 0 (Media Probe / Audio):          {layer_0_time:.2f}s")
-    print(f"  Layer 1 (Content Understanding/Vision): {layer_1_time:.2f}s")
-    print(f"  Layer 2 (Speech ASR / Normalization):   {layer_2_time:.2f}s")
-    print(f"  Layer 3 (Creative Intent / Planning):   {layer_3_time:.2f}s")
-    print(f"  Layer 4 (Deterministic Layout):         {layer_4_time:.2f}s")
-    print(f"  Layer 5 (Render / Composite / Export):  {layer_5_time:.2f}s")
+    print("Measured intervals by pipeline progress stage:")
+    for stage, seconds in stage_seconds.items():
+        print(f"  {stage}: {seconds:.2f}s")
     print("=" * 70 + "\n")
 
     summary_data = {
@@ -195,14 +175,7 @@ def main():
             "policy": d.placement_policy if d else None,
             "fallback_reason": d.placement_fallback_reason if d else None,
         },
-        "per_layer_runtime": {
-            "layer_0_media": round(layer_0_time, 2),
-            "layer_1_understanding": round(layer_1_time, 2),
-            "layer_2_speech": round(layer_2_speech := layer_2_time, 2),
-            "layer_3_creative": round(layer_3_time, 2),
-            "layer_4_layout": round(layer_4_time, 2),
-            "layer_5_render": round(layer_5_time, 2),
-        },
+        "stage_runtime_seconds": {stage: round(seconds, 3) for stage, seconds in stage_seconds.items()},
     }
     summary_path = out_dir / "production_verification_summary.json"
     summary_path.write_text(json.dumps(summary_data, indent=2), encoding="utf-8")

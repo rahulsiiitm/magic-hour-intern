@@ -50,6 +50,12 @@ def _alignment_text(text: str) -> str:
         text,
     )
     if not match:
+        # Model numbers such as "386H" or "4K": without expansion only the
+        # letters reach CTC and the digits' speech is squeezed out of the span.
+        model_number = re.fullmatch(r"((?:[A-Za-z]+|[0-9]+)(?:-?(?:[A-Za-z]+|[0-9]+))*)[.,!?;:]*", text)
+        if model_number and re.search(r"[0-9]", text) and re.search(r"[A-Za-z]", text):
+            return " ".join(_alignment_text(run) if run[0].isdigit() else run
+                            for run in re.findall(r"[A-Za-z]+|[0-9]+", model_number.group(1)))
         return text
     sign, currency, integer, fraction, percent = match.groups()
     digits = integer.replace(",", "")
@@ -93,14 +99,16 @@ def _load_aligner():
         raise RuntimeError(
             "Word-level alignment requires transformers. Install the project dependencies."
         ) from exc
+    from magic_hour_subtitles.core.models import resolve_bundled_reference
+    resolved_model = resolve_bundled_reference(ALIGNMENT_MODEL)
     options = {"revision": ALIGNMENT_REVISION, "local_files_only": True}
     try:
-        processor = Wav2Vec2Processor.from_pretrained(ALIGNMENT_MODEL, **options)
-        model = Wav2Vec2ForCTC.from_pretrained(ALIGNMENT_MODEL, **options).eval()
+        processor = Wav2Vec2Processor.from_pretrained(resolved_model, **options)
+        model = Wav2Vec2ForCTC.from_pretrained(resolved_model, **options).eval()
     except OSError:
         options["local_files_only"] = False
-        processor = Wav2Vec2Processor.from_pretrained(ALIGNMENT_MODEL, **options)
-        model = Wav2Vec2ForCTC.from_pretrained(ALIGNMENT_MODEL, **options).eval()
+        processor = Wav2Vec2Processor.from_pretrained(resolved_model, **options)
+        model = Wav2Vec2ForCTC.from_pretrained(resolved_model, **options).eval()
     return processor, model
 
 
@@ -167,10 +175,16 @@ def _align_emissions(words, log_probs, frame_times, frame_duration, vocab, blank
     separator = vocab["|"]
     for index, word in enumerate(words):
         normalized = unicodedata.normalize("NFKD", _alignment_text(word.text).replace("’", "'"))
-        letters = [separator if c == " " else vocab[c] for c in normalized.upper()
+        decomposed = "".join(c for c in normalized if not unicodedata.combining(c))
+        unsupported = {c for c in decomposed.upper() if c.isalpha() and c not in vocab}
+        if unsupported:
+            raise ValueError(f"Cannot align word {word.text!r} with the English acoustic vocabulary; "
+                             "supply its spoken English spelling.")
+        letters = [separator if c == " " else vocab[c] for c in decomposed.upper()
                    if c == " " or (c in vocab and (c.isalpha() or c == "'"))]
         if not letters:
-            raise ValueError(f"Cannot acoustically align token {word.text!r}; supply its spoken spelling.")
+            raise ValueError(f"Cannot align word {word.text!r}: no supported acoustic tokens; "
+                             "supply its spoken English spelling.")
         if tokens:
             tokens.append(separator)
             owners.append(-1)
@@ -268,6 +282,10 @@ ONSET_MIN_PAUSE_SECONDS = .12
 ONSET_MAX_SHIFT_SECONDS = .25
 ONSET_MIN_RISE_DB = 15.
 ONSET_RISE_FRACTION = .3
+# Whisper word starts can run ahead of the sound in connected speech or
+# singing. A word with confident CTC letter evidence near its ASR span may
+# appear at most this far before that evidence.
+MAX_ONSET_LEAD_SECONDS = .1
 
 
 def _refine_onsets_after_pauses(words: list[Word], audio: np.ndarray, time_offset: float,
@@ -318,7 +336,11 @@ def _refine_onsets_after_pauses(words: list[Word], audio: np.ndarray, time_offse
                          and np.percentile(levels[k:k + 8], 20) > threshold]
             if not crossings:
                 continue
-            onset_seconds = max(previous_end, time_offset + crossings[0] * hop)
+            # The previous word's decay or room echo can briefly cross the
+            # threshold inside the pause; the word starts at the last rise
+            # before its letter evidence, not the first one after silence.
+            leading = [k for k in crossings if k <= start]
+            onset_seconds = max(previous_end, time_offset + (leading[-1] if leading else crossings[0]) * hop)
             result[index] = replace(word, start=onset_seconds, aligned_start=onset_seconds)
             continue
         if levels[start] <= threshold:
@@ -372,11 +394,25 @@ def align_words(audio_path: str | Path, words: list[Word], *, language: str = "e
         after_pause = (gap >= ONSET_MIN_PAUSE_SECONDS and
                        abs(peak.start - start - time_offset) <= ONSET_MAX_SHIFT_SECONDS) or gap >= 1.
         absorbed_pause = end - start >= .75 and peak.start - start - time_offset >= .35
-        if (abs(attack.start - peak.start) > 1e-6 and (after_pause or absorbed_pause)
+        # The decoder can absorb silence into a short word too ("I'd" after
+        # another speaker, or "more" after a hesitation). A measured sustained
+        # attack after a CTC-confirmed pause is stronger onset evidence than
+        # that early ASR boundary; do not require an arbitrary long word span.
+        ctc_previous_end = aligned[i - 1].end if i else time_offset
+        measured_pause = (peak.start - ctc_previous_end >= ONSET_MIN_PAUSE_SECONDS
+                          and peak.alignment_score >= .1
+                          and attack.start >= start + time_offset + .08)
+        if (abs(attack.start - peak.start) > 1e-6 and (after_pause or absorbed_pause or measured_pause)
                 and attack.start < decoded[i].end
                 and (i + 1 == len(decoded) or attack.start < decoded[i + 1].start)):
             decoded[i] = replace(decoded[i], start=attack.start, aligned_start=attack.start,
                                  alignment_source="speech-band-attack/ctc-evidence")
+            continue
+        capped = peak.start - MAX_ONSET_LEAD_SECONDS
+        if (peak.alignment_score >= .1 and decoded[i].start < capped
+                and peak.start <= end + time_offset + DRIFT_TOLERANCE_SECONDS and capped < decoded[i].end - .05):
+            decoded[i] = replace(decoded[i], start=capped, aligned_start=capped,
+                                 alignment_source="ctc-capped-whisper-onset")
     return decoded
 
 

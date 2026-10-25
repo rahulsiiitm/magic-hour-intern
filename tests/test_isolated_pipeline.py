@@ -5,8 +5,11 @@ model, touches the GPU or needs media.
 """
 
 import logging
+import os
+import tempfile
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -33,6 +36,7 @@ def _failing(config, connection, workspace, summary=None):
 
 
 def _slow(config, connection, workspace, summary=None):
+    (Path(workspace) / "scratch.bin").write_bytes(b"partial-scratch")
     config.output_video.write_bytes(b"partial-export")
     connection.send(("progress", ("Working", 0, 1)))
     time.sleep(60)
@@ -62,6 +66,80 @@ def test_child_failure_keeps_its_exception_type_and_leaves_nothing(tmp_path, mon
         isolated.run_pipeline_isolated(_config(tmp_path), timeout_seconds=20)
     assert failure.value.error_type == "FileNotFoundError"
     assert not list((tmp_path / "out").iterdir())
+
+
+@pytest.mark.parametrize("stop", ["timeout", "cancel", "success", "failure"])
+def test_configured_scratch_volume_is_job_owned_and_cleaned(tmp_path, monkeypatch, stop):
+    scratch = tmp_path / "scratch-volume"
+    scratch.mkdir()
+    sentinel = scratch / "other-job.bin"
+    sentinel.write_bytes(b"preserve")
+    monkeypatch.setenv("MAGIC_HOUR_TMP_DIR", str(scratch))
+    target = _logging_success if stop == "success" else _failing if stop == "failure" else _slow
+    monkeypatch.setattr(isolated, "_pipeline_process", target)
+    progressed = []
+    options = dict(timeout_seconds=3 if stop == "timeout" else 20,
+                   progress_callback=lambda *event: progressed.append(event))
+    if stop == "cancel":
+        options["should_cancel"] = lambda: bool(progressed)
+    if stop == "success":
+        isolated.run_pipeline_isolated(_config(tmp_path), **options)
+    else:
+        error = {"timeout": TimeoutError, "cancel": isolated.PipelineCancelled,
+                 "failure": isolated.PipelineFailed}[stop]
+        with pytest.raises(error):
+            isolated.run_pipeline_isolated(_config(tmp_path), **options)
+    assert list(scratch.iterdir()) == [sentinel]
+    assert sentinel.read_bytes() == b"preserve"
+    assert not list((tmp_path / "out").glob(".*-job-*"))
+    assert os.environ["MAGIC_HOUR_TMP_DIR"] == str(scratch)
+    if stop in {"timeout", "cancel"}:
+        assert progressed, "The worker must have created scratch before it was stopped"
+
+
+def test_scratch_setup_failure_removes_output_staging(tmp_path, monkeypatch):
+    invalid = tmp_path / "not-a-directory"
+    invalid.write_bytes(b"preserve")
+    monkeypatch.setenv("MAGIC_HOUR_TMP_DIR", str(invalid))
+    with pytest.raises(FileExistsError):
+        isolated.run_pipeline_isolated(_config(tmp_path), timeout_seconds=20)
+    assert invalid.read_bytes() == b"preserve"
+    assert not list((tmp_path / "out").iterdir())
+
+
+def test_process_start_failure_cleans_both_job_directories(tmp_path, monkeypatch):
+    scratch = tmp_path / "scratch-volume"
+    monkeypatch.setenv("MAGIC_HOUR_TMP_DIR", str(scratch))
+    context = isolated.multiprocessing.get_context("spawn")
+    def fail():
+        raise RuntimeError("spawn failed")
+    monkeypatch.setattr(isolated.multiprocessing, "get_context", lambda *a: SimpleNamespace(
+        Pipe=context.Pipe, Process=lambda **kw: SimpleNamespace(start=fail)))
+    with pytest.raises(RuntimeError, match="spawn failed"):
+        isolated.run_pipeline_isolated(_config(tmp_path), timeout_seconds=20)
+    assert not list(scratch.iterdir())
+    assert not list((tmp_path / "out").iterdir())
+
+
+def test_child_overrides_explicit_scratch_root_with_private_job_directory(tmp_path, monkeypatch):
+    job = tmp_path / "private-job"
+    job.mkdir()
+    monkeypatch.setenv("MAGIC_HOUR_TMP_DIR", str(tmp_path))
+    monkeypatch.setattr(tempfile, "tempdir", None)
+    if os.name != "nt":
+        monkeypatch.setattr(os, "setsid", lambda: None)
+    seen = []
+
+    def pipeline(config, **kwargs):
+        assert os.environ["MAGIC_HOUR_TMP_DIR"] == str(job)
+        with tempfile.TemporaryDirectory(prefix="src_", dir=os.environ["MAGIC_HOUR_TMP_DIR"]) as path:
+            assert Path(path).parent == job
+        assert tempfile.gettempdir() == str(job)
+        return config.output_video
+
+    monkeypatch.setattr("magic_hour_subtitles.pipeline.run_pipeline", pipeline)
+    isolated._pipeline_process(_config(tmp_path), SimpleNamespace(send=seen.append, close=lambda: None), str(job), None)
+    assert seen[0][0] == "result"
 
 
 @pytest.mark.parametrize("stop", ["should_cancel", "progress_raises"])

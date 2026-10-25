@@ -61,6 +61,7 @@ class CanonicalWord:
     aligned_end: float | None
     alignment_score: float | None
     alignment_source: str
+    speaker_id: str | None = None
 
     @classmethod
     def from_legacy(cls, index: int, word: Word) -> CanonicalWord:
@@ -76,6 +77,7 @@ class CanonicalWord:
             aligned_end=word.aligned_end,
             alignment_score=word.alignment_score,
             alignment_source=word.alignment_source,
+            speaker_id=word.speaker_id,
         )
 
     def to_legacy(self) -> Word:
@@ -90,6 +92,7 @@ class CanonicalWord:
             aligned_end=self.aligned_end,
             alignment_score=self.alignment_score,
             alignment_source=self.alignment_source,
+            speaker_id=self.speaker_id,
         )
 
 
@@ -286,7 +289,11 @@ def load_supplied_words(path: str | Path) -> tuple[TranscriptionResult, str]:
         if not 0. <= confidence <= 1.:
             raise ValueError(f"Timed word {index} in {path} has confidence outside 0-1")
         previous = start
-        words.append(Word(text.strip(), start, end, confidence=confidence, asr_start=start, asr_end=end))
+        speaker_id = entry.get("speaker_id")
+        if speaker_id is not None and (not isinstance(speaker_id, str) or not speaker_id.strip()):
+            raise ValueError(f"Timed word {index} in {path} needs a non-empty string speaker_id")
+        words.append(Word(text.strip(), start, end, confidence=confidence, asr_start=start, asr_end=end,
+                          speaker_id=speaker_id))
     transcription = TranscriptionResult(
         words=tuple(words), engine="supplied", package_version="", effective_model="supplied",
         effective_device="none", effective_compute_type="none", prompt_fingerprint=None)

@@ -220,12 +220,14 @@ def sheets(args):
     _, selected = windows(args.manifest, args.window)
     folder = args.output / args.label
     for w in selected:
+        vid_path = folder / f"{w['id']}.mp4"
+        info = get_video_info(vid_path)
         captions = json.loads((folder / f"{w['id']}.creative-plan.json").read_text(encoding="utf-8"))["captions"]
         tiles = []
         for i, c in enumerate(captions):
             # Just before the block's last word ends: the caption is fully revealed.
-            time = max(c["start"], c["word_ends"][-1] - .02)
-            image = _frame(folder / f"{w['id']}.mp4", time, PHONE_WIDTH[w["orientation"]])
+            time = min(max(c["start"], c["word_ends"][-1] - .02), max(0., info.duration - 0.08))
+            image = _frame(vid_path, time, PHONE_WIDTH[w["orientation"]])
             draw = ImageDraw.Draw(image)
             draw.rectangle((0, 0, image.width, 14), fill=(0, 0, 0))
             draw.text((3, 1), f"#{i} {time:.2f}s {' '.join(c['words'])[:50]}", fill=(255, 255, 0))
@@ -275,8 +277,9 @@ def comparison_sheets(args):
                 draw.rectangle((0, 0, frame.width, 16), fill='black')
                 draw.text((3, 2), f'{label} #{number} {time:.2f}s', fill='yellow')
                 frames.append(frame)
+        slug = f"{args.before}_vs_{args.after}".replace('/', '_').replace('\\', '_')
         _tile(frames, 4 if window['orientation'] == 'landscape' else 6,
-              out / f"{window['id']}_{args.before}_vs_{args.after}.png")
+              out / f"{window['id']}_{slug}.png")
 
 
 def accents(args):

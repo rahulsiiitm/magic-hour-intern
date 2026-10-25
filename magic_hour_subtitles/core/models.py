@@ -52,6 +52,7 @@ class Word:
     aligned_end: float | None = None
     alignment_score: float | None = None
     alignment_source: str = "asr"
+    speaker_id: str | None = None
 
     @property
     def raw_start(self) -> float:
@@ -62,7 +63,7 @@ class Word:
         return self.asr_end if self.asr_end is not None else self.end
 
     def visual_reveal_time(self, offset_ms: float = 30.0) -> float:
-        base = self.aligned_start if self.aligned_start is not None else self.start
+        base = max(self.start, self.aligned_start if self.aligned_start is not None else self.start)
         return base + offset_ms / 1000.0
 
 
@@ -631,7 +632,9 @@ class StyleConfig:
     # Resolved execution intent; historical plans default to ordinary overlay.
     text_blend_mode: str = "normal"
     # Leading/trailing punctuation of an accent-colored word keeps the base
-    # font color ("CHANGED" red, "." white). Historical plans default to off.
+    # font color ("CHANGED" red, "." white). Replay-only: Redline plans sealed
+    # before 2026-10-25 carry True; no template sets it now, so punctuation
+    # takes its word's color. Remove once those saved plans need no replay.
     neutral_accent_punctuation: bool = False
     # Centered dark-glow color; historical plans default to black.
     black_glow_color: tuple[int, int, int] = (0, 0, 0)
@@ -707,7 +710,7 @@ class PipelineConfig:
     # see magic_hour_subtitles._2_speech.canonical_speech.load_supplied_words.
     timed_words_path: str | Path | None = None
     export_srt: bool = False
-    whisper_model: str = "distil-large-v3"
+    whisper_model: str = "large-v3-turbo"
     whisper_device: str = "cuda"
     whisper_compute_type: str = "float16"
     cpu_model: str | None = None
@@ -727,9 +730,6 @@ class PipelineConfig:
     style_v1: bool = False
     style_v2: bool = False
     style_v3: bool = False
-    # Opt-in: use PHRASE_AWARE_CHUNKING_V2 instead of the greedy chunker.
-    # Only active when style_v3=True.  Does not affect any other pipeline.
-    phrase_aware_chunking: bool = False
     # None preserves the legacy flow; a category explicitly enables policy routing.
     content_category: ContentCategory | str | None = None
     # Explicit content format profile; overrides automatic classification.

@@ -540,6 +540,41 @@ def test_supplied_timed_words_cannot_be_combined_with_a_script(tmp_path):
                        transcript_path=path, timed_words_path=path)
 
 
+def test_align_emissions_supports_accented_latin():
+    import numpy as np
+    from magic_hour_subtitles._2_speech.alignment import _align_emissions
+    vocab = {"|": 0, "A": 1, "B": 2, "C": 3, "E": 4, "F": 5, "N": 6, "O": 7, "R": 8, "S": 9, "U": 10, "M": 11, "H": 12}
+    words = [_word("Café", 0.0, 0.5), _word("Señor", 0.5, 1.0), _word("München", 1.0, 1.5)]
+    log_probs = np.zeros((40, len(vocab)), dtype=np.float32)
+    frame_times = np.linspace(0.0, 1.5, 40)
+    aligned = _align_emissions(words, log_probs, frame_times, 0.05, vocab, blank=0)
+    assert len(aligned) == 3
+    assert [w.text for w in aligned] == ["Café", "Señor", "München"]
+
+
+@pytest.mark.parametrize("text", ["你好", "hello界", "🙂", "!!!"])
+def test_alignment_rejects_unsupported_words_instead_of_fabricating_acoustic_evidence(text):
+    import numpy as np
+    from magic_hour_subtitles._2_speech.alignment import _align_emissions
+    vocab = {"|": 0, **{c: i + 1 for i, c in enumerate("ABCDEFGHIJKLMNOPQRSTUVWXYZ")}}
+    # Strong A emissions must never become evidence for an unrelated token.
+    log_probs = np.full((40, len(vocab)), -20.)
+    log_probs[:, vocab["A"]] = 0.
+    with pytest.raises(ValueError, match="spoken English spelling"):
+        _align_emissions([_word(text, 0., .5)], log_probs, np.arange(40) * .02, .02, vocab, 0)
+
+
+
+def test_supplied_speaker_identity_survives_canonical_conversion(tmp_path):
+    from magic_hour_subtitles._2_speech.canonical_speech import load_supplied_words
+    path = _timed_words(tmp_path, [{"text": "Hello", "start": .1, "end": .3, "speaker_id": "host"},
+                                   {"text": "Thanks", "start": .3, "end": .5, "speaker_id": "guest"}])
+    transcription, _ = load_supplied_words(path)
+    words = transcription.words
+    for index, word in enumerate(words):
+        assert CanonicalWord.from_legacy(index, word).to_legacy() == word
+    assert [w.speaker_id for w in words] == ["host", "guest"]
+
 def test_recovered_words_keep_the_primary_punctuation_and_case():
     primary = [_word('things,', 1., 1.2), _word('okay?', 1.2, 1.4), _word('Clearly,', 1.6, 1.9)]
     recovery = [_word('things', 1.02, 1.2), _word('okay', 1.21, 1.4), _word('clearly', 1.62, 1.9),

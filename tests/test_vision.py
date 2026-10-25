@@ -288,13 +288,13 @@ def test_existing_landmarks_resolve_coarse_screen_facing_not_gaze():
     from magic_hour_subtitles._1_understanding.vision import _face_facing_direction
     # Box, right eye, left eye, nose, mouth corners, detector confidence.
     row = [0,0,100,100,30,30,70,30,50,50,40,70,60,70,.95]
-    assert _face_facing_direction(row) == 'front'
+    assert _face_facing_direction(row, 100, 100) == 'front'
     row[8] = 62
-    assert _face_facing_direction(row) == 'right'
+    assert _face_facing_direction(row, 100, 100) == 'right'
     row[8] = 38
-    assert _face_facing_direction(row) == 'left'
+    assert _face_facing_direction(row, 100, 100) == 'left'
     row[8] = float('nan')
-    assert _face_facing_direction(row) == 'front'
+    assert _face_facing_direction(row, 100, 100) == 'front'
 
 
 def test_prediction_runs_once_per_sampled_frame_and_cache_skips_inference(tmp_path):
@@ -332,3 +332,44 @@ def test_prediction_runs_once_per_sampled_frame_and_cache_skips_inference(tmp_pa
         assert analyzer.cache_hit
         assert model.predict.call_count == 2
         assert load_model.call_count == 1
+
+
+def test_head_pose_uses_frame_intrinsics_for_projected_yaw_roll_and_translation():
+    import cv2
+    import numpy as np
+    from magic_hour_subtitles._1_understanding.vision import _FACE_MODEL_3D, _face_facing_direction
+    for scale in (1., .5):
+        camera = np.array([[1280., 0., 640.], [0., 1280., 360.], [0., 0., 1.]])
+        camera[:2] *= scale
+        for yaw, expected in ((-25, 'right'), (0, 'front'), (25, 'left')):
+            for roll in (-25, 0, 25):
+                y, z = np.radians([yaw, roll])
+                ry = np.array([[np.cos(y), 0, np.sin(y)], [0, 1, 0], [-np.sin(y), 0, np.cos(y)]])
+                rz = np.array([[np.cos(z), -np.sin(z), 0], [np.sin(z), np.cos(z), 0], [0, 0, 1]])
+                rotation, _ = cv2.Rodrigues(rz @ ry)
+                for x in (-120., 0., 120.):
+                    points, _ = cv2.projectPoints(_FACE_MODEL_3D, rotation, np.array([x, 20., 600.]), camera, None)
+                    points = points.reshape(-1, 2)
+                    low, high = points.min(axis=0), points.max(axis=0)
+                    row = [*low, *(high-low), *points[[1, 2, 0, 3, 4]].ravel(), .95]
+                    assert _face_facing_direction(row, int(1280*scale), int(720*scale)) == expected, (scale, yaw, roll, x)
+
+
+def test_head_pose_invalid_landmarks_use_conservative_fallback():
+    from magic_hour_subtitles._1_understanding.vision import _face_facing_direction
+    assert _face_facing_direction([], 640, 360) == 'front'
+    assert _face_facing_direction([0,0,100,100,30,30,30,30,50,50,40,70,60,70,.95], 640, 360) == 'front'
+
+
+
+def test_head_pose_failed_fit_uses_roll_compensated_landmark_fallback(monkeypatch):
+    import cv2
+    import numpy as np
+    from magic_hour_subtitles._1_understanding.vision import _face_facing_direction
+    monkeypatch.setattr(cv2, 'solvePnP', lambda *a, **kw: (False, None, None))
+    for angle in (-30, 0, 30):
+        theta = np.radians(angle)
+        rotation = np.array([[np.cos(theta), -np.sin(theta)], [np.sin(theta), np.cos(theta)]])
+        points = np.array([[30,30], [70,30], [62,50], [40,70], [60,70]]) @ rotation.T + [300,200]
+        row = [200,100,300,300,*points.ravel(),.95]
+        assert _face_facing_direction(row, 1280, 720) == 'right'

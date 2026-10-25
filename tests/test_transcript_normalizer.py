@@ -199,11 +199,11 @@ class TranscriptNormalizerPipelineTests(unittest.TestCase):
         analyzed_captions = analyze_captions_mock.call_args.args[0]
         self.assertEqual(
             [word.text for word in chunked_words],
-            ["the", "GPU", "is", "fast"],
+            ["The", "GPU", "is", "fast"],
         )
         self.assertEqual(
             [word.text for word in analyzed_captions[0].words],
-            ["the", "GPU", "is", "fast"],
+            ["The", "GPU", "is", "fast"],
         )
 
     def test_merges_split_comma_thousands(self):
@@ -269,3 +269,43 @@ class TranscriptNormalizerPipelineTests(unittest.TestCase):
 if __name__ == "__main__":
     unittest.main()
 
+
+
+def test_sentence_case_preserves_speech_and_names():
+    from dataclasses import replace
+    from magic_hour_subtitles._2_speech.transcript_normalizer import normalize_sentence_case
+    texts = ["i'd", "ask", "Dr.", "smith", "about", "iPhone.", "and", "i", "agree!", "we", "use", "U.S.A.", "labels"]
+    words = [Word(text, i * .2, i * .2 + .15, speaker_id="a") for i, text in enumerate(texts)]
+    result = normalize_sentence_case(words)
+    assert [w.text for w in result] == ["I'd", "ask", "Dr.", "smith", "about", "iPhone.", "And", "I", "agree!", "We", "use", "U.S.A.", "labels"]
+    assert [replace(w, text=old.text) for w, old in zip(result, words)] == words
+    assert words[0].text == "i'd"
+    turn = normalize_sentence_case([Word("hello", 0, .2, speaker_id="a"), Word("thanks", .2, .4, speaker_id="b")])
+    assert [w.text for w in turn] == ["Hello", "Thanks"]
+
+
+def test_numeric_and_acronym_normalization_cannot_cross_speakers():
+    from magic_hour_subtitles._2_speech.transcript_normalizer import normalize_numeric_words
+    words = [Word("G", 0, .1, speaker_id="a"), Word("P", .1, .2, speaker_id="b"), Word("U", .2, .3, speaker_id="b")]
+    assert normalize_transcript_words(words) == words
+    numbers = [Word("1,", 0, .1, speaker_id="a"), Word("000", .1, .2, speaker_id="b")]
+    assert normalize_numeric_words(numbers) == numbers
+
+
+def test_unpunctuated_lyrics_end_each_capitalized_line():
+    from magic_hour_subtitles._2_speech.transcript_normalizer import punctuate_lyric_lines
+    text = ("Remember me Though I have to say goodbye Remember me Don't let it make you cry "
+            "For even if I'm far away I hold you in my heart").split()
+    words = [Word(t, i * .3, i * .3 + .25) for i, t in enumerate(text)]
+    result = " ".join(w.text for w in punctuate_lyric_lines(words))
+    assert result == ("Remember me. Though I have to say goodbye. Remember me. Don't let it make you cry. "
+                      "For even if I'm far away I hold you in my heart.")
+    assert [(w.start, w.end) for w in punctuate_lyric_lines(words)] == [(w.start, w.end) for w in words]
+
+
+def test_punctuated_speech_is_not_treated_as_lyrics():
+    from magic_hour_subtitles._2_speech.transcript_normalizer import punctuate_lyric_lines
+    text = ("If things don't work out, you can always come home. And come back a failure? "
+            "My name's Kiki, and I'm a witch. Do you think you can deliver this by tonight?").split()
+    words = [Word(t, i * .3, i * .3 + .25) for i, t in enumerate(text)]
+    assert punctuate_lyric_lines(words) == words

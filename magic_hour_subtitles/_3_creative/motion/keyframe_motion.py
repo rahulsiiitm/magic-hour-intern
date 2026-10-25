@@ -558,44 +558,18 @@ MOTION_PRESETS: Mapping[str, Callable[[], KeyframeMotionPlan]] = {
         rise_in("line", distance_em=0.25, from_opacity=0.65, duration_s=0.3),
         typewriter("word", targets="non_primary", window_fraction=0.35),
     ), "line_rise_typewriter"),
-    # tscaps templates/milo (MIT): the whole block enters at block start. An
-    # ordinary block rises .1em from half opacity; a breathing point instead
-    # slides its words in from the left and the last (anchor) word from the
-    # right, each 1.5em of its own size. Deviation: the slides start at the
-    # readable-onset floor (.5) rather than 0, since block start is the first
-    # word's speech onset.
+    # Milo: a calm block fade, including breathing points; no lateral travel.
     "milo_entrance": lambda: KeyframeMotionPlan((
-        rise_in("word", anchor="caption_start", distance_em=0.1, from_opacity=0.5,
-                duration_s=0.25, easing_name=Easing("cubic_bezier", (0.22, 0.6, 0.3, 1.0)), when="ordinary"),
-        slide_in("word", anchor="caption_start", distance_em=-1.5, from_opacity=READABLE_ONSET_OPACITY,
-                 duration_s=0.4, easing_name="soft_out", targets="non_last_word", when="breathing_point"),
-        slide_in("word", anchor="caption_start", distance_em=1.5, from_opacity=READABLE_ONSET_OPACITY,
-                 duration_s=0.4, easing_name="soft_out", targets="last_word", when="breathing_point"),
+        fade_in("word", anchor="caption_start", from_opacity=.65, duration_s=.12),
     ), "milo_entrance"),
-    # tscaps templates/ezra (MIT): each word enters at its own onset. Small
-    # words scale from 1.05 over 120 ms; the isolated big word (the caption's
-    # primary span) slides in from one frame width to the left over 200 ms
-    # (0.12 s x 1.67). Both use cubic-bezier(.25, .46, .45, .94). Deviation:
-    # opacity starts at the readable-onset floor (.5) rather than 0.
+    # Ezra: body and isolated word fade at their own spoken onsets.
     "ezra_entrance": lambda: KeyframeMotionPlan((
-        scale_in("word", from_scale=1.05, from_opacity=READABLE_ONSET_OPACITY, duration_s=0.12,
-                 easing_name=Easing("cubic_bezier", (0.25, 0.46, 0.45, 0.94)), targets="non_primary"),
-        slide_in("word", distance_frame=-1.0, from_opacity=READABLE_ONSET_OPACITY, duration_s=0.2,
-                 easing_name=Easing("cubic_bezier", (0.25, 0.46, 0.45, 0.94)), targets="primary"),
+        fade_in("word", from_opacity=.65, duration_s=.12),
     ), "ezra_entrance"),
-    # Pastor (after Submagic's newer Hormozi look): each headline word (the
-    # caption's primary span) pops in from below on its own onset, scaling
-    # .7 -> 1.04 -> 1 while rising .35em with a slight upward overshoot,
-    # 220 ms, at full opacity (the headline yellow is never dimmed). Quiet
-    # support words fade from .65. A larger scale peak runs two adjacent
-    # headline words into each other.
-    "pastor_pop": lambda: KeyframeMotionPlan((
-        fade_in("word", from_opacity=0.65, duration_s=0.08, easing_name="quad_out", targets="non_primary"),
-        scale_in("word", from_scale=0.7, peak=1.04, peak_at=0.6, from_opacity=1.0,
-                 duration_s=0.22, easing_name="soft_out", targets="primary"),
-        rise_in("word", distance_em=0.35, from_opacity=1.0, duration_s=0.22,
-                easing_name="spring_out", targets="primary"),
-    ), "pastor_pop"),
+    # Pastor: short fades on speech onset, with no scale or travel.
+    "pastor_fade": lambda: KeyframeMotionPlan((
+        fade_in("word", from_opacity=.65, duration_s=.12),
+    ), "pastor_fade"),
 }
 
 

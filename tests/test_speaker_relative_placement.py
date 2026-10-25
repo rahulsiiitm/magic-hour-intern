@@ -18,7 +18,6 @@ from magic_hour_subtitles.core.models import (
 from magic_hour_subtitles._4_layout.layout import LayoutEngine
 from magic_hour_subtitles._4_layout.geometry import BOTTOM_CENTER_SAFE
 from magic_hour_subtitles._3_creative.placement.podcast_placement import (
-    ALLOWED_PODCAST_V2_PLACEMENTS,
     BETWEEN_SPEAKERS,
     FACE_LEFT,
     FACE_LOWER_LEFT,
@@ -27,14 +26,11 @@ from magic_hour_subtitles._3_creative.placement.podcast_placement import (
     LOWER_ASSOCIATED,
     TORSO_LEFT,
     TORSO_RIGHT,
-    FaceGeometryBands,
-    PodcastPlacementPlanner,
-    PodcastStabilityConfig,
     SpeakerState,
     _rects_overlap,
     compute_speaker_relative_coordinates,
     derive_face_bands,
-    resolve_active_speaker_v2,
+    resolve_active_speaker,
 )
 from magic_hour_subtitles._3_creative.typography.typography import FONT_PAIRS, resolve_font_pair
 
@@ -68,7 +64,7 @@ def _make_plan(
     )
 
 
-def _make_v2_frame_analysis(
+def _make_speaker_frame_analysis(
     timestamp: float,
     frame_index: int,
     person_boxes: list[tuple[float, float, float, float]],  # (cx, cy, w, h)
@@ -232,7 +228,8 @@ def test_non_upper_production_invariant(video_info, layout_config):
         face_box=(0.15, 0.10, 0.35, 0.35),  # High face in frame
         confidence=0.9,
     )
-    for name in ALLOWED_PODCAST_V2_PLACEMENTS:
+    for name in (FACE_LEFT, FACE_RIGHT, FACE_LOWER_LEFT, FACE_LOWER_RIGHT, TORSO_LEFT,
+                 TORSO_RIGHT, BETWEEN_SPEAKERS, LOWER_ASSOCIATED, BOTTOM_CENTER_SAFE):
         coord = compute_speaker_relative_coordinates(
             name, video_info, layout_config, (400, 100), speaker, []
         )
@@ -242,133 +239,14 @@ def test_non_upper_production_invariant(video_info, layout_config):
         assert coord.y + coord.height <= video_info.height - layout_config.margin_y
 
 
-def test_single_speaker_on_left_associates_to_right(video_info, layout_config):
-    """Speaker on left (Tom Holland style): caption associates to open screen space (FACE_RIGHT)."""
-    planner = PodcastPlacementPlanner(
-        video_info, layout_config,
-        stability=PodcastStabilityConfig(enable_v2=True)
-    )
-    plan = _make_plan("Social anxiety is very real", 0.5, 2.5)
+def test_two_speaker_lip_motion_names_active_speaker():
+    """Two-shot: the face with clearly more lip motion is the active speaker."""
+    persons = [(0.18, 0.55, 0.20, 0.80), (0.82, 0.55, 0.20, 0.80)]
+    faces = [(0.10, 0.30, 0.26, 0.60), (0.74, 0.30, 0.90, 0.60)]
+    left_talking = _make_speaker_frame_analysis(
+        1.5, 0, person_boxes=persons, face_boxes=faces, lip_motions=[0.40, 0.02])
+    right_talking = _make_speaker_frame_analysis(
+        3.5, 1, person_boxes=persons, face_boxes=faces, lip_motions=[0.01, 0.45])
 
-    # Face on left side: x0=0.15, y0=0.30, x1=0.35, y1=0.60, high lip motion
-    frame = _make_v2_frame_analysis(
-        1.0, 0,
-        person_boxes=[(0.25, 0.55, 0.30, 0.80)],
-        face_boxes=[(0.15, 0.30, 0.35, 0.60)],
-        lip_motions=[0.35],
-    )
-
-    placements, decisions = planner.plan_placements([plan], [frame])
-    d = decisions[0]
-
-    assert d.active_speaker_id == "left"
-    assert d.final_placement in (FACE_RIGHT, TORSO_RIGHT, FACE_LOWER_RIGHT, LOWER_ASSOCIATED)
-    assert d.final_placement != BOTTOM_CENTER_SAFE
-    # Caption must be to the right of the face
-    p = placements[0].placement
-    assert p.x > int(0.35 * video_info.width)
-
-
-def test_two_speaker_differential_lip_motion_switch(video_info, layout_config):
-    """Two-shot: captions switch immediately to the active speaker based on lip motion differential."""
-    planner = PodcastPlacementPlanner(
-        video_info, layout_config,
-        stability=PodcastStabilityConfig(enable_v2=True, v2_speaker_switch_threshold=0.60)
-    )
-
-    # Caption 1: Left speaker talking
-    plan1 = _make_plan("I was terrified of that interview", 1.0, 3.0)
-    frame1 = _make_v2_frame_analysis(
-        1.5, 0,
-        person_boxes=[(0.18, 0.55, 0.20, 0.80), (0.82, 0.55, 0.20, 0.80)],
-        face_boxes=[(0.10, 0.30, 0.26, 0.60), (0.74, 0.30, 0.90, 0.60)],
-        lip_motions=[0.40, 0.02],  # Left talking
-    )
-
-    # Caption 2: Right speaker answers
-    plan2 = _make_plan("How did you overcome that feeling", 3.2, 5.0)
-    frame2 = _make_v2_frame_analysis(
-        3.5, 1,
-        person_boxes=[(0.18, 0.55, 0.20, 0.80), (0.82, 0.55, 0.20, 0.80)],
-        face_boxes=[(0.10, 0.30, 0.26, 0.60), (0.74, 0.30, 0.90, 0.60)],
-        lip_motions=[0.01, 0.45],  # Right talking
-    )
-
-    placements, decisions = planner.plan_placements([plan1, plan2], [frame1, frame2])
-
-    assert decisions[0].active_speaker_id == "left"
-    assert decisions[0].final_placement in (FACE_RIGHT, TORSO_RIGHT, LOWER_ASSOCIATED)
-
-    assert decisions[1].active_speaker_id == "right"
-    assert decisions[1].final_placement in (FACE_LEFT, TORSO_LEFT, LOWER_ASSOCIATED)
-    assert decisions[1].selection_reason == "speaker_transition_follow"
-
-
-def test_scene_cut_resets_speaker_and_placement(video_info, layout_config):
-    """Scene cut invalidates previous anchor and forces a fresh placement on the new shot."""
-    planner = PodcastPlacementPlanner(
-        video_info, layout_config,
-        stability=PodcastStabilityConfig(enable_v2=True)
-    )
-
-    plan1 = _make_plan("Shot one text", 0.5, 2.0)
-    frame1 = _make_v2_frame_analysis(
-        1.0, 0,
-        person_boxes=[(0.25, 0.55, 0.30, 0.80)],
-        face_boxes=[(0.15, 0.30, 0.35, 0.60)],
-        lip_motions=[0.30],
-    )
-
-    plan2 = _make_plan("Shot two text after cut", 2.5, 4.0)
-    # Frame at cut (timestamp 2.2s)
-    frame_cut = _make_v2_frame_analysis(
-        2.2, 1,
-        person_boxes=[(0.75, 0.55, 0.30, 0.80)],
-        scene_cut=True,
-    )
-    frame2 = _make_v2_frame_analysis(
-        2.8, 2,
-        person_boxes=[(0.75, 0.55, 0.30, 0.80)],
-        face_boxes=[(0.65, 0.30, 0.85, 0.60)],
-        lip_motions=[0.35],
-    )
-
-    placements, decisions = planner.plan_placements([plan1, plan2], [frame1, frame_cut, frame2])
-
-    assert decisions[0].shot_id == 1
-    assert decisions[1].shot_id == 2
-    assert decisions[1].selection_reason == "scene_cut_reset"
-    assert decisions[1].active_speaker_id == "right"
-
-
-def test_arbitrary_duration_bounded_state(video_info, layout_config):
-    """V2 runs across arbitrarily long sequences (e.g. 500 captions) in milliseconds with bounded memory."""
-    planner = PodcastPlacementPlanner(
-        video_info, layout_config,
-        stability=PodcastStabilityConfig(enable_v2=True)
-    )
-
-    plans = []
-    frames = []
-    for i in range(200):
-        t0 = i * 2.0
-        t1 = t0 + 1.8
-        plans.append(_make_plan(f"Caption number {i} in a very long podcast interview", t0, t1))
-        # alternate speaker every 10 captions, cut every 20 captions
-        speaker_left = (i // 10) % 2 == 0
-        is_cut = (i > 0 and i % 20 == 0)
-        fb = (0.15, 0.30, 0.35, 0.60) if speaker_left else (0.65, 0.30, 0.85, 0.60)
-        pb = (0.25, 0.55, 0.30, 0.80) if speaker_left else (0.75, 0.55, 0.30, 0.80)
-        frames.append(_make_v2_frame_analysis(
-            t0 + 0.5, i,
-            person_boxes=[pb],
-            face_boxes=[fb],
-            lip_motions=[0.30],
-            scene_cut=is_cut,
-        ))
-
-    placements, decisions = planner.plan_placements(plans, frames)
-    assert len(placements) == 200
-    assert len(decisions) == 200
-    # Decisions stay well-formed across long timeline
-    assert all(d.final_placement in ALLOWED_PODCAST_V2_PLACEMENTS for d in decisions)
+    assert resolve_active_speaker([left_talking], None).speaker_id == "left"
+    assert resolve_active_speaker([right_talking], None).speaker_id == "right"

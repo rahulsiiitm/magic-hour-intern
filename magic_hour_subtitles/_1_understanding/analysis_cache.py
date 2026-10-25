@@ -21,7 +21,7 @@ from magic_hour_subtitles.core.models import FrameAnalysis, VideoInfo, VisionCon
 
 MANIFEST_SCHEMA_VERSION = "analysis-manifest.v1"
 CACHE_FORMAT_VERSION = "frame-analysis-npz.v2"
-VISION_ANALYZER_VERSION = "vision-analyzer.v4"
+VISION_ANALYZER_VERSION = "vision-analyzer.v5"
 DEFAULT_CACHE_DIR = Path(".cache/vision_analyses")
 _CACHE_ARTIFACT_PATTERN = re.compile(r"[0-9a-f]{64}\.(?:npz|json)")
 _CACHE_KEY_PATTERN = re.compile(r"[0-9a-f]{64}")

@@ -49,15 +49,12 @@ def test_identity_font_and_reference_values():
     # Landscape keeps the V3 landscape/portrait height proportion instead of raw 4.92cqh.
     _, _, wide, wide_layout, _ = fixture(VideoInfo(1920, 1080, 30, 8.))
     assert wide.font_size == round(1080 * .0686) and wide_layout.min_scale == wide_layout.max_scale == 1
-    assert wide.shadow_offset == round(wide.font_size * .084)
+    assert wide.shadow_offset == round(wide.font_size * .035)
     assert style.primary_tracking_em == -.048 and style.resolved_font_tracking
-    assert style.font_color == '#FFFFFF' and template.preset.hero_color == '#FFFFFF'
+    assert style.font_color == '#FFFFFF' and template.preset.hero_color == '#E5C378'
     assert template.preset.hero_scale == 1.4 and layout.max_lines == 3
-    # Glow stack in CSS order: shade, grey haze, bloom; no outline, core glow or backing.
-    assert style.shadow_under_glow and style.white_glow_enabled and style.white_glow_alpha == 255
-    assert style.white_glow_color == (0, 0, 0)
-    assert style.black_glow_enabled and style.black_glow_color == (106, 106, 106)
-    assert style.shadow_alpha == 128 and style.shadow_offset == round(63 * .084)
+    assert not style.white_glow_enabled and not style.black_glow_enabled
+    assert style.shadow_alpha == 220 and style.shadow_offset == round(63 * .035)
     assert not style.optical_core_glow_enabled and not style.backplate_enabled and style.outline_width == 0
     assert style.smart_punctuation and style.perceptual_word_offset_ms == 0
     # Readable on the onset frame; retain the 160ms CSS-eased settle.
@@ -111,7 +108,7 @@ def test_rows_lift_and_sealed_replay(tmp_path):
     for p in adapted:
         assert len(p.resolved_lines) <= 3
         assert [k for row in p.resolved_lines for k in row.indices] == list(range(len(p.caption.words)))
-        assert {w.color for w in p.resolved_word_styles} == {'#FFFFFF'}
+        assert {w.color for w in p.resolved_word_styles} <= {'#FFFFFF', '#E5C378'}
     draft = compile_creative_plan(adapted, video, style=style, layout=layout, template=template,
                                   is_normal_mode=False, is_creative_engine=True)
     adapted, _, style = creative_plan_to_layout_input(draft, adapted, style)
@@ -154,13 +151,8 @@ def test_css_layer_order_keeps_bloom_black():
     template, video, style, _, _ = fixture(VideoInfo(400, 300, 30, 1.))
     state = SubtitleState([RenderedWord('Hi', 200, 150)], 0., 1.)
     rendered = SubtitleRenderer(video, style).render(state)
-    legacy = SubtitleRenderer(video, replace(style, shadow_under_glow=False)).render(state)
     assert isinstance(rendered, Image.Image)
-    # Soft glow pixels stay dark: the black bloom is not lightened by the
-    # grey haze beneath it or by blurred transparency.
-    halo = [p for p in rendered.get_flattened_data() if 20 < p[3] < 160]
-    assert halo and sorted(max(p[:3]) for p in halo)[len(halo) // 2] < 80
-    assert rendered.tobytes() != legacy.tobytes()
+    assert rendered.size == (400, 300)
 
 
 def test_reading_line_ignores_full_bleed_background_planes():
@@ -212,17 +204,18 @@ def test_fixed_face_side_reuses_redline_axis_and_keeps_sizes():
     assert [p.caption_plan for p in result] == plans
 
 
-def test_large_side_block_holds_unchanged_fallback_for_epoch():
+def test_large_side_block_does_not_displace_other_blocks_from_face_side():
     from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
     from magic_hour_subtitles._3_creative.style.presets import resolve_platform_safe_area
     _,video,_,layout,plans = fixture(VideoInfo(1920,1080,30,10.))
     planner = PlacementPlanner(video,layout,safe_area=resolve_platform_safe_area(None,1920,1080))
     sizes = [(200,100)]*len(plans);sizes[-1]=(1500,180)
     result = planner.plan_fixed_face_side(plans,_face_frames((.45,.2,.60,.45)),sizes)
-    assert {p.placement.name for p in result} == {'bottom-center'}
+    assert all(p.placement.name == 'FACE_RIGHT' for p in result[:-1])
+    assert result[-1].placement.name == 'bottom-center'
     assert [(p.placement.width,p.placement.height) for p in result] == sizes
-    assert len({p.placement.x+p.placement.width/2 for p in result}) == 1
-    assert len({p.placement.y+p.placement.height/2 for p in result}) == 1
+    assert all(not p.degraded for p in result[:-1])
+
 
 
 def test_no_face_and_uncontainable_composition_never_shrink():
@@ -295,18 +288,32 @@ def test_two_faces_need_decisive_speaker_evidence():
     _,video,_,layout,plans=fixture(VideoInfo(1920,1080,30,10.))
     planner=PlacementPlanner(video,layout,safe_area=resolve_platform_safe_area(None,1920,1080))
     # Without lip-motion evidence the larger face is not assumed to speak.
-    silent=_two_face_frames((.78,.15,.9,.38),(.15,.15,.23,.30),'left',talking=False)
+    silent=_two_face_frames((.78,.15,.9,.38),(.15,.15,.23,.25),'left',talking=False)
     result=planner.plan_fixed_face_side(plans,silent,[(300,100)]*len(plans))
     assert all(p.placement.name=='bottom-center' and p.fallback_reason.startswith('ambiguous-speaker')
                and not p.degraded for p in result)
 
 
-def test_speaker_pocket_can_fit_between_two_faces_without_changing_redline():
+def test_two_person_shot_stays_centered_even_with_a_clear_speaker():
     from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
     from magic_hour_subtitles._3_creative.style.presets import resolve_platform_safe_area
     _,video,_,layout,plans=fixture(VideoInfo(1920,1080,30,10.))
-    for facing,speaker,other in [('left',(.78,.15,.9,.38),(.15,.15,.23,.30)),
-                                  ('right',(.10,.15,.22,.38),(.77,.15,.85,.30))]:
+    planner=PlacementPlanner(video,layout,safe_area=resolve_platform_safe_area(None,1920,1080))
+    # The second face is 65% of the speaker's height: neither person is favoured.
+    frames=_two_face_frames((.78,.15,.9,.38),(.15,.15,.23,.30),'left')
+    result=planner.plan_fixed_face_side(plans,frames,[(700,100)]*len(plans))
+    assert all(p.placement.name=='bottom-center' and p.fallback_reason.startswith('ambiguous-speaker')
+               for p in result)
+
+
+def test_speaker_pocket_can_fit_beside_a_small_second_face_without_changing_redline():
+    from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
+    from magic_hour_subtitles._3_creative.style.presets import resolve_platform_safe_area
+    _,video,_,layout,plans=fixture(VideoInfo(1920,1080,30,10.))
+    # A second face under half the speaker's height (a background person or
+    # thumbnail) keeps the lip-motion speaker check.
+    for facing,speaker,other in [('left',(.78,.15,.9,.38),(.15,.15,.23,.25)),
+                                  ('right',(.10,.15,.22,.38),(.77,.15,.85,.25))]:
         frames=_two_face_frames(speaker,other,facing)
         planner=PlacementPlanner(video,layout,safe_area=resolve_platform_safe_area(None,1920,1080))
         sizes=[(700,100)]*len(plans)

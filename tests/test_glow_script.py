@@ -56,8 +56,8 @@ def test_identity_fonts_and_glow():
     template, style, layout, _ = fixture(VideoInfo(1282, 720, 30, 40.))
     assert 'glow_script' in EXPERIMENTAL_TEMPLATE_IDS and 'glow_script' not in LAUNCH_TEMPLATE_IDS
     body, script = FONT_REGISTRY[template.preset.primary_font], FONT_REGISTRY[template.preset.hero_font]
-    assert body.path.name == 'Inter_28pt-Bold.ttf' and script.path.name == 'PinyonScript-Regular.ttf'
-    assert style.font_size == round(720 * .061) and layout.max_lines == 3
+    assert body.path.name == 'Inter_28pt-Bold.ttf' and script.path.name == 'DancingScript-Bold.ttf'
+    assert style.font_size == round(720 * .067) and layout.max_lines == 3
     # Black glow: centred shade, halo and a wider bloom; no backing.
     assert style.white_glow_enabled and style.white_glow_color == (0, 0, 0)
     assert style.black_glow_enabled and style.black_glow_color == (0, 0, 0)
@@ -66,7 +66,7 @@ def test_identity_fonts_and_glow():
     assert style.white_glow_alpha == 150 and style.black_glow_alpha == 180
     # No outline: a white stroke made Inter Bold read too heavy.
     assert style.outline_width == 0 and style.outline_alpha == 0 and not style.backplate_enabled
-    assert template.motion.word_reveal_duration_ms == 0 and template.motion.highlight_reveal_duration_ms == 70
+    assert template.motion.word_reveal_duration_ms == 70 and template.motion.highlight_reveal_duration_ms == 70
     assert template.frame_exact_export and template.reading_line_anchor == ('center', .5)
 
 
@@ -85,7 +85,7 @@ def test_blocks_are_one_line_or_two_balanced_rows_in_portrait():
         _template, style, layout, plans = fixture(video)
         engine = LayoutEngine(video, style, layout)
         portrait = video.height > video.width
-        assert style.font_size == round(video.height * (.045 if portrait else .061))
+        assert style.font_size == round(video.height * (.045 if portrait else .067))
         for plan in plans:
             assert len(plan.caption.words) <= 5
             assert all(line.alignment == 'center' for line in plan.resolved_lines)
@@ -98,28 +98,30 @@ def test_blocks_are_one_line_or_two_balanced_rows_in_portrait():
 
 def test_script_word_picker():
     # The reference's adverbs/quantifiers first, then measured stress, then length.
-    assert script_word_index(['say', 'all', 'of', 'my']) == 1
-    assert script_word_index(["I'd", 'say', 'sort', 'of', 'more'], [.1, .2, .1, .1, .9]) == 2
+    assert script_word_index(['say', 'all', 'of', 'my']) is None
+    assert script_word_index(["I'd", 'say', 'sort', 'of', 'more'], [.1, .2, .1, .1, .9]) is None
     assert script_word_index(['as', 'a', 'family,'], [.9, .1, .2]) == 2      # 'as' never carries it
-    assert script_word_index(['we', 'had', 'this', 'amazing'], [.1, .8, .2, .3]) == 1
+    assert script_word_index(['we', 'had', 'this', 'amazing'], [.1, .8, .2, .3]) == 3
     assert script_word_index(['we', 'had', 'this', 'amazing']) == 3          # no audio: longest
-    assert script_word_index(['the', 'photographer.']) is None              # too long for one line
-    assert script_word_index(['home,']) is None                             # single word stays plain
+    assert script_word_index(['the', 'photographer.']) == 1                # measurement owns long-word fit
+    assert script_word_index(['home,']) == 0                               # content remains eligible
 
 
-def test_every_phrase_has_a_sized_script_word():
+def test_script_keywords_cover_two_phrase_windows_without_changing_type():
     _template, _style, _layout, plans = fixture(VideoInfo(1282, 720, 30, 40.))
     picked = [i for i, p in enumerate(plans) if p.primary_span]
-    # Every phrase with an eligible word carries one (here all but one).
-    assert picked == [i for i, p in enumerate(plans)
-                      if script_word_index([w.text for w in p.caption.words]) is not None]
-    assert len(picked) >= len(plans) - 2
+    assert picked
+    from magic_hour_subtitles._3_creative.planning.caption_analysis import rank_content_keywords
+    eligible = [i for i, p in enumerate(plans) if rank_content_keywords(p.caption)]
+    assert len(picked) >= (len(eligible)+1)//2
+    assert all(plans[i].primary_span or plans[i+1].primary_span
+               for i in range(len(plans)-1) if i in eligible or i+1 in eligible)
     for plan in plans:
         roles = plan.resolved_word_styles
         for i, role in enumerate(roles):
             script = i in plan.primary_span
             assert role.scale == (SCRIPT_SCALE if script else 1.) and role.color == '#FFFFFF'
-            assert role.font_path.endswith('PinyonScript-Regular.ttf' if script else 'Inter_28pt-Bold.ttf')
+            assert role.font_path.endswith('DancingScript-Bold.ttf' if script else 'Inter_28pt-Bold.ttf')
             assert role.space_em == (SCRIPT_SPACE_EM if script else None)
     # Re-adaptation is idempotent and timing never changes.
     template = resolve_production_template(explicit_template='glow_script').template
@@ -218,17 +220,73 @@ def test_face_side_rows_are_balanced_and_clear_a_lower_script_word():
 def test_face_side_wrap_lets_a_wide_script_word_take_its_own_row():
     from magic_hour_subtitles._3_creative.style.script_word_treatments import SCRIPT_ROW_MAX_ROWS, _balanced_rows
     video = VideoInfo(1886, 1060, 30, 40.)
-    template, style, layout, plans = fixture(video, "I'd say sort of more")
+    template, style, layout, plans = fixture(video, "I'd say memory of home")
     engine = LayoutEngine(video, style, layout, composition_policy=template.composition)
     plan = plans[0]
-    assert [w.text for w in plan.caption.words][plan.primary_span[0]] == 'sort'
+    assert [w.text for w in plan.caption.words][plan.primary_span[0]] == 'memory'
     script = plan.primary_span[0]
     single = engine._resolved_plan_engine(plan)
     words = list(enumerate(plan.caption.words))
     tokens = single._dynamic_display_tokens(plan)
-    # Room for "I'd say" or "of more" but not for the script word plus a neighbour.
-    budget = max(single._dynamic_line_width(words[a:b], plan, tokens) for a, b in ((0, script), (script + 1, 5))) + 1
+    # Room for each body pair and the script word alone, but no neighbour.
+    budget = max(single._dynamic_line_width(words[a:b], plan, tokens)
+                 for a, b in ((0, script), (script, script + 1), (script + 1, 5))) + 1
     assert budget < single._dynamic_line_width(words[script - 1:script + 1], plan, tokens)
     assert _balanced_rows(plan, engine, budget) is None
     rows = _balanced_rows(plan, engine, budget, SCRIPT_ROW_MAX_ROWS)
     assert [(l.word_start, l.word_end) for l in rows.resolved_lines] == [(0, script), (script, script + 1), (script + 1, 5)]
+
+
+def test_professions_are_not_suppressed_by_nearby_accents_or_letter_count():
+    _, style, layout, plans = fixture(VideoInfo(1886,1060,25.9,15.),
+        "My dad is a comedian. My mum is a photographer. Her passion is photography.")
+    wanted = {"comedian", "photographer", "photography"}
+    chosen = {p.caption.words[k].text.strip('.').lower() for p in plans for k in p.primary_span}
+    assert wanted <= chosen
+    assert script_word_index(["professional", "photographers"]) is not None
+
+
+def test_long_script_keyword_fits_verified_safe_band_without_shrinking_body():
+    from magic_hour_subtitles._3_creative.style.script_word_treatments import plan_script_word_face_side
+    from magic_hour_subtitles._3_creative.style.presets import resolve_platform_safe_area
+    from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
+    from magic_hour_subtitles._1_understanding.occupancy import EMPTY_TRACK
+    video=VideoInfo(1886,1060,30,12.)
+    template,style,layout,plans=fixture(video,"a photographer so to us")
+    frames=_frames(video,lambda t: ((.30,.15,.55,.70),(.72,.15,.88,.70)))
+    area=resolve_platform_safe_area(None,video.width,video.height)
+    engine=LayoutEngine(video,style,layout,composition_policy=template.composition)
+    planner=PlacementPlanner(video,layout,production=True,face_side_only=True,safe_area=area)
+    initial=planner.plan_fixed_face_side(plans,frames,[engine.measure_dynamic_caption(p) for p in plans])
+    assert any(p.degraded for p in initial)
+    fitted,placed=plan_script_word_face_side(plans,template,style=style,layout=layout,
+        video_info=video,analyses=frames,occupancy_track=EMPTY_TRACK,safe_area=area,
+        reading_line=initial,measure=engine.measure_dynamic_caption)
+    assert all(not p.degraded for p in placed)
+    for old,new in zip(plans,fitted):
+        assert new.caption == old.caption and new.primary_span == old.primary_span
+        assert all(role.scale == 1. for i,role in enumerate(new.resolved_word_styles) if i not in new.primary_span)
+        assert all(1.4 <= new.resolved_word_styles[i].scale < 2. for i in new.primary_span)
+
+
+def test_long_keyword_rewraps_beside_face_after_bounded_accent_fit():
+    from magic_hour_subtitles._3_creative.style.script_word_treatments import plan_script_word_face_side
+    from magic_hour_subtitles._3_creative.style.presets import resolve_platform_safe_area
+    from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
+    from magic_hour_subtitles._1_understanding.occupancy import EMPTY_TRACK
+    video=VideoInfo(1886,1060,30,12.)
+    template,style,layout,plans=fixture(video,"a photographer so to us")
+    frames=_frames(video,lambda t: ((.27,.05,.55,.70),))
+    area=resolve_platform_safe_area(None,video.width,video.height)
+    engine=LayoutEngine(video,style,layout,composition_policy=template.composition)
+    planner=PlacementPlanner(video,layout,production=True,face_side_only=True,safe_area=area)
+    initial=planner.plan_fixed_face_side(plans,frames,[engine.measure_dynamic_caption(p) for p in plans])
+    assert initial[0].degraded
+    fitted,placed=plan_script_word_face_side(plans,template,style=style,layout=layout,
+        video_info=video,analyses=frames,occupancy_track=EMPTY_TRACK,safe_area=area,
+        reading_line=initial,measure=engine.measure_dynamic_caption)
+    assert not placed[0].degraded and placed[0].placement.name == 'FACE_RIGHT'
+    assert len(fitted[0].resolved_lines) == 2
+    assert 1.4 <= fitted[0].resolved_word_styles[1].scale < 2.
+    assert all(role.scale == 1. for i,role in enumerate(fitted[0].resolved_word_styles) if i != 1)
+    assert fitted[0].caption == plans[0].caption

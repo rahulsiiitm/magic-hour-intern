@@ -16,7 +16,9 @@ from typing import Any
 from magic_hour_subtitles.core.models import Word
 
 
-DEFAULT_GPU_MODEL = "distil-large-v3"
+DEFAULT_GPU_MODEL = "large-v3-turbo"
+# Style-only prompt for English when the caller supplies none.
+DEFAULT_ENGLISH_PROMPT = "Punctuated transcript: Yes. No. Well, okay."
 DEFAULT_CPU_MODEL_ENGLISH = "small.en"
 DEFAULT_CPU_MODEL_MULTILINGUAL = "small"
 PROMPT_CHAR_LIMIT = 500
@@ -103,7 +105,7 @@ def transcribe_with_provenance(
     timing_options = {"speech_timing": True} if speech_timing else {}
     if vad_parameters is not None:
         timing_options["vad_parameters"] = vad_parameters
-    fingerprint = prompt_fingerprint(prompt)
+    fingerprint = prompt_fingerprint(prompt or (DEFAULT_ENGLISH_PROMPT if language.lower().startswith("en") else None))
     evidence: list[tuple[float, float, float, float, bool]] = []
     timing_options["evidence"] = evidence
 
@@ -190,8 +192,10 @@ def _load_model(model_size: str, device: str, compute_type: str, *, local_files_
             "faster-whisper is not installed. Run: pip install -r requirements.txt"
         ) from exc
 
+    from magic_hour_subtitles.core.models import resolve_bundled_reference
+    resolved_model = resolve_bundled_reference(model_size)
     return WhisperModel(
-        model_size,
+        resolved_model,
         device=device,
         compute_type=compute_type,
         **({"local_files_only": True} if local_files_only else {}),
@@ -227,6 +231,11 @@ def _transcribe_with_model(
         "beam_size": 5,
         "temperature": 0.,
     }
+    if not prompt and language.lower().startswith("en"):
+        # Without previous-text conditioning, large-v3-turbo writes unpunctuated
+        # lower case; a short punctuated prompt sets the style. Caption chunking
+        # relies on sentence and clause punctuation.
+        prompt = DEFAULT_ENGLISH_PROMPT
     if prompt:
         kwargs["initial_prompt"] = prompt[:PROMPT_CHAR_LIMIT]
     if vad_parameters is not None:

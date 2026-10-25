@@ -1,4 +1,4 @@
-"""Day 16: Comprehensive Visual-Analysis Accuracy & Placement Impact Evaluation.
+"""Visual-analysis accuracy and placement impact evaluation.
 
 Investigates whether noisy or duplicate visual detection boxes in Layer 1 materially
 affect Layer 3 subtitle placement quality, or whether they represent visual debug noise only.
@@ -483,7 +483,7 @@ def main():
     # Generate Markdown Report
     md_path = Path("benchmarks/reports/visual_accuracy_evaluation.md")
     with open(md_path, "w", encoding="utf-8") as f:
-        f.write("# Day 16: Layer 1 Visual-Analysis Accuracy & Placement Impact Report\n\n")
+        f.write("# Layer 1 Visual-Analysis Accuracy & Placement Impact Report\n\n")
         f.write("## 1. Executive Summary & Categorization\n\n")
         f.write("This evaluation investigates whether inaccurate or noisy bounding boxes in Layer 1 materially degrade Layer 3 subtitle placement quality, or whether they represent visual debug noise only.\n\n")
         f.write("| Video Target | Category | Sampled Frames | Captions | Avg Boxes/Frame | Lower-Body False Boxes | Debug Storm Amplification | Placement Decisions Changed | Categorization |\n")

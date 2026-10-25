@@ -1,4 +1,4 @@
-"""Local Transformers JSON provider with atomic response caching."""
+"""Local and cloud JSON inference with bounded requests and atomic caching."""
 import base64
 import hashlib
 import json
@@ -9,6 +9,24 @@ import re
 import tempfile
 import time
 from io import BytesIO
+
+def _load_env_defaults():
+    for candidate in (Path(".env"), Path(__file__).resolve().parents[4] / ".env"):
+        if candidate.is_file():
+            try:
+                for line in candidate.read_text(encoding="utf-8").splitlines():
+                    line = line.strip()
+                    if line and not line.startswith("#") and "=" in line:
+                        k, v = line.split("=", 1)
+                        k = k.strip()
+                        v = v.strip().strip("'\"")
+                        if k and k not in os.environ:
+                            os.environ[k] = v
+            except OSError:
+                pass
+
+
+_load_env_defaults()
 
 from .contracts import VERSION
 from ...typography.typography import FONT_REGISTRY
@@ -35,6 +53,8 @@ def _json_object(text):
 
 CANONICAL_LOCAL_MODEL = "llama3.2"
 CANONICAL_LOCAL_VISION_MODEL = "moondream"
+CANONICAL_GEMINI_MODEL = "gemini-3.5-flash"
+GEMINI_FALLBACK_MODELS = ("gemini-3.5-flash", "gemini-3.7-flash", "gemini-2.5-flash", "gemini-flash-latest")
 
 
 def resolve_local_model(model: str | None) -> str:
@@ -44,6 +64,9 @@ def resolve_local_model(model: str | None) -> str:
     env = os.environ.get("CREATIVE_LOCAL_MODEL")
     if env:
         return env
+    backend = os.environ.get("CREATIVE_BACKEND")
+    if backend == "gemini":
+        return CANONICAL_GEMINI_MODEL
     return CANONICAL_LOCAL_MODEL
 
 
@@ -57,6 +80,9 @@ def resolve_local_vision_model(vision_model: str | None) -> str:
     env = os.environ.get("CREATIVE_LOCAL_VISION_MODEL")
     if env is not None:
         return env
+    backend = os.environ.get("CREATIVE_BACKEND")
+    if backend == "gemini":
+        return CANONICAL_GEMINI_MODEL
     return CANONICAL_LOCAL_VISION_MODEL
 
 
@@ -78,6 +104,9 @@ class LocalJsonProvider:
         self._text_runtime = None
         self._vision_runtime = None
         self._request_deadline = None
+        # A fallback applies only to Ollama models. Explicit text and vision
+        # choices retain independent routing, including mixed local/cloud jobs.
+        self._active_backend = None
 
     def _remaining_time(self):
         now = time.monotonic()
@@ -88,8 +117,23 @@ class LocalJsonProvider:
         return remaining
 
     @staticmethod
+    def _is_gemini(model_name: str | None) -> bool:
+        if not model_name:
+            return False
+        if os.environ.get("CREATIVE_BACKEND") == "gemini":
+            return True
+        if os.environ.get("CREATIVE_BACKEND") in ("ollama", "transformers", "local", "hf"):
+            return False
+        name_lower = model_name.lower()
+        if name_lower.startswith(("gemini", "google/gemini", "models/gemini")):
+            return True
+        return False
+
+    @staticmethod
     def _is_ollama(model_name: str | None) -> bool:
         if not model_name:
+            return False
+        if os.environ.get("CREATIVE_BACKEND") == "gemini":
             return False
         if os.environ.get("CREATIVE_BACKEND") == "ollama":
             return True
@@ -112,15 +156,32 @@ class LocalJsonProvider:
 
     @staticmethod
     def _clean_model_name(model_name: str) -> str:
+        if not model_name:
+            return ""
         if model_name.startswith("ollama/"):
             return model_name[len("ollama/"):]
         if model_name.startswith("ollama:"):
             return model_name[len("ollama:"):]
+        if model_name.startswith("gemini/"):
+            return model_name[len("gemini/"):]
+        if model_name.startswith(("google/gemini", "models/gemini")):
+            return model_name.split("/", 1)[1]
+        if model_name.lower() in ("gemini", "gemini-flash"):
+            return CANONICAL_GEMINI_MODEL
         return model_name
 
+    def _backend_and_model(self, model):
+        if self._is_gemini(model):
+            clean = self._clean_model_name(model)
+            return "gemini", clean if clean.startswith("gemini") else CANONICAL_GEMINI_MODEL
+        if self._is_ollama(model):
+            if self._active_backend == "gemini":
+                return "gemini", CANONICAL_GEMINI_MODEL
+            return "ollama", self._clean_model_name(model)
+        return "transformers-local", model
+
     def _cache_path(self, stage, instruction, payload, images):
-        target_model = self.vision_model if images else self.model
-        backend = "ollama" if self._is_ollama(target_model) else "transformers-local"
+        backend, target_model = self._backend_and_model(self.vision_model if images else self.model)
         material = json.dumps(
             dict(version=VERSION, backend=backend, model=target_model,
                  vision_transport=("completion-v1" if images and self._clean_model_name(target_model or "").split(":")[0] == "moondream" else "chat"),
@@ -131,6 +192,10 @@ class LocalJsonProvider:
             # Prior cache entries may contain approvals manufactured from parse
             # failures. Keep persisted plan versions and other stage caches intact.
             material += "\nstrict-review-json"
+        if backend == "gemini":
+            # Earlier entries omitted the successful retry model. Do not replay
+            # them as though they came from the originally requested model.
+            material += "\ngemini-provenance-v1:" + json.dumps(GEMINI_FALLBACK_MODELS)
         return self.cache_dir / stage / f"{hashlib.sha256(material.encode()).hexdigest()}.json"
 
     @staticmethod
@@ -526,6 +591,163 @@ class LocalJsonProvider:
         generated = output[0, inputs["input_ids"].shape[1]:]
         return processor.decode(generated, skip_special_tokens=True)
 
+    def _check_gemini_availability(self) -> None:
+        import urllib.request
+        import urllib.error
+        api_key = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
+        if not api_key:
+            raise PlanningUnavailable(
+                "Gemini Creative Planning unavailable: GEMINI_API_KEY or GOOGLE_API_KEY is not set. "
+                "Using deterministic V3 fallback."
+            )
+        ping_url = "https://generativelanguage.googleapis.com/v1beta/models"
+        try:
+            req = urllib.request.Request(ping_url, headers={"Accept": "application/json", "x-goog-api-key": api_key})
+            with urllib.request.urlopen(req, timeout=min(2.0, self._remaining_time())) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+                if "models" not in data:
+                    raise PlanningUnavailable(
+                        "Gemini Creative Planning unavailable: API response missing models. "
+                        "Using deterministic V3 fallback."
+                    )
+        except Exception as exc:
+            raise PlanningUnavailable(
+                f"Gemini Creative Planning unavailable: API connection failed: {exc}. "
+                "Using deterministic V3 fallback."
+            ) from exc
+
+    def _generate_text_gemini(self, instruction, payload, max_new_tokens=4096):
+        import urllib.request
+        import urllib.error
+        api_key = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
+        if not api_key:
+            raise PlanningUnavailable("GEMINI_API_KEY or GOOGLE_API_KEY not set")
+
+        _, target_model = self._backend_and_model(self.model)
+        models_to_try = [target_model]
+        for fb in GEMINI_FALLBACK_MODELS:
+            if fb not in models_to_try:
+                models_to_try.append(fb)
+
+        user_content = json.dumps(payload, ensure_ascii=False)
+        req_body = {
+            "contents": [
+                {
+                    "parts": [
+                        {"text": f"{instruction}\n\nINPUT DATA:\n{user_content}"}
+                    ]
+                }
+            ],
+            "generationConfig": {
+                "responseMimeType": "application/json",
+                "temperature": 0.0,
+                "maxOutputTokens": max_new_tokens,
+            }
+        }
+        data = json.dumps(req_body).encode("utf-8")
+
+        last_error = None
+        for m in models_to_try:
+            model_path = m if m.startswith("models/") else f"models/{m}"
+            url = f"https://generativelanguage.googleapis.com/v1beta/{model_path}:generateContent"
+            headers = {"Content-Type": "application/json", "x-goog-api-key": api_key}
+            req = urllib.request.Request(url, data=data, headers=headers)
+            attempt_timeout = min(8.0, self._remaining_time())
+            try:
+                with urllib.request.urlopen(req, timeout=attempt_timeout) as response:
+                    raw = json.loads(response.read().decode("utf-8"))
+                    candidates = raw.get("candidates", [])
+                    if not candidates:
+                        raise PlanningUnavailable(f"Gemini returned empty candidates: {raw}")
+                    parts = candidates[0].get("content", {}).get("parts", [])
+                    if not parts or "text" not in parts[0]:
+                        raise PlanningUnavailable(f"Gemini returned invalid part schema: {raw}")
+                    self._stage_stats["model"] = m
+                    return parts[0]["text"]
+            except urllib.error.HTTPError as exc:
+                last_error = exc
+                if exc.code in (404, 503, 429) and m != models_to_try[-1]:
+                    continue
+                raise PlanningUnavailable(f"Gemini text generation failed ({exc.code}): {exc}") from exc
+            except Exception as exc:
+                last_error = exc
+                if m != models_to_try[-1]:
+                    continue
+                raise PlanningUnavailable(f"Gemini text generation failed: {exc}") from exc
+
+        raise PlanningUnavailable(f"All Gemini model candidates failed. Last error: {last_error}")
+
+    def _generate_vision_gemini(self, instruction, payload, images, *, max_new_tokens=1024):
+        import urllib.request
+        import urllib.error
+        api_key = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
+        if not api_key:
+            raise PlanningUnavailable("GEMINI_API_KEY or GOOGLE_API_KEY not set")
+
+        _, target_model = self._backend_and_model(self.vision_model or self.model)
+        models_to_try = [target_model]
+        for fb in GEMINI_FALLBACK_MODELS:
+            if fb not in models_to_try:
+                models_to_try.append(fb)
+
+        parts = []
+        for img_val in images:
+            if "," in img_val:
+                mime_part, b64_data = img_val.split(",", 1)
+                mime = mime_part.split(";")[0].replace("data:", "") or "image/jpeg"
+            else:
+                mime = "image/jpeg"
+                b64_data = img_val
+            parts.append({
+                "inlineData": {
+                    "mimeType": mime,
+                    "data": b64_data,
+                }
+            })
+        user_content = json.dumps(payload, ensure_ascii=False)
+        parts.append({"text": f"{instruction}\n\nINPUT DATA:\n{user_content}"})
+
+        req_body = {
+            "contents": [{"parts": parts}],
+            "generationConfig": {
+                "responseMimeType": "application/json",
+                "temperature": 0.0,
+                "maxOutputTokens": max_new_tokens,
+            }
+        }
+        data = json.dumps(req_body).encode("utf-8")
+
+        last_error = None
+        for m in models_to_try:
+            model_path = m if m.startswith("models/") else f"models/{m}"
+            url = f"https://generativelanguage.googleapis.com/v1beta/{model_path}:generateContent"
+            headers = {"Content-Type": "application/json", "x-goog-api-key": api_key}
+            req = urllib.request.Request(url, data=data, headers=headers)
+            attempt_timeout = min(8.0, self._remaining_time())
+            try:
+                with urllib.request.urlopen(req, timeout=attempt_timeout) as response:
+                    raw = json.loads(response.read().decode("utf-8"))
+                    candidates = raw.get("candidates", [])
+                    if not candidates:
+                        raise PlanningUnavailable(f"Gemini vision returned empty candidates: {raw}")
+                    res_parts = candidates[0].get("content", {}).get("parts", [])
+                    if not res_parts or "text" not in res_parts[0]:
+                        raise PlanningUnavailable(f"Gemini vision returned invalid part schema: {raw}")
+                    self._stage_stats["model"] = m
+                    return res_parts[0]["text"]
+            except urllib.error.HTTPError as exc:
+                last_error = exc
+                if exc.code in (404, 503, 429) and m != models_to_try[-1]:
+                    continue
+                raise PlanningUnavailable(f"Gemini vision generation failed ({exc.code}): {exc}") from exc
+            except Exception as exc:
+                last_error = exc
+                if m != models_to_try[-1]:
+                    continue
+                raise PlanningUnavailable(f"Gemini vision generation failed: {exc}") from exc
+
+        raise PlanningUnavailable(f"All Gemini vision model candidates failed. Last error: {last_error}")
+
     def check_availability(self) -> None:
         """Verify availability of Ollama server and required models for any model configured via Ollama.
 
@@ -533,8 +755,14 @@ class LocalJsonProvider:
         Fails fast with PlanningUnavailable to route directly to deterministic V3.
         """
         import urllib.request
-        is_text_ollama = self._is_ollama(self.model)
+        is_text_gemini = self._is_gemini(self.model)
         is_vision_enabled = bool(self.vision_model)
+        is_vision_gemini = self._is_gemini(self.vision_model) if is_vision_enabled else False
+
+        if is_text_gemini or is_vision_gemini:
+            self._check_gemini_availability()
+
+        is_text_ollama = self._is_ollama(self.model)
         is_vision_ollama = self._is_ollama(self.vision_model) if is_vision_enabled else False
 
         if not is_text_ollama and not is_vision_ollama:
@@ -547,10 +775,20 @@ class LocalJsonProvider:
 
         try:
             req = urllib.request.Request(tags_url, headers={"Accept": "application/json"})
-            with urllib.request.urlopen(req, timeout=min(2.0, self.timeout)) as resp:
+            with urllib.request.urlopen(req, timeout=min(2.0, self._remaining_time())) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
                 installed_tags = [m.get("name", "") for m in data.get("models", [])]
         except Exception as exc:
+            has_gemini_key = bool(os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY"))
+            backend_env = os.environ.get("CREATIVE_BACKEND")
+            if has_gemini_key and backend_env != "ollama":
+                try:
+                    self._check_gemini_availability()
+                    self._active_backend = "gemini"
+                    return
+                except PlanningUnavailable:
+                    pass
+
             needed = []
             if is_text_ollama:
                 needed.append(self.model)
@@ -582,12 +820,30 @@ class LocalJsonProvider:
             return False
 
         if is_text_ollama and not _is_model_installed(self.model):
+            has_gemini_key = bool(os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY"))
+            backend_env = os.environ.get("CREATIVE_BACKEND")
+            if has_gemini_key and backend_env != "ollama":
+                try:
+                    self._check_gemini_availability()
+                    self._active_backend = "gemini"
+                    return
+                except PlanningUnavailable:
+                    pass
             raise PlanningUnavailable(
                 f"Ollama Creative Planning unavailable: text model '{self.model}' not found in Ollama "
                 f"(installed: {installed_tags}). Using deterministic V3 fallback."
             )
 
         if is_vision_ollama and not _is_model_installed(self.vision_model):
+            has_gemini_key = bool(os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY"))
+            backend_env = os.environ.get("CREATIVE_BACKEND")
+            if has_gemini_key and backend_env != "ollama":
+                try:
+                    self._check_gemini_availability()
+                    self._active_backend = "gemini"
+                    return
+                except PlanningUnavailable:
+                    pass
             raise PlanningUnavailable(
                 f"Ollama Creative Planning unavailable: vision model '{self.vision_model}' not found in Ollama "
                 f"(installed: {installed_tags}). Using deterministic V3 fallback."
@@ -707,8 +963,9 @@ class LocalJsonProvider:
     def request(self, stage, instruction, payload, images=(), max_tokens=None, **kwargs):
         path = self._cache_path(stage, instruction, payload, images)
         is_vision = bool(images)
-        target_model = self.vision_model if is_vision else self.model
-        is_ollama = self._is_ollama(target_model)
+        backend, target_model = self._backend_and_model(self.vision_model if is_vision else self.model)
+        is_gemini, is_ollama = backend == "gemini", backend == "ollama"
+        requested_model = self.vision_model if is_vision else self.model
 
         captions_count = 0
         if isinstance(payload, dict):
@@ -729,12 +986,19 @@ class LocalJsonProvider:
         if path.is_file():
             try:
                 cached = json.loads(path.read_text(encoding="utf-8"))
+                effective_model = target_model
+                if is_gemini:
+                    effective_model = cached["effective_model"]
+                    cached = cached["result"]
+                    if not isinstance(effective_model, str) or not effective_model:
+                        raise ValueError("Cached Gemini result has no model provenance")
                 if isinstance(cached, dict):
                     self.events.append(dict(
                         stage=stage,
                         cached=True,
-                        backend="ollama" if is_ollama else "local",
-                        model=target_model,
+                        backend="gemini" if is_gemini else ("ollama" if is_ollama else "local"),
+                        model=effective_model,
+                        requested_model=requested_model,
                         elapsed_seconds=0.0,
                         prompt_chars=0,
                         input_tokens=0,
@@ -744,25 +1008,32 @@ class LocalJsonProvider:
                         observations_count=observations_count,
                     ))
                     return self._constrain_result(stage, cached, payload)
-            except (OSError, ValueError):
+            except (OSError, ValueError, KeyError, TypeError):
                 pass
         if time.monotonic() >= self.deadline:
             raise PlanningUnavailable("Local creative planning time budget exhausted")
         started = time.monotonic()
         self._request_deadline = min(self.deadline, started + self.timeout)
-        self._stage_stats = {"prompt_chars": 0, "input_tokens": 0, "output_tokens": 0}
+        self._stage_stats = {"prompt_chars": 0, "input_tokens": 0, "output_tokens": 0, "model": target_model}
         try:
             resolved_max_tokens = max_tokens if max_tokens is not None else (256 if stage == "direction" else 4096)
             if is_vision:
-                text = (self._generate_vision_ollama(instruction, payload, images,
-                            max_new_tokens=resolved_max_tokens if max_tokens is not None else 768)
-                        if is_ollama else
-                        self._generate_vision(instruction, payload, images,
-                            max_new_tokens=resolved_max_tokens if max_tokens is not None else 768))
+                if is_gemini:
+                    text = self._generate_vision_gemini(instruction, payload, images,
+                                max_new_tokens=resolved_max_tokens if max_tokens is not None else 1024)
+                elif is_ollama:
+                    text = self._generate_vision_ollama(instruction, payload, images,
+                                max_new_tokens=resolved_max_tokens if max_tokens is not None else 768)
+                else:
+                    text = self._generate_vision(instruction, payload, images,
+                                max_new_tokens=resolved_max_tokens if max_tokens is not None else 768)
             else:
-                text = (self._generate_text_ollama(instruction, payload, max_new_tokens=resolved_max_tokens)
-                        if is_ollama else
-                        self._generate_text(instruction, payload, max_new_tokens=resolved_max_tokens))
+                if is_gemini:
+                    text = self._generate_text_gemini(instruction, payload, max_new_tokens=resolved_max_tokens)
+                elif is_ollama:
+                    text = self._generate_text_ollama(instruction, payload, max_new_tokens=resolved_max_tokens)
+                else:
+                    text = self._generate_text(instruction, payload, max_new_tokens=resolved_max_tokens)
             try:
                 # Small VLMs can describe visual facts but cannot reliably emit
                 # nested schemas. The text planner structures this source data
@@ -799,12 +1070,14 @@ class LocalJsonProvider:
             raise PlanningUnavailable(f"Local model inference failed: {exc}") from exc
         finally:
             self._request_deadline = None
-        self._write_cache(path, result)
+        effective_model = self._stage_stats["model"]
+        self._write_cache(path, dict(effective_model=effective_model, result=result) if is_gemini else result)
         self.events.append(dict(
             stage=stage,
             cached=False,
-            backend="ollama" if is_ollama else "local",
-            model=target_model,
+            backend="gemini" if is_gemini else ("ollama" if is_ollama else "local"),
+            model=effective_model,
+            requested_model=requested_model,
             elapsed_seconds=round(time.monotonic() - started, 3),
             prompt_chars=self._stage_stats.get("prompt_chars", 0),
             input_tokens=self._stage_stats.get("input_tokens", 0),

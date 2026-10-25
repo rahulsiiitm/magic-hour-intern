@@ -1,4 +1,4 @@
-"""Phase 2E Stage 4: Final Replay Integrity Gate Verification Script.
+"""Replay integrity gate verification script.
 
 Executes all 9 gates specified in the Stage 4 Final Gate prompt:
 1. Eight-Video True Round-Trip Replay
@@ -163,7 +163,6 @@ def run_gate():
             layout=LayoutConfig(),
             style_v3=True,
             dynamic_captions=True,
-            phrase_aware_chunking=True,
             caption_diagnostics=False,
         )
 

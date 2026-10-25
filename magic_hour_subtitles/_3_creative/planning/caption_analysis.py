@@ -102,7 +102,7 @@ WEAK_EMPHASIS_WORDS = STOPWORDS | QUESTION_AUXILIARIES | {
     "i'd", "i'm", "it's", "that's", "there's", "we're", "they're", "don't",
     "didn't", "doesn't", "sort", "kind", "more", "most", "much", "very",
     "just", "say", "said", "like", "really", "literally", "actually",
-    "basically", "probably", "perhaps", "maybe", "something", "anything",
+    "basically", "probably", "perhaps", "maybe", "gonna", "gotta", "wanna", "something", "anything",
     "everything", "nothing", "someone", "anyone", "because", "although",
     "however", "instead", "even", "still", "yet", "than", "then", "only",
     "ever", "always", "once", "again", "also", "such", "some", "being",
@@ -382,6 +382,86 @@ def select_keyword_indices(
     limit = 1 if len(caption.words) <= 4 else 2
     selected = _rank_keyword_indices(caption, transcript_frequencies)[:limit]
     return tuple(sorted(selected))
+
+
+def rank_content_keywords(caption: Caption) -> tuple[int, ...]:
+    """Production lexical ranking for contextual models, excluding filler.
+
+    This is a candidate shortlist, not a POS/meaning classifier. Contextual
+    planning keeps the model's valid content choice and can fall back here.
+    """
+    frequencies = Counter(normalize_word(w.text) for w in caption.words)
+    ranked = tuple(i for i in _rank_keyword_indices(caption, frequencies)
+                   if normalize_word(caption.words[i].text) not in WEAK_EMPHASIS_WORDS)
+    focus = _identity_keyword_indices(caption, ranked)
+    return tuple(sorted(ranked, key=lambda i: (i not in focus, ranked.index(i))))
+
+
+def _identity_keyword_indices(caption, candidates):
+    """Role/identity noun phrases and objects of career/passion statements.
+
+    Structural cues keep unfamiliar professions eligible without maintaining
+    a list of job titles. These are lexical cues, not a POS classifier.
+    """
+    tokens = [normalize_word(w.text) for w in caption.words]
+    boundaries = {'and', 'or', 'but', 'so', 'because', 'which', 'that', 'who',
+                  'to', 'of', 'from', 'with', 'in', 'on', 'for', 'as', 'is', 'was',
+                  'are', 'were', 'has', 'had', 'have', 'she', 'he', 'we', 'they', 'i'}
+    focus = set()
+    for i, token in enumerate(tokens):
+        if token in {'a', 'an'}:
+            phrase = []
+            for j in range(i + 1, min(i + 5, len(tokens))):
+                if tokens[j] in boundaries:
+                    break
+                if j in candidates:
+                    phrase.append(j)
+                if re.search(r'[.,!?;:]$', caption.words[j].text):
+                    break
+            if phrase:
+                focus.add(phrase[-1])
+        elif token in {'passion', 'career', 'profession', 'craft'}:
+            following = next((j for j in range(i + 1, min(i + 5, len(tokens))) if j in candidates), None)
+            if following is not None:
+                focus.add(following)
+    return focus
+
+
+def select_phrase_keywords(captions, *, candidates=None, selected=None):
+    """Cover each two-phrase window with meaningful emphasis when available.
+
+    Keep existing contextual choices, prioritize role/passion subjects, then
+    fill quiet windows. At least half the phrases receive a keyword when possible;
+    filler-only phrases never manufacture one. No timing or text is changed.
+    """
+    ranked = [rank_content_keywords(c) for c in captions]
+    if candidates is not None:
+        ranked = [tuple(k for k in row if k in ranked[i]) for i, row in enumerate(candidates)]
+    result = {i: k for i, k in (selected or {}).items() if k in ranked[i]}
+    focused = [_identity_keyword_indices(c, row) for c, row in zip(captions, ranked)]
+    for i, row in enumerate(ranked):
+        focus = next((k for k in row if k in focused[i]), None)
+        if focus is not None:
+            result[i] = focus
+
+    def quality(i):
+        k = ranked[i][0]
+        token = normalize_word(captions[i].words[k].text)
+        return (k in focused[i], canonical_tone_word(token) in EMPHASIS_WORDS, len(token), -i)
+
+    for i in range(max(1, len(captions) - 1)):
+        window = range(i, min(i + 2, len(captions)))
+        if any(j in result for j in window):
+            continue
+        eligible = [j for j in window if ranked[j]]
+        if eligible:
+            pick = max(eligible, key=quality)
+            result[pick] = ranked[pick][0]
+    target = min(sum(bool(row) for row in ranked), (len(captions) + 1) // 2)
+    remaining = sorted((i for i, row in enumerate(ranked) if row and i not in result), key=quality, reverse=True)
+    for i in remaining[:max(0, target - len(result))]:
+        result[i] = ranked[i][0]
+    return result
 
 
 def _rank_keyword_indices(

@@ -408,7 +408,7 @@ class V3BenchmarkTests(unittest.TestCase):
         self.assertEqual(style.font_size,43)
         self.assertTrue(config.smart_placement)
         self.assertFalse(config.behind_subject)
-        self.assertEqual(config.whisper_model,'distil-large-v3')
+        self.assertEqual(config.whisper_model,'large-v3-turbo')
 
 
 if __name__ == '__main__':

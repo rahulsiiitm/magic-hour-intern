@@ -43,10 +43,10 @@ def test_identity_fonts_and_reference_values():
     small, anchor = FONT_REGISTRY[template.preset.primary_font], FONT_REGISTRY[template.preset.hero_font]
     assert (small.family, small.license, anchor.family) == ('Lobster', 'OFL-1.1', 'Anton')
     # 3.5cqh, white, small-word shadow 0 .04em .22em at 70%, nothing else.
-    assert style.font_size == round(1280 * .035) and style.font_color == '#FFFFFF'
-    assert style.shadow_alpha == 179 and not style.white_glow_enabled and not style.black_glow_enabled
+    assert style.font_size == round(1280 * .05) and style.font_color == '#FFFFFF'
+    assert style.shadow_alpha == 230 and not style.white_glow_enabled and not style.black_glow_enabled
     assert style.outline_width == 0 and not style.backplate_enabled and style.remove_trailing_punctuation
-    assert template.clause_char_limits == (0, 35) and template.hold_gap_seconds == 1.
+    assert template.clause_char_limits == (0, 24) and template.hold_gap_seconds == 1.
     assert template.keyframe_motion == 'milo_entrance' and template.frame_exact_export
 
 
@@ -74,7 +74,7 @@ def test_landscape_type_follows_the_v3_proportion_and_browser_synthetic_bold():
     from magic_hour_subtitles._3_creative.style.anchor_word_treatments import synthetic_bold
     _template, portrait, _layout, _plans = fixture(VideoInfo(1080, 1920, 30, 8.))
     _template, landscape, _layout, plans = fixture(VideoInfo(1920, 1080, 30, 8.))
-    assert portrait.font_size == round(1920 * .035) and landscape.font_size == round(1080 * .0488)
+    assert portrait.font_size == round(1920 * .05) and landscape.font_size == round(1080 * .067)
     # Skia strokes 1/24 of the size at 9px easing to 1/32 at 36px+, half per side.
     assert synthetic_bold(9) == round(9 / 48, 2) and synthetic_bold(64) == 1.
     assert synthetic_bold(22.5) == round(22.5 * (1 / 24 + .5 * (1 / 32 - 1 / 24)) / 2, 2)
@@ -93,53 +93,33 @@ def test_anchor_word_rows_in_portrait_and_landscape():
         first = plans[0]
         assert [w.text for w in first.caption.words][-1] == "seconds,"
         roles = first.resolved_word_styles
-        assert roles[-1].uppercase and roles[-1].blend_mode == 'difference' and roles[-1].scale == 27 / 7
+        assert roles[-1].uppercase and roles[-1].blend_mode is None and roles[-1].scale >= 2.
         assert all(r.blend_mode is None and r.scale == roles[0].scale for r in roles[:-1])
         rows = first.resolved_lines
-        assert [r.alignment for r in rows] == ['justify', 'center'] and rows[-1].indices == (3,)
+        assert [r.alignment for r in rows] == ['center', 'center'] and rows[-1].indices == (3,)
         assert all(r.reveal_at_block_start and r.line_box_em for r in rows)
         engine = LayoutEngine(video, style, layout)
         snapshot = dict(engine._resolved_plan_engine(first)._position_dynamic_caption(first))
         big = snapshot[3]
-        assert big.text == 'SECONDS' and big.resolved_blend_mode == 'difference'
+        assert big.text == 'SECONDS' and big.resolved_blend_mode is None
         assert all(snapshot[i].y < big.y for i in range(3))  # small words above the anchor
-        # Short last words keep the plain centred row (no anchor).
+        # A filler-only block keeps the plain centred row (no anchor).
         plain = [p for p in plans if ' '.join(w.text for w in p.caption.words).startswith('Go to')]
         assert plain and 'anchor-word:plain' in plain[0].prominence_reasons
 
 
-def test_entrance_slides_only_on_breathing_points():
+def test_entrance_is_a_short_fade_at_breathing_points_and_ordinary_blocks():
     plan = resolve_motion_preset('milo_entrance')
     assert validate_keyframe_motion_plan(plan) == [] and onset_readability_errors(plan) == []
     assert KeyframeMotionPlan.from_dict(plan.to_dict()) == plan
     words_ = tuple(RenderedWord(t, 100 * i, 50) for i, t in enumerate(('a', 'b', 'C')))
-    caption = AnimatedCaption(words_, (1., 1., 1.), (0, 0, 1), 1., 3., 40)
-    ordinary = [evaluate_word_channels(plan, caption, i, 1.) for i in range(3)]
-    assert all(c['dx_em'] == 0 and c['dy_em'] == .1 and c['opacity'] == .5 for c in ordinary)
-    pause = replace(caption, breathing_point=True)
-    small, anchor = (evaluate_word_channels(plan, pause, i, 1.) for i in (0, 2))
-    assert small['dx_em'] == -1.5 and anchor['dx_em'] == 1.5 and small['dy_em'] == 0
-    settled = evaluate_word_channels(plan, pause, 2, 1.5)
-    assert settled['dx_em'] == 0 and settled['opacity'] == 1
-
-
-def test_portrait_slide_stops_at_the_platform_safe_area():
-    from fractions import Fraction
-    from magic_hour_subtitles._4_layout.keyframe_sampling import _frame_words
-    from magic_hour_subtitles.pipeline import _portrait_travel_rooms
-    from magic_hour_subtitles.core.models import Placement, PlacementPlan
-    plan = resolve_motion_preset('milo_entrance')
-    words_ = tuple(RenderedWord(t, 300 + 100 * i, 50) for i, t in enumerate(('a', 'b', 'C')))
-    caption = AnimatedCaption(words_, (1., 1., 1.), (0, 0, 1), 1., 3., 40, breathing_point=True)
-    rate = Fraction(30)
-    free = dict(_frame_words(plan, caption, 30, rate))
-    bounded = dict(_frame_words(plan, replace(caption, travel_room=(20, 10)), 30, rate))
-    assert free[2].x - words_[2].x == 60 and free[0].x - words_[0].x == -60  # 1.5em of 40 px
-    assert bounded[2].x - words_[2].x == 10 and bounded[0].x - words_[0].x == -20
-    placed = [PlacementPlan(None, Placement('bottom-center', 100, 900, 500, 120))]
-    # Portrait: room to the union of platform insets (left 5%, right 12% of 720).
-    assert _portrait_travel_rooms(placed, VideoInfo(720, 1280, 30, 4.), None) == [(64, 33)]
-    assert _portrait_travel_rooms(placed, VideoInfo(1280, 720, 30, 4.), None) == ()
+    for breathing in (False, True):
+        caption = AnimatedCaption(words_, (1., 1., 1.), (0, 0, 1), 1., 3., 40, breathing_point=breathing)
+        for i in range(3):
+            onset = evaluate_word_channels(plan, caption, i, 1.)
+            assert onset['dx_em'] == onset['dy_em'] == 0
+            assert onset['opacity'] == .65
+            assert evaluate_word_channels(plan, caption, i, 1.15)['opacity'] == 1.
 
 
 def test_per_word_difference_keeps_ordinary_words_on_support():
@@ -171,24 +151,25 @@ def test_small_words_keep_a_readable_minimum_in_both_orientations():
     portrait = small_of(VideoInfo(720, 1280, 30, 8.), text)
     landscape = small_of(VideoInfo(1886, 1060, 30, 8.), text)
     # The reference .45em top line keeps .7em in both orientations (revision 3).
-    assert portrait.resolved_word_styles[0].scale == landscape.resolved_word_styles[0].scale == .7
+    assert portrait.resolved_word_styles[0].scale == landscape.resolved_word_styles[0].scale == 1.
     assert 'anchor-word:min-small' in portrait.prominence_reasons
-    assert landscape.resolved_word_styles[-1].scale == portrait.resolved_word_styles[-1].scale
-    small_rows = [r for r in landscape.resolved_lines if r.alignment == 'justify']
-    assert len(small_rows) >= 2 and landscape.resolved_lines[-1].indices == (7,)
+    anchor = next(i for i, r in enumerate(landscape.resolved_word_styles) if r.uppercase)
+    assert landscape.caption.words[anchor].text in ("mum", "dad")
+    assert landscape.resolved_word_styles[anchor].scale >= portrait.resolved_word_styles[anchor].scale >= 2.
+    small_rows = [r for r in landscape.resolved_lines if r.indices != (anchor,)]
+    assert len(small_rows) >= 2 and any(r.indices == (anchor,) for r in landscape.resolved_lines)
 
 
 def test_entrance_padding_and_face_side_evidence_helpers():
     from types import SimpleNamespace as NS
     from magic_hour_subtitles._3_creative.style.anchor_word_treatments import (
-        entrance_padding, _breathing_points, _face_side_epochs, _single_confident_face, anchor_poor_contrast)
+        entrance_padding, _breathing_points, _face_side_epochs, _single_confident_face)
     import numpy as np
     video = VideoInfo(1886, 1060, 30, 8.)
     _template, style, _layout, plans = fixture(video)
     first = plans[0]
     left, top, right, bottom = entrance_padding(first, style, True)
-    assert right == round(1.5 * style.font_size * first.resolved_word_styles[-1].scale + .4999)
-    assert left > 0 and top == bottom == 0
+    assert left == top == right == bottom == 0
     assert entrance_padding(first, style, False)[:3] == (0, 0, 0)
     assert _breathing_points(plans)[0]
     reasons = ['initial-face-side', 'stable-face-side', 'scene-cut', 'stable-face-side:fixed-composition-fallback']
@@ -196,21 +177,95 @@ def test_entrance_padding_and_face_side_evidence_helpers():
     face = NS(confidence=.9)
     frames = [NS(timestamp=0., face_directions=[face]), NS(timestamp=.5, face_directions=[face, face])]
     assert _single_confident_face(frames, 0., .4) and not _single_confident_face(frames, 0., 1.)
-    grey = [NS(timestamp=0., gray_map=np.full((90, 160), 128, np.uint8))]
-    dark = [NS(timestamp=0., gray_map=np.full((90, 160), 10, np.uint8))]
-    box = NS(x=100, y=100, width=400, height=200)
-    assert anchor_poor_contrast(first, box, style, video, grey, 0., 1.) == 1.
-    assert anchor_poor_contrast(first, box, style, video, dark, 0., 1.) == 0.
 
 
-def test_difference_anchor_is_never_replaced_by_adaptive_support():
+def test_anchor_and_support_are_solid_white():
     from magic_hour_subtitles._3_creative.style.visual_style_plan import resolve_visual_style_plan
     video = VideoInfo(1920, 1080, 30, 8.)
     template, style, _layout, plans = fixture(video)
     policy = resolve_visual_style_plan(video, style, caption_style_preset=template.preset,
                                        preset_source='template').contrast_policy
-    # The anchor keeps the difference filter on every frame: no solid-fill
-    # fallback, and no adaptive shadow, edge or backing that switches per word.
+    # Stable authored support on every frame: no adaptive strengthening.
     assert not (policy.allow_shadow_strengthening or policy.allow_edge_strengthening or policy.allow_backing)
-    assert all(any(r.blend_mode == 'difference' for r in p.resolved_word_styles)
-               for p in plans if 'anchor-word:resolved' in p.prominence_reasons)
+    for p in plans:
+        if 'anchor-word:resolved' in p.prominence_reasons:
+            assert all(r.blend_mode is None and r.color == style.font_color
+                       for r in p.resolved_word_styles)
+
+
+def test_face_side_fit_shrinks_only_the_anchor():
+    from magic_hour_subtitles._3_creative.style.anchor_word_treatments import (
+        ANCHOR_MIN_SUPPORT_RATIO, LANDSCAPE_FACE_SIDE_SCALES, compile_anchor_word_treatments)
+    video = VideoInfo(1920, 1080, 30, 8.)
+    template, style, layout, plans = fixture(video)
+    first = plans[0]
+    full = first.resolved_word_styles
+    anchors = []
+    for factor in LANDSCAPE_FACE_SIDE_SCALES[1:]:
+        fitted = compile_anchor_word_treatments([first], template, style=style, layout=layout,
+                                                video_info=video, anchor_factor=factor)[0]
+        *support, anchor = fitted.resolved_word_styles
+        assert [r.scale for r in support] == [r.scale for r in full[:-1]]
+        # The mildest factor can stop at the 2x-support limit, which font
+        # metrics place a fraction of a percent either side of the canvas-fit
+        # full size; it must never grow the anchor visibly.
+        assert anchor.scale <= full[-1].scale * 1.005
+        assert anchor.scale >= ANCHOR_MIN_SUPPORT_RATIO * support[0].scale - 1e-9
+        assert f'anchor-word:anchor-scale:{factor:g}' in fitted.prominence_reasons
+        anchors.append(anchor.scale)
+    assert anchors == sorted(anchors, reverse=True)
+    assert anchors[-1] < full[-1].scale * .9
+
+
+def test_portrait_containment_preserves_support_floor_and_giant_anchor():
+    from magic_hour_subtitles._4_layout.layout import approve_execution_geometry
+    video=VideoInfo(720,1280,30,8.)
+    template,style,layout,_=fixture(video)
+    plans=adapt_template_plans(analyze_captions([Caption(words('Tons of great ports'))]),template,
+        style=style,layout=layout,video_info=video)
+    engine=LayoutEngine(video,style,layout,composition_policy=template.composition)
+    states=engine.build_dynamic_states(plans)
+    states,_=approve_execution_geometry(states,plans,video,style,layout)
+    drawn=[w for state in states for w in state.rendered_words if w.text]
+    assert min(w.scale*style.font_size for w in drawn)>=video.height*.045
+    assert max(w.scale for w in drawn)>=2.
+
+
+def test_anchor_is_the_meaningful_word_and_reading_order_is_kept():
+    video = VideoInfo(1920, 1080, 30, 8.)
+    template, style, layout, _ = fixture(video)
+    plan = adapt_template_plans(analyze_captions([Caption(words("you still want ambition to win"))]),
+                                template, style=style, layout=layout, video_info=video)[0]
+    texts = [w.text for w in plan.caption.words]
+    anchor = next(i for i, r in enumerate(plan.resolved_word_styles) if r.uppercase)
+    assert texts[anchor] == "ambition"
+    rows = [r.indices for r in plan.resolved_lines]
+    assert [i for row in rows for i in row] == list(range(len(texts)))
+    assert (anchor,) in rows and rows[-1] != (anchor,)
+    snapshot = dict(LayoutEngine(video, style, layout)._resolved_plan_engine(plan)._position_dynamic_caption(plan))
+    assert all(snapshot[i].y < snapshot[anchor].y for i in range(anchor))
+    assert all(snapshot[i].y > snapshot[anchor].y for i in range(anchor + 1, len(texts)))
+    # Contractions never become the anchor, with either apostrophe.
+    for text in ("probably you're more", "probably you’re more"):
+        weak = adapt_template_plans(analyze_captions([Caption(words(text))]),
+                                    template, style=style, layout=layout, video_info=video)[0]
+        assert not any(r.uppercase and w.text.lower().startswith("you")
+                       for w, r in zip(weak.caption.words, weak.resolved_word_styles))
+    # Filler-only blocks never get a giant word.
+    filler = adapt_template_plans(analyze_captions([Caption(words("and that was it"))]),
+                                  template, style=style, layout=layout, video_info=video)[0]
+    assert 'anchor-word:plain' in filler.prominence_reasons
+
+
+def test_plain_blocks_are_not_small_print():
+    from magic_hour_subtitles._3_creative.style.anchor_word_treatments import PLAIN_BLOCK_EM
+    video = VideoInfo(1920, 1080, 30, 8.)
+    template, style, layout, _ = fixture(video)
+    plan = adapt_template_plans(analyze_captions([Caption(words("and that was it"))]),
+                                template, style=style, layout=layout, video_info=video)[0]
+    assert 'anchor-word:plain' in plan.prominence_reasons
+    assert all(r.scale == PLAIN_BLOCK_EM for r in plan.resolved_word_styles)
+    long_plan = adapt_template_plans(analyze_captions([Caption(words("and so it was that he did it then " * 2))]),
+                                     template, style=style, layout=layout, video_info=video)[0]
+    width, _ = LayoutEngine(video, style, layout, composition_policy=template.composition).measure_dynamic_caption(long_plan)
+    assert width <= video.width

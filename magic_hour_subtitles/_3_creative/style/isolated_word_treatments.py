@@ -1,6 +1,7 @@
 """Small left-aligned lines around one isolated big word (tscaps Ezra grammar).
 
-The isolated word is the latest word (never the first) with at least four
+The isolated word is the latest meaningful word (never the first; the shared
+content ranking without filler such as "that" or "than") with at least four
 letters that stays on screen at least 0.8 s - from its onset to the block's
 display end, gap-free hold included - or, when none does, 0.6 s. It stands
 alone on the second line in the big face, sized from its own measured width to
@@ -22,7 +23,7 @@ from ..typography.typography import FONT_REGISTRY
 from .anchor_word_treatments import flex_rows, line_box
 
 # Reference values (tscaps templates/ezra template.json and style.scss @ 9a34f7e).
-TEXT_COLOR = "#F5F0D0"
+TEXT_COLOR = "#FFFFFF"
 MIN_LETTERS = 4
 MIN_SECONDS_ON_SCREEN, FALLBACK_MIN_SECONDS_ON_SCREEN = .8, .6
 WORD_MARGIN_EM = .08          # Each side of every inline-block word.
@@ -35,7 +36,7 @@ SEGMENT_LEFT = .06            # horizontalOffset: the segment's left edge.
 _LETTER = re.compile(r"[^\W_]")
 
 
-def isolated_word_index(texts, starts, leaves_screen_at):
+def isolated_word_index(texts, starts, leaves_screen_at, eligible=None):
     """Index of the word lifted onto its own line, or None (one line).
 
     Plain float comparison, as the reference: a word shown exactly 0.8 s by
@@ -44,9 +45,18 @@ def isolated_word_index(texts, starts, leaves_screen_at):
     for minimum in (MIN_SECONDS_ON_SCREEN, FALLBACK_MIN_SECONDS_ON_SCREEN):
         for i in range(len(texts) - 1, 0, -1):
             if (len(_LETTER.findall(texts[i])) >= MIN_LETTERS
+                    and (eligible is None or i in eligible)
                     and leaves_screen_at - starts[i] >= minimum):
                 return i
     return None
+
+
+def meaningful_indices(plan):
+    """Content words of the block (shared ranking, Milo's extra exclusions)."""
+    from ..planning.caption_analysis import normalize_word, rank_content_keywords
+    from .anchor_word_treatments import ANCHOR_EXCLUDED_WORDS
+    return {i for i in rank_content_keywords(plan.caption)
+            if normalize_word(plan.caption.words[i].text).replace("’", "'") not in ANCHOR_EXCLUDED_WORDS}
 
 
 def cap_height_em(font_path):
@@ -88,7 +98,7 @@ def compile_isolated_word_treatments(plans, template, *, style, layout, video_in
         texts = [t.text for t in engine._resolved_plan_engine(
             replace(plan, resolved_word_styles=plain, resolved_lines=()))._dynamic_display_tokens(plan)]
         leaves = plan.hold_until if plan.hold_until is not None else plan.caption.end
-        big = isolated_word_index(texts, [w.start for w in words], leaves)
+        big = isolated_word_index(texts, [w.start for w in words], leaves, meaningful_indices(plan))
         if big is not None:
             # Line width em is scale-free: the word's box (text plus both margins).
             width_em = big_metrics.getlength(texts[big]) / 1000 + 2 * WORD_MARGIN_EM
@@ -144,11 +154,8 @@ LANDSCAPE_FACE_SIDE_WRAPS = (None, .40, .34, .28)
 
 
 def _entrance_padding(width, height):
-    """Small words scale from 1.05 about their bottom-left corner: reserve the
-    growth up and right. The big word's frame-wide slide is clipped by the
-    frame, as in the reference, so it is not reserved."""
-    from math import ceil
-    return 0, ceil(.05 * height), ceil(.05 * width), 0
+    """Opacity-only reveals need no motion reservation."""
+    return 0, 0, 0, 0
 
 
 def plan_isolated_word_face_side(plans, template, *, style, layout, video_info, analyses,

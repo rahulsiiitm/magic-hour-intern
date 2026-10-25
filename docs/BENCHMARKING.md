@@ -30,6 +30,31 @@ python -m scripts.diagnostics.template_smoke --output benchmarks/generated/templ
 python -m scripts.diagnostics.template_smoke --output benchmarks/generated/template-after --compare benchmarks/generated/template-before/snapshot.json --render
 ```
 
+Provider unit tests mock HTTP and never require cloud credentials. To opt into
+the live Gemini integration test, configure `GEMINI_API_KEY` or `GOOGLE_API_KEY`
+and run `$env:RUN_LIVE_GEMINI_TESTS="1"; python -m pytest -q tests/test_gemini_provider.py`.
+Leave that variable unset for ordinary offline runs.
+
+`python -m scripts.benchmark.benchmark_llm_providers` is an opt-in cloud
+emphasis probe. It compares the production text-only prominence selector,
+reports actual valid/failed requests, and exits nonzero for failures or malformed
+indices. Its five illustrative anchor lists are qualitative references;
+semantic accuracy and GPU memory are not measured.
+
+`python -m scripts.benchmark.benchmark_head_pose <video.mp4>` measures the
+production facing classifier's latency and direction distribution. It uses no
+second pose implementation and makes no ground-truth accuracy claim.
+
+`python -m scripts.diagnostics.test_all_templates_with_gemini --input <video.mp4>`
+captures actual pipeline diagnostics. NORMAL/manual templates must suppress
+contextual requests; a separate template-free case requires applied Gemini
+planning and records effective models, requests and cached responses. Use
+`--skip-gemini` for offline template verification. Export validation is not
+subjective visual acceptance.
+`python -m scripts.diagnostics.verify_production_path --input <video.mp4>`
+records actual progress-stage intervals, without inventing separate timings for
+layers that share a stage, and checks the exported audio/video streams.
+
 The production benchmark runs the real pipeline and a CLI invocation. It requires
 local ASR/alignment/vision assets and local creative models when enabled. Report
 per-clip errors: process exit zero alone does not prove export success. Offline
@@ -133,7 +158,10 @@ assumptions.
 
 Scripts are grouped into benchmark, diagnostics, maintenance and showcase.
 `scripts/run_web.py` remains the Studio launcher. Prefer `python -m scripts.…` for
-package imports. Historical one-off podcast renderers and contextual-evaluation
+package imports. `python -m scripts.showcase.run_founder_showcase` renders each
+template on the clip that suits it through the production CLI, into
+`benchmarks/generated/<date>/founder-showcase/`. Historical one-off podcast
+renderers, the podcast V1/V2 placement studies and contextual-evaluation
 scripts are removed. Retained helpers may still reference old metadata/internal
 style flags: compatibility tooling, not product architectures. Do not run their
 retired-media defaults; supply dedicated inputs/current metadata. Remaining
@@ -159,8 +187,7 @@ false positives on textured footage and missed short/stylized text alongside
 matched before/after placement. Zero off-frame glyphs does not certify face
 safety or human visual acceptance.
 
-The cleanup chunker comparison uses reconstructed timed words from all eight
-canonical CreativePlans. Every clip has different greedy/phrase-aware segmentation;
-retain both implementations and the feature flag. Reproduce the comparison with
-`python -m scripts.diagnostics.audit_chunkers --plans benchmarks/generated/<date>/canonical`
-after the production benchmark, which writes its run there by default.
+The chunker comparison (greedy vs the global phrase chunker, on timed words
+from all eight canonical CreativePlans) settled on greedy; the phrase chunker
+and its comparison tooling are retired. The measured numbers are recorded in
+[INTEGRATION.md](INTEGRATION.md#fixed-behavior-defaults).

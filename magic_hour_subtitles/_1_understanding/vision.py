@@ -10,6 +10,8 @@ from collections import OrderedDict
 from pathlib import Path
 from typing import Any
 
+import numpy as np
+
 from magic_hour_subtitles._1_understanding.analysis_cache import (
     MANIFEST_SCHEMA_VERSION,
     AnalysisManifest,
@@ -563,7 +565,7 @@ def _extract_face_and_head_evidence(
                         yunet_faces.append((ex0, ey0, ex1, ey1, fcx, fcy, score))
                         if face_directions_out is not None and len(d) >= 15:
                             from magic_hour_subtitles.core.models import FaceDirectionEvidence
-                            facing = _face_facing_direction(d)
+                            facing = _face_facing_direction(d, w, h)
                             face_directions_out.append(FaceDirectionEvidence(
                                 (ex0/w, ey0/h, ex1/w, ey1/h), facing, score))
         except Exception as exc:
@@ -690,22 +692,72 @@ def _extract_face_and_head_evidence(
     return face_mask, tuple(protected_boxes)
 
 
-def _face_facing_direction(detection):
-    """Coarse yaw from existing YuNet eye/nose landmarks in screen space.
+# Anthropometric reference in mm: x right, y down, z into the image.
+# A neutral face has identity rotation; eyes/mouth are behind its nose.
+_FACE_MODEL_3D = np.array([
+    (0.0, 0.0, 0.0),             # Nose tip
+    (-30.0, -35.0, 30.0),        # Image-left eye (subject right eye)
+    (30.0, -35.0, 30.0),         # Image-right eye (subject left eye)
+    (-25.0, 40.0, 25.0),         # Image-left mouth
+    (25.0, 40.0, 25.0),          # Image-right mouth
+], dtype=np.float64)
 
-    Frontal/degenerate evidence stays unknown for side preference. This does
-    not estimate gaze, infer an active speaker, or run another model.
+
+def _face_facing_direction(detection, frame_width: int, frame_height: int) -> str:
+    """Calculate 3D facing direction via Perspective-n-Point (solvePnP) with 2D fallback.
+
+    Decouples head tilt (roll) from horizontal turn (yaw).
+    Returns 'left', 'right', or 'front'.
     """
     from math import hypot, isfinite
-    points = [float(v) for v in detection[4:10]]
+    # Check if we have all 5 landmarks (10 coordinates) for 3D pose
+    if len(detection) >= 14:
+        points = [float(v) for v in detection[4:14]]
+        if all(isfinite(v) for v in points):
+            rx, ry, lx, ly, nx, ny, rmx, rmy, lmx, lmy = points
+            if hypot(lx - rx, ly - ry) >= 2:
+                try:
+                    import cv2
+                    image_points = np.array([
+                        (nx, ny),
+                        (rx, ry),
+                        (lx, ly),
+                        (rmx, rmy),
+                        (lmx, lmy),
+                    ], dtype=np.float64)
+                    w, h = frame_width, frame_height
+                    if w <= 0 or h <= 0:
+                        raise ValueError("Head pose requires positive frame dimensions")
+                    # Landmarks are in frame coordinates, so intrinsics must be too.
+                    # Focal length is an estimate; YuNet does not provide calibration.
+                    focal = float(w)
+                    cam = np.array([[focal, 0, w / 2.0], [0, focal, h / 2.0], [0, 0, 1.0]], dtype=np.float64)
+                    dist = np.zeros((4, 1), dtype=np.float64)
+                    success, rvec, tvec = cv2.solvePnP(_FACE_MODEL_3D, image_points, cam, dist, flags=cv2.SOLVEPNP_EPNP)
+                    if success:
+                        rvec, tvec = cv2.solvePnPRefineLM(_FACE_MODEL_3D, image_points, cam, dist, rvec, tvec)
+                        rmat, _ = cv2.Rodrigues(rvec)
+                        projected, _ = cv2.projectPoints(_FACE_MODEL_3D, rvec, tvec, cam, dist)
+                        error = np.sqrt(np.mean(np.sum((projected.reshape(-1, 2) - image_points) ** 2, axis=1)))
+                        depths = (_FACE_MODEL_3D @ rmat.T + tvec.reshape(1, 3))[:, 2]
+                        angles, _, _, _, _, _ = cv2.RQDecomp3x3(rmat)
+                        screen_yaw = -float(angles[1])
+                        if (np.isfinite(error) and np.all(depths > 0)
+                                and error <= .15 * hypot(lx-rx, ly-ry) and abs(screen_yaw) <= 85):
+                            return "right" if screen_yaw >= 10.0 else "left" if screen_yaw <= -10.0 else "front"
+                except (cv2.error, ValueError, np.linalg.LinAlgError):
+                    pass
+
+    # Fallback to coarse 2D ratio when full 3D landmarks or solvePnP fail
+    points = [float(v) for v in detection[4:10]] if len(detection) >= 10 else []
     if len(points) != 6 or not all(isfinite(v) for v in points):
         return "front"
     ax, ay, bx, by, nx, ny = points
-    eye_width = hypot(bx-ax, by-ay)
-    if eye_width < 2 or not (detection[0] <= nx <= detection[0]+detection[2]
-                            and detection[1] <= ny <= detection[1]+detection[3]):
+    eye_width = hypot(bx - ax, by - ay)
+    if eye_width < 2 or not (detection[0] <= nx <= detection[0] + detection[2]
+                            and detection[1] <= ny <= detection[1] + detection[3]):
         return "front"
-    offset = (nx-(ax+bx)/2)/eye_width
+    offset = ((nx - (ax + bx) / 2) * (bx - ax) + (ny - (ay + by) / 2) * (by - ay)) / eye_width ** 2
     return "right" if offset >= .15 else "left" if offset <= -.15 else "front"
 
 
