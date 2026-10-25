@@ -420,11 +420,11 @@ def _speaking_people(plans, shots, shot_frames, shot_analyses, analyses, by_plac
 
 def speaking_component(analysis, block_analyses, shape):
     """The speaking person's component label in one frame: (label or None, evidence)."""
-    from ..placement.podcast_placement import resolve_active_speaker_v2
+    from ..placement.podcast_placement import resolve_active_speaker
     labels, components = _person_components(analysis, shape)
     if not components:
         return None, "no person in frame"
-    state = resolve_active_speaker_v2(block_analyses, None) if block_analyses else None
+    state = resolve_active_speaker(block_analyses, None) if block_analyses else None
     if state is not None and state.face_box is not None and state.speaker_id in ("left", "right", "center"):
         x = min(shape[1] - 1, int((state.face_box[0] + state.face_box[2]) / 2 * shape[1]))
         y = min(shape[0] - 1, int((state.face_box[1] + state.face_box[3]) / 2 * shape[0]))
