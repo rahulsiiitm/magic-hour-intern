@@ -210,7 +210,8 @@ lengthened, delayed or merged across a pause to meet a duration target.
 **Readability.** Clean type: no outline, no optical glow and no backing panels;
 the soft shadow separates text from the frame. Bounded shadow support is
 resolved per block, so it never changes mid-caption. No Difference blending or color inversion.
-Accent punctuation remains white.
+Punctuation attached to an accented word takes that word's color ("COMMON."
+is red through the period).
 
 **Motion.** Revision 8 support reveals retain their 40ms opacity entrance;
 power words retain a 90ms eased scale pop from .96 to 1, without vertical motion.
