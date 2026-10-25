@@ -114,3 +114,61 @@ def test_clause_char_blocks_do_not_strand_the_last_word():
     blocks = chunk_clause_char_blocks(words, min_chars=0, max_chars=26)
     assert len(blocks) == 2 and len(blocks[-1].words) > 1
     assert [w for b in blocks for w in b.words] == words
+
+
+def test_unknown_word_cannot_bridge_two_known_speakers():
+    from magic_hour_subtitles._2_speech.chunking_rules import split_utterances
+    from magic_hour_subtitles._2_speech.caption_chunker import chunk_clause_char_blocks, merge_micro_captions
+    words = [Word(t, i*.15, (i+1)*.15, speaker_id=v) for i, (t, v) in enumerate(
+        [('hello', 'a'), ('there', 'a'), ('um', None), ('thanks', 'b'), ('friend', 'b')])]
+    assert split_utterances(words) == [words[:3], words[3:]]
+    for chunker in (chunk_words, lambda w: chunk_clause_char_blocks(w, min_chars=20, max_chars=40)):
+        captions = merge_micro_captions(chunker(words), line_count=lambda c: 1)
+        assert [w for c in captions for w in c.words] == words
+        assert all(len({w.speaker_id for w in c.words if w.speaker_id is not None}) <= 1 for c in captions)
+
+
+def test_phrase_repairs_do_not_move_words_to_another_speaker():
+    from magic_hour_subtitles.core.models import Caption
+    from magic_hour_subtitles._2_speech.caption_chunker import refine_phrase_boundaries, release_hanging_words
+    words = [Word(t, i*.2, (i+1)*.2, speaker_id=v) for i, (t, v) in enumerate(
+        [('I', 'a'), ('meant', 'a'), ('to', 'a'), ('see', 'b'), ('you', 'b')])]
+    captions = [Caption(words[:3]), Caption(words[3:])]
+    assert refine_phrase_boundaries(captions, portrait=False) == captions
+    assert release_hanging_words(captions, line_count=lambda c: 1, max_lines=2, max_words=8) == captions
+
+
+def test_flash_guard_does_not_merge_backwards_across_a_speaker_turn():
+    from magic_hour_subtitles.core.models import Caption
+    from magic_hour_subtitles._2_speech.caption_chunker import _merge_flashing_clause_blocks
+    words = [Word('hi', 0., .2, speaker_id='a'), Word('no', .2, .3, speaker_id='b'),
+             Word('absolutely', .3, .8, speaker_id='b')]
+    result = _merge_flashing_clause_blocks([Caption([w]) for w in words], 8)
+    assert [w for c in result for w in c.words] == words
+    assert all(len({w.speaker_id for w in c.words}) == 1 for c in result)
+
+
+def test_speaker_identity_survives_chunking_and_repairs_with_unknown_labels():
+    import random
+    from magic_hour_subtitles._2_speech.chunking_rules import split_utterances
+    from magic_hour_subtitles._2_speech.caption_chunker import (
+        _merge_flashing_clause_blocks, chunk_clause_char_blocks, merge_micro_captions,
+        refine_phrase_boundaries, release_hanging_words)
+    rng = random.Random(7)
+    for _ in range(40):
+        words = [Word(rng.choice(['hello', 'there', 'to', 'and', 'see', 'you']), i*.12, (i+1)*.12,
+                      speaker_id=rng.choice(['a', 'a', 'b', None, None])) for i in range(24)]
+        original = [(w.text, w.start, w.end, w.speaker_id) for w in words]
+        groups = split_utterances(words, [1., 1.8])
+        assert [w for group in groups for w in group] == words
+        assert all(len({w.speaker_id for w in group if w.speaker_id is not None}) <= 1 for group in groups)
+        for chunker in (chunk_words, lambda ws: chunk_clause_char_blocks(ws, min_chars=6, max_chars=26)):
+            captions = chunker(words)
+            steps = [lambda cs: merge_micro_captions(cs, line_count=lambda c: 1),
+                     lambda cs: _merge_flashing_clause_blocks(cs, 26),
+                     lambda cs: refine_phrase_boundaries(cs, portrait=False),
+                     lambda cs: release_hanging_words(cs, line_count=lambda c: 1, max_lines=2, max_words=8)]
+            for step in steps:
+                captions = step(captions)
+                assert [(w.text, w.start, w.end, w.speaker_id) for c in captions for w in c.words] == original
+                assert all(len({w.speaker_id for w in c.words if w.speaker_id is not None}) <= 1 for c in captions)

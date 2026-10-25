@@ -17,6 +17,7 @@ from .chunking_rules import (
     is_bound_pair,
     is_strong_sentence_end,
     is_utterance_boundary,
+    has_speaker_change,
     split_utterances,
     normalize_chunk_token,
 )
@@ -180,6 +181,8 @@ def refine_phrase_boundaries(
         if STRONG_END_RE.search(left.words[-1].text) or right.start - left.end > PAUSE_BREAK_SECONDS:
             continue
         combined = left.words + right.words
+        if has_speaker_change(combined):
+            continue
         display = format_display_tokens([w.text for w in combined])
         original = len(left.words)
         choices = []
@@ -310,6 +313,10 @@ def chunk_clause_char_blocks(words: list[Word], *, min_chars: int, max_chars: in
     Word objects and timestamps are unchanged.
     """
     from .chunking_rules import PHRASE_OPENING_WORDS
+    groups = split_utterances(words)
+    if len(groups) > 1:
+        return [caption for group in groups for caption in chunk_clause_char_blocks(
+            group, min_chars=min_chars, max_chars=max_chars, sentence_only=sentence_only)]
     ends = _SENTENCE_ENDS if sentence_only else _CLAUSE_ENDS
     clauses, current = [], []
     for index, word in enumerate(words):
@@ -370,7 +377,8 @@ def _merge_flashing_clause_blocks(captions: list[Caption], max_chars: int) -> li
             index += 1
             continue
         pause_to_next = nxt[0].start - block[-1].end
-        if pause_to_next >= 0.25 or is_utterance_boundary(block[-1], nxt[0]):
+        if (pause_to_next >= 0.25 or is_utterance_boundary(block[-1], nxt[0])
+                or has_speaker_change(block + nxt)):
             index += 1
             continue
         if chars(block + nxt) <= max_chars:
@@ -378,6 +386,8 @@ def _merge_flashing_clause_blocks(captions: list[Caption], max_chars: int) -> li
             continue
         previous = blocks[index - 1] if index else None
         if (previous is not None and block[0].start - previous[-1].end <= CLAUSE_HOLD_SECONDS
+                and not is_utterance_boundary(previous[-1], block[0])
+                and not has_speaker_change(previous + block)
                 and chars(previous + block) <= max_chars):
             blocks[index - 1:index + 1] = [previous + block]
             index -= 1
@@ -423,7 +433,8 @@ def release_hanging_words(
         if not moved:
             continue
         receiving = Caption(left.words[-moved:] + right.words)
-        if len(receiving.words) > max_words or line_count(receiving) > max_lines:
+        if (has_speaker_change(receiving.words) or len(receiving.words) > max_words
+                or line_count(receiving) > max_lines):
             continue
         result[index:index + 2] = [Caption(left.words[:-moved]), receiving]
     return result
@@ -505,7 +516,7 @@ def _safe_micro_merge(
     if STRONG_END_RE.search(left.words[-1].text):
         return False
     pause = right.start - left.end
-    if is_utterance_boundary(left.words[-1], right.words[0]):
+    if is_utterance_boundary(left.words[-1], right.words[0]) or has_speaker_change(combined.words):
         return False
     if pause > PAUSE_BREAK_SECONDS:
         return False

@@ -113,7 +113,7 @@ NORMAL is a product mode; CREATIVE renders one explicitly selected template.
 |---|---|---|
 | `normal-subtitle` | Restrained body typography in Inter SemiBold at fixed phone-readable sizes (5% portrait / 6.7% landscape, version 2); conventional safe placement | Normal mode (Stable) |
 | `redline_kinetic` | Face-side kinetic support/hero text with highest-acoustic-beat motorsport red keyword | Revision 8 (Final) |
-| `sara` | IM Fell English with Champagne Gold emphasis and a crisp shadow, balanced rows, per-word fade | Revision 3 (Final) |
+| `sara` | IM Fell English with speaker-first character/scene accents, gold fallback, crisp shadow, balanced rows, per-word fade | Revision 4 color attribution under review; revision 3 typography final |
 | `milo` | Lobster support around a solid white Anton anchor on the most meaningful word; landscape face-side composition | Final |
 | `ezra` | Left-aligned Inter lines around one meaningful isolated Playfair Display word | Final |
 | `glow_script` | VEED-style glowing white Inter line beside the speaker with a Dancing Script Bold hero word | Final |
@@ -130,8 +130,10 @@ synthetic background with fixed timed words
 follows acoustic stress in real speech, so this silent example shows no hero.*
 ![Redline Kinetic Template](docs/images/template_redline_kinetic.png)
 
-#### Sara (Revision 3)
-*Balanced-row serif typography in IM Fell English with Champagne Gold emphasis and a crisp shadow.*
+#### Sara
+*Balanced-row serif typography in IM Fell English with a crisp shadow. This
+preview shows the authored Champagne Gold fallback; revision 4 selects accents
+from the speaking character, then the shot when no character is identified.*
 ![Sara Template](docs/images/template_sara.png)
 
 #### Milo
@@ -224,6 +226,12 @@ python -m pip install -e ".[test]"
 
 The package also installs a `magic-hour-subtitles` command equivalent to
 `python -m magic_hour_subtitles`.
+
+Sara's optional local voice pass needs ONNX Runtime
+(`python -m pip install -e ".[speaker-voices]"`) and a separately provisioned WeSpeaker model. Character
+colors need cached CLIP weights. Rendering does not download either model;
+missing models retain the documented fallbacks. See
+[Sara model requirements and color rules](docs/TEMPLATES.md#sara-tscaps-reference-recreation).
 
 ---
 
@@ -339,7 +347,8 @@ ignored locations such as `benchmarks/generated/`.
 - [x] Keyframe motion engine on the exact overlay frame clock
 - [x] Offer every manual template (Milo, Ezra, glow script, Pastor) in Studio
 - [x] Remove the draft templates in favour of full-fidelity recreations
-- [x] Founder review of all six templates; all marked Final
+- [x] Founder review of all six base template designs
+- [ ] Cross-video acceptance of Sara revision 4 character-color attribution
 
 ### Phase 4: Speech Robustness
 - [x] Drift-guarded alignment for music and sound effects
