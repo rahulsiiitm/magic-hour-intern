@@ -1,0 +1,264 @@
+{
+  "schema_version": "template-evaluation.v1",
+  "template_id": "sara",
+  "revision": 4,
+  "evaluated_on": "2026-10-25",
+  "status": "Color attribution under review; not cross-video identity acceptance",
+  "configuration": {
+    "scope": "Production speech segmentation, emphasis and color stages; stopped before placement, state building and compositing",
+    "speech": "Saved source-verified text/timestamps; local voice labels recomputed",
+    "vision": "Source-verified cached frame evidence",
+    "models": "Existing local CPU CLIP and WeSpeaker; CLIP shared across evaluation videos",
+    "placement_run": false,
+    "video_rendered": false
+  },
+  "environment": {
+    "os": "Windows",
+    "python": "3.12.14",
+    "inference_device": "CPU"
+  },
+  "cross_video_review": {
+    "code": {
+      "base_commit": "167c418b84f5c4b282b3a098019dd1f33f0d74c3",
+      "working_diff_sha256": "f36a3c6cf9a6f7757202f18c0f87bc2536d8995ea03c484b2be71494010da521",
+      "stage": "Before the repeated-shot dull-character confidence adjustment"
+    },
+    "total_videos": 10,
+    "total_blocks": 273,
+    "highlighted_blocks": 178,
+    "clips": [
+      {
+        "video": "tom_holland_social_anxiety_01",
+        "source_sha256": "1461e871398dd62c73370034d4fac5f2a2210c9c564ac9a2cbfe75e1236a081b",
+        "vision_cache_key": "b321e037919cbdebc38099fa98875febb011eff7b165b5a99922478ec5483c92",
+        "caption_blocks": 25,
+        "highlighted_blocks": 16,
+        "source_counts": {
+          "character": 25
+        }
+      },
+      {
+        "video": "smriti_mandhana_emotions_interview_clip",
+        "source_sha256": "7f574b024b2e61d8f4027690c1ba3e2db30057d131a7b163d8c047142ffce6b1",
+        "vision_cache_key": "006861072a9d6fff10f523cb1965b0e98a8fc49f6ddd4f425b11a3403aee237c",
+        "caption_blocks": 22,
+        "highlighted_blocks": 14,
+        "source_counts": {
+          "fallback": 12,
+          "character": 10
+        }
+      },
+      {
+        "video": "spider_man_vs_smart_hulk",
+        "source_sha256": "fff2d70524b06413a3ad831bcf127aade68570b99243a498df849a7839fcd6f2",
+        "vision_cache_key": "d1fe6cf36030d31f9da04b262345ff7ed9807b80eb42eee9d672259af1a349a6",
+        "caption_blocks": 27,
+        "highlighted_blocks": 17,
+        "source_counts": {
+          "fallback": 13,
+          "character": 13,
+          "scene": 1
+        }
+      },
+      {
+        "video": "asus_product_tech",
+        "source_sha256": "1cab0d592c29c2a6dd227758193f2a85360db69fb15027214754cf49ed0a65ac",
+        "vision_cache_key": "661e83ddafb0bc9d89d26f2d09dd38fbf9c233483cd374b53838a3ff3842dae6",
+        "caption_blocks": 25,
+        "highlighted_blocks": 17,
+        "source_counts": {
+          "character_pixels": 22,
+          "fallback": 3
+        }
+      },
+      {
+        "video": "youtube_interview_clip",
+        "source_sha256": "50229c6280cb6c732e03dafa6d444ab667d80504239d5d92f2d9c29fc21072db",
+        "vision_cache_key": "672b1b5ceb1c48a3f7fc97f0f2b88421582f07c81a53bd6ffb9c4526a8865d7a",
+        "caption_blocks": 26,
+        "highlighted_blocks": 16,
+        "source_counts": {
+          "subject": 1,
+          "fallback": 25
+        }
+      },
+      {
+        "video": "how_to_speak_better_clip",
+        "source_sha256": "f90d86d69da5093edbc1dec39f78d93f049500bab97c3de6685eb728157fef25",
+        "vision_cache_key": "2f3903985eda18c0696bf41aa4586c17e64b1af2169b8639026839f71c025bc0",
+        "caption_blocks": 48,
+        "highlighted_blocks": 32,
+        "source_counts": {
+          "fallback": 46,
+          "scene": 1,
+          "character_pixels": 1
+        }
+      },
+      {
+        "video": "real_steel",
+        "source_sha256": "89fca158f72151dc9818ad7f340d65de7bb8aa09c7f8d55e17615d94648b01ea",
+        "vision_cache_key": "f986001868ebc0c33e466f5e7d361448b7fa5a8b36b0ed8b6d5b83d3d2af705f",
+        "caption_blocks": 28,
+        "highlighted_blocks": 19,
+        "source_counts": {
+          "character": 2,
+          "subject": 2,
+          "fallback": 22,
+          "scene": 2
+        }
+      },
+      {
+        "video": "f1_cinematic_editorial_reference",
+        "source_sha256": "5987759985af2d6876f8c3f0d3318b61e798b62ccec40d524faee9e8ff2150c5",
+        "vision_cache_key": "782bc8835e3abd720feb2dc6d0c817a4e2daba1d67122272d17c637fde58efd7",
+        "caption_blocks": 31,
+        "highlighted_blocks": 21,
+        "source_counts": {
+          "fallback": 31
+        }
+      },
+      {
+        "video": "coco_remember_me_song",
+        "source_sha256": "67a3c957a8cc78a98eebbbbc0339f9e43a857ea42e5a78e41c44131ec7667cfe",
+        "vision_cache_key": "907ab60560db538bfb9050c351bce254e20b0b4f51b4fd115555fa532d7c5861",
+        "caption_blocks": 14,
+        "highlighted_blocks": 9,
+        "source_counts": {
+          "character_pixels": 2,
+          "scene": 3,
+          "fallback": 9
+        }
+      },
+      {
+        "video": "kikis_delivery_service_trailer",
+        "source_sha256": "d65fa6b910df6ee1fb0a6d8cad6ee355db73f59cce59669c9f49f96eccd84a44",
+        "vision_cache_key": "958e178d723b0ca717d66d60cc8f0df07e0b76d73e1888025981773250b57cbd",
+        "caption_blocks": 27,
+        "highlighted_blocks": 17,
+        "source_counts": {
+          "scene": 7,
+          "fallback": 13,
+          "character_pixels": 4,
+          "character": 3
+        }
+      }
+    ]
+  },
+  "hulk_recheck": {
+    "code_commit": "970a0b06dd77c63ba4ce6495f9887ababe70ce34",
+    "source_sha256": "fff2d70524b06413a3ad831bcf127aade68570b99243a498df849a7839fcd6f2",
+    "scope": "Production color resolver; frozen caption timing, voice labels and emphasis. No placement or video rendering.",
+    "character_evidence": {
+      "clip_family": "green",
+      "clip_scores": {
+        "green": 0.424,
+        "none": 0.149,
+        "blue": 0.113
+      },
+      "vivid_share": 0.014,
+      "family_vote_share": 0.643,
+      "appearances": 14,
+      "shots": [
+        6,
+        8,
+        10,
+        12,
+        15,
+        16
+      ],
+      "hue": 0.3333,
+      "source": "character_canonical",
+      "reason": "CLIP sees green (0.42); too dull to measure, canonical green",
+      "voices": []
+    },
+    "checked_blocks": [
+      {
+        "start": 6.453,
+        "end": 7.4,
+        "text": "And you're definitely not getting",
+        "accent": "#F33F48",
+        "source": "character",
+        "reason": "character-3 (voice-2 is character-3): CLIP sees red (0.59); shade from 37% of their pixels",
+        "accented_words": [
+          "definitely"
+        ]
+      },
+      {
+        "start": 30.0,
+        "end": 31.633,
+        "text": "The monster lives inside you.",
+        "accent": "#E5C378",
+        "source": "fallback",
+        "reason": "None (voice-3 is seen as both character-4 and character-3): speaker ambiguous",
+        "accented_words": [
+          "monster"
+        ]
+      },
+      {
+        "start": 45.512,
+        "end": 46.153,
+        "text": "I see.",
+        "accent": "#3FF33F",
+        "source": "character_canonical",
+        "reason": "character-4 (speaking on screen): CLIP sees green (0.42); too dull to measure, canonical green",
+        "accented_words": [
+          "see."
+        ]
+      },
+      {
+        "start": 49.98,
+        "end": 51.113,
+        "text": "you muzzle yourself.",
+        "accent": "#E5C378",
+        "source": "fallback",
+        "reason": "None (voice-4 is seen as both character-4 and character-3): speaker ambiguous",
+        "accented_words": [
+          "yourself."
+        ]
+      },
+      {
+        "start": 56.345,
+        "end": 56.92,
+        "text": "Like hell,",
+        "accent": "#3FF33F",
+        "source": "character_canonical",
+        "reason": "character-4 (speaking on screen): CLIP sees green (0.42); too dull to measure, canonical green",
+        "accented_words": [
+          "hell,"
+        ]
+      },
+      {
+        "start": 56.92,
+        "end": 58.793,
+        "text": "I'm not Don't grab it!",
+        "accent": "#3FF33F",
+        "source": "character_canonical",
+        "reason": "character-4 (speaking on screen): CLIP sees green (0.42); too dull to measure, canonical green",
+        "accented_words": []
+      }
+    ]
+  },
+  "method": {
+    "production_calls": [
+      "pipeline._segment_captions",
+      "pipeline._resolve_caption_prominence",
+      "character_colors.resolve_block_characters",
+      "scene_accent.apply_scene_accents"
+    ],
+    "input_identity": "Local review clip SHA-256 matched saved CreativePlan source identity; timestamps are relative to those review clips.",
+    "cross_video_labels": "Voice labels recomputed from frozen word text/timestamps and cached vision; emphasis resolved through production styling.",
+    "hulk_recheck_labels": "Frozen caption intervals, voice labels and emphasis; production character and accent resolvers rerun.",
+    "evidence": "Curated measurements from local sara-color-detection/summary.json and sara-hulk-color-check/verified-check.json; generated reports and private media remain untracked."
+  },
+  "limits": [
+    "Anonymous voice/appearance clusters are not verified identities",
+    "No placement or full rendered captions were generated",
+    "Times are spoken caption intervals in the tested local review clips; holds/reveals may differ",
+    "Hand-only orange block at 45.355-46.323 s has no accented word",
+    "Kiki still has separate red and blue appearance-color clusters",
+    "Color-source counts are decisions, not independently labelled identity accuracy.",
+    "Cross-video totals precede the final Hulk adjustment; only the targeted Hulk recheck covers that adjustment.",
+    "Gold remains at 30.000-31.633 s and 49.980-51.113 s because voice and visible-character evidence conflict.",
+    "No end-to-end latency, ASR accuracy or placement quality is inferred from this color-only review."
+  ]
+}

@@ -15,6 +15,14 @@ bundled fonts, the required detector and small intentional fixtures remain track
 | `evaluations/` | Small intentional evaluation specifications |
 | `generated/` | Ignored generated results |
 
+The [Sara revision 4 color evaluation](../benchmarks/evaluations/captions/sara_rev4.json)
+records the 2026-10-25 ten-clip color-stage review and subsequent Hulk recheck.
+It retains input hashes, configuration, source-count measurements and unresolved
+cases without tracking media or generated reports. The cross-video run precedes
+the final dull-character adjustment; only the targeted recheck covers that
+adjustment. These measurements are color decisions, not labelled identity
+accuracy, placement acceptance or end-to-end render latency.
+
 The canonical inventory contains ASUS and dying-father portrait clips, and
 Tom Holland, speaking-better, discipline, Smriti Mandhana, breaking-habits and
 not-lazy landscape clips. Preserve reviewed labels; never transfer old labels to
