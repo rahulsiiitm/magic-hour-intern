@@ -229,7 +229,7 @@ def test_manual_template_remains_authoritative_with_content_classification(tmp_p
                                                 template="sara")
     assert classified.resolved_style == manual.resolved_style
     assert classified.creative_plan.template_id == manual.creative_plan.template_id == "sara"
-    assert classified.creative_plan.template_revision == manual.creative_plan.template_revision == 3
+    assert classified.creative_plan.template_revision == manual.creative_plan.template_revision == 4
     assert rendered_classified["states"] == rendered_manual["states"]
 
 

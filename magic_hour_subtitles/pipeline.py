@@ -995,8 +995,13 @@ def _plan_and_approve_layout(run: _PipelineRun) -> None:
 def _segment_captions(run: _PipelineRun) -> None:
     """Chunk words into captions and analyze them into caption plans."""
     from magic_hour_subtitles._2_speech.chunking_rules import split_utterances
-    words = run.words
     template_selection = run.template_selection
+    if (template_selection is not None and template_selection.template.character_colors
+            and run.words and all(w.speaker_id is None for w in run.words)):
+        # Voice labels: blocks then split at speaker turns, and the scene
+        # accent can follow the speaker. Supplied labels stay authoritative.
+        run.words = _label_speaker_voices(run, run.words)
+    words = run.words
     if run.visual_evidence_required:
         _ensure_analysis_bundle(run)
     cuts = sorted(set(f.timestamp for f in run.analyses if f.scene_cut)
@@ -1021,6 +1026,53 @@ def _segment_captions(run: _PipelineRun) -> None:
         plans, run.behavior_policy if template_selection is None else None)
     _validate_plan_coverage(words, plans)
     run.plans = plans
+
+
+def _resolve_block_characters(run: _PipelineRun, plans, shots, shot_frames, shot_analyses):
+    """Per-block characters and colors; all None (shot colors) when CLIP is unavailable."""
+    from magic_hour_subtitles._3_creative.palette.character_colors import (
+        ClipCharacterModel, decode_crop_frames, resolve_block_characters)
+    timestamps = [a.timestamp for shot in shot_analyses for a in shot if a is not None]
+    if not timestamps:
+        run.creative_diagnostics["characters"] = dict(status="no analysed frames")
+        return [None] * len(plans)
+    started = time.perf_counter()
+    clip = ClipCharacterModel()
+    try:
+        crops = decode_crop_frames(run.input_path, timestamps)
+        blocks, characters = resolve_block_characters(
+            plans, shots, shot_frames, shot_analyses, run.analyses or (), crops, clip)
+    except (OSError, ImportError) as exc:
+        # Offline without cached CLIP weights: never fail the render, the
+        # blocks use their shot's color.
+        warnings.warn(f"Character colors unavailable; using shot colors: {exc}", RuntimeWarning)
+        run.creative_diagnostics["characters"] = dict(status="unavailable", error=str(exc)[:300])
+        return [None] * len(plans)
+    run.creative_diagnostics["characters"] = dict(
+        status="resolved", characters=characters, model=clip.model_id,
+        model_load_seconds=clip.load_seconds, crops=clip.crops_embedded,
+        elapsed_seconds=round(time.perf_counter() - started, 3))
+    return blocks
+
+
+def _label_speaker_voices(run: _PipelineRun, words: list[Word]) -> list[Word]:
+    """Words with voice-cluster speaker labels; unchanged when unavailable."""
+    from magic_hour_subtitles._2_speech.prosody import decode_audio_mono
+    from magic_hour_subtitles._2_speech.speaker_voices import (
+        VoiceModelUnavailable, label_speakers, load_voice_model)
+    try:
+        session = load_voice_model()
+        audio = decode_audio_mono(run.audio_path if run.audio_path and Path(run.audio_path).is_file()
+                                  else run.input_path)
+        if not audio.size:
+            raise ValueError("no decodable audio")
+        labelled, report = label_speakers(words, audio, session)
+    except (VoiceModelUnavailable, ImportError, ValueError, OSError) as exc:
+        warnings.warn(f"Speaker voices unavailable; captions keep one speaker: {exc}", RuntimeWarning)
+        run.creative_diagnostics["speaker_voices"] = dict(status="unavailable", error=str(exc)[:300])
+        return words
+    run.creative_diagnostics["speaker_voices"] = report
+    return labelled
 
 
 def _segment_caption_group(run: _PipelineRun, words: list[Word]) -> list[Caption]:
@@ -1159,6 +1211,27 @@ def _resolve_caption_prominence(run: _PipelineRun) -> None:
             plans = compile_redline_treatments(
                 split_punch_words(plans, word_prominence), template_selection.template,
                 style=resolved_style, layout=resolved_layout, video_info=video_info)
+    if (template_selection is not None and template_selection.template.scene_accent
+            and run.input_path is not None and run.video_info is not None):
+        # Deterministic accent per block (character, then shot), sealed into
+        # the plan's word styles.
+        from magic_hour_subtitles._3_creative.palette.scene_accent import (
+            apply_scene_accents, decode_shot_frames, shots_from_analyses)
+        analyses = run.analyses or ()
+        shots = shots_from_analyses(analyses, run.video_info.duration)
+        try:
+            shot_frames, shot_masks, shot_analyses = decode_shot_frames(run.input_path, shots, analyses)
+        except ValueError as exc:
+            # The authored accent stays; each block records "no decoded frames".
+            warnings.warn(f"Scene accent unavailable; keeping the preset accent: {exc}", RuntimeWarning)
+            shot_frames, shot_masks, shot_analyses = [[] for _ in shots], [[] for _ in shots], [[] for _ in shots]
+        block_characters = [None] * len(plans)
+        if template_selection.template.character_colors:
+            block_characters = _resolve_block_characters(run, plans, shots, shot_frames, shot_analyses)
+        plans, accent_records = apply_scene_accents(
+            plans, shots, shot_frames, template_selection.template.preset.hero_color, shot_masks,
+            block_characters)
+        run.creative_diagnostics["scene_accent"] = accent_records
     run.plans = plans
     run.creative_diagnostics["prominent_words"] = [
         {
@@ -2138,7 +2211,7 @@ def _seal_creative_plan(run: _PipelineRun) -> None:
         video_info=run.video_info, source_video=run.input_path, composition=run.composition_policy,
         safety={key: creative_diagnostics[key] for key in
             ("contrast_adaptations", "local_readability", "block_readability", "cut_tail_trimming",
-             "subject_palette", "final_geometry", "backdrop_shadow")
+             "subject_palette", "final_geometry", "backdrop_shadow", "scene_accent", "speaker_voices", "characters")
             if key in creative_diagnostics}, compositor=compositor_settings, visual_style=run.visual_style_plan,
         speech_provenance=creative_diagnostics.get("speech"))
     run.states = list(run.creative_plan.approved_states)

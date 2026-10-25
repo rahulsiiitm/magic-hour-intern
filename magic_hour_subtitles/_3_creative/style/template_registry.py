@@ -118,6 +118,13 @@ class CaptionTemplateSpec:
     # Black glow and stronger shadow on blocks over bright backgrounds
     # (readability.apply_bright_backdrop_shadow). False keeps the authored look.
     bright_backdrop_shadow: bool = False
+    # Accent words take each shot's dominant vivid hue
+    # (palette.scene_accent); the preset accent remains the fallback.
+    scene_accent: bool = False
+    # Characters on screen (palette.character_colors) give their blocks one
+    # color each, before the scene accent; also labels voices and splits
+    # blocks at speaker turns. Requires scene_accent.
+    character_colors: bool = False
 
 
 LAUNCH_TEMPLATE_IDS = ("redline_kinetic", "sara")
@@ -150,7 +157,7 @@ TEMPLATE_CATALOG["redline_kinetic"] = CaptionTemplateSpec(
 # commit 9a34f7e. Only the reading line moves, and only for verified conflicts.
 TEMPLATE_CATALOG["sara"] = CaptionTemplateSpec(
     "sara", CAPTION_STYLE_PRESETS[CaptionStylePresetName.SARA], "Sara",
-    version=3, listed=True, max_lines=3,
+    version=4, listed=True, max_lines=3, scene_accent=True, character_colors=True,
     # line-height: 1 over IM Fell's hhea metrics (ascent 1854, descent 744 of
     # 2048 units) gives a .771/.229 em line box. Words are inline blocks
     # .22em apart less the -.048em tracking after their last letter: .172em,

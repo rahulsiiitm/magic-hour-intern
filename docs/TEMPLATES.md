@@ -243,7 +243,7 @@ Open conditions, both visible in the evaluation windows:
   evidence detects. This is an unresolved composition limitation, not a safety
   verdict.
 
-`sara` revision 3 recreates the Sara template of tscaps
+`sara` revision 4 recreates the Sara template of tscaps
 (github.com/francozanardi/tscaps, `templates/sara`, MIT, commit 9a34f7e) with
 the values of its `template.json` and `style.scss`. Nothing is redesigned; only
 engineering needed to run on real speech is added.
@@ -262,9 +262,103 @@ with an LLM or by hand. Smart punctuation renders
 curly apostrophes/quotes, ellipses and em dashes (display only).
 
 **Shadow and accent.** The accepted Sara preset uses Champagne Gold emphasis
-and a crisp black shadow (alpha 220, offset 0.035em, blur 0.065em). Grey haze
-and bloom are disabled. Core glow, backing panels and adaptive edges remain
-disabled; the shadow supplies separation without changing the authored rows.
+and a crisp black shadow (alpha 220, offset 0.035em, blur 0.065em).
+
+**Character and scene accent (revision 4).** Accent words take the color of
+the character who speaks the block, else of the block's shot. Characters
+come from the reusable `_3_creative/palette/character_colors.py` (template
+flag `character_colors`), shot colors and the final per-block choice from
+`_3_creative/palette/scene_accent.py` (flag `scene_accent`); only Sara
+enables them. Deterministic, local, no network.
+
+*Voices.* Before segmentation, words are labelled by voice
+(`_2_speech/speaker_voices.py`): continuous speech (gaps under .3 s, at most
+4 s) of at least 1 s is fingerprinted with the local WeSpeaker ResNet34 model
+(VoxCeleb, `Wespeaker/wespeaker-voxceleb-resnet34-LM`, CC-BY-4.0, ONNX on CPU,
+file under `assets/models/wespeaker-voxceleb-resnet34-LM/`, not tracked) on
+Kaldi 80-bin log-mel features, and fingerprints are clustered by average
+cosine similarity (merge at .45). Shorter speech joins a voice only at .55
+similarity; an uncertain stretch between two stretches of the same voice
+takes that voice; a voice heard under 2 s in total is dropped. Words get
+`speaker_id` "voice-1", "voice-2", ...; supplied labels are kept. Blocks then
+end at every speaker turn, so one caption never mixes voices. Without the
+model or audio, labels stay unset (warning, `speaker_voices` diagnostic).
+
+*Characters, one color each.* People are the vision pass's person regions
+(people only, never products; under 3% of the picture ignored) in up to
+three analysed frames per shot. Their crops, from 448 px frames with the
+backdrop inside the box greyed out, are embedded with the local CLIP model
+(`openai/clip-vit-base-patch32`, local Hugging Face cache only) and clustered
+(average cosine similarity .8) into characters, so Spider-Man in a dark shot
+and in a bright one is one character; two people seen in the same frame are
+never one character, however alike. Clusters heard in the same voice that
+never share a frame and already read as the same color (within 30°) are one
+person framed differently and are merged; a shared voice alone never merges
+two looks. A character's color comes first from CLIP's color family over
+all their crops ("a person in red", ..., or "a person dressed in black,
+white or grey"): when the family's mean probability is at least .3 and leads
+by .08, the shade is the mean hue of their mildly chromatic pixels (saturation
+60+, chroma 16+) within 40° of the family when those cover 5% of their
+pixels; a dull character (at most 5% vivid) with the family at .45 or more,
+leading by .25, and named by at least 60% of their crops one by one (a
+stability rule: one confident crop cannot carry the guess), takes the
+family's canonical hue (graded olive-lit green
+skin still reads as green); otherwise their pixels decide. CLIP at least .4
+sure of "black, white or grey" (leading by .08) means no color of their own
+(vivid pixels inside the padded region are surroundings). Without a
+confident family, their dominant vivid hue (30° bins scored with their two
+neighbours) must cover 15% of their pixels.
+Detected face boxes (enlarged 15% per side) are left out, and warm hues
+(under 50°) count only when strongly saturated, so dim skin and hair never
+become a color. Characters are decided strongest evidence first and never
+take a hue within 30° of another's.
+
+*Who speaks a block.* The speaking person on screen is voted from the shot
+frames nearest the block's midpoint (within .5 s of the nearest): the face
+the existing active-speaker logic picks (single face, or the one with
+clearly more lip motion), else the only person in frame. A voice belongs to
+the character seen speaking at least two of its blocks and 60% of the
+blocks where a speaker is seen. A block belongs to an established colored
+character seen speaking it (seen in at least four frames), else to its
+voice's character (lines spoken off screen), else to whoever is seen. When
+the block's voice is seen at least as often as a different established
+character (a line heard over another character's shot), the block claims no
+character and stays Champagne Gold rather than take a wrong color.
+
+*Cost and offline behaviour.* CLIP ViT-B/32 (about 600 MB) loads once per
+render from the local Hugging Face cache (`~/.cache/huggingface/hub`) with
+`local_files_only`, so nothing is downloaded at render time; on CPU loading
+takes a few seconds and each person crop about 20 ms (`characters`
+diagnostic: `model_load_seconds`, `crops`, `elapsed_seconds`). Without the
+cached weights (or without `transformers`) the render warns, records
+`characters.status = "unavailable"` and every block uses its shot color.
+The WeSpeaker voice model is likewise read only from `assets/models/`.
+
+*Block order.*
+1. *Character:* the block's character's color, in any shot. A character
+   without its own color stays Champagne Gold, never borrowing another's.
+2. *No character:* the block's shot decides. Grey, near-black (or
+   low-chroma dark noise) and lit skin-toned pixels (warm hue under 50°,
+   moderate saturation) never count; dark saturated pixels do; letterbox bars
+   are dropped. A subject-focused shot (people or characters cover 10% of
+   the picture) uses the subject's winning hue when it covers 15% of the
+   subject; otherwise the winning hue outside the subject must cover 8% of
+   the picture.
+3. *Fallback:* Champagne Gold.
+
+Every hue becomes an HLS accent at saturation .88 and lightness .60, raised
+in .04 steps to at most .76 until it reads at 3:1 against the
+shadow-darkened caption band and 1.5:1 against the raw band (frame x 20-80%,
+y 45-85%) of the block's shot; an unreadable character hue gives gold, an
+unreadable shot hue falls to the next step. Color is constant within a block;
+it changes only at a speaker turn or a cut. Body text, fonts, scale, rows,
+timing and motion are unchanged. Each block's accent, voice, character,
+source (`character`, `character_canonical`, `character_pixels`, `subject`,
+`scene`, `fallback`) and reason is recorded under `scene_accent`, each
+character's evidence under `characters` and the voice clustering under
+`speaker_voices`, in the
+diagnostics and the CreativePlan safety record; replay reproduces the sealed
+colors without decoding audio or frames.
 
 **Segmentation and rows.** Blocks end at sentence or clause punctuation, then
 hold 9-34 characters (greedy, no boundary scores, as tscaps runs locally).
