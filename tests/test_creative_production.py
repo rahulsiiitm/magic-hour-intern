@@ -140,7 +140,7 @@ def run_real_components(tmp_path,category,text,creative=True,auto=False,position
 
 @pytest.mark.parametrize("category,text,planner",[
     # Short podcasts use the standard occupancy-aware podcast planner.
-    (ContentCategory.PODCAST_INTERVIEW,"I remember my memory and feeling with family", "podcast-v1.1-short-form"),
+    (ContentCategory.PODCAST_INTERVIEW,"I remember my memory and feeling with family", "podcast-short-form"),
     (ContentCategory.PRODUCT_TECH,"The OLED display RTX graphics laptop has incredible performance", "general"),
 ])
 def test_production_smoke_and_flag_does_not_steer_anchors(tmp_path,category,text,planner):

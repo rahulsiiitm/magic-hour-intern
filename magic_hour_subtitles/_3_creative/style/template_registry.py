@@ -105,9 +105,6 @@ class CaptionTemplateSpec:
     # over small quiet support rows (magic_hour_subtitles._3_creative.style.
     # stressed_headline_treatments). False leaves every existing template unchanged.
     stressed_headline_grammar: bool = False
-    # Keyframe motion reveals the caption's primary span on the block's first
-    # onset instead of each word's own (support keeps spoken timing).
-    primary_at_block_start: bool = False
     # One centred row with an occasional same-baseline script word
     # (magic_hour_subtitles._3_creative.style.script_word_treatments). False leaves every
     # existing template unchanged.
@@ -256,8 +253,6 @@ TEMPLATE_CATALOG["pastor"] = replace(
     # Landscape: beside the speaker when a face blocks the top line.
     landscape_face_side=True,
     keyframe_motion="pastor_fade",
-    # Headlines reveal on their spoken word, never early.
-    primary_at_block_start=False,
     motion=MotionStylePlan(caption_enter_enabled=False,
         caption_enter_scale_start=1., caption_enter_y_offset_ratio=0.,
         word_reveal_duration_ms=40., highlight_reveal_duration_ms=40.,

@@ -352,26 +352,6 @@ class LayoutEngine(CaptionStateBuilder, CaptionGeometry):
     # Public API
     # ------------------------------------------------------------------
 
-    def measure_words_width(self, words: list[Word]) -> float:
-        """Pixel width of a word sequence displayed on one primary-font line.
-
-        Uses the resolved primary font and the same space_width as the layout
-        engine.  Intended for width-aware chunking -- does not account for
-        highlight-font scaling or line wrapping.
-        """
-        from .._3_creative.typography.display_text import format_display_tokens as _fmt
-        if not words:
-            return 0.0
-        display = _fmt([w.text for w in words])
-        total = 0.0
-        for i, (word, token) in enumerate(zip(words, display)):
-            text = token.text if token.text else word.text
-            if not text:
-                continue
-            if i > 0 and token.space_before:
-                total += self.space_width
-            total += self.font.getlength(text)
-        return total
     def build_states(self, words: list[Word]) -> list[SubtitleState]:
         """Convert transcribed words into a list of timed SubtitleStates."""
         if not words:

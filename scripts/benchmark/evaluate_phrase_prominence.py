@@ -322,7 +322,7 @@ def main():
     # Generate Markdown Summary
     md_file = Path("benchmarks/reports/semantic_phrase_prominence_evaluation.md")
     with open(md_file, "w", encoding="utf-8") as f:
-        f.write("# Day 16: Semantic Phrase Prominence Evaluation Report\n\n")
+        f.write("# Semantic Phrase Prominence Evaluation Report\n\n")
         f.write("## Overview\n\n")
         f.write("Evaluation comparing Current Production Baseline vs New Semantic Phrase Prominence across multiple real benchmark videos.\n\n")
         f.write("## Summary Metrics Table\n\n")

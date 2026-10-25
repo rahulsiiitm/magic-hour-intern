@@ -12,6 +12,8 @@ requires-python = ">=3.10"
 dependencies = [
     "click",
     "faster-whisper",
+    # faster-whisper 1.2 passes av.open(metadata_errors=...), removed in av 19.
+    "av<19",
     "transformers>=4.45,<5",
     "Pillow",
     "rich",
@@ -20,6 +22,9 @@ dependencies = [
     "numpy",
     "opencv-python==4.11.0.86",
     "ultralytics",
+    # Imported directly (alignment, vision, provider HTTP); previously only transitive.
+    "torch",
+    "requests",
 ]
 
 [project.scripts]

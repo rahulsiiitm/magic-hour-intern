@@ -58,7 +58,6 @@ def run_export_and_verify():
         smart_placement=True,  # Normal mode should force this to False
         content_category=ContentCategory.PODCAST_INTERVIEW,
         style_v3=True,
-        phrase_aware_chunking=True,
     )
 
     t0 = time.perf_counter()
@@ -109,7 +108,6 @@ def run_export_and_verify():
         layer3_placement=True,
         content_category=ContentCategory.PODCAST_INTERVIEW,
         style_v3=True,
-        phrase_aware_chunking=True,
     )
 
     t0 = time.perf_counter()
@@ -139,11 +137,11 @@ def run_export_and_verify():
     print("✓ Confirmed: only bottom-center-safe / middle-center-safe")
     print("✓ Confirmed: no left/right anchors")
 
-    # - Day 16 prominence remains active
+    # - phrase prominence remains active
     phrase_prom = d_cp.creative_diagnostics.get("phrase_prominence", [])
-    print(f"Day 16 phrase prominence detected: {len(phrase_prom)} items")
+    print(f"Phrase prominence detected: {len(phrase_prom)} items")
     assert len(phrase_prom) > 0, "Expected phrase_prominence to be active in CREATIVE mode"
-    print("✓ Confirmed: Day 16 prominence remains active")
+    print("✓ Confirmed: phrase prominence remains active")
 
     # =========================================================================
     # 3. CREATIVE landscape
@@ -165,7 +163,6 @@ def run_export_and_verify():
         layer3_placement=True,
         content_category=ContentCategory.PODCAST_INTERVIEW,
         style_v3=True,
-        phrase_aware_chunking=True,
     )
 
     t0 = time.perf_counter()
@@ -189,12 +186,12 @@ def run_export_and_verify():
                           d_cl.resolved_layout.position in ("lower-left", "lower-right")
     print(f"Side-aware anchors present: {side_anchors_present}")
 
-    # - Day 16 phrase prominence preserved
+    # - phrase prominence preserved
     phrase_prom_l = d_cl.creative_diagnostics.get("phrase_prominence", [])
-    print(f"Day 16 phrase prominence detected: {len(phrase_prom_l)} items")
+    print(f"Phrase prominence detected: {len(phrase_prom_l)} items")
     assert len(phrase_prom_l) > 0, "Expected phrase_prominence in landscape CREATIVE mode"
     print("✓ Confirmed: existing side-aware behavior preserved")
-    print("✓ Confirmed: Day 16 phrase prominence preserved")
+    print("✓ Confirmed: phrase prominence preserved")
 
     print("\n" + "=" * 70)
     print(" ALL 3 PRODUCTION EXPORTS SUCCESSFULLY PRODUCED AND VERIFIED! ")

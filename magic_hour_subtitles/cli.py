@@ -198,8 +198,6 @@ def _default_font_path() -> str:
 @click.option("--export-srt", is_flag=True, default=False, help="Also export an .srt file.")
 @click.option("--no-highlight", is_flag=True, default=False, help="Disable current-word highlighting.")
 @click.option("--dynamic-captions", is_flag=True, default=False, help="Enable semantic caption chunking and tone-aware styling.")
-@click.option("--phrase-aware-chunking", is_flag=True, default=False,
-              help="Use phrase-aware speech chunking.")
 @click.option(
     "--smart-placement/--no-smart-placement",
     default=None,
@@ -299,7 +297,6 @@ def main(
     export_srt: bool,
     no_highlight: bool,
     dynamic_captions: bool,
-    phrase_aware_chunking: bool,
     smart_placement: bool | None,
     sara_placement_policy: str | None,
     content_category: str | None,
@@ -470,7 +467,6 @@ def main(
             dynamic_captions or selected_style is not CaptionStyleMode.CLASSIC
         ),
         **selected_style_flags,
-        phrase_aware_chunking=phrase_aware_chunking,
         smart_placement=bool(smart_placement),
         smart_placement_is_manual=smart_placement is not None,
         behind_subject=behind_subject,

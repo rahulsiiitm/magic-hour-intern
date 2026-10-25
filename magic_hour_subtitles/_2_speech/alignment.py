@@ -50,6 +50,12 @@ def _alignment_text(text: str) -> str:
         text,
     )
     if not match:
+        # Model numbers such as "386H" or "4K": without expansion only the
+        # letters reach CTC and the digits' speech is squeezed out of the span.
+        model_number = re.fullmatch(r"((?:[A-Za-z]+|[0-9]+)(?:-?(?:[A-Za-z]+|[0-9]+))*)[.,!?;:]*", text)
+        if model_number and re.search(r"[0-9]", text) and re.search(r"[A-Za-z]", text):
+            return " ".join(_alignment_text(run) if run[0].isdigit() else run
+                            for run in re.findall(r"[A-Za-z]+|[0-9]+", model_number.group(1)))
         return text
     sign, currency, integer, fraction, percent = match.groups()
     digits = integer.replace(",", "")

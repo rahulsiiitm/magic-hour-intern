@@ -550,7 +550,7 @@ class PlacementPlanner:
         the held face's half of the frame (face size is never evidence).
         """
         from .display_intervals import resolve_caption_display_intervals
-        from .podcast_placement import resolve_active_speaker_v2
+        from .podcast_placement import resolve_active_speaker
         cuts = [f.timestamp for f in analyses if f.scene_cut]
         intervals = resolve_caption_display_intervals(captions, self.video.duration,
                                                       cuts, bounded_holds=True)
@@ -575,7 +575,7 @@ class PlacementPlanner:
                 if shared:
                     c['speaker_evidence'], c['speaker_ambiguous'] = 'two-person-shot', True
                 elif multi and c['face_reliable'] and c['reference_center'] is not None:
-                    speaker = resolve_active_speaker_v2(frames, None)
+                    speaker = resolve_active_speaker(frames, None)
                     held = 'left' if c['reference_center'][0] < .5 else 'right'
                     c['speaker_evidence'] = f"{speaker.speaker_id}@{speaker.confidence:.2f}"
                     c['speaker_ambiguous'] = not (speaker.confidence >= .85 and speaker.speaker_id == held)

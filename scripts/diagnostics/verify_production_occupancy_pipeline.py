@@ -1,4 +1,4 @@
-"""Verify Phase 0 through the canonical production pipeline on the Smriti fixture."""
+"""Verify occupancy detection through the canonical production pipeline on the Smriti fixture."""
 
 from __future__ import annotations
 
@@ -49,7 +49,6 @@ def _config(output: Path, mode: SubtitleMode) -> PipelineConfig:
         smart_placement=True,
         content_category=ContentCategory.PODCAST_INTERVIEW,
         style_v3=True,
-        phrase_aware_chunking=True,
     )
 
 

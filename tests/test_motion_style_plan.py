@@ -362,16 +362,6 @@ def test_word_reveal_delay_ms_non_speech_anchored():
     assert len(states) > 0
 
 
-def test_temporal_cut_trimming_ownership_and_reexport():
-    """Verify trim_post_speech_tails_at_cuts exists in Layer 4 temporal and is re-exported."""
-    from magic_hour_subtitles._4_layout.temporal import trim_post_speech_tails_at_cuts as canonical_trim
-    from magic_hour_subtitles._3_creative.placement.podcast_placement import trim_post_speech_tails_at_cuts as reexported_trim
-
-    assert canonical_trim is reexported_trim, (
-        "podcast_placement must re-export the canonical Layer 4 temporal.trim_post_speech_tails_at_cuts"
-    )
-
-
 def test_layout_obeys_canonical_motion_when_style_motion_conflicts():
     video = VideoInfo(720, 1280, 30., 3.)
     style, layout = resolve_visual_config(

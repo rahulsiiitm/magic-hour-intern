@@ -59,7 +59,7 @@ timing and easing, word grouping and rhythm, and outlines/shadows/backgrounds.
 The reference is not reinterpreted or mixed with other styles.
 
 Magic Hour adapts only the engineering needed to run it on real content: ASR
-timing and alignment, phrase-aware chunking, text measurement and fitting,
+timing and alignment, caption chunking, text measurement and fitting,
 resolution/aspect handling, playable export, platform safe areas, deterministic
 CreativePlans/replay, and necessary readability/collision safeguards. Smart
 placement stays available but does not override the reference's composition.
@@ -421,7 +421,7 @@ of comparable size (the second at least half the largest face's height), the
 block is a two-person shot: it holds lower-center so neither person is
 favoured, whoever speaks (`speaker=two-person-shot`). When the extra faces are
 smaller, face-side placement requires the existing lip-motion resolver
-(`resolve_active_speaker_v2`) to decisively name the held face's half of the
+(`resolve_active_speaker`) to decisively name the held face's half of the
 frame; face size is never treated as speaker evidence. Otherwise the epoch is
 `ambiguous-speaker` and holds lower-center.
 

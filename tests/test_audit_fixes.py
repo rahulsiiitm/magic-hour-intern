@@ -37,7 +37,7 @@ FONT = Path(__file__).resolve().parents[1] / 'assets/fonts/Montserrat/static/Mon
 
 
 class AuditFixTests(unittest.TestCase):
-    def test_cli_exposes_styles_and_validates_phrase_chunker(self):
+    def test_cli_defaults_to_dynamic_style_v3_captions(self):
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory) / 'in.mp4'
             source.write_bytes(b'placeholder')
@@ -45,17 +45,16 @@ class AuditFixTests(unittest.TestCase):
                  patch('magic_hour_subtitles._0_media.ffmpeg.get_ffmpeg_version', return_value='test'), \
                  patch('magic_hour_subtitles._0_media.ffmpeg.get_video_info', return_value=VideoInfo(320, 180, 30, 1)), \
                  patch('magic_hour_subtitles.pipeline.run_pipeline') as pipeline:
-                result = CliRunner().invoke(main, [str(source), '--phrase-aware-chunking'])
+                result = CliRunner().invoke(main, [str(source)])
                 self.assertEqual(result.exit_code, 0, result.output)
                 config = pipeline.call_args.args[0]
                 self.assertTrue(config.style.style_v3)
                 self.assertTrue(config.dynamic_captions)
-                self.assertTrue(config.phrase_aware_chunking)
                 self.assertEqual(config.style.font_size, round(180 * .060))
-                pipeline.reset_mock()
-                result = CliRunner().invoke(main, [str(source), '--phrase-aware-chunking'])
-                self.assertEqual(result.exit_code, 0, result.output)
                 pipeline.assert_called_once()
+                result = CliRunner().invoke(main, [str(source), '--phrase-aware-chunking'])
+                self.assertNotEqual(result.exit_code, 0)
+                self.assertIn('--phrase-aware-chunking', result.output)
 
     def test_srt_uses_dynamic_caption_boundaries(self):
         words = [Word('First', 0, .3), Word('phrase', .3, .6), Word('Later', 2, 2.5)]
