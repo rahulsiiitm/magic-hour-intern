@@ -333,3 +333,13 @@ def test_render_falls_back_to_shot_colors_without_clip(monkeypatch, tmp_path):
         blocks = _resolve_block_characters(run, plans, [(0., 1.)], [frames], [analyses])
     assert blocks == [None] and run.creative_diagnostics['characters']['status'] == 'unavailable'
     assert any('Character colors unavailable' in str(w.message) for w in caught)
+
+
+def test_two_regions_without_faces_may_be_one_person():
+    from dataclasses import replace
+    # Two hands of one presenter (no faces): separate regions, same look.
+    frames, analyses = two_person_shot((200, 20, 25), (205, 22, 27), speaking='right')
+    analyses = [replace(a, face_boxes=()) for a in analyses]
+    plans = voiced_plans([('voice-1', 0.)])
+    _, characters = characters_for(plans, [(0., 1.)], [frames], [analyses], FakeClip(by_channel))
+    assert len(characters) == 1

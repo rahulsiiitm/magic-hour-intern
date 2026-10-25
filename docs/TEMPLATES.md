@@ -290,8 +290,9 @@ three analysed frames per shot. Their crops, from 448 px frames with the
 backdrop inside the box greyed out, are embedded with the local CLIP model
 (`openai/clip-vit-base-patch32`, local Hugging Face cache only) and clustered
 (average cosine similarity .8) into characters, so Spider-Man in a dark shot
-and in a bright one is one character; two people seen in the same frame are
-never one character, however alike. Clusters heard in the same voice that
+and in a bright one is one character; two people (each region holding a
+detected face) seen in the same frame are never one character, however
+alike, while face-less parts of one person (two hands) may still join. Clusters heard in the same voice that
 never share a frame and already read as the same color (within 30°) are one
 person framed differently and are merged; a shared voice alone never merges
 two looks. A character's color comes first from CLIP's color family over

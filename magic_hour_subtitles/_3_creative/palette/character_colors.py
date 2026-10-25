@@ -264,7 +264,11 @@ def _frame_people(frame, analysis, large):
         np.add.at(sin, bins[chosen], np.sin(angles))
         np.add.at(cos, bins[chosen], np.cos(angles))
         mild = inside & (sat >= FAMILY_MIN_SATURATION) & (chroma >= FAMILY_MIN_CHROMA)
-        found.append(dict(component=int(component), crop=np.ascontiguousarray(crop),
+        # A face centre inside the region: a whole person, not a hand or arm.
+        faced = any(region[min(frame.shape[0] - 1, int((t + b) / 2 * frame.shape[0])),
+                           min(frame.shape[1] - 1, int((l + r) / 2 * frame.shape[1]))]
+                    for l, t, r, b in getattr(analysis, "face_boxes", ()) or ())
+        found.append(dict(component=int(component), crop=np.ascontiguousarray(crop), faced=faced,
                           counts=np.bincount(bins[chosen], minlength=HUE_BINS).astype(float),
                           sin=sin, cos=cos, pixels=int(inside.sum()), hues=hue[mild] * 2.))
     return found
@@ -289,9 +293,11 @@ def resolve_block_characters(plans, shots, shot_frames, shot_analyses, analyses,
         return [None] * len(plans), {}
     embeddings = clip.embed([p["crop"] for p in people])
     families = clip.families(embeddings)
-    # Two people seen in one frame are two characters, however alike.
+    # Two people (each with a face) seen in one frame are two characters,
+    # however alike; separate parts of one person (two hands) may still join.
     together = frozenset((i, j) for i in range(len(people)) for j in range(i + 1, len(people))
-                         if (people[i]["shot"], people[i]["frame"]) == (people[j]["shot"], people[j]["frame"]))
+                         if people[i]["faced"] and people[j]["faced"]
+                         and (people[i]["shot"], people[i]["frame"]) == (people[j]["shot"], people[j]["frame"]))
     clusters = sorted(_cluster(embeddings, CHARACTER_SIMILARITY, together), key=min)
     member_of = {i: n for n, members in enumerate(clusters) for i in members}
     by_place = {(p["shot"], p["frame"], p["component"]): i for i, p in enumerate(people)}
