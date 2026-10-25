@@ -586,40 +586,45 @@ def test_reading_line_avoids_medium_confidence_card_but_not_soft_cost():
     assert {p.placement.name for p in plan_with(.3)} == {'lower-center'}
 
 
-def test_accent_color_never_reaches_edge_punctuation():
+def test_edge_punctuation_takes_its_accented_words_color():
     import numpy as np
     from magic_hour_subtitles.core.models import RenderedWord, SubtitleState, FontRole
     from magic_hour_subtitles._5_render.renderer import SubtitleRenderer
     from magic_hour_subtitles._3_creative.typography.typography import measure_text
     template, video, style, layout, _ = fixture()
-    assert style.neutral_accent_punctuation
+    assert not style.neutral_accent_punctuation
     font = str(FONT_REGISTRY[template.preset.hero_font].path)
-    word = RenderedWord('CHANGED.', 900, 500, font_role=FontRole.HIGHLIGHT, scale=1.9,
-                        resolved_font_path=font, resolved_color=style.highlight_color)
-    state = SubtitleState([word], start=0., end=1.)
     size = max(1, round(style.font_size * 1.9))
-    core = measure_text(font, size, 'CHANGED')
-    full = measure_text(font, size, 'CHANGED.')
-    left = 900 - (min(0, full.bbox[0]) + max(full.advance, full.bbox[2])) / 2
-    split = int(left + core.advance)  # first column of the period glyph
 
-    def red_and_white(image):
-        pixels = np.asarray(image)[300:700]
+    def masks(style, text, color):
+        word = RenderedWord(text, 900, 500, font_role=FontRole.HIGHLIGHT, scale=1.9,
+                            resolved_font_path=font, resolved_color=color)
+        pixels = np.asarray(SubtitleRenderer(video, style).render(SubtitleState([word], start=0., end=1.)))[300:700]
         red = (pixels[..., 0] > 200) & (pixels[..., 1] < 80) & (pixels[..., 3] > 200)
         white = (pixels[..., 0] > 200) & (pixels[..., 1] > 200) & (pixels[..., 3] > 200)
         return red, white
 
-    red, white = red_and_white(SubtitleRenderer(video, style).render(state))
-    assert red[:, :split].sum() > 1000          # letters keep the accent
-    assert red[:, split + 2:].sum() == 0        # the period never turns red
-    assert white[:, split + 2:].sum() > 20      # it uses the base white
-    # Historical behavior (flag off) is unchanged: punctuation shares the accent.
-    legacy_red, _ = red_and_white(SubtitleRenderer(video, replace(style, neutral_accent_punctuation=False)).render(state))
-    assert legacy_red[:, split + 2:].sum() > 20
-    # Words without edge punctuation render exactly as before.
-    plain = replace(state, rendered_words=[replace(word, text='CHANGED')])
-    assert (SubtitleRenderer(video, style).render(plain).tobytes()
-            == SubtitleRenderer(video, replace(style, neutral_accent_punctuation=False)).render(plain).tobytes())
+    def columns(text, core):
+        lead = text[:text.index(core)]
+        full = measure_text(font, size, text)
+        left = 900 - (min(0, full.bbox[0]) + max(full.advance, full.bbox[2])) / 2
+        start = int(left + (measure_text(font, size, lead).advance if lead else 0))
+        return start, int(left + measure_text(font, size, lead + core).advance)
+
+    for text in ('COMMON.', 'COMMON?!', '"COMMON."'):
+        start, end = columns(text, 'COMMON')
+        red, white = masks(style, text, style.highlight_color)
+        assert red[:, start + 2:end - 2].sum() > 1000, text  # letters keep the accent
+        assert red[:, end + 2:].sum() > 20, text             # trailing punctuation shares it
+        assert white.sum() == 0, text                        # nothing stays white
+        if text.startswith('"'):
+            assert red[:, :start - 2].sum() > 20, text       # so does a leading quote
+        # Plans sealed with the historical flag still replay white punctuation.
+        legacy_red, legacy_white = masks(replace(style, neutral_accent_punctuation=True), text, style.highlight_color)
+        assert legacy_red[:, end + 2:].sum() == 0 and legacy_white[:, end + 2:].sum() > 20, text
+    # A plain white word's punctuation is unchanged.
+    red, white = masks(style, 'COMMON.', style.font_color)
+    assert red.sum() == 0 and white[:, columns('COMMON.', 'COMMON')[1] + 2:].sum() > 20
 
 
 def test_hanging_phrase_openers_move_forward_without_retiming():

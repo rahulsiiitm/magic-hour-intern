@@ -52,9 +52,9 @@ def apply_template_execution_settings(style, layout, template, video_info=None, 
         # Redline builds land on speech onset, including very short first words.
         # This changes visual reveal only; canonical word times are untouched.
         # Clean type: no outline and no backing box; the existing soft shadow
-        # separates text from the frame.
+        # separates text from the frame. Edge punctuation keeps its word's
+        # color ("COMMON." red, period included).
         style = replace(style, perceptual_word_offset_ms=0,
-                        neutral_accent_punctuation=True,
                         outline_width=0, outline_alpha=0,
                         backplate_enabled=False, backplate_alpha=0)
     if template.stressed_headline_grammar:

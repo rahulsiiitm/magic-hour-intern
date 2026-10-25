@@ -632,7 +632,9 @@ class StyleConfig:
     # Resolved execution intent; historical plans default to ordinary overlay.
     text_blend_mode: str = "normal"
     # Leading/trailing punctuation of an accent-colored word keeps the base
-    # font color ("CHANGED" red, "." white). Historical plans default to off.
+    # font color ("CHANGED" red, "." white). Replay-only: Redline plans sealed
+    # before 2026-10-25 carry True; no template sets it now, so punctuation
+    # takes its word's color. Remove once those saved plans need no replay.
     neutral_accent_punctuation: bool = False
     # Centered dark-glow color; historical plans default to black.
     black_glow_color: tuple[int, int, int] = (0, 0, 0)
