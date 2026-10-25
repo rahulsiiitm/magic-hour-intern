@@ -1041,7 +1041,7 @@ def _resolve_block_characters(run: _PipelineRun, plans, shots, shot_frames, shot
     try:
         crops = decode_crop_frames(run.input_path, timestamps)
         blocks, characters = resolve_block_characters(
-            plans, shots, shot_frames, shot_analyses, run.analyses or (), crops, clip)
+            plans, shots, shot_frames, shot_analyses, crops, clip)
     except (OSError, ImportError) as exc:
         # Offline without cached CLIP weights: never fail the render, the
         # blocks use their shot's color.
@@ -1201,7 +1201,9 @@ def _resolve_caption_prominence(run: _PipelineRun) -> None:
         analyses = run.analyses or ()
         shots = shots_from_analyses(analyses, run.video_info.duration)
         try:
-            shot_frames, shot_masks, shot_analyses = decode_shot_frames(run.input_path, shots, analyses)
+            shot_frames, shot_masks, shot_analyses = decode_shot_frames(
+                run.input_path, shots, analyses,
+                block_times=[(p.caption.start + p.caption.end) / 2 for p in plans])
         except ValueError as exc:
             # The authored accent stays; each block records "no decoded frames".
             warnings.warn(f"Scene accent unavailable; keeping the preset accent: {exc}", RuntimeWarning)

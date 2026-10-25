@@ -78,9 +78,20 @@ final_path = run_pipeline(config)
   remain authoritative; caption wrapping alone never starts a new sentence.
 - **Template:** `caption_style_preset` takes a template id from
   `magic_hour_subtitles/_3_creative/style/template_registry.py:MANUAL_TEMPLATE_IDS`
-  (catalog and status in [TEMPLATES.md](TEMPLATES.md)); all six templates and
-  `normal-subtitle` are final.
+  (catalog and status in [TEMPLATES.md](TEMPLATES.md)). Sara currently seals
+  template revision 4; its color attribution remains under review while its
+  revision 3 typography is accepted. Existing plans retain their sealed revision.
 - **Platform safe areas:** `platform` (`tiktok`, `reels`, `shorts`).
+
+Sara's character-color pass is local and runs independently of `ai_creative`
+and `ai_vision`. An established visible speaker's color takes priority; an
+identified character with no usable color, or ambiguous speaker evidence,
+retains gold. Shot color is used only when no character is identified.
+The optional `speaker-voices` package extra supplies ONNX Runtime; WeSpeaker
+weights and cached CLIP weights must be provisioned separately. Missing voice
+support leaves supplied labels intact; missing CLIP support falls back to shot
+colors. See [Sara](TEMPLATES.md#sara-tscaps-reference-recreation) for model paths,
+color thresholds and remaining acceptance limits.
 
 ### Outputs
 
@@ -91,6 +102,9 @@ final_path = run_pipeline(config)
   (`creative_plan.v1`) with words, timings, typography, placement, approved
   states and source identity. It is the caption metadata and timing contract;
   replaying it through `creative_plan` renders the same approved geometry.
+  Sara also seals its chosen word colors and the `scene_accent`, `characters`
+  and `speaker_voices` safety diagnostics. Replay uses those colors without
+  running character or voice inference again.
 - `<output>.srt` when `export_srt=True`.
 - `<output>.creative/` only when the optional contextual planner (`ai_creative`)
   runs.
@@ -241,7 +255,7 @@ These need HQ's code before an adapter is written; nothing here is implemented.
 5. **Cancellation, retries, timeouts.** `run_pipeline_isolated` provides hard
    limits and cancellation; HQ still needs to choose its job timeout, worker
    concurrency per GPU and retry policy.
-6. **Template exposure.** All six templates are final; HQ chooses which to
-   expose.
+6. **Template exposure.** HQ chooses which templates to expose. Base designs
+   are accepted; Sara revision 4 color attribution remains under review.
 7. **Logging.** HQ can attach a handler to `magic_hour_subtitles`; confirm its
    structured record format and correlation identifiers before writing an adapter.

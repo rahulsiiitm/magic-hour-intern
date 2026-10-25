@@ -1,7 +1,8 @@
 """Deterministic accent color per caption block: character, then shot, then gold.
 
 A block's character (``character_colors.resolve_block_characters``) gives its
-color when known. Otherwise its shot decides: a subject-focused shot
+color when usable. A known neutral/uncertain character or ambiguous speaker
+keeps the authored accent. Only a block without a character uses its shot: a subject-focused shot
 takes its subject's dominant vivid hue, otherwise the scene's dominant vivid
 hue when it covers a meaningful share of the frame. Grey, near-black and
 skin-tone pixels never count. Failing all, the authored accent is kept. Only
@@ -75,7 +76,7 @@ def _subject_mask(analysis, shape, cv2):
     return cv2.resize(union, (shape[1], shape[0]), interpolation=cv2.INTER_NEAREST).astype(bool)
 
 
-def decode_shot_frames(path, shots, analyses=()):
+def decode_shot_frames(path, shots, analyses=(), *, block_times=()):
     """Per shot, RGB frames (SAMPLE_WIDTH wide), subject masks and analyses.
 
     Frames are taken at analysed timestamps inside the shot, so each carries
@@ -91,8 +92,13 @@ def decode_shot_frames(path, shots, analyses=()):
         for start, end in shots:
             inside = [f for f in analyses if start <= f.timestamp < end]
             if inside:
-                picks = sorted({round(k * (len(inside) - 1) / max(1, SAMPLES_PER_SHOT - 1))
-                                for k in range(SAMPLES_PER_SHOT)})
+                picks = {round(k * (len(inside) - 1) / max(1, SAMPLES_PER_SHOT - 1))
+                         for k in range(SAMPLES_PER_SHOT)}
+                # Long shots need evidence at each caption's moment, not only
+                # at the beginning, middle and end of the entire shot.
+                picks.update(min(range(len(inside)), key=lambda i: abs(inside[i].timestamp - t))
+                             for t in block_times if start <= t < end)
+                picks = sorted(picks)
                 points = [(inside[i].timestamp, inside[i]) for i in picks]
             else:
                 points = [(start + (end - start) * (k + 1) / (SAMPLES_PER_SHOT + 1), None)
@@ -234,7 +240,7 @@ def _block_shot(plan, shots):
     """The shot covering most of the block's spoken span."""
     start, end = plan.caption.start, max(plan.caption.end, plan.caption.start + 1e-3)
     overlaps = [max(0., min(end, b) - max(start, a)) for a, b in shots]
-    return int(np.argmax(overlaps))
+    return int(np.argmax(overlaps)) if overlaps and max(overlaps) > 0 else None
 
 
 def apply_scene_accents(plans, shots, shot_frames, authored, shot_masks=None, block_characters=None):

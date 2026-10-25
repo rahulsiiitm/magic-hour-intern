@@ -32,6 +32,7 @@ magic-hour-subtitles = "magic_hour_subtitles.cli:main"
 
 [project.optional-dependencies]
 font-tools = ["fonttools>=4.0"]
+speaker-voices = ["onnxruntime"]
 test = [
     "pytest>=8.0",
 ]

@@ -29,6 +29,10 @@ MIN_EMBED_SECONDS = 1.
 # Average-linkage merge threshold, and the bar for assigning short segments.
 VOICE_MERGE_SIMILARITY = .45
 SHORT_ASSIGN_SIMILARITY = .55
+# A close runner-up means a short segment does not identify one voice.
+SHORT_ASSIGN_MARGIN = .08
+# Interpolation only repairs a local interruption, never a later scene.
+MAX_BRIDGE_GAP_SECONDS = .3
 # A voice heard for less than this in total is not a reliable speaker.
 MIN_VOICE_SECONDS = 2.
 # Kaldi fbank settings of the model's training config (config.yaml).
@@ -89,8 +93,11 @@ def embed(session, samples: np.ndarray) -> np.ndarray:
     feats = fbank(samples)
     if not len(feats):
         raise ValueError("Segment too short to embed")
-    output = session.run(None, {session.get_inputs()[0].name: feats[None]})[0][0]
-    return output / max(float(np.linalg.norm(output)), 1e-9)
+    output = np.asarray(session.run(None, {session.get_inputs()[0].name: feats[None]})[0][0])
+    norm = float(np.linalg.norm(output))
+    if output.ndim != 1 or not np.isfinite(output).all() or norm <= 1e-9:
+        raise ValueError("Invalid voice embedding")
+    return output / norm
 
 
 def speech_segments(words: list[Word]) -> list[tuple[int, int]]:
@@ -110,22 +117,36 @@ def cluster_voices(embeddings: np.ndarray, threshold: float = VOICE_MERGE_SIMILA
 
     ``cannot_link`` holds index pairs (i, j) that may never share a cluster.
     """
-    clusters = [[i] for i in range(len(embeddings))]
+    embeddings = np.asarray(embeddings, dtype=np.float64)
+    if embeddings.ndim != 2 or not np.isfinite(embeddings).all():
+        raise ValueError("Expected finite two-dimensional embeddings")
+    norms = np.linalg.norm(embeddings, axis=1, keepdims=True)
+    if (norms <= 1e-9).any():
+        raise ValueError("Expected nonzero embeddings")
+    embeddings = embeddings / norms
+    clusters = {i: [i] for i in range(len(embeddings))}
     similarity = embeddings @ embeddings.T
+    allowed = np.ones(similarity.shape, dtype=bool)
+    for a, b in cannot_link:
+        allowed[a, b] = allowed[b, a] = False
     while len(clusters) > 1:
-        best, pair = -2., None
-        for a in range(len(clusters)):
-            for b in range(a + 1, len(clusters)):
-                value = float(similarity[np.ix_(clusters[a], clusters[b])].mean())
-                if value > best and not any((i, j) in cannot_link or (j, i) in cannot_link
-                                            for i in clusters[a] for j in clusters[b]):
-                    best, pair = value, (a, b)
-        if best < threshold:
+        active = sorted(clusters)
+        scores = similarity[np.ix_(active, active)]
+        scores = np.where(np.triu(allowed[np.ix_(active, active)], k=1), scores, -np.inf)
+        row, col = np.unravel_index(int(scores.argmax()), scores.shape)
+        if scores[row, col] < threshold:
             break
-        a, b = pair
+        a, b = active[row], active[col]
+        # Average linkage updates by cluster size. No repeated member-pair
+        # scans, and a cannot-link constraint propagates through every merge.
+        merged = (similarity[a] * len(clusters[a]) + similarity[b] * len(clusters[b])) / (
+            len(clusters[a]) + len(clusters[b]))
+        similarity[a, :] = similarity[:, a] = merged
+        allowed[a, :] &= allowed[b, :]
+        allowed[:, a] = allowed[a, :]
         clusters[a] += clusters.pop(b)
     labels = [0] * len(embeddings)
-    for label, members in enumerate(clusters):
+    for label, members in enumerate(clusters.values()):
         for i in members:
             labels[i] = label
     return labels
@@ -135,14 +156,17 @@ def label_speakers(words: list[Word], audio: np.ndarray, session) -> tuple[list[
     """Words with ``speaker_id`` from voice clusters, and a diagnostic report."""
     spans = speech_segments(words)
     long_vectors, long_spans, short = [], [], []
+    span_vectors, span_seconds = {}, {}
     for span in spans:
         start, end = words[span[0]].start, words[span[1] - 1].end
-        clip = audio[max(0, int(start * SAMPLE_RATE)):int(end * SAMPLE_RATE)]
+        clip = audio[max(0, int(start * SAMPLE_RATE)):max(0, int(end * SAMPLE_RATE))]
         try:
             vector = embed(session, clip)
         except ValueError:
             continue
-        if end - start >= MIN_EMBED_SECONDS:
+        span_vectors[span] = vector
+        span_seconds[span] = len(clip) / SAMPLE_RATE
+        if len(clip) / SAMPLE_RATE >= MIN_EMBED_SECONDS:
             long_vectors.append(vector)
             long_spans.append(span)
         else:
@@ -155,7 +179,7 @@ def label_speakers(words: list[Word], audio: np.ndarray, session) -> tuple[list[
     labels = cluster_voices(vectors)
     durations: dict[int, float] = {}
     for span, label in zip(long_spans, labels):
-        durations[label] = durations.get(label, 0.) + words[span[1] - 1].end - words[span[0]].start
+        durations[label] = durations.get(label, 0.) + span_seconds[span]
     kept = sorted({l for l, d in durations.items() if d >= MIN_VOICE_SECONDS},
                   key=lambda l: labels.index(l))
     names = {label: f"voice-{n + 1}" for n, label in enumerate(kept)}
@@ -163,17 +187,30 @@ def label_speakers(words: list[Word], audio: np.ndarray, session) -> tuple[list[
     assigned = {span: names.get(label) for span, label in zip(long_spans, labels)}
     for span, vector in short:
         scores = {label: float(vector @ c / max(float(np.linalg.norm(c)), 1e-9)) for label, c in centroids.items()}
-        best = max(scores, key=scores.get) if scores else None
-        assigned[span] = names[best] if best is not None and scores[best] >= SHORT_ASSIGN_SIMILARITY else None
-    # An uncertain segment between two segments of the same voice is that voice.
+        ranked = sorted(scores, key=lambda label: (-scores[label], label))
+        best = ranked[0] if ranked else None
+        clear = (len(ranked) < 2 or scores[best] - scores[ranked[1]] >= SHORT_ASSIGN_MARGIN)
+        assigned[span] = names[best] if best is not None and clear and scores[best] >= SHORT_ASSIGN_SIMILARITY else None
+    # Bridge only local, acoustically supported uncertainty. The surrounding
+    # speaker cannot erase a different voice (or fabricate a missing embedding).
     ordered = [assigned.get(span) for span in spans]
+    named_centroids = {names[label]: c / max(float(np.linalg.norm(c)), 1e-9)
+                       for label, c in centroids.items()}
     for k in range(1, len(spans) - 1):
-        if ordered[k] is None and ordered[k - 1] is not None and ordered[k - 1] == ordered[k + 1]:
+        local = (words[spans[k][0]].start - words[spans[k - 1][1] - 1].end <= MAX_BRIDGE_GAP_SECONDS
+                 and words[spans[k + 1][0]].start - words[spans[k][1] - 1].end <= MAX_BRIDGE_GAP_SECONDS)
+        vector = span_vectors.get(spans[k])
+        neighbor = ordered[k - 1]
+        supported = (vector is not None and neighbor in named_centroids
+                     and float(vector @ named_centroids[neighbor]) >= SHORT_ASSIGN_SIMILARITY)
+        if (local and supported and ordered[k] is None and neighbor is not None
+                and neighbor == ordered[k + 1]):
             ordered[k] = ordered[k - 1]
     labelled = list(words)
     for (a, b), name in zip(spans, ordered):
         for i in range(a, b):
-            labelled[i] = replace(words[i], speaker_id=name)
+            if words[i].speaker_id is None:
+                labelled[i] = replace(words[i], speaker_id=name)
     report.update(status="labelled", voices={names[l]: round(durations[l], 2) for l in kept},
                   unlabelled_words=sum(w.speaker_id is None for w in labelled))
     return labelled, report

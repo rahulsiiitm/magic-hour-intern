@@ -2,8 +2,8 @@
 
 People are the vision pass's person regions (people only, never products) in
 the frames the scene accent decodes. Their crops, backdrop greyed out, are
-embedded with local CLIP and clustered into characters; two people seen in
-one frame are never one character. Each character gets one color for the
+embedded with local CLIP and clustered into characters; two detector-backed
+faces in one frame prevent their regions from merging. Each character gets one color for the
 whole video: CLIP's color family over their crops (shade measured on their
 own pixels; a dull, graded character may take the family's canonical hue
 when CLIP is steadily sure), else their dominant vivid hue. Two characters
@@ -12,9 +12,11 @@ its voice's character (``Word.speaker_id``) when none is seen; when the
 evidence disagrees the block has no character and its template falls back.
 Deterministic; CLIP weights are read from the local Hugging Face cache only.
 """
+from dataclasses import replace
+
 import numpy as np
 
-from .scene_accent import (HUE_BINS, HUE_NAMES, MIN_VIVID_VALUE, SKIN_MAX_HUE, SKIN_MAX_SATURATION,
+from .scene_accent import (HUE_BINS, HUE_NAMES, SKIN_MAX_HUE, SKIN_MAX_SATURATION,
                            _block_shot, _pixel_channels)
 
 # Characters. Person regions smaller than this share of the picture are
@@ -54,6 +56,10 @@ CHARACTER_DULL_MAX_VIVID_SHARE = .05
 # Replacing measurement with CLIP's guess needs a clearer lead than
 # choosing a shade does (scored on person-only crops).
 CHARACTER_CANONICAL_MIN_PROBABILITY = .45
+# Repeated evidence across cuts may qualify at a lower score, while keeping
+# the same family-vote, margin and dull-pixel requirements.
+CHARACTER_REPEATED_MIN_PROBABILITY = .4
+CHARACTER_REPEATED_MIN_SHOTS = 3
 CHARACTER_CANONICAL_MIN_MARGIN = .25
 # ...and at least this share of their crops must each name that family.
 CHARACTER_CANONICAL_MIN_VOTE_SHARE = .6
@@ -70,9 +76,9 @@ CLIP_NEUTRAL_PROMPT = "a person dressed in black, white or grey"
 
 
 def block_speaker(plan):
-    """The voice speaking most of a block's words, or None."""
+    """One uncontradicted voice covering a majority of the block, or None."""
     voices = [w.speaker_id for w in plan.caption.words if w.speaker_id is not None]
-    return max(sorted(set(voices)), key=voices.count) if voices else None
+    return voices[0] if len(set(voices)) == 1 and len(voices) > len(plan.caption.words) / 2 else None
 
 
 def _person_components(analysis, shape):
@@ -157,12 +163,21 @@ def decode_crop_frames(path, timestamps, width=CROP_FRAME_WIDTH):
 def _face_mask(analysis, shape):
     """Detected face boxes, enlarged by FACE_MARGIN on each side, at frame size."""
     mask = np.zeros(shape, bool)
-    for left, top, right, bottom in getattr(analysis, "face_boxes", ()) or ():
+    for left, top, right, bottom in _detected_faces(analysis):
         dx, dy = (right - left) * FACE_MARGIN, (bottom - top) * FACE_MARGIN
         x0, x1 = int(max(0., left - dx) * shape[1]), int(np.ceil(min(1., right + dx) * shape[1]))
         y0, y1 = int(max(0., top - dy) * shape[0]), int(np.ceil(min(1., bottom + dy) * shape[0]))
         mask[y0:y1, x0:x1] = True
     return mask
+
+
+def _detected_faces(analysis):
+    """Detector-backed faces, excluding occupancy's protective head guesses.
+
+    ``face_boxes`` also contains upper-person fallbacks over hands and arms.
+    They protect placement, but cannot prove two people are on screen.
+    """
+    return tuple(e.box for e in getattr(analysis, "face_directions", ()) or ())
 
 
 def _hue_distance(a, b):
@@ -207,8 +222,14 @@ def _character_color(people, families):
         # too; one confident crop cannot carry a guess.
         votes = float((families.argmax(axis=1) == ranked[0]).mean())
         record["family_vote_share"] = round(votes, 3)
+        # Repeated observations across cuts can support a dull character
+        # whose family score is just below the single-view confidence gate.
+        repeated = (len({p.get("shot") for p in people}) >= CHARACTER_REPEATED_MIN_SHOTS
+                    and len({(p.get("shot"), p.get("frame")) for p in people}) >= CHARACTER_MIN_APPEARANCES)
+        probability_floor = (CHARACTER_REPEATED_MIN_PROBABILITY if repeated
+                             else CHARACTER_CANONICAL_MIN_PROBABILITY)
         if (vivid_share <= CHARACTER_DULL_MAX_VIVID_SHARE and votes >= CHARACTER_CANONICAL_MIN_VOTE_SHARE
-                and probs[ranked[0]] >= CHARACTER_CANONICAL_MIN_PROBABILITY
+                and probs[ranked[0]] >= probability_floor
                 and probs[ranked[0]] - probs[ranked[1]] >= CHARACTER_CANONICAL_MIN_MARGIN):
             return [(float(centre), "character_canonical",
                      f"CLIP sees {top} ({probs[ranked[0]]:.2f}); too dull to measure, canonical {top}")], record
@@ -267,22 +288,22 @@ def _frame_people(frame, analysis, large):
         # A face centre inside the region: a whole person, not a hand or arm.
         faced = any(region[min(frame.shape[0] - 1, int((t + b) / 2 * frame.shape[0])),
                            min(frame.shape[1] - 1, int((l + r) / 2 * frame.shape[1]))]
-                    for l, t, r, b in getattr(analysis, "face_boxes", ()) or ())
+                    for l, t, r, b in _detected_faces(analysis))
         found.append(dict(component=int(component), crop=np.ascontiguousarray(crop), faced=faced,
                           counts=np.bincount(bins[chosen], minlength=HUE_BINS).astype(float),
                           sin=sin, cos=cos, pixels=int(inside.sum()), hues=hue[mild] * 2.))
     return found
 
 
-def resolve_block_characters(plans, shots, shot_frames, shot_analyses, analyses, crop_frames, clip):
+def resolve_block_characters(plans, shots, shot_frames, shot_analyses, crop_frames, clip):
     """Who each block belongs to, by look and voice, and that character's color.
 
     People are the vision pass's person regions in the decoded frames;
     ``clip`` (a ClipCharacterModel) embeds their crops (from ``crop_frames``,
     {timestamp: RGB}) and the crops are clustered into characters. A block
-    belongs to its voice's character (the character most often speaking when
-    that voice is heard) or else to the speaking character on screen in its
-    shot. Returns (per-block dict or None, {character: report}).
+    belongs first to an established colored character seen speaking, then
+    to its voice's character, then to whoever is seen. Conflicting established
+    identities abstain. Returns (per-block dict or None, {character: report}).
     """
     people = []
     for shot, (frames, frame_analyses) in enumerate(zip(shot_frames, shot_analyses, strict=True)):
@@ -301,12 +322,13 @@ def resolve_block_characters(plans, shots, shot_frames, shot_analyses, analyses,
     clusters = sorted(_cluster(embeddings, CHARACTER_SIMILARITY, together), key=min)
     member_of = {i: n for n, members in enumerate(clusters) for i in members}
     by_place = {(p["shot"], p["frame"], p["component"]): i for i, p in enumerate(people)}
-    seen_people = _speaking_people(plans, shots, shot_frames, shot_analyses, analyses, by_place)
+    seen_people = _speaking_people(plans, shots, shot_frames, shot_analyses, by_place, member_of)
     # One person framed differently (close-up, wide) can form two clusters:
-    # clusters heard in the same voice that never share a frame and already
-    # read as the same color are merged. Voices blur under music, so a shared
-    # voice alone never merges two looks (Spider-Man and Hulk).
-    frames_of = [{(people[i]["shot"], people[i]["frame"]) for i in members} for members in clusters]
+    # clusters heard in the same voice that already read as the same color
+    # may merge unless two faced people prove they are different. Disconnected
+    # hands can share a frame with their owner's body. A shared voice alone
+    # never merges two looks (Spider-Man and Hulk).
+    members_of = [set(members) for members in clusters]
     first_hue = []
     for members in clusters:
         candidates, _ = _character_color([people[i] for i in members], families[members])
@@ -328,9 +350,11 @@ def resolve_block_characters(plans, shots, shot_frames, shot_analyses, analyses,
             a, b = root(ranked[0]), root(other)
             same_color = (first_hue[a] is not None and first_hue[b] is not None
                           and _hue_distance(first_hue[a], first_hue[b]) < SPEAKER_MIN_HUE_SEPARATION)
-            if a != b and same_color and not frames_of[a] & frames_of[b]:
+            incompatible = any((i, j) in together or (j, i) in together
+                               for i in members_of[a] for j in members_of[b])
+            if a != b and same_color and not incompatible:
                 parent[b] = a
-                frames_of[a] |= frames_of[b]
+                members_of[a] |= members_of[b]
     grouped = {}
     for n, members in enumerate(clusters):
         grouped.setdefault(root(n), []).extend(members)
@@ -340,7 +364,8 @@ def resolve_block_characters(plans, shots, shot_frames, shot_analyses, analyses,
     characters, taken = {}, []
     for members in sorted(clusters, key=lambda m: -sum(people[i]["pixels"] for i in m)):
         candidates, record = _character_color([people[i] for i in members], families[members])
-        record.update(appearances=len(members), shots=sorted({people[i]["shot"] for i in members}))
+        record.update(appearances=len({(people[i]["shot"], people[i]["frame"]) for i in members}),
+                      shots=sorted({people[i]["shot"] for i in members}))
         pick = next((c for c in candidates
                      if all(_hue_distance(c[0], t) >= SPEAKER_MIN_HUE_SEPARATION for t in taken)), None)
         if pick is None:
@@ -397,7 +422,7 @@ def resolve_block_characters(plans, shots, shot_frames, shot_analyses, analyses,
     return blocks, characters
 
 
-def _speaking_people(plans, shots, shot_frames, shot_analyses, analyses, by_place):
+def _speaking_people(plans, shots, shot_frames, shot_analyses, by_place, member_of):
     """Per block, the index (into ``by_place`` values) of the person seen speaking it, or None."""
     seen = []
     for plan in plans:
@@ -405,32 +430,54 @@ def _speaking_people(plans, shots, shot_frames, shot_analyses, analyses, by_plac
         votes = []
         if shot is not None:
             start, end = plan.caption.start, plan.caption.end
-            block_analyses = [f for f in analyses if start <= f.timestamp <= end
-                              and shots[shot][0] <= f.timestamp < shots[shot][1]] or [
-                f for f in shot_analyses[shot] if f is not None]
             # The block's own moment: the shot's frames nearest its words
             # (a long shot may cut between people without a detected cut).
             pairs = list(enumerate(zip(shot_frames[shot], shot_analyses[shot], strict=True)))
             timed = [(abs(a.timestamp - (start + end) / 2), i) for i, (_, a) in pairs if a is not None]
             nearest = min((d for d, _ in timed), default=None)
-            near = {i for d, i in timed if d <= nearest + BLOCK_FRAME_SLACK_SECONDS}
+            near = {i for d, i in timed if d <= nearest + BLOCK_FRAME_SLACK_SECONDS
+                    and start - BLOCK_FRAME_SLACK_SECONDS <= shot_analyses[shot][i].timestamp
+                    <= end + BLOCK_FRAME_SLACK_SECONDS}
             for index, (frame, analysis) in pairs:
                 if index in near:
-                    component, _ = speaking_component(analysis, block_analyses, frame.shape[:2])
+                    component, _ = speaking_component(analysis, frame.shape[:2])
                     if (shot, index, component) in by_place:
                         votes.append(by_place[(shot, index, component)])
-        # Votes are person indices; the earliest-seen of the most voted wins.
-        seen.append(max(sorted(set(votes)), key=votes.count) if votes else None)
+        # Detections have a different index in every frame. Vote by identity,
+        # not detection index; a tie is insufficient evidence of a speaker.
+        identities = [member_of[i] for i in votes]
+        winner = max(set(identities), key=identities.count) if identities else None
+        seen.append(next((i for i in votes if member_of[i] == winner), None)
+                    if winner is not None and identities.count(winner) > len(identities) / 2 else None)
     return seen
 
 
-def speaking_component(analysis, block_analyses, shape):
+def speaking_component(analysis, shape):
     """The speaking person's component label in one frame: (label or None, evidence)."""
-    from ..placement.podcast_placement import resolve_active_speaker
+    from ..placement.podcast_placement import derive_face_bands, measure_box_motion, resolve_active_speaker
     labels, components = _person_components(analysis, shape)
     if not components:
         return None, "no person in frame"
-    state = resolve_active_speaker(block_analyses, None) if block_analyses else None
+    # Face coordinates and motion must belong to this detection frame. A
+    # median face from other moments can land on a listener after a pan/cut.
+    observed = replace(analysis, face_boxes=_detected_faces(analysis)) if analysis is not None else None
+    if observed is not None and len(observed.face_boxes) > 1:
+        # The placement resolver groups faces into screen-left/right bands.
+        # Identity needs individual faces, including two on the same side.
+        def mouth_activity(box):
+            bands = derive_face_bands(box)
+            mouth = measure_box_motion(observed.motion_map, bands.mouth_band)
+            # Whole-face motion (nodding, camera motion) is not evidence of
+            # speaking. Require motion localized around the mouth.
+            face = measure_box_motion(observed.motion_map, bands.face_core)
+            return max(0., mouth - face)
+
+        ranked = sorted(((mouth_activity(box), box) for box in observed.face_boxes),
+                        key=lambda row: -row[0])
+        if ranked[0][0] <= ranked[1][0] * 1.25 + .005:
+            return None, "multiple detected faces, speaker unclear"
+        observed = replace(observed, face_boxes=(ranked[0][1],))
+    state = resolve_active_speaker([observed], None) if observed is not None else None
     if state is not None and state.face_box is not None and state.speaker_id in ("left", "right", "center"):
         x = min(shape[1] - 1, int((state.face_box[0] + state.face_box[2]) / 2 * shape[1]))
         y = min(shape[0] - 1, int((state.face_box[1] + state.face_box[3]) / 2 * shape[0]))

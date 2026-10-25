@@ -3,7 +3,7 @@ import colorsys
 
 import numpy as np
 
-from magic_hour_subtitles.core.models import Caption, Word, ResolvedWordStyle, ResolvedCaptionLine, FrameAnalysis
+from magic_hour_subtitles.core.models import Caption, Word, ResolvedWordStyle, ResolvedCaptionLine, FrameAnalysis, FaceDirectionEvidence
 from magic_hour_subtitles._3_creative.planning.caption_analysis import analyze_captions
 from magic_hour_subtitles._3_creative.palette.scene_accent import (
     apply_scene_accents, resolve_shot_accent, shots_from_analyses)
@@ -167,6 +167,9 @@ def test_decode_uses_analysed_frames_and_masks(tmp_path):
     assert [a.timestamp for a in used[0]] == [.2, .8, 1.1]
     accent, reason = resolve_shot_accent(frames[0], GOLD, masks[0])
     assert reason['source'] == 'subject' and reason['subject_hue'] == 'red'
+    # A caption between the three shot samples gets its own nearby frame.
+    _, _, nearby = decode_shot_frames(path, [(0., 2.)], analyses, block_times=[.5, .51])
+    assert [a.timestamp for a in nearby[0]] == [.2, .5, .8, 1.1]
 
 
 
@@ -182,7 +185,8 @@ def two_person_shot(left_rgb, right_rgb, speaking='right'):
     lips = (slice(3, 4), slice(2, 5)) if speaking == 'left' else (slice(3, 4), slice(11, 14))
     motion[lips] = 255
     faces = ((.1, .2, .35, .45), (.65, .2, .9, .45))
-    analyses = [FrameAnalysis(t, 0, 16, 9, person, None, motion, face_boxes=faces) for t in (.2, .5, .8)]
+    analyses = [FrameAnalysis(t, 0, 16, 9, person, None, motion, face_boxes=faces,
+                              face_directions=tuple(FaceDirectionEvidence(box, 'front', .95) for box in faces)) for t in (.2, .5, .8)]
     return [image] * 3, analyses
 
 
@@ -229,10 +233,9 @@ def by_channel(e):
 
 def characters_for(plans, shots, shot_frames, shot_analyses, clip):
     from magic_hour_subtitles._3_creative.palette.character_colors import resolve_block_characters
-    analyses = [a for shot in shot_analyses for a in shot if a is not None]
     crops = {a.timestamp: np.repeat(np.repeat(f, 3, 0), 3, 1)
              for frames, shot in zip(shot_frames, shot_analyses) for f, a in zip(frames, shot) if a is not None}
-    return resolve_block_characters(plans, shots, shot_frames, shot_analyses, analyses, crops, clip)
+    return resolve_block_characters(plans, shots, shot_frames, shot_analyses, crops, clip)
 
 
 def test_character_color_follows_the_speaking_person_and_their_voice():
@@ -265,6 +268,27 @@ def test_dull_character_takes_its_clip_family_and_grey_stays_gold():
     blocks, _ = characters_for(plans, [(0., 1.)], [frames], [analyses], FakeClip(by_channel))
     _, records = apply_scene_accents(plans, [(0., 1.)], [frames], GOLD, block_characters=blocks)
     assert blocks[0]['hue'] is None and records[0]['source'] == 'fallback'
+
+
+def test_repeated_dull_character_family_survives_moderate_confidence():
+    from magic_hour_subtitles._3_creative.palette.character_colors import _character_color
+
+    people = [dict(shot=i // 2, frame=i, counts=np.zeros(12), sin=np.zeros(12),
+                   cos=np.zeros(12), pixels=100, hues=np.array([])) for i in range(6)]
+    # Green family, strong lead, but below the ordinary .45 cutoff.
+    scores = np.full((6, 9), .061)
+    scores[:, 3] = .424
+    scores[:, 8] = .149
+    candidates, _ = _character_color(people, scores)
+    assert candidates[0][:2] == (120., 'character_canonical')
+    # Repeated samples from one shot cannot relax the confidence gate.
+    assert not _character_color([dict(p, shot=0) for p in people], scores)[0]
+    # Repeated shots cannot rescue a weak family lead or conflicting pixels.
+    scores[:, 8] = .25
+    assert not _character_color(people, scores)[0]
+    scores[:, 8] = .149
+    conflicting = [dict(p, counts=np.ones(12)) for p in people]
+    assert not _character_color(conflicting, scores)[0]
 
 
 def test_block_without_character_uses_its_shot():
@@ -339,7 +363,118 @@ def test_two_regions_without_faces_may_be_one_person():
     from dataclasses import replace
     # Two hands of one presenter (no faces): separate regions, same look.
     frames, analyses = two_person_shot((200, 20, 25), (205, 22, 27), speaking='right')
-    analyses = [replace(a, face_boxes=()) for a in analyses]
+    analyses = [replace(a, face_boxes=(), face_directions=()) for a in analyses]
     plans = voiced_plans([('voice-1', 0.)])
     _, characters = characters_for(plans, [(0., 1.)], [frames], [analyses], FakeClip(by_channel))
     assert len(characters) == 1
+
+
+def test_speaker_votes_count_characters_across_frames(monkeypatch):
+    from dataclasses import replace
+    import magic_hour_subtitles._3_creative.palette.character_colors as cc
+    images, analyses = two_person_shot((40, 110, 230), (200, 20, 25))
+    analyses = [replace(a, timestamp=t) for a, t in zip(analyses, (.2, .5, .8))]
+    # First frame votes blue; the next two vote red. Detection ids are distinct.
+    components = iter([1, 2, 2])
+    monkeypatch.setattr(cc, 'speaking_component', lambda *args: (next(components), 'test'))
+    places = {(0, 0, 1): 0, (0, 1, 2): 1, (0, 2, 2): 2}
+    result = cc._speaking_people(voiced_plans([(None, 0.)]), [(0., 1.)], [images], [analyses],
+                                 places, {0: 0, 1: 1, 2: 1})
+    assert result == [1]
+
+
+def test_speaker_vote_tie_does_not_claim_a_character(monkeypatch):
+    import magic_hour_subtitles._3_creative.palette.character_colors as cc
+    images, analyses = two_person_shot((40, 110, 230), (200, 20, 25))
+    components = iter([1, 2])
+    monkeypatch.setattr(cc, 'speaking_component', lambda *args: (next(components), 'test'))
+    places = {(0, 0, 1): 0, (0, 1, 2): 1}
+    assert cc._speaking_people(voiced_plans([(None, 0.)]), [(0., 1.)], [images[:2]],
+                               [analyses[:2]], places, {0: 0, 1: 1}) == [None]
+
+
+def test_distant_frame_cannot_identify_a_blocks_speaker():
+    from dataclasses import replace
+    import magic_hour_subtitles._3_creative.palette.character_colors as cc
+    images, analyses = two_person_shot((40, 110, 230), (200, 20, 25))
+    analyses = [replace(a, timestamp=a.timestamp + 8) for a in analyses]
+    places = {(0, i, component): i * 2 + component for i in range(3) for component in (1, 2)}
+    identities = {value: value % 2 for value in places.values()}
+    assert cc._speaking_people(voiced_plans([(None, 0.)]), [(0., 10.)], [images], [analyses],
+                               places, identities) == [None]
+
+
+def test_only_nearby_shot_is_used_for_a_block():
+    from magic_hour_subtitles._3_creative.palette.scene_accent import _block_shot
+    assert _block_shot(voiced_plans([(None, 4.)])[0], [(0., 1.), (6., 7.)]) is None
+
+
+def test_speaker_face_coordinates_come_from_the_current_frame():
+    from dataclasses import replace
+    from magic_hour_subtitles._3_creative.palette.character_colors import speaking_component
+    _, analyses = two_person_shot((40, 110, 230), (200, 20, 25), speaking='left')
+    current = replace(analyses[-1], face_boxes=(analyses[-1].face_boxes[1],),
+                      face_directions=(analyses[-1].face_directions[1],),
+                      motion_map=np.zeros_like(analyses[-1].motion_map))
+    component, _ = speaking_component(current, (90, 160))
+    assert component == 2
+
+
+def test_protective_head_fallbacks_do_not_split_one_person():
+    from dataclasses import replace
+    # Occupancy protects both hands as possible heads; neither is a detected face.
+    images, analyses = two_person_shot((200, 20, 25), (205, 22, 27))
+    analyses = [replace(a, face_directions=()) for a in analyses]
+    _, characters = characters_for(voiced_plans([('voice-1', 0.)]), [(0., 1.)],
+                                    [images], [analyses], FakeClip(by_channel))
+    assert len(characters) == 1
+    assert next(iter(characters.values()))['appearances'] == 3
+
+
+def test_two_faces_on_the_same_side_need_individual_motion_evidence():
+    from dataclasses import replace
+    from magic_hour_subtitles._3_creative.palette.character_colors import speaking_component
+    people = np.zeros((90, 160), np.uint8)
+    people[10:80, 8:25] = 255
+    people[10:80, 30:65] = 255
+    boxes = ((.05, .1, .15, .3), (.2, .1, .4, .3))
+    analysis = FrameAnalysis(.5, 0, 160, 90, people, None, np.zeros_like(people), face_boxes=boxes,
+                            face_directions=tuple(FaceDirectionEvidence(b, 'front', .95) for b in boxes))
+    assert speaking_component(analysis, (90, 160))[0] is None
+    motion = np.zeros_like(people)
+    motion[22:27, 36:57] = 255
+    speaking = replace(analysis, motion_map=motion)
+    assert speaking_component(speaking, (90, 160))[0] == 2
+
+
+def test_mixed_or_mostly_unknown_block_does_not_claim_one_voice():
+    from dataclasses import replace
+    from magic_hour_subtitles._3_creative.palette.character_colors import block_speaker
+    plan = voiced_plans([('voice-1', 0.)])[0]
+    for labels in [('voice-1', 'voice-2'), ('voice-1', None), (None, None)]:
+        caption = Caption([replace(w, speaker_id=v) for w, v in zip(plan.caption.words, labels)])
+        assert block_speaker(replace(plan, caption=caption)) is None
+    assert block_speaker(plan) == 'voice-1'
+
+
+def test_nodding_listener_does_not_beat_local_mouth_motion():
+    from dataclasses import replace
+    from magic_hour_subtitles._3_creative.palette.character_colors import speaking_component
+    images, analyses = two_person_shot((40, 110, 230), (200, 20, 25))
+    # Work at a finer map so mouth-only motion can be separated from a head nod.
+    import cv2
+    person = cv2.resize(analyses[0].person_map, (160, 90), interpolation=cv2.INTER_NEAREST)
+    motion = np.zeros((90, 160), np.uint8)
+    motion[18:41, 16:56] = 255  # left listener's entire face moves
+    motion[33:40, 112:137] = 180  # right speaker's mouth moves
+    current = replace(analyses[0], person_map=person, motion_map=motion,
+                      map_width=160, map_height=90)
+    assert speaking_component(current, (90, 160))[0] == 2
+
+
+def test_shared_camera_motion_does_not_identify_a_speaker():
+    from dataclasses import replace
+    from magic_hour_subtitles._3_creative.palette.character_colors import speaking_component
+    _, analyses = two_person_shot((40, 110, 230), (200, 20, 25))
+    current = replace(analyses[0], motion_map=np.full_like(analyses[0].motion_map, 180))
+    assert speaking_component(current, (90, 160))[0] is None

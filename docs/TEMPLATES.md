@@ -1,8 +1,8 @@
 # Current caption templates
 
 NORMAL is a product mode. CREATIVE supports six manual templates, all offered in
-Studio and the CLI, all final. Auto Designer
-is not implemented. Classification supplies context, not manual design selection.
+Studio and the CLI. Their base designs are final; Sara's revision 4 color
+attribution remains under review. Auto Designer is not implemented. Classification supplies context, not manual design selection.
 The public renderer-generation selector has been removed.
 
 Manual templates intentionally use their own keyword/emphasis rules and bypass
@@ -14,7 +14,7 @@ for model routing and the expected diagnostics.
 |---|---|---|
 | `normal-subtitle` | Restrained body typography in bundled Inter SemiBold at fixed phone-readable sizes (5% portrait / 6.7% landscape, version 2); conventional safe placement | Stable: conventional Normal mode |
 | `redline_kinetic` | Subject-aware placement, kinetic support/hero treatment and red accent | Final: revision 8 rechecked against founder review clips and accepted (2026-10-20) |
-| `sara` | tscaps Sara recreation: IM Fell English with Champagne Gold editorial accent, crisp drop shadow, balanced rows, per-word fade | Final: revision 3 design accepted and finalized |
+| `sara` | tscaps Sara recreation: IM Fell English with character/scene accents, crisp drop shadow, balanced rows, per-word fade | Revision 3 typography final; revision 4 color attribution pending cross-video acceptance |
 | `milo` | tscaps Milo recreation: Larger Lobster support (solid white) around a solid white Anton anchor keyword; landscape face-side composition | Final: founder readability recommendations addressed and accepted (2026-10-20) |
 | `ezra` | tscaps Ezra recreation: left-aligned Inter lines around one isolated Playfair Display word; landscape face-side composition | Final: founder readability recommendations addressed and accepted (2026-10-20) |
 | `glow_script` | VEED glow + script word recreation: white Inter Bold line with black halo bloom and legible Dancing Script Bold hero word | Final: revision 2 Dancing Script typography accepted and finalized |
@@ -26,7 +26,7 @@ has known unresolved behavior failures. These labels do not certify every input.
 
 `style/template_registry.py` owns identity, revisions, product labels,
 placement vocabulary, composition and motion. `MANUAL_TEMPLATE_IDS` is the one
-list Studio and the CLI offer; all six templates are final. The internal split
+list Studio and the CLI offer. The internal split
 into `LAUNCH_TEMPLATE_IDS` (the original Redline/Sara pair) and
 `EXPERIMENTAL_TEMPLATE_IDS` only scopes launch-pair rules such as margins. Landscape face-side templates are placed by
 the grammar planner `template_adaptation.landscape_face_side_planner` returns,
@@ -253,7 +253,8 @@ engineering needed to run on real speech is added.
 every word, 4.92% of frame height (`4.92cqh`) in portrait, -0.048em tracking,
 white, no outline. Landscape uses 6.86% of frame height: the V3 profile's
 landscape/portrait height proportion (.060/.043) applied to the reference, so
-1080p landscape text is about 74 px instead of 53 px. Selected words are lifted 1.4x in the same face with Champagne Gold `#E5C378` emphasis (the
+1080p landscape text is about 74 px instead of 53 px. Selected words are lifted
+1.4x in the same face, with Champagne Gold `#E5C378` as the authored fallback (the
 reference's `.emphasis/.accent/.entity` tags). Tags come from the existing
 shared content-word ranking and two-phrase cadence: at least one meaningful
 accent per two consecutive blocks when content is available. Role/identity and
@@ -262,8 +263,16 @@ and two-second spacing no longer suppress these subjects; tscaps assigns tags
 with an LLM or by hand. Smart punctuation renders
 curly apostrophes/quotes, ellipses and em dashes (display only).
 
-**Shadow and accent.** The accepted Sara preset uses Champagne Gold emphasis
-and a crisp black shadow (alpha 220, offset 0.035em, blur 0.065em).
+**Shadow and accent.** Sara retains the accepted crisp black shadow (alpha
+220, offset 0.035em, blur 0.065em). Revision 4 recolors selected accent words;
+Champagne Gold remains the preset and fallback color.
+
+**Color acceptance status.** Revision 4 remains under review. Hand-only
+regions can acquire a character color, and the same animated lead can split
+into different identities across shots. Conflicting voice associations can
+also leave a visible colored speaker on gold. Cross-video identity accuracy
+remains an acceptance requirement; the accepted revision 3 typography is
+unchanged.
 
 **Character and scene accent (revision 4).** Accent words take the color of
 the character who speaks the block, else of the block's shot. Characters
@@ -273,35 +282,48 @@ flag `character_colors`), shot colors and the final per-block choice from
 enables them. Deterministic, local, no network.
 
 *Voices.* Before segmentation, words are labelled by voice
-(`_2_speech/speaker_voices.py`): continuous speech (gaps under .3 s, at most
+(`_2_speech/speaker_voices.py`) only when all input words lack speaker labels;
+supplied labels remain authoritative. Continuous speech (gaps under .3 s, at most
 4 s) of at least 1 s is fingerprinted with the local WeSpeaker ResNet34 model
 (VoxCeleb, `Wespeaker/wespeaker-voxceleb-resnet34-LM`, CC-BY-4.0, ONNX on CPU,
 file under `assets/models/wespeaker-voxceleb-resnet34-LM/`, not tracked) on
 Kaldi 80-bin log-mel features, and fingerprints are clustered by average
 cosine similarity (merge at .45). Shorter speech joins a voice only at .55
-similarity; an uncertain stretch between two stretches of the same voice
-takes that voice; a voice heard under 2 s in total is dropped. Words get
+similarity and a .08 lead over the next voice; an uncertain stretch between
+two stretches of the same voice takes that voice only when both adjacent gaps
+are at most .3 s and the segment acoustically matches that voice. A voice
+heard under 2 s in total is dropped. Words get
 `speaker_id` "voice-1", "voice-2", ...; supplied labels are kept. Blocks then
-end at every speaker turn, so one caption never mixes voices. Without the
+end at every known speaker turn, including a turn separated by unknown
+words. Caption merging and phrase repair preserve those boundaries. A block
+claims a voice only when one uncontradicted label covers more than half its
+words; unknown words never turn a minority label into a confident identity. Without the
 model or audio, labels stay unset (warning, `speaker_voices` diagnostic).
+Short audio is judged by decoded sample duration; invalid model embeddings
+are rejected. Clustering uses exact size-weighted average-linkage updates
+with cannot-link constraints propagated through merges.
 
 *Characters, one color each.* People are the vision pass's person regions
-(people only, never products; under 3% of the picture ignored) in up to
-three analysed frames per shot. Their crops, from 448 px frames with the
+(people only, never products; under 3% of the picture ignored) in three
+representative analysed frames per shot plus the analysed frame nearest each
+caption midpoint. This avoids applying distant evidence throughout long shots.
+Their crops, from 448 px frames with the
 backdrop inside the box greyed out, are embedded with the local CLIP model
 (`openai/clip-vit-base-patch32`, local Hugging Face cache only) and clustered
 (average cosine similarity .8) into characters, so Spider-Man in a dark shot
 and in a bright one is one character; two people (each region holding a
 detected face) seen in the same frame are never one character, however
 alike, while face-less parts of one person (two hands) may still join. Clusters heard in the same voice that
-never share a frame and already read as the same color (within 30°) are one
-person framed differently and are merged; a shared voice alone never merges
+already read as the same color (within 30°) are one person framed differently
+and may merge unless two faced people in one frame prove they are distinct;
+a shared voice alone never merges
 two looks. A character's color comes first from CLIP's color family over
 all their crops ("a person in red", ..., or "a person dressed in black,
 white or grey"): when the family's mean probability is at least .3 and leads
 by .08, the shade is the mean hue of their mildly chromatic pixels (saturation
 60+, chroma 16+) within 40° of the family when those cover 5% of their
-pixels; a dull character (at most 5% vivid) with the family at .45 or more,
+pixels; a dull character (at most 5% vivid) with the family at .45 or more
+(.4 across at least three shots and four distinct frames),
 leading by .25, and named by at least 60% of their crops one by one (a
 stability rule: one confident crop cannot carry the guess), takes the
 family's canonical hue (graded olive-lit green
@@ -310,16 +332,26 @@ sure of "black, white or grey" (leading by .08) means no color of their own
 (vivid pixels inside the padded region are surroundings). Without a
 confident family, their dominant vivid hue (30° bins scored with their two
 neighbours) must cover 15% of their pixels.
-Detected face boxes (enlarged 15% per side) are left out, and warm hues
-(under 50°) count only when strongly saturated, so dim skin and hair never
+Detector-backed face boxes (`face_directions`, enlarged 15% per side) are
+left out. The broader `face_boxes` includes protective head fallbacks over
+hands and arms; those remain in placement safety but never prove a separate
+character or a speaking face. Warm hues (under 50°) count only when strongly saturated, so dim skin and hair never
 become a color. Characters are decided strongest evidence first and never
 take a hue within 30° of another's.
 
 *Who speaks a block.* The speaking person on screen is voted from the shot
-frames nearest the block's midpoint (within .5 s of the nearest): the face
+frames nearest the block's midpoint (within .5 s of the nearest and no more
+than .5 s outside its spoken interval): the face
 the existing active-speaker logic picks (single face, or the one with
-clearly more lip motion), else the only person in frame. A voice belongs to
-the character seen speaking at least two of its blocks and 60% of the
+clearly more lip motion), else the only person in frame. Face coordinates and
+motion come from that
+frame, rather than a median box from another moment. Votes count character
+identities across frames; only a strict majority identifies the visible
+speaker. Multiple faces are scored individually, including faces on the same
+side of the frame. Mouth activity is measured relative to whole-face motion
+so a nodding listener or shared camera movement does not win merely by moving
+more. Tied or insufficient local mouth motion stays unknown. Appearances count distinct
+frames, not disconnected body parts. A voice belongs to the character seen speaking at least two of its blocks and 60% of the
 blocks where a speaker is seen. A block belongs to an established colored
 character seen speaking it (seen in at least four frames), else to its
 voice's character (lines spoken off screen), else to whoever is seen. When
@@ -327,16 +359,26 @@ the block's voice is seen at least as often as a different established
 character (a line heard over another character's shot), the block claims no
 character and stays Champagne Gold rather than take a wrong color.
 
-*Cost and offline behaviour.* CLIP ViT-B/32 (about 600 MB) loads once per
+*Model requirements and offline behaviour.* Install the optional voice runtime
+with `python -m pip install -e ".[speaker-voices]"`. This supplies ONNX Runtime;
+model weights are separate. Provision WeSpeaker at
+`assets/models/wespeaker-voxceleb-resnet34-LM/voxceleb_resnet34_LM.onnx`
+and CLIP `openai/clip-vit-base-patch32` in the local Hugging Face cache before
+rendering. No voice or CLIP weights are bundled with the Python package or
+downloaded by these passes. These local passes run even when contextual
+`ai_creative` and `ai_vision` are disabled.
+
+CLIP ViT-B/32 loads once per
 render from the local Hugging Face cache (`~/.cache/huggingface/hub`) with
-`local_files_only`, so nothing is downloaded at render time; on CPU loading
-takes a few seconds and each person crop about 20 ms (`characters`
-diagnostic: `model_load_seconds`, `crops`, `elapsed_seconds`). Without the
+`local_files_only`, so nothing is downloaded at render time. CPU cost depends
+on crop count and hardware (`characters` diagnostic: `model_load_seconds`,
+`crops`, `elapsed_seconds`). Without the
 cached weights (or without `transformers`) the render warns, records
 `characters.status = "unavailable"` and every block uses its shot color.
 The WeSpeaker voice model is likewise read only from `assets/models/`.
 
 *Block order.*
+
 1. *Character:* the block's character's color, in any shot. A character
    without its own color stays Champagne Gold, never borrowing another's.
 2. *No character:* the block's shot decides. Grey, near-black (or
@@ -352,15 +394,25 @@ Every hue becomes an HLS accent at saturation .88 and lightness .60, raised
 in .04 steps to at most .76 until it reads at 3:1 against the
 shadow-darkened caption band and 1.5:1 against the raw band (frame x 20-80%,
 y 45-85%) of the block's shot; an unreadable character hue gives gold, an
-unreadable shot hue falls to the next step. Color is constant within a block;
-it changes only at a speaker turn or a cut. Body text, fonts, scale, rows,
-timing and motion are unchanged. Each block's accent, voice, character,
+unreadable shot hue falls to the next step. Color is constant within a block.
+The color pass preserves body text, fonts, scale, rows, timing and motion;
+the earlier voice pass can split blocks at speaker turns. Each block's accent, voice, character,
 source (`character`, `character_canonical`, `character_pixels`, `subject`,
 `scene`, `fallback`) and reason is recorded under `scene_accent`, each
 character's evidence under `characters` and the voice clustering under
 `speaker_voices`, in the
 diagnostics and the CreativePlan safety record; replay reproduces the sealed
 colors without decoding audio or frames.
+
+Known limits: CLIP similarity is appearance evidence, not a guaranteed person
+identifier; its [documented fine-grained classification limits](https://openai.com/index/clip/)
+apply to look-alike characters. The local voice pass clusters speech embeddings;
+it does not separate overlapping voices or detect every change within a
+continuous four-second segment. [Overlap-aware diarization research](https://www.isca-archive.org/interspeech_2021/bredin21_interspeech.html)
+uses explicit speaker segmentation for that problem. Conflicting character
+and voice evidence keeps the authored gold; missing character evidence may
+still use the shot color. Broader identity
+accuracy still needs independently labelled video and speaker turns.
 
 **Segmentation and rows.** Blocks end at sentence or clause punctuation, then
 hold 9-34 characters (greedy, no boundary scores, as tscaps runs locally).

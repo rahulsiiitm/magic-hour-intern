@@ -119,7 +119,8 @@ class CaptionTemplateSpec:
     # (palette.scene_accent); the preset accent remains the fallback.
     scene_accent: bool = False
     # Characters on screen (palette.character_colors) give their blocks one
-    # color each, before the scene accent; also labels voices and splits
+    # color each, before the scene accent; known neutral or ambiguous
+    # characters keep the preset accent. Also labels voices and splits
     # blocks at speaker turns. Requires scene_accent.
     character_colors: bool = False
 

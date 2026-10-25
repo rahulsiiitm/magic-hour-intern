@@ -11,6 +11,11 @@ PAUSE_BREAK_SECONDS = 0.45
 PREFERRED_MIN_CAPTION_DURATION = 0.55
 
 
+def has_speaker_change(words: list[Word]) -> bool:
+    """Whether a span contains contradictory known speaker labels."""
+    return len({w.speaker_id for w in words if w.speaker_id is not None}) > 1
+
+
 def is_utterance_boundary(before: Word, after: Word) -> bool:
     """Evidence that caption merging must not cross this word boundary.
 
@@ -37,8 +42,13 @@ def split_utterances(words: list[Word], boundary_times=()) -> list[list[Word]]:
     from bisect import bisect_right
     cuts = sorted(boundary_times)
     groups, cut_only = [], []
+    last_speaker = None
     for word in words:
         utterance = bool(groups) and is_utterance_boundary(groups[-1][-1], word)
+        # Unknown words do not erase the preceding known voice. Otherwise
+        # A / unknown / B can form a caption containing both speakers.
+        utterance = utterance or (last_speaker is not None and word.speaker_id is not None
+                                  and last_speaker != word.speaker_id)
         crossed = bool(groups) and (bisect_right(cuts, (groups[-1][-1].start + groups[-1][-1].end) / 2)
                                     != bisect_right(cuts, (word.start + word.end) / 2))
         if not groups or utterance or crossed:
@@ -46,10 +56,15 @@ def split_utterances(words: list[Word], boundary_times=()) -> list[list[Word]]:
                 cut_only.append(not utterance and not _ends_clause(groups[-1][-1]))
             groups.append([])
         groups[-1].append(word)
+        if utterance:
+            last_speaker = None
+        if word.speaker_id is not None:
+            last_speaker = word.speaker_id
     index = 0
     while index < len(cut_only):
         left, right = groups[index], groups[index + 1]
-        if cut_only[index] and min(_span(_tail_fragment(left)), _span(_head_fragment(right))) < MIN_CUT_GROUP_SECONDS:
+        if (cut_only[index] and not has_speaker_change(left + right)
+                and min(_span(_tail_fragment(left)), _span(_head_fragment(right))) < MIN_CUT_GROUP_SECONDS):
             groups[index:index + 2] = [left + right]
             del cut_only[index]
             index = max(0, index - 1)
