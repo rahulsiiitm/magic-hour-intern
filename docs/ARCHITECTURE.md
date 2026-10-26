@@ -51,8 +51,8 @@ Magic Hour HQ integration contracts and open questions are in
 |---|---|
 | Media | `_0_media/ffmpeg.py`: probing, extraction, encoding helpers; `identity.py`: source fingerprints |
 | Understanding | `analysis_bundle.py`, `analysis_cache.py`, `vision.py`, `occupancy/`: shared evidence, subjects, faces, source text and forbidden regions |
-| Speech | `transcription.py`, `alignment.py`, `transcript_normalizer.py`, `canonical_speech.py`, chunkers and prominence/prosody: timed words and segmentation |
-| Creative | `planning/caption_analysis.py`, `style/template_registry.py`, `style/template_adaptation.py`, `placement/`, `palette/`, `motion/`: semantic/design decisions and policy safety |
+| Speech | `transcription.py`, `alignment.py`, `transcript_normalizer.py`, `canonical_speech.py`, chunkers and prominence/prosody: timed words and segmentation; `speaker_voices.py`: local voice-cluster `speaker_id` labels (templates with `character_colors`) |
+| Creative | `planning/caption_analysis.py`, `style/template_registry.py`, `style/template_adaptation.py`, `placement/`, `palette/` (incl. `scene_accent.py` per-shot accents and `character_colors.py` on-screen characters with one color each, CLIP from the local cache), `motion/`: semantic/design decisions and policy safety |
 | Plan | `creative_plan.py`, `planning/creative_plan_compiler.py`, `creative_plan_io.py`: canonical decision contract, projection, sealing, save/load |
 | Layout | `layout.py` (`LayoutEngine` construction, public API, fitting and execution approval) composes `caption_states.py` (`CaptionStateBuilder`: timed state, reveal-interval and pagination building) and `caption_geometry.py` (`CaptionGeometry`: measurement, line composition, positioning, containment, `resolve_word_scale`); `geometry.py` (spatial primitives, `is_portrait`), `text_measurement.py`, `keyframe_sampling.py`, `contrast_adapter.py`, `temporal.py` |
 | Render | `renderer.py`, `compositor.py`, `export.py`: deterministic rasterization, compositing, encoding and validation; every final export is H.264 High yuv420p with `+faststart`, probed after encoding |
@@ -131,6 +131,11 @@ require weak decoder and CTC evidence plus weak utterance context before deletio
 CTC below 0.1 always disqualifies a Redline accent, including semantic fallback.
 Canonical provenance records primary/effective runtime, recovery windows, segment
 decisions and rejected words. The sealed CreativePlan retains this audit.
+Speaker labels also constrain segmentation: unknown words do not erase the
+preceding known speaker, and a subsequent different known speaker starts a
+new utterance. `chunking_rules.has_speaker_change` keeps micro-caption merges,
+flash guards and phrase repairs from mixing known speakers; word text and
+clocks remain unchanged. This applies to supplied labels and local voice labels.
 Redline and Sara seal frame-exact ordinary compositing
 into the plan so fractional-rate exports and replay share one caption clock.
 
@@ -224,6 +229,14 @@ deterministic content-word selection; Sara and Glow Script use the shared
 deterministic phrase-keyword selector. Sharing keyword utilities with the
 contextual planner does not invoke an LLM. Speech transcription, alignment and
 scene/face analysis can still use their own models.
+
+Sara additionally labels voices before segmentation and resolves character/shot
+accent colors after emphasis styling, before placement and plan sealing. These
+local passes are enabled by the template, independently of contextual AI flags.
+Only authored accent colors change. The sealed word styles and safety diagnostics
+preserve the decisions for replay; missing optional model support exposes a
+warning and the recorded fallback. [Sara's contract](TEMPLATES.md#sara-tscaps-reference-recreation)
+owns the priority rules, model requirements and acceptance limits.
 
 The contextual request includes deterministic content-word candidates plus
 neighbouring captions. Valid contextual choices remain; filler-only spans are

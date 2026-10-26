@@ -40,7 +40,7 @@ def fixture(video=VideoInfo(720, 1280, 30, 8.)):
 
 def test_identity_font_and_reference_values():
     template, video, style, layout, _ = fixture()
-    assert 'sara' in LAUNCH_TEMPLATE_IDS and template.listed and template.version == 3
+    assert 'sara' in LAUNCH_TEMPLATE_IDS and template.listed and template.version == 4
     face = FONT_REGISTRY[template.preset.primary_font]
     assert (face.family, face.weight, face.license) == ('IM Fell English', 400, 'OFL-1.1')
     assert template.preset.primary_font == template.preset.hero_font
@@ -124,7 +124,7 @@ def test_rows_lift_and_sealed_replay(tmp_path):
     path = tmp_path / 'sara.creative-plan.json'
     save_creative_plan(final, path)
     loaded = load_creative_plan(path)
-    assert loaded.template_id == 'sara' and loaded.template_revision == 3
+    assert loaded.template_id == 'sara' and loaded.template_revision == 4
     assert build_states_from_creative_plan(loaded, video) == list(final.approved_states)
     # Words are readable at onset while their authored fade settles.
     first = next(s for s in states if s.rendered_words)
