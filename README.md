@@ -154,7 +154,7 @@ explicitly selected template; contextual model calls do not replace its design.
 |---|---|
 | `redline_kinetic` | Face-side kinetic text; measured acoustic emphasis in red |
 | `sara` | IM Fell English; speaker-first character colors, shot color or gold fallback |
-| `milo` | Lobster support around a solid white Anton anchor |
+| `milo` | Lobster support around a solid white Anton anchor (draft) |
 | `ezra` | Left-aligned Inter with an isolated Playfair Display word |
 | `glow_script` | White Inter glow with a Dancing Script hero word |
 | `pastor` | Yellow Anton headlines alternating with white support |
