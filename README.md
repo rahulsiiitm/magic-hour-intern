@@ -157,7 +157,7 @@ explicitly selected template; contextual model calls do not replace its design.
 | `milo` | Lobster support around a solid white Anton anchor |
 | `ezra` | Left-aligned Inter with an isolated Playfair Display word |
 | `glow_script` | White Inter glow with a Dancing Script hero word |
-| `pastor` | Yellow Anton headlines alternating with white support |
+| `pastor` | Yellow Barlow Condensed headlines alternating with white support |
 
 Base designs are accepted. Sara revision 4 color attribution still needs broader
 identity acceptance; its revision 3 typography is retained. Source credits,

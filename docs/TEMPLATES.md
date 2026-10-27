@@ -18,7 +18,7 @@ for model routing and the expected diagnostics.
 | `milo` | tscaps Milo recreation: Larger Lobster support (solid white) around a solid white Anton anchor keyword; landscape face-side composition | Final: founder readability recommendations addressed and accepted (2026-10-20) |
 | `ezra` | tscaps Ezra recreation: left-aligned Inter lines around one isolated Playfair Display word; landscape face-side composition | Final: founder readability recommendations addressed and accepted (2026-10-20) |
 | `glow_script` | VEED glow + script word recreation: white Inter Bold line with black halo bloom and legible Dancing Script Bold hero word | Final: revision 2 Dancing Script typography accepted and finalized |
-| `pastor` | Yellow Anton headlines on about one block in three over white support, spoken-onset fades | Final: founder readability recommendations addressed and accepted (2026-10-20) |
+| `pastor` | Yellow Barlow Condensed Bold headlines on about one block in three over white support, spoken-onset fades | Final: founder readability recommendations addressed and accepted (2026-10-20) |
 
 Status vocabulary: **stable** describes the established conventional mode;
 **conditional** requires the stated review or content constraints; **unstable**
@@ -705,7 +705,8 @@ founder review found distracting and flash-like.
   neighbour with a headline) across a pause of at most .6 s while the merged
   block stays at most four words (revision 3: seven; `pastor:merged-filler`).
   Filler that cannot merge stays alone as support only.
-- Headline size: bundled Anton, upper case, always full `#F2E14C`, fitted so
+- Headline size: bundled Barlow Condensed Bold (700; Anton until 2026-10-27),
+  upper case, always full `#F2E14C`, fitted so
   the headline row spans 85% of the frame width in portrait (50% in
   landscape), never wider than the platform-safe canvas and never taller than
   18% of the frame height (revision 3: 15%; raised to keep the hierarchy over

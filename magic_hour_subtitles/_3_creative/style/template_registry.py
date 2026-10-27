@@ -236,7 +236,7 @@ TEMPLATE_CATALOG["ezra"] = CaptionTemplateSpec(
         provenance=MotionProvenance(source="preset", reasons=("template:ezra",))),
 )
 
-# Final. Revision 4 retains yellow Anton over Montserrat support, headlines on
+# Final. Revision 4 retains yellow Barlow Condensed over Montserrat support, headlines on
 # about one block in three and calm spoken fades.
 TEMPLATE_CATALOG["pastor"] = replace(
     TEMPLATE_CATALOG["redline_kinetic"], template_id="pastor", label="Pastor",
