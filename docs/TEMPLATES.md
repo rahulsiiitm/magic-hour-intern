@@ -16,7 +16,7 @@ for model routing and the expected diagnostics.
 | `redline_kinetic` | Subject-aware placement, kinetic support/hero treatment and red accent | Final: revision 8 rechecked against founder review clips and accepted (2026-10-20) |
 | `sara` | tscaps Sara recreation: IM Fell English with character/scene accents, crisp drop shadow, balanced rows, per-word fade | Revision 3 typography final; revision 4 color attribution pending cross-video acceptance |
 | `milo` | tscaps Milo recreation: Larger Lobster support (solid white) around a solid white Anton anchor keyword; landscape face-side composition | Final: founder readability recommendations addressed and accepted (2026-10-20) |
-| `ezra` | tscaps Ezra recreation: left-aligned Inter lines around one isolated Playfair Display word; landscape face-side composition | Final: founder readability recommendations addressed and accepted (2026-10-20) |
+| `ezra` | tscaps Ezra recreation: left-aligned Fraunces lines around one isolated big Fraunces word (one font family); landscape face-side composition | Final: founder readability recommendations addressed and accepted (2026-10-20) |
 | `glow_script` | VEED glow + script word recreation: white Inter Bold line with black halo bloom and legible Dancing Script Bold hero word | Final: revision 2 Dancing Script typography accepted and finalized |
 | `pastor` | Yellow Barlow Condensed Bold headlines on about one block in three over white support, spoken-onset fades | Final: founder readability recommendations addressed and accepted (2026-10-20) |
 
@@ -622,24 +622,30 @@ Recreates tscaps `templates/ezra` (MIT, commit 9a34f7e: `template.json`,
 Revision 3 changes both orientations for phone readability (the founder review
 found the thin cream body too small).
 
-- Type: Inter SemiBold (bundled 28pt optical cut), pure white, at 5.6% of frame
-  height in portrait and 7.5% in landscape (12% above revision 3's 5% / 6.7%,
-  founder feedback 2026-10-24; revision 2: Inter Regular,
+- Type: one family per video (founder feedback 2026-10-24: fewer fonts):
+  Fraunces Bold (72pt cut) support lines, pure white, at 5.6% of frame height
+  in portrait and 7.5% in landscape (12% above revision 3's 5% / 6.7%,
+  founder feedback 2026-10-24; until 2026-10-27 Inter SemiBold; revision 2:
+  Inter Regular,
   `#f5f0d0`, 3.6% / 5.02%). Every word carries `0 .03em .25em` black over a
   black haze of alpha 190 and .12em blur (revision 2: 21.25% at .25em, the
-  reference value); no outline, glow or backing.
+  reference value); no outline, glow or backing. Fraunces was chosen over
+  Playfair Display, DM Serif Display, League Spartan, Outfit, Montserrat,
+  Space Grotesk and Fredoka (open stand-ins for Didot, Futura, Benton,
+  Officina and Waltograph, which cannot be redistributed): it keeps the
+  editorial serif while its hairlines (.043em) are twice Playfair's.
 - Segmentation: sentence punctuation only (a bare tscaps `boundary` splitter
   defaults to sentence mode), then 6-35 characters; gap-free 1 s hold.
 - Isolated word (`isolated-word` line splitter): the latest word, never the
   first, with 4+ letters that stays on screen 0.8 s from its onset to the
   block's held end (else 0.6 s). It stands alone on the second line in
-  Playfair Display ExtraBold, sized `clamp(1.2em, 86cqw / its width em, 2.1em)`
+  Fraunces Black, sized `clamp(1.2em, 86cqw / its width em, 2.1em)`
   and carried as the caption's primary span; the words before and after form
   the first and third lines. The third line ends where the big word ends when
   narrower. Without a qualifying word the block is one line.
 - Rows: left-aligned on the segment's left edge, each word's .08em
   inline-block margin as the row indent (`ResolvedCaptionLine.indent_em`), CSS
-  line boxes (Inter at line-height 1.1; the big line trimmed to cap height and
+  line boxes (Fraunces Bold at line-height 1.1; the big line trimmed to cap height and
   baseline) and .1em margins around the big line (`gap_after_em`). Small lines
   wrap at 88% of the frame width, or before the widest platform right inset in
   portrait.
@@ -664,8 +670,8 @@ block records `ezra:face-side[:wrap=<ratio>]` or `ezra:reading-line:<reason>`
 `degraded`). Larger type can lower face-side coverage; a readable lower line is
 preferred over miniature type in a close-up pocket.
 
-Deviations from the reference, all deliberate: revision 3 weight, colour,
-sizes, haze and fade motion above; shadow and haze radii follow the base size,
+Deviations from the reference, all deliberate: the single Fraunces family,
+revision 3 weight, colour, sizes, haze and fade motion above; shadow and haze radii follow the base size,
 so the big word's are smaller than the reference's; final geometry approval
 keeps shadow support inside the platform left inset, which moves portrait
 blocks slightly right on 720-wide clips.
