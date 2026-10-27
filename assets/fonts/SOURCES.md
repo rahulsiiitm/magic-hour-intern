@@ -82,6 +82,7 @@ All imported faces below were supplied in the local library. Font metadata and l
 | `anton_regular` | `Anton-Regular.ttf` | OFL-1.1 |
 | `library_audiowide_audiowide_regular` | `Audiowide/Audiowide-Regular.ttf` | OFL-1.1 |
 | `library_bangers_bangers_regular` | `Bangers/Bangers-Regular.ttf` | OFL-1.1 |
+| `library_barlow_condensed_barlowcondensed_bold` | `Barlow_Condensed/BarlowCondensed-Bold.ttf` | OFL-1.1 |
 | `barlow_condensed_bold` | `BarlowCondensed-Bold.ttf` | OFL-1.1 |
 | `barlow_condensed_semibold` | `BarlowCondensed-SemiBold.ttf` | OFL-1.1 |
 | `library_black_ops_one_blackopsone_regular` | `Black_Ops_One/BlackOpsOne-Regular.ttf` | OFL-1.1 |

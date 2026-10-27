@@ -86,6 +86,20 @@
       "sha256": "1f9bcc5a779979918a0b8bbff38c87378040f0e52a45eecd47be7b2c6da363c2"
     },
     {
+      "key": "library_barlow_condensed_barlowcondensed_bold",
+      "path": "Barlow_Condensed/BarlowCondensed-Bold.ttf",
+      "family": "Barlow Condensed",
+      "display_name": "Barlow Condensed Bold",
+      "weight": 700,
+      "italic": false,
+      "axes": [],
+      "glyph_count": 525,
+      "license": "OFL-1.1",
+      "license_file": "Barlow_Condensed/OFL.txt",
+      "source": "github.com/google/fonts (ofl/barlowcondensed)",
+      "sha256": "7dde307fa887fc65ff5830cfada77a7decc5dae8d3c816c9d39ba3f1af1c4ed7"
+    },
+    {
       "key": "library_black_ops_one_blackopsone_regular",
       "path": "Black_Ops_One/BlackOpsOne-Regular.ttf",
       "family": "Black Ops One",

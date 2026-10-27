@@ -163,9 +163,9 @@ TEMPLATE_CATALOG["sara"] = CaptionTemplateSpec(
     composition=CaptionCompositionPolicy(word_spacing_multiplier=.875, line_box_em=(.771, .229)),
     default_placement=PlacementPolicyType.MIDDLE_CENTER_SAFE,
     preferred_regions=("middle-center", "bottom-center"),
-    # 4.92cqh is the portrait reference. Landscape keeps the V3 profile's
-    # landscape/portrait height proportion (.060/.043), not the raw cqh.
-    font_height_ratio=.0492, landscape_font_height_ratio=.0686, clause_char_limits=(9, 34), balanced_row_width_ratio=.60,
+    # The 4.92cqh portrait reference and its V3 landscape proportion
+    # (.060/.043), both raised 12% for readability (founder 2026-10-24).
+    font_height_ratio=.055, landscape_font_height_ratio=.0768, clause_char_limits=(9, 34), balanced_row_width_ratio=.60,
     reading_line_placement=True, reading_line_anchor=("top", .62), hold_gap_seconds=1.,
     frame_exact_export=True,
     block_readability=True,
@@ -215,14 +215,15 @@ TEMPLATE_CATALOG["milo"] = CaptionTemplateSpec(
 TEMPLATE_CATALOG["ezra"] = CaptionTemplateSpec(
     "ezra", CAPTION_STYLE_PRESETS[CaptionStylePresetName.EZRA], "Ezra",
     version=3, listed=True, max_lines=6, landscape_face_side=True,
-    # Words are inline blocks .08em margins apart (.16em): .692 of the
-    # .9 x .257em measured Inter space.
-    composition=CaptionCompositionPolicy(word_spacing_multiplier=.692),
+    # Words are inline blocks .08em margins apart: .863 of the .9 x .186em
+    # measured Fraunces Bold space keeps the former Inter gap (.145em).
+    composition=CaptionCompositionPolicy(word_spacing_multiplier=.863),
     default_placement=PlacementPolicyType.MIDDLE_CENTER_SAFE,
     preferred_regions=("middle-center", "bottom-center"),
     # template.json: bare boundary splitter (sentence mode), then 6-35 chars.
-    # Readable on a phone in both orientations; Playfair keeps the emphasis.
-    font_height_ratio=.05, landscape_font_height_ratio=.067,
+    # Readable on a phone in both orientations, 12% above revision 3's
+    # 5% / 6.7% (founder 2026-10-24); size and weight carry the emphasis.
+    font_height_ratio=.056, landscape_font_height_ratio=.075,
     clause_char_limits=(6, 35), sentence_boundaries_only=True,
     isolated_word_grammar=True,
     # Segment box top-left at 6% of the width and 55% of the height.
@@ -236,7 +237,7 @@ TEMPLATE_CATALOG["ezra"] = CaptionTemplateSpec(
         provenance=MotionProvenance(source="preset", reasons=("template:ezra",))),
 )
 
-# Final. Revision 4 retains yellow Anton over Montserrat support, headlines on
+# Final. Revision 4 retains yellow Barlow Condensed over Montserrat support, headlines on
 # about one block in three and calm spoken fades.
 TEMPLATE_CATALOG["pastor"] = replace(
     TEMPLATE_CATALOG["redline_kinetic"], template_id="pastor", label="Pastor",
@@ -247,7 +248,9 @@ TEMPLATE_CATALOG["pastor"] = replace(
     default_placement=PlacementPolicyType.MIDDLE_CENTER_SAFE,
     preferred_regions=("middle-center",),
     kinetic_grammar=False, stressed_headline_grammar=True, block_readability=True,
-    font_height_ratio=.05, landscape_font_height_ratio=.067,
+    # Founder 2026-10-24: larger support. Portrait grows 4% only, so a long
+    # width-fitted headline stays at least twice the support; landscape 12%.
+    font_height_ratio=.052, landscape_font_height_ratio=.075,
     reading_line_placement=True, reading_line_anchor=("top", .07),
     # The top band is where faces are: any real overlap moves the block.
     reading_line_face_overlap=.01,

@@ -16,9 +16,9 @@ for model routing and the expected diagnostics.
 | `redline_kinetic` | Subject-aware placement, kinetic support/hero treatment and red accent | Final: revision 8 rechecked against founder review clips and accepted (2026-10-20) |
 | `sara` | tscaps Sara recreation: IM Fell English with character/scene accents, crisp drop shadow, balanced rows, per-word fade | Revision 3 typography final; revision 4 color attribution pending cross-video acceptance |
 | `milo` | tscaps Milo recreation: Larger Lobster support (solid white) around a solid white Anton anchor keyword; landscape face-side composition | Draft (2026-10-27): moved out of the decided template set; still selectable for experimentation |
-| `ezra` | tscaps Ezra recreation: left-aligned Inter lines around one isolated Playfair Display word; landscape face-side composition | Final: founder readability recommendations addressed and accepted (2026-10-20) |
+| `ezra` | tscaps Ezra recreation: left-aligned Fraunces lines around one isolated big Fraunces word (one font family); landscape face-side composition | Final: founder readability recommendations addressed and accepted (2026-10-20) |
 | `glow_script` | VEED glow + script word recreation: white Inter Bold line with black halo bloom and legible Dancing Script Bold hero word | Final: revision 2 Dancing Script typography accepted and finalized |
-| `pastor` | Yellow Anton headlines on about one block in three over white support, spoken-onset fades | Final: founder readability recommendations addressed and accepted (2026-10-20) |
+| `pastor` | Yellow Barlow Condensed Bold headlines on about one block in three over white support, spoken-onset fades | Final: founder readability recommendations addressed and accepted (2026-10-20) |
 
 Status vocabulary: **stable** describes the established conventional mode;
 **conditional** requires the stated review or content constraints; **draft** is
@@ -109,7 +109,8 @@ Reproduce current windows with `scripts/benchmark/evaluate_template_windows.py`.
 
 **Typography.** Genuine bundled Helvetica Now Display ExtraBold (800) for every
 word; support/key contrast comes from size and white/red color, not font
-substitution, synthetic bold or stretching. Accent/hero relative scales 1.9/2.6,
+substitution, synthetic bold or stretching. Base size is 1.45x the profile size
+(1.30x until 2026-10-27; raised 12% for readability). Accent/hero relative scales 1.9/2.6,
 hero support .90, landscape group-width cap 38%. Long support rows may regroup
 into at most three measured rows before uniform shrinking, retaining at least
 2:1 hero/support or 1.6:1 accent/support contrast. Every row is centered on the
@@ -251,10 +252,11 @@ the values of its `template.json` and `style.scss`. Nothing is redesigned; only
 engineering needed to run on real speech is added.
 
 **Typography.** Bundled IM Fell English Regular 400 (OFL, Google Fonts) for
-every word, 4.92% of frame height (`4.92cqh`) in portrait, -0.048em tracking,
-white, no outline. Landscape uses 6.86% of frame height: the V3 profile's
+every word, 5.5% of frame height in portrait, -0.048em tracking, white, no
+outline. Landscape uses 7.68% of frame height: the V3 profile's
 landscape/portrait height proportion (.060/.043) applied to the reference, so
-1080p landscape text is about 74 px instead of 53 px. Selected words are lifted
+1080p landscape text is about 83 px. Both are 12% above the reference's
+`4.92cqh` (and 6.86%) for phone readability (founder feedback 2026-10-24). Selected words are lifted
 1.4x in the same face, with Champagne Gold `#E5C378` as the authored fallback (the
 reference's `.emphasis/.accent/.entity` tags). Tags come from the existing
 shared content-word ranking and two-phrase cadence: at least one meaningful
@@ -621,23 +623,30 @@ Recreates tscaps `templates/ezra` (MIT, commit 9a34f7e: `template.json`,
 Revision 3 changes both orientations for phone readability (the founder review
 found the thin cream body too small).
 
-- Type: Inter SemiBold (bundled 28pt optical cut), pure white, at 5% of frame
-  height in portrait and 6.7% in landscape (revision 2: Inter Regular,
+- Type: one family per video (founder feedback 2026-10-24: fewer fonts):
+  Fraunces Bold (72pt cut) support lines, pure white, at 5.6% of frame height
+  in portrait and 7.5% in landscape (12% above revision 3's 5% / 6.7%,
+  founder feedback 2026-10-24; until 2026-10-27 Inter SemiBold; revision 2:
+  Inter Regular,
   `#f5f0d0`, 3.6% / 5.02%). Every word carries `0 .03em .25em` black over a
   black haze of alpha 190 and .12em blur (revision 2: 21.25% at .25em, the
-  reference value); no outline, glow or backing.
+  reference value); no outline, glow or backing. Fraunces was chosen over
+  Playfair Display, DM Serif Display, League Spartan, Outfit, Montserrat,
+  Space Grotesk and Fredoka (open stand-ins for Didot, Futura, Benton,
+  Officina and Waltograph, which cannot be redistributed): it keeps the
+  editorial serif while its hairlines (.043em) are twice Playfair's.
 - Segmentation: sentence punctuation only (a bare tscaps `boundary` splitter
   defaults to sentence mode), then 6-35 characters; gap-free 1 s hold.
 - Isolated word (`isolated-word` line splitter): the latest word, never the
   first, with 4+ letters that stays on screen 0.8 s from its onset to the
   block's held end (else 0.6 s). It stands alone on the second line in
-  Playfair Display ExtraBold, sized `clamp(1.2em, 86cqw / its width em, 2.1em)`
+  Fraunces Black, sized `clamp(1.2em, 86cqw / its width em, 2.1em)`
   and carried as the caption's primary span; the words before and after form
   the first and third lines. The third line ends where the big word ends when
   narrower. Without a qualifying word the block is one line.
 - Rows: left-aligned on the segment's left edge, each word's .08em
   inline-block margin as the row indent (`ResolvedCaptionLine.indent_em`), CSS
-  line boxes (Inter at line-height 1.1; the big line trimmed to cap height and
+  line boxes (Fraunces Bold at line-height 1.1; the big line trimmed to cap height and
   baseline) and .1em margins around the big line (`gap_after_em`). Small lines
   wrap at 88% of the frame width, or before the widest platform right inset in
   portrait.
@@ -662,8 +671,8 @@ block records `ezra:face-side[:wrap=<ratio>]` or `ezra:reading-line:<reason>`
 `degraded`). Larger type can lower face-side coverage; a readable lower line is
 preferred over miniature type in a close-up pocket.
 
-Deviations from the reference, all deliberate: revision 3 weight, colour,
-sizes, haze and fade motion above; shadow and haze radii follow the base size,
+Deviations from the reference, all deliberate: the single Fraunces family,
+revision 3 weight, colour, sizes, haze and fade motion above; shadow and haze radii follow the base size,
 so the big word's are smaller than the reference's; final geometry approval
 keeps shadow support inside the platform left inset, which moves portrait
 blocks slightly right on 720-wide clips.
@@ -706,7 +715,8 @@ founder review found distracting and flash-like.
   neighbour with a headline) across a pause of at most .6 s while the merged
   block stays at most four words (revision 3: seven; `pastor:merged-filler`).
   Filler that cannot merge stays alone as support only.
-- Headline size: bundled Anton, upper case, always full `#F2E14C`, fitted so
+- Headline size: bundled Barlow Condensed Bold (700; Anton until 2026-10-27),
+  upper case, always full `#F2E14C`, fitted so
   the headline row spans 85% of the frame width in portrait (50% in
   landscape), never wider than the platform-safe canvas and never taller than
   18% of the frame height (revision 3: 15%; raised to keep the hierarchy over
@@ -716,7 +726,9 @@ founder review found distracting and flash-like.
   "SURE / I'm that"). It is the caption's primary span; a too-wide headline
   shrinks on its own (down to 50%) before the whole block shrinks.
 - Support: bundled Montserrat SemiBold, pure white (revision 3: `#FBF4D2`), at
-  5% of frame height in portrait and 6.7% in landscape (replacing the
+  5.2% of frame height in portrait and 7.5% in landscape (2026-10-27: raised
+  from 5% / 6.7% for readability; portrait only 4%, so a long width-fitted
+  headline such as "PROGRESS" stays at least twice the support; replacing the
   profile-derived size and revision 3's 1.3x landscape growth), lower case
   (display only, via `ResolvedWordStyle.lowercase`, preserving the pronoun `I`
   and its contractions). Support before and after the headline uses separate
