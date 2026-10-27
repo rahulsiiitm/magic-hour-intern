@@ -19,7 +19,7 @@ for model routing and the expected diagnostics.
 | `ezra` | tscaps Ezra recreation: left-aligned Inter lines around one isolated Playfair Display word; landscape face-side composition | Final: founder readability recommendations addressed and accepted (2026-10-20) |
 | `glow_script` | VEED glow + script word recreation: white Inter Bold line with black halo bloom and legible Dancing Script Bold hero word | Final: revision 2 Dancing Script typography accepted and finalized |
 | `pastor` | Yellow Anton headlines on about one block in three over white support, spoken-onset fades | Final: founder readability recommendations addressed and accepted (2026-10-20) |
-| `lime_card` | VEED-style lime card: each caption in one place per frame, a short phrase whole on a huge lime card behind the speaker (every word kept readable), a longer one on a plain white bottom subtitle line | Experiment, CLI only (`CLI_ONLY_TEMPLATE_IDS`): not in Studio or the HQ integration; founder review against the VEED export pending |
+| `lime_card` | VEED lime card recreation: each block's opening word(s) on a huge lime card behind the speaker, the rest on a plain white bottom subtitle line | Experiment, CLI only (`CLI_ONLY_TEMPLATE_IDS`): not in Studio or the HQ integration; founder review against the VEED export pending |
 
 Status vocabulary: **stable** describes the established conventional mode;
 **conditional** requires the stated review or content constraints; **unstable**
@@ -877,17 +877,12 @@ preset `LIME_CARD`; branch `codex/veed-lime-card-experiment` only.
   commas as VEED does ("things, okay?", "clearly, you wanted to win"). A
   phrase shown under 0.8 s (`min_block_seconds`) joins a neighbour in the
   same sentence, so cards hold about as long as VEED's (~1.2 s).
-- One place per frame (founder review, 2026-10-26: two caption places at once
-  are too distracting). A phrase of at most 18 characters and three words
-  (`CARD_MAX_CHARS`, `CARD_MAX_WORDS`) is shown whole on the card, lower case
-  with its punctuation; any longer phrase is shown whole on the subtitle line,
-  with no card. Card and line are never on screen together. Putting every
-  phrase on the card was also prototyped (all 46 Smriti blocks on the card):
-  long phrases shrank to a thin 101-150 px strip pushed against the frame top,
-  and twice as many words needed rescuing, so it was not kept. VEED instead
-  splits each block between card and line; its covered card words (e.g.
-  "yo[person]pointed", "th[person]se") were the founder's readability
-  complaint.
+- Split caption. Each block's opening word goes on the card, two words when
+  the first has at most three letters or is a weak function word ("have",
+  "because") and carries no punctuation ("and you're", "i'm sure",
+  "of course,"); the rest of the block is the subtitle line. The
+  card shows them lower case with their punctuation; they leave the subtitle
+  line, which is re-centred. This rule reproduces 24 of VEED's 26 cards.
 - Subtitle line: plain white Inter Regular, one line, no shadow, outline or
   backing; it appears whole and cuts out with its phrase. Like VEED's it never
   moves: the card treatment lays it out after placement and readability, on
@@ -900,25 +895,14 @@ preset `LIME_CARD`; branch `codex/veed-lime-card-experiment` only.
   is 1.05 em tall with the baseline 70% down, capped at 52.4% of the frame
   height, centred, and scaled about the point VEED keeps fixed (20% down the
   largest card, which spans 11.1-63.5% of the height).
-- Motion: the card text appears first, dark; 0.15 s later the lime rectangle
-  wipes in from its right edge (quadratic ease-out over 0.136 s, sliding 5.8%
-  of the frame width into place); the card cuts out with the phrase. The
-  subtitle line appears whole and cuts out with its phrase. Block timing
-  follows ASR onsets rather than VEED's ~0.4 s caption lag.
-- Readability rule ("we can't sacrifice clarity for aesthetics"): the card is
-  drawn behind the speaker, who may hide parts of letters, but every word must
-  stay identifiable. Planning measures each card word on the sampled person
-  maps of its block, at quarter resolution: the share of the word's ink the
-  person covers and how many letters are more than half hidden
-  (`LETTER_HIDDEN_SHARE`). A word fails when any letter is hidden or more than
-  25% of its ink is covered (`WORD_MAX_COVERED_SHARE`) on more than a fifth of
-  the block's samples. The card then moves vertically (`CARD_SHIFTS`, within
-  3-88% of the frame height) to the position with the fewest failing words;
-  each word still failing is drawn in front of the speaker while the lime
-  rectangle stays behind. Every card word's covered share, hidden letters and
-  in-front decision, and the card's shift, are sealed in the plan's
-  `keyword_cards` record. Without video analysis the card is drawn in front.
-  The compositor matte is computed on every output frame at full resolution
+- Motion: the card text appears first, dark, with the subtitle line; 0.15 s
+  later the lime rectangle wipes in from its right edge (quadratic ease-out
+  over 0.136 s, sliding 5.8% of the frame width into place); card and subtitle
+  cut out with the phrase. Block timing follows ASR onsets rather than VEED's
+  ~0.4 s caption lag.
+- The card is always drawn behind the speaker; letters they cover are hidden,
+  as in VEED. Without video analysis it is drawn in front. The matte is
+  computed on every output frame at full resolution
   (`_1_understanding/person_matte.py`), not from the 160 px sampled analysis
   maps. The plan seals compositor `person_matte_backend="sam2"`:
   SAM 2.1 Hiera-L video tracking, prompted by YOLO's person boxes at the first
@@ -926,8 +910,7 @@ preset `LIME_CARD`; branch `codex/veed-lime-card-experiment` only.
   outline redrawn by BiRefNet matting on a 1024 px crop and small edge-band
   changes smoothed over time. Foreground BiRefNet finds touching the tracked
   person (the microphone and its arm, a mug) joins the matte, so it stays in
-  front of the card as in VEED; SAM alone tracks the person without them.
-  It needs the `person-matte` extra and local
+  front of the card as in VEED; SAM alone tracks the person without them. It needs the `person-matte` extra and local
   weights `assets/models/sam2.1_hiera_large.pt` (Apache-2.0) and
   `assets/models/BiRefNet-matting/` (MIT, Hugging Face
   `ZhengPeng7/BiRefNet-matting`); without them the export fails rather than
@@ -942,11 +925,10 @@ preset `LIME_CARD`; branch `codex/veed-lime-card-experiment` only.
   against ~0.18 s (measured before foreground objects joined the matte).
 
 Known differences: VEED's card font is not bundled (its italic "f" descends
-and its proportions differ). VEED splits every block between card and line and
-lets the speaker hide card letters; here a block uses one place and covered
-words come in front. A word drawn in front of a face is dark type over the
-skin: readable, heavier than VEED's look. Each card's decision is sealed in the
-plan's `keyword_cards` safety record.
+and its proportions differ), so card heights relative to the text differ for
+some words; VEED leaves some phrases without a card for reasons not visible in
+the export, while every block here has one. Each card's decision is sealed in
+the plan's `keyword_cards` safety record.
 
 Evaluation: `scripts/benchmark/evaluate_keyword_card.py` against the
 frame-aligned VEED export; evidence under `benchmarks/generated/<date>/lime-*`
