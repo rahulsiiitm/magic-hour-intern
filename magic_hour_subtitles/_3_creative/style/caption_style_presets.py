@@ -249,7 +249,8 @@ CAPTION_STYLE_PRESETS[CaptionStylePresetName.REDLINE_KINETIC] = replace(
     name=CaptionStylePresetName.REDLINE_KINETIC,
     primary_font="library_helvetica_now_display_extra_bold",
     hero_font="library_helvetica_now_display_extra_bold",
-    font_size_multiplier=1.30, hero_scale=1.,
+    # 1.45x the profile size: 12% above revision 8 (founder 2026-10-24).
+    font_size_multiplier=1.45, hero_scale=1.,
     hero_color=resolve_palette(PaletteId.MOTORSPORT_RED).accent,
     uppercase=True, primary_tracking_em=-.015, highlight_tracking_em=-.015,
     hero_baseline_adjustment_em=0., max_emphasis_words=1,

@@ -444,7 +444,7 @@ def test_headline_fades_only_when_spoken():
 
 
 def test_support_has_explicit_phone_sizes_in_both_orientations():
-    for video,ratio in ((VideoInfo(1280,720,24,10.),.067),(VideoInfo(720,1280,24,10.),.05)):
+    for video,ratio in ((VideoInfo(1280,720,24,10.),.075),(VideoInfo(720,1280,24,10.),.052)):
         template,video,style,layout=fixture(video)
         assert style.font_size == round(video.height*ratio)
 

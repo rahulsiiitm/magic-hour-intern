@@ -39,7 +39,7 @@ def test_identity_fonts_and_reference_values():
     small, big = FONT_REGISTRY[template.preset.primary_font], FONT_REGISTRY[template.preset.hero_font]
     assert small.path.name == 'Fraunces_72pt-Bold.ttf' and big.path.name == 'Fraunces_72pt-Black.ttf'
     # 3.6cqh; 0 .03em .25em black shadow over a 0 0 .5em black haze at 21.25%.
-    assert style.font_size == round(1280 * .05)
+    assert style.font_size == round(1280 * .056)
     assert style.shadow_alpha == 255 and style.black_glow_enabled and style.black_glow_alpha == 190
     assert not style.shadow_under_glow and not style.white_glow_enabled
     assert style.outline_width == 0 and not style.backplate_enabled
@@ -113,8 +113,8 @@ def test_landscape_revision_two_size_and_face_side_fallback():
     from magic_hour_subtitles._3_creative.style.presets import resolve_platform_safe_area
     video = VideoInfo(1920, 1080, 30, 8.)
     template, style, layout, plans = fixture(video)
-    assert template.landscape_face_side and style.font_size == round(1080 * .067)
-    assert fixture(VideoInfo(720, 1280, 30, 8.))[1].font_size == round(1280 * .05)
+    assert template.landscape_face_side and style.font_size == round(1080 * .075)
+    assert fixture(VideoInfo(720, 1280, 30, 8.))[1].font_size == round(1280 * .056)
     engine = LayoutEngine(video, style, layout)
     measure = lambda p: engine._resolved_plan_engine(p).measure_dynamic_caption(p)
     area = resolve_platform_safe_area(None, 1920, 1080)
