@@ -151,7 +151,7 @@ def test_identity_fonts_palette_and_redline_speech_grammar():
     template, _, style, layout = fixture()
     redline = TEMPLATE_CATALOG['redline_kinetic']
     assert 'pastor' in EXPERIMENTAL_TEMPLATE_IDS and 'pastor' not in LAUNCH_TEMPLATE_IDS
-    assert FONT_REGISTRY[template.preset.hero_font].family == 'Anton'
+    assert FONT_REGISTRY[template.preset.hero_font].family == 'Barlow Condensed'
     assert FONT_REGISTRY[template.preset.primary_font].family == 'Montserrat'
     assert style.highlight_color == YELLOW and style.font_color == SOFT and not style.uppercase
     # Clean type: a slight soft shadow, no outline, glow or backing by default.
@@ -488,3 +488,11 @@ def test_shot_that_cannot_sit_beside_the_face_takes_one_safe_band_not_the_face_l
     assert {p.placement.y for p in placed} == {760}  # one top edge for the whole shot
     assert all('pastor:shot-safe-band' in p.prominence_reasons for p in out)
     assert out[0].primary_span == plans[0].primary_span  # the headline is kept
+
+
+def test_headline_font_is_bundled_barlow_condensed_bold_with_license():
+    template, *_ = fixture()
+    font = FONT_REGISTRY[template.preset.hero_font]
+    assert (font.family, font.weight, font.license, font.is_alias) == ('Barlow Condensed', 700, 'OFL-1.1', False)
+    assert font.path.is_file() and font.path.name == 'BarlowCondensed-Bold.ttf'
+    assert (font.path.parent.parent / font.license_file).is_file()
