@@ -215,13 +215,13 @@ TEMPLATE_CATALOG["milo"] = CaptionTemplateSpec(
 TEMPLATE_CATALOG["ezra"] = CaptionTemplateSpec(
     "ezra", CAPTION_STYLE_PRESETS[CaptionStylePresetName.EZRA], "Ezra",
     version=3, listed=True, max_lines=6, landscape_face_side=True,
-    # Words are inline blocks .08em margins apart (.16em): .692 of the
-    # .9 x .257em measured Inter space.
-    composition=CaptionCompositionPolicy(word_spacing_multiplier=.692),
+    # Words are inline blocks .08em margins apart: .863 of the .9 x .186em
+    # measured Fraunces Bold space keeps the former Inter gap (.145em).
+    composition=CaptionCompositionPolicy(word_spacing_multiplier=.863),
     default_placement=PlacementPolicyType.MIDDLE_CENTER_SAFE,
     preferred_regions=("middle-center", "bottom-center"),
     # template.json: bare boundary splitter (sentence mode), then 6-35 chars.
-    # Readable on a phone in both orientations; Playfair keeps the emphasis.
+    # Readable on a phone in both orientations; size and weight carry the emphasis.
     font_height_ratio=.05, landscape_font_height_ratio=.067,
     clause_char_limits=(6, 35), sentence_boundaries_only=True,
     isolated_word_grammar=True,

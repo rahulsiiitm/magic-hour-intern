@@ -309,8 +309,11 @@ CAPTION_STYLE_PRESETS[CaptionStylePresetName.MILO] = replace(
 CAPTION_STYLE_PRESETS[CaptionStylePresetName.EZRA] = replace(
     CAPTION_STYLE_PRESETS[CaptionStylePresetName.CINEMATIC_MINIMAL],
     name=CaptionStylePresetName.EZRA,
-    primary_font="library_inter_static_inter_28pt_semibold",
-    hero_font="library_playfair_display_static_playfairdisplay_extrabold",
+    # One family per video (founder 2026-10-24): Fraunces Bold support lines,
+    # the isolated word differs only by size and Black weight. Fraunces keeps
+    # twice Playfair's hairline at support size.
+    primary_font="library_fraunces_static_fraunces_72pt_bold",
+    hero_font="library_fraunces_static_fraunces_72pt_black",
     font_size_multiplier=1., hero_scale=1., hero_color="#FFFFFF",
     uppercase=False, primary_tracking_em=0., highlight_tracking_em=0.,
     hero_baseline_adjustment_em=0., max_emphasis_words=1,
