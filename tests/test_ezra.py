@@ -37,7 +37,7 @@ def test_identity_fonts_and_reference_values():
     template, style, layout, _ = fixture(VideoInfo(720, 1280, 30, 8.))
     assert 'ezra' in EXPERIMENTAL_TEMPLATE_IDS and 'ezra' not in LAUNCH_TEMPLATE_IDS
     small, big = FONT_REGISTRY[template.preset.primary_font], FONT_REGISTRY[template.preset.hero_font]
-    assert small.path.name == 'Inter_28pt-SemiBold.ttf' and big.path.name == 'PlayfairDisplay-ExtraBold.ttf'
+    assert small.path.name == 'Fraunces_72pt-Bold.ttf' and big.path.name == 'Fraunces_72pt-Black.ttf'
     # 3.6cqh; 0 .03em .25em black shadow over a 0 0 .5em black haze at 21.25%.
     assert style.font_size == round(1280 * .05)
     assert style.shadow_alpha == 255 and style.black_glow_enabled and style.black_glow_alpha == 190
