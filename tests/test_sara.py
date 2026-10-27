@@ -45,10 +45,10 @@ def test_identity_font_and_reference_values():
     assert (face.family, face.weight, face.license) == ('IM Fell English', 400, 'OFL-1.1')
     assert template.preset.primary_font == template.preset.hero_font
     # 4.92cqh, -0.048em tracking, white text, 1.4x lifted words, at most 3 rows.
-    assert style.font_size == round(1280 * .0492) and layout.min_scale == layout.max_scale == 1
+    assert style.font_size == round(1280 * .055) and layout.min_scale == layout.max_scale == 1
     # Landscape keeps the V3 landscape/portrait height proportion instead of raw 4.92cqh.
     _, _, wide, wide_layout, _ = fixture(VideoInfo(1920, 1080, 30, 8.))
-    assert wide.font_size == round(1080 * .0686) and wide_layout.min_scale == wide_layout.max_scale == 1
+    assert wide.font_size == round(1080 * .0768) and wide_layout.min_scale == wide_layout.max_scale == 1
     assert wide.shadow_offset == round(wide.font_size * .035)
     assert style.primary_tracking_em == -.048 and style.resolved_font_tracking
     assert style.font_color == '#FFFFFF' and template.preset.hero_color == '#E5C378'

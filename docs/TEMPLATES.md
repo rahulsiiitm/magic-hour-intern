@@ -108,7 +108,8 @@ Reproduce current windows with `scripts/benchmark/evaluate_template_windows.py`.
 
 **Typography.** Genuine bundled Helvetica Now Display ExtraBold (800) for every
 word; support/key contrast comes from size and white/red color, not font
-substitution, synthetic bold or stretching. Accent/hero relative scales 1.9/2.6,
+substitution, synthetic bold or stretching. Base size is 1.45x the profile size
+(1.30x until 2026-10-27; raised 12% for readability). Accent/hero relative scales 1.9/2.6,
 hero support .90, landscape group-width cap 38%. Long support rows may regroup
 into at most three measured rows before uniform shrinking, retaining at least
 2:1 hero/support or 1.6:1 accent/support contrast. Every row is centered on the
@@ -250,10 +251,11 @@ the values of its `template.json` and `style.scss`. Nothing is redesigned; only
 engineering needed to run on real speech is added.
 
 **Typography.** Bundled IM Fell English Regular 400 (OFL, Google Fonts) for
-every word, 4.92% of frame height (`4.92cqh`) in portrait, -0.048em tracking,
-white, no outline. Landscape uses 6.86% of frame height: the V3 profile's
+every word, 5.5% of frame height in portrait, -0.048em tracking, white, no
+outline. Landscape uses 7.68% of frame height: the V3 profile's
 landscape/portrait height proportion (.060/.043) applied to the reference, so
-1080p landscape text is about 74 px instead of 53 px. Selected words are lifted
+1080p landscape text is about 83 px. Both are 12% above the reference's
+`4.92cqh` (and 6.86%) for phone readability (founder feedback 2026-10-24). Selected words are lifted
 1.4x in the same face, with Champagne Gold `#E5C378` as the authored fallback (the
 reference's `.emphasis/.accent/.entity` tags). Tags come from the existing
 shared content-word ranking and two-phrase cadence: at least one meaningful
@@ -620,8 +622,9 @@ Recreates tscaps `templates/ezra` (MIT, commit 9a34f7e: `template.json`,
 Revision 3 changes both orientations for phone readability (the founder review
 found the thin cream body too small).
 
-- Type: Inter SemiBold (bundled 28pt optical cut), pure white, at 5% of frame
-  height in portrait and 6.7% in landscape (revision 2: Inter Regular,
+- Type: Inter SemiBold (bundled 28pt optical cut), pure white, at 5.6% of frame
+  height in portrait and 7.5% in landscape (12% above revision 3's 5% / 6.7%,
+  founder feedback 2026-10-24; revision 2: Inter Regular,
   `#f5f0d0`, 3.6% / 5.02%). Every word carries `0 .03em .25em` black over a
   black haze of alpha 190 and .12em blur (revision 2: 21.25% at .25em, the
   reference value); no outline, glow or backing.
@@ -716,7 +719,9 @@ founder review found distracting and flash-like.
   "SURE / I'm that"). It is the caption's primary span; a too-wide headline
   shrinks on its own (down to 50%) before the whole block shrinks.
 - Support: bundled Montserrat SemiBold, pure white (revision 3: `#FBF4D2`), at
-  5% of frame height in portrait and 6.7% in landscape (replacing the
+  5.2% of frame height in portrait and 7.5% in landscape (2026-10-27: raised
+  from 5% / 6.7% for readability; portrait only 4%, so a long width-fitted
+  headline such as "PROGRESS" stays at least twice the support; replacing the
   profile-derived size and revision 3's 1.3x landscape growth), lower case
   (display only, via `ResolvedWordStyle.lowercase`, preserving the pronoun `I`
   and its contractions). Support before and after the headline uses separate
