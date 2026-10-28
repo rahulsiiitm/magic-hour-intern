@@ -19,7 +19,7 @@ for model routing and the expected diagnostics.
 | `ezra` | tscaps Ezra recreation: left-aligned Inter lines around one isolated Playfair Display word; landscape face-side composition | Final: founder readability recommendations addressed and accepted (2026-10-20) |
 | `glow_script` | VEED glow + script word recreation: white Inter Bold line with black halo bloom and legible Dancing Script Bold hero word | Final: revision 2 Dancing Script typography accepted and finalized |
 | `pastor` | Yellow Anton headlines on about one block in three over white support, spoken-onset fades | Final: founder readability recommendations addressed and accepted (2026-10-20) |
-| `lime_card` | VEED lime card recreation: each block's opening word(s) on a huge lime card behind the speaker, the rest on a plain white bottom subtitle line | Experiment, CLI only (`CLI_ONLY_TEMPLATE_IDS`): not in Studio or the HQ integration; founder review against the VEED export pending |
+| `lime_card` | VEED lime card recreation: every caption on lime cards of one or two words behind the speaker, no subtitle line | Experiment, CLI only (`CLI_ONLY_TEMPLATE_IDS`): not in Studio or the HQ integration; founder review against the VEED export pending |
 
 Status vocabulary: **stable** describes the established conventional mode;
 **conditional** requires the stated review or content constraints; **unstable**
@@ -868,38 +868,35 @@ certification.
 
 ## Lime card (VEED reference recreation, CLI-only experiment)
 
-Recreates VEED's "lime card" captions from VEED's unedited export of
-`assets/inputs/smriti_mandhana_emotions_interview_clip.mp4` (1282x720, 30 fps),
-measured frame by frame. Owner module: `style/keyword_card_treatments.py`;
-preset `LIME_CARD`; branch `codex/veed-lime-card-experiment` only.
+Recreates VEED's "lime card" captions from VEED's lime renders of
+`assets/inputs/smriti_mandhana_emotions_interview_clip.mp4` (1282x720) and
+`assets/inputs/solo_podcast_short.mp4` (720x1280), measured frame by frame.
+Owner module: `style/keyword_card_treatments.py`; preset `LIME_CARD`; branch
+`codex/veed-lime-card-experiment` only.
 
-- Phrases break at sentence ends and a 30-character / 5-word budget, crossing
-  commas as VEED does ("things, okay?", "clearly, you wanted to win"). A
-  phrase shown under 0.8 s (`min_block_seconds`) joins a neighbour in the
-  same sentence, so cards hold about as long as VEED's (~1.2 s).
-- Split caption. Each block's opening word goes on the card, two words when
-  the first has at most three letters or is a weak function word ("have",
-  "because") and carries no punctuation ("and you're", "i'm sure",
-  "of course,"); the rest of the block is the subtitle line. The
-  card shows them lower case with their punctuation; they leave the subtitle
-  line, which is re-centred. This rule reproduces 24 of VEED's 26 cards.
-- Subtitle line: plain white Inter Regular, one line, no shadow, outline or
-  backing; it appears whole and cuts out with its phrase. Like VEED's it never
-  moves: the card treatment lays it out after placement and readability, on
-  one baseline 89.9% down the frame, centred, at the template's fixed size
-  (landscape 9.1% of the frame height, VEED's Inter x-height of 4.7%), shrunk
-  only if a phrase would pass 90% of the frame width. Placement's face/hand
-  avoidance and per-block readability backing do not apply to it.
-- Card: lime `#95FE1A` rectangle, text `#161616` Inter Medium Italic. The text
-  spans the card (4.4% em padding) up to 77.5% of the frame width; the card
-  is 1.05 em tall with the baseline 70% down, capped at 52.4% of the frame
-  height, centred, and scaled about the point VEED keeps fixed (20% down the
-  largest card, which spans 11.1-63.5% of the height).
-- Motion: the card text appears first, dark, with the subtitle line; 0.15 s
-  later the lime rectangle wipes in from its right edge (quadratic ease-out
-  over 0.136 s, sliding 5.8% of the frame width into place); card and subtitle
-  cut out with the phrase. Block timing follows ASR onsets rather than VEED's
-  ~0.4 s caption lag.
+- One place only (founder review): every caption is on the card; there is no
+  subtitle line. Each block becomes a sequence of cards of one word, two when
+  the first has at most three letters or is a weak function word and carries
+  no punctuation ("you know", "and you're", "to me,"), lower case with
+  punctuation. A card holds from its first word's onset until the next card's
+  (the block's first card from the block start, its last to the block end).
+- Configuration, not code paths: `CaptionTemplateSpec.background_card` holds a
+  `BackgroundCardStyle` of four parts: font (`font_key`, `tracking_em`) and colours;
+  `CardLayout` geometry; `CardMotion` entry (`wipe` or `cut`); and the matte
+  backend. A new behind-the-person style is a new `BackgroundCardStyle`.
+- `LIME_CARD` geometry: lime `#95FE1A` rectangle, text `#161616` Inter Medium
+  Italic at -0.07 em tracking (VEED's letters nearly touch; the space between
+  words is tracked once, so word gaps stay open), spanning the
+  card (2% em padding) up to 77.5% of the frame width; the card is 97% of the
+  text's ink height with the ink centred (VEED's card hugs the letters, so
+  "connotation." gets a shorter card than "have you"), centred, and scaled
+  about the point 20% down it. Landscape: capped at 52.4% of the height, that
+  point at 21.6% (the largest card spans 11.1-63.5%). Portrait: capped at
+  16.5% of the height, that point at 19.4% (VEED's solo podcast cards, top
+  edges 16-18% down, just above the head).
+- Motion (`wipe`): the card text appears first, dark; 0.15 s later the lime
+  rectangle wipes in from its right edge (quadratic ease-out over 0.136 s,
+  sliding 5.8% of the frame width into place); each card cuts out at its end.
 - The card is always drawn behind the speaker; letters they cover are hidden,
   as in VEED. Without video analysis it is drawn in front. The matte is
   computed on every output frame at full resolution
@@ -925,10 +922,10 @@ preset `LIME_CARD`; branch `codex/veed-lime-card-experiment` only.
   against ~0.18 s (measured before foreground objects joined the matte).
 
 Known differences: VEED's card font is not bundled (its italic "f" descends
-and its proportions differ), so card heights relative to the text differ for
-some words; VEED leaves some phrases without a card for reasons not visible in
-the export, while every block here has one. Each card's decision is sealed in
-the plan's `keyword_cards` safety record.
+and its proportions differ). VEED also shows the rest of each phrase as a
+small white line; here, by the founder's one-place rule, every word is on a
+card instead. Each card's geometry is sealed in the plan's `keyword_cards`
+safety record.
 
 Evaluation: `scripts/benchmark/evaluate_keyword_card.py` against the
 frame-aligned VEED export; evidence under `benchmarks/generated/<date>/lime-*`
