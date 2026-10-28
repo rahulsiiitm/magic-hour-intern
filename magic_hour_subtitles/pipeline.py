@@ -257,6 +257,7 @@ class _PipelineRun:
     planner_type: str = "fixed"
     placement_plans: list[PlacementPlan] = field(default_factory=list)
     occlusion_decisions: list[OcclusionDecision] = field(default_factory=list)
+    keyword_card_compositor: dict = field(default_factory=dict)
     states: list = field(default_factory=list)
     creative_context: CreativeContext | None = None
     creative_plan: object = None
@@ -984,6 +985,8 @@ def _plan_and_approve_layout(run: _PipelineRun) -> None:
         else:
             _validate_state_coverage(run.words, run.states)
         _plan_occlusion(run)
+        if run.template_selection is not None and run.template_selection.template.background_card:
+            _apply_keyword_cards(run)
         if config.caption_diagnostics:
             _print_layout_diagnostics(run)
     else:
@@ -1093,7 +1096,10 @@ def _segment_caption_group(run: _PipelineRun, words: list[Word]) -> list[Caption
             captions = split_long_captions(
                 captions, max_words=template_selection.template.max_block_words)
             from magic_hour_subtitles._2_speech.caption_chunker import _merge_flashing_clause_blocks
-            captions = _merge_flashing_clause_blocks(captions, max_chars)
+            template = template_selection.template
+            captions = _merge_flashing_clause_blocks(captions, max_chars, **(dict(
+                min_seconds=template.min_block_seconds, keep_sentences=template.sentence_boundaries_only)
+                if template.min_block_seconds else {}))
     else:
         captions = chunk_words(
             words, portrait=portrait,
@@ -2009,6 +2015,15 @@ def _plan_occlusion(run: _PipelineRun) -> None:
         )
 
 
+def _apply_keyword_cards(run: _PipelineRun) -> None:
+    """Replace the caption layer with the template's background cards."""
+    from magic_hour_subtitles._3_creative.style.keyword_card_treatments import plan_keyword_cards
+    run.states, run.keyword_card_compositor, records = plan_keyword_cards(
+        run.states, run.plans, run.video_info, run.analyses or [], run.resolved_style,
+        run.template_selection.template.background_card)
+    run.creative_diagnostics["keyword_cards"] = records
+
+
 def _print_layout_diagnostics(run: _PipelineRun) -> None:
     plans, placement_plans = run.plans, run.placement_plans
     _print_dynamic_stage_diagnostics(
@@ -2176,6 +2191,8 @@ def _seal_creative_plan(run: _PipelineRun) -> None:
             mask_dilate=config.behind_subject_mask_dilate,
             mask_blur=config.behind_subject_mask_blur,
             occlusion_diagnostics=config.caption_diagnostics)
+    if run.keyword_card_compositor:
+        compositor_settings = {**compositor_settings, **run.keyword_card_compositor}
     if template_selection is not None and template_selection.template.keyframe_motion:
         # Saved with the plan, so replay exports on the same exact clock.
         compositor_settings = {**compositor_settings, "frame_exact_output": True}
@@ -2193,7 +2210,8 @@ def _seal_creative_plan(run: _PipelineRun) -> None:
         video_info=run.video_info, source_video=run.input_path, composition=run.composition_policy,
         safety={key: creative_diagnostics[key] for key in
             ("contrast_adaptations", "local_readability", "block_readability", "cut_tail_trimming",
-             "subject_palette", "final_geometry", "backdrop_shadow", "scene_accent", "speaker_voices", "characters")
+             "subject_palette", "final_geometry", "keyword_cards", "backdrop_shadow", "scene_accent",
+             "speaker_voices", "characters")
             if key in creative_diagnostics}, compositor=compositor_settings, visual_style=run.visual_style_plan,
         speech_provenance=creative_diagnostics.get("speech"))
     run.states = list(run.creative_plan.approved_states)

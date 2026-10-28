@@ -35,6 +35,7 @@ class CaptionStylePresetName(str, Enum):
     EZRA = "ezra"
     GLOW_SCRIPT = "glow_script"
     PASTOR = "pastor"
+    LIME_CARD = "lime_card"
 
 
 class AnimationPolicy(str, Enum):
@@ -361,6 +362,24 @@ CAPTION_STYLE_PRESETS[CaptionStylePresetName.PASTOR] = replace(
     uppercase=False, primary_tracking_em=0., highlight_tracking_em=0.,
     word_reveal_duration_ms=40, highlight_reveal_duration_ms=40, hero_reveal_scale_start=1.,
     shadow_alpha=230, shadow_offset_ratio=.025, shadow_blur_ratio=.09,
+)
+
+# Lime card (experiment): VEED's plain white Inter subtitle line, no shadow or
+# backing; the card layer (style.keyword_card_treatments) brings its own font
+# and colours. The hero face matches the body so prominence never restyles it.
+CAPTION_STYLE_PRESETS[CaptionStylePresetName.LIME_CARD] = replace(
+    CAPTION_STYLE_PRESETS[CaptionStylePresetName.CINEMATIC_MINIMAL],
+    name=CaptionStylePresetName.LIME_CARD,
+    primary_font="library_inter_static_inter_28pt_regular",
+    hero_font="library_inter_static_inter_28pt_regular",
+    font_size_multiplier=1., hero_scale=1., hero_color="#FFFFFF",
+    uppercase=False, primary_tracking_em=0., highlight_tracking_em=0.,
+    hero_baseline_adjustment_em=0., max_emphasis_words=0,
+    animation_policy=AnimationPolicy.SUBTLE,
+    caption_enter_enabled=False, caption_enter_scale_start=1., caption_enter_y_offset_ratio=0.,
+    word_reveal_duration_ms=0, highlight_reveal_duration_ms=0, hero_reveal_scale_start=1.,
+    shadow_alpha=0, shadow_offset_ratio=0., shadow_blur_ratio=0.,
+    glow_enabled=False,
 )
 
 FONT_FAMILY_BY_KEY = {

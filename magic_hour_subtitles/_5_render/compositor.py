@@ -115,6 +115,8 @@ def compose(
     headline_mask_min_confidence: float = .75,
     headline_mask_max_dropout_frames: int = 2,
     frame_exact_output: bool = False,
+    dense_person_matte: bool = False,
+    person_matte_backend: str = "yolo",
     causal_word_reveal: bool = False,
 ) -> Path:
     """Render subtitle states and burn them onto the source video.
@@ -163,15 +165,19 @@ def compose(
         headline_paths, front_paths = {}, {}
         headline_membership = {start: indices for block in (headline_blocks or ())
                                if block['mode'] == 'BEHIND_SUBJECT' for start,indices in block['states']}
+        # Optional flat card words (any mode); absent on older sealed plans.
+        card_membership = {start: indices for block in (headline_blocks or ())
+                           for start,indices in block.get('card_states', ())}
         def blends_text(state):
             return ((state.visual_style or style).text_blend_mode == "difference"
                     or any(word.resolved_blend_mode == "difference" for word in state.rendered_words))
         blend_glyphs = any(blends_text(state) for state in states)
         for i, state in enumerate(states):
             png_path = tmp / f"state_{i:05d}.png"
-            if state.start in headline_membership:
+            if state.start in headline_membership or state.start in card_membership:
                 from PIL import Image
-                head, front = renderer.render_headline_layers(state, headline_membership[state.start])
+                head, front = renderer.render_headline_layers(state, headline_membership.get(state.start, ()),
+                                                              card_membership.get(state.start, ()))
                 headline_paths[i], front_paths[i] = tmp / f"head_{i:05d}.png", tmp / f"front_{i:05d}.png"
                 head.save(headline_paths[i], "PNG")
                 front.save(front_paths[i], "PNG")
@@ -275,6 +281,8 @@ def compose(
             front_paths=front_paths,
             headline_mask_min_confidence=headline_mask_min_confidence,
             headline_mask_max_dropout_frames=headline_mask_max_dropout_frames,
+            dense_person_matte=dense_person_matte,
+            person_matte_backend=person_matte_backend,
             frame_analyses=frame_analyses or [],
             occlusion_decisions=occlusion_decisions or [],
             mask_dilate=mask_dilate,
@@ -323,6 +331,8 @@ def _compose_final(
     headline_mask_min_confidence=.75,
     headline_mask_max_dropout_frames=2,
     frame_exact_output: bool = False,
+    dense_person_matte: bool = False,
+    person_matte_backend: str = "yolo",
 ) -> None:
     if frame_exact_output and (behind_subject or headline_blocks):
         raise ValueError("Frame-exact output is only implemented for normal compositing")
@@ -342,7 +352,9 @@ def _compose_final(
                     opening_fade_seconds=opening_fade_seconds, headline_blocks=headline_blocks,
                     headline_paths=headline_paths, front_paths=front_paths,
                     headline_mask_min_confidence=headline_mask_min_confidence,
-                    headline_mask_max_dropout_frames=headline_mask_max_dropout_frames)
+                    headline_mask_max_dropout_frames=headline_mask_max_dropout_frames,
+                    dense_person_matte=dense_person_matte,
+                    person_matte_backend=person_matte_backend)
                 return
             if foreground_alpha_clipping:
                 if glyph_video is not None or not foreground_regions or not raster_states or not raster_paths:
@@ -567,7 +579,8 @@ def _compose_headline_alpha(source_video, output_path, temp_dir, video_info,
                             opening_fade_seconds, headline_blocks=None,
                             headline_paths=None, front_paths=None,
                             headline_mask_min_confidence=.75,
-                            headline_mask_max_dropout_frames=2):
+                            headline_mask_max_dropout_frames=2, dense_person_matte=False,
+                            person_matte_backend="yolo"):
     """Clip cached final rasters at the frame clock, then execute normal overlay.
 
     Uses the same renderer-produced PNGs. Foreground support is added last.
@@ -576,14 +589,22 @@ def _compose_headline_alpha(source_video, output_path, temp_dir, video_info,
     import numpy as np
     from PIL import Image
     fps = render_fps or min(30., max(1.,video_info.fps))
-    provider = TemporalMaskProvider(analyses, output_width=video_info.width,
-        output_height=video_info.height, dilate=mask_dilate, blur=mask_blur,
-        mask_kind="person", min_confidence=headline_mask_min_confidence if headline_blocks else 0.)
+    if dense_person_matte:
+        # Segmented on every output frame at full resolution (sealed plan setting).
+        from magic_hour_subtitles._1_understanding.person_matte import DensePersonMatte
+        provider = DensePersonMatte(source_video, output_width=video_info.width,
+                                    output_height=video_info.height, backend=person_matte_backend,
+                                    scene_cuts=[f.timestamp for f in analyses if f.scene_cut])
+    else:
+        provider = TemporalMaskProvider(analyses, output_width=video_info.width,
+            output_height=video_info.height, dilate=mask_dilate, blur=mask_blur,
+            mask_kind="person", min_confidence=headline_mask_min_confidence if headline_blocks else 0.)
     intervals = ([(b['start'], b['end']) for b in headline_blocks if b['mode']=='BEHIND_SUBJECT']
                  if headline_blocks else [(r[0],r[1]) for r in regions])
     _, count, masks = iter_dense_masks(provider, decisions, replace(video_info,fps=fps),
         max_fps=fps, active_intervals=intervals, require_continuity=bool(headline_blocks),
-        max_dropout_frames=headline_mask_max_dropout_frames)
+        max_dropout_frames=headline_mask_max_dropout_frames,
+        stabilization=0. if dense_person_matte else .15)
     folder = temp_dir / "clipped_caption_rasters"
     folder.mkdir()
     onsets = [s.start for s in states]

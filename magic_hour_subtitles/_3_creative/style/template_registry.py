@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 
 from .caption_style_presets import (CaptionStylePresetName, CaptionStylePreset, CAPTION_STYLE_PRESETS)
+from .keyword_card_treatments import LIME_CARD, BackgroundCardStyle
 from magic_hour_subtitles._4_layout.caption_composition import CaptionCompositionPolicy
 from ..palette.palette_registry import PaletteId
 from ..motion.motion_style_plan import MotionStylePlan, MotionProvenance
@@ -68,6 +69,10 @@ class CaptionTemplateSpec:
     # Only sentence punctuation ends a block (tscaps boundary mode "sentence",
     # the default of a bare {"type": "boundary"}); False also ends at clauses.
     sentence_boundaries_only: bool = False
+    # Shortest display a clause block keeps before joining a neighbour in the
+    # same sentence (clause_char_limits with max_block_words). None keeps the
+    # shared flash guard.
+    min_block_seconds: float | None = None
     # One face per block; rows balanced by measured width within this fraction
     # of frame width (up to ``max_lines`` rows).
     balanced_row_width_ratio: float | None = None
@@ -112,6 +117,11 @@ class CaptionTemplateSpec:
     # Reading line centred on the single verified face's column (not the
     # frame) and allowed to overlay that face. False keeps it frame-centred.
     reading_line_face_column: bool = False
+    # Every caption on cards behind the speaker, no subtitle line: font,
+    # card geometry, entry motion and matte come from this style
+    # (keyword_card_treatments.BackgroundCardStyle). None leaves every
+    # existing template unchanged.
+    background_card: BackgroundCardStyle | None = None
     # Black glow and stronger shadow on blocks over bright backgrounds
     # (readability.apply_bright_backdrop_shadow). False keeps the authored look.
     bright_backdrop_shadow: bool = False
@@ -297,6 +307,45 @@ TEMPLATE_CATALOG["glow_script"] = CaptionTemplateSpec(
         highlight_reveal_kind="fade", word_reveal_delay_ms=0, perceptual_word_offset_ms=0,
         provenance=MotionProvenance(source="preset", reasons=("template:glow_script",))),
 )
+
+# Experiment (VEED reference recreation). Owner: lime card experiment branch
+# (codex/veed-lime-card-experiment). Recreates VEED's "lime card" export of
+# assets/inputs/smriti_mandhana_emotions_interview_clip.mp4: each block's
+# opening word(s) on a huge lime card behind the speaker, the rest on a plain
+# white bottom subtitle line. Status: CLI only
+# (--caption-style-preset lime_card, CLI_ONLY_TEMPLATE_IDS); deliberately
+# outside EXPERIMENTAL_TEMPLATE_IDS, so Studio does not offer it.
+# Exit: PROMOTE after founder review of the VEED comparison, otherwise DELETE
+# the entry, preset and keyword_card_treatments.
+TEMPLATE_CATALOG["lime_card"] = CaptionTemplateSpec(
+    "lime_card", CAPTION_STYLE_PRESETS[CaptionStylePresetName.LIME_CARD], "Lime Card",
+    version=2, listed=False, max_lines=1,
+    default_placement=PlacementPolicyType.BOTTOM_CENTER_SAFE,
+    preferred_regions=("bottom-center",),
+    # VEED's subtitle line is Inter at 9.1% of the frame height (x-height 4.7%
+    # and line widths on the 720p export); portrait keeps the earlier ratio.
+    font_height_ratio=.058, landscape_font_height_ratio=.091,
+    # A few words at a time on one line. VEED's line reaches 75% of the width;
+    # layout still counts the card's opening words, so allow 85%.
+    # VEED's phrases cross commas and break at sentence ends.
+    clause_char_limits=(0, 30), sentence_boundaries_only=True, max_block_words=5,
+    # VEED holds each card about 1.2 s; very short phrases join a neighbour.
+    min_block_seconds=.8,
+    composition=CaptionCompositionPolicy(caption_width_ratio=.85),
+    reading_line_placement=True, reading_line_anchor=("bottom", .95), hold_gap_seconds=.6,
+    background_card=LIME_CARD,
+    emphasis_threshold=float("inf"), emphasis_fraction=0.,
+    motion=MotionStylePlan(caption_enter_enabled=False,
+        caption_enter_scale_start=1., caption_enter_y_offset_ratio=0.,
+        word_reveal_duration_ms=0., highlight_reveal_duration_ms=0.,
+        normal_reveal_scale=1., highlight_reveal_scale=1.,
+        highlight_reveal_kind="fade", word_reveal_delay_ms=0, perceptual_word_offset_ms=0,
+        provenance=MotionProvenance(source="preset", reasons=("template:lime_card",))),
+)
+
+# Experiments reachable only through the CLI's --caption-style-preset; never
+# offered in Studio or the HQ integration.
+CLI_ONLY_TEMPLATE_IDS = ("lime_card",)
 
 # Normal mode: fixed phone-readable sizes in both orientations (a landscape
 # frame watched inline on a phone is about 219pt tall).

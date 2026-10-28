@@ -19,6 +19,7 @@ for model routing and the expected diagnostics.
 | `ezra` | tscaps Ezra recreation: left-aligned Fraunces lines around one isolated big Fraunces word (one font family); landscape face-side composition | Final: founder readability recommendations addressed and accepted (2026-10-20) |
 | `glow_script` | VEED glow + script word recreation: white Inter Bold line with black halo bloom and legible Dancing Script Bold hero word | Final: revision 2 Dancing Script typography accepted and finalized |
 | `pastor` | Yellow Barlow Condensed Bold headlines on about one block in three over white support, spoken-onset fades | Final: founder readability recommendations addressed and accepted (2026-10-20) |
+| `lime_card` | VEED lime card recreation: every caption on lime cards of one or two words behind the speaker, no subtitle line | Experiment, CLI only (`CLI_ONLY_TEMPLATE_IDS`): not in Studio or the HQ integration; founder review against the VEED export pending |
 
 Status vocabulary: **stable** describes the established conventional mode;
 **conditional** requires the stated review or content constraints; **draft** is
@@ -29,7 +30,9 @@ has known unresolved behavior failures. These labels do not certify every input.
 placement vocabulary, composition and motion. `MANUAL_TEMPLATE_IDS` is the one
 list Studio and the CLI offer. The internal split
 into `LAUNCH_TEMPLATE_IDS` (the original Redline/Sara pair) and
-`EXPERIMENTAL_TEMPLATE_IDS` only scopes launch-pair rules such as margins. Landscape face-side templates are placed by
+`EXPERIMENTAL_TEMPLATE_IDS` only scopes launch-pair rules such as margins.
+`CLI_ONLY_TEMPLATE_IDS` contains experiments reachable only through `--caption-style-preset`.
+Landscape face-side templates are placed by
 the grammar planner `template_adaptation.landscape_face_side_planner` returns,
 and every face-side placement then passes the shared readable-type floor
 (`resolved_caption_fit.below_readable_floor`, 4.5% of frame height) or keeps
@@ -875,6 +878,72 @@ phone-size comparison sheets. Sara and Redline are unchanged controls; Redline i
 reviewed on the clean input because its earlier review clip had burned-in
 subtitles. These windows are bounded review evidence, not production
 certification.
+
+## Lime card (VEED reference recreation, CLI-only experiment)
+
+Recreates VEED's "lime card" captions from VEED's lime renders of
+`assets/inputs/smriti_mandhana_emotions_interview_clip.mp4` (1282x720) and
+`assets/inputs/solo_podcast_short.mp4` (720x1280), measured frame by frame.
+Owner module: `style/keyword_card_treatments.py`; preset `LIME_CARD`; branch
+`codex/veed-lime-card-experiment` only.
+
+- One place only (founder review): every caption is on the card; there is no
+  subtitle line. Each block becomes a sequence of cards of one word, two when
+  the first has at most three letters or is a weak function word and carries
+  no punctuation ("you know", "and you're", "to me,"), lower case with
+  punctuation. A card holds from its first word's onset until the next card's
+  (the block's first card from the block start, its last to the block end).
+- Configuration, not code paths: `CaptionTemplateSpec.background_card` holds a
+  `BackgroundCardStyle` of four parts: font (`font_key`, `tracking_em`) and colours;
+  `CardLayout` geometry; `CardMotion` entry (`wipe` or `cut`); and the matte
+  backend. A new behind-the-person style is a new `BackgroundCardStyle`.
+- `LIME_CARD` geometry: lime `#95FE1A` rectangle, text `#161616` Inter Medium
+  Italic at -0.07 em tracking (VEED's letters nearly touch; the space between
+  words is tracked once, so word gaps stay open), spanning the
+  card (2% em padding) up to 77.5% of the frame width; the card is 97% of the
+  text's ink height with the ink centred (VEED's card hugs the letters, so
+  "connotation." gets a shorter card than "have you"), centred, and scaled
+  about the point 20% down it. Landscape: capped at 52.4% of the height, that
+  point at 21.6% (the largest card spans 11.1-63.5%). Portrait: capped at
+  16.5% of the height, that point at 19.4% (VEED's solo podcast cards, top
+  edges 16-18% down, just above the head).
+- Motion (`wipe`): the card text appears first, dark; 0.15 s later the lime
+  rectangle wipes in from its right edge (quadratic ease-out over 0.136 s,
+  sliding 5.8% of the frame width into place); each card cuts out at its end.
+- The card is always drawn behind the speaker; letters they cover are hidden,
+  as in VEED. Without video analysis it is drawn in front. The matte is
+  computed on every output frame at full resolution
+  (`_1_understanding/person_matte.py`), not from the 160 px sampled analysis
+  maps. The plan seals compositor `person_matte_backend="sam2"`:
+  SAM 2.1 Hiera-L video tracking, prompted by YOLO's person boxes at the first
+  frame of each analysed shot (and again if the track is lost), with the
+  outline redrawn by BiRefNet matting on a 1024 px crop and small edge-band
+  changes smoothed over time. Foreground BiRefNet finds touching the tracked
+  person (the microphone and its arm, a mug) joins the matte, so it stays in
+  front of the card as in VEED; SAM alone tracks the person without them. It needs the `person-matte` extra and local
+  weights `assets/models/sam2.1_hiera_large.pt` (Apache-2.0) and
+  `assets/models/BiRefNet-matting/` (MIT, Hugging Face
+  `ZhengPeng7/BiRefNet-matting`); without them the export fails rather than
+  silently using another matte. The compositor's own default, `yolo` (bundled
+  YOLO segmentation at 640 px, edges snapped by a guided filter), remains for
+  other callers. MatAnyone (non-commercial S-Lab licence) and RVM (GPL-3.0)
+  were ruled out for product use.
+- Matte evidence (Smriti clip, `benchmarks/generated/2026-10-23/lime-sam2-matte`,
+  ignored): against `yolo`, `sam2` cuts edge flicker on static pixels by ~40%
+  and the alpha transition width by ~60% and removes YOLO's dark hair halo,
+  at ~1.2 s per 1886x1060 frame on an RTX 3050 Laptop (4 GB; ~2.3 GB peak)
+  against ~0.18 s (measured before foreground objects joined the matte).
+
+Known differences: VEED's card font is not bundled (its italic "f" descends
+and its proportions differ). VEED also shows the rest of each phrase as a
+small white line; here, by the founder's one-place rule, every word is on a
+card instead. Each card's geometry is sealed in the plan's `keyword_cards`
+safety record.
+
+Evaluation: `scripts/benchmark/evaluate_keyword_card.py` against the
+frame-aligned VEED export; evidence under `benchmarks/generated/<date>/lime-*`
+(ignored). Exit: PROMOTE after founder review, otherwise DELETE the entry,
+preset, treatment module, `card_states` support and evaluation script.
 
 ## Keyframe motion
 

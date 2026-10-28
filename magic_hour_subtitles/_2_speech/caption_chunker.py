@@ -362,10 +362,19 @@ def chunk_clause_char_blocks(words: list[Word], *, min_chars: int, max_chars: in
     return _merge_flashing_clause_blocks(captions, max_chars)
 
 
-def _merge_flashing_clause_blocks(captions: list[Caption], max_chars: int) -> list[Caption]:
-    """Join blocks that the next block would replace almost immediately."""
+def _merge_flashing_clause_blocks(captions: list[Caption], max_chars: int, *,
+                                  min_seconds: float = MIN_CLAUSE_DISPLAY_SECONDS,
+                                  keep_sentences: bool = False) -> list[Caption]:
+    """Join blocks that the next block would replace almost immediately.
+
+    ``min_seconds`` is the shortest display a block keeps on its own.
+    ``keep_sentences`` never joins across a sentence end.
+    """
     def chars(block_words):
         return len(block_words) - 1 + sum(len(w.text.strip()) for w in block_words)
+
+    def joinable(left):
+        return not (keep_sentences and is_strong_sentence_end(left[-1].text))
 
     blocks = [list(c.words) for c in captions if c.words]
     index = 0
@@ -373,7 +382,7 @@ def _merge_flashing_clause_blocks(captions: list[Caption], max_chars: int) -> li
         block = blocks[index]
         nxt = blocks[index + 1] if index + 1 < len(blocks) else None
         held = nxt is not None and nxt[0].start - block[-1].end <= CLAUSE_HOLD_SECONDS
-        if not held or nxt[0].start - block[0].start >= MIN_CLAUSE_DISPLAY_SECONDS:
+        if not held or nxt[0].start - block[0].start >= min_seconds:
             index += 1
             continue
         pause_to_next = nxt[0].start - block[-1].end
@@ -381,11 +390,12 @@ def _merge_flashing_clause_blocks(captions: list[Caption], max_chars: int) -> li
                 or has_speaker_change(block + nxt)):
             index += 1
             continue
-        if chars(block + nxt) <= max_chars:
+        if joinable(block) and chars(block + nxt) <= max_chars:
             blocks[index:index + 2] = [block + nxt]
             continue
         previous = blocks[index - 1] if index else None
-        if (previous is not None and block[0].start - previous[-1].end <= CLAUSE_HOLD_SECONDS
+        if (previous is not None and joinable(previous)
+                and block[0].start - previous[-1].end <= CLAUSE_HOLD_SECONDS
                 and not is_utterance_boundary(previous[-1], block[0])
                 and not has_speaker_change(previous + block)
                 and chars(previous + block) <= max_chars):
@@ -396,8 +406,8 @@ def _merge_flashing_clause_blocks(captions: list[Caption], max_chars: int) -> li
         # into this block, preserving word clocks and the hard character cap.
         # Its remaining words must start late enough to give a readable hold.
         prefix = next((k for k in range(1, len(nxt))
-                       if nxt[k].start - block[0].start >= MIN_CLAUSE_DISPLAY_SECONDS
-                       and chars(block + nxt[:k]) <= max_chars), None)
+                       if nxt[k].start - block[0].start >= min_seconds
+                       and chars(block + nxt[:k]) <= max_chars), None) if joinable(block) else None
         if prefix is not None:
             blocks[index:index + 2] = [block + nxt[:prefix], nxt[prefix:]]
         index += 1

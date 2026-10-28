@@ -116,6 +116,18 @@ def test_clause_char_blocks_do_not_strand_the_last_word():
     assert [w for b in blocks for w in b.words] == words
 
 
+def test_template_minimum_block_joins_within_a_sentence_only():
+    from magic_hour_subtitles._2_speech.caption_chunker import _merge_flashing_clause_blocks
+    from magic_hour_subtitles.core.models import Caption
+    words = [Word("I", 0., .2), Word("can't", .2, .5), Word("read", .55, .8), Word("a", .8, .9),
+             Word("lot.", .9, 1.3), Word("So", 1.6, 1.8), Word("I", 1.8, 2.)]
+    blocks = [Caption(words[:2]), Caption(words[2:5]), Caption(words[5:])]
+    merged = _merge_flashing_clause_blocks(blocks, 30, min_seconds=.8, keep_sentences=True)
+    assert [[w.text for w in c.words] for c in merged] == [["I", "can't", "read", "a", "lot."], ["So", "I"]]
+    # The shared default keeps both short blocks.
+    assert len(_merge_flashing_clause_blocks(blocks, 30)) == 3
+
+
 def test_unknown_word_cannot_bridge_two_known_speakers():
     from magic_hour_subtitles._2_speech.chunking_rules import split_utterances
     from magic_hour_subtitles._2_speech.caption_chunker import chunk_clause_char_blocks, merge_micro_captions

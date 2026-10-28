@@ -111,15 +111,36 @@ class SubtitleRenderer:
 
         return img
 
-    def render_headline_layers(self, state: SubtitleState, headline_indices) -> tuple[Image.Image, Image.Image]:
+    def render_headline_layers(self, state: SubtitleState, headline_indices,
+                               card_indices=()) -> tuple[Image.Image, Image.Image]:
         """Finish all headline drawing on one RGBA layer; support is independent.
 
         Membership is sealed by planning. This executor does not select roles.
         All decorations belong to the headline; no glyph pass follows masking.
+        ``card_indices`` words are drawn flat (no shadow, glow, outline or
+        backplate) over their layer's other words, as type printed on a card.
         """
         indices = set(headline_indices)
-        if any(i < 0 or i >= len(state.rendered_words) for i in indices):
+        card = set(card_indices)
+        if any(i < 0 or i >= len(state.rendered_words) for i in indices | card):
             raise ValueError("Approved headline word index is outside the rendered state")
+        if card:
+            style = state.visual_style or self.style
+            flat_style = replace(style, shadow_alpha=0, white_glow_enabled=False, black_glow_enabled=False,
+                                 optical_core_glow_enabled=False, outline_width=0, backplate_enabled=False)
+
+            def layer(members, decorations):
+                image = self.render(replace(state, background_color=None if decorations else state.background_color,
+                    decoration_lines=state.decoration_lines if decorations else (),
+                    rendered_words=[w for i, w in enumerate(state.rendered_words)
+                                    if i in members and i not in card]))
+                flat = [w for i, w in enumerate(state.rendered_words) if i in members and i in card]
+                if flat:
+                    image.alpha_composite(self.render(replace(state, visual_style=flat_style,
+                        background_color=None, decoration_lines=(), rendered_words=flat)))
+                return image
+            everything = set(range(len(state.rendered_words)))
+            return layer(indices, True), layer(everything - indices, False)
         headline = self.render(replace(state, background_color=None,
             rendered_words=[w for i,w in enumerate(state.rendered_words) if i in indices]))
         support = self.render(replace(state, decoration_lines=(),
