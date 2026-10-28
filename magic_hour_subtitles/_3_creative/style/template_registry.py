@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 
 from .caption_style_presets import (CaptionStylePresetName, CaptionStylePreset, CAPTION_STYLE_PRESETS)
+from .keyword_card_treatments import LIME_CARD, BackgroundCardStyle
 from magic_hour_subtitles._4_layout.caption_composition import CaptionCompositionPolicy
 from ..palette.palette_registry import PaletteId
 from ..motion.motion_style_plan import MotionStylePlan, MotionProvenance
@@ -116,10 +117,11 @@ class CaptionTemplateSpec:
     # Reading line centred on the single verified face's column (not the
     # frame) and allowed to overlay that face. False keeps it frame-centred.
     reading_line_face_column: bool = False
-    # Each block's opening word(s) on a lime card behind the speaker, the
-    # rest on the subtitle line (magic_hour_subtitles._3_creative.style.keyword_card_treatments).
-    # False leaves every existing template unchanged.
-    keyword_card_grammar: bool = False
+    # Every caption on cards behind the speaker, no subtitle line: font,
+    # card geometry, entry motion and matte come from this style
+    # (keyword_card_treatments.BackgroundCardStyle). None leaves every
+    # existing template unchanged.
+    background_card: BackgroundCardStyle | None = None
     # Black glow and stronger shadow on blocks over bright backgrounds
     # (readability.apply_bright_backdrop_shadow). False keeps the authored look.
     bright_backdrop_shadow: bool = False
@@ -328,7 +330,7 @@ TEMPLATE_CATALOG["lime_card"] = CaptionTemplateSpec(
     min_block_seconds=.8,
     composition=CaptionCompositionPolicy(caption_width_ratio=.85),
     reading_line_placement=True, reading_line_anchor=("bottom", .95), hold_gap_seconds=.6,
-    keyword_card_grammar=True,
+    background_card=LIME_CARD,
     emphasis_threshold=float("inf"), emphasis_fraction=0.,
     motion=MotionStylePlan(caption_enter_enabled=False,
         caption_enter_scale_start=1., caption_enter_y_offset_ratio=0.,

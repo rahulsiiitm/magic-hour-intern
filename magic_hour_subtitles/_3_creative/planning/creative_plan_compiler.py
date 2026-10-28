@@ -1033,8 +1033,8 @@ def finalize_creative_plan(draft, *, states, plans, style, layout, video_info,
         fit_rest_only=template is not None and (template.anchor_word_grammar
                                                 or template.isolated_word_grammar
                                                 or template.stressed_headline_grammar),
-        # The lime card lays out its card and subtitle line from VEED's export.
-        placed_by_template=template is not None and template.keyword_card_grammar)
+        # Background-card templates place their cards from VEED's measured geometry.
+        placed_by_template=template is not None and template.background_card is not None)
     safety["approved_geometry"] = geometry
     source_hash = media_sha256(source_video)
     compositor = dict(compositor or {}, strict_execution=True)

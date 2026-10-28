@@ -680,9 +680,6 @@ def _resolve_visual_style(run: _PipelineRun) -> None:
     )
     _apply_normal_mode_guard(run)
     _capitalize_opening_word(run)
-    if run.template_selection is not None and run.template_selection.template.keyword_card_grammar:
-        from magic_hour_subtitles._3_creative.style.keyword_card_treatments import sentence_case_words
-        run.words = sentence_case_words(run.words)
     _apply_caption_styling(run)
     run.portrait = is_portrait(run.video_info)
     if run.config.caption_diagnostics:
@@ -988,7 +985,7 @@ def _plan_and_approve_layout(run: _PipelineRun) -> None:
         else:
             _validate_state_coverage(run.words, run.states)
         _plan_occlusion(run)
-        if run.template_selection is not None and run.template_selection.template.keyword_card_grammar:
+        if run.template_selection is not None and run.template_selection.template.background_card:
             _apply_keyword_cards(run)
         if config.caption_diagnostics:
             _print_layout_diagnostics(run)
@@ -2019,10 +2016,11 @@ def _plan_occlusion(run: _PipelineRun) -> None:
 
 
 def _apply_keyword_cards(run: _PipelineRun) -> None:
-    """Split each block onto the lime card and the approved subtitle line."""
+    """Replace the caption layer with the template's background cards."""
     from magic_hour_subtitles._3_creative.style.keyword_card_treatments import plan_keyword_cards
     run.states, run.keyword_card_compositor, records = plan_keyword_cards(
-        run.states, run.plans, run.video_info, run.analyses or [], run.resolved_style)
+        run.states, run.plans, run.video_info, run.analyses or [], run.resolved_style,
+        run.template_selection.template.background_card)
     run.creative_diagnostics["keyword_cards"] = records
 
 
