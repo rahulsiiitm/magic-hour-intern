@@ -250,7 +250,8 @@ CAPTION_STYLE_PRESETS[CaptionStylePresetName.REDLINE_KINETIC] = replace(
     name=CaptionStylePresetName.REDLINE_KINETIC,
     primary_font="library_helvetica_now_display_extra_bold",
     hero_font="library_helvetica_now_display_extra_bold",
-    font_size_multiplier=1.30, hero_scale=1.,
+    # 1.45x the profile size: 12% above revision 8 (founder 2026-10-24).
+    font_size_multiplier=1.45, hero_scale=1.,
     hero_color=resolve_palette(PaletteId.MOTORSPORT_RED).accent,
     uppercase=True, primary_tracking_em=-.015, highlight_tracking_em=-.015,
     hero_baseline_adjustment_em=0., max_emphasis_words=1,
@@ -310,8 +311,11 @@ CAPTION_STYLE_PRESETS[CaptionStylePresetName.MILO] = replace(
 CAPTION_STYLE_PRESETS[CaptionStylePresetName.EZRA] = replace(
     CAPTION_STYLE_PRESETS[CaptionStylePresetName.CINEMATIC_MINIMAL],
     name=CaptionStylePresetName.EZRA,
-    primary_font="library_inter_static_inter_28pt_semibold",
-    hero_font="library_playfair_display_static_playfairdisplay_extrabold",
+    # One family per video (founder 2026-10-24): Fraunces Bold support lines,
+    # the isolated word differs only by size and Black weight. Fraunces keeps
+    # twice Playfair's hairline at support size.
+    primary_font="library_fraunces_static_fraunces_72pt_bold",
+    hero_font="library_fraunces_static_fraunces_72pt_black",
     font_size_multiplier=1., hero_scale=1., hero_color="#FFFFFF",
     uppercase=False, primary_tracking_em=0., highlight_tracking_em=0.,
     hero_baseline_adjustment_em=0., max_emphasis_words=1,
@@ -346,14 +350,14 @@ CAPTION_STYLE_PRESETS[CaptionStylePresetName.GLOW_SCRIPT] = replace(
 )
 
 
-# Pastor: one or two huge Anton headline words over short, quieter Montserrat
-# support (roles and rows: style.stressed_headline_treatments). Colors come
+# Pastor: one or two huge Barlow Condensed Bold headline words over short,
+# quieter Montserrat support (roles and rows: style.stressed_headline_treatments). Colors come
 # from PaletteId.PASTOR_YELLOW; a soft black shadow separates bright backgrounds.
 CAPTION_STYLE_PRESETS[CaptionStylePresetName.PASTOR] = replace(
     CAPTION_STYLE_PRESETS[CaptionStylePresetName.REDLINE_KINETIC],
     name=CaptionStylePresetName.PASTOR,
     primary_font="library_montserrat_static_montserrat_semibold",
-    hero_font="library_anton_anton_regular",
+    hero_font="library_barlow_condensed_barlowcondensed_bold",
     font_size_multiplier=.9, hero_scale=1., hero_color="#F2E14C",
     uppercase=False, primary_tracking_em=0., highlight_tracking_em=0.,
     word_reveal_duration_ms=40, highlight_reveal_duration_ms=40, hero_reveal_scale_start=1.,

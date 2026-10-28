@@ -1,4 +1,4 @@
-"""Moderate stressed Anton headlines above sturdy support, with calm spoken reveals.
+"""Moderate stressed display headlines above sturdy support, with calm spoken reveals.
 
 About one block in three carries a headline: the strongest stressed blocks
 whose headline is a content word, kept apart by a block interval and a minimum
