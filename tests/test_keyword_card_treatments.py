@@ -240,15 +240,34 @@ class LimeCardUnchangedTests(unittest.TestCase):
 
     Fingerprints captured before the lime_words options (no card, left
     alignment, word gap, blur entry, lead-in) were added; every option
-    defaults to lime_card's behaviour.
+    defaults to lime_card's behaviour. Text is measured with Pillow's BASIC
+    layout so the fingerprints do not depend on whether libraqm is installed.
     """
 
-    EXPECTED = ((VIDEO, ("f27174f74a2eee4e", "8ed4cb4bb4c2d706", "3208f3faaaedca22")),
-                (PORTRAIT, ("e235fcdf4734f3e9", "8ed4cb4bb4c2d706", "9a2f354a09ee995b")))
+    EXPECTED = ((VIDEO, ("84ce9e41bff7a652", "8ed4cb4bb4c2d706", "3208f3faaaedca22")),
+                (PORTRAIT, ("5b077888627c1590", "8ed4cb4bb4c2d706", "9a2f354a09ee995b")))
+
+    def setUp(self):
+        from unittest import mock
+        from PIL import ImageFont
+        from magic_hour_subtitles._3_creative.typography import typography
+        truetype = ImageFont.truetype
+        basic = lambda *args, **kwargs: truetype(*args, **{**kwargs, "layout_engine": ImageFont.Layout.BASIC})
+        patcher = mock.patch.object(ImageFont, "truetype", basic)
+        caches = (typography.load_font, typography.measure_text)
+        for cache in caches:
+            cache.cache_clear()
+        patcher.start()
+        self.addCleanup(lambda: [cache.cache_clear() for cache in caches])
+        self.addCleanup(patcher.stop)
 
     def test_lime_card_plan_is_unchanged(self):
         import hashlib
-        digest = lambda value: hashlib.sha256(repr(value).encode()).hexdigest()[:16]
+        from pathlib import Path
+        # Font paths are absolute; strip the checkout location so the digest is portable.
+        root = repr(str(Path(__file__).resolve().parents[1]))[1:-1]
+        digest = lambda value: hashlib.sha256(
+            repr(value).replace(root, "<repo>").replace("\\\\", "/").encode()).hexdigest()[:16]
         for video, expected in self.EXPECTED:
             style, _ = resolve_visual_config(video, StyleConfig(style_v3=True), LayoutConfig())
             style = apply_caption_style_preset(style, TEMPLATE_CATALOG["lime_card"].preset)
