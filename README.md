@@ -92,7 +92,8 @@ can leave a visible colored speaker on gold.
 
 | Check | Recorded result | Scope |
 |---|---|---|
-| Full local suite, 25 Oct 2026 | **2,290 passed · 1 skipped · 173 subtests passed** | Windows / Python 3.12.14; 240.75 s |
+| Full local suite, 29 Oct 2026 | **2,319 passed · 1 skipped · 175 subtests passed** | Windows / Python 3.12; 204.82 s, main at `298a9e9` |
+| Template isolation replay, 28 Oct 2026 | **6 / 6 byte-identical** | Sealed Pastor, Sara, Ezra, Glow Script, Redline and Milo plans replayed on `tom_clean_12s` before and after the lime card merge; decoded video MD5 |
 | Targeted suite after docs and package-extra updates | **92 passed** | Sara, color, voice and production/replay tests |
 | [PR #59 CI](https://github.com/rahulsiiitm/magic-hour-intern/actions/runs/40206499907) | **Passed** | GitHub required pytest job; 3 min 45 s |
 | Canonical production baseline, 15 Oct 2026 | **8 / 8 exports passed integrity checks** | Two portrait and six landscape inputs; earlier production snapshot |
@@ -158,6 +159,24 @@ explicitly selected template; contextual model calls do not replace its design.
 | `ezra` | Left-aligned Fraunces with one isolated big word |
 | `glow_script` | White Inter glow with a Dancing Script hero word |
 | `pastor` | Yellow Barlow Condensed headlines alternating with white support |
+| `lime_card` | Every caption on a lime card behind the speaker (CLI-only experiment) |
+
+### Examples
+
+Each still is one frame of a production CLI render of a dedicated
+`assets/inputs` clip, exported with `python -m scripts.showcase.generate_readme_assets`.
+
+| | |
+|---|---|
+| ![Redline Kinetic on Spider-Man vs Smart Hulk](docs/images/template_redline_kinetic.jpg) | ![Sara on the Kiki's Delivery Service trailer](docs/images/template_sara.jpg) |
+| **Redline Kinetic**: the acoustically stressed word in red, beside the face (`spider_man_vs_smart_hulk`, 49.2 s) | **Sara**: IM Fell English with the speaker's character color (`kikis_delivery_service_trailer`, 12.6 s) |
+| ![Glow Script on a Tom Holland interview](docs/images/template_glow_script.jpg) | ![Lime Card on the Smriti Mandhana interview](docs/images/template_lime_card.jpg) |
+| **Glow Script**: white Inter glow with a Dancing Script hero word (`tom_holland_social_anxiety_01`, 17.4 s) | **Lime Card**: the caption on a lime card matted behind the speaker (`smriti_mandhana_emotions_interview_clip`, 11.85 s) |
+
+| | |
+|---|---|
+| ![Ezra on a portrait podcast](docs/images/template_ezra.jpg) | ![Pastor on a portrait product unboxing](docs/images/template_pastor.jpg) |
+| **Ezra**: left-aligned Fraunces with one isolated big word (`solo_podcast_short`, 9.6 s) | **Pastor**: a yellow Barlow Condensed headline over white support (`asus_product_tech`, 23.6 s) |
 
 Base designs are accepted. Sara revision 4 color attribution still needs broader
 identity acceptance; its revision 3 typography is retained. Source credits,
