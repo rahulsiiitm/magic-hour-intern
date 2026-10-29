@@ -13,6 +13,7 @@ from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanne
 from magic_hour_subtitles._3_creative.style.caption_style_presets import apply_caption_style_preset
 from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_config
 from magic_hour_subtitles._5_render.renderer import SubtitleRenderer
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 
 
 def plan(text, start=0):
@@ -37,7 +38,7 @@ def test_compiler_preserves_resolved_technical_accent():
     from magic_hour_subtitles._3_creative.style.caption_style_presets import resolve_caption_style_preset
     from magic_hour_subtitles._3_creative.style.visual_style_plan import resolve_visual_style_plan
     preset = resolve_caption_style_preset("tech-premium")
-    style = apply_caption_style_preset(StyleConfig(style_v3=True), preset)
+    style = apply_caption_style_preset(StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), preset)
     visual = resolve_visual_style_plan(VideoInfo(720, 1280, 30., 3.), style,
                                        caption_style_preset=preset)
     result = _resolve_glow_debt_in_visual_style(visual, SimpleNamespace(glow_family="crisp_tech_glow"))
@@ -48,7 +49,7 @@ def test_compiler_preserves_resolved_technical_accent():
 
 def test_typewriter_reserves_slots_and_finishes_before_next_word():
     video = VideoInfo(720, 1280, 30., 3.)
-    style, layout = resolve_visual_config(video, StyleConfig(style_v3=True), LayoutConfig())
+    style, layout = resolve_visual_config(video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig())
     style = apply_caption_style_preset(style, "tech-premium")
     states = LayoutEngine(video, style, layout).build_dynamic_states([plan("RTX 5090")])
     assert any(w.visible_characters is not None for s in states for w in s.rendered_words)
@@ -63,7 +64,7 @@ def test_typewriter_reserves_slots_and_finishes_before_next_word():
 
 def test_disabled_motion_never_leaves_partial_characters():
     video = VideoInfo(720, 1280, 30., 3.)
-    style, layout = resolve_visual_config(video, StyleConfig(style_v3=True), LayoutConfig())
+    style, layout = resolve_visual_config(video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig())
     style = replace(apply_caption_style_preset(style, "tech-premium"), enable_animation=False)
     states = LayoutEngine(video, style, layout).build_dynamic_states([plan("RTX 5090")])
     assert all(w.visible_characters is None for s in states for w in s.rendered_words)
@@ -71,7 +72,7 @@ def test_disabled_motion_never_leaves_partial_characters():
 
 def test_impact_bounce_stays_inside_final_measured_scale():
     video = VideoInfo(720, 1280, 30., 3.)
-    style, layout = resolve_visual_config(video, StyleConfig(style_v3=True), LayoutConfig())
+    style, layout = resolve_visual_config(video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig())
     style = replace(apply_caption_style_preset(style, "tech-premium"), caption_style_preset_source="none")
     caption = replace(plan("ASUS ROG"), emphasis_intent="excited")
     assert resolve_motion_style_plan(caption, style).highlight_reveal_kind == "bounce"

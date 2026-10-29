@@ -71,6 +71,15 @@ def is_portrait_candidate_anchor(anchor: str) -> bool:
 # ---------------------------------------------------------------------------
 # 2. Core Operational Enums
 # ---------------------------------------------------------------------------
+class CaptionStyleMode(str, Enum):
+    """Renderer/layout capability family selected by ``StyleConfig``."""
+
+    CLASSIC = "classic"
+    EDITORIAL = "editorial"
+    POLISHED = "polished"
+    DYNAMIC = "dynamic"
+
+
 class SubtitleMode(str, Enum):
     """User-facing subtitle rendering mode.
 

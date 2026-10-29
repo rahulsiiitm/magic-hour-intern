@@ -1,16 +1,17 @@
 """Default AI execution and explicit offline opt-outs."""
 from magic_hour_subtitles.cli import main
 from magic_hour_subtitles.core.models import PipelineConfig, StyleConfig, LayoutConfig
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 
 
 def test_config_defaults_disable_planner_and_vision():
-    config = PipelineConfig('in.mp4', 'out.mp4', StyleConfig(style_v3=True), LayoutConfig())
+    config = PipelineConfig('in.mp4', 'out.mp4', StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig())
     assert not config.ai_creative and not config.ai_vision
     assert not config.ai_review
 
 
 def test_explicit_ai_creative_enables_planner_and_vision():
-    config = PipelineConfig('in.mp4', 'out.mp4', StyleConfig(style_v3=True), LayoutConfig(), ai_creative=True)
+    config = PipelineConfig('in.mp4', 'out.mp4', StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig(), ai_creative=True)
     assert config.ai_creative and config.ai_vision
     assert not config.ai_review
 

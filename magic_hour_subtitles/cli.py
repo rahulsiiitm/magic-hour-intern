@@ -334,7 +334,7 @@ def main(
     from magic_hour_subtitles.core.models import LayoutConfig, PipelineConfig, StyleConfig, VisionConfig
     from .pipeline import run_pipeline
     from magic_hour_subtitles._3_creative.style.presets import resolve_preset
-    from magic_hour_subtitles._3_creative.style.style_resolver import CaptionStyleMode, style_flags
+    from magic_hour_subtitles.core.contracts import CaptionStyleMode
 
     _show_run_diagnostics()
 
@@ -376,7 +376,6 @@ def main(
         return defaults.get(key, fallback)
 
     selected_style = CaptionStyleMode.DYNAMIC
-    selected_style_flags = style_flags(selected_style)
     resolved_font = font_path or _default_font_path()
     resolved_font_size = max(
         1,
@@ -396,7 +395,7 @@ def main(
         shadow_offset=_val(shadow_offset, "shadow_offset", 2),
         uppercase=uppercase,
         highlight_size=highlight_size if highlight_size is not None else 0,
-        **selected_style_flags,
+        caption_style_mode=selected_style,
     )
 
     if no_highlight:
@@ -466,7 +465,6 @@ def main(
         dynamic_captions=(
             dynamic_captions or selected_style is not CaptionStyleMode.CLASSIC
         ),
-        **selected_style_flags,
         smart_placement=bool(smart_placement),
         smart_placement_is_manual=smart_placement is not None,
         behind_subject=behind_subject,

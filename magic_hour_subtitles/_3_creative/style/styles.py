@@ -10,7 +10,7 @@ from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
 from magic_hour_subtitles.core.models import CaptionPlan, CaptionStyle, FontRole, StyleConfig, Tone, VideoInfo
-from .style_resolver import CaptionStyleMode, select_caption_style_mode
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 from .style_profiles import (
     CaptionBehaviorPolicy,
     EditorialAllowance,
@@ -147,7 +147,7 @@ def apply_style_profile(style: StyleConfig, profile: StyleProfile | None) -> Sty
         return style
     multiplier = (
         DYNAMIC_STYLE_DEFAULTS.highlight_scale_multiplier
-        if select_caption_style_mode(style) is CaptionStyleMode.DYNAMIC
+        if style.caption_style_mode is CaptionStyleMode.DYNAMIC
         else 1.0
     )
     font_profile = resolve_font_profile(profile.font_category)
@@ -255,7 +255,7 @@ def resolve_dynamic_style(
         return getattr(definition, name) if value is None else value
 
     return resolve_style_fonts(replace(
-        base_style, style_v3=True, style_v2=False, style_v1=False, font_size=size,
+        base_style, caption_style_mode=CaptionStyleMode.DYNAMIC, font_size=size,
         word_reveal_delay_ms=selected("word_reveal_delay_ms", word_reveal_delay_ms),
         white_glow_enabled=selected("white_glow_enabled", white_glow_enabled),
         white_glow_alpha=definition.white_glow_alpha,
@@ -291,7 +291,7 @@ def resolve_polished_style(video: VideoInfo, base_style: StyleConfig) -> StyleCo
     if base_style.font_size > 0:
         size = min(size, base_style.font_size)
     return resolve_style_fonts(replace(
-        base_style, font_size=size, style_v1=False, style_v2=True,
+        base_style, font_size=size, caption_style_mode=CaptionStyleMode.POLISHED,
         font_pair=(base_style.font_pair if base_style.font_pair is not None else definition.font_pair),
         font_color=definition.font_color, highlight_color=definition.active_color,
         outline_color=definition.outline_color, shadow_color=definition.shadow_color,
@@ -307,7 +307,7 @@ def resolve_polished_style(video: VideoInfo, base_style: StyleConfig) -> StyleCo
 def resolve_style_config(video: VideoInfo, base_style: StyleConfig) -> StyleConfig:
     """Resolve the active version's declarative values in one place."""
 
-    mode = select_caption_style_mode(base_style)
+    mode = base_style.caption_style_mode
     if mode is CaptionStyleMode.DYNAMIC:
         return resolve_dynamic_style(video, base_style)
     if mode is CaptionStyleMode.POLISHED:
@@ -323,7 +323,7 @@ def resolve_style_fonts(style: StyleConfig) -> StyleConfig:
     The path fields remain compatibility outputs for existing consumers; for
     paired typography the registry, not those fields, is the source of truth.
     """
-    mode = select_caption_style_mode(style)
+    mode = style.caption_style_mode
     if mode in {CaptionStyleMode.EDITORIAL, CaptionStyleMode.POLISHED}:
         style = replace(
             style,
@@ -433,7 +433,7 @@ def resolve_editorial_style(
         shadow_alpha=definition.shadow_alpha,
         uppercase=base_style.uppercase,
         highlight_size=0,
-        style_v1=True,
+        caption_style_mode=CaptionStyleMode.EDITORIAL,
         editorial_scale=definition.editorial_scale,
         active_scale_delta=definition.active_scale_delta,
         editorial_word_limit=definition.editorial_word_limit,
@@ -450,7 +450,7 @@ def get_word_font_role(
     style: StyleConfig,
 ) -> FontRole:
     """Map a semantic caption plan candidate to a visual FontRole."""
-    mode = select_caption_style_mode(style)
+    mode = style.caption_style_mode
     if mode is CaptionStyleMode.CLASSIC:
         return FontRole.PRIMARY
 

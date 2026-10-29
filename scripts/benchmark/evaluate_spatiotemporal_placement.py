@@ -40,6 +40,7 @@ from magic_hour_subtitles.core.models import PipelineConfig, Placement, StyleCon
 from magic_hour_subtitles.core.pipeline_support import _enforce_bottom_safe_margin
 from magic_hour_subtitles.pipeline import run_pipeline
 from magic_hour_subtitles.qa.metrics import exact_forbidden_overlaps
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 
 
 VIDEOS = {
@@ -168,7 +169,7 @@ def evaluate_video(stem, output_dir, render_greedy=False):
     directory = output_dir / stem
     directory.mkdir(parents=True, exist_ok=True)
     config = PipelineConfig(
-        source, directory/'legacy.mp4', StyleConfig(style_v3=True), LayoutConfig(),
+        source, directory/'legacy.mp4', StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig(),
         dynamic_captions=True, smart_placement=True, content_category=VIDEOS[stem],
     )
     captured, elapsed = [], []

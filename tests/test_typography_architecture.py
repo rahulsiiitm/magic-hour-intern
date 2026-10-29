@@ -41,6 +41,7 @@ from magic_hour_subtitles._3_creative.typography.typography import (
     resolve_font_pair,
 )
 from magic_hour_subtitles._4_layout.layout import LayoutEngine, fit_caption_font_size
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 
 
 
@@ -50,7 +51,7 @@ from magic_hour_subtitles._4_layout.layout import LayoutEngine, fit_caption_font
 def test_truthful_metadata_reporting():
     """Requirement 3: Metadata truthfully reports requested vs resolved family/weight/file."""
     preset = resolve_caption_style_preset(CaptionStylePresetName.PODCAST_SHORT_EDITORIAL)
-    style = apply_caption_style_preset(StyleConfig(style_v3=True), preset)
+    style = apply_caption_style_preset(StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), preset)
     meta = caption_style_preset_metadata(preset, style)
 
     assert "normal_requested_family" in meta
@@ -98,7 +99,7 @@ def test_preset_missing_font_truthful_fallback():
         AnimationPolicy.SUBTLE,
         False, 0, 1.0, 0.0, 0, 0, 0, 0.0, 0.0, False, 0, 0, 0.0, 1.0,
     )
-    style = apply_caption_style_preset(StyleConfig(style_v3=True), test_preset)
+    style = apply_caption_style_preset(StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), test_preset)
     meta = caption_style_preset_metadata(test_preset, style)
     assert meta["fallback_used"] is True
     assert meta["fallback_reason"] is not None
@@ -148,7 +149,7 @@ def test_is_script_font_catalog_driven():
 def test_fit_caption_font_size_bounded_reduction():
     """Requirement 11: fit_caption_font_size reduces size within bounds when caption overflows line limit."""
     video = VideoInfo(720, 1280, 30.0, 10.0)
-    style = StyleConfig(style_v3=True, font_size=60)
+    style = StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC, font_size=60)
     layout = LayoutConfig(max_lines=2, margin_x=40, margin_y=80)
 
     # Long caption that would take 3+ lines at 60px
@@ -186,7 +187,7 @@ def test_fit_caption_font_size_bounded_reduction():
 def test_typography_determinism():
     """Requirement 12: Typography resolution is 100% deterministic across multiple calls."""
     preset = resolve_caption_style_preset(CaptionStylePresetName.PODCAST_SHORT_EDITORIAL)
-    style = apply_caption_style_preset(StyleConfig(style_v3=True), preset)
+    style = apply_caption_style_preset(StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), preset)
     meta1 = caption_style_preset_metadata(preset, style)
     meta2 = caption_style_preset_metadata(preset, style)
     assert meta1 == meta2

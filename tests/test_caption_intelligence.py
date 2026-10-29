@@ -42,6 +42,7 @@ from magic_hour_subtitles.core.models import (
 )
 from magic_hour_subtitles._5_render.renderer import SubtitleRenderer
 from magic_hour_subtitles._3_creative.typography.typography import measure_word
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -621,7 +622,7 @@ class CaptionAnalysisTests(unittest.TestCase):
             primary_span=(),
         )
         style = StyleConfig(
-            font_path=str(FONT_PATH), font_size=40, style_v3=True,
+            font_path=str(FONT_PATH), font_size=40, caption_style_mode=CaptionStyleMode.DYNAMIC,
             normal_scale=1.0, editorial_scale=1.25,
             creative_accent_roles=(SemanticFontRole.KEYWORD,),
         )

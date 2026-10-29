@@ -21,6 +21,7 @@ from magic_hour_subtitles._3_creative.style.style_profiles import ContentCategor
 from magic_hour_subtitles._3_creative.style.styles import apply_style_profile
 from magic_hour_subtitles._3_creative.typography.typography import FONT_REGISTRY
 from scripts.benchmark.utils import write_json
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -38,7 +39,7 @@ def resolve_category_preview(
     profile = resolve_style_profile(category)
     style, layout = resolve_visual_config(
         video,
-        StyleConfig(style_v3=True),
+        StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC),
         LayoutConfig(
             position="bottom-center-safe",
             margin_x=72,

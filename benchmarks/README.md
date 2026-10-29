@@ -136,22 +136,22 @@ python scripts/evaluate_benchmarks.py --comparison-videos
 
 The result is `benchmarks/reports/media/<video_id>_comparison.mp4`. Side-by-side generation is optional and never required for Markdown reports.
 
-## Opt-in Style V2 polish comparison
+## Opt-in polished-mode comparison
 
 ```powershell
-python scripts/generate_baselines.py --style-v2
-python scripts/generate_baselines.py --style-v2 --video-id tom_holland_social_anxiety_01
-python scripts/evaluate_benchmarks.py --style-v2 --comparison-videos
+python -m scripts.benchmark.generate_reference_outputs --style-mode polished
+python -m scripts.benchmark.generate_reference_outputs --style-mode polished --video-id tom_holland_social_anxiety_01
+python -m scripts.benchmark.evaluate_benchmarks --style-mode polished --comparison-videos
 ```
 
-V2 preserves baseline, Style V1, and Veed artifacts. Its paths are
-`style_v2_outputs/<id>.mp4`, `metadata/<id>_style_v2.json`, and
-`reports/media/<id>_style_v2_comparison.mp4`, relative to `benchmarks/`.
-Use `--style-v1` for the original V1 output; omitting both flags retains baseline behavior.
+`--style-mode` takes `classic` (default baseline), `editorial`, `polished` or
+`dynamic`; each mode keeps its own artifacts. Polished paths are
+`polished_outputs/<id>.mp4`, `metadata/<id>_polished.json`, and
+`reports/media/<id>_polished_comparison.mp4`, relative to `benchmarks/`.
 
-V2 keeps smart placement, the existing sampled vision analysis, and Whisper timing.
+Polished mode keeps smart placement, the existing sampled vision analysis, and Whisper timing.
 It disables occlusion planning and foreground mask compositing, including when
-`behind_subject=True` is passed with V2. Segmentation code remains available to
+`behind_subject=True` is passed with polished mode. Segmentation code remains available to
 the original pipeline; sampled occupancy masks still inform smart placement.
 
 The normal font is Montserrat ExtraBold, with at most one Instrument Serif Italic

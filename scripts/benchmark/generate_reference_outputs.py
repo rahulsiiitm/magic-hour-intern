@@ -20,14 +20,14 @@ from magic_hour_subtitles.core.models import (
     VideoInfo,
 )
 from magic_hour_subtitles.pipeline import run_pipeline
-from magic_hour_subtitles._3_creative.style.style_resolver import CaptionStyleMode, style_flags
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 from scripts.benchmark.utils import (
     diagnostics_to_metadata,
     commit_staged_media,
     load_manifest,
     repository_root,
     resolve_manifest_input,
-    resolve_benchmark_style_variant,
+    BENCHMARK_STYLE_VARIANTS,
     select_videos,
     staged_media_path,
     write_json,
@@ -41,9 +41,7 @@ def build_config(
     input_path: Path,
     output_path: Path,
     *,
-    style_v1: bool = False,
-    style_v2: bool = False,
-    style_v3: bool = False,
+    caption_style_mode: CaptionStyleMode = CaptionStyleMode.CLASSIC,
 ) -> tuple[PipelineConfig, VideoInfo]:
     """Build the same primary dynamic configuration documented in README.md."""
     video_info = get_video_info(input_path)
@@ -51,15 +49,12 @@ def build_config(
     font_path = assets_dir / "fonts" / "Montserrat" / "static" / "Montserrat-Bold.ttf"
     if not font_path.is_file():
         raise FileNotFoundError(f"Bundled benchmark font not found: {font_path}")
-    variant = resolve_benchmark_style_variant(
-        style_v1=style_v1, style_v2=style_v2, style_v3=style_v3,
-    )
-    flags = style_flags(variant.version)
+    variant = BENCHMARK_STYLE_VARIANTS[CaptionStyleMode(caption_style_mode)]
     style = StyleConfig(
         font_path=str(font_path),
         font_size=(
             0
-            if variant.version is CaptionStyleMode.DYNAMIC
+            if variant.mode is CaptionStyleMode.DYNAMIC
             else max(1, int(video_info.height * 0.05))
         ),
         font_color="#FFFFFF",
@@ -68,7 +63,7 @@ def build_config(
         outline_width=5,
         shadow_color="#000000",
         shadow_offset=2,
-        **flags,
+        caption_style_mode=variant.mode,
     )
     layout = LayoutConfig(
         mode="karaoke",
@@ -84,9 +79,8 @@ def build_config(
         layout=layout,
         dynamic_captions=True,
         smart_placement=True,
-        behind_subject=variant.version in {CaptionStyleMode.CLASSIC, CaptionStyleMode.EDITORIAL},
+        behind_subject=variant.mode in {CaptionStyleMode.CLASSIC, CaptionStyleMode.EDITORIAL},
         ai_creative=False,
-        **flags,
     ), video_info
 
 
@@ -95,13 +89,9 @@ def generate(
     selected_ids: set[str] | None = None,
     *,
     dry_run: bool = False,
-    style_v1: bool = False,
-    style_v2: bool = False,
-    style_v3: bool = False,
+    caption_style_mode: CaptionStyleMode = CaptionStyleMode.CLASSIC,
 ) -> int:
-    variant = resolve_benchmark_style_variant(
-        style_v1=style_v1, style_v2=style_v2, style_v3=style_v3,
-    )
+    variant = BENCHMARK_STYLE_VARIANTS[CaptionStyleMode(caption_style_mode)]
     videos = select_videos(load_manifest(manifest_path), selected_ids)
     root = repository_root(manifest_path)
     output_dir = root / "benchmarks" / variant.output_subfolder
@@ -152,7 +142,7 @@ def generate(
         try:
             try:
                 config, video_info = build_config(
-                    input_path, staged_output, style_v1=style_v1, style_v2=style_v2, style_v3=style_v3
+                    input_path, staged_output, caption_style_mode=caption_style_mode
                 )
             except RuntimeError as exc:
                 raise RuntimeError(
@@ -207,15 +197,14 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         help="Validate and print planned work without loading models or writing files.",
     )
-    styles = parser.add_mutually_exclusive_group()
-    styles.add_argument("--style-v3", action="store_true",
-                        help="Use DYNAMIC_STYLE_DEFAULTS (script typography and cumulative reveal).")
-    styles.add_argument("--style-v2", action="store_true",
-                        help="Use POLISHED_STYLE_DEFAULTS (conventional compositing).")
-    styles.add_argument(
-        "--style-v1",
-        action="store_true",
-        help="Generate EDITORIAL_STYLE_DEFAULTS outputs to benchmarks/style_v1_outputs/.",
+    parser.add_argument(
+        "--style-mode",
+        dest="caption_style_mode",
+        type=CaptionStyleMode,
+        choices=list(CaptionStyleMode),
+        metavar="{" + ",".join(mode.value for mode in CaptionStyleMode) + "}",
+        default=CaptionStyleMode.CLASSIC,
+        help="Caption style mode to generate (default: classic baseline).",
     )
     parser.add_argument(
         "--video-id",
@@ -233,9 +222,7 @@ def main() -> int:
             args.manifest.resolve(),
             set(args.video_ids or []) or None,
             dry_run=args.dry_run,
-            style_v1=args.style_v1,
-            style_v2=args.style_v2,
-            style_v3=args.style_v3,
+            caption_style_mode=args.caption_style_mode,
         )
     except (OSError, RuntimeError, ValueError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)

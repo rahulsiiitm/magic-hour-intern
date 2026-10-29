@@ -26,6 +26,7 @@ from magic_hour_subtitles._3_creative.typography.typography import (FONT_REGISTR
                                             resolve_font_pair)
 from scripts.benchmark.generate_reference_outputs import build_config, generate
 from scripts.benchmark.evaluate_benchmarks import evaluate
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -39,17 +40,17 @@ class StyleV3Tests(unittest.TestCase):
     def setUp(self):
         self.video = VideoInfo(1280, 720, 30, 10)
         self.style, self.layout = resolve_visual_config(
-            self.video, StyleConfig(style_v3=True), LayoutConfig(margin_x=128))
+            self.video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig(margin_x=128))
         self.engine = LayoutEngine(self.video, self.style, self.layout)
 
     def test_opt_in_and_generic_role_compatibility(self):
-        self.assertFalse(StyleConfig().style_v3)
-        self.assertFalse(self.style.style_v1 or self.style.style_v2)
+        self.assertFalse(StyleConfig().caption_style_mode is CaptionStyleMode.DYNAMIC)
+        self.assertNotIn(self.style.caption_style_mode, (CaptionStyleMode.EDITORIAL, CaptionStyleMode.POLISHED))
         self.assertIs(FontRole.PRIMARY, FontRole.NORMAL)
         self.assertIs(FontRole.HIGHLIGHT, FontRole.EDITORIAL)
-        for version in ('style_v1', 'style_v2'):
-            style, _ = resolve_visual_config(self.video, StyleConfig(**{version: True}), self.layout)
-            self.assertFalse(style.style_v3)
+        for mode in (CaptionStyleMode.EDITORIAL, CaptionStyleMode.POLISHED):
+            style, _ = resolve_visual_config(self.video, StyleConfig(caption_style_mode=mode), self.layout)
+            self.assertFalse(style.caption_style_mode is CaptionStyleMode.DYNAMIC)
             self.assertEqual(style.primary_tracking_em, 0)
 
     def test_pair_fonts_license_and_deterministic_metadata(self):
@@ -269,7 +270,7 @@ class StyleV3Tests(unittest.TestCase):
     def test_final_wrapping_portrait_bounds_and_no_reflow(self):
         for width, height in ((480,854), (720,1280), (1080,1920), (1280,720)):
             video = VideoInfo(width,height,30,3)
-            style, layout = resolve_visual_config(video, StyleConfig(style_v3=True), LayoutConfig(margin_x=round(width*.1)))
+            style, layout = resolve_visual_config(video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig(margin_x=round(width*.1)))
             engine = LayoutEngine(video,style,layout)
             plan = plan_for('So we had this amazing')
             box_width, box_height = engine.measure_dynamic_caption(plan)
@@ -306,14 +307,14 @@ class StyleV3Tests(unittest.TestCase):
 
     def test_portrait_phrase_does_not_pay_for_safe_margins_twice(self):
         video=VideoInfo(480,854,30,3)
-        style,layout=resolve_visual_config(video,StyleConfig(style_v3=True),LayoutConfig(margin_x=48))
+        style,layout=resolve_visual_config(video,StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC),LayoutConfig(margin_x=48))
         engine=LayoutEngine(video,style,layout)
         plan=plan_for('so much energy and money')
         self.assertEqual(engine.dynamic_line_count(plan),2)
         self.assertLessEqual(engine.measure_dynamic_caption(plan)[0],video.width-2*layout.margin_x)
 
     def test_responsive_shadow(self):
-        styles = [resolve_visual_config(VideoInfo(h*16//9,h,30,2),StyleConfig(style_v3=True),LayoutConfig())[0]
+        styles = [resolve_visual_config(VideoInfo(h*16//9,h,30,2),StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC),LayoutConfig())[0]
                   for h in (360,720,1080)]
         self.assertEqual([s.outline_width for s in styles],[0,0,0])
         self.assertEqual([s.shadow_alpha for s in styles],[155,155,155])
@@ -324,8 +325,8 @@ class StyleV3Tests(unittest.TestCase):
         words = plan_for('So we had this amazing').caption.words
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory)/'in.mp4'; source.write_bytes(b'video')
-            config = PipelineConfig(source,Path(directory)/'out.mp4',StyleConfig(),self.layout,
-                                    ai_creative=False, style_v3=True,smart_placement=True,behind_subject=True)
+            config = PipelineConfig(source,Path(directory)/'out.mp4',StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC),self.layout,
+                                    ai_creative=False, smart_placement=True,behind_subject=True)
             with patch('magic_hour_subtitles.pipeline.extract_audio') as extract, \
                  patch('magic_hour_subtitles.pipeline.transcribe',return_value=words) as transcription, \
                  patch('magic_hour_subtitles.pipeline.align_words', return_value=words), \
@@ -347,9 +348,9 @@ class StyleV3Tests(unittest.TestCase):
                 self.assertEqual(call.args[2], [self.engine.measure_dynamic_caption(opening_plan)])
                 occlusion.assert_not_called()
                 self.assertFalse(compositor.call_args.kwargs.get('behind_subject',False))
-                self.assertTrue(compositor.call_args.kwargs['style'].style_v3)
+                self.assertTrue(compositor.call_args.kwargs['style'].caption_style_mode is CaptionStyleMode.DYNAMIC)
                 self.assertTrue(config.behind_subject)
-                self.assertFalse(config.style.style_v3)
+                self.assertEqual(config.style, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC))
 
     def test_v3_overlap_limit_rejects_new_collision_without_changing_legacy(self):
         metrics = {'head':0., 'person':.2041, 'object_foreground':0., 'clutter':.1, 'motion':.1}
@@ -381,29 +382,29 @@ class V3BenchmarkTests(unittest.TestCase):
             manifest.write_text(json.dumps({'videos':[{'id':'one','input':'benchmarks/inputs/one.mp4','category':'talking_head'}]}))
             output=io.StringIO()
             with redirect_stdout(output):
-                self.assertEqual(generate(manifest,{'one'},dry_run=True,style_v3=True),0)
-            self.assertIn('style_v3_outputs',output.getvalue())
-            self.assertIn('one_style_v3.json',output.getvalue())
+                self.assertEqual(generate(manifest,{'one'},dry_run=True,caption_style_mode=CaptionStyleMode.DYNAMIC),0)
+            self.assertIn('dynamic_outputs',output.getvalue())
+            self.assertIn('one_dynamic.json',output.getvalue())
             (bench/'metadata').mkdir()
-            (bench/'metadata/one_style_v3.json').write_text(json.dumps({'width':1280,'height':720,'words':[],'captions':[]}))
-            for folder in ('style_v3_outputs','veed_outputs'):
+            (bench/'metadata/one_dynamic.json').write_text(json.dumps({'width':1280,'height':720,'words':[],'captions':[]}))
+            for folder in ('dynamic_outputs','veed_outputs'):
                 (bench/folder).mkdir(exist_ok=True);(bench/folder/'one.mp4').write_bytes(b'video')
             with patch('scripts.benchmark.evaluate_benchmarks.create_comparison_video') as comparison, \
                  patch('scripts.benchmark.evaluate_benchmarks.commit_staged_media') as commit, redirect_stdout(io.StringIO()):
-                self.assertEqual(evaluate(manifest,style_v3=True,comparison_videos=True),0)
-                self.assertEqual(comparison.call_args.kwargs['left_label'],'MAGIC HOUR STYLE V3')
-                self.assertEqual(commit.call_args.args[1].name,'one_style_v3_comparison.mp4')
+                self.assertEqual(evaluate(manifest,caption_style_mode=CaptionStyleMode.DYNAMIC,comparison_videos=True),0)
+                self.assertEqual(comparison.call_args.kwargs['left_label'],'MAGIC HOUR DYNAMIC')
+                self.assertEqual(commit.call_args.args[1].name,'one_dynamic_comparison.mp4')
             for script in ('generate_reference_outputs.py','evaluate_benchmarks.py'):
-                args=['--style-v3','--manifest',str(manifest)]
+                args=['--style-mode','dynamic','--manifest',str(manifest)]
                 if script=='generate_reference_outputs.py':args+=['--dry-run']
                 result=subprocess.run([sys.executable,str(ROOT/'scripts'/'benchmark'/script),*args],capture_output=True,text=True)
                 self.assertEqual(result.returncode,0,result.stderr)
-                result=subprocess.run([sys.executable,str(ROOT/'scripts'/'benchmark'/script),'--style-v3','--style-v2'],capture_output=True,text=True)
+                result=subprocess.run([sys.executable,str(ROOT/'scripts'/'benchmark'/script),'--style-mode','v3'],capture_output=True,text=True)
                 self.assertEqual(result.returncode,2)
 
     def test_benchmark_flags_and_sizing(self):
         with patch('scripts.benchmark.generate_reference_outputs.get_video_info',return_value=VideoInfo(1280,720,30,2)):
-            config,video=build_config(Path('in.mp4'),Path('out.mp4'),style_v3=True)
+            config,video=build_config(Path('in.mp4'),Path('out.mp4'),caption_style_mode=CaptionStyleMode.DYNAMIC)
         style,_=resolve_visual_config(video,config.style,config.layout)
         self.assertEqual(style.font_size,43)
         self.assertTrue(config.smart_placement)

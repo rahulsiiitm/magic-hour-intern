@@ -46,6 +46,7 @@ from magic_hour_subtitles._4_layout.layout import (
 )
 from magic_hour_subtitles._4_layout.temporal import trim_post_speech_tails_at_cuts
 from magic_hour_subtitles._5_render import compose
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 from magic_hour_subtitles.core.models import (
     Caption,
     CaptionPlan,
@@ -141,7 +142,7 @@ def build_states_from_creative_plan(
 
     if base_style is None:
         font_sz = plan.typography.font_size if plan.typography and plan.typography.font_size else 42
-        base_style = StyleConfig(style_v3=True, speech_anchored_reveal=True, font_size=font_sz)
+        base_style = StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC, speech_anchored_reveal=True, font_size=font_sz)
     if base_layout is None:
         base_layout = LayoutConfig()
     _, base_layout = resolve_visual_config(video_info, base_style, base_layout)
@@ -278,7 +279,7 @@ def render_from_creative_plan(
     )
 
     font_sz = loaded_plan.typography.font_size if loaded_plan.typography and loaded_plan.typography.font_size else 42
-    base_style = StyleConfig(style_v3=True, font_size=font_sz)
+    base_style = StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC, font_size=font_sz)
     _, _, resolved_style = creative_plan_to_layout_input(loaded_plan, [], base_style)
 
     out = Path(output_path)

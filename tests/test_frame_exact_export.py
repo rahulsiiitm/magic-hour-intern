@@ -12,13 +12,14 @@ from magic_hour_subtitles._4_layout.layout import resolve_visual_config
 from magic_hour_subtitles._5_render import compositor
 from magic_hour_subtitles._5_render.compositor import composite_frame_rate, compose, export_frame_rate, overlay_frame_clock
 from magic_hour_subtitles.core.models import LayoutConfig, RenderedWord, StyleConfig, SubtitleState, VideoInfo
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 
 FFMPEG = get_ffmpeg_exe()
 W, H, DURATION = 320, 180, 3.0
 
 
 def _style(video):
-    return resolve_visual_config(video, StyleConfig(style_v3=True), LayoutConfig())[0]
+    return resolve_visual_config(video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig())[0]
 
 
 @pytest.mark.parametrize("fps, exact", [(23.98, Fraction(24000, 1001)), (29.97, Fraction(30000, 1001)),

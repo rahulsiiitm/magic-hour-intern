@@ -19,6 +19,7 @@ from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanne
 from magic_hour_subtitles._5_render.renderer import SubtitleRenderer
 from magic_hour_subtitles._3_creative.style.styles import get_word_font_role
 from magic_hour_subtitles._3_creative.typography.typography import FONT_REGISTRY
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 
 
 def words(text):
@@ -78,7 +79,7 @@ def test_unauthorized_style_record_cannot_set_renderer_parameters():
 def test_soft_white_is_selective_and_bounded():
     profile=CreativeProfile(ContentCategory.PODCAST_INTERVIEW,mood=Mood.VULNERABLE,
                             typography_intent=TypographyIntent.HUMAN,confidence=.9)
-    base,_=resolve_visual_config(VideoInfo(720,1280,30,5),StyleConfig(style_v3=True),LayoutConfig())
+    base,_=resolve_visual_config(VideoInfo(720,1280,30,5),StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC),LayoutConfig())
     style,_=resolve_creative_style(base,select_creative_style(profile))
     assert style.white_glow_alpha==0
     assert 0<style.white_glow_highlight_alpha<=85
@@ -90,7 +91,7 @@ def test_emotional_font_only_maps_existing_eligible_emotional_hero():
     plans=analyze_captions([Caption(words("my feeling matters")),Caption(words("the processor matters"))])
     plans=[replace(p,v3_hero_index=1) for p in plans]
     plans=assign_semantic_roles(plans)
-    style=StyleConfig(style_v3=True,creative_accent_roles=(SemanticFontRole.EMOTIONAL,),editorial_word_limit=1)
+    style=StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC,creative_accent_roles=(SemanticFontRole.EMOTIONAL,),editorial_word_limit=1)
     assert get_word_font_role(plans[0],1,style) is FontRole.HIGHLIGHT
     assert get_word_font_role(plans[1],1,style) is FontRole.PRIMARY
     assert get_word_font_role(plans[0],0,style) is FontRole.PRIMARY
@@ -112,8 +113,7 @@ def run_real_components(tmp_path,category,text,creative=True,auto=False,position
     data=words(text); mask=np.zeros((160,90),np.uint8); mask[10:100,20:65]=255
     frames=[FrameAnalysis(t,i,90,160,mask,np.zeros_like(mask),np.zeros_like(mask),
                           person_confidence=.9,scene_cut=t==2.5,gray_map=np.full_like(mask,255) if bright else None) for i,t in enumerate(np.arange(0,6,.5))]
-    config=PipelineConfig(ai_creative=False, input_video=source,output_video=tmp_path/"out.mp4",style_v3=True,
-        style=StyleConfig(style_v3=True),layout=LayoutConfig(position=position or "bottom-center-safe",margin_x=70,margin_y=60),
+    config=PipelineConfig(ai_creative=False, input_video=source,output_video=tmp_path/"out.mp4",style=StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC),layout=LayoutConfig(position=position or "bottom-center-safe",margin_x=70,margin_y=60),
         content_category=None if auto else category,auto_classify_content=auto,creative_style=creative,
         smart_placement=True,caption_diagnostics=False,caption_style_preset=template,ai_palette=ai_palette)
     captured={}; diagnostic=[]
@@ -184,7 +184,7 @@ def test_auto_category_and_manual_upper_safety(tmp_path):
 
 
 def test_rollback_style_resolution_is_unchanged():
-    base,_=resolve_visual_config(VideoInfo(1280,720,30,5),StyleConfig(style_v3=True),LayoutConfig())
+    base,_=resolve_visual_config(VideoInfo(1280,720,30,5),StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC),LayoutConfig())
     assert resolve_creative_style(base,None)==(base,None)
 
 
@@ -208,7 +208,7 @@ def test_resolved_template_blocks_late_creative_and_palette_replacement(tmp_path
     assert diagnostics.resolved_style.caption_style_preset_source == spec.template_id
     assert diagnostics.creative_diagnostics["template_selection"]["template_id"] == spec.template_id
     from magic_hour_subtitles._3_creative.style.caption_style_presets import apply_caption_style_preset
-    base, _ = resolve_visual_config(diagnostics.video_info, StyleConfig(style_v3=True), LayoutConfig())
+    base, _ = resolve_visual_config(diagnostics.video_info, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig())
     expected = apply_caption_style_preset(base, spec.preset)
     expected, _ = apply_template_execution_settings(expected, LayoutConfig(), spec, diagnostics.video_info)
     assert diagnostics.resolved_style.font_pair == expected.font_pair
@@ -277,7 +277,7 @@ def test_saved_manual_plan_reproduces_initial_execution_without_inference(tmp_pa
     assert loaded.execution_safety["cut_tail_trimming"]["cut_timestamps"] == [2.5]
     assert loaded.execution_style.highlight_color == diagnostics.resolved_style.highlight_color
     replay_path = tmp_path / "replay.mp4"
-    config = PipelineConfig(tmp_path / "source.mp4", replay_path, StyleConfig(style_v3=True),
+    config = PipelineConfig(tmp_path / "source.mp4", replay_path, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC),
                             LayoutConfig(), creative_plan=artifact)
     with patch("magic_hour_subtitles.pipeline.transcribe", side_effect=AssertionError("ASR during replay")), \
          patch("magic_hour_subtitles.pipeline.align_words", side_effect=AssertionError("alignment during replay")), \

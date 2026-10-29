@@ -20,13 +20,14 @@ from magic_hour_subtitles._3_creative.style.template_registry import (EXPERIMENT
                                                      TEMPLATE_CATALOG, resolve_production_template)
 from magic_hour_subtitles._3_creative.typography.typography import FONT_REGISTRY
 from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_config
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 
 YELLOW, SOFT = '#F2E14C', '#FFFFFF'
 
 
 def fixture(video=VideoInfo(1080, 1920, 30, 20.)):
     template = resolve_production_template(explicit_template='pastor').template
-    style, layout = resolve_visual_config(video, StyleConfig(style_v3=True), LayoutConfig())
+    style, layout = resolve_visual_config(video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig())
     style = apply_caption_style_preset(style, template.preset)
     style, layout = apply_template_execution_settings(style, layout, template, video)
     return template, video, style, layout

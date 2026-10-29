@@ -10,13 +10,14 @@ from magic_hour_subtitles._4_layout.layout import resolve_visual_config
 from magic_hour_subtitles._4_layout.text_measurement import measure_rendered_word_bounds
 from magic_hour_subtitles._5_render.renderer import SubtitleRenderer
 from magic_hour_subtitles.core.models import FrameAnalysis, LayoutConfig, RenderedWord, StyleConfig, SubtitleState, VideoInfo
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 
 
 VIDEO = VideoInfo(1280, 720, 30, 5)
 
 
 def fixture(color="#FFFFFF", weight=0):
-    style, _ = resolve_visual_config(VIDEO, StyleConfig(style_v3=True), LayoutConfig())
+    style, _ = resolve_visual_config(VIDEO, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig())
     style = replace(style, outline_width=0, outline_alpha=0, shadow_alpha=0,
                     shadow_blur=0, black_glow_enabled=False, optical_core_glow_enabled=False,
                     white_glow_enabled=False)

@@ -1,4 +1,4 @@
-"""Reusable opt-in creative caption presets for the V3 renderer."""
+"""Reusable opt-in creative caption presets for the dynamic renderer."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from ..typography.font_profiles import FontCategory, resolve_font_profile
 from ..palette.palette_registry import PaletteId, resolve_palette
 from magic_hour_subtitles.core.models import StyleConfig
 from .style_profiles import StyleFamily
-from .style_resolver import CaptionStyleMode, select_caption_style_mode
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 from .styles import DYNAMIC_STYLE_DEFAULTS, resolve_style_fonts
 from ..typography.typography import FONT_REGISTRY, FontPair, resolve_font_pair
 
@@ -560,8 +560,8 @@ def apply_caption_style_preset(
         if isinstance(preset, CaptionStylePreset)
         else resolve_caption_style_preset(preset)
     )
-    if select_caption_style_mode(style) is not CaptionStyleMode.DYNAMIC:
-        raise ValueError("Caption style presets currently require the V3 renderer.")
+    if style.caption_style_mode is not CaptionStyleMode.DYNAMIC:
+        raise ValueError("Caption style presets currently require the dynamic renderer.")
     pair, _fallback_used, _fallback_reason, _resolved_category = (
         _resolve_preset_font_pair(preset)
     )

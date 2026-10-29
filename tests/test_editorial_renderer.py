@@ -27,6 +27,7 @@ from magic_hour_subtitles.core.models import (
     Word,
 )
 from magic_hour_subtitles._5_render.renderer import SubtitleRenderer
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 from magic_hour_subtitles._3_creative.style.styles import (
     EDITORIAL_STYLE_DEFAULTS,
     get_bundled_font_path,
@@ -45,7 +46,7 @@ class StyleV1Tests(unittest.TestCase):
             font_path=cls.normal_font_path,
             editorial_font_path=cls.editorial_font_path,
             font_size=54,
-            style_v1=True,
+            caption_style_mode=CaptionStyleMode.EDITORIAL,
         )
         cls.layout = LayoutConfig(mode="karaoke", margin_x=192, margin_y=54)
 
@@ -91,7 +92,7 @@ class StyleV1Tests(unittest.TestCase):
         self.assertEqual(hero2, 4)  # 'more' is contrast
 
     def test_font_role_assignment_and_limit(self):
-        """Verify only the hero candidate receives EDITORIAL role when style_v1 is active."""
+        """Verify only the hero candidate receives EDITORIAL role in editorial mode."""
         words = [
             Word("Hello", 0.0, 0.3),
             Word("world", 0.3, 0.6),
@@ -105,20 +106,20 @@ class StyleV1Tests(unittest.TestCase):
             hero_emphasis_index=1,
         )
 
-        # When style_v1 is False, all words are NORMAL
-        legacy_style = StyleConfig(style_v1=False)
+        # Outside editorial mode, all words are NORMAL
+        legacy_style = StyleConfig()
         self.assertEqual(get_word_font_role(plan, 0, legacy_style), FontRole.NORMAL)
         self.assertEqual(get_word_font_role(plan, 1, legacy_style), FontRole.NORMAL)
         self.assertEqual(get_word_font_role(plan, 2, legacy_style), FontRole.NORMAL)
 
-        # When style_v1 is True, only word 1 is EDITORIAL
-        v1_style = StyleConfig(style_v1=True, editorial_word_limit=1)
+        # In editorial mode, only word 1 is EDITORIAL
+        v1_style = StyleConfig(caption_style_mode=CaptionStyleMode.EDITORIAL, editorial_word_limit=1)
         self.assertEqual(get_word_font_role(plan, 0, v1_style), FontRole.NORMAL)
         self.assertEqual(get_word_font_role(plan, 1, v1_style), FontRole.EDITORIAL)
         self.assertEqual(get_word_font_role(plan, 2, v1_style), FontRole.NORMAL)
 
         # When limit is 0, none are EDITORIAL
-        zero_limit = StyleConfig(style_v1=True, editorial_word_limit=0)
+        zero_limit = StyleConfig(caption_style_mode=CaptionStyleMode.EDITORIAL, editorial_word_limit=0)
         self.assertEqual(get_word_font_role(plan, 1, zero_limit), FontRole.NORMAL)
 
     def test_hybrid_font_width_measurement_and_stable_wrapping(self):
@@ -199,7 +200,7 @@ class StyleV1Tests(unittest.TestCase):
         """Verify responsive outline and shadow scaling with caps."""
         # Landscape
         res_landscape = resolve_editorial_style(self.video, self.base_style)
-        self.assertTrue(res_landscape.style_v1)
+        self.assertTrue(res_landscape.caption_style_mode is CaptionStyleMode.EDITORIAL)
         self.assertEqual(res_landscape.font_color, "#FFFFFF")
         self.assertIn(res_landscape.outline_width, (2, 3, 4))
         self.assertIn(res_landscape.shadow_offset, (2, 3, 4))
@@ -211,10 +212,10 @@ class StyleV1Tests(unittest.TestCase):
             self.base_style,
             self.layout,
         )
-        self.assertTrue(res_portrait.style_v1)
+        self.assertTrue(res_portrait.caption_style_mode is CaptionStyleMode.EDITORIAL)
         self.assertLessEqual(res_portrait.font_size, int(round(1920 * 0.039)))
 
-    def test_renderer_renders_style_v1_image(self):
+    def test_renderer_renders_editorial_image(self):
         """Verify SubtitleRenderer produces valid RGBA image with hybrid fonts."""
         words = [
             Word("I'd", 0.0, 0.2),

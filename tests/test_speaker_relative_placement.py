@@ -33,6 +33,7 @@ from magic_hour_subtitles._3_creative.placement.podcast_placement import (
     resolve_active_speaker,
 )
 from magic_hour_subtitles._3_creative.typography.typography import FONT_PAIRS, resolve_font_pair
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 
 
 def _make_plan(
@@ -143,7 +144,7 @@ def test_typography_contract_allura_fallback_on_long_span(video_info, layout_con
         font_pair="podcast_editorial",
         font_size=48,
         editorial_word_limit=5,
-        style_v3=True,
+        caption_style_mode=CaptionStyleMode.DYNAMIC,
     )
     engine = LayoutEngine(video_info, style, layout_config)
     plan = _make_plan("This is a very long emphasized phrase", 0.0, 2.0, keyword_indices=(2, 3, 4))
@@ -163,7 +164,7 @@ def test_typography_contract_allura_allowed_on_short_span(video_info, layout_con
         font_pair="podcast_editorial",
         font_size=48,
         editorial_word_limit=2,
-        style_v3=True,
+        caption_style_mode=CaptionStyleMode.DYNAMIC,
     )
     engine = LayoutEngine(video_info, style, layout_config)
     plan = _make_plan("This is amazing today", 0.0, 2.0, keyword_indices=(2,))
@@ -184,7 +185,7 @@ def test_typography_contract_allura_preserves_natural_casing(video_info, layout_
         font_size=48,
         editorial_word_limit=2,
         uppercase=True,
-        style_v3=True,
+        caption_style_mode=CaptionStyleMode.DYNAMIC,
     )
     engine = LayoutEngine(video_info, style, layout_config)
     plan = _make_plan("speaking with Passion daily", 0.0, 2.0, keyword_indices=(2,))

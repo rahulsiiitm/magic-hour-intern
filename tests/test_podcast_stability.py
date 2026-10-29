@@ -10,6 +10,7 @@ from magic_hour_subtitles._3_creative.placement.podcast_placement import (
     PodcastStabilityConfig, select_stable_anchor,
 )
 from test_podcast_placement import _make_frame_analysis, _make_plan
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 
 
 def metrics(left, right, unsafe=False):
@@ -85,7 +86,7 @@ def test_centered_speaker_uses_safe_side_when_beneficial(planner):
 
 
 def test_render_geometry_and_deterministic_pipeline_contract(planner):
-    style, layout = resolve_visual_config(planner.video, StyleConfig(style_v3=True), planner.layout)
+    style, layout = resolve_visual_config(planner.video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), planner.layout)
     engine = LayoutEngine(planner.video, style, layout)
     plans = [_make_plan("Actual caption geometry for integration",0,2)]
     frames = [_make_frame_analysis(.5,0,[(.75,.5,.3,.8)])]

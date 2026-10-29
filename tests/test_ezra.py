@@ -14,6 +14,7 @@ from magic_hour_subtitles._3_creative.style.template_registry import (EXPERIMENT
 from magic_hour_subtitles._3_creative.typography.typography import FONT_REGISTRY
 from magic_hour_subtitles._4_layout.keyframe_sampling import AnimatedCaption, _frame_words
 from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_config
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 
 TEXT = "I'd say sort of more than a memory. It is just a feeling that we share"
 
@@ -24,7 +25,7 @@ def words(text=TEXT, step=.3):
 
 def fixture(video, text=TEXT):
     template = resolve_production_template(explicit_template='ezra').template
-    style, layout = resolve_visual_config(video, StyleConfig(style_v3=True), LayoutConfig())
+    style, layout = resolve_visual_config(video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig())
     style = apply_caption_style_preset(style, template.preset)
     style, layout = apply_template_execution_settings(style, layout, template, video)
     captions = chunk_clause_char_blocks(words(text), min_chars=6, max_chars=35, sentence_only=True)

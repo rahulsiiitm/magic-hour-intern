@@ -18,6 +18,7 @@ import numpy as np
 
 from magic_hour_subtitles._0_media.ffmpeg import run_ffmpeg
 from magic_hour_subtitles._3_creative.style.styles import get_bundled_font_path
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 from magic_hour_subtitles._5_render import (
     SubtitleRenderer,
     compose,
@@ -188,7 +189,7 @@ def main():
         outline_width=4,
         shadow_offset=3,
         shadow_alpha=160,
-        style_v3=True,
+        caption_style_mode=CaptionStyleMode.DYNAMIC,
     )
 
     # 1. Renderer throughput

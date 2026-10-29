@@ -18,6 +18,7 @@ from magic_hour_subtitles.core.models import (
 )
 from magic_hour_subtitles._5_render.renderer import SubtitleRenderer
 from magic_hour_subtitles._3_creative.style.styles import resolve_dynamic_style
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 
 
 def _make_plan(text: str, duration: float = 0.35, start: float = 0.0) -> CaptionPlan:
@@ -44,7 +45,7 @@ class SpeechAnchoredTimingTests(unittest.TestCase):
         self.video = VideoInfo(width=1280, height=720, fps=30.0, duration=10.0)
         self.style, self.layout = resolve_visual_config(
             self.video,
-            StyleConfig(style_v3=True),
+            StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC),
             LayoutConfig(margin_x=128),
         )
         self.engine = LayoutEngine(self.video, self.style, self.layout)
@@ -158,10 +159,10 @@ class SpeechAnchoredTimingTests(unittest.TestCase):
 
     def test_06_legacy_styles_remain_unchanged(self):
         """V1, V2, and default styles must not enable speech_anchored_reveal or caption entrance."""
-        for v_flag in ("style_v1", "style_v2"):
+        for mode in (CaptionStyleMode.EDITORIAL, CaptionStyleMode.POLISHED):
             conf, _ = resolve_visual_config(
                 self.video,
-                StyleConfig(**{v_flag: True}),
+                StyleConfig(caption_style_mode=mode),
                 LayoutConfig(),
             )
             self.assertFalse(conf.speech_anchored_reveal)

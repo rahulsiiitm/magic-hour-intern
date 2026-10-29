@@ -4,6 +4,7 @@ import unicodedata
 
 from ...._4_layout.caption_composition import CaptionComposition, CaptionCompositionPolicy
 from ...._4_layout.layout import LayoutEngine, POSITION_ANCHORS
+from ....core.contracts import CaptionStyleMode
 from ....core.models import Placement, PlacementPlan, ResolvedCaptionLine
 from ...style.styles import DYNAMIC_STYLE_DEFAULTS, resolve_style_fonts
 from ...typography.typography import FONT_REGISTRY, FontPair, load_font
@@ -47,8 +48,8 @@ def compile_treatment(treatment, original, base, *, manual_style=False):
     )
     policy = CaptionCompositionPolicy(composition=CaptionComposition.INLINE,
                                        hero_span=treatment.emphasis, hero_uppercase=treatment.uppercase)
-    if not style.style_v3:
-        raise ValueError("Line typography requires production V3 rendering")
+    if style.caption_style_mode is not CaptionStyleMode.DYNAMIC:
+        raise ValueError("Line typography requires production dynamic rendering")
     for line in treatment.lines:
         for i in range(line.word_start, line.word_end):
             key = line.keyword_font if i in treatment.emphasis else line.primary_font

@@ -24,6 +24,7 @@ from magic_hour_subtitles.pipeline import run_pipeline
 from magic_hour_subtitles._3_creative.style.style_profiles import ContentCategory, StyleFamily
 from magic_hour_subtitles._3_creative.style.style_profiles import resolve_style_profile
 from magic_hour_subtitles._3_creative.typography.typography import FONT_REGISTRY
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 
 
 class GenreContractTests(unittest.TestCase):
@@ -256,8 +257,7 @@ class PipelineClassificationTests(unittest.TestCase):
             rendered = []
             config = self._config(
                 temp,
-                style=StyleConfig(style_v3=True),
-                style_v3=True,
+                style=StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC),
                 auto_classify_content=True,
                 creative_style=False,  # Regression coverage for category styling before creative refinement.
             )
@@ -299,8 +299,7 @@ class PipelineClassificationTests(unittest.TestCase):
             diagnostics = Mock()
             config = self._config(
                 temp,
-                style=StyleConfig(style_v3=True),
-                style_v3=True,
+                style=StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC),
                 auto_classify_content=True,
             )
             classifier = Mock()
@@ -330,9 +329,8 @@ class PipelineClassificationTests(unittest.TestCase):
             with tempfile.TemporaryDirectory() as temp:
                 config = self._config(
                     temp,
-                    style=StyleConfig(style_v3=True),
-                    style_v3=True,
-                    auto_classify_content=True,
+                    style=StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC),
+                        auto_classify_content=True,
                     creative_style=False,
                 )
                 classifier = Mock()
@@ -429,7 +427,7 @@ class PipelineClassificationTests(unittest.TestCase):
             config = pipeline.call_args.args[0]
             self.assertTrue(config.auto_classify_content)
             self.assertIs(config.content_category, ContentCategory.TALKING_HEAD)
-            self.assertTrue(config.style_v3)
+            self.assertTrue(config.style.caption_style_mode is CaptionStyleMode.DYNAMIC)
             self.assertTrue(config.dynamic_captions)
 
 

@@ -12,6 +12,7 @@ from magic_hour_subtitles._3_creative.planning.caption_analysis import analyze_c
 from magic_hour_subtitles._4_layout.caption_composition import CaptionCompositionPolicy
 from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_config
 from magic_hour_subtitles.core.models import Caption, CaptionPlan, FontRole, LayoutConfig, StyleConfig, VideoInfo, Word
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 
 
 def _make_caption(text: str, duration: float = 0.35, start: float = 0.0) -> Caption:
@@ -117,7 +118,7 @@ class TestPhraseProminence(unittest.TestCase):
     def test_09_multiword_hero_layout_and_font_roles(self):
         # Verify that LayoutEngine respects multi-word primary_span for 2, 3, 4 words
         video = VideoInfo(width=1080, height=1920, fps=30.0, duration=10.0)
-        style = StyleConfig(style_v3=True, editorial_scale=1.20)
+        style = StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC, editorial_scale=1.20)
         layout = LayoutConfig(position="bottom-center-safe", max_lines=2)
         resolved_style, resolved_layout = resolve_visual_config(video, style, layout)
 
@@ -162,7 +163,7 @@ class TestPhraseProminence(unittest.TestCase):
         # - PRIMARY near line-break boundary
         # - PRIMARY using decorative/large hero font
         video = VideoInfo(width=1080, height=1920, fps=30.0, duration=10.0)
-        style = StyleConfig(style_v3=True, editorial_scale=1.25)
+        style = StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC, editorial_scale=1.25)
         layout = LayoutConfig(position="bottom-center-safe", max_lines=2)
         resolved_style, resolved_layout = resolve_visual_config(video, style, layout)
         engine = LayoutEngine(video, resolved_style, resolved_layout)

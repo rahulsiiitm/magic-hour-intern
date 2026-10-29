@@ -59,6 +59,7 @@ from magic_hour_subtitles._3_creative.style.style_library import (
 from magic_hour_subtitles._3_creative.style.style_profiles import ContentCategory, MotionIntensity
 from magic_hour_subtitles._3_creative.style.styles import get_word_font_role, resolve_dynamic_style
 from magic_hour_subtitles._3_creative.typography.typography import FONT_REGISTRY, FontConfig
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 
 
 def _make_plan(words_text: list[str], hero_index: int | None = None) -> CaptionPlan:
@@ -163,7 +164,7 @@ def test_07_allura_only_applies_to_approved_emotional_roles():
     selected = select_creative_style(profile)
     assert selected.font_pairing == "podcast_emotional"
 
-    base_style = StyleConfig(style_v3=True, font_path="assets/fonts/Montserrat/static/Montserrat-Bold.ttf")
+    base_style = StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC, font_path="assets/fonts/Montserrat/static/Montserrat-Bold.ttf")
     style, _ = resolve_creative_style(base_style, selected)
     assert style.creative_accent_roles == (SemanticFontRole.EMOTIONAL,)
 
@@ -337,7 +338,7 @@ def test_15_prosody_inactive_status():
 
 
 def test_16_creative_style_false_remains_unchanged():
-    style = StyleConfig(style_v3=True, editorial_word_limit=1, creative_accent_roles=())
+    style = StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC, editorial_word_limit=1, creative_accent_roles=())
     plan = _make_plan(["hello", "world"], hero_index=1)
     plan = assign_semantic_roles([plan])[0]
     role = get_word_font_role(plan, 1, style)
@@ -347,7 +348,7 @@ def test_16_creative_style_false_remains_unchanged():
 def test_17_no_top_rule_remains_enforced():
     # Verify resolve_visual_config converts any top request to bottom-center-safe
     video = VideoInfo(1280, 720, 30, 5)
-    style = StyleConfig(style_v3=True)
+    style = StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC)
     layout = LayoutConfig(position="top")
     _, resolved_layout = resolve_visual_config(video, style, layout)
     assert resolved_layout.position == BOTTOM_CENTER_SAFE

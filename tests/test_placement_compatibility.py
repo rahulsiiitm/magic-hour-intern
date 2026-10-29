@@ -9,6 +9,7 @@ import pytest
 
 from magic_hour_subtitles._3_creative.placement.compatibility import measure_legacy_placement
 from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_config
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 from magic_hour_subtitles.core.models import (
     Caption, CaptionPlan, CaptionStyle, LayoutConfig, Placement,
     StyleConfig, Tone, VideoInfo, Word,
@@ -20,7 +21,7 @@ def scene(request):
     width, height = request.param
     video = VideoInfo(width, height, 30, 10)
     style, layout = resolve_visual_config(
-        video, StyleConfig(style_v3=True, shadow_blur=4, shadow_offset=6), LayoutConfig(),
+        video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC, shadow_blur=4, shadow_offset=6), LayoutConfig(),
     )
     plan = CaptionPlan(
         Caption([Word('Measured', 0, .5), Word('caption', .5, 1)]),
@@ -98,7 +99,7 @@ def test_unsafe_measured_bounds_are_not_repaired(scene, origin):
 def test_v3_effect_envelope_uses_layer4(scene):
     plan, engine, width, height = scene
     placement = Placement('center', 50, 300, width - 100, 120)
-    assert engine.style.style_v3
+    assert engine.style.caption_style_mode is CaptionStyleMode.DYNAMIC
     effect = measure(plan, placement, engine)
     plain_engine = LayoutEngine(
         engine.video, replace(engine.style, shadow_blur=0, shadow_offset=0), engine.layout,

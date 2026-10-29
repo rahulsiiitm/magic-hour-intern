@@ -23,6 +23,7 @@ from magic_hour_subtitles._2_speech.alignment import (_align_drift_guarded, _ali
 from magic_hour_subtitles.pipeline import run_pipeline
 from magic_hour_subtitles._3_creative.style.styles import resolve_dynamic_style
 from magic_hour_subtitles._2_speech.transcription import _transcribe_with_model, transcribe
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 
 
 class AcousticTimingTests(unittest.TestCase):
@@ -91,7 +92,7 @@ class AcousticTimingTests(unittest.TestCase):
                                f'color=black:s=320x180:r={fps}:d=1', '-c:v', 'libx264', str(source))
                     template = resolve_production_template(explicit_template=template_id).template
                     video = VideoInfo(320, 180, fps, 1.)
-                    style, layout = resolve_visual_config(video, StyleConfig(style_v3=True, opening_fade_duration_ms=0), LayoutConfig())
+                    style, layout = resolve_visual_config(video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC, opening_fade_duration_ms=0), LayoutConfig())
                     style = apply_caption_style_preset(style, template.preset)
                     style, layout = apply_template_execution_settings(style, layout, template, video)
                     onset = .543
@@ -251,7 +252,7 @@ class AcousticTimingTests(unittest.TestCase):
 
     def test_crowded_caption_cannot_clamp_word_before_aligned_onset(self):
         video = VideoInfo(640, 360, 30, 3)
-        style, layout = resolve_visual_config(video, StyleConfig(style_v3=True), LayoutConfig())
+        style, layout = resolve_visual_config(video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig())
         engine = LayoutEngine(video, style, layout)
         words = [Word('a', 1, 1.1, aligned_start=1),
                  Word('pause', 1.1, 1.8, aligned_start=1.79)]
@@ -269,7 +270,7 @@ class AcousticTimingTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             source = Path(temp) / 'in.mp4'
             source.write_bytes(b'video')
-            config = PipelineConfig(source, Path(temp) / 'out.mp4', StyleConfig(), LayoutConfig(), ai_creative=False, style_v3=True)
+            config = PipelineConfig(source, Path(temp) / 'out.mp4', StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig(), ai_creative=False)
             diagnostics = []
             with patch('magic_hour_subtitles.pipeline.transcribe', return_value=words), \
                  patch('magic_hour_subtitles.pipeline.align_words', return_value=words) as align, \
@@ -315,7 +316,7 @@ class AcousticTimingTests(unittest.TestCase):
                 run_ffmpeg('-v', 'error', '-y', '-f', 'lavfi', '-i', f'color=black:s=320x180:r={fps}:d=1',
                            '-c:v', 'libx264', str(source))
                 video = VideoInfo(320, 180, fps, 1)
-                style, layout = resolve_visual_config(video, StyleConfig(style_v3=True, opening_fade_duration_ms=0), LayoutConfig())
+                style, layout = resolve_visual_config(video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC, opening_fade_duration_ms=0), LayoutConfig())
                 engine = LayoutEngine(video, style, layout)
                 onset = .543
                 word = Word('I', onset, onset + .02, aligned_start=onset, aligned_end=onset + .02,

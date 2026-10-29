@@ -415,7 +415,7 @@ def _execution_types() -> dict[str, type]:
     from magic_hour_subtitles._3_creative.planning import caption_treatment_director
     from magic_hour_subtitles._4_layout import caption_composition
     from magic_hour_subtitles._3_creative.typography.typography import FontPair
-    core_names = ("StyleConfig", "LayoutConfig", "VideoInfo", "SubtitleState", "RenderedWord",
+    core_names = ("StyleConfig", "CaptionStyleMode", "LayoutConfig", "VideoInfo", "SubtitleState", "RenderedWord",
                   "CaptionStyle", "CaptionPlan", "Caption", "Word", "Placement", "OcclusionDecision",
                   "FrameAnalysis", "Tone", "ExpressionType", "FontRole", "SemanticFontRole",
                   "ResolvedCaptionLine", "ResolvedWordStyle", "ResolvedDecorationLine")
@@ -481,6 +481,27 @@ def _execution_encode(value: Any, assets: dict[str, Any] | None = None) -> Any:
     raise CreativePlanSchemaError(f"Unsupported execution value: {type(value).__name__}")
 
 
+# Plans sealed before StyleConfig.caption_style_mode stored the mode as the
+# booleans style_v1/style_v2/style_v3 (and a no-op CaptionStyle.style_v1).
+# Their raw execution payload and fingerprint stay untouched; only decoding maps
+# them to the current field. Remove once no such sealed plans need replay:
+# verify by loading every retained plan with this adapter deleted.
+_LEGACY_STYLE_MODES = (("style_v3", "dynamic"), ("style_v2", "polished"), ("style_v1", "editorial"))
+
+
+def _upgrade_legacy_style_fields(type_name: str, fields: dict[str, Any]) -> dict[str, Any]:
+    if type_name not in ("StyleConfig", "CaptionStyle") or not any(
+        legacy in fields for legacy, _ in _LEGACY_STYLE_MODES
+    ):
+        return fields
+    upgraded = {key: item for key, item in fields.items()
+                if key not in {legacy for legacy, _ in _LEGACY_STYLE_MODES}}
+    if type_name == "StyleConfig":
+        mode = next((mode for legacy, mode in _LEGACY_STYLE_MODES if fields.get(legacy)), "classic")
+        upgraded["caption_style_mode"] = {"$enum": "CaptionStyleMode", "value": mode}
+    return upgraded
+
+
 def _execution_decode(value: Any, assets: dict[str, str] | None = None) -> Any:
     from magic_hour_subtitles._0_media.identity import media_sha256
     from magic_hour_subtitles._3_creative.typography.typography import FONT_REGISTRY
@@ -507,8 +528,9 @@ def _execution_decode(value: Any, assets: dict[str, str] | None = None) -> Any:
             raise CreativePlanSchemaError(f"Unknown execution primitive: {name}")
         if "$enum" in value:
             return classes[name](value["value"])
+        fields = _upgrade_legacy_style_fields(name, value["fields"])
         return classes[name](**{key: _execution_decode(item, assets)
-                                for key, item in value["fields"].items()})
+                                for key, item in fields.items()})
     if "$tuple" in value:
         return tuple(_execution_decode(item, assets) for item in value["$tuple"])
     if "$mask" in value:

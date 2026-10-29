@@ -28,6 +28,7 @@ from magic_hour_subtitles._3_creative.planning.caption_treatment_director import
 )
 from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_config
 from magic_hour_subtitles._3_creative.planning.caption_analysis import analyze_captions
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 
 
 def _create_test_plan(text="Building intelligent motion", words_timing=None, treatment=None):
@@ -45,7 +46,7 @@ def _create_test_plan(text="Building intelligent motion", words_timing=None, tre
 def test_bounded_prosody_modulation():
     """Verify prosody factors gently modulate nominal style within safe bounds."""
     video = VideoInfo(720, 1280, 30.0, 5.0)
-    style, _ = resolve_visual_config(video, StyleConfig(style_v3=True), LayoutConfig())
+    style, _ = resolve_visual_config(video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig())
     treatment = CaptionTreatmentPlan(
         intent=CaptionIntent.TECHNICAL_SPEC,
         emphasis_span=(1,),
@@ -88,7 +89,7 @@ def test_bounded_prosody_modulation():
 def test_no_prosody_fallback():
     """Verify that when no prosody is available, semantic baseline is perfectly preserved."""
     video = VideoInfo(720, 1280, 30.0, 5.0)
-    style, _ = resolve_visual_config(video, StyleConfig(style_v3=True), LayoutConfig())
+    style, _ = resolve_visual_config(video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig())
     treatment = CaptionTreatmentPlan(
         intent=CaptionIntent.EMOTIONAL_CONFESSION,
         emphasis_span=(0,),
@@ -120,7 +121,7 @@ def test_no_prosody_fallback():
 def test_treatment_plus_prosody_precedence():
     """Verify semantic profile establishes motion character and prosody cannot override profile identity."""
     video = VideoInfo(720, 1280, 30.0, 5.0)
-    style, _ = resolve_visual_config(video, StyleConfig(style_v3=True), LayoutConfig())
+    style, _ = resolve_visual_config(video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig())
 
     # Fast speech prosody on EMOTIONAL_LAND (maximum speedup 0.90)
     treatment_emo = CaptionTreatmentPlan(
@@ -162,7 +163,7 @@ def test_treatment_plus_prosody_precedence():
 def test_extreme_factor_clamping():
     """Verify extreme/out-of-bounds prosody factors are strictly clamped by safety envelope."""
     video = VideoInfo(720, 1280, 30.0, 5.0)
-    style, _ = resolve_visual_config(video, StyleConfig(style_v3=True), LayoutConfig())
+    style, _ = resolve_visual_config(video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig())
 
     # Extreme low factors
     treatment_low = CaptionTreatmentPlan(
@@ -206,7 +207,7 @@ def test_extreme_factor_clamping():
 def test_determinism():
     """Verify that motion resolution is 100% deterministic across multiple invocations."""
     video = VideoInfo(720, 1280, 30.0, 5.0)
-    style, _ = resolve_visual_config(video, StyleConfig(style_v3=True), LayoutConfig())
+    style, _ = resolve_visual_config(video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig())
     treatment = CaptionTreatmentPlan(
         intent=CaptionIntent.EXCITED_REACTION,
         emphasis_span=(1,),
@@ -232,7 +233,7 @@ def test_speech_onset_preservation():
     video = VideoInfo(720, 1280, 30.0, 5.0)
     style, layout = resolve_visual_config(
         video,
-        StyleConfig(style_v3=True, speech_anchored_reveal=True),
+        StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC, speech_anchored_reveal=True),
         LayoutConfig(position="bottom-center-safe"),
     )
     words_timing = [("First", 0.0, 0.4), ("Second", 0.5, 0.9), ("Third", 1.0, 1.4)]
@@ -275,7 +276,7 @@ def test_diagnostic_truth():
     video = VideoInfo(720, 1280, 30.0, 5.0)
     style, layout = resolve_visual_config(
         video,
-        StyleConfig(style_v3=True, speech_anchored_reveal=True),
+        StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC, speech_anchored_reveal=True),
         LayoutConfig(position="bottom-center-safe"),
     )
     # Crowded words forced into clamp
@@ -296,7 +297,7 @@ def test_disabled_animation_behavior():
     video = VideoInfo(720, 1280, 30.0, 5.0)
     disabled_style, layout = resolve_visual_config(
         video,
-        StyleConfig(style_v3=True, enable_animation=False),
+        StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC, enable_animation=False),
         LayoutConfig(position="bottom-center-safe"),
     )
     plan = _create_test_plan()
@@ -311,7 +312,7 @@ def test_short_word_behavior():
     video = VideoInfo(720, 1280, 30.0, 5.0)
     style, layout = resolve_visual_config(
         video,
-        StyleConfig(style_v3=True),
+        StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC),
         LayoutConfig(position="bottom-center-safe"),
     )
     words_timing = [("short1", 0.0, 0.02), ("short2", 0.05, 0.07)]

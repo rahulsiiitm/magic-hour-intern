@@ -26,6 +26,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT))
 
 from magic_hour_subtitles._0_media import get_video_info
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 from magic_hour_subtitles.core.models import LayoutConfig, PipelineConfig, StyleConfig, VideoInfo
 from magic_hour_subtitles.pipeline import run_pipeline
 from magic_hour_subtitles._3_creative.creative_plan import (
@@ -159,9 +160,8 @@ def run_gate():
         cfg = PipelineConfig(
             input_video=vid_path,
             output_video=scratch_dir / f"{vid_id}_direct.mp4",
-            style=StyleConfig(),
+            style=StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC),
             layout=LayoutConfig(),
-            style_v3=True,
             dynamic_captions=True,
             caption_diagnostics=False,
         )

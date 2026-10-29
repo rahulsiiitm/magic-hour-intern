@@ -2,6 +2,7 @@
 
 import pytest
 from PIL import ImageFont
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 
 from magic_hour_subtitles._4_layout.geometry import (
     BOTTOM_CENTER_SAFE,
@@ -106,7 +107,7 @@ def test_layout_engine_forbidden_anchor_explicit_fallback():
     from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_config
 
     video = VideoInfo(width=1080, height=1920, fps=30.0, duration=10.0)
-    style, layout = resolve_visual_config(video, StyleConfig(style_v3=True), LayoutConfig(position="top"))
+    style, layout = resolve_visual_config(video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig(position="top"))
 
     engine = LayoutEngine(video=video, style=style, layout=layout)
     # Explicit contract reason, never silent clamping
@@ -120,7 +121,7 @@ def test_layout_engine_ordered_candidates_evaluation():
     from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_config
 
     video = VideoInfo(width=1080, height=1920, fps=30.0, duration=10.0)
-    style, layout = resolve_visual_config(video, StyleConfig(style_v3=True), LayoutConfig(position="bottom-center-safe"))
+    style, layout = resolve_visual_config(video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig(position="bottom-center-safe"))
 
     # Hard face obstacle at lower-left, soft laptop at lower-right
     constraints = LayoutConstraints.from_dimensions(
@@ -160,7 +161,7 @@ def test_layout_geometry_tolerance_verification():
     from magic_hour_subtitles._4_layout.geometry import within_tolerance
 
     video = VideoInfo(width=1080, height=1920, fps=30.0, duration=10.0)
-    style, layout = resolve_visual_config(video, StyleConfig(style_v3=True), LayoutConfig(position="bottom-center-safe"))
+    style, layout = resolve_visual_config(video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig(position="bottom-center-safe"))
     engine = LayoutEngine(video=video, style=style, layout=layout)
 
     caption = Caption(

@@ -2,6 +2,7 @@
 from dataclasses import replace
 import numpy as np
 import pytest
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 
 from magic_hour_subtitles.core.models import (
     FrameAnalysis,
@@ -34,8 +35,8 @@ def _make_dummy_frame(timestamp: float, luma_val: int) -> FrameAnalysis:
 
 def test_allow_shadow_strengthening_false_prevents_tier_1_mutation():
     video = VideoInfo(1920, 1080, 30.0, 5.0)
-    base_plan = resolve_visual_style_plan(video, StyleConfig(style_v3=True))
-    base_style = StyleConfig(style_v3=True, font_size=50, shadow_alpha=150, shadow_offset=3, shadow_blur=3.0)
+    base_plan = resolve_visual_style_plan(video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC))
+    base_style = StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC, font_size=50, shadow_alpha=150, shadow_offset=3, shadow_blur=3.0)
     geom = CaptionGeometryContext(rectangle=(200, 800, 600, 100), start_time=1.0, end_time=2.0)
 
     # Frame with luma = 175 (Tier 1 range: 165 <= L < 195)
@@ -63,8 +64,8 @@ def test_allow_shadow_strengthening_false_prevents_tier_1_mutation():
 
 def test_allow_edge_strengthening_false_prevents_tier_2_mutation():
     video = VideoInfo(1920, 1080, 30.0, 5.0)
-    base_plan = resolve_visual_style_plan(video, StyleConfig(style_v3=True))
-    base_style = StyleConfig(style_v3=True, font_size=50, optical_core_glow_alpha=200, black_glow_alpha=180)
+    base_plan = resolve_visual_style_plan(video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC))
+    base_style = StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC, font_size=50, optical_core_glow_alpha=200, black_glow_alpha=180)
     geom = CaptionGeometryContext(rectangle=(200, 800, 600, 100), start_time=1.0, end_time=2.0)
 
     # Frame with luma = 210 (Tier 2 range: 195 <= L < 225)
@@ -101,8 +102,8 @@ def test_allow_edge_strengthening_false_prevents_tier_2_mutation():
 def test_allow_backing_true_activates_tier_3_backplate_on_extreme_bright():
     """Production decision: allow_backing=True — Tier 3 backplate activates on extreme bright bg."""
     video = VideoInfo(1920, 1080, 30.0, 5.0)
-    base_plan = resolve_visual_style_plan(video, StyleConfig(style_v3=True))
-    base_style = StyleConfig(style_v3=True, font_size=50, backplate_enabled=False)
+    base_plan = resolve_visual_style_plan(video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC))
+    base_style = StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC, font_size=50, backplate_enabled=False)
     geom = CaptionGeometryContext(rectangle=(200, 800, 600, 100), start_time=1.0, end_time=2.0)
 
     # Frame with luma = 235 (Tier 3 range: L >= 225)

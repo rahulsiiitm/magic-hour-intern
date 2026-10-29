@@ -37,6 +37,7 @@ from magic_hour_subtitles._1_understanding.content_profile import ContentFormat
 from magic_hour_subtitles._0_media import get_video_info
 from magic_hour_subtitles.core.models import LayoutConfig, PipelineConfig, StyleConfig
 from magic_hour_subtitles.isolated import PipelineCancelled, run_pipeline_isolated
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 
 logger = logging.getLogger("studio_server")
 
@@ -169,11 +170,10 @@ def build_pipeline_config(
     return PipelineConfig(
         input_video=input_path,
         output_video=output_path,
-        style=StyleConfig(style_v3=True),
+        style=StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC),
         layout=LayoutConfig(position="bottom-center-safe"),
         whisper_device=device,
         whisper_compute_type=compute_type,
-        style_v3=True,
         dynamic_captions=True,
         subtitle_mode="creative" if profile_driven else "normal",
         auto_classify_content=profile_driven,

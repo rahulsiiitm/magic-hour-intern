@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 
 from magic_hour_subtitles._1_understanding.occupancy.track import (
     CONFIDENCE_HIGH,
@@ -953,7 +954,7 @@ class TestOccupancyTrackProductionIntegration:
 
         from magic_hour_subtitles.core.models import StyleConfig
         resolved_style, resolved_layout = resolve_visual_config(
-            video, StyleConfig(style_v3=True, editorial_word_limit=0), layout
+            video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC, editorial_word_limit=0), layout
         )
         engine = LayoutEngine(video, resolved_style, resolved_layout)
         return video, layout, [c0, c1, c2], engine

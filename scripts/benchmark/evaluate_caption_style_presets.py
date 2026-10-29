@@ -29,6 +29,7 @@ from magic_hour_subtitles._5_render.renderer import SubtitleRenderer
 from magic_hour_subtitles._3_creative.typography.typography import FONT_REGISTRY
 from scripts.benchmark.utils import write_json
 from scripts.benchmark.evaluate_caption_visuals import VisualSample, discover_manifest
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -108,7 +109,7 @@ def render_sample(sample: VisualSample, output_root: Path) -> list[dict]:
     video = get_video_info(source_clip)
     base_style, layout = resolve_visual_config(
         video,
-        StyleConfig(style_v3=True),
+        StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC),
         LayoutConfig(
             position="bottom-center-safe",
             margin_x=round(video.width * 0.10),
@@ -370,7 +371,7 @@ def evaluate(
             video = get_video_info(source_clip)
             base_style, layout = resolve_visual_config(
                 video,
-                StyleConfig(style_v3=True),
+                StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC),
                 LayoutConfig(
                     position="bottom-center-safe",
                     margin_x=round(video.width * 0.10),

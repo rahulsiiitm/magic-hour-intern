@@ -18,6 +18,7 @@ from magic_hour_subtitles._1_understanding.occupancy import (
     EMPTY_TRACK, OccupancyClass, OccupancyDetectorRegistry, OccupancyRegion,
 )
 from magic_hour_subtitles._1_understanding.vision import VisionAnalyzer
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 from magic_hour_subtitles.core.models import (
     FrameAnalysis,
     LayoutConfig,
@@ -232,12 +233,11 @@ def test_pipeline_diagnostics_expose_bundle_track_by_identity(tmp_path):
     pipeline_config = PipelineConfig(
         input_video=source,
         output_video=tmp_path / "output.mp4",
-        style=StyleConfig(style_v3=True),
+        style=StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC),
         layout=LayoutConfig(),
         subtitle_mode=SubtitleMode.NORMAL,
         smart_placement=True,
         ai_creative=False,
-        style_v3=True,
         vision=config,
     )
     words = [Word("hello", 0.0, 0.5)]
@@ -276,12 +276,11 @@ def test_pipeline_preserves_vision_when_occupancy_fails(tmp_path, failure_mode):
     pipeline_config = PipelineConfig(
         input_video=source,
         output_video=tmp_path / "output.mp4",
-        style=StyleConfig(style_v3=True),
+        style=StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC),
         layout=LayoutConfig(),
         subtitle_mode=SubtitleMode.NORMAL,
         smart_placement=True,
         ai_creative=False,
-        style_v3=True,
         vision=config,
     )
     words = [Word("hello", 0.0, 0.5)]

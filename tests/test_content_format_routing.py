@@ -33,6 +33,7 @@ from magic_hour_subtitles.pipeline import run_pipeline
 from magic_hour_subtitles._2_speech.prominence import WordProminence
 from magic_hour_subtitles._3_creative.style.style_profiles import ContentCategory
 from web.server import build_pipeline_config
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 
 
 def test_format_mapping_helpers():
@@ -89,9 +90,8 @@ def test_pipeline_with_manual_content_format(tmp_path):
     config = PipelineConfig(
         input_video=in_video,
         output_video=out_video,
-        style=StyleConfig(style_v3=True),
+        style=StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC),
         layout=LayoutConfig(position="bottom-center-safe"),
-        style_v3=True,
         content_format=ContentFormat.PRODUCT_DEMO,
     )
 
@@ -149,9 +149,8 @@ def test_manual_format_overrides_automatic_classification(tmp_path):
     config = PipelineConfig(
         input_video=in_video,
         output_video=out_video,
-        style=StyleConfig(style_v3=True),
+        style=StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC),
         layout=LayoutConfig(position="bottom-center-safe"),
-        style_v3=True,
         auto_classify_content=True,
         content_format=ContentFormat.EDUCATIONAL_TUTORIAL,
     )
@@ -191,9 +190,8 @@ def test_pipeline_routes_semantics_and_presentation_independently(tmp_path):
     config = PipelineConfig(
         input_video=in_video,
         output_video=out_video,
-        style=StyleConfig(style_v3=True),
+        style=StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC),
         layout=LayoutConfig(position="bottom-center-safe"),
-        style_v3=True,
         auto_classify_content=True,
     )
 
@@ -232,7 +230,7 @@ def test_web_server_build_pipeline_config_content_format():
     }
     cfg = build_pipeline_config("in.mp4", "out.mp4", params, device="cpu", compute_type="int8")
     assert cfg.content_format is ContentFormat.EDUCATIONAL_TUTORIAL
-    assert cfg.style_v3 is True
+    assert cfg.style.caption_style_mode is CaptionStyleMode.DYNAMIC
     assert cfg.auto_classify_content is True
 
     # "auto" or empty normalizes to None

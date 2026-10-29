@@ -10,6 +10,7 @@ from magic_hour_subtitles.core.models import (VideoInfo, RenderedWord, SubtitleS
 from magic_hour_subtitles._4_layout.text_measurement import measure_rendered_word_bounds
 from magic_hour_subtitles._5_render.renderer import SubtitleRenderer
 from magic_hour_subtitles._5_render.compositor import _clip_final_headline_raster, compose
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 
 
 def raster_fixture():
@@ -18,7 +19,7 @@ def raster_fixture():
     from magic_hour_subtitles._4_layout.layout import resolve_visual_config
     v=VideoInfo(640,480,15,.6)
     from dataclasses import replace
-    s,_=resolve_visual_config(v,StyleConfig(style_v3=True),LayoutConfig())
+    s,_=resolve_visual_config(v,StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC),LayoutConfig())
     # Plain type: the headline-block plans this replays carry no glow or edge.
     s=replace(s,black_glow_enabled=False,optical_core_glow_enabled=False,white_glow_enabled=False,
               outline_width=0,outline_alpha=0,backplate_enabled=False,backplate_alpha=0,

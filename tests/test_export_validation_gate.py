@@ -6,6 +6,7 @@ from magic_hour_subtitles.core.models import StyleConfig, VideoInfo, SubtitleSta
 from magic_hour_subtitles._5_render.compositor import compose
 from magic_hour_subtitles._5_render.export import validate_exported_video
 from magic_hour_subtitles._0_media.ffmpeg import run_ffmpeg, get_video_info
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 
 
 def test_invalid_copy_export_does_not_replace_previous_success(tmp_path):
@@ -28,7 +29,7 @@ def test_invalid_render_export_does_not_publish(tmp_path):
     with patch("magic_hour_subtitles._5_render.compositor.run_ffmpeg"), \
          patch("magic_hour_subtitles._5_render.compositor._compose_final", side_effect=invalid_final), \
          pytest.raises((ValueError, RuntimeError)):
-        compose(source, output, [state], VideoInfo(320, 240, 15, .6), StyleConfig(font_size=18, style_v3=True))
+        compose(source, output, [state], VideoInfo(320, 240, 15, .6), StyleConfig(font_size=18, caption_style_mode=CaptionStyleMode.DYNAMIC))
     assert not output.exists()
 
 
@@ -50,7 +51,7 @@ def test_real_short_export_and_saved_plan_replay_are_valid(tmp_path, template_id
                "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", str(source))
     video = get_video_info(source)
     template = resolve_production_template(explicit_template=template_id).template
-    style, layout = resolve_visual_config(video, StyleConfig(style_v3=True), LayoutConfig())
+    style, layout = resolve_visual_config(video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig())
     style = apply_caption_style_preset(style, template.preset)
     from magic_hour_subtitles._3_creative.style.template_adaptation import apply_template_execution_settings
     style, layout = apply_template_execution_settings(style, layout, template, video)
@@ -121,7 +122,7 @@ def test_odd_dimensions_fail_before_rendering(tmp_path):
     with patch("magic_hour_subtitles._5_render.compositor.run_ffmpeg") as encoder, \
          pytest.raises(ValueError, match="even"):
         compose(tmp_path / "source.mp4", tmp_path / "out.mp4", [state],
-                VideoInfo(321, 240, 15, .6), StyleConfig(font_size=18, style_v3=True))
+                VideoInfo(321, 240, 15, .6), StyleConfig(font_size=18, caption_style_mode=CaptionStyleMode.DYNAMIC))
     encoder.assert_not_called()
 
 

@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Any
 from .._3_creative.typography.display_text import format_display_text
 
 from .contracts import (
+    CaptionStyleMode,
     ContentCategory,
     ContentFormat,
     PodcastFormat,
@@ -134,7 +135,6 @@ class CaptionStyle:
     active_scale: float = 1.15
     combined_scale: float = 1.20
     active_y_offset_frac: float = 0.0
-    style_v1: bool = False  # Legacy serialized no-op; version lives on StyleConfig.
     editorial_scale: float = 1.12
     active_scale_delta: float = 0.05
 
@@ -556,8 +556,8 @@ class VideoInfo:
 class StyleConfig:
     """Visual styling parameters consumed after style resolution.
 
-    ``style_v1``/``style_v2``/``style_v3`` are deprecated serialized
-    compatibility fields. Internal code resolves them to semantic modes through
+    ``caption_style_mode`` selects the renderer/layout capability family; its
+    cross-stage behavior is defined in
     :mod:`magic_hour_subtitles._3_creative.style.style_resolver`.
     """
 
@@ -572,12 +572,11 @@ class StyleConfig:
     uppercase: bool = False
     highlight_size: int = 0  # 0 = same as font_size; >0 = px size for highlighted word
     editorial_font_path: str = ""
-    style_v1: bool = False
+    caption_style_mode: CaptionStyleMode = CaptionStyleMode.CLASSIC
     editorial_scale: float = 1.12
     active_scale_delta: float = 0.05
     editorial_word_limit: int = 1
     enable_animation: bool = True
-    style_v2: bool = False
     shadow_blur: float = 0.0
     shadow_alpha: int = 160
     font_pair: str | FontPair | None = None
@@ -586,7 +585,6 @@ class StyleConfig:
     highlight_tracking_em: float = 0.0
     primary_baseline_shift_em: float = 0.0
     highlight_baseline_shift_em: float = 0.0
-    style_v3: bool = False
     # None means use the selected style's default; false and zero are overrides.
     word_reveal_delay_ms: int | None = None
     white_glow_enabled: bool | None = None
@@ -650,6 +648,7 @@ class StyleConfig:
     resolved_font_tracking: bool = False
 
     def __post_init__(self):
+        self.caption_style_mode = CaptionStyleMode(self.caption_style_mode)
         if self.text_blend_mode not in ("normal", "difference"):
             raise ValueError("text_blend_mode must be normal or difference")
 
@@ -695,8 +694,8 @@ class LayoutConfig:
 class PipelineConfig:
     """Inputs for the subtitle pipeline.
 
-    Style version booleans duplicate ``style`` only for API compatibility and
-    are normalized once when orchestration starts.
+    The caption style mode lives on ``style`` and is normalized once when
+    orchestration starts.
     """
 
     input_video: str | Path
@@ -727,9 +726,6 @@ class PipelineConfig:
     behind_subject_mask_dilate: int = 2
     behind_subject_mask_blur: int = 5
     behind_subject_max_occlusion: float = 0.45
-    style_v1: bool = False
-    style_v2: bool = False
-    style_v3: bool = False
     # None preserves the legacy flow; a category explicitly enables policy routing.
     content_category: ContentCategory | str | None = None
     # Explicit content format profile; overrides automatic classification.

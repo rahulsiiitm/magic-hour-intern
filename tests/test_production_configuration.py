@@ -24,8 +24,8 @@ from magic_hour_subtitles.core.models import (
     Word,
 )
 from magic_hour_subtitles.pipeline import run_pipeline
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 from magic_hour_subtitles._3_creative.style.style_resolver import (
-    CaptionStyleMode,
     resolve_pipeline_style,
 )
 from scripts.benchmark.generate_reference_outputs import build_config as build_benchmark_config
@@ -39,14 +39,14 @@ class ProductionConfigurationTests(unittest.TestCase):
         config = PipelineConfig(
             "input.mp4",
             "output.mp4",
-            StyleConfig(style_v3=True),
+            StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC),
             LayoutConfig(position="bottom-center-safe"),
         )
         resolved, behavior = resolve_pipeline_style(config)
 
         self.assertIs(behavior.mode, CaptionStyleMode.DYNAMIC)
         self.assertTrue(behavior.is_dynamic)
-        self.assertTrue(resolved.style_v3)
+        self.assertTrue(resolved.style.caption_style_mode is CaptionStyleMode.DYNAMIC)
         self.assertTrue(resolved.dynamic_captions)
         self.assertFalse(resolved.ai_creative)
         self.assertFalse(resolved.ai_vision)
@@ -69,7 +69,7 @@ class ProductionConfigurationTests(unittest.TestCase):
                 self.assertEqual(result.exit_code, 0, msg=result.output)
                 mock_run.assert_called_once()
                 passed_config = mock_run.call_args[0][0]
-                self.assertTrue(passed_config.style_v3)
+                self.assertTrue(passed_config.style.caption_style_mode is CaptionStyleMode.DYNAMIC)
                 self.assertTrue(passed_config.dynamic_captions)
                 self.assertTrue(passed_config.ai_creative)
 
@@ -108,7 +108,7 @@ class ProductionConfigurationTests(unittest.TestCase):
                 self.assertEqual(result.exit_code, 0, msg=result.output)
                 mock_run.assert_called_once()
                 passed_config = mock_run.call_args[0][0]
-                self.assertTrue(passed_config.style_v3)
+                self.assertTrue(passed_config.style.caption_style_mode is CaptionStyleMode.DYNAMIC)
                 self.assertTrue(passed_config.dynamic_captions)
                 self.assertTrue(passed_config.ai_creative)
 
@@ -137,7 +137,7 @@ class ProductionConfigurationTests(unittest.TestCase):
         config_v1, _ = build_benchmark_config(
             Path("assets/inputs/asus_product_tech.mp4"),
             Path("output.mp4"),
-            style_v1=True,
+            caption_style_mode=CaptionStyleMode.EDITORIAL,
         )
         self.assertFalse(config_v1.ai_creative)
         resolved_v1, behavior_v1 = resolve_pipeline_style(config_v1)
@@ -146,7 +146,7 @@ class ProductionConfigurationTests(unittest.TestCase):
         config_v2, _ = build_benchmark_config(
             Path("assets/inputs/asus_product_tech.mp4"),
             Path("output.mp4"),
-            style_v2=True,
+            caption_style_mode=CaptionStyleMode.POLISHED,
         )
         self.assertFalse(config_v2.ai_creative)
         resolved_v2, behavior_v2 = resolve_pipeline_style(config_v2)
@@ -157,9 +157,8 @@ class ProductionConfigurationTests(unittest.TestCase):
         config = PipelineConfig(
             "input.mp4",
             "output.mp4",
-            StyleConfig(style_v3=True),
+            StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC),
             LayoutConfig(),
-            style_v3=True,
             ai_creative=True,
         )
         resolved, behavior = resolve_pipeline_style(config)
@@ -172,26 +171,24 @@ class ProductionConfigurationTests(unittest.TestCase):
             config_v1 = PipelineConfig(
                 "input.mp4",
                 "output.mp4",
-                StyleConfig(),
+                StyleConfig(caption_style_mode=CaptionStyleMode.EDITORIAL),
                 LayoutConfig(),
-                style_v1=True,
                 ai_creative=True,
             )
             with self.assertRaises(ValueError) as ctx:
                 run_pipeline(config_v1)
-            self.assertIn("Contextual creative planning requires V3", str(ctx.exception))
+            self.assertIn("Contextual creative planning requires the dynamic caption style", str(ctx.exception))
 
             config_v2 = PipelineConfig(
                 "input.mp4",
                 "output.mp4",
-                StyleConfig(),
+                StyleConfig(caption_style_mode=CaptionStyleMode.POLISHED),
                 LayoutConfig(),
-                style_v2=True,
                 ai_creative=True,
             )
             with self.assertRaises(ValueError) as ctx2:
                 run_pipeline(config_v2)
-            self.assertIn("Contextual creative planning requires V3", str(ctx2.exception))
+            self.assertIn("Contextual creative planning requires the dynamic caption style", str(ctx2.exception))
 
     def test_ollama_unavailable_falls_back_to_deterministic_production(self):
         """When local AI model provider is unavailable, fallback must cleanly engage."""

@@ -21,6 +21,7 @@ from magic_hour_subtitles._5_render.renderer import SubtitleRenderer
 from magic_hour_subtitles._3_creative.style.styles import EDITORIAL_STYLE_DEFAULTS, POLISHED_STYLE_DEFAULTS, get_word_font_role
 from scripts.benchmark.generate_reference_outputs import build_config, generate
 from scripts.benchmark.evaluate_benchmarks import evaluate
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -35,16 +36,16 @@ class StyleV2Tests(unittest.TestCase):
     def setUp(self):
         self.video = VideoInfo(1080, 1920, 30, 10)
         self.style, self.layout = resolve_visual_config(
-            self.video, StyleConfig(style_v2=True), LayoutConfig())
+            self.video, StyleConfig(caption_style_mode=CaptionStyleMode.POLISHED), LayoutConfig())
         self.engine = LayoutEngine(self.video, self.style, self.layout)
 
     def test_opt_in_and_v1_pixel_snapshot(self):
-        self.assertFalse(StyleConfig().style_v2)
-        self.assertFalse(self.style.style_v1)
+        self.assertFalse(StyleConfig().caption_style_mode is CaptionStyleMode.POLISHED)
+        self.assertFalse(self.style.caption_style_mode is CaptionStyleMode.EDITORIAL)
         self.assertEqual(EDITORIAL_STYLE_DEFAULTS.editorial_scale, 1.14)
         self.assertEqual(EDITORIAL_STYLE_DEFAULTS.active_scale_delta, .05)
         video = VideoInfo(640, 360, 30, 2)
-        style, layout = resolve_visual_config(video, StyleConfig(style_v1=True), LayoutConfig(margin_x=64))
+        style, layout = resolve_visual_config(video, StyleConfig(caption_style_mode=CaptionStyleMode.EDITORIAL), LayoutConfig(margin_x=64))
         plans = analyze_captions([Caption([Word('This', 0, .2), Word('massive', .2, .6), Word('machine', .6, 1)])])
         states = LayoutEngine(video, style, layout).build_dynamic_states(plans)
         rendered = [SubtitleRenderer(video, style).render(state) for state in states]
@@ -129,7 +130,7 @@ class StyleV2Tests(unittest.TestCase):
                 self.assertLessEqual(s.end, words[active + 1].start)
 
     def test_portrait_responsive_stroke_shadow_and_compact_slots(self):
-        smaller, _ = resolve_visual_config(VideoInfo(360, 640, 30, 2), StyleConfig(style_v2=True), LayoutConfig())
+        smaller, _ = resolve_visual_config(VideoInfo(360, 640, 30, 2), StyleConfig(caption_style_mode=CaptionStyleMode.POLISHED), LayoutConfig())
         self.assertLessEqual(self.style.font_size, round(1920 * .039))
         self.assertEqual(self.layout.max_lines, 2)
         self.assertLess(smaller.outline_width, self.style.outline_width)
@@ -175,8 +176,8 @@ class StyleV2Tests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory)/'in.mp4'
             source.write_bytes(b'video')
-            config = PipelineConfig(source, Path(directory)/'out.mp4', StyleConfig(), LayoutConfig(),
-                                    ai_creative=False, style_v2=True, smart_placement=True, behind_subject=True)
+            config = PipelineConfig(source, Path(directory)/'out.mp4', StyleConfig(caption_style_mode=CaptionStyleMode.POLISHED), LayoutConfig(),
+                                    ai_creative=False, smart_placement=True, behind_subject=True)
             with patch('magic_hour_subtitles.pipeline.extract_audio'), \
                  patch('magic_hour_subtitles.pipeline.transcribe', return_value=plans_for('massive machine')[0].caption.words), \
                  patch('magic_hour_subtitles.pipeline.VisionAnalyzer') as vision, \
@@ -190,15 +191,15 @@ class StyleV2Tests(unittest.TestCase):
                 planner.return_value.plan.assert_called_once()
                 occlusion.assert_not_called()
                 self.assertFalse(compose.call_args.kwargs.get('behind_subject', False))
-                self.assertTrue(compose.call_args.kwargs['style'].style_v2)
+                self.assertTrue(compose.call_args.kwargs['style'].caption_style_mode is CaptionStyleMode.POLISHED)
                 self.assertTrue(config.behind_subject)
-                self.assertFalse(config.style.style_v2)
+                self.assertEqual(config.style, StyleConfig(caption_style_mode=CaptionStyleMode.POLISHED))
 
     def test_direct_compositor_cannot_enable_v2_foreground(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             video = VideoInfo(320, 240, 25, 1)
-            style, layout = resolve_visual_config(video, StyleConfig(style_v2=True), LayoutConfig())
+            style, layout = resolve_visual_config(video, StyleConfig(caption_style_mode=CaptionStyleMode.POLISHED), LayoutConfig())
             states = LayoutEngine(video, style, layout).build_dynamic_states(plans_for('massive'))
             with patch('magic_hour_subtitles._5_render.compositor.run_ffmpeg'), \
                  patch('magic_hour_subtitles._5_render.compositor.validate_exported_video') as validate, \
@@ -209,13 +210,13 @@ class StyleV2Tests(unittest.TestCase):
                 self.assertFalse(final.call_args.kwargs['behind_subject'])
 
 
-class StyleV2BenchmarkTests(unittest.TestCase):
-    def test_build_config_v2_only_disables_compositing(self):
+class PolishedBenchmarkTests(unittest.TestCase):
+    def test_build_config_polished_only_disables_compositing(self):
         with patch('scripts.benchmark.generate_reference_outputs.get_video_info', return_value=VideoInfo(1080, 1920, 30, 2)):
-            for v1, v2 in [(False, False), (True, False), (False, True)]:
-                config, _ = build_config(Path('in.mp4'), Path('out.mp4'), style_v1=v1, style_v2=v2)
+            for mode in (CaptionStyleMode.CLASSIC, CaptionStyleMode.EDITORIAL, CaptionStyleMode.POLISHED):
+                config, _ = build_config(Path('in.mp4'), Path('out.mp4'), caption_style_mode=mode)
                 self.assertTrue(config.smart_placement)
-                self.assertEqual(config.behind_subject, not v2)
+                self.assertEqual(config.behind_subject, mode is not CaptionStyleMode.POLISHED)
                 self.assertEqual(config.whisper_model, 'large-v3-turbo')
 
     def test_generation_and_evaluation_paths(self):
@@ -228,28 +229,28 @@ class StyleV2BenchmarkTests(unittest.TestCase):
             manifest.write_text(json.dumps({'videos':[{'id':'one','input':'benchmarks/inputs/one.mp4','category':'talking_head'}]}))
             output = io.StringIO()
             with redirect_stdout(output):
-                self.assertEqual(generate(manifest, {'one'}, dry_run=True, style_v2=True), 0)
-            self.assertIn('style_v2_outputs', output.getvalue())
-            self.assertIn('one_style_v2.json', output.getvalue())
+                self.assertEqual(generate(manifest, {'one'}, dry_run=True, caption_style_mode=CaptionStyleMode.POLISHED), 0)
+            self.assertIn('polished_outputs', output.getvalue())
+            self.assertIn('one_polished.json', output.getvalue())
             (bench/'metadata').mkdir()
-            (bench/'metadata'/'one_style_v2.json').write_text(json.dumps({'width':1080,'height':1920,'words':[],'captions':[]}))
-            for folder in ('style_v2_outputs','veed_outputs'):
+            (bench/'metadata'/'one_polished.json').write_text(json.dumps({'width':1080,'height':1920,'words':[],'captions':[]}))
+            for folder in ('polished_outputs','veed_outputs'):
                 (bench/folder).mkdir(exist_ok=True)
                 (bench/folder/'one.mp4').write_bytes(b'video')
             with patch('scripts.benchmark.evaluate_benchmarks.create_comparison_video') as comparison, \
                  patch('scripts.benchmark.evaluate_benchmarks.commit_staged_media') as commit, redirect_stdout(io.StringIO()):
-                self.assertEqual(evaluate(manifest, style_v2=True, comparison_videos=True), 0)
-                self.assertEqual(comparison.call_args.kwargs['left_label'], 'MAGIC HOUR STYLE V2')
-                self.assertEqual(commit.call_args.args[1].name, 'one_style_v2_comparison.mp4')
-            self.assertTrue((bench/'reports'/'one_style_v2.md').is_file())
-            self.assertFalse((bench/'reports'/'one_style_v1.md').exists())
+                self.assertEqual(evaluate(manifest, caption_style_mode=CaptionStyleMode.POLISHED, comparison_videos=True), 0)
+                self.assertEqual(comparison.call_args.kwargs['left_label'], 'MAGIC HOUR POLISHED')
+                self.assertEqual(commit.call_args.args[1].name, 'one_polished_comparison.mp4')
+            self.assertTrue((bench/'reports'/'one_polished.md').is_file())
+            self.assertFalse((bench/'reports'/'one_editorial.md').exists())
 
-    def test_real_cli_accepts_v2_and_rejects_conflicting_styles(self):
-        result = subprocess.run([sys.executable, str(ROOT/'scripts/benchmark/generate_reference_outputs.py'), '--style-v2',
+    def test_real_cli_accepts_polished_and_rejects_unknown_modes(self):
+        result = subprocess.run([sys.executable, str(ROOT/'scripts/benchmark/generate_reference_outputs.py'), '--style-mode', 'polished',
                                  '--video-id', 'asus_product_tech', '--dry-run'], capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         for script in ('generate_baselines.py','evaluate_benchmarks.py'):
-            result = subprocess.run([sys.executable, str(ROOT/'scripts'/script), '--style-v2', '--style-v1'], capture_output=True, text=True)
+            result = subprocess.run([sys.executable, str(ROOT/'scripts'/script), '--style-mode', 'v2'], capture_output=True, text=True)
             self.assertEqual(result.returncode, 2)
 
 

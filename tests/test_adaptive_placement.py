@@ -15,6 +15,7 @@ from magic_hour_subtitles.core.models import (Caption, FrameAnalysis, LayoutConf
                                         PlacementPlan, StyleConfig, VideoInfo, VisionConfig, Word)
 from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner, generate_adaptive_candidates
 from magic_hour_subtitles._1_understanding.vision import VisionAnalyzer
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 
 
 def frame(time, person=None, cut=False):
@@ -48,7 +49,7 @@ class AdaptivePlacementTests(unittest.TestCase):
 
     def test_cut_moves_held_text_without_restarting_or_disclosing_next_word(self):
         v = VideoInfo(1280, 720, 30, 4)
-        s, l = resolve_visual_config(v, StyleConfig(style_v3=True), LayoutConfig())
+        s, l = resolve_visual_config(v, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig())
         engine = LayoutEngine(v, s, l)
         plans = analyze_captions([Caption([Word('First', .1, .4)]), Caption([Word('Next', 3, 3.4)])])
         placements = [

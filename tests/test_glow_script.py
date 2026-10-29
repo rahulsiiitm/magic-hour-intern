@@ -9,6 +9,7 @@ from magic_hour_subtitles._3_creative.style.template_registry import (EXPERIMENT
                                                      resolve_production_template)
 from magic_hour_subtitles._3_creative.typography.typography import FONT_REGISTRY
 from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_config
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 
 TEXT = ("Close to them. I'd say sort of more than a memory, it is a feeling that we share "
         "and I can say all of my brothers had it. We were always there for each other")
@@ -42,7 +43,7 @@ def test_short_clause_redistributes_next_prefix_when_whole_merge_exceeds_budget(
 
 def fixture(video, text=TEXT):
     template = resolve_production_template(explicit_template='glow_script').template
-    style, layout = resolve_visual_config(video, StyleConfig(style_v3=True), LayoutConfig())
+    style, layout = resolve_visual_config(video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig())
     style = apply_caption_style_preset(style, template.preset)
     style, layout = apply_template_execution_settings(style, layout, template, video)
     captions = split_long_captions(chunk_clause_char_blocks(words(text), min_chars=0, max_chars=26),

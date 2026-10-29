@@ -10,6 +10,7 @@ from magic_hour_subtitles._3_creative.style.caption_style_presets import (
 from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_config
 from magic_hour_subtitles.core.pipeline_support import _validate_state_coverage
 from magic_hour_subtitles.core.models import Caption, LayoutConfig, StyleConfig, VideoInfo, Word
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 
 
 VIDEO = VideoInfo(720, 1280, 30.0, 12.0)
@@ -32,7 +33,7 @@ def _plan(tokens: list[str], *, start: float = 1.0, step: float = 0.35):
 def _engine(*, normal: bool = False) -> LayoutEngine:
     style, layout = resolve_visual_config(
         VIDEO,
-        StyleConfig(style_v3=True, perceptual_word_offset_ms=30),
+        StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC, perceptual_word_offset_ms=30),
         LayoutConfig(position="bottom-center-safe", margin_x=72, margin_y=64),
     )
     if normal:

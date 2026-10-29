@@ -11,6 +11,7 @@ from dataclasses import dataclass, field, replace
 from enum import Enum
 from typing import Any, TYPE_CHECKING
 
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 from magic_hour_subtitles.core.models import StyleConfig, VideoInfo
 from magic_hour_subtitles._3_creative.style.style_resolver import resolve_style_behavior
 
@@ -100,7 +101,7 @@ class ContrastPolicy:
 class VisualStyleProvenance:
     """Audit trail for every visual styling choice."""
 
-    source: str  # "style_v3_default" | "caption_style_preset" | "content_style_profile" | "palette_registry" | "compatibility_default"
+    source: str  # "dynamic_style_default" | "caption_style_preset" | "content_style_profile" | "palette_registry" | "compatibility_default"
     preset_name: str | None = None
     palette_id: str | None = None
     reasons: tuple[str, ...] = ()
@@ -180,7 +181,7 @@ def resolve_visual_style_plan(
             preset_name="normal_subtitle",
             reasons=("normal_mode_safe", "preset:normal_subtitle"),
         )
-    elif style.style_v1 or style.style_v2:
+    elif style.caption_style_mode in (CaptionStyleMode.EDITORIAL, CaptionStyleMode.POLISHED):
         palette = ColorPalette(
             primary=style.font_color or "#FFFFFF",
             accent=style.highlight_color or "#FFD700",
@@ -190,8 +191,9 @@ def resolve_visual_style_plan(
         )
         provenance = VisualStyleProvenance(
             source="compatibility_default",
-            # Historical reason codes are serialized compatibility values.
-            reasons=("version:v1" if style.style_v1 else "version:v2",),
+            # Informational only; plans saved before the mode rename carry
+            # "version:v1"/"version:v2" here and "style_v3_default" as source.
+            reasons=(f"mode:{style.caption_style_mode.value}",),
         )
     elif (
         caption_style_preset is not None
@@ -264,7 +266,7 @@ def resolve_visual_style_plan(
         )
         cat_reason = f"category:{category}" if category else "category:unknown"
         provenance = VisualStyleProvenance(
-            source="style_v3_default",
+            source="dynamic_style_default",
             reasons=("v3_optical_defaults", cat_reason),
         )
 
