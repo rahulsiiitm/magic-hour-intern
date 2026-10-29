@@ -22,13 +22,15 @@ a service boundary for HQ.
 A minimal deterministic creative run (no optional local LLM/vision calls):
 
 ```python
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 from magic_hour_subtitles.core.models import LayoutConfig, PipelineConfig, StyleConfig
 from magic_hour_subtitles.pipeline import run_pipeline
 
 config = PipelineConfig(
     input_video="in.mp4", output_video="out.mp4",
-    style=StyleConfig(style_v3=True), layout=LayoutConfig(position="bottom-center-safe"),
-    style_v3=True, dynamic_captions=True, subtitle_mode="creative",
+    style=StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC),
+    layout=LayoutConfig(position="bottom-center-safe"),
+    dynamic_captions=True, subtitle_mode="creative",
     caption_style_preset="sara",          # any id in MANUAL_TEMPLATE_IDS
     ai_creative=False, ai_vision=False,
     whisper_device="cuda", whisper_compute_type="float16",  # or "cpu", "int8"

@@ -322,10 +322,16 @@ or historical plan replay.
 
 There is one production orchestrator and renderer. Internal classic/editorial/
 polished behavior remains for compatibility/regression coverage; consolidation
-requires old unsealed replay and output-equivalence proof. `style_v1/style_v2/style_v3`
-remain in persisted snapshots/configuration adapters. The duplicate `StyleVersion`
-enum and root aliases are removed. `CaptionStyleMode` names runtime capabilities;
-product modes are `SubtitleMode.NORMAL` and `SubtitleMode.CREATIVE`.
+requires old unsealed replay and output-equivalence proof.
+`StyleConfig.caption_style_mode` (`CaptionStyleMode` in `core/contracts.py`)
+is the only selector of these runtime capabilities; product modes are
+`SubtitleMode.NORMAL` and `SubtitleMode.CREATIVE`. Plans sealed before this
+field stored it as `style_v1/style_v2/style_v3` booleans (plus a no-op
+`CaptionStyle.style_v1`). `creative_plan_io._upgrade_legacy_style_fields`
+maps them while decoding the execution payload; the raw payload and its
+fingerprint are unchanged, so such plans replay byte-identically. Delete the
+adapter once no retained sealed plan carries those fields (verify by loading
+every retained plan without it).
 
 Studio and the CLI offer the six final manual templates of
 `MANUAL_TEMPLATE_IDS` ([TEMPLATES.md](TEMPLATES.md)) and Normal. Older preset
@@ -340,9 +346,9 @@ Deferred migrations, each blocked on separately approved behavior evidence:
 1. **Placement:** `legacy` stays the default; `spatiotemporal` is blocked by
    forbidden collisions on the ASUS clip.
 2. **Preset data:** see above.
-3. **Renderer/config snapshots:** `style_v1/v2/v3` and internal
-   classic/editorial/polished branches remain until unsealed-replay
-   equivalence fixtures exist; sealed replay stays authoritative.
+3. **Renderer branches:** internal classic/editorial/polished branches
+   remain until unsealed-replay equivalence fixtures exist; sealed replay
+   stays authoritative.
 4. **Benchmark tooling:** some helpers still accept historical metadata names.
 
 The retired short-form renderer and evaluation-only DesignSystem executor are
