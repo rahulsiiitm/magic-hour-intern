@@ -208,6 +208,18 @@
     ],
     "cautions": "Width variants affect line fit"
   },
+  "Gaegu": {
+    "category": "handwritten",
+    "tags": [
+      "casual",
+      "friendly",
+      "rounded"
+    ],
+    "recommended_roles": [
+      "PRIMARY"
+    ],
+    "cautions": "Light felt-tip strokes; keep it large on calm backgrounds"
+  },
   "Great Vibes": {
     "category": "script",
     "tags": [

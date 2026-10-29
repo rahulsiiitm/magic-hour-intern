@@ -1801,6 +1801,20 @@
       "sha256": "763f40fd37e8c86f9d1f722ea18a8767e7dd75df68f94655b358c0e8818abeef"
     },
     {
+      "key": "library_gaegu_gaegu_regular",
+      "path": "Gaegu/Gaegu-Regular.ttf",
+      "family": "Gaegu",
+      "display_name": "Gaegu Regular",
+      "weight": 400,
+      "italic": false,
+      "axes": [],
+      "glyph_count": 2593,
+      "license": "OFL-1.1",
+      "license_file": "Gaegu/OFL.txt",
+      "source": "github.com/google/fonts (ofl/gaegu)",
+      "sha256": "aa52c98336f7c62e2896fc8b12b56a75d5b476d88a2f104b0980f4f7ce0adfc3"
+    },
+    {
       "key": "library_great_vibes_greatvibes_regular",
       "path": "Great_Vibes/GreatVibes-Regular.ttf",
       "family": "Great Vibes",

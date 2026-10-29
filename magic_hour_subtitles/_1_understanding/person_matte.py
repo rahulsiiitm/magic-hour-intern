@@ -44,6 +44,8 @@ MAX_TRACKED_PEOPLE = 3
 # SAM 2 reads its 6 previous memory frames and 16 object pointers; older
 # per-frame outputs are dropped so a long shot does not fill the GPU.
 SAM2_KEPT_FRAMES = 16
+# Frames tracked (and discarded) before the first frame requested after a gap.
+PREROLL_FRAMES = 3
 BIREFNET_DIR = "BiRefNet-matting"
 BIREFNET_SIZE = 1024
 # Crop margin around the tracked mask, as a share of its larger side.
@@ -129,7 +131,7 @@ class DensePersonMatte:
     """``mask_at(t)`` person alpha (uint8, output size) for increasing timestamps."""
 
     def __init__(self, source_video: str | Path, *, output_width: int, output_height: int,
-                 backend: str = "yolo", scene_cuts=(), device=None) -> None:
+                 backend: str = "yolo", scene_cuts=(), device=None, frame_interval: float | None = None) -> None:
         import cv2
         from magic_hour_subtitles.core.models import resolve_bundled_reference
         if backend not in BACKENDS:
@@ -144,6 +146,8 @@ class DensePersonMatte:
         self._device = device if device is not None else (0 if torch.cuda.is_available() else "cpu")
         self._model = YOLO(resolve_bundled_reference(MODEL_NAME))
         self._cuts = sorted(scene_cuts)
+        # Requests further apart than this restart tracking with a pre-roll.
+        self._frame_interval = frame_interval
         self._track = self._previous_alpha = None
         if backend == "sam2":
             self._load_sam2()
@@ -182,12 +186,16 @@ class DensePersonMatte:
     def mask_at(self, timestamp: float) -> np.ndarray | None:
         import cv2
         previous_request = self._last_request
+        if self.backend == "sam2":
+            if self.scene_cut_between(previous_request, timestamp):
+                self._track = self._previous_alpha = None
+            elif (self._frame_interval and previous_request > float("-inf")
+                    and timestamp - previous_request > 1.5 * self._frame_interval):
+                self._preroll(previous_request, timestamp)
         frame = self._frame_at(timestamp)
         if frame is None:
             return None
         if self.backend == "sam2":
-            if self.scene_cut_between(previous_request, timestamp):
-                self._track = self._previous_alpha = None
             alpha = self._tracked_alpha(frame)
         else:
             alpha = self._yolo_alpha(frame)
@@ -195,6 +203,19 @@ class DensePersonMatte:
         if matte.shape != (self.output_height, self.output_width):
             matte = cv2.resize(matte, (self.output_width, self.output_height), interpolation=cv2.INTER_LINEAR)
         return matte
+
+    def _preroll(self, previous_request: float, timestamp: float) -> None:
+        """After a gap in requests, re-seed tracking a few frames early so the
+        first requested frame is not the track's first.
+
+        The pre-roll never reaches back to the previous request or across a cut.
+        """
+        self._track = self._previous_alpha = None
+        for k in range(PREROLL_FRAMES, 0, -1):
+            moment = timestamp - k * self._frame_interval
+            if moment > previous_request + 1e-6 and not self.scene_cut_between(moment, timestamp):
+                if (frame := self._frame_at(moment)) is not None:
+                    self._tracked_alpha(frame)
 
     def _detect(self, frame):
         return self._model.predict(source=frame, classes=[PERSON_CLASS], conf=SEGMENT_CONFIDENCE,

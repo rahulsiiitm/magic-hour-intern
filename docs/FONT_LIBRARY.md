@@ -6,7 +6,9 @@ family folders and 26 retained compatibility faces. Across both sets there are
 Google Fonts `google/fonts/ofl/imfellenglish`) for the Sara template; Lobster
 Regular (OFL, Pablo Impallari, from `google/fonts/ofl/lobster`) for Milo; Barlow
 Condensed Bold (OFL, The Barlow Project Authors, Google Fonts static v1.408 from
-`google/fonts/ofl/barlowcondensed`) for Pastor headlines. Existing
+`google/fonts/ofl/barlowcondensed`) for Pastor headlines; Gaegu Regular (OFL,
+The Gaegu Project Authors / JIKJI SOFT, from `google/fonts/ofl/gaegu`, 3.1 MB
+because it carries Hangul) for the lime words lead-in. Existing
 font keys, preset assignments and optical corrections are preserved. New keys start with `library_` and encode their relative file path.
 Distinct static and variable files remain separately inspectable; duplicate
 family names do not overwrite existing keys.

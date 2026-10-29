@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 
 from .caption_style_presets import (CaptionStylePresetName, CaptionStylePreset, CAPTION_STYLE_PRESETS)
-from .keyword_card_treatments import LIME_CARD, BackgroundCardStyle
+from .keyword_card_treatments import LIME_CARD, LIME_WORDS, BackgroundCardStyle
 from magic_hour_subtitles._4_layout.caption_composition import CaptionCompositionPolicy
 from ..palette.palette_registry import PaletteId
 from ..motion.motion_style_plan import MotionStylePlan, MotionProvenance
@@ -308,11 +308,11 @@ TEMPLATE_CATALOG["glow_script"] = CaptionTemplateSpec(
         provenance=MotionProvenance(source="preset", reasons=("template:glow_script",))),
 )
 
-# Experiment (VEED reference recreation). Owner: lime card experiment branch
-# (codex/veed-lime-card-experiment). Recreates VEED's "lime card" export of
-# assets/inputs/smriti_mandhana_emotions_interview_clip.mp4: each block's
-# opening word(s) on a huge lime card behind the speaker, the rest on a plain
-# white bottom subtitle line. Status: CLI only
+# Experiment (VEED reference recreation). Owner: style.keyword_card_treatments
+# (LIME_CARD) and this entry. Recreates VEED's "lime card" exports of
+# assets/inputs/smriti_mandhana_emotions_interview_clip.mp4 and
+# solo_podcast_short.mp4: every caption on lime cards of one or two words
+# behind the speaker, no subtitle line. Status: CLI only
 # (--caption-style-preset lime_card, CLI_ONLY_TEMPLATE_IDS); deliberately
 # outside EXPERIMENTAL_TEMPLATE_IDS, so Studio does not offer it.
 # Exit: PROMOTE after founder review of the VEED comparison, otherwise DELETE
@@ -343,9 +343,22 @@ TEMPLATE_CATALOG["lime_card"] = CaptionTemplateSpec(
         provenance=MotionProvenance(source="preset", reasons=("template:lime_card",))),
 )
 
+# Experiment (VEED reference recreation), same owner and exit as lime_card.
+# Recreates VEED's second lime export of assets/inputs/solo_podcast_short.mp4:
+# no card; each block's last word(s) in huge lime capitals behind the speaker,
+# blurring into focus word by word, under small white handwritten lead-in
+# words. Status: CLI only (--caption-style-preset lime_words). Blocks split
+# into groups of at most three words (LeadInText), so a big word comes early.
+TEMPLATE_CATALOG["lime_words"] = replace(
+    TEMPLATE_CATALOG["lime_card"], template_id="lime_words",
+    preset=CAPTION_STYLE_PRESETS[CaptionStylePresetName.LIME_WORDS], label="Lime Words",
+    background_card=LIME_WORDS,
+    motion=replace(TEMPLATE_CATALOG["lime_card"].motion,
+                   provenance=MotionProvenance(source="preset", reasons=("template:lime_words",))))
+
 # Experiments reachable only through the CLI's --caption-style-preset; never
 # offered in Studio or the HQ integration.
-CLI_ONLY_TEMPLATE_IDS = ("lime_card",)
+CLI_ONLY_TEMPLATE_IDS = ("lime_card", "lime_words")
 
 # Normal mode: fixed phone-readable sizes in both orientations (a landscape
 # frame watched inline on a phone is about 219pt tall).

@@ -8,7 +8,8 @@ import numpy as np
 
 from magic_hour_subtitles._3_creative.style import keyword_card_treatments as cards
 from magic_hour_subtitles._3_creative.style.caption_style_presets import apply_caption_style_preset
-from magic_hour_subtitles._3_creative.style.template_registry import MANUAL_TEMPLATE_IDS, TEMPLATE_CATALOG
+from magic_hour_subtitles._3_creative.style.template_registry import (
+    CLI_ONLY_TEMPLATE_IDS, MANUAL_TEMPLATE_IDS, TEMPLATE_CATALOG)
 from magic_hour_subtitles._4_layout.layout import resolve_visual_config
 from magic_hour_subtitles._5_render.renderer import SubtitleRenderer
 from magic_hour_subtitles.core.models import (
@@ -17,6 +18,7 @@ from magic_hour_subtitles.core.models import (
 VIDEO = VideoInfo(1280, 720, 30.0, 4.0)
 PORTRAIT = VideoInfo(720, 1280, 30.0, 4.0)
 LIME = cards.LIME_CARD
+WORDS = cards.LIME_WORDS
 
 
 def plan(texts, start=0.0, step=.4):
@@ -175,7 +177,7 @@ class SwappableStyleTests(unittest.TestCase):
 
     def test_font_colours_and_matte_come_from_the_spec(self):
         other = replace(LIME, font_key="library_inter_static_inter_28pt_regular", text_color="#FFFFFF",
-                        card_color="#FF0055", matte_backend="yolo", lower_case=False)
+                        card_color="#FF0055", matte_backend="yolo", text_case="as_spoken")
         states, compositor, _ = cards.plan_keyword_cards(self.states, self.plans, VIDEO, [], self.style, other)
         words = [w for s in states for w in s.rendered_words]
         self.assertTrue(words and all(w.resolved_color == "#FFFFFF" for w in words))
@@ -217,11 +219,146 @@ class CardRenderTests(unittest.TestCase):
 
 
 class LimeCardRegistryTests(unittest.TestCase):
-    def test_cli_only_experiment_configured_by_its_spec(self):
-        self.assertIn("lime_card", TEMPLATE_CATALOG)
-        self.assertNotIn("lime_card", MANUAL_TEMPLATE_IDS)
-        self.assertIs(TEMPLATE_CATALOG["lime_card"].background_card, LIME)
-        self.assertFalse(any(TEMPLATE_CATALOG[t].background_card for t in MANUAL_TEMPLATE_IDS))
+    def test_cli_only_experiments_configured_by_their_spec(self):
+        for template_id, card in (("lime_card", LIME), ("lime_words", WORDS)):
+            self.assertIn(template_id, CLI_ONLY_TEMPLATE_IDS)
+            self.assertNotIn(template_id, MANUAL_TEMPLATE_IDS)
+            self.assertIs(TEMPLATE_CATALOG[template_id].background_card, card)
+        self.assertEqual({t for t, spec in TEMPLATE_CATALOG.items() if spec.background_card},
+                         {"lime_card", "lime_words"})
+
+    def test_lime_words_differs_from_lime_card_only_by_its_own_settings(self):
+        card, words = TEMPLATE_CATALOG["lime_card"], TEMPLATE_CATALOG["lime_words"]
+        same = replace(words, template_id=card.template_id, preset=card.preset, label=card.label,
+                       max_block_words=card.max_block_words, background_card=card.background_card,
+                       motion=card.motion)
+        self.assertEqual(same, card)
+
+
+class LimeCardUnchangedTests(unittest.TestCase):
+    """lime_card's planned states, compositor blocks and records, byte for byte.
+
+    Fingerprints captured before the lime_words options (no card, left
+    alignment, word gap, blur entry, lead-in) were added; every option
+    defaults to lime_card's behaviour. Text is measured with Pillow's BASIC
+    layout so the fingerprints do not depend on whether libraqm is installed.
+    """
+
+    EXPECTED = ((VIDEO, ("84ce9e41bff7a652", "8ed4cb4bb4c2d706", "3208f3faaaedca22")),
+                (PORTRAIT, ("5b077888627c1590", "8ed4cb4bb4c2d706", "9a2f354a09ee995b")))
+
+    def setUp(self):
+        from unittest import mock
+        from PIL import ImageFont
+        from magic_hour_subtitles._3_creative.typography import typography
+        truetype = ImageFont.truetype
+        basic = lambda *args, **kwargs: truetype(*args, **{**kwargs, "layout_engine": ImageFont.Layout.BASIC})
+        patcher = mock.patch.object(ImageFont, "truetype", basic)
+        caches = (typography.load_font, typography.measure_text)
+        for cache in caches:
+            cache.cache_clear()
+        patcher.start()
+        self.addCleanup(lambda: [cache.cache_clear() for cache in caches])
+        self.addCleanup(patcher.stop)
+
+    def test_lime_card_plan_is_unchanged(self):
+        import hashlib
+        from pathlib import Path
+        # Font paths are absolute; strip the checkout location so the digest is portable.
+        root = repr(str(Path(__file__).resolve().parents[1]))[1:-1]
+        digest = lambda value: hashlib.sha256(
+            repr(value).replace(root, "<repo>").replace("\\\\", "/").encode()).hexdigest()[:16]
+        for video, expected in self.EXPECTED:
+            style, _ = resolve_visual_config(video, StyleConfig(style_v3=True), LayoutConfig())
+            style = apply_caption_style_preset(style, TEMPLATE_CATALOG["lime_card"].preset)
+            texts = [["clearly,", "you", "wanted"], ["and", "you're", "winning."], ["connotation."]]
+            plans = [plan(t, start=1.4 * i) for i, t in enumerate(texts)]
+            states = [line(t, 1.4 * i, 1.4 * i + 1.3) for i, t in enumerate(texts)]
+            analyses = [frame(t / 10, person_in_centre()) for t in range(45)]
+            out, compositor, records = cards.plan_keyword_cards(states, plans, video, analyses, style, LIME)
+            self.assertEqual((digest(out), digest(compositor["headline_blocks"]), digest(records)), expected)
+            self.assertFalse(any("blur_states" in block for block in compositor["headline_blocks"]))
+
+
+class LimeWordsTests(unittest.TestCase):
+    def setUp(self):
+        self.style, _ = resolve_visual_config(PORTRAIT, StyleConfig(style_v3=True), LayoutConfig())
+        self.plans = [plan(["has", "a", "negative"], step=.3)]
+        self.states = [line(["has", "a", "negative"], 0., 1.6)]
+        self.analyses = [frame(t / 10, person_in_centre(90, 160)) for t in range(17)]
+
+    def plan_words(self, card=None):
+        return cards.plan_keyword_cards(self.states, self.plans, PORTRAIT, self.analyses, self.style,
+                                        card or WORDS)
+
+    def test_last_words_big_in_capitals_with_no_card_lead_in_before(self):
+        states, compositor, records = self.plan_words()
+        self.assertEqual((records[0]["text"], records[0]["lead"]), ("A NEGATIVE", "has"))
+        self.assertFalse(any(s.decoration_lines for s in states))
+        last = states[-1]
+        self.assertEqual([w.text for w in last.rendered_words], ["A", "NEGATIVE", "has"])
+        self.assertEqual([w.resolved_color for w in last.rendered_words],
+                         [WORDS.text_color, WORDS.text_color, WORDS.lead_in.color])
+        # Big words behind the speaker, the lead-in in front.
+        block = compositor["headline_blocks"][0]
+        self.assertEqual(dict(block["states"])[last.start], (0, 1))
+        self.assertEqual(dict(block["card_states"])[last.start], (0, 1, 2))
+
+    def test_long_blocks_split_so_a_big_word_comes_within_three_words(self):
+        texts = ["to", "me,", "i'm", "like,", "well,", "yeah.", "you", "should", "be", "celebrating"]
+        plans = [plan(texts, step=.3)]
+        states = [line(texts, 0., 3.2)]
+        _, _, records = cards.plan_keyword_cards(states, plans, PORTRAIT, [], self.style, WORDS)
+        # Groups end after punctuation or at three words.
+        self.assertEqual([(r.get("lead"), r["text"]) for r in records],
+                         [("to", "ME,"), ("i'm", "LIKE,"), (None, "WELL,"), (None, "YEAH."),
+                          ("you", "SHOULD BE"), (None, "CELEBRATING")])
+        for record in records:
+            self.assertLessEqual(len(record["text"].split()) + len((record.get("lead") or "").split()), 3)
+        # Back to back from the block start to its end.
+        self.assertEqual(records[0]["start"], 0.)
+        self.assertEqual(records[-1]["end"], 3.2)
+        for a, b in zip(records, records[1:]):
+            self.assertEqual(a["end"], b["start"])
+
+    def test_each_big_word_appears_at_its_onset_and_blurs_into_focus(self):
+        states, compositor, _ = self.plan_words()
+        block = compositor["headline_blocks"][0]
+        blur = dict(block["blur_states"])
+        shown = [(s.start, [w.text for w in s.rendered_words]) for s in states if s.rendered_words]
+        self.assertEqual(shown[0][1], ["has"])
+        first_a = next(t for t, words in shown if "A" in words)
+        first_neg = next(t for t, words in shown if "NEGATIVE" in words)
+        self.assertAlmostEqual(first_a, .3)
+        self.assertAlmostEqual(first_neg, .6)
+        radii = [dict(blur.get(t, ())).get(0, 0.) for t, words in shown if "A" in words]
+        self.assertGreater(radii[0], 0)
+        self.assertEqual(radii, sorted(radii, reverse=True))
+        self.assertEqual(radii[-1], 0)
+        # Focused within blur_seconds; the lead-in is never blurred.
+        self.assertTrue(all(i != 2 for rows in blur.values() for i, _ in rows))
+
+    def test_big_words_fit_left_aligned_inside_the_frame(self):
+        for video in (VIDEO, PORTRAIT):
+            for text in ("A NEGATIVE", "CONNOTATION.", "BE CELEBRATING", "IT"):
+                geometry = cards.fit_card(text, video, WORDS)
+                x0, y0, x1, y1 = geometry.card
+                self.assertEqual(x0, round(video.width * (1 - WORDS.layout.max_width_ratio) / 2))
+                self.assertLessEqual(x1, video.width - x0 + 1, text)
+                anchor = WORDS.layout.portrait_anchor_ratio if video is PORTRAIT else WORDS.layout.anchor_ratio
+                self.assertEqual(y0, round(video.height * anchor))
+
+    def test_blur_renders_softer_then_sharp(self):
+        style = apply_caption_style_preset(self.style, TEMPLATE_CATALOG["lime_words"].preset)
+        states, compositor, _ = cards.plan_keyword_cards(self.states, self.plans, PORTRAIT, self.analyses,
+                                                         style, WORDS)
+        state = states[-1]
+        renderer = SubtitleRenderer(PORTRAIT, style)
+        sharp, _ = renderer.render_headline_layers(state, (0,), (0,))
+        soft, _ = renderer.render_headline_layers(state, (0,), (0,), ((0, 12.),))
+        alpha = lambda image: np.asarray(image)[..., 3].astype(int)
+        self.assertGreater((alpha(soft) > 0).sum(), (alpha(sharp) > 0).sum())
+        self.assertLess(alpha(soft).max(), alpha(sharp).max() + 1)
 
 
 class TemplatePlacedGeometryTests(unittest.TestCase):

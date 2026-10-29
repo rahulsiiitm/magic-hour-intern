@@ -202,6 +202,7 @@ All imported faces below were supplied in the local library. Font metadata and l
 | `library_fredoka_static_fredoka_semiexpanded_medium` | `Fredoka/static/Fredoka_SemiExpanded-Medium.ttf` | OFL-1.1 |
 | `library_fredoka_static_fredoka_semiexpanded_regular` | `Fredoka/static/Fredoka_SemiExpanded-Regular.ttf` | OFL-1.1 |
 | `library_fredoka_static_fredoka_semiexpanded_semibold` | `Fredoka/static/Fredoka_SemiExpanded-SemiBold.ttf` | OFL-1.1 |
+| `library_gaegu_gaegu_regular` | `Gaegu/Gaegu-Regular.ttf` | OFL-1.1 |
 | `library_great_vibes_greatvibes_regular` | `Great_Vibes/GreatVibes-Regular.ttf` | OFL-1.1 |
 | `great_vibes_regular` | `GreatVibes-Regular.ttf` | OFL-1.1 |
 | `library_hachi_maru_pop_hachimarupop_regular` | `Hachi_Maru_Pop/HachiMaruPop-Regular.ttf` | OFL-1.1 |

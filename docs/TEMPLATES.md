@@ -20,6 +20,7 @@ for model routing and the expected diagnostics.
 | `glow_script` | VEED glow + script word recreation: white Inter Bold line with black halo bloom and legible Dancing Script Bold hero word | Final: revision 2 Dancing Script typography accepted and finalized |
 | `pastor` | Yellow Barlow Condensed Bold headlines on about one block in three over white support, spoken-onset fades | Final: founder readability recommendations addressed and accepted (2026-10-20) |
 | `lime_card` | VEED lime card recreation: every caption on lime cards of one or two words behind the speaker, no subtitle line | Experiment, CLI only (`CLI_ONLY_TEMPLATE_IDS`): not in Studio or the HQ integration; founder review against the VEED export pending |
+| `lime_words` | VEED lime words recreation: each block's last word(s) in huge lime capitals behind the speaker, blurring into focus, under small white handwritten lead-in words; no card | Experiment, CLI only (`CLI_ONLY_TEMPLATE_IDS`); founder review against the VEED export pending |
 
 Status vocabulary: **stable** describes the established conventional mode;
 **conditional** requires the stated review or content constraints; **draft** is
@@ -884,8 +885,8 @@ certification.
 Recreates VEED's "lime card" captions from VEED's lime renders of
 `assets/inputs/smriti_mandhana_emotions_interview_clip.mp4` (1282x720) and
 `assets/inputs/solo_podcast_short.mp4` (720x1280), measured frame by frame.
-Owner module: `style/keyword_card_treatments.py`; preset `LIME_CARD`; branch
-`codex/veed-lime-card-experiment` only.
+Owner module: `style/keyword_card_treatments.py`; preset `LIME_CARD`; CLI
+only (`--caption-style-preset lime_card`).
 
 - One place only (founder review): every caption is on the card; there is no
   subtitle line. Each block becomes a sequence of cards of one word, two when
@@ -894,9 +895,11 @@ Owner module: `style/keyword_card_treatments.py`; preset `LIME_CARD`; branch
   punctuation. A card holds from its first word's onset until the next card's
   (the block's first card from the block start, its last to the block end).
 - Configuration, not code paths: `CaptionTemplateSpec.background_card` holds a
-  `BackgroundCardStyle` of four parts: font (`font_key`, `tracking_em`) and colours;
-  `CardLayout` geometry; `CardMotion` entry (`wipe` or `cut`); and the matte
-  backend. A new behind-the-person style is a new `BackgroundCardStyle`.
+  `BackgroundCardStyle`: font (`font_key`, `tracking_em`, `text_case`) and
+  colours (`card_color` None draws no card); `CardLayout` geometry (`align`
+  centre or left, optional `word_space_em`); `CardMotion` entry (`wipe`, `cut`
+  or `blur`); an optional `LeadInText`; and the matte backend. A new
+  behind-the-person style is a new `BackgroundCardStyle` (`lime_words` below).
 - `LIME_CARD` geometry: lime `#95FE1A` rectangle, text `#161616` Inter Medium
   Italic at -0.07 em tracking (VEED's letters nearly touch; the space between
   words is tracked once, so word gaps stay open), spanning the
@@ -944,6 +947,42 @@ Evaluation: `scripts/benchmark/evaluate_keyword_card.py` against the
 frame-aligned VEED export; evidence under `benchmarks/generated/<date>/lime-*`
 (ignored). Exit: PROMOTE after founder review, otherwise DELETE the entry,
 preset, treatment module, `card_states` support and evaluation script.
+
+## Lime words (VEED reference recreation, CLI-only experiment)
+
+Recreates VEED's second lime render of `assets/inputs/solo_podcast_short.mp4`
+(720x1280, 30 fps), measured frame by frame. Same owner module and system as
+the lime card: `LIME_WORDS` is another `BackgroundCardStyle`; preset
+`LIME_WORDS`; `--caption-style-preset lime_words`.
+
+- One place, no card: each block is split into groups of at most three words
+  (`LeadInText.max_group_words`), a group ending early after punctuation, so a
+  big word comes within a few words, as in VEED. Each group shows its last
+  word big, with the word before when that is a short lead word (at most three
+  letters or a function word, no punctuation) and another word stays small;
+  the rest is lead-in. A group holds from its first word's onset until the
+  next group's (the block's first from the block start, its last to the block
+  end). "has" + "A NEGATIVE", "to" + "ME,", "CONNOTATION." alone.
+- Big words: Anton (OFL 1.1, bundled) capitals, lime `#95FE1A`, left-aligned
+  from 11.5% of the frame width and fitted to 77% of it, the ink top at 18.9%
+  of the height in portrait, at most 20.4% of it tall ("IT" and "ME," are
+  huge, "CELEBRATING" smaller); words 0.3 em apart. VEED lets "A NEGATIVE" run
+  off the right edge; here the group always fits. Landscape (no VEED
+  reference): ink top at 12%, at most 30% of the height.
+- Entry (`blur`): each big word appears at its own onset, Gaussian-blurred to
+  0.1 em and sharp after 0.1 s (three frames at 30 fps, quadratic ease), with
+  no scale or motion; the compositor's optional `blur_states` carries the
+  radius per frame. The block cuts out at its end.
+- Lead-in: Gaegu Regular (OFL 1.1, bundled for this template; the closest
+  match to VEED's rounded felt-tip hand among the candidates compared), white,
+  4.1% of the frame height, baseline 1.7% of the height above
+  the big ink top, left-aligned with it; each word appears at its onset with
+  no animation and stays until the block ends. It is drawn in front of the
+  speaker, the big words behind (same SAM 2 matte as the lime card).
+
+Known differences: VEED's two faces are not bundled (Anton and Gaegu are close
+substitutes). Block splits follow our chunker, so which words are big can
+differ from VEED's. Exit: as the lime card.
 
 ## Keyframe motion
 

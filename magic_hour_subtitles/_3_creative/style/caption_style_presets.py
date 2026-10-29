@@ -36,6 +36,7 @@ class CaptionStylePresetName(str, Enum):
     GLOW_SCRIPT = "glow_script"
     PASTOR = "pastor"
     LIME_CARD = "lime_card"
+    LIME_WORDS = "lime_words"
 
 
 class AnimationPolicy(str, Enum):
@@ -364,9 +365,10 @@ CAPTION_STYLE_PRESETS[CaptionStylePresetName.PASTOR] = replace(
     shadow_alpha=230, shadow_offset_ratio=.025, shadow_blur_ratio=.09,
 )
 
-# Lime card (experiment): VEED's plain white Inter subtitle line, no shadow or
-# backing; the card layer (style.keyword_card_treatments) brings its own font
-# and colours. The hero face matches the body so prominence never restyles it.
+# Lime card (experiment): a plain Inter base, no shadow or backing. Every
+# caption is on the card layer (style.keyword_card_treatments), which brings
+# its own font and colours. The hero face matches the body so prominence never
+# restyles it.
 CAPTION_STYLE_PRESETS[CaptionStylePresetName.LIME_CARD] = replace(
     CAPTION_STYLE_PRESETS[CaptionStylePresetName.CINEMATIC_MINIMAL],
     name=CaptionStylePresetName.LIME_CARD,
@@ -381,6 +383,13 @@ CAPTION_STYLE_PRESETS[CaptionStylePresetName.LIME_CARD] = replace(
     shadow_alpha=0, shadow_offset_ratio=0., shadow_blur_ratio=0.,
     glow_enabled=False,
 )
+
+# Lime words (experiment): the lime card's plain base in the big words' Anton
+# capitals; the big words and lead-in layer (style.keyword_card_treatments)
+# brings its own fonts, sizes and colours.
+CAPTION_STYLE_PRESETS[CaptionStylePresetName.LIME_WORDS] = replace(
+    CAPTION_STYLE_PRESETS[CaptionStylePresetName.LIME_CARD], name=CaptionStylePresetName.LIME_WORDS,
+    primary_font="library_anton_anton_regular", hero_font="library_anton_anton_regular", uppercase=True)
 
 FONT_FAMILY_BY_KEY = {
     "akzidenz_grotesk_medium": "Akzidenz Grotesk",

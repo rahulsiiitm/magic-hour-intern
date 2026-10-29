@@ -65,6 +65,7 @@ class CaptionStylePresetTests(unittest.TestCase):
             "glow_script",
             "pastor",
             "lime_card",
+            "lime_words",
         )
         self.assertEqual(tuple(item.value for item in CaptionStylePresetName), expected)
         self.assertEqual(
@@ -117,7 +118,7 @@ class CaptionStylePresetTests(unittest.TestCase):
                     self.assertNotEqual(style.font_path, style.editorial_font_path)
                     self.assertEqual(style.editorial_scale, 1.00)
                     self.assertEqual(style.editorial_word_limit, 1)
-                elif name is CaptionStylePresetName.LIME_CARD:
+                elif name in (CaptionStylePresetName.LIME_CARD, CaptionStylePresetName.LIME_WORDS):
                     # One quiet subtitle face; the card layer owns its keyword font.
                     self.assertEqual(style.font_path, style.editorial_font_path)
                     self.assertEqual(style.editorial_scale, 1.00)
@@ -233,7 +234,8 @@ class CaptionStylePresetTests(unittest.TestCase):
                     if any(word.is_current and word.font_role.value == "editorial"
                            for word in state.rendered_words)
                 ]
-                if name in (CaptionStylePresetName.NORMAL_SUBTITLE, CaptionStylePresetName.LIME_CARD):
+                if name in (CaptionStylePresetName.NORMAL_SUBTITLE, CaptionStylePresetName.LIME_CARD,
+                            CaptionStylePresetName.LIME_WORDS):
                     # No hero words: Lime Card repeats its keyword on a card layer instead.
                     self.assertEqual(hero_states, [])
                     bbox = SubtitleRenderer(self.video, style).render(states[-1]).getbbox()

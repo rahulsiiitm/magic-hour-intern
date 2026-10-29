@@ -168,6 +168,9 @@ def compose(
         # Optional flat card words (any mode); absent on older sealed plans.
         card_membership = {start: indices for block in (headline_blocks or ())
                            for start,indices in block.get('card_states', ())}
+        # Optional per-word blur of card words still focusing in.
+        card_blur = {start: radii for block in (headline_blocks or ())
+                     for start,radii in block.get('blur_states', ())}
         def blends_text(state):
             return ((state.visual_style or style).text_blend_mode == "difference"
                     or any(word.resolved_blend_mode == "difference" for word in state.rendered_words))
@@ -177,7 +180,8 @@ def compose(
             if state.start in headline_membership or state.start in card_membership:
                 from PIL import Image
                 head, front = renderer.render_headline_layers(state, headline_membership.get(state.start, ()),
-                                                              card_membership.get(state.start, ()))
+                                                              card_membership.get(state.start, ()),
+                                                              card_blur.get(state.start, ()))
                 headline_paths[i], front_paths[i] = tmp / f"head_{i:05d}.png", tmp / f"front_{i:05d}.png"
                 head.save(headline_paths[i], "PNG")
                 front.save(front_paths[i], "PNG")
@@ -590,17 +594,18 @@ def _compose_headline_alpha(source_video, output_path, temp_dir, video_info,
     from PIL import Image
     fps = render_fps or min(30., max(1.,video_info.fps))
     if dense_person_matte:
-        # Segmented on every output frame at full resolution (sealed plan setting).
+        # Segmented at full resolution on every output frame with text behind
+        # the speaker (sealed plan setting); tracking re-seeds after a gap.
         from magic_hour_subtitles._1_understanding.person_matte import DensePersonMatte
         provider = DensePersonMatte(source_video, output_width=video_info.width,
                                     output_height=video_info.height, backend=person_matte_backend,
-                                    scene_cuts=[f.timestamp for f in analyses if f.scene_cut])
+                                    scene_cuts=[f.timestamp for f in analyses if f.scene_cut],
+                                    frame_interval=1 / fps)
     else:
         provider = TemporalMaskProvider(analyses, output_width=video_info.width,
             output_height=video_info.height, dilate=mask_dilate, blur=mask_blur,
             mask_kind="person", min_confidence=headline_mask_min_confidence if headline_blocks else 0.)
-    intervals = ([(b['start'], b['end']) for b in headline_blocks if b['mode']=='BEHIND_SUBJECT']
-                 if headline_blocks else [(r[0],r[1]) for r in regions])
+    intervals = (_behind_intervals(headline_blocks) if headline_blocks else [(r[0],r[1]) for r in regions])
     _, count, masks = iter_dense_masks(provider, decisions, replace(video_info,fps=fps),
         max_fps=fps, active_intervals=intervals, require_continuity=bool(headline_blocks),
         max_dropout_frames=headline_mask_max_dropout_frames,
@@ -647,6 +652,29 @@ def _compose_headline_alpha(source_video, output_path, temp_dir, video_info,
     _compose_normal(source_video,overlay,output_path,render_fps=fps,
         output_fps=output_fps,opening_fade_seconds=opening_fade_seconds,
         duration_seconds=video_info.duration)
+
+
+def _behind_intervals(headline_blocks):
+    """Merged spans of behind-subject blocks whose states have words behind the speaker.
+
+    A state lasts until the block's next state (the last until the block end);
+    states with only words in front of the speaker need no matte.
+    """
+    spans = []
+    for block in headline_blocks:
+        if block['mode'] != 'BEHIND_SUBJECT':
+            continue
+        rows = block['states']
+        for k, (start, indices) in enumerate(rows):
+            if indices:
+                spans.append((start, rows[k + 1][0] if k + 1 < len(rows) else block['end']))
+    merged = []
+    for start, end in sorted(spans):
+        if merged and start <= merged[-1][1] + 1e-9:
+            merged[-1] = (merged[-1][0], max(merged[-1][1], end))
+        else:
+            merged.append((start, end))
+    return merged
 
 
 def _clip_foreground_regions(mask, timestamp, regions):

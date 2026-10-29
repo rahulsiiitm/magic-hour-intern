@@ -103,3 +103,36 @@ def test_foreground_touching_the_person_stays_in_front_and_the_rest_does_not():
     kept = attach_foreground(tracked, matte)
     assert kept[17, 25] and not kept[34, 35] and kept[tracked].all()
     assert (attach_foreground(tracked, np.zeros_like(matte)) == tracked).all()
+
+
+def tracked_matte_over(times, cuts=()):
+    matte = matte_over(times)
+    matte.backend, matte._cuts, matte._frame_interval = "sam2", list(cuts), .1
+    matte.output_width = matte.output_height = 2
+    matte._track, matte._previous_alpha, matte.tracked = "running", None, []
+
+    def track(frame):
+        matte.tracked.append(int(frame[0, 0, 0]))
+        return np.ones((2, 2), np.float32)
+    matte._tracked_alpha = track
+    return matte
+
+
+def test_a_gap_in_requests_restarts_tracking_with_a_preroll():
+    matte = tracked_matte_over([round(.1 * k, 1) for k in range(12)])
+    matte.mask_at(0.)
+    matte.mask_at(.1)
+    matte.mask_at(.8)  # gap: frames 5-7 are tracked first, then frame 8
+    assert matte.tracked == [0, 1, 5, 6, 7, 8]
+    assert matte._track is None  # re-seeded (the stub does not start a track)
+
+
+def test_the_preroll_stops_at_the_previous_request_and_at_cuts():
+    matte = tracked_matte_over([round(.1 * k, 1) for k in range(12)])
+    matte.mask_at(.4)
+    matte.mask_at(.7)
+    assert matte.tracked == [4, 5, 6, 7]  # the pre-roll's 0.4 s is the previous request
+    matte = tracked_matte_over([round(.1 * k, 1) for k in range(12)], cuts=[.65])
+    matte.mask_at(.1)
+    matte.mask_at(.9)
+    assert matte.tracked == [1, 9]  # the cut resets tracking; no pre-roll across it
