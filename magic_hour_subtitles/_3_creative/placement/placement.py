@@ -38,6 +38,9 @@ CANDIDATE_NAMES = (
     "bottom-left", "bottom-center", "bottom-right",
 )
 PERSON_SAFE_THRESHOLD = 0.30
+# Portrait person rescue: mean person-mask share of a block's box that counts
+# as covering a body.
+PORTRAIT_RESCUE_PERSON_COVER = .15
 HEAD_SAFE_THRESHOLD = 0.24
 ADAPTIVE_HEAD_SAFE_THRESHOLD = 0.03
 PERSON_TIE_TOLERANCE = 0.03
@@ -248,6 +251,7 @@ class PlacementPlanner:
         safe_area=None,
         motion_padding=None,
         font_size: int | None = None,
+        portrait_person_rescue: bool = False,
     ) -> None:
         if motion_padding is not None and not face_side_only:
             raise ValueError("Motion reservation is only implemented for face-side placement")
@@ -262,6 +266,9 @@ class PlacementPlanner:
         self.subject_reading_zone = subject_reading_zone
         self.face_clearance_ratio = max(0., face_clearance_ratio)
         self.face_side_only = face_side_only
+        # Portrait only: an unverified face-side block may search the full safe
+        # height (above heads too) and prefers lines clear of person bodies.
+        self.portrait_person_rescue = portrait_person_rescue and video.height > video.width
         self.safe_area = safe_area
         self.preference = preference
         self.production = production
@@ -566,7 +573,8 @@ class PlacementPlanner:
                 c['safe_bottom'] = min(c['safe_bottom'], round(.90*self.video.height))
                 if c['fallback_band'] is not None:
                     a,b = c['fallback_band']; c['fallback_band'] = (a,min(b,c['safe_bottom']))
-                c['emergency_band'] = (max(c['safe_top'],.55*self.video.height),c['safe_bottom'])
+                c['emergency_band'] = (c['safe_top'] if self.portrait_person_rescue else
+                                       max(c['safe_top'],.55*self.video.height), c['safe_bottom'])
                 frames = c['frames']
                 multi = bool(frames) and sum(sum(d.confidence >= .7 for d in f.face_directions) >= 2
                                              for f in frames) >= FACE_SIDE_MIN_PRESENCE*len(frames)
@@ -614,16 +622,18 @@ class PlacementPlanner:
             def violation(p):
                 return next((v for v in (self._face_side_violation(c, p) for c in group) if v), None)
             band = self.face_side_candidate(group[0], maximum, fallback=True)
-            if band is not None and violation(band) is None:
+            if band is not None and violation(band) is None and not self._person_covered(group, band):
                 return band, True, None
             c = group[0]
             low, high = c['emergency_band']
             cx = (c['safe_left']+c['safe_right'])/2
             centre = (low+high)/2
             step = max(2, round(.01*h))
+            def at(y):
+                return Placement('bottom-center', round(cx-maximum[0]/2), y, maximum[0], maximum[1], 'center')
             for y in sorted(range(int(np.ceil(low)), int(high-maximum[1])+1, step),
-                            key=lambda y: (abs(y+maximum[1]/2-centre), y)):
-                p = Placement('bottom-center', round(cx-maximum[0]/2), y, maximum[0], maximum[1], 'center')
+                            key=lambda y: (self._person_covered(group, at(y)), abs(y+maximum[1]/2-centre), y)):
+                p = at(y)
                 if violation(p) is None:
                     return p, True, 'verified-emergency-band'
             p = self.face_side_candidate(c, maximum, fallback=True, degraded=True)
@@ -656,21 +666,26 @@ class PlacementPlanner:
             return Placement('bottom-center', round(cx-width/2), round(cy-height/2), width, height, 'center')
 
         with self._without_background_planes():
-            def ok(k, cy):
+            def ok(k, cy, body_clear=False):
                 p = at(k, cy)
-                return p.y >= low and self._face_side_violation(group[k], p) is None
+                return (p.y >= low and self._face_side_violation(group[k], p) is None
+                        and not (body_clear and self._person_covered([group[k]], p)))
             out, k = [None]*len(group), 0
             while k < len(group):
                 best = None
-                for cy in centres:
-                    if not ok(k, cy):
-                        continue
-                    j = k
-                    while j+1 < len(group) and ok(j+1, cy):
-                        j += 1
-                    if best is None or j > best[1]:
-                        best = (cy, j)
-                    if j == len(group)-1:
+                # Person rescue tries lines clear of bodies first, then faces only.
+                for body_clear in ((True, False) if self.portrait_person_rescue else (False,)):
+                    for cy in centres:
+                        if not ok(k, cy, body_clear):
+                            continue
+                        j = k
+                        while j+1 < len(group) and ok(j+1, cy, body_clear):
+                            j += 1
+                        if best is None or j > best[1]:
+                            best = (cy, j)
+                        if j == len(group)-1:
+                            break
+                    if best is not None:
                         break
                 if best is None:
                     p = at(k, anchor)
@@ -683,6 +698,13 @@ class PlacementPlanner:
                     out[m] = (at(m, cy), True, f"verified-per-block-line:dy={round(cy-anchor)}")
                 k = j+1
         return out
+
+    def _person_covered(self, group, p):
+        """Whether portrait person rescue sees ``p`` over a person body in any context frame."""
+        if not self.portrait_person_rescue:
+            return False
+        return any(region_score(f.person_map, p, self.video) >= PORTRAIT_RESCUE_PERSON_COVER
+                   for c in group for f in c['frames'] if isinstance(f.person_map, np.ndarray))
 
     @contextmanager
     def _without_background_planes(self):
