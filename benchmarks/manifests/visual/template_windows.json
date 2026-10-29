@@ -40,17 +40,16 @@
     },
     {
       "id": "tom_12s",
-      "source": "assets/inputs/tom_holland_production_test_12s.mp4",
-      "source_sha256": "42e1ae68405f5406872a4365a4d13231f44f7e8183a1e8152c4319199e93c42b",
+      "source": "assets/inputs/tom_holland_social_anxiety_01.mp4",
+      "source_sha256": "236147bb6c25d2627a398b522bdaadb96b0f767ac6d6da1468063311b9ee5f8c",
       "start": 0.0,
-      "duration": null,
+      "duration": 12.0,
       "orientation": "landscape",
       "purpose": "Single-speaker interview; position stability around a centered face.",
       "known_source_overlays": [
-        "burned-in source subtitles (right side)",
         "YouTube player chrome in the first 0.5 s"
       ],
-      "window_sha256": "42e1ae68405f5406872a4365a4d13231f44f7e8183a1e8152c4319199e93c42b"
+      "window_sha256": "60f6239cbaf4783c5580863c3655d6f79a8fb6d8e37019afb5c0fde79409cf64"
     },
     {
       "id": "asus_12s",
