@@ -189,7 +189,7 @@ def evaluate_sample(
             for before, after in zip(plans, prominent_plans)
         ),
         "renderer_metadata_attached": all(
-            prominent_plans[caption_index].v3_hero_index == item.word_index
+            prominent_plans[caption_index].dynamic_hero_index == item.word_index
             and prominent_plans[caption_index].hero_reason.startswith("prominence:")
             for caption_index, scores in enumerate(prominence)
             for item in scores

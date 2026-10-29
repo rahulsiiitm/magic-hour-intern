@@ -84,7 +84,7 @@ class AuditFixTests(unittest.TestCase):
             self.assertEqual(output.read_bytes(), b'previous successful output')
             self.assertEqual(list(root.iterdir()), [output])
 
-    def test_benchmark_uses_rendered_v3_hero_and_distinguishes_no_fixed_baseline(self):
+    def test_benchmark_uses_rendered_dynamic_hero_and_distinguishes_no_fixed_baseline(self):
         video = VideoInfo(320, 180, 30, 1)
         plan = analyze_captions([Caption([Word(text, i * .3, (i + 1) * .3)
                                         for i, text in enumerate('as a family'.split())])])[0]

@@ -85,7 +85,7 @@ class TestPhraseProminence(unittest.TestCase):
                 plan = _make_plan(text, category=ContentCategory.PODCAST_INTERVIEW)
                 # Restraint: ordinary explanatory lines should legitimately have NO primary phrase!
                 self.assertEqual(plan.primary_span, ())
-                self.assertIsNone(plan.v3_hero_index)
+                self.assertIsNone(plan.dynamic_hero_index)
 
     def test_06_editorial_restraint_and_tier_distinction(self):
         # Caption with 1 PRIMARY and 1 KEYWORD
@@ -112,7 +112,7 @@ class TestPhraseProminence(unittest.TestCase):
         # Authoritative spans
         self.assertEqual(plan.primary_span, (1, 2, 3))
         # Projections
-        self.assertEqual(plan.v3_hero_index, 1)
+        self.assertEqual(plan.dynamic_hero_index, 1)
         self.assertIsInstance(plan.keyword_indices, tuple)
 
     def test_09_multiword_hero_layout_and_font_roles(self):

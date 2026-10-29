@@ -85,7 +85,7 @@ def headline_key(plan, word_stress=None):
     and a weak headline word only when there is no content word.
     """
     words = plan.caption.words
-    key = plan.v3_hero_index if plan.primary_span else None
+    key = plan.dynamic_hero_index if plan.primary_span else None
     if key is not None and 0 <= key < len(words) and _content_word(words[key].text):
         return key
     eligible = [k for k, w in enumerate(words) if _headline_tier(w.text)]
@@ -151,7 +151,7 @@ def _join(first, second, lead_second):
     moved = lambda k: None if k is None else k + shift
     return replace(lead, caption=Caption(words),
         primary_span=tuple(k + shift for k in lead.primary_span),
-        v3_hero_index=moved(lead.v3_hero_index), hero_emphasis_index=moved(lead.hero_emphasis_index),
+        dynamic_hero_index=moved(lead.dynamic_hero_index), hero_emphasis_index=moved(lead.hero_emphasis_index),
         confident_emphasis_index=moved(lead.confident_emphasis_index),
         keyword_spans=(), keyword_indices=(), semantic_font_roles=(),
         expression_types=(ExpressionType.NONE,) * len(words), hold_until=second.hold_until,
@@ -254,7 +254,7 @@ def compile_stressed_headline_treatments(plans, template, *, style=None, layout=
             for k, row in enumerate(rows))
         reason = 'pastor:' + intensity.lower()
         resolved = replace(plan, resolved_lines=lines, resolved_word_styles=roles,
-            primary_span=headline, v3_hero_index=key, design_intensity=intensity,
+            primary_span=headline, dynamic_hero_index=key, design_intensity=intensity,
             design_composition='stressed_headline' if headline else 'quiet_support',
             prominence_reasons=plan.prominence_reasons if reason in plan.prominence_reasons
             else (*plan.prominence_reasons, reason))
@@ -431,7 +431,7 @@ def _support_only(plan, template, *, band=False):
     color = resolve_palette(template.palette_id).primary
     count = len(plan.caption.words)
     mode = 'close-up-band' if band else 'face-side'
-    return replace(plan, primary_span=(), v3_hero_index=None, design_intensity='BASE',
+    return replace(plan, primary_span=(), dynamic_hero_index=None, design_intensity='BASE',
         design_composition='quiet_support',
         resolved_word_styles=tuple(ResolvedWordStyle(body, SUPPORT_SCALE, color, lowercase=True)
                                   for _ in range(count)),

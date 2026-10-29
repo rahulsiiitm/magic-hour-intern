@@ -25,7 +25,7 @@ class PhraseAccumulationTests(unittest.TestCase):
                  aligned_start=index * .40, aligned_end=index * .40 + .30)
             for index, token in enumerate(tokens)
         ]
-        return replace(analyze_captions([Caption(words)])[0], v3_hero_index=1)
+        return replace(analyze_captions([Caption(words)])[0], dynamic_hero_index=1)
 
     def states(self, plan, *, span=(1, 2), phrase=True, layout=None, style=None):
         policy = CaptionCompositionPolicy(

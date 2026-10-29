@@ -332,6 +332,12 @@ maps them while decoding the execution payload; the raw payload and its
 fingerprint are unchanged, so such plans replay byte-identically. Delete the
 adapter once no retained sealed plan carries those fields (verify by loading
 every retained plan without it).
+The dynamic-style hero word is `CaptionPlan.dynamic_hero_index` (chosen by
+`caption_analysis.select_dynamic_hero_index`). It needs no decode adapter:
+sealed plans never encode a `CaptionPlan`, only its resolved lines, word
+styles and render states. Contextual-planning diagnostics report each caption
+as `creative` or `deterministic_fallback`; these are runtime report values,
+not saved-plan fields.
 
 Studio and the CLI offer the six final manual templates of
 `MANUAL_TEMPLATE_IDS` ([TEMPLATES.md](TEMPLATES.md)) and Normal. Older preset

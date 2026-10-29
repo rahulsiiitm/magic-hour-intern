@@ -256,7 +256,7 @@ def resolve_visual_style_plan(
             reasons=(f"preset:{preset_name}", f"source:{preset_source or 'preset'}"),
         )
     else:
-        # Dynamic style default. Source/reason strings remain wire-compatible.
+        # Dynamic style default.
         palette = ColorPalette(
             primary=style.font_color or "#FFFFFF",
             accent=style.highlight_color or "#FFFFFF",
@@ -267,7 +267,7 @@ def resolve_visual_style_plan(
         cat_reason = f"category:{category}" if category else "category:unknown"
         provenance = VisualStyleProvenance(
             source="dynamic_style_default",
-            reasons=("v3_optical_defaults", cat_reason),
+            reasons=("dynamic_optical_defaults", cat_reason),
         )
 
     # 2. Shadow Resolution

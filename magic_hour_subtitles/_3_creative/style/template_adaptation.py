@@ -199,7 +199,7 @@ def adapt_template_plans(plans, template, word_prominence=None, *, style=None, l
     selected = select_phrase_keywords([p.caption for p in ranked])
     adapted = [replace(p, primary_span=(selected[i],) if i in selected else (),
         keyword_spans=(), keyword_indices=(),
-        v3_hero_index=selected.get(i), hero_emphasis_index=selected.get(i),
+        dynamic_hero_index=selected.get(i), hero_emphasis_index=selected.get(i),
         confident_emphasis_index=selected.get(i), semantic_font_roles=(),
         expression_types=(ExpressionType.NONE,) * len(p.caption.words),
         emphasis_intent=None, treatment_plan=None,

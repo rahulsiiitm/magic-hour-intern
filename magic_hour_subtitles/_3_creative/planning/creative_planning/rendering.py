@@ -43,7 +43,7 @@ def compile_treatment(treatment, original, base, *, manual_style=False):
     plan = replace(
         original,
         treatment_plan=None,
-        v3_hero_index=treatment.emphasis[0] if treatment.emphasis else None,
+        dynamic_hero_index=treatment.emphasis[0] if treatment.emphasis else None,
         motion_style_plan=motion_plan,
     )
     policy = CaptionCompositionPolicy(composition=CaptionComposition.INLINE,

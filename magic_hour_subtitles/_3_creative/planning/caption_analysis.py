@@ -178,7 +178,7 @@ V3_HERO_REJECT = STOPWORDS | QUESTION_AUXILIARIES | WEAK_EMPHASIS_WORDS | {
 NOUN_LY_WORDS = {"family", "assembly", "friendly", "lovely", "lonely", "early", "daily"}
 
 
-def select_v3_hero_index(
+def select_dynamic_hero_index(
     caption: Caption,
     ranked_keywords: list[int],
     expressions: tuple[ExpressionType, ...],
@@ -327,7 +327,7 @@ def analyze_captions(captions: list[Caption], *, opening_word: Word | None = Non
             ranked_keywords,
             expression_types,
         )
-        v3_hero_index, hero_score, hero_reason = select_v3_hero_index(
+        dynamic_hero_index, hero_score, hero_reason = select_dynamic_hero_index(
             caption,
             ranked_keywords,
             expression_types,
@@ -336,12 +336,12 @@ def analyze_captions(captions: list[Caption], *, opening_word: Word | None = Non
         if caption.words and caption.words[0] is opening_word:
             opening_token = normalize_word(opening_word.text)
             if (
-                v3_hero_index is None
+                dynamic_hero_index is None
                 and opening_token not in V3_HERO_REJECT
                 and not opening_token.endswith("'s")
                 and len(opening_token) >= 3
             ):
-                v3_hero_index, hero_reason = 0, "opening-word"
+                dynamic_hero_index, hero_reason = 0, "opening-word"
                 keyword_indices = tuple(sorted({0, *keyword_indices}))
         plans.append(CaptionPlan(
             caption=caption,
@@ -353,7 +353,7 @@ def analyze_captions(captions: list[Caption], *, opening_word: Word | None = Non
             confident_emphasis_index=select_confident_emphasis_index(
                 caption, ranked_keywords, expression_types,
             ),
-            v3_hero_index=v3_hero_index,
+            dynamic_hero_index=dynamic_hero_index,
             hero_score=hero_score,
             hero_reason=hero_reason,
         ))

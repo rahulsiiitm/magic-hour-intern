@@ -308,7 +308,7 @@ class CaptionStylePresetTests(unittest.TestCase):
         )
         self.assertEqual(first.caption.words, second.caption.words)
         self.assertIsNot(first.caption.words, second.caption.words)
-        self.assertEqual(first.v3_hero_index, HERO_INDEX)
+        self.assertEqual(first.dynamic_hero_index, HERO_INDEX)
 
     def test_explicit_preset_overrides_category_typography_only(self):
         with tempfile.TemporaryDirectory() as temp:

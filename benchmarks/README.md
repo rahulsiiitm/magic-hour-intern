@@ -14,7 +14,7 @@ the dedicated `assets/inputs/` clips listed below, and do not add new clips to
 Check Python, FFmpeg, required packages, CUDA, the bundled font, benchmark directories, the manifest, and expected media files:
 
 ```powershell
-python scripts/check_benchmark_environment.py
+python -m scripts.diagnostics.check_benchmark_environment
 ```
 
 Warnings for unavailable CUDA, missing inputs, or missing Veed exports do not by themselves make the environment invalid. Missing required packages, FFmpeg, directories, the font, or a valid manifest do.
@@ -22,19 +22,19 @@ Warnings for unavailable CUDA, missing inputs, or missing Veed exports do not by
 Preview the work without loading Whisper or YOLO and without writing outputs:
 
 ```powershell
-python scripts/generate_baselines.py --dry-run
+python -m scripts.benchmark.generate_reference_outputs --dry-run
 ```
 
 Generate one baseline while iterating:
 
 ```powershell
-python scripts/generate_baselines.py --video-id talking_head_01
+python -m scripts.benchmark.generate_reference_outputs --video-id talking_head_01
 ```
 
 After manually exporting the matching Veed video, generate its report and optional comparison:
 
 ```powershell
-python scripts/evaluate_benchmarks.py --video-id talking_head_01 --comparison-videos
+python -m scripts.benchmark.evaluate_benchmarks --video-id talking_head_01 --comparison-videos
 ```
 
 Benchmark artifacts are written through temporary files and promoted only after successful completion, so a failed rerun preserves the previous successful artifact.
@@ -81,13 +81,13 @@ IDs may contain letters, numbers, underscores, and hyphens. Every ID must be uni
 Install the project dependencies first, then run:
 
 ```powershell
-python scripts/generate_baselines.py
+python -m scripts.benchmark.generate_reference_outputs
 ```
 
 Before a full render, verify manifest paths without loading models:
 
 ```powershell
-python scripts/generate_baselines.py --dry-run
+python -m scripts.benchmark.generate_reference_outputs --dry-run
 ```
 
 This uses the project’s primary take-home configuration: dynamic captions, smart placement, and behind-subject compositing. It creates:
@@ -98,7 +98,7 @@ This uses the project’s primary take-home configuration: dynamic captions, sma
 To run selected videos only:
 
 ```powershell
-python scripts/generate_baselines.py --video-id talking_head_01 --video-id fast_speech_01
+python -m scripts.benchmark.generate_reference_outputs --video-id talking_head_01 --video-id fast_speech_01
 ```
 
 ## 4. Generate Veed outputs manually
@@ -116,7 +116,7 @@ Optional Veed notes or metadata may be saved as `benchmarks/metadata/<video_id>_
 ## 5. Generate reports
 
 ```powershell
-python scripts/evaluate_benchmarks.py
+python -m scripts.benchmark.evaluate_benchmarks
 ```
 
 Missing Veed videos are reported but do not stop baseline evaluation. Reports are written to:
@@ -131,7 +131,7 @@ Open both rendered videos, fill in the blank human-review table, record the top 
 When both MP4s exist, FFmpeg can create a labelled comparison with Magic Hour audio only:
 
 ```powershell
-python scripts/evaluate_benchmarks.py --comparison-videos
+python -m scripts.benchmark.evaluate_benchmarks --comparison-videos
 ```
 
 The result is `benchmarks/reports/media/<video_id>_comparison.mp4`. Side-by-side generation is optional and never required for Markdown reports.

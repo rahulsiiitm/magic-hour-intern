@@ -74,7 +74,7 @@ def _make_plan(words_text: list[str], hero_index: int | None = None) -> CaptionP
         tone=Tone.NEUTRAL,
         keyword_indices=(),
         style=CaptionStyle(font_color="#FFF", active_color="#FFF", keyword_color="#FFF"),
-        v3_hero_index=hero_index,
+        dynamic_hero_index=hero_index,
     )
 
 

@@ -420,7 +420,7 @@ def apply_word_prominence(
         roles[selected.word_index] = selected.role
         resolved.append(replace(
             plan,
-            v3_hero_index=selected.word_index,
+            dynamic_hero_index=selected.word_index,
             hero_score=selected.score,
             hero_reason="prominence:" + "+".join(selected.reasons or ("bounded-score",)),
             semantic_font_roles=tuple(roles),

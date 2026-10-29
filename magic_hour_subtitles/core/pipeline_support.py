@@ -456,7 +456,7 @@ def _print_per_plan_diagnostics(
             vis_bottom = 0
             norm_bottom = "N/A"
             margins = None
-        hero_idx = getattr(plan, "v3_hero_index", None)
+        hero_idx = getattr(plan, "dynamic_hero_index", None)
         primary_span = getattr(plan, "primary_span", ())
         _log.info(
             f"Plan {idx}: text={plan.caption.text!r} | category={effective_category} | "

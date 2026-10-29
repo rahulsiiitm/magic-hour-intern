@@ -42,7 +42,7 @@ class CaptionCompositionTests(unittest.TestCase):
         ]
         return replace(
             analyze_captions([Caption(words)])[0],
-            v3_hero_index=hero_index,
+            dynamic_hero_index=hero_index,
         )
 
     def engine(self, preset, policy):

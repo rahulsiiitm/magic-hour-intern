@@ -615,7 +615,7 @@ def resolve_phrase_prominence(
     Updates each CaptionPlan with:
     - primary_span: authoritative hero phrase
     - keyword_spans: authoritative secondary phrases
-    - v3_hero_index: backward-compatibility projection (primary_span[0] if set else None)
+    - dynamic_hero_index: single-word hero for dynamic layout (primary_span[0] if set else None)
     - keyword_indices: backward-compatibility projection (flattened, sorted keyword indices)
     """
     if frequencies is None:
@@ -662,7 +662,7 @@ def resolve_phrase_prominence(
             primary_span=primary_span,
             keyword_spans=res.keyword_spans,
             prominence_reasons=res.prominence_reasons,
-            v3_hero_index=compat_hero_index,
+            dynamic_hero_index=compat_hero_index,
             hero_score=hero_score,
             hero_reason=hero_reason,
             keyword_indices=compat_keyword_indices,

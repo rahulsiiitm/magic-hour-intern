@@ -31,7 +31,7 @@ def fixture_scene(width=1280, height=720, *, evidence=True, two_subjects=False):
     )
     plan = CaptionPlan(Caption([Word("Exact", 0, .4), Word("placement", .4, 1)]),
                        Tone.NEUTRAL, (1,), CaptionStyle("#FFFFFF", "#FFFFFF", "#FFFF00"),
-                       v3_hero_index=1)
+                       dynamic_hero_index=1)
     person = np.zeros((40, 80), dtype=np.uint8)
     person[8:36, 4:28] = 255
     if two_subjects:

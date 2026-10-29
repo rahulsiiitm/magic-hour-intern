@@ -45,7 +45,7 @@ def test_support_keeps_I_and_spoken_runs_around_the_headline():
     template, video, style, layout = fixture()
     # Isolate one admitted headline to test its surrounding spoken runs.
     template = replace(template, hero_fraction=1.)
-    plan = replace(plans_for('I break bad habits today')[0], primary_span=(3,), v3_hero_index=3, hero_score=19.)
+    plan = replace(plans_for('I break bad habits today')[0], primary_span=(3,), dynamic_hero_index=3, hero_score=19.)
     out = compile_stressed_headline_treatments([plan], template, style=style, layout=layout, video_info=video)[0]
     # Spoken order: support before the headline above it, after it below.
     assert [row.indices for row in out.resolved_lines] == [(0,1,2), (3,), (4,)]
@@ -176,7 +176,7 @@ def test_about_one_block_in_three_becomes_a_headline():
     from magic_hour_subtitles._3_creative.style.stressed_headline_treatments import (
         HEADLINE_BLOCK_INTERVAL, HEADLINE_MIN_GAP_SECONDS, compile_stressed_headline_treatments)
     template, video, style, layout = fixture()
-    plans = [replace(p, primary_span=(1,), v3_hero_index=1, hero_score=19.-i*.1)
+    plans = [replace(p, primary_span=(1,), dynamic_hero_index=1, hero_score=19.-i*.1)
              for i,p in enumerate(plans_for(*(['steady progress today']*20)))]
     out = compile_stressed_headline_treatments(plans,template,style=style,layout=layout,video_info=video)
     picked = [i for i,p in enumerate(out) if p.primary_span]
@@ -203,26 +203,26 @@ def test_headline_companions_and_unaccented_blocks():
     from dataclasses import replace
     power, little, go, habit = plans_for('the power of ambition', 'it is so', 'go', 'you have the habit')
     # "power" and "ambition" are not adjacent; a stopword never joins the headline.
-    assert headline_indices(replace(power, primary_span=(1,), v3_hero_index=1)) == (1,)
+    assert headline_indices(replace(power, primary_span=(1,), dynamic_hero_index=1)) == (1,)
     # A block without content words has no headline, even when a word was stressed.
-    assert headline_indices(replace(little, primary_span=(1,), v3_hero_index=1)) == ()
-    assert headline_indices(replace(go, primary_span=(), v3_hero_index=None)) == ()
+    assert headline_indices(replace(little, primary_span=(1,), dynamic_hero_index=1)) == ()
+    assert headline_indices(replace(go, primary_span=(), dynamic_hero_index=None)) == ()
     # A stressed function word ("have") hands the headline to the strongest content word.
-    assert headline_indices(replace(habit, primary_span=(1,), v3_hero_index=1)) == (3,)
+    assert headline_indices(replace(habit, primary_span=(1,), dynamic_hero_index=1)) == (3,)
     # Without a stress winner the strongest measured content word leads.
-    unstressed = replace(power, primary_span=(), v3_hero_index=None)
+    unstressed = replace(power, primary_span=(), dynamic_hero_index=None)
     words = unstressed.caption.words
     scores = {(w.text, w.start, w.end): .9 if w.text == 'power' else .2 for w in words}
     assert headline_indices(unstressed, scores) == (1,)
     assert headline_indices(unstressed) == (3,)  # unmeasured: the longest content word
     # Weak headline words lead only blocks without a content word, and may join one.
     anyone, car = plans_for("don't tell anyone", 'my first car')
-    assert headline_indices(replace(anyone, primary_span=(0,), v3_hero_index=0)) == (2,)
-    assert headline_indices(replace(car, primary_span=(), v3_hero_index=None)) == (1, 2)
+    assert headline_indices(replace(anyone, primary_span=(0,), dynamic_hero_index=0)) == (2,)
+    assert headline_indices(replace(car, primary_span=(), dynamic_hero_index=None)) == (1, 2)
     # "else" is weak: it never leads a block that has a content word.
     (anything,) = plans_for('something else entirely')
     from magic_hour_subtitles._3_creative.style.stressed_headline_treatments import headline_key
-    assert headline_key(replace(anything, primary_span=(1,), v3_hero_index=1)) == 2
+    assert headline_key(replace(anything, primary_span=(1,), dynamic_hero_index=1)) == 2
 
 
 def test_filler_and_neighbouring_blocks_stay_support_only():
@@ -240,7 +240,7 @@ def test_blocks_without_stress_evidence_never_headline():
     from dataclasses import replace
     from magic_hour_subtitles._3_creative.style.stressed_headline_treatments import compile_stressed_headline_treatments
     template,video,style,layout = fixture()
-    plans = [replace(p, primary_span=(), v3_hero_index=None) for p in plans_for('build better habits','every morning')]
+    plans = [replace(p, primary_span=(), dynamic_hero_index=None) for p in plans_for('build better habits','every morning')]
     out = compile_stressed_headline_treatments(plans,template,style=style,layout=layout,video_info=video)
     assert all(not p.primary_span and p.design_intensity == 'BASE' for p in out)
 
@@ -250,7 +250,7 @@ def test_admitted_headline_keeps_hierarchy_and_fits_safe_canvas():
     from magic_hour_subtitles._3_creative.style.stressed_headline_treatments import compile_stressed_headline_treatments
     for video in (VideoInfo(720,1280,30,10.),VideoInfo(1920,1080,30,10.)):
         template,video,style,layout = fixture(video)
-        plan = replace(plans_for('make good habits')[0],primary_span=(1,),v3_hero_index=1,hero_score=19.)
+        plan = replace(plans_for('make good habits')[0],primary_span=(1,),dynamic_hero_index=1,hero_score=19.)
         out = compile_stressed_headline_treatments([plan],replace(template,hero_fraction=1.),
             style=style,layout=layout,video_info=video)[0]
         engine = LayoutEngine(video,style,layout,composition_policy=template.composition)
@@ -362,7 +362,7 @@ def test_close_up_fits_exact_minimum_headline_without_shrinking_support():
     from magic_hour_subtitles._3_creative.style.stressed_headline_treatments import (
         compile_stressed_headline_treatments, _fit_close_up_block, _scale_headline)
     template, video, style, layout = fixture(VideoInfo(1886,1060,30,12.))
-    source = replace(plans_for('all of my brothers')[0], primary_span=(3,), v3_hero_index=3)
+    source = replace(plans_for('all of my brothers')[0], primary_span=(3,), dynamic_hero_index=3)
     plan = compile_stressed_headline_treatments([source], template, style=style, layout=layout, video_info=video)[0]
     engine = LayoutEngine(video,style,layout,composition_policy=template.composition)
     minimum = _scale_headline(plan, 2./plan.resolved_word_styles[3].scale)
@@ -386,7 +386,7 @@ def test_epoch_fits_or_demotes_blocking_headline_before_lower_line(pocket,height
     from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
     template,video,style,layout = fixture(VideoInfo(1886,1060,30,12.))
     sources = plans_for('all of my brothers', 'we can', 'go now')
-    sources[0] = replace(sources[0],primary_span=(3,),v3_hero_index=3)
+    sources[0] = replace(sources[0],primary_span=(3,),dynamic_hero_index=3)
     plans = compile_stressed_headline_treatments(sources,template,style=style,layout=layout,video_info=video)
     engine = LayoutEngine(video,style,layout,composition_policy=template.composition)
     reading = [PlacementPlan(p,Placement('bottom-center',0,700,500,300),person_present=True,
@@ -430,7 +430,7 @@ def test_headline_fades_only_when_spoken():
     from magic_hour_subtitles._3_creative.style.stressed_headline_treatments import compile_stressed_headline_treatments
     from magic_hour_subtitles._4_layout.keyframe_sampling import animate_caption_states
     template,video,style,layout=fixture()
-    source=replace(plans_for('you can build habits')[0],primary_span=(2,),v3_hero_index=2,hero_score=19.)
+    source=replace(plans_for('you can build habits')[0],primary_span=(2,),dynamic_hero_index=2,hero_score=19.)
     plan=compile_stressed_headline_treatments([source],replace(template,hero_fraction=1.),
         style=style,layout=layout,video_info=video)[0]
     raw=LayoutEngine(video,style,layout,composition_policy=template.composition).build_dynamic_states([plan])
@@ -458,7 +458,7 @@ def test_shot_that_cannot_sit_beside_the_face_takes_one_safe_band_not_the_face_l
     from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
     template,video,style,layout = fixture(VideoInfo(1886,1060,30,12.))
     sources = plans_for('all of my brothers', 'we can', 'go now')
-    sources[0] = replace(sources[0],primary_span=(3,),v3_hero_index=3)
+    sources[0] = replace(sources[0],primary_span=(3,),dynamic_hero_index=3)
     plans = compile_stressed_headline_treatments(sources,template,style=style,layout=layout,video_info=video)
     engine = LayoutEngine(video,style,layout,composition_policy=template.composition)
     # The reading line could only hold a degraded spot across the face.

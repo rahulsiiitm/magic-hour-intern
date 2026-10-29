@@ -293,7 +293,7 @@ class AcousticTimingTests(unittest.TestCase):
         opening = analyze_captions([Caption(words)], opening_word=words[0])[0]
         later = analyze_captions([Caption([Word('close', 2, 2.3), Word('to', 2.4, 2.5), Word('them', 2.6, 2.8)])],
                                  opening_word=words[0])[0]
-        self.assertEqual(opening.v3_hero_index, 0)
+        self.assertEqual(opening.dynamic_hero_index, 0)
         self.assertIn(0, opening.keyword_indices)
         self.assertNotEqual(later.hero_reason, 'opening-word')
 

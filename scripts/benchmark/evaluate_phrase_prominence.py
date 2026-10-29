@@ -192,7 +192,7 @@ def evaluate_video(case: dict) -> dict:
         raw_text = caption.text
 
         # Baseline details
-        b_hero_idx = b_plan.v3_hero_index
+        b_hero_idx = b_plan.dynamic_hero_index
         b_hero_text = words_list[b_hero_idx].text if b_hero_idx is not None else None
         b_hero_span = (b_hero_idx,) if b_hero_idx is not None else ()
         if b_hero_span:
