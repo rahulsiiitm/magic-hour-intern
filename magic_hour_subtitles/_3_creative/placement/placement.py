@@ -627,7 +627,9 @@ class PlacementPlanner:
             c = group[0]
             low, high = c['emergency_band']
             cx = (c['safe_left']+c['safe_right'])/2
-            centre = (low+high)/2
+            # Person rescue widens the band upward only; distance still counts
+            # from the lower band's centre, so face-only fallbacks stay low.
+            centre = (max(low, .55*h)+high)/2
             step = max(2, round(.01*h))
             def at(y):
                 return Placement('bottom-center', round(cx-maximum[0]/2), y, maximum[0], maximum[1], 'center')
