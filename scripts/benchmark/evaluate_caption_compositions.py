@@ -67,7 +67,7 @@ def phrase_caption_plan():
     ]
     return replace(
         analyze_captions([Caption(words)])[0],
-        v3_hero_index=1,
+        dynamic_hero_index=1,
     )
 
 

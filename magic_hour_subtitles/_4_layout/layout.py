@@ -275,7 +275,7 @@ class LayoutEngine(CaptionStateBuilder, CaptionGeometry):
             return ()
         if self.style_behavior.is_dynamic and getattr(plan, "primary_span", ()):
             return plan.primary_span
-        candidate = plan.v3_hero_index if self.style_behavior.is_dynamic else None
+        candidate = plan.dynamic_hero_index if self.style_behavior.is_dynamic else None
         return (candidate,) if candidate is not None else ()
 
     @property

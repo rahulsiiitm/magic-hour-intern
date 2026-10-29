@@ -169,7 +169,7 @@ class WordRevealTimingTests(unittest.TestCase):
         plans1 = analyze_captions(captions)
         plans2 = analyze_captions(captions)
         for p1, p2 in zip(plans1, plans2):
-            self.assertEqual(p1.v3_hero_index, p2.v3_hero_index)
+            self.assertEqual(p1.dynamic_hero_index, p2.dynamic_hero_index)
             self.assertEqual(p1.hero_score, p2.hero_score)
             self.assertEqual(p1.hero_reason, p2.hero_reason)
             # Max 1 highlight
@@ -179,7 +179,7 @@ class WordRevealTimingTests(unittest.TestCase):
     def test_15_function_words_never_selected_as_fallback(self):
         for phrase in ("and I had was", "which is why like I", "that we I can say", "it is just like that"):
             plan = _make_plan(phrase)
-            self.assertIsNone(plan.v3_hero_index, f"Phrase '{phrase}' should have no hero but got index {plan.v3_hero_index}")
+            self.assertIsNone(plan.dynamic_hero_index, f"Phrase '{phrase}' should have no hero but got index {plan.dynamic_hero_index}")
 
     def test_16_meaningful_fallback_content_words_selected(self):
         for phrase, expected in (
@@ -189,8 +189,8 @@ class WordRevealTimingTests(unittest.TestCase):
             ("kind of have this dream", "dream"),
         ):
             plan = _make_plan(phrase)
-            self.assertIsNotNone(plan.v3_hero_index)
-            self.assertEqual(plan.caption.words[plan.v3_hero_index].text, expected)
+            self.assertIsNotNone(plan.dynamic_hero_index)
+            self.assertEqual(plan.caption.words[plan.dynamic_hero_index].text, expected)
 
     def test_17_white_glow_defaults_and_resolution(self):
         default = StyleConfig()
@@ -234,7 +234,7 @@ class WordRevealTimingTests(unittest.TestCase):
             ]
             plan = analyze_captions([Caption(words)], opening_word=words[0])[0]
             self.assertNotEqual(
-                plan.v3_hero_index, 0,
+                plan.dynamic_hero_index, 0,
                 f"Weak opening token '{words[0].text}' should not be forced as hero",
             )
             self.assertNotEqual(plan.hero_reason, "opening-word")
@@ -245,14 +245,14 @@ class WordRevealTimingTests(unittest.TestCase):
             for i, w in enumerate("This is the brand new ASUS Zephyrus".split())
         ]
         asus_plan = analyze_captions([Caption(asus_words)], opening_word=asus_words[0])[0]
-        self.assertIsNotNone(asus_plan.v3_hero_index)
-        self.assertNotEqual(asus_plan.v3_hero_index, 0)
-        self.assertIn(asus_plan.caption.words[asus_plan.v3_hero_index].text, {"brand", "ASUS", "Zephyrus"})
+        self.assertIsNotNone(asus_plan.dynamic_hero_index)
+        self.assertNotEqual(asus_plan.dynamic_hero_index, 0)
+        self.assertIn(asus_plan.caption.words[asus_plan.dynamic_hero_index].text, {"brand", "ASUS", "Zephyrus"})
 
         # Meaningful opening content word can be promoted when no other hero exists
         content_words = [Word("Close", 0.1, 0.4), Word("to", 0.45, 0.55), Word("them", 0.6, 0.8)]
         content_plan = analyze_captions([Caption(content_words)], opening_word=content_words[0])[0]
-        self.assertEqual(content_plan.v3_hero_index, 0)
+        self.assertEqual(content_plan.dynamic_hero_index, 0)
         self.assertEqual(content_plan.hero_reason, "opening-word")
 
 

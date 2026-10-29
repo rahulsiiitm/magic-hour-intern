@@ -47,11 +47,11 @@ def render_profile(category: FontCategory, output_path: Path) -> Path:
         words = [Word(token, index * .25, (index + 1) * .25)
                  for index, token in enumerate(text.split())]
         body_plan = replace(
-            analyze_captions([Caption(words)])[0], v3_hero_index=None,
+            analyze_captions([Caption(words)])[0], dynamic_hero_index=None,
         )
         hero_word = words[hero_index]
         hero_plan = replace(
-            analyze_captions([Caption([hero_word])])[0], v3_hero_index=0,
+            analyze_captions([Caption([hero_word])])[0], dynamic_hero_index=0,
         )
         pair = []
         for plan in (body_plan, hero_plan):

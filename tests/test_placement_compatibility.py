@@ -26,7 +26,7 @@ def scene(request):
     plan = CaptionPlan(
         Caption([Word('Measured', 0, .5), Word('caption', .5, 1)]),
         Tone.NEUTRAL, (1,), CaptionStyle('#FFFFFF', '#FFFFFF', '#FFFF00'),
-        v3_hero_index=1,
+        dynamic_hero_index=1,
     )
     return plan, LayoutEngine(video, style, layout), width, height
 

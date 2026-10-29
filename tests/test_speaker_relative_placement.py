@@ -50,13 +50,13 @@ def _make_plan(
     for i, token in enumerate(tokens):
         words.append(Word(token, start + i * step, start + (i + 1) * step))
     span = primary_span if primary_span else (keyword_indices if keyword_indices else ())
-    v3_hero = span[0] if len(span) == 1 else None
+    dynamic_hero = span[0] if len(span) == 1 else None
     return CaptionPlan(
         caption=Caption(words=words),
         tone=Tone.NEUTRAL,
         keyword_indices=keyword_indices,
         primary_span=span,
-        v3_hero_index=v3_hero,
+        dynamic_hero_index=dynamic_hero,
         style=style or CaptionStyle(
             font_color="#ffffff",
             active_color="#ffff00",

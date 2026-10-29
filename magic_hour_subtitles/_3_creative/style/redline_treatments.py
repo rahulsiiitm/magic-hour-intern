@@ -40,7 +40,7 @@ def apply_redline_phrase_stress(plans, word_prominence):
             signal = segment[focus] if focus is not None else None
             result.append(replace(plan, caption=Caption(list(plan.caption.words[start:stop])),
                 primary_span=(focus,) if focus is not None else (),
-                v3_hero_index=focus, hero_emphasis_index=focus, confident_emphasis_index=focus,
+                dynamic_hero_index=focus, hero_emphasis_index=focus, confident_emphasis_index=focus,
                 keyword_spans=(), keyword_indices=(), semantic_font_roles=(),
                 expression_types=(ExpressionType.NONE,) * (stop - start),
                 emphasis_intent=None, treatment_plan=None,
@@ -83,11 +83,11 @@ def split_punch_words(plans, word_prominence=None):
             result.append(plan)
             continue
         result.append(replace(plan, caption=Caption(list(words[:key])), primary_span=(),
-            v3_hero_index=None, hero_emphasis_index=None, confident_emphasis_index=None,
+            dynamic_hero_index=None, hero_emphasis_index=None, confident_emphasis_index=None,
             hero_score=0., expression_types=(ExpressionType.NONE,) * key,
             prominence_reasons=(*plan.prominence_reasons, "redline:punch-leadin")))
         result.append(replace(plan, caption=Caption([words[key]]), primary_span=(0,),
-            v3_hero_index=0, hero_emphasis_index=0, confident_emphasis_index=0,
+            dynamic_hero_index=0, hero_emphasis_index=0, confident_emphasis_index=0,
             expression_types=(ExpressionType.NONE,),
             prominence_reasons=(*plan.prominence_reasons, "redline:punch")))
     return result
@@ -137,7 +137,7 @@ def _select_redline_content_keywords(plans):
             result.append(plan)
             continue
         result.append(replace(plan, primary_span=(key,) if key is not None else (),
-            v3_hero_index=key, hero_emphasis_index=key, confident_emphasis_index=key,
+            dynamic_hero_index=key, hero_emphasis_index=key, confident_emphasis_index=key,
             keyword_spans=(), keyword_indices=(), semantic_font_roles=(),
             expression_types=(ExpressionType.NONE,) * len(plan.caption.words),
             emphasis_intent=None, treatment_plan=None,

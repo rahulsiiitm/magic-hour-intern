@@ -618,7 +618,7 @@ class CaptionAnalysisTests(unittest.TestCase):
             analyze_captions([caption])[0],
             keyword_indices=(),
             keyword_spans=((1,),),
-            v3_hero_index=None,
+            dynamic_hero_index=None,
             primary_span=(),
         )
         style = StyleConfig(

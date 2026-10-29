@@ -87,7 +87,7 @@ def test_selected_prominence_attaches_renderer_metadata_only():
     updated = apply_word_prominence([plan], [(score,)])[0]
 
     assert updated.caption == plan.caption
-    assert updated.v3_hero_index == 1
+    assert updated.dynamic_hero_index == 1
     assert updated.hero_score == .82
     assert updated.hero_reason == "prominence:semantic+acoustic"
     assert updated.semantic_font_roles[1] is SemanticFontRole.TECHNICAL

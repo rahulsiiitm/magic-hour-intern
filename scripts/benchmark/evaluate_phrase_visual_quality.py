@@ -324,7 +324,7 @@ def evaluate_video_clip(clip_info: dict) -> dict:
             "caption_index": idx,
             "text": caption.text,
             "word_count": M,
-            "baseline_hero": caption.words[b_plan.v3_hero_index].text if b_plan.v3_hero_index is not None else None,
+            "baseline_hero": caption.words[b_plan.dynamic_hero_index].text if b_plan.dynamic_hero_index is not None else None,
             "primary_phrase": primary_text or None,
             "primary_span_length": len(p_span),
             "keyword_phrases": keyword_texts,

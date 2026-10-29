@@ -135,7 +135,7 @@ class PipelineIntegrationTests(unittest.TestCase):
             Word("sixteen", 0.3, 0.6, aligned_start=0.3, aligned_end=0.6),
             Word("inch", 0.6, 0.9, aligned_start=0.6, aligned_end=0.9),
         ]
-        plan = replace(analyze_captions([Caption(words)])[0], v3_hero_index=1)
+        plan = replace(analyze_captions([Caption(words)])[0], dynamic_hero_index=1)
         style, layout = resolve_visual_config(
             self.portrait_video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig(),
         )
@@ -252,7 +252,7 @@ class PipelineIntegrationTests(unittest.TestCase):
         ]
         plan = replace(
             analyze_captions([Caption(words)])[0],
-            v3_hero_index=4,
+            dynamic_hero_index=4,
         )
         policy = CaptionCompositionPolicy(
             composition=CaptionComposition.INLINE,

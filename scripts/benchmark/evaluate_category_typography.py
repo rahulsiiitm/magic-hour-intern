@@ -53,7 +53,7 @@ def resolve_category_preview(
     ]
     plan = replace(
         analyze_captions([Caption(words)])[0],
-        v3_hero_index=HERO_INDEX,
+        dynamic_hero_index=HERO_INDEX,
     )
     state = LayoutEngine(video, style, layout).build_dynamic_states([plan])[-1]
     state = replace(

@@ -256,7 +256,7 @@ def resolve_motion_style_plan(
         reasons.append(f"intent:{intent}")
     else:
         semantic_settle_rate = 0.60
-        reasons.append("default_v3")
+        reasons.append("default_settle")
 
     # Step 2: Bounded Acoustic Prosody Modulation
     mf = getattr(tp, "motion_factors", None) if tp is not None else None

@@ -333,7 +333,7 @@ def assign_semantic_roles(
                 score = 5.0 + (1.5 if len(raw_token) >= 5 else 0.0)
 
             # Boost if this was already an identified hero candidate
-            if plan.v3_hero_index == idx:
+            if plan.dynamic_hero_index == idx:
                 score += 4.0
 
             candidates.append((score, idx, role))

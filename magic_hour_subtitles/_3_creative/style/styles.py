@@ -466,7 +466,7 @@ def get_word_font_role(
             ):
                 return FontRole.PRIMARY
             return FontRole.HIGHLIGHT
-        candidate = plan.v3_hero_index
+        candidate = plan.dynamic_hero_index
     elif mode is CaptionStyleMode.POLISHED:
         candidate = plan.confident_emphasis_index
     else:

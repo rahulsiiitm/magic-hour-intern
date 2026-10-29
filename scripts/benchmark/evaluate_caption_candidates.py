@@ -61,7 +61,7 @@ def eligible_policy(plan, requested):
         return Composition.TWO_LINE_BALANCED if count >= 4 else Composition.INLINE
     policy = Composition(requested)
     if policy in (Composition.HERO_CENTERED, Composition.HERO_SECOND_LINE):
-        if not 3 <= count <= 6 or plan.v3_hero_index is None:
+        if not 3 <= count <= 6 or plan.dynamic_hero_index is None:
             return Composition.INLINE
     return policy
 
@@ -305,7 +305,7 @@ def composition_study(plans, video, style, layout, clip, directory):
     # One short caption, one longest, and up to two semantic heroes per clip.
     chosen = sorted(set([min(range(len(plans)), key=lambda i: len(plans[i].caption.words)),
                          max(range(len(plans)), key=lambda i: len(plans[i].caption.words))]
-                        + [i for i, p in enumerate(plans) if p.v3_hero_index is not None
+                        + [i for i, p in enumerate(plans) if p.dynamic_hero_index is not None
                            and 3 <= len(p.caption.words) <= 6][:2]))
     records, diagnostics = [], []
     for index in chosen:

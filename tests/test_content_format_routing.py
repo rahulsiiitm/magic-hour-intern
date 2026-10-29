@@ -131,7 +131,7 @@ def test_pipeline_with_manual_content_format(tmp_path):
         assert diag.caption_style_preset_source == "none"
         assert prominence.called
         # Acoustic stress on "this" must not outrank the technical subject.
-        assert diag.caption_plans[0].v3_hero_index == 3
+        assert diag.caption_plans[0].dynamic_hero_index == 3
         assert diag.creative_diagnostics["prominent_words"]
 
 

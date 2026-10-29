@@ -293,9 +293,9 @@ def main():
     hero_count = 0
     for idx, plan in enumerate(plans):
         text = " ".join(w.text for w in plan.caption.words)
-        if plan.v3_hero_index is not None:
+        if plan.dynamic_hero_index is not None:
             hero_count += 1
-            hero_word = plan.caption.words[plan.v3_hero_index].text
+            hero_word = plan.caption.words[plan.dynamic_hero_index].text
             print(f"{idx + 1:2d}. {text:<34} -> HERO: {hero_word:<14} (score {plan.hero_score:4.1f}) [{plan.hero_reason}]")
         else:
             print(f"{idx + 1:2d}. {text:<34} -> NO HERO: {'':<12} (score {plan.hero_score:4.1f}) [{plan.hero_reason}]")

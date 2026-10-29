@@ -150,7 +150,7 @@ class CaptionPlan:
     expression_types: tuple[ExpressionType, ...] = ()
     hero_emphasis_index: int | None = None
     confident_emphasis_index: int | None = None
-    v3_hero_index: int | None = None
+    dynamic_hero_index: int | None = None
     hero_score: float = 0.0
     hero_reason: str = ""
     semantic_font_roles: tuple[SemanticFontRole, ...] = ()

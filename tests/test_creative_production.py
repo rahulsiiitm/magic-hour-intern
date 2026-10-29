@@ -89,7 +89,7 @@ def test_soft_white_is_selective_and_bounded():
 
 def test_emotional_font_only_maps_existing_eligible_emotional_hero():
     plans=analyze_captions([Caption(words("my feeling matters")),Caption(words("the processor matters"))])
-    plans=[replace(p,v3_hero_index=1) for p in plans]
+    plans=[replace(p,dynamic_hero_index=1) for p in plans]
     plans=assign_semantic_roles(plans)
     style=StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC,creative_accent_roles=(SemanticFontRole.EMOTIONAL,),editorial_word_limit=1)
     assert get_word_font_role(plans[0],1,style) is FontRole.HIGHLIGHT

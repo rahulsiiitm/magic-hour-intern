@@ -104,15 +104,15 @@ def _finalize_diagnostics(report, plans, validation=None):
         cid = d.get("caption_id")
         if cid in val_applied:
             d["validation_status"] = "applied"
-            d["final_status"] = "creative_v2"
+            d["final_status"] = "creative"
         elif cid in val_rejected:
             d["validation_status"] = "rejected"
             d["validation_error"] = val_rejected[cid].get("error", "")
             d["validation_rejection_type"] = val_rejected[cid].get("rejection_type", "other")
-            d["final_status"] = "v3_fallback"
+            d["final_status"] = "deterministic_fallback"
         else:
             d["validation_status"] = "skipped"
-            d["final_status"] = "v3_fallback"
+            d["final_status"] = "deterministic_fallback"
 
     total_req = len(plans)
     planner_counts = {}
@@ -130,8 +130,8 @@ def _finalize_diagnostics(report, plans, validation=None):
             rtype = r.get("rejection_type", "other")
             val_counts["by_rejection_type"][rtype] = val_counts["by_rejection_type"].get(rtype, 0) + 1
 
-    creative_v2_count = sum(1 for d in diags if d.get("final_status") == "creative_v2")
-    v3_fallback_count = sum(1 for d in diags if d.get("final_status") == "v3_fallback")
+    creative_count = sum(1 for d in diags if d.get("final_status") == "creative")
+    fallback_count = sum(1 for d in diags if d.get("final_status") == "deterministic_fallback")
 
     report["caption_diagnostics"] = diags
     report["planner_diagnostics"] = diags
@@ -140,12 +140,12 @@ def _finalize_diagnostics(report, plans, validation=None):
         "planner": planner_counts,
         "validation": val_counts,
         "final": {
-            "creative_v2": creative_v2_count,
-            "v3_fallback": v3_fallback_count,
+            "creative": creative_count,
+            "deterministic_fallback": fallback_count,
         },
     }
-    report["applied_count"] = creative_v2_count
-    report["fallback_count"] = v3_fallback_count
+    report["applied_count"] = creative_count
+    report["fallback_count"] = fallback_count
 
 
 def run_contextual_planning(config, path, video, plans, states, placements, base, layout,
