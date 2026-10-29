@@ -21,6 +21,7 @@ import sys
 import tempfile
 import pytest
 
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 from magic_hour_subtitles.core.models import (
     Caption,
     CaptionPlan,
@@ -111,7 +112,7 @@ def _build_test_plan() -> tuple[CreativePlan, VideoInfo]:
     c_plans = analyze_captions([cap1, cap2])
 
     vinfo = VideoInfo(width=1920, height=1080, fps=30.0, duration=3.0)
-    style, layout = resolve_visual_config(vinfo, StyleConfig(style_v3=True), LayoutConfig())
+    style, layout = resolve_visual_config(vinfo, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig())
 
     tr1 = CaptionTreatmentPlan(
         intent=CaptionIntent.TECHNICAL_SPEC,

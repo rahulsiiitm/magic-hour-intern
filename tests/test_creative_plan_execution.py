@@ -11,6 +11,7 @@ from magic_hour_subtitles._3_creative.creative_plan_io import save_creative_plan
 from magic_hour_subtitles._3_creative.creative_plan_replay import build_states_from_creative_plan
 from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_config
 from magic_hour_subtitles._4_layout.temporal import trim_post_speech_tails_at_cuts
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 
 
 def test_cut_trim_and_resolved_support_survive_finalization_and_serialization(tmp_path):
@@ -18,7 +19,7 @@ def test_cut_trim_and_resolved_support_survive_finalization_and_serialization(tm
     source = tmp_path / "source.mp4"
     source.write_bytes(b"stable media identity")
     template = TEMPLATE_CATALOG["redline_kinetic"]
-    style, layout = resolve_visual_config(video, StyleConfig(style_v3=True), LayoutConfig())
+    style, layout = resolve_visual_config(video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig())
     style = apply_caption_style_preset(style, template.preset)
     plans = analyze_captions([Caption([Word("A", .1, .5), Word("promise", .5, 1.)])])
     draft = compile_creative_plan(plans, video, style=style, layout=layout, template=template)
@@ -66,7 +67,7 @@ def test_occlusion_masks_and_decisions_roundtrip_without_raw_analysis(tmp_path):
     source = tmp_path / "source.mp4"
     source.write_bytes(b"stable source")
     template = TEMPLATE_CATALOG["redline_kinetic"]
-    style, layout = resolve_visual_config(video, StyleConfig(style_v3=True), LayoutConfig())
+    style, layout = resolve_visual_config(video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig())
     style = apply_caption_style_preset(style, template.preset)
     plans = analyze_captions([Caption([Word("Evidence", .1, 1.)])])
     draft = compile_creative_plan(plans, video, style=style, layout=layout, template=template)

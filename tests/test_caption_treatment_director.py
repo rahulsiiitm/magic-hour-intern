@@ -39,6 +39,7 @@ from magic_hour_subtitles._2_speech.prosody import (
 )
 from magic_hour_subtitles._2_speech.prominence import WordProminence
 from magic_hour_subtitles._3_creative.typography.typography import FONT_REGISTRY, measure_word
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 
 
 def _word(text: str, start: float, end: float) -> Word:
@@ -232,7 +233,7 @@ class TestCaptionTreatmentDirector:
             font_path=str(FONT_REGISTRY["montserrat_bold"].path),
             editorial_font_path=str(FONT_REGISTRY["allura_regular"].path),
             font_size=52,
-            style_v3=True,
+            caption_style_mode=CaptionStyleMode.DYNAMIC,
             creative_accent_roles=(SemanticFontRole.EMOTIONAL,),
         )
         layout = LayoutConfig(position="bottom-center-safe")

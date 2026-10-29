@@ -30,6 +30,7 @@ from magic_hour_subtitles._3_creative.motion.motion_style_plan import resolve_mo
 from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_config
 from magic_hour_subtitles._3_creative.planning.caption_analysis import analyze_captions
 from magic_hour_subtitles.pipeline import run_pipeline
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 
 
 def _make_test_words() -> list[Word]:
@@ -58,9 +59,8 @@ def test_production_creative_routing_end_to_end():
         config = PipelineConfig(
             input_video=input_mp4,
             output_video=output_mp4,
-            style=StyleConfig(style_v3=True),
+            style=StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC),
             layout=LayoutConfig(position="bottom-center-safe"),
-            style_v3=True,
             dynamic_captions=True,
             subtitle_mode="creative",
             creative_style=True,
@@ -101,9 +101,8 @@ def test_normal_mode_isolation_end_to_end():
         config = PipelineConfig(
             input_video=input_mp4,
             output_video=output_mp4,
-            style=StyleConfig(style_v3=True),
+            style=StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC),
             layout=LayoutConfig(position="bottom-center-safe"),
-            style_v3=True,
             dynamic_captions=True,
             subtitle_mode=SubtitleMode.NORMAL,
             content_category=ContentCategory.PRODUCT_TECH,
@@ -144,7 +143,7 @@ def test_layer4_fallback_deterministic_resilience():
     video = VideoInfo(720, 1280, 30.0, 5.0)
     style, layout = resolve_visual_config(
         video,
-        StyleConfig(style_v3=True),
+        StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC),
         LayoutConfig(position="bottom-center-safe"),
     )
     engine = LayoutEngine(video, style, layout)
@@ -191,7 +190,7 @@ def test_deterministic_reproducibility():
     plans = analyze_captions([caption1, caption2])
 
     video = VideoInfo(720, 1280, 30.0, 5.0)
-    style, _ = resolve_visual_config(video, StyleConfig(style_v3=True), LayoutConfig())
+    style, _ = resolve_visual_config(video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig())
 
     seq1 = resolve_motion_sequence_plan(plans, style, is_creative_engine=True)
     seq2 = resolve_motion_sequence_plan(plans, style, is_creative_engine=True)

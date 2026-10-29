@@ -42,6 +42,7 @@ from magic_hour_subtitles._3_creative.style.caption_style_presets import (
 )
 from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_config
 from magic_hour_subtitles._5_render.renderer import SubtitleRenderer
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 from magic_hour_subtitles._4_layout.geometry import (
     BOTTOM_CENTER_SAFE,
     MIDDLE_CENTER_SAFE,
@@ -69,7 +70,7 @@ def _make_config(**kwargs) -> PipelineConfig:
     defaults = {
         "input_video": "input.mp4",
         "output_video": "output.mp4",
-        "style": StyleConfig(style_v3=True),
+        "style": StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC),
         "layout": LayoutConfig(),
         "ai_creative": False,
     }
@@ -133,7 +134,7 @@ def test_normal_mode_uses_inter_semibold_rather_than_montserrat():
 
     from magic_hour_subtitles._3_creative.style.caption_style_presets import caption_style_preset_metadata
     from magic_hour_subtitles._3_creative.typography.typography import FONT_REGISTRY
-    style = StyleConfig(style_v3=True)
+    style = StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC)
     meta = caption_style_preset_metadata(preset, style)
     assert meta["normal_font_family"] == meta["hero_font_family"] == "Inter"
     # Underlying file: Inter 24pt SemiBold (600), the neutral grotesque one step heavier than Medium.
@@ -323,7 +324,6 @@ def test_pipeline_normal_mode_bypasses_creative_routing(
         subtitle_mode="normal",
         smart_placement=True,
         content_category=ContentCategory.PODCAST_INTERVIEW,
-        style_v3=True,
     )
     video_info = VideoInfo(1080, 1920, 30.0, 1.0)
     run_pipeline(config, video_info=video_info)
@@ -360,7 +360,7 @@ def test_normal_mode_caption_plan_with_primary_span_renders_body_only():
     video = VideoInfo(1080, 1920, 30.0, 3.0)
     layout = LayoutConfig(position=BOTTOM_CENTER_SAFE, max_lines=2)
     preset = resolve_caption_style_preset(CaptionStylePresetName.NORMAL_SUBTITLE)
-    base_style, base_layout = resolve_visual_config(video, StyleConfig(style_v3=True), layout)
+    base_style, base_layout = resolve_visual_config(video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), layout)
     style = apply_caption_style_preset(base_style, preset)
     style = replace(style, editorial_word_limit=0)
 
@@ -394,7 +394,7 @@ def test_normal_mode_caption_plan_with_keyword_spans_renders_body_only():
     video = VideoInfo(1080, 1920, 30.0, 3.0)
     layout = LayoutConfig(position=BOTTOM_CENTER_SAFE, max_lines=2)
     preset = resolve_caption_style_preset(CaptionStylePresetName.NORMAL_SUBTITLE)
-    base_style, base_layout = resolve_visual_config(video, StyleConfig(style_v3=True), layout)
+    base_style, base_layout = resolve_visual_config(video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), layout)
     style = apply_caption_style_preset(base_style, preset)
     style = replace(style, editorial_word_limit=0)
 
@@ -433,7 +433,7 @@ def test_normal_mode_occupancy_escape():
     video = VideoInfo(1080, 1920, 30.0, 5.0)
     layout = LayoutConfig(position=BOTTOM_CENTER_SAFE, max_lines=2)
     preset = resolve_caption_style_preset(CaptionStylePresetName.NORMAL_SUBTITLE)
-    base_style, base_layout = resolve_visual_config(video, StyleConfig(style_v3=True), layout)
+    base_style, base_layout = resolve_visual_config(video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), layout)
     style = apply_caption_style_preset(base_style, preset)
     style = replace(style, editorial_word_limit=0)
     engine = LayoutEngine(video, style, base_layout)

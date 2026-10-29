@@ -14,6 +14,7 @@ from magic_hour_subtitles._0_media.ffmpeg import get_video_info
 from magic_hour_subtitles.core.models import LayoutConfig, PipelineConfig, StyleConfig
 from magic_hour_subtitles.pipeline import run_pipeline
 from magic_hour_subtitles._3_creative.style.style_profiles import ContentCategory, PodcastFormat
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 
 
 def record_run(
@@ -26,10 +27,10 @@ def record_run(
     info = get_video_info(source)
     config = PipelineConfig(
         input_video=source, output_video=output,
-        style=StyleConfig(style_v3=True),
+        style=StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC),
         layout=LayoutConfig(position="bottom-center-safe", margin_x=int(info.width * .1),
                             margin_y=int(info.height * .05)),
-        style_v3=True, content_category=category, creative_style=creative,
+        content_category=category, creative_style=creative,
         caption_diagnostics=True, export_srt=True, whisper_model="small.en",
         whisper_device="cpu", whisper_compute_type="int8",
         podcast_format=podcast_format,

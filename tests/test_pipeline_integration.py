@@ -39,6 +39,7 @@ from magic_hour_subtitles._4_layout.temporal import trim_post_speech_tails_at_cu
 from magic_hour_subtitles._3_creative.style.style_profiles import resolve_caption_behavior_policy, resolve_style_profile
 from magic_hour_subtitles._3_creative.style.style_resolver import resolve_pipeline_style
 from magic_hour_subtitles._3_creative.style.styles import apply_caption_behavior_to_plans
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 
 
 def _make_frame(timestamp: float, cut: bool = False, person: np.ndarray | None = None) -> FrameAnalysis:
@@ -63,7 +64,7 @@ class PipelineIntegrationTests(unittest.TestCase):
     def test_manual_podcast_category_resolves_v3_podcast_behavior(self):
         config = PipelineConfig(
             ai_creative=False, input_video="in.mp4", output_video="out.mp4",
-            style=StyleConfig(style_v3=True),
+            style=StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC),
             layout=LayoutConfig(),
             content_category="podcast-interview",
         )
@@ -112,7 +113,7 @@ class PipelineIntegrationTests(unittest.TestCase):
         ]
         plan = analyze_captions([Caption(words)])[0]
         style, layout = resolve_visual_config(
-            self.portrait_video, StyleConfig(style_v3=True), LayoutConfig(),
+            self.portrait_video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig(),
         )
         engine = LayoutEngine(self.portrait_video, style, layout)
         placement = Placement("bottom-center-safe", 100, 900, 520, 120)
@@ -136,7 +137,7 @@ class PipelineIntegrationTests(unittest.TestCase):
         ]
         plan = replace(analyze_captions([Caption(words)])[0], v3_hero_index=1)
         style, layout = resolve_visual_config(
-            self.portrait_video, StyleConfig(style_v3=True), LayoutConfig(),
+            self.portrait_video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig(),
         )
         engine = LayoutEngine(self.portrait_video, style, layout)
         placement = Placement("bottom-center-safe", 80, 850, 560, 150)
@@ -153,7 +154,7 @@ class PipelineIntegrationTests(unittest.TestCase):
         words2 = [Word("Second", 1.0, 1.5)]
         plans = analyze_captions([Caption(words1), Caption(words2)])
         style, layout = resolve_visual_config(
-            self.portrait_video, StyleConfig(style_v3=True), LayoutConfig(),
+            self.portrait_video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig(),
         )
         engine = LayoutEngine(self.portrait_video, style, layout)
         p1 = Placement("bottom-center-safe", 80, 850, 500, 100)
@@ -171,7 +172,7 @@ class PipelineIntegrationTests(unittest.TestCase):
         words = [Word("bottom", 0.0, 0.5), Word("caption", 0.5, 1.0)]
         plan = analyze_captions([Caption(words)])[0]
         style, layout = resolve_visual_config(
-            self.portrait_video, StyleConfig(style_v3=True), LayoutConfig(),
+            self.portrait_video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig(),
         )
         engine = LayoutEngine(self.portrait_video, style, layout)
         # Place it too low, exceeding 90% of 1280 (1152px)
@@ -188,7 +189,7 @@ class PipelineIntegrationTests(unittest.TestCase):
         words = [Word("Hello", 0.0, 1.0)]
         plan = analyze_captions([Caption(words)])[0]
         style, layout = resolve_visual_config(
-            self.portrait_video, StyleConfig(style_v3=True), LayoutConfig(),
+            self.portrait_video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig(),
         )
         engine = LayoutEngine(self.portrait_video, style, layout)
         # State extends to eof (10.0s)
@@ -204,7 +205,7 @@ class PipelineIntegrationTests(unittest.TestCase):
         words = [Word("Speaking", 0.0, 2.0)]
         plan = analyze_captions([Caption(words)])[0]
         style, layout = resolve_visual_config(
-            self.portrait_video, StyleConfig(style_v3=True), LayoutConfig(),
+            self.portrait_video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig(),
         )
         engine = LayoutEngine(self.portrait_video, style, layout)
         states = engine.build_dynamic_states([plan])
@@ -217,7 +218,7 @@ class PipelineIntegrationTests(unittest.TestCase):
     def test_v1_legacy_fallback_remains_available(self):
         config = PipelineConfig(
             ai_creative=False, input_video="in.mp4", output_video="out.mp4",
-            style=StyleConfig(style_v1=True),
+            style=StyleConfig(caption_style_mode=CaptionStyleMode.EDITORIAL),
             layout=LayoutConfig(),
         )
         _res_config, behavior = resolve_pipeline_style(config)
@@ -229,7 +230,7 @@ class PipelineIntegrationTests(unittest.TestCase):
         plan1 = analyze_captions([Caption(words)])[0]
         plan2 = analyze_captions([Caption(words)])[0]
         style, layout = resolve_visual_config(
-            self.portrait_video, StyleConfig(style_v3=True), LayoutConfig(),
+            self.portrait_video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig(),
         )
         engine = LayoutEngine(self.portrait_video, style, layout)
         p = Placement("bottom-center-safe", 100, 900, 500, 100)
@@ -260,7 +261,7 @@ class PipelineIntegrationTests(unittest.TestCase):
         )
         style, layout = resolve_visual_config(
             self.portrait_video,
-            StyleConfig(style_v3=True, enable_animation=True, perceptual_word_offset_ms=30),
+            StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC, enable_animation=True, perceptual_word_offset_ms=30),
             LayoutConfig(position="bottom-center-safe", max_lines=2),
         )
         engine = LayoutEngine(self.portrait_video, style, layout, composition_policy=policy)
@@ -293,7 +294,7 @@ class PipelineIntegrationTests(unittest.TestCase):
 
         style, layout = resolve_visual_config(
             self.portrait_video,
-            StyleConfig(style_v3=True),
+            StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC),
             LayoutConfig(position="bottom-center-safe"),
         )
         engine = LayoutEngine(self.portrait_video, style, layout)
@@ -350,7 +351,7 @@ class PipelineIntegrationTests(unittest.TestCase):
 
         style, layout = resolve_visual_config(
             self.portrait_video,
-            StyleConfig(style_v3=True),
+            StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC),
             LayoutConfig(position="bottom-center-safe"),
         )
         engine = LayoutEngine(self.portrait_video, style, layout)

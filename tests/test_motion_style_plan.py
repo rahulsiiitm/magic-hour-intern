@@ -29,6 +29,7 @@ from magic_hour_subtitles._4_layout.caption_composition import CaptionCompositio
 from magic_hour_subtitles.core.models import SemanticFontRole
 from magic_hour_subtitles._3_creative.planning.caption_analysis import analyze_captions
 from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_config
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 
 
 def test_motion_style_plan_immutability():
@@ -72,7 +73,7 @@ def test_resolve_motion_style_plan_emotional_land_equivalence():
     video = VideoInfo(720, 1280, 30.0, 5.0)
     style, layout = resolve_visual_config(
         video,
-        StyleConfig(style_v3=True, caption_enter_enabled=True, caption_enter_duration_ms=200),
+        StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC, caption_enter_enabled=True, caption_enter_duration_ms=200),
         LayoutConfig(position="bottom-center-safe"),
     )
     words = [Word("I", 0.0, 0.3), Word("promise", 0.3, 0.8), Word("you", 0.8, 1.2)]
@@ -115,7 +116,7 @@ def test_resolve_motion_style_plan_tech_spec_equivalence():
     video = VideoInfo(720, 1280, 30.0, 5.0)
     style, layout = resolve_visual_config(
         video,
-        StyleConfig(style_v3=True, caption_enter_enabled=True, caption_enter_duration_ms=200),
+        StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC, caption_enter_enabled=True, caption_enter_duration_ms=200),
         LayoutConfig(position="bottom-center-safe"),
     )
     words = [Word("GPU", 0.0, 0.3), Word("clock", 0.3, 0.8)]
@@ -152,7 +153,7 @@ def test_resolve_motion_style_plan_default_fallback():
     video = VideoInfo(720, 1280, 30.0, 5.0)
     style, _ = resolve_visual_config(
         video,
-        StyleConfig(style_v3=True),
+        StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC),
         LayoutConfig(position="bottom-center-safe"),
     )
     words = [Word("Standard", 0.0, 0.5), Word("text", 0.5, 1.0)]
@@ -182,7 +183,7 @@ def test_plan_motion_style_plan_not_mutated_by_build_dynamic_states():
     video = VideoInfo(720, 1280, 30.0, 5.0)
     style, layout = resolve_visual_config(
         video,
-        StyleConfig(style_v3=True),
+        StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC),
         LayoutConfig(position="bottom-center-safe"),
     )
     words = [Word("hello", 0.0, 0.4), Word("world", 0.4, 0.9)]
@@ -211,7 +212,7 @@ def test_layer4_consumes_minimum_state_duration():
     video = VideoInfo(720, 1280, 30.0, 5.0)
     style, layout = resolve_visual_config(
         video,
-        StyleConfig(style_v3=True),
+        StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC),
         LayoutConfig(position="bottom-center-safe"),
     )
     words = [Word("word1", 0.0, 0.20), Word("word2", 0.015, 0.50)]
@@ -245,7 +246,7 @@ def test_precedence_base_plus_preset():
     from magic_hour_subtitles._3_creative.style.caption_style_presets import apply_caption_style_preset, CaptionStylePresetName
 
     video = VideoInfo(720, 1280, 30.0, 5.0)
-    base_style, _ = resolve_visual_config(video, StyleConfig(style_v3=True), LayoutConfig())
+    base_style, _ = resolve_visual_config(video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig())
     preset_style = apply_caption_style_preset(base_style, CaptionStylePresetName.TECH_PREMIUM)
 
     caption = Caption(words=[Word("Tech", 0.0, 0.5), Word("Review", 0.5, 1.0)])
@@ -264,7 +265,7 @@ def test_precedence_preset_plus_treatment_plan():
     from magic_hour_subtitles._3_creative.style.caption_style_presets import apply_caption_style_preset, CaptionStylePresetName
 
     video = VideoInfo(720, 1280, 30.0, 5.0)
-    base_style, _ = resolve_visual_config(video, StyleConfig(style_v3=True), LayoutConfig())
+    base_style, _ = resolve_visual_config(video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig())
     preset_style = apply_caption_style_preset(base_style, CaptionStylePresetName.CLEAN_EDITORIAL)
 
     caption = Caption(words=[Word("Deep", 0.0, 0.4), Word("truth", 0.4, 0.9)])
@@ -295,7 +296,7 @@ def test_precedence_prosody_treatment_modulation():
     from magic_hour_subtitles._2_speech.prosody import CaptionMotionFactors
 
     video = VideoInfo(720, 1280, 30.0, 5.0)
-    style, _ = resolve_visual_config(video, StyleConfig(style_v3=True), LayoutConfig())
+    style, _ = resolve_visual_config(video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig())
     caption = Caption(words=[Word("Energy", 0.0, 0.5)])
     treatment = CaptionTreatmentPlan(
         intent=CaptionIntent.TECHNICAL_SPEC,
@@ -321,7 +322,7 @@ def test_precedence_design_system_motion_disable():
     video = VideoInfo(720, 1280, 30.0, 5.0)
     disabled_style, layout = resolve_visual_config(
         video,
-        StyleConfig(style_v3=True, enable_animation=False, caption_enter_enabled=False),
+        StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC, enable_animation=False, caption_enter_enabled=False),
         LayoutConfig(position="bottom-center-safe"),
     )
     caption = Caption(words=[Word("Still", 0.0, 0.5), Word("words", 0.5, 1.0)])
@@ -344,7 +345,7 @@ def test_word_reveal_delay_ms_non_speech_anchored():
     style, layout = resolve_visual_config(
         video,
         StyleConfig(
-            style_v3=True,
+            caption_style_mode=CaptionStyleMode.DYNAMIC,
             speech_anchored_reveal=False,
             word_reveal_delay_ms=140,
         ),
@@ -365,7 +366,7 @@ def test_word_reveal_delay_ms_non_speech_anchored():
 def test_layout_obeys_canonical_motion_when_style_motion_conflicts():
     video = VideoInfo(720, 1280, 30., 3.)
     style, layout = resolve_visual_config(
-        video, StyleConfig(style_v3=True, caption_enter_enabled=True), LayoutConfig())
+        video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC, caption_enter_enabled=True), LayoutConfig())
     plan = analyze_captions([Caption([Word('Hello', .2, .6), Word('world', .7, 1.2)])])[0]
     motion = resolve_motion_style_plan(plan, style)
     plan = replace(plan, motion_style_plan=motion)

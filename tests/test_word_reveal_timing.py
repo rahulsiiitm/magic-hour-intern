@@ -4,6 +4,7 @@ import unittest
 from magic_hour_subtitles._3_creative.planning.caption_analysis import analyze_captions
 from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_config
 from magic_hour_subtitles.core.models import Caption, LayoutConfig, StyleConfig, VideoInfo, Word
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 from magic_hour_subtitles._3_creative.style.styles import (
     FontRole,
     get_word_font_role,
@@ -24,7 +25,7 @@ def _make_plan(text: str, duration: float = 0.35, start: float = 0.0):
 class WordRevealTimingTests(unittest.TestCase):
     def setUp(self):
         self.video = VideoInfo(1080, 1920, 30, 10)
-        self.base_style = StyleConfig(style_v3=True)
+        self.base_style = StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC)
         self.style, self.layout = resolve_visual_config(
             self.video, self.base_style, LayoutConfig(margin_x=108, margin_y=192)
         )
@@ -152,8 +153,8 @@ class WordRevealTimingTests(unittest.TestCase):
                 )
 
     def test_13_legacy_styles_remain_unchanged(self):
-        v1 = resolve_editorial_style(self.video, StyleConfig(style_v1=True))
-        v2 = resolve_polished_style(self.video, StyleConfig(style_v2=True))
+        v1 = resolve_editorial_style(self.video, StyleConfig(caption_style_mode=CaptionStyleMode.EDITORIAL))
+        v2 = resolve_polished_style(self.video, StyleConfig(caption_style_mode=CaptionStyleMode.POLISHED))
         default = StyleConfig()
         self.assertEqual(v1.word_reveal_delay_ms, 0)
         self.assertEqual(v2.word_reveal_delay_ms, 0)
@@ -194,11 +195,11 @@ class WordRevealTimingTests(unittest.TestCase):
     def test_17_white_glow_defaults_and_resolution(self):
         default = StyleConfig()
         self.assertFalse(default.white_glow_enabled)
-        v1 = resolve_editorial_style(self.video, StyleConfig(style_v1=True))
+        v1 = resolve_editorial_style(self.video, StyleConfig(caption_style_mode=CaptionStyleMode.EDITORIAL))
         self.assertFalse(v1.white_glow_enabled)
-        v2 = resolve_polished_style(self.video, StyleConfig(style_v2=True))
+        v2 = resolve_polished_style(self.video, StyleConfig(caption_style_mode=CaptionStyleMode.POLISHED))
         self.assertFalse(v2.white_glow_enabled)
-        v3 = resolve_dynamic_style(self.video, StyleConfig(style_v3=True))
+        v3 = resolve_dynamic_style(self.video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC))
         self.assertTrue(v3.white_glow_enabled)
         self.assertEqual(v3.white_glow_alpha, 55)
         self.assertEqual(v3.white_glow_highlight_alpha, 75)

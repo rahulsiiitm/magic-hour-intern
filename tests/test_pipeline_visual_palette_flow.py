@@ -25,6 +25,7 @@ from magic_hour_subtitles.core.models import (
     Word,
 )
 from magic_hour_subtitles.pipeline import run_pipeline
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 
 
 def _make_cool_video(path: Path, width=320, height=240, fps=30, duration_sec=1.0):
@@ -57,7 +58,7 @@ def test_real_pipeline_chromatic_override_updates_rendered_word_colors():
         config = PipelineConfig(
             input_video=vid_path,
             output_video=out_path,
-            style=StyleConfig(style_v3=True),
+            style=StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC),
             layout=LayoutConfig(position="bottom-center-safe"),
             content_category="talking-head",
             smart_placement=True,
@@ -147,7 +148,7 @@ def test_fixed_placement_visual_intelligence_palette_flow():
         config = PipelineConfig(
             input_video=vid_path,
             output_video=out_path,
-            style=StyleConfig(style_v3=True),
+            style=StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC),
             layout=LayoutConfig(position="bottom-center-safe"),
             content_category="talking-head",
             smart_placement=False,  # FIXED PLACEMENT
@@ -241,7 +242,7 @@ def test_canonical_creative_run_zero_redundant_decode():
         config = PipelineConfig(
             input_video=vid_path,
             output_video=out_path,
-            style=StyleConfig(style_v3=True),
+            style=StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC),
             layout=LayoutConfig(position="bottom-center-safe"),
             smart_placement=True,
         )

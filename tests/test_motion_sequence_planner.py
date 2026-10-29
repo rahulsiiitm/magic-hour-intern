@@ -31,6 +31,7 @@ from magic_hour_subtitles._3_creative.planning.caption_treatment_director import
 )
 from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_config
 from magic_hour_subtitles._3_creative.planning.caption_analysis import analyze_captions
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 
 
 def _make_plan(words_timing, treatment=None):
@@ -45,7 +46,7 @@ def _make_plan(words_timing, treatment=None):
 def test_single_caption_sequence():
     """Verify single-caption sequence resolves cleanly as initial reset."""
     video = VideoInfo(720, 1280, 30.0, 5.0)
-    style, _ = resolve_visual_config(video, StyleConfig(style_v3=True), LayoutConfig())
+    style, _ = resolve_visual_config(video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig())
     plan = _make_plan([("Hello", 0.0, 0.5), ("world", 0.5, 1.0)])
 
     seq_plan = resolve_motion_sequence_plan([plan], style)
@@ -66,7 +67,7 @@ def test_single_caption_sequence():
 def test_empty_sequence_fallback():
     """Verify empty sequence handles cleanly without error."""
     video = VideoInfo(720, 1280, 30.0, 5.0)
-    style, _ = resolve_visual_config(video, StyleConfig(style_v3=True), LayoutConfig())
+    style, _ = resolve_visual_config(video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig())
     seq_plan = resolve_motion_sequence_plan([], style)
     assert seq_plan.video_caption_count == 0
     assert len(seq_plan.plans) == 0
@@ -75,7 +76,7 @@ def test_empty_sequence_fallback():
 def test_rapid_continuation():
     """Verify short gap (<200ms) triggers continuation transition with crisper entrance."""
     video = VideoInfo(720, 1280, 30.0, 5.0)
-    style, _ = resolve_visual_config(video, StyleConfig(style_v3=True), LayoutConfig())
+    style, _ = resolve_visual_config(video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig())
     p1 = _make_plan([("First", 0.0, 0.8), ("caption", 0.8, 1.4)])
     # Gap is 1.48 - 1.40 = 0.08s (80ms)
     p2 = _make_plan([("Second", 1.48, 1.9), ("caption", 1.9, 2.5)])
@@ -100,7 +101,7 @@ def test_rapid_continuation():
 def test_long_pause_reset():
     """Verify long speech pause (>=800ms) triggers a clean sequence reset."""
     video = VideoInfo(720, 1280, 30.0, 5.0)
-    style, _ = resolve_visual_config(video, StyleConfig(style_v3=True), LayoutConfig())
+    style, _ = resolve_visual_config(video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig())
     p1 = _make_plan([("First", 0.0, 0.8), ("caption", 0.8, 1.4)])
     # Gap is 2.5 - 1.4 = 1.10s (1100ms >= 800ms)
     p2 = _make_plan([("Second", 2.5, 3.0), ("caption", 3.0, 3.5)])
@@ -121,7 +122,7 @@ def test_long_pause_reset():
 def test_scene_cut_reset():
     """Verify cut timestamp between captions triggers an absolute cut reset."""
     video = VideoInfo(720, 1280, 30.0, 5.0)
-    style, _ = resolve_visual_config(video, StyleConfig(style_v3=True), LayoutConfig())
+    style, _ = resolve_visual_config(video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig())
     p1 = _make_plan([("First", 0.0, 0.8), ("caption", 0.8, 1.4)])
     # Gap is 1.5 - 1.4 = 100ms (would normally be continuation)
     p2 = _make_plan([("Second", 1.5, 2.0), ("caption", 2.0, 2.5)])
@@ -137,7 +138,7 @@ def test_scene_cut_reset():
 def test_profile_contrast_energy_rise():
     """Verify calm -> impact transition contrast makes impact entrance snappier."""
     video = VideoInfo(720, 1280, 30.0, 5.0)
-    style, _ = resolve_visual_config(video, StyleConfig(style_v3=True), LayoutConfig())
+    style, _ = resolve_visual_config(video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig())
 
     t_calm = CaptionTreatmentPlan(
         intent=CaptionIntent.NEUTRAL_INFORMATION,
@@ -179,7 +180,7 @@ def test_profile_contrast_energy_rise():
 def test_profile_contrast_energy_release():
     """Verify impact -> emotional transition contrast allows gentle, softer landing."""
     video = VideoInfo(720, 1280, 30.0, 5.0)
-    style, _ = resolve_visual_config(video, StyleConfig(style_v3=True), LayoutConfig())
+    style, _ = resolve_visual_config(video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig())
 
     t_impact = CaptionTreatmentPlan(
         intent=CaptionIntent.EXCITED_REACTION,
@@ -219,7 +220,7 @@ def test_profile_contrast_energy_release():
 def test_repetition_cadence_modulation():
     """Verify run of identical profiles receives deterministic harmonic cadence breaking robotic repetition."""
     video = VideoInfo(720, 1280, 30.0, 5.0)
-    style, _ = resolve_visual_config(video, StyleConfig(style_v3=True), LayoutConfig())
+    style, _ = resolve_visual_config(video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig())
 
     t_calm = CaptionTreatmentPlan(
         intent=CaptionIntent.NEUTRAL_INFORMATION,
@@ -264,7 +265,7 @@ def test_repetition_cadence_modulation():
 def test_no_cumulative_drift_long_sequence():
     """Verify a very long sequence (60 captions) experiences ZERO compounding drift."""
     video = VideoInfo(720, 1280, 30.0, 5.0)
-    style, _ = resolve_visual_config(video, StyleConfig(style_v3=True), LayoutConfig())
+    style, _ = resolve_visual_config(video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig())
 
     plans = []
     t = 0.0
@@ -289,7 +290,7 @@ def test_no_cumulative_drift_long_sequence():
 def test_determinism_full_sequence():
     """Verify 50 identical sequence runs produce 100% identical outputs."""
     video = VideoInfo(720, 1280, 30.0, 5.0)
-    style, _ = resolve_visual_config(video, StyleConfig(style_v3=True), LayoutConfig())
+    style, _ = resolve_visual_config(video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig())
 
     plans = [
         _make_plan([("A", 0.0, 0.4), ("B", 0.4, 0.8)]),
@@ -307,7 +308,7 @@ def test_determinism_full_sequence():
 def test_prosody_plus_sequence_precedence():
     """Verify canonical precedence: Style -> Semantic -> Prosody -> Sequence -> Clamp."""
     video = VideoInfo(720, 1280, 30.0, 5.0)
-    style, _ = resolve_visual_config(video, StyleConfig(style_v3=True), LayoutConfig())
+    style, _ = resolve_visual_config(video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig())
 
     treatment = CaptionTreatmentPlan(
         intent=CaptionIntent.TECHNICAL_SPEC,
@@ -348,7 +349,7 @@ def test_speech_timing_preservation_under_sequence_planning():
     video = VideoInfo(720, 1280, 30.0, 5.0)
     style, layout = resolve_visual_config(
         video,
-        StyleConfig(style_v3=True, speech_anchored_reveal=True),
+        StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC, speech_anchored_reveal=True),
         LayoutConfig(position="bottom-center-safe"),
     )
     p1 = _make_plan([("First", 0.0, 0.4), ("word", 0.4, 0.8)])
@@ -383,7 +384,7 @@ def test_speech_timing_preservation_under_sequence_planning():
 def test_immutable_caption_plan():
     """Verify plan_motion_sequence does NOT mutate the original CaptionPlan objects."""
     video = VideoInfo(720, 1280, 30.0, 5.0)
-    style, _ = resolve_visual_config(video, StyleConfig(style_v3=True), LayoutConfig())
+    style, _ = resolve_visual_config(video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig())
     original = _make_plan([("Test", 0.0, 0.5)])
     assert original.motion_style_plan is None
 
@@ -398,7 +399,7 @@ def test_layer4_does_not_mutate_or_recompute_pre_resolved_plan():
     video = VideoInfo(720, 1280, 30.0, 5.0)
     style, layout = resolve_visual_config(
         video,
-        StyleConfig(style_v3=True, speech_anchored_reveal=True),
+        StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC, speech_anchored_reveal=True),
         LayoutConfig(position="bottom-center-safe"),
     )
     p1 = _make_plan([("Word", 0.0, 0.5)])
@@ -423,7 +424,7 @@ def test_motion_contracts_are_strictly_frozen():
     """Verify MotionStylePlan, MotionSequencePlan, MotionTransition, and MotionProvenance are immutable."""
     from dataclasses import FrozenInstanceError
     video = VideoInfo(720, 1280, 30.0, 5.0)
-    style, _ = resolve_visual_config(video, StyleConfig(style_v3=True), LayoutConfig())
+    style, _ = resolve_visual_config(video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig())
     plan = _make_plan([("Test", 0.0, 0.5)])
     seq = resolve_motion_sequence_plan([plan], style)
 

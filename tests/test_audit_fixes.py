@@ -31,13 +31,14 @@ from magic_hour_subtitles.pipeline import _export_srt, run_pipeline
 from magic_hour_subtitles.cli import main
 from magic_hour_subtitles._3_creative.style.styles import resolve_dynamic_style
 from magic_hour_subtitles._2_speech.alignment import align_to_script
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 
 
 FONT = Path(__file__).resolve().parents[1] / 'assets/fonts/Montserrat/static/Montserrat-Bold.ttf'
 
 
 class AuditFixTests(unittest.TestCase):
-    def test_cli_defaults_to_dynamic_style_v3_captions(self):
+    def test_cli_defaults_to_dynamic_captions(self):
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory) / 'in.mp4'
             source.write_bytes(b'placeholder')
@@ -48,7 +49,7 @@ class AuditFixTests(unittest.TestCase):
                 result = CliRunner().invoke(main, [str(source)])
                 self.assertEqual(result.exit_code, 0, result.output)
                 config = pipeline.call_args.args[0]
-                self.assertTrue(config.style.style_v3)
+                self.assertTrue(config.style.caption_style_mode is CaptionStyleMode.DYNAMIC)
                 self.assertTrue(config.dynamic_captions)
                 self.assertEqual(config.style.font_size, round(180 * .060))
                 pipeline.assert_called_once()
@@ -128,10 +129,10 @@ class AuditFixTests(unittest.TestCase):
                          perceptual_word_offset_ms=0, word_reveal_duration_ms=0,
                          highlight_reveal_duration_ms=0, caption_enter_duration_ms=0,
                          caption_enter_y_offset_ratio=0)
-        unresolved = StyleConfig(style_v3=True, **overrides)
+        unresolved = StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC, **overrides)
         resolved = resolve_dynamic_style(video, unresolved)
         self.assertEqual(resolve_dynamic_style(video, resolved), resolved)
-        defaults = resolve_dynamic_style(video, StyleConfig(style_v3=True))
+        defaults = resolve_dynamic_style(video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC))
         self.assertTrue(defaults.white_glow_enabled)
         self.assertTrue(defaults.speech_anchored_reveal)
         self.assertEqual(defaults.word_reveal_delay_ms, 130)

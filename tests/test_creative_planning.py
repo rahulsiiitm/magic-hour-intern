@@ -22,6 +22,7 @@ from magic_hour_subtitles._3_creative.creative_context import (
     CreativeContext,
 )
 import magic_hour_subtitles._3_creative.planning.creative_planning.provider as provider_module
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 
 
 @pytest.mark.parametrize("text", ["Caption 0 covers a face", "{}", '{"flagged":[true]}',
@@ -148,7 +149,7 @@ def setup(tmp_path):
     source = tmp_path / "source.mp4"
     source.write_bytes(b"offline fixture identity")
     video = VideoInfo(1280, 720, 30, 5)
-    style, layout = resolve_visual_config(video, StyleConfig(style_v3=True), LayoutConfig(position="center"))
+    style, layout = resolve_visual_config(video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig(position="center"))
     plans = analyze_captions([Caption([Word(t, start+i*.4, start+(i+1)*.4) for i, t in enumerate(text.split())])
                               for start, text in [(0, "anything is possible"), (2, "remember this feeling")]])
     placements = fixed_placements(plans, video, style, layout)

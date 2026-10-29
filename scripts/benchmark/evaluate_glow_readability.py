@@ -21,7 +21,7 @@ if __package__ in {None, ""}:
 import magic_hour_subtitles.pipeline as pipeline_module
 from magic_hour_subtitles._4_layout.layout import BOTTOM_CENTER_SAFE
 from magic_hour_subtitles.core.models import PipelineConfig, StyleConfig, VideoInfo
-from magic_hour_subtitles._3_creative.style.style_resolver import CaptionStyleMode, select_caption_style_mode
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 from scripts.benchmark.utils import write_json, write_text_atomic
 from scripts.benchmark.evaluate_benchmarks import create_comparison_video
 from scripts.benchmark.evaluate_caption_visuals import VisualSample, discover_manifest
@@ -77,8 +77,8 @@ def apply_glow_variant(style: StyleConfig, name: str) -> StyleConfig:
     variant = resolve_glow_variant(name)
     if variant.production_baseline:
         return style
-    if select_caption_style_mode(style) is not CaptionStyleMode.DYNAMIC:
-        raise ValueError("glow readability variants require the V3 renderer")
+    if style.caption_style_mode is not CaptionStyleMode.DYNAMIC:
+        raise ValueError("glow readability variants require the dynamic renderer")
     return replace(
         style,
         white_glow_enabled=True,
@@ -92,11 +92,11 @@ def build_evaluation_config(
     sample: VisualSample,
     output_path: Path,
 ) -> tuple[PipelineConfig, VideoInfo]:
-    """Build current V3 rendering with fixed bottom-center placement."""
+    """Build current dynamic rendering with fixed bottom-center placement."""
     config, video_info = build_baseline_config(
         sample.input_path,
         output_path,
-        style_v3=True,
+        caption_style_mode=CaptionStyleMode.DYNAMIC,
     )
     return replace(
         config,

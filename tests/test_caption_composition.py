@@ -22,6 +22,7 @@ from magic_hour_subtitles.core.models import (
 )
 from magic_hour_subtitles._5_render.renderer import SubtitleRenderer
 from magic_hour_subtitles._3_creative.typography.typography import measure_word
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 
 
 class CaptionCompositionTests(unittest.TestCase):
@@ -29,7 +30,7 @@ class CaptionCompositionTests(unittest.TestCase):
         self.video = VideoInfo(720, 1280, 30.0, 5.0)
         self.base_style, self.layout = resolve_visual_config(
             self.video,
-            StyleConfig(style_v3=True),
+            StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC),
             LayoutConfig(position="bottom-center-safe", max_lines=2),
         )
 
@@ -244,7 +245,7 @@ class CaptionCompositionTests(unittest.TestCase):
         # In landscape: remains INLINE (fits on one line or does not trigger portrait fallback)
         video_landscape = VideoInfo(1280, 720, 30.0, 5.0)
         style_landscape, layout_landscape = resolve_visual_config(
-            video_landscape, StyleConfig(style_v3=True), LayoutConfig(position="bottom-center-safe", max_lines=2),
+            video_landscape, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig(position="bottom-center-safe", max_lines=2),
         )
         engine_landscape = LayoutEngine(
             video_landscape, style_landscape, layout_landscape,

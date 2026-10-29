@@ -9,6 +9,7 @@ import unittest
 from pathlib import Path
 from PIL import Image
 from magic_hour_subtitles._5_render.renderer import SubtitleRenderer
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 from magic_hour_subtitles.core.models import (
     FontRole,
     RenderedWord,
@@ -23,7 +24,7 @@ class TestRendererSemanticPurity(unittest.TestCase):
         self.video = VideoInfo(width=300, height=200, fps=30.0, duration=2.0)
         self.font_path = "assets/fonts/Montserrat/Montserrat-Regular.ttf"
         self.style = StyleConfig(
-            style_v3=True,
+            caption_style_mode=CaptionStyleMode.DYNAMIC,
             font_path=self.font_path,
             font_size=24,
             font_color="#FFFFFF",

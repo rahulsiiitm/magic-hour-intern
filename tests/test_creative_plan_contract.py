@@ -58,6 +58,7 @@ from magic_hour_subtitles._3_creative.style.visual_style_plan import (
     VisualStyleProvenance,
 )
 from magic_hour_subtitles._4_layout.layout import resolve_visual_config
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 
 
 def _sample_caption_plans():
@@ -168,7 +169,7 @@ def test_speech_timing_truth_preservation():
 def test_existing_contract_composition():
     """Verify CreativePlan correctly composes VisualStylePlan, Treatment, Placement, and Motion."""
     video = VideoInfo(720, 1280, 30.0, 5.0)
-    style, layout = resolve_visual_config(video, StyleConfig(style_v3=True), LayoutConfig())
+    style, layout = resolve_visual_config(video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig())
     plans = _sample_caption_plans()
 
     # Composed contracts
@@ -207,7 +208,7 @@ def test_existing_contract_composition():
         backing=BackingSpecification(),
         emphasis=EmphasisAppearancePolicy(),
         contrast_policy=ContrastPolicy(),
-        provenance=VisualStyleProvenance("style_v3_default"),
+        provenance=VisualStyleProvenance("dynamic_style_default"),
     )
 
     plan = CreativePlan(

@@ -9,13 +9,14 @@ from magic_hour_subtitles._3_creative.planning.creative_plan_compiler import com
 from magic_hour_subtitles._3_creative.creative_plan_io import save_creative_plan, load_creative_plan
 from magic_hour_subtitles._3_creative.creative_plan_replay import build_states_from_creative_plan
 from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_config
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 
 
 def test_compiled_roles_survive_plan_projection_measurement_and_saved_replay(tmp_path):
     video = VideoInfo(1886, 1060, 30, 5.)
     # This test supplies its own compiled rows, independent of manual grammar.
     template = replace(TEMPLATE_CATALOG['redline_kinetic'], kinetic_grammar=False, emphasis_threshold=None)
-    style, layout = resolve_visual_config(video, StyleConfig(style_v3=True), LayoutConfig())
+    style, layout = resolve_visual_config(video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig())
     style = apply_caption_style_preset(style, template.preset)
     plans = analyze_captions([Caption([Word('A', .1, .4), Word('promise', .4, 1.)]),
                               Caption([Word('Keep', 2., 2.3), Word('going', 2.3, 3.)])])
@@ -51,7 +52,7 @@ def test_compiled_roles_survive_plan_projection_measurement_and_saved_replay(tmp
 
 def test_compiled_rows_reject_missing_source_words():
     video = VideoInfo(720, 1280, 30, 5.)
-    style, layout = resolve_visual_config(video, StyleConfig(style_v3=True), LayoutConfig())
+    style, layout = resolve_visual_config(video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig())
     plan = analyze_captions([Caption([Word('Keep', 0., 1.), Word('going', 1., 2.)])])[0]
     plan = replace(plan, resolved_lines=(ResolvedCaptionLine(1, 2, style.font_path, style.font_path,
                                                             1., 1., '#FFFFFF', '#FFFFFF', 'center'),))

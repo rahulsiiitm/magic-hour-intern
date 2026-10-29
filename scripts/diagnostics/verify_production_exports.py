@@ -30,6 +30,7 @@ from magic_hour_subtitles.core.models import (
 from magic_hour_subtitles._3_creative.style.caption_style_presets import CaptionStylePresetName
 from magic_hour_subtitles._4_layout.geometry import BOTTOM_CENTER_SAFE, MIDDLE_CENTER_SAFE
 from magic_hour_subtitles.pipeline import run_pipeline
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 
 
 def run_export_and_verify():
@@ -52,12 +53,11 @@ def run_export_and_verify():
     cfg_normal_portrait = PipelineConfig(
         input_video=portrait_input,
         output_video=out_normal_portrait,
-        style=StyleConfig(style_v3=True),
+        style=StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC),
         layout=LayoutConfig(),
         subtitle_mode=SubtitleMode.NORMAL,
         smart_placement=True,  # Normal mode should force this to False
         content_category=ContentCategory.PODCAST_INTERVIEW,
-        style_v3=True,
     )
 
     t0 = time.perf_counter()
@@ -101,13 +101,12 @@ def run_export_and_verify():
     cfg_creative_portrait = PipelineConfig(
         input_video=portrait_input,
         output_video=out_creative_portrait,
-        style=StyleConfig(style_v3=True),
+        style=StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC),
         layout=LayoutConfig(),
         subtitle_mode=SubtitleMode.CREATIVE,
         smart_placement=True,
         layer3_placement=True,
         content_category=ContentCategory.PODCAST_INTERVIEW,
-        style_v3=True,
     )
 
     t0 = time.perf_counter()
@@ -156,13 +155,12 @@ def run_export_and_verify():
     cfg_creative_landscape = PipelineConfig(
         input_video=landscape_input,
         output_video=out_creative_landscape,
-        style=StyleConfig(style_v3=True),
+        style=StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC),
         layout=LayoutConfig(),
         subtitle_mode=SubtitleMode.CREATIVE,
         smart_placement=True,
         layer3_placement=True,
         content_category=ContentCategory.PODCAST_INTERVIEW,
-        style_v3=True,
     )
 
     t0 = time.perf_counter()

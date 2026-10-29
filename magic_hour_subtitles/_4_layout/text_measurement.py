@@ -9,7 +9,7 @@ def measure_rendered_word_bounds(style: StyleConfig, word: RenderedWord) -> tupl
     """Actual positioned glyph region, including prefix reveal and weight.
 
     Supplies neutral final-region evidence; it chooses no readability treatment.
-    The complete-word slot center matches the production V3 renderer.
+    The complete-word slot center matches the production dynamic renderer.
     """
     from math import ceil, floor
     from magic_hour_subtitles._3_creative.typography.typography import measure_word

@@ -350,7 +350,7 @@ def _resolve_run_config(
         raise ValueError("AI review requires ai_creative; use --ai-creative.")
     if config.ai_creative or config.creative_plan or config.ai_palette or config.caption_accent_color:
         if not style_behavior.is_dynamic:
-            raise ValueError("Contextual creative planning requires V3.")
+            raise ValueError("Contextual creative planning requires the dynamic caption style.")
         config = replace(config, dynamic_captions=True)
     # Global production rule, including explicit legacy/manual upper positions.
     upper_requested = config.layout.position.lower().startswith(("top", "upper"))
@@ -363,7 +363,7 @@ def _resolve_run_config(
     requested_template_layout = config.layout
     explicit_caption_style_preset = template_selection.template.preset if template_selection else None
     if explicit_caption_style_preset is not None and not style_behavior.is_dynamic:
-        raise ValueError("Caption style presets currently require the V3 renderer.")
+        raise ValueError("Caption style presets currently require the dynamic renderer.")
     if config.layout_position_is_manual:
         config = replace(config, smart_placement=False)
     creative_diagnostics = {"active":False,"prosody_active":False,

@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 from magic_hour_subtitles.core.models import LayoutConfig, PipelineConfig, StyleConfig, VideoInfo, Word
 from magic_hour_subtitles.pipeline import run_pipeline
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 from magic_hour_subtitles._3_creative.style.style_profiles import (
     ContentCategory,
     PodcastFormat,
@@ -55,7 +56,7 @@ class PodcastFormatTests(unittest.TestCase):
             config = PipelineConfig(
                 ai_creative=False, input_video=root / "input.mp4",
                 output_video=root / "output.mp4",
-                style=StyleConfig(style_v3=True),
+                style=StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC),
                 layout=LayoutConfig(),
                 content_category=ContentCategory.PODCAST_INTERVIEW,
             )

@@ -21,6 +21,7 @@ from magic_hour_subtitles.core.models import (
     StyleConfig,
 )
 from magic_hour_subtitles.pipeline import run_pipeline
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 
 
 def main(argv=None):
@@ -74,12 +75,11 @@ def main(argv=None):
     config = PipelineConfig(
         input_video=str(input_source),
         output_video=str(out_video),
-        style=StyleConfig(style_v3=True),
+        style=StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC),
         layout=LayoutConfig(position="bottom-center-safe"),
         whisper_model="large-v3-turbo",
         whisper_device="cuda",
         whisper_compute_type="float16",
-        style_v3=True,
         auto_classify_content=True,
         smart_placement=True,
         dynamic_captions=True,

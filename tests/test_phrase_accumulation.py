@@ -6,6 +6,7 @@ from magic_hour_subtitles._3_creative.planning.caption_analysis import analyze_c
 from magic_hour_subtitles._4_layout.caption_composition import CaptionComposition, CaptionCompositionPolicy
 from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_config
 from magic_hour_subtitles.core.models import Caption, FontRole, LayoutConfig, StyleConfig, VideoInfo, Word
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 
 
 class PhraseAccumulationTests(unittest.TestCase):
@@ -13,7 +14,7 @@ class PhraseAccumulationTests(unittest.TestCase):
         self.video = VideoInfo(720, 1280, 30.0, 4.0)
         self.style, self.layout = resolve_visual_config(
             self.video,
-            StyleConfig(style_v3=True, perceptual_word_offset_ms=30),
+            StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC, perceptual_word_offset_ms=30),
             LayoutConfig(position="bottom-center-safe", margin_x=72, margin_y=64, max_lines=2),
         )
 

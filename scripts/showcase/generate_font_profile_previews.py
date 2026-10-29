@@ -15,6 +15,7 @@ from magic_hour_subtitles.core.models import Caption, LayoutConfig, StyleConfig,
 from magic_hour_subtitles._5_render.renderer import SubtitleRenderer
 from magic_hour_subtitles._3_creative.style.style_profiles import PlacementPolicyType, StyleFamily, StyleProfile
 from magic_hour_subtitles._3_creative.style.styles import apply_style_profile
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 
 
 SAMPLES = (
@@ -35,7 +36,7 @@ def render_profile(category: FontCategory, output_path: Path) -> Path:
     )
     style, layout = resolve_visual_config(
         video,
-        StyleConfig(style_v3=True, opening_fade_duration_ms=0),
+        StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC, opening_fade_duration_ms=0),
         LayoutConfig(position="bottom-center-safe", margin_x=72, margin_y=64),
     )
     style = apply_style_profile(style, policy)

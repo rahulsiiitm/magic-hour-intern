@@ -10,15 +10,13 @@ from magic_hour_subtitles._3_creative.style.presets import (
     resolve_platform_preset,
     resolve_preset,
 )
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 from magic_hour_subtitles._3_creative.style.style_resolver import (
-    CaptionStyleMode,
     renderer_mode_identifier,
     resolve_pipeline_style,
     resolve_style_behavior,
-    select_caption_style_mode,
-    style_flags,
 )
-from scripts.benchmark.utils import resolve_benchmark_style_variant
+from scripts.benchmark.utils import BENCHMARK_STYLE_VARIANTS
 
 
 class StyleResolutionTests(unittest.TestCase):
@@ -41,19 +39,24 @@ class StyleResolutionTests(unittest.TestCase):
                 self.assertEqual(renderer_mode_identifier(mode), mode.value)
 
 
-    def test_version_precedence_matches_legacy_pipeline(self):
-        style = StyleConfig(style_v1=True, style_v2=True)
-        self.assertIs(select_caption_style_mode(style), CaptionStyleMode.POLISHED)
-        self.assertIs(
-            select_caption_style_mode(style, style_v3=True),
-            CaptionStyleMode.DYNAMIC,
-        )
+    def test_mode_accepts_serialized_value_and_rejects_unknown(self):
+        self.assertIs(StyleConfig(caption_style_mode="polished").caption_style_mode, CaptionStyleMode.POLISHED)
+        self.assertIs(StyleConfig().caption_style_mode, CaptionStyleMode.CLASSIC)
+        with self.assertRaises(ValueError):
+            StyleConfig(caption_style_mode="v3")
+
+    def test_creative_inputs_promote_classic_to_dynamic(self):
+        config = PipelineConfig("input.mp4", "output.mp4", StyleConfig(), LayoutConfig(), ai_creative=True)
+        resolved, behavior = resolve_pipeline_style(config)
+        self.assertIs(behavior.mode, CaptionStyleMode.DYNAMIC)
+        self.assertIs(resolved.style.caption_style_mode, CaptionStyleMode.DYNAMIC)
+        self.assertIs(config.style.caption_style_mode, CaptionStyleMode.CLASSIC)
 
     def test_pipeline_resolution_is_copy_on_write(self):
         original = PipelineConfig(
             "input.mp4",
             "output.mp4",
-            StyleConfig(style_v3=True),
+            StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC),
             LayoutConfig(),
             ai_creative=False, behind_subject=True,
         )
@@ -62,14 +65,14 @@ class StyleResolutionTests(unittest.TestCase):
         self.assertFalse(resolved.behind_subject)
         self.assertTrue(resolved.dynamic_captions)
         self.assertFalse(resolved.smart_placement)
-        self.assertTrue(resolved.style_v3)
+        self.assertTrue(resolved.style.caption_style_mode is CaptionStyleMode.DYNAMIC)
         self.assertTrue(behavior.progressive_reveal)
 
     def test_explicit_smart_placement_remains_enabled_for_v3(self):
         original = PipelineConfig(
             "input.mp4",
             "output.mp4",
-            StyleConfig(style_v3=True),
+            StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC),
             LayoutConfig(),
             ai_creative=False, smart_placement=True,
         )
@@ -78,20 +81,19 @@ class StyleResolutionTests(unittest.TestCase):
 
         self.assertTrue(resolved.smart_placement)
 
-    def test_flags_round_trip_all_current_versions(self):
-        for version in CaptionStyleMode:
-            with self.subTest(version=version):
-                flags = style_flags(version)
-                behavior = resolve_style_behavior(**flags)
-                self.assertIs(behavior.mode, version)
+    def test_behavior_matches_every_mode(self):
+        for mode in CaptionStyleMode:
+            with self.subTest(mode=mode):
+                behavior = resolve_style_behavior(StyleConfig(caption_style_mode=mode))
+                self.assertIs(behavior.mode, mode)
 
-    def test_benchmark_variant_mapping_preserves_paths(self):
-        variant = resolve_benchmark_style_variant(style_v3=True)
-        self.assertEqual(variant.output_subfolder, "style_v3_outputs")
-        self.assertEqual(variant.metadata_suffix, "_style_v3.json")
+    def test_benchmark_variant_mapping_names_mode_paths(self):
+        variant = BENCHMARK_STYLE_VARIANTS[CaptionStyleMode.DYNAMIC]
+        self.assertEqual(variant.output_subfolder, "dynamic_outputs")
+        self.assertEqual(variant.metadata_suffix, "_dynamic.json")
         self.assertEqual(
             variant.comparison_suffix,
-            "_style_v3_comparison.mp4",
+            "_dynamic_comparison.mp4",
         )
 
     def test_combined_preset_payload_is_backward_compatible(self):

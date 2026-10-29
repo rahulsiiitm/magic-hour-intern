@@ -22,6 +22,7 @@ from magic_hour_subtitles._4_layout.contrast_adapter import (
 )
 from magic_hour_subtitles._5_render.renderer import SubtitleRenderer
 from magic_hour_subtitles._4_layout.geometry import Rect
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 from magic_hour_subtitles.core.models import (
     Caption,
     FontRole,
@@ -39,7 +40,7 @@ class TestVisualStylePlan(unittest.TestCase):
             apply_caption_style_preset, resolve_caption_style_preset,
         )
         preset = resolve_caption_style_preset("tech-premium")
-        style = apply_caption_style_preset(StyleConfig(style_v3=True), preset)
+        style = apply_caption_style_preset(StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), preset)
         plan = resolve_visual_style_plan(
             VideoInfo(720, 1280, 30, 10), style,
             caption_style_preset=preset, preset_source="automatic",
@@ -53,7 +54,7 @@ class TestVisualStylePlan(unittest.TestCase):
         self.video = VideoInfo(1280, 720, 30, 10)
 
     def test_immutability(self):
-        plan = resolve_visual_style_plan(self.video, StyleConfig(style_v3=True))
+        plan = resolve_visual_style_plan(self.video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC))
         self.assertIsInstance(plan, VisualStylePlan)
 
         with self.assertRaises(FrozenInstanceError):
@@ -69,8 +70,8 @@ class TestVisualStylePlan(unittest.TestCase):
             plan.contrast_policy.target_contrast_ratio = 10.0
 
     def test_deterministic_resolution(self):
-        cfg1 = StyleConfig(style_v3=True, font_color="#FFFFFF", highlight_color="#FFF9EF")
-        cfg2 = StyleConfig(style_v3=True, font_color="#FFFFFF", highlight_color="#FFF9EF")
+        cfg1 = StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC, font_color="#FFFFFF", highlight_color="#FFF9EF")
+        cfg2 = StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC, font_color="#FFFFFF", highlight_color="#FFF9EF")
 
         plan1 = resolve_visual_style_plan(self.video, cfg1)
         plan2 = resolve_visual_style_plan(self.video, cfg2)
@@ -82,13 +83,13 @@ class TestVisualStylePlan(unittest.TestCase):
 
     def test_provenance_tracking(self):
         # Default V3
-        plan_v3 = resolve_visual_style_plan(self.video, StyleConfig(style_v3=True))
-        self.assertEqual(plan_v3.provenance.source, "style_v3_default")
+        plan_v3 = resolve_visual_style_plan(self.video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC))
+        self.assertEqual(plan_v3.provenance.source, "dynamic_style_default")
 
         # Preset
         plan_preset = resolve_visual_style_plan(
             self.video,
-            StyleConfig(style_v3=True),
+            StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC),
             caption_style_preset="bold_punch",
             preset_source="caption_style_preset",
         )
@@ -98,19 +99,19 @@ class TestVisualStylePlan(unittest.TestCase):
         # Fallback / explicit
         plan_custom = resolve_visual_style_plan(
             self.video,
-            StyleConfig(style_v3=False, font_color="#123456")
+            StyleConfig(font_color="#123456")
         )
         self.assertEqual(plan_custom.palette.primary, "#123456")
 
     def test_explicit_backing_and_edge_treatment(self):
-        plan = resolve_visual_style_plan(self.video, StyleConfig(style_v3=True))
+        plan = resolve_visual_style_plan(self.video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC))
         self.assertEqual(plan.edge.treatment, "optical_core_glow")
         self.assertEqual(plan.edge.core_alpha, 220)
         self.assertTrue(plan.backing.black_glow_enabled)
         self.assertEqual(plan.backing.black_glow_alpha, 215)
 
         # Verify application to StyleConfig
-        style = StyleConfig(style_v3=True, font_size=40)
+        style = StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC, font_size=40)
         updated_style = apply_visual_style_plan_to_style(style, plan)
         self.assertEqual(updated_style.black_glow_alpha, 215)
         self.assertEqual(updated_style.optical_core_glow_alpha, 220)
@@ -119,20 +120,20 @@ class TestVisualStylePlan(unittest.TestCase):
         self.assertEqual(updated_style.visual_style_plan, plan)
 
     def test_shadow_configuration_truthfulness(self):
-        cfg = StyleConfig(style_v3=True, shadow_alpha=180, shadow_blur=12.0, shadow_offset=4)
+        cfg = StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC, shadow_alpha=180, shadow_blur=12.0, shadow_offset=4)
         plan = resolve_visual_style_plan(self.video, cfg)
 
         self.assertEqual(plan.shadow.color_rgba[3], 180)
         self.assertEqual(plan.shadow.blur_radius, 12.0)
         self.assertEqual(plan.shadow.offset_x, 4)
 
-        applied = apply_visual_style_plan_to_style(StyleConfig(style_v3=True), plan)
+        applied = apply_visual_style_plan_to_style(StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), plan)
         self.assertEqual(applied.shadow_alpha, 180)
         self.assertEqual(applied.shadow_blur, 12.0)
         self.assertEqual(applied.shadow_offset, 4)
 
     def test_to_dict_serialization(self):
-        plan = resolve_visual_style_plan(self.video, StyleConfig(style_v3=True))
+        plan = resolve_visual_style_plan(self.video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC))
         data = plan.to_dict()
         self.assertIsInstance(data, dict)
         self.assertIn("palette", data)
@@ -152,7 +153,7 @@ class TestContrastSafetyAdapter(unittest.TestCase):
         self.video = VideoInfo(1280, 720, 30, 10)
 
     def test_adapter_equivalence_scaffold(self):
-        plan = resolve_visual_style_plan(self.video, StyleConfig(style_v3=True))
+        plan = resolve_visual_style_plan(self.video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC))
         adapter = ContrastSafetyAdapter(plan)
 
         geom = CaptionGeometryContext(
@@ -161,7 +162,7 @@ class TestContrastSafetyAdapter(unittest.TestCase):
             end_time=3.5,
         )
 
-        style = StyleConfig(style_v3=True, font_size=40)
+        style = StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC, font_size=40)
         style = apply_visual_style_plan_to_style(style, plan)
         resolved = adapter.resolve_caption_style(style, geom)
         self.assertIsInstance(resolved, ResolvedCaptionStyle)
@@ -173,7 +174,7 @@ class TestContrastSafetyAdapter(unittest.TestCase):
         self.assertEqual(resolved.provenance, "visual_style_plan")
 
     def test_geometry_preservation(self):
-        plan = resolve_visual_style_plan(self.video, StyleConfig(style_v3=True))
+        plan = resolve_visual_style_plan(self.video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC))
         adapter = ContrastSafetyAdapter(plan)
 
         geom = CaptionGeometryContext(
@@ -182,7 +183,7 @@ class TestContrastSafetyAdapter(unittest.TestCase):
             end_time=2.0,
         )
 
-        style = StyleConfig(style_v3=True, font_size=40)
+        style = StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC, font_size=40)
         style = apply_visual_style_plan_to_style(style, plan)
         resolved = adapter.resolve_caption_style(style, geom)
         # Verify adapter preserves geometry
@@ -198,7 +199,7 @@ class TestRendererOwnership(unittest.TestCase):
         video = VideoInfo(1280, 720, 30, 5)
         style, _ = resolve_visual_config(
             video,
-            StyleConfig(style_v3=True, highlight_color="#FFFF00"),
+            StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC, highlight_color="#FFFF00"),
             LayoutConfig(),
         )
         renderer = SubtitleRenderer(video, style)

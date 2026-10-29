@@ -19,6 +19,7 @@ from magic_hour_subtitles._3_creative.typography.typography import FONT_REGISTRY
 from magic_hour_subtitles._4_layout.keyframe_sampling import AnimatedCaption, evaluate_word_channels
 from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_config
 from magic_hour_subtitles._5_render.renderer import SubtitleRenderer
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 
 TEXT = "The first three seconds, decide whether anyone watches. Go to it."
 
@@ -29,7 +30,7 @@ def words(text=TEXT, step=.3):
 
 def fixture(video):
     template = resolve_production_template(explicit_template='milo').template
-    style, layout = resolve_visual_config(video, StyleConfig(style_v3=True), LayoutConfig())
+    style, layout = resolve_visual_config(video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig())
     style = apply_caption_style_preset(style, template.preset)
     style, layout = apply_template_execution_settings(style, layout, template, video)
     plans = analyze_captions(chunk_clause_char_blocks(words(), min_chars=0, max_chars=35))
@@ -123,7 +124,7 @@ def test_entrance_is_a_short_fade_at_breathing_points_and_ordinary_blocks():
 
 
 def test_per_word_difference_keeps_ordinary_words_on_support():
-    style = StyleConfig(font_path=str(FONT_REGISTRY['inter_bold'].path), font_size=30, style_v3=True)
+    style = StyleConfig(font_path=str(FONT_REGISTRY['inter_bold'].path), font_size=30, caption_style_mode=CaptionStyleMode.DYNAMIC)
     state = SubtitleState([RenderedWord('small', 60, 40),
                            RenderedWord('BIG', 60, 110, resolved_blend_mode='difference')], start=0, end=1)
     renderer = SubtitleRenderer(VideoInfo(240, 160, 30, 1), style)
@@ -141,7 +142,7 @@ def test_per_word_difference_keeps_ordinary_words_on_support():
 def test_small_words_keep_a_readable_minimum_in_both_orientations():
     def small_of(video, text):
         template = resolve_production_template(explicit_template='milo').template
-        style, layout = resolve_visual_config(video, StyleConfig(style_v3=True), LayoutConfig())
+        style, layout = resolve_visual_config(video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig())
         style = apply_caption_style_preset(style, template.preset)
         style, layout = apply_template_execution_settings(style, layout, template, video)
         plan = adapt_template_plans(analyze_captions([Caption(words(text))]), template,

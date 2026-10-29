@@ -17,11 +17,8 @@ from magic_hour_subtitles._2_speech.chunking_rules import AVOID_END_WORDS
 from magic_hour_subtitles.core.models import PipelineConfig, PipelineDiagnostics
 from magic_hour_subtitles._3_creative.placement.placement import CANDIDATE_NAMES, HEAD_SAFE_THRESHOLD, ADAPTIVE_HEAD_SAFE_THRESHOLD
 from magic_hour_subtitles._3_creative.style.styles import get_word_font_role, style_metadata
-from magic_hour_subtitles._3_creative.style.style_resolver import (
-    CaptionStyleMode,
-    resolve_style_behavior,
-    select_caption_style_mode,
-)
+from magic_hour_subtitles._3_creative.style.style_resolver import resolve_style_behavior
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 from magic_hour_subtitles.core.models import FontRole
 from magic_hour_subtitles._3_creative.typography.typography import resolve_font_pair
 
@@ -37,7 +34,7 @@ MANIFEST_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
 class BenchmarkStyleVariant:
     """Filesystem and display metadata for one existing benchmark variant."""
 
-    version: CaptionStyleMode
+    mode: CaptionStyleMode
     output_subfolder: str
     metadata_suffix: str
     report_suffix: str
@@ -55,36 +52,21 @@ BENCHMARK_STYLE_VARIANTS = {
         "_comparison.mp4", "summary.md", "Magic Hour", "Veed", "[DRY RUN]", "baseline",
     ),
     CaptionStyleMode.EDITORIAL: BenchmarkStyleVariant(
-        CaptionStyleMode.EDITORIAL, "style_v1_outputs", "_style_v1.json", "_style_v1.md",
-        "_style_v1_comparison.mp4", "summary_style_v1.md", "Magic Hour V1", "Veed",
-        "[DRY RUN STYLE V1]", "Style V1 output",
+        CaptionStyleMode.EDITORIAL, "editorial_outputs", "_editorial.json", "_editorial.md",
+        "_editorial_comparison.mp4", "summary_editorial.md", "Magic Hour Editorial", "Veed",
+        "[DRY RUN EDITORIAL]", "Editorial output",
     ),
     CaptionStyleMode.POLISHED: BenchmarkStyleVariant(
-        CaptionStyleMode.POLISHED, "style_v2_outputs", "_style_v2.json", "_style_v2.md",
-        "_style_v2_comparison.mp4", "summary_style_v2.md", "MAGIC HOUR STYLE V2", "Veed",
-        "[DRY RUN STYLE V2]", "Style V2 output",
+        CaptionStyleMode.POLISHED, "polished_outputs", "_polished.json", "_polished.md",
+        "_polished_comparison.mp4", "summary_polished.md", "MAGIC HOUR POLISHED", "Veed",
+        "[DRY RUN POLISHED]", "Polished output",
     ),
     CaptionStyleMode.DYNAMIC: BenchmarkStyleVariant(
-        CaptionStyleMode.DYNAMIC, "style_v3_outputs", "_style_v3.json", "_style_v3.md",
-        "_style_v3_comparison.mp4", "summary_style_v3.md", "MAGIC HOUR STYLE V3", "VEED",
-        "[DRY RUN STYLE V3]", "Style V3 output",
+        CaptionStyleMode.DYNAMIC, "dynamic_outputs", "_dynamic.json", "_dynamic.md",
+        "_dynamic_comparison.mp4", "summary_dynamic.md", "MAGIC HOUR DYNAMIC", "VEED",
+        "[DRY RUN DYNAMIC]", "Dynamic output",
     ),
 }
-
-
-def resolve_benchmark_style_variant(
-    *,
-    style_v1: bool = False,
-    style_v2: bool = False,
-    style_v3: bool = False,
-) -> BenchmarkStyleVariant:
-    if sum((style_v1, style_v2, style_v3)) > 1:
-        raise ValueError("Choose only one of --style-v1, --style-v2 and --style-v3.")
-    return BENCHMARK_STYLE_VARIANTS[select_caption_style_mode(
-        style_v1=style_v1,
-        style_v2=style_v2,
-        style_v3=style_v3,
-    )]
 
 
 def load_manifest(path: Path) -> list[dict[str, str]]:

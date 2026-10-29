@@ -12,6 +12,7 @@ from magic_hour_subtitles._3_creative.style.template_registry import (
     CLI_ONLY_TEMPLATE_IDS, MANUAL_TEMPLATE_IDS, TEMPLATE_CATALOG)
 from magic_hour_subtitles._4_layout.layout import resolve_visual_config
 from magic_hour_subtitles._5_render.renderer import SubtitleRenderer
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 from magic_hour_subtitles.core.models import (
     FrameAnalysis, LayoutConfig, RenderedWord, StyleConfig, SubtitleState, VideoInfo, Word)
 
@@ -79,7 +80,7 @@ class CardSequenceTests(unittest.TestCase):
 
 class OnePlaceTests(unittest.TestCase):
     def setUp(self):
-        self.style, _ = resolve_visual_config(VIDEO, StyleConfig(style_v3=True), LayoutConfig())
+        self.style, _ = resolve_visual_config(VIDEO, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig())
         self.plans = [plan(["clearly,", "you", "wanted"]), plan(["and", "you're", "winning."], start=1.7)]
         self.states = [line(["clearly,", "you", "wanted"], 0., 1.6), line(["and", "you're", "winning."], 1.7, 3.0)]
 
@@ -171,7 +172,7 @@ class CardGeometryTests(unittest.TestCase):
 
 class SwappableStyleTests(unittest.TestCase):
     def setUp(self):
-        self.style, _ = resolve_visual_config(VIDEO, StyleConfig(style_v3=True), LayoutConfig())
+        self.style, _ = resolve_visual_config(VIDEO, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig())
         self.plans = [plan(["clearly,", "you"])]
         self.states = [line(["clearly,", "you"], 0., 1.6)]
 
@@ -201,7 +202,7 @@ class SwappableStyleTests(unittest.TestCase):
 
 class CardRenderTests(unittest.TestCase):
     def test_card_words_render_flat_on_the_card_layer(self):
-        style, _ = resolve_visual_config(VIDEO, StyleConfig(style_v3=True), LayoutConfig())
+        style, _ = resolve_visual_config(VIDEO, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig())
         style = apply_caption_style_preset(style, TEMPLATE_CATALOG["lime_card"].preset)
         out, _, records = cards.plan_keyword_cards([line(["mentor"], 0., 1.)], [plan(["mentor"])], VIDEO, [],
                                                    style, LIME)
@@ -244,8 +245,10 @@ class LimeCardUnchangedTests(unittest.TestCase):
     layout so the fingerprints do not depend on whether libraqm is installed.
     """
 
-    EXPECTED = ((VIDEO, ("84ce9e41bff7a652", "8ed4cb4bb4c2d706", "3208f3faaaedca22")),
-                (PORTRAIT, ("5b077888627c1590", "8ed4cb4bb4c2d706", "9a2f354a09ee995b")))
+    # State digests hash StyleConfig reprs; they changed only when
+    # caption_style_mode replaced the style_v1/2/3 booleans (verified by diff).
+    EXPECTED = ((VIDEO, ("7acebbe09fa7b123", "8ed4cb4bb4c2d706", "3208f3faaaedca22")),
+                (PORTRAIT, ("d95db72a47b739c8", "8ed4cb4bb4c2d706", "9a2f354a09ee995b")))
 
     def setUp(self):
         from unittest import mock
@@ -269,7 +272,7 @@ class LimeCardUnchangedTests(unittest.TestCase):
         digest = lambda value: hashlib.sha256(
             repr(value).replace(root, "<repo>").replace("\\\\", "/").encode()).hexdigest()[:16]
         for video, expected in self.EXPECTED:
-            style, _ = resolve_visual_config(video, StyleConfig(style_v3=True), LayoutConfig())
+            style, _ = resolve_visual_config(video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig())
             style = apply_caption_style_preset(style, TEMPLATE_CATALOG["lime_card"].preset)
             texts = [["clearly,", "you", "wanted"], ["and", "you're", "winning."], ["connotation."]]
             plans = [plan(t, start=1.4 * i) for i, t in enumerate(texts)]
@@ -282,7 +285,7 @@ class LimeCardUnchangedTests(unittest.TestCase):
 
 class LimeWordsTests(unittest.TestCase):
     def setUp(self):
-        self.style, _ = resolve_visual_config(PORTRAIT, StyleConfig(style_v3=True), LayoutConfig())
+        self.style, _ = resolve_visual_config(PORTRAIT, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig())
         self.plans = [plan(["has", "a", "negative"], step=.3)]
         self.states = [line(["has", "a", "negative"], 0., 1.6)]
         self.analyses = [frame(t / 10, person_in_centre(90, 160)) for t in range(17)]
@@ -364,7 +367,7 @@ class LimeWordsTests(unittest.TestCase):
 class TemplatePlacedGeometryTests(unittest.TestCase):
     def test_execution_gate_checks_but_never_refits_template_placed_blocks(self):
         from magic_hour_subtitles._4_layout.layout import approve_execution_geometry
-        style, layout = resolve_visual_config(VIDEO, StyleConfig(style_v3=True), LayoutConfig())
+        style, layout = resolve_visual_config(VIDEO, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig())
         plans = [plan(["clearly,", "you", "wanted"])]
         # Below the generic safe bottom (which would refit it), inside the frame.
         low = [replace(line(["clearly,", "you", "wanted"], 0., 1.6), rendered_words=[

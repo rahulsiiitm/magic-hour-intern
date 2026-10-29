@@ -29,6 +29,7 @@ from magic_hour_subtitles._4_layout.layout import LayoutEngine
 from magic_hour_subtitles._5_render import compose
 from magic_hour_subtitles.core.models import LayoutConfig, PipelineConfig, StyleConfig
 from magic_hour_subtitles.pipeline import run_pipeline
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 
 
 CLIPS = {
@@ -382,9 +383,8 @@ def _run_clip(clip_id: str, output_root: Path, variants: bool) -> dict[str, Any]
     config = PipelineConfig(
         input_video=source,
         output_video=current_output,
-        style=StyleConfig(style_v3=True),
+        style=StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC),
         layout=LayoutConfig(position="bottom-center-safe"),
-        style_v3=True,
         dynamic_captions=True,
         layout_position_is_manual=True,
         smart_placement=False,

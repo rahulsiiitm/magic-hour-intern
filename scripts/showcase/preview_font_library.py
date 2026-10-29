@@ -17,6 +17,7 @@ from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_c
 from magic_hour_subtitles.core.models import Caption, Word, VideoInfo, StyleConfig, LayoutConfig
 from magic_hour_subtitles._5_render.renderer import SubtitleRenderer
 from magic_hour_subtitles._3_creative.typography.typography import FONT_REGISTRY, FONTS_DIR, load_font, measure_text
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 
 
 def validate_and_preview(key, output):
@@ -39,7 +40,7 @@ def validate_and_preview(key, output):
             row['missing_ascii']=''.join(chr(c) for c in range(32,127) if c not in cmap)
             row['missing_extended_sample']=''.join(c for c in 'éñöç—“”日本語' if ord(c) not in cmap)
         video=VideoInfo(960,540,30,2)
-        style, layout=resolve_visual_config(video,StyleConfig(style_v3=True),LayoutConfig(position='center'))
+        style, layout=resolve_visual_config(video,StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC),LayoutConfig(position='center'))
         plan=analyze_captions([Caption([Word(t,i*.3,(i+1)*.3) for i,t in enumerate('MAKE WORDS matter'.split())])])[0]
         places=fixed_placements([plan],video,style,layout)
         baseline=LayoutEngine(video,style,layout).build_dynamic_states([plan],places)

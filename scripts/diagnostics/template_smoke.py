@@ -25,6 +25,7 @@ from magic_hour_subtitles._3_creative.creative_plan_io import save_creative_plan
 from magic_hour_subtitles._3_creative.creative_plan_replay import build_states_from_creative_plan, render_from_creative_plan
 from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_config, approve_execution_geometry
 from magic_hour_subtitles._5_render.renderer import SubtitleRenderer
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 
 
 def snapshot(output: Path, render: bool) -> dict:
@@ -39,7 +40,7 @@ def snapshot(output: Path, render: bool) -> dict:
         for template_id in (*LAUNCH_TEMPLATE_IDS, 'normal-subtitle'):
             template = resolve_production_template(explicit_template=template_id).template
             captions = [Caption([Word(text, .1+i*.4, .1+(i+1)*.4) for i,text in enumerate('neural network changes everything'.split())])]
-            style, layout = resolve_visual_config(video, StyleConfig(style_v3=True), LayoutConfig())
+            style, layout = resolve_visual_config(video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig())
             style = apply_caption_style_preset(style, template.preset)
             style, layout = apply_template_execution_settings(style, layout, template, video)
             plans = adapt_template_plans(analyze_captions(captions), template,

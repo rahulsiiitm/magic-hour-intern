@@ -22,6 +22,7 @@ from magic_hour_subtitles._3_creative.planning.creative_plan_compiler import (
     creative_plan_to_layout_input,
 )
 from magic_hour_subtitles.pipeline import run_pipeline
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 
 
 def _make_test_words() -> list[Word]:
@@ -64,9 +65,8 @@ def test_production_compiler_authority_invoked_once(mock_pipeline_environment):
         config = PipelineConfig(
             input_video=input_mp4,
             output_video=output_mp4,
-            style=StyleConfig(style_v3=True),
+            style=StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC),
             layout=LayoutConfig(),
-            style_v3=True,
             dynamic_captions=True,
             creative_style=True,
             auto_classify_content=False,
@@ -95,9 +95,8 @@ def test_no_duplicate_motion_modulation(mock_pipeline_environment):
         config = PipelineConfig(
             input_video=input_mp4,
             output_video=output_mp4,
-            style=StyleConfig(style_v3=True),
+            style=StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC),
             layout=LayoutConfig(),
-            style_v3=True,
             dynamic_captions=True,
             creative_style=True,
             auto_classify_content=False,
@@ -125,9 +124,8 @@ def test_creative_plan_validation_gate_fails_on_invalid_plan(mock_pipeline_envir
         config = PipelineConfig(
             input_video=input_mp4,
             output_video=output_mp4,
-            style=StyleConfig(style_v3=True),
+            style=StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC),
             layout=LayoutConfig(),
-            style_v3=True,
             dynamic_captions=True,
             creative_style=True,
             auto_classify_content=False,

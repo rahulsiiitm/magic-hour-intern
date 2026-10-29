@@ -196,7 +196,7 @@ def diagnose_timing(video_id: str = "tom_holland_social_anxiety_01", style_key: 
         duration=data["duration"],
     )
     configuration = data.get("configuration", {})
-    style_config = StyleConfig(**configuration.get("style", {"style_v3": True}))
+    style_config = StyleConfig(**configuration.get("style", {"caption_style_mode": "dynamic"}))
     layout_config = LayoutConfig(**configuration.get("layout", {"words_per_chunk": 3}))
     resolved_style, resolved_layout = resolve_visual_config(video_info, style_config, layout_config)
     engine = LayoutEngine(video_info, resolved_style, resolved_layout)

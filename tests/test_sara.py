@@ -21,6 +21,7 @@ from magic_hour_subtitles._3_creative.typography.display_text import smart_punct
 from magic_hour_subtitles._3_creative.typography.typography import FONT_REGISTRY, shadow_padding
 from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_config, approve_execution_geometry
 from magic_hour_subtitles._5_render.renderer import SubtitleRenderer
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 
 TEXT = "You just pick the style you want. That's the whole thing, honestly, nothing else."
 
@@ -31,7 +32,7 @@ def words(text=TEXT, step=.42):
 
 def fixture(video=VideoInfo(720, 1280, 30, 8.)):
     template = resolve_production_template(explicit_template='sara').template
-    style, layout = resolve_visual_config(video, StyleConfig(style_v3=True), LayoutConfig())
+    style, layout = resolve_visual_config(video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig())
     style = apply_caption_style_preset(style, template.preset)
     style, layout = apply_template_execution_settings(style, layout, template, video)
     captions = chunk_clause_char_blocks(words(), min_chars=9, max_chars=34)

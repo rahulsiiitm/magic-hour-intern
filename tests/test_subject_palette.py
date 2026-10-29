@@ -16,6 +16,7 @@ from magic_hour_subtitles._3_creative.typography.typography import FONT_REGISTRY
 from magic_hour_subtitles.core.models import (Caption, FontRole, LayoutConfig, PipelineConfig, RenderedWord,
                              StyleConfig, SubtitleState, VideoInfo, Word)
 from magic_hour_subtitles._3_creative.planning.caption_analysis import analyze_captions
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 
 
 def frame(color="#D82030"):
@@ -173,7 +174,7 @@ def test_renderer_weight_boost_expands_solid_glyph_without_outline():
     from magic_hour_subtitles._5_render.renderer import SubtitleRenderer
 
     path = str(FONT_REGISTRY["space_grotesk_bold"].path)
-    style = StyleConfig(style_v3=True, font_path=path, editorial_font_path=path,
+    style = StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC, font_path=path, editorial_font_path=path,
         font_size=52, outline_width=0, outline_alpha=0, shadow_alpha=0,
         shadow_blur=0, white_glow_enabled=False, black_glow_enabled=False,
         optical_core_glow_enabled=False)
@@ -200,8 +201,7 @@ def test_real_pipeline_delivers_authoritative_accent_to_renderer(tmp_path, manua
     source = tmp_path / "source.mp4"
     source.write_bytes(b"stub input; ASR and frame sampling are mocked")
     config = PipelineConfig(input_video=source, output_video=tmp_path/"out.mp4",
-        style=StyleConfig(style_v3=True), layout=LayoutConfig(), style_v3=True,
-        content_category="product-tech", ai_palette=True, smart_placement=False,
+        style=StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), layout=LayoutConfig(), content_category="product-tech", ai_palette=True, smart_placement=False,
         caption_accent_color="#E31B23" if manual else None)
     captured = []
     diagnostics = []

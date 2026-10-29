@@ -27,6 +27,7 @@ from magic_hour_subtitles._3_creative.creative_plan import CreativePlan
 from magic_hour_subtitles._3_creative.creative_plan_io import save_creative_plan
 from magic_hour_subtitles._3_creative.creative_plan_replay import build_states_from_creative_plan
 from magic_hour_subtitles._3_creative.planning.creative_plan_compiler import compile_creative_plan
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 from magic_hour_subtitles.core.models import LayoutConfig, PipelineConfig, StyleConfig
 from magic_hour_subtitles.pipeline import run_pipeline
 
@@ -117,9 +118,8 @@ def _magic_hour_run(clip: dict[str, Any], output_dir: Path) -> dict[str, Any]:
     config = PipelineConfig(
         input_video=source,
         output_video=output_video,
-        style=StyleConfig(),
+        style=StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC),
         layout=LayoutConfig(),
-        style_v3=True,
         dynamic_captions=True,
         placement_engine="spatiotemporal",
         placement_selector="temporal",

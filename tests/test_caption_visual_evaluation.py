@@ -22,7 +22,7 @@ from magic_hour_subtitles.core.models import (
     Word,
 )
 from magic_hour_subtitles._3_creative.style.style_profiles import ContentCategory
-from magic_hour_subtitles._3_creative.style.style_resolver import CaptionStyleMode
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 from scripts.benchmark.evaluate_caption_visuals import (
     RenderSpec,
     VisualSample,
@@ -75,7 +75,7 @@ def _diagnostics(category: ContentCategory = ContentCategory.TALKING_HEAD) -> Pi
         caption_plans=(caption_plan,),
         placement_plans=(placement_plan,),
         occlusion_decisions=(),
-        resolved_style=StyleConfig(style_v3=True, font_size=42),
+        resolved_style=StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC, font_size=42),
         resolved_layout=LayoutConfig(margin_x=20, margin_y=20),
         processing_seconds=0.01,
         caption_behavior_policy=policy,
@@ -210,7 +210,7 @@ class ArtifactTests(unittest.TestCase):
             config = PipelineConfig(
                 spec.sample.input_path,
                 spec.output_path,
-                StyleConfig(style_v3=True, font_size=42),
+                StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC, font_size=42),
                 LayoutConfig(margin_x=20, margin_y=20),
                 ai_creative=False, content_category=ContentCategory.TALKING_HEAD,
                 caption_diagnostics=True,
@@ -255,7 +255,7 @@ class ArtifactTests(unittest.TestCase):
             config = PipelineConfig(
                 video,
                 root / "placeholder.mp4",
-                StyleConfig(style_v3=True, font_size=42),
+                StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC, font_size=42),
                 LayoutConfig(margin_x=20, margin_y=20),
             ai_creative=False)
             build_config_mock.return_value = (config, VideoInfo(640, 360, 30, 1))

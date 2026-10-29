@@ -11,6 +11,7 @@ if __package__ in {None, ""}:
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from magic_hour_subtitles._0_media.ffmpeg import run_ffmpeg
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 from scripts.benchmark.utils import (
     calculate_metrics,
     commit_staged_media,
@@ -18,7 +19,7 @@ from scripts.benchmark.utils import (
     render_summary,
     render_video_report,
     repository_root,
-    resolve_benchmark_style_variant,
+    BENCHMARK_STYLE_VARIANTS,
     select_videos,
     staged_media_path,
     write_text_atomic,
@@ -63,13 +64,9 @@ def evaluate(
     *,
     comparison_videos: bool = False,
     selected_ids: set[str] | None = None,
-    style_v1: bool = False,
-    style_v2: bool = False,
-    style_v3: bool = False,
+    caption_style_mode: CaptionStyleMode = CaptionStyleMode.CLASSIC,
 ) -> int:
-    variant = resolve_benchmark_style_variant(
-        style_v1=style_v1, style_v2=style_v2, style_v3=style_v3,
-    )
+    variant = BENCHMARK_STYLE_VARIANTS[CaptionStyleMode(caption_style_mode)]
     videos = select_videos(load_manifest(manifest_path), selected_ids)
     root = repository_root(manifest_path)
     benchmark_dir = root / "benchmarks"
@@ -149,15 +146,14 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         help="Also create side-by-side MP4s when both rendered outputs exist.",
     )
-    styles = parser.add_mutually_exclusive_group()
-    styles.add_argument("--style-v3", action="store_true",
-                        help="Use DYNAMIC_STYLE_DEFAULTS (script typography and cumulative reveal).")
-    styles.add_argument("--style-v2", action="store_true",
-                        help="Use POLISHED_STYLE_DEFAULTS (conventional compositing).")
-    styles.add_argument(
-        "--style-v1",
-        action="store_true",
-        help="Evaluate Magic Hour Style V1 outputs instead of baseline.",
+    parser.add_argument(
+        "--style-mode",
+        dest="caption_style_mode",
+        type=CaptionStyleMode,
+        choices=list(CaptionStyleMode),
+        metavar="{" + ",".join(mode.value for mode in CaptionStyleMode) + "}",
+        default=CaptionStyleMode.CLASSIC,
+        help="Caption style mode to evaluate (default: classic baseline).",
     )
     parser.add_argument(
         "--video-id",
@@ -175,9 +171,7 @@ def main() -> int:
             args.manifest.resolve(),
             comparison_videos=args.comparison_videos,
             selected_ids=set(args.video_ids or []) or None,
-            style_v1=args.style_v1,
-            style_v2=args.style_v2,
-            style_v3=args.style_v3,
+            caption_style_mode=args.caption_style_mode,
         )
     except (OSError, RuntimeError, ValueError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)

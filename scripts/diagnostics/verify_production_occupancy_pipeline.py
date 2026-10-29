@@ -26,6 +26,7 @@ from magic_hour_subtitles.core.models import (
     SubtitleMode,
 )
 from magic_hour_subtitles.pipeline import run_pipeline
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 from magic_hour_subtitles.qa.metrics import (
     exact_forbidden_overlap_count,
     exact_forbidden_overlaps,
@@ -43,12 +44,11 @@ def _config(output: Path, mode: SubtitleMode) -> PipelineConfig:
     return PipelineConfig(
         input_video=VIDEO_PATH,
         output_video=output,
-        style=StyleConfig(style_v3=True),
+        style=StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC),
         layout=LayoutConfig(),
         subtitle_mode=mode,
         smart_placement=True,
         content_category=ContentCategory.PODCAST_INTERVIEW,
-        style_v3=True,
     )
 
 

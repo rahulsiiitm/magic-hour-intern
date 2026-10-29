@@ -19,11 +19,12 @@ from magic_hour_subtitles._3_creative.creative_plan_io import load_creative_plan
 from magic_hour_subtitles._3_creative.creative_plan_replay import build_states_from_creative_plan
 from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_config
 from magic_hour_subtitles._5_render.renderer import SubtitleRenderer
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 
 
 def settings(template_id, video, layout=None):
     template = TEMPLATE_CATALOG[template_id]
-    style, layout = resolve_visual_config(video, StyleConfig(style_v3=True), layout or LayoutConfig())
+    style, layout = resolve_visual_config(video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), layout or LayoutConfig())
     style = apply_caption_style_preset(style, template.preset)
     style, layout = apply_template_execution_settings(style, layout, template, video)
     return template, style, layout

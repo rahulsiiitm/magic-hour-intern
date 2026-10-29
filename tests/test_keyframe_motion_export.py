@@ -27,6 +27,7 @@ from magic_hour_subtitles._4_layout.keyframe_sampling import (
 from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_config
 from magic_hour_subtitles._5_render.compositor import compose, overlay_frame_clock
 from magic_hour_subtitles._5_render.renderer import SubtitleRenderer
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 from magic_hour_subtitles.core.models import (Caption, LayoutConfig, PlacementPlan, StyleConfig, SubtitleState, VideoInfo,
                              Word)
 
@@ -53,7 +54,7 @@ def _decode(path: Path) -> np.ndarray:
 
 def _setup(rate: Fraction):
     video = VideoInfo(W, H, float(rate), DUR)
-    style, layout = resolve_visual_config(video, StyleConfig(style_v3=True), LayoutConfig(margin_x=64))
+    style, layout = resolve_visual_config(video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig(margin_x=64))
     engine = LayoutEngine(video, style, layout)
     plans = []
     for text, start in (("never give up", 0.40), ("full throttle now", 1.55)):

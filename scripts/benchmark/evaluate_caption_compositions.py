@@ -39,6 +39,7 @@ from scripts.benchmark.evaluate_caption_style_presets import (
     stage_short_clip,
 )
 from scripts.benchmark.evaluate_caption_visuals import discover_manifest
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -165,7 +166,7 @@ def evaluate(manifest: Path, output_root: Path) -> Path:
     video = get_video_info(source_clip)
     base_style, layout = resolve_visual_config(
         video,
-        StyleConfig(style_v3=True),
+        StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC),
         LayoutConfig(
             position="bottom-center-safe",
             margin_x=round(video.width * 0.10),

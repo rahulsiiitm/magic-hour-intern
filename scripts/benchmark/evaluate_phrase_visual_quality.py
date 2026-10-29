@@ -45,7 +45,8 @@ from magic_hour_subtitles._3_creative.semantics.phrase_prominence import (
 )
 from magic_hour_subtitles._3_creative.style.style_profiles import ContentCategory
 from magic_hour_subtitles._3_creative.style.styles import DYNAMIC_STYLE_DEFAULTS, FontRole
-from magic_hour_subtitles._3_creative.style.style_resolver import resolve_pipeline_style, CaptionStyleMode
+from magic_hour_subtitles._3_creative.style.style_resolver import resolve_pipeline_style
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 from magic_hour_subtitles._3_creative.style.caption_style_presets import apply_caption_style_preset, resolve_caption_style_preset, CaptionStylePresetName
 from magic_hour_subtitles._3_creative.typography.typography import FONT_REGISTRY, FONT_PAIRS
 from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_config
@@ -212,7 +213,7 @@ def evaluate_video_clip(clip_info: dict) -> dict:
     # 4. Resolve Visual Config & Layout Engine
     preset_name = clip_info.get("style_preset", CaptionStylePresetName.CLEAN_EDITORIAL)
     layout_cfg = LayoutConfig(position="bottom-center-safe")
-    resolved_style, resolved_layout = resolve_visual_config(vinfo, StyleConfig(style_v3=True), layout_cfg)
+    resolved_style, resolved_layout = resolve_visual_config(vinfo, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), layout_cfg)
     resolved_style = apply_caption_style_preset(resolved_style, preset_name)
     engine = LayoutEngine(vinfo, resolved_style, resolved_layout)
 

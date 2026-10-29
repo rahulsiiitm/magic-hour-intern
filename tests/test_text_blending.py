@@ -9,6 +9,7 @@ from magic_hour_subtitles._5_render.renderer import SubtitleRenderer
 from magic_hour_subtitles._5_render.compositor import _text_composite_filter
 from magic_hour_subtitles._0_media.ffmpeg import run_ffmpeg
 from magic_hour_subtitles._3_creative.creative_plan_io import _execution_encode, _execution_decode
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 
 
 @pytest.mark.parametrize("support_alpha", [0,128])
@@ -40,7 +41,7 @@ def test_difference_executes_rgb_math_through_fractional_glyph_alpha(tmp_path,su
 def test_legacy_execution_style_defaults_normal_and_normal_pixels_unchanged():
     from magic_hour_subtitles._3_creative.typography.typography import FONT_REGISTRY
     for key in ('inter_bold','anton_regular','caveat_bold'):
-        style=StyleConfig(font_path=str(FONT_REGISTRY[key].path),font_size=30,style_v3=True)
+        style=StyleConfig(font_path=str(FONT_REGISTRY[key].path),font_size=30,caption_style_mode=CaptionStyleMode.DYNAMIC)
         encoded=_execution_encode(style,{})
         encoded['fields'].pop('text_blend_mode')
         historical=_execution_decode(encoded)
@@ -57,7 +58,7 @@ def test_legacy_execution_style_defaults_normal_and_normal_pixels_unchanged():
 def test_difference_glyph_layer_excludes_support_and_keeps_geometry():
     from magic_hour_subtitles._3_creative.typography.typography import FONT_REGISTRY
     video=VideoInfo(240,160,30,1)
-    style=StyleConfig(font_path=str(FONT_REGISTRY['anton_regular'].path),font_size=35,style_v3=True,
+    style=StyleConfig(font_path=str(FONT_REGISTRY['anton_regular'].path),font_size=35,caption_style_mode=CaptionStyleMode.DYNAMIC,
                       text_blend_mode='difference',shadow_alpha=0,outline_width=0,outline_alpha=0,
                       white_glow_enabled=False,black_glow_enabled=False,optical_core_glow_enabled=False)
     state=SubtitleState([RenderedWord('WORD',120,90,opacity=.5)],start=0,end=1)

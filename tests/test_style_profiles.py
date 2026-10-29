@@ -40,6 +40,7 @@ from magic_hour_subtitles._3_creative.style.style_profiles import (
 )
 from magic_hour_subtitles._3_creative.typography.typography import FONT_REGISTRY, measure_word, resolve_font_pair
 from magic_hour_subtitles.core.models import FontRole
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 
 
 class StyleProfileTests(unittest.TestCase):
@@ -158,7 +159,7 @@ class StyleProfileTests(unittest.TestCase):
     def test_polished_promo_uses_restrained_sans_hero_only(self):
         video = VideoInfo(1280, 720, 30, 2)
         base, _ = resolve_visual_config(
-            video, StyleConfig(style_v3=True), LayoutConfig(),
+            video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig(),
         )
         clean = apply_style_profile(
             base, resolve_style_profile(ContentCategory.TALKING_HEAD),
@@ -231,7 +232,7 @@ class StyleProfileTests(unittest.TestCase):
     def test_renderer_receives_resolved_category_pair_not_v3_default(self):
         video = VideoInfo(720, 1280, 30, 2)
         base, _ = resolve_visual_config(
-            video, StyleConfig(style_v3=True), LayoutConfig(),
+            video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig(),
         )
         profile = resolve_style_profile(ContentCategory.GAMING_STREAM)
         style = apply_style_profile(base, profile)
@@ -246,7 +247,7 @@ class StyleProfileTests(unittest.TestCase):
     def test_no_category_preserves_legacy_v3_typography(self):
         style, _ = resolve_visual_config(
             VideoInfo(720, 1280, 30, 2),
-            StyleConfig(style_v3=True),
+            StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC),
             LayoutConfig(),
         )
         typography = resolve_font_pair(style.font_pair)
@@ -261,7 +262,7 @@ class StyleProfileTests(unittest.TestCase):
             config = PipelineConfig(
                 source,
                 Path(temp) / "output.mp4",
-                StyleConfig(style_v3=True),
+                StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC),
                 LayoutConfig(),
                 ai_creative=False, content_category=ContentCategory.PRODUCT_TECH,
                 caption_diagnostics=True,
@@ -290,7 +291,7 @@ class StyleProfileTests(unittest.TestCase):
             Word('OLED', .6, .8), Word('SSD', .8, 1.0),
         ])])[0]
         style, _ = resolve_visual_config(
-            VideoInfo(1280, 720, 30, 2), StyleConfig(style_v3=True), LayoutConfig(),
+            VideoInfo(1280, 720, 30, 2), StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig(),
         )
         promo = apply_style_profile(
             style, resolve_style_profile(ContentCategory.PRODUCT_TECH),
@@ -304,7 +305,7 @@ class StyleProfileTests(unittest.TestCase):
             with self.subTest(size=(width, height)):
                 video = VideoInfo(width, height, 30, 2)
                 style, layout = resolve_visual_config(
-                    video, StyleConfig(style_v3=True),
+                    video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC),
                     LayoutConfig(position=PlacementPolicyType.BOTTOM_CENTER_SAFE.value,
                                  margin_x=100, margin_y=120),
                 )

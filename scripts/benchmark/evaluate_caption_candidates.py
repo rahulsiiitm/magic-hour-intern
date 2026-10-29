@@ -34,6 +34,7 @@ from magic_hour_subtitles._5_render.renderer import SubtitleRenderer
 from scripts.benchmark.utils import write_json, staged_media_path, commit_staged_media
 from scripts.benchmark.evaluate_benchmarks import create_comparison_video
 from scripts.benchmark.evaluate_caption_style_presets import create_study_sheet
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 
 
 CANDIDATES = {
@@ -256,10 +257,10 @@ def prepare(sample, directory):
     video = get_video_info(clip)
     config = PipelineConfig(
         input_video=clip, output_video=directory/"planning_only.mp4",
-        style=StyleConfig(style_v3=True, opening_fade_duration_ms=0),
+        style=StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC, opening_fade_duration_ms=0),
         layout=LayoutConfig(position="bottom-center-safe", margin_x=round(video.width*.1),
                             margin_y=round(video.height*.05), max_lines=2),
-        style_v3=True, dynamic_captions=True, layout_position_is_manual=True,
+        dynamic_captions=True, layout_position_is_manual=True,
         layout_max_lines_is_manual=True, whisper_model="small.en", whisper_device="cpu",
         whisper_compute_type="int8", transcript_path=sample.get("transcript") if cached is None else None,
         ai_creative=False)

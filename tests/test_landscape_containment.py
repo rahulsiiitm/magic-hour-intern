@@ -9,11 +9,12 @@ from magic_hour_subtitles._4_layout.geometry import Rect
 from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_config
 from magic_hour_subtitles._5_render.renderer import SubtitleRenderer
 from magic_hour_subtitles.core.models import Caption, LayoutConfig, Placement, PlacementPlan, StyleConfig, VideoInfo, Word
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 
 
 def make_engine(video, margin=0, constraints=None):
     style, layout = resolve_visual_config(
-        video, StyleConfig(style_v3=True), LayoutConfig(margin_x=margin, margin_y=0)
+        video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig(margin_x=margin, margin_y=0)
     )
     return LayoutEngine(video, style, layout, constraints=constraints)
 

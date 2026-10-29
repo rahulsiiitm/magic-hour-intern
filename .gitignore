@@ -84,6 +84,9 @@ TimelineScript.txt
 # Retired benchmark output locations remain ignored during tooling migration.
 benchmarks/baseline_outputs/
 benchmarks/style_v3_outputs/
+benchmarks/editorial_outputs/
+benchmarks/polished_outputs/
+benchmarks/dynamic_outputs/
 benchmarks/veed_outputs/
 benchmarks/competitor_outputs/
 benchmarks/competitor_caption_benchmark/

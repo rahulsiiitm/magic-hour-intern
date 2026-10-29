@@ -31,6 +31,7 @@ from magic_hour_subtitles._3_creative.style.style_resolver import resolve_pipeli
 from magic_hour_subtitles._3_creative.style.style_profiles import ContentCategory
 from magic_hour_subtitles._3_creative.typography.typography import FONT_REGISTRY, resolve_font_pair
 from scripts.benchmark.evaluate_caption_style_presets import HERO_INDEX, SAMPLE_TEXT, shared_caption_plan
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 
 
 class CaptionStylePresetTests(unittest.TestCase):
@@ -38,7 +39,7 @@ class CaptionStylePresetTests(unittest.TestCase):
         self.video = VideoInfo(720, 1280, 30.0, 4.0)
         self.base_style, _ = resolve_visual_config(
             self.video,
-            StyleConfig(style_v3=True),
+            StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC),
             LayoutConfig(position="bottom-center-safe"),
         )
 
@@ -266,7 +267,7 @@ class CaptionStylePresetTests(unittest.TestCase):
         self.assertEqual(typography.primary_font.key, "montserrat_bold")
         self.assertEqual(typography.highlight_font.key, "allura_regular")
         self.assertTrue(behavior.is_dynamic)
-        with self.assertRaisesRegex(ValueError, "require the V3 renderer"):
+        with self.assertRaisesRegex(ValueError, "require the dynamic renderer"):
             apply_caption_style_preset(StyleConfig(), "clean-editorial")
 
     def test_style_application_does_not_touch_classification_or_fusion_config(self):
@@ -318,7 +319,7 @@ class CaptionStylePresetTests(unittest.TestCase):
             config = PipelineConfig(
                 source,
                 Path(temp) / "output.mp4",
-                StyleConfig(style_v3=True),
+                StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC),
                 LayoutConfig(position="bottom-center-safe"),
                 ai_creative=False, content_category=ContentCategory.PRODUCT_TECH,
                 caption_style_preset="redline_kinetic",

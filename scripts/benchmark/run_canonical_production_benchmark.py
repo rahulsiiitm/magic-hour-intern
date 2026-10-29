@@ -33,6 +33,7 @@ from magic_hour_subtitles._0_media.ffmpeg import get_video_info, run_ffmpeg
 from magic_hour_subtitles._5_render.export import check_has_audio, validate_exported_video
 from magic_hour_subtitles.core.models import LayoutConfig, PipelineConfig, PipelineDiagnostics, StyleConfig
 from magic_hour_subtitles.pipeline import run_pipeline
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 
 # Set by main_benchmark(): benchmarks/generated/<YYYY-MM-DD>/canonical unless --output.
 OUTPUT_DIR: Path
@@ -154,9 +155,8 @@ def run_benchmark_video(video_meta: dict[str, Any]) -> dict[str, Any]:
     config = PipelineConfig(
         input_video=input_path,
         output_video=output_path,
-        style=StyleConfig(style_v3=True),
+        style=StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC),
         layout=LayoutConfig(position="bottom-center-safe"),
-        style_v3=True,
         dynamic_captions=True,
         auto_classify_content=True,
         ai_creative=True,

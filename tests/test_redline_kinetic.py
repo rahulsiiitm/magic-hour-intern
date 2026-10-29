@@ -12,12 +12,13 @@ from magic_hour_subtitles._3_creative.creative_plan_io import save_creative_plan
 from magic_hour_subtitles._3_creative.creative_plan_replay import build_states_from_creative_plan
 from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_config
 from magic_hour_subtitles._3_creative.typography.typography import FONT_REGISTRY
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 
 
 def fixture():
     template = resolve_production_template(explicit_template='redline_kinetic').template
     video = VideoInfo(1886, 1060, 30, 61.)
-    style, layout = resolve_visual_config(video, StyleConfig(style_v3=True), LayoutConfig())
+    style, layout = resolve_visual_config(video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig())
     style = apply_caption_style_preset(style, template.preset)
     style, layout = apply_template_execution_settings(style, layout, template, video)
     phrases = ['This incredible breakthrough matters', 'A powerful promise', 'Transformation',
@@ -524,7 +525,7 @@ def test_reading_line_respects_named_platform_and_hard_occupancy():
 def test_block_readability_support_never_flickers_within_a_caption():
     from magic_hour_subtitles.core.models import RenderedWord, SubtitleState
     from magic_hour_subtitles._3_creative.style.readability import unify_block_readability_support
-    base = StyleConfig(style_v3=True, font_size=60, shadow_alpha=160, shadow_blur=2.)
+    base = StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC, font_size=60, shadow_alpha=160, shadow_blur=2.)
     states = [SubtitleState([RenderedWord('A', 10, 10)], start=i*.2, end=(i+1)*.2) for i in range(6)]
     backed = replace(base, backplate_enabled=True, backplate_alpha=120,
                      backplate_padding_ratio=.035, backplate_radius_ratio=.04)

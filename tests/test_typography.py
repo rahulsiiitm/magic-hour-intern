@@ -20,6 +20,7 @@ from magic_hour_subtitles._3_creative.typography.typography import (
     FONT_REGISTRY, FONT_PAIRS, FontPair, resolve_font_pair,
 )
 from scripts.benchmark.utils import diagnostics_to_metadata
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 
 
 class TypographyTests(unittest.TestCase):
@@ -49,7 +50,7 @@ class TypographyTests(unittest.TestCase):
                     with self.assertRaisesRegex(FileNotFoundError, f'{role} font.*absent.ttf'):
                         resolve_font_pair('modern_editorial')
                     for consumer in (LayoutEngine, SubtitleRenderer):
-                        args = [VideoInfo(640, 360, 30, 1), StyleConfig(style_v2=True, font_size=20)]
+                        args = [VideoInfo(640, 360, 30, 1), StyleConfig(caption_style_mode=CaptionStyleMode.POLISHED, font_size=20)]
                         if consumer is LayoutEngine:
                             args.append(LayoutConfig())
                         with self.assertRaisesRegex(FileNotFoundError, 'absent.ttf'):
@@ -76,7 +77,7 @@ class TypographyTests(unittest.TestCase):
 
     def test_v2_uses_pair_as_source_of_truth(self):
         self.assertEqual(POLISHED_STYLE_DEFAULTS.font_pair, 'modern_editorial')
-        source = StyleConfig(style_v2=True, font_path='ignored.ttf', editorial_font_path='ignored.ttf',
+        source = StyleConfig(caption_style_mode=CaptionStyleMode.POLISHED, font_path='ignored.ttf', editorial_font_path='ignored.ttf',
                              normal_scale=3, editorial_scale=3)
         resolved, _ = resolve_visual_config(VideoInfo(640, 360, 30, 1), source, LayoutConfig())
         self.assertEqual(resolved.font_pair, 'modern_editorial')
@@ -94,7 +95,7 @@ class TypographyTests(unittest.TestCase):
         font = replace(FONT_REGISTRY['instrument_serif_italic'], optical_scale=1.1)
         with patch.dict(FONT_REGISTRY, {'instrument_serif_italic': font}):
             video = VideoInfo(640, 360, 30, 2)
-            style, layout = resolve_visual_config(video, StyleConfig(style_v2=True, font_pair=pair), LayoutConfig())
+            style, layout = resolve_visual_config(video, StyleConfig(caption_style_mode=CaptionStyleMode.POLISHED, font_pair=pair), LayoutConfig())
             self.assertAlmostEqual(style.normal_scale, 1.05 * 1.1)
             self.assertAlmostEqual(style.editorial_scale, 1.08)
             engine, renderer = LayoutEngine(video, style, layout), SubtitleRenderer(video, style)
@@ -115,7 +116,7 @@ class TypographyTests(unittest.TestCase):
     def test_benchmark_serializes_preset_and_explicit_pair(self):
         video = VideoInfo(640, 360, 30, 2)
         for pair in ('modern_editorial', replace(FONT_PAIRS['modern_editorial'], key='custom')):
-            style, layout = resolve_visual_config(video, StyleConfig(style_v2=True, font_pair=pair), LayoutConfig())
+            style, layout = resolve_visual_config(video, StyleConfig(caption_style_mode=CaptionStyleMode.POLISHED, font_pair=pair), LayoutConfig())
             config = PipelineConfig('input.mp4', 'output.mp4', style, layout, ai_creative=False)
             diagnostics = PipelineDiagnostics(video, (), (), (), (), style, layout, 1)
             metadata = diagnostics_to_metadata({'id':'one', 'category':'talking_head'}, config, diagnostics)
@@ -137,7 +138,7 @@ class TypographyTests(unittest.TestCase):
         }
         for (width, height), (pixels, state_hash) in expected.items():
             video = VideoInfo(width, height, 30, 2)
-            style, layout = resolve_visual_config(video, StyleConfig(style_v2=True), LayoutConfig(margin_x=round(width*.1)))
+            style, layout = resolve_visual_config(video, StyleConfig(caption_style_mode=CaptionStyleMode.POLISHED), LayoutConfig(margin_x=round(width*.1)))
             plans = analyze_captions([Caption([Word(t, i*.25, (i+1)*.25) for i,t in enumerate('a massive wheel'.split())])])
             states = LayoutEngine(video, style, layout).build_dynamic_states(plans)
             renderer = SubtitleRenderer(video, style)
@@ -158,7 +159,8 @@ class TypographyTests(unittest.TestCase):
                 data = asdict(state)
                 visual_states.append({
                     'start': data['start'], 'end': data['end'],
-                    'caption_style': data['caption_style'],
+                    # Frozen while CaptionStyle carried a no-op style_v1 field.
+                    'caption_style': {**data['caption_style'], 'style_v1': False},
                     'rendered_words': [{key: word[key] for key in word_fields}
                                        for word in data['rendered_words']],
                 })

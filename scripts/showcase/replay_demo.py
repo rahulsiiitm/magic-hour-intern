@@ -15,6 +15,7 @@ from magic_hour_subtitles._3_creative.planning.creative_planning.runtime import 
 from magic_hour_subtitles._0_media.ffmpeg import run_ffmpeg
 from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_config
 from magic_hour_subtitles.core.models import Caption, LayoutConfig, PipelineConfig, StyleConfig, VideoInfo, Word
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 
 
 def main():
@@ -24,7 +25,7 @@ def main():
     video = VideoInfo(1280, 720, 30, 6)
     run_ffmpeg("-y", "-f", "lavfi", "-i", "color=c=0x161b22:s=1280x720:r=30:d=6",
                "-c:v", "libx264", "-pix_fmt", "yuv420p", str(source))
-    style, layout = resolve_visual_config(video, StyleConfig(style_v3=True), LayoutConfig(position="center"))
+    style, layout = resolve_visual_config(video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig(position="center"))
     plans = analyze_captions([Caption([Word(token, start + i*.45, start + (i+1)*.45)
                                       for i, token in enumerate(text.split())])
                               for start, text in [(0,"This changes everything"), (2,"Remember this feeling"), (4,"We can begin")]])

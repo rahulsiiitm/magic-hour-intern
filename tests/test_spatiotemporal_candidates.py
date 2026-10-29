@@ -17,6 +17,7 @@ from magic_hour_subtitles._3_creative.placement.candidates import (
 from magic_hour_subtitles._3_creative.placement.contracts import PlacementScene
 from magic_hour_subtitles._3_creative.placement.podcast_placement import compute_placement_coordinates
 from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_config
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 from magic_hour_subtitles.core.models import (
     Caption, CaptionPlan, CaptionStyle, FrameAnalysis, LayoutConfig,
     StyleConfig, Tone, VideoInfo, Word,
@@ -26,7 +27,7 @@ from magic_hour_subtitles.core.models import (
 def fixture_scene(width=1280, height=720, *, evidence=True, two_subjects=False):
     video = VideoInfo(width, height, 30, 10)
     style, layout = resolve_visual_config(
-        video, StyleConfig(style_v3=True, shadow_blur=4, shadow_offset=6), LayoutConfig(),
+        video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC, shadow_blur=4, shadow_offset=6), LayoutConfig(),
     )
     plan = CaptionPlan(Caption([Word("Exact", 0, .4), Word("placement", .4, 1)]),
                        Tone.NEUTRAL, (1,), CaptionStyle("#FFFFFF", "#FFFFFF", "#FFFF00"),

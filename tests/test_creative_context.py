@@ -26,6 +26,7 @@ from magic_hour_subtitles.core.models import (
     Word,
 )
 from magic_hour_subtitles.pipeline import run_pipeline
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 
 
 def _speech_plan() -> CanonicalSpeechPlan:
@@ -119,11 +120,10 @@ def test_pipeline_exposes_context_only_for_creative_without_extra_work(
     config = PipelineConfig(
         input_video=source,
         output_video=tmp_path / "output.mp4",
-        style=StyleConfig(font_path="font.ttf", font_size=40, style_v3=True),
+        style=StyleConfig(font_path="font.ttf", font_size=40, caption_style_mode=CaptionStyleMode.DYNAMIC),
         layout=LayoutConfig(),
         subtitle_mode=mode,
         ai_creative=expects_context,
-        style_v3=True,
         smart_placement=False,
     )
 

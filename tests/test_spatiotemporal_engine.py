@@ -10,6 +10,7 @@ from magic_hour_subtitles._1_understanding.analysis_cache import AnalysisManifes
 from magic_hour_subtitles._1_understanding.occupancy import EMPTY_TRACK
 from magic_hour_subtitles._3_creative.placement.engine import PlacementFailure, plan_spatiotemporal
 from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_config
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 from magic_hour_subtitles.core.models import (
     Caption, CaptionPlan, CaptionStyle, FrameAnalysis, LayoutConfig, PipelineConfig,
     StyleConfig, Tone, VideoInfo, Word,
@@ -19,7 +20,7 @@ from magic_hour_subtitles.core.models import (
 @pytest.fixture
 def inputs():
     video = VideoInfo(1280, 720, 30, 3)
-    style, layout = resolve_visual_config(video, StyleConfig(style_v3=True), LayoutConfig())
+    style, layout = resolve_visual_config(video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig())
     engine = LayoutEngine(video, style, layout)
     plans = [CaptionPlan(Caption([Word(text, start, start+.4)]), Tone.NEUTRAL, (),
                          CaptionStyle('#FFFFFF', '#FFFFFF', '#FFFFFF'))
@@ -110,7 +111,7 @@ def test_pipeline_default_and_optin_routing(inputs, tmp_path, mode):
                                    occupancy_detection_seconds=0, cache_diagnostics={}, device='cpu')
     captured = []
     for route in ('legacy', 'spatiotemporal'):
-        config = PipelineConfig(source, tmp_path/f'{route}.mp4', StyleConfig(style_v3=True),
+        config = PipelineConfig(source, tmp_path/f'{route}.mp4', StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC),
                                 LayoutConfig(), dynamic_captions=True, smart_placement=True,
                                 placement_engine=route, subtitle_mode=mode)
         with patch('magic_hour_subtitles.pipeline.transcribe', return_value=words), \
@@ -135,7 +136,7 @@ def test_pipeline_failure_cannot_reach_renderer(inputs, tmp_path):
     plans, bundle, engine = inputs
     source = tmp_path/'source.mp4'
     source.write_bytes(b'fixture')
-    config = PipelineConfig(source, tmp_path/'out.mp4', StyleConfig(style_v3=True), LayoutConfig(),
+    config = PipelineConfig(source, tmp_path/'out.mp4', StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig(),
                             placement_engine='spatiotemporal')
     result = AnalysisBuildResult(bundle=bundle, vision_analysis_seconds=0,
                              occupancy_detection_seconds=0, cache_diagnostics={}, device='cpu')
@@ -175,7 +176,7 @@ def test_spatiotemporal_pipeline_routing_isolation(inputs, tmp_path):
     config = PipelineConfig(
         source,
         tmp_path / 'spatiotemporal.mp4',
-        StyleConfig(style_v3=True),
+        StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC),
         LayoutConfig(),
         dynamic_captions=True,
         smart_placement=True,
@@ -222,7 +223,7 @@ def test_geometry_envelope_safety_creative_style(inputs):
 
     creative_style, creative_layout = resolve_visual_config(
         video,
-        StyleConfig(style_v3=True, font_size=60),
+        StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC, font_size=60),
         LayoutConfig(margin_y=100),
     )
     creative_engine = LayoutEngine(video, creative_style, creative_layout)
@@ -264,7 +265,7 @@ def test_portrait_relational_and_free_space_candidates_exist():
     from magic_hour_subtitles._3_creative.placement.candidates import generate_placement_candidates, CandidateConfig
     from magic_hour_subtitles._3_creative.placement.scene import build_placement_scenes
     video = VideoInfo(720, 1280, 30, 2)
-    style, layout = resolve_visual_config(video, StyleConfig(style_v3=True), LayoutConfig())
+    style, layout = resolve_visual_config(video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig())
     engine = LayoutEngine(video, style, layout)
     plan = CaptionPlan(Caption([Word("Portrait", 0, .5), Word("Test", .5, 1.0)]), Tone.NEUTRAL, (),
                        CaptionStyle('#FFFFFF', '#FFFFFF', '#FFFFFF'))
@@ -289,7 +290,7 @@ def test_proposal_near_edges_adjusted_and_never_escapes():
     from magic_hour_subtitles._3_creative.placement.candidates import CandidateProposal, generate_placement_candidates
     from magic_hour_subtitles._3_creative.placement.scene import build_placement_scenes
     video = VideoInfo(1280, 720, 30, 1)
-    style, layout = resolve_visual_config(video, StyleConfig(style_v3=True), LayoutConfig())
+    style, layout = resolve_visual_config(video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig())
     engine = LayoutEngine(video, style, layout)
     plan = CaptionPlan(Caption([Word("Edge", 0, .5), Word("Adjustment", .5, 1.0)]), Tone.NEUTRAL, (),
                        CaptionStyle('#FFFFFF', '#FFFFFF', '#FFFFFF'))
@@ -322,7 +323,7 @@ def test_subpixel_numerical_margin_tolerance():
     from magic_hour_subtitles._3_creative.placement.contracts import PlacementCandidate, PlacementScene
     from magic_hour_subtitles.core.models import Placement
     video = VideoInfo(1280, 720, 30, 1)
-    style, layout = resolve_visual_config(video, StyleConfig(style_v3=True), LayoutConfig(margin_x=80, margin_y=80))
+    style, layout = resolve_visual_config(video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig(margin_x=80, margin_y=80))
     constraints = ConstraintEngine(layout)
     manifest = AnalysisManifest('test', 'test', 'test', 1, 1280, 720, 1, 30, (), (), ())
     bundle = AnalysisBundle('test', manifest, (), EMPTY_TRACK, ())
@@ -346,7 +347,7 @@ def test_temporal_face_evidence_sustained_vs_transient():
     from magic_hour_subtitles._3_creative.placement.contracts import PlacementCandidate, PlacementScene
     from magic_hour_subtitles.core.models import Placement
     video = VideoInfo(1280, 720, 30, 3)
-    style, layout = resolve_visual_config(video, StyleConfig(style_v3=True), LayoutConfig())
+    style, layout = resolve_visual_config(video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig())
     constraints = ConstraintEngine(layout)
 
     # Candidate placed in the middle
