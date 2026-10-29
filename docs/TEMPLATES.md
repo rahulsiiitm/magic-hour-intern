@@ -460,14 +460,16 @@ composition holds one lower-center axis, marked degraded with its reason
 (`measured-block-exceeds-safe-fallback`, `placement-error:<type>`); epochs
 without a reliable face record `no-reliable-face`.
 
-**Portrait person rescue.** In portrait, a Sara block that cannot sit beside
-the face may search the full safe height, including above the heads, rather
-than only the lower band from 55% down (`PlacementPlanner(portrait_person_rescue=True)`,
-passed only for Sara face-side). Positions whose box covers at least 15% person
+**Portrait person rescue.** In portrait, a Sara or Glow Script block that cannot
+sit beside the face may search the full safe height, including above the heads,
+rather than only the lower band from 55% down (`PlacementPlanner(portrait_person_rescue=True)`,
+passed for Sara face-side and `plan_script_word_face_side`). Positions whose box covers at least 15% person
 mask (`PORTRAIT_RESCUE_PERSON_COVER`) in any sampled frame are tried last, so
 captions move up or down off bodies as well as faces. When no body-clear
-position verifies, the face-only search applies unchanged. Landscape and the
-other face-side templates (Redline, Glow Script, Pastor) are unaffected.
+position verifies, the face-only search applies unchanged, still ranked from the
+lower band's centre. Landscape, Redline and Pastor are unaffected; Pastor's
+two-person portrait shots use its shot-held reading line, which this rescue does
+not reach.
 
 **Adaptive face-side rows.** Before placement, each block within a tracking
 epoch with a reliable face keeps its authored rows when it fits the side
