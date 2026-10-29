@@ -187,6 +187,42 @@ def _face_frames(box=None, facing='right', count=40):
             for i in range(count)]
 
 
+def _two_seated_people_frames(count=40):
+    # Portrait split screen: two faces at 50-58% height, bodies below 45%.
+    import numpy as np
+    from magic_hour_subtitles.core.models import FrameAnalysis, FaceDirectionEvidence
+    person = np.zeros((128, 72), dtype=np.uint8)
+    person[58:, :] = 255
+    empty = np.zeros((128, 72), dtype=np.uint8)
+    faces = (FaceDirectionEvidence((.2, .50, .32, .58), 'right', .95),
+             FaceDirectionEvidence((.58, .50, .70, .58), 'left', .95))
+    return [FrameAnalysis(i/4, i, 72, 128, person, empty, empty, face_directions=faces) for i in range(count)]
+
+
+def test_portrait_person_rescue_lifts_sara_blocks_off_bodies():
+    from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
+    from magic_hour_subtitles._3_creative.style.presets import resolve_platform_safe_area
+    video = VideoInfo(720, 1280, 30, 10.)
+    _, _, _, layout, plans = fixture(video)
+    safe = resolve_platform_safe_area(None, 720, 1280)
+    frames, sizes = _two_seated_people_frames(), [(400, 120)] * len(plans)
+    old = PlacementPlanner(video, layout, safe_area=safe).plan_fixed_face_side(plans, frames, sizes)
+    new = PlacementPlanner(video, layout, safe_area=safe, portrait_person_rescue=True
+                           ).plan_fixed_face_side(plans, frames, sizes)
+    assert all(p.placement.y >= .55 * 1280 for p in old)
+    # Above both heads (faces start at 50%), not on the bodies below.
+    assert all(p.placement.y + p.placement.height <= .50 * 1280 for p in new)
+    assert all(not p.degraded for p in new)
+    assert [(p.placement.width, p.placement.height) for p in new] == sizes
+
+
+def test_portrait_person_rescue_is_portrait_only():
+    from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
+    _, _, _, layout, _ = fixture(VideoInfo(1920, 1080, 30, 10.))
+    assert not PlacementPlanner(VideoInfo(1920, 1080, 30, 10.), layout,
+                                portrait_person_rescue=True).portrait_person_rescue
+
+
 def test_fixed_face_side_reuses_redline_axis_and_keeps_sizes():
     from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
     from magic_hour_subtitles._3_creative.style.presets import resolve_platform_safe_area

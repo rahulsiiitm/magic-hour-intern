@@ -1,8 +1,7 @@
 # Current caption templates
 
 NORMAL is a product mode. CREATIVE supports six manual templates, all offered in
-Studio and the CLI. Their base designs are final; Sara's revision 4 color
-attribution remains under review. Auto Designer is not implemented. Classification supplies context, not manual design selection.
+Studio and the CLI. Their base designs are final. Auto Designer is not implemented. Classification supplies context, not manual design selection.
 The public renderer-generation selector has been removed.
 
 Manual templates intentionally use their own keyword/emphasis rules and bypass
@@ -14,7 +13,7 @@ for model routing and the expected diagnostics.
 |---|---|---|
 | `normal-subtitle` | Restrained body typography in bundled Inter SemiBold at fixed phone-readable sizes (5% portrait / 6.7% landscape, version 2); conventional safe placement | Stable: conventional Normal mode |
 | `redline_kinetic` | Subject-aware placement, kinetic support/hero treatment and red accent | Final: revision 8 rechecked against founder review clips and accepted (2026-10-20) |
-| `sara` | tscaps Sara recreation: IM Fell English with character/scene accents, crisp drop shadow, balanced rows, per-word fade | Revision 3 typography final; revision 4 color attribution pending cross-video acceptance |
+| `sara` | tscaps Sara recreation: IM Fell English with character/scene accents, crisp drop shadow, balanced rows, per-word fade | Final: revision 4 color attribution and portrait person rescue accepted (2026-10-29) on hotel tour, Spirited Away, ASUS, solo podcast and dying-father clips |
 | `milo` | tscaps Milo recreation: Larger Lobster support (solid white) around a solid white Anton anchor keyword; landscape face-side composition | Draft (2026-10-27): moved out of the decided template set; still selectable for experimentation |
 | `ezra` | tscaps Ezra recreation: left-aligned Fraunces lines around one isolated big Fraunces word (one font family); landscape face-side composition | Final: founder readability recommendations addressed and accepted (2026-10-20) |
 | `glow_script` | VEED glow + script word recreation: white Inter Bold line with black halo bloom and legible Dancing Script Bold hero word | Final: revision 2 Dancing Script typography accepted and finalized |
@@ -460,6 +459,17 @@ for the safe band and any placement error still export: the unchanged
 composition holds one lower-center axis, marked degraded with its reason
 (`measured-block-exceeds-safe-fallback`, `placement-error:<type>`); epochs
 without a reliable face record `no-reliable-face`.
+
+**Portrait person rescue.** In portrait, a Sara or Glow Script block that cannot
+sit beside the face may search the full safe height, including above the heads,
+rather than only the lower band from 55% down (`PlacementPlanner(portrait_person_rescue=True)`,
+passed for Sara face-side and `plan_script_word_face_side`). Positions whose box covers at least 15% person
+mask (`PORTRAIT_RESCUE_PERSON_COVER`) in any sampled frame are tried last, so
+captions move up or down off bodies as well as faces. When no body-clear
+position verifies, the face-only search applies unchanged, still ranked from the
+lower band's centre. Landscape, Redline and Pastor are unaffected; Pastor's
+two-person portrait shots use its shot-held reading line, which this rescue does
+not reach.
 
 **Adaptive face-side rows.** Before placement, each block within a tracking
 epoch with a reliable face keeps its authored rows when it fits the side

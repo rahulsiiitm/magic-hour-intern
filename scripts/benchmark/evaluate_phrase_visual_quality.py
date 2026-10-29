@@ -1,7 +1,7 @@
 """Phrase prominence visual quality and stress evaluation harness.
 
 Runs across 8 representative benchmark videos spanning all content categories:
-1. tom_holland_production_test_12s.mp4 (PODCAST_INTERVIEW / TALKING_HEAD)
+1. tom_holland_social_anxiety_01.mp4 (PODCAST_INTERVIEW / TALKING_HEAD)
 2. bucket_wheel_excavator_01.mp4 (EDUCATIONAL_TUTORIAL / TECH EXPLAINER)
 3. creative_reference.mp4 (SOCIAL_ENTERTAINMENT / CREATIVE DIALOGUE)
 4. podcast_interview_01.webm (PODCAST_INTERVIEW)
@@ -58,7 +58,7 @@ BENCHMARK_CLIPS = [
         "id": "tom_holland_12s",
         "name": "Tom Holland Interview (12s)",
         "category": ContentCategory.PODCAST_INTERVIEW,
-        "video_path": "assets/inputs/tom_holland_production_test_12s.mp4",
+        "video_path": "assets/inputs/tom_holland_social_anxiety_01.mp4",
         "style_preset": CaptionStylePresetName.PODCAST_SHORT_EDITORIAL,
     },
     {

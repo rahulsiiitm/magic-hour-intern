@@ -1499,6 +1499,7 @@ def _plan_legacy_placements(run: _PipelineRun) -> None:
                 or config.sara_placement_policy == "face-side"):
             from magic_hour_subtitles._3_creative.style.presets import resolve_platform_safe_area
             planner_kwargs["face_side_only"] = True
+            planner_kwargs["portrait_person_rescue"] = config.sara_placement_policy == "face-side"
             planner_kwargs["safe_area"] = resolve_platform_safe_area(
                 config.platform, video_info.width, video_info.height)
             planner_kwargs["motion_padding"] = _keyframe_motion_padding(

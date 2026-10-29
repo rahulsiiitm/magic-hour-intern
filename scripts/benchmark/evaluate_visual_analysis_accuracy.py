@@ -443,7 +443,7 @@ def main():
         },
         {
             "id": "tom_holland_12s",
-            "path": "assets/inputs/tom_holland_production_test_12s.mp4",
+            "path": "assets/inputs/tom_holland_social_anxiety_01.mp4",
             "category": ContentCategory.PODCAST_INTERVIEW,
         },
         {

@@ -168,7 +168,7 @@ def plan_script_word_face_side(plans, template, *, style, layout, video_info, an
     from ..placement.placement import PlacementPlanner
     from ..typography.typography import shadow_padding
     planner = PlacementPlanner(video_info, layout, production=True, occupancy_track=occupancy_track,
-                               face_side_only=True, safe_area=safe_area)
+                               face_side_only=True, safe_area=safe_area, portrait_person_rescue=True)
     rows_engine = LayoutEngine(video_info, style, layout, composition_policy=template.composition)
     candidates = list(plans)
     contexts = {i: [context] for indices, group in planner.fixed_face_side_epochs(plans, analyses)
