@@ -284,8 +284,8 @@ unchanged.
 the character who speaks the block, else of the block's shot. Characters
 come from the reusable `_3_creative/palette/character_colors.py` (template
 flag `character_colors`), shot colors and the final per-block choice from
-`_3_creative/palette/scene_accent.py` (flag `scene_accent`); only Sara
-enables them. Deterministic, local, no network.
+`_3_creative/palette/scene_accent.py` (flag `scene_accent`); Sara and
+Pastor enable them. Deterministic, local, no network.
 
 *Voices.* Before segmentation, words are labelled by voice
 (`_2_speech/speaker_voices.py`) only when all input words lack speaker labels;
@@ -731,7 +731,10 @@ founder review found distracting and flash-like.
 - Headline size: bundled Gill Sans Ultra Bold Condensed (Monotype, license
   pending; revision 5, 2026-10-30; Barlow Condensed Bold 2026-10-27 to 10-30,
   Anton before),
-  upper case, always full `#F2E14C`, fitted so
+  upper case, colored by Sara's character/scene accent (`scene_accent`,
+  `character_colors`; 2026-10-30) with full `#F2E14C` as the
+  fallback; readability is measured over the top reading band
+  (`scene_accent_band`, 10-90% wide, 3-40% high). Fitted so
   the headline row spans 85% of the frame width in portrait (50% in
   landscape), never wider than the platform-safe canvas and never taller than
   18% of the frame height (revision 3: 15%; raised to keep the hierarchy over
