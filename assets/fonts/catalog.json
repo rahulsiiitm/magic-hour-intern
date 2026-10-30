@@ -3988,6 +3988,20 @@
       "license_file": "Helvetica_Now_Display/LICENSE.txt",
       "source": "User-supplied licensed font; Monotype Imaging Inc.",
       "sha256": "348a8a56b320afdff2e96fc6763cee0fb7db214ae959edec2e62a1932dcc9df8"
+    },
+    {
+      "key": "library_gill_sans_gillsansultraboldcondensed",
+      "path": "Gill_Sans/GillSansUltraBoldCondensed.ttf",
+      "family": "Gill Sans",
+      "display_name": "Gill Sans Ultra Bold Condensed",
+      "weight": 400,
+      "italic": false,
+      "axes": [],
+      "glyph_count": 294,
+      "license": "Monotype proprietary",
+      "license_file": "Gill_Sans/LICENSE.txt",
+      "source": "User-supplied licensed font (license pending); Monotype Typography.",
+      "sha256": "9c96a89a866bcc0b36d1d80f61ebb6ba9251cf9708e0060ac94546be57dbd881"
     }
   ]
 }

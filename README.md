@@ -158,7 +158,7 @@ explicitly selected template; contextual model calls do not replace its design.
 | `milo` | Lobster support around a solid white Anton anchor (draft) |
 | `ezra` | Left-aligned Fraunces with one isolated big word |
 | `glow_script` | White Inter glow with a Dancing Script hero word |
-| `pastor` | Yellow Barlow Condensed headlines alternating with white support |
+| `pastor` | Yellow Gill Sans Ultra Bold Condensed headlines alternating with white support |
 | `lime_card` | Every caption on a lime card behind the speaker (CLI-only experiment) |
 
 ### Examples
@@ -176,7 +176,7 @@ Each still is one frame of a production CLI render of a dedicated
 | | |
 |---|---|
 | ![Ezra on a portrait podcast](docs/images/template_ezra.jpg) | ![Pastor on a portrait product unboxing](docs/images/template_pastor.jpg) |
-| **Ezra**: left-aligned Fraunces with one isolated big word (`solo_podcast_short`, 9.6 s) | **Pastor**: a yellow Barlow Condensed headline over white support (`asus_product_tech`, 23.6 s) |
+| **Ezra**: left-aligned Fraunces with one isolated big word (`solo_podcast_short`, 9.6 s) | **Pastor**: a yellow Gill Sans Ultra Bold Condensed headline over white support (`asus_product_tech`, 23.6 s) |
 
 Base designs are accepted. Sara revision 4 color attribution still needs broader
 identity acceptance; its revision 3 typography is retained. Source credits,

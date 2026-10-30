@@ -152,7 +152,7 @@ def test_identity_fonts_palette_and_redline_speech_grammar():
     template, _, style, layout = fixture()
     redline = TEMPLATE_CATALOG['redline_kinetic']
     assert 'pastor' in EXPERIMENTAL_TEMPLATE_IDS and 'pastor' not in LAUNCH_TEMPLATE_IDS
-    assert FONT_REGISTRY[template.preset.hero_font].family == 'Barlow Condensed'
+    assert FONT_REGISTRY[template.preset.hero_font].family == 'Gill Sans'
     assert FONT_REGISTRY[template.preset.primary_font].family == 'Montserrat'
     assert style.highlight_color == YELLOW and style.font_color == SOFT and not style.uppercase
     # Clean type: a slight soft shadow, no outline, glow or backing by default.
@@ -193,7 +193,9 @@ def test_about_one_block_in_three_becomes_a_headline():
             assert role.color == (YELLOW if k in p.primary_span else SOFT)
         if p.primary_span:
             assert p.primary_span == (1,) and p.design_intensity in ('HERO', 'ACCENT')
-            assert p.resolved_word_styles[1].scale >= 2.
+            # Width-fitted Gill Sans Ultra Bold Condensed (~15% wider than the
+            # earlier Barlow Condensed) keeps the headline clearly dominant.
+            assert p.resolved_word_styles[1].scale >= 1.6
         else:
             assert p.design_intensity == 'BASE'
     assert out == adapt_template_plans(out,template,style=style,layout=layout,video_info=video)
@@ -317,7 +319,7 @@ def test_sealed_plan_replays_without_regrammar(tmp_path):
     path = tmp_path / 'plan.json'
     save_creative_plan(final, path)
     loaded = load_creative_plan(path)
-    assert loaded.template_id == 'pastor' and loaded.template_revision == 4
+    assert loaded.template_id == 'pastor' and loaded.template_revision == 5
     assert any(role.lowercase for c in loaded.captions for role in c.resolved_word_styles)
     with patch('magic_hour_subtitles._3_creative.style.template_registry.TEMPLATE_CATALOG', {}), patch(
             'magic_hour_subtitles._3_creative.style.template_adaptation.adapt_template_plans',
@@ -375,9 +377,9 @@ def test_close_up_fits_exact_minimum_headline_without_shrinking_support():
 
 
 @pytest.mark.parametrize('pocket,height,headline,band', [
-    (650,1000,True,False), (1000,270,True,False),
+    (800,1000,True,False), (1000,290,True,False),
     (450,1000,False,False), (10,1000,True,False),
-    (650,1000,True,True), (450,1000,False,True)])
+    (800,1000,True,True), (450,1000,False,True)])
 def test_epoch_fits_or_demotes_blocking_headline_before_lower_line(pocket,height,headline,band):
     from dataclasses import replace
     from magic_hour_subtitles.core.models import Placement, PlacementPlan
@@ -491,9 +493,9 @@ def test_shot_that_cannot_sit_beside_the_face_takes_one_safe_band_not_the_face_l
     assert out[0].primary_span == plans[0].primary_span  # the headline is kept
 
 
-def test_headline_font_is_bundled_barlow_condensed_bold_with_license():
+def test_headline_font_is_bundled_gill_sans_ultra_bold_condensed_with_license():
     template, *_ = fixture()
     font = FONT_REGISTRY[template.preset.hero_font]
-    assert (font.family, font.weight, font.license, font.is_alias) == ('Barlow Condensed', 700, 'OFL-1.1', False)
-    assert font.path.is_file() and font.path.name == 'BarlowCondensed-Bold.ttf'
+    assert (font.family, font.license, font.is_alias) == ('Gill Sans', 'Monotype proprietary', False)
+    assert font.path.is_file() and font.path.name == 'GillSansUltraBoldCondensed.ttf'
     assert (font.path.parent.parent / font.license_file).is_file()
