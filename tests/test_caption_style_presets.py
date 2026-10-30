@@ -115,7 +115,7 @@ class CaptionStylePresetTests(unittest.TestCase):
                     self.assertEqual(style.editorial_scale, 1.00)
                     self.assertEqual(style.editorial_word_limit, 1)
                 elif name is CaptionStylePresetName.PASTOR:
-                    # Montserrat support, Barlow Condensed headline; headline sizes are sealed per word.
+                    # Montserrat support, Gill Sans Ultra Bold Condensed headline; headline sizes are sealed per word.
                     self.assertNotEqual(style.font_path, style.editorial_font_path)
                     self.assertEqual(style.editorial_scale, 1.00)
                     self.assertEqual(style.editorial_word_limit, 1)

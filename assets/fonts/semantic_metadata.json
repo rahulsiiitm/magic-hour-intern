@@ -627,5 +627,18 @@
       "KEYWORD"
     ],
     "cautions": "Proprietary licensed face; retain Monotype agreement. ExtraBold only, no synthesized weights."
+  },
+  "Gill Sans": {
+    "category": "display-sans",
+    "tags": [
+      "heavy",
+      "condensed",
+      "humanist",
+      "quirky"
+    ],
+    "recommended_roles": [
+      "KEYWORD"
+    ],
+    "cautions": "Proprietary Monotype face (license pending). Ultra Bold Condensed only: headline/keyword use, not body text."
   }
 }

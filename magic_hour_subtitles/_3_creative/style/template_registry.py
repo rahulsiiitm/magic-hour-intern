@@ -247,19 +247,21 @@ TEMPLATE_CATALOG["ezra"] = CaptionTemplateSpec(
         provenance=MotionProvenance(source="preset", reasons=("template:ezra",))),
 )
 
-# Final. Revision 4 retains yellow Barlow Condensed over Montserrat support, headlines on
-# about one block in three and calm spoken fades.
+# Final. Revision 5 sets the yellow headlines in Gill Sans Ultra Bold Condensed (Rahul,
+# 2026-10-30) over Montserrat support, headlines on about one block in three and calm
+# spoken fades.
 TEMPLATE_CATALOG["pastor"] = replace(
     TEMPLATE_CATALOG["redline_kinetic"], template_id="pastor", label="Pastor",
     preset=CAPTION_STYLE_PRESETS[CaptionStylePresetName.PASTOR],
-    version=4, palette_id=PaletteId.PASTOR_YELLOW, max_lines=3,
+    version=5, palette_id=PaletteId.PASTOR_YELLOW, max_lines=3,
     # Natural word spacing; opacity-only motion cannot collide on overshoot.
     composition=CaptionCompositionPolicy(word_spacing_multiplier=1.),
     default_placement=PlacementPolicyType.MIDDLE_CENTER_SAFE,
     preferred_regions=("middle-center",),
     kinetic_grammar=False, stressed_headline_grammar=True, block_readability=True,
     # Founder 2026-10-24: larger support. Portrait grows 4% only, so a long
-    # width-fitted headline stays at least twice the support; landscape 12%.
+    # width-fitted headline stays well above the support (about 1.7x for a long
+    # word in revision 5's wider Gill Sans); landscape 12%.
     font_height_ratio=.052, landscape_font_height_ratio=.075,
     reading_line_placement=True, reading_line_anchor=("top", .07),
     # The top band is where faces are: any real overlap moves the block.

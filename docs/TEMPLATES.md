@@ -17,7 +17,7 @@ for model routing and the expected diagnostics.
 | `milo` | tscaps Milo recreation: Larger Lobster support (solid white) around a solid white Anton anchor keyword; landscape face-side composition | Draft (2026-10-27): moved out of the decided template set; still selectable for experimentation |
 | `ezra` | tscaps Ezra recreation: left-aligned Fraunces lines around one isolated big Fraunces word (one font family); landscape face-side composition | Final: founder readability recommendations addressed and accepted (2026-10-20) |
 | `glow_script` | VEED glow + script word recreation: white Inter Bold line with black halo bloom and legible Dancing Script Bold hero word | Final: revision 2 Dancing Script typography accepted and finalized |
-| `pastor` | Yellow Barlow Condensed Bold headlines on about one block in three over white support, spoken-onset fades | Final: founder readability recommendations addressed and accepted (2026-10-20) |
+| `pastor` | Yellow Gill Sans Ultra Bold Condensed headlines on about one block in three over white support, spoken-onset fades | Final: founder readability recommendations addressed and accepted (2026-10-20) |
 | `lime_card` | VEED lime card recreation: every caption on lime cards of one or two words behind the speaker, no subtitle line | Experiment, CLI only (`CLI_ONLY_TEMPLATE_IDS`): not in Studio or the HQ integration; founder review against the VEED export pending |
 | `lime_words` | VEED lime words recreation: each block's last word(s) in huge lime capitals behind the speaker, blurring into focus, under small white handwritten lead-in words; no card | Experiment, CLI only (`CLI_ONLY_TEMPLATE_IDS`); founder review against the VEED export pending |
 
@@ -729,7 +729,9 @@ founder review found distracting and flash-like.
   neighbour with a headline) across a pause of at most .6 s while the merged
   block stays at most four words (revision 3: seven; `pastor:merged-filler`).
   Filler that cannot merge stays alone as support only.
-- Headline size: bundled Barlow Condensed Bold (700; Anton until 2026-10-27),
+- Headline size: bundled Gill Sans Ultra Bold Condensed (Monotype, license
+  pending; revision 5, 2026-10-30; Barlow Condensed Bold 2026-10-27 to 10-30,
+  Anton before),
   upper case, always full `#F2E14C`, fitted so
   the headline row spans 85% of the frame width in portrait (50% in
   landscape), never wider than the platform-safe canvas and never taller than
@@ -742,7 +744,9 @@ founder review found distracting and flash-like.
 - Support: bundled Montserrat SemiBold, pure white (revision 3: `#FBF4D2`), at
   5.2% of frame height in portrait and 7.5% in landscape (2026-10-27: raised
   from 5% / 6.7% for readability; portrait only 4%, so a long width-fitted
-  headline such as "PROGRESS" stays at least twice the support; replacing the
+  headline such as "PROGRESS" stayed at least twice the support in Barlow
+  Condensed; the ~15% wider Gill Sans of revision 5 fits it at about 1.7x,
+  accepted by Rahul 2026-10-30; replacing the
   profile-derived size and revision 3's 1.3x landscape growth), lower case
   (display only, via `ResolvedWordStyle.lowercase`, preserving the pronoun `I`
   and its contractions). Support before and after the headline uses separate

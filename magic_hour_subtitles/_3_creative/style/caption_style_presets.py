@@ -351,14 +351,14 @@ CAPTION_STYLE_PRESETS[CaptionStylePresetName.GLOW_SCRIPT] = replace(
 )
 
 
-# Pastor: one or two huge Barlow Condensed Bold headline words over short,
+# Pastor: one or two huge Gill Sans Ultra Bold Condensed headline words over short,
 # quieter Montserrat support (roles and rows: style.stressed_headline_treatments). Colors come
 # from PaletteId.PASTOR_YELLOW; a soft black shadow separates bright backgrounds.
 CAPTION_STYLE_PRESETS[CaptionStylePresetName.PASTOR] = replace(
     CAPTION_STYLE_PRESETS[CaptionStylePresetName.REDLINE_KINETIC],
     name=CaptionStylePresetName.PASTOR,
     primary_font="library_montserrat_static_montserrat_semibold",
-    hero_font="library_barlow_condensed_barlowcondensed_bold",
+    hero_font="library_gill_sans_gillsansultraboldcondensed",
     font_size_multiplier=.9, hero_scale=1., hero_color="#F2E14C",
     uppercase=False, primary_tracking_em=0., highlight_tracking_em=0.,
     word_reveal_duration_ms=40, highlight_reveal_duration_ms=40, hero_reveal_scale_start=1.,
