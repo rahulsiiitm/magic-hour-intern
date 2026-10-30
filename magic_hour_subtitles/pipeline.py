@@ -1504,6 +1504,9 @@ def _plan_legacy_placements(run: _PipelineRun) -> None:
                 config.platform, video_info.width, video_info.height)
             planner_kwargs["motion_padding"] = _keyframe_motion_padding(
                 template_selection.template, resolved_style)
+        if template_selection is not None and template_selection.template.stressed_headline_grammar:
+            # Pastor: a masked or helmeted person is still a person to avoid.
+            planner_kwargs["person_head_avoidance"] = True
         planner = PlacementPlanner(video_info, resolved_layout, **planner_kwargs)
         if template_selection is not None and template_selection.template.kinetic_grammar:
             from magic_hour_subtitles._3_creative.style.redline_treatments import fit_redline_subject_pockets

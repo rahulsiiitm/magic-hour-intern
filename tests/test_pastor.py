@@ -98,6 +98,59 @@ def test_close_up_face_filling_the_band_keeps_the_block_off_the_forehead():
     assert placed.placement.y + placed.placement.height > .8 * 540
 
 
+@pytest.mark.parametrize('video', [VideoInfo(960,540,30,2.), VideoInfo(540,960,30,2.)])
+def test_masked_person_without_a_face_pushes_the_top_line_off_their_head(video):
+    import numpy as np
+    from magic_hour_subtitles.core.models import FrameAnalysis
+    from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
+    from magic_hour_subtitles._3_creative.style.presets import resolve_platform_safe_area
+    plans = analyze_captions([Caption([Word('near',0.,1.5)])])
+    rows, cols = (90,160) if video.width > video.height else (160,90)
+    empty = np.zeros((rows,cols),dtype=np.uint8)
+    person = empty.copy()
+    # A masked hero from the top line down: the person mask sees them, YuNet does not.
+    person[int(.12*rows):int(.9*rows), int(.35*cols):int(.75*cols)] = 255
+    frames = [FrameAnalysis(i*.2,i,cols,rows,person,empty,empty) for i in range(10)]
+    area = resolve_platform_safe_area(None,video.width,video.height)
+    size = [(round(.3*video.width), round(.12*video.height))]
+
+    def place(avoid):
+        planner = PlacementPlanner(video,LayoutConfig(),production=True,person_head_avoidance=avoid)
+        return planner.plan_reading_line(plans,frames,size,safe_area=area,anchor=('top',.07),
+                                         face_overlap=.01,lock_shot=True)[0]
+
+    # Top 40% of the person, never taller than the person is wide.
+    head_bottom = .12*video.height + min(.4*.78*video.height, .4*video.width)
+    assert place(False).placement.y + place(False).placement.height > .12*video.height
+    avoided = place(True)
+    assert avoided.person_present and avoided.change_reason == 'face-occlusion-shift'
+    assert avoided.placement.y >= head_bottom
+
+
+def test_held_shot_releases_a_position_over_a_faceless_person_head():
+    import numpy as np
+    from magic_hour_subtitles.core.models import FrameAnalysis, Placement, PlacementPlan
+    from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
+    video = VideoInfo(960,540,30,10.)
+    plans = plans_for('one steady line','another steady line')
+    empty = np.zeros((90,160),dtype=np.uint8)
+    person = empty.copy()
+    person[10:80, 60:110] = 255
+    # The person enters after the first block: holding its top line would cover their head.
+    frames = [FrameAnalysis(t,int(t*30),160,90,person if t >= 3 else empty,empty,empty)
+              for t in np.arange(0.,6.,.25)]
+    proposed = [PlacementPlan(p,Placement('lower-center',330,40 if i == 0 else 420,300,70),
+                              display_start=p.caption.start,display_end=p.caption.end)
+                for i,p in enumerate(plans)]
+    held = PlacementPlanner(video,LayoutConfig(),production=True,
+                            person_head_avoidance=True).hold_shot_placements(plans,frames,proposed)
+    assert held[1].placement.y == 420
+    assert held[1].change_reason == 'shot-conflict:person-head-overlap'
+    # Without the person mask evidence the old held line stays.
+    kept = PlacementPlanner(video,LayoutConfig(),production=True).hold_shot_placements(plans,frames,proposed)
+    assert kept[1].placement.y == 40
+
+
 def test_final_face_side_mode_cannot_release_a_clear_held_shot_anchor():
     from dataclasses import replace
     from magic_hour_subtitles.core.models import Placement, PlacementPlan
