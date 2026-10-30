@@ -41,6 +41,11 @@ PERSON_SAFE_THRESHOLD = 0.30
 # Portrait person rescue: mean person-mask share of a block's box that counts
 # as covering a body.
 PORTRAIT_RESCUE_PERSON_COVER = .15
+# Person head avoidance: a person-mask component without a verified face
+# (mask, helmet, silhouette) protects its top share as a head box; the box is
+# never taller than the component is wide. Tiny components are ignored.
+PERSON_HEAD_SHARE = .40
+PERSON_HEAD_MIN_AREA = .01
 HEAD_SAFE_THRESHOLD = 0.24
 ADAPTIVE_HEAD_SAFE_THRESHOLD = 0.03
 PERSON_TIE_TOLERANCE = 0.03
@@ -252,6 +257,7 @@ class PlacementPlanner:
         motion_padding=None,
         font_size: int | None = None,
         portrait_person_rescue: bool = False,
+        person_head_avoidance: bool = False,
     ) -> None:
         if motion_padding is not None and not face_side_only:
             raise ValueError("Motion reservation is only implemented for face-side placement")
@@ -269,6 +275,9 @@ class PlacementPlanner:
         # Portrait only: an unverified face-side block may search the full safe
         # height (above heads too) and prefers lines clear of person bodies.
         self.portrait_person_rescue = portrait_person_rescue and video.height > video.width
+        # Any orientation: person-mask heads without a verified face (masked,
+        # helmeted, dark-silhouette people) block text like faces do.
+        self.person_head_avoidance = person_head_avoidance
         self.safe_area = safe_area
         self.preference = preference
         self.production = production
@@ -537,6 +546,10 @@ class PlacementPlanner:
                and p.y < d.box[3]*self.video.height+padding and p.y+height > d.box[1]*self.video.height-padding
                for f in context['frames'] for d in f.face_directions if d.confidence >= .7):
             return 'face-overlap'
+        if any(p.x < b[2]*self.video.width+padding and p.x+width > b[0]*self.video.width-padding
+               and p.y < b[3]*self.video.height+padding and p.y+height > b[1]*self.video.height-padding
+               for f in context['frames'] for b in self._unverified_person_heads(f)):
+            return 'person-head-overlap'
         if self.occupancy_track:
             # Same breathing gap as the reading line: shadow ink must not touch
             # logos, cards or burned-in text.
@@ -1315,7 +1328,7 @@ class PlacementPlanner:
                 anchor_retained=previous is not None and (
                     previous.y + previous.height / 2 == placement.y + placement.height / 2),
                 change_reason=reason, baseline_placement=primary[0].name, scene_cut=cut,
-                person_present=any(self._verified_faces(f) for f in frames),
+                person_present=any(self._protected_heads(f) for f in frames),
                 display_start=start, display_end=end,
                 fallback_reason="all_reading_line_positions_conflict" if degraded else None,
                 degraded=degraded, occupancy_evaluated_candidate_count=count,
@@ -1390,6 +1403,37 @@ class PlacementPlanner:
         return [d.box for d in getattr(frame, "face_directions", ())
                 if d.confidence >= READING_LINE_FACE_CONFIDENCE]
 
+    def _protected_heads(self, frame):
+        """Verified faces plus, under person head avoidance, faceless person heads."""
+        return [*self._verified_faces(frame), *self._unverified_person_heads(frame)]
+
+    def _unverified_person_heads(self, frame):
+        """Normalized head boxes of person-mask components holding no verified face.
+
+        A masked or helmeted person, or a dark silhouette, is still a person:
+        the face detector misses them but the person mask does not. Empty
+        unless ``person_head_avoidance`` is enabled.
+        """
+        mask = getattr(frame, 'person_map', None)
+        if not self.person_head_avoidance or not isinstance(mask, np.ndarray) or mask.size == 0:
+            return []
+        rows, cols = mask.shape[:2]
+        maximum = 255. if np.issubdtype(mask.dtype, np.integer) else 1.
+        binary = (mask.astype(np.float32) >= .5 * maximum).astype(np.uint8)
+        count, _labels, stats, _ = cv2.connectedComponentsWithStats(binary, connectivity=8)
+        faces = self._verified_faces(frame)
+        heads = []
+        for label in range(1, count):
+            x, y, w, h, area = stats[label]
+            if area < PERSON_HEAD_MIN_AREA * rows * cols:
+                continue
+            box = (x / cols, y / rows, (x + w) / cols, (y + h) / rows)
+            if any(box[0] <= (f[0]+f[2])/2 <= box[2] and box[1] <= (f[1]+f[3])/2 <= box[3] for f in faces):
+                continue
+            head = min(PERSON_HEAD_SHARE * h / rows, (w / cols) * self.video.width / self.video.height)
+            heads.append((box[0], box[1], box[2], box[1] + head))
+        return heads
+
     def _face_presence(self, placement, frames, face_overlap=READING_LINE_FACE_OVERLAP):
         """Share of frames in which the padded block covers a verified face.
 
@@ -1409,7 +1453,7 @@ class PlacementPlanner:
             overlap = max(0., min(x1, bx1) - max(x0, bx0)) * max(0., min(y1, by1) - max(y0, by0))
             return overlap >= face_overlap * max(1., (bx1 - bx0) * (by1 - by0))
 
-        hits = sum(any(covered(box) for box in self._verified_faces(frame)) for frame in frames)
+        hits = sum(any(covered(box) for box in self._protected_heads(frame)) for frame in frames)
         return hits / len(frames)
 
     def _face_coverage(self, placement, frames):
@@ -1426,7 +1470,7 @@ class PlacementPlanner:
             overlap = max(0., min(x1, bx1) - max(x0, bx0)) * max(0., min(y1, by1) - max(y0, by0))
             return overlap / max(1., (bx1 - bx0) * (by1 - by0))
 
-        return sum(max((share(box) for box in self._verified_faces(frame)), default=0.)
+        return sum(max((share(box) for box in self._protected_heads(frame)), default=0.)
                    for frame in frames) / len(frames)
 
     def _subject_evidence(self, frames):

@@ -468,8 +468,7 @@ mask (`PORTRAIT_RESCUE_PERSON_COVER`) in any sampled frame are tried last, so
 captions move up or down off bodies as well as faces. When no body-clear
 position verifies, the face-only search applies unchanged, still ranked from the
 lower band's centre. Landscape, Redline and Pastor are unaffected; Pastor's
-two-person portrait shots use its shot-held reading line, which this rescue does
-not reach.
+shot-held reading line uses its own faceless-head avoidance instead (see Pastor).
 
 **Adaptive face-side rows.** Before placement, each block within a tracking
 epoch with a reliable face keeps its authored rows when it fits the side
@@ -762,6 +761,14 @@ founder review found distracting and flash-like.
   the face: a block spanning a cut from a shot whose burned-in text forbids
   every lower position keeps the clear top line even if it covers the face
   after the cut.
+- Faceless people (`PlacementPlanner(person_head_avoidance=True)`, Pastor
+  only, both orientations): a masked, helmeted or dark-silhouette person is
+  still a person. Each person-mask component holding no confident face
+  protects its top 40% (`PERSON_HEAD_SHARE`, never taller than the component
+  is wide) exactly like a face box, on the reading line and in the shot hold;
+  a held position over such a head is released
+  (`shot-conflict:person-head-overlap`). Only the head is protected, so text
+  may sit over the body; a person the mask misses is not avoided.
 - Landscape (`landscape_face_side`,
   `stressed_headline_treatments.plan_stressed_headline_face_side`): a shot
   epoch whose top-line blocks a face pushed off goes beside the speaker
