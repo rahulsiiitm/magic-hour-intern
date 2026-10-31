@@ -18,7 +18,7 @@ from magic_hour_subtitles._3_creative.semantics.semantic_rules import (
     SERIOUS_WORDS,
     TONE_ALIASES,
 )
-from magic_hour_subtitles._3_creative.style.style_profiles import ContentCategory
+from magic_hour_subtitles._3_creative.style.content_style_policies import ContentCategory
 from magic_hour_subtitles.core.models import Caption, CaptionPlan, ExpressionType, SemanticFontRole, Word
 
 

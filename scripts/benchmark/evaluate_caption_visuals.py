@@ -20,11 +20,11 @@ if __package__ in {None, ""}:
 from magic_hour_subtitles.core.models import PipelineConfig, PipelineDiagnostics
 from magic_hour_subtitles.pipeline import run_pipeline
 from magic_hour_subtitles._3_creative.placement.placement import resolve_placement_preference
-from magic_hour_subtitles._3_creative.style.style_profiles import (
+from magic_hour_subtitles._3_creative.style.content_style_policies import (
     ContentCategory,
     resolve_caption_behavior_policy,
 )
-from magic_hour_subtitles._3_creative.style.style_resolver import STYLE_BEHAVIORS, renderer_mode_identifier
+from magic_hour_subtitles._3_creative.style.style_behavior import STYLE_BEHAVIORS, renderer_mode_identifier
 from magic_hour_subtitles.core.contracts import CaptionStyleMode
 from scripts.benchmark.utils import (
     calculate_metrics,

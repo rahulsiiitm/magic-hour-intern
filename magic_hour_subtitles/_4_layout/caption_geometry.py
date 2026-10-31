@@ -9,7 +9,7 @@ from .caption_composition import CaptionComposition, CompositionDiagnostics
 from .._3_creative.typography.display_text import DisplayToken, format_display_tokens
 from magic_hour_subtitles._2_speech.chunking_rules import AVOID_END_WORDS
 from magic_hour_subtitles.core.models import CaptionPlan, CaptionStyle, ExpressionType, FontRole, Line, Placement, RenderedWord, SemanticFontRole, Tone, Word
-from .._3_creative.style.styles import DYNAMIC_STYLE_DEFAULTS, POLISHED_STYLE_DEFAULTS
+from .._3_creative.style.renderer_style_defaults import DYNAMIC_STYLE_DEFAULTS, POLISHED_STYLE_DEFAULTS
 from .._3_creative.typography.typography import measure_word, shadow_padding
 from magic_hour_subtitles.core.models import ResolvedDecorationLine
 from .geometry import BOTTOM_CENTER_SAFE, LEFT_MIDDLE, RIGHT_MIDDLE

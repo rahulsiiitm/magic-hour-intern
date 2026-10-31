@@ -52,7 +52,7 @@ from magic_hour_subtitles._3_creative.planning.caption_treatment_director import
     CaptionTreatmentPlan,
     VideoStyleBible,
 )
-from magic_hour_subtitles._3_creative.style.style_library import FONT_PAIRINGS
+from magic_hour_subtitles._3_creative.style.approved_creative_styles import FONT_PAIRINGS
 from magic_hour_subtitles._3_creative.style.visual_style_plan import VisualStylePlan
 from magic_hour_subtitles._3_creative.typography.typography import FONT_PAIRS, FONT_REGISTRY
 
@@ -1030,9 +1030,7 @@ def finalize_creative_plan(draft, *, states, plans, style, layout, video_info,
     template = TEMPLATE_CATALOG.get(draft.template_id) if draft.template_id else None
     states, geometry = approve_execution_geometry(
         states, plans, video_info, style, layout,
-        fit_rest_only=template is not None and (template.anchor_word_grammar
-                                                or template.isolated_word_grammar
-                                                or template.stressed_headline_grammar),
+        fit_rest_only=template is not None and template.sealed_word_sizes,
         # Background-card templates place their cards from VEED's measured geometry.
         placed_by_template=template is not None and template.background_card is not None)
     safety["approved_geometry"] = geometry

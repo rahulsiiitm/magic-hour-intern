@@ -28,7 +28,7 @@ from magic_hour_subtitles.core.models import (
 )
 from magic_hour_subtitles._5_render.renderer import SubtitleRenderer
 from magic_hour_subtitles.core.contracts import CaptionStyleMode
-from magic_hour_subtitles._3_creative.style.styles import (
+from magic_hour_subtitles._3_creative.style.renderer_style_defaults import (
     EDITORIAL_STYLE_DEFAULTS,
     get_bundled_font_path,
     get_word_font_role,

@@ -12,8 +12,8 @@ from dataclasses import replace
 from functools import partial
 
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
-from .._3_creative.style.style_resolver import resolve_style_behavior
-from .._3_creative.style.styles import resolve_style_fonts
+from .._3_creative.style.style_behavior import resolve_style_behavior
+from .._3_creative.style.renderer_style_defaults import resolve_style_fonts
 from .._3_creative.typography.typography import measure_word, shadow_padding
 
 from magic_hour_subtitles.core.models import (

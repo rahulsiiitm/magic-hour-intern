@@ -68,7 +68,10 @@ Creative `style/` module map:
 | `*_treatments.py` | One text grammar each (Redline kinetic, Pastor stressed headline, Milo anchor word, Ezra isolated word, Glow script word, Sara balanced rows, lime background cards) |
 | `readability.py`, `visual_style_plan.py` | Bounded readability support and the video-wide visual style plan |
 | `platform_presets.py` | TikTok/Reels/Shorts platform defaults and safe areas |
-| `styles.py`, `style_profiles.py`, `style_library.py`, `style_resolver.py` | Typography/style configuration, deterministic content policies, approved font/effect combinations, and runtime style behavior for non-template (category-driven) styling |
+| `renderer_style_defaults.py` | Default style definitions per renderer mode (dynamic, editorial, polished) and caption-behavior defaults |
+| `content_style_policies.py` | Content categories, style families, placement policy types and podcast format rules |
+| `approved_creative_styles.py` | Approved font pairings and effects for non-template (category-driven) creative styling |
+| `style_behavior.py` | Runtime behavior of each caption style mode (`resolve_style_behavior`) |
 
 The container end is the export duration contract, including a source whose AAC
 priming/edit list advertises an end beyond decoded samples. Media probing uses
@@ -157,7 +160,8 @@ within sentence/breath groups from `caption_chunker.py`, across visual blocks;
 RMS and pitch contours are detrended before scoring (35% duration, 35% pitch,
 30% RMS). The last content word gets a 0.02 nuclear-accent lead; function, degree and honorific
 words require a 0.10 lead over content words. Unavailable audio uses a recorded
-semantic fallback. Redline's visual owner, `redline_treatments.py`, then applies
+semantic fallback. Templates with `acoustic_phrase_stress` take each phrase winner
+(`semantics/acoustic_phrase_stress.py`); Redline's visual owner, `redline_treatments.py`, then applies
 the shared content-keyword cadence: supported content and role/passion subjects
 take priority over generic stress, and quiet display blocks receive a meaningful
 accent at least every two blocks when supported words are available. Standalone

@@ -55,7 +55,7 @@ def test_acoustic_phrase_accents_preserve_selected_repeat_coverage_across_blocks
 def test_acoustic_phrase_boundaries_inside_a_visual_block_keep_both_beats():
     import numpy as np
     from magic_hour_subtitles._2_speech.prominence import analyze_word_prominence
-    from magic_hour_subtitles._3_creative.style.redline_treatments import split_punch_words
+    from magic_hour_subtitles._3_creative.semantics.acoustic_phrase_stress import split_punch_words
     template, _, _, _, _ = fixture()
     words = [Word('No.',0.,.2),Word('Yes.',.3,.5)]
     plans = analyze_captions([Caption(words)])
@@ -142,16 +142,16 @@ def test_manual_compilation_category_independence_and_final_replay(tmp_path):
 def test_behind_subject_is_optional_hero_only_and_confidence_gated():
     from types import SimpleNamespace
     from magic_hour_subtitles.core.models import OcclusionDecision
-    from magic_hour_subtitles._3_creative.style.redline_treatments import gate_redline_occlusion
+    from magic_hour_subtitles._3_creative.placement.occlusion_policy import gate_hero_only_occlusion
     _, _, _, _, plans = fixture()
     plan = replace(plans[0], design_intensity='HERO')
     decision = OcclusionDecision(plan, True, .2, .1, 'safe')
     evidence = [SimpleNamespace(timestamp=t,person_confidence=.9,foreground_map=object()) for t in [.3,.6]]
-    assert gate_redline_occlusion([decision], evidence) == [decision]
-    assert not gate_redline_occlusion([decision], [])[0].enabled
-    assert not gate_redline_occlusion([replace(decision,caption_plan=replace(plan,design_intensity='BASE'))], evidence)[0].enabled
+    assert gate_hero_only_occlusion([decision], evidence) == [decision]
+    assert not gate_hero_only_occlusion([decision], [])[0].enabled
+    assert not gate_hero_only_occlusion([replace(decision,caption_plan=replace(plan,design_intensity='BASE'))], evidence)[0].enabled
     rejected = replace(decision,enabled=False)
-    assert gate_redline_occlusion([rejected], evidence) == [rejected]
+    assert gate_hero_only_occlusion([rejected], evidence) == [rejected]
 
 
 def test_hero_budget_uses_strength_without_lexical_exclusion():
@@ -706,7 +706,7 @@ def test_redline_restored_subject_pocket_is_stable_clear_and_preserves_speech():
 
 def test_spoken_landing_accent_becomes_its_own_punch_block():
     from types import SimpleNamespace
-    from magic_hour_subtitles._3_creative.style.redline_treatments import split_punch_words
+    from magic_hour_subtitles._3_creative.semantics.acoustic_phrase_stress import split_punch_words
     words = [Word('the', 0., .2), Word('power', .25, .55), Word('of', .6, .7), Word('ambition', .75, 1.3)]
     plan = replace(analyze_captions([Caption(words)])[0], primary_span=(3,), hero_score=9.)
     following = replace(analyze_captions([Caption([Word('next', 1.6, 1.9)])])[0])

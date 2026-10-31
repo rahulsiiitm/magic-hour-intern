@@ -11,11 +11,27 @@ from ..palette.palette_registry import resolve_palette
 MANUAL_TEMPLATE_HORIZONTAL_INSET_RATIO = .08
 
 
+def _clean_sealed_type(style, **extra):
+    """Style for a text grammar that seals each word's face, size and role.
+
+    The generic dynamic renderer must not add its own emphasis on top: no
+    active/accent scaling or roles, no opening fade, no outline, optical core
+    glow or backing box, and reveals land on the speech onset (visual only;
+    canonical word times are untouched). ``extra`` adds the grammar's own
+    readability choices.
+    """
+    return replace(style, normal_scale=1., active_scale_delta=0., creative_accent_roles=(),
+                   opening_fade_duration_ms=0, accent_active_only=False,
+                   optical_core_glow_enabled=False, perceptual_word_offset_ms=0,
+                   outline_width=0, outline_alpha=0, backplate_enabled=False, backplate_alpha=0,
+                   **extra)
+
+
 def apply_template_execution_settings(style, layout, template, video_info=None, *, platform=None):
     """Resolve reusable palette/layout controls, never source-derived styling.
 
     ``platform`` names a vertical-feed safe area (tiktok/reels/shorts); None
-    satisfies all of them. Reading-line and kinetic templates consume it.
+    satisfies all of them. Reading-line and face-side templates consume it.
     """
     if template.listed and video_info is not None:
         # Resolve the usable canvas before chunk fitting, row measurement and
@@ -23,15 +39,13 @@ def apply_template_execution_settings(style, layout, template, video_info=None, 
         # this same inset. Stronger portrait/platform/user margins still win.
         layout = replace(layout, margin_x=max(layout.margin_x,
             ceil(video_info.width * MANUAL_TEMPLATE_HORIZONTAL_INSET_RATIO)))
-    if (template.reading_line_placement or template.kinetic_grammar) and video_info is not None:
+    if (template.reading_line_placement or template.face_side_placement) and video_info is not None:
         from .platform_presets import resolve_platform_safe_area
         area = resolve_platform_safe_area(platform, video_info.width, video_info.height)
         # Centered text needs symmetric clearance from the wider side inset
         # (the action rail), so wrapping and fitting see the true canvas.
         rail = ceil(video_info.width * max(area.left, area.right))
-        # Pastor's headline spans the whole platform-safe width, not the
-        # narrower generic portrait margin.
-        layout = replace(layout, margin_x=rail if template.stressed_headline_grammar
+        layout = replace(layout, margin_x=rail if template.portrait_full_safe_width
                          and video_info.height > video_info.width else max(layout.margin_x, rail))
     style = replace(style, text_blend_mode=template.text_blend_mode)
     if template.palette_id is not None:
@@ -40,29 +54,19 @@ def apply_template_execution_settings(style, layout, template, video_info=None, 
                         white_glow_color=palette.glow_rgb)
     if template.max_lines is not None:
         layout = replace(layout, max_lines=min(layout.max_lines, template.max_lines))
+    if template.kinetic_grammar:
+        # The soft shadow alone separates text from the frame. Edge punctuation
+        # keeps its word's color ("COMMON." red, period included).
+        style = _clean_sealed_type(style, black_glow_enabled=False)
+    if template.stressed_headline_grammar:
+        # Soft shadow only; colors and roles are sealed per word, so
+        # punctuation keeps its word's color.
+        style = _clean_sealed_type(style, black_glow_enabled=False, white_glow_enabled=False,
+                                   numeric_font_path=style.font_path)
     if template.kinetic_grammar or template.stressed_headline_grammar:
-        style = replace(style, normal_scale=1., active_scale_delta=0.,
-                        creative_accent_roles=(), opening_fade_duration_ms=0,
-                        black_glow_enabled=False, optical_core_glow_enabled=False,
-                        accent_active_only=False)
         # The grammar may have support/hero/support rows even when the caller
         # supplied the ordinary two-line default. All rows remain measured.
         layout = replace(layout, max_lines=3)
-    if template.kinetic_grammar:
-        # Redline builds land on speech onset, including very short first words.
-        # This changes visual reveal only; canonical word times are untouched.
-        # Clean type: no outline and no backing box; the existing soft shadow
-        # separates text from the frame. Edge punctuation keeps its word's
-        # color ("COMMON." red, period included).
-        style = replace(style, perceptual_word_offset_ms=0,
-                        outline_width=0, outline_alpha=0,
-                        backplate_enabled=False, backplate_alpha=0)
-    if template.stressed_headline_grammar:
-        # Redline's onset-locked reveal and clean type (soft shadow only);
-        # colors and roles are sealed per word, so punctuation keeps its word's color.
-        style = replace(style, perceptual_word_offset_ms=0, numeric_font_path=style.font_path,
-                        white_glow_enabled=False, outline_width=0, outline_alpha=0,
-                        backplate_enabled=False, backplate_alpha=0)
     if template.font_height_ratio is not None and video_info is not None:
         # Fixed reference size (CSS cqh): no auto-shrink or scale range.
         ratio = template.font_height_ratio
@@ -75,35 +79,19 @@ def apply_template_execution_settings(style, layout, template, video_info=None, 
         layout = replace(layout, min_scale=1., max_scale=1.)
     if template.balanced_row_width_ratio is not None:
         # One face and color per block; size alone marks a selected word.
-        # Words reveal on their own onset; no outline, core glow or backing.
-        style = replace(style, normal_scale=1., active_scale_delta=0.,
-                        creative_accent_roles=(), numeric_font_path=style.font_path,
-                        opening_fade_duration_ms=0, accent_active_only=False,
-                        optical_core_glow_enabled=False, perceptual_word_offset_ms=0,
-                        resolved_font_tracking=True, outline_width=0, outline_alpha=0,
-                        backplate_enabled=False, backplate_alpha=0)
+        style = _clean_sealed_type(style, numeric_font_path=style.font_path,
+                                   resolved_font_tracking=True)
         # The reference row limit holds in portrait as well.
         layout = replace(layout, max_lines=template.max_lines or layout.max_lines)
     if template.anchor_word_grammar:
-        # Faces, sizes and rows are sealed per word; only the small words'
-        # soft shadow supports the type (no outline, glow or backing).
-        style = replace(style, normal_scale=1., active_scale_delta=0.,
-                        creative_accent_roles=(), numeric_font_path=style.font_path,
-                        opening_fade_duration_ms=0, accent_active_only=False,
-                        optical_core_glow_enabled=False, black_glow_enabled=False,
-                        white_glow_enabled=False, perceptual_word_offset_ms=0,
-                        outline_width=0, outline_alpha=0,
-                        backplate_enabled=False, backplate_alpha=0)
+        # Only the small words' soft shadow supports the type (no glow).
+        style = _clean_sealed_type(style, numeric_font_path=style.font_path,
+                                   black_glow_enabled=False, white_glow_enabled=False)
         layout = replace(layout, max_lines=template.max_lines or layout.max_lines)
     if template.isolated_word_grammar:
-        # Faces, sizes and rows are sealed per word; the drop shadow over the
-        # wide black haze (preset) is the only support (no outline or backing).
-        style = replace(style, normal_scale=1., active_scale_delta=0.,
-                        creative_accent_roles=(), numeric_font_path=style.font_path,
-                        opening_fade_duration_ms=0, accent_active_only=False,
-                        optical_core_glow_enabled=False, white_glow_enabled=False,
-                        perceptual_word_offset_ms=0, outline_width=0, outline_alpha=0,
-                        backplate_enabled=False, backplate_alpha=0)
+        # The drop shadow over the wide black haze (preset) is the only support.
+        style = _clean_sealed_type(style, numeric_font_path=style.font_path,
+                                   white_glow_enabled=False)
         layout = replace(layout, max_lines=template.max_lines or layout.max_lines)
         if video_info is not None:
             # Left-aligned at 6% of the width: only the platform's left inset
@@ -114,15 +102,9 @@ def apply_template_execution_settings(style, layout, template, video_info=None, 
             area = resolve_platform_safe_area(platform, video_info.width, video_info.height)
             layout = replace(layout, margin_x=ceil(video_info.width * area.left))
     if template.script_word_grammar:
-        # Faces and sizes are sealed per word; the preset's black glow is the
-        # only support (no outline, core glow or backing).
-        style = replace(style, normal_scale=1., active_scale_delta=0.,
-                        creative_accent_roles=(), numeric_font_path=style.font_path,
-                        opening_fade_duration_ms=0, accent_active_only=False,
-                        optical_core_glow_enabled=False,
-                        perceptual_word_offset_ms=0, resolved_font_tracking=True,
-                        outline_width=0, outline_alpha=0,
-                        backplate_enabled=False, backplate_alpha=0)
+        # The preset's black glow is the only support.
+        style = _clean_sealed_type(style, numeric_font_path=style.font_path,
+                                   resolved_font_tracking=True)
         # One line; landscape face-side placement may wrap a block into two
         # balanced rows and portrait width into up to three
         # (style.script_word_treatments).
@@ -171,9 +153,9 @@ def adapt_template_plans(plans, template, word_prominence=None, *, style=None, l
                                               layout=layout, video_info=video_info)
     if template.emphasis_threshold is None:
         return list(plans)
-    if template.kinetic_grammar or template.stressed_headline_grammar:
+    if template.acoustic_phrase_stress:
         from magic_hour_subtitles._2_speech.prominence import analyze_word_prominence
-        from .redline_treatments import apply_redline_phrase_stress, compile_redline_treatments
+        from ..semantics.acoustic_phrase_stress import apply_acoustic_phrase_stress, split_punch_words
         if not word_prominence:
             # Direct/offline planning has no audio; use the same explicit phrase
             # fallback as the pipeline instead of a competing lexical selector.
@@ -181,19 +163,21 @@ def adapt_template_plans(plans, template, word_prominence=None, *, style=None, l
             word_prominence = analyze_word_prominence(np.array([], dtype=float), plans, acoustic_primary=True)
         if (len(plans) != len(word_prominence) or any(
                 len(p.caption.words) != len(row) for p, row in zip(plans, word_prominence))):
-            raise ValueError('Redline stress evidence must match every caption word')
-        stressed = apply_redline_phrase_stress(plans, word_prominence)
+            raise ValueError('Acoustic stress evidence must match every caption word')
+        stressed = apply_acoustic_phrase_stress(plans, word_prominence)
         if template.stressed_headline_grammar:
-            # Redline's landing split runs here, before the headline (which may
-            # add a companion word to the primary span) is resolved.
-            from .redline_treatments import split_punch_words
+            # The landing split runs here, before the headline (which may add a
+            # companion word to the primary span) is resolved.
             from .stressed_headline_treatments import (compile_stressed_headline_treatments,
                                                        word_stress_scores)
             return compile_stressed_headline_treatments(split_punch_words(stressed), template,
                 style=style, layout=layout, video_info=video_info,
                 word_stress=word_stress_scores(plans, word_prominence))
-        return compile_redline_treatments(stressed,
-            template, style=style, layout=layout, video_info=video_info)
+        if template.kinetic_grammar:
+            from .redline_treatments import compile_redline_treatments
+            return compile_redline_treatments(stressed,
+                template, style=style, layout=layout, video_info=video_info)
+        return stressed
     ranked = resolve_phrase_prominence(plans, category=None, word_prominence=word_prominence,
         primary_threshold=template.emphasis_threshold, keyword_threshold=float("inf"))
     selected = select_phrase_keywords([p.caption for p in ranked])

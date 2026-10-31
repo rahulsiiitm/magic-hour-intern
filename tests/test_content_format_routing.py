@@ -31,7 +31,7 @@ from magic_hour_subtitles._3_creative.semantics.creative_profile import VisualCh
 from magic_hour_subtitles.core.models import LayoutConfig, PipelineConfig, StyleConfig, VideoInfo, Word
 from magic_hour_subtitles.pipeline import run_pipeline
 from magic_hour_subtitles._2_speech.prominence import WordProminence
-from magic_hour_subtitles._3_creative.style.style_profiles import ContentCategory
+from magic_hour_subtitles._3_creative.style.content_style_policies import ContentCategory
 from web.server import build_pipeline_config
 from magic_hour_subtitles.core.contracts import CaptionStyleMode
 

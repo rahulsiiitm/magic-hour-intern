@@ -13,7 +13,7 @@ from ..semantics.semantic_rules import (
     SERIOUS_WORDS,
     TONE_ALIASES,
 )
-from ..style.styles import TONE_STYLES
+from ..style.renderer_style_defaults import TONE_STYLES
 
 
 INTERROGATIVE_WORDS = {

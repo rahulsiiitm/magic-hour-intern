@@ -32,7 +32,7 @@ from magic_hour_subtitles.core.models import (
 )
 from magic_hour_subtitles._3_creative.planning.caption_analysis import analyze_captions
 from magic_hour_subtitles._3_creative.semantics.phrase_prominence import resolve_phrase_prominence
-from magic_hour_subtitles._3_creative.style.style_profiles import SubtitleMode
+from magic_hour_subtitles._3_creative.style.content_style_policies import SubtitleMode
 from magic_hour_subtitles._3_creative.style.caption_style_presets import (
     apply_caption_style_preset,
     CAPTION_STYLE_PRESETS,

@@ -11,7 +11,7 @@ from pathlib import Path
 
 from magic_hour_subtitles.core.models import CaptionPlan, CaptionStyle, FontRole, StyleConfig, Tone, VideoInfo
 from magic_hour_subtitles.core.contracts import CaptionStyleMode
-from .style_profiles import (
+from .content_style_policies import (
     CaptionBehaviorPolicy,
     EditorialAllowance,
     EmphasisIntensity,

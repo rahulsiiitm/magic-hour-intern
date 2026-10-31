@@ -9,7 +9,7 @@ import re
 
 from magic_hour_subtitles.core.models import CaptionPlan, SemanticFontRole, Tone, Word
 from .semantic_rules import EXCITED_WORDS, SERIOUS_WORDS
-from ..style.style_profiles import ContentCategory, MotionIntensity
+from ..style.content_style_policies import ContentCategory, MotionIntensity
 
 
 class Mood(str, Enum):

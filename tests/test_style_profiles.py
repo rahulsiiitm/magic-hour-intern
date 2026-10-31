@@ -21,12 +21,12 @@ from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_c
 from magic_hour_subtitles.core.models import Caption, LayoutConfig, PipelineConfig, StyleConfig, VideoInfo, Word
 from magic_hour_subtitles.pipeline import run_pipeline
 from magic_hour_subtitles._5_render.renderer import SubtitleRenderer
-from magic_hour_subtitles._3_creative.style.styles import (
+from magic_hour_subtitles._3_creative.style.renderer_style_defaults import (
     apply_caption_behavior_to_plans,
     apply_style_profile,
     get_word_font_role,
 )
-from magic_hour_subtitles._3_creative.style.style_profiles import (
+from magic_hour_subtitles._3_creative.style.content_style_policies import (
     CaptionBehaviorPolicy,
     EditorialAllowance,
     EmphasisIntensity,

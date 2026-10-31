@@ -13,7 +13,7 @@ from typing import Any, TYPE_CHECKING
 
 from magic_hour_subtitles.core.contracts import CaptionStyleMode
 from magic_hour_subtitles.core.models import StyleConfig, VideoInfo
-from magic_hour_subtitles._3_creative.style.style_resolver import resolve_style_behavior
+from magic_hour_subtitles._3_creative.style.style_behavior import resolve_style_behavior
 
 if TYPE_CHECKING:
     from magic_hour_subtitles._1_understanding.content_profile import ContentStyleProfile

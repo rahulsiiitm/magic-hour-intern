@@ -25,8 +25,8 @@ from magic_hour_subtitles.core.models import (
     Word,
     WordTimingDiagnostic,
 )
-from .._3_creative.style.style_resolver import resolve_style_behavior
-from .._3_creative.style.styles import (
+from .._3_creative.style.style_behavior import resolve_style_behavior
+from .._3_creative.style.renderer_style_defaults import (
     DYNAMIC_STYLE_DEFAULTS,
     POLISHED_STYLE_DEFAULTS,
     get_word_font_role,

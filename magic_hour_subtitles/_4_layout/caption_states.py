@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import replace
 from math import ceil
 from magic_hour_subtitles.core.models import CaptionPlan, ExpressionType, FontRole, Line, Page, PlacementPlan, RenderedWord, SubtitleState, Word, WordTimingDiagnostic
-from .._3_creative.style.styles import DYNAMIC_STYLE_DEFAULTS
+from .._3_creative.style.renderer_style_defaults import DYNAMIC_STYLE_DEFAULTS
 from .._3_creative.motion.motion_style_plan import css_ease
 from .caption_geometry import resolve_word_scale
 

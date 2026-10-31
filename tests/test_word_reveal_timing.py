@@ -5,7 +5,7 @@ from magic_hour_subtitles._3_creative.planning.caption_analysis import analyze_c
 from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_config
 from magic_hour_subtitles.core.models import Caption, LayoutConfig, StyleConfig, VideoInfo, Word
 from magic_hour_subtitles.core.contracts import CaptionStyleMode
-from magic_hour_subtitles._3_creative.style.styles import (
+from magic_hour_subtitles._3_creative.style.renderer_style_defaults import (
     FontRole,
     get_word_font_role,
     resolve_editorial_style,

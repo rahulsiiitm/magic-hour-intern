@@ -19,7 +19,7 @@ from magic_hour_subtitles._3_creative.semantics import resolve_phrase_prominence
 from magic_hour_subtitles._3_creative.palette.palette_registry import apply_profile_palette, resolve_profile_palette
 from magic_hour_subtitles._3_creative.style.visual_style_plan import resolve_visual_style_plan, apply_visual_style_plan_to_style
 from magic_hour_subtitles._4_layout.contrast_adapter import ContrastSafetyAdapter, CaptionGeometryContext
-from magic_hour_subtitles._3_creative.style.style_library import select_creative_style, resolve_creative_style, FONT_PAIRINGS, PlacementGeometryEnvelope
+from magic_hour_subtitles._3_creative.style.approved_creative_styles import select_creative_style, resolve_creative_style, FONT_PAIRINGS, PlacementGeometryEnvelope
 from magic_hour_subtitles._4_layout.caption_composition import CaptionCompositionPolicy, apply_composition_effects
 from magic_hour_subtitles._2_speech.caption_chunker import (
     chunk_words,
@@ -99,9 +99,9 @@ from magic_hour_subtitles.core.pipeline_support import (
     _enforce_bottom_safe_margin,
     _print_per_plan_diagnostics,
 )
-from magic_hour_subtitles._3_creative.style.style_resolver import renderer_mode_identifier, resolve_pipeline_style
+from magic_hour_subtitles._3_creative.style.style_behavior import renderer_mode_identifier, resolve_pipeline_style
 from magic_hour_subtitles._3_creative.style.template_registry import resolve_production_template
-from magic_hour_subtitles._3_creative.style.style_profiles import (
+from magic_hour_subtitles._3_creative.style.content_style_policies import (
     ContentCategory,
     resolve_style_profile,
     PlacementPolicyType,
@@ -116,7 +116,7 @@ from magic_hour_subtitles._3_creative.style.caption_style_presets import (
     CaptionStylePresetName,
     resolve_caption_style_preset,
 )
-from magic_hour_subtitles._3_creative.style.styles import (
+from magic_hour_subtitles._3_creative.style.renderer_style_defaults import (
     apply_caption_behavior_defaults,
     apply_caption_behavior_to_plans,
     apply_caption_behavior_to_style,
@@ -668,7 +668,7 @@ def _resolve_caption_policy(run: _PipelineRun) -> None:
                 bool(not config.layout_position_is_manual and template_selection.template.preferred_regions
                      and smart_placement_dependencies_available())))
         if template_selection.template.preferred_regions:
-            from magic_hour_subtitles._3_creative.style.style_profiles import CaptionStability
+            from magic_hour_subtitles._3_creative.style.content_style_policies import CaptionStability
             run.placement_preference = PlacementPreference(
                 template_selection.template.preferred_regions, CaptionStability.HIGH,
                 True, config.vision.hysteresis, template_selection.template.default_placement)
@@ -1174,8 +1174,7 @@ def _resolve_caption_prominence(run: _PipelineRun) -> None:
     if run.creative_profile is not None:
         plans = assign_semantic_roles(plans, run.creative_profile)
     prominence_audio = run.audio_path if Path(run.audio_path).is_file() else input_path
-    acoustic_primary = bool(template_selection and (template_selection.template.kinetic_grammar
-                            or template_selection.template.stressed_headline_grammar))
+    acoustic_primary = bool(template_selection and template_selection.template.acoustic_phrase_stress)
     try:
         word_prominence = analyze_word_prominence(
             prominence_audio, plans, acoustic_primary=acoustic_primary)
@@ -1202,8 +1201,8 @@ def _resolve_caption_prominence(run: _PipelineRun) -> None:
         if template_selection.template.kinetic_grammar:
             # Rhythm: an accent spoken as a landing becomes its own punch
             # block. Segmentation only; word timing is unchanged.
-            from magic_hour_subtitles._3_creative.style.redline_treatments import (
-                compile_redline_treatments, split_punch_words)
+            from magic_hour_subtitles._3_creative.semantics.acoustic_phrase_stress import split_punch_words
+            from magic_hour_subtitles._3_creative.style.redline_treatments import compile_redline_treatments
             plans = compile_redline_treatments(
                 split_punch_words(plans, word_prominence), template_selection.template,
                 style=resolved_style, layout=resolved_layout, video_info=video_info)
@@ -1436,7 +1435,9 @@ def _plan_spatiotemporal_placements(run: _PipelineRun) -> None:
         run.plans, run.analysis_bundle, run.engine,
         context=_make_creative_context(run),
         selector=config.placement_selector,
-        experimental_portrait_candidates=config.experimental_portrait_candidates,
+        # Non-upper portrait proposals are evaluation-only
+        # (scripts/benchmark/evaluate_spatiotemporal_placement.py).
+        experimental_portrait_candidates=False,
         finalize=finalize_placement,
     )
     run.placement_plans = list(placement_result.placement_plans)
@@ -1573,7 +1574,7 @@ def _plan_reading_line_placements(run: _PipelineRun, planner: PlacementPlanner, 
             and video_info.width > video_info.height))
     run.planner_type = "reading-line"
     if (template.landscape_face_side
-            and (video_info.width > video_info.height or template.script_word_grammar)):
+            and (video_info.width > video_info.height or template.portrait_face_side)):
         # Prefer a readable side pocket, retaining safe fallback geometry.
         from magic_hour_subtitles._3_creative.style.template_adaptation import (
             landscape_face_side_planner)
@@ -1611,7 +1612,25 @@ def _recover_placement_failure(run: _PipelineRun, exc: Exception) -> None:
     resolved_style, resolved_layout = run.resolved_style, run.resolved_layout
     plans, placement_engine = run.plans, run.placement_engine
     face_side = _uses_face_side_placement(template_selection, config)
-    if face_side and not template_selection.template.kinetic_grammar:
+    if face_side and template_selection.template.kinetic_grammar:
+        from magic_hour_subtitles._3_creative.style.platform_presets import resolve_platform_safe_area
+        # Redline's kinetic grammar refits each block for the lower band from
+        # its authored sizes ('redline:lower-center-fit', read by the face-side
+        # planner), so it keeps its own held lower-center recovery. Measured
+        # on forced failures, the shared recovery below would move its blocks
+        # and sizes.
+        planner = PlacementPlanner(video_info,resolved_layout,face_side_only=True,font_size=resolved_style.font_size,
+            safe_area=resolve_platform_safe_area(config.platform,video_info.width,video_info.height),
+            motion_padding=_keyframe_motion_padding(template_selection.template, resolved_style))
+        fallback_plans = [replace(p,prominence_reasons=(*p.prominence_reasons,
+            'redline:lower-center-fit','redline:degraded:placement-error:'+type(exc).__name__)) for p in plans]
+        run.placement_plans = planner.plan(fallback_plans,[],[
+            placement_engine.measure_dynamic_caption(p) for p in fallback_plans])
+        run.placement_source = 'fallback'
+        run.placement_fallback_reason = str(exc)
+        _log.warning(f'\nRedline placement degraded; holding lower-center: {exc}')
+        held_fallback = True
+    elif face_side:
         from magic_hour_subtitles._3_creative.style.platform_presets import resolve_platform_safe_area
         # Face-side recovery: no evidence holds the unchanged
         # composition lower-center, disclosed as degraded.
@@ -1628,22 +1647,6 @@ def _recover_placement_failure(run: _PipelineRun, exc: Exception) -> None:
         run.placement_source = 'fallback'
         run.placement_fallback_reason = str(exc)
         _log.warning(f'\nFace-side placement degraded; holding lower-center: {exc}')
-        held_fallback = True
-    elif face_side:
-        from magic_hour_subtitles._3_creative.style.platform_presets import resolve_platform_safe_area
-        # Redline's kinetic grammar records its own lower-center fit reasons,
-        # which its face-side planner reads: evidence/fit failures export
-        # through the same held lower-center primitive, disclosed as degraded.
-        planner = PlacementPlanner(video_info,resolved_layout,face_side_only=True,font_size=resolved_style.font_size,
-            safe_area=resolve_platform_safe_area(config.platform,video_info.width,video_info.height),
-            motion_padding=_keyframe_motion_padding(template_selection.template, resolved_style))
-        fallback_plans = [replace(p,prominence_reasons=(*p.prominence_reasons,
-            'redline:lower-center-fit','redline:degraded:placement-error:'+type(exc).__name__)) for p in plans]
-        run.placement_plans = planner.plan(fallback_plans,[],[
-            placement_engine.measure_dynamic_caption(p) for p in fallback_plans])
-        run.placement_source = 'fallback'
-        run.placement_fallback_reason = str(exc)
-        _log.warning(f'\nRedline placement degraded; holding lower-center: {exc}')
         held_fallback = True
     else:
         held_fallback = False
@@ -1783,10 +1786,10 @@ def _build_dynamic_states(run: _PipelineRun) -> None:
             rate=overlay_frame_clock(video_info, resolved_style, frame_exact_output=True),
             video_duration=video_info.duration, font_size=resolved_style.font_size,
             frame_width=video_info.width,
-            # Ezra: a block right of the face takes its frame-wide slide from
+            # mirror_entrance_beside_face: a block right of the face slides in from
             # the right edge, so the entrance never crosses the speaker.
             mirrored=[p.placement.name == "FACE_RIGHT" for p in placement_plans]
-            if template_selection.template.isolated_word_grammar and placement_plans else (),
+            if template_selection.template.mirror_entrance_beside_face and placement_plans else (),
             # Portrait: platform UI overlays the frame edges, so a slide
             # stops at the safe area instead of passing under the buttons.
             travel_rooms=_portrait_travel_rooms(placement_plans, video_info, run.config.platform))
@@ -2020,9 +2023,9 @@ def _plan_occlusion(run: _PipelineRun) -> None:
             min_overlap=config.behind_subject_min_overlap,
             max_occlusion=config.behind_subject_max_occlusion,
         ).plan(placement_plans, representative_states)
-        if run.template_selection is not None and run.template_selection.template.kinetic_grammar:
-            from magic_hour_subtitles._3_creative.style.redline_treatments import gate_redline_occlusion
-            run.occlusion_decisions = gate_redline_occlusion(run.occlusion_decisions, analyses)
+        if run.template_selection is not None and run.template_selection.template.behind_subject_hero_only:
+            from magic_hour_subtitles._3_creative.placement.occlusion_policy import gate_hero_only_occlusion
+            run.occlusion_decisions = gate_hero_only_occlusion(run.occlusion_decisions, analyses)
     except Exception as exc:
         _log.info(
             "\nBehind-subject decisions unavailable; "

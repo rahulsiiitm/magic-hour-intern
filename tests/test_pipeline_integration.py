@@ -36,9 +36,9 @@ from magic_hour_subtitles._3_creative.placement.podcast_placement import (
     is_podcast_category,
 )
 from magic_hour_subtitles._4_layout.temporal import trim_post_speech_tails_at_cuts
-from magic_hour_subtitles._3_creative.style.style_profiles import resolve_caption_behavior_policy, resolve_style_profile
-from magic_hour_subtitles._3_creative.style.style_resolver import resolve_pipeline_style
-from magic_hour_subtitles._3_creative.style.styles import apply_caption_behavior_to_plans
+from magic_hour_subtitles._3_creative.style.content_style_policies import resolve_caption_behavior_policy, resolve_style_profile
+from magic_hour_subtitles._3_creative.style.style_behavior import resolve_pipeline_style
+from magic_hour_subtitles._3_creative.style.renderer_style_defaults import apply_caption_behavior_to_plans
 from magic_hour_subtitles.core.contracts import CaptionStyleMode
 
 

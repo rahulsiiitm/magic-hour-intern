@@ -16,8 +16,8 @@ from magic_hour_subtitles._2_speech.caption_chunker import MAX_WORDS, PORTRAIT_M
 from magic_hour_subtitles._2_speech.chunking_rules import AVOID_END_WORDS
 from magic_hour_subtitles.core.models import PipelineConfig, PipelineDiagnostics
 from magic_hour_subtitles._3_creative.placement.placement import CANDIDATE_NAMES, HEAD_SAFE_THRESHOLD, ADAPTIVE_HEAD_SAFE_THRESHOLD
-from magic_hour_subtitles._3_creative.style.styles import get_word_font_role, style_metadata
-from magic_hour_subtitles._3_creative.style.style_resolver import resolve_style_behavior
+from magic_hour_subtitles._3_creative.style.renderer_style_defaults import get_word_font_role, style_metadata
+from magic_hour_subtitles._3_creative.style.style_behavior import resolve_style_behavior
 from magic_hour_subtitles.core.contracts import CaptionStyleMode
 from magic_hour_subtitles.core.models import FontRole
 from magic_hour_subtitles._3_creative.typography.typography import resolve_font_pair

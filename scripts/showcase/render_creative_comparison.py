@@ -13,7 +13,7 @@ from pathlib import Path
 from magic_hour_subtitles._0_media.ffmpeg import get_video_info
 from magic_hour_subtitles.core.models import LayoutConfig, PipelineConfig, StyleConfig
 from magic_hour_subtitles.pipeline import run_pipeline
-from magic_hour_subtitles._3_creative.style.style_profiles import ContentCategory, PodcastFormat
+from magic_hour_subtitles._3_creative.style.content_style_policies import ContentCategory, PodcastFormat
 from magic_hour_subtitles.core.contracts import CaptionStyleMode
 
 

@@ -127,7 +127,7 @@ class TestExportValidation:
             validate_exported_video(empty)
 
 
-from magic_hour_subtitles._3_creative.style.styles import get_bundled_font_path
+from magic_hour_subtitles._3_creative.style.renderer_style_defaults import get_bundled_font_path
 
 
 class TestRendererDirect:

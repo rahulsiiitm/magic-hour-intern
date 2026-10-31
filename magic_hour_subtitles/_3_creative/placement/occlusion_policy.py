@@ -527,3 +527,21 @@ def _meaningful_word_count(plan: CaptionPlan) -> int:
         for word in plan.caption.words
         if any(character.isalnum() for character in word.text)
     )
+
+
+def gate_hero_only_occlusion(decisions, analyses):
+    """Hero-only occlusion (``behind_subject_hero_only``); never enable a rejected decision.
+
+    Only a HERO block with at least two confident person frames may stay behind
+    the subject. The reason/rejection codes keep their serialized Redline names.
+    """
+    result = []
+    for decision in decisions:
+        plan = decision.caption_plan
+        evidence = [f for f in analyses if plan.caption.start <= f.timestamp <= plan.caption.end
+                    and f.person_confidence >= .8 and f.foreground_map is not None]
+        allowed = plan.design_intensity == 'HERO' and len(evidence) >= 2
+        result.append(replace(decision, enabled=False, reason='redline:foreground-fallback',
+                              rejection_code='redline_confidence_gate')
+                      if decision.enabled and not allowed else decision)
+    return result

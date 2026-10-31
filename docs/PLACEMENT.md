@@ -26,6 +26,9 @@ any template can reuse a behavior by turning its setting on:
 | `hold_position_per_shot` | The reading line holds one position per shot | Pastor |
 | `person_head_avoidance` | Person masks without a verified face count as heads to avoid | Pastor |
 | `landscape_face_side` | Landscape only: the template's own face-side composition planner, else the reading line | Milo, Ezra, Glow Script, Pastor |
+| `portrait_face_side` | The template's own face-side composition planner in portrait too | Glow Script |
+| `portrait_full_safe_width` | Portrait text may span the whole platform-safe width | Pastor |
+| `behind_subject_hero_only` | Behind-subject keeps only HERO blocks with confident person evidence | Redline |
 
 Redline and Sara use one face-side policy. They differ only in settings:
 Sara adds `portrait_person_rescue`, and each template's text grammar fits its
@@ -35,8 +38,11 @@ blocks to the pocket before placement (Redline's subject pockets in
 `balanced_row_width_ratio`). A template with both face-side and reading-line
 placement (Sara) uses face-side by default; `--face-side-policy classic`
 (`PipelineConfig.face_side_policy`) keeps its reading line. On a placement
-error, Redline's degraded recovery records its grammar's lower-center fit
-reasons; other face-side templates hold the shared lower-center fallback.
+error, face-side templates hold a lower-center fallback marked degraded.
+Redline keeps its own recovery: its grammar refits each block for the lower
+band from its authored sizes. Forcing failures on the seven template windows
+showed the shared recovery would move Redline's blocks (up to 16 px in
+landscape) and change their sizes, so the two are not merged.
 
 ## Face-side placement
 
