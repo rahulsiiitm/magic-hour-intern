@@ -24,7 +24,7 @@ def apply_template_execution_settings(style, layout, template, video_info=None, 
         layout = replace(layout, margin_x=max(layout.margin_x,
             ceil(video_info.width * MANUAL_TEMPLATE_HORIZONTAL_INSET_RATIO)))
     if (template.reading_line_placement or template.kinetic_grammar) and video_info is not None:
-        from .presets import resolve_platform_safe_area
+        from .platform_presets import resolve_platform_safe_area
         area = resolve_platform_safe_area(platform, video_info.width, video_info.height)
         # Centered text needs symmetric clearance from the wider side inset
         # (the action rail), so wrapping and fitting see the true canvas.
@@ -110,7 +110,7 @@ def apply_template_execution_settings(style, layout, template, video_info=None, 
             # bounds the left edge (the symmetric centered-text margin would push
             # the block right). The right inset is kept by row wrapping and the
             # reading-line planner instead.
-            from .presets import resolve_platform_safe_area
+            from .platform_presets import resolve_platform_safe_area
             area = resolve_platform_safe_area(platform, video_info.width, video_info.height)
             layout = replace(layout, margin_x=ceil(video_info.width * area.left))
     if template.script_word_grammar:

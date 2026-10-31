@@ -7,7 +7,7 @@ from PIL import Image
 from magic_hour_subtitles.core.models import Caption, Word, StyleConfig, LayoutConfig, VideoInfo, Placement, RenderedWord, SubtitleState
 from magic_hour_subtitles._2_speech.caption_chunker import chunk_clause_char_blocks
 from magic_hour_subtitles._3_creative.motion.motion_style_plan import css_ease
-from magic_hour_subtitles._3_creative.style.template_registry import resolve_production_template, LAUNCH_TEMPLATE_IDS
+from magic_hour_subtitles._3_creative.style.template_registry import resolve_production_template, FINAL_TEMPLATE_IDS
 from magic_hour_subtitles._3_creative.style.caption_style_presets import apply_caption_style_preset
 from magic_hour_subtitles._3_creative.style.template_adaptation import (apply_template_execution_settings, adapt_template_plans,
                                                       hold_until_next)
@@ -41,7 +41,7 @@ def fixture(video=VideoInfo(720, 1280, 30, 8.)):
 
 def test_identity_font_and_reference_values():
     template, video, style, layout, _ = fixture()
-    assert 'sara' in LAUNCH_TEMPLATE_IDS and template.listed and template.version == 4
+    assert 'sara' in FINAL_TEMPLATE_IDS and template.listed and template.version == 4
     face = FONT_REGISTRY[template.preset.primary_font]
     assert (face.family, face.weight, face.license) == ('IM Fell English', 400, 'OFL-1.1')
     assert template.preset.primary_font == template.preset.hero_font
@@ -139,7 +139,7 @@ def test_rows_lift_and_sealed_replay(tmp_path):
 
 def test_reading_line_anchor_places_text_box_edge():
     from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
-    from magic_hour_subtitles._3_creative.style.presets import resolve_platform_safe_area
+    from magic_hour_subtitles._3_creative.style.platform_presets import resolve_platform_safe_area
     video = VideoInfo(720, 1280, 30, 4.)
     plan = analyze_captions([Caption(words("Hello there"))])[0]
     planner = PlacementPlanner(video, LayoutConfig())
@@ -160,7 +160,7 @@ def test_reading_line_ignores_full_bleed_background_planes():
     from magic_hour_subtitles._1_understanding.occupancy.track import (OccupancyClass, OccupancyRegion, OccupancyTrack,
                                                       SCHEMA_VERSION, make_evidence)
     from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
-    from magic_hour_subtitles._3_creative.style.presets import resolve_platform_safe_area
+    from magic_hour_subtitles._3_creative.style.platform_presets import resolve_platform_safe_area
     video = VideoInfo(720, 1280, 30, 4.)
 
     def region(rect):
@@ -201,7 +201,7 @@ def _two_seated_people_frames(count=40):
 
 def test_portrait_person_rescue_lifts_sara_blocks_off_bodies():
     from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
-    from magic_hour_subtitles._3_creative.style.presets import resolve_platform_safe_area
+    from magic_hour_subtitles._3_creative.style.platform_presets import resolve_platform_safe_area
     video = VideoInfo(720, 1280, 30, 10.)
     _, _, _, layout, plans = fixture(video)
     safe = resolve_platform_safe_area(None, 720, 1280)
@@ -225,7 +225,7 @@ def test_portrait_person_rescue_is_portrait_only():
 
 def test_fixed_face_side_reuses_redline_axis_and_keeps_sizes():
     from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
-    from magic_hour_subtitles._3_creative.style.presets import resolve_platform_safe_area
+    from magic_hour_subtitles._3_creative.style.platform_presets import resolve_platform_safe_area
     video = VideoInfo(1920,1080,30,10.)
     _,_,style,layout,plans = fixture(video)
     planner = PlacementPlanner(video,layout,safe_area=resolve_platform_safe_area(None,1920,1080))
@@ -243,7 +243,7 @@ def test_fixed_face_side_reuses_redline_axis_and_keeps_sizes():
 
 def test_large_side_block_does_not_displace_other_blocks_from_face_side():
     from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
-    from magic_hour_subtitles._3_creative.style.presets import resolve_platform_safe_area
+    from magic_hour_subtitles._3_creative.style.platform_presets import resolve_platform_safe_area
     _,video,_,layout,plans = fixture(VideoInfo(1920,1080,30,10.))
     planner = PlacementPlanner(video,layout,safe_area=resolve_platform_safe_area(None,1920,1080))
     sizes = [(200,100)]*len(plans);sizes[-1]=(1500,180)
@@ -257,7 +257,7 @@ def test_large_side_block_does_not_displace_other_blocks_from_face_side():
 
 def test_no_face_and_uncontainable_composition_never_shrink():
     from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
-    from magic_hour_subtitles._3_creative.style.presets import resolve_platform_safe_area
+    from magic_hour_subtitles._3_creative.style.platform_presets import resolve_platform_safe_area
     _,video,_,layout,plans = fixture(VideoInfo(1920,1080,30,10.))
     planner=PlacementPlanner(video,layout,safe_area=resolve_platform_safe_area(None,1920,1080))
     no_face=planner.plan_fixed_face_side(plans,[],[(300,100)]*len(plans))
@@ -281,21 +281,25 @@ def test_sara_defaults_to_face_side_and_explicit_policy_rejects_competing_routes
     from magic_hour_subtitles.core.models import PipelineConfig
     def config(**kw):
         return PipelineConfig('input.mp4','output.mp4',StyleConfig(),LayoutConfig(),**kw)
-    # Automatic creative Sara follows Redline placement, including Studio's palette flags.
+    # Automatic creative Sara uses the shared face-side placement, including Studio's palette flags.
     # The CLI's default --ai-creative skips contextual planning for an explicit template.
     for default in [config(caption_style_preset='sara'),
                     config(caption_style_preset='sara',ai_palette=True,ai_vision=True),
                     config(caption_style_preset='sara',ai_creative=True)]:
-        assert default.sara_placement_policy=='face-side'
+        assert default.face_side_policy=='face-side'
         assert default.smart_placement and default.smart_placement_is_manual
-    assert config(caption_style_preset='sara',sara_placement_policy='classic').sara_placement_policy=='classic'
-    assert config(caption_style_preset='redline_kinetic').sara_placement_policy=='classic'
+    assert config(caption_style_preset='sara',face_side_policy='classic').face_side_policy=='classic'
+    # Redline has no reading line to choose: face-side is its only placement.
+    assert config(caption_style_preset='redline_kinetic').face_side_policy is None
     for route in [{'layout_position_is_manual':True},{'subtitle_mode':'normal'},{'behind_subject':True}]:
-        assert config(caption_style_preset='sara',**route).sara_placement_policy=='classic'
-    for override in [{'caption_style_preset':'redline_kinetic'},{'placement_engine':'spatiotemporal'},
+        assert config(caption_style_preset='sara',**route).face_side_policy=='classic'
+    for override in [{'caption_style_preset':'redline_kinetic'},{'caption_style_preset':'ezra'},
+                     {'placement_engine':'spatiotemporal'},
                      {'layout_position_is_manual':True},{'behind_subject':True},{'subtitle_mode':'normal'}]:
         with pytest.raises(ValueError):
-            PipelineConfig('input.mp4','output.mp4',StyleConfig(),LayoutConfig(),**({'caption_style_preset':'sara','sara_placement_policy':'face-side'}|override))
+            PipelineConfig('input.mp4','output.mp4',StyleConfig(),LayoutConfig(),**({'caption_style_preset':'sara','face_side_policy':'face-side'}|override))
+    with pytest.raises(ValueError):
+        config(caption_style_preset='redline_kinetic',face_side_policy='classic')
 
 
 def test_bounded_hold_interval_does_not_change_default_consumers():
@@ -321,7 +325,7 @@ def _two_face_frames(speaker, other, facing, talking=True):
 
 def test_two_faces_need_decisive_speaker_evidence():
     from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
-    from magic_hour_subtitles._3_creative.style.presets import resolve_platform_safe_area
+    from magic_hour_subtitles._3_creative.style.platform_presets import resolve_platform_safe_area
     _,video,_,layout,plans=fixture(VideoInfo(1920,1080,30,10.))
     planner=PlacementPlanner(video,layout,safe_area=resolve_platform_safe_area(None,1920,1080))
     # Without lip-motion evidence the larger face is not assumed to speak.
@@ -333,7 +337,7 @@ def test_two_faces_need_decisive_speaker_evidence():
 
 def test_two_person_shot_stays_centered_even_with_a_clear_speaker():
     from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
-    from magic_hour_subtitles._3_creative.style.presets import resolve_platform_safe_area
+    from magic_hour_subtitles._3_creative.style.platform_presets import resolve_platform_safe_area
     _,video,_,layout,plans=fixture(VideoInfo(1920,1080,30,10.))
     planner=PlacementPlanner(video,layout,safe_area=resolve_platform_safe_area(None,1920,1080))
     # The second face is 65% of the speaker's height: neither person is favoured.
@@ -345,7 +349,7 @@ def test_two_person_shot_stays_centered_even_with_a_clear_speaker():
 
 def test_speaker_pocket_can_fit_beside_a_small_second_face_without_changing_redline():
     from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
-    from magic_hour_subtitles._3_creative.style.presets import resolve_platform_safe_area
+    from magic_hour_subtitles._3_creative.style.platform_presets import resolve_platform_safe_area
     _,video,_,layout,plans=fixture(VideoInfo(1920,1080,30,10.))
     # A second face under half the speaker's height (a background person or
     # thumbnail) keeps the lip-motion speaker check.
@@ -365,7 +369,7 @@ def test_speaker_pocket_can_fit_beside_a_small_second_face_without_changing_redl
 
 def test_speaker_pocket_retains_secondary_face_collision_exclusion():
     from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
-    from magic_hour_subtitles._3_creative.style.presets import resolve_platform_safe_area
+    from magic_hour_subtitles._3_creative.style.platform_presets import resolve_platform_safe_area
     from magic_hour_subtitles.core.models import FaceDirectionEvidence
     _,video,_,layout,plans=fixture(VideoInfo(1920,1080,30,10.))
     frames=[replace(f,face_directions=f.face_directions+(
@@ -387,7 +391,7 @@ def _adapted(video):
 
 def _fit(video, frames):
     from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
-    from magic_hour_subtitles._3_creative.style.presets import resolve_platform_safe_area
+    from magic_hour_subtitles._3_creative.style.platform_presets import resolve_platform_safe_area
     from magic_hour_subtitles._3_creative.style.balanced_row_treatments import fit_face_side_rows
     template, video, style, layout, plans = _adapted(video)
     engine = LayoutEngine(video, style, layout, composition_policy=template.composition)
@@ -432,7 +436,7 @@ def test_lower_center_fallback_verifies_burned_in_card():
     from magic_hour_subtitles._1_understanding.occupancy.track import (OccupancyClass, OccupancyRegion, OccupancyTrack,
                                                       SCHEMA_VERSION, make_evidence)
     from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
-    from magic_hour_subtitles._3_creative.style.presets import resolve_platform_safe_area
+    from magic_hour_subtitles._3_creative.style.platform_presets import resolve_platform_safe_area
     _,video,_,layout,plans=fixture(VideoInfo(1920,1080,30,10.))
     sizes=[(1000,143)]*len(plans)
 
@@ -455,7 +459,7 @@ def test_per_block_recovery_shares_a_verified_line_and_never_enters_obstruction(
     from magic_hour_subtitles._1_understanding.occupancy.track import (OccupancyClass, OccupancyRegion, OccupancyTrack,
                                                       SCHEMA_VERSION, make_evidence)
     from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
-    from magic_hour_subtitles._3_creative.style.presets import resolve_platform_safe_area
+    from magic_hour_subtitles._3_creative.style.platform_presets import resolve_platform_safe_area
     _,video,_,layout,plans=fixture(VideoInfo(1920,1080,30,10.))
     # A forbidden card early in the shot and a lower card later: no single line
     # clears both, so each block takes the nearest verified line.

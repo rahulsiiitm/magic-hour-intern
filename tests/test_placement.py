@@ -857,7 +857,7 @@ def test_face_side_only_counts_confident_yunet_and_uses_wider_unknown_side():
 
 
 def test_face_side_fallback_moves_the_whole_epoch_and_platform_bounds_are_hard():
-    from magic_hour_subtitles._3_creative.style.presets import resolve_platform_safe_area
+    from magic_hour_subtitles._3_creative.style.platform_presets import resolve_platform_safe_area
     plans=[caption_plan('meaning',i,i+.7) for i in range(4)]
     planner=PlacementPlanner(VIDEO,LAYOUT,face_side_only=True,
         safe_area=resolve_platform_safe_area('tiktok',1000,1000))

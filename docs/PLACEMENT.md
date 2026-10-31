@@ -12,8 +12,36 @@ the deterministic least-bad candidate and record degradation.
 CREATIVE vocabulary belongs to the template/policy. Ordinary portrait candidates
 are bottom-center-safe and middle-center-safe.
 
-Redline revision 8 uses `PlacementPlanner` face-side reading zones without an
-object grid. Only YuNet `face_directions` with confidence >= .7 are faces;
+## Template placement settings
+
+A template chooses its placement with `CaptionTemplateSpec` settings in
+`style/template_registry.py`. No placement code checks a template's name, so
+any template can reuse a behavior by turning its setting on:
+
+| Setting | Behavior | Used by |
+|---|---|---|
+| `face_side_placement` | The shared face-side planner (`PlacementPlanner.plan_fixed_face_side`, described below) places each whole block beside the speaker's face | Redline, Sara |
+| `portrait_person_rescue` | Portrait face-side search keeps the body clear and may use the full safe height | Sara, Glow Script |
+| `reading_line_placement` | One centered reading line that moves only for verified conflicts (`plan_reading_line`) | Sara Classic, Milo, Ezra, Glow Script, Pastor, lime experiments |
+| `hold_position_per_shot` | The reading line holds one position per shot | Pastor |
+| `person_head_avoidance` | Person masks without a verified face count as heads to avoid | Pastor |
+| `landscape_face_side` | Landscape only: the template's own face-side composition planner, else the reading line | Milo, Ezra, Glow Script, Pastor |
+
+Redline and Sara use one face-side policy. They differ only in settings:
+Sara adds `portrait_person_rescue`, and each template's text grammar fits its
+blocks to the pocket before placement (Redline's subject pockets in
+`style/redline_treatments.py`; Sara's balanced rows in
+`style/balanced_row_treatments.py`, for templates with
+`balanced_row_width_ratio`). A template with both face-side and reading-line
+placement (Sara) uses face-side by default; `--face-side-policy classic`
+(`PipelineConfig.face_side_policy`) keeps its reading line. On a placement
+error, Redline's degraded recovery records its grammar's lower-center fit
+reasons; other face-side templates hold the shared lower-center fallback.
+
+## Face-side placement
+
+The face-side planner (Redline revision 8, shared by Sara) uses
+`PlacementPlanner` face-side reading zones without an object grid. Only YuNet `face_directions` with confidence >= .7 are faces;
 upper-person proxies do not qualify. Every confident face has a small 2.5%
 short-side margin. Body, shoulders, microphones, cups and background objects
 are allowed under captions. Hard and strong-cost text/card occupancy and
@@ -70,10 +98,11 @@ its text box (inside the measured effect padding) has its top edge at 62% of
 frame height, centered. Blocks move only for verified conflicts (confident
 faces, hard/strong-cost occupancy, safe areas), by the smallest vertical shift,
 and return after two clear blocks. This is Sara Classic
-(`--sara-placement-policy classic`, or a competing manual, spatiotemporal,
+(`--face-side-policy classic`, or a competing manual, spatiotemporal,
 behind-subject, CreativePlan replay or Normal route).
-Automatic creative Sara defaults to face-side, which reuses Redline's YuNet face
-tracking, facing-side selection, lip axis and permitted reset rules. It moves
+Automatic creative Sara defaults to the shared face-side planner: the same YuNet
+face tracking, facing-side selection, lip axis and permitted reset rules as
+Redline. It moves
 Sara's complete unchanged composition; no Redline typography fitter runs.
 One tracking epoch reserves the largest measured Sara block.
 The held face's envelope defines its inner edge. Other faces keep their

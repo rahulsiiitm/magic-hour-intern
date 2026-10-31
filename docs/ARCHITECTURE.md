@@ -58,6 +58,18 @@ Magic Hour HQ integration contracts and open questions are in
 | Render | `renderer.py`, `compositor.py`, `export.py`: deterministic rasterization, compositing, encoding and validation; every final export is H.264 High yuv420p with `+faststart`, probed after encoding |
 | Shared | `core/models.py`, `core/contracts.py`, `core/caption_rows.py`, `core/pipeline_support.py`: shared data and orchestration support |
 
+Creative `style/` module map:
+
+| Module | Owns |
+|---|---|
+| `template_registry.py` | Template identities, status lists and every per-template setting ([reusable settings](TEMPLATES.md#reusable-template-settings)) |
+| `caption_style_presets.py` | Font, color, shadow/glow and readability-device primitives per preset |
+| `template_adaptation.py` | Applying a template's settings to style, layout and caption plans |
+| `*_treatments.py` | One text grammar each (Redline kinetic, Pastor stressed headline, Milo anchor word, Ezra isolated word, Glow script word, Sara balanced rows, lime background cards) |
+| `readability.py`, `visual_style_plan.py` | Bounded readability support and the video-wide visual style plan |
+| `platform_presets.py` | TikTok/Reels/Shorts platform defaults and safe areas |
+| `styles.py`, `style_profiles.py`, `style_library.py`, `style_resolver.py` | Typography/style configuration, deterministic content policies, approved font/effect combinations, and runtime style behavior for non-template (category-driven) styling |
+
 The container end is the export duration contract, including a source whose AAC
 priming/edit list advertises an end beyond decoded samples. Media probing uses
 existing PyAV metadata for the precise duration when available, retaining

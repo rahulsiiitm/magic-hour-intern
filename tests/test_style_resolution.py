@@ -5,7 +5,7 @@ from __future__ import annotations
 import unittest
 
 from magic_hour_subtitles.core.models import LayoutConfig, PipelineConfig, StyleConfig
-from magic_hour_subtitles._3_creative.style.presets import (
+from magic_hour_subtitles._3_creative.style.platform_presets import (
     resolve_legacy_preset_style,
     resolve_platform_preset,
     resolve_preset,

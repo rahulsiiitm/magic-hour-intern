@@ -39,10 +39,29 @@ class CaptionTemplateSpec:
     emphasis_fraction: float = 1.0
     emphasis_gap_seconds: float = 0.0
     preferred_regions: tuple[str, ...] = ()
+    # Redline's kinetic support/hero text grammar and its subject-pocket fit
+    # (style.redline_treatments). Placement is face_side_placement.
     kinetic_grammar: bool = False
     # One horizontally centered reading line inside platform safe areas;
     # blocks move only for verified face/occupancy conflicts.
     reading_line_placement: bool = False
+    # Face-side placement (placement.PlacementPlanner.plan_fixed_face_side):
+    # the whole block sits beside the speaker's face on the side they face,
+    # holding one position per shot. A template that also has
+    # reading_line_placement uses it by default and can opt out per run
+    # (PipelineConfig.face_side_policy "classic"); otherwise it is the
+    # template's only placement.
+    face_side_placement: bool = False
+    # Portrait face-side only: prefer positions that keep the speaker's body
+    # clear, and fall back to the safe top band instead of covering a person.
+    portrait_person_rescue: bool = False
+    # Treat a person mask with no verified face (masked, helmeted or turned
+    # away) as a head to keep captions off.
+    person_head_avoidance: bool = False
+    # Reading line: hold one position for a whole shot (re-evaluated at cuts),
+    # then keep each shot's held position after the landscape face-side pass
+    # unless its measured box conflicts (PlacementPlanner.hold_shot_placements).
+    hold_position_per_shot: bool = False
     # Readability support (backing/edge) is resolved once per caption block.
     block_readability: bool = False
     # Extra function words that must not end a caption block (speech timing
@@ -138,11 +157,18 @@ class CaptionTemplateSpec:
     scene_accent_band: tuple[float, float, float, float] | None = None
 
 
-LAUNCH_TEMPLATE_IDS = ("redline_kinetic", "sara")
+# Modal verbs and subject pronouns that must not end a spoken caption block.
+SPOKEN_WEAK_BOUNDARY_WORDS = ("will", "would", "can", "could", "should", "must", "might",
+                              "may", "shall", "i", "you", "we", "they", "he", "she", "it's", "i'm")
+
+# Product status (docs/TEMPLATES.md). Final templates are the decided product
+# set; drafts stay selectable for experimentation and may change freely.
+FINAL_TEMPLATE_IDS = ("redline_kinetic", "sara", "ezra", "glow_script", "pastor")
+DRAFT_TEMPLATE_IDS = ("milo",)
+
 TEMPLATE_CATALOG = {
-    name.value: CaptionTemplateSpec(name.value, preset, listed=name.value in LAUNCH_TEMPLATE_IDS)
-    for name, preset in CAPTION_STYLE_PRESETS.items()
-    if name.value in (*LAUNCH_TEMPLATE_IDS, "normal-subtitle")
+    "normal-subtitle": CaptionTemplateSpec(
+        "normal-subtitle", CAPTION_STYLE_PRESETS[CaptionStylePresetName.NORMAL_SUBTITLE]),
 }
 TEMPLATE_CATALOG["redline_kinetic"] = CaptionTemplateSpec(
     "redline_kinetic", CAPTION_STYLE_PRESETS[CaptionStylePresetName.REDLINE_KINETIC], "Redline",
@@ -150,11 +176,10 @@ TEMPLATE_CATALOG["redline_kinetic"] = CaptionTemplateSpec(
     composition=CaptionCompositionPolicy(caption_width_ratio=.38),
     default_placement=PlacementPolicyType.BOTTOM_CENTER_SAFE,
     preferred_regions=("middle-left", "middle-right", "middle-center", "bottom-center"),
-    kinetic_grammar=True, block_readability=True,
+    kinetic_grammar=True, face_side_placement=True, block_readability=True,
     frame_exact_export=True,
     release_hanging_words=True, max_block_words=4,
-    weak_boundary_words=("will", "would", "can", "could", "should", "must", "might",
-                         "may", "shall", "i", "you", "we", "they", "he", "she", "it's", "i'm"),
+    weak_boundary_words=SPOKEN_WEAK_BOUNDARY_WORDS,
     emphasis_threshold=7., emphasis_fraction=.5,
     emphasis_gap_seconds=1.0,
     motion=MotionStylePlan(caption_enter_enabled=False,
@@ -180,6 +205,7 @@ TEMPLATE_CATALOG["sara"] = CaptionTemplateSpec(
     # (.060/.043), both raised 12% for readability (founder 2026-10-24).
     font_height_ratio=.055, landscape_font_height_ratio=.0768, clause_char_limits=(9, 34), balanced_row_width_ratio=.60,
     reading_line_placement=True, reading_line_anchor=("top", .62), hold_gap_seconds=1.,
+    face_side_placement=True, portrait_person_rescue=True,
     frame_exact_export=True,
     block_readability=True,
     emphasis_threshold=11., emphasis_fraction=.5, emphasis_gap_seconds=0.,
@@ -192,14 +218,9 @@ TEMPLATE_CATALOG["sara"] = CaptionTemplateSpec(
         provenance=MotionProvenance(source="preset", reasons=("template:sara",))),
 )
 
-# Final templates added after the original Redline/Sara pair. The two groups
-# stay separate because launch-pair rules (margins, Redline grammar checks)
-# are scoped to LAUNCH_TEMPLATE_IDS; Studio and the CLI offer both alike.
-EXPERIMENTAL_TEMPLATE_IDS = ("milo", "ezra", "glow_script", "pastor")
-
-# Final (tscaps reference recreation). Owner: Milo template thread.
+# Draft (tscaps reference recreation). Owner: Milo template thread.
 # Recreates tscaps templates/milo (MIT): template.json and style.scss at commit
-# 9a34f7e. Status: final.
+# 9a34f7e. Status: draft, outside the decided product set (2026-10-27).
 TEMPLATE_CATALOG["milo"] = CaptionTemplateSpec(
     "milo", CAPTION_STYLE_PRESETS[CaptionStylePresetName.MILO], "Milo",
     version=4, listed=True, max_lines=4, landscape_face_side=True,
@@ -253,15 +274,20 @@ TEMPLATE_CATALOG["ezra"] = CaptionTemplateSpec(
 # Final. Revision 5 sets the yellow headlines in Gill Sans Ultra Bold Condensed (Rahul,
 # 2026-10-30) over Montserrat support, headlines on about one block in three and calm
 # spoken fades.
-TEMPLATE_CATALOG["pastor"] = replace(
-    TEMPLATE_CATALOG["redline_kinetic"], template_id="pastor", label="Pastor",
-    preset=CAPTION_STYLE_PRESETS[CaptionStylePresetName.PASTOR],
-    version=5, palette_id=PaletteId.PASTOR_YELLOW, max_lines=3,
+TEMPLATE_CATALOG["pastor"] = CaptionTemplateSpec(
+    "pastor", CAPTION_STYLE_PRESETS[CaptionStylePresetName.PASTOR], "Pastor",
+    version=5, listed=True, palette_id=PaletteId.PASTOR_YELLOW, max_lines=3,
+    # Redline's spoken block boundaries and emphasis cadence.
+    release_hanging_words=True, max_block_words=4, weak_boundary_words=SPOKEN_WEAK_BOUNDARY_WORDS,
+    emphasis_threshold=7., emphasis_fraction=.5, emphasis_gap_seconds=1.,
+    frame_exact_export=True,
     # Natural word spacing; opacity-only motion cannot collide on overshoot.
     composition=CaptionCompositionPolicy(word_spacing_multiplier=1.),
     default_placement=PlacementPolicyType.MIDDLE_CENTER_SAFE,
     preferred_regions=("middle-center",),
-    kinetic_grammar=False, stressed_headline_grammar=True, block_readability=True,
+    stressed_headline_grammar=True, block_readability=True,
+    # A masked or helmeted person is still a person to avoid.
+    person_head_avoidance=True, hold_position_per_shot=True,
     # Sara's character/scene accent recolors the yellow headline
     # words only (support stays white; yellow is the fallback). Readability
     # is measured over the top reading band, where Pastor's blocks sit.
@@ -306,7 +332,7 @@ TEMPLATE_CATALOG["glow_script"] = CaptionTemplateSpec(
     # speaker's face column at mid height, as the reference; frame-centred
     # without one verified face. Only occupancy conflicts move it.
     reading_line_placement=True, reading_line_anchor=("center", .5), reading_line_face_column=True,
-    landscape_face_side=True, hold_gap_seconds=1.,
+    landscape_face_side=True, portrait_person_rescue=True, hold_gap_seconds=1.,
     frame_exact_export=True,
     # Body and occasional script words fade in over 70 ms.
     motion=MotionStylePlan(caption_enter_enabled=False,
@@ -323,7 +349,7 @@ TEMPLATE_CATALOG["glow_script"] = CaptionTemplateSpec(
 # solo_podcast_short.mp4: every caption on lime cards of one or two words
 # behind the speaker, no subtitle line. Status: CLI only
 # (--caption-style-preset lime_card, CLI_ONLY_TEMPLATE_IDS); deliberately
-# outside EXPERIMENTAL_TEMPLATE_IDS, so Studio does not offer it.
+# outside MANUAL_TEMPLATE_IDS, so Studio does not offer it.
 # Exit: PROMOTE after founder review of the VEED comparison, otherwise DELETE
 # the entry, preset and keyword_card_treatments.
 TEMPLATE_CATALOG["lime_card"] = CaptionTemplateSpec(
@@ -380,8 +406,8 @@ TEMPLATE_CATALOG["normal-subtitle"] = replace(TEMPLATE_CATALOG["normal-subtitle"
 for _template_id in ("sara", "ezra", "glow_script", "pastor"):
     TEMPLATE_CATALOG[_template_id] = replace(TEMPLATE_CATALOG[_template_id], bright_backdrop_shadow=True)
 
-# Every manual template Studio and the CLI offer.
-MANUAL_TEMPLATE_IDS = (*LAUNCH_TEMPLATE_IDS, *EXPERIMENTAL_TEMPLATE_IDS)
+# Every manual template Studio and the CLI offer, in Studio's order.
+MANUAL_TEMPLATE_IDS = ("redline_kinetic", "sara", "milo", "ezra", "glow_script", "pastor")
 
 FALLBACK_TEMPLATE_ID = "normal-subtitle"
 

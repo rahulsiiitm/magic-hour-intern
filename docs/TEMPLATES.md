@@ -1,7 +1,8 @@
 # Current caption templates
 
-NORMAL is a product mode. CREATIVE supports six manual templates, all offered in
-Studio and the CLI. Their base designs are final. Auto Designer is not implemented. Classification supplies context, not manual design selection.
+NORMAL is a product mode. CREATIVE offers six manual templates in Studio and the
+CLI: five final designs (Redline, Sara, Ezra, Glow Script, Pastor) and the Milo
+draft. Auto Designer is not implemented. Classification supplies context, not manual design selection.
 The public renderer-generation selector has been removed.
 
 Manual templates intentionally use their own keyword/emphasis rules and bypass
@@ -17,7 +18,7 @@ for model routing and the expected diagnostics.
 | `milo` | tscaps Milo recreation: Larger Lobster support (solid white) around a solid white Anton anchor keyword; landscape face-side composition | Draft (2026-10-27): moved out of the decided template set; still selectable for experimentation |
 | `ezra` | tscaps Ezra recreation: left-aligned Fraunces lines around one isolated big Fraunces word (one font family); landscape face-side composition | Final: founder readability recommendations addressed and accepted (2026-10-20) |
 | `glow_script` | VEED glow + script word recreation: white Inter Bold line with black halo bloom and legible Dancing Script Bold hero word | Final: revision 2 Dancing Script typography accepted and finalized |
-| `pastor` | Yellow Gill Sans Ultra Bold Condensed headlines on about one block in three over white support, spoken-onset fades | Final: founder readability recommendations addressed and accepted (2026-10-20) |
+| `pastor` | Gill Sans Ultra Bold Condensed headlines on about one block in three, in the character/scene accent with yellow fallback, over white support; spoken-onset fades | Final: revision 5 (Gill Sans headlines, 2026-10-30; license pending) with Sara's character/scene accents (2026-10-31) |
 | `lime_card` | VEED lime card recreation: every caption on lime cards of one or two words behind the speaker, no subtitle line | Experiment, CLI only (`CLI_ONLY_TEMPLATE_IDS`): not in Studio or the HQ integration; founder review against the VEED export pending |
 | `lime_words` | VEED lime words recreation: each block's last word(s) in huge lime capitals behind the speaker, blurring into focus, under small white handwritten lead-in words; no card | Experiment, CLI only (`CLI_ONLY_TEMPLATE_IDS`); founder review against the VEED export pending |
 
@@ -28,9 +29,8 @@ has known unresolved behavior failures. These labels do not certify every input.
 
 `style/template_registry.py` owns identity, revisions, product labels,
 placement vocabulary, composition and motion. `MANUAL_TEMPLATE_IDS` is the one
-list Studio and the CLI offer. The internal split
-into `LAUNCH_TEMPLATE_IDS` (the original Redline/Sara pair) and
-`EXPERIMENTAL_TEMPLATE_IDS` only scopes launch-pair rules such as margins.
+list Studio and the CLI offer, split by status into `FINAL_TEMPLATE_IDS` and
+`DRAFT_TEMPLATE_IDS`.
 `CLI_ONLY_TEMPLATE_IDS` contains experiments reachable only through `--caption-style-preset`.
 Landscape face-side templates are placed by
 the grammar planner `template_adaptation.landscape_face_side_planner` returns,
@@ -42,6 +42,28 @@ specialized treatment modules own measured group planning. The compiler records
 the selected identity/revision in CreativePlan.
 
 Status is documentation, not runtime behavior.
+
+## Reusable template settings
+
+Each behavior is implemented once and switched on per template in its
+`CaptionTemplateSpec` (`style/template_registry.py`) or `CaptionStylePreset`
+(`style/caption_style_presets.py`). No runtime code checks a template's name, so
+giving another template a behavior means setting the field. For example, Pastor
+took Sara's colors by setting `scene_accent=True, character_colors=True`.
+
+| Concern | Setting | Owner module | Used by |
+|---|---|---|---|
+| Character/scene accent color | `scene_accent`, `character_colors`, `scene_accent_band` | `palette/scene_accent.py`, `palette/character_colors.py` | Sara, Pastor |
+| Face-side placement | `face_side_placement`, `portrait_person_rescue` | `placement/placement.py` ([placement settings](PLACEMENT.md#template-placement-settings)) | Redline, Sara (rescue also Glow Script) |
+| Reading line | `reading_line_placement`, `reading_line_anchor`, `hold_position_per_shot`, `person_head_avoidance` | `placement/placement.py` | Sara Classic, Milo, Ezra, Glow Script, Pastor |
+| Landscape beside the speaker | `landscape_face_side` | `style/template_adaptation.py` | Milo, Ezra, Glow Script, Pastor |
+| Bright-background shadow | `bright_backdrop_shadow` | `style/readability.py` | Sara, Ezra, Glow Script, Pastor |
+| Readability device | preset `large_display`, `no_edge_stroke`, `authored_readability` | `style/visual_style_plan.py` | Redline/Pastor; Sara/Milo; Sara/Milo/Glow Script |
+| Keyframe motion | `keyframe_motion` | `motion/keyframe_motion.py` | Milo, Ezra, Pastor |
+| Text grammar (one per template) | `kinetic_grammar`, `stressed_headline_grammar`, `anchor_word_grammar`, `isolated_word_grammar`, `script_word_grammar`, `balanced_row_width_ratio`, `background_card` | `style/*_treatments.py` | Redline, Pastor, Milo, Ezra, Glow Script, Sara, lime experiments |
+
+A text grammar defines a template's look. Placement, color and readability
+settings combine freely with any grammar.
 
 **Bright-background shadow.** Sara, Glow Script, Ezra and Pastor keep their
 authored look except where a caption block sits on bright pixels (median
@@ -273,12 +295,11 @@ curly apostrophes/quotes, ellipses and em dashes (display only).
 220, offset 0.035em, blur 0.065em). Revision 4 recolors selected accent words;
 Champagne Gold remains the preset and fallback color.
 
-**Color acceptance status.** Revision 4 remains under review. Hand-only
-regions can acquire a character color, and the same animated lead can split
-into different identities across shots. Conflicting voice associations can
-also leave a visible colored speaker on gold. Cross-video identity accuracy
-remains an acceptance requirement; the accepted revision 3 typography is
-unchanged.
+**Color acceptance status.** Revision 4 color attribution was accepted on
+2026-10-29 (see the status table). Known limitations: hand-only regions can
+acquire a character color, the same animated lead can split into different
+identities across shots, and conflicting voice associations can leave a
+visible colored speaker on gold.
 
 **Character and scene accent (revision 4).** Accent words take the color of
 the character who speaks the block, else of the block's shot. Characters
@@ -444,10 +465,10 @@ otherwise 1 s past its last word (`gap_free`). Word timestamps never change.
 
 **Placement.** The text box's top edge sits at 62% of frame height,
 horizontally centered (the reference alignment); this is Sara Classic, selected
-with `--sara-placement-policy classic`. Revision 2 defaults automatic creative
-Sara (CLI and Studio) to face-side placement, which moves the complete Sara
-composition beside a reliable face, using Redline revision 8's facing-side,
-lip-height and tracking/reset policy. Font, shadow, 160ms fades, emphasis, rows
+with `--face-side-policy classic`. Revision 2 defaults automatic creative
+Sara (CLI and Studio) to face-side placement (`face_side_placement`), which
+moves the complete Sara composition beside a reliable face with the same
+face-side planner as Redline: facing-side, lip-height and tracking/reset policy. Font, shadow, 160ms fades, emphasis, rows
 and scales remain authored; side fit never resizes or reflows. If any block in
 the tracking epoch cannot fit, the epoch holds safe bottom-center. The
 side pocket is measured from the held face's envelope; secondary
@@ -462,8 +483,9 @@ without a reliable face record `no-reliable-face`.
 
 **Portrait person rescue.** In portrait, a Sara or Glow Script block that cannot
 sit beside the face may search the full safe height, including above the heads,
-rather than only the lower band from 55% down (`PlacementPlanner(portrait_person_rescue=True)`,
-passed for Sara face-side and `plan_script_word_face_side`). Positions whose box covers at least 15% person
+rather than only the lower band from 55% down (template setting
+`portrait_person_rescue`, passed to `PlacementPlanner` for face-side placement and
+`plan_script_word_face_side`). Positions whose box covers at least 15% person
 mask (`PORTRAIT_RESCUE_PERSON_COVER`) in any sampled frame are tried last, so
 captions move up or down off bodies as well as faces. When no body-clear
 position verifies, the face-only search applies unchanged, still ranked from the
@@ -768,7 +790,7 @@ founder review found distracting and flash-like.
   the face: a block spanning a cut from a shot whose burned-in text forbids
   every lower position keeps the clear top line even if it covers the face
   after the cut.
-- Faceless people (`PlacementPlanner(person_head_avoidance=True)`, Pastor
+- Faceless people (template setting `person_head_avoidance`, Pastor
   only, both orientations): a masked, helmeted or dark-silhouette person is
   still a person. Each person-mask component holding no confident face
   protects its top 40% (`PERSON_HEAD_SHARE`, never taller than the component

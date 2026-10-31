@@ -261,9 +261,10 @@ def _default_font_path() -> str:
     ),
 )
 @click.version_option(__version__, prog_name="magic-hour-subtitles")
-@click.option("--sara-placement-policy", type=click.Choice(["classic", "face-side"]), default=None,
-              help="Sara only: face-side (default for automatic creative Sara) uses Redline face-relative "
-                   "placement without changing typography; classic keeps the centered reading line.")
+@click.option("--face-side-policy", type=click.Choice(["classic", "face-side"]), default=None,
+              help="Templates with both face-side and reading-line placement (Sara): face-side "
+                   "(default for automatic creative runs) places each block beside the speaker's face "
+                   "without changing typography; classic keeps the template's reading line.")
 @click.option("--placement-engine", type=click.Choice(["legacy", "spatiotemporal"]), default="legacy", show_default=True,
               help="Opt in to measured spatiotemporal placement; NORMAL keeps its existing route.")
 @click.option("--placement-selector", type=click.Choice(["greedy", "temporal"]), default="temporal", show_default=True)
@@ -298,7 +299,7 @@ def main(
     no_highlight: bool,
     dynamic_captions: bool,
     smart_placement: bool | None,
-    sara_placement_policy: str | None,
+    face_side_policy: str | None,
     content_category: str | None,
     content_format: str | None,
     auto_classify_content: bool,
@@ -333,7 +334,7 @@ def main(
     from magic_hour_subtitles._4_layout.layout import resolve_visual_config
     from magic_hour_subtitles.core.models import LayoutConfig, PipelineConfig, StyleConfig, VisionConfig
     from .pipeline import run_pipeline
-    from magic_hour_subtitles._3_creative.style.presets import resolve_preset
+    from magic_hour_subtitles._3_creative.style.platform_presets import resolve_preset
     from magic_hour_subtitles.core.contracts import CaptionStyleMode
 
     _show_run_diagnostics()
@@ -487,7 +488,7 @@ def main(
         content_classifier_mode=content_classifier_mode,
         podcast_format=podcast_format,
         caption_style_preset=caption_style_preset,
-        sara_placement_policy=sara_placement_policy,
+        face_side_policy=face_side_policy,
         platform=preset,
         subtitle_mode=subtitle_mode,
         placement_engine=placement_engine,
