@@ -13,8 +13,8 @@ from magic_hour_subtitles._3_creative.typography.font_profiles import FontCatego
 from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_config
 from magic_hour_subtitles.core.models import Caption, LayoutConfig, StyleConfig, VideoInfo, Word
 from magic_hour_subtitles._5_render.renderer import SubtitleRenderer
-from magic_hour_subtitles._3_creative.style.style_profiles import PlacementPolicyType, StyleFamily, StyleProfile
-from magic_hour_subtitles._3_creative.style.styles import apply_style_profile
+from magic_hour_subtitles._3_creative.style.content_style_policies import PlacementPolicyType, StyleFamily, StyleProfile
+from magic_hour_subtitles._3_creative.style.renderer_style_defaults import apply_style_profile
 from magic_hour_subtitles.core.contracts import CaptionStyleMode
 
 

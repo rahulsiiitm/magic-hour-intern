@@ -8,7 +8,7 @@ from unittest.mock import patch
 from magic_hour_subtitles.core.models import LayoutConfig, PipelineConfig, StyleConfig, VideoInfo, Word
 from magic_hour_subtitles.pipeline import run_pipeline
 from magic_hour_subtitles.core.contracts import CaptionStyleMode
-from magic_hour_subtitles._3_creative.style.style_profiles import (
+from magic_hour_subtitles._3_creative.style.content_style_policies import (
     ContentCategory,
     PodcastFormat,
     resolve_caption_behavior_policy,

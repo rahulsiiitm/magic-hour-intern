@@ -11,7 +11,7 @@ from magic_hour_subtitles._3_creative.style.platform_presets import (
     resolve_preset,
 )
 from magic_hour_subtitles.core.contracts import CaptionStyleMode
-from magic_hour_subtitles._3_creative.style.style_resolver import (
+from magic_hour_subtitles._3_creative.style.style_behavior import (
     renderer_mode_identifier,
     resolve_pipeline_style,
     resolve_style_behavior,

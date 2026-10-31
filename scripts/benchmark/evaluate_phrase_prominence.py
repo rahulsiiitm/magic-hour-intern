@@ -38,7 +38,7 @@ from magic_hour_subtitles._3_creative.semantics.phrase_prominence import (
     resolve_caption_phrase_prominence,
     resolve_phrase_prominence,
 )
-from magic_hour_subtitles._3_creative.style.style_profiles import ContentCategory
+from magic_hour_subtitles._3_creative.style.content_style_policies import ContentCategory
 from magic_hour_subtitles.core.models import Caption, CaptionPlan, Word
 
 

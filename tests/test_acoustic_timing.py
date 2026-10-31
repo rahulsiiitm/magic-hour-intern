@@ -21,7 +21,7 @@ from magic_hour_subtitles.core.models import Caption, FontRole, LayoutConfig, Pi
 from magic_hour_subtitles._2_speech.alignment import (_align_drift_guarded, _align_emissions, _alignment_text,
                                     _audio_time_offset, _ctc_path, _refine_onsets_after_pauses, _decoder_onsets)
 from magic_hour_subtitles.pipeline import run_pipeline
-from magic_hour_subtitles._3_creative.style.styles import resolve_dynamic_style
+from magic_hour_subtitles._3_creative.style.renderer_style_defaults import resolve_dynamic_style
 from magic_hour_subtitles._2_speech.transcription import _transcribe_with_model, transcribe
 from magic_hour_subtitles.core.contracts import CaptionStyleMode
 

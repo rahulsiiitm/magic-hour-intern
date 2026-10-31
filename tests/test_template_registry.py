@@ -15,7 +15,7 @@ from magic_hour_subtitles._1_understanding.content_profile import (
     SpeakerMode,
 )
 from magic_hour_subtitles._3_creative.semantics.creative_profile import VisualCharacter, VisualDensity
-from magic_hour_subtitles._3_creative.style.style_profiles import ContentCategory
+from magic_hour_subtitles._3_creative.style.content_style_policies import ContentCategory
 from magic_hour_subtitles._3_creative.style.template_registry import resolve_production_template, TEMPLATE_CATALOG
 
 

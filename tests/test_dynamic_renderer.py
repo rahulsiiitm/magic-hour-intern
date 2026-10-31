@@ -21,7 +21,7 @@ from magic_hour_subtitles.core.models import (Caption, FontRole, LayoutConfig, P
 from magic_hour_subtitles.pipeline import run_pipeline, _validate_state_coverage
 from magic_hour_subtitles._5_render.renderer import SubtitleRenderer
 from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
-from magic_hour_subtitles._3_creative.style.styles import DYNAMIC_STYLE_DEFAULTS, get_word_font_role
+from magic_hour_subtitles._3_creative.style.renderer_style_defaults import DYNAMIC_STYLE_DEFAULTS, get_word_font_role
 from magic_hour_subtitles._3_creative.typography.typography import (FONT_REGISTRY, FontPair, measure_text, measure_word,
                                             resolve_font_pair)
 from scripts.benchmark.generate_reference_outputs import build_config, generate

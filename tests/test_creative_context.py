@@ -16,7 +16,7 @@ from magic_hour_subtitles._3_creative.creative_context import (
     CreativeContext,
 )
 from magic_hour_subtitles._3_creative.semantics.creative_profile import VisualCharacter, VisualDensity
-from magic_hour_subtitles._3_creative.style.style_profiles import SubtitleMode
+from magic_hour_subtitles._3_creative.style.content_style_policies import SubtitleMode
 from magic_hour_subtitles.core.models import (
     LayoutConfig,
     PipelineConfig,

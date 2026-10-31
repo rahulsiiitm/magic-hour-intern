@@ -9,7 +9,7 @@ from .keyword_card_treatments import LIME_CARD, LIME_WORDS, BackgroundCardStyle
 from magic_hour_subtitles._4_layout.caption_composition import CaptionCompositionPolicy
 from ..palette.palette_registry import PaletteId
 from ..motion.motion_style_plan import MotionStylePlan, MotionProvenance
-from .style_profiles import PlacementPolicyType
+from .content_style_policies import PlacementPolicyType
 from ..._1_understanding.content_profile import ContentStyleProfile
 from magic_hour_subtitles.core.contracts import PodcastFormat
 
@@ -142,7 +142,9 @@ class CaptionTemplateSpec:
     # existing template unchanged.
     background_card: BackgroundCardStyle | None = None
     # Black glow and stronger shadow on blocks over bright backgrounds
-    # (readability.apply_bright_backdrop_shadow). False keeps the authored look.
+    # (readability.apply_bright_backdrop_shadow), for white text without a
+    # heavy authored shadow. False keeps the authored look (Redline's heavy
+    # shadow and Milo's blend already separate on white).
     bright_backdrop_shadow: bool = False
     # Accent words take each shot's dominant vivid hue
     # (palette.scene_accent); the preset accent remains the fallback.
@@ -155,6 +157,24 @@ class CaptionTemplateSpec:
     # Frame band (left, top, right, bottom fractions) whose luma the scene
     # accent must read against. None keeps palette.scene_accent.CAPTION_BAND.
     scene_accent_band: tuple[float, float, float, float] | None = None
+    # Each spoken phrase's accent is its measured acoustic stress winner
+    # (semantics.acoustic_phrase_stress), not the lexical keyword ranking.
+    acoustic_phrase_stress: bool = False
+    # Final geometry approval keeps the grammar's sealed per-word sizes and
+    # fits only the rest of the block.
+    sealed_word_sizes: bool = False
+    # Portrait: the block may span the whole platform-safe width instead of
+    # the wider generic portrait margin.
+    portrait_full_safe_width: bool = False
+    # Portrait as well as landscape: the grammar's face-side composition
+    # planner (template_adaptation.landscape_face_side_planner) runs.
+    portrait_face_side: bool = False
+    # Behind-subject: only HERO blocks with confident person evidence may sit
+    # behind the speaker (placement.occlusion_policy.gate_hero_only_occlusion).
+    behind_subject_hero_only: bool = False
+    # Keyframe entrance mirrored for a block right of the face, so it never
+    # slides across the speaker.
+    mirror_entrance_beside_face: bool = False
 
 
 # Modal verbs and subject pronouns that must not end a spoken caption block.
@@ -177,6 +197,7 @@ TEMPLATE_CATALOG["redline_kinetic"] = CaptionTemplateSpec(
     default_placement=PlacementPolicyType.BOTTOM_CENTER_SAFE,
     preferred_regions=("middle-left", "middle-right", "middle-center", "bottom-center"),
     kinetic_grammar=True, face_side_placement=True, block_readability=True,
+    acoustic_phrase_stress=True, behind_subject_hero_only=True,
     frame_exact_export=True,
     release_hanging_words=True, max_block_words=4,
     weak_boundary_words=SPOKEN_WEAK_BOUNDARY_WORDS,
@@ -207,7 +228,7 @@ TEMPLATE_CATALOG["sara"] = CaptionTemplateSpec(
     reading_line_placement=True, reading_line_anchor=("top", .62), hold_gap_seconds=1.,
     face_side_placement=True, portrait_person_rescue=True,
     frame_exact_export=True,
-    block_readability=True,
+    block_readability=True, bright_backdrop_shadow=True,
     emphasis_threshold=11., emphasis_fraction=.5, emphasis_gap_seconds=0.,
     motion=MotionStylePlan(caption_enter_enabled=False,
         caption_enter_scale_start=1., caption_enter_y_offset_ratio=0.,
@@ -230,7 +251,7 @@ TEMPLATE_CATALOG["milo"] = CaptionTemplateSpec(
     preferred_regions=("middle-center", "bottom-center"),
     # Phone-readable support; the Anton anchor keeps its relative hierarchy.
     font_height_ratio=.05, landscape_font_height_ratio=.067,
-    clause_char_limits=(0, 24), max_block_words=4, anchor_word_grammar=True,
+    clause_char_limits=(0, 24), max_block_words=4, anchor_word_grammar=True, sealed_word_sizes=True,
     # The segment box (with its .1em top padding) starts at 60% of the height;
     # the planner anchors the first row's line box, .1 x 3.5% lower.
     reading_line_placement=True, reading_line_anchor=("top", .6035), hold_gap_seconds=1.,
@@ -259,7 +280,8 @@ TEMPLATE_CATALOG["ezra"] = CaptionTemplateSpec(
     # 5% / 6.7% (founder 2026-10-24); size and weight carry the emphasis.
     font_height_ratio=.056, landscape_font_height_ratio=.075,
     clause_char_limits=(6, 35), sentence_boundaries_only=True,
-    isolated_word_grammar=True,
+    isolated_word_grammar=True, sealed_word_sizes=True, mirror_entrance_beside_face=True,
+    bright_backdrop_shadow=True,
     # Segment box top-left at 6% of the width and 55% of the height.
     reading_line_placement=True, reading_line_anchor=("top", .55), reading_line_left=.06,
     hold_gap_seconds=1., frame_exact_export=True, keyframe_motion="ezra_entrance",
@@ -285,7 +307,8 @@ TEMPLATE_CATALOG["pastor"] = CaptionTemplateSpec(
     composition=CaptionCompositionPolicy(word_spacing_multiplier=1.),
     default_placement=PlacementPolicyType.MIDDLE_CENTER_SAFE,
     preferred_regions=("middle-center",),
-    stressed_headline_grammar=True, block_readability=True,
+    stressed_headline_grammar=True, block_readability=True, bright_backdrop_shadow=True,
+    acoustic_phrase_stress=True, sealed_word_sizes=True, portrait_full_safe_width=True,
     # A masked or helmeted person is still a person to avoid.
     person_head_avoidance=True, hold_position_per_shot=True,
     # Sara's character/scene accent recolors the yellow headline
@@ -326,7 +349,8 @@ TEMPLATE_CATALOG["glow_script"] = CaptionTemplateSpec(
     # Portrait: 4.5% reads at phone size; long lines wrap into two rows.
     font_height_ratio=.045, landscape_font_height_ratio=.067,
     # Phrase/punctuation blocks of at most 5 words on one line.
-    clause_char_limits=(0, 26), max_block_words=5, script_word_grammar=True,
+    clause_char_limits=(0, 26), max_block_words=5, script_word_grammar=True, portrait_face_side=True,
+    bright_backdrop_shadow=True,
     # Landscape: beside the speaker's face (Sara/Redline face-side policy),
     # else the frame-centred line at mid height. Portrait: the line over the
     # speaker's face column at mid height, as the reference; frame-centred
@@ -399,12 +423,6 @@ CLI_ONLY_TEMPLATE_IDS = ("lime_card", "lime_words")
 # frame watched inline on a phone is about 219pt tall).
 TEMPLATE_CATALOG["normal-subtitle"] = replace(TEMPLATE_CATALOG["normal-subtitle"], label="Normal", version=2,
                                               font_height_ratio=.05, landscape_font_height_ratio=.067)
-
-# White-text templates without a heavy authored shadow get a dark backdrop on
-# bright frames. Redline (red, heavy shadow) and Milo (the blend turns dark on
-# white) already separate there.
-for _template_id in ("sara", "ezra", "glow_script", "pastor"):
-    TEMPLATE_CATALOG[_template_id] = replace(TEMPLATE_CATALOG[_template_id], bright_backdrop_shadow=True)
 
 # Every manual template Studio and the CLI offer, in Studio's order.
 MANUAL_TEMPLATE_IDS = ("redline_kinetic", "sara", "milo", "ezra", "glow_script", "pastor")

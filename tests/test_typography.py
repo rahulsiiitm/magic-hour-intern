@@ -15,7 +15,7 @@ from magic_hour_subtitles.core.models import (
     StyleConfig, VideoInfo, Word,
 )
 from magic_hour_subtitles._5_render.renderer import SubtitleRenderer
-from magic_hour_subtitles._3_creative.style.styles import POLISHED_STYLE_DEFAULTS, resolve_style_fonts
+from magic_hour_subtitles._3_creative.style.renderer_style_defaults import POLISHED_STYLE_DEFAULTS, resolve_style_fonts
 from magic_hour_subtitles._3_creative.typography.typography import (
     FONT_REGISTRY, FONT_PAIRS, FontPair, resolve_font_pair,
 )

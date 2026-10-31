@@ -32,7 +32,7 @@ from magic_hour_subtitles._3_creative.semantics.creative_profile import (
     VisualDensity,
 )
 from magic_hour_subtitles.core.models import Word
-from magic_hour_subtitles._3_creative.style.style_profiles import ContentCategory, MotionIntensity
+from magic_hour_subtitles._3_creative.style.content_style_policies import ContentCategory, MotionIntensity
 
 
 def timed_words(count, duration):

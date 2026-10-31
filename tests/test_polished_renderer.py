@@ -18,7 +18,7 @@ from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_c
 from magic_hour_subtitles.core.models import Caption, FontRole, LayoutConfig, PipelineConfig, StyleConfig, VideoInfo, Word
 from magic_hour_subtitles.pipeline import run_pipeline
 from magic_hour_subtitles._5_render.renderer import SubtitleRenderer
-from magic_hour_subtitles._3_creative.style.styles import EDITORIAL_STYLE_DEFAULTS, POLISHED_STYLE_DEFAULTS, get_word_font_role
+from magic_hour_subtitles._3_creative.style.renderer_style_defaults import EDITORIAL_STYLE_DEFAULTS, POLISHED_STYLE_DEFAULTS, get_word_font_role
 from scripts.benchmark.generate_reference_outputs import build_config, generate
 from scripts.benchmark.evaluate_benchmarks import evaluate
 from magic_hour_subtitles.core.contracts import CaptionStyleMode

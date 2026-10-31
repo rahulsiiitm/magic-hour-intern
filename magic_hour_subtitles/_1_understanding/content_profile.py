@@ -23,7 +23,7 @@ from magic_hour_subtitles.core.models import Word
 
 if TYPE_CHECKING:
     from magic_hour_subtitles._3_creative.semantics.creative_profile import CreativeProfile, Mood, VisualCharacter, VisualDensity
-    from magic_hour_subtitles._3_creative.style.style_profiles import MotionIntensity
+    from magic_hour_subtitles._3_creative.style.content_style_policies import MotionIntensity
 
 
 PROFILE_SCHEMA_VERSION = 2
@@ -302,7 +302,7 @@ def _speaker_mode(speaker_count: int | None, overlapping_speech: bool | None) ->
 
 
 def _edit_energy(creative: CreativeProfile) -> EditEnergy:
-    from magic_hour_subtitles._3_creative.style.style_profiles import MotionIntensity
+    from magic_hour_subtitles._3_creative.style.content_style_policies import MotionIntensity
     return {
         MotionIntensity.LOW: EditEnergy.LOW,
         MotionIntensity.MODERATE: EditEnergy.MEDIUM,
@@ -514,8 +514,8 @@ def __getattr__(name: str):
         from magic_hour_subtitles._3_creative.semantics import creative_profile
         return getattr(creative_profile, name)
     if name == "MotionIntensity":
-        from magic_hour_subtitles._3_creative.style import style_profiles
-        return getattr(style_profiles, name)
+        from magic_hour_subtitles._3_creative.style import content_style_policies
+        return getattr(content_style_policies, name)
     if name == "_MOOD_TONES":
         return _get_mood_tones()
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

@@ -31,7 +31,7 @@ from magic_hour_subtitles._3_creative.style.caption_style_presets import (
     caption_style_preset_metadata,
     resolve_caption_style_preset,
 )
-from magic_hour_subtitles._3_creative.style.style_profiles import ContentCategory, PodcastFormat, resolve_podcast_format
+from magic_hour_subtitles._3_creative.style.content_style_policies import ContentCategory, PodcastFormat, resolve_podcast_format
 from magic_hour_subtitles._3_creative.typography.typography import (
     FONT_REGISTRY,
     FontPair,

@@ -8,9 +8,9 @@ from enum import Enum
 from ..typography.font_profiles import FontCategory, resolve_font_profile
 from ..palette.palette_registry import PaletteId, resolve_palette
 from magic_hour_subtitles.core.models import StyleConfig
-from .style_profiles import StyleFamily
+from .content_style_policies import StyleFamily
 from magic_hour_subtitles.core.contracts import CaptionStyleMode
-from .styles import DYNAMIC_STYLE_DEFAULTS, resolve_style_fonts
+from .renderer_style_defaults import DYNAMIC_STYLE_DEFAULTS, resolve_style_fonts
 from ..typography.typography import FONT_REGISTRY, FontPair, resolve_font_pair
 
 

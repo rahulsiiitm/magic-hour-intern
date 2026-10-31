@@ -144,7 +144,7 @@ def resolve_motion_style_plan(
     """
     # Load style defaults after the motion contracts are defined; the template
     # registry constructs MotionStylePlans while the style package initializes.
-    from ..style.styles import DYNAMIC_STYLE_DEFAULTS
+    from ..style.renderer_style_defaults import DYNAMIC_STYLE_DEFAULTS
 
     definition = DYNAMIC_STYLE_DEFAULTS
 

@@ -11,7 +11,7 @@ from magic_hour_subtitles._3_creative.typography.font_profiles import (
     FontCategory,
     resolve_font_profile,
 )
-from magic_hour_subtitles._3_creative.style.style_profiles import (
+from magic_hour_subtitles._3_creative.style.content_style_policies import (
     STYLE_FAMILY_FONT_CATEGORIES,
     StyleFamily,
     default_font_category,

@@ -43,9 +43,9 @@ from magic_hour_subtitles._3_creative.semantics.phrase_prominence import (
     resolve_caption_phrase_prominence,
     resolve_phrase_prominence,
 )
-from magic_hour_subtitles._3_creative.style.style_profiles import ContentCategory
-from magic_hour_subtitles._3_creative.style.styles import DYNAMIC_STYLE_DEFAULTS, FontRole
-from magic_hour_subtitles._3_creative.style.style_resolver import resolve_pipeline_style
+from magic_hour_subtitles._3_creative.style.content_style_policies import ContentCategory
+from magic_hour_subtitles._3_creative.style.renderer_style_defaults import DYNAMIC_STYLE_DEFAULTS, FontRole
+from magic_hour_subtitles._3_creative.style.style_behavior import resolve_pipeline_style
 from magic_hour_subtitles.core.contracts import CaptionStyleMode
 from magic_hour_subtitles._3_creative.style.caption_style_presets import apply_caption_style_preset, resolve_caption_style_preset, CaptionStylePresetName
 from magic_hour_subtitles._3_creative.typography.typography import FONT_REGISTRY, FONT_PAIRS

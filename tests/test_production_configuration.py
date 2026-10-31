@@ -25,7 +25,7 @@ from magic_hour_subtitles.core.models import (
 )
 from magic_hour_subtitles.pipeline import run_pipeline
 from magic_hour_subtitles.core.contracts import CaptionStyleMode
-from magic_hour_subtitles._3_creative.style.style_resolver import (
+from magic_hour_subtitles._3_creative.style.style_behavior import (
     resolve_pipeline_style,
 )
 from scripts.benchmark.generate_reference_outputs import build_config as build_benchmark_config

@@ -21,8 +21,8 @@ from magic_hour_subtitles._1_understanding.content_classification import (
 )
 from magic_hour_subtitles.core.models import LayoutConfig, PipelineConfig, StyleConfig, VideoInfo, Word
 from magic_hour_subtitles.pipeline import run_pipeline
-from magic_hour_subtitles._3_creative.style.style_profiles import ContentCategory, StyleFamily
-from magic_hour_subtitles._3_creative.style.style_profiles import resolve_style_profile
+from magic_hour_subtitles._3_creative.style.content_style_policies import ContentCategory, StyleFamily
+from magic_hour_subtitles._3_creative.style.content_style_policies import resolve_style_profile
 from magic_hour_subtitles._3_creative.typography.typography import FONT_REGISTRY
 from magic_hour_subtitles.core.contracts import CaptionStyleMode
 

@@ -18,7 +18,7 @@ from magic_hour_subtitles.core.models import (
     PlacementPlan,
     VideoInfo,
 )
-from ..style.style_profiles import (
+from ..style.content_style_policies import (
     CaptionBehaviorPolicy,
     CaptionStability,
     PlacementPolicyType,

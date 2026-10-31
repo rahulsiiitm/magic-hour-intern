@@ -17,7 +17,7 @@ from magic_hour_subtitles.core.models import (
     Word,
 )
 from magic_hour_subtitles._5_render.renderer import SubtitleRenderer
-from magic_hour_subtitles._3_creative.style.styles import resolve_dynamic_style
+from magic_hour_subtitles._3_creative.style.renderer_style_defaults import resolve_dynamic_style
 from magic_hour_subtitles.core.contracts import CaptionStyleMode
 
 

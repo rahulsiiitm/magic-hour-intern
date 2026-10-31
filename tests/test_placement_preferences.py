@@ -19,7 +19,7 @@ from magic_hour_subtitles._3_creative.placement.placement import (
     PlacementPlanner,
     resolve_placement_preference,
 )
-from magic_hour_subtitles._3_creative.style.style_profiles import (
+from magic_hour_subtitles._3_creative.style.content_style_policies import (
     CaptionStability,
     ContentCategory,
     resolve_caption_behavior_policy,

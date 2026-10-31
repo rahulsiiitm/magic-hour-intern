@@ -32,7 +32,7 @@ from . import __version__
 from magic_hour_subtitles._3_creative.style.caption_style_presets import CaptionStylePresetName
 from magic_hour_subtitles._3_creative.style.template_registry import TEMPLATE_CATALOG
 from magic_hour_subtitles._1_understanding.content_profile import ContentFormat
-from magic_hour_subtitles._3_creative.style.style_profiles import ContentCategory, PodcastFormat
+from magic_hour_subtitles._3_creative.style.content_style_policies import ContentCategory, PodcastFormat
 from magic_hour_subtitles._3_creative.typography.typography import FONTS_DIR
 
 console = Console()
@@ -268,7 +268,6 @@ def _default_font_path() -> str:
 @click.option("--placement-engine", type=click.Choice(["legacy", "spatiotemporal"]), default="legacy", show_default=True,
               help="Opt in to measured spatiotemporal placement; NORMAL keeps its existing route.")
 @click.option("--placement-selector", type=click.Choice(["greedy", "temporal"]), default="temporal", show_default=True)
-@click.option("--experimental-portrait-candidates", is_flag=True, help="Evaluation only: permit non-upper portrait side/relational proposals.")
 @click.option("--vision-cache-dir", type=click.Path(file_okay=False, path_type=Path), default=None,
               help="Frame-analysis cache directory (or MAGIC_HOUR_VISION_CACHE_DIR).")
 def main(
@@ -322,7 +321,6 @@ def main(
     subtitle_mode: str,
     placement_engine: str,
     placement_selector: str,
-    experimental_portrait_candidates: bool,
     vision_cache_dir: Path | None,
 ) -> None:
     """Generate animated subtitles for a video.
@@ -493,7 +491,6 @@ def main(
         subtitle_mode=subtitle_mode,
         placement_engine=placement_engine,
         placement_selector=placement_selector,
-        experimental_portrait_candidates=experimental_portrait_candidates,
     )
 
     # -- Pipeline ---------------------------------------------------

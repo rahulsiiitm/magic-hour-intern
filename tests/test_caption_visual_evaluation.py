@@ -21,7 +21,7 @@ from magic_hour_subtitles.core.models import (
     VideoInfo,
     Word,
 )
-from magic_hour_subtitles._3_creative.style.style_profiles import ContentCategory
+from magic_hour_subtitles._3_creative.style.content_style_policies import ContentCategory
 from magic_hour_subtitles.core.contracts import CaptionStyleMode
 from scripts.benchmark.evaluate_caption_visuals import (
     RenderSpec,
@@ -50,7 +50,7 @@ def _sample(path: Path, *, sample_id: str = "sample") -> VisualSample:
 
 def _diagnostics(category: ContentCategory = ContentCategory.TALKING_HEAD) -> PipelineDiagnostics:
     from magic_hour_subtitles._3_creative.placement.placement import resolve_placement_preference
-    from magic_hour_subtitles._3_creative.style.style_profiles import resolve_caption_behavior_policy
+    from magic_hour_subtitles._3_creative.style.content_style_policies import resolve_caption_behavior_policy
 
     word = Word("hello", 0.0, 1.0)
     caption = Caption([word])

@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 
 from magic_hour_subtitles._3_creative.semantics.creative_profile import *
-from magic_hour_subtitles._3_creative.style.style_library import *
+from magic_hour_subtitles._3_creative.style.approved_creative_styles import *
 from magic_hour_subtitles._1_understanding.analysis_cache import build_analysis_manifest
 from magic_hour_subtitles.core.models import (Caption, FrameAnalysis, PipelineConfig, LayoutConfig, StyleConfig,
                                         VideoInfo, FontRole)
@@ -17,7 +17,7 @@ from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_c
 from magic_hour_subtitles.pipeline import run_pipeline
 from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
 from magic_hour_subtitles._5_render.renderer import SubtitleRenderer
-from magic_hour_subtitles._3_creative.style.styles import get_word_font_role
+from magic_hour_subtitles._3_creative.style.renderer_style_defaults import get_word_font_role
 from magic_hour_subtitles._3_creative.typography.typography import FONT_REGISTRY
 from magic_hour_subtitles.core.contracts import CaptionStyleMode
 

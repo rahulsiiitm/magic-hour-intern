@@ -54,12 +54,15 @@ took Sara's colors by setting `scene_accent=True, character_colors=True`.
 | Concern | Setting | Owner module | Used by |
 |---|---|---|---|
 | Character/scene accent color | `scene_accent`, `character_colors`, `scene_accent_band` | `palette/scene_accent.py`, `palette/character_colors.py` | Sara, Pastor |
+| Accent by spoken stress | `acoustic_phrase_stress` | `semantics/acoustic_phrase_stress.py` | Redline, Pastor |
 | Face-side placement | `face_side_placement`, `portrait_person_rescue` | `placement/placement.py` ([placement settings](PLACEMENT.md#template-placement-settings)) | Redline, Sara (rescue also Glow Script) |
-| Reading line | `reading_line_placement`, `reading_line_anchor`, `hold_position_per_shot`, `person_head_avoidance` | `placement/placement.py` | Sara Classic, Milo, Ezra, Glow Script, Pastor |
-| Landscape beside the speaker | `landscape_face_side` | `style/template_adaptation.py` | Milo, Ezra, Glow Script, Pastor |
+| Reading line | `reading_line_placement`, `reading_line_anchor`, `hold_position_per_shot`, `person_head_avoidance`, `portrait_full_safe_width` | `placement/placement.py`, `style/template_adaptation.py` | Sara Classic, Milo, Ezra, Glow Script, Pastor |
+| Grammar composition beside the speaker | `landscape_face_side`, `portrait_face_side` | `style/template_adaptation.py` | Milo, Ezra, Glow Script, Pastor (portrait too: Glow Script) |
+| Behind-subject | `behind_subject_hero_only` | `placement/occlusion_policy.py` | Redline |
+| Final fit keeps authored word sizes | `sealed_word_sizes` | `planning/creative_plan_compiler.py` | Milo, Ezra, Pastor |
 | Bright-background shadow | `bright_backdrop_shadow` | `style/readability.py` | Sara, Ezra, Glow Script, Pastor |
 | Readability device | preset `large_display`, `no_edge_stroke`, `authored_readability` | `style/visual_style_plan.py` | Redline/Pastor; Sara/Milo; Sara/Milo/Glow Script |
-| Keyframe motion | `keyframe_motion` | `motion/keyframe_motion.py` | Milo, Ezra, Pastor |
+| Keyframe motion | `keyframe_motion`, `mirror_entrance_beside_face` | `motion/keyframe_motion.py` | Milo, Ezra, Pastor (mirrored: Ezra) |
 | Text grammar (one per template) | `kinetic_grammar`, `stressed_headline_grammar`, `anchor_word_grammar`, `isolated_word_grammar`, `script_word_grammar`, `balanced_row_width_ratio`, `background_card` | `style/*_treatments.py` | Redline, Pastor, Milo, Ezra, Glow Script, Sara, lime experiments |
 
 A text grammar defines a template's look. Placement, color and readability
@@ -126,7 +129,7 @@ their appearance can differ.
 
 ## Redline production typography, placement and focus
 
-Revision 8 places captions beside the speaker on the side they face, at lip
+Redline places captions beside the speaker on the side they face, at lip
 level (a speech-bubble feel), held for the shot, in the cinematic style of the reference
 (`assets/inputs/f1_cinematic_editorial_reference.mp4`): short 1-4 word groups,
 rare red landing words, clean type with a soft shadow and no outline. Historical sealed plans retain their approved appearance.
@@ -134,12 +137,11 @@ Reproduce current windows with `scripts/benchmark/evaluate_template_windows.py`.
 
 **Typography.** Genuine bundled Helvetica Now Display ExtraBold (800) for every
 word; support/key contrast comes from size and white/red color, not font
-substitution, synthetic bold or stretching. Base size is 1.45x the profile size
-(1.30x until 2026-10-27; raised 12% for readability). Accent/hero relative scales 1.9/2.6,
+substitution, synthetic bold or stretching. Base size is 1.45x the profile size. Accent/hero relative scales 1.9/2.6,
 hero support .90, landscape group-width cap 38%. Long support rows may regroup
 into at most three measured rows before uniform shrinking, retaining at least
 2:1 hero/support or 1.6:1 accent/support contrast. Every row is centered on the
-block's axis (revision 7 alternated left/right rows).
+block's axis.
 
 **Placement.** The existing `PlacementPlanner` uses confident YuNet faces
 (`face_directions`, >= .7), with 2.5% short-side clearance; upper-person proxies
@@ -165,7 +167,7 @@ beside the face (support >=55% of authored scale, the key word >=50% of its
 authored scale and at least 1.3x its support, everything >=4.5% frame height),
 the opposite pocket is tried before that block uses the shot's safe lower band.
 Fitting and placement reuse the shared held-face envelope and per-block verifier;
-an oversized neighbour no longer forces fitting captions below the face. A
+an oversized neighbour does not force fitting captions below the face. A
 fallback block is refitted for the band from its authored sizes rather than
 keeping a size shrunk for the pocket, so a punch word
 never lands below its support size. Each fallback records why in
@@ -240,8 +242,8 @@ resolved per block, so it never changes mid-caption. No Difference blending or c
 Punctuation attached to an accented word takes that word's color ("COMMON."
 is red through the period).
 
-**Motion.** Revision 8 support reveals retain their 40ms opacity entrance;
-power words retain a 90ms eased scale pop from .96 to 1, without vertical motion.
+**Motion.** Support reveals use a 40ms opacity entrance;
+power words use a 90ms eased scale pop from .96 to 1, without vertical motion.
 Ordinary exports composite directly on their final frame clock, avoiding a
 second FPS conversion that delayed captions on fractional-rate sources.
 Reveal follows speech onset and source timestamps remain unchanged.
@@ -257,10 +259,9 @@ replay encoding. This does not establish ASR or inferred-placement quality.
 
 ## Sara (tscaps reference recreation)
 
-**Status: DESIGN COMPLETE / CONDITIONAL ACCEPTANCE.** Revision 3 is frozen for
-design; it is not production certified. Evidence and verdicts are recorded in
-[`benchmarks/evaluations/captions/sara_rev3.json`](../benchmarks/evaluations/captions/sara_rev3.json).
-Open conditions, both visible in the evaluation windows:
+**Status: final** (see the status table). Known open conditions, both visible in the
+evaluation windows
+([`benchmarks/evaluations/captions/sara_rev3.json`](../benchmarks/evaluations/captions/sara_rev3.json)):
 
 - ASUS block 7 ("You have the new...") remains `unverified:face-overlap`: the
   overlapping YuNet boxes are transient detections on hands and the laptop lid,
@@ -271,7 +272,7 @@ Open conditions, both visible in the evaluation windows:
   evidence detects. This is an unresolved composition limitation, not a safety
   verdict.
 
-`sara` revision 4 recreates the Sara template of tscaps
+`sara` recreates the Sara template of tscaps
 (github.com/francozanardi/tscaps, `templates/sara`, MIT, commit 9a34f7e) with
 the values of its `template.json` and `style.scss`. Nothing is redesigned; only
 engineering needed to run on real speech is added.
@@ -286,22 +287,22 @@ landscape/portrait height proportion (.060/.043) applied to the reference, so
 reference's `.emphasis/.accent/.entity` tags). Tags come from the existing
 shared content-word ranking and two-phrase cadence: at least one meaningful
 accent per two consecutive blocks when content is available. Role/identity and
-passion subjects take priority even beside another accent. The earlier 25% cap
-and two-second spacing no longer suppress these subjects; tscaps assigns tags
+passion subjects take priority even beside another accent; no accent cap or
+spacing rule suppresses them. tscaps assigns tags
 with an LLM or by hand. Smart punctuation renders
 curly apostrophes/quotes, ellipses and em dashes (display only).
 
 **Shadow and accent.** Sara retains the accepted crisp black shadow (alpha
-220, offset 0.035em, blur 0.065em). Revision 4 recolors selected accent words;
-Champagne Gold remains the preset and fallback color.
+220, offset 0.035em, blur 0.065em). Selected accent words take the character or
+scene accent below; Champagne Gold is the preset and fallback color.
 
-**Color acceptance status.** Revision 4 color attribution was accepted on
-2026-10-29 (see the status table). Known limitations: hand-only regions can
+**Color acceptance status.** Color attribution was accepted on
+2026-10-29. Known limitations: hand-only regions can
 acquire a character color, the same animated lead can split into different
 identities across shots, and conflicting voice associations can leave a
 visible colored speaker on gold.
 
-**Character and scene accent (revision 4).** Accent words take the color of
+**Character and scene accent.** Accent words take the color of
 the character who speaks the block, else of the block's shot. Characters
 come from the reusable `_3_creative/palette/character_colors.py` (template
 flag `character_colors`), shot colors and the final per-block choice from
@@ -448,7 +449,7 @@ initialisms ("U.S.A.", "e.g.") end a clause only before a capitalised word and
 honorifics ("Dr.") never do; a character cut prefers not to leave a
 phrase-opening word ("the", "and") at a block end; and a block the next one
 would replace within 0.35 s under the gap-free hold joins a neighbour when the
-result stays within the character limit (a quick "No," no longer flashes for
+result stays within the character limit (so a quick "No," never flashes for
 a few frames).
 Rows use the reference balanced-pixel-width splitter: the greedy row count at
 60% of frame width (capped at three), then each split nearest an equal share of
@@ -465,8 +466,8 @@ otherwise 1 s past its last word (`gap_free`). Word timestamps never change.
 
 **Placement.** The text box's top edge sits at 62% of frame height,
 horizontally centered (the reference alignment); this is Sara Classic, selected
-with `--face-side-policy classic`. Revision 2 defaults automatic creative
-Sara (CLI and Studio) to face-side placement (`face_side_placement`), which
+with `--face-side-policy classic`. Automatic creative
+Sara (CLI and Studio) defaults to face-side placement (`face_side_placement`), which
 moves the complete Sara composition beside a reliable face with the same
 face-side planner as Redline: facing-side, lip-height and tracking/reset policy. Font, shadow, 160ms fades, emphasis, rows
 and scales remain authored; side fit never resizes or reflows. If any block in
@@ -506,7 +507,7 @@ does not force fitting captions below the face. Blocks with no acceptable wrap k
 authored rows and the shared safe fallback. Every block seals a `sara-face-side:`
 reason with the decision, face reliability, speaker evidence, side, pocket
 width, row counts and measured box before/after (layout diagnostics only; no
-emphasis consumer reads them). Revision 1 and 2 plans replay their sealed layouts.
+emphasis consumer reads them). Older sealed plans replay their sealed layouts.
 
 **Speaker ambiguity.** When most of a block's frames hold two confident faces
 of comparable size (the second at least half the largest face's height), the
@@ -548,7 +549,7 @@ ligatures differ by about 1-2% of a word's width, so near-tie row splits can
 fall on a different word. Word slots include glyph overhang beyond the advance
 (for example a final "f"), so a few gaps are slightly wider. The final block
 still trims at detected cuts. Full-bleed background planes (a desk detected as
-a card) no longer move blocks; real burned-in cards and the platform safe area
+a card) do not move blocks; real burned-in cards and the platform safe area
 still can. The shadow radius does not grow with a lifted word. Sara exports with
 `frame_exact_output` (see [architecture](ARCHITECTURE.md)): on fractional and
 variable-rate sources the default conversion would show each frame about
@@ -570,17 +571,15 @@ Recreates tscaps `templates/milo` (MIT, commit 9a34f7e: `template.json`,
 `style/anchor_word_treatments.py`; preset `MILO`; motion preset
 `milo_entrance`.
 
-**Revision 4 / P0 integration blend fix — conditional; founder readability pass, final human acceptance pending.**
-Revision 4 departs from the reference's sizes, spacing and motion for phone
-readability (the founder review found the small words too small and the gaps
-too wide). Anchor revision (2026-10-19): the anchor is the block's most
-meaningful word instead of its last word. Anchor revision (2026-10-21): the
-anchor is solid white; the reference's difference blend was removed.
+**Status: draft** (outside the decided product set since 2026-10-27). Sizes,
+spacing and motion depart from the reference for phone readability; the anchor
+is the block's most meaningful word and solid white (the reference uses the last
+word with a difference blend).
 Lobster support was kept after comparing enlarged Lobster with Inter SemiBold
 (`candidate-milo-inter`); its connected strokes remain a phone-size compromise.
 
 - Type: Lobster (OFL, bundled) at 5% of frame height in portrait and 6.7% in
-  landscape (revision 3: 3.5% / 4.88%), with synthetic bold (Lobster ships one
+  landscape, with synthetic bold (Lobster ships one
   weight; the reference requests 600, which Chromium fakes by stroking the
   outline 1/24 of the size wide at 9 px, easing to 1/32 at 36 px and above,
   half on each side). A soft black shadow (alpha 230, .025em offset, .09em
@@ -595,20 +594,17 @@ Lobster support was kept after comparing enlarged Lobster with Inter SemiBold
   `clamp(2, 27 / chars, 4.5)` em, solid white with normal blending. An anchor wider
   than the safe canvas is fitted on its own first (`anchor-word:canvas-fit`)
   so final containment does not shrink the support with it.
-- Support words: solid white with normal blending (not inverted), one size, never below 1em of the support size (revision 3:
-  .7em); when the reference formula would shrink them they wrap into balanced
+- Support words: solid white with normal blending (not inverted), one size, never below 1em of the support size; when the reference formula would shrink them they wrap into balanced
   rows within the anchor's width (`anchor-word:min-small`). Rows are centred
-  with natural word gaps (word spacing .9, revision 3: 1.024 justified across
-  the anchor). Each row uses its CSS line box (`line_box_em`, line-height 1.1
+  with natural word gaps (word spacing .9). Each row uses its CSS line box (`line_box_em`, line-height 1.1
   small / .95 anchor). Other blocks are one plain centred Lobster row at 1.5em (`PLAIN_BLOCK_EM`, shrunk only to fit the canvas), so filler-only blocks do not read as small print between giant anchors. A row
   containing one word has a minimum authored size of the shared readable floor
   (`anchor-word:single-line-minimum`).
-- Segmentation: clause punctuation, then at most 24 characters and four words
-  (revision 3: 35 characters); trailing `. , ; : …` removed for display;
+- Segmentation: clause punctuation, then at most 24 characters and four words;
+  trailing `. , ; : …` removed for display;
   gap-free 1 s hold; the whole block shows at its start. Word times are unchanged.
 - Motion: every block fades from .65 to 1 opacity over 120 ms at block start,
-  breathing points included. No slide, rise, scale or overshoot (revision 3
-  slid small words and the anchor 1.5em in from opposite sides), so no
+  breathing points included. No slide, rise, scale or overshoot, so no
   entrance travel is reserved.
 - Placement: the reading-line planner with the segment top at 60% of the
   height, moving only for verified conflicts, inside platform safe areas.
@@ -620,27 +616,27 @@ Landscape face-side composition (`landscape_face_side`,
   (Redline/Sara evidence, shot stability, face clearance, occupancy
   exclusions), the whole measured composition goes beside the face at its
   authored size when every block of the epoch fits; otherwise the epoch keeps
-  the reading line. Revision 4 no longer shrinks the composition to .9 or .8
-  to fit a pocket. Each block records `milo:face-side:<scale>` or
+  the reading line. The composition never shrinks to fit a pocket. Each block records `milo:face-side:<scale>` or
   `milo:reading-line:<reason>`.
 - No active-speaker evidence exists in this pipeline, so an epoch with more
   than one confident face (`multiple-faces`) keeps the reading line rather than
   assuming the largest face speaks.
-- The revision 2–3 `anchor-contrast` refusal stays removed; support stays solid white.
 
 Larger type lowers face-side coverage: Milo's composition needs more room than
 Redline's short blocks, and a readable reading line is preferred over a shrunken
 face-side block. Milo has no exit animation (blocks cut at their gap-free hold,
 as in the reference).
 
-Deviations from the reference, all deliberate: revision 4 sizes, spacing,
+Deviations from the reference, all deliberate: sizes, spacing,
 segmentation, solid anchor and fade motion above; the anchor's -.01em tracking
 is not applied; the shadow uses one offset on both axes; production safe areas
 can shrink very wide anchors in portrait and lift blocks off the platform bottom
 band; verified conflicts can move a block.
 
 Evaluation: `benchmarks/evaluations/captions/milo_rev1.json` and
-`milo_rev2.json`; renders under `benchmarks/generated/` (ignored). Exit:
+`milo_rev2.json`; renders under `benchmarks/generated/` (ignored). Exit: PROMOTE
+back into `FINAL_TEMPLATE_IDS` after founder review, otherwise DELETE the entry,
+preset and treatment.
 
 ## Ezra (tscaps reference recreation)
 
@@ -654,18 +650,13 @@ Recreates tscaps `templates/ezra` (MIT, commit 9a34f7e: `template.json`,
 `style/isolated_word_treatments.py`; preset `EZRA`; motion preset
 `ezra_entrance`.
 
-**Revision 3 — conditional; founder readability pass, final human acceptance pending.**
-Revision 3 changes both orientations for phone readability (the founder review
-found the thin cream body too small).
+**Status: final** (see the status table).
 
 - Type: one family per video (founder feedback 2026-10-24: fewer fonts):
   Fraunces Bold (72pt cut) support lines, pure white, at 5.6% of frame height
-  in portrait and 7.5% in landscape (12% above revision 3's 5% / 6.7%,
-  founder feedback 2026-10-24; until 2026-10-27 Inter SemiBold; revision 2:
-  Inter Regular,
-  `#f5f0d0`, 3.6% / 5.02%). Every word carries `0 .03em .25em` black over a
-  black haze of alpha 190 and .12em blur (revision 2: 21.25% at .25em, the
-  reference value); no outline, glow or backing. Fraunces was chosen over
+  in portrait and 7.5% in landscape. Every word carries `0 .03em .25em` black over a
+  black haze of alpha 190 and .12em blur (the reference uses 21.25% at .25em);
+  no outline, glow or backing. Fraunces was chosen over
   Playfair Display, DM Serif Display, League Spartan, Outfit, Montserrat,
   Space Grotesk and Fredoka (open stand-ins for Didot, Futura, Benton,
   Officina and Waltograph, which cannot be redistributed): it keeps the
@@ -707,13 +698,13 @@ block records `ezra:face-side[:wrap=<ratio>]` or `ezra:reading-line:<reason>`
 preferred over miniature type in a close-up pocket.
 
 Deviations from the reference, all deliberate: the single Fraunces family,
-revision 3 weight, colour, sizes, haze and fade motion above; shadow and haze radii follow the base size,
+weight, colour, sizes, haze and fade motion above; shadow and haze radii follow the base size,
 so the big word's are smaller than the reference's; final geometry approval
 keeps shadow support inside the platform left inset, which moves portrait
 blocks slightly right on 720-wide clips.
 
 Evaluation: `benchmarks/evaluations/captions/ezra_rev1.json` and
-`ezra_rev2.json`; renders under `benchmarks/generated/` (ignored). Exit:
+`ezra_rev2.json`; renders under `benchmarks/generated/` (ignored).
 
 ## Pastor
 
@@ -722,13 +713,11 @@ palette `PASTOR_YELLOW`; motion preset `pastor_fade`. The look follows the
 Pastor row of the project's caption-style comparison sheet. It is not a
 frame-matched reference recreation.
 
-**Revision 4 — conditional; founder readability pass, final human acceptance pending.**
-Revision 4 removes the pop-in motion and the headline on every block, which the
-founder review found distracting and flash-like.
+**Status: final** (see the status table).
 
-- Speech grammar is Redline revision 8's: segmentation (weak boundary words,
+- Speech grammar is Redline's: segmentation (weak boundary words,
   four-word blocks, released hanging words), acoustic phrase stress
-  (`apply_redline_phrase_stress`) and onset-locked per-word reveal (no
+  (`acoustic_phrase_stress`, `semantics/acoustic_phrase_stress.py`) and onset-locked per-word reveal (no
   perceptual offset). Word objects and timestamps never change.
 - Headlines are moderate (`select_headline_blocks`): about one block in three.
   A candidate block's headline (`headline_key`: the phrase stress winner when it
@@ -742,42 +731,30 @@ founder review found distracting and flash-like.
   on consecutive blocks. One adjacent eligible word may join it while the pair
   keeps twice the support size ("GOOD HABITS"). Redline heroes are labelled
   `HERO`, other headlines `ACCENT`; all are sized alike. Blocks without stress
-  evidence never headline. Every other block is support only. Revision 3 gave
-  every block a headline; the first revision 4 draft kept only Redline's 10%
-  hero budget, which left about one headline per 12-second clip.
+  evidence never headline. Every other block is support only.
 - Filler: a block with no eligible word ("that we,", "I can say,") joins the
   following block's support (else the previous block's, preferring a
   neighbour with a headline) across a pause of at most .6 s while the merged
-  block stays at most four words (revision 3: seven; `pastor:merged-filler`).
+  block stays at most four words (`pastor:merged-filler`).
   Filler that cannot merge stays alone as support only.
 - Headline size: bundled Gill Sans Ultra Bold Condensed (Monotype, license
-  pending; revision 5, 2026-10-30; Barlow Condensed Bold 2026-10-27 to 10-30,
-  Anton before),
-  upper case, colored by Sara's character/scene accent (`scene_accent`,
-  `character_colors`; 2026-10-30) with full `#F2E14C` as the
+  pending), upper case, colored by Sara's character/scene accent (`scene_accent`,
+  `character_colors`) with full `#F2E14C` as the
   fallback; readability is measured over the top reading band
   (`scene_accent_band`, 10-90% wide, 3-40% high). Fitted so
   the headline row spans 85% of the frame width in portrait (50% in
   landscape), never wider than the platform-safe canvas and never taller than
-  18% of the frame height (revision 3: 15%; raised to keep the hierarchy over
-  larger support). It sits on its own row in spoken order: support said
-  before it sits above, support said after it below (2026-10-19; earlier
-  revisions lifted it above the whole sentence, so "I'm sure that" read
-  "SURE / I'm that"). It is the caption's primary span; a too-wide headline
+  18% of the frame height. It sits on its own row in spoken order: support said
+  before it sits above, support said after it below. It is the caption's primary span; a too-wide headline
   shrinks on its own (down to 50%) before the whole block shrinks.
-- Support: bundled Montserrat SemiBold, pure white (revision 3: `#FBF4D2`), at
-  5.2% of frame height in portrait and 7.5% in landscape (2026-10-27: raised
-  from 5% / 6.7% for readability; portrait only 4%, so a long width-fitted
-  headline such as "PROGRESS" stayed at least twice the support in Barlow
-  Condensed; the ~15% wider Gill Sans of revision 5 fits it at about 1.7x,
-  accepted by Rahul 2026-10-30; replacing the
-  profile-derived size and revision 3's 1.3x landscape growth), lower case
+- Support: bundled Montserrat SemiBold, pure white, at 5.2% of frame height in
+  portrait and 7.5% in landscape (a long width-fitted headline such as
+  "PROGRESS" stays about 1.7x the support in Gill Sans), lower case
   (display only, via `ResolvedWordStyle.lowercase`, preserving the pronoun `I`
   and its contractions). Support before and after the headline uses separate
   rows. Support wider than the canvas wraps into two balanced rows. Word
-  spacing is 1.0 (revision 3: 1.3, which only protected the pop overshoot).
-- Readability: a soft black shadow (alpha 230, .025em offset, .09em blur;
-  revision 3: alpha 150); no outline, glow or backing. Contrast uses Redline's
+  spacing is 1.0.
+- Readability: a soft black shadow (alpha 230, .025em offset, .09em blur); no outline, glow or backing. Contrast uses Redline's
   large-display policy.
 - Placement: the reading-line planner with the block's top edge at 7% of the
   height, clamped inside the platform safe area, moving only vertically for
@@ -834,31 +811,7 @@ founder review found distracting and flash-like.
   placement.
 - Motion (`pastor_fade`): every word, headline included, fades from .65 to 1
   over 120 ms at its own spoken onset. No scale, rise, spring or overshoot, and
-  the headline no longer appears before it is spoken (revision 3 popped it in
-  at block start).
-
-Close-up verification: on the clean `tom_clean_12s` review window, the PR #38
-baseline has 9/11 degraded blocks; headline-only fitting reduces that to 0/11.
-All three headlines remain. Blocks 1-10 sit on `FACE_RIGHT`; block 0 keeps its
-clear reading line. At 1886x1060, support stays 71px (6.70%); "BROTHERS" reduces
-from 164px to 142px (2x support), while "MEMORY" and "JOB" stay 164px. Phone-width
-390px/1170px comparisons show clear face separation; the microphone boom still
-passes behind some text. Portrait `asus_motion_12s` remains identical across
-all 369 decoded frames, including its existing 1/11 degraded blocks. Narrower
-or occupied pockets can still require the lower-line fallback; fitting never
-reduces support to rescue them.
-
-Across all seven manifest windows (plan-only, frozen speech, versus the PR #38
-head): `habits_12s`, `tom_wide_12s`, `asus_12s` and `asus_motion_12s` are
-unchanged. `smriti_12s` drops from 9 to 4 degraded blocks; one of its four
-headlines ("not changed") is demoted to fit beside the face. `tom_12s` drops
-from 9 to 0 degraded blocks but loses all three headlines: its source has
-burned-in captions, so the only verified position is a short lower band that
-cannot hold a headline at the 2:1 minimum. Those blocks show as clean support
-rows instead of headlines over the microphone. The same footage without
-burned-in text (`tom_clean_12s`) keeps all three headlines beside the face. Revision 4, headline selection, word timestamps
-and 120ms fades are unchanged.
-
+  the headline never appears before it is spoken.
 
 ## Glow script (VEED reference recreation)
 
@@ -867,12 +820,11 @@ export `benchmarks/veed_outputs/tom_holland_social_anxiety_01.mp4` (VEED's
 preset name is not identified). Owner module:
 `style/script_word_treatments.py`; preset `GLOW_SCRIPT`.
 
-**Revision 2 — conditional; founder readability pass, final human acceptance pending.**
+**Status: final** (see the status table).
 
 - Type: Inter Bold (bundled 28pt cut), white, -.045em tracking and .8 word
-  spacing, at 6.7% of frame height in landscape (revision 1: 6.1%, matched to
-  the reference's line widths; raised for inline phone viewing) and 4.5% in
-  portrait. No outline; a black glow is the only support: a centred shade
+  spacing, at 6.7% of frame height in landscape (the reference's line widths
+  match 6.1%) and 4.5% in portrait. No outline; a black glow is the only support: a centred shade
   (0.24em CSS blur, 59%), a black halo (0.14em, 71%) and a wide black bloom
   (0.3em, 59%). No backing, and no adaptive shade, edge or backing from the
   readability pass, so support never switches on for some words only.
@@ -892,8 +844,9 @@ preset name is not identified). Owner module:
   an accent. Articles, conjunctions, short prepositions and pronouns stay plain. The script word
   keeps .25em of clear air on each side (`ResolvedWordStyle.space_em`). Each
   block records `script-word:resolved` or `script-word:plain`.
-- Placement, both orientations: Sara/Redline's face-side policy
-  (`landscape_face_side`, `script_word_treatments.plan_script_word_face_side`).
+- Placement, both orientations: the shared face-side evidence policy
+  (`landscape_face_side` with `portrait_face_side`,
+  `script_word_treatments.plan_script_word_face_side`).
   The shot holds the face envelope; each block tries both sides, facing side
   first. A block that does not fit wraps into two
   balanced centred rows within the pocket, or three when the script word needs
@@ -904,7 +857,7 @@ preset name is not identified). Owner module:
   blocks do not prevent a fitting block from using side space. Each block records
   `glow-script:face-side` or `glow-script:safe-fallback:<reason>`.
 - Motion: body and script words fade in over 70 ms at their spoken onsets
-  (revision 1: body words appeared instantly). The whole line clears at the
+  The whole line clears at the
   next block.
 
 Deviations from the reference, all deliberate: landscape lines sit beside the
@@ -913,18 +866,7 @@ final width; Dancing Script Bold replaces VEED's thinner monoline script; the ha
 and bloom are black instead of white.
 
 Evaluation: `benchmarks/evaluations/captions/glow_script_rev1.json`; renders
-under `benchmarks/generated/` (ignored). Exit: PROMOTE into
-`LAUNCH_TEMPLATE_IDS` after human review against the VEED export, otherwise
-DELETE the entry, preset and treatment.
-
-Founder readability evidence for Milo, Ezra, Pastor and Glow Script (local,
-ignored): `benchmarks/generated/2026-10-16/founder-review/`, with
-`before-<template>` and `after-<template>` renders of the clean
-`tom_clean_12s` landscape and `asus_motion_12s` portrait windows and their
-phone-size comparison sheets. Sara and Redline are unchanged controls; Redline is
-reviewed on the clean input because its earlier review clip had burned-in
-subtitles. These windows are bounded review evidence, not production
-certification.
+under `benchmarks/generated/` (ignored).
 
 ## Lime card (VEED reference recreation, CLI-only experiment)
 

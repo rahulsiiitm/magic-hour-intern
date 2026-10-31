@@ -18,7 +18,7 @@ from magic_hour_subtitles._3_creative.palette.palette_registry import (
     apply_profile_palette,
     resolve_profile_palette,
 )
-from magic_hour_subtitles._3_creative.style.style_profiles import ContentCategory
+from magic_hour_subtitles._3_creative.style.content_style_policies import ContentCategory
 
 
 def profile(**updates):

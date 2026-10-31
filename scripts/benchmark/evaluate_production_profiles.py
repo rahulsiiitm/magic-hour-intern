@@ -31,7 +31,7 @@ from magic_hour_subtitles._3_creative.semantics.creative_profile import (
 from magic_hour_subtitles._0_media.ffmpeg import get_video_info
 from magic_hour_subtitles._3_creative.palette.palette_registry import resolve_profile_palette
 from magic_hour_subtitles._1_understanding.semantic_genre import build_transcript_classifier
-from magic_hour_subtitles._3_creative.style.style_profiles import (
+from magic_hour_subtitles._3_creative.style.content_style_policies import (
     ContentCategory,
     resolve_podcast_format,
 )

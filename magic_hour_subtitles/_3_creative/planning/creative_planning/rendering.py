@@ -6,7 +6,7 @@ from ...._4_layout.caption_composition import CaptionComposition, CaptionComposi
 from ...._4_layout.layout import LayoutEngine, POSITION_ANCHORS
 from ....core.contracts import CaptionStyleMode
 from ....core.models import Placement, PlacementPlan, ResolvedCaptionLine
-from ...style.styles import DYNAMIC_STYLE_DEFAULTS, resolve_style_fonts
+from ...style.renderer_style_defaults import DYNAMIC_STYLE_DEFAULTS, resolve_style_fonts
 from ...typography.typography import FONT_REGISTRY, FontPair, load_font
 from .contracts import ANCHORS
 from .context import observations_for_caption

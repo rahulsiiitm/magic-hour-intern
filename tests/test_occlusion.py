@@ -35,8 +35,8 @@ from magic_hour_subtitles._3_creative.placement.occlusion_policy import (
     iter_dense_masks,
     occlusion_opportunity_score,
 )
-from magic_hour_subtitles._3_creative.style.style_profiles import ContentCategory
-from magic_hour_subtitles._3_creative.style.style_resolver import resolve_pipeline_style
+from magic_hour_subtitles._3_creative.style.content_style_policies import ContentCategory
+from magic_hour_subtitles._3_creative.style.style_behavior import resolve_pipeline_style
 
 
 STYLE = CaptionStyle("#fff", "#ff0", "#ff0")

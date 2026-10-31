@@ -558,7 +558,7 @@ class StyleConfig:
 
     ``caption_style_mode`` selects the renderer/layout capability family; its
     cross-stage behavior is defined in
-    :mod:`magic_hour_subtitles._3_creative.style.style_resolver`.
+    :mod:`magic_hour_subtitles._3_creative.style.style_behavior`.
     """
 
     font_path: str = ""
@@ -759,7 +759,6 @@ class PipelineConfig:
     # Explicit migration route; the existing production selector remains default.
     placement_engine: str = "legacy"
     placement_selector: str = "temporal"
-    experimental_portrait_candidates: bool = False
     # User-facing mode: CREATIVE (default) preserves all existing behaviour;
     # NORMAL forces fixed bottom-center-safe and body-only rendering.
     subtitle_mode: SubtitleMode | str = "creative"
@@ -894,7 +893,7 @@ class PipelineDiagnostics:
 
 def __getattr__(name: str):
     if name in {"CaptionBehaviorPolicy", "StyleProfile"}:
-        from .._3_creative.style.style_profiles import (
+        from .._3_creative.style.content_style_policies import (
             CaptionBehaviorPolicy,
             StyleProfile,
         )

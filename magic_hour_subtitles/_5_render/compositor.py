@@ -12,7 +12,7 @@ Layer 5 dependencies on Layer 3:
 1. `magic_hour_subtitles._3_creative.placement.occlusion_policy` (MaskStabilizationStats, TemporalMaskProvider, iter_dense_masks):
    Required for foreground subject segmentation mask extraction during behind-subject compositing.
    Future refactor target: move mask rasterization contract to Layer 4/5 boundary.
-2. `magic_hour_subtitles._3_creative.style.style_resolver.resolve_style_behavior`:
+2. `magic_hour_subtitles._3_creative.style.style_behavior.resolve_style_behavior`:
    Used to query `allows_behind_subject` and `progressive_reveal` capability flags.
    Future refactor target: pre-resolve capability flags on StyleConfig/RenderPolicy.
 """
@@ -42,7 +42,7 @@ from magic_hour_subtitles._3_creative.placement.occlusion_policy import (
     TemporalMaskProvider,
     iter_dense_masks,
 )
-from magic_hour_subtitles._3_creative.style.style_resolver import resolve_style_behavior
+from magic_hour_subtitles._3_creative.style.style_behavior import resolve_style_behavior
 from .export import validate_timeline_assets, validate_exported_video, check_has_audio
 
 from .renderer import SubtitleRenderer
