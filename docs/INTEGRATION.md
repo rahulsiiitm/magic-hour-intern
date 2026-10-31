@@ -81,8 +81,7 @@ final_path = run_pipeline(config)
 - **Template:** `caption_style_preset` takes a template id from
   `magic_hour_subtitles/_3_creative/style/template_registry.py:MANUAL_TEMPLATE_IDS`
   (catalog and status in [TEMPLATES.md](TEMPLATES.md)). Sara currently seals
-  template revision 4; its color attribution remains under review while its
-  revision 3 typography is accepted. Existing plans retain their sealed revision.
+  template revision 4; its color attribution was accepted on 2026-10-29. Existing plans retain their sealed revision.
 - **Platform safe areas:** `platform` (`tiktok`, `reels`, `shorts`).
 
 Sara's character-color pass is local and runs independently of `ai_creative`
@@ -258,6 +257,6 @@ These need HQ's code before an adapter is written; nothing here is implemented.
    limits and cancellation; HQ still needs to choose its job timeout, worker
    concurrency per GPU and retry policy.
 6. **Template exposure.** HQ chooses which templates to expose. Base designs
-   are accepted; Sara revision 4 color attribution remains under review.
+   are accepted, including Sara revision 4 color attribution (2026-10-29).
 7. **Logging.** HQ can attach a handler to `magic_hour_subtitles`; confirm its
    structured record format and correlation identifiers before writing an adapter.

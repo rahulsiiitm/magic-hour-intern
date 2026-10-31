@@ -16,7 +16,7 @@ sys.path.insert(0, str(ROOT))
 
 from magic_hour_subtitles._0_media.ffmpeg import get_video_info, run_ffmpeg
 from magic_hour_subtitles.core.models import Caption, Word, StyleConfig, LayoutConfig
-from magic_hour_subtitles._3_creative.style.template_registry import LAUNCH_TEMPLATE_IDS, resolve_production_template
+from magic_hour_subtitles._3_creative.style.template_registry import resolve_production_template
 from magic_hour_subtitles._3_creative.style.caption_style_presets import apply_caption_style_preset
 from magic_hour_subtitles._3_creative.style.template_adaptation import apply_template_execution_settings, adapt_template_plans
 from magic_hour_subtitles._3_creative.planning.caption_analysis import analyze_captions
@@ -37,7 +37,7 @@ def snapshot(output: Path, render: bool) -> dict:
         if not clip.exists():
             run_ffmpeg('-y','-i',str(source),'-t','3','-c:v','libx264','-preset','ultrafast','-crf','23','-c:a','aac',str(clip))
         video = get_video_info(clip)
-        for template_id in (*LAUNCH_TEMPLATE_IDS, 'normal-subtitle'):
+        for template_id in ('redline_kinetic', 'sara', 'normal-subtitle'):
             template = resolve_production_template(explicit_template=template_id).template
             captions = [Caption([Word(text, .1+i*.4, .1+(i+1)*.4) for i,text in enumerate('neural network changes everything'.split())])]
             style, layout = resolve_visual_config(video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig())

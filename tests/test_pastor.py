@@ -16,7 +16,7 @@ from magic_hour_subtitles._3_creative.style.caption_style_presets import apply_c
 from magic_hour_subtitles._3_creative.style.stressed_headline_treatments import (HEADLINE_SCALE, SUPPORT_SCALE,
                                                                 headline_indices)
 from magic_hour_subtitles._3_creative.style.template_adaptation import adapt_template_plans, apply_template_execution_settings
-from magic_hour_subtitles._3_creative.style.template_registry import (EXPERIMENTAL_TEMPLATE_IDS, LAUNCH_TEMPLATE_IDS,
+from magic_hour_subtitles._3_creative.style.template_registry import (FINAL_TEMPLATE_IDS,
                                                      TEMPLATE_CATALOG, resolve_production_template)
 from magic_hour_subtitles._3_creative.typography.typography import FONT_REGISTRY
 from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_config
@@ -60,7 +60,7 @@ def test_reading_line_shot_lock_keeps_top_edge_through_size_and_clear_face_chang
     from dataclasses import replace
     from magic_hour_subtitles.core.models import FaceDirectionEvidence, FrameAnalysis
     from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
-    from magic_hour_subtitles._3_creative.style.presets import resolve_platform_safe_area
+    from magic_hour_subtitles._3_creative.style.platform_presets import resolve_platform_safe_area
     video = VideoInfo(960,540,30,4.)
     plans = analyze_captions([Caption([Word('steady',float(i),i+.8)]) for i in range(4)])
     empty = np.zeros((90,160),dtype=np.uint8)
@@ -81,7 +81,7 @@ def test_close_up_face_filling_the_band_keeps_the_block_off_the_forehead():
     import numpy as np
     from magic_hour_subtitles.core.models import FaceDirectionEvidence, FrameAnalysis
     from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
-    from magic_hour_subtitles._3_creative.style.presets import resolve_platform_safe_area
+    from magic_hour_subtitles._3_creative.style.platform_presets import resolve_platform_safe_area
     video = VideoInfo(960,540,30,2.)
     plans = analyze_captions([Caption([Word('hear',0.,1.5)])])
     empty = np.zeros((90,160),dtype=np.uint8)
@@ -103,7 +103,7 @@ def test_masked_person_without_a_face_pushes_the_top_line_off_their_head(video):
     import numpy as np
     from magic_hour_subtitles.core.models import FrameAnalysis
     from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
-    from magic_hour_subtitles._3_creative.style.presets import resolve_platform_safe_area
+    from magic_hour_subtitles._3_creative.style.platform_presets import resolve_platform_safe_area
     plans = analyze_captions([Caption([Word('near',0.,1.5)])])
     rows, cols = (90,160) if video.width > video.height else (160,90)
     empty = np.zeros((rows,cols),dtype=np.uint8)
@@ -204,7 +204,7 @@ def stress(plans, winners):
 def test_identity_fonts_palette_and_redline_speech_grammar():
     template, _, style, layout = fixture()
     redline = TEMPLATE_CATALOG['redline_kinetic']
-    assert 'pastor' in EXPERIMENTAL_TEMPLATE_IDS and 'pastor' not in LAUNCH_TEMPLATE_IDS
+    assert 'pastor' in FINAL_TEMPLATE_IDS
     assert FONT_REGISTRY[template.preset.hero_font].family == 'Gill Sans'
     assert FONT_REGISTRY[template.preset.primary_font].family == 'Montserrat'
     assert style.highlight_color == YELLOW and style.font_color == SOFT and not style.uppercase

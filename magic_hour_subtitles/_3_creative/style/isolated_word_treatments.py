@@ -82,7 +82,7 @@ def compile_isolated_word_treatments(plans, template, *, style, layout, video_in
     margin = WORD_MARGIN_EM * size
     # Rows also stop at the widest platform right inset (portrait action rail),
     # which is narrower than 88cqw in portrait; landscape keeps the reference.
-    from .presets import resolve_platform_safe_area
+    from .platform_presets import resolve_platform_safe_area
     right_inset = resolve_platform_safe_area(None, video_info.width, video_info.height).right
     wrap_width = min(SEGMENT_MAX_WIDTH, 1. - right_inset - SEGMENT_LEFT) * video_info.width
     if wrap_ratio is not None:

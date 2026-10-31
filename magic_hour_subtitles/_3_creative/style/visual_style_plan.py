@@ -336,18 +336,16 @@ def resolve_visual_style_plan(
         important_role="accent",
     )
 
-    # Redline, Pastor, Handwritten and Sara use clean type: no stroke and no
-    # optical core glow; their own shadow (and Sara's glows) separate text from
-    # the frame. Pastor's optional thin stroke is its own authored color.
-    large_display = provenance.preset_name in ("redline_kinetic", "pastor")
-    no_edge = large_display or provenance.preset_name in ("sara", "milo")
+    # The preset declares its readability device (CaptionStylePreset
+    # large_display, no_edge_stroke, authored_readability).
+    from .caption_style_presets import caption_style_preset_named
+    preset = caption_style_preset_named(provenance.preset_name)
+    large_display = bool(preset and preset.large_display)
+    no_edge = large_display or bool(preset and preset.no_edge_stroke)
     if no_edge:
         edge = replace(edge, treatment="stroke", width_px=0,
                        color_rgba=(0, 0, 0, 0), core_alpha=0)
-    # Sara's and VEED glow script's authored glow layers, and Milo's shadow
-    # with its always-on difference anchor, are their readability device; no
-    # adaptive shadow, edge or backing, so support never switches on per word.
-    authored_support = provenance.preset_name in ("sara", "glow_script", "milo")
+    authored_support = bool(preset and preset.authored_readability)
     contrast_policy = ContrastPolicy(
         mode="large_display" if large_display else "safety_only",
         target_contrast_ratio=3. if large_display else 4.5,

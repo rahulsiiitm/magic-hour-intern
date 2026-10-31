@@ -10,7 +10,9 @@ from magic_hour_subtitles._3_creative.style.caption_style_presets import apply_c
 from magic_hour_subtitles._3_creative.style.template_adaptation import (
     adapt_template_plans, apply_template_execution_settings,
 )
-from magic_hour_subtitles._3_creative.style.template_registry import LAUNCH_TEMPLATE_IDS, TEMPLATE_CATALOG
+from magic_hour_subtitles._3_creative.style.template_registry import TEMPLATE_CATALOG
+
+MARGIN_TEMPLATE_IDS = ("redline_kinetic", "sara")
 from magic_hour_subtitles._3_creative.planning.caption_analysis import analyze_captions
 from magic_hour_subtitles._3_creative.planning.creative_plan_compiler import (
     compile_creative_plan, creative_plan_to_layout_input, finalize_creative_plan,
@@ -30,7 +32,7 @@ def settings(template_id, video, layout=None):
     return template, style, layout
 
 
-@pytest.mark.parametrize("template_id", LAUNCH_TEMPLATE_IDS)
+@pytest.mark.parametrize("template_id", MARGIN_TEMPLATE_IDS)
 @pytest.mark.parametrize("dimensions", [(720, 1280), (1280, 720)])
 def test_manual_canvas_is_reduced_before_measurement(template_id, dimensions):
     video = VideoInfo(*dimensions, 30, 6)
@@ -44,7 +46,7 @@ def test_manual_canvas_is_reduced_before_measurement(template_id, dimensions):
     assert engine.constraints.safe_area.right <= video.width - minimum
 
 
-@pytest.mark.parametrize("template_id", LAUNCH_TEMPLATE_IDS)
+@pytest.mark.parametrize("template_id", MARGIN_TEMPLATE_IDS)
 @pytest.mark.parametrize("dimensions", [(720, 1280), (1280, 720)])
 def test_stronger_user_platform_margins_are_preserved(template_id, dimensions):
     video = VideoInfo(*dimensions, 30, 6)
@@ -59,7 +61,7 @@ def test_normal_fallback_does_not_acquire_manual_design_policy():
     assert layout.margin_x == 17
 
 
-@pytest.mark.parametrize("template_id", LAUNCH_TEMPLATE_IDS)
+@pytest.mark.parametrize("template_id", MARGIN_TEMPLATE_IDS)
 @pytest.mark.parametrize("dimensions", [(720, 1280), (1280, 720)])
 def test_final_glyphs_effects_decorations_and_replay_respect_inset(tmp_path, template_id, dimensions):
     video = VideoInfo(*dimensions, 30, 6)

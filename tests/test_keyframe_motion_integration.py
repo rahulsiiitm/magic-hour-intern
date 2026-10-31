@@ -7,7 +7,7 @@ import pytest
 
 from magic_hour_subtitles._3_creative.motion.keyframe_motion import motion_extent, resolve_motion_preset
 from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
-from magic_hour_subtitles._3_creative.style.template_registry import EXPERIMENTAL_TEMPLATE_IDS, TEMPLATE_CATALOG
+from magic_hour_subtitles._3_creative.style.template_registry import TEMPLATE_CATALOG
 from magic_hour_subtitles._4_layout.keyframe_sampling import animate_caption_states, export_frame_owners
 from magic_hour_subtitles.core.models import (Caption, CaptionPlan, CaptionStyle, LayoutConfig, RenderedWord,
                              SubtitleState, Tone, VideoInfo, Word)
@@ -50,9 +50,9 @@ def test_motion_padding_covers_the_template_preset():
 
 
 def test_only_experimental_templates_carry_keyframe_motion():
-    # Launch templates keep their layout reveal.
+    # Redline, Sara, Normal and the lime experiments keep their layout reveal.
     assert all(spec.keyframe_motion is None for key, spec in TEMPLATE_CATALOG.items()
-               if key not in EXPERIMENTAL_TEMPLATE_IDS)
+               if key not in ('milo', 'ezra', 'glow_script', 'pastor'))
 
 
 def _plan(words):

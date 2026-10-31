@@ -293,7 +293,7 @@ def test_changing_words_reserve_the_observed_envelope_instead_of_median_width():
 @pytest.mark.parametrize("policy", ["redline", "sara", "reading-line"])
 def test_template_placement_routes_avoid_detected_text_without_moving_speech(policy):
     from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
-    from magic_hour_subtitles._3_creative.style.presets import resolve_platform_safe_area
+    from magic_hour_subtitles._3_creative.style.platform_presets import resolve_platform_safe_area
     from magic_hour_subtitles.core.models import FaceDirectionEvidence
 
     video = VideoInfo(960, 540, 30., 4.)

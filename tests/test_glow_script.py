@@ -5,7 +5,7 @@ from magic_hour_subtitles._3_creative.planning.caption_analysis import analyze_c
 from magic_hour_subtitles._3_creative.style.caption_style_presets import apply_caption_style_preset
 from magic_hour_subtitles._3_creative.style.script_word_treatments import SCRIPT_SCALE, SCRIPT_SPACE_EM, script_word_index
 from magic_hour_subtitles._3_creative.style.template_adaptation import adapt_template_plans, apply_template_execution_settings
-from magic_hour_subtitles._3_creative.style.template_registry import (EXPERIMENTAL_TEMPLATE_IDS, LAUNCH_TEMPLATE_IDS,
+from magic_hour_subtitles._3_creative.style.template_registry import (FINAL_TEMPLATE_IDS,
                                                      resolve_production_template)
 from magic_hour_subtitles._3_creative.typography.typography import FONT_REGISTRY
 from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_config
@@ -55,7 +55,7 @@ def fixture(video, text=TEXT):
 
 def test_identity_fonts_and_glow():
     template, style, layout, _ = fixture(VideoInfo(1282, 720, 30, 40.))
-    assert 'glow_script' in EXPERIMENTAL_TEMPLATE_IDS and 'glow_script' not in LAUNCH_TEMPLATE_IDS
+    assert 'glow_script' in FINAL_TEMPLATE_IDS
     body, script = FONT_REGISTRY[template.preset.primary_font], FONT_REGISTRY[template.preset.hero_font]
     assert body.path.name == 'Inter_28pt-Bold.ttf' and script.path.name == 'DancingScript-Bold.ttf'
     assert style.font_size == round(720 * .067) and layout.max_lines == 3
@@ -147,7 +147,7 @@ def _frames(video, faces_at):
 
 def test_face_column_centres_on_the_speaker_and_overlays_the_face():
     from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
-    from magic_hour_subtitles._3_creative.style.presets import resolve_platform_safe_area
+    from magic_hour_subtitles._3_creative.style.platform_presets import resolve_platform_safe_area
     video = VideoInfo(1886, 1060, 30, 12.)
     layout = LayoutConfig(margin_x=151, margin_y=0)
     plans = analyze_captions([Caption([Word('steady', i * 2., i * 2. + .4), Word('words', i * 2. + .4, i * 2. + .8)])
@@ -249,7 +249,7 @@ def test_professions_are_not_suppressed_by_nearby_accents_or_letter_count():
 
 def test_long_script_keyword_fits_verified_safe_band_without_shrinking_body():
     from magic_hour_subtitles._3_creative.style.script_word_treatments import plan_script_word_face_side
-    from magic_hour_subtitles._3_creative.style.presets import resolve_platform_safe_area
+    from magic_hour_subtitles._3_creative.style.platform_presets import resolve_platform_safe_area
     from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
     from magic_hour_subtitles._1_understanding.occupancy import EMPTY_TRACK
     video=VideoInfo(1886,1060,30,12.)
@@ -272,7 +272,7 @@ def test_long_script_keyword_fits_verified_safe_band_without_shrinking_body():
 
 def test_long_keyword_rewraps_beside_face_after_bounded_accent_fit():
     from magic_hour_subtitles._3_creative.style.script_word_treatments import plan_script_word_face_side
-    from magic_hour_subtitles._3_creative.style.presets import resolve_platform_safe_area
+    from magic_hour_subtitles._3_creative.style.platform_presets import resolve_platform_safe_area
     from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
     from magic_hour_subtitles._1_understanding.occupancy import EMPTY_TRACK
     video=VideoInfo(1886,1060,30,12.)

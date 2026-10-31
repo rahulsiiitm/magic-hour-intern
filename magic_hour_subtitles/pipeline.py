@@ -134,6 +134,16 @@ _log = logging.getLogger(__name__)
 DiagnosticsCallback = Callable[[PipelineDiagnostics], None]
 
 
+def _uses_face_side_placement(template_selection, config) -> bool:
+    """Whether the run places blocks with the shared face-side planner.
+
+    ``CaptionTemplateSpec.face_side_placement`` opts a template in; a template
+    that also has a reading line follows ``PipelineConfig.face_side_policy``.
+    """
+    return bool(template_selection is not None and template_selection.template.face_side_placement
+                and config.face_side_policy != "classic")
+
+
 def _keyframe_motion_padding(template, style):
     """Placement reservation for a keyframe-motion template (None otherwise)."""
     if not template.keyframe_motion:
@@ -149,7 +159,7 @@ def _portrait_travel_rooms(placement_plans, video_info, platform):
     """(left, right) px each placed block may travel inside the portrait safe area."""
     if not placement_plans or video_info.height <= video_info.width:
         return ()
-    from magic_hour_subtitles._3_creative.style.presets import resolve_platform_safe_area
+    from magic_hour_subtitles._3_creative.style.platform_presets import resolve_platform_safe_area
     area = resolve_platform_safe_area(platform, video_info.width, video_info.height)
     left, right = video_info.width * area.left, video_info.width * (1 - area.right)
     return [(max(0, int(p.placement.x - left)),
@@ -885,10 +895,9 @@ def _ensure_analysis_bundle(run: _PipelineRun) -> None:
     try:
         _release_gpu_cache()
         analysis_config = config.vision
-        if template_selection is not None and (template_selection.template.kinetic_grammar
-                or config.sara_placement_policy == "face-side"):
-            # Redline protects detector faces, not the shared upper-head
-            # expansion. Placement adds its own small face clearance.
+        if _uses_face_side_placement(template_selection, config):
+            # Face-side placement protects detector faces, not the shared
+            # upper-head expansion. Placement adds its own small face clearance.
             analysis_config = replace(config.vision, face_margin_x=0., face_margin_y=0.)
         analyzer = VisionAnalyzer(analysis_config)
         analysis_result = build_analysis_bundle(
@@ -1496,38 +1505,37 @@ def _plan_legacy_placements(run: _PipelineRun) -> None:
             planner_kwargs["adaptive"] = False
         if run.placement_preference is not None:
             planner_kwargs["preference"] = run.placement_preference
-        if template_selection is not None and (template_selection.template.kinetic_grammar
-                or config.sara_placement_policy == "face-side"):
-            from magic_hour_subtitles._3_creative.style.presets import resolve_platform_safe_area
+        face_side = _uses_face_side_placement(template_selection, config)
+        template = template_selection.template if template_selection is not None else None
+        if face_side:
+            from magic_hour_subtitles._3_creative.style.platform_presets import resolve_platform_safe_area
             planner_kwargs["face_side_only"] = True
-            planner_kwargs["portrait_person_rescue"] = config.sara_placement_policy == "face-side"
+            planner_kwargs["portrait_person_rescue"] = template.portrait_person_rescue
             planner_kwargs["safe_area"] = resolve_platform_safe_area(
                 config.platform, video_info.width, video_info.height)
-            planner_kwargs["motion_padding"] = _keyframe_motion_padding(
-                template_selection.template, resolved_style)
-        if template_selection is not None and template_selection.template.stressed_headline_grammar:
-            # Pastor: a masked or helmeted person is still a person to avoid.
+            planner_kwargs["motion_padding"] = _keyframe_motion_padding(template, resolved_style)
+        if template is not None and template.person_head_avoidance:
             planner_kwargs["person_head_avoidance"] = True
         planner = PlacementPlanner(video_info, resolved_layout, **planner_kwargs)
-        if template_selection is not None and template_selection.template.kinetic_grammar:
+        # Before face-side selection, each template's text grammar fits its
+        # blocks to the space beside the face: Redline's subject pockets,
+        # or measured balanced rows.
+        if template is not None and template.kinetic_grammar:
             from magic_hour_subtitles._3_creative.style.redline_treatments import fit_redline_subject_pockets
             run.plans = fit_redline_subject_pockets(run.plans,planner,analyses,video_info,
-                resolved_style,resolved_layout,template_selection.template.composition)
-        if config.sara_placement_policy == "face-side":
+                resolved_style,resolved_layout,template.composition)
+        if face_side and template.balanced_row_width_ratio is not None:
             from magic_hour_subtitles._3_creative.style.balanced_row_treatments import fit_face_side_rows
-            run.plans = fit_face_side_rows(run.plans, planner, analyses, template_selection.template,
+            run.plans = fit_face_side_rows(run.plans, planner, analyses, template,
                 placement_engine,
                 style=resolved_style, layout=resolved_layout, video_info=video_info)
         plans = run.plans
         caption_sizes = [
             placement_engine.measure_dynamic_caption(plan) for plan in plans
         ]
-        if config.sara_placement_policy == "face-side":
+        if face_side:
             run.placement_plans = planner.plan_fixed_face_side(plans,analyses,caption_sizes)
-            run.planner_type = "sara-face-side"
-        elif template_selection is not None and template_selection.template.kinetic_grammar:
-            run.placement_plans = planner.plan_fixed_face_side(plans,analyses,caption_sizes)
-            run.planner_type = "redline-face-side"
+            run.planner_type = "face-side"
         elif template_selection is not None and template_selection.template.reading_line_placement:
             _plan_reading_line_placements(run, planner, caption_sizes)
         else:
@@ -1544,7 +1552,7 @@ def _plan_legacy_placements(run: _PipelineRun) -> None:
 
 
 def _plan_reading_line_placements(run: _PipelineRun, planner: PlacementPlanner, caption_sizes) -> None:
-    from magic_hour_subtitles._3_creative.style.presets import resolve_platform_safe_area
+    from magic_hour_subtitles._3_creative.style.platform_presets import resolve_platform_safe_area
     from magic_hour_subtitles._3_creative.typography.typography import shadow_padding
     config, video_info, analyses = run.config, run.video_info, run.analyses
     template = run.template_selection.template
@@ -1558,7 +1566,7 @@ def _plan_reading_line_placements(run: _PipelineRun, planner: PlacementPlanner, 
         left=template.reading_line_left,
         **({"face_overlap": template.reading_line_face_overlap}
            if template.reading_line_face_overlap is not None else {}),
-        lock_shot=template.stressed_headline_grammar,
+        lock_shot=template.hold_position_per_shot,
         # Landscape face-side templates fall back to the frame-centred line.
         face_column=template.reading_line_face_column and not (
             template.landscape_face_side
@@ -1593,7 +1601,7 @@ def _plan_reading_line_placements(run: _PipelineRun, planner: PlacementPlanner, 
                 placement_plans[i] = replace((safe_placements or reading_placements)[i],caption_plan=plans[i],
                     fallback_reason='face-side-font-below-readable-floor')
         run.planner_type = "anchor-word-face-side"
-    if template.stressed_headline_grammar:
+    if template.hold_position_per_shot:
         run.placement_plans = planner.hold_shot_placements(run.plans,analyses,run.placement_plans)
 
 
@@ -1602,9 +1610,10 @@ def _recover_placement_failure(run: _PipelineRun, exc: Exception) -> None:
     config, video_info, template_selection = run.config, run.video_info, run.template_selection
     resolved_style, resolved_layout = run.resolved_style, run.resolved_layout
     plans, placement_engine = run.plans, run.placement_engine
-    if config.sara_placement_policy == "face-side":
-        from magic_hour_subtitles._3_creative.style.presets import resolve_platform_safe_area
-        # Redline's recovery: no evidence holds the unchanged
+    face_side = _uses_face_side_placement(template_selection, config)
+    if face_side and not template_selection.template.kinetic_grammar:
+        from magic_hour_subtitles._3_creative.style.platform_presets import resolve_platform_safe_area
+        # Face-side recovery: no evidence holds the unchanged
         # composition lower-center, disclosed as degraded.
         # Occupancy evidence (if any) is still checked; faces are
         # not, so the result is never reported as verified.
@@ -1618,12 +1627,13 @@ def _recover_placement_failure(run: _PipelineRun, exc: Exception) -> None:
                 placement_engine.measure_dynamic_caption(p) for p in plans])]
         run.placement_source = 'fallback'
         run.placement_fallback_reason = str(exc)
-        _log.warning(f'\nSara placement degraded; holding lower-center: {exc}')
-        redline_fallback = True
-    elif template_selection is not None and template_selection.template.kinetic_grammar:
-        from magic_hour_subtitles._3_creative.style.presets import resolve_platform_safe_area
-        # Evidence/fit failures must export through the same held
-        # lower-center primitive and disclose degraded placement.
+        _log.warning(f'\nFace-side placement degraded; holding lower-center: {exc}')
+        held_fallback = True
+    elif face_side:
+        from magic_hour_subtitles._3_creative.style.platform_presets import resolve_platform_safe_area
+        # Redline's kinetic grammar records its own lower-center fit reasons,
+        # which its face-side planner reads: evidence/fit failures export
+        # through the same held lower-center primitive, disclosed as degraded.
         planner = PlacementPlanner(video_info,resolved_layout,face_side_only=True,font_size=resolved_style.font_size,
             safe_area=resolve_platform_safe_area(config.platform,video_info.width,video_info.height),
             motion_padding=_keyframe_motion_padding(template_selection.template, resolved_style))
@@ -1634,10 +1644,10 @@ def _recover_placement_failure(run: _PipelineRun, exc: Exception) -> None:
         run.placement_source = 'fallback'
         run.placement_fallback_reason = str(exc)
         _log.warning(f'\nRedline placement degraded; holding lower-center: {exc}')
-        redline_fallback = True
+        held_fallback = True
     else:
-        redline_fallback = False
-    if run.spatiotemporal_requested and not redline_fallback:
+        held_fallback = False
+    if run.spatiotemporal_requested and not held_fallback:
         # The old fixed fallback has not passed the new safety gate.
         # Fail closed rather than rendering it as a successful route.
         run.placement_route["fallback_reason"] = f"{type(exc).__name__}: {exc}"
@@ -1645,11 +1655,11 @@ def _recover_placement_failure(run: _PipelineRun, exc: Exception) -> None:
             "Spatiotemporal placement failed before rendering; "
             "no certified legacy fallback is available: " + str(exc)
         ) from exc
-    if not redline_fallback:
+    if not held_fallback:
         run.placement_source = "fallback"
         run.placement_fallback_reason = str(exc)
         run.occupancy_track = EMPTY_TRACK
-    if not redline_fallback and (not run.smart_placement_auto_enabled or config.caption_diagnostics):
+    if not held_fallback and (not run.smart_placement_auto_enabled or config.caption_diagnostics):
         _log.warning(
             "\nSmart placement unavailable; using fixed caption position: "
             f"{exc}"

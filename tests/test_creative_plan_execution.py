@@ -50,8 +50,6 @@ def test_cut_trim_and_resolved_support_survive_finalization_and_serialization(tm
 def test_launch_templates_are_manual_and_auto_has_no_catalog_dependency():
     import inspect
     import magic_hour_subtitles.pipeline
-    from magic_hour_subtitles._3_creative.style.template_registry import LAUNCH_TEMPLATE_IDS
-    assert LAUNCH_TEMPLATE_IDS == ("redline_kinetic", "sara")
     # The orchestrator delegates to stage functions; check the whole module.
     source = inspect.getsource(magic_hour_subtitles.pipeline)
     assert "resolve_production_template(\n                content_style_profile" not in source

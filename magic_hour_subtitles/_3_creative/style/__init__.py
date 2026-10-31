@@ -2,7 +2,7 @@
 
 from . import (
     caption_style_presets,
-    presets,
+    platform_presets,
     style_library,
     style_profiles,
     style_resolver,
@@ -12,7 +12,7 @@ from . import (
 
 __all__ = [
     "caption_style_presets",
-    "presets",
+    "platform_presets",
     "style_library",
     "style_profiles",
     "style_resolver",

@@ -89,6 +89,24 @@ class CaptionStylePreset:
     shadow_under_glow: bool = False
     smart_punctuation: bool = False
     remove_trailing_punctuation: bool = False
+    # Readability device (visual_style_plan contrast policy). Large display
+    # type reads at a 3:1 target with clean type (no stroke or optical core
+    # glow) and never takes adaptive backing.
+    large_display: bool = False
+    # Clean type without a stroke or optical core glow; the preset's own
+    # shadow and glows separate it from the frame.
+    no_edge_stroke: bool = False
+    # The preset's authored shadow/glow layers are its readability device: no
+    # adaptive shadow, edge or backing, so support never switches on per word.
+    authored_readability: bool = False
+
+
+def caption_style_preset_named(name: str | None) -> CaptionStylePreset | None:
+    """The registered preset with this name value, if any."""
+    try:
+        return CAPTION_STYLE_PRESETS.get(CaptionStylePresetName(name))
+    except ValueError:
+        return None
 
 
 CAPTION_STYLE_PRESETS: dict[CaptionStylePresetName, CaptionStylePreset] = {
@@ -261,7 +279,7 @@ CAPTION_STYLE_PRESETS[CaptionStylePresetName.REDLINE_KINETIC] = replace(
     caption_enter_y_offset_ratio=0., word_reveal_duration_ms=40,
     highlight_reveal_duration_ms=90, hero_reveal_scale_start=.96,
     shadow_alpha=160, shadow_offset_ratio=.02, shadow_blur_ratio=.03,
-    glow_enabled=False,
+    glow_enabled=False, large_display=True,
 )
 
 # Sara recreates tscaps templates/sara (MIT, Franco Zanardi) at commit 9a34f7e.
@@ -281,6 +299,7 @@ CAPTION_STYLE_PRESETS[CaptionStylePresetName.SARA] = replace(
     glow_enabled=False, glow_alpha=0, glow_highlight_alpha=0, glow_blur_ratio=.06,
     haze_rgb=(0, 0, 0), haze_alpha=0, haze_blur_ratio=.06,
     shadow_under_glow=False, smart_punctuation=True,
+    no_edge_stroke=True, authored_readability=True,
 )
 
 # Recreates tscaps templates/milo (MIT) @ 9a34f7e: Lobster small words over an
@@ -301,6 +320,7 @@ CAPTION_STYLE_PRESETS[CaptionStylePresetName.MILO] = replace(
     shadow_alpha=230, shadow_offset_ratio=.025, shadow_blur_ratio=.09,
     glow_enabled=False, glow_alpha=0, glow_highlight_alpha=0, glow_blur_ratio=.06,
     remove_trailing_punctuation=True,
+    no_edge_stroke=True, authored_readability=True,
 )
 
 # Recreates tscaps templates/ezra (MIT) @ 9a34f7e: Inter small lines around one
@@ -347,7 +367,7 @@ CAPTION_STYLE_PRESETS[CaptionStylePresetName.GLOW_SCRIPT] = replace(
     shadow_alpha=150, shadow_offset_ratio=0., shadow_blur_ratio=.12,
     glow_rgb=(0, 0, 0), glow_enabled=True, glow_alpha=150, glow_highlight_alpha=150, glow_blur_ratio=.15,
     haze_rgb=(0, 0, 0), haze_alpha=180, haze_blur_ratio=.07,
-    shadow_under_glow=True,
+    shadow_under_glow=True, authored_readability=True,
 )
 
 
@@ -363,6 +383,7 @@ CAPTION_STYLE_PRESETS[CaptionStylePresetName.PASTOR] = replace(
     uppercase=False, primary_tracking_em=0., highlight_tracking_em=0.,
     word_reveal_duration_ms=40, highlight_reveal_duration_ms=40, hero_reveal_scale_start=1.,
     shadow_alpha=230, shadow_offset_ratio=.025, shadow_blur_ratio=.09,
+    large_display=True,
 )
 
 # Lime card (experiment): a plain Inter base, no shadow or backing. Every

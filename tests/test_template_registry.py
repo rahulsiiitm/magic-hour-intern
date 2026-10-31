@@ -100,3 +100,30 @@ def test_readable_floor_is_shared_by_every_template():
     assert minimum_readable_font_size(video) == 33 and not below_readable_floor(plan, style, video)
     small = SimpleNamespace(resolved_word_styles=(ResolvedWordStyle("f", .8, "#FFFFFF"),))
     assert below_readable_floor(small, style, video)
+
+
+def test_placement_and_readability_are_settings_not_template_names():
+    """Any template reuses a behavior by turning its setting on."""
+    from dataclasses import replace
+    from magic_hour_subtitles.pipeline import _uses_face_side_placement
+    from magic_hour_subtitles._3_creative.style.template_registry import TemplateSelection
+    from magic_hour_subtitles._3_creative.style.caption_style_presets import caption_style_preset_named
+
+    def selection(template_id):
+        spec = TEMPLATE_CATALOG[template_id]
+        return TemplateSelection(template_id, spec.preset.name, spec.version, ())
+    classic, automatic = SimpleNamespace(face_side_policy="classic"), SimpleNamespace(face_side_policy=None)
+    assert _uses_face_side_placement(selection("redline_kinetic"), automatic)
+    assert _uses_face_side_placement(selection("sara"), SimpleNamespace(face_side_policy="face-side"))
+    assert not _uses_face_side_placement(selection("sara"), classic)
+    assert not _uses_face_side_placement(selection("ezra"), automatic)
+    original = TEMPLATE_CATALOG["ezra"]
+    try:
+        TEMPLATE_CATALOG["ezra"] = replace(original, face_side_placement=True)
+        assert _uses_face_side_placement(selection("ezra"), automatic)
+    finally:
+        TEMPLATE_CATALOG["ezra"] = original
+    assert [k for k, v in TEMPLATE_CATALOG.items() if v.face_side_placement] == ["redline_kinetic", "sara"]
+    assert caption_style_preset_named("pastor").large_display
+    assert caption_style_preset_named("glow_script").authored_readability
+    assert caption_style_preset_named("not-a-preset") is None

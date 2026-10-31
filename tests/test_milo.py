@@ -12,7 +12,7 @@ from magic_hour_subtitles._3_creative.planning.caption_analysis import analyze_c
 from magic_hour_subtitles._3_creative.style.anchor_word_treatments import anchor_scale, flex_rows, small_scale
 from magic_hour_subtitles._3_creative.style.caption_style_presets import apply_caption_style_preset
 from magic_hour_subtitles._3_creative.style.template_adaptation import adapt_template_plans, apply_template_execution_settings
-from magic_hour_subtitles._3_creative.style.template_registry import (EXPERIMENTAL_TEMPLATE_IDS, LAUNCH_TEMPLATE_IDS,
+from magic_hour_subtitles._3_creative.style.template_registry import (DRAFT_TEMPLATE_IDS, FINAL_TEMPLATE_IDS,
                                                      resolve_production_template)
 from magic_hour_subtitles._3_creative.typography.display_text import remove_trailing_punctuation
 from magic_hour_subtitles._3_creative.typography.typography import FONT_REGISTRY
@@ -40,7 +40,7 @@ def fixture(video):
 
 def test_identity_fonts_and_reference_values():
     template, style, layout, _ = fixture(VideoInfo(720, 1280, 30, 8.))
-    assert 'milo' in EXPERIMENTAL_TEMPLATE_IDS and 'milo' not in LAUNCH_TEMPLATE_IDS
+    assert 'milo' in DRAFT_TEMPLATE_IDS and 'milo' not in FINAL_TEMPLATE_IDS
     small, anchor = FONT_REGISTRY[template.preset.primary_font], FONT_REGISTRY[template.preset.hero_font]
     assert (small.family, small.license, anchor.family) == ('Lobster', 'OFL-1.1', 'Anton')
     # 3.5cqh, white, small-word shadow 0 .04em .22em at 70%, nothing else.

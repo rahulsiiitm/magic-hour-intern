@@ -765,29 +765,40 @@ class PipelineConfig:
     subtitle_mode: SubtitleMode | str = "creative"
     # Stage 2 shadow execution: compile CreativePlan alongside runtime and verify equivalence
     creative_plan_shadow: bool = False
-    # None resolves to face-side (Redline placement) for automatic creative
-    # Sara and to classic otherwise; an explicit value is validated strictly.
-    sara_placement_policy: str | None = None
+    # Placement choice for a template with both face-side and reading-line
+    # placement (CaptionTemplateSpec.face_side_placement and
+    # reading_line_placement; Sara). None resolves to face-side for automatic
+    # creative runs and to classic (the reading line) otherwise; an explicit
+    # value is validated strictly. Any other template keeps None: a template
+    # with only face-side placement (Redline) always uses it.
+    face_side_policy: str | None = None
 
     def __post_init__(self) -> None:
         from .._3_creative.planning.creative_planning.provider import resolve_local_model, resolve_local_vision_model
+        from .._3_creative.style.template_registry import TEMPLATE_CATALOG
+        preset = getattr(self.caption_style_preset, "value", self.caption_style_preset)
+        template = TEMPLATE_CATALOG.get(preset) if preset is not None else None
+        optional_face_side = bool(template and template.face_side_placement
+                                  and template.reading_line_placement)
         # Contextual planning (ai_creative) and the subject palette never run
-        # for an explicit template, so neither competes with Sara's placement.
+        # for an explicit template, so neither competes with face-side placement.
         # A replayed CreativePlan still does: it carries its own placement.
-        competing_sara_route = bool(
+        competing_route = bool(
             self.layout_position_is_manual or self.placement_engine != "legacy"
             or self.behind_subject
             or self.creative_plan or self.subtitle_mode == "normal")
-        if self.sara_placement_policy is None:
-            self.sara_placement_policy = ("face-side" if self.caption_style_preset == "sara"
-                                          and not competing_sara_route else "classic")
-        if self.sara_placement_policy not in {"classic", "face-side"}:
-            raise ValueError("sara_placement_policy must be classic or face-side")
-        if self.sara_placement_policy == "face-side":
-            if self.caption_style_preset != "sara":
-                raise ValueError("Sara face-side placement requires the sara template")
-            if competing_sara_route:
-                raise ValueError("Sara face-side placement requires automatic creative Sara without a competing layout/material route")
+        if self.face_side_policy is None:
+            if optional_face_side:
+                self.face_side_policy = "classic" if competing_route else "face-side"
+        elif self.face_side_policy not in {"classic", "face-side"}:
+            raise ValueError("face_side_policy must be classic or face-side")
+        elif not optional_face_side:
+            raise ValueError("face_side_policy needs a template with both face-side and "
+                             "reading-line placement (Sara)")
+        if self.face_side_policy == "face-side":
+            if competing_route:
+                raise ValueError("Face-side placement requires an automatic creative run without "
+                                 "a competing layout/material route")
             self.smart_placement = True
             self.smart_placement_is_manual = True
         if self.caption_accent_color is not None:
@@ -802,7 +813,7 @@ class PipelineConfig:
         if self.placement_selector not in {"greedy", "temporal"}:
             raise ValueError("placement_selector must be greedy or temporal")
         if self.platform is not None:
-            from .._3_creative.style.presets import PLATFORM_SAFE_AREAS
+            from .._3_creative.style.platform_presets import PLATFORM_SAFE_AREAS
             self.platform = self.platform.lower()
             if self.platform not in PLATFORM_SAFE_AREAS:
                 raise ValueError(f"platform must be one of: {', '.join(PLATFORM_SAFE_AREAS)}")

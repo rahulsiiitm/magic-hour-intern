@@ -3,7 +3,7 @@ from dataclasses import replace
 from unittest.mock import patch
 from math import floor
 from magic_hour_subtitles.core.models import Caption, Word, StyleConfig, LayoutConfig, VideoInfo, ContentCategory
-from magic_hour_subtitles._3_creative.style.template_registry import resolve_production_template, TEMPLATE_CATALOG, LAUNCH_TEMPLATE_IDS
+from magic_hour_subtitles._3_creative.style.template_registry import resolve_production_template, TEMPLATE_CATALOG
 from magic_hour_subtitles._3_creative.style.caption_style_presets import apply_caption_style_preset
 from magic_hour_subtitles._3_creative.style.template_adaptation import apply_template_execution_settings, adapt_template_plans
 from magic_hour_subtitles._3_creative.planning.caption_analysis import analyze_captions
@@ -68,7 +68,7 @@ def test_acoustic_phrase_boundaries_inside_a_visual_block_keep_both_beats():
 
 def test_canonical_identity_faces_palette_and_no_genre_selection():
     template, _, style, layout, _ = fixture()
-    assert LAUNCH_TEMPLATE_IDS == ("redline_kinetic", "sara") and template.version == 8
+    assert template.version == 8
     assert 'social-punch' not in TEMPLATE_CATALOG
     assert resolve_production_template(explicit_template='redline_kinetic').template is template
     assert FONT_REGISTRY[template.preset.primary_font].family == 'Helvetica Now Display'
@@ -443,7 +443,7 @@ def test_shared_fixed_face_side_cannot_accept_small_type_even_when_box_fits():
 
 def test_reading_line_is_centered_stable_and_inside_platform_safe_area():
     from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner, READING_LINE_PORTRAIT
-    from magic_hour_subtitles._3_creative.style.presets import resolve_platform_safe_area, SOCIAL_SAFE_AREA
+    from magic_hour_subtitles._3_creative.style.platform_presets import resolve_platform_safe_area, SOCIAL_SAFE_AREA
     video = VideoInfo(1080, 1920, 30, 12.)
     layout = LayoutConfig(margin_x=130, margin_y=0)
     plans = _reading_line_plans()
@@ -468,7 +468,7 @@ def test_reading_line_moves_only_for_sustained_face_and_returns_with_hysteresis(
     from dataclasses import replace as dc_replace
     from magic_hour_subtitles.core.models import FaceDirectionEvidence
     from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
-    from magic_hour_subtitles._3_creative.style.presets import resolve_platform_safe_area
+    from magic_hour_subtitles._3_creative.style.platform_presets import resolve_platform_safe_area
     video = VideoInfo(1886, 1060, 30, 12.)
     layout = LayoutConfig(margin_x=151, margin_y=0)
     plans = _reading_line_plans()
@@ -501,7 +501,7 @@ def test_reading_line_moves_only_for_sustained_face_and_returns_with_hysteresis(
 def test_reading_line_respects_named_platform_and_hard_occupancy():
     import pytest
     from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
-    from magic_hour_subtitles._3_creative.style.presets import resolve_platform_safe_area, PLATFORM_SAFE_AREAS
+    from magic_hour_subtitles._3_creative.style.platform_presets import resolve_platform_safe_area, PLATFORM_SAFE_AREAS
     from magic_hour_subtitles._1_understanding.occupancy import OccupancyTrack
     from magic_hour_subtitles._1_understanding.occupancy.track import OccupancyRegion, OccupancyClass, make_evidence, SCHEMA_VERSION
     video = VideoInfo(1080, 1920, 30, 12.)
@@ -558,12 +558,12 @@ def test_redline_boundary_words_move_without_retiming_speech():
     assert [w for c in revised for w in c.words] == words  # same Word objects and timing
     # Other templates keep the established boundary vocabulary.
     assert all(not resolve_production_template(explicit_template=t).template.weak_boundary_words
-               for t in LAUNCH_TEMPLATE_IDS if t != 'redline_kinetic')
+               for t in ('sara',))
 
 
 def test_reading_line_avoids_medium_confidence_card_but_not_soft_cost():
     from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
-    from magic_hour_subtitles._3_creative.style.presets import resolve_platform_safe_area
+    from magic_hour_subtitles._3_creative.style.platform_presets import resolve_platform_safe_area
     from magic_hour_subtitles._1_understanding.occupancy import OccupancyTrack
     from magic_hour_subtitles._1_understanding.occupancy.track import OccupancyRegion, OccupancyClass, make_evidence, SCHEMA_VERSION
     video = VideoInfo(1886, 1060, 30, 12.)
@@ -648,12 +648,12 @@ def test_hanging_phrase_openers_move_forward_without_retiming():
     template = resolve_production_template(explicit_template='redline_kinetic').template
     assert template.release_hanging_words
     assert all(not resolve_production_template(explicit_template=t).template.release_hanging_words
-               for t in LAUNCH_TEMPLATE_IDS if t != 'redline_kinetic')
+               for t in ('sara',))
 
 
 def test_reading_line_keeps_clearance_from_card_edges():
     from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner, READING_LINE_OCCUPANCY_CLEARANCE
-    from magic_hour_subtitles._3_creative.style.presets import resolve_platform_safe_area
+    from magic_hour_subtitles._3_creative.style.platform_presets import resolve_platform_safe_area
     from magic_hour_subtitles._1_understanding.occupancy import OccupancyTrack
     from magic_hour_subtitles._1_understanding.occupancy.track import OccupancyRegion, OccupancyClass, make_evidence, SCHEMA_VERSION
     video = VideoInfo(1886, 1060, 30, 12.)
@@ -740,7 +740,7 @@ def test_long_blocks_split_at_natural_breaks_without_flashes():
     template = resolve_production_template(explicit_template='redline_kinetic').template
     assert template.max_block_words == 4
     assert all(resolve_production_template(explicit_template=t).template.max_block_words is None
-               for t in LAUNCH_TEMPLATE_IDS if t != 'redline_kinetic')
+               for t in ('sara',))
 
 
 def test_redline_pocket_never_squeezes_key_word_in_narrow_fixture():
