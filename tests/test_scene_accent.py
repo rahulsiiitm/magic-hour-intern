@@ -82,9 +82,25 @@ def test_accent_stable_within_shot_and_changes_only_at_cut():
     assert apply_scene_accents(styled, shots, [red, grey], GOLD) == (result, records)
 
 
-def test_only_sara_uses_scene_accent_and_character_colors():
-    assert {k for k, v in TEMPLATE_CATALOG.items() if v.scene_accent} == {'sara'}
-    assert {k for k, v in TEMPLATE_CATALOG.items() if v.character_colors} == {'sara'}
+def test_sara_and_pastor_use_scene_accent_and_character_colors():
+    assert {k for k, v in TEMPLATE_CATALOG.items() if v.scene_accent} == {'sara', 'pastor'}
+    assert {k for k, v in TEMPLATE_CATALOG.items() if v.character_colors} == {'sara', 'pastor'}
+    # Pastor keeps its yellow as the fallback and measures its top band.
+    assert TEMPLATE_CATALOG['pastor'].preset.hero_color == '#F2E14C'
+    assert TEMPLATE_CATALOG['sara'].scene_accent_band is None
+    assert TEMPLATE_CATALOG['pastor'].scene_accent_band[1] < .1
+
+
+def test_backdrop_band_decides_readability():
+    # Red bottom half, near-white top: a red accent reads over the default
+    # mid band but not over a top band.
+    shot = frame((235, 235, 235))
+    shot[45:] = (200, 20, 25)
+    mid, reason = resolve_shot_accent([shot] * 3, GOLD)
+    top, top_reason = resolve_shot_accent([shot] * 3, GOLD, band=(.1, .03, .9, .4))
+    assert top_reason['backdrop_luma'] > reason['backdrop_luma']
+    assert mid != GOLD and reason['source'] == 'scene'
+    assert top == GOLD and top_reason['source'] == 'fallback'
 
 
 def test_scene_accent_survives_creative_plan_replay(tmp_path):

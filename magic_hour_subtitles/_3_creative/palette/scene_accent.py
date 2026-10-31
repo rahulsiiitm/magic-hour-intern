@@ -51,7 +51,8 @@ ACCENT_SATURATION = .88
 MIN_SHADOW_CONTRAST = 3.
 MIN_BACKDROP_CONTRAST = 1.5
 SHADOW_ALPHA = 220
-# Caption band (fractions of frame) whose median luma stands for the backdrop.
+# Caption band (left, top, right, bottom fractions of frame) whose median
+# luma stands for the backdrop; templates reading elsewhere pass their own.
 CAPTION_BAND = (.2, .45, .8, .85)
 HUE_NAMES = ("red", "orange", "yellow", "yellow-green", "green", "green-teal",
              "teal", "azure", "blue", "violet", "magenta", "rose")
@@ -131,9 +132,9 @@ def _contrast(color, luma):
     return (max(a, b) + .05) / (min(a, b) + .05)
 
 
-def _backdrop_luma(frames):
+def _backdrop_luma(frames, band=CAPTION_BAND):
     """Brightest median relative luma of the caption band across the shot."""
-    left, top, right, bottom = CAPTION_BAND
+    left, top, right, bottom = band
     values = []
     for rgb in frames:
         h, w = rgb.shape[:2]
@@ -192,7 +193,7 @@ def _pixel_channels(pictures):
     return hue, skin, vivid, bins
 
 
-def resolve_shot_accent(frames, fallback, masks=None):
+def resolve_shot_accent(frames, fallback, masks=None, band=CAPTION_BAND):
     """One accent for a shot's frames (subject first, then scene), with the reason."""
     if not frames:
         return fallback, dict(source="fallback", reason="no decoded frames")
@@ -202,7 +203,7 @@ def resolve_shot_accent(frames, fallback, masks=None):
     subject = np.concatenate([(m[c] if m is not None else np.zeros(p.shape[:2], bool)).ravel()
                               for m, c, p in zip(masks, crops, pictures, strict=True)])
     hue, skin, vivid, bins = _pixel_channels(pictures)
-    backdrop = _backdrop_luma(frames)
+    backdrop = _backdrop_luma(frames, band)
     subject_share = float(subject.mean())
     evidence = dict(subject_share=round(subject_share, 3), vivid_share=round(float(vivid.mean()), 3),
                     skin_share=round(float(skin.mean()), 3))
@@ -243,7 +244,8 @@ def _block_shot(plan, shots):
     return int(np.argmax(overlaps)) if overlaps and max(overlaps) > 0 else None
 
 
-def apply_scene_accents(plans, shots, shot_frames, authored, shot_masks=None, block_characters=None):
+def apply_scene_accents(plans, shots, shot_frames, authored, shot_masks=None, block_characters=None,
+                        band=CAPTION_BAND):
     """Recolor each block's authored-accent words: character, then shot, then authored.
 
     Returns the plans and one diagnostic record per block. Words whose color
@@ -252,7 +254,7 @@ def apply_scene_accents(plans, shots, shot_frames, authored, shot_masks=None, bl
     from .character_colors import block_speaker
     shot_masks = shot_masks or [None] * len(shot_frames)
     block_characters = block_characters or [None] * len(plans)
-    resolved = [resolve_shot_accent(frames, authored, masks)
+    resolved = [resolve_shot_accent(frames, authored, masks, band)
                 for frames, masks in zip(shot_frames, shot_masks, strict=True)]
     result, records = [], []
     for index, (plan, person) in enumerate(zip(plans, block_characters, strict=True)):
@@ -260,7 +262,7 @@ def apply_scene_accents(plans, shots, shot_frames, authored, shot_masks=None, bl
         accent, reason = resolved[shot] if shot is not None else (authored, dict(source="fallback",
                                                                                  reason="no shots"))
         if person is not None and person["hue"] is not None and shot is not None and shot_frames[shot]:
-            spoken, measured, readable = _readable_accent(person["hue"], _backdrop_luma(shot_frames[shot]))
+            spoken, measured, readable = _readable_accent(person["hue"], _backdrop_luma(shot_frames[shot], band))
             if readable:
                 accent, reason = spoken, dict(source=person["source"], reason=(
                     f"{person['character']} ({person['how']}): {person['reason']}"), **measured)

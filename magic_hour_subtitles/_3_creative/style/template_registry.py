@@ -133,6 +133,9 @@ class CaptionTemplateSpec:
     # characters keep the preset accent. Also labels voices and splits
     # blocks at speaker turns. Requires scene_accent.
     character_colors: bool = False
+    # Frame band (left, top, right, bottom fractions) whose luma the scene
+    # accent must read against. None keeps palette.scene_accent.CAPTION_BAND.
+    scene_accent_band: tuple[float, float, float, float] | None = None
 
 
 LAUNCH_TEMPLATE_IDS = ("redline_kinetic", "sara")
@@ -259,6 +262,10 @@ TEMPLATE_CATALOG["pastor"] = replace(
     default_placement=PlacementPolicyType.MIDDLE_CENTER_SAFE,
     preferred_regions=("middle-center",),
     kinetic_grammar=False, stressed_headline_grammar=True, block_readability=True,
+    # Sara's character/scene accent recolors the yellow headline
+    # words only (support stays white; yellow is the fallback). Readability
+    # is measured over the top reading band, where Pastor's blocks sit.
+    scene_accent=True, character_colors=True, scene_accent_band=(.1, .03, .9, .4),
     # Founder 2026-10-24: larger support. Portrait grows 4% only, so a long
     # width-fitted headline stays well above the support (about 1.7x for a long
     # word in revision 5's wider Gill Sans); landscape 12%.
