@@ -414,3 +414,38 @@ def test_whisper_onset_cannot_lead_confident_ctc_evidence():
     assert abs(result[1].start - .83) < 1e-9
     assert result[1].alignment_source == 'ctc-capped-whisper-onset'
     assert result[1].asr_start == .50
+
+
+def test_low_confidence_opening_word_is_capped_when_attack_confirms_ctc():
+    import magic_hour_subtitles._2_speech.alignment as alignment
+    audio = np.zeros(64000)
+    # Trailer opening over music: Whisper starts "It's" at 2.24 s, but the
+    # letter peak and the measured vocal attack both sit at 2.63 s.
+    asr = [Word("It's", 2.24, 2.80, asr_start=2.24, asr_end=2.80),
+           Word("hero", 2.80, 3.16, asr_start=2.80, asr_end=3.16)]
+    ctc = [Word("It's", 2.63, 2.75, asr_start=2.24, asr_end=2.80, alignment_score=.04),
+           Word("hero", 2.85, 3.10, asr_start=2.80, asr_end=3.16, alignment_score=.9)]
+    processor = SimpleNamespace(tokenizer=SimpleNamespace(get_vocab=lambda: {}))
+    model = SimpleNamespace(config=SimpleNamespace(pad_token_id=0))
+    with patch('faster_whisper.audio.decode_audio', return_value=audio),          patch.object(alignment, '_load_aligner', return_value=(processor, model)),          patch.object(alignment, '_emissions', return_value=(np.zeros((1, 2)), np.array([0.]), .02)),          patch.object(alignment, '_audio_time_offset', return_value=0.),          patch.object(alignment, '_align_drift_guarded', return_value=ctc),          patch.object(alignment, '_refine_onsets_after_pauses', return_value=ctc):
+        result = alignment.align_words('fixture.wav', asr)
+    assert abs(result[0].start - 2.53) < 1e-9
+    assert result[0].alignment_source == 'ctc-capped-whisper-onset'
+
+
+def test_weak_ctc_peak_cannot_pull_a_word_a_second_early_over_music():
+    from dataclasses import replace
+    import magic_hour_subtitles._2_speech.alignment as alignment
+    audio = np.zeros(112000)
+    # Whisper hears "We're" at 4.96 s; a 0.02-score letter peak and a music
+    # attack sit at 4.0 s. The caption must not appear before the voice.
+    asr = [Word("hero", 2.90, 3.16, asr_start=2.90, asr_end=3.16),
+           Word("We're", 4.96, 5.52, asr_start=4.96, asr_end=5.52)]
+    ctc = [Word("hero", 2.93, 3.10, asr_start=2.90, asr_end=3.16, alignment_score=.9),
+           Word("We're", 4.01, 4.10, asr_start=4.96, asr_end=5.52, alignment_score=.02)]
+    attacks = [ctc[0], replace(ctc[1], start=4.0, aligned_start=4.0)]
+    processor = SimpleNamespace(tokenizer=SimpleNamespace(get_vocab=lambda: {}))
+    model = SimpleNamespace(config=SimpleNamespace(pad_token_id=0))
+    with patch('faster_whisper.audio.decode_audio', return_value=audio),          patch.object(alignment, '_load_aligner', return_value=(processor, model)),          patch.object(alignment, '_emissions', return_value=(np.zeros((1, 2)), np.array([0.]), .02)),          patch.object(alignment, '_audio_time_offset', return_value=0.),          patch.object(alignment, '_align_drift_guarded', return_value=ctc),          patch.object(alignment, '_refine_onsets_after_pauses', return_value=attacks):
+        result = alignment.align_words('fixture.wav', asr)
+    assert result[1].start == 4.96

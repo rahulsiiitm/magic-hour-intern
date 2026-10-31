@@ -390,9 +390,12 @@ def align_words(audio_path: str | Path, words: list[Word], *, language: str = "e
         previous_end = _asr_bounds(aligned[i - 1])[1] if i else 0.
         gap = start - previous_end
         # A distant letter peak in an ordinary short word may be its final
-        # consonant. Only trust a nearby attack, or a genuinely long pause.
+        # consonant. Only trust a nearby attack, or a genuinely long pause
+        # with confident letter evidence: over music, a weak peak can lock
+        # onto the score a second before the voice.
         after_pause = (gap >= ONSET_MIN_PAUSE_SECONDS and
-                       abs(peak.start - start - time_offset) <= ONSET_MAX_SHIFT_SECONDS) or gap >= 1.
+                       abs(peak.start - start - time_offset) <= ONSET_MAX_SHIFT_SECONDS) or (
+                           gap >= 1. and peak.alignment_score >= .1)
         absorbed_pause = end - start >= .75 and peak.start - start - time_offset >= .35
         # The decoder can absorb silence into a short word too ("I'd" after
         # another speaker, or "more" after a hesitation). A measured sustained
@@ -409,7 +412,11 @@ def align_words(audio_path: str | Path, words: list[Word], *, language: str = "e
                                  alignment_source="speech-band-attack/ctc-evidence")
             continue
         capped = peak.start - MAX_ONSET_LEAD_SECONDS
-        if (peak.alignment_score >= .1 and decoded[i].start < capped
+        # Music can drag a confident-looking letter score down at a line's
+        # opening. After a long pause, a vocal-band attack measured at the
+        # letter peak is independent evidence that Whisper started too early.
+        confirmed = peak.alignment_score >= .1 or (gap >= 1. and abs(attack.start - peak.start) <= .05)
+        if (confirmed and decoded[i].start < capped
                 and peak.start <= end + time_offset + DRIFT_TOLERANCE_SECONDS and capped < decoded[i].end - .05):
             decoded[i] = replace(decoded[i], start=capped, aligned_start=capped,
                                  alignment_source="ctc-capped-whisper-onset")
