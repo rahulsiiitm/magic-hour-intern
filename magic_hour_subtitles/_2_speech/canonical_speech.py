@@ -186,7 +186,8 @@ def _unsupported_word_indices(words: list[Word]) -> set[int]:
 
 def _merge_recovery_words(primary: list[Word], corroboration: list[Word],
                           recovery: list[Word],
-                          rejected_spans: tuple[tuple[float, float], ...] = ()) -> list[Word]:
+                          rejected_spans: tuple[tuple[float, float], ...] = (),
+                          windows: tuple[tuple[float, float], ...] = ()) -> list[Word]:
     """Replace overlapping phrases, retaining primary speech in recovery gaps.
 
     An omission is not a no-speech verdict. A corroborated VAD phrase may refine
@@ -195,6 +196,9 @@ def _merge_recovery_words(primary: list[Word], corroboration: list[Word],
     Recovery retains authority over competing decodes at the same occurrence.
     A span where the recovery decoder looped (``rejected_spans``) is the one
     exception: overlapping words cannot return, but the rest of a phrase stays.
+    Recovery decodes only its ``windows``: a primary phrase crossing a window
+    edge keeps its words outside every window ("Both fighting a losing battle
+    against the" before a 30 s block that starts mid-sentence).
     A recovered word that is the primary's word at the same occurrence keeps
     the primary's punctuation and case: the recovery decode is unpunctuated,
     and sentence and clause boundaries drive caption grouping.
@@ -230,6 +234,11 @@ def _merge_recovery_words(primary: list[Word], corroboration: list[Word],
         utterance = [primary[i] for i in phrase]
         if not overlaps(utterance, result):
             result.extend(utterance)
+        elif windows:
+            unheard = [w for w in utterance
+                       if not any(start <= w.start < end for start, end in windows)
+                       and not any(r.start < w.end and r.end > w.start for r in result)]
+            result.extend(unheard)
     return sorted(result, key=lambda w: w.start)
 
 
@@ -424,7 +433,8 @@ def build_canonical_speech_plan(
                     recovered = _merge_recovery_words(list(primary.words),
                         [w for w in corroboration.words if in_window(w)],
                         [w for w in recovery.words if in_window(w)],
-                        tuple((start, end) for start, end, _text in loops))
+                        tuple((start, end) for start, end, _text in loops),
+                        windows=recovery_windows)
                     words = align_words_fn(alignment_audio_path, normalize_numeric_words(recovered), language=language)
                     transcription = recovery
                     alignment_state = "recovered"

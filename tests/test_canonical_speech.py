@@ -376,6 +376,20 @@ def test_recovery_word_spanning_primary_phrase_replaces_it_without_duplicate():
     assert _merge_recovery_words(primary, primary, recovery) == recovery
 
 
+def test_primary_phrase_crossing_recovery_window_edge_keeps_words_before_it():
+    # Spider-Man vs Hulk: the 30-60 s recovery block starts mid-sentence, so it
+    # hears only "monster that lives inside you"; the opening was never re-decoded.
+    texts = "Both fighting a losing battle against the monster that lives inside you.".split()
+    primary = [_word(t, 27.1 + .4 * i, 27.4 + .4 * i) for i, t in enumerate(texts)]
+    recovery = [_word(t, 30.0 + .35 * i, 30.3 + .35 * i)
+                for i, t in enumerate("monster that lives inside you".split())]
+    merged = _merge_recovery_words(primary, [], recovery, windows=((30., 60.),))
+    # Recovered words keep the primary's punctuation at the same occurrence ("you.").
+    assert [w.text for w in merged] == texts
+    # Without window bounds the old behavior (whole phrase replaced) is unchanged.
+    assert [w.text for w in _merge_recovery_words(primary, [], recovery)] == texts[7:]
+
+
 def test_recovery_in_gap_between_primary_phrases_preserves_both():
     primary = [_word('First.', 1., 1.2), _word('Second.', 3., 3.2)]
     recovery = [_word('Between.', 2., 2.2)]

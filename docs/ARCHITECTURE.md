@@ -116,11 +116,25 @@ Unpunctuated lyric transcripts, whose only structure is a capital at each line
 start, get a full stop at every line end before sentence casing
 (`transcript_normalizer.punctuate_lyric_lines`); punctuated speech is unchanged. CTC occurrence
 drift beyond 200 ms is re-anchored locally. Speech timing disables destructive
-VAD cropping and temperature fallback. Distil-large-v3 remains the primary
-model; poorly supported English spans route to deterministic 30-second windows
-of already-cached large-v3-turbo on CPU/int8, with no download. Recovery
+VAD cropping and temperature fallback. The primary model is large-v3-turbo
+(faster-whisper, CUDA float16); poorly supported English spans route to
+deterministic 30-second windows of the same cached model on CPU/int8, with no
+download.
+
+These decoder settings differ from Magic Hour's production subtitle worker,
+which uses the same model with VAD on and library defaults. Compared on the
+music-heavy clips `spider_man_vs_smart_hulk`, `real_steel` and
+`infinity_war_park_fight` (2026-11-01), the worker settings kept fewer words
+(134/51/126 versus 147/73/153), dropping lines under music such as "Save your
+breath", "Get him!" and "I'm being beamed up". The current settings are kept.
+Transcribing a Demucs vocal stem instead of the mix recovered extra dialogue
+on `infinity_war_park_fight` but invented lyrics from the `real_steel` crowd
+chant, so separation is not used. Recovery
 replaces a primary phrase only when recovery words overlap its time interval;
 primary phrases in gaps remain, including when recovery returns no words.
+Recovery decodes only its fixed 30-second windows, so a primary phrase that
+crosses a window edge keeps its words outside every window (Spider-Man vs Hulk:
+"Both fighting a losing battle against the" before the 30 s block).
 A complementary VAD pass can refine an omitted utterance when the unfiltered
 primary decode agrees on at least three words and half its tokens at the same
 time. VAD-only utterances are not added. Competing decodes at the same occurrence
