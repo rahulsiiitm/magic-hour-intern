@@ -324,22 +324,27 @@ class LimeWordsTests(unittest.TestCase):
         for a, b in zip(records, records[1:]):
             self.assertEqual(a["end"], b["start"])
 
-    def test_each_big_word_appears_at_its_onset_and_blurs_into_focus(self):
+    def test_each_big_word_rises_into_place_at_its_onset_without_flashing(self):
         states, compositor, _ = self.plan_words()
-        block = compositor["headline_blocks"][0]
-        blur = dict(block["blur_states"])
-        shown = [(s.start, [w.text for w in s.rendered_words]) for s in states if s.rendered_words]
-        self.assertEqual(shown[0][1], ["has"])
+        self.assertFalse(any("blur_states" in block for block in compositor["headline_blocks"]))
+        shown = [(s.start, {w.text: w for w in s.rendered_words}) for s in states if s.rendered_words]
+        self.assertEqual(list(shown[0][1]), ["has"])
         first_a = next(t for t, words in shown if "A" in words)
         first_neg = next(t for t, words in shown if "NEGATIVE" in words)
         self.assertAlmostEqual(first_a, .3)
         self.assertAlmostEqual(first_neg, .6)
-        radii = [dict(blur.get(t, ())).get(0, 0.) for t, words in shown if "A" in words]
-        self.assertGreater(radii[0], 0)
-        self.assertEqual(radii, sorted(radii, reverse=True))
-        self.assertEqual(radii[-1], 0)
-        # Focused within blur_seconds; the lead-in is never blurred.
-        self.assertTrue(all(i != 2 for rows in blur.values() for i, _ in rows))
+        rising = [words["A"] for t, words in shown if "A" in words]
+        opacity = [w.opacity for w in rising]
+        offsets = [w.y_offset for w in rising]
+        self.assertGreater(opacity[0], 0)
+        self.assertLess(opacity[0], 1)
+        self.assertGreater(offsets[0], 0)
+        self.assertEqual(opacity, sorted(opacity))
+        self.assertEqual(offsets, sorted(offsets, reverse=True))
+        self.assertEqual((opacity[-1], offsets[-1]), (1., 0))
+        # No frame-to-frame jump reads as a flash; the lead-in never moves.
+        self.assertTrue(all(b - a <= .4 for a, b in zip([0., *opacity], opacity)))
+        self.assertTrue(all((w["has"].opacity, w["has"].y_offset) == (1., 0) for _, w in shown))
 
     def test_big_words_fit_left_aligned_inside_the_frame(self):
         for video in (VIDEO, PORTRAIT):
@@ -351,17 +356,70 @@ class LimeWordsTests(unittest.TestCase):
                 anchor = WORDS.layout.portrait_anchor_ratio if video is PORTRAIT else WORDS.layout.anchor_ratio
                 self.assertEqual(y0, round(video.height * anchor))
 
-    def test_blur_renders_softer_then_sharp(self):
+    def test_rising_word_renders_lower_and_fainter(self):
         style = apply_caption_style_preset(self.style, TEMPLATE_CATALOG["lime_words"].preset)
-        states, compositor, _ = cards.plan_keyword_cards(self.states, self.plans, PORTRAIT, self.analyses,
-                                                         style, WORDS)
+        states, _, _ = cards.plan_keyword_cards(self.states, self.plans, PORTRAIT, self.analyses,
+                                                style, WORDS)
         state = states[-1]
         renderer = SubtitleRenderer(PORTRAIT, style)
-        sharp, _ = renderer.render_headline_layers(state, (0,), (0,))
-        soft, _ = renderer.render_headline_layers(state, (0,), (0,), ((0, 12.),))
+        word = state.rendered_words[0]
+        rising = replace(state, rendered_words=[replace(word, opacity=.5, y_offset=40), *state.rendered_words[1:]])
+        settled, _ = renderer.render_headline_layers(state, (0,), (0,))
+        entering, _ = renderer.render_headline_layers(rising, (0,), (0,))
         alpha = lambda image: np.asarray(image)[..., 3].astype(int)
-        self.assertGreater((alpha(soft) > 0).sum(), (alpha(sharp) > 0).sum())
-        self.assertLess(alpha(soft).max(), alpha(sharp).max() + 1)
+        top = lambda image: np.argwhere(alpha(image) > 0)[:, 0].min()
+        self.assertGreater(top(entering), top(settled))
+        self.assertLess(alpha(entering).max(), alpha(settled).max())
+
+
+def person_from(top, width=90, height=160):
+    mask = np.zeros((height, width), dtype=np.uint8)
+    mask[round(top * height):, 25:65] = 255
+    return mask
+
+
+class HeadAnchoredPlacementTests(unittest.TestCase):
+    """Founder review: text mostly above the person, only its bottom tucked behind."""
+
+    def setUp(self):
+        self.style, _ = resolve_visual_config(PORTRAIT, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig())
+        texts = ["it", "has", "a", "negative", "connotation."]
+        self.plans = [plan(texts, step=.4)]
+        self.states = [line(texts, 0., 2.2)]
+
+    def plan(self, analyses, card=WORDS):
+        return cards.plan_keyword_cards(self.states, self.plans, PORTRAIT, analyses, self.style, card)
+
+    def test_cards_in_a_shot_share_one_top_and_only_their_bottom_tucks_behind_the_head(self):
+        for card in (WORDS, cards.LIME_CARD):
+            head = .45
+            _, _, records = self.plan([frame(t / 10, person_from(head)) for t in range(23)], card)
+            self.assertGreater(len(records), 1)
+            self.assertEqual(len({r["card"][1] for r in records}), 1, card.font_key)
+            self.assertTrue(all(r["head_top"] == round(head, 4) for r in records))
+            for record in records:
+                _, y0, _, y1 = record["card"]
+                hidden = max(0, y1 - head * PORTRAIT.height) / (y1 - y0)
+                self.assertLessEqual(hidden, card.layout.head_tuck_share + .01, record["text"])
+                self.assertGreaterEqual(y0, card.layout.top_margin_ratio * PORTRAIT.height - 1)
+
+    def test_a_new_shot_with_a_lower_head_moves_the_line_down(self):
+        analyses = [replace(frame(t / 10, person_from(.4 if t < 12 else .55)), scene_cut=t == 12)
+                    for t in range(23)]
+        _, _, records = self.plan(analyses)
+        early = [r["card"][1] for r in records if r["start"] < 1.2]
+        late = [r["card"][1] for r in records if r["start"] >= 1.2]
+        self.assertTrue(early and late)
+        self.assertGreater(min(late), max(early))
+
+    def test_no_person_or_no_headroom_keeps_the_fixed_anchor(self):
+        fixed = round(PORTRAIT.height * WORDS.layout.portrait_anchor_ratio)
+        empty = np.zeros((160, 90), dtype=np.uint8)
+        for analyses in ([], [frame(t / 10, empty) for t in range(23)],
+                         [frame(t / 10, person_from(.05)) for t in range(23)]):
+            _, _, records = self.plan(analyses)
+            self.assertTrue(all("head_top" not in r for r in records))
+            self.assertTrue(all(r["card"][1] == fixed for r in records))
 
 
 class TemplatePlacedGeometryTests(unittest.TestCase):

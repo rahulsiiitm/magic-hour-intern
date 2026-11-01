@@ -112,18 +112,16 @@ class SubtitleRenderer:
         return img
 
     def render_headline_layers(self, state: SubtitleState, headline_indices,
-                               card_indices=(), card_blur=()) -> tuple[Image.Image, Image.Image]:
+                               card_indices=()) -> tuple[Image.Image, Image.Image]:
         """Finish all headline drawing on one RGBA layer; support is independent.
 
         Membership is sealed by planning. This executor does not select roles.
         All decorations belong to the headline; no glyph pass follows masking.
         ``card_indices`` words are drawn flat (no shadow, glow, outline or
         backplate) over their layer's other words, as type printed on a card.
-        ``card_blur`` ((index, radius px), ...) Gaussian-blurs those card words.
         """
         indices = set(headline_indices)
         card = set(card_indices)
-        blur = dict(card_blur)
         if any(i < 0 or i >= len(state.rendered_words) for i in indices | card):
             raise ValueError("Approved headline word index is outside the rendered state")
         if card:
@@ -136,15 +134,10 @@ class SubtitleRenderer:
                     decoration_lines=state.decoration_lines if decorations else (),
                     rendered_words=[w for i, w in enumerate(state.rendered_words)
                                     if i in members and i not in card]))
-                flat = [w for i, w in enumerate(state.rendered_words) if i in members and i in card
-                        and i not in blur]
+                flat = [w for i, w in enumerate(state.rendered_words) if i in members and i in card]
                 if flat:
                     image.alpha_composite(self.render(replace(state, visual_style=flat_style,
                         background_color=None, decoration_lines=(), rendered_words=flat)))
-                for i in sorted(blur.keys() & members & card):
-                    word = self.render(replace(state, visual_style=flat_style, background_color=None,
-                                               decoration_lines=(), rendered_words=[state.rendered_words[i]]))
-                    image.alpha_composite(word.filter(ImageFilter.GaussianBlur(blur[i])))
                 return image
             everything = set(range(len(state.rendered_words)))
             return layer(indices, True), layer(everything - indices, False)
