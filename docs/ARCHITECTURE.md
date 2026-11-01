@@ -121,6 +121,9 @@ model; poorly supported English spans route to deterministic 30-second windows
 of already-cached large-v3-turbo on CPU/int8, with no download. Recovery
 replaces a primary phrase only when recovery words overlap its time interval;
 primary phrases in gaps remain, including when recovery returns no words.
+Recovery decodes only its fixed 30-second windows, so a primary phrase that
+crosses a window edge keeps its words outside every window (Spider-Man vs Hulk:
+"Both fighting a losing battle against the" before the 30 s block).
 A complementary VAD pass can refine an omitted utterance when the unfiltered
 primary decode agrees on at least three words and half its tokens at the same
 time. VAD-only utterances are not added. Competing decodes at the same occurrence
