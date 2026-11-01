@@ -97,6 +97,10 @@ READING_LINE_COST_CONFLICT = .35 * CONFIDENCE_MEDIUM
 # After moving away, return to the primary line only after this many
 # consecutive blocks in which it is clear (prevents ping-pong).
 READING_LINE_RETURN_BLOCKS = 2
+# Shot-held lines: a block whose anchored edge would land within this fraction
+# of frame height of the previous block's keeps the previous edge when clear,
+# even across a cut, so nearby captions never shift by a few pixels.
+READING_LINE_SAME_START = .05
 # Face-column lines keep their x until the face centre moves this fraction
 # of the frame width (no chasing small head movements).
 READING_LINE_FACE_COLUMN_HOLD = .06
@@ -1176,7 +1180,7 @@ class PlacementPlanner:
 
     def plan_reading_line(self, captions, analyses, caption_sizes, *, safe_area, anchor=None,
                           anchor_inset=0, left=None, face_overlap=READING_LINE_FACE_OVERLAP,
-                          lock_shot=False, face_column=False):
+                          lock_shot=False, face_column=False, bottom_inset=None, bottom_overhangs=None):
         """Hold every block on one horizontally centered reading line.
 
         The primary position centers each block on a lower-middle line inside
@@ -1201,31 +1205,52 @@ class PlacementPlanner:
         centre, held while it moves less than READING_LINE_FACE_COLUMN_HOLD of
         the width), and lets the line overlay that face: only occupancy
         conflicts move it.
+
+        ``bottom_inset`` raises the safe area's bottom inset to at least that
+        fraction of frame height; ``bottom_overhangs`` (px per block) is visible
+        ink below each measured box that must also stay above it.
+
+        ``lock_shot`` holds the anchored edge for a shot and keeps the previous
+        block's edge when the new one would land within READING_LINE_SAME_START
+        (also across cuts) or every position conflicts. With an ``anchor``, the
+        line itself rises once for the whole video, by up to that distance, so
+        every block near it fits above the bottom bound at the same edge.
         """
         if len(captions) != len(caption_sizes):
             raise ValueError("Every caption must have one measured bounding box.")
         analyses = sorted(analyses, key=lambda frame: frame.timestamp)
         timestamps = [frame.timestamp for frame in analyses]
-        if lock_shot:
-            safe_area = replace(safe_area,bottom=max(.10,safe_area.bottom))
+        if bottom_inset is not None:
+            safe_area = replace(safe_area, bottom=max(bottom_inset, safe_area.bottom))
         track, self.occupancy_track = self.occupancy_track, _without_background_planes(self.occupancy_track)
         try:
             result = self._plan_reading_line(captions, analyses, timestamps, caption_sizes,
                                             safe_area, anchor, anchor_inset, left, face_overlap, lock_shot,
-                                            face_column)
+                                            face_column, bottom_overhangs)
             return result
         finally:
             self.occupancy_track = track
 
     def _plan_reading_line(self, captions, analyses, timestamps, caption_sizes, safe_area, anchor, anchor_inset,
-                           left=None, face_overlap=READING_LINE_FACE_OVERLAP, lock_shot=False, face_column=False):
+                           left=None, face_overlap=READING_LINE_FACE_OVERLAP, lock_shot=False, face_column=False,
+                           bottom_overhangs=None):
         portrait = self.video.height > self.video.width
         line = (READING_LINE_PORTRAIT if portrait else READING_LINE_LANDSCAPE) * self.video.height
         top = int(np.ceil(self.video.height * safe_area.top))
         bottom = self.video.height - int(np.ceil(self.video.height * safe_area.bottom))
         step = max(1, round(READING_LINE_STEP * self.video.height))
         held, held_edge, clear_streak, previous, planned = None, None, 0, None, []
-        column = None
+        previous_edge, column = None, None
+        home_edge = None
+        if lock_shot and anchor is not None:
+            edge, fraction = anchor
+            sign = {'top': -1, 'center': 0, 'bottom': 1}[edge]
+            home_edge = fraction * self.video.height + sign * anchor_inset
+            # Lowest anchored edge each block can take above the bottom bound.
+            bounds = [bottom - (bottom_overhangs[i] if bottom_overhangs else 0) - h + (sign + 1) * h / 2
+                      for i, h in enumerate(min(int(size[1]), bottom - top) for size in caption_sizes)]
+            home_edge = min([home_edge, *(b for b in bounds
+                                          if home_edge - b <= READING_LINE_SAME_START * self.video.height)])
         for index, (caption, (width, height)) in enumerate(zip(captions, caption_sizes)):
             start = caption.caption.start
             cut = index > 0 and any(f.scene_cut and captions[index-1].caption.start < f.timestamp <= start
@@ -1250,10 +1275,14 @@ class PlacementPlanner:
                     x = max(self.layout.margin_x,
                             min(round(column - width / 2), self.video.width - self.layout.margin_x - width))
             low, high = top + height / 2, bottom - height / 2
+            if bottom_overhangs is not None:
+                high = max(low, high - bottom_overhangs[index])
             if anchor is not None:
                 edge, fraction = anchor
                 line = fraction * self.video.height + {"top": height / 2 - anchor_inset, "center": 0.,
                                                        "bottom": anchor_inset - height / 2}[edge]
+                if home_edge is not None:
+                    line = home_edge + {"top": height / 2, "center": 0., "bottom": -height / 2}[edge]
             primary_center = max(low, min(high, line))
             edge = anchor[0] if anchor else 'center'
             if lock_shot and held_edge is not None:
@@ -1313,6 +1342,20 @@ class PlacementPlanner:
                         abs(c - primary_center)))
                     chosen, reason, degraded = evaluate(least), f"{blocked}-least-bad", True
                     held = None if least == primary_center else least
+            if lock_shot and previous_edge is not None:
+                kept_center = previous_edge + {'top': height / 2, 'center': 0., 'bottom': -height / 2}[edge]
+                kept = evaluate(kept_center)
+                reachable = abs(kept[0].y + height / 2 - kept_center) <= .5
+                near = abs(kept[0].y - chosen[0].y) <= READING_LINE_SAME_START * self.video.height
+                # When every position conflicts, moving trades one conflict for
+                # another: stay unless that adds hard occupancy or face cover.
+                no_worse = (degraded and chosen[1] is not None
+                            and (kept[1] != "hard-occupancy" or chosen[1] == "hard-occupancy")
+                            and kept[2] <= max(chosen[2], READING_LINE_FACE_PRESENCE - 1e-9))
+                if reachable and kept[0].y != chosen[0].y and ((kept[1] is None and near) or no_worse):
+                    chosen, reason = kept, "same-start-held" if kept[1] is None else f"{reason}:held"
+                    degraded = kept[1] is not None
+                    held = None if kept[0].y == primary[0].y else max(low, min(high, kept_center))
             placement, _, face, cost, count, hard, affected = chosen
             planned.append(PlacementPlan(
                 caption_plan=caption, placement=placement,
@@ -1341,13 +1384,17 @@ class PlacementPlanner:
                 # clear face-side and below-face positions for smaller blocks.
                 held_edge = placement.y + {'top':0.,'center':height/2,'bottom':height}[edge]
                 held = placement.y + height/2
+                previous_edge = held_edge
         return planned
 
-    def hold_shot_placements(self, captions, analyses, placements):
+    def hold_shot_placements(self, captions, analyses, placements, *, left_aligned=False, bottom_inset=None):
         """Hold a shot's reading edge/centre X unless its measured box conflicts.
 
         Runs after a template's face-side selection so mode changes cannot
         release the held composition while faces and text still leave it clear.
+        ``left_aligned`` (a left-pinned reading line) holds the top-left
+        corner, where every row starts reading, instead. ``bottom_inset``
+        (fraction of frame height) tightens the safe bottom held blocks keep.
         """
         intervals = [(p.display_start if p.display_start is not None else c.caption.start,
                       p.display_end if p.display_end is not None else c.caption.end)
@@ -1356,7 +1403,8 @@ class PlacementPlanner:
         cuts = sorted({f.timestamp for f in analyses if f.scene_cut})
         result, held, previous_shot = [], None, None
         for caption,entry,context in zip(captions,placements,contexts):
-            context = dict(context,safe_bottom=min(context['safe_bottom'],.90*self.video.height))
+            if bottom_inset is not None:
+                context = dict(context,safe_bottom=min(context['safe_bottom'],(1-bottom_inset)*self.video.height))
             shot = bisect_right(cuts,caption.caption.start)
             if shot != previous_shot:
                 held = None
@@ -1370,8 +1418,10 @@ class PlacementPlanner:
                      else held.y)
                 if held.name.startswith('FACE_'):
                     y = round(held.y+held.height/2-candidate.height/2)
-                kept = replace(candidate, name=held.name,
-                               x=round(held.x+held.width/2-candidate.width/2), y=y)
+                x = round(held.x+held.width/2-candidate.width/2)
+                if left_aligned:
+                    x, y = held.x, held.y
+                kept = replace(candidate, name=held.name, x=x, y=y)
                 conflict = self._face_side_violation(context,kept)
                 if conflict is None:
                     candidate = kept

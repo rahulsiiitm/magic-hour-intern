@@ -146,3 +146,87 @@ def test_isolated_word_is_never_filler():
                                eligible={5}) == 5
     assert isolated_word_index(['I', 'think', 'that', 'than'], [0, .2, .4, .6], 3., eligible={1}) == 1
     assert isolated_word_index(['and', 'that', 'was'], [0, .2, .4], 3., eligible=set()) is None
+
+
+def test_big_line_keeps_its_descenders_clear_of_the_next_line():
+    # Founder 2026-10-31: "thought," collided with "some part". The big line is
+    # trimmed to cap height above its baseline but keeps its own ink below it.
+    video = VideoInfo(1920, 1080, 30, 8.)
+    _template, style, layout, plans = fixture(video, "We fought for every single thing we had")
+    block = plans[0]
+    (big,) = block.primary_span
+    assert block.caption.words[big].text == 'fought'
+    rows = block.resolved_lines
+    k = next(k for k, r in enumerate(rows) if r.indices == (big,))
+    assert k + 1 < len(rows) and rows[k].line_box_em[1] > .2   # the g's tail
+    planned = LayoutEngine(video, style, layout)._resolved_plan_engine(block)
+    width, height = planned.measure_dynamic_caption(block)
+    snapshot = dict(planned._position_dynamic_caption(block, Placement('lower-center', 40, 300, width, height)))
+    big_px = block.resolved_word_styles[big].scale * style.font_size
+    below = rows[k + 1].indices[0]
+    # Baseline-to-baseline distance covers the tail, the .1em gap and the next row's ascent.
+    assert snapshot[below].y - snapshot[big].y >= (rows[k].line_box_em[1] + .1) * big_px
+
+
+def test_one_readability_look_without_adaptive_backing():
+    from magic_hour_subtitles._3_creative.style.caption_style_presets import caption_style_preset_named
+    from magic_hour_subtitles._3_creative.style.template_registry import TEMPLATE_CATALOG
+    # The haze, shadow and bright-backdrop shadow are Ezra's device: no grey box
+    # or per-word edge switches on for some captions and not others.
+    assert caption_style_preset_named('ezra').authored_readability
+    assert TEMPLATE_CATALOG['ezra'].bright_backdrop_shadow
+
+
+def _held_line(sizes, frames=(), video=VideoInfo(1920, 1080, 30, 4.)):
+    from magic_hour_subtitles.core.models import Caption
+    from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
+    from magic_hour_subtitles._3_creative.style.platform_presets import resolve_platform_safe_area
+    plans = analyze_captions([Caption([Word('steady', float(i), i + .8)]) for i in range(len(sizes))])
+    return PlacementPlanner(video, LayoutConfig(), production=True).plan_reading_line(
+        plans, list(frames), sizes, safe_area=resolve_platform_safe_area(None, video.width, video.height),
+        anchor=('top', .55), left=.06, lock_shot=True, bottom_inset=.10)
+
+
+def test_held_line_starts_every_block_at_one_point():
+    # Founder 2026-10-31: no layout shift. A block too tall for the .55 line
+    # raises the whole line once, so short and tall blocks share one start.
+    placed = _held_line([(800, 150), (800, 420), (800, 280)])
+    tops = {p.placement.y for p in placed}
+    assert len(tops) == 1 and placed[1].placement.y + 420 <= .9 * 1080
+    assert .5 * 1080 < tops.pop() < .55 * 1080
+    # A far taller block does not move the line; it rises alone and the rest
+    # of its shot holds its start.
+    placed = _held_line([(800, 150), (800, 640), (800, 280)])
+    assert placed[0].placement.y == round(.55 * 1080)
+    assert placed[1].placement.y == placed[2].placement.y == round(.9 * 1080) - 640
+
+
+def test_nearby_start_is_kept_across_a_cut():
+    import numpy as np
+    from magic_hour_subtitles.core.models import FaceDirectionEvidence, FrameAnalysis
+    empty = np.zeros((90, 160), dtype=np.uint8)
+    # A face under the line's first rows during the first block moves it down a
+    # little; after the cut the line is clear, but the next block starts at the
+    # same point instead of jumping back up.
+    face = (FaceDirectionEvidence((.05, .55, .3, .57), 'frontal', .95),)
+    frames = [FrameAnalysis(i * .2, i, 160, 90, empty, empty, empty, scene_cut=i == 5,
+                            face_directions=face if i < 5 else ()) for i in range(10)]
+    first, second = _held_line([(800, 150), (800, 150)], frames)
+    assert first.placement.y > round(.55 * 1080) and first.change_reason == 'face-occlusion-shift'
+    assert second.placement.y == first.placement.y and second.change_reason == 'same-start-held'
+
+
+def test_left_pinned_shot_hold_keeps_the_top_left_corner():
+    from magic_hour_subtitles.core.models import Caption, Placement, PlacementPlan
+    from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
+    video = VideoInfo(960, 540, 30, 10.)
+    plans = analyze_captions([Caption([Word('steady', float(i), i + .8)]) for i in range(2)])
+    # A lower-half block that grows keeps where its first row starts (not its
+    # bottom edge or centre, which would move a left-aligned start).
+    proposed = [PlacementPlan(p, Placement('offset-center', 60, 300 if i == 0 else 280, 300 + 100 * i, 70 + 60 * i),
+                              display_start=p.caption.start, display_end=p.caption.end)
+                for i, p in enumerate(plans)]
+    planner = PlacementPlanner(video, LayoutConfig(), production=True)
+    held = planner.hold_shot_placements(plans, [], proposed, left_aligned=True)
+    assert [(p.placement.x, p.placement.y) for p in held] == [(60, 300), (60, 300)]
+    assert held[1].change_reason == 'shot-held'

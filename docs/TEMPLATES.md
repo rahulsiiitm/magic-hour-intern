@@ -56,12 +56,12 @@ took Sara's colors by setting `scene_accent=True, character_colors=True`.
 | Character/scene accent color | `scene_accent`, `character_colors`, `scene_accent_band` | `palette/scene_accent.py`, `palette/character_colors.py` | Sara, Pastor |
 | Accent by spoken stress | `acoustic_phrase_stress` | `semantics/acoustic_phrase_stress.py` | Redline, Pastor |
 | Face-side placement | `face_side_placement`, `portrait_person_rescue` | `placement/placement.py` ([placement settings](PLACEMENT.md#template-placement-settings)) | Redline, Sara (rescue also Glow Script) |
-| Reading line | `reading_line_placement`, `reading_line_anchor`, `hold_position_per_shot`, `person_head_avoidance`, `portrait_full_safe_width` | `placement/placement.py`, `style/template_adaptation.py` | Sara Classic, Milo, Ezra, Glow Script, Pastor |
+| Reading line | `reading_line_placement`, `reading_line_anchor`, `hold_position_per_shot`, `reading_line_bottom_inset`, `person_head_avoidance`, `portrait_full_safe_width` | `placement/placement.py`, `style/template_adaptation.py` | Sara Classic, Milo, Ezra, Glow Script, Pastor |
 | Grammar composition beside the speaker | `landscape_face_side`, `portrait_face_side` | `style/template_adaptation.py` | Milo, Ezra, Glow Script, Pastor (portrait too: Glow Script) |
 | Behind-subject | `behind_subject_hero_only` | `placement/occlusion_policy.py` | Redline |
 | Final fit keeps authored word sizes | `sealed_word_sizes` | `planning/creative_plan_compiler.py` | Milo, Ezra, Pastor |
 | Bright-background shadow | `bright_backdrop_shadow` | `style/readability.py` | Sara, Ezra, Glow Script, Pastor |
-| Readability device | preset `large_display`, `no_edge_stroke`, `authored_readability` | `style/visual_style_plan.py` | Redline/Pastor; Sara/Milo; Sara/Milo/Glow Script |
+| Readability device | preset `large_display`, `no_edge_stroke`, `authored_readability` | `style/visual_style_plan.py` | Redline/Pastor; Sara/Milo; Sara/Milo/Glow Script/Ezra |
 | Keyframe motion | `keyframe_motion`, `mirror_entrance_beside_face` | `motion/keyframe_motion.py` | Milo, Ezra, Pastor (mirrored: Ezra) |
 | Text grammar (one per template) | `kinetic_grammar`, `stressed_headline_grammar`, `anchor_word_grammar`, `isolated_word_grammar`, `script_word_grammar`, `balanced_row_width_ratio`, `background_card` | `style/*_treatments.py` | Redline, Pastor, Milo, Ezra, Glow Script, Sara, lime experiments |
 
@@ -656,7 +656,10 @@ Recreates tscaps `templates/ezra` (MIT, commit 9a34f7e: `template.json`,
   Fraunces Bold (72pt cut) support lines, pure white, at 5.6% of frame height
   in portrait and 7.5% in landscape. Every word carries `0 .03em .25em` black over a
   black haze of alpha 190 and .12em blur (the reference uses 21.25% at .25em);
-  no outline, glow or backing. Fraunces was chosen over
+  no outline, glow or backing. One look per video (founder 2026-10-31): the
+  shadow, haze and the template's bright-background shadow are the preset's
+  `authored_readability` device, so no adaptive backing box or per-word edge
+  switches on for some captions and not others. Fraunces was chosen over
   Playfair Display, DM Serif Display, League Spartan, Outfit, Montserrat,
   Space Grotesk and Fredoka (open stand-ins for Didot, Futura, Benton,
   Officina and Waltograph, which cannot be redistributed): it keeps the
@@ -672,13 +675,18 @@ Recreates tscaps `templates/ezra` (MIT, commit 9a34f7e: `template.json`,
   narrower. Without a qualifying word the block is one line.
 - Rows: left-aligned on the segment's left edge, each word's .08em
   inline-block margin as the row indent (`ResolvedCaptionLine.indent_em`), CSS
-  line boxes (Fraunces Bold at line-height 1.1; the big line trimmed to cap height and
-  baseline) and .1em margins around the big line (`gap_after_em`). Small lines
+  line boxes (Fraunces Bold at line-height 1.1; the big line trimmed to cap height
+  above its baseline and to the word's own ink below it, so descenders and a
+  trailing comma clear the next line; founder 2026-10-31) and .1em margins
+  around the big line (`gap_after_em`). Small lines
   wrap at 88% of the frame width, or before the widest platform right inset in
   portrait.
 - Placement: the reading-line planner with the segment's top-left at 6% of the
   width and 55% of the height (`reading_line_left`), moving only vertically
   for verified conflicts. Only the platform's left inset bounds the left edge.
+  The line is held (`hold_position_per_shot`, `reading_line_bottom_inset=.10`;
+  founder 2026-10-31: no layout shift), so nearby captions start at exactly
+  the same point; see [held reading line](PLACEMENT.md#held-reading-line).
 - Motion: each word fades from .65 to 1 over 120 ms at its own spoken onset.
   The reference's 1.05 small-word scale and the big word's frame-wide slide
   are removed, so no entrance travel is reserved.
@@ -757,7 +765,8 @@ frame-matched reference recreation.
 - Readability: a soft black shadow (alpha 230, .025em offset, .09em blur); no outline, glow or backing. Contrast uses Redline's
   large-display policy.
 - Placement: the reading-line planner with the block's top edge at 7% of the
-  height, clamped inside the platform safe area, moving only vertically for
+  height, clamped inside the platform safe area (at least 10% from the bottom,
+  `reading_line_bottom_inset`), moving only vertically for
   verified face/occupancy conflicts, held until a scene cut or a verified
   face/source-text conflict. Any overlap above 1% of a confident face box is a
   conflict (`reading_line_face_overlap`), so in portrait the block drops below a
