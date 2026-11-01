@@ -301,7 +301,7 @@ TEMPLATE_CATALOG["ezra"] = CaptionTemplateSpec(
 )
 
 # Final. Revision 5 sets the yellow headlines in Gill Sans Ultra Bold Condensed (Rahul,
-# 2026-10-30) over Montserrat support, headlines on about one block in three and calm
+# 2026-10-30) over Outfit Bold support (2026-11-01), headlines on about one block in three and calm
 # spoken fades.
 TEMPLATE_CATALOG["pastor"] = CaptionTemplateSpec(
     "pastor", CAPTION_STYLE_PRESETS[CaptionStylePresetName.PASTOR], "Pastor",
@@ -322,10 +322,10 @@ TEMPLATE_CATALOG["pastor"] = CaptionTemplateSpec(
     # words only (support stays white; yellow is the fallback). Readability
     # is measured over the top reading band, where Pastor's blocks sit.
     scene_accent=True, character_colors=True, scene_accent_band=(.1, .03, .9, .4),
-    # Founder 2026-10-24: larger support. Portrait grows 4% only, so a long
-    # width-fitted headline stays well above the support (about 1.7x for a long
-    # word in revision 5's wider Gill Sans); landscape 12%.
-    font_height_ratio=.052, landscape_font_height_ratio=.075,
+    # Founder 2026-10-31: support too small. Portrait 6.2% (from 5.2%);
+    # landscape keeps 7.5%, where the 50%-width headline would otherwise fall
+    # under twice the support and be demoted (Rahul 2026-11-01).
+    font_height_ratio=.062, landscape_font_height_ratio=.075,
     reading_line_placement=True, reading_line_anchor=("top", .07),
     # The top band is where faces are: any real overlap moves the block.
     reading_line_face_overlap=.01,

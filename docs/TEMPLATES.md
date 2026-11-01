@@ -731,7 +731,8 @@ frame-matched reference recreation.
   A candidate block's headline (`headline_key`: the phrase stress winner when it
   is a content word, else the block's strongest measured content word) is a
   content word with stress evidence: a phrase winner in the block, or a measured
-  score for that word (one spoken phrase often spans several blocks).
+  score for that word (one spoken phrase often spans several blocks). Brands
+  and product codes ("LG", "386H") are content words.
   Candidates rank by Redline hero status, then phrase winners, then the
   headline's measured stress, then its length; each headline keeps at least
   three blocks (`HEADLINE_BLOCK_INTERVAL`) and two seconds
@@ -755,11 +756,20 @@ frame-matched reference recreation.
   18% of the frame height. It sits on its own row in spoken order: support said
   before it sits above, support said after it below. It is the caption's primary span; a too-wide headline
   shrinks on its own (down to 50%) before the whole block shrinks.
-- Support: bundled Montserrat SemiBold, pure white, at 5.2% of frame height in
-  portrait and 7.5% in landscape (a long width-fitted headline such as
-  "PROGRESS" stays about 1.7x the support in Gill Sans), lower case
+- Support: bundled Outfit Bold (OFL), pure white, at 6.2% of frame height in
+  portrait and 7.5% in landscape (founder 2026-10-31: support too small and
+  Montserrat SemiBold hard to read; Rahul chose Outfit Bold over Montserrat
+  SemiBold/Bold, Inter Bold and League Spartan Bold on `asus_product_tech`).
+  Landscape keeps 7.5%: its headline spans only 50% of the width, and larger
+  support dropped it under twice the support (two of 24 window headlines
+  demoted). In portrait a long width-fitted headline ("girlfriend") is now
+  about 1.1-1.4x the support,
+  lower case
   (display only, via `ResolvedWordStyle.lowercase`, preserving the pronoun `I`
-  and its contractions). Support before and after the headline uses separate
+  and its contractions). Brands, acronyms and product codes ("ASUS", "RTX",
+  "386H", "iPhone") and mid-sentence capitals ("Intel") keep their transcript
+  spelling (`display_text.keeps_proper_case`; founder 2026-10-31); a
+  sentence-initial capital still lowers. Support before and after the headline uses separate
   rows. Support wider than the canvas wraps into two balanced rows. Word
   spacing is 1.0.
 - Readability: a soft black shadow (alpha 230, .025em offset, .09em blur); no outline, glow or backing. Contrast uses Redline's

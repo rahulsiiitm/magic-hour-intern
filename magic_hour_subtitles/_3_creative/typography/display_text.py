@@ -86,6 +86,29 @@ def lowercase_display_text(text: str) -> str:
     return re.sub(r"^i(?=$|[.,;:!?…]|['’](?:m|ve|ll|d)\b)", "I", text)
 
 
+def keeps_proper_case(text: str, sentence_start: bool) -> bool:
+    """Whether a word keeps its spelling inside lowercase display support.
+
+    Brands, acronyms and product codes ("ASUS", "RTX", "386H", "iPhone") always
+    do; a capitalized word does mid-sentence ("Intel", "Zephyrus"), where the
+    transcript's capital marks a proper noun rather than a sentence start.
+    """
+    letters = [c for c in text if c.isalpha()]
+    if not any(c.isupper() for c in letters):
+        return False
+    if any(c.isupper() for c in letters[1:]) or any(c.isdigit() for c in text):
+        return True
+    return not sentence_start
+
+
+_SENTENCE_END = re.compile(r"[.!?…][\"”’')\]]*$")
+
+
+def sentence_start_flags(texts: list[str]) -> list[bool]:
+    """Per word of a transcript in order: does it open a sentence?"""
+    return [i == 0 or bool(_SENTENCE_END.search(texts[i - 1])) for i in range(len(texts))]
+
+
 _TRAILING_PUNCTUATION = re.compile(r"(?:\.\.\.|[.,;:…])+(?=[\"“”'‘’]*$)")
 
 
