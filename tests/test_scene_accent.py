@@ -82,11 +82,15 @@ def test_accent_stable_within_shot_and_changes_only_at_cut():
     assert apply_scene_accents(styled, shots, [red, grey], GOLD) == (result, records)
 
 
-def test_sara_and_pastor_use_scene_accent_and_character_colors():
-    assert {k for k, v in TEMPLATE_CATALOG.items() if v.scene_accent} == {'sara', 'pastor'}
-    assert {k for k, v in TEMPLATE_CATALOG.items() if v.character_colors} == {'sara', 'pastor'}
-    # Pastor keeps its yellow as the fallback and measures its top band.
+def test_sara_pastor_and_redline_use_scene_accent_and_character_colors():
+    used = {'sara', 'pastor', 'redline_kinetic'}
+    assert {k for k, v in TEMPLATE_CATALOG.items() if v.scene_accent} == used
+    assert {k for k, v in TEMPLATE_CATALOG.items() if v.character_colors} == used
+    # Pastor keeps its yellow and Redline its red as the fallback; Pastor
+    # measures its top band.
     assert TEMPLATE_CATALOG['pastor'].preset.hero_color == '#F2E14C'
+    assert TEMPLATE_CATALOG['redline_kinetic'].preset.hero_color == '#FD060A'
+    assert TEMPLATE_CATALOG['redline_kinetic'].scene_accent_band is None
     assert TEMPLATE_CATALOG['sara'].scene_accent_band is None
     assert TEMPLATE_CATALOG['pastor'].scene_accent_band[1] < .1
 
@@ -221,8 +225,8 @@ class FakeClip:
     """Deterministic stand-in for ClipCharacterModel: a crop's look is its
     mean color, and its color family is named by ``family_of``."""
 
-    def __init__(self, family_of):
-        self.family_of = family_of
+    def __init__(self, family_of, skin_of=lambda e: 'none'):
+        self.family_of, self.skin_of = family_of, skin_of
 
     def embed(self, crops):
         # The shot's dark background (30, 30, 30) is not the person.
@@ -232,12 +236,13 @@ class FakeClip:
                             for p in pixels])
         return vectors / np.linalg.norm(vectors, axis=1, keepdims=True)
 
-    def families(self, embeddings):
+    def families(self, embeddings, skin=False):
+        # Skin: 'none' is natural skin (every face by default).
         names = ['red', 'orange', 'yellow', 'green', 'teal', 'blue', 'purple', 'pink', 'none']
         rows = []
         for e in embeddings:
             row = np.full(9, .3 / 8)
-            row[names.index(self.family_of(e))] = .7
+            row[names.index((self.skin_of if skin else self.family_of)(e))] = .7
             rows.append(row)
         return np.array(rows)
 
@@ -284,6 +289,41 @@ def test_dull_character_takes_its_clip_family_and_grey_stays_gold():
     blocks, _ = characters_for(plans, [(0., 1.)], [frames], [analyses], FakeClip(by_channel))
     _, records = apply_scene_accents(plans, [(0., 1.)], [frames], GOLD, block_characters=blocks)
     assert blocks[0]['hue'] is None and records[0]['source'] == 'fallback'
+
+
+def test_green_skinned_character_in_dark_clothes_is_green():
+    # Founder 2026-10-31: Smart Hulk wears a dark sweater; only his face is
+    # green. Faces read as green skin give him green, whatever he wears; a
+    # character with natural skin keeps the clothing evidence.
+    frames, analyses = two_person_shot((40, 110, 230), (35, 35, 40), speaking='right')
+    plans = voiced_plans([('voice-1', 0.)])
+    right_face = lambda e: 'green' if e.max() - e.min() < .15 else 'none'   # the speaker's dark face
+    blocks, characters = characters_for(plans, [(0., 1.)], [frames], [analyses],
+                                        FakeClip(by_channel, skin_of=right_face))
+    assert blocks[0]['source'] == 'character_skin' and abs(blocks[0]['hue'] * 360 - 120) < 1
+    speaker = characters[blocks[0]['character']]
+    assert speaker['skin_family'] == 'green' and speaker['skin_faces'] == 3
+    # Natural faces: no skin color, so the same dark speaker has no color.
+    blocks, _ = characters_for(plans, [(0., 1.)], [frames], [analyses], FakeClip(by_channel))
+    assert blocks[0]['hue'] is None
+
+
+def test_skin_needs_an_unnatural_family_over_most_faces():
+    from magic_hour_subtitles._3_creative.palette.character_colors import _skin_family
+    green = np.full((4, 9), .02)
+    green[:, 3] = .84
+    assert _skin_family(green)[0] == 'green'
+    assert _skin_family(green[:2])[0] is None                  # too few faces
+    warm = np.roll(green, -2, axis=1)                         # orange: faces in warm light
+    assert _skin_family(warm)[0] is None
+    mixed = green.copy()
+    mixed[2:, 3], mixed[2:, 8] = .02, .84                       # half natural
+    assert _skin_family(mixed)[0] is None
+    # Cold-graded shots of one green face read teal: unnatural families pool,
+    # and the leading one names the color.
+    graded = green.copy()
+    graded[1, 3], graded[1, 4] = .3, .54
+    assert _skin_family(graded)[0] == 'green'
 
 
 def test_repeated_dull_character_family_survives_moderate_confidence():

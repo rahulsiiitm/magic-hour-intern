@@ -202,6 +202,9 @@ TEMPLATE_CATALOG["redline_kinetic"] = CaptionTemplateSpec(
     preferred_regions=("middle-left", "middle-right", "middle-center", "bottom-center"),
     kinetic_grammar=True, face_side_placement=True, block_readability=True,
     acoustic_phrase_stress=True, behind_subject_hero_only=True,
+    # Founder 2026-10-31: Hulk's text green. Sara's character/scene accent
+    # recolors the red hero words; red stays the fallback.
+    scene_accent=True, character_colors=True,
     frame_exact_export=True,
     release_hanging_words=True, max_block_words=4,
     weak_boundary_words=SPOKEN_WEAK_BOUNDARY_WORDS,

@@ -4,7 +4,8 @@ People are the vision pass's person regions (people only, never products) in
 the frames the scene accent decodes. Their crops, backdrop greyed out, are
 embedded with local CLIP and clustered into characters; two detector-backed
 faces in one frame prevent their regions from merging. Each character gets one color for the
-whole video: CLIP's color family over their crops (shade measured on their
+whole video: an unnatural skin CLIP reads on their faces (Hulk's green),
+else CLIP's color family over their crops (shade measured on their
 own pixels; a dull, graded character may take the family's canonical hue
 when CLIP is steadily sure), else their dominant vivid hue. Two characters
 never share a hue. A block belongs to the character seen speaking it, or to
@@ -73,6 +74,23 @@ VOICE_MIN_AGREEMENT = .6
 FAMILY_HUES = dict(red=0, orange=30, yellow=55, green=120, teal=175, blue=220, purple=275, pink=330)
 CLIP_MODEL = "openai/clip-vit-base-patch32"
 CLIP_NEUTRAL_PROMPT = "a person dressed in black, white or grey"
+# Skin no person has: a character whose detected faces CLIP reads as one of
+# these families (Hulk's green, a blue alien) takes it, whatever they wear.
+# Warm families are left out (faces in warm light), as is natural skin.
+CLIP_NATURAL_SKIN_PROMPT = "a face with natural human skin"
+UNNATURAL_SKIN_FAMILIES = ("green", "teal", "blue", "purple")
+# Small, cold-graded faces of one green character read green, teal or blue,
+# so the unnatural families are pooled: over at least this many face crops,
+# this share must have an unnatural top family and their mean unnatural
+# probability must reach this mass; the leading unnatural family names the
+# color. (Smart Hulk: 79% and .61; dim teal-graded people: 55% and .44.)
+CHARACTER_SKIN_MIN_FACES = 3
+CHARACTER_SKIN_MIN_VOTE_SHARE = .7
+CHARACTER_SKIN_MIN_MASS = .5
+# One person's faces are confidently unnatural or natural at these
+# probabilities of their top family (natural faces rarely score high).
+PERSON_UNNATURAL_SKIN_MIN_PROBABILITY = .45
+NATURAL_SKIN_MIN_PROBABILITY = .3
 
 
 def block_speaker(plan):
@@ -113,18 +131,21 @@ class ClipCharacterModel:
             import torch
             from transformers import CLIPModel, CLIPProcessor
             prompts = [f"a person in {color}" for color in FAMILY_HUES] + [CLIP_NEUTRAL_PROMPT]
+            skin = [f"a face with {color} skin" for color in FAMILY_HUES] + [CLIP_NATURAL_SKIN_PROMPT]
             processor = CLIPProcessor.from_pretrained(self.model_id, local_files_only=True)
             model = CLIPModel.from_pretrained(self.model_id, local_files_only=True).eval()
             with torch.no_grad():
-                text = model.get_text_features(**processor(text=prompts, return_tensors="pt", padding=True))
-            self._loaded = (model, processor, torch, text / text.norm(dim=-1, keepdim=True))
+                text, skin = (model.get_text_features(**processor(text=t, return_tensors="pt", padding=True))
+                              for t in (prompts, skin))
+            self._loaded = (model, processor, torch, text / text.norm(dim=-1, keepdim=True),
+                            skin / skin.norm(dim=-1, keepdim=True))
             self.load_seconds = round(time.perf_counter() - started, 3)
         return self._loaded
 
     def embed(self, crops):
         """Unit image embeddings (n, d) of RGB crops."""
         from PIL import Image
-        model, processor, torch, _ = self._load()
+        model, processor, torch, *_ = self._load()
         self.crops_embedded += len(crops)
         rows = []
         with torch.no_grad():
@@ -134,11 +155,14 @@ class ClipCharacterModel:
                 rows.append((features / features.norm(dim=-1, keepdim=True)).numpy())
         return np.concatenate(rows)
 
-    def families(self, embeddings):
-        """Probabilities (n, 9) over FAMILY_HUES then "none" for embeddings."""
-        model, _, torch, text = self._load()
+    def families(self, embeddings, *, skin=False):
+        """Probabilities (n, 9) over FAMILY_HUES then "none" for embeddings.
+
+        ``skin`` scores face crops by skin color ("none" is natural skin).
+        """
+        model, _, torch, clothing, skin_text = self._load()
         with torch.no_grad():
-            logits = model.logit_scale.exp() * torch.from_numpy(embeddings) @ text.T
+            logits = model.logit_scale.exp() * torch.from_numpy(embeddings) @ (skin_text if skin else clothing).T
         return logits.softmax(-1).numpy()
 
 
@@ -196,13 +220,47 @@ def _window(values, b):
     return values[b] + values[(b - 1) % HUE_BINS] + values[(b + 1) % HUE_BINS]
 
 
-def _character_color(people, families):
-    """Candidate hues for one character: CLIP's color family (shade from pixels) or pixels alone."""
+def _skin_family(skins):
+    """(family, record) when the character's faces show a skin no person has, else (None, record)."""
+    names = [*FAMILY_HUES, "none"]
+    if skins is None or len(skins) < CHARACTER_SKIN_MIN_FACES:
+        return None, dict(skin_faces=0 if skins is None else len(skins))
+    unnatural = [names.index(name) for name in UNNATURAL_SKIN_FAMILIES]
+    probs = skins.mean(axis=0)
+    top = unnatural[int(np.argmax(probs[unnatural]))]
+    votes = float(np.isin(skins.argmax(axis=1), unnatural).mean())
+    mass = float(probs[unnatural].sum())
+    record = dict(skin_faces=len(skins), skin_family=names[top], skin_score=round(mass, 3),
+                  skin_vote_share=round(votes, 3))
+    confident = votes >= CHARACTER_SKIN_MIN_VOTE_SHARE and mass >= CHARACTER_SKIN_MIN_MASS
+    return (names[top] if confident else None), record
+
+
+def _person_skin(rows):
+    """One person's face skin from their scores: "unnatural", "natural" or None."""
+    if not len(rows):
+        return None
+    probs = rows.mean(axis=0)
+    top = int(np.argmax(probs))
+    name = [*FAMILY_HUES, "none"][top]
+    if name in UNNATURAL_SKIN_FAMILIES and probs[top] >= PERSON_UNNATURAL_SKIN_MIN_PROBABILITY:
+        return "unnatural"
+    return "natural" if name == "none" and probs[top] >= NATURAL_SKIN_MIN_PROBABILITY else None
+
+
+def _character_color(people, families, skins=None):
+    """Candidate hues for one character: unnatural skin, CLIP's color family (shade from pixels) or pixels alone."""
     probs = families.mean(axis=0)
     names = [*FAMILY_HUES, "none"]
     ranked = np.argsort(-probs)
     top = names[ranked[0]]
     record = dict(clip_family=top, clip_scores={names[i]: round(float(probs[i]), 3) for i in ranked[:3]})
+    skin, skin_record = _skin_family(skins)
+    record.update(skin_record)
+    if skin is not None:
+        return [(float(FAMILY_HUES[skin]), "character_skin",
+                 f"CLIP sees {skin} skin ({record['skin_vote_share']:.0%} of {record['skin_faces']} "
+                 f"faces unnatural, mass {record['skin_score']:.2f})")], record
     counts = sum(p["counts"] for p in people)
     sin, cos = sum(p["sin"] for p in people), sum(p["cos"] for p in people)
     pixels = sum(p["pixels"] for p in people)
@@ -286,10 +344,15 @@ def _frame_people(frame, analysis, large):
         np.add.at(cos, bins[chosen], np.cos(angles))
         mild = inside & (sat >= FAMILY_MIN_SATURATION) & (chroma >= FAMILY_MIN_CHROMA)
         # A face centre inside the region: a whole person, not a hand or arm.
-        faced = any(region[min(frame.shape[0] - 1, int((t + b) / 2 * frame.shape[0])),
-                           min(frame.shape[1] - 1, int((l + r) / 2 * frame.shape[1]))]
-                    for l, t, r, b in _detected_faces(analysis))
-        found.append(dict(component=int(component), crop=np.ascontiguousarray(crop), faced=faced,
+        inside_faces = [(l, t, r, b) for l, t, r, b in _detected_faces(analysis)
+                        if region[min(frame.shape[0] - 1, int((t + b) / 2 * frame.shape[0])),
+                                  min(frame.shape[1] - 1, int((l + r) / 2 * frame.shape[1]))]]
+        faced = bool(inside_faces)
+        height, width = large.shape[:2]
+        faces = [np.ascontiguousarray(large[int(t * height):max(int(t * height) + 1, int(b * height)),
+                                            int(l * width):max(int(l * width) + 1, int(r * width))])
+                 for l, t, r, b in inside_faces]
+        found.append(dict(component=int(component), crop=np.ascontiguousarray(crop), faced=faced, faces=faces,
                           counts=np.bincount(bins[chosen], minlength=HUE_BINS).astype(float),
                           sin=sin, cos=cos, pixels=int(inside.sum()), hues=hue[mild] * 2.))
     return found
@@ -314,11 +377,24 @@ def resolve_block_characters(plans, shots, shot_frames, shot_analyses, crop_fram
         return [None] * len(plans), {}
     embeddings = clip.embed([p["crop"] for p in people])
     families = clip.families(embeddings)
+    # Skin color from each person's detected face crops.
+    owners = [i for i, p in enumerate(people) for _ in p.get("faces", ())]
+    face_skins = (clip.families(clip.embed([f for p in people for f in p.get("faces", ())]), skin=True)
+                  if owners else np.zeros((0, len(FAMILY_HUES) + 1)))
+
+    def skins_of(members):
+        chosen = set(members)
+        return face_skins[[k for k, i in enumerate(owners) if i in chosen]]
     # Two people (each with a face) seen in one frame are two characters,
     # however alike; separate parts of one person (two hands) may still join.
+    # So are a confidently unnatural-skinned face and a confidently natural
+    # one (Smart Hulk and a man in the same dark clothes).
+    skin = [_person_skin(face_skins[[k for k, owner in enumerate(owners) if owner == i]])
+            for i in range(len(people))]
     together = frozenset((i, j) for i in range(len(people)) for j in range(i + 1, len(people))
-                         if people[i]["faced"] and people[j]["faced"]
-                         and (people[i]["shot"], people[i]["frame"]) == (people[j]["shot"], people[j]["frame"]))
+                         if (people[i]["faced"] and people[j]["faced"]
+                             and (people[i]["shot"], people[i]["frame"]) == (people[j]["shot"], people[j]["frame"]))
+                         or {skin[i], skin[j]} == {"unnatural", "natural"})
     clusters = sorted(_cluster(embeddings, CHARACTER_SIMILARITY, together), key=min)
     member_of = {i: n for n, members in enumerate(clusters) for i in members}
     by_place = {(p["shot"], p["frame"], p["component"]): i for i, p in enumerate(people)}
@@ -331,7 +407,7 @@ def resolve_block_characters(plans, shots, shot_frames, shot_analyses, crop_fram
     members_of = [set(members) for members in clusters]
     first_hue = []
     for members in clusters:
-        candidates, _ = _character_color([people[i] for i in members], families[members])
+        candidates, _ = _character_color([people[i] for i in members], families[members], skins_of(members))
         first_hue.append(candidates[0][0] if candidates else None)
     parent = list(range(len(clusters)))
 
@@ -363,7 +439,8 @@ def resolve_block_characters(plans, shots, shot_frames, shot_analyses, crop_fram
     # One color per character, strongest evidence first, never two alike.
     characters, taken = {}, []
     for members in sorted(clusters, key=lambda m: -sum(people[i]["pixels"] for i in m)):
-        candidates, record = _character_color([people[i] for i in members], families[members])
+        candidates, record = _character_color([people[i] for i in members], families[members],
+                                              skins_of(members))
         record.update(appearances=len({(people[i]["shot"], people[i]["frame"]) for i in members}),
                       shots=sorted({people[i]["shot"] for i in members}))
         pick = next((c for c in candidates

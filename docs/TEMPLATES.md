@@ -53,7 +53,7 @@ took Sara's colors by setting `scene_accent=True, character_colors=True`.
 
 | Concern | Setting | Owner module | Used by |
 |---|---|---|---|
-| Character/scene accent color | `scene_accent`, `character_colors`, `scene_accent_band` | `palette/scene_accent.py`, `palette/character_colors.py` | Sara, Pastor |
+| Character/scene accent color | `scene_accent`, `character_colors`, `scene_accent_band` | `palette/scene_accent.py`, `palette/character_colors.py` | Sara, Pastor, Redline |
 | Accent by spoken stress | `acoustic_phrase_stress` | `semantics/acoustic_phrase_stress.py` | Redline, Pastor |
 | Face-side placement | `face_side_placement`, `portrait_person_rescue` | `placement/placement.py` ([placement settings](PLACEMENT.md#template-placement-settings)) | Redline, Sara (rescue also Glow Script) |
 | Reading line | `reading_line_placement`, `reading_line_anchor`, `hold_position_per_shot`, `reading_line_bottom_inset`, `person_head_avoidance`, `portrait_full_safe_width` | `placement/placement.py`, `style/template_adaptation.py` | Sara Classic, Milo, Ezra, Glow Script, Pastor |
@@ -137,7 +137,11 @@ Reproduce current windows with `scripts/benchmark/evaluate_template_windows.py`.
 
 **Typography.** Genuine bundled Helvetica Now Display ExtraBold (800) for every
 word; support/key contrast comes from size and white/red color, not font
-substitution, synthetic bold or stretching. Base size is 1.45x the profile size. Accent/hero relative scales 1.9/2.6,
+substitution, synthetic bold or stretching. The landing words take Sara's
+character/scene accent (`scene_accent`, `character_colors`; founder
+2026-10-31: Hulk's words green), with red `#FD060A` as the fallback; support
+stays white. Character colors also label voices and split blocks at speaker
+turns. Base size is 1.45x the profile size. Accent/hero relative scales 1.9/2.6,
 hero support .90, landscape group-width cap 38%. Long support rows may regroup
 into at most three measured rows before uniform shrinking, retaining at least
 2:1 hero/support or 1.6:1 accent/support contrast. Every row is centered on the
@@ -345,7 +349,17 @@ alike, while face-less parts of one person (two hands) may still join. Clusters 
 already read as the same color (within 30°) are one person framed differently
 and may merge unless two faced people in one frame prove they are distinct;
 a shared voice alone never merges
-two looks. A character's color comes first from CLIP's color family over
+two looks. A person whose detected face crops CLIP reads confidently as
+unnatural skin (green, teal, blue or purple at .45+, prompts "a face with
+<color> skin" against "a face with natural human skin") and one read as
+natural skin (.3+) are never one character either, so Smart Hulk does not
+merge with a man in the same dark clothes. Unnatural skin comes first
+(founder 2026-10-31: Hulk's words green): when at least 70% of a
+character's face crops (three or more) have an unnatural top family and
+their mean unnatural probability reaches .5, the leading unnatural family's
+canonical hue is the character's color (`character_skin`), whatever they
+wear; cold-graded shots reading one green face as teal or blue still count.
+Otherwise the color comes from CLIP's color family over
 all their crops ("a person in red", ..., or "a person dressed in black,
 white or grey"): when the family's mean probability is at least .3 and leads
 by .08, the shade is the mean hue of their mildly chromatic pixels (saturation
