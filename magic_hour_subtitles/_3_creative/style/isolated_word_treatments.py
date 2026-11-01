@@ -64,6 +64,11 @@ def cap_height_em(font_path):
     return -ImageFont.truetype(font_path, 1000).getbbox("H", anchor="ls")[1] / 1000
 
 
+def ink_descent_em(font, text):
+    """Depth of ``text``'s ink below the baseline in em (``font`` at size 1000)."""
+    return max(0., font.getbbox(text, anchor="ls")[3] / 1000)
+
+
 def compile_isolated_word_treatments(plans, template, *, style, layout, video_info, wrap_ratio=None):
     """Seal per-word roles and left-aligned rows for every (held) block.
 
@@ -75,7 +80,7 @@ def compile_isolated_word_treatments(plans, template, *, style, layout, video_in
     small_face = str(FONT_REGISTRY[preset.primary_font].path)
     big_face = str(FONT_REGISTRY[preset.hero_font].path)
     small_box = line_box(small_face, SMALL_LINE_HEIGHT)
-    big_box = (cap_height_em(big_face), 0.)
+    big_cap = cap_height_em(big_face)
     big_metrics = ImageFont.truetype(big_face, 1000)
     engine = LayoutEngine(video_info, style, layout, composition_policy=template.composition)
     size = style.font_size
@@ -128,6 +133,9 @@ def compile_isolated_word_treatments(plans, template, *, style, layout, video_in
         else:
             scale = roles[big].scale
             rows = small_rows(0, big, LINE_SPACING_EM)
+            # Trimmed to cap height above the baseline; below it the box keeps
+            # the word's own descenders and comma so the next line clears them.
+            big_box = (big_cap, ink_descent_em(big_metrics, tokens[big].text))
             rows.append(ResolvedCaptionLine(big, big + 1, big_face, big_face, scale, scale, TEXT_COLOR,
                                             TEXT_COLOR, 'left', line_box_em=big_box,
                                             indent_em=WORD_MARGIN_EM * scale,

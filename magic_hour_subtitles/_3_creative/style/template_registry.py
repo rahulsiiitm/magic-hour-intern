@@ -62,6 +62,10 @@ class CaptionTemplateSpec:
     # then keep each shot's held position after the landscape face-side pass
     # unless its measured box conflicts (PlacementPlanner.hold_shot_placements).
     hold_position_per_shot: bool = False
+    # Reading line: minimum bottom inset (fraction of frame height) above the
+    # platform's, with each block's visible ink below its box kept above it;
+    # None keeps the platform safe area.
+    reading_line_bottom_inset: float | None = None
     # Readability support (backing/edge) is resolved once per caption block.
     block_readability: bool = False
     # Extra function words that must not end a caption block (speech timing
@@ -282,8 +286,11 @@ TEMPLATE_CATALOG["ezra"] = CaptionTemplateSpec(
     clause_char_limits=(6, 35), sentence_boundaries_only=True,
     isolated_word_grammar=True, sealed_word_sizes=True, mirror_entrance_beside_face=True,
     bright_backdrop_shadow=True,
-    # Segment box top-left at 6% of the width and 55% of the height.
+    # Segment box top-left at 6% of the width and 55% of the height, held for
+    # the shot so nearby captions start at exactly the same point.
     reading_line_placement=True, reading_line_anchor=("top", .55), reading_line_left=.06,
+    # .10 matches the final 90% bottom safety margin, so nothing is nudged later.
+    hold_position_per_shot=True, reading_line_bottom_inset=.10,
     hold_gap_seconds=1., frame_exact_export=True, keyframe_motion="ezra_entrance",
     motion=MotionStylePlan(caption_enter_enabled=False,
         caption_enter_scale_start=1., caption_enter_y_offset_ratio=0.,
@@ -310,7 +317,7 @@ TEMPLATE_CATALOG["pastor"] = CaptionTemplateSpec(
     stressed_headline_grammar=True, block_readability=True, bright_backdrop_shadow=True,
     acoustic_phrase_stress=True, sealed_word_sizes=True, portrait_full_safe_width=True,
     # A masked or helmeted person is still a person to avoid.
-    person_head_avoidance=True, hold_position_per_shot=True,
+    person_head_avoidance=True, hold_position_per_shot=True, reading_line_bottom_inset=.10,
     # Sara's character/scene accent recolors the yellow headline
     # words only (support stays white; yellow is the fallback). Readability
     # is measured over the top reading band, where Pastor's blocks sit.

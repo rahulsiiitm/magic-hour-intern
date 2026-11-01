@@ -66,6 +66,7 @@ from magic_hour_subtitles.core.models import (
     OcclusionDecision,
     PipelineConfig,
     PipelineDiagnostics,
+    Placement,
     PlacementPlan,
     VideoInfo,
 )
@@ -1558,6 +1559,13 @@ def _plan_reading_line_placements(run: _PipelineRun, planner: PlacementPlanner, 
     config, video_info, analyses = run.config, run.video_info, run.analyses
     template = run.template_selection.template
     resolved_style, resolved_layout = run.resolved_style, run.resolved_layout
+    overhangs = None
+    if template.reading_line_bottom_inset is not None:
+        # Ink below each measured box, as the final bottom safety margin
+        # measures it, so a held line is never nudged up afterwards.
+        overhangs = [max(0, *(engine.measure_final_visual_bbox(plan, Placement('measure', 0, 0, *size))[3]
+                              - size[1] for engine in run.geometry_engines))
+                     for plan, size in zip(run.plans, caption_sizes)]
     run.placement_plans = planner.plan_reading_line(
         run.plans, analyses, caption_sizes,
         safe_area=resolve_platform_safe_area(
@@ -1568,6 +1576,7 @@ def _plan_reading_line_placements(run: _PipelineRun, planner: PlacementPlanner, 
         **({"face_overlap": template.reading_line_face_overlap}
            if template.reading_line_face_overlap is not None else {}),
         lock_shot=template.hold_position_per_shot,
+        bottom_inset=template.reading_line_bottom_inset, bottom_overhangs=overhangs,
         # Landscape face-side templates fall back to the frame-centred line.
         face_column=template.reading_line_face_column and not (
             template.landscape_face_side
@@ -1603,7 +1612,9 @@ def _plan_reading_line_placements(run: _PipelineRun, planner: PlacementPlanner, 
                     fallback_reason='face-side-font-below-readable-floor')
         run.planner_type = "anchor-word-face-side"
     if template.hold_position_per_shot:
-        run.placement_plans = planner.hold_shot_placements(run.plans,analyses,run.placement_plans)
+        run.placement_plans = planner.hold_shot_placements(
+            run.plans,analyses,run.placement_plans,left_aligned=template.reading_line_left is not None,
+            bottom_inset=template.reading_line_bottom_inset)
 
 
 def _recover_placement_failure(run: _PipelineRun, exc: Exception) -> None:

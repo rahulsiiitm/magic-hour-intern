@@ -23,7 +23,8 @@ any template can reuse a behavior by turning its setting on:
 | `face_side_placement` | The shared face-side planner (`PlacementPlanner.plan_fixed_face_side`, described below) places each whole block beside the speaker's face | Redline, Sara |
 | `portrait_person_rescue` | Portrait face-side search keeps the body clear and may use the full safe height | Sara, Glow Script |
 | `reading_line_placement` | One centered reading line that moves only for verified conflicts (`plan_reading_line`) | Sara Classic, Milo, Ezra, Glow Script, Pastor, lime experiments |
-| `hold_position_per_shot` | The reading line holds one position per shot | Pastor |
+| `hold_position_per_shot` | The reading line holds one start per shot and keeps nearby starts identical ([held reading line](#held-reading-line)) | Pastor, Ezra |
+| `reading_line_bottom_inset` | Minimum bottom inset for the reading line, with each block's visible ink below its box kept above it | Pastor, Ezra |
 | `person_head_avoidance` | Person masks without a verified face count as heads to avoid | Pastor |
 | `landscape_face_side` | Landscape only: the template's own face-side composition planner, else the reading line | Milo, Ezra, Glow Script, Pastor |
 | `portrait_face_side` | The template's own face-side composition planner in portrait too | Glow Script |
@@ -98,6 +99,29 @@ or disappearance. A single observation creates no exclusion. Detection is
 geometry-based: short, low-contrast or stylized text can be missed, and repetitive
 scene detail can still resemble lettering. If no face/text-safe position fits,
 the existing planner records a degraded fallback rather than claiming safety.
+
+### Held reading line
+
+With `hold_position_per_shot` (`plan_reading_line(lock_shot=True)`) the
+template's anchored edge (Ezra's top-left start, Pastor's top) is held for the
+shot and released only at a cut or a verified conflict at the held position.
+Further rules (founder 2026-10-31: no layout shift between captions):
+
+- One home line per video: when a block near the anchor is too tall to reach
+  it above the bottom bound, the whole line rises once, by at most
+  `READING_LINE_SAME_START` (5% of height), so every such block shares one
+  start. A taller block rises alone.
+- A block whose start would land within 5% of the previous block's keeps the
+  previous start when that is clear, also across a cut.
+- When every position conflicts, a block keeps the previous start unless that
+  adds hard occupancy or face cover (`<conflict>-least-bad:held`), rather than
+  jumping between conflicted positions.
+- `reading_line_bottom_inset` (.10 for both) matches the final 90% visual
+  bottom safety pass, and the planner keeps each block's measured ink below its
+  box above it, so that pass never nudges a held block afterwards.
+- The post-placement shot hold (`hold_shot_placements`) keeps a left-pinned
+  line's top-left corner (`reading_line_left`); centred lines keep Pastor's
+  rule (top edge, or bottom edge below the frame centre).
 
 Sara uses the reading-line planner (`plan_reading_line`) with a template anchor:
 its text box (inside the measured effect padding) has its top edge at 62% of

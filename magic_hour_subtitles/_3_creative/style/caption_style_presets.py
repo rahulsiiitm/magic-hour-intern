@@ -346,6 +346,10 @@ CAPTION_STYLE_PRESETS[CaptionStylePresetName.EZRA] = replace(
     shadow_alpha=255, shadow_offset_ratio=.03, shadow_blur_ratio=.125,
     glow_enabled=False, glow_alpha=0, glow_highlight_alpha=0, glow_blur_ratio=.06,
     haze_rgb=(0, 0, 0), haze_alpha=190, haze_blur_ratio=.12,
+    # One look per video (founder 2026-10-31): the shadow and haze, plus the
+    # template's bright_backdrop_shadow, are the readability device; no
+    # adaptive backing box or per-word edge.
+    authored_readability=True,
 )
 
 # Recreates a VEED automatic-caption look (glow + script word): tightly
