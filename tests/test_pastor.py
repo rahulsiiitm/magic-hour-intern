@@ -206,7 +206,7 @@ def test_identity_fonts_palette_and_redline_speech_grammar():
     redline = TEMPLATE_CATALOG['redline_kinetic']
     assert 'pastor' in FINAL_TEMPLATE_IDS
     assert FONT_REGISTRY[template.preset.hero_font].family == 'Gill Sans'
-    assert FONT_REGISTRY[template.preset.primary_font].family == 'Montserrat'
+    assert FONT_REGISTRY[template.preset.primary_font].family == 'Outfit'
     assert style.highlight_color == YELLOW and style.font_color == SOFT and not style.uppercase
     # Clean type: a slight soft shadow, no outline, glow or backing by default.
     assert style.shadow_alpha > 0 and style.outline_width == 0 and not style.backplate_enabled
@@ -246,9 +246,9 @@ def test_about_one_block_in_three_becomes_a_headline():
             assert role.color == (YELLOW if k in p.primary_span else SOFT)
         if p.primary_span:
             assert p.primary_span == (1,) and p.design_intensity in ('HERO', 'ACCENT')
-            # Width-fitted Gill Sans Ultra Bold Condensed (~15% wider than the
-            # earlier Barlow Condensed) keeps the headline clearly dominant.
-            assert p.resolved_word_styles[1].scale >= 1.6
+            # Width-fitted Gill Sans Ultra Bold Condensed keeps even a long
+            # headline ("progress") above the 6.2% portrait support (2026-11-01).
+            assert p.resolved_word_styles[1].scale >= 1.3
         else:
             assert p.design_intensity == 'BASE'
     assert out == adapt_template_plans(out,template,style=style,layout=layout,video_info=video)
@@ -315,7 +315,10 @@ def test_admitted_headline_keeps_hierarchy_and_fits_safe_canvas():
         head = out.primary_span
         assert head in ((2,), (1, 2))
         styles = out.resolved_word_styles
-        assert min(styles[i].scale for i in head) >= 2*max(styles[i].scale for i in range(3) if i not in head)
+        support = max(styles[i].scale for i in range(3) if i not in head)
+        # A companion stays only at twice the support; a lone headline is
+        # width-fitted (about 1.9x in portrait since the 6.2% support).
+        assert min(styles[i].scale for i in head) >= (2 if len(head) == 2 else 1.8) * support
 
 
 def test_landing_accent_splits_into_its_own_headline_block():
@@ -500,7 +503,7 @@ def test_headline_fades_only_when_spoken():
 
 
 def test_support_has_explicit_phone_sizes_in_both_orientations():
-    for video,ratio in ((VideoInfo(1280,720,24,10.),.075),(VideoInfo(720,1280,24,10.),.052)):
+    for video,ratio in ((VideoInfo(1280,720,24,10.),.075),(VideoInfo(720,1280,24,10.),.062)):
         template,video,style,layout=fixture(video)
         assert style.font_size == round(video.height*ratio)
 
@@ -552,3 +555,35 @@ def test_headline_font_is_bundled_gill_sans_ultra_bold_condensed_with_license():
     assert (font.family, font.license, font.is_alias) == ('Gill Sans', 'Monotype proprietary', False)
     assert font.path.is_file() and font.path.name == 'GillSansUltraBoldCondensed.ttf'
     assert (font.path.parent.parent / font.license_file).is_file()
+
+
+def test_support_keeps_brands_and_proper_nouns():
+    # Founder 2026-10-31: "asus" should read "ASUS". Brands, acronyms and product
+    # codes keep their spelling in the lowercase support, as does a mid-sentence
+    # capital; a sentence-initial capital still lowers.
+    from magic_hour_subtitles._3_creative.style.stressed_headline_treatments import compile_stressed_headline_treatments
+    from magic_hour_subtitles._4_layout.layout import LayoutEngine
+    template, video, style, layout = fixture()
+    plans = plans_for('This is the brand new', 'ASUS ROG laptop.', 'You have the new',
+                      'Intel Panther Lake', '386H processor')
+    out = compile_stressed_headline_treatments(plans, template, style=style, layout=layout, video_info=video)
+    support, headlines = set(), set()
+    for plan in out:
+        tokens = LayoutEngine(video, style, layout)._resolved_plan_engine(plan)._dynamic_display_tokens(plan)
+        for k, token in enumerate(tokens):
+            (headlines if k in plan.primary_span else support).add(token.text.rstrip('.'))
+    assert {'this', 'is', 'the', 'you', 'have', 'laptop', 'processor'} <= support
+    # Each brand shows as spoken in the support unless it is the headline.
+    for brand in ('ASUS', 'ROG', 'Intel', 'Panther', 'Lake', '386H'):
+        assert brand in support or brand.upper() in headlines
+
+
+def test_keeps_proper_case_and_product_codes_are_headline_words():
+    from magic_hour_subtitles._3_creative.typography.display_text import keeps_proper_case, sentence_start_flags
+    from magic_hour_subtitles._3_creative.style.stressed_headline_treatments import _content_word
+    assert keeps_proper_case('ASUS', True) and keeps_proper_case('386H', True) and keeps_proper_case('iPhone', True)
+    assert keeps_proper_case('Intel', False) and not keeps_proper_case('This', True)
+    assert not keeps_proper_case('laptop', False)
+    assert sentence_start_flags(['Hi', 'there.', 'It', 'works', '"now."', 'So']) == [
+        True, False, True, False, False, True]
+    assert _content_word('386H') and _content_word('LG') and not _content_word('a')

@@ -8,6 +8,7 @@ blocks stay support-only. Word objects and timestamps are preserved.
 from dataclasses import replace
 
 from magic_hour_subtitles.core.models import Caption, ResolvedCaptionLine, ResolvedWordStyle
+from ..typography.display_text import keeps_proper_case, sentence_start_flags
 from ..typography.typography import FONT_REGISTRY
 from ..palette.palette_registry import resolve_palette
 from ..semantics.phrase_prominence import clean_token, STOPWORDS
@@ -56,11 +57,23 @@ WEAK_HEADLINE_WORDS = frozenset({
 
 
 def _headline_tier(text):
-    """2 for a content word, 1 for a weak headline word, 0 for a function word."""
+    """2 for a content word, 1 for a weak headline word, 0 for a function word.
+
+    Brands and product codes ("LG", "386H") are content words.
+    """
     token = clean_token(text)
     if token in WEAK_HEADLINE_WORDS:
         return 1
-    return 2 if token not in STOPWORDS and ((len(token) >= 3 and token.isalpha()) or token.isdigit()) else 0
+    brand = token.isalnum() and len(token) >= 2 and keeps_proper_case(text, sentence_start=True)
+    return 2 if token not in STOPWORDS and ((len(token) >= 3 and token.isalpha()) or token.isdigit()
+                                            or brand) else 0
+
+
+def _support_lowercase(plans):
+    """Per block, which support words take lower case (proper nouns keep theirs)."""
+    words = [w for plan in plans for w in plan.caption.words]
+    starts = iter(sentence_start_flags([w.text for w in words]))
+    return [tuple(not keeps_proper_case(w.text, next(starts)) for w in plan.caption.words) for plan in plans]
 
 
 def _content_word(text):
@@ -227,11 +240,12 @@ def compile_stressed_headline_treatments(plans, template, *, style=None, layout=
     heroes = set(select_hero_blocks(plans, template))
     headlined = select_headline_blocks(plans, word_stress, heroes)
     measured = style is not None and layout is not None and video_info is not None
+    lowercase = _support_lowercase(plans)
 
-    def resolve(plan, headline, key, intensity):
+    def resolve(plan, headline, key, intensity, lower):
         count = len(plan.caption.words)
         roles = tuple(ResolvedWordStyle(hero, HEADLINE_SCALE, palette.accent, uppercase=True) if k in headline
-                      else ResolvedWordStyle(body, SUPPORT_SCALE, palette.primary, lowercase=True)
+                      else ResolvedWordStyle(body, SUPPORT_SCALE, palette.primary, lowercase=lower[k])
                       for k in range(count))
         support = tuple(k for k in range(count) if k not in headline)
         # Keep the two spoken runs around a removed headline distinct. Joining
@@ -265,10 +279,10 @@ def compile_stressed_headline_treatments(plans, template, *, style=None, layout=
         headline = headline_indices(plan, word_stress) if i in headlined else ()
         key = headline_key(plan, word_stress) if headline else None
         intensity = ('HERO' if i in heroes else 'ACCENT') if headline else 'BASE'
-        resolved = resolve(plan, headline, key, intensity)
+        resolved = resolve(plan, headline, key, intensity, lowercase[i])
         if measured and len(headline) == 2 and _headline_ratio(resolved) < MIN_HEADLINE_RATIO:
             # A companion that keeps the headline from dominating goes back to support.
-            resolved = resolve(plan, (key,), key, intensity)
+            resolved = resolve(plan, (key,), key, intensity, lowercase[i])
         result.append(resolved)
     if measured:
         result = [fit_stressed_headline_block(p, video_info, style, layout, template.composition) for p in result]
@@ -433,8 +447,11 @@ def _support_only(plan, template, *, band=False):
     mode = 'close-up-band' if band else 'face-side'
     return replace(plan, primary_span=(), dynamic_hero_index=None, design_intensity='BASE',
         design_composition='quiet_support',
-        resolved_word_styles=tuple(ResolvedWordStyle(body, SUPPORT_SCALE, color, lowercase=True)
-                                  for _ in range(count)),
+        # A demoted headline word takes the support case rule (block-initial
+        # means sentence-initial here); support words keep their sealed case.
+        resolved_word_styles=tuple(ResolvedWordStyle(body, SUPPORT_SCALE, color, lowercase=(
+            not keeps_proper_case(word.text, k == 0) if style.uppercase else style.lowercase))
+            for k, (word, style) in enumerate(zip(plan.caption.words, plan.resolved_word_styles))),
         resolved_lines=(ResolvedCaptionLine(0, count, body, body, SUPPORT_SCALE, SUPPORT_SCALE,
                                             color, color, 'center', word_indices=tuple(range(count))),),
         prominence_reasons=(*plan.prominence_reasons, f'pastor:{mode}:headline-demoted'))
