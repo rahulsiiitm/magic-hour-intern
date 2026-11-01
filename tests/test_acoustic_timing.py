@@ -247,7 +247,7 @@ class AcousticTimingTests(unittest.TestCase):
                  patch('magic_hour_subtitles._2_speech.transcription._load_model'), \
                  patch('magic_hour_subtitles._2_speech.transcription._transcribe_with_model') as run:
                 with self.assertWarns(RuntimeWarning):
-                    transcribe(audio, speech_timing=True)
+                    transcribe(audio, language='en', speech_timing=True)
                 self.assertTrue(run.call_args.kwargs['speech_timing'])
 
     def test_crowded_caption_cannot_clamp_word_before_aligned_onset(self):

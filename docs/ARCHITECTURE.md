@@ -126,7 +126,14 @@ which uses the same model with VAD on and library defaults. Compared on the
 music-heavy clips `spider_man_vs_smart_hulk`, `real_steel` and
 `infinity_war_park_fight` (2026-11-01), the worker settings kept fewer words
 (134/51/126 versus 147/73/153), dropping lines under music such as "Save your
-breath", "Get him!" and "I'm being beamed up". The current settings are kept.
+breath", "Get him!" and "I'm being beamed up". The current settings are kept,
+except language: like the worker, the default `language="auto"` detects it
+with Whisper on the first 30 seconds of VAD-kept speech (the unfiltered
+opening when VAD keeps nothing), so an instrumental intro cannot decide it.
+The detected code is the plan's `language` and drives the English prompt,
+CTC alignment, recovery and sentence casing, which stay English-only. An
+explicit `--language` code skips detection. Supplied timed words have no
+detection and default to English.
 Transcribing a Demucs vocal stem instead of the mix recovered extra dialogue
 on `infinity_war_park_fight` but invented lyrics from the `real_steel` crowd
 chant, so separation is not used. Recovery

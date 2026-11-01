@@ -17,6 +17,9 @@ from magic_hour_subtitles.core.models import Word
 
 
 DEFAULT_GPU_MODEL = "large-v3-turbo"
+# Detect the spoken language like the production subtitle worker does. The
+# detected code then drives the prompt, alignment and recovery choices.
+AUTO_LANGUAGE = "auto"
 # Style-only prompt for English when the caller supplies none.
 DEFAULT_ENGLISH_PROMPT = "Punctuated transcript: Yes. No. Well, okay."
 DEFAULT_CPU_MODEL_ENGLISH = "small.en"
@@ -58,12 +61,14 @@ class TranscriptionResult:
     # Recovery-only repetitions rejected after checking the primary decode:
     # start, end, text. This is decoder disagreement, not proof of silence.
     rejected_loops: tuple[tuple[float, float, str], ...] = ()
+    # Language the decoder actually used (detected when AUTO_LANGUAGE was asked).
+    language: str | None = None
 
 
 def transcribe(
     audio_path: str | Path,
     *,
-    language: str = "en",
+    language: str = AUTO_LANGUAGE,
     prompt: str | None = None,
     model_size: str = DEFAULT_GPU_MODEL,
     device: str = "cuda",
@@ -89,7 +94,7 @@ def transcribe(
 def transcribe_with_provenance(
     audio_path: str | Path,
     *,
-    language: str = "en",
+    language: str = AUTO_LANGUAGE,
     prompt: str | None = None,
     model_size: str = DEFAULT_GPU_MODEL,
     device: str = "cuda",
@@ -105,13 +110,19 @@ def transcribe_with_provenance(
     timing_options = {"speech_timing": True} if speech_timing else {}
     if vad_parameters is not None:
         timing_options["vad_parameters"] = vad_parameters
-    fingerprint = prompt_fingerprint(prompt or (DEFAULT_ENGLISH_PROMPT if language.lower().startswith("en") else None))
     evidence: list[tuple[float, float, float, float, bool]] = []
     timing_options["evidence"] = evidence
+    resolved_language = language
+
+    def decode(model: Any) -> list[Word]:
+        nonlocal resolved_language
+        resolved_language = _resolve_language(model, audio_path, language)
+        return _transcribe_with_model(model, audio_path, resolved_language, prompt, **timing_options)
 
     def result(
         words: list[Word], model: str, used_device: str, used_compute_type: str
     ) -> TranscriptionResult:
+        english = resolved_language.lower().startswith("en")
         return TranscriptionResult(
             words=tuple(words),
             engine="faster-whisper",
@@ -119,8 +130,9 @@ def transcribe_with_provenance(
             effective_model=model,
             effective_device=used_device,
             effective_compute_type=used_compute_type,
-            prompt_fingerprint=fingerprint,
+            prompt_fingerprint=prompt_fingerprint(prompt or (DEFAULT_ENGLISH_PROMPT if english else None)),
             segments=tuple(evidence),
+            language=resolved_language,
         )
 
     if device.lower() == "cuda" and not _cuda_available():
@@ -132,12 +144,12 @@ def transcribe_with_provenance(
             stacklevel=2,
         )
         model = _load_model(fallback_model, "cpu", "int8")
-        words = _transcribe_with_model(model, audio_path, language, prompt, **timing_options)
+        words = decode(model)
         return result(words, fallback_model, "cpu", "int8")
 
     try:
         model = _load_model(model_size, device, compute_type)
-        words = _transcribe_with_model(model, audio_path, language, prompt, **timing_options)
+        words = decode(model)
         return result(words, model_size, device, compute_type)
     except Exception as gpu_exc:
         if device.lower() == "cpu":
@@ -154,7 +166,7 @@ def transcribe_with_provenance(
 
         try:
             model = _load_model(fallback_model, "cpu", "int8")
-            words = _transcribe_with_model(model, audio_path, language, prompt, **timing_options)
+            words = decode(model)
             return result(words, fallback_model, "cpu", "int8")
         except Exception as cpu_exc:
             raise RuntimeError(
@@ -210,6 +222,25 @@ def _cuda_available() -> bool:
         return ctranslate2.get_cuda_device_count() > 0
     except (ImportError, RuntimeError):
         return False
+
+
+def _resolve_language(model: Any, audio_path: Path, language: str) -> str:
+    """Return ``language``, or Whisper's detection on speech for AUTO_LANGUAGE.
+
+    Detection uses the first 30 s of VAD-kept speech, as the production
+    worker's ``transcribe(language=None, vad_filter=True)`` does, so an
+    instrumental intro cannot decide the language. Audio where VAD keeps
+    nothing is detected from its unfiltered opening instead.
+    """
+    if language.lower() != AUTO_LANGUAGE:
+        return language
+    from faster_whisper.audio import decode_audio
+    from faster_whisper.vad import get_speech_timestamps
+
+    audio = decode_audio(str(audio_path), sampling_rate=16000)
+    detected, _probability, _all = model.detect_language(
+        audio, vad_filter=bool(get_speech_timestamps(audio)))
+    return detected
 
 
 def _transcribe_with_model(

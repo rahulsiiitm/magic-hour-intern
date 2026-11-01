@@ -238,6 +238,11 @@ class _PipelineRun:
     analysis_options: dict = field(default_factory=dict)
     typography_selection: dict | None = None
     visual_style_plan: object = None
+
+    @property
+    def language(self) -> str:
+        """Spoken language: the speech plan's resolved code, else the configured one."""
+        return self.speech_plan.language if self.speech_plan is not None else self.config.language
     visual_style_updated: bool = False
     portrait: bool = False
     # Visual analysis (run at most once, on demand).
@@ -537,7 +542,7 @@ def _understand_content(run: _PipelineRun) -> None:
             run.creative_profile,
             classification=content_classification,
             manual_format=effective_format,
-            language=config.language,
+            language=run.language,
         )
         run.creative_diagnostics["content_style_profile"] = asdict(content_style_profile)
     run.content_style_profile = content_style_profile
@@ -733,7 +738,7 @@ def _apply_normal_mode_guard(run: _PipelineRun) -> None:
 
 def _capitalize_opening_word(run: _PipelineRun) -> None:
     words = run.words
-    if (run.config.language.lower().startswith("en")
+    if (run.language.lower().startswith("en")
             and run.config.timed_words_path is None and run.config.transcript_path is None):
         from magic_hour_subtitles._2_speech.transcript_normalizer import (normalize_sentence_case,
                                                                           punctuate_lyric_lines)
