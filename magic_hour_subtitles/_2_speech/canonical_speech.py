@@ -21,6 +21,7 @@ from magic_hour_subtitles._2_speech.transcript_normalizer import (
     normalize_transcript_words,
 )
 from magic_hour_subtitles._2_speech.transcription import (
+    AUTO_LANGUAGE,
     TranscriptionResult,
     _default_cpu_model,
     _package_version,
@@ -368,6 +369,11 @@ def build_canonical_speech_plan(
             )
         )
     _notify(stage_callback, "transcription", True)
+    if language.lower() == AUTO_LANGUAGE:
+        # Supplied and injected words carry no detection; they keep the
+        # English default this pipeline used before automatic detection.
+        language = transcription.language or "en"
+        transcription_kwargs["language"] = language
     if transcription_callback is not None:
         transcription_callback(transcription.words)
     words = list(transcription.words)

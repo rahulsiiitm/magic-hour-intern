@@ -702,7 +702,7 @@ class PipelineConfig:
     output_video: str | Path
     style: StyleConfig
     layout: LayoutConfig
-    language: str = "en"
+    language: str = "auto"  # ISO code, or "auto" to detect it from speech
     whisper_prompt: str | None = None
     transcript_path: str | Path | None = None
     # Externally timed words (timed-words.v1 JSON) used instead of ASR;

@@ -2,8 +2,10 @@ from __future__ import annotations
 
 import hashlib
 from dataclasses import FrozenInstanceError
+from pathlib import Path
 from unittest.mock import Mock, patch
 
+import numpy as np
 import pytest
 
 from magic_hour_subtitles._2_speech.canonical_speech import (
@@ -19,6 +21,8 @@ from magic_hour_subtitles._2_speech.canonical_speech import (
 )
 from magic_hour_subtitles._2_speech.transcription import (
     PROMPT_CHAR_LIMIT,
+    TranscriptionResult,
+    _resolve_language,
     prompt_fingerprint,
     transcribe_with_provenance,
 )
@@ -223,6 +227,51 @@ def test_alignment_applied_and_skipped_provenance(
     assert aligner.call_count == int(speech_timing)
 
 
+@pytest.mark.parametrize(("speech", "vad_filter"), (([{"start": 0, "end": 16000}], True), ([], False)))
+def test_auto_language_is_detected_on_speech_and_explicit_code_is_kept(speech, vad_filter):
+    model = Mock()
+    model.detect_language.return_value = ("es", .98, [])
+    with patch("faster_whisper.audio.decode_audio", return_value=np.zeros(16000)), \
+         patch("faster_whisper.vad.get_speech_timestamps", return_value=speech):
+        assert _resolve_language(model, Path("audio.mp3"), "auto") == "es"
+        assert _resolve_language(model, Path("audio.mp3"), "en") == "en"
+    model.detect_language.assert_called_once()
+    assert model.detect_language.call_args.kwargs["vad_filter"] is vad_filter
+
+
+def test_detected_language_drives_prompt_and_provenance(tmp_path):
+    audio = tmp_path / "audio.mp3"
+    audio.write_bytes(b"audio")
+    with patch("magic_hour_subtitles._2_speech.transcription._cuda_available", return_value=True), \
+         patch("magic_hour_subtitles._2_speech.transcription._load_model"), \
+         patch("magic_hour_subtitles._2_speech.transcription._resolve_language", return_value="es"), \
+         patch("magic_hour_subtitles._2_speech.transcription._transcribe_with_model",
+               return_value=[_word()]) as decode:
+        result = transcribe_with_provenance(audio)
+
+    assert decode.call_args.args[2] == "es"
+    assert result.language == "es"
+    assert result.prompt_fingerprint is None
+
+
+def test_speech_plan_uses_detected_language(tmp_path):
+    detected = TranscriptionResult((_word(),), "faster-whisper", "test", "large-v3-turbo",
+                                   "cuda", "float16", None, language="es")
+    with patch("magic_hour_subtitles._2_speech.canonical_speech.transcribe_with_provenance",
+               return_value=detected):
+        plan = _build(tmp_path, [], language="auto", speech_timing=True, transcribe_fn=None,
+                      align_words_fn=lambda _path, words, **_kwargs: words)
+
+    assert plan.language == plan.provenance.language == "es"
+    assert plan.provenance.alignment_state == "unsupported_language"
+
+
+def test_auto_language_without_detection_keeps_english_default(tmp_path):
+    plan = _build(tmp_path, [_word()], language="auto")
+
+    assert plan.language == "en"
+
+
 def test_numeric_and_acronym_normalization_preserves_existing_output(tmp_path):
     words = [
         _word("14", 0.0, 0.2),
@@ -252,6 +301,7 @@ def test_cuda_unavailable_records_effective_cpu_fallback(tmp_path):
                 device="cuda",
                 compute_type="float16",
                 cpu_model_size="small-fallback",
+                language="en",
             )
 
     assert result.effective_model == "small-fallback"

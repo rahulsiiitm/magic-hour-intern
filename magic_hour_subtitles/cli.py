@@ -182,7 +182,7 @@ def _default_font_path() -> str:
 @click.option("--margin-x", type=click.IntRange(min=0), default=None, help="Horizontal margin in px [default: 10% of width].")
 @click.option("--margin-y", type=click.IntRange(min=0), default=None, help="Vertical margin in px (for top/bottom anchors).")
 # -- Transcription --------------------------------------------------
-@click.option("--language", default="en", help="ISO language code [default: en].")
+@click.option("--language", default="auto", help="ISO language code, or auto to detect the spoken language [default: auto].")
 @click.option("--whisper-prompt", default=None, help="Pronunciation guide for Whisper.")
 @click.option(
     "--transcript", "transcript_path",
