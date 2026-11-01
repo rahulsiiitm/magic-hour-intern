@@ -907,6 +907,16 @@ only (`--caption-style-preset lime_card`).
   point at 21.6% (the largest card spans 11.1-63.5%). Portrait: capped at
   16.5% of the height, that point at 19.4% (VEED's solo podcast cards, top
   edges 16-18% down, just above the head).
+- Head-anchored placement (founder review: text mostly above the person,
+  behind only partly; `CardLayout.head_tuck_share`, `top_margin_ratio`):
+  with person evidence, the frame analyses give the top of the person per
+  shot (median over the shot's samples, `shot_head_tops`), and every card in
+  that shot starts at one top line. The tallest card ends `head_tuck_share`
+  (lime card 20%) of its height below the head top, so at most that bottom
+  part can go behind the person; shorter cards end higher. The card's top
+  stays `top_margin_ratio` (8%) below the frame top; when the headroom allows
+  less than half the usual height cap, or no person is in most of the shot,
+  the fixed anchor above applies. The plan records `head_top` per card.
 - Motion (`wipe`): the card text appears first, dark; 0.15 s later the lime
   rectangle wipes in from its right edge (quadratic ease-out over 0.136 s,
   sliding 5.8% of the frame width into place); each card cuts out at its end.
@@ -966,10 +976,16 @@ the lime card: `LIME_WORDS` is another `BackgroundCardStyle`; preset
   huge, "CELEBRATING" smaller); words 0.3 em apart. VEED lets "A NEGATIVE" run
   off the right edge; here the group always fits. Landscape (no VEED
   reference): ink top at 12%, at most 30% of the height.
-- Entry (`blur`): each big word appears at its own onset, Gaussian-blurred to
-  0.1 em and sharp after 0.1 s (three frames at 30 fps, quadratic ease), with
-  no scale or motion; the compositor's optional `blur_states` carries the
-  radius per frame. The block cuts out at its end.
+- Head-anchored placement as the lime card (above), with the big words'
+  bottom 25% able to tuck behind the head and their top at least 14% below
+  the frame top, which leaves room for the lead-in line above them.
+- Entry (`rise`): each big word appears at its own onset 0.25 em low and
+  transparent, and rises into place as it fades in over 0.15 s (five frames
+  at 30 fps, quadratic ease-out, so no frame's opacity step exceeds 0.4).
+  Behind the speaker it emerges from behind their head. The founder found
+  VEED's blur-in flashing; the rise replaces it. Rising words carry their
+  opacity and y offset on the rendered word, so the compositor needs no
+  extra state. The block cuts out at its end.
 - Lead-in: Gaegu Regular (OFL 1.1, bundled for this template; the closest
   match to VEED's rounded felt-tip hand among the candidates compared), white,
   4.1% of the frame height, baseline 1.7% of the height above
