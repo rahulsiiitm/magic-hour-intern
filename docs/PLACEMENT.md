@@ -25,6 +25,7 @@ any template can reuse a behavior by turning its setting on:
 | `reading_line_placement` | One centered reading line that moves only for verified conflicts (`plan_reading_line`) | Sara Classic, Milo, Ezra, Glow Script, Pastor, lime experiments |
 | `hold_position_per_shot` | The reading line holds one start per shot and keeps nearby starts identical ([held reading line](#held-reading-line)) | Pastor, Ezra |
 | `reading_line_bottom_inset` | Minimum bottom inset for the reading line, with each block's visible ink below its box kept above it | Pastor, Ezra |
+| `focus_placement` | A top-anchored, left-pinned reading line takes each shot's start beside the visual focus ([focus placement](#focus-placement)) | Ezra |
 | `person_head_avoidance` | Person masks without a verified face count as heads to avoid | Pastor |
 | `landscape_face_side` | Landscape only: the template's own face-side composition planner, else the reading line | Milo, Ezra, Glow Script, Pastor |
 | `portrait_face_side` | The template's own face-side composition planner in portrait too | Glow Script |
@@ -99,6 +100,40 @@ or disappearance. A single observation creates no exclusion. Detection is
 geometry-based: short, low-contrast or stylized text can be missed, and repetitive
 scene detail can still resemble lettering. If no face/text-safe position fits,
 the existing planner records a degraded fallback rather than claiming safety.
+
+### Focus placement
+
+With `focus_placement` (`plan_reading_line(focus=True)`,
+`PlacementPlanner.focus_starts`; founder 2026-10-31: follow where the viewer
+looks, not a fixed corner), each shot's start is chosen beside its subject
+instead of the template's fixed anchor:
+
+- Subject: BiRefNet (`_1_understanding/subject_saliency.py`, the local
+  `assets/models/BiRefNet-matting` weights) segments three analysed frames per
+  shot plus the frame nearest each caption's middle, then releases the GPU.
+  It finds drawn characters and the objects they use (beds, tables, clocks)
+  while leaving walls and floors out, which the person and foreground
+  detectors cannot do for illustrations. Confident faces and detected people,
+  foreground or products also count. Without the weights the run warns and
+  uses the detectors only (`focus_subjects` diagnostics).
+- Start: on a 2% grid, the shot's largest block may cover at most 2% subject
+  cells (subject widened by 1.5% of the width), scored for every block over
+  its own display (the worst counts, since a caption group can straddle a
+  cut). Among clear starts the centre nearest the focus centre wins (faces
+  weigh most), with a pull toward the previous shot's start; the previous
+  start stays while it is clear and at most .12 diagonals farther from the
+  focus.
+- Narrower wraps: a shot whose authored composition has no clear start takes
+  the grammar's first narrower re-wrap that has one
+  (`template_adaptation.narrower_compositions`; Ezra's 40%, 34% and 28% small-line
+  wraps, sizes unchanged; landscape only, since in portrait they stack one word
+  per line), else the least-covering option.
+- Diffuse or missing evidence keeps the previous start. Conflicts, the shot
+  hold and the same-start rules below then apply as usual.
+
+Known limit: a frame filled by subjects (a crowd across the width) has no
+clear start for Ezra's large blocks even at the narrowest wrap; the
+least-covering start is used. The start moves at cuts as the subject does.
 
 ### Held reading line
 
