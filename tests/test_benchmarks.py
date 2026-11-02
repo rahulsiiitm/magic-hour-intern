@@ -465,3 +465,15 @@ def test_head_pose_benchmark_calls_production_classifier_with_frame_dimensions(t
     assert calls == [(row, 20, 10)]
     assert result['direction_distribution'] == dict(left=0, front=0, right=1)
     assert result['accuracy_measured'] is False
+
+
+def test_template_smoke_covers_every_registry_template_with_offline_matte():
+    import numpy as np
+    from scripts.diagnostics import template_smoke as smoke
+    from magic_hour_subtitles._3_creative.style.template_registry import TEMPLATE_CATALOG
+    from magic_hour_subtitles.core.models import VideoInfo
+    assert set(smoke.TEMPLATE_IDS) == set(TEMPLATE_CATALOG)
+    analyses = smoke.synthetic_person_analyses(VideoInfo(1920, 1080, 30., 2.))
+    assert len(analyses) == 5 and all(a.person_map.any() for a in analyses)
+    matte = smoke.MockPersonMatte("clip.mp4", output_width=64, output_height=36, backend="sam2")
+    assert matte.mask_at(.5).shape == (36, 64) and not matte.scene_cut_between(0, 1)

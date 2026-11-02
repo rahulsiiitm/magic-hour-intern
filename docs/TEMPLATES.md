@@ -258,8 +258,11 @@ reruns this grammar or placement. No renderer primitive is added.
 
 Validate structural work with template tests, save/load/replay, containment and
 readability checks. `scripts/diagnostics/template_smoke.py` compares exact RGBA frame
-and approved-state hashes on fixed portrait/landscape speech, with optional sealed
-replay encoding. This does not establish ASR or inferred-placement quality.
+and approved-state hashes on fixed portrait/landscape speech for every registry
+template (manual, CLI-only lime experiments and Normal), with optional sealed
+replay encoding. Lime plans its cards against a synthetic centred person and
+`--render` swaps in a mocked person matte, so no matte model loads. This does
+not establish ASR, inferred-placement or matte quality.
 
 ## Sara (tscaps reference recreation)
 
