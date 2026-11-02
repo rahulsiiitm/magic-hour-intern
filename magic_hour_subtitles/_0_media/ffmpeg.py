@@ -170,6 +170,14 @@ def extract_audio(
     return audio_path
 
 
+def lacks_audio_stream(media_path: str | Path) -> bool:
+    """True for a readable video with no audio stream (silent-film uploads)."""
+    result = subprocess.run([get_ffmpeg_exe(), "-i", str(media_path)], stdout=subprocess.PIPE,
+                            stderr=subprocess.PIPE, **_popen_kwargs())
+    streams = re.findall(r"Stream #\d+:\d+.*?:\s*(Video|Audio):", result.stderr.decode(errors="ignore"))
+    return "Video" in streams and "Audio" not in streams
+
+
 def run_ffmpeg(*args: str) -> subprocess.CompletedProcess:
     """Run an arbitrary FFmpeg command, raising on failure."""
     exe = get_ffmpeg_exe()

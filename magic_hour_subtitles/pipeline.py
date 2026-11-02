@@ -43,7 +43,7 @@ from magic_hour_subtitles._1_understanding.content_profile import (
     resolve_layout_category,
     resolve_podcast_category,
 )
-from magic_hour_subtitles._0_media import extract_audio, get_video_info
+from magic_hour_subtitles._0_media import extract_audio, get_video_info, lacks_audio_stream, run_ffmpeg
 from magic_hour_subtitles._3_creative.typography.font_profiles import font_profile_metadata
 from magic_hour_subtitles._2_speech.alignment import align_words
 from magic_hour_subtitles._2_speech.canonical_speech import (
@@ -436,7 +436,15 @@ def _prepare_media_and_speech(run: _PipelineRun, video_info: VideoInfo | None) -
     if tmp_base and not Path(tmp_base).is_dir():
         Path(tmp_base).mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="src_", dir=tmp_base) as tmp:
-        if speech_timing:
+        alignment_audio_path = input_path
+        if lacks_audio_stream(input_path):
+            # No audio stream: transcribe silence of the video's length, so the
+            # run follows the same no-speech path as a silent soundtrack.
+            audio_path = Path(tmp) / "silence.wav"
+            run_ffmpeg("-y", "-f", "lavfi", "-i", "anullsrc=r=16000:cl=mono",
+                       "-t", f"{max(video_info.duration, .1):.3f}", str(audio_path))
+            alignment_audio_path = audio_path
+        elif speech_timing:
             # PyAV decodes the original audio directly. Re-encoding to MP3
             # changes acoustic boundaries and can move ASR words into pauses.
             audio_path = input_path
@@ -459,7 +467,7 @@ def _prepare_media_and_speech(run: _PipelineRun, video_info: VideoInfo | None) -
 
         speech_plan = build_canonical_speech_plan(
             audio_path,
-            input_path,
+            alignment_audio_path,
             language=config.language,
             prompt=config.whisper_prompt,
             model_size=config.whisper_model,

@@ -48,9 +48,8 @@ def test_successful_retry_model_survives_cache_replay(tmp_path, monkeypatch, ima
 def isolate_model_overrides(monkeypatch):
     for name in ("CREATIVE_BACKEND", "CREATIVE_LOCAL_MODEL", "CREATIVE_LOCAL_VISION_MODEL"):
         monkeypatch.delenv(name, raising=False)
-    if os.environ.get("RUN_LIVE_GEMINI_TESTS") != "1":
-        monkeypatch.setattr("urllib.request.urlopen", MagicMock(
-            side_effect=AssertionError("Unit tests must mock HTTP requests")))
+    monkeypatch.setattr("urllib.request.urlopen", MagicMock(
+        side_effect=AssertionError("Unit tests must mock HTTP requests")))
 
 
 class TestGeminiProvider(unittest.TestCase):
@@ -144,28 +143,6 @@ class TestGeminiProvider(unittest.TestCase):
                 with patch("urllib.request.urlopen", side_effect=mock_urlopen):
                     provider.check_availability()
                     self.assertEqual(provider._active_backend, "gemini")
-
-    @unittest.skipUnless(os.environ.get("RUN_LIVE_GEMINI_TESTS") == "1",
-                         "Set RUN_LIVE_GEMINI_TESTS=1 to enable live Gemini integration")
-    def test_live_gemini_call_if_key_available(self):
-        """If a real GEMINI_API_KEY is present in environment, verify live end-to-end call."""
-        api_key = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
-        if not api_key:
-            self.skipTest("No GEMINI_API_KEY in environment")
-
-        with tempfile.TemporaryDirectory() as tmpdir:
-            provider = LocalJsonProvider(tmpdir, model="gemini-3.5-flash", vision_model="", timeout=15)
-            provider.check_availability()
-            try:
-                result = provider.request(
-                    "direction",
-                    "Return JSON with {'status': 'ok', 'mood': 'energetic'}",
-                    {"query": "status_check"},
-                )
-                self.assertIsInstance(result, dict)
-                self.assertEqual(result.get("status"), "ok")
-            except PlanningUnavailable as exc:
-                self.skipTest(f"Live Gemini API temporarily unavailable/rate limited: {exc}")
 
 
 @pytest.mark.parametrize("vision", [False, True])

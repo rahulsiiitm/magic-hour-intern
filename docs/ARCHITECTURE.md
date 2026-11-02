@@ -134,7 +134,9 @@ opening when VAD keeps nothing), so an instrumental intro cannot decide it.
 The detected code is the plan's `language` and drives the English prompt,
 CTC alignment, recovery and sentence casing, which stay English-only. An
 explicit `--language` code skips detection. Supplied timed words have no
-detection and default to English.
+detection and default to English. A video with no audio stream transcribes
+generated silence of its length, so it exports with no captions like a
+silent soundtrack.
 Transcribing a Demucs vocal stem instead of the mix recovered extra dialogue
 on `infinity_war_park_fight` but invented lyrics from the `real_steel` crowd
 chant, so separation is not used. Recovery

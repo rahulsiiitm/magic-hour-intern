@@ -392,3 +392,24 @@ class PipelineIntegrationTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_video_without_audio_stream_transcribes_silence(tmp_path, monkeypatch):
+    import pytest
+    from magic_hour_subtitles import pipeline
+    from magic_hour_subtitles._0_media import run_ffmpeg
+    from magic_hour_subtitles._5_render import check_has_audio
+    video = tmp_path / "no_audio.mp4"
+    run_ffmpeg("-y", "-f", "lavfi", "-i", "color=c=gray:s=64x64:d=1", str(video))
+    seen = {}
+
+    class Stop(Exception):
+        pass
+
+    def capture(transcription_audio, alignment_audio, **kwargs):
+        seen.update(asr=check_has_audio(transcription_audio), aligned=check_has_audio(alignment_audio))
+        raise Stop
+    monkeypatch.setattr(pipeline, "build_canonical_speech_plan", capture)
+    with pytest.raises(Stop):
+        pipeline.run_pipeline(PipelineConfig(input_video=video, output_video=tmp_path / "out.mp4", style=StyleConfig(), layout=LayoutConfig()))
+    assert seen == dict(asr=True, aligned=True)
