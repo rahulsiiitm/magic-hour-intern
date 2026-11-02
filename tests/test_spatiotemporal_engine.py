@@ -217,7 +217,7 @@ def test_creative_proposals_generator_reused_across_all_captions(inputs):
 
 
 def test_geometry_envelope_safety_creative_style(inputs):
-    from magic_hour_subtitles.pipeline_support import _enforce_bottom_safe_margin
+    from magic_hour_subtitles._4_layout.layout import enforce_bottom_safe_margin
     plans, bundle, engine = inputs
     video = engine.video
 
@@ -231,7 +231,7 @@ def test_geometry_envelope_safety_creative_style(inputs):
     def finalize(placed):
         result = [placed]
         for eng in [engine, creative_engine]:
-            result = _enforce_bottom_safe_margin(result, eng, video, safe_fraction=0.90)
+            result = enforce_bottom_safe_margin(result, eng, video, safe_fraction=0.90)
         return result[0]
 
     result = plan_spatiotemporal(plans, bundle, engine, finalize=finalize)

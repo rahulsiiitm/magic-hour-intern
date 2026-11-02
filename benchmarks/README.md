@@ -30,6 +30,6 @@ python -m scripts.benchmark.evaluate_benchmarks --comparison-videos
 `generate_reference_outputs` accepts `--video-id <id>` (repeatable) and
 `--style-mode classic|editorial|polished|dynamic`. Upload the same raw clips to
 Veed, export its automatic captions without edits, and save each as
-`veed_outputs/<video_id>.mp4` before evaluating. Videos and reports land in the
-ignored `baseline_outputs/`, `polished_outputs/` and `reports/` folders; run
-metadata goes to `metadata/`, which is not ignored, so do not commit it.
+`veed_outputs/<video_id>.mp4` before evaluating. Videos, reports and run
+metadata land in the ignored `baseline_outputs/`, `polished_outputs/`,
+`reports/` and `metadata/*.json`.

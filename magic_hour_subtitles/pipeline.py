@@ -57,6 +57,7 @@ from magic_hour_subtitles._3_creative.creative_context import (
 from magic_hour_subtitles._4_layout.geometry import is_portrait
 from magic_hour_subtitles._4_layout.layout import (
     LayoutEngine,
+    enforce_bottom_safe_margin,
     resolve_caption_style,
     resolve_visual_config,
 )
@@ -97,7 +98,6 @@ from magic_hour_subtitles.pipeline_support import (
     _validate_caption_coverage,
     _validate_plan_coverage,
     _validate_state_coverage,
-    _enforce_bottom_safe_margin,
     _print_per_plan_diagnostics,
 )
 from magic_hour_subtitles._3_creative.style.style_behavior import renderer_mode_identifier, resolve_pipeline_style
@@ -1440,7 +1440,7 @@ def _plan_spatiotemporal_placements(run: _PipelineRun) -> None:
         result = [placed]
         if run.portrait or run.style_behavior.is_dynamic:
             for final_engine in run.geometry_engines:
-                result = _enforce_bottom_safe_margin(
+                result = enforce_bottom_safe_margin(
                     result, final_engine, video_info, safe_fraction=0.90,
                 )
         return result[0]
@@ -1560,7 +1560,7 @@ def _plan_legacy_placements(run: _PipelineRun) -> None:
     # Legacy-path only: apply bottom-safe-margin after planner.
     if run.placement_plans and (run.portrait or style_behavior.is_dynamic):
         for geometry_engine in run.geometry_engines:
-            run.placement_plans = _enforce_bottom_safe_margin(
+            run.placement_plans = enforce_bottom_safe_margin(
                 run.placement_plans,geometry_engine,video_info,safe_fraction=0.90,
                 diagnostics=config.caption_diagnostics,
             )

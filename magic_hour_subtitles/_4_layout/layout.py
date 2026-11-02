@@ -7,6 +7,7 @@ for all three display modes (karaoke, word, chunk).
 
 from __future__ import annotations
 
+import logging
 from dataclasses import replace
 from math import ceil, floor
 
@@ -18,6 +19,7 @@ from magic_hour_subtitles.core.models import (
     CaptionStyle,
     FontRole,
     LayoutConfig,
+    PlacementPlan,
     SemanticFontRole,
     StyleConfig,
     SubtitleState,
@@ -565,3 +567,59 @@ def approve_execution_geometry(states, plans, video, style, layout, *, fit_rest_
                                            for line in result[i].decoration_lines))
         records.append(dict(caption_index=caption_index, scale=factor, dx=dx, dy=dy))
     return result, records
+
+
+def enforce_bottom_safe_margin(
+    placement_plans: list[PlacementPlan],
+    engine: LayoutEngine,
+    video_info: VideoInfo,
+    *,
+    safe_fraction: float = 0.90,
+    diagnostics: bool = False,
+) -> list[PlacementPlan]:
+    """Enforce that the final visible rendered caption bounding box bottom does not exceed safe_fraction * height.
+
+    Calculates the upward correction once for the complete display segment using the exact same
+    measured visual bounding box as Renderer._render_dynamic (measure_final_visual_bbox).
+    Preserves this correction across all reveal and animation states.
+    """
+    max_allowed_bottom = int(round(video_info.height * safe_fraction))
+    adjusted: list[PlacementPlan] = []
+
+    for plan in placement_plans:
+        placement = plan.placement
+        is_bottom = (
+            "bottom" in getattr(placement, "name", "").lower()
+            or placement.y > video_info.height * 0.5
+        )
+        if not is_bottom:
+            adjusted.append(plan)
+            continue
+
+        _left, _top, _right, visual_bottom = engine.measure_final_visual_bbox(
+            plan.caption_plan, placement
+        )
+
+        if visual_bottom > max_allowed_bottom:
+            correction = visual_bottom - max_allowed_bottom
+            new_y = max(0, placement.y - correction)
+            new_placement = replace(placement, y=new_y)
+            adjusted.append(replace(plan, placement=new_placement))
+            if diagnostics:
+                norm_bottom = (visual_bottom - correction) / video_info.height
+                logging.getLogger(__name__).info(
+                    f"SAFE BOTTOM ENFORCED: caption={plan.caption_plan.caption.text!r} "
+                    f"raw_bottom={visual_bottom}px allowed={max_allowed_bottom}px "
+                    f"correction=-{correction}px final_norm_bottom={norm_bottom:.3f}"
+                )
+        else:
+            adjusted.append(plan)
+            if diagnostics:
+                norm_bottom = visual_bottom / video_info.height
+                logging.getLogger(__name__).info(
+                    f"SAFE BOTTOM OK: caption={plan.caption_plan.caption.text!r} "
+                    f"visual_bottom={visual_bottom}px allowed={max_allowed_bottom}px "
+                    f"norm_bottom={norm_bottom:.3f}"
+                )
+
+    return adjusted

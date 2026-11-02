@@ -39,14 +39,6 @@ CLIPS = {
 }
 
 
-class NoPrefixLayoutEngine(LayoutEngine):
-    """Evaluation-only Layer 4 variant with V3 prefix coalescing disabled."""
-
-    def _emit_v3_prefix(self, words: list[Any], active_index: int) -> bool:
-        del words, active_index
-        return True
-
-
 def _percentile(values: list[float], q: float) -> float:
     if not values:
         return 0.0
@@ -106,8 +98,7 @@ def _build_variant_states(diag: Any, variant: str) -> list[Any]:
     if variant == "current":
         return list(diag.subtitle_states)
     plans, placements = _clone_for_variant(list(diag.caption_plans), list(diag.placement_plans), variant)
-    engine_type = NoPrefixLayoutEngine if variant == "no_prefix_suppression" else LayoutEngine
-    engine = engine_type(diag.video_info, diag.resolved_style, diag.resolved_layout)
+    engine = LayoutEngine(diag.video_info, diag.resolved_style, diag.resolved_layout)
     return engine.build_dynamic_states(plans, placements or None)
 
 
@@ -419,7 +410,7 @@ def _run_clip(clip_id: str, output_root: Path, variants: bool) -> dict[str, Any]
         },
         "variants": {},
     }
-    variant_names = ["current", "zero_offset", "no_prefix_suppression", "faster_entrance"] if variants else ["current"]
+    variant_names = ["current", "zero_offset", "faster_entrance"] if variants else ["current"]
     for variant in variant_names:
         states = _build_variant_states(diag, variant)
         output = current_output if variant == "current" else clip_dir / f"{variant}.mp4"
