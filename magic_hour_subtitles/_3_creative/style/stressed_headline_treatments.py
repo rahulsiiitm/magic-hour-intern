@@ -472,7 +472,7 @@ def plan_stressed_headline_face_side(plans, template, *, style, layout, video_in
     """
     from ..motion.keyframe_motion import motion_extent, resolve_motion_preset
     from ..placement.placement import PlacementPlanner
-    from .anchor_word_treatments import _face_side_epochs, _single_confident_face
+    from ..placement.placement import face_side_epochs, single_confident_face
     pushed = _face_pushed(reading_line)
     close_up = [_close_up(p) for p in reading_line]
     extent = motion_extent(resolve_motion_preset(template.keyframe_motion))
@@ -540,7 +540,7 @@ def plan_stressed_headline_face_side(plans, template, *, style, layout, video_in
         face = list(reading_line)
         for k, i in enumerate(kept):
             face[i] = placed[k]
-        for group in ([kept[k] for k in g] for g in _face_side_epochs(placed)):
+        for group in ([kept[k] for k in g] for g in face_side_epochs(placed)):
             if decided & set(group):
                 continue
             if not any(pushed[i] for i in group):
@@ -564,7 +564,7 @@ def plan_stressed_headline_face_side(plans, template, *, style, layout, video_in
                          'does-not-fit-beside-face' if not face[i].placement.name.startswith('FACE_') else
                          'degraded' if face[i].degraded else 'multiple-faces')
                         for i in group if not (face[i].placement.name.startswith('FACE_') and not face[i].degraded
-                        and _single_confident_face(analyses, face[i].display_start, face[i].display_end))), None)
+                        and single_confident_face(analyses, face[i].display_start, face[i].display_end))), None)
             if why is None and not all(_legible(fitted[i], fitted[i]) for i in group):
                 why = 'support-too-small'
             if why is None and any(round(style.font_size * w.scale) < floor

@@ -16,7 +16,10 @@ from dataclasses import replace
 from PIL import ImageFont
 
 from magic_hour_subtitles.core.models import ResolvedCaptionLine, ResolvedWordStyle
-from ..typography.typography import FONT_REGISTRY
+from magic_hour_subtitles.core.caption_rows import flex_rows
+from ..placement.placement import face_side_epochs, single_confident_face
+from ..planning.caption_analysis import ANCHOR_EXCLUDED_WORDS
+from ..typography.typography import FONT_REGISTRY, line_box
 
 # Reference values (tscaps templates/milo/style.scss @ 9a34f7e).
 SMALL_LINE_HEIGHT = 1.1
@@ -52,38 +55,6 @@ def small_scale(segment_chars, anchor_chars):
     """Uniform small-word size: the anchor's estimated width over the small text."""
     estimate = min(ANCHOR_MAX_EM * anchor_chars, max(ANCHOR_MIN_EM * anchor_chars, ANCHOR_WIDTH_EM))
     return min(1., max(SMALL_MIN_EM, estimate / max(segment_chars - anchor_chars, 1)))
-
-
-def line_box(font_path, line_height):
-    """CSS line box (ascent, descent) in em: font metrics plus half-leading."""
-    ascent, descent = ImageFont.truetype(font_path, 1000).getmetrics()
-    ascent, descent = ascent / 1000, descent / 1000
-    half_leading = (line_height - ascent - descent) / 2
-    return ascent + half_leading, descent + half_leading
-
-
-def flex_rows(widths, max_width, gap=0.):
-    """Greedy flex-wrap rows of item ``widths`` (index pairs)."""
-    rows, start, used = [], 0, 0.
-    for i, width in enumerate(widths):
-        if i > start and used + gap + width > max_width:
-            rows.append((start, i))
-            start, used = i, width
-        else:
-            used += (gap if i > start else 0.) + width
-    if widths:
-        rows.append((start, len(widths)))
-    return rows
-
-
-# Conjunctions, relatives and pronoun contractions the shared filler list does
-# not cover; a giant "WHETHER" or "YOU'RE" reads as noise. Milo-local so final
-# templates keep their picks.
-ANCHOR_EXCLUDED_WORDS = frozenset({"whether", "while", "unless", "though", "whose", "whom",
-                                   "whatever", "whenever", "wherever", "whichever",
-                                   "you're", "you've", "you'll", "you'd", "we've", "we'll", "we'd",
-                                   "i've", "i'll", "they've", "they'll", "he's", "she's", "he'd",
-                                   "she'd", "what's", "who's", "let's"})
 
 
 def anchor_index(plan, texts):
@@ -248,23 +219,6 @@ def _breathing_points(plans):
     return result
 
 
-def _face_side_epochs(placements):
-    """Index groups sharing one face-side tracking epoch (reason chain)."""
-    groups = []
-    for i, p in enumerate(placements):
-        if not groups or not (p.change_reason or '').startswith('stable-face-side'):
-            groups.append([])
-        groups[-1].append(i)
-    return groups
-
-
-def _single_confident_face(analyses, start, end):
-    """No active-speaker evidence exists; only one confident face is unambiguous."""
-    frames = [f for f in analyses if start <= f.timestamp < end]
-    counts = [sum(d.confidence >= .7 for d in f.face_directions) for f in frames]
-    return bool(counts) and max(counts) <= 1
-
-
 def plan_anchor_word_face_side(plans, template, *, style, layout, video_info, analyses,
                                occupancy_track, safe_area, reading_line, measure):
     """Landscape: the whole Milo composition beside the speaker, else the reading line.
@@ -308,14 +262,14 @@ def plan_anchor_word_face_side(plans, template, *, style, layout, video_info, an
                 left if not left.placement.name.startswith('FACE_') else
                 replace(right, placement=replace(right.placement, name='rejected'))
                 for right, left in zip(runs['FACE_RIGHT'], runs['FACE_LEFT'])]
-        for group in _face_side_epochs(face):
+        for group in face_side_epochs(face):
             if decided & set(group):
                 continue
             why = next((('no-reliable-face' if not face[i].person_present else
                          'does-not-fit-beside-face' if not face[i].placement.name.startswith('FACE_') else
                          'degraded' if face[i].degraded else 'multiple-faces')
                         for i in group if not (face[i].placement.name.startswith('FACE_') and not face[i].degraded
-                        and _single_confident_face(analyses, face[i].display_start, face[i].display_end))), None)
+                        and single_confident_face(analyses, face[i].display_start, face[i].display_end))), None)
             if why is not None:
                 for i in group:
                     reasons[i] = f'milo:reading-line:{why}'

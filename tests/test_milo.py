@@ -9,7 +9,8 @@ from magic_hour_subtitles._2_speech.caption_chunker import chunk_clause_char_blo
 from magic_hour_subtitles._3_creative.motion.keyframe_motion import (KeyframeMotionPlan, onset_readability_errors,
                                                     resolve_motion_preset, validate_keyframe_motion_plan)
 from magic_hour_subtitles._3_creative.planning.caption_analysis import analyze_captions
-from magic_hour_subtitles._3_creative.style.anchor_word_treatments import anchor_scale, flex_rows, small_scale
+from magic_hour_subtitles.core.caption_rows import flex_rows
+from magic_hour_subtitles._3_creative.style.anchor_word_treatments import anchor_scale, small_scale
 from magic_hour_subtitles._3_creative.style.caption_style_presets import apply_caption_style_preset
 from magic_hour_subtitles._3_creative.style.template_adaptation import adapt_template_plans, apply_template_execution_settings
 from magic_hour_subtitles._3_creative.style.template_registry import (DRAFT_TEMPLATE_IDS, FINAL_TEMPLATE_IDS,
@@ -164,7 +165,8 @@ def test_small_words_keep_a_readable_minimum_in_both_orientations():
 def test_entrance_padding_and_face_side_evidence_helpers():
     from types import SimpleNamespace as NS
     from magic_hour_subtitles._3_creative.style.anchor_word_treatments import (
-        entrance_padding, _breathing_points, _face_side_epochs, _single_confident_face)
+        entrance_padding, _breathing_points)
+    from magic_hour_subtitles._3_creative.placement.placement import face_side_epochs, single_confident_face
     import numpy as np
     video = VideoInfo(1886, 1060, 30, 8.)
     _template, style, _layout, plans = fixture(video)
@@ -174,10 +176,10 @@ def test_entrance_padding_and_face_side_evidence_helpers():
     assert entrance_padding(first, style, False)[:3] == (0, 0, 0)
     assert _breathing_points(plans)[0]
     reasons = ['initial-face-side', 'stable-face-side', 'scene-cut', 'stable-face-side:fixed-composition-fallback']
-    assert _face_side_epochs([NS(change_reason=r) for r in reasons]) == [[0, 1], [2, 3]]
+    assert face_side_epochs([NS(change_reason=r) for r in reasons]) == [[0, 1], [2, 3]]
     face = NS(confidence=.9)
     frames = [NS(timestamp=0., face_directions=[face]), NS(timestamp=.5, face_directions=[face, face])]
-    assert _single_confident_face(frames, 0., .4) and not _single_confident_face(frames, 0., 1.)
+    assert single_confident_face(frames, 0., .4) and not single_confident_face(frames, 0., 1.)
 
 
 def test_anchor_and_support_are_solid_white():
