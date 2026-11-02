@@ -34,7 +34,7 @@ text, and retain the selected template's typography and motion.
 
 The project combines learned perception with explicit rules: models supply speech
 and visual evidence; deterministic code handles boundaries, fit, fallback decisions
-and replay. The CLI, Python API and local Studio use the same production pipeline.
+and replay. The CLI and Python API use the same production pipeline.
 
 ## Measured Results
 
@@ -207,9 +207,6 @@ python -m magic_hour_subtitles input.mp4 -o sara.mp4 --caption-style-preset sara
 
 # Render an existing plan without running inference again
 python -m magic_hour_subtitles input.mp4 -o replay.mp4 --creative-plan sara.creative-plan.json
-
-# Local Studio
-python scripts/run_web.py --host 127.0.0.1 --port 8080
 ```
 
 Sara's optional voice pass needs `python -m pip install -e ".[speaker-voices]"`
@@ -218,8 +215,7 @@ CLIP weights. These passes do not download their weights during rendering;
 missing support produces a diagnostic and a documented fallback. See
 [model requirements](docs/TEMPLATES.md#sara-tscaps-reference-recreation).
 
-Studio runs one job at a time, with eight waiting slots and a 30-minute default
-job timeout. The [Python integration guide](docs/INTEGRATION.md) covers supplied
+The [Python integration guide](docs/INTEGRATION.md) covers supplied
 word timing, cancellation, isolation, caches and output contracts.
 
 ## Verification
@@ -242,7 +238,7 @@ replace visual review.
 - [Template behavior and acceptance status](docs/TEMPLATES.md)
 - [Placement policies and safety](docs/PLACEMENT.md)
 - [Benchmarks and reproduction](docs/BENCHMARKING.md)
-- [Python API, Studio and integration](docs/INTEGRATION.md)
+- [Python API and integration](docs/INTEGRATION.md)
 - [Fonts and asset provenance](docs/FONT_LIBRARY.md)
 - [Repository operating policy](AGENTS.md)
 

@@ -1,7 +1,7 @@
 # Caption engine architecture
 
 `magic_hour_subtitles/pipeline.py:run_pipeline` is the production orchestrator. `magic_hour_subtitles/cli.py`,
-`magic_hour_subtitles/__main__.py` and `web/server.py` construct configuration and call it.
+and `magic_hour_subtitles/__main__.py` construct configuration and call it.
 The numbered layers define ownership; understanding and speech work may be
 interleaved as dependencies require.
 
@@ -50,7 +50,7 @@ Magic Hour HQ integration contracts and open questions are in
 | Boundary | Modules and responsibility |
 |---|---|
 | Media | `_0_media/ffmpeg.py`: probing, extraction, encoding helpers; `identity.py`: source fingerprints |
-| Understanding | `analysis_bundle.py`, `analysis_cache.py`, `vision.py`, `occupancy/`: shared evidence, subjects, faces, source text and forbidden regions |
+| Understanding | `analysis_bundle.py`, `analysis_cache.py`, `vision.py`, `occupancy/`: shared evidence, subjects, faces, source text and forbidden regions; `subject_saliency.py`: BiRefNet subject masks for focus placement |
 | Speech | `transcription.py`, `alignment.py`, `transcript_normalizer.py`, `canonical_speech.py`, chunkers and prominence/prosody: timed words and segmentation; `speaker_voices.py`: local voice-cluster `speaker_id` labels (templates with `character_colors`) |
 | Creative | `planning/caption_analysis.py`, `style/template_registry.py`, `style/template_adaptation.py`, `placement/`, `palette/` (incl. `scene_accent.py` per-shot accents and `character_colors.py` on-screen characters with one color each, CLIP from the local cache), `motion/`: semantic/design decisions and policy safety |
 | Plan | `creative_plan.py`, `planning/creative_plan_compiler.py`, `creative_plan_io.py`: canonical decision contract, projection, sealing, save/load |
@@ -98,7 +98,8 @@ The default occupancy registry groups aligned glyphs with OpenCV and tracks
 their time-bounded envelopes before placement. Layer 3 consumes these through
 the existing face/text exclusions; Layer 4 retains measurement and fitting
 ownership. Luma evidence is stripped from sealed compositor masks, so historical
-CreativePlans retain their approved geometry and no inference runs on replay.
+CreativePlans retain their approved geometry and no inference runs on replay,
+except the lime person matte described under plan replay.
 
 Speech alignment separates decoder word onsets from CTC letter-posterior peaks.
 Connected speech uses decoder onsets; sustained 500–4000 Hz attacks after
@@ -222,6 +223,17 @@ vision or inference. `creative_plan_replay.py:render_from_creative_plan` validat
 the artifact, restores states and calls the same compositor. It does not select
 a new template or restyle captions. Missing fonts, changed source content,
 tampering and unsupported execution primitives fail clearly.
+
+**Exception: lime templates.** `lime_card` and `lime_words` seal
+`dense_person_matte` and `person_matte_backend` into the compositor settings
+instead of the matte itself, so replay constructs `DensePersonMatte` and re-runs
+YOLO (and SAM 2 with BiRefNet for `sam2`) on the source. A replayed lime render
+therefore costs inference time and GPU memory, and may differ slightly if the
+model weights or device change. Replay checks the local weights first and
+raises `MissingCreativePlanAssetError` naming the missing files instead of
+letting Ultralytics download them. Mattes are not persisted while lime is a
+CLI-only experiment; persisting them (an inference-free replay) is part of
+promoting lime.
 Unsealed older canonical plans retain reconstruction compatibility. Older contextual
 files retain a loading adapter and may require ordinary speech preparation; they
 are not sealed execution artifacts.
@@ -288,7 +300,7 @@ selected words receive an explicit visible accent treatment. Filler-only phrases
 stay plain. These guards do not rewrite words or their timing.
 
 The CLI enables contextual planning and vision by default when no manual template
-is selected; Python configuration and Studio use explicit defaults. For
+is selected; Python configuration uses explicit defaults. For
 deterministic CLI execution use
 `--no-ai-creative --no-ai-vision`. Model defaults are `llama3.2` and `moondream`;
 CLI overrides and `CREATIVE_LOCAL_MODEL` / `CREATIVE_LOCAL_VISION_MODEL` select
@@ -319,34 +331,9 @@ cannot become empty approvals. Review cache keys isolate older permissive result
 without changing saved-plan versions. Model confidence does not establish
 ownership of every matching-color pixel.
 
-## Studio request and media boundary
-
-Studio serves static files only from `web/`. Video serving and generation accept
-files only in Studio uploads/exports, the sample directory, or `assets/inputs`,
-inside the repository. Resolved paths prevent traversal and escaping symlinks;
-external footage must be uploaded before generation. Configuration is validated
-before queuing, and worker initialization is covered by terminal-state cleanup.
-
-`StudioHTTPServer` owns a single executor consumer and a bounded queue (eight
-waiting jobs). Each accepted job runs through `isolated.py:run_pipeline_isolated`,
-the engine's one process-isolation owner, which Studio shares with integrators.
-Studio maps its job flag and log onto that runner and enforces a configurable
-30-minute default running timeout; the runner stops the process tree, including
-encoders, before the execution slot is released.
-Queued cancellation never starts inference; running jobs remain `cancelling`
-until teardown finishes. See [INTEGRATION.md](INTEGRATION.md) for the controls and
-the model-startup cost of process isolation. The synchronous `run_pipeline`
-retains its cooperative progress-callback contract.
-
 Engine diagnostics use package logging with no library console handler. Vision
 cache storage is configurable through `VisionConfig.cache_dir`, the CLI or
 `MAGIC_HOUR_VISION_CACHE_DIR`; location is excluded from analysis identity.
-
-Multipart uploads stream a single file part into a private temporary file,
-excluding boundaries and other fields. Only complete, probed video is published;
-uploads and job exports use unique IDs so repeated names cannot replace another
-job's media. Single and suffix byte ranges are supported; unsatisfiable ranges
-return 416 with the total size.
 
 Occupancy failures remain nonfatal and logged. The analysis builder additionally
 reports per-detector errors, preserves healthy evidence, and records identities
@@ -376,7 +363,7 @@ styles and render states. Contextual-planning diagnostics report each caption
 as `creative` or `deterministic_fallback`; these are runtime report values,
 not saved-plan fields.
 
-Studio and the CLI offer the six final manual templates of
+The CLI offers the six manual templates of
 `MANUAL_TEMPLATE_IDS` ([TEMPLATES.md](TEMPLATES.md)) and Normal. Older preset
 definitions (`clean-editorial`, `podcast-short-*`, the automatic font pairings
 such as `social_playful`) are not selectable templates: they drive the

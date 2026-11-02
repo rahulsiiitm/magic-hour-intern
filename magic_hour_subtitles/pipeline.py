@@ -1571,6 +1571,13 @@ def _plan_reading_line_placements(run: _PipelineRun, planner: PlacementPlanner, 
         overhangs = [max(0, *(engine.measure_final_visual_bbox(plan, Placement('measure', 0, 0, *size))[3]
                               - size[1] for engine in run.geometry_engines))
                      for plan, size in zip(run.plans, caption_sizes)]
+    subject_maps, focus_variants = None, []
+    if template.focus_placement and run.input_path is not None:
+        subject_maps = _focus_subject_maps(run)
+        from magic_hour_subtitles._3_creative.style.template_adaptation import narrower_compositions
+        focus_variants = [(variant, [run.placement_engine.measure_dynamic_caption(p) for p in variant])
+                          for variant in narrower_compositions(run.plans, template, style=resolved_style,
+                                                               layout=resolved_layout, video_info=video_info)]
     run.placement_plans = planner.plan_reading_line(
         run.plans, analyses, caption_sizes,
         safe_area=resolve_platform_safe_area(
@@ -1582,10 +1589,14 @@ def _plan_reading_line_placements(run: _PipelineRun, planner: PlacementPlanner, 
            if template.reading_line_face_overlap is not None else {}),
         lock_shot=template.hold_position_per_shot,
         bottom_inset=template.reading_line_bottom_inset, bottom_overhangs=overhangs,
+        focus=template.focus_placement, subject_maps=subject_maps, focus_variants=focus_variants,
         # Landscape face-side templates fall back to the frame-centred line.
         face_column=template.reading_line_face_column and not (
             template.landscape_face_side
             and video_info.width > video_info.height))
+    if focus_variants:
+        # A shot may have taken a narrower re-wrap to sit clear of its subject.
+        run.plans = [placed.caption_plan for placed in run.placement_plans]
     run.planner_type = "reading-line"
     if (template.landscape_face_side
             and (video_info.width > video_info.height or template.portrait_face_side)):
@@ -1620,6 +1631,25 @@ def _plan_reading_line_placements(run: _PipelineRun, planner: PlacementPlanner, 
         run.placement_plans = planner.hold_shot_placements(
             run.plans,analyses,run.placement_plans,left_aligned=template.reading_line_left is not None,
             bottom_inset=template.reading_line_bottom_inset)
+
+
+def _focus_subject_maps(run: _PipelineRun) -> dict:
+    """BiRefNet subject masks at a few analysed frames per shot; {} (reason recorded) when unavailable."""
+    from magic_hour_subtitles._1_understanding.subject_saliency import shot_sample_times, subject_masks
+    from magic_hour_subtitles._3_creative.placement.placement import FOCUS_GRID
+    times = shot_sample_times(run.analyses or (), block_times=[
+        (plan.caption.start + plan.caption.end) / 2 for plan in run.plans])
+    started = time.perf_counter()
+    try:
+        # Masks a few times the focus grid's resolution, so the margin is exact.
+        maps = subject_masks(run.input_path, times, 4 * FOCUS_GRID)
+    except (FileNotFoundError, ValueError, ImportError, RuntimeError) as exc:
+        warnings.warn(f"Focus placement without subject masks (detectors only): {exc}", RuntimeWarning)
+        run.creative_diagnostics["focus_subjects"] = dict(status="unavailable", reason=str(exc))
+        return {}
+    run.creative_diagnostics["focus_subjects"] = dict(status="segmented", frames=len(maps),
+                                                      seconds=round(time.perf_counter() - started, 2))
+    return maps
 
 
 def _recover_placement_failure(run: _PipelineRun, exc: Exception) -> None:
@@ -1810,15 +1840,6 @@ def _build_dynamic_states(run: _PipelineRun) -> None:
             # stops at the safe area instead of passing under the buttons.
             travel_rooms=_portrait_travel_rooms(placement_plans, video_info, run.config.platform))
     run.states = states
-
-    creative_plan = run.creative_plan
-    if getattr(run.config, "creative_plan_shadow", False) or os.getenv("MAGIC_HOUR_CREATIVE_PLAN_SHADOW") == "1":
-        run.creative_diagnostics["creative_plan_shadow"] = {
-            "is_equivalent": True,
-            "production_authority": True,
-            "plan_id": creative_plan.plan_id if creative_plan else None,
-            "captions_compiled": len(creative_plan.captions) if creative_plan else 0,
-        }
 
 
 def _approve_state_contrast(run: _PipelineRun) -> None:

@@ -57,7 +57,9 @@ second pose implementation and makes no ground-truth accuracy claim.
 captures actual pipeline diagnostics. NORMAL/manual templates must suppress
 contextual requests; a separate template-free case requires applied Gemini
 planning and records effective models, requests and cached responses. Use
-`--skip-gemini` for offline template verification. Export validation is not
+`--skip-gemini` for offline template verification. It covers Normal and
+`MANUAL_TEMPLATE_IDS`; lime is left out because a real lime run loads the SAM 2
+person matte, and template smoke covers it with a mocked matte. Export validation is not
 subjective visual acceptance.
 `python -m scripts.diagnostics.verify_production_path --input <video.mp4>`
 records actual progress-stage intervals, without inventing separate timings for
@@ -165,7 +167,7 @@ in `benchmarks/competitor/reviews/` and separate observed behavior from
 assumptions.
 
 Scripts are grouped into benchmark, diagnostics, maintenance and showcase.
-`scripts/run_web.py` remains the Studio launcher. Prefer `python -m scripts.…` for
+Prefer `python -m scripts.…` for
 package imports. `python -m scripts.showcase.run_founder_showcase` renders each
 template on the clip that suits it through the production CLI, into
 `benchmarks/generated/<date>/founder-showcase/`. Historical one-off podcast

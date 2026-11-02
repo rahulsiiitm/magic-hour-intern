@@ -90,3 +90,85 @@ def test_occlusion_masks_and_decisions_roundtrip_without_raw_analysis(tmp_path):
     assert args["frame_analyses"][0].gray_map is None
     assert args["occlusion_decisions"] == [decision]
     assert args["mask_dilate"] == 2 and args["mask_blur"] == 5
+
+
+def _sealed_matte_plan(tmp_path, backend):
+    video = VideoInfo(720, 1280, 30, 4)
+    source = tmp_path / "source.mp4"
+    source.write_bytes(b"stable source")
+    template = TEMPLATE_CATALOG["lime_words"]
+    style, layout = resolve_visual_config(video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig())
+    style = apply_caption_style_preset(style, template.preset)
+    plans = analyze_captions([Caption([Word("Evidence", .1, 1.)])])
+    draft = compile_creative_plan(plans, video, style=style, layout=layout, template=template)
+    plans, _, style = creative_plan_to_layout_input(draft, plans, style)
+    final = finalize_creative_plan(draft, states=LayoutEngine(video, style, layout).build_dynamic_states(plans),
+        plans=plans, style=style, layout=layout, video_info=video, source_video=source,
+        compositor=dict(dense_person_matte=True, person_matte_backend=backend))
+    artifact = tmp_path / "plan.json"
+    save_creative_plan(final, artifact)
+    return load_creative_plan(artifact), source, video
+
+
+@pytest.mark.parametrize("backend", ["yolo", "sam2"])
+def test_person_matte_replay_reruns_matte_once_and_fails_clearly_without_weights(tmp_path, monkeypatch, backend):
+    """Lime is the documented replay exception: the compositor re-runs the matte."""
+    from unittest.mock import Mock
+    from magic_hour_subtitles._1_understanding import person_matte
+    from magic_hour_subtitles._3_creative.creative_plan_io import MissingCreativePlanAssetError
+    from magic_hour_subtitles._3_creative.creative_plan_replay import compose_creative_plan
+    loaded, source, video = _sealed_matte_plan(tmp_path, backend)
+    constructed = []
+    monkeypatch.setattr(person_matte, "DensePersonMatte", lambda *a, **k: constructed.append(k))
+
+    def compose_fn(**kwargs):
+        # Stands in for compose(): it builds one matte per render when the plan says so.
+        if kwargs.get("dense_person_matte"):
+            person_matte.DensePersonMatte(kwargs["source_video"], backend=kwargs["person_matte_backend"])
+    monkeypatch.setattr(person_matte, "missing_matte_weights", lambda b: [])
+    compose_creative_plan(loaded, source, tmp_path / "out.mp4", video, compose_fn=compose_fn)
+    assert constructed == [dict(backend=backend)]
+
+    monkeypatch.setattr(person_matte, "missing_matte_weights", lambda b: ["yolo11n-seg.pt"])
+    never = Mock()
+    with pytest.raises(MissingCreativePlanAssetError, match=f"'{backend}' person matte.*yolo11n-seg.pt"):
+        compose_creative_plan(loaded, source, tmp_path / "out.mp4", video, compose_fn=never)
+    never.assert_not_called()
+    assert len(constructed) == 1
+
+
+def test_missing_matte_weights_lists_backend_files(monkeypatch, tmp_path):
+    from magic_hour_subtitles._1_understanding import person_matte
+    from magic_hour_subtitles.core import models
+    monkeypatch.setattr(models, "resolve_bundled_reference", lambda name: str(tmp_path / name))
+    assert person_matte.missing_matte_weights("yolo") == ["yolo11n-seg.pt"]
+    assert person_matte.missing_matte_weights("sam2") == ["yolo11n-seg.pt", "sam2.1_hiera_large.pt", "BiRefNet-matting"]
+
+
+def test_execution_payload_decodes_once_and_reads_stay_detached(tmp_path, monkeypatch):
+    video = VideoInfo(720, 1280, 30, 4)
+    source = tmp_path / "source.mp4"
+    source.write_bytes(b"stable media identity")
+    template = TEMPLATE_CATALOG["redline_kinetic"]
+    style, layout = resolve_visual_config(video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig())
+    style = apply_caption_style_preset(style, template.preset)
+    plans = analyze_captions([Caption([Word("A", .1, .5), Word("promise", .5, 1.)])])
+    draft = compile_creative_plan(plans, video, style=style, layout=layout, template=template)
+    plans, _, style = creative_plan_to_layout_input(draft, plans, style)
+    states = LayoutEngine(video, style, layout).build_dynamic_states(plans)
+    final = finalize_creative_plan(draft, states=states, plans=plans, style=style, layout=layout,
+                                   video_info=video, source_video=source)
+    import json
+    calls = []
+    loads = json.loads
+    monkeypatch.setattr(json, "loads", lambda text, *a, **k: (
+        text is final.execution_payload and calls.append(1)) or loads(text, *a, **k))
+    for _ in range(3):
+        final.approved_states, final.execution_style, final.execution_layout
+        final.execution_video_info, final.execution_compositor, final.execution_safety
+    assert len(calls) == 1
+    final.approved_states[0].start = -99.
+    final.execution_compositor["injected"] = True
+    assert final.approved_states[0].start != -99.
+    assert "injected" not in final.execution_compositor
+    assert replace(final, template_id=final.template_id)._parsed_execution is None

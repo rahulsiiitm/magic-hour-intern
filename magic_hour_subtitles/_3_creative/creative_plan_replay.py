@@ -29,6 +29,7 @@ from magic_hour_subtitles._3_creative.creative_plan import (
     validate_creative_plan,
 )
 from magic_hour_subtitles._3_creative.creative_plan_io import (
+    MissingCreativePlanAssetError,
     load_creative_plan,
     resolve_creative_plan_assets,
 )
@@ -196,8 +197,18 @@ def compose_creative_plan(
     if media_sha256(source_path) != plan.source_sha256:
         raise ValueError("Source video content mismatch for CreativePlan execution (SHA-256)")
     from copy import deepcopy
-    states = build_states_from_creative_plan(plan, video_info)
     compositor = deepcopy(plan.execution_compositor)
+    if compositor.get("dense_person_matte"):
+        # The one replay exception: lime templates re-run the person matte
+        # (docs/ARCHITECTURE.md). Fail before rendering rather than download.
+        from magic_hour_subtitles._1_understanding.person_matte import missing_matte_weights
+        backend = compositor.get("person_matte_backend", "yolo")
+        missing = missing_matte_weights(backend)
+        if missing:
+            raise MissingCreativePlanAssetError(
+                f"This plan's template re-runs the {backend!r} person matte, which needs local weights "
+                f"in assets/models: {', '.join(missing)}")
+    states = build_states_from_creative_plan(plan, video_info)
     (compose_fn or compose)(source_video=source_path, output_path=output_path,
                            states=states, video_info=video_info,
                            style=deepcopy(plan.execution_style),

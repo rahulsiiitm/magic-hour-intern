@@ -16,9 +16,6 @@ under "Current contract" is verified in this repository; everything under
 | `python -m magic_hour_subtitles INPUT -o OUTPUT [options]` / `magic-hour-subtitles` | CLI; builds the same `PipelineConfig` (`magic_hour_subtitles/cli.py`) |
 | `PipelineConfig(..., creative_plan=<plan.json>)` / `--creative-plan` | Replay a sealed plan with no ASR, alignment, vision or model calls |
 
-`web/server.py` (Studio) is a local review UI built on the same call; it is not
-a service boundary for HQ.
-
 A minimal deterministic creative run (no optional local LLM/vision calls):
 
 ```python
@@ -193,24 +190,6 @@ color thresholds and remaining acceptance limits.
 - GPU is optional; the CUDA cache is released after visual analysis
   (`_release_gpu_cache`). ASR and alignment models stay cached per process
   (`functools.lru_cache`), so a long-lived worker keeps them in memory.
-
-### Studio job execution
-
-Studio runs one pipeline job at a time through `run_pipeline_isolated`, with at most
-eight queued jobs. A full queue returns HTTP 503 before accepting more work.
-Queued cancellation skips execution. Running cancellation reports `cancelling`
-until the worker and its encoder children have stopped, then `cancelled`.
-Cancelling a terminal job preserves its result/status.
-
-`python scripts/run_web.py --job-timeout 1800` sets the positive, finite running
-job limit in seconds (default: 30 minutes, including process startup and teardown;
-queue waiting is excluded). A timeout stops the process tree and marks the job
-failed. Shutdown cancels waiting and running work. Progress, logs and compact
-diagnostics cross the process boundary; frame maps and tensors stay in the child.
-The parent owns each job's temporary workspace and removes partial exports and
-scratch files after cancellation/failure; only completed artifacts are published.
-Model caches are released when each job exits, so successive Studio jobs pay
-model startup costs. Persistent model and vision caches can still be reused.
 
 ### Fixed behavior defaults
 

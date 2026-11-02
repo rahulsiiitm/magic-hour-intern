@@ -219,6 +219,24 @@ def hold_until_next(plans, max_gap, duration):
     return result
 
 
+def narrower_compositions(plans, template, *, style, layout, video_info):
+    """The grammar's narrower re-wraps of ``plans`` (same type sizes), widest first.
+
+    Focus placement tries them, per shot, when the authored wrap cannot sit
+    clear of the subject. Landscape only, as the face-side wraps: a portrait
+    frame is too narrow and they stack one word per line. Grammars without
+    re-wraps return none.
+    """
+    if video_info.width <= video_info.height:
+        return []
+    if template.isolated_word_grammar:
+        from .isolated_word_treatments import LANDSCAPE_FACE_SIDE_WRAPS, compile_isolated_word_treatments
+        return [compile_isolated_word_treatments(plans, template, style=style, layout=layout,
+                                                 video_info=video_info, wrap_ratio=wrap)
+                for wrap in LANDSCAPE_FACE_SIDE_WRAPS if wrap is not None]
+    return []
+
+
 def landscape_face_side_planner(template):
     """The grammar's whole-composition face-side planner (landscape only).
 

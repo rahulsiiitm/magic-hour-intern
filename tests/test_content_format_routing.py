@@ -32,7 +32,6 @@ from magic_hour_subtitles.core.models import LayoutConfig, PipelineConfig, Style
 from magic_hour_subtitles.pipeline import run_pipeline
 from magic_hour_subtitles._2_speech.prominence import WordProminence
 from magic_hour_subtitles._3_creative.style.content_style_policies import ContentCategory
-from web.server import build_pipeline_config
 from magic_hour_subtitles.core.contracts import CaptionStyleMode
 
 
@@ -221,25 +220,6 @@ def test_pipeline_routes_semantics_and_presentation_independently(tmp_path):
     provenance = diag.creative_diagnostics["visual_style_plan"]["provenance"]
     assert provenance["source"] == "palette_registry"
     assert provenance["candidate_scores"]
-
-
-def test_web_server_build_pipeline_config_content_format():
-    params = {
-        "engine": "creative",
-        "content_format": "educational-tutorial",
-    }
-    cfg = build_pipeline_config("in.mp4", "out.mp4", params, device="cpu", compute_type="int8")
-    assert cfg.content_format is ContentFormat.EDUCATIONAL_TUTORIAL
-    assert cfg.style.caption_style_mode is CaptionStyleMode.DYNAMIC
-    assert cfg.auto_classify_content is True
-
-    # "auto" or empty normalizes to None
-    params_auto = {
-        "engine": "creative",
-        "content_format": "auto",
-    }
-    cfg_auto = build_pipeline_config("in.mp4", "out.mp4", params_auto, device="cpu", compute_type="int8")
-    assert cfg_auto.content_format is None
 
 
 def test_pipeline_config_rejects_unknown_content_format(tmp_path):

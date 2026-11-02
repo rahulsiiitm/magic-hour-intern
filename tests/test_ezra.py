@@ -230,3 +230,51 @@ def test_left_pinned_shot_hold_keeps_the_top_left_corner():
     held = planner.hold_shot_placements(plans, [], proposed, left_aligned=True)
     assert [(p.placement.x, p.placement.y) for p in held] == [(60, 300), (60, 300)]
     assert held[1].change_reason == 'shot-held'
+
+
+def _focus(sizes_options, subject_left, *, frames=4):
+    import numpy as np
+    from types import SimpleNamespace
+    from magic_hour_subtitles.core.models import FrameAnalysis
+    from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
+    from magic_hour_subtitles._3_creative.style.platform_presets import resolve_platform_safe_area
+    video = VideoInfo(1920, 1080, 30, 4.)
+    empty = np.zeros((90, 160), np.uint8)
+    analyses = [FrameAnalysis(i * .5, i, 160, 90, empty, empty, empty) for i in range(frames)]
+    subject = np.zeros((432, 768), bool)
+    subject[:, :round(subject_left * 768)] = True          # the subject fills the left of the frame
+    maps = {f.timestamp: subject for f in analyses}
+    captions = [SimpleNamespace(caption=SimpleNamespace(start=0.))]
+    area = resolve_platform_safe_area(None, 1920, 1080)
+    return PlacementPlanner(video, LayoutConfig(), production=True).focus_starts(
+        captions, analyses, sizes_options, area, 54, 972, (115, 594), subject_maps=maps)
+
+
+def test_focus_start_sits_beside_the_subject_in_clear_space():
+    # Founder 2026-10-31: follow where the viewer looks, not a fixed corner.
+    (start,), (option,) = _focus([[(500, 300)]], .55)
+    assert option == 0 and start[0] >= .55 * 1920              # clear of the subject...
+    assert start[0] < .55 * 1920 + .1 * 1920                    # ...and right beside it
+
+
+def test_focus_takes_a_narrower_wrap_only_when_the_wide_one_cannot_clear_the_subject():
+    wide, narrow = [(1000, 300)], [(560, 380)]
+    (start,), (option,) = _focus([wide, narrow], .6)
+    assert option == 1 and start[0] >= .6 * 1920
+    (_,), (option,) = _focus([wide, narrow], .4)               # room for the authored wrap
+    assert option == 0
+
+
+def test_subject_frames_cover_every_shot_and_caption():
+    from magic_hour_subtitles.core.models import FrameAnalysis
+    from magic_hour_subtitles._1_understanding.subject_saliency import shot_sample_times
+    frames = [FrameAnalysis(i * .5, i, 16, 9, None, None, None, scene_cut=i == 6) for i in range(12)]
+    times = shot_sample_times(frames, per_shot=2, block_times=[1.4])
+    assert times == [0., 1.5, 2.5, 3., 5.5]                     # shot ends, both shots, and the caption
+
+
+def test_narrower_focus_wraps_are_landscape_only():
+    from magic_hour_subtitles._3_creative.style.template_adaptation import narrower_compositions
+    for video, count in ((VideoInfo(1920, 1080, 30, 8.), 3), (VideoInfo(720, 1280, 30, 8.), 0)):
+        template, style, layout, plans = fixture(video)
+        assert len(narrower_compositions(plans, template, style=style, layout=layout, video_info=video)) == count
