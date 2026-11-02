@@ -31,7 +31,7 @@ class WordRevealTimingTests(unittest.TestCase):
         )
         self.engine = LayoutEngine(self.video, self.style, self.layout)
 
-    def test_01_delay_zero_preserves_existing_behavior(self):
+    def test_delay_zero_preserves_existing_behavior(self):
         style_zero = replace(self.style, word_reveal_delay_ms=0, speech_anchored_reveal=False)
         engine_zero = LayoutEngine(self.video, style_zero, self.layout)
         plan = _make_plan("Build robust systems today")
@@ -45,11 +45,11 @@ class WordRevealTimingTests(unittest.TestCase):
         for w in plan.caption.words:
             self.assertAlmostEqual(first_states[w.text], w.start, places=4)
 
-    def test_02_dynamic_resolves_to_130ms(self):
+    def test_dynamic_resolves_to_130ms(self):
         resolved = resolve_dynamic_style(self.video, StyleConfig())
         self.assertEqual(resolved.word_reveal_delay_ms, 130)
 
-    def test_03_raw_word_timestamps_remain_untouched(self):
+    def test_raw_word_timestamps_remain_untouched(self):
         plan = _make_plan("So we had this amazing")
         orig_starts = [w.start for w in plan.caption.words]
         orig_ends = [w.end for w in plan.caption.words]
@@ -57,7 +57,7 @@ class WordRevealTimingTests(unittest.TestCase):
         self.assertEqual([w.start for w in plan.caption.words], orig_starts)
         self.assertEqual([w.end for w in plan.caption.words], orig_ends)
 
-    def test_04_first_visible_state_gte_raw_word_start(self):
+    def test_first_visible_state_gte_raw_word_start(self):
         plan = _make_plan("So we had this amazing")
         states = self.engine.build_dynamic_states([plan])
         first_starts = {}
@@ -72,14 +72,14 @@ class WordRevealTimingTests(unittest.TestCase):
                 f"Word '{w.text}' visible start ({first_starts[w.text]}) is earlier than raw start ({w.start})",
             )
 
-    def test_05_normal_word_receives_approx_requested_delay(self):
+    def test_normal_word_receives_approx_requested_delay(self):
         plan = _make_plan("Build robust systems today", duration=0.40)
         _ = self.engine.build_dynamic_states([plan])
         for diag in self.engine.timing_diagnostics:
             self.assertFalse(diag.delay_clamped)
             self.assertAlmostEqual(diag.effective_delay_ms, 30.0, delta=1.0)
 
-    def test_06_tight_neighboring_words_safely_reduce_delay(self):
+    def test_tight_neighboring_words_safely_reduce_delay(self):
         # Words crammed into 60ms total
         words = [Word("So", 0.0, 0.02), Word("we", 0.02, 0.04), Word("now", 0.04, 0.06)]
         plan = analyze_captions([Caption(words)])[0]
@@ -89,7 +89,7 @@ class WordRevealTimingTests(unittest.TestCase):
         self.assertGreater(summary["num_clamped"], 0)
         self.assertLessEqual(summary["mean_effective_delay_ms"], 80.0)
 
-    def test_07_overlapping_timestamps_remain_valid(self):
+    def test_overlapping_timestamps_remain_valid(self):
         # Overlapping words with identical start times
         words = [Word("So", 1.0, 1.2), Word("we", 1.0, 1.3), Word("had", 1.3, 1.5)]
         plan = analyze_captions([Caption(words)])[0]
@@ -97,14 +97,14 @@ class WordRevealTimingTests(unittest.TestCase):
         self.assertTrue(all(s.end > s.start for s in states))
         self.assertTrue(all(states[i].end <= states[i + 1].start + 1e-6 for i in range(len(states) - 1)))
 
-    def test_08_very_short_words_do_not_generate_invalid_states(self):
+    def test_very_short_words_do_not_generate_invalid_states(self):
         for dur in (0.01, 0.02, 0.03, 0.04):
             words = [Word(f"w{i}", i * dur, (i + 1) * dur) for i in range(4)]
             plan = analyze_captions([Caption(words)])[0]
             states = self.engine.build_dynamic_states([plan])
             self.assertTrue(all(s.end > s.start for s in states))
 
-    def test_09_reveal_animation_starts_at_calibrated_start_never_before(self):
+    def test_reveal_animation_starts_at_calibrated_start_never_before(self):
         plan = _make_plan("Build robust systems today", duration=0.35)
         states = self.engine.build_dynamic_states([plan])
         diag_map = {d.word: d for d in self.engine.timing_diagnostics}
@@ -115,7 +115,7 @@ class WordRevealTimingTests(unittest.TestCase):
             self.assertAlmostEqual(first_state.start, d.actual_visual_start, places=4)
             self.assertGreaterEqual(first_state.start, d.raw_start)
 
-    def test_10_cumulative_reveal_remains_unchanged(self):
+    def test_cumulative_reveal_remains_unchanged(self):
         plan = _make_plan("Build robust systems today", duration=0.35)
         states = self.engine.build_dynamic_states([plan])
         token_sequences = []
@@ -131,7 +131,7 @@ class WordRevealTimingTests(unittest.TestCase):
         ]
         self.assertEqual(token_sequences, expected)
 
-    def test_11_previous_token_coordinates_remain_identical(self):
+    def test_previous_token_coordinates_remain_identical(self):
         plan = _make_plan("So we had this amazing", duration=0.35)
         states = self.engine.build_dynamic_states([plan])
         final_coords = {w.text: (w.x, w.y) for w in states[-1].rendered_words}
@@ -143,7 +143,7 @@ class WordRevealTimingTests(unittest.TestCase):
                     f"Token '{w.text}' moved from {final_coords[w.text]} to {(w.x, w.y)} in state at {s.start}",
                 )
 
-    def test_12_state_intervals_remain_strictly_valid(self):
+    def test_state_intervals_remain_strictly_valid(self):
         for text in ("Single", "So we had this amazing foundation where no matter"):
             plan = _make_plan(text, duration=0.30)
             states = self.engine.build_dynamic_states([plan])
@@ -152,7 +152,7 @@ class WordRevealTimingTests(unittest.TestCase):
                     s.end, s.start, f"State {i} has non-positive duration: {s.start} -> {s.end}"
                 )
 
-    def test_13_legacy_styles_remain_unchanged(self):
+    def test_legacy_styles_remain_unchanged(self):
         v1 = resolve_editorial_style(self.video, StyleConfig(caption_style_mode=CaptionStyleMode.EDITORIAL))
         v2 = resolve_polished_style(self.video, StyleConfig(caption_style_mode=CaptionStyleMode.POLISHED))
         default = StyleConfig()
@@ -160,7 +160,7 @@ class WordRevealTimingTests(unittest.TestCase):
         self.assertEqual(v2.word_reveal_delay_ms, 0)
         self.assertIsNone(default.word_reveal_delay_ms)  # Unset until style resolution.
 
-    def test_14_highlight_density_deterministic_and_max_one(self):
+    def test_highlight_density_deterministic_and_max_one(self):
         captions = [
             Caption([Word("more", 0.0, 0.2), Word("than", 0.2, 0.4), Word("a", 0.4, 0.5), Word("memory", 0.5, 0.8)]),
             Caption([Word("felt", 1.0, 1.2), Word("so", 1.2, 1.3), Word("solid", 1.3, 1.7)]),
@@ -176,12 +176,12 @@ class WordRevealTimingTests(unittest.TestCase):
             roles = [get_word_font_role(p1, i, self.style) for i in range(len(p1.caption.words))]
             self.assertLessEqual(roles.count(FontRole.HIGHLIGHT), 1)
 
-    def test_15_function_words_never_selected_as_fallback(self):
+    def test_function_words_never_selected_as_fallback(self):
         for phrase in ("and I had was", "which is why like I", "that we I can say", "it is just like that"):
             plan = _make_plan(phrase)
             self.assertIsNone(plan.dynamic_hero_index, f"Phrase '{phrase}' should have no hero but got index {plan.dynamic_hero_index}")
 
-    def test_16_meaningful_fallback_content_words_selected(self):
+    def test_meaningful_fallback_content_words_selected(self):
         for phrase, expected in (
             ("more than a memory", "memory"),
             ("felt so kind of solid", "solid"),
@@ -192,7 +192,7 @@ class WordRevealTimingTests(unittest.TestCase):
             self.assertIsNotNone(plan.dynamic_hero_index)
             self.assertEqual(plan.caption.words[plan.dynamic_hero_index].text, expected)
 
-    def test_17_white_glow_defaults_and_resolution(self):
+    def test_white_glow_defaults_and_resolution(self):
         default = StyleConfig()
         self.assertFalse(default.white_glow_enabled)
         v1 = resolve_editorial_style(self.video, StyleConfig(caption_style_mode=CaptionStyleMode.EDITORIAL))
@@ -206,7 +206,7 @@ class WordRevealTimingTests(unittest.TestCase):
         self.assertEqual(v3.outline_width, 0)
         self.assertGreater(v3.shadow_alpha, 0)
 
-    def test_18_white_glow_rendering_and_alpha(self):
+    def test_white_glow_rendering_and_alpha(self):
         from magic_hour_subtitles._5_render.renderer import SubtitleRenderer
         from PIL import Image
         renderer = SubtitleRenderer(self.video, self.style)
@@ -219,7 +219,7 @@ class WordRevealTimingTests(unittest.TestCase):
         self.assertGreater(max(alpha_channel.getdata()), 0)
 
 
-    def test_19_restricted_opening_word_heroes(self):
+    def test_restricted_opening_word_heroes(self):
         # Weak opening tokens such as "I'd", "This", "That", "Every", "So" must NOT be forced as heroes
         for phrase in (
             "I'd say maybe around",

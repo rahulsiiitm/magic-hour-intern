@@ -62,9 +62,6 @@ from magic_hour_subtitles._3_creative.planning.caption_treatment_director import
     VideoStyleBible,
 )
 from magic_hour_subtitles._3_creative.planning.creative_plan_compiler import (
-    EquivalenceLevel,
-    EquivalenceReport,
-    compare_creative_plan_to_runtime,
     compile_creative_plan,
 )
 from magic_hour_subtitles._3_creative.style.visual_style_plan import (
@@ -382,58 +379,3 @@ def test_deterministic_serialization():
     assert reloaded["schema_version"] == CREATIVE_PLAN_SCHEMA_VERSION
     assert len(reloaded["captions"]) == 3
     assert reloaded["captions"][0]["words"] == ["The", "GeForce", "RTX", "4090"]
-
-
-def test_equivalence_comparator():
-    """Verify compare_creative_plan_to_runtime correctly detects equality and mismatches."""
-    plans = _create_sample_captions()
-    v_info = _sample_video_info()
-    style = StyleConfig()
-
-    director = CaptionTreatmentDirector()
-    bible = director.plan_video([w for p in plans for w in p.caption.words], ContentCategory.PRODUCT_TECH)
-    treatments = director.plan_captions(plans, bible)
-    plans_with_treatments = [replace(plans[i], treatment_plan=treatments[i]) for i in range(len(plans))]
-    seq_plan = resolve_motion_sequence_plan(plans_with_treatments, style, is_creative_engine=True)
-
-    compiled = compile_creative_plan(
-        plans,
-        v_info,
-        style=style,
-        category=ContentCategory.PRODUCT_TECH,
-        bible=bible,
-        treatment_plans=treatments,
-        sequence_plan=seq_plan,
-    )
-
-    # 1. Exact match comparison
-    report = compare_creative_plan_to_runtime(
-        compiled,
-        plans,
-        style,
-        runtime_treatments=treatments,
-        runtime_motion_plans=seq_plan.plans,
-        runtime_sequence_plan=seq_plan,
-        runtime_bible=bible,
-    )
-    assert report.is_equivalent
-    assert report.level == EquivalenceLevel.EXACT
-    assert len(report.mismatches) == 0
-
-    # 2. Timing mismatch detection
-    altered_plans = list(plans)
-    altered_cap = Caption(words=[Word("The", 0.1, 0.3), *plans[0].caption.words[1:]])
-    altered_plans[0] = replace(plans[0], caption=altered_cap)
-
-    mismatch_report = compare_creative_plan_to_runtime(
-        compiled,
-        altered_plans,
-        style,
-        runtime_treatments=treatments,
-        runtime_motion_plans=seq_plan.plans,
-        runtime_sequence_plan=seq_plan,
-        runtime_bible=bible,
-    )
-    assert not mismatch_report.is_equivalent
-    assert mismatch_report.level == EquivalenceLevel.REGRESSION
-    assert any(m.category == "timing" for m in mismatch_report.mismatches)

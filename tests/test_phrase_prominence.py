@@ -33,7 +33,7 @@ def _make_plan(text: str, category: ContentCategory | None = None) -> CaptionPla
 class TestPhraseProminence(unittest.TestCase):
     """Tests for phrase candidate extraction, suppression, category awareness, and layout."""
 
-    def test_01_detects_multiword_technical_and_model_phrases(self):
+    def test_detects_multiword_technical_and_model_phrases(self):
         # Model + Number: RTX 5090
         plan = _make_plan("We tested the new RTX 5090 today", category=ContentCategory.PRODUCT_TECH)
         self.assertEqual(plan.primary_span, (4, 5))
@@ -44,7 +44,7 @@ class TestPhraseProminence(unittest.TestCase):
         self.assertEqual(plan_ai.primary_span, (2, 3))
         self.assertEqual([plan_ai.caption.words[i].text for i in plan_ai.primary_span], ["artificial", "intelligence"])
 
-    def test_02_detects_multiword_emotional_and_idiomatic_phrases(self):
+    def test_detects_multiword_emotional_and_idiomatic_phrases(self):
         # Emotional Compound: social anxiety
         plan = _make_plan("I struggled with social anxiety for years", category=ContentCategory.PODCAST_INTERVIEW)
         self.assertEqual(plan.primary_span, (3, 4))
@@ -55,7 +55,7 @@ class TestPhraseProminence(unittest.TestCase):
         self.assertEqual(plan_life.primary_span, (3, 4, 5))
         self.assertEqual([plan_life.caption.words[i].text for i in plan_life.primary_span], ["changed", "my", "life"])
 
-    def test_03_detects_quantified_comparative_and_magnitude_phrases(self):
+    def test_detects_quantified_comparative_and_magnitude_phrases(self):
         # Multiplier / Comparative: three times faster
         plan_fast = _make_plan("it is now three times faster than before", category=ContentCategory.PRODUCT_TECH)
         self.assertEqual(plan_fast.primary_span, (3, 4, 5))
@@ -66,13 +66,13 @@ class TestPhraseProminence(unittest.TestCase):
         self.assertEqual(plan_tons.primary_span, (3, 4, 5))
         self.assertEqual([plan_tons.caption.words[i].text for i in plan_tons.primary_span], ["fourteen", "thousand", "tons"])
 
-    def test_04_fallback_to_single_word_when_no_compound_exists(self):
+    def test_fallback_to_single_word_when_no_compound_exists(self):
         # Single high-value technical term (evaluative adjective 'incredible' does not contaminate entity 'oled')
         plan = _make_plan("the panel has an incredible oled", category=ContentCategory.PRODUCT_TECH)
         self.assertEqual(plan.primary_span, (5,))
         self.assertEqual(plan.caption.words[5].text, "oled")
 
-    def test_05_aggressive_suppression_of_bad_candidates(self):
+    def test_aggressive_suppression_of_bad_candidates(self):
         # Stopwords, generic verbs, pronouns, fillers must NOT become primary heroes
         quiet_cases = (
             "and then we went to the other room",
@@ -87,7 +87,7 @@ class TestPhraseProminence(unittest.TestCase):
                 self.assertEqual(plan.primary_span, ())
                 self.assertIsNone(plan.dynamic_hero_index)
 
-    def test_06_editorial_restraint_and_tier_distinction(self):
+    def test_editorial_restraint_and_tier_distinction(self):
         # Caption with 1 PRIMARY and 1 KEYWORD
         plan = _make_plan("the new RTX 5090 delivers unbelievable performance", category=ContentCategory.PRODUCT_TECH)
         self.assertEqual(plan.primary_span, (2, 3))  # RTX 5090
@@ -97,7 +97,7 @@ class TestPhraseProminence(unittest.TestCase):
             for idx in kw_span:
                 self.assertNotIn(idx, plan.primary_span)
 
-    def test_07_category_aware_weighting(self):
+    def test_category_aware_weighting(self):
         # In PODCAST_INTERVIEW, emotional phrase outranks neutral spec
         mixed_text = "I felt deep anxiety about this 120hz screen"
         plan_podcast = _make_plan(mixed_text, category=ContentCategory.PODCAST_INTERVIEW)
@@ -107,7 +107,7 @@ class TestPhraseProminence(unittest.TestCase):
         plan_tech = _make_plan("an ultra fast 120hz display screen", category=ContentCategory.PRODUCT_TECH)
         self.assertIn("120hz", [plan_tech.caption.words[i].text.lower() for i in plan_tech.primary_span])
 
-    def test_08_backward_compatibility_projections(self):
+    def test_backward_compatibility_projections(self):
         plan = _make_plan("over fourteen thousand tons of earth", category=ContentCategory.EDUCATIONAL_TUTORIAL)
         # Authoritative spans
         self.assertEqual(plan.primary_span, (1, 2, 3))
@@ -115,7 +115,7 @@ class TestPhraseProminence(unittest.TestCase):
         self.assertEqual(plan.dynamic_hero_index, 1)
         self.assertIsInstance(plan.keyword_indices, tuple)
 
-    def test_09_multiword_hero_layout_and_font_roles(self):
+    def test_multiword_hero_layout_and_font_roles(self):
         # Verify that LayoutEngine respects multi-word primary_span for 2, 3, 4 words
         video = VideoInfo(width=1080, height=1920, fps=30.0, duration=10.0)
         style = StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC, editorial_scale=1.20)
@@ -155,7 +155,7 @@ class TestPhraseProminence(unittest.TestCase):
             if rendered_word.text.lower() in ("social", "anxiety"):
                 self.assertEqual(rendered_word.font_role, FontRole.HIGHLIGHT)
 
-    def test_10_multiword_hero_layout_cases_2_3_4_words_and_line_breaks(self):
+    def test_multiword_hero_layout_cases_2_3_4_words_and_line_breaks(self):
         # Requirement 8: Explicitly test multi-word hero layout cases:
         # - 2-word PRIMARY
         # - 3-word PRIMARY
@@ -197,7 +197,7 @@ class TestPhraseProminence(unittest.TestCase):
         states_b = engine.build_dynamic_states([p_break])
         self.assertTrue(len(states_b) > 0)
 
-    def test_11_suppresses_conversational_hedges_and_weak_compounds(self):
+    def test_suppresses_conversational_hedges_and_weak_compounds(self):
         # Conversational hedges & weak qualifiers must NOT form multi-word compound phrases
         # 'least seven' should NOT be a compound
         plan_least = _make_plan("across at least seven different states", category=ContentCategory.PODCAST_INTERVIEW)

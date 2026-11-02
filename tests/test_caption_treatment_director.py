@@ -81,7 +81,7 @@ class TestCaptionTreatmentDirector:
 
         assert treatment.emphasis_span == (1,)
 
-    def test_01_style_bible_generation(self):
+    def test_style_bible_generation(self):
         director = CaptionTreatmentDirector()
         words = [_word("hello", 0.0, 1.0)]
 
@@ -98,7 +98,7 @@ class TestCaptionTreatmentDirector:
         assert tech_bible.glow_family == "crisp_tech_glow"
         assert tech_bible.default_motion_family == "tech_spec"
 
-    def test_02_numeric_spec_extraction(self):
+    def test_numeric_spec_extraction(self):
         idx, spec = _extract_numeric_spec("this is the new 5090 graphics card")
         assert idx is not None
         assert spec == "5090"
@@ -115,7 +115,7 @@ class TestCaptionTreatmentDirector:
         assert idx is None
         assert spec is None
 
-    def test_03_tech_captions_art_direction(self):
+    def test_tech_captions_art_direction(self):
         director = CaptionTreatmentDirector()
         words = [_word("laptop", 0.0, 1.0)]
         bible = director.plan_video(words, ContentCategory.PRODUCT_TECH)
@@ -145,7 +145,7 @@ class TestCaptionTreatmentDirector:
         assert treatments[2].typography_role == TypographyRole.ACCENT_NUMERIC
         assert treatments[2].emphasis_role == SemanticFontRole.NUMERIC
 
-    def test_04_podcast_emotional_confession_art_direction(self):
+    def test_podcast_emotional_confession_art_direction(self):
         director = CaptionTreatmentDirector()
         words = [_word("family", 0.0, 1.0)]
         bible = director.plan_video(words, ContentCategory.PODCAST_INTERVIEW)
@@ -170,7 +170,7 @@ class TestCaptionTreatmentDirector:
         assert treatments[2].intent in (CaptionIntent.PERSONAL_MEMORY, CaptionIntent.EMOTIONAL_CONFESSION)
         assert treatments[2].typography_role == TypographyRole.ACCENT_EMOTIONAL
 
-    def test_05_pacing_budget_enforcement(self):
+    def test_pacing_budget_enforcement(self):
         director = CaptionTreatmentDirector()
         words = [_word("test", 0.0, 1.0)]
         bible = director.plan_video(words, ContentCategory.PODCAST_INTERVIEW)
@@ -194,7 +194,7 @@ class TestCaptionTreatmentDirector:
         neutral_count = sum(1 for t in treatments if t.intent == CaptionIntent.NEUTRAL_INFORMATION)
         assert neutral_count >= 3, f"Pacing budget should preserve quiet moments, got {neutral_count} neutrals out of 10"
 
-    def test_06_bounded_prosody_factors(self):
+    def test_bounded_prosody_factors(self):
         prof = ProsodyProfile(
             relative_energy=0.8,
             relative_rate=0.5,
@@ -210,7 +210,7 @@ class TestCaptionTreatmentDirector:
         assert 0.92 <= factors.reveal_duration <= 1.08
         assert 0.90 <= factors.settle_fraction <= 1.10
 
-    def test_07_numeric_typography_measure_word(self):
+    def test_numeric_typography_measure_word(self):
         style = StyleConfig(
             font_path=str(FONT_REGISTRY["space_grotesk_bold"].path),
             editorial_font_path=str(FONT_REGISTRY["poppins_extra_bold"].path),
@@ -227,7 +227,7 @@ class TestCaptionTreatmentDirector:
         # Rajdhani-Bold has different advance than Space Grotesk Bold
         assert run_base.advance != run_numeric.advance
 
-    def test_08_layout_hero_second_line_composition(self):
+    def test_layout_hero_second_line_composition(self):
         video = VideoInfo(width=1080, height=1920, fps=30, duration=10.0)
         style = StyleConfig(
             font_path=str(FONT_REGISTRY["montserrat_bold"].path),

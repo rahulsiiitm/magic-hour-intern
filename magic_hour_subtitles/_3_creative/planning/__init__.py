@@ -3,10 +3,6 @@
 __all__ = [
     "compile_creative_plan",
     "creative_plan_to_layout_input",
-    "compare_creative_plan_to_runtime",
-    "EquivalenceReport",
-    "EquivalenceLevel",
-    "MismatchRecord",
 ]
 
 
