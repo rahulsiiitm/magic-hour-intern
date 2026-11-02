@@ -37,7 +37,7 @@ from magic_hour_subtitles._4_layout.layout import LayoutEngine
 from magic_hour_subtitles._5_render.compositor import compose
 from magic_hour_subtitles._5_render.export import check_has_audio, validate_exported_video
 from magic_hour_subtitles.core.models import PipelineConfig, Placement, StyleConfig, LayoutConfig
-from magic_hour_subtitles.pipeline_support import _enforce_bottom_safe_margin
+from magic_hour_subtitles._4_layout.layout import enforce_bottom_safe_margin
 from magic_hour_subtitles.pipeline import run_pipeline
 from magic_hour_subtitles.qa.metrics import exact_forbidden_overlaps
 from magic_hour_subtitles.core.contracts import CaptionStyleMode
@@ -195,7 +195,7 @@ def evaluate_video(stem, output_dir, render_greedy=False):
     engine = LayoutEngine(diagnostic.video_info, diagnostic.resolved_style, diagnostic.resolved_layout,
                           **({'composition_policy': composition} if composition else {}))
     def finalize(placed):
-        return _enforce_bottom_safe_margin([placed], engine, diagnostic.video_info, safe_fraction=.90)[0]
+        return enforce_bottom_safe_margin([placed], engine, diagnostic.video_info, safe_fraction=.90)[0]
     report = {
         'status': 'complete', 'source': str(source.resolve()),
         'baseline_route': diagnostic.creative_diagnostics['planner_type'],
