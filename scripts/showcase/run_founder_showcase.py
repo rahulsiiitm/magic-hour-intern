@@ -27,7 +27,6 @@ INPUTS = REPO_ROOT / "assets" / "inputs"
 SHOWCASE = {
     "redline_kinetic": "spider_man_vs_smart_hulk",
     "sara": "kikis_delivery_service_trailer",
-    "milo": "how_to_speak_better_clip",
     "ezra": "solo_podcast_short",
     "pastor": "asus_product_tech",
     "glow_script": "tom_holland_social_anxiety_01",

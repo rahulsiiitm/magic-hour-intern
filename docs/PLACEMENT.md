@@ -22,12 +22,12 @@ any template can reuse a behavior by turning its setting on:
 |---|---|---|
 | `face_side_placement` | The shared face-side planner (`PlacementPlanner.plan_fixed_face_side`, described below) places each whole block beside the speaker's face | Redline, Sara |
 | `portrait_person_rescue` | Portrait face-side search keeps the body clear and may use the full safe height | Sara, Glow Script |
-| `reading_line_placement` | One centered reading line that moves only for verified conflicts (`plan_reading_line`) | Sara Classic, Milo, Ezra, Glow Script, Pastor, lime experiments |
+| `reading_line_placement` | One centered reading line that moves only for verified conflicts (`plan_reading_line`) | Sara Classic, Ezra, Glow Script, Pastor, lime experiments |
 | `hold_position_per_shot` | The reading line holds one start per shot and keeps nearby starts identical ([held reading line](#held-reading-line)) | Pastor, Ezra |
 | `reading_line_bottom_inset` | Minimum bottom inset for the reading line, with each block's visible ink below its box kept above it | Pastor, Ezra |
 | `focus_placement` | A top-anchored, left-pinned reading line takes each shot's start beside the visual focus ([focus placement](#focus-placement)) | Ezra |
 | `person_head_avoidance` | Person masks without a verified face count as heads to avoid | Pastor |
-| `landscape_face_side` | Landscape only: the template's own face-side composition planner, else the reading line | Milo, Ezra, Glow Script, Pastor |
+| `landscape_face_side` | Landscape only: the template's own face-side composition planner, else the reading line | Ezra, Glow Script, Pastor |
 | `portrait_face_side` | The template's own face-side composition planner in portrait too | Glow Script |
 | `portrait_full_safe_width` | Portrait text may span the whole platform-safe width | Pastor |
 | `behind_subject_hero_only` | Behind-subject keeps only HERO blocks with confident person evidence | Redline |
@@ -81,8 +81,7 @@ The floor is shared by fitted Redline/script type and the fixed-composition
 face-side planner. Landscape template adapters reject smaller side compositions
 and keep their original below/centre reading line. They do not accept a tiny
 side fit merely because its measured rectangle fits. Existing authored sizing
-on those fallback lines is retained; Milo's plain-row sizing is a separate
-template readability policy.
+on those fallback lines is retained.
 
 Burned-in subtitles and overlay lettering are production occupancy evidence.
 The shared vision sampling pass retains luma up to a 960px long side, separate

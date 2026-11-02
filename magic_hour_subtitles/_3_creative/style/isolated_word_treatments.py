@@ -53,7 +53,7 @@ def isolated_word_index(texts, starts, leaves_screen_at, eligible=None):
 
 
 def meaningful_indices(plan):
-    """Content words of the block (shared ranking plus the anchor-word exclusions)."""
+    """Content words of the block (shared ranking plus ANCHOR_EXCLUDED_WORDS)."""
     from ..planning.caption_analysis import normalize_word, rank_content_keywords
     from ..planning.caption_analysis import ANCHOR_EXCLUDED_WORDS
     return {i for i in rank_content_keywords(plan.caption)
@@ -171,8 +171,7 @@ def plan_isolated_word_face_side(plans, template, *, style, layout, video_info, 
                                  occupancy_track, safe_area, reading_line, measure):
     """Landscape: the whole Ezra composition beside the speaker, else the reading line.
 
-    Same evidence policy as Milo revision 2 (shared fixed-composition planner:
-    shot epochs, face clearance, occupancy exclusions, motion reservation; one
+    Shared fixed-composition evidence policy (shot epochs, face clearance, occupancy exclusions, motion reservation; one
     confident face only). An epoch goes beside the face when every block in it
     fits there at one wrap width; otherwise it keeps the revision 1 bottom-left
     reading line (``reading_line``, index-aligned).

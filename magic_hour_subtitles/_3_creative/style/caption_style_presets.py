@@ -31,7 +31,6 @@ class CaptionStylePresetName(str, Enum):
     NORMAL_SUBTITLE = "normal-subtitle"
     REDLINE_KINETIC = "redline_kinetic"
     SARA = "sara"
-    MILO = "milo"
     EZRA = "ezra"
     GLOW_SCRIPT = "glow_script"
     PASTOR = "pastor"
@@ -299,27 +298,6 @@ CAPTION_STYLE_PRESETS[CaptionStylePresetName.SARA] = replace(
     glow_enabled=False, glow_alpha=0, glow_highlight_alpha=0, glow_blur_ratio=.06,
     haze_rgb=(0, 0, 0), haze_alpha=0, haze_blur_ratio=.06,
     shadow_under_glow=False, smart_punctuation=True,
-    no_edge_stroke=True, authored_readability=True,
-)
-
-# Recreates tscaps templates/milo (MIT) @ 9a34f7e: Lobster small words over an
-# Anton anchor word (sizes and rows: style.anchor_word_treatments). Small-word
-# text-shadow 0 .04em .22em black at 70%; the anchor has none. Blur ratios are
-# halved CSS radii, as for Sara.
-CAPTION_STYLE_PRESETS[CaptionStylePresetName.MILO] = replace(
-    CAPTION_STYLE_PRESETS[CaptionStylePresetName.CINEMATIC_MINIMAL],
-    name=CaptionStylePresetName.MILO,
-    primary_font="library_lobster_lobster_regular",
-    hero_font="library_anton_anton_regular",
-    font_size_multiplier=1., hero_scale=1., hero_color="#FFFFFF",
-    uppercase=False, primary_tracking_em=0., highlight_tracking_em=0.,
-    hero_baseline_adjustment_em=0., max_emphasis_words=1,
-    animation_policy=AnimationPolicy.SUBTLE,
-    caption_enter_enabled=False, caption_enter_scale_start=1., caption_enter_y_offset_ratio=0.,
-    word_reveal_duration_ms=40, highlight_reveal_duration_ms=40, hero_reveal_scale_start=1.,
-    shadow_alpha=230, shadow_offset_ratio=.025, shadow_blur_ratio=.09,
-    glow_enabled=False, glow_alpha=0, glow_highlight_alpha=0, glow_blur_ratio=.06,
-    remove_trailing_punctuation=True,
     no_edge_stroke=True, authored_readability=True,
 )
 

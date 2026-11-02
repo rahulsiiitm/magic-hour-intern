@@ -114,10 +114,6 @@ class CaptionTemplateSpec:
     # re-animates the layout's reveal states before readability approval.
     # None keeps every existing template on its layout reveal.
     keyframe_motion: str | None = None
-    # Small supporting words over one giant last word in the hero face
-    # (magic_hour_subtitles._3_creative.style.anchor_word_treatments); the whole block shows at
-    # its start. False leaves every existing template unchanged.
-    anchor_word_grammar: bool = False
     # Landscape only: place each shot epoch's whole composition beside the
     # single confident face when it fits (reusing the fixed-composition
     # face-side planner), else keep the reading line. Portrait is unchanged.
@@ -151,7 +147,7 @@ class CaptionTemplateSpec:
     # Black glow and stronger shadow on blocks over bright backgrounds
     # (readability.apply_bright_backdrop_shadow), for white text without a
     # heavy authored shadow. False keeps the authored look (Redline's heavy
-    # shadow and Milo's blend already separate on white).
+    # shadow already separates on white).
     bright_backdrop_shadow: bool = False
     # Accent words take each shot's dominant vivid hue
     # (palette.scene_accent); the preset accent remains the fallback.
@@ -191,7 +187,7 @@ SPOKEN_WEAK_BOUNDARY_WORDS = ("will", "would", "can", "could", "should", "must",
 # Product status (docs/TEMPLATES.md). Final templates are the decided product
 # set; drafts stay selectable for experimentation and may change freely.
 FINAL_TEMPLATE_IDS = ("redline_kinetic", "sara", "ezra", "glow_script", "pastor")
-DRAFT_TEMPLATE_IDS = ("milo",)
+DRAFT_TEMPLATE_IDS: tuple[str, ...] = ()
 
 TEMPLATE_CATALOG = {
     "normal-subtitle": CaptionTemplateSpec(
@@ -246,31 +242,6 @@ TEMPLATE_CATALOG["sara"] = CaptionTemplateSpec(
         highlight_reveal_kind="fade", reveal_opacity_start=.65, reveal_easing="css-ease",
         word_reveal_delay_ms=0, perceptual_word_offset_ms=0,
         provenance=MotionProvenance(source="preset", reasons=("template:sara",))),
-)
-
-# Draft (tscaps reference recreation). Owner: Milo template thread.
-# Recreates tscaps templates/milo (MIT): template.json and style.scss at commit
-# 9a34f7e. Status: draft, outside the decided product set (2026-10-27).
-TEMPLATE_CATALOG["milo"] = CaptionTemplateSpec(
-    "milo", CAPTION_STYLE_PRESETS[CaptionStylePresetName.MILO], "Milo",
-    version=4, listed=True, max_lines=4, landscape_face_side=True,
-    # Natural centered support spacing; no space-between expansion.
-    composition=CaptionCompositionPolicy(word_spacing_multiplier=.9),
-    default_placement=PlacementPolicyType.MIDDLE_CENTER_SAFE,
-    preferred_regions=("middle-center", "bottom-center"),
-    # Phone-readable support; the Anton anchor keeps its relative hierarchy.
-    font_height_ratio=.05, landscape_font_height_ratio=.067,
-    clause_char_limits=(0, 24), max_block_words=4, anchor_word_grammar=True, sealed_word_sizes=True,
-    # The segment box (with its .1em top padding) starts at 60% of the height;
-    # the planner anchors the first row's line box, .1 x 3.5% lower.
-    reading_line_placement=True, reading_line_anchor=("top", .6035), hold_gap_seconds=1.,
-    frame_exact_export=True, keyframe_motion="milo_entrance",
-    motion=MotionStylePlan(caption_enter_enabled=False,
-        caption_enter_scale_start=1., caption_enter_y_offset_ratio=0.,
-        word_reveal_duration_ms=40., highlight_reveal_duration_ms=40.,
-        normal_reveal_scale=1., highlight_reveal_scale=1.,
-        highlight_reveal_kind="fade", word_reveal_delay_ms=0, perceptual_word_offset_ms=0,
-        provenance=MotionProvenance(source="preset", reasons=("template:milo",))),
 )
 
 # Final (tscaps reference recreation). Owner: Ezra template thread.
@@ -439,7 +410,7 @@ TEMPLATE_CATALOG["normal-subtitle"] = replace(TEMPLATE_CATALOG["normal-subtitle"
                                               font_height_ratio=.05, landscape_font_height_ratio=.067)
 
 # Every manual template the CLI offers.
-MANUAL_TEMPLATE_IDS = ("redline_kinetic", "sara", "milo", "ezra", "glow_script", "pastor")
+MANUAL_TEMPLATE_IDS = ("redline_kinetic", "sara", "ezra", "glow_script", "pastor")
 
 FALLBACK_TEMPLATE_ID = "normal-subtitle"
 

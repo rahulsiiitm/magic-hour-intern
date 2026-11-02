@@ -385,8 +385,8 @@ def select_keyword_indices(
 
 
 # Conjunctions, relatives and pronoun contractions the shared filler list does
-# not cover; a giant "WHETHER" or "YOU'RE" reads as noise. Shared by the
-# anchor-word (Milo) and isolated-word (Ezra) picks; other templates keep theirs.
+# not cover; a giant "WHETHER" or "YOU'RE" reads as noise. Used by the
+# isolated-word (Ezra) pick; other templates keep theirs.
 ANCHOR_EXCLUDED_WORDS = frozenset({"whether", "while", "unless", "though", "whose", "whom",
                                    "whatever", "whenever", "wherever", "whichever",
                                    "you're", "you've", "you'll", "you'd", "we've", "we'll", "we'd",

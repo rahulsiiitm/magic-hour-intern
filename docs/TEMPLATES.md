@@ -1,7 +1,7 @@
 # Current caption templates
 
-NORMAL is a product mode. CREATIVE offers six manual templates in the CLI: five final designs (Redline, Sara, Ezra, Glow Script, Pastor) and the Milo
-draft. Auto Designer is not implemented. Classification supplies context, not manual design selection.
+NORMAL is a product mode. CREATIVE offers five manual templates in the CLI, all final designs (Redline, Sara, Ezra, Glow Script, Pastor).
+The Milo draft was retired on 2026-11-02; its saved plans still replay. Auto Designer is not implemented. Classification supplies context, not manual design selection.
 The public renderer-generation selector has been removed.
 
 Manual templates intentionally use their own keyword/emphasis rules and bypass
@@ -14,7 +14,6 @@ for model routing and the expected diagnostics.
 | `normal-subtitle` | Restrained body typography in bundled Inter SemiBold at fixed phone-readable sizes (5% portrait / 6.7% landscape, version 2); conventional safe placement | Stable: conventional Normal mode |
 | `redline_kinetic` | Subject-aware placement, kinetic support/hero treatment and red accent | Final: revision 8 rechecked against founder review clips and accepted (2026-10-20) |
 | `sara` | tscaps Sara recreation: IM Fell English with character/scene accents, crisp drop shadow, balanced rows, per-word fade | Final: revision 4 color attribution and portrait person rescue accepted (2026-10-29) on hotel tour, Spirited Away, ASUS, solo podcast and dying-father clips |
-| `milo` | tscaps Milo recreation: Larger Lobster support (solid white) around a solid white Anton anchor keyword; landscape face-side composition | Draft (2026-10-27): moved out of the decided template set; still selectable for experimentation |
 | `ezra` | tscaps Ezra recreation: left-aligned Fraunces lines around one isolated big Fraunces word (one font family); landscape face-side composition | Final: founder readability recommendations addressed and accepted (2026-10-20) |
 | `glow_script` | VEED glow + script word recreation: white Inter Bold line with black halo bloom and legible Dancing Script Bold hero word | Final: revision 2 Dancing Script typography accepted and finalized |
 | `pastor` | Gill Sans Ultra Bold Condensed headlines on about one block in three, in the character/scene accent with yellow fallback, over white support; spoken-onset fades | Final: revision 5 (Gill Sans headlines, 2026-10-30; license pending) with Sara's character/scene accents (2026-10-31) |
@@ -29,7 +28,7 @@ has known unresolved behavior failures. These labels do not certify every input.
 `style/template_registry.py` owns identity, revisions, product labels,
 placement vocabulary, composition and motion. `MANUAL_TEMPLATE_IDS` is the one
 list the CLI offers, split by status into `FINAL_TEMPLATE_IDS` and
-`DRAFT_TEMPLATE_IDS`.
+`DRAFT_TEMPLATE_IDS` (currently empty).
 `CLI_ONLY_TEMPLATE_IDS` contains experiments reachable only through `--caption-style-preset`.
 Landscape face-side templates are placed by
 the grammar planner `template_adaptation.landscape_face_side_planner` returns,
@@ -55,14 +54,14 @@ took Sara's colors by setting `scene_accent=True, character_colors=True`.
 | Character/scene accent color | `scene_accent`, `character_colors`, `scene_accent_band` | `palette/scene_accent.py`, `palette/character_colors.py` | Sara, Pastor, Redline |
 | Accent by spoken stress | `acoustic_phrase_stress` | `semantics/acoustic_phrase_stress.py` | Redline, Pastor |
 | Face-side placement | `face_side_placement`, `portrait_person_rescue` | `placement/placement.py` ([placement settings](PLACEMENT.md#template-placement-settings)) | Redline, Sara (rescue also Glow Script) |
-| Reading line | `reading_line_placement`, `reading_line_anchor`, `hold_position_per_shot`, `reading_line_bottom_inset`, `focus_placement`, `person_head_avoidance`, `portrait_full_safe_width` | `placement/placement.py`, `style/template_adaptation.py` | Sara Classic, Milo, Ezra, Glow Script, Pastor |
-| Grammar composition beside the speaker | `landscape_face_side`, `portrait_face_side` | `style/template_adaptation.py` | Milo, Ezra, Glow Script, Pastor (portrait too: Glow Script) |
+| Reading line | `reading_line_placement`, `reading_line_anchor`, `hold_position_per_shot`, `reading_line_bottom_inset`, `focus_placement`, `person_head_avoidance`, `portrait_full_safe_width` | `placement/placement.py`, `style/template_adaptation.py` | Sara Classic, Ezra, Glow Script, Pastor |
+| Grammar composition beside the speaker | `landscape_face_side`, `portrait_face_side` | `style/template_adaptation.py` | Ezra, Glow Script, Pastor (portrait too: Glow Script) |
 | Behind-subject | `behind_subject_hero_only` | `placement/occlusion_policy.py` | Redline |
-| Final fit keeps authored word sizes | `sealed_word_sizes` | `planning/creative_plan_compiler.py` | Milo, Ezra, Pastor |
+| Final fit keeps authored word sizes | `sealed_word_sizes` | `planning/creative_plan_compiler.py` | Ezra, Pastor |
 | Bright-background shadow | `bright_backdrop_shadow` | `style/readability.py` | Sara, Ezra, Glow Script, Pastor |
-| Readability device | preset `large_display`, `no_edge_stroke`, `authored_readability` | `style/visual_style_plan.py` | Redline/Pastor; Sara/Milo; Sara/Milo/Glow Script/Ezra |
-| Keyframe motion | `keyframe_motion`, `mirror_entrance_beside_face` | `motion/keyframe_motion.py` | Milo, Ezra, Pastor (mirrored: Ezra) |
-| Text grammar (one per template) | `kinetic_grammar`, `stressed_headline_grammar`, `anchor_word_grammar`, `isolated_word_grammar`, `script_word_grammar`, `balanced_row_width_ratio`, `background_card` | `style/*_treatments.py` | Redline, Pastor, Milo, Ezra, Glow Script, Sara, lime experiments |
+| Readability device | preset `large_display`, `no_edge_stroke`, `authored_readability` | `style/visual_style_plan.py` | Redline/Pastor; Sara; Sara/Glow Script/Ezra |
+| Keyframe motion | `keyframe_motion`, `mirror_entrance_beside_face` | `motion/keyframe_motion.py` | Ezra, Pastor (mirrored: Ezra) |
+| Text grammar (one per template) | `kinetic_grammar`, `stressed_headline_grammar`, `isolated_word_grammar`, `script_word_grammar`, `balanced_row_width_ratio`, `background_card` | `style/*_treatments.py` | Redline, Pastor, Ezra, Glow Script, Sara, lime experiments |
 
 A text grammar defines a template's look. Placement, color and readability
 settings combine freely with any grammar.
@@ -75,7 +74,7 @@ around each glyph and a full-strength drop shadow
 (`CaptionTemplateSpec.bright_backdrop_shadow`,
 `readability.apply_bright_backdrop_shadow`), sealed in the `backdrop_shadow`
 safety record. Redline already separates from bright frames with its heavy
-shadow; Milo's white anchor keeps its own soft shadow.
+shadow.
 
 ## Template development strategy
 
@@ -460,7 +459,7 @@ accuracy still needs independently labelled video and speaker turns.
 
 **Segmentation and rows.** Blocks end at sentence or clause punctuation, then
 hold 9-34 characters (greedy, no boundary scores, as tscaps runs locally).
-Engineering guards for real speech (shared by Sara, Milo and Ezra): dotted
+Engineering guards for real speech (shared by Sara and Ezra): dotted
 initialisms ("U.S.A.", "e.g.") end a clause only before a capitalised word and
 honorifics ("Dr.") never do; a character cut prefers not to leave a
 phrase-opening word ("the", "and") at a block end; and a block the next one
@@ -580,80 +579,6 @@ real tscaps engine (`@tscaps/engine` built from the pinned commit, Chrome via
 Playwright) and compares frames at matched timestamps. tscaps is an external
 tool; it is not a repository dependency.
 
-## Milo (tscaps reference recreation)
-
-Recreates tscaps `templates/milo` (MIT, commit 9a34f7e: `template.json`,
-`style.scss`) on the CreativePlan pipeline. Owner module:
-`style/anchor_word_treatments.py`; preset `MILO`; motion preset
-`milo_entrance`.
-
-**Status: draft** (outside the decided product set since 2026-10-27). Sizes,
-spacing and motion depart from the reference for phone readability; the anchor
-is the block's most meaningful word and solid white (the reference uses the last
-word with a difference blend).
-Lobster support was kept after comparing enlarged Lobster with Inter SemiBold
-(`candidate-milo-inter`); its connected strokes remain a phone-size compromise.
-
-- Type: Lobster (OFL, bundled) at 5% of frame height in portrait and 6.7% in
-  landscape, with synthetic bold (Lobster ships one
-  weight; the reference requests 600, which Chromium fakes by stroking the
-  outline 1/24 of the size wide at 9 px, easing to 1/32 at 36 px and above,
-  half on each side). A soft black shadow (alpha 230, .025em offset, .09em
-  blur); no outline, glow or backing.
-- Anchor word: the block's most meaningful word of 3+ characters: a
-  speech-selected primary content word, else the first word of the shared
-  content ranking (`rank_content_keywords`, which excludes filler), never a
-  conjunction such as "whether" (`ANCHOR_EXCLUDED_WORDS`). The reference used
-  the last word, which made fillers ("that", "the", "had") giant. Words before
-  the anchor sit above it and words after it below, keeping reading order. A
-  block of 2+ words with no such word stays one plain row. Anton, upper case,
-  `clamp(2, 27 / chars, 4.5)` em, solid white with normal blending. An anchor wider
-  than the safe canvas is fitted on its own first (`anchor-word:canvas-fit`)
-  so final containment does not shrink the support with it.
-- Support words: solid white with normal blending (not inverted), one size, never below 1em of the support size; when the reference formula would shrink them they wrap into balanced
-  rows within the anchor's width (`anchor-word:min-small`). Rows are centred
-  with natural word gaps (word spacing .9). Each row uses its CSS line box (`line_box_em`, line-height 1.1
-  small / .95 anchor). Other blocks are one plain centred Lobster row at 1.5em (`PLAIN_BLOCK_EM`, shrunk only to fit the canvas), so filler-only blocks do not read as small print between giant anchors. A row
-  containing one word has a minimum authored size of the shared readable floor
-  (`anchor-word:single-line-minimum`).
-- Segmentation: clause punctuation, then at most 24 characters and four words;
-  trailing `. , ; : …` removed for display;
-  gap-free 1 s hold; the whole block shows at its start. Word times are unchanged.
-- Motion: every block fades from .65 to 1 opacity over 120 ms at block start,
-  breathing points included. No slide, rise, scale or overshoot, so no
-  entrance travel is reserved.
-- Placement: the reading-line planner with the segment top at 60% of the
-  height, moving only for verified conflicts, inside platform safe areas.
-
-Landscape face-side composition (`landscape_face_side`,
-`anchor_word_treatments.plan_anchor_word_face_side`):
-
-- Per shot epoch of the existing fixed-composition face-side planner
-  (Redline/Sara evidence, shot stability, face clearance, occupancy
-  exclusions), the whole measured composition goes beside the face at its
-  authored size when every block of the epoch fits; otherwise the epoch keeps
-  the reading line. The composition never shrinks to fit a pocket. Each block records `milo:face-side:<scale>` or
-  `milo:reading-line:<reason>`.
-- No active-speaker evidence exists in this pipeline, so an epoch with more
-  than one confident face (`multiple-faces`) keeps the reading line rather than
-  assuming the largest face speaks.
-
-Larger type lowers face-side coverage: Milo's composition needs more room than
-Redline's short blocks, and a readable reading line is preferred over a shrunken
-face-side block. Milo has no exit animation (blocks cut at their gap-free hold,
-as in the reference).
-
-Deviations from the reference, all deliberate: sizes, spacing,
-segmentation, solid anchor and fade motion above; the anchor's -.01em tracking
-is not applied; the shadow uses one offset on both axes; production safe areas
-can shrink very wide anchors in portrait and lift blocks off the platform bottom
-band; verified conflicts can move a block.
-
-Evaluation: `benchmarks/evaluations/captions/milo_rev1.json` and
-`milo_rev2.json`; renders under `benchmarks/generated/` (ignored). Exit: PROMOTE
-back into `FINAL_TEMPLATE_IDS` after founder review, otherwise DELETE the entry,
-preset and treatment.
-
 ## Ezra (tscaps reference recreation)
 
 Isolated word (2026-10-20): only meaningful words qualify (the shared content
@@ -711,8 +636,8 @@ Recreates tscaps `templates/ezra` (MIT, commit 9a34f7e: `template.json`,
   are removed, so no entrance travel is reserved.
 
 Landscape face-side composition (`landscape_face_side`,
-`isolated_word_treatments.plan_isolated_word_face_side`), with Milo's evidence
-policy: per shot epoch of the shared fixed-composition face-side planner (shot
+`isolated_word_treatments.plan_isolated_word_face_side`), with the shared
+evidence policy: per shot epoch of the shared fixed-composition face-side planner (shot
 stability, face clearance, occupancy exclusions), the whole measured
 composition goes beside the single confident face when every block of the
 epoch fits, first with the reference wrap and then with the small lines wrapped
@@ -1046,7 +971,7 @@ the compositor's overlay clock (`compositor.overlay_frame_clock`) into
 frame-aligned states that keep the layout's geometry and word onsets.
 
 A template opts in with `CaptionTemplateSpec.keyframe_motion`. Only the
-templates `milo`, `ezra` and `pastor` do; every other template keeps its
+templates `ezra` and `pastor` do; every other template keeps its
 layout reveal and exports bit-identically. For that template the pipeline
 reserves the preset's motion extent in face-side placement, re-animates the
 layout states before contrast/readability approval, and saves

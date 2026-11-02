@@ -83,11 +83,6 @@ def apply_template_execution_settings(style, layout, template, video_info=None, 
                                    resolved_font_tracking=True)
         # The reference row limit holds in portrait as well.
         layout = replace(layout, max_lines=template.max_lines or layout.max_lines)
-    if template.anchor_word_grammar:
-        # Only the small words' soft shadow supports the type (no glow).
-        style = _clean_sealed_type(style, numeric_font_path=style.font_path,
-                                   black_glow_enabled=False, white_glow_enabled=False)
-        layout = replace(layout, max_lines=template.max_lines or layout.max_lines)
     if template.isolated_word_grammar:
         # The drop shadow over the wide black haze (preset) is the only support.
         style = _clean_sealed_type(style, numeric_font_path=style.font_path,
@@ -124,15 +119,6 @@ def adapt_template_plans(plans, template, word_prominence=None, *, style=None, l
     if template.balanced_row_width_ratio is not None and plans and all(
             "balanced-rows:resolved" in p.prominence_reasons for p in plans):
         return list(plans)
-    if template.anchor_word_grammar:
-        if plans and all(any(r.startswith("anchor-word:") for r in p.prominence_reasons) for p in plans):
-            return list(plans)
-        if style is None or layout is None or video_info is None:
-            raise ValueError("Anchor-word planning requires resolved style, layout and video dimensions")
-        from .anchor_word_treatments import compile_anchor_word_treatments
-        held = hold_until_next(list(plans), template.hold_gap_seconds or 0., video_info.duration)
-        return compile_anchor_word_treatments(held, template, style=style, layout=layout,
-                                              video_info=video_info)
     if template.isolated_word_grammar:
         if plans and all(any(r.startswith("isolated-word:") for r in p.prominence_reasons) for p in plans):
             return list(plans)
@@ -253,7 +239,4 @@ def landscape_face_side_planner(template):
     if template.script_word_grammar:
         from .script_word_treatments import plan_script_word_face_side
         return plan_script_word_face_side
-    if template.anchor_word_grammar:
-        from .anchor_word_treatments import plan_anchor_word_face_side
-        return plan_anchor_word_face_side
     raise ValueError(f"{template.template_id} has no landscape face-side planner")

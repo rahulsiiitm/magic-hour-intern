@@ -1634,7 +1634,7 @@ def _plan_reading_line_placements(run: _PipelineRun, planner: PlacementPlanner, 
                     *reading_plans[i].prominence_reasons,'face-side:minimum-font-fallback'))
                 placement_plans[i] = replace((safe_placements or reading_placements)[i],caption_plan=plans[i],
                     fallback_reason='face-side-font-below-readable-floor')
-        run.planner_type = "anchor-word-face-side"
+        run.planner_type = "template-face-side"
     if template.hold_position_per_shot:
         run.placement_plans = planner.hold_shot_placements(
             run.plans,analyses,run.placement_plans,left_aligned=template.reading_line_left is not None,
