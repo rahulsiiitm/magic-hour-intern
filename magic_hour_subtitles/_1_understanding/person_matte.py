@@ -127,6 +127,17 @@ class _StreamedFrames:
         self.frames[index] = tensor
 
 
+def missing_matte_weights(backend: str) -> list[str]:
+    """Local weight files ``backend`` needs that are not installed.
+
+    Ultralytics would download a missing YOLO checkpoint by name, so callers
+    that must not fetch models (plan replay) check here first.
+    """
+    from magic_hour_subtitles.core.models import resolve_bundled_reference
+    names = [MODEL_NAME] + ([SAM2_CHECKPOINT, BIREFNET_DIR] if backend == "sam2" else [])
+    return [name for name in names if not Path(resolve_bundled_reference(name)).exists()]
+
+
 class DensePersonMatte:
     """``mask_at(t)`` person alpha (uint8, output size) for increasing timestamps."""
 
