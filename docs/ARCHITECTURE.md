@@ -98,7 +98,8 @@ The default occupancy registry groups aligned glyphs with OpenCV and tracks
 their time-bounded envelopes before placement. Layer 3 consumes these through
 the existing face/text exclusions; Layer 4 retains measurement and fitting
 ownership. Luma evidence is stripped from sealed compositor masks, so historical
-CreativePlans retain their approved geometry and no inference runs on replay.
+CreativePlans retain their approved geometry and no inference runs on replay,
+except the lime person matte described under plan replay.
 
 Speech alignment separates decoder word onsets from CTC letter-posterior peaks.
 Connected speech uses decoder onsets; sustained 500–4000 Hz attacks after
@@ -222,6 +223,17 @@ vision or inference. `creative_plan_replay.py:render_from_creative_plan` validat
 the artifact, restores states and calls the same compositor. It does not select
 a new template or restyle captions. Missing fonts, changed source content,
 tampering and unsupported execution primitives fail clearly.
+
+**Exception: lime templates.** `lime_card` and `lime_words` seal
+`dense_person_matte` and `person_matte_backend` into the compositor settings
+instead of the matte itself, so replay constructs `DensePersonMatte` and re-runs
+YOLO (and SAM 2 with BiRefNet for `sam2`) on the source. A replayed lime render
+therefore costs inference time and GPU memory, and may differ slightly if the
+model weights or device change. Replay checks the local weights first and
+raises `MissingCreativePlanAssetError` naming the missing files instead of
+letting Ultralytics download them. Mattes are not persisted while lime is a
+CLI-only experiment; persisting them (an inference-free replay) is part of
+promoting lime.
 Unsealed older canonical plans retain reconstruction compatibility. Older contextual
 files retain a loading adapter and may require ordinary speech preparation; they
 are not sealed execution artifacts.
