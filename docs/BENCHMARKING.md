@@ -167,7 +167,7 @@ in `benchmarks/competitor/reviews/` and separate observed behavior from
 assumptions.
 
 Scripts are grouped into benchmark, diagnostics, maintenance and showcase.
-`scripts/run_web.py` remains the Studio launcher. Prefer `python -m scripts.…` for
+Prefer `python -m scripts.…` for
 package imports. `python -m scripts.showcase.run_founder_showcase` renders each
 template on the clip that suits it through the production CLI, into
 `benchmarks/generated/<date>/founder-showcase/`. Historical one-off podcast

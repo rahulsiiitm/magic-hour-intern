@@ -1,7 +1,6 @@
 # Current caption templates
 
-NORMAL is a product mode. CREATIVE offers six manual templates in Studio and the
-CLI: five final designs (Redline, Sara, Ezra, Glow Script, Pastor) and the Milo
+NORMAL is a product mode. CREATIVE offers six manual templates in the CLI: five final designs (Redline, Sara, Ezra, Glow Script, Pastor) and the Milo
 draft. Auto Designer is not implemented. Classification supplies context, not manual design selection.
 The public renderer-generation selector has been removed.
 
@@ -19,7 +18,7 @@ for model routing and the expected diagnostics.
 | `ezra` | tscaps Ezra recreation: left-aligned Fraunces lines around one isolated big Fraunces word (one font family); landscape face-side composition | Final: founder readability recommendations addressed and accepted (2026-10-20) |
 | `glow_script` | VEED glow + script word recreation: white Inter Bold line with black halo bloom and legible Dancing Script Bold hero word | Final: revision 2 Dancing Script typography accepted and finalized |
 | `pastor` | Gill Sans Ultra Bold Condensed headlines on about one block in three, in the character/scene accent with yellow fallback, over white support; spoken-onset fades | Final: revision 5 (Gill Sans headlines, 2026-10-30; license pending) with Sara's character/scene accents (2026-10-31) |
-| `lime_card` | VEED lime card recreation: every caption on lime cards of one or two words behind the speaker, no subtitle line | Experiment, CLI only (`CLI_ONLY_TEMPLATE_IDS`): not in Studio or the HQ integration; founder review against the VEED export pending |
+| `lime_card` | VEED lime card recreation: every caption on lime cards of one or two words behind the speaker, no subtitle line | Experiment, CLI only (`CLI_ONLY_TEMPLATE_IDS`): not in the HQ integration; founder review against the VEED export pending |
 | `lime_words` | VEED lime words recreation: each block's last word(s) in huge lime capitals behind the speaker, rising into place, under small white handwritten lead-in words; no card | Experiment, CLI only (`CLI_ONLY_TEMPLATE_IDS`); founder review against the VEED export pending |
 
 Status vocabulary: **stable** describes the established conventional mode;
@@ -29,7 +28,7 @@ has known unresolved behavior failures. These labels do not certify every input.
 
 `style/template_registry.py` owns identity, revisions, product labels,
 placement vocabulary, composition and motion. `MANUAL_TEMPLATE_IDS` is the one
-list Studio and the CLI offer, split by status into `FINAL_TEMPLATE_IDS` and
+list the CLI offers, split by status into `FINAL_TEMPLATE_IDS` and
 `DRAFT_TEMPLATE_IDS`.
 `CLI_ONLY_TEMPLATE_IDS` contains experiments reachable only through `--caption-style-preset`.
 Landscape face-side templates are placed by
@@ -484,7 +483,7 @@ otherwise 1 s past its last word (`gap_free`). Word timestamps never change.
 **Placement.** The text box's top edge sits at 62% of frame height,
 horizontally centered (the reference alignment); this is Sara Classic, selected
 with `--face-side-policy classic`. Automatic creative
-Sara (CLI and Studio) defaults to face-side placement (`face_side_placement`), which
+Sara defaults to face-side placement (`face_side_placement`), which
 moves the complete Sara composition beside a reliable face with the same
 face-side planner as Redline: facing-side, lip-height and tracking/reset policy. Font, shadow, 160ms fades, emphasis, rows
 and scales remain authored; side fit never resizes or reflows. If any block in

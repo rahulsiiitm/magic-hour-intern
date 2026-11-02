@@ -43,7 +43,6 @@ Do not infer runtime ownership from a filename or an abandoned experiment.
 | scripts/ | Reusable benchmark, diagnostic, maintenance and showcase tooling | Root-level pile of one-off helpers |
 | docs/ | A small set of authoritative current guides | Per-day notes or duplicate architecture descriptions |
 | assets/ | Required static assets with provenance/licenses | General file storage or generated preview gallery |
-| web/ | Studio/UI code and static UI resources | A second implementation of runtime domain logic |
 | Root files | Project configuration, packaging, entry guidance and this policy | Ad-hoc scripts, output media or scratch reports |
 
 Existing local evaluation media under assets/inputs/ is a deliberate exception
@@ -198,8 +197,7 @@ A zero exit code alone does not establish media quality or acceptance.
 ## 10. Script management
 
 Use scripts/benchmark/, scripts/diagnostics/, scripts/maintenance/ or
-scripts/showcase/ for reusable tooling. Existing launchers such as
-scripts/run_web.py may stay at their established location.
+scripts/showcase/ for reusable tooling.
 Do not add new one-off Python files directly under scripts/ or the repository root.
 
 Before adding a script, decide whether the task belongs in a test, an existing

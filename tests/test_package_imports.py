@@ -10,7 +10,7 @@ import pytest
 @pytest.mark.parametrize('module', [
     'magic_hour_subtitles.core.models', 'magic_hour_subtitles._2_speech.caption_chunker',
     'magic_hour_subtitles._3_creative.creative_plan', 'magic_hour_subtitles._3_creative.creative_plan_io',
-    'magic_hour_subtitles._5_render.compositor', 'magic_hour_subtitles.pipeline', 'web.server',
+    'magic_hour_subtitles._5_render.compositor', 'magic_hour_subtitles.pipeline',
     'magic_hour_subtitles._3_creative.motion.motion_style_plan',
     'magic_hour_subtitles._3_creative.motion.motion_sequence_plan',
     'magic_hour_subtitles._3_creative.motion.keyframe_motion', 'magic_hour_subtitles._4_layout.keyframe_sampling',

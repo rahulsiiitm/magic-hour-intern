@@ -27,7 +27,7 @@ class CaptionTemplateSpec:
     """
     template_id: str
     preset: CaptionStylePreset
-    # Product name shown in Studio (and anywhere a template is offered).
+    # Product name shown wherever a template is offered.
     label: str = ""
     composition: CaptionCompositionPolicy = CaptionCompositionPolicy()
     version: int = TEMPLATE_REGISTRY_VERSION
@@ -387,7 +387,7 @@ TEMPLATE_CATALOG["glow_script"] = CaptionTemplateSpec(
 # solo_podcast_short.mp4: every caption on lime cards of one or two words
 # behind the speaker, no subtitle line. Status: CLI only
 # (--caption-style-preset lime_card, CLI_ONLY_TEMPLATE_IDS); deliberately
-# outside MANUAL_TEMPLATE_IDS, so Studio does not offer it.
+# outside MANUAL_TEMPLATE_IDS, so it is not offered as a manual template.
 # Exit: PROMOTE after founder review of the VEED comparison, otherwise DELETE
 # the entry, preset and keyword_card_treatments.
 TEMPLATE_CATALOG["lime_card"] = CaptionTemplateSpec(
@@ -430,7 +430,7 @@ TEMPLATE_CATALOG["lime_words"] = replace(
                    provenance=MotionProvenance(source="preset", reasons=("template:lime_words",))))
 
 # Experiments reachable only through the CLI's --caption-style-preset; never
-# offered in Studio or the HQ integration.
+# offered in the HQ integration.
 CLI_ONLY_TEMPLATE_IDS = ("lime_card", "lime_words")
 
 # Normal mode: fixed phone-readable sizes in both orientations (a landscape
@@ -438,7 +438,7 @@ CLI_ONLY_TEMPLATE_IDS = ("lime_card", "lime_words")
 TEMPLATE_CATALOG["normal-subtitle"] = replace(TEMPLATE_CATALOG["normal-subtitle"], label="Normal", version=2,
                                               font_height_ratio=.05, landscape_font_height_ratio=.067)
 
-# Every manual template Studio and the CLI offer, in Studio's order.
+# Every manual template the CLI offers.
 MANUAL_TEMPLATE_IDS = ("redline_kinetic", "sara", "milo", "ezra", "glow_script", "pastor")
 
 FALLBACK_TEMPLATE_ID = "normal-subtitle"

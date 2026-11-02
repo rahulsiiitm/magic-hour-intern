@@ -1,7 +1,7 @@
 # Caption engine architecture
 
 `magic_hour_subtitles/pipeline.py:run_pipeline` is the production orchestrator. `magic_hour_subtitles/cli.py`,
-`magic_hour_subtitles/__main__.py` and `web/server.py` construct configuration and call it.
+and `magic_hour_subtitles/__main__.py` construct configuration and call it.
 The numbered layers define ownership; understanding and speech work may be
 interleaved as dependencies require.
 
@@ -288,7 +288,7 @@ selected words receive an explicit visible accent treatment. Filler-only phrases
 stay plain. These guards do not rewrite words or their timing.
 
 The CLI enables contextual planning and vision by default when no manual template
-is selected; Python configuration and Studio use explicit defaults. For
+is selected; Python configuration uses explicit defaults. For
 deterministic CLI execution use
 `--no-ai-creative --no-ai-vision`. Model defaults are `llama3.2` and `moondream`;
 CLI overrides and `CREATIVE_LOCAL_MODEL` / `CREATIVE_LOCAL_VISION_MODEL` select
@@ -319,34 +319,9 @@ cannot become empty approvals. Review cache keys isolate older permissive result
 without changing saved-plan versions. Model confidence does not establish
 ownership of every matching-color pixel.
 
-## Studio request and media boundary
-
-Studio serves static files only from `web/`. Video serving and generation accept
-files only in Studio uploads/exports, the sample directory, or `assets/inputs`,
-inside the repository. Resolved paths prevent traversal and escaping symlinks;
-external footage must be uploaded before generation. Configuration is validated
-before queuing, and worker initialization is covered by terminal-state cleanup.
-
-`StudioHTTPServer` owns a single executor consumer and a bounded queue (eight
-waiting jobs). Each accepted job runs through `isolated.py:run_pipeline_isolated`,
-the engine's one process-isolation owner, which Studio shares with integrators.
-Studio maps its job flag and log onto that runner and enforces a configurable
-30-minute default running timeout; the runner stops the process tree, including
-encoders, before the execution slot is released.
-Queued cancellation never starts inference; running jobs remain `cancelling`
-until teardown finishes. See [INTEGRATION.md](INTEGRATION.md) for the controls and
-the model-startup cost of process isolation. The synchronous `run_pipeline`
-retains its cooperative progress-callback contract.
-
 Engine diagnostics use package logging with no library console handler. Vision
 cache storage is configurable through `VisionConfig.cache_dir`, the CLI or
 `MAGIC_HOUR_VISION_CACHE_DIR`; location is excluded from analysis identity.
-
-Multipart uploads stream a single file part into a private temporary file,
-excluding boundaries and other fields. Only complete, probed video is published;
-uploads and job exports use unique IDs so repeated names cannot replace another
-job's media. Single and suffix byte ranges are supported; unsatisfiable ranges
-return 416 with the total size.
 
 Occupancy failures remain nonfatal and logged. The analysis builder additionally
 reports per-detector errors, preserves healthy evidence, and records identities
@@ -376,7 +351,7 @@ styles and render states. Contextual-planning diagnostics report each caption
 as `creative` or `deterministic_fallback`; these are runtime report values,
 not saved-plan fields.
 
-Studio and the CLI offer the six final manual templates of
+The CLI offers the six manual templates of
 `MANUAL_TEMPLATE_IDS` ([TEMPLATES.md](TEMPLATES.md)) and Normal. Older preset
 definitions (`clean-editorial`, `podcast-short-*`, the automatic font pairings
 such as `social_playful`) are not selectable templates: they drive the
