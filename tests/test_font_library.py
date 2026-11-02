@@ -66,3 +66,28 @@ def test_v2_direction_receives_entire_semantic_catalog():
     assert key in captured[0]['font_families']['Bungee']['keys']
     assert captured[0]['font_families']['Bungee']['category'] == 'display-sans'
     assert treatments[0].lines[0].primary_font == key
+
+
+def _load_setup_module():
+    import importlib.util
+    from pathlib import Path
+    path = Path(__file__).resolve().parents[1] / 'setup.py'
+    spec = importlib.util.spec_from_file_location('mhs_setup', path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_packaging_excludes_fonts_with_pending_license():
+    setup_module = _load_setup_module()
+    pending = setup_module.pending_license_families(FONTS_DIR)
+    assert 'Gill_Sans' in pending
+    assert 'Helvetica_Now_Display' not in pending and 'Inter' not in pending
+
+
+def test_template_with_missing_font_fails_clearly(monkeypatch, tmp_path):
+    from magic_hour_subtitles._3_creative.style.template_registry import TEMPLATE_CATALOG, resolve_production_template
+    key = TEMPLATE_CATALOG['pastor'].preset.hero_font
+    monkeypatch.setitem(FONT_REGISTRY, key, replace(FONT_REGISTRY[key], path=tmp_path / 'absent.ttf'))
+    with pytest.raises(FileNotFoundError, match=f"'pastor' needs font '{key}'"):
+        resolve_production_template(explicit_template='pastor')

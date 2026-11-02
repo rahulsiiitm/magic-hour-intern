@@ -8,6 +8,7 @@ from .caption_style_presets import (CaptionStylePresetName, CaptionStylePreset, 
 from .keyword_card_treatments import LIME_CARD, LIME_WORDS, BackgroundCardStyle
 from magic_hour_subtitles._4_layout.caption_composition import CaptionCompositionPolicy
 from ..palette.palette_registry import PaletteId
+from ..typography.typography import FONT_REGISTRY
 from ..motion.motion_style_plan import MotionStylePlan, MotionProvenance
 from .content_style_policies import PlacementPolicyType
 from ..._1_understanding.content_profile import ContentStyleProfile
@@ -454,6 +455,22 @@ class TemplateSelection:
         return TEMPLATE_CATALOG[self.template_id]
 
 
+def _require_template_fonts(spec: CaptionTemplateSpec) -> None:
+    """Fail clearly when a template's font is not installed.
+
+    Distributions leave out font families whose license is pending (setup.py),
+    so a requested template that needs one stops here instead of in rendering.
+    """
+    for key in (spec.preset.primary_font, spec.preset.hero_font):
+        font = FONT_REGISTRY.get(key)
+        if font is None or not font.path.is_file():
+            where = font.path if font is not None else "the font registry"
+            raise FileNotFoundError(
+                f"Template {spec.template_id!r} needs font {key!r}, which is not installed ({where}). "
+                "Packaged builds exclude fonts whose license is pending; see docs/FONT_LIBRARY.md."
+            )
+
+
 def resolve_production_template(
     profile: ContentStyleProfile | None = None,
     *,
@@ -472,6 +489,7 @@ def resolve_production_template(
         key = requested.value if isinstance(requested, CaptionStylePresetName) else requested
         spec = TEMPLATE_CATALOG.get(key)
         if spec is not None:
+            _require_template_fonts(spec)
             return TemplateSelection(spec.template_id, spec.preset.name, spec.version,
                                      ("selection:explicit" if explicit_template is not None else "selection:auto",),
                                      source="manual" if explicit_template is not None else "automatic")
