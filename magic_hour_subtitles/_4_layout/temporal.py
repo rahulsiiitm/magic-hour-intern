@@ -83,6 +83,3 @@ def normalise_timeline(
 
     return normalised
 
-
-# Backward-compatible private name used by existing callers and tests.
-_normalise_timeline = normalise_timeline

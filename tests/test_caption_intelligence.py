@@ -20,7 +20,7 @@ from magic_hour_subtitles._2_speech.caption_chunker import (
     fit_captions_to_line_limit,
     merge_micro_captions,
 )
-from magic_hour_subtitles._5_render.compositor import _normalise_timeline
+from magic_hour_subtitles._4_layout.temporal import normalise_timeline
 from magic_hour_subtitles._3_creative.typography.display_text import format_display_text, format_display_tokens
 from magic_hour_subtitles._4_layout.caption_geometry import resolve_word_scale
 from magic_hour_subtitles._4_layout.layout import (
@@ -814,7 +814,7 @@ class CaptionAnalysisTests(unittest.TestCase):
             LayoutConfig(margin_x=108, margin_y=96),
         )
         states = engine.build_dynamic_states(plans)
-        normalized = _normalise_timeline(states, cursor + 1.0)
+        normalized = normalise_timeline(states, cursor + 1.0)
 
         self.assertEqual(len(chunked), len(words))
         self.assertEqual(

@@ -7,7 +7,6 @@ from .renderer import SubtitleRenderer
 from .compositor import (
     compose,
     normalise_timeline,
-    _normalise_timeline,
     restore_foreground_pixels,
 )
 from .export import (
@@ -21,7 +20,6 @@ __all__ = [
     "SubtitleRenderer",
     "compose",
     "normalise_timeline",
-    "_normalise_timeline",
     "restore_foreground_pixels",
     "validate_exported_video",
     "validate_export_paths",
