@@ -108,7 +108,7 @@ def __getattr__(name: str):
         from .planning import creative_plan_compiler
         return getattr(creative_plan_compiler, name)
     if name == "placement_policy":
-        from . import placement_policy
+        from .placement import placement_policy
         return placement_policy
     if name in __all__:
         from .placement import placement_policy

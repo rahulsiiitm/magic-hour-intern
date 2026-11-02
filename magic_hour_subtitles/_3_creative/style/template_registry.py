@@ -476,6 +476,8 @@ def resolve_production_template(
                                      ("selection:explicit" if explicit_template is not None else "selection:auto",),
                                      source="manual" if explicit_template is not None else "automatic")
         return TemplateSelection(FALLBACK_TEMPLATE_ID, CaptionStylePresetName.NORMAL_SUBTITLE,
-                                 TEMPLATE_REGISTRY_VERSION, ("fallback:unknown-template",), True, "fallback")
+                                 TEMPLATE_CATALOG[FALLBACK_TEMPLATE_ID].version, ("fallback:unknown-template",),
+                                 True, "fallback")
     return TemplateSelection(FALLBACK_TEMPLATE_ID, CaptionStylePresetName.NORMAL_SUBTITLE,
-                             TEMPLATE_REGISTRY_VERSION, ("fallback:no-selection",), True, "fallback")
+                             TEMPLATE_CATALOG[FALLBACK_TEMPLATE_ID].version, ("fallback:no-selection",),
+                             True, "fallback")
