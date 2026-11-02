@@ -240,22 +240,6 @@ class CreativePlan:
         return creative_plan_to_dict(self)
 
 
-def _normalize_serializable_value(val: Any) -> Any:
-    """Recursively normalize Enums, Paths, and dict keys for serialization."""
-    from enum import Enum
-    if isinstance(val, Enum):
-        return val.value
-    if isinstance(val, Path):
-        return str(val)
-    if isinstance(val, dict):
-        return {str(k): _normalize_serializable_value(v) for k, v in val.items()}
-    if isinstance(val, list):
-        return [_normalize_serializable_value(v) for v in val]
-    if isinstance(val, tuple):
-        return tuple(_normalize_serializable_value(v) for v in val)
-    return val
-
-
 def validate_creative_plan(plan: CreativePlan) -> list[str]:
     """Validate internal consistency and technical safety invariants of a CreativePlan.
 

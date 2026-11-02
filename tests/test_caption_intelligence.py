@@ -631,7 +631,7 @@ class CaptionAnalysisTests(unittest.TestCase):
             LayoutConfig(margin_x=40, margin_y=20),
         )
         positioned = engine._position_dynamic_caption(plan)
-        final_state = engine._v3_word_states(
+        final_state = engine._dynamic_word_states(
             plan, positioned, 2, 0.5, 0.6,
         )[0][-1]
 

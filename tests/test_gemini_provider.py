@@ -261,5 +261,19 @@ def test_cloud_cascade_preserves_explicit_transformers_vision(tmp_path):
     assert provider.events[0]["model"] == "fixture-local"
 
 
+def test_dotenv_is_read_by_the_provider_not_by_building_a_config(tmp_path, monkeypatch):
+    from pathlib import Path
+    from magic_hour_subtitles.core.models import LayoutConfig, PipelineConfig, StyleConfig
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".env").write_text("CREATIVE_LOCAL_MODEL=from-dotenv", encoding="utf-8")
+    config = PipelineConfig(Path("in.mp4"), Path("out.mp4"), StyleConfig(), LayoutConfig())
+    assert config.creative_local_model == "llama3.2"
+    assert "CREATIVE_LOCAL_MODEL" not in os.environ
+    try:
+        assert LocalJsonProvider(tmp_path).model == "from-dotenv"
+    finally:
+        os.environ.pop("CREATIVE_LOCAL_MODEL", None)
+
+
 if __name__ == "__main__":
     unittest.main()

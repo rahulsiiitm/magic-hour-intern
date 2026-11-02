@@ -100,9 +100,9 @@ class CaptionStateBuilder:
                 if (engine.composition_policy is not None
                         and engine.composition_policy.whole_caption_reveal
                         and calibrated_intervals):
-                    # Reuse ordinary approved slots and V3 opacity execution;
+                    # Reuse ordinary approved slots and dynamic opacity execution;
                     # displaying a phrase never changes its source word timings.
-                    block_states, _, _ = engine._v3_word_states(
+                    block_states, _, _ = engine._dynamic_word_states(
                         plan, positioned, len(words)-1,
                         calibrated_intervals[0][1], caption_end_bound,
                         caption_entrance=True, motion_plan=engine_motion_plan)
@@ -111,7 +111,7 @@ class CaptionStateBuilder:
                     continue
                 for active_index, c_start, c_end, aligned_s, prev_e, gap, _offset, clamped, clamp_reason in calibrated_intervals:
                     actual_visual_start = c_start
-                    word_states, anim_dur, anim_status = engine._v3_word_states(
+                    word_states, anim_dur, anim_status = engine._dynamic_word_states(
                         plan, positioned, active_index, c_start, c_end,
                         caption_entrance=(active_index == first_emitted_index),
                         motion_plan=engine_motion_plan,
@@ -158,7 +158,7 @@ class CaptionStateBuilder:
                 if engine.style_behavior.is_polished:
                     if next_start is not None:
                         end = min(end, next_start)
-                    states.extend(engine._v2_word_states(
+                    states.extend(engine._polished_word_states(
                         plan, positioned, active_index, active_word.start, end,
                     ))
                 elif engine.style_behavior.is_editorial:
@@ -297,7 +297,7 @@ class CaptionStateBuilder:
             states = moved
         return states
 
-    def _v2_word_states(
+    def _polished_word_states(
         self, plan: CaptionPlan, positioned: list[tuple[int, RenderedWord]],
         active_index: int, start: float, end: float,
     ) -> list[SubtitleState]:
@@ -484,7 +484,7 @@ class CaptionStateBuilder:
             ))
         return intervals
 
-    def _v3_word_states(
+    def _dynamic_word_states(
         self, plan, positioned, active_index, start, end, *, caption_entrance=False, motion_plan=None,
     ) -> tuple[list[SubtitleState], float, str]:
         """Reveal into final slots; the initial visible prefix owns the entrance."""

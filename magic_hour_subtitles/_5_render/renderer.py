@@ -95,10 +95,10 @@ class SubtitleRenderer:
             return img
 
         if self.style_behavior.is_dynamic:
-            return self._render_v3(state, img)
+            return self._render_dynamic(state, img)
 
         if self.style_behavior.is_polished and state.caption_style is not None:
-            return self._render_v2(state, img)
+            return self._render_polished(state, img)
 
         draw = ImageDraw.Draw(img)
 
@@ -189,12 +189,12 @@ class SubtitleRenderer:
             blended = [word for word in state.rendered_words
                        if (word.resolved_blend_mode or self.style.text_blend_mode) == "difference"]
             ordinary = [word for word in state.rendered_words if word not in blended]
-            support = self._render_v3(replace(state, rendered_words=ordinary), support)
-            under, glyphs = self._render_v3(replace(state, rendered_words=blended),
+            support = self._render_dynamic(replace(state, rendered_words=ordinary), support)
+            under, glyphs = self._render_dynamic(replace(state, rendered_words=blended),
                                             Image.new("RGBA", support.size), separate_layers=True)
             support.alpha_composite(under)
             return support, glyphs
-        return self._render_v3(state, support, separate_layers=True)
+        return self._render_dynamic(state, support, separate_layers=True)
 
     def _draw_decorations(self, image, state):
         if not state.decoration_lines:
@@ -206,7 +206,7 @@ class SubtitleRenderer:
                       fill=_hex_to_rgba(line.color, round(255*line.opacity)), width=line.thickness)
         image.alpha_composite(layer)
 
-    def _render_v3(self, state: SubtitleState, img: Image.Image, *, separate_layers=False):
+    def _render_dynamic(self, state: SubtitleState, img: Image.Image, *, separate_layers=False):
         """Shared measured runs, whole-word script shaping, and shadow-only contrast."""
         from math import floor, ceil
         runs = []
@@ -386,7 +386,7 @@ class SubtitleRenderer:
         img.alpha_composite(layer, (left, top))
         return img
 
-    def _render_v2(self, state: SubtitleState, img: Image.Image) -> Image.Image:
+    def _render_polished(self, state: SubtitleState, img: Image.Image) -> Image.Image:
         """Baseline-anchored glyphs with a cropped, softly blurred shadow."""
         glyphs = []
         for word in state.rendered_words:

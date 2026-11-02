@@ -25,8 +25,6 @@ from ..typography.typography import FONTS_DIR, FontPair, resolve_font_pair
 DEFAULT_NORMAL_FONT = "Inter/static/Inter_24pt-Medium.ttf"
 DEFAULT_EDITORIAL_FONT = "Allura/Allura-Regular.ttf"
 DEFAULT_EDITORIAL_NORMAL_FONT = "Montserrat/static/Montserrat-Bold.ttf"
-# Deprecated constant alias.
-DEFAULT_V1_NORMAL_FONT = DEFAULT_EDITORIAL_NORMAL_FONT
 
 
 TONE_STYLES: dict[Tone, CaptionStyle] = {
