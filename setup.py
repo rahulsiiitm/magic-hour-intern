@@ -43,6 +43,9 @@ class BuildPyWithAssets(build_py):
         if not fonts.is_dir():
             raise FileNotFoundError(f"Runtime fonts are missing: {fonts}")
         pending = pending_license_families(fonts)
+        # build/ persists between builds: start clean so a font excluded since
+        # an earlier build cannot ride along into the new wheel.
+        shutil.rmtree(target / "fonts", ignore_errors=True)
         shutil.copytree(
             fonts, target / "fonts", dirs_exist_ok=True,
             ignore=lambda folder, names: [n for n in names if Path(folder) == fonts and n in pending]

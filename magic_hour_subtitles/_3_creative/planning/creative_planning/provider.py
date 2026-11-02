@@ -11,7 +11,7 @@ import time
 from io import BytesIO
 
 def load_env_defaults():
-    """Fill unset environment variables from a local .env (CLI start and provider construction)."""
+    """Fill unset environment variables from a local .env (CLI start and model resolution)."""
     for candidate in (Path(".env"), Path(__file__).resolve().parents[4] / ".env"):
         if candidate.is_file():
             try:
@@ -58,6 +58,7 @@ GEMINI_FALLBACK_MODELS = ("gemini-3.5-flash", "gemini-3.7-flash", "gemini-2.5-fl
 
 def resolve_local_model(model: str | None) -> str:
     """Resolve text model: explicit config/CLI override -> environment override -> canonical default."""
+    load_env_defaults()
     if model is not None:
         return model
     env = os.environ.get("CREATIVE_LOCAL_MODEL")
@@ -74,6 +75,7 @@ def resolve_local_vision_model(vision_model: str | None) -> str:
 
     An explicit empty string ("") indicates vision is explicitly disabled.
     """
+    load_env_defaults()
     if vision_model is not None:
         return vision_model
     env = os.environ.get("CREATIVE_LOCAL_VISION_MODEL")
@@ -92,7 +94,6 @@ class LocalJsonProvider:
     DEFAULT_VISION_MODEL = CANONICAL_LOCAL_VISION_MODEL
 
     def __init__(self, cache_dir, *, model=None, vision_model=None, timeout=180):
-        load_env_defaults()
         self.model = resolve_local_model(model)
         self.vision_model = resolve_local_vision_model(vision_model)
         self.timeout = float(timeout)
