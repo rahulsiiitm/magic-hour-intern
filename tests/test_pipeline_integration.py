@@ -168,7 +168,7 @@ class PipelineIntegrationTests(unittest.TestCase):
         self.assertTrue(all(w.y < 600 for w in s2_words))
 
     def test_portrait_rendered_bbox_respects_bottom_safe_margin(self):
-        from magic_hour_subtitles.core.pipeline_support import _enforce_bottom_safe_margin
+        from magic_hour_subtitles.pipeline_support import _enforce_bottom_safe_margin
         words = [Word("bottom", 0.0, 0.5), Word("caption", 0.5, 1.0)]
         plan = analyze_captions([Caption(words)])[0]
         style, layout = resolve_visual_config(
@@ -320,7 +320,7 @@ class PipelineIntegrationTests(unittest.TestCase):
         self.assertIn("bottom-center", placement_plans[0].placement.name)
 
         # Bottom safe margin enforcement
-        from magic_hour_subtitles.core.pipeline_support import _enforce_bottom_safe_margin
+        from magic_hour_subtitles.pipeline_support import _enforce_bottom_safe_margin
         placement_plans = _enforce_bottom_safe_margin(
             placement_plans, engine, self.portrait_video, safe_fraction=0.90,
         )
@@ -369,7 +369,7 @@ class PipelineIntegrationTests(unittest.TestCase):
         self.assertEqual(len(placement_plans), 1)
 
         # Bottom safe margin enforcement
-        from magic_hour_subtitles.core.pipeline_support import _enforce_bottom_safe_margin
+        from magic_hour_subtitles.pipeline_support import _enforce_bottom_safe_margin
         placement_plans = _enforce_bottom_safe_margin(
             placement_plans, engine, self.portrait_video, safe_fraction=0.90,
         )

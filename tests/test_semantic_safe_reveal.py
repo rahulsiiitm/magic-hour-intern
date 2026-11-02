@@ -8,7 +8,7 @@ from magic_hour_subtitles._3_creative.style.caption_style_presets import (
     apply_caption_style_preset,
 )
 from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_config
-from magic_hour_subtitles.core.pipeline_support import _validate_state_coverage
+from magic_hour_subtitles.pipeline_support import _validate_state_coverage
 from magic_hour_subtitles.core.models import Caption, LayoutConfig, StyleConfig, VideoInfo, Word
 from magic_hour_subtitles.core.contracts import CaptionStyleMode
 

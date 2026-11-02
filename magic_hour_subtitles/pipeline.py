@@ -83,7 +83,7 @@ from magic_hour_subtitles._1_understanding.occupancy import (
     OccupancyTrack,
 )
 from magic_hour_subtitles._1_understanding.analysis_bundle import AnalysisBundle, build_analysis_bundle
-from magic_hour_subtitles.core.pipeline_support import (
+from magic_hour_subtitles.pipeline_support import (
     ProgressCallback,
     _export_srt,
     _notify,

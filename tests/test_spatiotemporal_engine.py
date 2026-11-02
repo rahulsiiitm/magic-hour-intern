@@ -217,7 +217,7 @@ def test_creative_proposals_generator_reused_across_all_captions(inputs):
 
 
 def test_geometry_envelope_safety_creative_style(inputs):
-    from magic_hour_subtitles.core.pipeline_support import _enforce_bottom_safe_margin
+    from magic_hour_subtitles.pipeline_support import _enforce_bottom_safe_margin
     plans, bundle, engine = inputs
     video = engine.video
 

@@ -7,11 +7,11 @@ from collections import Counter
 from pathlib import Path
 from typing import Callable
 
-from .._5_render import normalise_timeline
-from .._3_creative.placement.placement import HEAD_SAFE_THRESHOLD
-from .._3_creative.typography.display_text import format_display_text
-from .._4_layout.layout import LayoutEngine
-from .models import CaptionPlan, OcclusionDecision, PlacementPlan, VideoInfo, Word
+from ._5_render import normalise_timeline
+from ._3_creative.placement.placement import HEAD_SAFE_THRESHOLD
+from ._3_creative.typography.display_text import format_display_text
+from ._4_layout.layout import LayoutEngine
+from .core.models import CaptionPlan, OcclusionDecision, PlacementPlan, VideoInfo, Word
 
 _log = logging.getLogger(__name__)
 

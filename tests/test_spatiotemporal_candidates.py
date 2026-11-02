@@ -233,7 +233,7 @@ def test_no_acquisition_model_inference_cache_write_or_legacy_selection():
         "magic_hour_subtitles._2_speech.transcription.transcribe", "magic_hour_subtitles._1_understanding.analysis_cache.AnalysisCache.write",
         "magic_hour_subtitles._3_creative.placement.placement.PlacementPlanner.plan",
         "magic_hour_subtitles._3_creative.placement.podcast_placement.PodcastPlacementPlanner.plan_placements",
-        "magic_hour_subtitles.core.pipeline_support._enforce_bottom_safe_margin",
+        "magic_hour_subtitles.pipeline_support._enforce_bottom_safe_margin",
     ]
     with ExitStack() as stack:
         spies = [stack.enter_context(patch(target, side_effect=AssertionError(target))) for target in forbidden]

@@ -37,7 +37,7 @@ from magic_hour_subtitles._4_layout.layout import LayoutEngine
 from magic_hour_subtitles._5_render.compositor import compose
 from magic_hour_subtitles._5_render.export import check_has_audio, validate_exported_video
 from magic_hour_subtitles.core.models import PipelineConfig, Placement, StyleConfig, LayoutConfig
-from magic_hour_subtitles.core.pipeline_support import _enforce_bottom_safe_margin
+from magic_hour_subtitles.pipeline_support import _enforce_bottom_safe_margin
 from magic_hour_subtitles.pipeline import run_pipeline
 from magic_hour_subtitles.qa.metrics import exact_forbidden_overlaps
 from magic_hour_subtitles.core.contracts import CaptionStyleMode

@@ -56,7 +56,8 @@ Magic Hour HQ integration contracts and open questions are in
 | Plan | `creative_plan.py`, `planning/creative_plan_compiler.py`, `creative_plan_io.py`: canonical decision contract, projection, sealing, save/load |
 | Layout | `layout.py` (`LayoutEngine` construction, public API, fitting and execution approval) composes `caption_states.py` (`CaptionStateBuilder`: timed state, reveal-interval and pagination building) and `caption_geometry.py` (`CaptionGeometry`: measurement, line composition, positioning, containment, `resolve_word_scale`); `geometry.py` (spatial primitives, `is_portrait`), `text_measurement.py`, `keyframe_sampling.py`, `contrast_adapter.py`, `temporal.py` |
 | Render | `renderer.py`, `compositor.py`, `export.py`: deterministic rasterization, compositing, encoding and validation; every final export is H.264 High yuv420p with `+faststart`, probed after encoding |
-| Shared | `core/models.py`, `core/contracts.py`, `core/caption_rows.py`, `core/pipeline_support.py`: shared data and orchestration support |
+| Shared | `core/models.py`, `core/contracts.py`, `core/caption_rows.py`: shared data and row grammar |
+| Orchestration | `pipeline.py` (stages) and `pipeline_support.py` (diagnostics printing, SRT export, coverage validation, GPU cleanup, the bottom safe-margin pass) |
 
 Creative `style/` module map:
 

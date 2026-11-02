@@ -10,7 +10,7 @@ except ImportError:
     raise unittest.SkipTest("cv2 not installed")
 
 from magic_hour_subtitles.core.models import VisionConfig
-from magic_hour_subtitles._1_understanding.vision import VisionAnalyzer, _combined_foreground_masks
+from magic_hour_subtitles._1_understanding.vision import VisionAnalyzer, _extract_foreground_and_products
 
 
 class FakeTensor:
@@ -40,6 +40,12 @@ def fake_result(masks, classes, confidences):
     )
 
 
+def _foreground_masks(result, width, height, dilation, classes, min_area_ratio, cv2, np):
+    """Person, foreground, confidence and kind, with no product classes."""
+    return _extract_foreground_and_products(
+        result, width, height, dilation, classes, set(), min_area_ratio, cv2, np)[:4]
+
+
 class ForegroundMaskTests(unittest.TestCase):
     def test_large_whitelisted_object_joins_foreground_but_not_person_map(self):
         masks = np.zeros((3, 10, 10), dtype=np.float32)
@@ -47,7 +53,7 @@ class ForegroundMaskTests(unittest.TestCase):
         masks[1, 4:8, 4:8] = 1.0    # car
         masks[2, 7:10, :3] = 1.0    # dog (not whitelisted)
 
-        person, foreground, confidence, kind = _combined_foreground_masks(
+        person, foreground, confidence, kind = _foreground_masks(
             fake_result(masks, [0, 2, 16], [0.9, 0.8, 0.95]),
             10,
             10,
@@ -69,7 +75,7 @@ class ForegroundMaskTests(unittest.TestCase):
     def test_tiny_whitelisted_object_is_ignored(self):
         mask = np.zeros((1, 10, 10), dtype=np.float32)
         mask[0, 0, 0] = 1.0
-        person, foreground, _confidence, kind = _combined_foreground_masks(
+        person, foreground, _confidence, kind = _foreground_masks(
             fake_result(mask, [56], [0.9]),
             10,
             10,
@@ -85,7 +91,7 @@ class ForegroundMaskTests(unittest.TestCase):
 
     def test_non_whitelisted_class_is_ignored(self):
         mask = np.ones((1, 10, 10), dtype=np.float32)
-        _person, foreground, _confidence, kind = _combined_foreground_masks(
+        _person, foreground, _confidence, kind = _foreground_masks(
             fake_result(mask, [16], [0.9]),
             10,
             10,
