@@ -481,7 +481,7 @@ def two_lines():
 @pytest.mark.parametrize("ranges", [[], [(0,1),(1,2),(2,3)], [(0,1),(2,3)],
                                   [(0,2),(1,3)], [(1,3)], [(0,2)], [(0,4)],
                                   [(2,3),(0,2)], [(0,0),(0,3)], [(False,3)]])
-def test_v2_invalid_line_coverage(setup, ranges):
+def test_contextual_invalid_line_coverage(setup, ranges):
     raw = proposal()
     template = raw["lines"][0]
     raw["lines"] = [dict(template, word_start=a, word_end=b) for a,b in ranges]
@@ -492,14 +492,14 @@ def test_v2_invalid_line_coverage(setup, ranges):
 @pytest.mark.parametrize("field,value", [("primary_scale",.64), ("keyword_scale",1.81),
     ("primary_scale",True), ("keyword_scale","1"), ("alignment","justify"),
     ("keyword_font","invented"), ("primary_color","#123456")])
-def test_v2_line_validation(setup, field, value):
+def test_contextual_line_validation(setup, field, value):
     raw = two_lines()
     raw["lines"][1][field] = value
     with pytest.raises((ValueError, TypeError)):
         Treatment.parse(raw, setup[3], VideoDirection.parse(DIRECTION), set())
 
 
-def test_v2_two_line_typography_and_breaks(setup):
+def test_contextual_two_line_typography_and_breaks(setup):
     from magic_hour_subtitles._5_render.renderer import SubtitleRenderer
     from magic_hour_subtitles._3_creative.typography.typography import FONT_REGISTRY, measure_word
     _, _, video, plans, states, placements, style, layout = setup
@@ -521,7 +521,7 @@ def test_v2_two_line_typography_and_breaks(setup):
     assert [w.text for w in words] == [w.text for w in plans[0].caption.words]
 
 
-def test_v2_primary_font_differs_between_lines(setup):
+def test_contextual_primary_font_differs_between_lines(setup):
     raw = two_lines()
     raw["emphasis"] = []
     treatment = Treatment.parse(raw,setup[3],VideoDirection.parse(DIRECTION),set())
@@ -532,7 +532,7 @@ def test_v2_primary_font_differs_between_lines(setup):
     assert words[0].scale == .85 and words[-1].scale == 1.25
 
 
-def test_v2_larger_than_baseline_envelope(setup):
+def test_contextual_larger_than_baseline_envelope(setup):
     raw = two_lines()
     treatment = Treatment.parse(raw, setup[3], VideoDirection.parse(DIRECTION), set())
     tiny = [replace(p,placement=replace(p.placement,width=10,height=10)) for p in setup[5]]
@@ -541,7 +541,7 @@ def test_v2_larger_than_baseline_envelope(setup):
     assert placements[0].placement.width > 10 and placements[0].placement.height > 10
 
 
-def test_v2_unsafe_geometry_is_per_caption_fallback(setup):
+def test_contextual_unsafe_geometry_is_per_caption_fallback(setup):
     raw = proposal()
     raw["lines"][0].update(primary_scale=1.5,keyword_scale=1.8)
     treatment = Treatment.parse(raw,setup[3],VideoDirection.parse(DIRECTION),set())
@@ -551,7 +551,7 @@ def test_v2_unsafe_geometry_is_per_caption_fallback(setup):
 
 
 @pytest.mark.parametrize("anchor", ["top","upper","TOP_CENTER","top-left","upper-center"])
-def test_v2_provider_cannot_normalize_top_into_safe_anchor(setup, anchor):
+def test_contextual_provider_cannot_normalize_top_into_safe_anchor(setup, anchor):
     raw = proposal()
     raw["anchor"] = anchor
     normalized = LocalJsonProvider._constrain_result("captions",{"treatments":[raw]},
@@ -560,7 +560,7 @@ def test_v2_provider_cannot_normalize_top_into_safe_anchor(setup, anchor):
         Treatment.parse(normalized["treatments"][0],setup[3],VideoDirection.parse(DIRECTION),set())
 
 
-def test_v2_provider_preserves_broken_ranges(setup):
+def test_contextual_provider_preserves_broken_ranges(setup):
     raw = two_lines()
     raw["lines"][1]["word_start"] = 1
     raw["lines"][0]["primary_font"] = "missing"
@@ -572,7 +572,7 @@ def test_v2_provider_preserves_broken_ranges(setup):
         Treatment.parse(normalized,setup[3],VideoDirection.parse(DIRECTION),set())
 
 
-def test_v2_unavailable_direction_font_rejected(setup):
+def test_contextual_unavailable_direction_font_rejected(setup):
     from magic_hour_subtitles._3_creative.typography.typography import FONT_REGISTRY
     direction = VideoDirection.parse(DIRECTION)
     with patch.dict(FONT_REGISTRY,{"manrope_extra_bold":replace(FONT_REGISTRY["manrope_extra_bold"],path=setup[1].parent/"missing.ttf")}):
@@ -580,7 +580,7 @@ def test_v2_unavailable_direction_font_rejected(setup):
             Treatment.parse(proposal(),setup[3],direction,set())
 
 
-def test_v2_scene_evidence_and_recent_batch_history(setup):
+def test_contextual_scene_evidence_and_recent_batch_history(setup):
     payloads = []
     samples = [dict(frame_id=0,timestamp=.5,scene_start=0,scene_end=4,image="fixture"),
                dict(frame_id=1,timestamp=5,scene_start=4,scene_end=20,image="fixture")]
@@ -604,14 +604,14 @@ def test_v2_scene_evidence_and_recent_batch_history(setup):
     assert payloads[1]["captions"][0]["scene_observations"][0]["frame_id"] == 1
 
 
-def test_v2_scene_collision_uses_entire_scene(setup):
+def test_contextual_scene_collision_uses_entire_scene(setup):
     treatment = Treatment.parse(proposal(),setup[3],VideoDirection.parse(DIRECTION),set())
     observation = dict(timestamp=4,scene_start=0,scene_end=5,protected_regions=[[0,0,1,1]])
     output, _, report = apply_treatments(setup[3],{0:treatment},setup[4],setup[5],setup[2],setup[6],setup[7],observations=[observation])
     assert not report["applied"] and output == setup[4]
 
 
-def test_v2_renderer_failure_isolated(setup):
+def test_contextual_renderer_failure_isolated(setup):
     from magic_hour_subtitles._5_render.renderer import SubtitleRenderer
     treatment = Treatment.parse(proposal(),setup[3],VideoDirection.parse(DIRECTION),set())
     other = replace(treatment,caption_id=1)
@@ -626,14 +626,14 @@ def test_v2_renderer_failure_isolated(setup):
     assert [s for s in output if s.start < 2] == [s for s in setup[4] if s.start < 2]
 
 
-def test_v2_replay_rejects_old_version(setup):
+def test_contextual_replay_rejects_old_version(setup):
     path = setup[1].parent / "old.json"
     path.write_text(json.dumps({"version":"creative-plan-1","fingerprint":"unused"}))
     output, _, report = run_contextual_planning(replace(setup[0],creative_plan=path),*setup[1:])
     assert report["status"] == "fallback" and output is setup[4]
 
 
-def test_v2_scene_sampling_is_bounded_and_covers_shots(setup):
+def test_contextual_scene_sampling_is_bounded_and_covers_shots(setup):
     from types import SimpleNamespace
     import numpy as np
     from magic_hour_subtitles._3_creative.planning.creative_planning.context import sample_frames
@@ -650,7 +650,7 @@ def test_v2_scene_sampling_is_bounded_and_covers_shots(setup):
     assert all(s["scene_start"] <= s["timestamp"] < s["scene_end"] for s in samples)
 
 
-def test_v2_vision_calls_are_bounded_batches(setup):
+def test_contextual_vision_calls_are_bounded_batches(setup):
     batches = []
     class Vision(OfflineProvider):
         def request(self,stage,instruction,payload,images=()):
@@ -664,7 +664,7 @@ def test_v2_vision_calls_are_bounded_batches(setup):
     assert len(report["observations"]) == 24
 
 
-def test_v2_occupancy_collision_falls_back(setup):
+def test_contextual_occupancy_collision_falls_back(setup):
     import numpy as np
     from magic_hour_subtitles.core.models import FrameAnalysis
     occupied = np.ones((10,10),dtype=float)
@@ -674,7 +674,7 @@ def test_v2_occupancy_collision_falls_back(setup):
     assert output == setup[4] and not report["applied"]
 
 
-def test_v2_cut_trims_silent_hold_and_preserves_speech_position(setup):
+def test_contextual_cut_trims_silent_hold_and_preserves_speech_position(setup):
     import numpy as np
     from magic_hour_subtitles.core.models import FrameAnalysis
     empty = np.zeros((10,10),dtype=float)
@@ -691,7 +691,7 @@ def test_v2_cut_trims_silent_hold_and_preserves_speech_position(setup):
     assert all(len(p)==1 for p in positions.values())
 
 
-def test_v2_two_line_replay_is_deterministic(setup):
+def test_contextual_two_line_replay_is_deterministic(setup):
     class Lines(OfflineProvider):
         def request(self,stage,instruction,payload,images=()):
             if stage == "captions":
@@ -711,7 +711,7 @@ def test_v2_two_line_replay_is_deterministic(setup):
     assert report["validation"]["applied"] == [1]
 
 
-def test_v2_missing_glyph_retains_baseline(setup):
+def test_contextual_missing_glyph_retains_baseline(setup):
     raw = proposal()
     plans = list(setup[3])
     words = [replace(w,text="\U0010ffff") if i==0 else w for i,w in enumerate(plans[0].caption.words)]

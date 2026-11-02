@@ -45,7 +45,7 @@ class WordRevealTimingTests(unittest.TestCase):
         for w in plan.caption.words:
             self.assertAlmostEqual(first_states[w.text], w.start, places=4)
 
-    def test_02_v3_resolves_to_130ms(self):
+    def test_02_dynamic_resolves_to_130ms(self):
         resolved = resolve_dynamic_style(self.video, StyleConfig())
         self.assertEqual(resolved.word_reveal_delay_ms, 130)
 

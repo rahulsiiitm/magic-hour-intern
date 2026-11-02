@@ -52,7 +52,7 @@ class ProductionConfigurationTests(unittest.TestCase):
         self.assertFalse(resolved.ai_vision)
         self.assertEqual(resolved.layout.position, "bottom-center-safe")
 
-    def test_bare_cli_invocation_resolves_to_v3_with_ai_creative(self):
+    def test_bare_cli_invocation_resolves_to_dynamic_with_ai_creative(self):
         """Bare CLI invocation enables dynamic captions and contextual planning."""
         runner = CliRunner()
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -91,7 +91,7 @@ class ProductionConfigurationTests(unittest.TestCase):
                 self.assertEqual(str(mock_run.call_args[0][0].timed_words_path), str(words))
 
 
-    def test_auto_classify_content_cli_invocation_promotes_to_v3(self):
+    def test_auto_classify_content_cli_invocation_promotes_to_dynamic(self):
         """Passing --auto-classify-content promotes effective style to v3 with ai_creative."""
         runner = CliRunner()
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -132,7 +132,7 @@ class ProductionConfigurationTests(unittest.TestCase):
     # Configuration only: stub the probe so no private benchmark clip is needed.
     @patch("scripts.benchmark.generate_reference_outputs.get_video_info",
            lambda path: VideoInfo(1920, 1080, 30.0, 10.0))
-    def test_v1_and_v2_benchmark_configs_remain_valid(self):
+    def test_classic_and_polished_benchmark_configs_remain_valid(self):
         """Benchmark V1 and V2 configs must disable AI creative and resolve to V1/V2."""
         config_v1, _ = build_benchmark_config(
             Path("assets/inputs/asus_product_tech.mp4"),
@@ -152,7 +152,7 @@ class ProductionConfigurationTests(unittest.TestCase):
         resolved_v2, behavior_v2 = resolve_pipeline_style(config_v2)
         self.assertIs(behavior_v2.mode, CaptionStyleMode.POLISHED)
 
-    def test_v3_with_creative_planning_remains_valid(self):
+    def test_dynamic_with_creative_planning_remains_valid(self):
         """V3 style with AI creative must be accepted as valid."""
         config = PipelineConfig(
             "input.mp4",
@@ -215,7 +215,7 @@ class ProductionConfigurationTests(unittest.TestCase):
         self.assertEqual(report["status"], "fallback")
         self.assertIn("not reachable", report["error"])
 
-    def test_bare_cli_with_ollama_unavailable_falls_back_to_deterministic_v3(self):
+    def test_bare_cli_with_ollama_unavailable_falls_back_to_deterministic_dynamic(self):
         """Bare CLI with Ollama unavailable falls back cleanly to deterministic V3."""
         runner = CliRunner()
         with tempfile.TemporaryDirectory() as tmpdir:

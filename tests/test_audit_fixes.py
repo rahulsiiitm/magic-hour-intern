@@ -122,7 +122,7 @@ class AuditFixTests(unittest.TestCase):
                 self.assertEqual([c.words for c in chunk_words(words, phrase_polish=polish)],
                                  [[words[0]], [words[1]]])
 
-    def test_v3_false_and_zero_overrides_survive_pipeline_resolution(self):
+    def test_dynamic_false_and_zero_overrides_survive_pipeline_resolution(self):
         video = VideoInfo(320, 180, 30, 1)
         overrides = dict(white_glow_enabled=False, speech_anchored_reveal=False,
                          caption_enter_enabled=False, word_reveal_delay_ms=0,

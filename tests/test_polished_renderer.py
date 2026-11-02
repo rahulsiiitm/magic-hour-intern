@@ -39,7 +39,7 @@ class StyleV2Tests(unittest.TestCase):
             self.video, StyleConfig(caption_style_mode=CaptionStyleMode.POLISHED), LayoutConfig())
         self.engine = LayoutEngine(self.video, self.style, self.layout)
 
-    def test_opt_in_and_v1_pixel_snapshot(self):
+    def test_opt_in_and_classic_pixel_snapshot(self):
         self.assertFalse(StyleConfig().caption_style_mode is CaptionStyleMode.POLISHED)
         self.assertFalse(self.style.caption_style_mode is CaptionStyleMode.EDITORIAL)
         self.assertEqual(EDITORIAL_STYLE_DEFAULTS.editorial_scale, 1.14)
@@ -172,7 +172,7 @@ class StyleV2Tests(unittest.TestCase):
             self.assertFalse(any(c.text.startswith(',000') or c.text.endswith('14') for c in captions))
             self.assertEqual([id(w) for c in captions for w in c.words], [id(w) for w in words])
 
-    def test_v2_pipeline_keeps_placement_disables_occlusion_without_mutation(self):
+    def test_polished_pipeline_keeps_placement_disables_occlusion_without_mutation(self):
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory)/'in.mp4'
             source.write_bytes(b'video')
@@ -195,7 +195,7 @@ class StyleV2Tests(unittest.TestCase):
                 self.assertTrue(config.behind_subject)
                 self.assertEqual(config.style, StyleConfig(caption_style_mode=CaptionStyleMode.POLISHED))
 
-    def test_direct_compositor_cannot_enable_v2_foreground(self):
+    def test_direct_compositor_cannot_enable_polished_foreground(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             video = VideoInfo(320, 240, 25, 1)

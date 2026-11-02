@@ -68,7 +68,7 @@ class StyleResolutionTests(unittest.TestCase):
         self.assertTrue(resolved.style.caption_style_mode is CaptionStyleMode.DYNAMIC)
         self.assertTrue(behavior.progressive_reveal)
 
-    def test_explicit_smart_placement_remains_enabled_for_v3(self):
+    def test_explicit_smart_placement_remains_enabled_for_dynamic(self):
         original = PipelineConfig(
             "input.mp4",
             "output.mp4",

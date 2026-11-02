@@ -261,7 +261,7 @@ class StyleV3Tests(unittest.TestCase):
             animated = next(s for s in states if len(s.rendered_words) == count)
             self.assertEqual(animated.start, static.start)
 
-    def test_larger_v3_keyword_scale_is_idempotent(self):
+    def test_larger_dynamic_keyword_scale_is_idempotent(self):
         pair = resolve_font_pair(self.style.font_pair)
         self.assertAlmostEqual(self.style.editorial_scale, pair.highlight_scale * 1.12)
         resolved, _ = resolve_visual_config(self.video, self.style, self.layout)
@@ -352,7 +352,7 @@ class StyleV3Tests(unittest.TestCase):
                 self.assertTrue(config.behind_subject)
                 self.assertEqual(config.style, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC))
 
-    def test_v3_overlap_limit_rejects_new_collision_without_changing_legacy(self):
+    def test_dynamic_overlap_limit_rejects_new_collision_without_changing_legacy(self):
         metrics = {'head':0., 'person':.2041, 'object_foreground':0., 'clutter':.1, 'motion':.1}
         self.assertTrue(PlacementPlanner._anchor_safety(metrics)[0])
         self.assertFalse(PlacementPlanner._anchor_safety(metrics,.12)[0])

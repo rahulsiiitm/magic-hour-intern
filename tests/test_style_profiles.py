@@ -229,7 +229,7 @@ class StyleProfileTests(unittest.TestCase):
         self.assertEqual(metadata["requested_font_category"], "geometric-tech")
         self.assertEqual(metadata["resolved_font_category"], "editorial-sans")
 
-    def test_renderer_receives_resolved_category_pair_not_v3_default(self):
+    def test_renderer_receives_resolved_category_pair_not_dynamic_default(self):
         video = VideoInfo(720, 1280, 30, 2)
         base, _ = resolve_visual_config(
             video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig(),
@@ -244,7 +244,7 @@ class StyleProfileTests(unittest.TestCase):
         )
         self.assertNotEqual(renderer.style.font_path, str(FONT_REGISTRY["montserrat_bold"].path))
 
-    def test_no_category_preserves_legacy_v3_typography(self):
+    def test_no_category_preserves_legacy_dynamic_typography(self):
         style, _ = resolve_visual_config(
             VideoInfo(720, 1280, 30, 2),
             StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC),
