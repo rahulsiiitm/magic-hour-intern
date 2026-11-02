@@ -56,7 +56,7 @@ took Sara's colors by setting `scene_accent=True, character_colors=True`.
 | Character/scene accent color | `scene_accent`, `character_colors`, `scene_accent_band` | `palette/scene_accent.py`, `palette/character_colors.py` | Sara, Pastor, Redline |
 | Accent by spoken stress | `acoustic_phrase_stress` | `semantics/acoustic_phrase_stress.py` | Redline, Pastor |
 | Face-side placement | `face_side_placement`, `portrait_person_rescue` | `placement/placement.py` ([placement settings](PLACEMENT.md#template-placement-settings)) | Redline, Sara (rescue also Glow Script) |
-| Reading line | `reading_line_placement`, `reading_line_anchor`, `hold_position_per_shot`, `reading_line_bottom_inset`, `person_head_avoidance`, `portrait_full_safe_width` | `placement/placement.py`, `style/template_adaptation.py` | Sara Classic, Milo, Ezra, Glow Script, Pastor |
+| Reading line | `reading_line_placement`, `reading_line_anchor`, `hold_position_per_shot`, `reading_line_bottom_inset`, `focus_placement`, `person_head_avoidance`, `portrait_full_safe_width` | `placement/placement.py`, `style/template_adaptation.py` | Sara Classic, Milo, Ezra, Glow Script, Pastor |
 | Grammar composition beside the speaker | `landscape_face_side`, `portrait_face_side` | `style/template_adaptation.py` | Milo, Ezra, Glow Script, Pastor (portrait too: Glow Script) |
 | Behind-subject | `behind_subject_hero_only` | `placement/occlusion_policy.py` | Redline |
 | Final fit keeps authored word sizes | `sealed_word_sizes` | `planning/creative_plan_compiler.py` | Milo, Ezra, Pastor |
@@ -701,6 +701,9 @@ Recreates tscaps `templates/ezra` (MIT, commit 9a34f7e: `template.json`,
   The line is held (`hold_position_per_shot`, `reading_line_bottom_inset=.10`;
   founder 2026-10-31: no layout shift), so nearby captions start at exactly
   the same point; see [held reading line](PLACEMENT.md#held-reading-line).
+  Each shot's start goes beside its subject in clear space instead of the
+  fixed corner (`focus_placement`; founder 2026-10-31), taking a narrower
+  small-line wrap when needed; see [focus placement](PLACEMENT.md#focus-placement).
 - Motion: each word fades from .65 to 1 over 120 ms at its own spoken onset.
   The reference's 1.05 small-word scale and the big word's frame-wide slide
   are removed, so no entrance travel is reserved.

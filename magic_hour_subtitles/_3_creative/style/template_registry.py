@@ -62,6 +62,10 @@ class CaptionTemplateSpec:
     # then keep each shot's held position after the landscape face-side pass
     # unless its measured box conflicts (PlacementPlanner.hold_shot_placements).
     hold_position_per_shot: bool = False
+    # Reading line (top-anchored, left-pinned): each shot's start goes beside
+    # where the viewer looks (PlacementPlanner.focus_starts) instead of the
+    # fixed anchor, which stays the fallback for diffuse evidence.
+    focus_placement: bool = False
     # Reading line: minimum bottom inset (fraction of frame height) above the
     # platform's, with each block's visible ink below its box kept above it;
     # None keeps the platform safe area.
@@ -294,6 +298,8 @@ TEMPLATE_CATALOG["ezra"] = CaptionTemplateSpec(
     reading_line_placement=True, reading_line_anchor=("top", .55), reading_line_left=.06,
     # .10 matches the final 90% bottom safety margin, so nothing is nudged later.
     hold_position_per_shot=True, reading_line_bottom_inset=.10,
+    # Founder 2026-10-31: follow the video's focus, not a fixed corner.
+    focus_placement=True,
     hold_gap_seconds=1., frame_exact_export=True, keyframe_motion="ezra_entrance",
     motion=MotionStylePlan(caption_enter_enabled=False,
         caption_enter_scale_start=1., caption_enter_y_offset_ratio=0.,
