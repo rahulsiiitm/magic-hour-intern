@@ -32,7 +32,7 @@ import numpy as np
 
 from magic_hour_subtitles._3_creative.creative_plan_io import creative_plan_from_dict
 from magic_hour_subtitles._3_creative.placement.occlusion_policy import TemporalMaskProvider
-from magic_hour_subtitles._3_creative.style.readability import _relative_luma
+from magic_hour_subtitles._3_creative.style.readability import relative_luma
 from scripts.benchmark.utils import write_json
 
 
@@ -50,7 +50,7 @@ def card_box(lime, min_area=.01):
 
 
 def luma(rgb):
-    return np.dot(_relative_luma(rgb), (.2126, .7152, .0722))
+    return np.dot(relative_luma(rgb), (.2126, .7152, .0722))
 
 
 def estimated_occlusion(rgb, person):

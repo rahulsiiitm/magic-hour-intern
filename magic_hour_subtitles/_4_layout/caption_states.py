@@ -77,7 +77,7 @@ class CaptionStateBuilder:
 
                 is_anchored = getattr(engine.style, "speech_anchored_reveal", False)
                 if is_anchored:
-                    calibrated_intervals = engine._v3_speech_anchored_intervals(
+                    calibrated_intervals = engine._speech_anchored_intervals(
                         words, caption_end_bound, plans, plan_index,
                         min_duration=engine_motion_plan.minimum_state_duration_ms / 1000.0,
                         perceptual_offset_ms=engine_motion_plan.perceptual_word_offset_ms,
@@ -85,7 +85,7 @@ class CaptionStateBuilder:
                 else:
                     raw_delay = engine_motion_plan.word_reveal_delay_ms
                     delay = max(0.0, (raw_delay if raw_delay is not None else 0) / 1000.0)
-                    legacy_intervals = engine._v3_calibrated_intervals(
+                    legacy_intervals = engine._calibrated_intervals(
                         words, caption_end_bound, delay,
                         min_duration=engine_motion_plan.minimum_state_duration_ms / 1000.0,
                     )
@@ -329,7 +329,7 @@ class CaptionStateBuilder:
             result.append(SubtitleState(rendered, sub_start, sub_end, plan.style))
         return result
 
-    def _v3_calibrated_intervals(
+    def _calibrated_intervals(
         self,
         words: list[Word],
         caption_end_bound: float,
@@ -401,7 +401,7 @@ class CaptionStateBuilder:
             intervals.append((i, start, end, effective_delays[i], is_clamped[i]))
         return intervals
 
-    def _v3_speech_anchored_intervals(
+    def _speech_anchored_intervals(
         self,
         words: list[Word],
         caption_end_bound: float,

@@ -89,7 +89,7 @@ class CaptionGeometry:
                                row.primary_color))
         return tuple(decorations)
 
-    def _v3_vertical_bounds(self, plan):
+    def _dynamic_vertical_bounds(self, plan):
         from math import floor, ceil
         bounds = [measure_word(self.style, "Ayg", FontRole.PRIMARY, self.style.normal_scale).bbox]
         for index, token in enumerate(self._dynamic_display_tokens(plan)):
@@ -155,10 +155,10 @@ class CaptionGeometry:
         reserve_total = sum(reserve_font.getmetrics())
         vertical_padding = max(0, (reserve_total - normal_total) // 2)
         if self.style_behavior.is_dynamic:
-            top, _bottom, padding = self._v3_vertical_bounds(plan)
+            top, _bottom, padding = self._dynamic_vertical_bounds(plan)
             vertical_padding = padding - top
         elif self.style_behavior.is_polished:
-            top, _bottom, padding = self._v2_vertical_bounds(plan)
+            top, _bottom, padding = self._polished_vertical_bounds(plan)
             vertical_padding = padding - top
         positioned: list[tuple[int, RenderedWord]] = []
 
@@ -672,7 +672,7 @@ class CaptionGeometry:
         line_height += offset_room
         block_height = len(lines) * line_height
         if self.style_behavior.is_dynamic:
-            top, bottom, padding = self._v3_vertical_bounds(plan)
+            top, bottom, padding = self._dynamic_vertical_bounds(plan)
             ink_height = bottom - top
             line_gap_multiplier = (
                 self.composition_policy.line_gap_multiplier
@@ -687,7 +687,7 @@ class CaptionGeometry:
             if self.resolved_lines:
                 _offsets, block_height = self._resolved_row_geometry(plan, lines)
         elif self.style_behavior.is_polished:
-            top, bottom, padding = self._v2_vertical_bounds(plan)
+            top, bottom, padding = self._polished_vertical_bounds(plan)
             ink_height = bottom - top
             line_height = ink_height + max(1, round(self.style.font_size * POLISHED_STYLE_DEFAULTS.line_gap_frac))
             block_height = ink_height + (len(lines) - 1) * line_height + 2 * padding
@@ -869,7 +869,7 @@ class CaptionGeometry:
             ),
         )
 
-    def _v2_vertical_bounds(self, plan: CaptionPlan) -> tuple[int, int, int]:
+    def _polished_vertical_bounds(self, plan: CaptionPlan) -> tuple[int, int, int]:
         bounds = [self._dynamic_font(self.style.normal_scale).getbbox("Ayg|", anchor="ls")]
         for index, token in enumerate(self._dynamic_display_tokens(plan)):
             font = self._dynamic_font(self._dynamic_word_max_scale(plan, index),

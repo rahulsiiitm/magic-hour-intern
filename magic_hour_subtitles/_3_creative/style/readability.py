@@ -24,14 +24,16 @@ MAX_SUPPORT_BACKING_ALPHA = 205
 MIN_BLOCK_SUPPORT_FRACTION = 0.30
 
 
-def _relative_luma(values):
+def relative_luma(values):
+    """Linear-light sRGB channels (0-1) from 0-255 values; weight by Rec. 709 for luminance."""
     channel = np.asarray(values, dtype=float) / 255
     return np.where(channel <= .04045, channel / 12.92, ((channel + .055) / 1.055) ** 2.4)
 
 
-def _color_luma(color):
+def color_luma(color):
+    """WCAG relative luminance of a #RRGGBB color."""
     rgb = [int(color[i:i + 2], 16) for i in (1, 3, 5)]
-    return float(np.dot(_relative_luma(rgb), (.2126, .7152, .0722)))
+    return float(np.dot(relative_luma(rgb), (.2126, .7152, .0722)))
 
 
 def _local_pixels(frame, box, video):
@@ -51,15 +53,15 @@ def _measure_local_evidence(state, style, video, boxes, frame, policy):
         if not pixels.size:
             continue
         color = word.resolved_color or (style.highlight_color if word.font_role in (FontRole.HIGHLIGHT, FontRole.NUMERIC) else style.font_color)
-        foreground = _color_luma(color)
+        foreground = color_luma(color)
         # Existing dark backing already supplies separation; do not stack support.
         if style.backplate_enabled:
             pixels = pixels * (1 - style.backplate_alpha / 255) + int(style.backplate_color[1:3], 16) * style.backplate_alpha / 255
         if (word.resolved_blend_mode or style.text_blend_mode) == "difference":
             rgb = np.array([int(color[i:i + 2], 16) for i in (1, 3, 5)])
             # Existing gray-map evidence is a luminance proxy, not RGB inference.
-            foreground = _relative_luma(np.abs(pixels[:, None] - rgb)) @ np.array((.2126, .7152, .0722))
-        background = _relative_luma(pixels)
+            foreground = relative_luma(np.abs(pixels[:, None] - rgb)) @ np.array((.2126, .7152, .0722))
+        background = relative_luma(pixels)
         ratio = (np.maximum(foreground, background) + .05) / (np.minimum(foreground, background) + .05)
         samples.extend(pixels); contrasts.extend(ratio); colors.append(color)
     if not samples:
@@ -125,7 +127,7 @@ def apply_local_readability_support(
         poor_fraction = evidence["poor_contrast_fraction"]
         p10 = evidence["contrast_p10"]
         existing_dark_edge = (style.outline_width >= 1 and style.outline_alpha >= 200
-                              and _color_luma(style.outline_color) < .05
+                              and color_luma(style.outline_color) < .05
                               and all(not w.resolved_weight_boost or w.resolved_edge_alpha is not None
                                       for w in state.rendered_words))
         if style.text_blend_mode == "normal" and record["local_luma_p90"] < 135:
@@ -142,9 +144,9 @@ def apply_local_readability_support(
                 # identity forbids an edge. Final geometry approval budgets its
                 # padding; replay persists this resolved support unchanged.
                 background = float(np.percentile(samples, 90))
-                foreground = min(_color_luma(color) for color in colors)
+                foreground = min(color_luma(color) for color in colors)
                 alpha = next((a for a in range(1, MAX_SUPPORT_BACKING_ALPHA + 1)
-                    if (foreground + .05) / (float(_relative_luma(background*(1-a/255))) + .05)
+                    if (foreground + .05) / (float(relative_luma(background*(1-a/255))) + .05)
                     >= _contrast_target(state, style, policy)), MAX_SUPPORT_BACKING_ALPHA)
                 supported = replace(style,backplate_enabled=True,
                                     backplate_alpha=max(style.backplate_alpha,alpha))
@@ -162,12 +164,12 @@ def apply_local_readability_support(
         # Smallest opacity meeting the permitted contrast target against local
         # bright evidence. Bound both opacity and width; never change the hue.
         background = float(np.percentile(samples, 90))
-        foreground = (min(float(_relative_luma(np.abs(background - np.array([int(color[i:i + 2], 16)
+        foreground = (min(float(relative_luma(np.abs(background - np.array([int(color[i:i + 2], 16)
                          for i in (1, 3, 5)]))) @ np.array((.2126, .7152, .0722))) for color in colors)
                       if style.text_blend_mode == "difference"
-                      else min(_color_luma(color) for color in colors))
+                      else min(color_luma(color) for color in colors))
         alpha = next((a for a in range(1, MAX_SUPPORT_EDGE_ALPHA + 1)
-                      if (foreground + .05) / (float(_relative_luma(background * (1 - a / 255))) + .05)
+                      if (foreground + .05) / (float(relative_luma(background * (1 - a / 255))) + .05)
                       >= policy.target_contrast_ratio), MAX_SUPPORT_EDGE_ALPHA)
         width = 2 if poor_fraction >= .75 and p10 < 1.5 else 1
         supported = replace(style, outline_color="#000000", outline_width=max(style.outline_width, min(width, MAX_SUPPORT_EDGE_WIDTH)),

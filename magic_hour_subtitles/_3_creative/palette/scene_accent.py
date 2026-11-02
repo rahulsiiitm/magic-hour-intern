@@ -13,7 +13,7 @@ from dataclasses import replace
 
 import numpy as np
 
-from ..style.readability import _color_luma, _relative_luma
+from ..style.readability import color_luma, relative_luma
 
 # Frames decoded per shot and their working width (px).
 SAMPLES_PER_SHOT = 3
@@ -128,7 +128,7 @@ def _hex(rgb):
 
 
 def _contrast(color, luma):
-    a, b = _color_luma(color), luma
+    a, b = color_luma(color), luma
     return (max(a, b) + .05) / (min(a, b) + .05)
 
 
@@ -140,7 +140,7 @@ def _backdrop_luma(frames, band=CAPTION_BAND):
         h, w = rgb.shape[:2]
         band = rgb[int(top * h):max(int(top * h) + 1, int(bottom * h)),
                    int(left * w):max(int(left * w) + 1, int(right * w))].reshape(-1, 3)
-        values.append(float(np.median(_relative_luma(band) @ np.array((.2126, .7152, .0722)))))
+        values.append(float(np.median(relative_luma(band) @ np.array((.2126, .7152, .0722)))))
     return max(values)
 
 
