@@ -558,10 +558,6 @@ MOTION_PRESETS: Mapping[str, Callable[[], KeyframeMotionPlan]] = {
         rise_in("line", distance_em=0.25, from_opacity=0.65, duration_s=0.3),
         typewriter("word", targets="non_primary", window_fraction=0.35),
     ), "line_rise_typewriter"),
-    # Milo: a calm block fade, including breathing points; no lateral travel.
-    "milo_entrance": lambda: KeyframeMotionPlan((
-        fade_in("word", anchor="caption_start", from_opacity=.65, duration_s=.12),
-    ), "milo_entrance"),
     # Ezra: body and isolated word fade at their own spoken onsets.
     "ezra_entrance": lambda: KeyframeMotionPlan((
         fade_in("word", from_opacity=.65, duration_s=.12),

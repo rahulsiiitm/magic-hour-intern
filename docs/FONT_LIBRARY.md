@@ -4,7 +4,7 @@ The font registry contains 293 file-backed faces: 267 newly supplied files in 38
 family folders and 26 retained compatibility faces. `catalog.json` lists
 43 families, one folder each. Later additions: IM Fell English Regular (OFL, Igino Marini, from
 Google Fonts `google/fonts/ofl/imfellenglish`) for the Sara template; Lobster
-Regular (OFL, Pablo Impallari, from `google/fonts/ofl/lobster`) for Milo; Barlow
+Regular (OFL, Pablo Impallari, from `google/fonts/ofl/lobster`), added for the retired Milo draft; Barlow
 Condensed Bold (OFL, The Barlow Project Authors, Google Fonts static v1.408 from
 `google/fonts/ofl/barlowcondensed`) for Pastor headlines; Gaegu Regular (OFL,
 The Gaegu Project Authors / JIKJI SOFT, from `google/fonts/ofl/gaegu`, 3.1 MB

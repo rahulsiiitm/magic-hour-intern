@@ -65,7 +65,7 @@ Creative `style/` module map:
 | `template_registry.py` | Template identities, status lists and every per-template setting ([reusable settings](TEMPLATES.md#reusable-template-settings)) |
 | `caption_style_presets.py` | Font, color, shadow/glow and readability-device primitives per preset |
 | `template_adaptation.py` | Applying a template's settings to style, layout and caption plans |
-| `*_treatments.py` | One text grammar each (Redline kinetic, Pastor stressed headline, Milo anchor word, Ezra isolated word, Glow script word, Sara balanced rows, lime background cards) |
+| `*_treatments.py` | One text grammar each (Redline kinetic, Pastor stressed headline, Ezra isolated word, Glow script word, Sara balanced rows, lime background cards) |
 | `readability.py`, `visual_style_plan.py` | Bounded readability support and the video-wide visual style plan |
 | `platform_presets.py` | TikTok/Reels/Shorts platform defaults and safe areas |
 | `renderer_style_defaults.py` | Default style definitions per renderer mode (dynamic, editorial, polished) and caption-behavior defaults |
@@ -201,8 +201,8 @@ regions, cut-tail trimming and containment approval complete before
 `finalize_creative_plan` seals execution. `compose_creative_plan` executes those
 approved states through the normal compositor.
 
-Templates with keyframe motion (currently the experiments
-`milo`, `ezra` and `pastor`, see [TEMPLATES.md](TEMPLATES.md)) re-sample the layout
+Templates with keyframe motion (currently
+`ezra` and `pastor`, see [TEMPLATES.md](TEMPLATES.md)) re-sample the layout
 states with `_4_layout/keyframe_sampling.py` before contrast/readability approval,
 so approval and the sealed plan see the animated states. The overlay frame clock
 has one owner, `_5_render/compositor.py:overlay_frame_clock`; exact rational frame

@@ -112,7 +112,7 @@ color thresholds and remaining acceptance limits.
 - **Difference blend mode contract:** Words sealed with difference blending
   evaluate `$|Pixel_{video} - Pixel_{text}|$` directly in the FFmpeg filtergraph
   against decoded video frames, so they cannot be pre-rendered into a standalone
-  transparent alpha stream. No current template uses it; Milo plans saved
+  transparent alpha stream. No current template uses it; plans from the retired Milo draft saved
   before 2026-10-21 still replay with their sealed difference-blended anchors.
 
 ### Errors and progress
