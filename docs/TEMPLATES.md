@@ -20,7 +20,7 @@ for model routing and the expected diagnostics.
 | `glow_script` | VEED glow + script word recreation: white Inter Bold line with black halo bloom and legible Dancing Script Bold hero word | Final: revision 2 Dancing Script typography accepted and finalized |
 | `pastor` | Gill Sans Ultra Bold Condensed headlines on about one block in three, in the character/scene accent with yellow fallback, over white support; spoken-onset fades | Final: revision 5 (Gill Sans headlines, 2026-10-30; license pending) with Sara's character/scene accents (2026-10-31) |
 | `lime_card` | VEED lime card recreation: every caption on lime cards of one or two words behind the speaker, no subtitle line | Experiment, CLI only (`CLI_ONLY_TEMPLATE_IDS`): not in Studio or the HQ integration; founder review against the VEED export pending |
-| `lime_words` | VEED lime words recreation: each block's last word(s) in huge lime capitals behind the speaker, blurring into focus, under small white handwritten lead-in words; no card | Experiment, CLI only (`CLI_ONLY_TEMPLATE_IDS`); founder review against the VEED export pending |
+| `lime_words` | VEED lime words recreation: each block's last word(s) in huge lime capitals behind the speaker, rising out from behind their head, under small white handwritten lead-in words; no card | Experiment, CLI only (`CLI_ONLY_TEMPLATE_IDS`); founder review against the VEED export pending |
 
 Status vocabulary: **stable** describes the established conventional mode;
 **conditional** requires the stated review or content constraints; **draft** is
@@ -1010,13 +1010,16 @@ the lime card: `LIME_WORDS` is another `BackgroundCardStyle`; preset
 - Head-anchored placement as the lime card (above), with the big words'
   bottom 25% able to tuck behind the head and their top at least 14% below
   the frame top, which leaves room for the lead-in line above them.
-- Entry (`rise`): each big word appears at its own onset 0.25 em low and
-  transparent, and rises into place as it fades in over 0.15 s (five frames
-  at 30 fps, quadratic ease-out, so no frame's opacity step exceeds 0.4).
-  Behind the speaker it emerges from behind their head. The founder found
-  VEED's blur-in flashing; the rise replaces it. Rising words carry their
-  opacity and y offset on the rendered word, so the compositor needs no
-  extra state. The block cuts out at its end.
+- Entry (`rise`), emerging from behind the head: each big word appears at its
+  own onset 0.6 em low, which with the head-anchored line puts nearly all of
+  it below the head top, so the person matte hides it, and rises into place
+  over 0.25 s with a cubic ease-out; the speaker's outline reveals it as it
+  comes out from behind them. The parts beside the head fade in linearly,
+  fully opaque after 45% of the rise (`CardMotion.fade_share`), so nothing pops
+  in and no frame's opacity step exceeds 0.4 at 24 fps or more. No blur: the founder
+  found VEED's blur-in flashing. Rising words carry their opacity and y offset
+  on the rendered word, so the compositor needs no extra state. Lead-in words
+  never move. The block cuts out at its end.
 - Lead-in: Gaegu Regular (OFL 1.1, bundled for this template; the closest
   match to VEED's rounded felt-tip hand among the candidates compared), white,
   4.1% of the frame height, baseline 1.7% of the height above

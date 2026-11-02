@@ -87,14 +87,17 @@ class CardLayout:
 @dataclass(frozen=True)
 class CardMotion:
     """Card entry: "wipe" (ghost text, then the rectangle wipes in), "cut" or
-    "rise" (each word at its onset, rising ``rise_em`` into place as it fades in)."""
+    "rise" (each word at its onset, rising ``rise_em`` into place with a cubic
+    ease-out over ``rise_seconds``; it is fully opaque after ``fade_share`` of
+    the rise, so a start low behind the head is revealed by the person matte)."""
 
     kind: str = "wipe"
     delay_seconds: float = .15
     wipe_seconds: float = 4 / 30
     slide_ratio: float = .058
-    rise_seconds: float = .15
-    rise_em: float = .25
+    rise_seconds: float = .25
+    rise_em: float = .6
+    fade_share: float = .45
 
 
 @dataclass(frozen=True)
@@ -472,9 +475,10 @@ def _rise_frames(choice, geometry, fps, motion: CardMotion):
     """(start, end, None, shown) segments; shown maps word index (big words,
     then lead-in) to its (opacity, y offset px), (1, 0) once in place.
 
-    A blur-in read as flashing in founder review; rising from below lets a
-    word behind the speaker emerge from behind their head. The quadratic
-    ease-out keeps every frame's opacity step under 0.4."""
+    A blur-in read as flashing in founder review; rising from low behind the
+    head lets the person matte reveal the word as it comes out from behind
+    them. The parts beside the head fade in linearly over ``fade_share`` of the
+    rise, so from 24 fps up no frame's opacity step exceeds 0.4."""
     frame = 1 / max(1., fps)
     steps = max(1, ceil(motion.rise_seconds * fps - 1e-6))
     rise = motion.rise_em * geometry.font_px
@@ -492,8 +496,9 @@ def _rise_frames(choice, geometry, fps, motion: CardMotion):
             if onset > a + 1e-6:
                 continue
             step = int((a - onset) / frame + 1e-6)
-            progress = 1 - (1 - min(1., (step + 1) / steps)) ** 2 if index < big else 1.
-            shown[index] = (round(progress, 3), round(rise * (1 - progress)))
+            time = min(1., (step + 1) / steps) if index < big else 1.
+            opacity = min(1., time / motion.fade_share) if motion.fade_share > 0 else 1.
+            shown[index] = (round(opacity, 3), round(rise * (1 - time) ** 3))
         segments.append((a, b, None, shown))
     return segments
 
