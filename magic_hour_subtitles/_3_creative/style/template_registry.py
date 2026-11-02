@@ -409,8 +409,9 @@ CLI_ONLY_TEMPLATE_IDS = ("lime_card", "lime_words")
 TEMPLATE_CATALOG["normal-subtitle"] = replace(TEMPLATE_CATALOG["normal-subtitle"], label="Normal", version=2,
                                               font_height_ratio=.05, landscape_font_height_ratio=.067)
 
-# Every manual template the CLI offers.
-MANUAL_TEMPLATE_IDS = ("redline_kinetic", "sara", "ezra", "glow_script", "pastor")
+# Every manual template the CLI offers: the status lists above are the one
+# place a template's product status is declared.
+MANUAL_TEMPLATE_IDS = (*FINAL_TEMPLATE_IDS, *DRAFT_TEMPLATE_IDS)
 
 FALLBACK_TEMPLATE_ID = "normal-subtitle"
 

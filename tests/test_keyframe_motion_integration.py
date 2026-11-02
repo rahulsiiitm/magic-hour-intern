@@ -49,7 +49,7 @@ def test_motion_padding_covers_the_template_preset():
     assert left == right == 25 and top == bottom == 12
 
 
-def test_only_experimental_templates_carry_keyframe_motion():
+def test_only_listed_templates_carry_keyframe_motion():
     # Redline, Sara, Normal and the lime experiments keep their layout reveal.
     assert all(spec.keyframe_motion is None for key, spec in TEMPLATE_CATALOG.items()
                if key not in ('ezra', 'glow_script', 'pastor'))

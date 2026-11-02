@@ -125,6 +125,37 @@ to `normal-subtitle`. Approved plans replay resolved decisions independently of
 the catalog. Do not remap serialized legacy style values to current designs:
 their appearance can differ.
 
+## Adding a template
+
+Reuse before you build: most behavior is a [reusable setting](#reusable-template-settings),
+so a new template is usually a preset plus a spec. In order:
+
+1. **Fonts.** Add each new family under `assets/fonts/` with its license
+   ([FONT_LIBRARY.md](FONT_LIBRARY.md)). A README marked `LICENSE STATUS: PENDING`
+   keeps the family out of built packages.
+2. **Style preset.** Add a `CaptionStylePresetName` member and its
+   `CAPTION_STYLE_PRESETS` entry in `style/caption_style_presets.py`, then
+   extend the preset snapshot in `tests/test_caption_style_presets.py`.
+3. **Spec.** Add `TEMPLATE_CATALOG["<id>"] = CaptionTemplateSpec(...)` in
+   `style/template_registry.py`, turning on existing settings. Use at most one
+   text grammar.
+4. **Status.** Add the id to exactly one of `FINAL_TEMPLATE_IDS`,
+   `DRAFT_TEMPLATE_IDS` or `CLI_ONLY_TEMPLATE_IDS`. `MANUAL_TEMPLATE_IDS` and
+   the CLI choices follow from these lists.
+5. **New text grammar (only if none fits).** Add `style/<grammar>_treatments.py`,
+   a setting on `CaptionTemplateSpec`, and its branches in
+   `style/template_adaptation.py`.
+6. **Keyframe motion (optional).** Add a preset to `MOTION_PRESETS` in
+   `motion/keyframe_motion.py` and name it in `keyframe_motion`.
+7. **Showcase clip.** Map the id to an `assets/inputs/` clip in
+   `scripts/showcase/run_founder_showcase.py`.
+8. **Docs.** Add a catalog row above and a section for the template.
+9. **Verify.** Add `tests/test_<id>.py`, then run
+   `python -m pytest -q tests/test_template_registry.py` (its
+   `test_every_template_is_fully_wired` names any missing step), the
+   template smoke (`python -m scripts.diagnostics.template_smoke`, which covers
+   every catalog template automatically) and the full suite.
+
 ## Redline production typography, placement and focus
 
 Redline places captions beside the speaker on the side they face, at lip
