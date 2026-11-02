@@ -1,8 +1,8 @@
 # Bundled font library
 
 The font registry contains 293 file-backed faces: 267 newly supplied files in 38
-family folders and 26 retained compatibility faces. Across both sets there are
-45 families. Later additions: IM Fell English Regular (OFL, Igino Marini, from
+family folders and 26 retained compatibility faces. `catalog.json` lists
+43 families, one folder each. Later additions: IM Fell English Regular (OFL, Igino Marini, from
 Google Fonts `google/fonts/ofl/imfellenglish`) for the Sara template; Lobster
 Regular (OFL, Pablo Impallari, from `google/fonts/ofl/lobster`) for Milo; Barlow
 Condensed Bold (OFL, The Barlow Project Authors, Google Fonts static v1.408 from
@@ -62,5 +62,16 @@ the additional character specimen is measured using the shared typography tools.
 - Individual previews are generated for every face; contact sheets were sampled
   visually. Optical compensation has not been manually calibrated for new fonts.
 
-Chewy and Permanent Marker carry Apache 2.0 licenses; remaining bundled faces
-carry OFL 1.1. License files are retained with the assets.
+## Licenses and packaging
+
+Chewy and Permanent Marker carry Apache 2.0 licenses. Two faces are proprietary
+Monotype software: Helvetica Now Display ExtraBold (the owner confirmed
+bundling and server-side rendering under their Monotype agreement) and Gill
+Sans Ultra Bold Condensed (Pastor headlines; license **pending**). The
+remaining faces carry OFL 1.1. License files are retained with the assets.
+
+A family whose README contains `LICENSE STATUS: PENDING` stays in the source
+checkout for development but is left out of the sdist and wheel (`setup.py`,
+`MANIFEST.in`). Today that is Gill Sans, so an installed package cannot run
+Pastor: selecting it raises `FileNotFoundError` naming the missing font. When
+the license is in place, record it in that README and remove the marker.
