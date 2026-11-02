@@ -119,6 +119,10 @@ class BackgroundCardStyle:
     matte_backend: str = "sam2"
     text_case: str = "lower"  # "lower", "upper" or "as_spoken"
     lead_in: LeadInText | None = None
+    # Outline ghost: a stroke-only copy of each behind word in front of the
+    # person, this share of the font size wide, so hidden letters stay traced
+    # (solid fill behind, outline in front). None: no front copy.
+    front_outline_em: float | None = None
 
 
 # VEED's lime card, measured frame by frame on its two exports. Landscape
@@ -143,7 +147,7 @@ LIME_WORDS = BackgroundCardStyle(
                       anchor_share=0., ink_fill=1., pad_x_em=0., align="left", word_space_em=.3,
                       # The lead-in line (4.1% + 1.7% gap) sits above the big type.
                       head_tuck_share=.25, top_margin_ratio=.14),
-    motion=CardMotion(kind="rise"), text_case="upper",
+    motion=CardMotion(kind="rise"), text_case="upper", front_outline_em=.012,
     lead_in=LeadInText(font_key="library_gaegu_gaegu_regular", color="#FFFFFF",
                        height_ratio=.041, gap_ratio=.017))
 
@@ -572,5 +576,8 @@ def _splice_cards(states, cards, card, style, video, fps):
             block = dict(start=choice.start, end=choice.end,
                          mode="BEHIND_SUBJECT" if behind else "FOREGROUND",
                          states=tuple(rows), card_states=tuple(card_rows))
+            if behind and card.front_outline_em:
+                block["front_outline"] = (max(2, round(card.front_outline_em * geometry.font_px)),
+                                          card.text_color)
             blocks.append(block)
     return result, blocks

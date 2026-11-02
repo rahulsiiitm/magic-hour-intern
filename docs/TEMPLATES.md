@@ -1006,6 +1006,13 @@ the lime card: `LIME_WORDS` is another `BackgroundCardStyle`; preset
   huge, "CELEBRATING" smaller); words 0.3 em apart. VEED lets "A NEGATIVE" run
   off the right edge; here the group always fits. Landscape (no VEED
   reference): ink top at 12%, at most 30% of the height.
+- Outline ghost (`BackgroundCardStyle.front_outline_em`, 1.2% of the font
+  size, at least 2 px): behind the speaker, each big word also gets a
+  stroke-only lime copy in front of them, so letters their head hides stay
+  traced (solid fill behind, outline in front, as in Adobe's Premiere
+  "outline text" effect). The block's `front_outline` (width px, colour)
+  carries it to the compositor; the ring is the stroked word minus its fill,
+  so it never paints over visible letters. Not drawn in front-only renders.
 - Head-anchored placement as the lime card (above), with the big words'
   bottom 25% able to tuck behind the head and their top at least 14% below
   the frame top, which leaves room for the lead-in line above them.
