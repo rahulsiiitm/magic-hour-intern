@@ -168,13 +168,15 @@ class CreativePlan:
     final_fingerprint: str | None = field(default=None, repr=False, compare=False)
     # The payload is parsed (and each font hash-checked) once per plan; every
     # read builds fresh objects from that parse, so callers stay detached.
-    _parsed_execution: tuple[dict[str, Any], dict[str, str]] | None = field(
+    # Parsed JSON only: font assets are re-verified on every read, so a font
+    # changed after the first replay is still rejected.
+    _parsed_execution: dict[str, Any] | None = field(
         default=None, init=False, repr=False, compare=False)
 
-    def _execution_parse(self) -> tuple[dict[str, Any], dict[str, str]]:
+    def _execution_parse(self) -> dict[str, Any]:
         if self._parsed_execution is None:
             import json
-            object.__setattr__(self, "_parsed_execution", (json.loads(self.execution_payload), {}))
+            object.__setattr__(self, "_parsed_execution", json.loads(self.execution_payload))
         return self._parsed_execution
 
     @property
@@ -182,15 +184,13 @@ class CreativePlan:
         if self.execution_payload is None:
             return {}
         from magic_hour_subtitles._3_creative.creative_plan_io import _execution_decode
-        raw, assets = self._execution_parse()
-        return _execution_decode(raw, assets)
+        return _execution_decode(self._execution_parse())
 
     def _execution_value(self, key: str, default: Any = None) -> Any:
-        if self.execution_payload is None or key not in self._execution_parse()[0]:
+        if self.execution_payload is None or key not in self._execution_parse():
             return default
         from magic_hour_subtitles._3_creative.creative_plan_io import _execution_decode
-        raw, assets = self._execution_parse()
-        return _execution_decode(raw[key], assets)
+        return _execution_decode(self._execution_parse()[key])
 
     @property
     def approved_states(self):

@@ -113,7 +113,8 @@ def snapshot(output: Path, render: bool) -> dict:
             key = f'{source_id}/{template_id}'
             results[key] = dict(frame_sha256=hashes,state_sha256=hashlib.sha256(repr(replay).encode()).hexdigest(),states=len(replay),replay='passed')
             if render:
-                with mock.patch('magic_hour_subtitles._1_understanding.person_matte.DensePersonMatte', MockPersonMatte):
+                # The mock matte needs no weights, so replay's weights check is skipped too.
+                with mock.patch('magic_hour_subtitles._1_understanding.person_matte.DensePersonMatte', MockPersonMatte),                      mock.patch('magic_hour_subtitles._1_understanding.person_matte.missing_matte_weights', lambda backend: []):
                     exported = render_from_creative_plan(plan_path,clip,output/f'{source_id}-{template_id}-render.mp4',video_info=video)
                 exported_info = get_video_info(exported)
                 assert (exported_info.width,exported_info.height) == (video.width,video.height)

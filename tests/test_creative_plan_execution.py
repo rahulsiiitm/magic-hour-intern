@@ -172,3 +172,13 @@ def test_execution_payload_decodes_once_and_reads_stay_detached(tmp_path, monkey
     assert final.approved_states[0].start != -99.
     assert "injected" not in final.execution_compositor
     assert replace(final, template_id=final.template_id)._parsed_execution is None
+
+
+def test_font_changed_after_a_replay_is_rejected_on_the_next_read(tmp_path, monkeypatch):
+    from magic_hour_subtitles._0_media import identity
+    from magic_hour_subtitles._3_creative.creative_plan_io import MissingCreativePlanAssetError
+    loaded, _source, _video = _sealed_matte_plan(tmp_path, "yolo")
+    assert loaded.approved_states and loaded.execution_style
+    monkeypatch.setattr(identity, "media_sha256", lambda path: "changed")
+    with pytest.raises(MissingCreativePlanAssetError, match="font content changed"):
+        loaded.execution_style
