@@ -38,10 +38,9 @@ python -m scripts.diagnostics.template_smoke --output benchmarks/generated/templ
 python -m scripts.diagnostics.template_smoke --output benchmarks/generated/template-after --compare benchmarks/generated/template-before/snapshot.json --render
 ```
 
-Provider unit tests mock HTTP and never require cloud credentials. To opt into
-the live Gemini integration test, configure `GEMINI_API_KEY` or `GOOGLE_API_KEY`
-and run `$env:RUN_LIVE_GEMINI_TESTS="1"; python -m pytest -q tests/test_gemini_provider.py`.
-Leave that variable unset for ordinary offline runs.
+Provider unit tests mock HTTP and never require cloud credentials. To check a
+live Gemini call, configure `GEMINI_API_KEY` or `GOOGLE_API_KEY` and run the
+template audit below without `--skip-gemini`.
 
 `python -m scripts.benchmark.benchmark_llm_providers` is an opt-in cloud
 emphasis probe. It compares the production text-only prominence selector,
