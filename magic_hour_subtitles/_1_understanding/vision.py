@@ -401,33 +401,6 @@ def _scaled_size(width: int, height: int, long_side: int) -> tuple[int, int]:
     return max(1, int(round(width * scale))), max(1, int(round(height * scale)))
 
 
-def _combined_foreground_masks(
-    result,
-    width: int,
-    height: int,
-    person_dilation: int,
-    foreground_class_ids: set[int],
-    min_area_ratio: float,
-    cv2,
-    np,
-):
-    """Split one YOLO result into person-only and useful-foreground unions (legacy 4-tuple)."""
-    person, foreground, confidence, foreground_type, _product, _boxes = (
-        _extract_foreground_and_products(
-            result,
-            width,
-            height,
-            person_dilation,
-            foreground_class_ids,
-            set(),
-            min_area_ratio,
-            cv2,
-            np,
-        )
-    )
-    return person, foreground, confidence, foreground_type
-
-
 def _extract_foreground_and_products(
     result,
     width: int,

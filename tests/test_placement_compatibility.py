@@ -119,7 +119,7 @@ def test_measurement_has_no_acquisition_selection_or_repair(scene):
         'magic_hour_subtitles._2_speech.transcription.transcribe',
         'magic_hour_subtitles._1_understanding.analysis_cache.AnalysisCache.write',
         'magic_hour_subtitles._3_creative.placement.placement.PlacementPlanner.plan',
-        'magic_hour_subtitles.core.pipeline_support._enforce_bottom_safe_margin',
+        'magic_hour_subtitles.pipeline_support._enforce_bottom_safe_margin',
     ]
     with ExitStack() as stack:
         spies = [stack.enter_context(patch(target, side_effect=AssertionError(target)))
