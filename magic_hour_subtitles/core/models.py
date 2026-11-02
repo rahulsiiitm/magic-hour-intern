@@ -762,8 +762,6 @@ class PipelineConfig:
     # User-facing mode: CREATIVE (default) preserves all existing behaviour;
     # NORMAL forces fixed bottom-center-safe and body-only rendering.
     subtitle_mode: SubtitleMode | str = "creative"
-    # Stage 2 shadow execution: compile CreativePlan alongside runtime and verify equivalence
-    creative_plan_shadow: bool = False
     # Placement choice for a template with both face-side and reading-line
     # placement (CaptionTemplateSpec.face_side_placement and
     # reading_line_placement; Sara). None resolves to face-side for automatic

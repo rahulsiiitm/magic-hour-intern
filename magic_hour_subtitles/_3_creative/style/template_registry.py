@@ -8,6 +8,7 @@ from .caption_style_presets import (CaptionStylePresetName, CaptionStylePreset, 
 from .keyword_card_treatments import LIME_CARD, LIME_WORDS, BackgroundCardStyle
 from magic_hour_subtitles._4_layout.caption_composition import CaptionCompositionPolicy
 from ..palette.palette_registry import PaletteId
+from ..typography.typography import FONT_REGISTRY
 from ..motion.motion_style_plan import MotionStylePlan, MotionProvenance
 from .content_style_policies import PlacementPolicyType
 from ..._1_understanding.content_profile import ContentStyleProfile
@@ -36,8 +37,6 @@ class CaptionTemplateSpec:
     max_lines: int | None = None
     default_placement: PlacementPolicyType | None = None
     emphasis_threshold: float | None = None
-    emphasis_fraction: float = 1.0
-    emphasis_gap_seconds: float = 0.0
     preferred_regions: tuple[str, ...] = ()
     # Redline's kinetic support/hero text grammar and its subject-pocket fit
     # (style.redline_treatments). Placement is face_side_placement.
@@ -62,6 +61,10 @@ class CaptionTemplateSpec:
     # then keep each shot's held position after the landscape face-side pass
     # unless its measured box conflicts (PlacementPlanner.hold_shot_placements).
     hold_position_per_shot: bool = False
+    # Reading line (top-anchored, left-pinned): each shot's start goes beside
+    # where the viewer looks (PlacementPlanner.focus_starts) instead of the
+    # fixed anchor, which stays the fallback for diffuse evidence.
+    focus_placement: bool = False
     # Reading line: minimum bottom inset (fraction of frame height) above the
     # platform's, with each block's visible ink below its box kept above it;
     # None keeps the platform safe area.
@@ -208,8 +211,7 @@ TEMPLATE_CATALOG["redline_kinetic"] = CaptionTemplateSpec(
     frame_exact_export=True,
     release_hanging_words=True, max_block_words=4,
     weak_boundary_words=SPOKEN_WEAK_BOUNDARY_WORDS,
-    emphasis_threshold=7., emphasis_fraction=.5,
-    emphasis_gap_seconds=1.0,
+    emphasis_threshold=7.,
     motion=MotionStylePlan(caption_enter_enabled=False,
         caption_enter_scale_start=1., caption_enter_y_offset_ratio=0.,
         word_reveal_duration_ms=40., highlight_reveal_duration_ms=90.,
@@ -236,7 +238,7 @@ TEMPLATE_CATALOG["sara"] = CaptionTemplateSpec(
     face_side_placement=True, portrait_person_rescue=True,
     frame_exact_export=True,
     block_readability=True, bright_backdrop_shadow=True,
-    emphasis_threshold=11., emphasis_fraction=.5, emphasis_gap_seconds=0.,
+    emphasis_threshold=11.,
     motion=MotionStylePlan(caption_enter_enabled=False,
         caption_enter_scale_start=1., caption_enter_y_offset_ratio=0.,
         word_reveal_duration_ms=160., highlight_reveal_duration_ms=160.,
@@ -294,6 +296,8 @@ TEMPLATE_CATALOG["ezra"] = CaptionTemplateSpec(
     reading_line_placement=True, reading_line_anchor=("top", .55), reading_line_left=.06,
     # .10 matches the final 90% bottom safety margin, so nothing is nudged later.
     hold_position_per_shot=True, reading_line_bottom_inset=.10,
+    # Founder 2026-10-31: follow the video's focus, not a fixed corner.
+    focus_placement=True,
     hold_gap_seconds=1., frame_exact_export=True, keyframe_motion="ezra_entrance",
     motion=MotionStylePlan(caption_enter_enabled=False,
         caption_enter_scale_start=1., caption_enter_y_offset_ratio=0.,
@@ -311,7 +315,7 @@ TEMPLATE_CATALOG["pastor"] = CaptionTemplateSpec(
     version=5, listed=True, palette_id=PaletteId.PASTOR_YELLOW, max_lines=3,
     # Redline's spoken block boundaries and emphasis cadence.
     release_hanging_words=True, max_block_words=4, weak_boundary_words=SPOKEN_WEAK_BOUNDARY_WORDS,
-    emphasis_threshold=7., emphasis_fraction=.5, emphasis_gap_seconds=1.,
+    emphasis_threshold=7.,
     frame_exact_export=True,
     # Natural word spacing; opacity-only motion cannot collide on overshoot.
     composition=CaptionCompositionPolicy(word_spacing_multiplier=1.),
@@ -403,7 +407,7 @@ TEMPLATE_CATALOG["lime_card"] = CaptionTemplateSpec(
     composition=CaptionCompositionPolicy(caption_width_ratio=.85),
     reading_line_placement=True, reading_line_anchor=("bottom", .95), hold_gap_seconds=.6,
     background_card=LIME_CARD,
-    emphasis_threshold=float("inf"), emphasis_fraction=0.,
+    emphasis_threshold=float("inf"),
     motion=MotionStylePlan(caption_enter_enabled=False,
         caption_enter_scale_start=1., caption_enter_y_offset_ratio=0.,
         word_reveal_duration_ms=0., highlight_reveal_duration_ms=0.,
@@ -454,6 +458,22 @@ class TemplateSelection:
         return TEMPLATE_CATALOG[self.template_id]
 
 
+def _require_template_fonts(spec: CaptionTemplateSpec) -> None:
+    """Fail clearly when a template's font is not installed.
+
+    Distributions leave out font families whose license is pending (setup.py),
+    so a requested template that needs one stops here instead of in rendering.
+    """
+    for key in (spec.preset.primary_font, spec.preset.hero_font):
+        font = FONT_REGISTRY.get(key)
+        if font is None or not font.path.is_file():
+            where = font.path if font is not None else "the font registry"
+            raise FileNotFoundError(
+                f"Template {spec.template_id!r} needs font {key!r}, which is not installed ({where}). "
+                "Packaged builds exclude fonts whose license is pending; see docs/FONT_LIBRARY.md."
+            )
+
+
 def resolve_production_template(
     profile: ContentStyleProfile | None = None,
     *,
@@ -472,10 +492,13 @@ def resolve_production_template(
         key = requested.value if isinstance(requested, CaptionStylePresetName) else requested
         spec = TEMPLATE_CATALOG.get(key)
         if spec is not None:
+            _require_template_fonts(spec)
             return TemplateSelection(spec.template_id, spec.preset.name, spec.version,
                                      ("selection:explicit" if explicit_template is not None else "selection:auto",),
                                      source="manual" if explicit_template is not None else "automatic")
         return TemplateSelection(FALLBACK_TEMPLATE_ID, CaptionStylePresetName.NORMAL_SUBTITLE,
-                                 TEMPLATE_REGISTRY_VERSION, ("fallback:unknown-template",), True, "fallback")
+                                 TEMPLATE_CATALOG[FALLBACK_TEMPLATE_ID].version, ("fallback:unknown-template",),
+                                 True, "fallback")
     return TemplateSelection(FALLBACK_TEMPLATE_ID, CaptionStylePresetName.NORMAL_SUBTITLE,
-                             TEMPLATE_REGISTRY_VERSION, ("fallback:no-selection",), True, "fallback")
+                             TEMPLATE_CATALOG[FALLBACK_TEMPLATE_ID].version, ("fallback:no-selection",),
+                             True, "fallback")

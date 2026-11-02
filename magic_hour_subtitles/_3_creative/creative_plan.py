@@ -166,38 +166,55 @@ class CreativePlan:
     source_sha256: str | None = None
     execution_payload: bytes | None = field(default=None, repr=False)
     final_fingerprint: str | None = field(default=None, repr=False, compare=False)
+    # The payload is parsed (and each font hash-checked) once per plan; every
+    # read builds fresh objects from that parse, so callers stay detached.
+    _parsed_execution: tuple[dict[str, Any], dict[str, str]] | None = field(
+        default=None, init=False, repr=False, compare=False)
+
+    def _execution_parse(self) -> tuple[dict[str, Any], dict[str, str]]:
+        if self._parsed_execution is None:
+            import json
+            object.__setattr__(self, "_parsed_execution", (json.loads(self.execution_payload), {}))
+        return self._parsed_execution
 
     @property
     def execution_data(self) -> dict[str, Any]:
         if self.execution_payload is None:
             return {}
-        import json
         from magic_hour_subtitles._3_creative.creative_plan_io import _execution_decode
-        return _execution_decode(json.loads(self.execution_payload))
+        raw, assets = self._execution_parse()
+        return _execution_decode(raw, assets)
+
+    def _execution_value(self, key: str, default: Any = None) -> Any:
+        if self.execution_payload is None or key not in self._execution_parse()[0]:
+            return default
+        from magic_hour_subtitles._3_creative.creative_plan_io import _execution_decode
+        raw, assets = self._execution_parse()
+        return _execution_decode(raw[key], assets)
 
     @property
     def approved_states(self):
-        return self.execution_data.get("approved_states")
+        return self._execution_value("approved_states")
 
     @property
     def execution_style(self):
-        return self.execution_data.get("execution_style")
+        return self._execution_value("execution_style")
 
     @property
     def execution_layout(self):
-        return self.execution_data.get("execution_layout")
+        return self._execution_value("execution_layout")
 
     @property
     def execution_video_info(self):
-        return self.execution_data.get("execution_video_info")
+        return self._execution_value("execution_video_info")
 
     @property
     def execution_compositor(self):
-        return self.execution_data.get("execution_compositor", {})
+        return self._execution_value("execution_compositor", {})
 
     @property
     def execution_safety(self):
-        return self.execution_data.get("execution_safety", {})
+        return self._execution_value("execution_safety", {})
 
     def __post_init__(self) -> None:
         if not isinstance(self.captions, tuple):

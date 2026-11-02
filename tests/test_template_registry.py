@@ -76,6 +76,13 @@ def test_invalid_or_missing_template_has_deterministic_fallback(kwargs):
     assert first == resolve_production_template(**kwargs)
     assert first.template_id == "normal-subtitle"
     assert first.fallback
+    assert first.version == TEMPLATE_CATALOG["normal-subtitle"].version == first.template.version
+
+
+def test_package_exposes_placement_policy_module():
+    import magic_hour_subtitles._3_creative as creative
+    from magic_hour_subtitles._3_creative.placement import placement_policy
+    assert creative.placement_policy is placement_policy
 
 
 def test_every_manual_template_has_a_label_and_one_face_side_planner():

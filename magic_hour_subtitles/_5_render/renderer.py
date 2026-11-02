@@ -11,6 +11,7 @@ from pathlib import Path
 from dataclasses import replace
 from functools import partial
 
+import numpy as np
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 from .._3_creative.style.style_behavior import resolve_style_behavior
 from .._3_creative.style.renderer_style_defaults import resolve_style_fonts
@@ -112,13 +113,16 @@ class SubtitleRenderer:
         return img
 
     def render_headline_layers(self, state: SubtitleState, headline_indices,
-                               card_indices=()) -> tuple[Image.Image, Image.Image]:
+                               card_indices=(), front_outline=None) -> tuple[Image.Image, Image.Image]:
         """Finish all headline drawing on one RGBA layer; support is independent.
 
         Membership is sealed by planning. This executor does not select roles.
         All decorations belong to the headline; no glyph pass follows masking.
         ``card_indices`` words are drawn flat (no shadow, glow, outline or
         backplate) over their layer's other words, as type printed on a card.
+        ``front_outline`` (width px, colour) adds a stroke-only copy of each
+        headline card word to the front layer, so letters the person hides
+        stay traced in front of them.
         """
         indices = set(headline_indices)
         card = set(card_indices)
@@ -140,7 +144,19 @@ class SubtitleRenderer:
                         background_color=None, decoration_lines=(), rendered_words=flat)))
                 return image
             everything = set(range(len(state.rendered_words)))
-            return layer(indices, True), layer(everything - indices, False)
+            front = layer(everything - indices, False)
+            ghosts = [state.rendered_words[i] for i in sorted(indices & card)]
+            if front_outline and ghosts:
+                width, color = front_outline
+                plain = replace(state, visual_style=flat_style, background_color=None, decoration_lines=(),
+                                rendered_words=ghosts)
+                inner = np.asarray(self.render(plain))[..., 3].astype(np.int16)
+                outer = np.asarray(self.render(replace(plain, visual_style=replace(
+                    flat_style, outline_width=width, outline_alpha=255))))[..., 3].astype(np.int16)
+                ring = Image.new("RGBA", front.size, _hex_to_rgba(color))
+                ring.putalpha(Image.fromarray(np.clip(outer - inner, 0, 255).astype(np.uint8)))
+                front = Image.alpha_composite(ring, front)
+            return layer(indices, True), front
         headline = self.render(replace(state, background_color=None,
             rendered_words=[w for i,w in enumerate(state.rendered_words) if i in indices]))
         support = self.render(replace(state, decoration_lines=(),

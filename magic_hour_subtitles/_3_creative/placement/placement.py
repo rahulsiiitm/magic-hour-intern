@@ -101,6 +101,29 @@ READING_LINE_RETURN_BLOCKS = 2
 # of frame height of the previous block's keeps the previous edge when clear,
 # even across a cut, so nearby captions never shift by a few pixels.
 READING_LINE_SAME_START = .05
+# Focus placement: per shot, the line's start goes beside where the viewer
+# looks. The subject is what BiRefNet segments in a few frames per shot
+# (``subject_maps``: characters and the objects they use, also in drawings),
+# plus confident faces and detected people, foreground or products; it is
+# widened by FOCUS_SUBJECT_MARGIN of the width and averaged onto a grid
+# FOCUS_GRID cells wide. Focus weights: faces, then people, then the rest.
+FOCUS_WEIGHTS = dict(face=3., person=2., subject=1.5, foreground=1.)
+FOCUS_SUBJECT_MARGIN = .015
+FOCUS_GRID = 192
+# Candidate starts every this share of the frame. A candidate may cover at
+# most this mean share of subject cells; among those, the cost is its
+# centre's distance from the focus centre plus, weighted, its start's
+# distance from the previous shot's start (in frame diagonals). Without a
+# clear candidate the least-covering one wins.
+FOCUS_STEP = .02
+FOCUS_MAX_COVER = .02
+FOCUS_HOLD_WEIGHT = .5
+# The previous shot's start stays while it is clear and its centre is at most
+# this much (frame diagonals) farther from the new focus than the best start.
+FOCUS_KEEP_SLACK = .12
+# Diffuse evidence (half the mass spread over more than this share of the
+# frame) names no focus: the previous start is kept.
+FOCUS_MAX_HALF_MASS_AREA = .35
 # Face-column lines keep their x until the face centre moves this fraction
 # of the frame width (no chasing small head movements).
 READING_LINE_FACE_COLUMN_HOLD = .06
@@ -1180,7 +1203,8 @@ class PlacementPlanner:
 
     def plan_reading_line(self, captions, analyses, caption_sizes, *, safe_area, anchor=None,
                           anchor_inset=0, left=None, face_overlap=READING_LINE_FACE_OVERLAP,
-                          lock_shot=False, face_column=False, bottom_inset=None, bottom_overhangs=None):
+                          lock_shot=False, face_column=False, bottom_inset=None, bottom_overhangs=None,
+                          focus=False, subject_maps=None, focus_variants=()):
         """Hold every block on one horizontally centered reading line.
 
         The primary position centers each block on a lower-middle line inside
@@ -1215,6 +1239,14 @@ class PlacementPlanner:
         (also across cuts) or every position conflicts. With an ``anchor``, the
         line itself rises once for the whole video, by up to that distance, so
         every block near it fits above the bottom bound at the same edge.
+
+        ``focus`` (a top-anchored, ``left``-pinned line) instead takes each
+        shot's start beside the shot's visual focus (``focus_starts``, with
+        ``subject_maps``), in clear space; conflicts, holds and same-start
+        rules then apply as usual. ``focus_variants`` are narrower
+        compositions, each (captions, sizes) index-aligned and widest first: a
+        shot whose blocks cannot sit clear of the subject takes the first that
+        can, and its PlacementPlans carry those captions.
         """
         if len(captions) != len(caption_sizes):
             raise ValueError("Every caption must have one measured bounding box.")
@@ -1226,14 +1258,15 @@ class PlacementPlanner:
         try:
             result = self._plan_reading_line(captions, analyses, timestamps, caption_sizes,
                                             safe_area, anchor, anchor_inset, left, face_overlap, lock_shot,
-                                            face_column, bottom_overhangs)
+                                            face_column, bottom_overhangs, focus, subject_maps,
+                                            focus_variants)
             return result
         finally:
             self.occupancy_track = track
 
     def _plan_reading_line(self, captions, analyses, timestamps, caption_sizes, safe_area, anchor, anchor_inset,
                            left=None, face_overlap=READING_LINE_FACE_OVERLAP, lock_shot=False, face_column=False,
-                           bottom_overhangs=None):
+                           bottom_overhangs=None, focus=False, subject_maps=None, focus_variants=()):
         portrait = self.video.height > self.video.width
         line = (READING_LINE_PORTRAIT if portrait else READING_LINE_LANDSCAPE) * self.video.height
         top = int(np.ceil(self.video.height * safe_area.top))
@@ -1241,8 +1274,17 @@ class PlacementPlanner:
         step = max(1, round(READING_LINE_STEP * self.video.height))
         held, held_edge, clear_streak, previous, planned = None, None, 0, None, []
         previous_edge, column = None, None
-        home_edge = None
-        if lock_shot and anchor is not None:
+        home_edge, starts = None, None
+        if focus and anchor is not None and anchor[0] == 'top' and left is not None:
+            options = [list(caption_sizes), *(list(sizes) for _, sizes in focus_variants)]
+            starts, chosen = self.focus_starts(captions, analyses, options, safe_area, top, bottom,
+                                               (round(left * self.video.width - anchor_inset),
+                                                anchor[1] * self.video.height - anchor_inset), bottom_overhangs,
+                                               subject_maps)
+            variants = [(captions, caption_sizes), *focus_variants]
+            captions = [variants[k][0][i] for i, k in enumerate(chosen)]
+            caption_sizes = [options[k][i] for i, k in enumerate(chosen)]
+        elif lock_shot and anchor is not None:
             edge, fraction = anchor
             sign = {'top': -1, 'center': 0, 'bottom': 1}[edge]
             home_edge = fraction * self.video.height + sign * anchor_inset
@@ -1265,6 +1307,8 @@ class PlacementPlanner:
             if left is not None:
                 limit = self.video.width - int(np.ceil(self.video.width * safe_area.right)) - width
                 x = max(0, min(round(left * self.video.width - anchor_inset), limit))
+                if starts is not None:
+                    x = max(0, min(starts[index][0], limit))
             if face_column:
                 centre = self._single_face_centre(frames)
                 if centre is None:
@@ -1283,6 +1327,8 @@ class PlacementPlanner:
                                                        "bottom": anchor_inset - height / 2}[edge]
                 if home_edge is not None:
                     line = home_edge + {"top": height / 2, "center": 0., "bottom": -height / 2}[edge]
+                if starts is not None:
+                    line = starts[index][1] + height / 2
             primary_center = max(low, min(high, line))
             edge = anchor[0] if anchor else 'center'
             if lock_shot and held_edge is not None:
@@ -1386,6 +1432,167 @@ class PlacementPlanner:
                 held = placement.y + height/2
                 previous_edge = held_edge
         return planned
+
+    def focus_starts(self, captions, analyses, size_options, safe_area, top, bottom, home, overhangs=None,
+                     subject_maps=None):
+        """Per block, its shot's (left x, top y) start beside the visual focus and its size option.
+
+        ``size_options`` holds index-aligned block sizes per composition, widest
+        first; each shot takes the first whose largest block has a clear start,
+        else the one covering least.
+
+        Each shot's largest block goes where it covers no subject
+        (``_subject_cells``, scored for every block over its own display, the
+        worst block counting), its centre nearest the focus centre
+        (``_focus_map``) while staying near the previous shot's start
+        (``home`` for the first), and keeps that start while it is still clear
+        and close to the focus. A shot without evidence or with diffuse
+        evidence keeps the previous start. ``subject_maps`` maps analysed
+        timestamps to boolean subject masks. Deterministic for given masks.
+        """
+        subject_maps = subject_maps or {}
+        cuts = [i for i in range(1, len(captions))
+                if any(f.scene_cut and captions[i - 1].caption.start < f.timestamp <= captions[i].caption.start
+                       for f in analyses)]
+        groups = [list(range(a, b)) for a, b in zip([0, *cuts], [*cuts, len(captions)])]
+        left_bound = int(np.ceil(self.video.width * safe_area.left))
+        right_bound = self.video.width - int(np.ceil(self.video.width * safe_area.right))
+        diagonal = float(np.hypot(self.video.width, self.video.height))
+        cols = FOCUS_GRID
+        rows = max(1, round(cols * self.video.height / self.video.width))
+        sy, sx = rows / self.video.height, cols / self.video.width
+        starts, previous, chosen = [home] * len(captions), home, [0] * len(captions)
+        for group in groups:
+            first = captions[group[0]].caption.start
+            last = captions[group[-1] + 1].caption.start if group[-1] + 1 < len(captions) else self.video.duration
+            frames = [f for f in analyses if first <= f.timestamp < last]
+            cells = [self._subject_cells(f, subject_maps.get(f.timestamp), (rows, cols)) for f in frames]
+            density = self._focus_map(frames, cells)
+            if density is None:
+                for i in group:
+                    starts[i] = previous
+                continue
+            # Per block, over its own display and frames with evidence only
+            # (most analysed frames carry no subject mask; a caption group can
+            # straddle a cut).
+            seen = [c for c, evidence in cells if evidence]
+            shot_ink = sum(seen) / len(seen)
+            inks = []
+            for i in group:
+                end = captions[i + 1].caption.start if i + 1 < len(captions) else self.video.duration
+                own = [c for f, (c, evidence) in zip(frames, cells)
+                       if evidence and captions[i].caption.start <= f.timestamp < end]
+                inks.append(np.pad((sum(own) / len(own) if own else shot_ink).cumsum(0).cumsum(1),
+                                   ((1, 0), (1, 0))))
+            ys, xs = np.mgrid[0:rows, 0:cols]
+            fy, fx = (density * (ys + .5)).sum() / sy, (density * (xs + .5)).sum() / sx
+
+            def cover(x, y, width, height):
+                r0, r1 = int(y * sy), max(int(y * sy) + 1, int(np.ceil((y + height) * sy)))
+                c0, c1 = int(x * sx), max(int(x * sx) + 1, int(np.ceil((x + width) * sx)))
+                return max((ink[r1, c1] - ink[r0, c1] - ink[r1, c0] + ink[r0, c0]) / ((r1 - r0) * (c1 - c0))
+                           for ink in inks)
+
+            def distance(x, y, width, height):
+                return np.hypot(x + width / 2 - fx, y + height / 2 - fy) / diagonal
+
+            step = max(1, round(FOCUS_STEP * self.video.height))
+            picked = None
+            for option, sizes in enumerate(size_options):
+                width = min(max(int(sizes[i][0]) for i in group), right_bound - left_bound)
+                height = min(max(int(sizes[i][1]) + (overhangs[i] if overhangs else 0) for i in group),
+                             bottom - top)
+                best = None
+                for y in range(top, max(top, bottom - height) + 1, step):
+                    for x in range(left_bound, max(left_bound, right_bound - width) + 1, step):
+                        covered = cover(x, y, width, height)
+                        cost = (distance(x, y, width, height)
+                                + FOCUS_HOLD_WEIGHT * np.hypot(x - previous[0], y - previous[1]) / diagonal)
+                        key = (covered > FOCUS_MAX_COVER, covered if covered > FOCUS_MAX_COVER else 0., cost)
+                        if best is None or key < best[0]:
+                            best = (key, x, y)
+                x, y = previous
+                keep = (group[0] > 0 and x + width <= right_bound and y + height <= bottom
+                        and cover(x, y, width, height) <= FOCUS_MAX_COVER
+                        and distance(x, y, width, height) <= distance(best[1], best[2], width, height) + FOCUS_KEEP_SLACK)
+                candidate = (best[0][:2], option, previous if keep else best[1:])
+                if picked is None or candidate[0] < picked[0]:
+                    picked = candidate
+                if not best[0][0]:
+                    break  # widest composition with a clear start
+            _, option, previous = picked
+            for i in group:
+                starts[i], chosen[i] = previous, option
+        return starts, chosen
+
+    def _subject_cells(self, frame, subject, shape):
+        """(subject cells, has evidence) of one frame on the focus grid.
+
+        Cells hold the share of subject pixels: the BiRefNet ``subject`` mask
+        widened by FOCUS_SUBJECT_MARGIN, confident faces, and detected people,
+        foreground or products.
+        """
+        import cv2
+        rows, cols = shape
+        cell = np.zeros(shape, np.float32)
+        evidence = False
+        if isinstance(subject, np.ndarray) and subject.size:
+            radius = max(1, round(FOCUS_SUBJECT_MARGIN * subject.shape[1]))
+            widened = cv2.dilate(subject.astype(np.uint8), np.ones((2 * radius + 1, 2 * radius + 1), np.uint8))
+            cell = np.maximum(cell, cv2.resize(widened.astype(np.float32), (cols, rows), interpolation=cv2.INTER_AREA))
+            evidence = True
+        for name in ('person_map', 'foreground_map', 'product_map'):
+            part = getattr(frame, name)
+            if isinstance(part, np.ndarray) and part.size and part.max() > 0:
+                part = (part >= .5 * part.max()).astype(np.float32)
+                cell = np.maximum(cell, cv2.resize(part, (cols, rows), interpolation=cv2.INTER_AREA))
+                evidence = True
+        for e in frame.face_directions:
+            if e.confidence >= READING_LINE_FACE_CONFIDENCE:
+                l, t, r, b = e.box
+                cell[int(t * rows):int(np.ceil(b * rows)), int(l * cols):int(np.ceil(r * cols))] = 1.
+                evidence = True
+        return cell, evidence
+
+    def _focus_map(self, frames, cells):
+        """Where the viewer looks across ``frames``: a grid map summing to 1, or None.
+
+        Confident faces, then people, then the segmented subject, then
+        foreground or products, each normalized per frame. None without
+        evidence or when the evidence is diffuse.
+        """
+        import cv2
+        total = None
+        for frame, (subject, evidence) in zip(frames, cells):
+            if not evidence:
+                continue
+            rows, cols = subject.shape
+            faces = np.zeros((rows, cols), np.float32)
+            for e in frame.face_directions:
+                if e.confidence >= READING_LINE_FACE_CONFIDENCE:
+                    l, t, r, b = e.box
+                    faces[int(t * rows):int(np.ceil(b * rows)), int(l * cols):int(np.ceil(r * cols))] = 1.
+            parts = [(FOCUS_WEIGHTS['face'], faces), (FOCUS_WEIGHTS['subject'], subject)]
+            for name, weight in (('person_map', FOCUS_WEIGHTS['person']),
+                                 ('foreground_map', FOCUS_WEIGHTS['foreground']),
+                                 ('product_map', FOCUS_WEIGHTS['foreground'])):
+                part = getattr(frame, name)
+                if isinstance(part, np.ndarray) and part.size:
+                    parts.append((weight, cv2.resize(part.astype(np.float32), (cols, rows),
+                                                     interpolation=cv2.INTER_AREA)))
+            combined = np.zeros((rows, cols), np.float32)
+            for weight, part in parts:
+                if part.sum() > 0:
+                    combined += weight * part / float(part.sum())
+            if combined.sum() > 0:
+                combined /= combined.sum()
+                total = combined if total is None else total + combined
+        if total is None:
+            return None
+        total /= total.sum()
+        ordered = np.sort(total.ravel())[::-1]
+        half = int(np.searchsorted(np.cumsum(ordered), .5)) + 1
+        return None if half / total.size > FOCUS_MAX_HALF_MASS_AREA else total
 
     def hold_shot_placements(self, captions, analyses, placements, *, left_aligned=False, bottom_inset=None):
         """Hold a shot's reading edge/centre X unless its measured box conflicts.
