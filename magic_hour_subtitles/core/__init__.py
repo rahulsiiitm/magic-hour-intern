@@ -1,3 +1,1 @@
-from .models import *
-from .contracts import *
-from . import models, contracts
+"""Shared data contracts. Import from the owning module: models, contracts or caption_rows."""

@@ -1,3 +1,1 @@
-from .typography import *
-from .font_profiles import *
-from .display_text import *
+"""Typography. Import from the owning module: typography, font_profiles or display_text."""

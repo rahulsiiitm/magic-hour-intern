@@ -78,7 +78,7 @@ def _make_plan(words_text: list[str], hero_index: int | None = None) -> CaptionP
     )
 
 
-def test_01_meaningful_keyword_can_receive_emphasis():
+def test_meaningful_keyword_can_receive_emphasis():
     plan = _make_plan(["The", "photographer", "walked", "home"], hero_index=1)
     profile = CreativeProfile(
         category=ContentCategory.TALKING_HEAD,
@@ -89,7 +89,7 @@ def test_01_meaningful_keyword_can_receive_emphasis():
     assert roles[1] == SemanticFontRole.KEYWORD
 
 
-def test_02_filler_common_words_do_not_receive_keyword_role():
+def test_filler_common_words_do_not_receive_keyword_role():
     plan = _make_plan(["They", "just", "were", "always", "here"], hero_index=1)
     profile = CreativeProfile(
         category=ContentCategory.PODCAST_INTERVIEW,
@@ -101,7 +101,7 @@ def test_02_filler_common_words_do_not_receive_keyword_role():
         assert role == SemanticFontRole.BASE
 
 
-def test_03_emotional_captions_receive_more_emphasis_than_neutral():
+def test_emotional_captions_receive_more_emphasis_than_neutral():
     emotional_plan = _make_plan(["my", "anxiety", "and", "grief"], hero_index=1)
     neutral_plan = _make_plan(["which", "is", "why", "like"], hero_index=None)
     profile = CreativeProfile(
@@ -119,7 +119,7 @@ def test_03_emotional_captions_receive_more_emphasis_than_neutral():
     assert res[1].emphasis_intent == EmphasisIntent.NEUTRAL.value
 
 
-def test_04_moderate_emphasis_density_does_not_become_uncontrolled():
+def test_moderate_emphasis_density_does_not_become_uncontrolled():
     plan = _make_plan(["powerful", "performance", "with", "remarkable", "display", "clarity"], hero_index=1)
     profile = CreativeProfile(
         category=ContentCategory.PRODUCT_TECH,
@@ -130,7 +130,7 @@ def test_04_moderate_emphasis_density_does_not_become_uncontrolled():
     assert 1 <= len(non_base) <= 2
 
 
-def test_05_product_tech_terms_receive_technical_roles():
+def test_product_tech_terms_receive_technical_roles():
     plan = _make_plan(["ASUS", "Zephyrus", "OLED", "laptop"], hero_index=2)
     profile = CreativeProfile(
         category=ContentCategory.PRODUCT_TECH,
@@ -142,7 +142,7 @@ def test_05_product_tech_terms_receive_technical_roles():
     assert SemanticFontRole.TECHNICAL in roles
 
 
-def test_06_generic_words_remain_unaccented_without_context():
+def test_generic_words_remain_unaccented_without_context():
     plan = _make_plan(["a", "little", "first", "great", "thing"], hero_index=1)
     profile = CreativeProfile(
         category=ContentCategory.PRODUCT_TECH,
@@ -154,7 +154,7 @@ def test_06_generic_words_remain_unaccented_without_context():
     assert assigned.semantic_font_roles[3] == SemanticFontRole.BASE
 
 
-def test_07_allura_only_applies_to_approved_emotional_roles():
+def test_allura_only_applies_to_approved_emotional_roles():
     profile = CreativeProfile(
         category=ContentCategory.PODCAST_INTERVIEW,
         mood=Mood.REFLECTIVE,
@@ -177,7 +177,7 @@ def test_07_allura_only_applies_to_approved_emotional_roles():
     assert get_word_font_role(plan_kw, 1, style) == FontRole.PRIMARY
 
 
-def test_08_one_caption_does_not_use_multiple_decorative_fonts():
+def test_one_caption_does_not_use_multiple_decorative_fonts():
     profile = CreativeProfile(
         category=ContentCategory.PODCAST_INTERVIEW,
         mood=Mood.REFLECTIVE,
@@ -193,7 +193,7 @@ def test_08_one_caption_does_not_use_multiple_decorative_fonts():
     assert roles.count(FontRole.HIGHLIGHT) <= 1
 
 
-def test_09_final_visual_block_is_correctly_centered():
+def test_final_visual_block_is_correctly_centered():
     video = VideoInfo(width=1920, height=1080, fps=30, duration=10.0)
     base_style = resolve_dynamic_style(video, StyleConfig(font_path="assets/fonts/Montserrat/static/Montserrat-Bold.ttf"))
     profile = CreativeProfile(
@@ -221,7 +221,7 @@ def test_09_final_visual_block_is_correctly_centered():
     assert abs(l0_center - intended_center) < 25.0
 
 
-def test_10_allura_containing_caption_remains_visually_centered():
+def test_allura_containing_caption_remains_visually_centered():
     video = VideoInfo(width=1920, height=1080, fps=30, duration=10.0)
     base_style = resolve_dynamic_style(video, StyleConfig(font_path="assets/fonts/Montserrat/static/Montserrat-Bold.ttf"))
     profile = CreativeProfile(
@@ -246,7 +246,7 @@ def test_10_allura_containing_caption_remains_visually_centered():
     assert abs(feeling_word.x - intended_center) < 15.0
 
 
-def test_11_multiline_mixed_font_caption_remains_centered():
+def test_multiline_mixed_font_caption_remains_centered():
     video = VideoInfo(width=1920, height=1080, fps=30, duration=10.0)
     base_style = resolve_dynamic_style(video, StyleConfig(font_path="assets/fonts/Montserrat/static/Montserrat-Bold.ttf"))
     profile = CreativeProfile(
@@ -270,7 +270,7 @@ def test_11_multiline_mixed_font_caption_remains_centered():
     assert positioned[-1][1].x > intended_center or len(positioned) > 4
 
 
-def test_12_optical_correction_remains_bounded():
+def test_optical_correction_remains_bounded():
     with pytest.raises(ValueError):
         FontConfig(
             key="test_too_large",
@@ -295,7 +295,7 @@ def test_12_optical_correction_remains_bounded():
     assert cfg.optical_center_x_offset_frac == -0.012
 
 
-def test_13_emotion_modulation_cannot_change_anchor():
+def test_emotion_modulation_cannot_change_anchor():
     plan_em = _make_plan(["my", "anxiety", "and", "grief"], hero_index=1)
     plan_neut = _make_plan(["it", "is", "a", "table"], hero_index=None)
 
@@ -306,7 +306,7 @@ def test_13_emotion_modulation_cannot_change_anchor():
     assert res[1].emphasis_intent == "neutral"
 
 
-def test_14_emotion_modulation_cannot_change_base_xy():
+def test_emotion_modulation_cannot_change_base_xy():
     video = VideoInfo(width=1920, height=1080, fps=30, duration=10.0)
     base_style = resolve_dynamic_style(video, StyleConfig(font_path="assets/fonts/Montserrat/static/Montserrat-Bold.ttf"))
     profile = CreativeProfile(
@@ -328,7 +328,7 @@ def test_14_emotion_modulation_cannot_change_base_xy():
     assert p1[0][1].y == p2[0][1].y
 
 
-def test_15_prosody_inactive_status():
+def test_prosody_inactive_status():
     from magic_hour_subtitles._2_speech import prosody
     # Prosody structures exist and are validated
     profile = prosody.ProsodyProfile(relative_energy=0.8)
@@ -337,7 +337,7 @@ def test_15_prosody_inactive_status():
     assert 0.90 <= factors.glow <= 1.10
 
 
-def test_16_creative_style_false_remains_unchanged():
+def test_creative_style_false_remains_unchanged():
     style = StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC, editorial_word_limit=1, creative_accent_roles=())
     plan = _make_plan(["hello", "world"], hero_index=1)
     plan = assign_semantic_roles([plan])[0]
@@ -345,7 +345,7 @@ def test_16_creative_style_false_remains_unchanged():
     assert role == FontRole.HIGHLIGHT
 
 
-def test_17_no_top_rule_remains_enforced():
+def test_no_top_rule_remains_enforced():
     # Verify resolve_visual_config converts any top request to bottom-center-safe
     video = VideoInfo(1280, 720, 30, 5)
     style = StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC)
@@ -354,7 +354,7 @@ def test_17_no_top_rule_remains_enforced():
     assert resolved_layout.position == BOTTOM_CENTER_SAFE
 
 
-def test_18_same_input_produces_deterministic_output():
+def test_same_input_produces_deterministic_output():
     plan = _make_plan(["memory", "and", "feeling", "brothers"], hero_index=0)
     profile = CreativeProfile(
         category=ContentCategory.PODCAST_INTERVIEW,

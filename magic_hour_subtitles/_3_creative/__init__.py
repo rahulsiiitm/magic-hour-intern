@@ -46,10 +46,6 @@ __all__ = [
     "measure_continuous_box_collision",
     "compile_creative_plan",
     "creative_plan_to_layout_input",
-    "compare_creative_plan_to_runtime",
-    "EquivalenceReport",
-    "EquivalenceLevel",
-    "MismatchRecord",
     # Stage 4: Offline Replay API
     "reconstruct_caption_plans_from_creative_plan",
     "build_states_from_creative_plan",
@@ -100,11 +96,7 @@ def __getattr__(name: str):
     if name in {
         "compile_creative_plan",
         "creative_plan_to_layout_input",
-        "compare_creative_plan_to_runtime",
-        "EquivalenceReport",
-        "EquivalenceLevel",
-        "MismatchRecord",
-    }:
+                    }:
         from .planning import creative_plan_compiler
         return getattr(creative_plan_compiler, name)
     if name == "placement_policy":

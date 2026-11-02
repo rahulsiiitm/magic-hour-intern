@@ -50,7 +50,7 @@ class SpeechAnchoredTimingTests(unittest.TestCase):
         )
         self.engine = LayoutEngine(self.video, self.style, self.layout)
 
-    def test_01_no_word_appears_before_aligned_acoustic_onset(self):
+    def test_no_word_appears_before_aligned_acoustic_onset(self):
         """All visual reveal onsets must be >= aligned acoustic start."""
         plan = _make_plan("So we had this amazing foundation", duration=0.25)
         states = self.engine.build_dynamic_states([plan])
@@ -68,7 +68,7 @@ class SpeechAnchoredTimingTests(unittest.TestCase):
                 f"Word '{w.text}' visual onset ({first_appearances[w.text]}) appears before aligned onset ({aligned_s})",
             )
 
-    def test_02_meaningful_inter_word_pauses_preserved(self):
+    def test_meaningful_inter_word_pauses_preserved(self):
         """Pauses > 80ms and > 200ms must not have next-word reveal jump into the silence."""
         # Word 0: 0.0 -> 0.4s
         # Pause: 0.4 -> 0.8s (400ms pause)
@@ -89,7 +89,7 @@ class SpeechAnchoredTimingTests(unittest.TestCase):
             f"'world' appeared at {world_appear_state.start}, which is during the 400ms pause (0.4-0.8s)!",
         )
 
-    def test_03_fast_consecutive_words_remain_monotonic(self):
+    def test_fast_consecutive_words_remain_monotonic(self):
         """Extremely fast consecutive words must remain strictly monotonic and non-overlapping."""
         words = [
             Word("quick", start=0.00, end=0.03, aligned_start=0.00, aligned_end=0.03),
@@ -104,7 +104,7 @@ class SpeechAnchoredTimingTests(unittest.TestCase):
             self.assertGreater(states[i].end, states[i].start)
             self.assertLessEqual(states[i].end, states[i + 1].start + 1e-6)
 
-    def test_04_animation_duration_shortens_or_skips_on_fast_speech(self):
+    def test_animation_duration_shortens_or_skips_on_fast_speech(self):
         """Animation duration must never delay speech; fast speech shortens or skips."""
         # Short words under 80ms each
         words = [
@@ -134,7 +134,7 @@ class SpeechAnchoredTimingTests(unittest.TestCase):
             for diagnostic in self.engine.timing_diagnostics
         ))
 
-    def test_05_caption_entrance_happens_once_per_caption(self):
+    def test_caption_entrance_happens_once_per_caption(self):
         """Caption-level entrance applies ONLY to the first visible state and not subsequent words."""
         plan = _make_plan("So we had this amazing", duration=0.30)
         states = self.engine.build_dynamic_states([plan])
@@ -157,7 +157,7 @@ class SpeechAnchoredTimingTests(unittest.TestCase):
                 "Subsequent word state incorrectly marked as caption entrance!",
             )
 
-    def test_06_legacy_styles_remain_unchanged(self):
+    def test_legacy_styles_remain_unchanged(self):
         """V1, V2, and default styles must not enable speech_anchored_reveal or caption entrance."""
         for mode in (CaptionStyleMode.EDITORIAL, CaptionStyleMode.POLISHED):
             conf, _ = resolve_visual_config(
@@ -168,7 +168,7 @@ class SpeechAnchoredTimingTests(unittest.TestCase):
             self.assertFalse(conf.speech_anchored_reveal)
             self.assertFalse(conf.caption_enter_enabled)
 
-    def test_07_raw_asr_timestamps_untouched(self):
+    def test_raw_asr_timestamps_untouched(self):
         """Raw ASR timestamps on Word objects must be completely untouched."""
         plan = _make_plan("Speech anchored timing test", duration=0.35)
         orig_starts = [w.start for w in plan.caption.words]
@@ -179,7 +179,7 @@ class SpeechAnchoredTimingTests(unittest.TestCase):
         self.assertEqual([w.start for w in plan.caption.words], orig_starts)
         self.assertEqual([w.end for w in plan.caption.words], orig_ends)
 
-    def test_08_rendered_word_retains_acoustic_metadata(self):
+    def test_rendered_word_retains_acoustic_metadata(self):
         """RenderedWord must retain raw_start, aligned_start, confidence, and visual_reveal_time."""
         plan = _make_plan("So we had this amazing", duration=0.30)
         states = self.engine.build_dynamic_states([plan])
@@ -191,7 +191,7 @@ class SpeechAnchoredTimingTests(unittest.TestCase):
                 self.assertGreater(rw.confidence, 0.0)
                 self.assertGreaterEqual(rw.visual_reveal_time, rw.aligned_start)
 
-    def test_09_glow_shadow_text_uniform_transform_renders_cleanly(self):
+    def test_glow_shadow_text_uniform_transform_renders_cleanly(self):
         """Renderer renders glow, shadow, and text without error during entrance and settled states."""
         plan = _make_plan("Amazing entrance test", duration=0.30)
         states = self.engine.build_dynamic_states([plan])
