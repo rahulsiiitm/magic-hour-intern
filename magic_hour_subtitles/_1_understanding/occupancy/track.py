@@ -54,6 +54,17 @@ def make_evidence(**kwargs: Any) -> tuple[tuple[str, Any], ...]:
     return tuple(sorted((str(k), v) for k, v in kwargs.items()))
 
 
+def rect_iou(rect_a: tuple[float, ...], rect_b: tuple[float, ...]) -> float:
+    """Intersection over union of two (x0, y0, x1, y1) rects; 0 when both are empty."""
+    ix0, iy0 = max(rect_a[0], rect_b[0]), max(rect_a[1], rect_b[1])
+    ix1, iy1 = min(rect_a[2], rect_b[2]), min(rect_a[3], rect_b[3])
+    intersection = max(0.0, ix1 - ix0) * max(0.0, iy1 - iy0)
+    area_a = (rect_a[2] - rect_a[0]) * (rect_a[3] - rect_a[1])
+    area_b = (rect_b[2] - rect_b[0]) * (rect_b[3] - rect_b[1])
+    union = area_a + area_b - intersection
+    return intersection / union if union > 0 else 0.0
+
+
 @dataclass(frozen=True)
 class OccupancyRegion:
     """One time-bounded visual occupancy event.

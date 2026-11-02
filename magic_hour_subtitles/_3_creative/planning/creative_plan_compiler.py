@@ -1,7 +1,7 @@
-"""Deterministic Layer 3 CreativePlan Compiler & Equivalence Verification.
+"""Deterministic Layer 3 CreativePlan compiler.
 
-Phase 2E Stage 2: Coordinates existing Layer 3 creative subsystems into the
-canonical, versioned, immutable CreativePlan contract.
+Coordinates existing Layer 3 creative subsystems into the canonical, versioned,
+immutable CreativePlan contract that the pipeline executes and replays.
 
 Subsystems coordinated (not reimplemented):
 - CaptionTreatmentDirector & CaptionTreatmentPlan
@@ -11,7 +11,8 @@ Subsystems coordinated (not reimplemented):
 - PlacementPlanner / plan_normal_mode_placements / plan_spatiotemporal
 
 Does NOT alter Layer 4 layout geometry or Layer 5 pixel rendering.
-Runs beside existing production planning in shadow mode to verify equivalence.
+``compare_creative_plan_to_runtime`` checks a compiled plan against the runtime
+plans it was built from.
 """
 from __future__ import annotations
 

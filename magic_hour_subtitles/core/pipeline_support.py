@@ -385,7 +385,7 @@ def _enforce_bottom_safe_margin(
     """Enforce that the final visible rendered caption bounding box bottom does not exceed safe_fraction * height.
 
     Calculates the upward correction once for the complete display segment using the exact same
-    measured visual bounding box as Renderer._render_v3 (measure_final_visual_bbox).
+    measured visual bounding box as Renderer._render_dynamic (measure_final_visual_bbox).
     Preserves this correction across all reveal and animation states.
     """
     from dataclasses import replace

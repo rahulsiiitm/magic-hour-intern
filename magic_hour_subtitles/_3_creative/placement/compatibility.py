@@ -1,4 +1,4 @@
-"""Evaluation-only bridge from an existing placement to Layer 4 measurement."""
+"""Bridge from an existing placement to Layer 4 measurement (spatiotemporal engine)."""
 
 from __future__ import annotations
 

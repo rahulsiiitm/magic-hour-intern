@@ -20,6 +20,7 @@ from ..track import (
     OccupancyClass,
     OccupancyRegion,
     make_evidence,
+    rect_iou,
 )
 
 
@@ -274,14 +275,14 @@ def _line_compatible(
 def _deduplicate_blocks(blocks: list[dict]) -> list[dict]:
     result: list[dict] = []
     for block in sorted(blocks, key=lambda item: (item["rect"][1], item["rect"][0])):
-        if any(_rect_iou(block["rect"], existing["rect"]) >= 0.75 for existing in result):
+        if any(rect_iou(block["rect"], existing["rect"]) >= 0.75 for existing in result):
             continue
         result.append(block)
     return result
 
 
 def _geometry_match(rect_a: tuple[float, ...], rect_b: tuple[float, ...]) -> float:
-    iou = _rect_iou(rect_a, rect_b)
+    iou = rect_iou(rect_a, rect_b)
     ay0, ay1 = rect_a[1], rect_a[3]
     by0, by1 = rect_b[1], rect_b[3]
     vertical_overlap = max(0.0, min(ay1, by1) - max(ay0, by0))
@@ -292,16 +293,6 @@ def _geometry_match(rect_a: tuple[float, ...], rect_b: tuple[float, ...]) -> flo
     width_ratio = min(width_a, width_b) / max(width_a, width_b, 1e-6)
     band_score = min(band_overlap, width_ratio) if center_distance <= 0.15 else 0.0
     return max(iou, band_score)
-
-
-def _rect_iou(rect_a: tuple[float, ...], rect_b: tuple[float, ...]) -> float:
-    ix0, iy0 = max(rect_a[0], rect_b[0]), max(rect_a[1], rect_b[1])
-    ix1, iy1 = min(rect_a[2], rect_b[2]), min(rect_a[3], rect_b[3])
-    intersection = max(0.0, ix1 - ix0) * max(0.0, iy1 - iy0)
-    area_a = (rect_a[2] - rect_a[0]) * (rect_a[3] - rect_a[1])
-    area_b = (rect_b[2] - rect_b[0]) * (rect_b[3] - rect_b[1])
-    union = area_a + area_b - intersection
-    return intersection / union if union > 0 else 0.0
 
 
 def _track_to_region(track: dict) -> OccupancyRegion | None:

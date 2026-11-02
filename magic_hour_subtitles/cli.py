@@ -334,7 +334,9 @@ def main(
     from .pipeline import run_pipeline
     from magic_hour_subtitles._3_creative.style.platform_presets import resolve_preset
     from magic_hour_subtitles.core.contracts import CaptionStyleMode
+    from magic_hour_subtitles._3_creative.planning.creative_planning.provider import load_env_defaults
 
+    load_env_defaults()
     _show_run_diagnostics()
 
     # -- Banner & FFmpeg check --------------------------------------

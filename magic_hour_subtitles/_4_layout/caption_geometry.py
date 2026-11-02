@@ -371,7 +371,7 @@ class CaptionGeometry:
         """Compute the exact visual bounding box (left, top, right, bottom) of the positioned caption.
 
         Reuses the exact run measurement, slot positioning, and shadow padding
-        as Renderer._render_v3 to eliminate any drift.
+        as Renderer._render_dynamic to eliminate any drift.
         Proposal validation uses raw geometry by default; ``contain=True``
         measures the geometry emitted by build_dynamic_states.
         """

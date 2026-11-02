@@ -57,7 +57,7 @@ set; do not add new evaluation inputs there.
 
 ## 2. Add manifest entries
 
-Edit `benchmarks/benchmark_manifest.json`:
+Edit `benchmarks/manifests/production/canonical.json`:
 
 ```json
 {
