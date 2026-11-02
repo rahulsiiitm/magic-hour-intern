@@ -159,6 +159,9 @@ explicitly selected template; contextual model calls do not replace its design.
 | `glow_script` | White Inter glow with a Dancing Script hero word |
 | `pastor` | Yellow Gill Sans Ultra Bold Condensed headlines alternating with white support |
 | `lime_card` | Every caption on a lime card behind the speaker (CLI-only experiment) |
+| `lime_words` | Last word(s) in huge lime capitals behind the speaker (CLI-only experiment) |
+
+To add a template, follow [Adding a template](docs/TEMPLATES.md#adding-a-template).
 
 ### Examples
 

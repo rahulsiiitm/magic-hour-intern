@@ -134,3 +134,31 @@ def test_placement_and_readability_are_settings_not_template_names():
     assert caption_style_preset_named("pastor").large_display
     assert caption_style_preset_named("glow_script").authored_readability
     assert caption_style_preset_named("not-a-preset") is None
+
+
+TEXT_GRAMMARS = ('kinetic_grammar', 'stressed_headline_grammar', 'isolated_word_grammar',
+                 'script_word_grammar', 'balanced_row_width_ratio', 'background_card')
+
+
+@pytest.mark.parametrize('template_id', sorted(TEMPLATE_CATALOG))
+def test_every_template_is_fully_wired(template_id):
+    """Adding a template: everything docs/TEMPLATES.md#adding-a-template lists is in place."""
+    from pathlib import Path
+    from magic_hour_subtitles._3_creative.motion.keyframe_motion import resolve_motion_preset
+    from magic_hour_subtitles._3_creative.style.caption_style_presets import CAPTION_STYLE_PRESETS
+    from magic_hour_subtitles._3_creative.style.template_registry import (
+        CLI_ONLY_TEMPLATE_IDS, FALLBACK_TEMPLATE_ID, MANUAL_TEMPLATE_IDS)
+    from scripts.showcase.run_founder_showcase import SHOWCASE
+    spec = TEMPLATE_CATALOG[template_id]
+    assert spec.template_id == template_id and spec.label
+    assert spec.preset.name in CAPTION_STYLE_PRESETS
+    assert sum(getattr(spec, flag) not in (False, None) for flag in TEXT_GRAMMARS) <= 1
+    if spec.keyframe_motion is not None:
+        resolve_motion_preset(spec.keyframe_motion)
+    statuses = (template_id == FALLBACK_TEMPLATE_ID, template_id in MANUAL_TEMPLATE_IDS,
+                template_id in CLI_ONLY_TEMPLATE_IDS)
+    assert sum(statuses) == 1, 'declare the template in exactly one status list'
+    if template_id in MANUAL_TEMPLATE_IDS:
+        assert template_id in SHOWCASE, 'give the template a showcase clip'
+    catalog = (Path(__file__).resolve().parents[1] / 'docs' / 'TEMPLATES.md').read_text(encoding='utf-8')
+    assert f'| `{template_id}` |' in catalog, 'add the template to the docs/TEMPLATES.md catalog table'
