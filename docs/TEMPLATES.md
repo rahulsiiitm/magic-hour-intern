@@ -20,7 +20,7 @@ for model routing and the expected diagnostics.
 | `glow_script` | VEED glow + script word recreation: white Inter Bold line with black halo bloom and legible Dancing Script Bold hero word | Final: revision 2 Dancing Script typography accepted and finalized |
 | `pastor` | Gill Sans Ultra Bold Condensed headlines on about one block in three, in the character/scene accent with yellow fallback, over white support; spoken-onset fades | Final: revision 5 (Gill Sans headlines, 2026-10-30; license pending) with Sara's character/scene accents (2026-10-31) |
 | `lime_card` | VEED lime card recreation: every caption on lime cards of one or two words behind the speaker, no subtitle line | Experiment, CLI only (`CLI_ONLY_TEMPLATE_IDS`): not in Studio or the HQ integration; founder review against the VEED export pending |
-| `lime_words` | VEED lime words recreation: each block's last word(s) in huge lime capitals behind the speaker, blurring into focus, under small white handwritten lead-in words; no card | Experiment, CLI only (`CLI_ONLY_TEMPLATE_IDS`); founder review against the VEED export pending |
+| `lime_words` | VEED lime words recreation: each block's last word(s) in huge lime capitals behind the speaker, rising into place, under small white handwritten lead-in words; no card | Experiment, CLI only (`CLI_ONLY_TEMPLATE_IDS`); founder review against the VEED export pending |
 
 Status vocabulary: **stable** describes the established conventional mode;
 **conditional** requires the stated review or content constraints; **draft** is
@@ -813,7 +813,7 @@ frame-matched reference recreation.
   epoch whose top-line blocks a face pushed off goes beside the speaker
   instead, using the shared fixed-composition face-side planner and refitting
   every block of the epoch to 45%, 40% or 34% of the frame width, then the
-  close-up widths (28% down to 18%). Support retains its authored 6.7%
+  close-up widths (28% down to 18%). Support retains its authored 7.5%
   landscape size; only the headline shrinks, with an exact 2x-support minimum.
   Support can wrap. If width fitting fails, an additional minimum-headline
   pass checks height-constrained pockets. Only after these attempts does an
