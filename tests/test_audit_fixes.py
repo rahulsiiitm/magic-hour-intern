@@ -17,7 +17,8 @@ from collections import OrderedDict
 from click.testing import CliRunner
 
 from magic_hour_subtitles._2_speech.caption_chunker import chunk_words
-from magic_hour_subtitles._5_render.compositor import _normalise_timeline, compose
+from magic_hour_subtitles._4_layout.temporal import normalise_timeline
+from magic_hour_subtitles._5_render.compositor import compose
 from magic_hour_subtitles._0_media.ffmpeg import run_ffmpeg
 from magic_hour_subtitles.core.models import (
     Caption, FrameAnalysis, LayoutConfig, PipelineConfig, PipelineDiagnostics,
@@ -179,7 +180,7 @@ class AuditFixTests(unittest.TestCase):
     def test_normalization_preserves_entrance_metadata(self):
         original = SubtitleState(start=-.1, end=1, is_caption_entrance=True,
                                  caption_enter_progress=.5)
-        self.assertEqual(_normalise_timeline([original], .8),
+        self.assertEqual(normalise_timeline([original], .8),
                          [replace(original, start=0, end=.8)])
 
     def test_encoded_video_preserves_onsets_and_silence_at_source_fps(self):

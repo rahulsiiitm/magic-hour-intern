@@ -14,7 +14,7 @@ under "Current contract" is verified in this repository; everything under
 | `magic_hour_subtitles.pipeline.run_pipeline(config, *, video_info=None, progress_callback=None, diagnostics_callback=None) -> Path` | In-process Python API; returns the final MP4 path |
 | `magic_hour_subtitles.isolated.run_pipeline_isolated(config, *, timeout_seconds, should_cancel=None, progress_callback=None, diagnostics_summary=None, diagnostics_callback=None, log_callback=None) -> Path` | Same job in a spawned process with a hard timeout and cancellation (see below) |
 | `python -m magic_hour_subtitles INPUT -o OUTPUT [options]` / `magic-hour-subtitles` | CLI; builds the same `PipelineConfig` (`magic_hour_subtitles/cli.py`) |
-| `PipelineConfig(..., creative_plan=<plan.json>)` / `--creative-plan` | Replay a sealed plan with no ASR, alignment, vision or model calls |
+| `PipelineConfig(..., creative_plan=<plan.json>)` / `--creative-plan` | Replay a sealed plan with no ASR, alignment, vision or model calls (except the CLI-only lime templates, which re-run the person matte: [plan replay](ARCHITECTURE.md#plan-authority-and-replay)) |
 
 A minimal deterministic creative run (no optional local LLM/vision calls):
 
@@ -172,15 +172,17 @@ color thresholds and remaining acceptance limits.
   the same filesystem; the caller's scratch root and other jobs are preserved.
 - Fonts and the YuNet model live in the repository's `assets/`. Relative model
   references resolve against the checkout, not the process working directory.
-- `python -m pip wheel . --no-deps` builds a self-contained wheel (about 37 MB):
-  `setup.py` copies every font with its license file (including the
-  Monotype-licensed Helvetica Now Display that Magic Hour licenses) and the YuNet
-  model into `magic_hour_subtitles/assets/`, which the font registry and model
-  lookup use when there is no checkout. Evaluation media and local weights are
-  never packaged. Verified by installing the wheel into a fresh environment and
-  running from outside the repository: all 302 registered fonts resolve, face
-  detection loads, a live Sara render exports, and a plan sealed by a checkout
-  replays pixel-identically.
+- `python -m pip wheel . --no-deps` builds a self-contained wheel:
+  `setup.py` copies the fonts with their license files and the YuNet model into
+  `magic_hour_subtitles/assets/`, leaving out any family whose README marks its
+  license as pending (currently Gill Sans, which Pastor needs; see
+  [FONT_LIBRARY.md](FONT_LIBRARY.md)). The font registry and model lookup use
+  that folder when there is no checkout. A template needing an excluded font
+  fails at selection with an explicit error, so Pastor does not run from a wheel
+  until Gill Sans is licensed. Evaluation media and local weights are never
+  packaged. Installing a wheel into a fresh environment and running from outside
+  the repository was verified to resolve the packaged fonts, load face detection,
+  export a live Sara render, and replay a checkout-sealed plan pixel-identically.
 - Set `VisionConfig(cache_dir=...)`, CLI `--vision-cache-dir`, or
   `MAGIC_HOUR_VISION_CACHE_DIR` for a worker-owned sampled-vision cache directory,
   in that precedence order. The unchanged fallback is `.cache/vision_analyses`
@@ -215,7 +217,8 @@ The placement measurement is reproducible with `evaluate_spatiotemporal_placemen
 With `ai_creative=False` and `ai_vision=False` the same input, configuration and
 environment produce the same plan. Replay of a sealed plan is the reproducibility
 contract: it validates source identity, plan checksum and font fingerprints and
-renders the approved states without inference.
+renders the approved states without inference (lime templates excepted: they
+re-run the person matte, see [plan replay](ARCHITECTURE.md#plan-authority-and-replay)).
 
 ## Open questions for HQ
 

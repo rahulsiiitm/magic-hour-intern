@@ -37,6 +37,7 @@ from ..track import (
     OccupancyClass,
     OccupancyRegion,
     make_evidence,
+    rect_iou,
 )
 
 _log = logging.getLogger(__name__)
@@ -142,7 +143,7 @@ class TransientCardDetector:
             for i, r1 in enumerate(regions):
                 for j, r2 in enumerate(regions):
                     if i != j and abs(r1.t_start - r2.t_start) >= 3.0:
-                        if _iou(r1.rect, r2.rect) >= 0.70:
+                        if rect_iou(r1.rect, r2.rect) >= 0.70:
                             recurrent_indices.add(i)
                             recurrent_indices.add(j)
 
@@ -330,19 +331,6 @@ def _luminance_discontinuity(
 
 # ── Temporal tracking ──────────────────────────────────────────────────────────
 
-def _iou(rect_a: tuple, rect_b: tuple) -> float:
-    ax0, ay0, ax1, ay1 = rect_a
-    bx0, by0, bx1, by1 = rect_b
-    ix0, iy0 = max(ax0, bx0), max(ay0, by0)
-    ix1, iy1 = min(ax1, bx1), min(ay1, by1)
-    if ix1 <= ix0 or iy1 <= iy0:
-        return 0.0
-    intersection = (ix1 - ix0) * (iy1 - iy0)
-    area_a = (ax1 - ax0) * (ay1 - ay0)
-    area_b = (bx1 - bx0) * (by1 - by0)
-    union = area_a + area_b - intersection
-    return intersection / union if union > 1e-9 else 0.0
-
 
 def _build_temporal_tracks(
     per_frame: list[tuple[float, list[dict]]],
@@ -373,7 +361,7 @@ def _build_temporal_tracks(
             for i, track in enumerate(active):
                 if i in matched_track_indices:
                     continue
-                iou = _iou(cand["rect_norm"], track["rect"])
+                iou = rect_iou(cand["rect_norm"], track["rect"])
                 if iou > best_iou:
                     best_iou = iou
                     best_idx = i

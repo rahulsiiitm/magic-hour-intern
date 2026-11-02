@@ -167,7 +167,7 @@ def test_memory_clear_preserves_persistent_replay_and_alias_is_memory_only(tmp_p
     cache.write(manifest, [_frame()], producer_device="cpu")
     VisionAnalyzer._cache[("sentinel",)] = [_frame()]
 
-    VisionAnalyzer.clear_cache()
+    VisionAnalyzer.clear_memory_cache()
 
     assert not VisionAnalyzer._cache
     assert cache.data_path(manifest.key).is_file()

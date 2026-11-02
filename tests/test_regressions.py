@@ -14,9 +14,9 @@ from magic_hour_subtitles._0_media import ffmpeg
 from magic_hour_subtitles._2_speech import transcription as transcriber
 from magic_hour_subtitles._3_creative.planning.caption_analysis import analyze_captions
 from magic_hour_subtitles.cli import _validate_hex_color, main
+from magic_hour_subtitles._4_layout.temporal import normalise_timeline
 from magic_hour_subtitles._5_render.compositor import (
     _compose_final,
-    _normalise_timeline,
     _write_concat_file,
     compose,
 )
@@ -93,7 +93,7 @@ class TimelineTests(unittest.TestCase):
             SubtitleState(start=1.0, end=3.0),
         ]
 
-        result = _normalise_timeline(states, video_duration=5.0)
+        result = normalise_timeline(states, video_duration=5.0)
 
         self.assertEqual(
             [(state.start, state.end) for state in result],

@@ -35,6 +35,7 @@ from ..track import (
     OccupancyClass,
     OccupancyRegion,
     make_evidence,
+    rect_iou,
 )
 from .transient_card import (
     AREA_MAX,
@@ -46,7 +47,6 @@ from .transient_card import (
     LUM_DISC_MIN,
     RECT_THRESHOLD,
     _detect_flat_regions,
-    _iou,
     _luminance_discontinuity,
 )
 
@@ -117,7 +117,7 @@ class PersistentOverlayDetector:
                     if other_idx == shot_idx:
                         continue
                     for other_cand in other_shot_regions:
-                        if _iou(candidate["rect"], other_cand["rect"]) >= CROSS_SHOT_IOU:
+                        if rect_iou(candidate["rect"], other_cand["rect"]) >= CROSS_SHOT_IOU:
                             cross_shot_matches.append(other_cand)
                             break  # one match per shot
 
@@ -188,7 +188,7 @@ def _stable_regions_in_shot(shot_frames: list[FrameAnalysis]) -> list[dict]:
         for cand in cands:
             matched = False
             for group in groups:
-                if _iou(cand["rect_norm"], group["rect"]) >= 0.50:
+                if rect_iou(cand["rect_norm"], group["rect"]) >= 0.50:
                     group["appearances"].append({"timestamp": timestamp, **cand})
                     matched = True
                     break
@@ -322,7 +322,7 @@ def _deduplicate(regions: list[OccupancyRegion]) -> list[OccupancyRegion]:
             if used[j]:
                 continue
             r_j = regions[j]
-            if _iou(r_i.rect, r_j.rect) >= CROSS_SHOT_IOU:
+            if rect_iou(r_i.rect, r_j.rect) >= CROSS_SHOT_IOU:
                 group.append(r_j)
                 used[j] = True
 

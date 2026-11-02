@@ -366,7 +366,7 @@ styles and render states. Contextual-planning diagnostics report each caption
 as `creative` or `deterministic_fallback`; these are runtime report values,
 not saved-plan fields.
 
-The CLI offers the six manual templates of
+The CLI offers the manual templates of
 `MANUAL_TEMPLATE_IDS` ([TEMPLATES.md](TEMPLATES.md)) and Normal. Older preset
 definitions (`clean-editorial`, `podcast-short-*`, the automatic font pairings
 such as `social_playful`) are not selectable templates: they drive the

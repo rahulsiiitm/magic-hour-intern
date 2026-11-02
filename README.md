@@ -7,7 +7,7 @@
 <p align="center">
   <a href="pyproject.toml"><img src="https://img.shields.io/badge/Python-3.10%2B-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.10+" /></a>
   <a href="docs/ARCHITECTURE.md"><img src="https://img.shields.io/badge/Rendering-FFmpeg-007808?style=for-the-badge&logo=ffmpeg&logoColor=white" alt="FFmpeg rendering" /></a>
-  <a href="docs/TEMPLATES.md"><img src="https://img.shields.io/badge/Templates-6%20Creative-7C3AED?style=for-the-badge" alt="Six creative templates" /></a>
+  <a href="docs/TEMPLATES.md"><img src="https://img.shields.io/badge/Templates-5%20Creative-7C3AED?style=for-the-badge" alt="Five creative templates" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-555555?style=for-the-badge" alt="MIT license" /></a>
 </p>
 

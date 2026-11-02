@@ -50,9 +50,6 @@ from magic_hour_subtitles._4_layout.temporal import normalise_timeline
 
 _log = logging.getLogger(__name__)
 
-# Historical public import compatibility.
-_normalise_timeline = normalise_timeline
-
 # Every final export uses broadly playable 8-bit 4:2:0 H.264 High profile with
 # the index at the front of the file. Filter graphs that composite in RGB
 # (Difference blending, masked merges) would otherwise negotiate yuv444p.
