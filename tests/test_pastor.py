@@ -462,7 +462,7 @@ def test_epoch_fits_or_demotes_blocking_headline_before_lower_line(pocket,height
             PlacementPlanner,'fixed_face_side_fallback',
             side_effect=lambda group,size: (None, band and size[0] <= pocket and size[1] <= height, None)), patch.object(
             PlacementPlanner,'plan_fixed_face_side',place), patch(
-            'magic_hour_subtitles._3_creative.style.anchor_word_treatments._single_confident_face',return_value=True):
+            'magic_hour_subtitles._3_creative.placement.placement.single_confident_face',return_value=True):
         out,placed=plan_stressed_headline_face_side(plans,template,style=style,layout=layout,video_info=video,
             analyses=[],occupancy_track=None,safe_area=None,reading_line=reading,measure=engine.measure_dynamic_caption)
     assert [p.caption.words for p in out] == [p.caption.words for p in plans]
@@ -540,7 +540,7 @@ def test_shot_that_cannot_sit_beside_the_face_takes_one_safe_band_not_the_face_l
             PlacementPlanner,'fixed_face_side_fits',return_value=False), patch.object(
             PlacementPlanner,'fixed_face_side_fallback',side_effect=band), patch.object(
             PlacementPlanner,'plan_fixed_face_side',place), patch(
-            'magic_hour_subtitles._3_creative.style.anchor_word_treatments._single_confident_face',return_value=True):
+            'magic_hour_subtitles._3_creative.placement.placement.single_confident_face',return_value=True):
         out,placed=plan_stressed_headline_face_side(plans,template,style=style,layout=layout,video_info=video,
             analyses=analyses,occupancy_track=None,safe_area=None,reading_line=reading,measure=engine.measure_dynamic_caption)
     assert all(p.placement.name == 'bottom-center' and not p.degraded for p in placed)

@@ -20,7 +20,8 @@ from PIL import ImageFont
 
 from magic_hour_subtitles.core.models import ResolvedCaptionLine, ResolvedWordStyle
 from ..typography.typography import FONT_REGISTRY
-from .anchor_word_treatments import flex_rows, line_box
+from magic_hour_subtitles.core.caption_rows import flex_rows
+from ..typography.typography import line_box
 
 # Reference values (tscaps templates/ezra template.json and style.scss @ 9a34f7e).
 TEXT_COLOR = "#FFFFFF"
@@ -52,9 +53,9 @@ def isolated_word_index(texts, starts, leaves_screen_at, eligible=None):
 
 
 def meaningful_indices(plan):
-    """Content words of the block (shared ranking, Milo's extra exclusions)."""
+    """Content words of the block (shared ranking plus the anchor-word exclusions)."""
     from ..planning.caption_analysis import normalize_word, rank_content_keywords
-    from .anchor_word_treatments import ANCHOR_EXCLUDED_WORDS
+    from ..planning.caption_analysis import ANCHOR_EXCLUDED_WORDS
     return {i for i in rank_content_keywords(plan.caption)
             if normalize_word(plan.caption.words[i].text).replace("’", "'") not in ANCHOR_EXCLUDED_WORDS}
 
@@ -177,7 +178,7 @@ def plan_isolated_word_face_side(plans, template, *, style, layout, video_info, 
     reading line (``reading_line``, index-aligned).
     """
     from ..placement.placement import PlacementPlanner
-    from .anchor_word_treatments import _face_side_epochs, _single_confident_face
+    from ..placement.placement import face_side_epochs, single_confident_face
     out_plans, out_placements = list(plans), list(reading_line)
     reasons = ['ezra:reading-line'] * len(plans)
     decided = set()
@@ -193,14 +194,14 @@ def plan_isolated_word_face_side(plans, template, *, style, layout, video_info, 
                                    face_side_only=True, safe_area=safe_area, motion_padding=motion_padding,
                                    font_size=style.font_size)
         face = planner.plan_fixed_face_side(wrapped, analyses, sizes)
-        for group in _face_side_epochs(face):
+        for group in face_side_epochs(face):
             if decided & set(group):
                 continue
             why = next((('no-reliable-face' if not face[i].person_present else
                          'does-not-fit-beside-face' if not face[i].placement.name.startswith('FACE_') else
                          'degraded' if face[i].degraded else 'multiple-faces')
                         for i in group if not (face[i].placement.name.startswith('FACE_') and not face[i].degraded
-                        and _single_confident_face(analyses, face[i].display_start, face[i].display_end))), None)
+                        and single_confident_face(analyses, face[i].display_start, face[i].display_end))), None)
             if why is not None:
                 for i in group:
                     reasons[i] = f'ezra:reading-line:{why}'

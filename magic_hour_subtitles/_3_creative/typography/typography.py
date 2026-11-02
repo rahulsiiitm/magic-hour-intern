@@ -358,6 +358,14 @@ def measure_apparent_font_metric(font_path: str | Path, nominal_size: int = 1000
         return float(nominal_size * 0.55), "fallback_on_error"
 
 
+def line_box(font_path, line_height):
+    """CSS line box (ascent, descent) in em: font metrics plus half-leading."""
+    ascent, descent = ImageFont.truetype(font_path, 1000).getmetrics()
+    ascent, descent = ascent / 1000, descent / 1000
+    half_leading = (line_height - ascent - descent) / 2
+    return ascent + half_leading, descent + half_leading
+
+
 def compute_optical_scale_ratio(
     primary_font_path: str | Path,
     highlight_font_path: str | Path,

@@ -144,6 +144,23 @@ NO_PERSON_BASELINE_PRIORITY = {
 }
 
 
+def face_side_epochs(placements):
+    """Index groups sharing one face-side tracking epoch (reason chain)."""
+    groups = []
+    for i, p in enumerate(placements):
+        if not groups or not (p.change_reason or '').startswith('stable-face-side'):
+            groups.append([])
+        groups[-1].append(i)
+    return groups
+
+
+def single_confident_face(analyses, start, end):
+    """No active-speaker evidence exists; only one confident face is unambiguous."""
+    frames = [f for f in analyses if start <= f.timestamp < end]
+    counts = [sum(d.confidence >= .7 for d in f.face_directions) for f in frames]
+    return bool(counts) and max(counts) <= 1
+
+
 @dataclass(frozen=True)
 class PlacementPreference:
     """Category defaults consumed by the existing safe candidate planner."""

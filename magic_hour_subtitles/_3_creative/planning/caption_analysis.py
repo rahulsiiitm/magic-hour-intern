@@ -384,6 +384,16 @@ def select_keyword_indices(
     return tuple(sorted(selected))
 
 
+# Conjunctions, relatives and pronoun contractions the shared filler list does
+# not cover; a giant "WHETHER" or "YOU'RE" reads as noise. Shared by the
+# anchor-word (Milo) and isolated-word (Ezra) picks; other templates keep theirs.
+ANCHOR_EXCLUDED_WORDS = frozenset({"whether", "while", "unless", "though", "whose", "whom",
+                                   "whatever", "whenever", "wherever", "whichever",
+                                   "you're", "you've", "you'll", "you'd", "we've", "we'll", "we'd",
+                                   "i've", "i'll", "they've", "they'll", "he's", "she's", "he'd",
+                                   "she'd", "what's", "who's", "let's"})
+
+
 def rank_content_keywords(caption: Caption) -> tuple[int, ...]:
     """Production lexical ranking for contextual models, excluding filler.
 
