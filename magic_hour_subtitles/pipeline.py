@@ -1471,12 +1471,12 @@ def _plan_legacy_placements(run: _PipelineRun) -> None:
     template_selection, podcast_format = run.template_selection, run.podcast_format
     resolved_style, resolved_layout = run.resolved_style, run.resolved_layout
     placement_engine, analyses, occupancy_track = run.placement_engine, run.analyses, run.occupancy_track
-    _is_podcast_v3 = (
+    use_podcast_planner = (
         style_behavior.is_dynamic
         and podcast_format is not None
         and not (template_selection and template_selection.template.preferred_regions)
     )
-    if _is_podcast_v3:
+    if use_podcast_planner:
         podcast_planner = PodcastPlacementPlanner(
             video_info,
             resolved_layout,

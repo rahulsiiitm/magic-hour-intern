@@ -10,14 +10,12 @@ from ...style.renderer_style_defaults import DYNAMIC_STYLE_DEFAULTS, resolve_sty
 from ...typography.typography import FONT_REGISTRY, FontPair, load_font
 from .contracts import ANCHORS
 from .context import observations_for_caption
+from ...style.readability import color_luma
 
 
 def _legible_color(value):
     # A black stroke supplies contrast against bright footage; avoid dark ink.
-    rgb = [int(value[i:i + 2], 16) / 255 for i in (1, 3, 5)]
-    linear = [x / 12.92 if x <= .04045 else ((x + .055) / 1.055) ** 2.4 for x in rgb]
-    luminance = sum(a * b for a, b in zip(linear, (.2126, .7152, .0722)))
-    return value if (luminance + .05) / .05 >= 4.5 else "#FFFFFF"
+    return value if (color_luma(value) + .05) / .05 >= 4.5 else "#FFFFFF"
 
 
 def compile_treatment(treatment, original, base, *, manual_style=False):
