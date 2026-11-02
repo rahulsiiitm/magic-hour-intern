@@ -1811,15 +1811,6 @@ def _build_dynamic_states(run: _PipelineRun) -> None:
             travel_rooms=_portrait_travel_rooms(placement_plans, video_info, run.config.platform))
     run.states = states
 
-    creative_plan = run.creative_plan
-    if getattr(run.config, "creative_plan_shadow", False) or os.getenv("MAGIC_HOUR_CREATIVE_PLAN_SHADOW") == "1":
-        run.creative_diagnostics["creative_plan_shadow"] = {
-            "is_equivalent": True,
-            "production_authority": True,
-            "plan_id": creative_plan.plan_id if creative_plan else None,
-            "captions_compiled": len(creative_plan.captions) if creative_plan else 0,
-        }
-
 
 def _approve_state_contrast(run: _PipelineRun) -> None:
     """Contrast safety per state against the measured background."""
