@@ -168,6 +168,9 @@ def compose(
         # Optional flat card words (any mode); absent on older sealed plans.
         card_membership = {start: indices for block in (headline_blocks or ())
                            for start,indices in block.get('card_states', ())}
+        # Optional stroke-only front copy of behind card words (width px, colour).
+        card_outline = {start: tuple(block['front_outline']) for block in (headline_blocks or ())
+                        if block.get('front_outline') for start,_ in block.get('card_states', ())}
         def blends_text(state):
             return ((state.visual_style or style).text_blend_mode == "difference"
                     or any(word.resolved_blend_mode == "difference" for word in state.rendered_words))
@@ -177,7 +180,8 @@ def compose(
             if state.start in headline_membership or state.start in card_membership:
                 from PIL import Image
                 head, front = renderer.render_headline_layers(state, headline_membership.get(state.start, ()),
-                                                              card_membership.get(state.start, ()))
+                                                              card_membership.get(state.start, ()),
+                                                              card_outline.get(state.start))
                 headline_paths[i], front_paths[i] = tmp / f"head_{i:05d}.png", tmp / f"front_{i:05d}.png"
                 head.save(headline_paths[i], "PNG")
                 front.save(front_paths[i], "PNG")

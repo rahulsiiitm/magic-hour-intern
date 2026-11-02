@@ -372,6 +372,42 @@ class LimeWordsTests(unittest.TestCase):
         self.assertLess(alpha(entering).max(), alpha(settled).max())
 
 
+class OutlineGhostTests(unittest.TestCase):
+    """Solid word behind the person, a stroke-only copy in front (Adobe Basics' outline text)."""
+
+    def setUp(self):
+        self.style, _ = resolve_visual_config(PORTRAIT, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig())
+        self.style = apply_caption_style_preset(self.style, TEMPLATE_CATALOG["lime_words"].preset)
+        self.plans = [plan(["has", "a", "negative"], step=.3)]
+        self.states = [line(["has", "a", "negative"], 0., 1.6)]
+        self.analyses = [frame(t / 10, person_in_centre(90, 160)) for t in range(17)]
+
+    def test_behind_words_carry_a_front_outline_and_foreground_ones_do_not(self):
+        _, compositor, _ = cards.plan_keyword_cards(self.states, self.plans, PORTRAIT, self.analyses,
+                                                    self.style, WORDS)
+        width, color = compositor["headline_blocks"][0]["front_outline"]
+        self.assertGreaterEqual(width, 2)
+        self.assertEqual(color, WORDS.text_color)
+        _, compositor, _ = cards.plan_keyword_cards(self.states, self.plans, PORTRAIT, [], self.style, WORDS)
+        self.assertFalse(any("front_outline" in b for b in compositor["headline_blocks"]))
+        _, compositor, _ = cards.plan_keyword_cards(self.states, self.plans, PORTRAIT, self.analyses,
+                                                    self.style, cards.LIME_CARD)
+        self.assertFalse(any("front_outline" in b for b in compositor["headline_blocks"]))
+
+    def test_front_outline_is_a_ring_outside_the_fill(self):
+        states, _, _ = cards.plan_keyword_cards(self.states, self.plans, PORTRAIT, self.analyses,
+                                                self.style, WORDS)
+        state = states[-1]
+        renderer = SubtitleRenderer(PORTRAIT, self.style)
+        head, front = renderer.render_headline_layers(state, (0, 1), (0, 1, 2), (6, WORDS.text_color))
+        _, plain_front = renderer.render_headline_layers(state, (0, 1), (0, 1, 2))
+        fill = np.asarray(head)[..., 3] > 128
+        ring = (np.asarray(front)[..., 3] > 128) & ~(np.asarray(plain_front)[..., 3] > 0)
+        self.assertGreater(ring.sum(), 0)
+        # The ring traces the letters from outside; it never paints over the fill.
+        self.assertLess((ring & fill).sum(), .02 * ring.sum())
+
+
 def person_from(top, width=90, height=160):
     mask = np.zeros((height, width), dtype=np.uint8)
     mask[round(top * height):, 25:65] = 255

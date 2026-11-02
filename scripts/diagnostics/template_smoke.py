@@ -1,7 +1,12 @@
 """Deterministic template frame snapshots and optional offline media smoke renders.
 
-Uses dedicated portrait/landscape assets, fixed timed speech, production layout,
-plan sealing and replay. This does not evaluate ASR, vision or placement inference.
+Covers every registry template (manual, CLI-only experiments and the Normal
+fallback) on dedicated portrait/landscape assets, with fixed timed speech,
+production layout, plan sealing and replay. This does not evaluate ASR, vision
+or placement inference: lime templates plan their cards against a synthetic
+centred person, and --render replaces their person matte with that same mock
+shape, so lime media checks cover the behind-speaker export path, not matte
+quality.
 """
 from __future__ import annotations
 
@@ -10,13 +15,18 @@ import hashlib
 import json
 import sys
 from pathlib import Path
+from unittest import mock
+
+import numpy as np
 
 ROOT = next(p for p in Path(__file__).resolve().parents if (p / 'pyproject.toml').is_file())
 sys.path.insert(0, str(ROOT))
 
 from magic_hour_subtitles._0_media.ffmpeg import get_video_info, run_ffmpeg
-from magic_hour_subtitles.core.models import Caption, Word, StyleConfig, LayoutConfig
-from magic_hour_subtitles._3_creative.style.template_registry import resolve_production_template
+from magic_hour_subtitles.core.models import Caption, Word, StyleConfig, LayoutConfig, FrameAnalysis
+from magic_hour_subtitles._3_creative.style.template_registry import (
+    CLI_ONLY_TEMPLATE_IDS, FALLBACK_TEMPLATE_ID, MANUAL_TEMPLATE_IDS, resolve_production_template)
+from magic_hour_subtitles._3_creative.style.keyword_card_treatments import plan_keyword_cards
 from magic_hour_subtitles._3_creative.style.caption_style_presets import apply_caption_style_preset
 from magic_hour_subtitles._3_creative.style.template_adaptation import apply_template_execution_settings, adapt_template_plans
 from magic_hour_subtitles._3_creative.planning.caption_analysis import analyze_captions
@@ -28,6 +38,38 @@ from magic_hour_subtitles._5_render.renderer import SubtitleRenderer
 from magic_hour_subtitles.core.contracts import CaptionStyleMode
 
 
+TEMPLATE_IDS = (*MANUAL_TEMPLATE_IDS, *CLI_ONLY_TEMPLATE_IDS, FALLBACK_TEMPLATE_ID)
+
+
+def centred_person(width: int, height: int) -> np.ndarray:
+    """Synthetic person: the middle third of the frame from 30% height down."""
+    mask = np.zeros((height, width), np.uint8)
+    mask[int(height * .3):, width // 3:2 * width // 3] = 255
+    return mask
+
+
+def synthetic_person_analyses(video, step: float = .5) -> list[FrameAnalysis]:
+    """Offline frame analyses with a centred person, in place of vision inference."""
+    person = centred_person(32, 32 * video.height // video.width)
+    return [FrameAnalysis(i * step, round(i * step * video.fps), person.shape[1], person.shape[0],
+                          person, None, None, person_confidence=.9)
+            for i in range(int(video.duration / step) + 1)]
+
+
+class MockPersonMatte:
+    """Offline stand-in for DensePersonMatte: the synthetic person, no model load."""
+
+    def __init__(self, source_video, *, output_width, output_height, **_):
+        self.output_width, self.output_height = output_width, output_height
+        self.mask = centred_person(output_width, output_height)
+
+    def scene_cut_between(self, start, end):
+        return False
+
+    def mask_at(self, timestamp):
+        return self.mask
+
+
 def snapshot(output: Path, render: bool) -> dict:
     output.mkdir(parents=True, exist_ok=True)
     results = {}
@@ -37,7 +79,7 @@ def snapshot(output: Path, render: bool) -> dict:
         if not clip.exists():
             run_ffmpeg('-y','-i',str(source),'-t','3','-c:v','libx264','-preset','ultrafast','-crf','23','-c:a','aac',str(clip))
         video = get_video_info(clip)
-        for template_id in ('redline_kinetic', 'sara', 'normal-subtitle'):
+        for template_id in TEMPLATE_IDS:
             template = resolve_production_template(explicit_template=template_id).template
             captions = [Caption([Word(text, .1+i*.4, .1+(i+1)*.4) for i,text in enumerate('neural network changes everything'.split())])]
             style, layout = resolve_visual_config(video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig())
@@ -49,8 +91,13 @@ def snapshot(output: Path, render: bool) -> dict:
             draft = compile_creative_plan(plans,video,style=style,layout=layout,template=template,is_normal_mode=normal,is_creative_engine=not normal)
             plans, _, style = creative_plan_to_layout_input(draft,plans,style)
             states = LayoutEngine(video,style,layout,composition_policy=template.composition).build_dynamic_states(plans)
+            compositor = {}
+            if template.background_card is not None:
+                states, compositor, _ = plan_keyword_cards(states,plans,video,synthetic_person_analyses(video),
+                                                             style,template.background_card)
             states, _ = approve_execution_geometry(states,plans,video,style,layout)
-            final = finalize_creative_plan(draft,states=states,plans=plans,style=style,layout=layout,video_info=video,source_video=clip,composition=template.composition)
+            final = finalize_creative_plan(draft,states=states,plans=plans,style=style,layout=layout,video_info=video,source_video=clip,composition=template.composition,
+                                           compositor=compositor)
             plan_path = output / f'{source_id}-{template_id}.creative-plan.json'
             save_creative_plan(final,plan_path)
             loaded = load_creative_plan(plan_path)
@@ -66,7 +113,8 @@ def snapshot(output: Path, render: bool) -> dict:
             key = f'{source_id}/{template_id}'
             results[key] = dict(frame_sha256=hashes,state_sha256=hashlib.sha256(repr(replay).encode()).hexdigest(),states=len(replay),replay='passed')
             if render:
-                exported = render_from_creative_plan(plan_path,clip,output/f'{source_id}-{template_id}-render.mp4',video_info=video)
+                with mock.patch('magic_hour_subtitles._1_understanding.person_matte.DensePersonMatte', MockPersonMatte):
+                    exported = render_from_creative_plan(plan_path,clip,output/f'{source_id}-{template_id}-render.mp4',video_info=video)
                 exported_info = get_video_info(exported)
                 assert (exported_info.width,exported_info.height) == (video.width,video.height)
                 assert abs(exported_info.duration-video.duration) < .2

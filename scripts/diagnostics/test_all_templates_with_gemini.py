@@ -20,8 +20,14 @@ from magic_hour_subtitles._0_media.ffmpeg import get_video_info
 from magic_hour_subtitles._5_render.export import check_has_audio, validate_exported_video
 from magic_hour_subtitles.core.models import LayoutConfig, PipelineConfig, StyleConfig
 from magic_hour_subtitles.pipeline import run_pipeline
+from magic_hour_subtitles._3_creative.style.template_registry import MANUAL_TEMPLATE_IDS
 
-TEMPLATES_TO_TEST = ("normal-subtitle", "redline_kinetic", "sara", "milo", "ezra", "glow_script", "pastor")
+# Lime (CLI_ONLY_TEMPLATE_IDS) is left out: a real lime run loads the SAM 2 and
+# BiRefNet person matte, too heavy to run beside the other templates on a 4 GB
+# GPU, and it never uses contextual planning, which is what this script audits.
+# scripts/diagnostics/template_smoke.py covers lime's plan, replay and export with
+# a mocked matte.
+TEMPLATES_TO_TEST = ("normal-subtitle", *MANUAL_TEMPLATE_IDS)
 
 
 def run_audit(input_video: Path, output_dir: Path, *, include_gemini=True, whisper_device="cuda") -> int:

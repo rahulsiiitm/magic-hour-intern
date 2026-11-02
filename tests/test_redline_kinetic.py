@@ -79,8 +79,6 @@ def test_canonical_identity_faces_palette_and_no_genre_selection():
     assert not FONT_REGISTRY[template.preset.primary_font].is_alias
     assert style.uppercase and style.font_color == '#FFFFFF' and style.highlight_color == '#FD060A'
     assert layout.max_lines == 3
-    # Legacy generic-template fields do not gate Redline phrase coverage.
-    assert template.emphasis_fraction == .5 and template.emphasis_gap_seconds == 1.0
     assert not template.motion.caption_enter_enabled and template.motion.normal_reveal_scale == 1
     assert template.motion.highlight_reveal_scale == .96 and template.motion.caption_enter_y_offset_ratio == 0
     assert template.motion.highlight_reveal_kind == 'pop'
@@ -104,7 +102,7 @@ def test_energy_budget_recovery_compositions_and_speech_integrity():
     strong = [i for i,p in enumerate(adapted) if p.design_intensity != 'BASE']
     heroes = [i for i,p in enumerate(adapted) if p.design_intensity == 'HERO']
     assert len(strong) == len(plans) and len(heroes) <= floor(len(plans)*.10)
-    assert heroes and all(adapted[b].caption.start-adapted[a].caption.start >= template.emphasis_gap_seconds for a,b in zip(strong,strong[1:]))
+    assert heroes and all(adapted[b].caption.start-adapted[a].caption.start >= 1.0 for a,b in zip(strong,strong[1:]))
     assert all(adapted[b].caption.start-adapted[a].caption.start >= 6 for a,b in zip(heroes,heroes[1:]))
     assert [p.caption for p in adapted] == [p.caption for p in plans]
     assert {'ACCENT','HERO'} == {p.design_intensity for p in adapted}

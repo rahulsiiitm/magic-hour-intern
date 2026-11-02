@@ -20,7 +20,7 @@ for model routing and the expected diagnostics.
 | `glow_script` | VEED glow + script word recreation: white Inter Bold line with black halo bloom and legible Dancing Script Bold hero word | Final: revision 2 Dancing Script typography accepted and finalized |
 | `pastor` | Gill Sans Ultra Bold Condensed headlines on about one block in three, in the character/scene accent with yellow fallback, over white support; spoken-onset fades | Final: revision 5 (Gill Sans headlines, 2026-10-30; license pending) with Sara's character/scene accents (2026-10-31) |
 | `lime_card` | VEED lime card recreation: every caption on lime cards of one or two words behind the speaker, no subtitle line | Experiment, CLI only (`CLI_ONLY_TEMPLATE_IDS`): not in Studio or the HQ integration; founder review against the VEED export pending |
-| `lime_words` | VEED lime words recreation: each block's last word(s) in huge lime capitals behind the speaker, blurring into focus, under small white handwritten lead-in words; no card | Experiment, CLI only (`CLI_ONLY_TEMPLATE_IDS`); founder review against the VEED export pending |
+| `lime_words` | VEED lime words recreation: each block's last word(s) in huge lime capitals behind the speaker, rising into place, under small white handwritten lead-in words; no card | Experiment, CLI only (`CLI_ONLY_TEMPLATE_IDS`); founder review against the VEED export pending |
 
 Status vocabulary: **stable** describes the established conventional mode;
 **conditional** requires the stated review or content constraints; **draft** is
@@ -56,7 +56,7 @@ took Sara's colors by setting `scene_accent=True, character_colors=True`.
 | Character/scene accent color | `scene_accent`, `character_colors`, `scene_accent_band` | `palette/scene_accent.py`, `palette/character_colors.py` | Sara, Pastor, Redline |
 | Accent by spoken stress | `acoustic_phrase_stress` | `semantics/acoustic_phrase_stress.py` | Redline, Pastor |
 | Face-side placement | `face_side_placement`, `portrait_person_rescue` | `placement/placement.py` ([placement settings](PLACEMENT.md#template-placement-settings)) | Redline, Sara (rescue also Glow Script) |
-| Reading line | `reading_line_placement`, `reading_line_anchor`, `hold_position_per_shot`, `reading_line_bottom_inset`, `person_head_avoidance`, `portrait_full_safe_width` | `placement/placement.py`, `style/template_adaptation.py` | Sara Classic, Milo, Ezra, Glow Script, Pastor |
+| Reading line | `reading_line_placement`, `reading_line_anchor`, `hold_position_per_shot`, `reading_line_bottom_inset`, `focus_placement`, `person_head_avoidance`, `portrait_full_safe_width` | `placement/placement.py`, `style/template_adaptation.py` | Sara Classic, Milo, Ezra, Glow Script, Pastor |
 | Grammar composition beside the speaker | `landscape_face_side`, `portrait_face_side` | `style/template_adaptation.py` | Milo, Ezra, Glow Script, Pastor (portrait too: Glow Script) |
 | Behind-subject | `behind_subject_hero_only` | `placement/occlusion_policy.py` | Redline |
 | Final fit keeps authored word sizes | `sealed_word_sizes` | `planning/creative_plan_compiler.py` | Milo, Ezra, Pastor |
@@ -258,8 +258,11 @@ reruns this grammar or placement. No renderer primitive is added.
 
 Validate structural work with template tests, save/load/replay, containment and
 readability checks. `scripts/diagnostics/template_smoke.py` compares exact RGBA frame
-and approved-state hashes on fixed portrait/landscape speech, with optional sealed
-replay encoding. This does not establish ASR or inferred-placement quality.
+and approved-state hashes on fixed portrait/landscape speech for every registry
+template (manual, CLI-only lime experiments and Normal), with optional sealed
+replay encoding. Lime plans its cards against a synthetic centred person and
+`--render` swaps in a mocked person matte, so no matte model loads. This does
+not establish ASR, inferred-placement or matte quality.
 
 ## Sara (tscaps reference recreation)
 
@@ -701,6 +704,9 @@ Recreates tscaps `templates/ezra` (MIT, commit 9a34f7e: `template.json`,
   The line is held (`hold_position_per_shot`, `reading_line_bottom_inset=.10`;
   founder 2026-10-31: no layout shift), so nearby captions start at exactly
   the same point; see [held reading line](PLACEMENT.md#held-reading-line).
+  Each shot's start goes beside its subject in clear space instead of the
+  fixed corner (`focus_placement`; founder 2026-10-31), taking a narrower
+  small-line wrap when needed; see [focus placement](PLACEMENT.md#focus-placement).
 - Motion: each word fades from .65 to 1 over 120 ms at its own spoken onset.
   The reference's 1.05 small-word scale and the big word's frame-wide slide
   are removed, so no entrance travel is reserved.
@@ -813,7 +819,7 @@ frame-matched reference recreation.
   epoch whose top-line blocks a face pushed off goes beside the speaker
   instead, using the shared fixed-composition face-side planner and refitting
   every block of the epoch to 45%, 40% or 34% of the frame width, then the
-  close-up widths (28% down to 18%). Support retains its authored 6.7%
+  close-up widths (28% down to 18%). Support retains its authored 7.5%
   landscape size; only the headline shrinks, with an exact 2x-support minimum.
   Support can wrap. If width fitting fails, an additional minimum-headline
   pass checks height-constrained pockets. Only after these attempts does an
@@ -1000,6 +1006,13 @@ the lime card: `LIME_WORDS` is another `BackgroundCardStyle`; preset
   huge, "CELEBRATING" smaller); words 0.3 em apart. VEED lets "A NEGATIVE" run
   off the right edge; here the group always fits. Landscape (no VEED
   reference): ink top at 12%, at most 30% of the height.
+- Outline ghost (`BackgroundCardStyle.front_outline_em`, 1.2% of the font
+  size, at least 2 px): behind the speaker, each big word also gets a
+  stroke-only lime copy in front of them, so letters their head hides stay
+  traced (solid fill behind, outline in front, as in Adobe's Premiere
+  "outline text" effect). The block's `front_outline` (width px, colour)
+  carries it to the compositor; the ring is the stroked word minus its fill,
+  so it never paints over visible letters. Not drawn in front-only renders.
 - Head-anchored placement as the lime card (above), with the big words'
   bottom 25% able to tuck behind the head and their top at least 14% below
   the frame top, which leaves room for the lead-in line above them.

@@ -1,0 +1,6 @@
+# Runtime assets the wheel build copies into the package (see setup.py).
+# Font families with a pending license are dropped from the sdist by setup.py.
+graft assets/fonts
+include assets/models/face_detection_yunet_2023mar.onnx
+include LICENSE*
+global-exclude __pycache__ *.py[cod]
