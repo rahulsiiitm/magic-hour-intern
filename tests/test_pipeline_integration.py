@@ -61,7 +61,7 @@ class PipelineIntegrationTests(unittest.TestCase):
         self.portrait_video = VideoInfo(720, 1280, 30.0, 10.0)
         self.landscape_video = VideoInfo(1280, 720, 30.0, 10.0)
 
-    def test_manual_podcast_category_resolves_v3_podcast_behavior(self):
+    def test_manual_podcast_category_resolves_dynamic_podcast_behavior(self):
         config = PipelineConfig(
             ai_creative=False, input_video="in.mp4", output_video="out.mp4",
             style=StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC),
@@ -79,7 +79,7 @@ class PipelineIntegrationTests(unittest.TestCase):
         self.assertIsNotNone(profile.composition_policy)
         self.assertTrue(policy.smart_placement_preferred)
 
-    def test_podcast_path_selects_podcast_placement_planner_v1_1(self):
+    def test_podcast_path_selects_podcast_placement_planner(self):
         self.assertTrue(is_podcast_category("podcast-interview"))
         self.assertTrue(is_podcast_category("interview"))
 
@@ -215,7 +215,7 @@ class PipelineIntegrationTests(unittest.TestCase):
         self.assertEqual(len(trim_records), 0)
         self.assertGreaterEqual(trimmed[-1].end, 2.0)
 
-    def test_v1_legacy_fallback_remains_available(self):
+    def test_classic_legacy_fallback_remains_available(self):
         config = PipelineConfig(
             ai_creative=False, input_video="in.mp4", output_video="out.mp4",
             style=StyleConfig(caption_style_mode=CaptionStyleMode.EDITORIAL),
@@ -280,7 +280,7 @@ class PipelineIntegrationTests(unittest.TestCase):
                 f"Word {text!r} moved during phrase accumulation/reveal: {positions}",
             )
 
-    def test_smoke_podcast_v3_production_path(self):
+    def test_smoke_podcast_dynamic_production_path(self):
         words = [
             Word("Welcome", 0.1, 0.5, aligned_start=0.1, aligned_end=0.5),
             Word("to", 0.5, 0.7, aligned_start=0.5, aligned_end=0.7),
@@ -337,7 +337,7 @@ class PipelineIntegrationTests(unittest.TestCase):
         self.assertEqual(len(trim_records), 1)
         self.assertAlmostEqual(trimmed_states[-1].end, 1.8)
 
-    def test_smoke_product_tech_v3_production_path(self):
+    def test_smoke_product_tech_dynamic_production_path(self):
         words = [
             Word("Zephyrus", 0.1, 0.6, aligned_start=0.1, aligned_end=0.6),
             Word("Duo", 0.6, 1.0, aligned_start=0.6, aligned_end=1.0),

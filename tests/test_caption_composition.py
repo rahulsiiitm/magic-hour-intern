@@ -175,7 +175,7 @@ class CaptionCompositionTests(unittest.TestCase):
                 self.assertLessEqual(bbox[2], self.video.width)
                 self.assertLessEqual(bbox[3], self.video.height - self.layout.margin_y)
 
-    def test_v3_stroke_and_backplate_are_explicit_and_default_inert(self):
+    def test_dynamic_stroke_and_backplate_are_explicit_and_default_inert(self):
         plan = self.plan()
         default_style = apply_caption_style_preset(self.base_style, "tech-premium")
         self.assertEqual(default_style.outline_width, 0)

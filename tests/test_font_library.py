@@ -44,7 +44,7 @@ def test_catalog_excludes_missing_fonts_and_shares_family_metadata(monkeypatch):
     assert key not in fonts
 
 
-def test_v2_direction_receives_entire_semantic_catalog():
+def test_contextual_direction_receives_entire_semantic_catalog():
     from magic_hour_subtitles._3_creative.planning.caption_analysis import analyze_captions
     from magic_hour_subtitles._3_creative.planning.creative_planning.planner import plan_creative
     from magic_hour_subtitles.core.models import Caption,Word,VideoInfo

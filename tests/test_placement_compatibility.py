@@ -96,7 +96,7 @@ def test_unsafe_measured_bounds_are_not_repaired(scene, origin):
         assert candidate.visual_bbox[2] > width and candidate.visual_bbox[3] > height
 
 
-def test_v3_effect_envelope_uses_layer4(scene):
+def test_dynamic_effect_envelope_uses_layer4(scene):
     plan, engine, width, height = scene
     placement = Placement('center', 50, 300, width - 100, 120)
     assert engine.style.caption_style_mode is CaptionStyleMode.DYNAMIC

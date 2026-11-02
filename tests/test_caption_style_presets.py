@@ -340,7 +340,7 @@ class CaptionStylePresetTests(unittest.TestCase):
         self.assertEqual(config.content_category, ContentCategory.PRODUCT_TECH)
         self.assertFalse(config.auto_classify_content)
 
-    def test_cli_exposes_explicit_v3_preset_selection(self):
+    def test_cli_exposes_explicit_dynamic_preset_selection(self):
         with tempfile.TemporaryDirectory() as temp:
             source = Path(temp) / "input.mp4"
             source.touch()

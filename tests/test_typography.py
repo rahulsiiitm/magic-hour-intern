@@ -75,7 +75,7 @@ class TypographyTests(unittest.TestCase):
         self.assertEqual(json.dumps(first), json.dumps(second))
         self.assertEqual(json.loads(json.dumps(first)), first)
 
-    def test_v2_uses_pair_as_source_of_truth(self):
+    def test_polished_uses_pair_as_source_of_truth(self):
         self.assertEqual(POLISHED_STYLE_DEFAULTS.font_pair, 'modern_editorial')
         source = StyleConfig(caption_style_mode=CaptionStyleMode.POLISHED, font_path='ignored.ttf', editorial_font_path='ignored.ttf',
                              normal_scale=3, editorial_scale=3)
@@ -124,7 +124,7 @@ class TypographyTests(unittest.TestCase):
             self.assertEqual(json.loads(encoded)['configuration']['typography'], resolve_font_pair(pair).to_metadata())
             self.assertEqual(metadata, diagnostics_to_metadata({'id':'one', 'category':'talking_head'}, config, diagnostics))
 
-    def test_v2_pixels_and_states_match_before_pair_refactor(self):
+    def test_polished_pixels_and_states_match_before_pair_refactor(self):
         expected = {
             (640, 360): ('fb936a3190e9dc7b492beb4f311b905ec6e58b67dc614493d49ee00a5eaaeb84',
                          {
