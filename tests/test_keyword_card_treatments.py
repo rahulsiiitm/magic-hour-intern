@@ -342,6 +342,10 @@ class LimeWordsTests(unittest.TestCase):
         self.assertEqual(opacity, sorted(opacity))
         self.assertEqual(offsets, sorted(offsets, reverse=True))
         self.assertEqual((opacity[-1], offsets[-1]), (1., 0))
+        # Fully opaque before the rise ends, while the word is still below its place.
+        settled_at = opacity.index(1.)
+        self.assertGreater(offsets[settled_at], 0)
+        self.assertLess(settled_at, len(offsets) - 1)
         # No frame-to-frame jump reads as a flash; the lead-in never moves.
         self.assertTrue(all(b - a <= .4 for a, b in zip([0., *opacity], opacity)))
         self.assertTrue(all((w["has"].opacity, w["has"].y_offset) == (1., 0) for _, w in shown))
