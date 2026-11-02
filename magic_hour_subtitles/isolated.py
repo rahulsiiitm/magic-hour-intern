@@ -1,7 +1,7 @@
 """Run one pipeline job in its own process with a hard timeout and cancellation.
 
 ``run_pipeline`` is cooperative: it can only stop between stages. Integrators
-that need a hard limit (a service worker, Studio) call
+that need a hard limit (a service worker) call
 ``run_pipeline_isolated`` instead. The job runs in a freshly spawned process
 that owns every model and render resource; on timeout or cancellation its
 whole process tree, including FFmpeg encoders, is killed and its private

@@ -281,7 +281,7 @@ def test_sara_defaults_to_face_side_and_explicit_policy_rejects_competing_routes
     from magic_hour_subtitles.core.models import PipelineConfig
     def config(**kw):
         return PipelineConfig('input.mp4','output.mp4',StyleConfig(),LayoutConfig(),**kw)
-    # Automatic creative Sara uses the shared face-side placement, including Studio's palette flags.
+    # Automatic creative Sara uses the shared face-side placement, including the AI palette flags.
     # The CLI's default --ai-creative skips contextual planning for an explicit template.
     for default in [config(caption_style_preset='sara'),
                     config(caption_style_preset='sara',ai_palette=True,ai_vision=True),
