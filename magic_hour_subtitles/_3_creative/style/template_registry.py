@@ -37,8 +37,6 @@ class CaptionTemplateSpec:
     max_lines: int | None = None
     default_placement: PlacementPolicyType | None = None
     emphasis_threshold: float | None = None
-    emphasis_fraction: float = 1.0
-    emphasis_gap_seconds: float = 0.0
     preferred_regions: tuple[str, ...] = ()
     # Redline's kinetic support/hero text grammar and its subject-pocket fit
     # (style.redline_treatments). Placement is face_side_placement.
@@ -209,8 +207,7 @@ TEMPLATE_CATALOG["redline_kinetic"] = CaptionTemplateSpec(
     frame_exact_export=True,
     release_hanging_words=True, max_block_words=4,
     weak_boundary_words=SPOKEN_WEAK_BOUNDARY_WORDS,
-    emphasis_threshold=7., emphasis_fraction=.5,
-    emphasis_gap_seconds=1.0,
+    emphasis_threshold=7.,
     motion=MotionStylePlan(caption_enter_enabled=False,
         caption_enter_scale_start=1., caption_enter_y_offset_ratio=0.,
         word_reveal_duration_ms=40., highlight_reveal_duration_ms=90.,
@@ -237,7 +234,7 @@ TEMPLATE_CATALOG["sara"] = CaptionTemplateSpec(
     face_side_placement=True, portrait_person_rescue=True,
     frame_exact_export=True,
     block_readability=True, bright_backdrop_shadow=True,
-    emphasis_threshold=11., emphasis_fraction=.5, emphasis_gap_seconds=0.,
+    emphasis_threshold=11.,
     motion=MotionStylePlan(caption_enter_enabled=False,
         caption_enter_scale_start=1., caption_enter_y_offset_ratio=0.,
         word_reveal_duration_ms=160., highlight_reveal_duration_ms=160.,
@@ -312,7 +309,7 @@ TEMPLATE_CATALOG["pastor"] = CaptionTemplateSpec(
     version=5, listed=True, palette_id=PaletteId.PASTOR_YELLOW, max_lines=3,
     # Redline's spoken block boundaries and emphasis cadence.
     release_hanging_words=True, max_block_words=4, weak_boundary_words=SPOKEN_WEAK_BOUNDARY_WORDS,
-    emphasis_threshold=7., emphasis_fraction=.5, emphasis_gap_seconds=1.,
+    emphasis_threshold=7.,
     frame_exact_export=True,
     # Natural word spacing; opacity-only motion cannot collide on overshoot.
     composition=CaptionCompositionPolicy(word_spacing_multiplier=1.),
@@ -404,7 +401,7 @@ TEMPLATE_CATALOG["lime_card"] = CaptionTemplateSpec(
     composition=CaptionCompositionPolicy(caption_width_ratio=.85),
     reading_line_placement=True, reading_line_anchor=("bottom", .95), hold_gap_seconds=.6,
     background_card=LIME_CARD,
-    emphasis_threshold=float("inf"), emphasis_fraction=0.,
+    emphasis_threshold=float("inf"),
     motion=MotionStylePlan(caption_enter_enabled=False,
         caption_enter_scale_start=1., caption_enter_y_offset_ratio=0.,
         word_reveal_duration_ms=0., highlight_reveal_duration_ms=0.,
