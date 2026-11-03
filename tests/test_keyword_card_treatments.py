@@ -18,8 +18,8 @@ from magic_hour_subtitles.core.models import (
 
 VIDEO = VideoInfo(1280, 720, 30.0, 4.0)
 PORTRAIT = VideoInfo(720, 1280, 30.0, 4.0)
-LIME = cards.LIME_CARD
-WORDS = cards.LIME_WORDS
+LIME = cards.BILLBOARD
+WORDS = cards.SKYLINE
 
 
 def plan(texts, start=0.0, step=.4):
@@ -203,7 +203,7 @@ class SwappableStyleTests(unittest.TestCase):
 class CardRenderTests(unittest.TestCase):
     def test_card_words_render_flat_on_the_card_layer(self):
         style, _ = resolve_visual_config(VIDEO, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig())
-        style = apply_caption_style_preset(style, TEMPLATE_CATALOG["lime_card"].preset)
+        style = apply_caption_style_preset(style, TEMPLATE_CATALOG["billboard"].preset)
         out, _, records = cards.plan_keyword_cards([line(["mentor"], 0., 1.)], [plan(["mentor"])], VIDEO, [],
                                                    style, LIME)
         state = out[-1]
@@ -219,36 +219,38 @@ class CardRenderTests(unittest.TestCase):
         self.assertEqual(np.asarray(front)[..., 3].max(), 0)
 
 
-class LimeCardRegistryTests(unittest.TestCase):
+class BillboardRegistryTests(unittest.TestCase):
     def test_cli_only_experiments_configured_by_their_spec(self):
-        for template_id, card in (("lime_card", LIME), ("lime_words", WORDS)):
+        for template_id, card in (("billboard", LIME), ("skyline", WORDS)):
             self.assertIn(template_id, CLI_ONLY_TEMPLATE_IDS)
             self.assertNotIn(template_id, MANUAL_TEMPLATE_IDS)
             self.assertIs(TEMPLATE_CATALOG[template_id].background_card, card)
         self.assertEqual({t for t, spec in TEMPLATE_CATALOG.items() if spec.background_card},
-                         {"lime_card", "lime_words"})
+                         {"billboard", "skyline", "eclipse"})
 
-    def test_lime_words_differs_from_lime_card_only_by_its_own_settings(self):
-        card, words = TEMPLATE_CATALOG["lime_card"], TEMPLATE_CATALOG["lime_words"]
+    def test_skyline_differs_from_billboard_only_by_its_own_settings(self):
+        card, words = TEMPLATE_CATALOG["billboard"], TEMPLATE_CATALOG["skyline"]
         same = replace(words, template_id=card.template_id, preset=card.preset, label=card.label,
                        max_block_words=card.max_block_words, background_card=card.background_card,
                        motion=card.motion)
         self.assertEqual(same, card)
 
 
-class LimeCardUnchangedTests(unittest.TestCase):
-    """lime_card's planned states, compositor blocks and records, byte for byte.
+class BillboardUnchangedTests(unittest.TestCase):
+    """billboard's planned states, compositor blocks and records, byte for byte.
 
-    Fingerprints captured before the lime_words options (no card, left
+    Fingerprints captured before the skyline options (no card, left
     alignment, word gap, blur entry, lead-in) were added; every option
-    defaults to lime_card's behaviour. Text is measured with Pillow's BASIC
+    defaults to billboard's behaviour. Text is measured with Pillow's BASIC
     layout so the fingerprints do not depend on whether libraqm is installed.
     """
 
     # State digests hash StyleConfig reprs; they changed only when
-    # caption_style_mode replaced the style_v1/2/3 booleans (verified by diff).
-    EXPECTED = ((VIDEO, ("7acebbe09fa7b123", "8ed4cb4bb4c2d706", "3208f3faaaedca22")),
-                (PORTRAIT, ("d95db72a47b739c8", "8ed4cb4bb4c2d706", "9a2f354a09ee995b")))
+    # caption_style_mode replaced the style_v1/2/3 booleans and when the preset
+    # was renamed lime_card -> billboard (both verified: the old name or flags
+    # reproduce the previous digests).
+    EXPECTED = ((VIDEO, ("5254d442f471fa34", "8ed4cb4bb4c2d706", "3208f3faaaedca22")),
+                (PORTRAIT, ("2454f8243eab1737", "8ed4cb4bb4c2d706", "9a2f354a09ee995b")))
 
     def setUp(self):
         from unittest import mock
@@ -264,7 +266,7 @@ class LimeCardUnchangedTests(unittest.TestCase):
         self.addCleanup(lambda: [cache.cache_clear() for cache in caches])
         self.addCleanup(patcher.stop)
 
-    def test_lime_card_plan_is_unchanged(self):
+    def test_billboard_plan_is_unchanged(self):
         import hashlib
         from pathlib import Path
         # Font paths are absolute; strip the checkout location so the digest is portable.
@@ -273,7 +275,7 @@ class LimeCardUnchangedTests(unittest.TestCase):
             repr(value).replace(root, "<repo>").replace("\\\\", "/").encode()).hexdigest()[:16]
         for video, expected in self.EXPECTED:
             style, _ = resolve_visual_config(video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig())
-            style = apply_caption_style_preset(style, TEMPLATE_CATALOG["lime_card"].preset)
+            style = apply_caption_style_preset(style, TEMPLATE_CATALOG["billboard"].preset)
             texts = [["clearly,", "you", "wanted"], ["and", "you're", "winning."], ["connotation."]]
             plans = [plan(t, start=1.4 * i) for i, t in enumerate(texts)]
             states = [line(t, 1.4 * i, 1.4 * i + 1.3) for i, t in enumerate(texts)]
@@ -283,7 +285,7 @@ class LimeCardUnchangedTests(unittest.TestCase):
             self.assertFalse(any("blur_states" in block for block in compositor["headline_blocks"]))
 
 
-class LimeWordsTests(unittest.TestCase):
+class SkylineTests(unittest.TestCase):
     def setUp(self):
         self.style, _ = resolve_visual_config(PORTRAIT, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig())
         self.plans = [plan(["has", "a", "negative"], step=.3)]
@@ -361,7 +363,7 @@ class LimeWordsTests(unittest.TestCase):
                 self.assertEqual(y0, round(video.height * anchor))
 
     def test_rising_word_renders_lower_and_fainter(self):
-        style = apply_caption_style_preset(self.style, TEMPLATE_CATALOG["lime_words"].preset)
+        style = apply_caption_style_preset(self.style, TEMPLATE_CATALOG["skyline"].preset)
         states, _, _ = cards.plan_keyword_cards(self.states, self.plans, PORTRAIT, self.analyses,
                                                 style, WORDS)
         state = states[-1]
@@ -381,7 +383,7 @@ class OutlineGhostTests(unittest.TestCase):
 
     def setUp(self):
         self.style, _ = resolve_visual_config(PORTRAIT, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig())
-        self.style = apply_caption_style_preset(self.style, TEMPLATE_CATALOG["lime_words"].preset)
+        self.style = apply_caption_style_preset(self.style, TEMPLATE_CATALOG["skyline"].preset)
         self.plans = [plan(["has", "a", "negative"], step=.3)]
         self.states = [line(["has", "a", "negative"], 0., 1.6)]
         self.analyses = [frame(t / 10, person_in_centre(90, 160)) for t in range(17)]
@@ -395,7 +397,7 @@ class OutlineGhostTests(unittest.TestCase):
         _, compositor, _ = cards.plan_keyword_cards(self.states, self.plans, PORTRAIT, [], self.style, WORDS)
         self.assertFalse(any("front_outline" in b for b in compositor["headline_blocks"]))
         _, compositor, _ = cards.plan_keyword_cards(self.states, self.plans, PORTRAIT, self.analyses,
-                                                    self.style, cards.LIME_CARD)
+                                                    self.style, cards.BILLBOARD)
         self.assertFalse(any("front_outline" in b for b in compositor["headline_blocks"]))
 
     def test_front_outline_is_a_ring_outside_the_fill(self):
@@ -431,7 +433,7 @@ class HeadAnchoredPlacementTests(unittest.TestCase):
         return cards.plan_keyword_cards(self.states, self.plans, PORTRAIT, analyses, self.style, card)
 
     def test_cards_in_a_shot_share_one_top_and_only_their_bottom_tucks_behind_the_head(self):
-        for card in (WORDS, cards.LIME_CARD):
+        for card in (WORDS, cards.BILLBOARD):
             head = .45
             _, _, records = self.plan([frame(t / 10, person_from(head)) for t in range(23)], card)
             self.assertGreater(len(records), 1)
@@ -480,3 +482,103 @@ class TemplatePlacedGeometryTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+HEADLINE = cards.ECLIPSE
+
+
+class EclipseTests(unittest.TestCase):
+    """Fan-edit reference: long lines stay captions; short phrases go big behind the head."""
+
+    def setUp(self):
+        self.style, _ = resolve_visual_config(VIDEO, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig())
+        self.texts = [["they're", "coming", "here", "because", "of", "you", "kid"],  # 7 words: too long
+                      ["because", "i'm", "peter", "parker?"],                  # punch line
+                      ["so", "cast", "a", "new", "spell."],                     # too soon after it
+                      ["who", "peter", "parker", "is."]]                        # punch line again
+        starts = [0., 2.6, 4.4, 8.]
+        self.plans = [plan(t, start=s) for t, s in zip(self.texts, starts)]
+        self.states = [line(t, s, s + .4 * len(t)) for t, s in zip(self.texts, starts)]
+        self.analyses = [self.face(frame(t / 10, person_from(.2, 160, 90))) for t in range(100)]
+
+    @staticmethod
+    def face(analysis):
+        return replace(analysis, face_boxes=((.4, .2, .6, .45),))
+
+    def run_plan(self, analyses=None):
+        return cards.plan_keyword_cards(self.states, self.plans, VIDEO,
+                                        self.analyses if analyses is None else analyses, self.style, HEADLINE)
+
+    def test_only_short_phrases_spaced_apart_become_headlines(self):
+        states, _, records = self.run_plan()
+        self.assertEqual([r["text"] for r in records], ["BECAUSE I'M PETER PARKER?", "WHO PETER PARKER IS."])
+        # The other blocks keep their caption words; headline blocks lose theirs.
+        captions = {w.text for s in states for w in s.rendered_words if w.resolved_font_path is None}
+        self.assertEqual(captions, {*self.texts[0], *self.texts[2]})
+
+    def test_a_cut_inside_a_block_or_a_faceless_shot_keeps_it_a_caption(self):
+        # A cut during "because i'm peter parker?" (2.6-4.2 s); no face after 7 s.
+        analyses = [replace(self.face(frame(t / 10, person_from(.2, 160, 90))), scene_cut=t in (30, 70))
+                    if t < 70 else replace(frame(t / 10, person_from(.2, 160, 90)), scene_cut=t == 70)
+                    for t in range(100)]
+        _, _, records = self.run_plan(analyses)
+        self.assertEqual([r["text"] for r in records], ["SO CAST A NEW SPELL."])
+
+    def test_without_a_person_every_block_stays_a_caption(self):
+        empty = np.zeros((90, 160), dtype=np.uint8)
+        for analyses in ([], [frame(t / 10, empty) for t in range(100)]):
+            states, compositor, records = self.run_plan(analyses)
+            self.assertEqual(records, [])
+            self.assertEqual(compositor["headline_blocks"], ())
+            self.assertEqual([w.text for s in states for w in s.rendered_words],
+                             [w for t in self.texts for w in t])
+
+    def test_headline_is_centred_across_the_head_in_at_most_two_balanced_lines(self):
+        _, _, records = self.run_plan()
+        cap = HEADLINE.layout.max_height_ratio * VIDEO.height
+        for record in records:
+            x0, y0, x1, y1 = record["card"]
+            self.assertLessEqual(x1 - x0, HEADLINE.layout.max_width_ratio * VIDEO.width + 1)
+            self.assertLessEqual(y1 - y0, 2 * cap + record["font_px"])
+            centre = (record["head_top"] + HEADLINE.layout.head_offset_ratio) * VIDEO.height
+            self.assertAlmostEqual((y0 + y1) / 2, max(centre, HEADLINE.layout.top_margin_ratio * VIDEO.height
+                                                      + (y1 - y0) / 2), delta=2)
+        # Too wide for one line at the cap: two lines, larger than one would be.
+        geometry = cards.fit_card("THEY ALL FORGET WHO I REALLY AM", VIDEO, HEADLINE, .2)
+        self.assertEqual(len(set(geometry.baselines)), 2)
+        self.assertGreater(geometry.font_px, cards.fit_card("THEY ALL FORGET WHO I REALLY AM", VIDEO,
+                           replace(HEADLINE, layout=replace(HEADLINE.layout, max_lines=1)), .2).font_px)
+        one = cards.fit_card("WHO PETER PARKER IS.", VIDEO, HEADLINE, .2)
+        self.assertEqual(len(set(one.baselines)), 1)
+
+    def test_words_are_grey_until_spoken_then_white_and_never_move(self):
+        states, compositor, _ = self.run_plan()
+        block = compositor["headline_blocks"][0]
+        onsets = [w.start for w in self.plans[1].caption.words]
+        seen = []
+        for state in states:
+            if not block["start"] - 1e-6 <= state.start < block["end"] - 1e-6:
+                continue
+            big = [w for w in state.rendered_words if w.resolved_font_path]
+            self.assertEqual(len(big), 4)
+            self.assertTrue(all(w.y_offset == 0 for w in big))
+            seen.append([w.opacity for w in big])
+            for word, onset in zip(big, onsets):
+                spoken = onset <= state.start + 1e-6 or onset <= block["start"] + 1e-6
+                self.assertEqual(word.opacity, 1. if spoken else HEADLINE.motion.dim_opacity)
+        self.assertEqual(seen[-1], [1.] * 4)
+        self.assertTrue(all(idx for _, idx in block["states"]))  # every headline word behind the person
+
+    def test_portrait_headline_sits_higher_so_only_its_lower_line_tucks_behind(self):
+        head = .3
+        geometry = cards.fit_card("A NEGATIVE CONNOTATION?", PORTRAIT, HEADLINE, head)
+        _, y0, _, y1 = geometry.card
+        self.assertAlmostEqual((y0 + y1) / 2, (head + HEADLINE.layout.portrait_head_offset_ratio) * PORTRAIT.height,
+                               delta=2)
+        self.assertLess(min(geometry.baselines), head * PORTRAIT.height)
+
+    def test_registry_entry_is_a_cli_only_experiment(self):
+        spec = TEMPLATE_CATALOG["eclipse"]
+        self.assertIn("eclipse", CLI_ONLY_TEMPLATE_IDS)
+        self.assertIs(spec.background_card, HEADLINE)
+        self.assertIsNone(HEADLINE.front_outline_em)

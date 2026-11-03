@@ -579,6 +579,8 @@ class StyleConfig:
     enable_animation: bool = True
     shadow_blur: float = 0.0
     shadow_alpha: int = 160
+    # (colour, strength): cloudy frame-fixed tint over glyph fills; out of repr.
+    fill_texture: tuple[str, float] | None = field(default=None, repr=False)
     font_pair: str | FontPair | None = None
     normal_scale: float = 1.0
     primary_tracking_em: float = 0.0

@@ -22,10 +22,10 @@ from magic_hour_subtitles.core.models import LayoutConfig, PipelineConfig, Style
 from magic_hour_subtitles.pipeline import run_pipeline
 from magic_hour_subtitles._3_creative.style.template_registry import MANUAL_TEMPLATE_IDS
 
-# Lime (CLI_ONLY_TEMPLATE_IDS) is left out: a real lime run loads the SAM 2 and
+# Behind-the-person templates (CLI_ONLY_TEMPLATE_IDS) are left out: a real run loads the SAM 2 and
 # BiRefNet person matte, too heavy to run beside the other templates on a 4 GB
 # GPU, and it never uses contextual planning, which is what this script audits.
-# scripts/diagnostics/template_smoke.py covers lime's plan, replay and export with
+# scripts/diagnostics/template_smoke.py covers the behind-the-person templates' plan, replay and export with
 # a mocked matte.
 TEMPLATES_TO_TEST = ("normal-subtitle", *MANUAL_TEMPLATE_IDS)
 

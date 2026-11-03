@@ -82,7 +82,7 @@ class SubtitleRenderer:
         if state.visual_style is not None and state.visual_style != self.style:
             # Cache the small set of caption treatments; use this same renderer
             # for measurement-compatible rasterization, not a second draw path.
-            key = repr(state.visual_style)
+            key = (repr(state.visual_style), state.visual_style.fill_texture)
             if key not in self._caption_renderers:
                 if len(self._caption_renderers) >= 16:
                     self._caption_renderers.pop(next(iter(self._caption_renderers)))
@@ -379,12 +379,35 @@ class SubtitleRenderer:
                     else (*self.outline_color[:3], round(self.style.outline_alpha * word.opacity))
                 ),
             )
+        if self.style.fill_texture is not None:
+            layer = self._textured(layer, left, top)
         if separate_layers:
             glyphs = Image.new("RGBA", img.size)
             glyphs.alpha_composite(layer, (left, top))
             return img, glyphs
         img.alpha_composite(layer, (left, top))
         return img
+
+    def _textured(self, layer: Image.Image, left: int, top: int) -> Image.Image:
+        """Blend ``fill_texture``'s colour into the fill by a cloudy frame-fixed mask."""
+        if getattr(self, "_texture", None) is None:
+            rng = np.random.default_rng(7)
+            cloud = np.zeros((self.height, self.width), np.float32)
+            for cells, weight in ((5, .55), (14, .3), (40, .15)):
+                grid = rng.random((cells, max(2, round(cells * self.width / self.height)))).astype(np.float32)
+                cloud += weight * np.asarray(Image.fromarray(grid).resize((self.width, self.height),
+                                                                          Image.Resampling.BICUBIC))
+            self._texture = np.clip((cloud - .4) * 2.2, 0, 1)
+        color, strength = self.style.fill_texture
+        rgba = np.asarray(layer, np.float32).copy()
+        mask = np.zeros(rgba.shape[:2], np.float32)
+        y0, x0 = max(0, top), max(0, left)
+        y1, x1 = min(self.height, top + rgba.shape[0]), min(self.width, left + rgba.shape[1])
+        if y1 > y0 and x1 > x0:
+            mask[y0 - top:y1 - top, x0 - left:x1 - left] = self._texture[y0:y1, x0:x1] * strength
+        tint = np.array(_hex_to_rgba(color)[:3], np.float32)
+        rgba[..., :3] = rgba[..., :3] * (1 - mask[..., None]) + tint * mask[..., None]
+        return Image.fromarray(rgba.round().astype(np.uint8), "RGBA")
 
     def _render_polished(self, state: SubtitleState, img: Image.Image) -> Image.Image:
         """Baseline-anchored glyphs with a cropped, softly blurred shadow."""

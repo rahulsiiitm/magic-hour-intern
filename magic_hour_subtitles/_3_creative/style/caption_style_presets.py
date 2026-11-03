@@ -34,8 +34,9 @@ class CaptionStylePresetName(str, Enum):
     EZRA = "ezra"
     GLOW_SCRIPT = "glow_script"
     PASTOR = "pastor"
-    LIME_CARD = "lime_card"
-    LIME_WORDS = "lime_words"
+    BILLBOARD = "billboard"
+    SKYLINE = "skyline"
+    ECLIPSE = "eclipse"
 
 
 class AnimationPolicy(str, Enum):
@@ -95,6 +96,8 @@ class CaptionStylePreset:
     # Clean type without a stroke or optical core glow; the preset's own
     # shadow and glows separate it from the frame.
     no_edge_stroke: bool = False
+    # Cloudy tint over the glyph fill (StyleConfig.fill_texture); None: flat.
+    fill_texture: tuple[str, float] | None = None
     # The preset's authored shadow/glow layers are its readability device: no
     # adaptive shadow, edge or backing, so support never switches on per word.
     authored_readability: bool = False
@@ -371,13 +374,13 @@ CAPTION_STYLE_PRESETS[CaptionStylePresetName.PASTOR] = replace(
     large_display=True,
 )
 
-# Lime card (experiment): a plain Inter base, no shadow or backing. Every
+# Billboard (experiment): a plain Inter base, no shadow or backing. Every
 # caption is on the card layer (style.keyword_card_treatments), which brings
 # its own font and colours. The hero face matches the body so prominence never
 # restyles it.
-CAPTION_STYLE_PRESETS[CaptionStylePresetName.LIME_CARD] = replace(
+CAPTION_STYLE_PRESETS[CaptionStylePresetName.BILLBOARD] = replace(
     CAPTION_STYLE_PRESETS[CaptionStylePresetName.CINEMATIC_MINIMAL],
-    name=CaptionStylePresetName.LIME_CARD,
+    name=CaptionStylePresetName.BILLBOARD,
     primary_font="library_inter_static_inter_28pt_regular",
     hero_font="library_inter_static_inter_28pt_regular",
     font_size_multiplier=1., hero_scale=1., hero_color="#FFFFFF",
@@ -390,12 +393,17 @@ CAPTION_STYLE_PRESETS[CaptionStylePresetName.LIME_CARD] = replace(
     glow_enabled=False,
 )
 
-# Lime words (experiment): the lime card's plain base in the big words' Anton
+# Skyline (experiment): Billboard's plain base in the big words' Anton
 # capitals; the big words and lead-in layer (style.keyword_card_treatments)
 # brings its own fonts, sizes and colours.
-CAPTION_STYLE_PRESETS[CaptionStylePresetName.LIME_WORDS] = replace(
-    CAPTION_STYLE_PRESETS[CaptionStylePresetName.LIME_CARD], name=CaptionStylePresetName.LIME_WORDS,
+CAPTION_STYLE_PRESETS[CaptionStylePresetName.SKYLINE] = replace(
+    CAPTION_STYLE_PRESETS[CaptionStylePresetName.BILLBOARD], name=CaptionStylePresetName.SKYLINE,
     primary_font="library_anton_anton_regular", hero_font="library_anton_anton_regular", uppercase=True)
+
+# Behind headline (experiment): small cyan-mottled capitals; punch lines go behind the speaker.
+CAPTION_STYLE_PRESETS[CaptionStylePresetName.ECLIPSE] = replace(
+    CAPTION_STYLE_PRESETS[CaptionStylePresetName.SKYLINE], name=CaptionStylePresetName.ECLIPSE,
+    shadow_alpha=150, shadow_offset_ratio=.02, shadow_blur_ratio=.04, fill_texture=("#4FC9D3", .6))
 
 FONT_FAMILY_BY_KEY = {
     "akzidenz_grotesk_medium": "Akzidenz Grotesk",
@@ -604,6 +612,7 @@ def apply_caption_style_preset(
         shadow_under_glow=preset.shadow_under_glow,
         smart_punctuation=preset.smart_punctuation,
         remove_trailing_punctuation=preset.remove_trailing_punctuation,
+        fill_texture=preset.fill_texture,
         **({} if preset.haze_rgb is None else dict(
             black_glow_enabled=preset.haze_alpha > 0, black_glow_color=preset.haze_rgb,
             black_glow_alpha=preset.haze_alpha, black_glow_blur_ratio=preset.haze_blur_ratio,

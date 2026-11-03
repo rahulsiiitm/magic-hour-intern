@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 
 from .caption_style_presets import (CaptionStylePresetName, CaptionStylePreset, CAPTION_STYLE_PRESETS)
-from .keyword_card_treatments import LIME_CARD, LIME_WORDS, BackgroundCardStyle
+from .keyword_card_treatments import ECLIPSE, BILLBOARD, SKYLINE, BackgroundCardStyle
 from magic_hour_subtitles._4_layout.caption_composition import CaptionCompositionPolicy
 from ..palette.palette_registry import PaletteId
 from ..typography.typography import FONT_REGISTRY
@@ -353,16 +353,16 @@ TEMPLATE_CATALOG["glow_script"] = CaptionTemplateSpec(
 )
 
 # Experiment (VEED reference recreation). Owner: style.keyword_card_treatments
-# (LIME_CARD) and this entry. Recreates VEED's "lime card" exports of
+# (BILLBOARD) and this entry. Recreates VEED's "lime card" exports of
 # assets/inputs/smriti_mandhana_emotions_interview_clip.mp4 and
 # solo_podcast_short.mp4: every caption on lime cards of one or two words
 # behind the speaker, no subtitle line. Status: CLI only
-# (--caption-style-preset lime_card, CLI_ONLY_TEMPLATE_IDS); deliberately
+# (--caption-style-preset billboard, CLI_ONLY_TEMPLATE_IDS); deliberately
 # outside MANUAL_TEMPLATE_IDS, so it is not offered as a manual template.
 # Exit: PROMOTE after founder review of the VEED comparison, otherwise DELETE
 # the entry, preset and keyword_card_treatments.
-TEMPLATE_CATALOG["lime_card"] = CaptionTemplateSpec(
-    "lime_card", CAPTION_STYLE_PRESETS[CaptionStylePresetName.LIME_CARD], "Lime Card",
+TEMPLATE_CATALOG["billboard"] = CaptionTemplateSpec(
+    "billboard", CAPTION_STYLE_PRESETS[CaptionStylePresetName.BILLBOARD], "Billboard",
     version=2, listed=False, max_lines=1,
     default_placement=PlacementPolicyType.BOTTOM_CENTER_SAFE,
     preferred_regions=("bottom-center",),
@@ -377,32 +377,48 @@ TEMPLATE_CATALOG["lime_card"] = CaptionTemplateSpec(
     min_block_seconds=.8,
     composition=CaptionCompositionPolicy(caption_width_ratio=.85),
     reading_line_placement=True, reading_line_anchor=("bottom", .95), hold_gap_seconds=.6,
-    background_card=LIME_CARD,
+    background_card=BILLBOARD,
     emphasis_threshold=float("inf"),
     motion=MotionStylePlan(caption_enter_enabled=False,
         caption_enter_scale_start=1., caption_enter_y_offset_ratio=0.,
         word_reveal_duration_ms=0., highlight_reveal_duration_ms=0.,
         normal_reveal_scale=1., highlight_reveal_scale=1.,
         highlight_reveal_kind="fade", word_reveal_delay_ms=0, perceptual_word_offset_ms=0,
-        provenance=MotionProvenance(source="preset", reasons=("template:lime_card",))),
+        provenance=MotionProvenance(source="preset", reasons=("template:billboard",))),
 )
 
-# Experiment (VEED reference recreation), same owner and exit as lime_card.
+# Experiment (VEED reference recreation), same owner and exit as billboard.
 # Recreates VEED's second lime export of assets/inputs/solo_podcast_short.mp4:
 # no card; each block's last word(s) in huge lime capitals behind the speaker,
 # blurring into focus word by word, under small white handwritten lead-in
-# words. Status: CLI only (--caption-style-preset lime_words). Blocks split
+# words. Status: CLI only (--caption-style-preset skyline). Blocks split
 # into groups of at most three words (LeadInText), so a big word comes early.
-TEMPLATE_CATALOG["lime_words"] = replace(
-    TEMPLATE_CATALOG["lime_card"], template_id="lime_words",
-    preset=CAPTION_STYLE_PRESETS[CaptionStylePresetName.LIME_WORDS], label="Lime Words",
-    background_card=LIME_WORDS,
-    motion=replace(TEMPLATE_CATALOG["lime_card"].motion,
-                   provenance=MotionProvenance(source="preset", reasons=("template:lime_words",))))
+TEMPLATE_CATALOG["skyline"] = replace(
+    TEMPLATE_CATALOG["billboard"], template_id="skyline",
+    preset=CAPTION_STYLE_PRESETS[CaptionStylePresetName.SKYLINE], label="Skyline",
+    background_card=SKYLINE,
+    motion=replace(TEMPLATE_CATALOG["billboard"].motion,
+                   provenance=MotionProvenance(source="preset", reasons=("template:skyline",))))
+
+# Experiment (fan-edit reference recreation). Owner: behind-the-subject thread.
+# Recreates a Spider-Man fan edit (960x720): small white condensed capitals
+# low on the frame, and only short complete sentences in big white capitals
+# across the speaker's forehead, words grey until spoken (ECLIPSE).
+# Status: CLI only (--caption-style-preset eclipse): the person matte
+# runs only while a headline is behind the speaker. Exit: PROMOTE after
+# founder review, otherwise DELETE the entry, preset and ECLIPSE.
+TEMPLATE_CATALOG["eclipse"] = replace(
+    TEMPLATE_CATALOG["billboard"], template_id="eclipse",
+    preset=CAPTION_STYLE_PRESETS[CaptionStylePresetName.ECLIPSE], label="Eclipse",
+    version=1, background_card=ECLIPSE,
+    font_height_ratio=.038, landscape_font_height_ratio=.057,
+    clause_char_limits=(0, 32), max_block_words=6, reading_line_anchor=("bottom", .9),
+    motion=replace(TEMPLATE_CATALOG["billboard"].motion,
+                   provenance=MotionProvenance(source="preset", reasons=("template:eclipse",))))
 
 # Experiments reachable only through the CLI's --caption-style-preset; never
 # offered in the HQ integration.
-CLI_ONLY_TEMPLATE_IDS = ("lime_card", "lime_words")
+CLI_ONLY_TEMPLATE_IDS = ("billboard", "skyline", "eclipse")
 
 # Normal mode: fixed phone-readable sizes in both orientations (a landscape
 # frame watched inline on a phone is about 219pt tall).

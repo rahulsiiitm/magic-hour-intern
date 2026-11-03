@@ -17,8 +17,9 @@ for model routing and the expected diagnostics.
 | `ezra` | tscaps Ezra recreation: left-aligned Fraunces lines around one isolated big Fraunces word (one font family); landscape face-side composition | Final: founder readability recommendations addressed and accepted (2026-10-20) |
 | `glow_script` | VEED glow + script word recreation: white Inter Bold line with black halo bloom and legible Dancing Script Bold hero word | Final: revision 2 Dancing Script typography accepted and finalized |
 | `pastor` | Gill Sans Ultra Bold Condensed headlines on about one block in three, in the character/scene accent with yellow fallback, over white support; spoken-onset fades | Final: revision 5 (Gill Sans headlines, 2026-10-30; license pending) with Sara's character/scene accents (2026-10-31) |
-| `lime_card` | VEED lime card recreation: every caption on lime cards of one or two words behind the speaker, no subtitle line | Experiment, CLI only (`CLI_ONLY_TEMPLATE_IDS`): not in the HQ integration; founder review against the VEED export pending |
-| `lime_words` | VEED lime words recreation: each block's last word(s) in huge lime capitals behind the speaker, rising out from behind their head, under small white handwritten lead-in words; no card | Experiment, CLI only (`CLI_ONLY_TEMPLATE_IDS`); founder review against the VEED export pending |
+| `billboard` | VEED lime card recreation: every caption on lime cards of one or two words behind the speaker, no subtitle line | Experiment, CLI only (`CLI_ONLY_TEMPLATE_IDS`): not in the HQ integration; founder review against the VEED export pending |
+| `skyline` | VEED lime words recreation: each block's last word(s) in huge lime capitals behind the speaker, rising out from behind their head, under small white handwritten lead-in words; no card | Experiment, CLI only (`CLI_ONLY_TEMPLATE_IDS`); founder review against the VEED export pending |
+| `eclipse` | Fan-edit recreation: small white condensed capitals low on the frame; only short phrases become huge white capitals across the speaker's forehead, words grey until spoken | Experiment, CLI only (`CLI_ONLY_TEMPLATE_IDS`); founder review against the reference pending |
 
 Status vocabulary: **stable** describes the established conventional mode;
 **conditional** requires the stated review or content constraints; **draft** is
@@ -61,7 +62,7 @@ took Sara's colors by setting `scene_accent=True, character_colors=True`.
 | Bright-background shadow | `bright_backdrop_shadow` | `style/readability.py` | Sara, Ezra, Glow Script, Pastor |
 | Readability device | preset `large_display`, `no_edge_stroke`, `authored_readability` | `style/visual_style_plan.py` | Redline/Pastor; Sara; Sara/Glow Script/Ezra |
 | Keyframe motion | `keyframe_motion`, `mirror_entrance_beside_face` | `motion/keyframe_motion.py` | Ezra, Pastor (mirrored: Ezra) |
-| Text grammar (one per template) | `kinetic_grammar`, `stressed_headline_grammar`, `isolated_word_grammar`, `script_word_grammar`, `balanced_row_width_ratio`, `background_card` | `style/*_treatments.py` | Redline, Pastor, Ezra, Glow Script, Sara, lime experiments |
+| Text grammar (one per template) | `kinetic_grammar`, `stressed_headline_grammar`, `isolated_word_grammar`, `script_word_grammar`, `balanced_row_width_ratio`, `background_card` | `style/*_treatments.py` | Redline, Pastor, Ezra, Glow Script, Sara, behind-the-person experiments |
 
 A text grammar defines a template's look. Placement, color and readability
 settings combine freely with any grammar.
@@ -288,8 +289,8 @@ reruns this grammar or placement. No renderer primitive is added.
 Validate structural work with template tests, save/load/replay, containment and
 readability checks. `scripts/diagnostics/template_smoke.py` compares exact RGBA frame
 and approved-state hashes on fixed portrait/landscape speech for every registry
-template (manual, CLI-only lime experiments and Normal), with optional sealed
-replay encoding. Lime plans its cards against a synthetic centred person and
+template (manual, CLI-only behind-the-person experiments and Normal), with optional sealed
+replay encoding. Behind-the-person templates plan their cards against a synthetic centred person and
 `--render` swaps in a mocked person matte, so no matte model loads. This does
 not establish ASR, inferred-placement or matte quality.
 
@@ -862,13 +863,13 @@ and bloom are black instead of white.
 Evaluation: `benchmarks/evaluations/captions/glow_script_rev1.json`; renders
 under `benchmarks/generated/` (ignored).
 
-## Lime card (VEED reference recreation, CLI-only experiment)
+## Billboard (VEED lime card recreation, CLI-only experiment)
 
 Recreates VEED's "lime card" captions from VEED's lime renders of
 `assets/inputs/smriti_mandhana_emotions_interview_clip.mp4` (1282x720) and
 `assets/inputs/solo_podcast_short.mp4` (720x1280), measured frame by frame.
-Owner module: `style/keyword_card_treatments.py`; preset `LIME_CARD`; CLI
-only (`--caption-style-preset lime_card`).
+Owner module: `style/keyword_card_treatments.py`; preset `BILLBOARD`; CLI
+only (`--caption-style-preset billboard`).
 
 - One place only (founder review): every caption is on the card; there is no
   subtitle line. Each block becomes a sequence of cards of one word, two when
@@ -881,8 +882,8 @@ only (`--caption-style-preset lime_card`).
   colours (`card_color` None draws no card); `CardLayout` geometry (`align`
   centre or left, optional `word_space_em`); `CardMotion` entry (`wipe`, `cut`
   or `blur`); an optional `LeadInText`; and the matte backend. A new
-  behind-the-person style is a new `BackgroundCardStyle` (`lime_words` below).
-- `LIME_CARD` geometry: lime `#95FE1A` rectangle, text `#161616` Inter Medium
+  behind-the-person style is a new `BackgroundCardStyle` (`skyline` below).
+- `BILLBOARD` geometry: lime `#95FE1A` rectangle, text `#161616` Inter Medium
   Italic at -0.07 em tracking (VEED's letters nearly touch; the space between
   words is tracked once, so word gaps stay open), spanning the
   card (2% em padding) up to 77.5% of the frame width; the card is 97% of the
@@ -940,12 +941,12 @@ frame-aligned VEED export; evidence under `benchmarks/generated/<date>/lime-*`
 (ignored). Exit: PROMOTE after founder review, otherwise DELETE the entry,
 preset, treatment module, `card_states` support and evaluation script.
 
-## Lime words (VEED reference recreation, CLI-only experiment)
+## Skyline (VEED lime words recreation, CLI-only experiment)
 
 Recreates VEED's second lime render of `assets/inputs/solo_podcast_short.mp4`
 (720x1280, 30 fps), measured frame by frame. Same owner module and system as
-the lime card: `LIME_WORDS` is another `BackgroundCardStyle`; preset
-`LIME_WORDS`; `--caption-style-preset lime_words`.
+Billboard: `SKYLINE` is another `BackgroundCardStyle`; preset
+`SKYLINE`; `--caption-style-preset skyline`.
 
 - One place, no card: each block is split into groups of at most three words
   (`LeadInText.max_group_words`), a group ending early after punctuation, so a
@@ -968,7 +969,7 @@ the lime card: `LIME_WORDS` is another `BackgroundCardStyle`; preset
   "outline text" effect). The block's `front_outline` (width px, colour)
   carries it to the compositor; the ring is the stroked word minus its fill,
   so it never paints over visible letters. Not drawn in front-only renders.
-- Head-anchored placement as the lime card (above), with the big words'
+- Head-anchored placement as Billboard (above), with the big words'
   bottom 25% able to tuck behind the head and their top at least 14% below
   the frame top, which leaves room for the lead-in line above them.
 - Entry (`rise`), emerging from behind the head: each big word appears at its
@@ -986,11 +987,51 @@ the lime card: `LIME_WORDS` is another `BackgroundCardStyle`; preset
   4.1% of the frame height, baseline 1.7% of the height above
   the big ink top, left-aligned with it; each word appears at its onset with
   no animation and stays until the block ends. It is drawn in front of the
-  speaker, the big words behind (same SAM 2 matte as the lime card).
+  speaker, the big words behind (same SAM 2 matte as Billboard).
 
 Known differences: VEED's two faces are not bundled (Anton and Gaegu are close
 substitutes). Block splits follow our chunker, so which words are big can
-differ from VEED's. Exit: as the lime card.
+differ from VEED's. Exit: as Billboard.
+
+## Eclipse (fan-edit reference recreation, CLI-only experiment)
+
+Recreates a Spider-Man fan edit (960x720) that puts text behind the speaker
+only on punch lines, which is the founder's round-2 direction ("text above the
+person, behind only rarely"). Spec `eclipse`; style `ECLIPSE`
+in `style/keyword_card_treatments.py`; preset `ECLIPSE`.
+
+Measured on the reference, frame by frame:
+
+- **Ordinary lines** stay the template's caption line: Anton capitals
+  (capitals are 0.86 of the font size, so `landscape_font_height_ratio`
+  .057 gives the reference's 4.9% ink), word by word, low on the frame, with a
+  soft shadow for bright footage.
+- **Texture:** the reference's letters are white mottled with a cloudy cyan.
+  The preset's `fill_texture` (`#4FC9D3`, 60%) blends that colour into every
+  glyph fill by a smooth noise mask fixed to the frame, so it never crawls;
+  the headline layer inherits it.
+- **Punch lines** (`HeadlinePick`): a block of 2-6 words,
+  with no cut during it (the reference cuts with the shot) and a face on
+  most of its own samples (cut detection can miss a cut; a hand close-up has
+  no head to go behind), at least 1 s after the previous headline ends.
+  Its caption words are replaced by the whole sentence in off-white Anton
+  capitals (its flat-cut S matches the reference), in one or two balanced lines (the
+  larger type wins; one line on a tie). On the 4:3 reference a line's ink is
+  10.4% of the height within 75% of the width; wider frames allow up to 15%
+  and 88% so the headline still dominates. The block is centred 10% of the
+  height below the top of the person's head (held per shot), so the head
+  cuts through it. In portrait the head covers far more of the width, so the
+  block is centred 2% above the head top instead: only its lower line tucks
+  behind the hair and the phrase stays readable.
+- **Reveal** (`CardMotion(kind="dim")`): every headline word appears with the
+  block at 45% opacity (grey) and turns full white at its spoken onset; no
+  motion. The headline cuts out at its end.
+- **Cost:** the compositor runs the SAM 2 person matte only while a headline
+  is behind the speaker (`_behind_intervals`), so a clip with few punch lines
+  mattes only a few seconds.
+
+Not yet matched: the reference's left-aligned small line (ours is centred). Without person evidence every
+block stays an ordinary caption.
 
 ## Keyframe motion
 

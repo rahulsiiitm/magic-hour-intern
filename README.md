@@ -158,8 +158,8 @@ explicitly selected template; contextual model calls do not replace its design.
 | `ezra` | Left-aligned Fraunces with one isolated big word |
 | `glow_script` | White Inter glow with a Dancing Script hero word |
 | `pastor` | Yellow Gill Sans Ultra Bold Condensed headlines alternating with white support |
-| `lime_card` | Every caption on a lime card behind the speaker (CLI-only experiment) |
-| `lime_words` | Last word(s) in huge lime capitals behind the speaker (CLI-only experiment) |
+| `billboard` | Every caption on a lime card behind the speaker (CLI-only experiment) |
+| `skyline` | Last word(s) in huge lime capitals behind the speaker (CLI-only experiment) |
 
 To add a template, follow [Adding a template](docs/TEMPLATES.md#adding-a-template).
 
@@ -172,7 +172,7 @@ Each still is one frame of a production CLI render of a dedicated
 |---|---|
 | ![Redline Kinetic on Spider-Man vs Smart Hulk](docs/images/template_redline_kinetic.jpg) | ![Sara on the Kiki's Delivery Service trailer](docs/images/template_sara.jpg) |
 | **Redline Kinetic**: the acoustically stressed word in red, beside the face (`spider_man_vs_smart_hulk`, 49.2 s) | **Sara**: IM Fell English with the speaker's character color (`kikis_delivery_service_trailer`, 12.6 s) |
-| ![Glow Script on a Tom Holland interview](docs/images/template_glow_script.jpg) | ![Lime Card on the Smriti Mandhana interview](docs/images/template_lime_card.jpg) |
+| ![Glow Script on a Tom Holland interview](docs/images/template_glow_script.jpg) | ![Billboard on the Smriti Mandhana interview](docs/images/template_billboard.jpg) |
 | **Glow Script**: white Inter glow with a Dancing Script hero word (`tom_holland_social_anxiety_01`, 17.4 s) | **Lime Card**: the caption on a lime card matted behind the speaker (`smriti_mandhana_emotions_interview_clip`, 11.85 s) |
 
 | | |

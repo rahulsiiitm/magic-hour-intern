@@ -3,7 +3,7 @@
 Covers every registry template (manual, CLI-only experiments and the Normal
 fallback) on dedicated portrait/landscape assets, with fixed timed speech,
 production layout, plan sealing and replay. This does not evaluate ASR, vision
-or placement inference: lime templates plan their cards against a synthetic
+or placement inference: behind-the-person templates plan their cards against a synthetic
 centred person, and --render replaces their person matte with that same mock
 shape, so lime media checks cover the behind-speaker export path, not matte
 quality.
