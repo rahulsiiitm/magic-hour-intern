@@ -1,0 +1,8 @@
+Copyright (c) 2014 Commercial Type. All rights reserved. [wfr]
+Druk is a registered trademark of Commercial Type/Schwartzco Inc.
+
+Embedded license: "Not to be used for anything other than web font use!"
+License terms: http://commercialtype.com/license
+
+This font software is the property of Commercial Type. It is not licensed under the
+SIL Open Font License.

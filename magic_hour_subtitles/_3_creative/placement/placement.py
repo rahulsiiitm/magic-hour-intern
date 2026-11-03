@@ -1221,7 +1221,7 @@ class PlacementPlanner:
     def plan_reading_line(self, captions, analyses, caption_sizes, *, safe_area, anchor=None,
                           anchor_inset=0, left=None, face_overlap=READING_LINE_FACE_OVERLAP,
                           lock_shot=False, face_column=False, bottom_inset=None, bottom_overhangs=None,
-                          focus=False, subject_maps=None, focus_variants=()):
+                          focus=False, subject_maps=None, focus_variants=(), pinned=False):
         """Hold every block on one horizontally centered reading line.
 
         The primary position centers each block on a lower-middle line inside
@@ -1264,6 +1264,8 @@ class PlacementPlanner:
         compositions, each (captions, sizes) index-aligned and widest first: a
         shot whose blocks cannot sit clear of the subject takes the first that
         can, and its PlacementPlans carry those captions.
+
+        ``pinned`` keeps every block on the anchored line: no conflict moves it.
         """
         if len(captions) != len(caption_sizes):
             raise ValueError("Every caption must have one measured bounding box.")
@@ -1276,14 +1278,15 @@ class PlacementPlanner:
             result = self._plan_reading_line(captions, analyses, timestamps, caption_sizes,
                                             safe_area, anchor, anchor_inset, left, face_overlap, lock_shot,
                                             face_column, bottom_overhangs, focus, subject_maps,
-                                            focus_variants)
+                                            focus_variants, pinned)
             return result
         finally:
             self.occupancy_track = track
 
     def _plan_reading_line(self, captions, analyses, timestamps, caption_sizes, safe_area, anchor, anchor_inset,
                            left=None, face_overlap=READING_LINE_FACE_OVERLAP, lock_shot=False, face_column=False,
-                           bottom_overhangs=None, focus=False, subject_maps=None, focus_variants=()):
+                           bottom_overhangs=None, focus=False, subject_maps=None, focus_variants=(),
+                           pinned=False):
         portrait = self.video.height > self.video.width
         line = (READING_LINE_PORTRAIT if portrait else READING_LINE_LANDSCAPE) * self.video.height
         top = int(np.ceil(self.video.height * safe_area.top))
@@ -1365,7 +1368,7 @@ class PlacementPlanner:
                         [probe], {name: probe}, start, end)
                     face = self._face_presence(placement, frames, face_overlap)
                     cost = cost_map.get(name, 0.)
-                    blocked = ("hard-occupancy" if excluded else "occupancy-cost"
+                    blocked = None if pinned else ("hard-occupancy" if excluded else "occupancy-cost"
                                if cost >= READING_LINE_COST_CONFLICT else "face-occlusion"
                                if face >= READING_LINE_FACE_PRESENCE and not face_column else None)
                     evaluated[center] = (placement, blocked, face, cost, count, hard, affected)

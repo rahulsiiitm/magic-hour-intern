@@ -90,13 +90,13 @@ def test_local_difference_contrast_does_not_add_black_support_on_white():
     assert records[0]['treatment']=='dark_edge'
 
 
-def test_templates_keep_normal_block_blending():
+def test_only_overdrive_blends_its_whole_block_by_difference():
     from magic_hour_subtitles._3_creative.style.template_registry import TEMPLATE_CATALOG
     from magic_hour_subtitles._3_creative.style.template_adaptation import apply_template_execution_settings
     from magic_hour_subtitles.core.models import LayoutConfig
     for identity,spec in TEMPLATE_CATALOG.items():
         style,_=apply_template_execution_settings(StyleConfig(),LayoutConfig(),spec)
-        assert style.text_blend_mode == 'normal', identity
+        assert style.text_blend_mode == ('difference' if identity == 'overdrive' else 'normal'), identity
 
 
 def test_sparse_phrase_replacement_keeps_color_and_alpha_on_same_frame(tmp_path):

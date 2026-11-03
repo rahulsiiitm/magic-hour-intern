@@ -241,6 +241,20 @@ class _PipelineRun:
     visual_style_plan: object = None
 
     @property
+    def audio_source(self) -> Path | None:
+        """The extracted audio track when present, else the input video."""
+        return self.audio_path if self.audio_path and Path(self.audio_path).is_file() else self.input_path
+
+    def mono_audio(self) -> np.ndarray:
+        """The soundtrack at 16 kHz mono, decoded once per run (empty without audio)."""
+        if self.mono_audio_cache is None:
+            from magic_hour_subtitles._2_speech.prosody import decode_audio_mono
+            source = self.audio_source
+            self.mono_audio_cache = (decode_audio_mono(source) if source is not None
+                                     else np.array([], dtype=np.float32))
+        return self.mono_audio_cache
+
+    @property
     def language(self) -> str:
         """Spoken language: the speech plan's resolved code, else the configured one."""
         return self.speech_plan.language if self.speech_plan is not None else self.config.language
@@ -258,6 +272,9 @@ class _PipelineRun:
     occupancy_detection_seconds: float = 0.0
     vision_cache_hit: bool = False
     analysis_cache_diagnostics: dict = field(default_factory=_initial_analysis_cache_diagnostics)
+    # Soundtrack (decoded at most once, on demand; see audio_source).
+    mono_audio_cache: np.ndarray | None = field(default=None, repr=False)
+    music_beat_times: tuple[float, ...] | None = None
     # Creative planning, layout and approval.
     engine: LayoutEngine | None = None
     captions: list = field(default_factory=list)
@@ -1083,13 +1100,11 @@ def _resolve_block_characters(run: _PipelineRun, plans, shots, shot_frames, shot
 
 def _label_speaker_voices(run: _PipelineRun, words: list[Word]) -> list[Word]:
     """Words with voice-cluster speaker labels; unchanged when unavailable."""
-    from magic_hour_subtitles._2_speech.prosody import decode_audio_mono
     from magic_hour_subtitles._2_speech.speaker_voices import (
         VoiceModelUnavailable, label_speakers, load_voice_model)
     try:
         session = load_voice_model()
-        audio = decode_audio_mono(run.audio_path if run.audio_path and Path(run.audio_path).is_file()
-                                  else run.input_path)
+        audio = run.mono_audio()
         if not audio.size:
             raise ValueError("no decodable audio")
         labelled, report = label_speakers(words, audio, session)
@@ -1598,6 +1613,7 @@ def _plan_reading_line_placements(run: _PipelineRun, planner: PlacementPlanner, 
         lock_shot=template.hold_position_per_shot,
         bottom_inset=template.reading_line_bottom_inset, bottom_overhangs=overhangs,
         focus=template.focus_placement, subject_maps=subject_maps, focus_variants=focus_variants,
+        pinned=template.reading_line_pinned,
         # Landscape face-side templates fall back to the frame-centred line.
         face_column=template.reading_line_face_column and not (
             template.landscape_face_side
@@ -2081,10 +2097,28 @@ def _plan_occlusion(run: _PipelineRun) -> None:
 def _apply_keyword_cards(run: _PipelineRun) -> None:
     """Replace the caption layer with the template's background cards."""
     from magic_hour_subtitles._3_creative.style.keyword_card_treatments import plan_keyword_cards
+    card = run.template_selection.template.background_card
+    beats = _music_beats(run) if card.headlines and card.headlines.beat_scoring else ()
     run.states, run.keyword_card_compositor, records = plan_keyword_cards(
-        run.states, run.plans, run.video_info, run.analyses or [], run.resolved_style,
-        run.template_selection.template.background_card)
+        run.states, run.plans, run.video_info, run.analyses or [], run.resolved_style, card, beats)
     run.creative_diagnostics["keyword_cards"] = records
+
+
+def _music_beats(run: _PipelineRun) -> tuple[float, ...]:
+    """Strong bass hits where the music has a steady beat, on the video timeline;
+    () without music. Computed once per run and kept on it for any consumer."""
+    if run.music_beat_times is None:
+        from magic_hour_subtitles._2_speech.prosody import audio_time_offset, music_beats
+        beats: tuple[float, ...] = ()
+        if run.audio_source is not None:
+            try:
+                offset = audio_time_offset(run.audio_source)
+                beats = tuple(round(t + offset, 3) for t in music_beats(run.mono_audio()))
+            except (OSError, StopIteration, ValueError) as exc:
+                warnings.warn(f"Music beats unavailable; continuing without them: {exc}", RuntimeWarning)
+        run.music_beat_times = beats
+        run.creative_diagnostics["music_beats"] = dict(count=len(beats))
+    return run.music_beat_times
 
 
 def _print_layout_diagnostics(run: _PipelineRun) -> None:

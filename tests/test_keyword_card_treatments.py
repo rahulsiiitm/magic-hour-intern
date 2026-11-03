@@ -226,7 +226,7 @@ class BillboardRegistryTests(unittest.TestCase):
             self.assertNotIn(template_id, MANUAL_TEMPLATE_IDS)
             self.assertIs(TEMPLATE_CATALOG[template_id].background_card, card)
         self.assertEqual({t for t, spec in TEMPLATE_CATALOG.items() if spec.background_card},
-                         {"billboard", "skyline", "eclipse"})
+                         {"billboard", "skyline", "eclipse", "overdrive"})
 
     def test_skyline_differs_from_billboard_only_by_its_own_settings(self):
         card, words = TEMPLATE_CATALOG["billboard"], TEMPLATE_CATALOG["skyline"]

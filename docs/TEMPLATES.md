@@ -1,6 +1,6 @@
 # Current caption templates
 
-NORMAL is a product mode. CREATIVE offers five manual templates in the CLI, all final designs (Redline, Sara, Ezra, Glow Script, Pastor).
+NORMAL is a product mode. CREATIVE offers six manual templates in the CLI, all final designs (Redline, Sara, Ezra, Glow Script, Pastor, Overdrive).
 The Milo draft was retired on 2026-11-02; its saved plans still replay. Auto Designer is not implemented. Classification supplies context, not manual design selection.
 The public renderer-generation selector has been removed.
 
@@ -17,6 +17,7 @@ for model routing and the expected diagnostics.
 | `ezra` | tscaps Ezra recreation: left-aligned Fraunces lines around one isolated big Fraunces word (one font family); landscape face-side composition | Final: founder readability recommendations addressed and accepted (2026-10-20) |
 | `glow_script` | VEED glow + script word recreation: white Inter Bold line with black halo bloom and legible Dancing Script Bold hero word | Final: revision 2 Dancing Script typography accepted and finalized |
 | `pastor` | Gill Sans Ultra Bold Condensed headlines on about one block in three, in the character/scene accent with yellow fallback, over white support; spoken-onset fades | Final: revision 5 (Gill Sans headlines, 2026-10-30; license pending) with Sara's character/scene accents (2026-10-31) |
+| `overdrive` | Motorbike POV edit recreation: one Druk Wide capital word at a time, difference-blended with no shadow, hard cuts; intense words fill the frame in translucent Anton capitals, red for the heaviest | Final: revision 1 (2026-11-03; Druk Wide license pending), founder review pending |
 | `billboard` | VEED lime card recreation: every caption on lime cards of one or two words behind the speaker, no subtitle line | Experiment, CLI only (`CLI_ONLY_TEMPLATE_IDS`): not in the HQ integration; founder review against the VEED export pending |
 | `skyline` | VEED lime words recreation: each block's last word(s) in huge lime capitals behind the speaker, rising out from behind their head, under small white handwritten lead-in words; no card | Experiment, CLI only (`CLI_ONLY_TEMPLATE_IDS`); founder review against the VEED export pending |
 | `eclipse` | Fan-edit recreation: small white condensed capitals low on the frame; only short phrases become huge white capitals across the speaker's forehead, words grey until spoken | Experiment, CLI only (`CLI_ONLY_TEMPLATE_IDS`); founder review against the reference pending |
@@ -862,6 +863,63 @@ and bloom are black instead of white.
 
 Evaluation: `benchmarks/evaluations/captions/glow_script_rev1.json`; renders
 under `benchmarks/generated/` (ignored).
+
+## Overdrive (motorbike POV edit recreation)
+
+Recreates a motorbike POV edit, measured frame by frame and on the pixels
+(and checked by rendering the reference footage itself). Spec `overdrive`;
+preset `OVERDRIVE`; giant words from `OVERDRIVE` in
+`style/keyword_card_treatments.py`. No person matte.
+
+- **Ordinary words:** one word at a time (`max_block_words=1`, a one-character
+  clause budget so nothing merges back), hard cuts, no punctuation. Timing is
+  the reference's, measured frame by frame against its speech: a word appears
+  on its spoken onset and clears 0.15 s after it ends, leaving pauses blank,
+  unless the next word follows within 0.15 s (`hold_gap_seconds=.15`). A word
+  aligned to more than twice the time its letters plausibly take (0.18 s +
+  0.07 s per letter; over music the aligner can absorb the pause before it)
+  shows only that plausible tail (`trim_stretched_onsets`). Druk Wide Medium capitals
+  (the reference's face, unstretched; Commercial Type, license pending, see
+  [FONT_LIBRARY.md](FONT_LIBRARY.md)): on the reference's "SAY" and "JUST"
+  width, stem weight and ink coverage agree within 2-5%, ink 58 px of 600. Ink 9.7% of the
+  height in landscape, centred at 49% (`reading_line_anchor=("center", .49)`,
+  `reading_line_pinned`: no face, body or on-screen text moves it). **No shadow, glow, haze or edge** (`no_edge_stroke`,
+  `authored_readability`: readability safety never adds one). The fill blends
+  by **difference** with the footage (`text_blend_mode`) using silver
+  `#DFE2E5` (`PaletteId.OVERDRIVE_SILVER`), measured on the reference as
+  letter plus ground over dark asphalt: about 196 grey there, cyan over red,
+  dark over bright, with the ground's own grain inside the letters. Words
+  wider than 88% of the frame shrink to fit, centred.
+- **Intense words** fill the frame in front of the footage, replacing their
+  caption. Only `OVERDRIVE_WORDS` qualify: heavy words (`OVERDRIVE_HEAVY_WORDS`:
+  violence, death, rage, faith) are **red** `#E0182D`, the rest white. Which
+  of them land is deterministic (`beat_score`, no model): +3 heavy; +0-2 as
+  the word is drawn out beyond the speaker's median word length; +1 for a
+  0.25 s pause after it; +1 at a sentence end (+0.5 more for "!"); +1 when
+  the edit cuts within two frames of it; +1 when a music beat hits within
+  two frames of it; -2 when the same word was a candidate in the last 15 s.
+  Music beats (`prosody.music_beats`, no model) are strong bass hits
+  (30-150 Hz spectral flux), counted only where the bass repeats at a steady
+  period of 0.3-1.2 s and again at twice it, which a music bed does and speech
+  does not. It is judged per 16 s stretch, so music in one part of a long
+  video gives beats only there (a clip up to 32 s is also judged whole, for
+  sparse beds); a talk with no music gets none. The evidence for each
+  candidate is one `BeatEvidence`. Candidates are taken by score (earlier on a
+  tie) when no other pick lies within 4 s. Cuts never block a pick: the edit
+  cuts on the beat and the word holds through it. Anton capitals thickened
+  0.02 em, tracked 0.04 em, ink up to 40% of the height (22% in portrait),
+  stretched to 88% of the width (`CardLayout.stretch_to_width`,
+  `RenderedWord.scale_x`), 60% opacity, normal blending; cut in whole, fade
+  out over the last 0.17 s. On the reference footage it picks the
+  reference's ANGRY, GOD, SORRY, GOD at their beats.
+
+Why it works, and the limits kept from it: one word at a time is rapid serial
+visual presentation, which keeps comprehension up to about 250-350 words a
+minute, so each word stays for its whole spoken length and is never flashed; isolated capital
+words are recognised fastest; a rare giant word is an isolation (von Restorff)
+beat, which is why picks stay 4 s apart and favour the most intense word;
+extended faces lose legibility when pushed further, so the stretch stays at
+the reference's.
 
 ## Billboard (VEED lime card recreation, CLI-only experiment)
 

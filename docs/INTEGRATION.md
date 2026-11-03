@@ -112,8 +112,10 @@ color thresholds and remaining acceptance limits.
 - **Difference blend mode contract:** Words sealed with difference blending
   evaluate `$|Pixel_{video} - Pixel_{text}|$` directly in the FFmpeg filtergraph
   against decoded video frames, so they cannot be pre-rendered into a standalone
-  transparent alpha stream. No current template uses it; plans from the retired Milo draft saved
-  before 2026-10-21 still replay with their sealed difference-blended anchors.
+  transparent alpha stream. Overdrive's ordinary words use it, so an Overdrive
+  export must be composited by this package, not delivered as a caption
+  overlay; plans from the retired Milo draft saved before 2026-10-21 also
+  replay with their sealed difference-blended anchors.
 
 ### Errors and progress
 
@@ -175,11 +177,12 @@ color thresholds and remaining acceptance limits.
 - `python -m pip wheel . --no-deps` builds a self-contained wheel:
   `setup.py` copies the fonts with their license files and the YuNet model into
   `magic_hour_subtitles/assets/`, leaving out any family whose README marks its
-  license as pending (currently Gill Sans, which Pastor needs; see
+  license as pending (currently Gill Sans and Druk Wide, which Pastor and
+  Overdrive need; see
   [FONT_LIBRARY.md](FONT_LIBRARY.md)). The font registry and model lookup use
   that folder when there is no checkout. A template needing an excluded font
-  fails at selection with an explicit error, so Pastor does not run from a wheel
-  until Gill Sans is licensed. Evaluation media and local weights are never
+  fails at selection with an explicit error, so Pastor and Overdrive do not run
+  from a wheel until their fonts are licensed. Evaluation media and local weights are never
   packaged. Installing a wheel into a fresh environment and running from outside
   the repository was verified to resolve the packaged fonts, load face detection,
   export a live Sara render, and replay a checkout-sealed plan pixel-identically.

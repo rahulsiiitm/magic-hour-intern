@@ -439,6 +439,7 @@ class RenderedWord:
     is_important: bool = False
     expression: ExpressionType = ExpressionType.NONE
     scale: float = 1.0
+    scale_x: float = field(default=1.0, repr=False)  # horizontal stretch about ``x``
     y_offset: int = 0
     font_role: FontRole = FontRole.PRIMARY
     opacity: float = 1.0

@@ -3990,6 +3990,20 @@
       "sha256": "348a8a56b320afdff2e96fc6763cee0fb7db214ae959edec2e62a1932dcc9df8"
     },
     {
+      "key": "library_druk_wide_drukwidemedium",
+      "path": "Druk_Wide/DrukWideMedium.ttf",
+      "family": "Druk Wide",
+      "display_name": "Druk Wide Medium",
+      "weight": 500,
+      "italic": false,
+      "axes": [],
+      "glyph_count": 491,
+      "license": "Commercial Type proprietary",
+      "license_file": "Druk_Wide/LICENSE.txt",
+      "source": "User-supplied web font (license pending); Commercial Type.",
+      "sha256": "9d00be8d80a1b22714f804ca15f09cb1a9b849f449d4f8b6d302d658ecc1205c"
+    },
+    {
       "key": "library_gill_sans_gillsansultraboldcondensed",
       "path": "Gill_Sans/GillSansUltraBoldCondensed.ttf",
       "family": "Gill Sans",

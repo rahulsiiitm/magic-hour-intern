@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 
 from .caption_style_presets import (CaptionStylePresetName, CaptionStylePreset, CAPTION_STYLE_PRESETS)
-from .keyword_card_treatments import ECLIPSE, BILLBOARD, SKYLINE, BackgroundCardStyle
+from .keyword_card_treatments import BILLBOARD, ECLIPSE, OVERDRIVE, SKYLINE, BackgroundCardStyle
 from magic_hour_subtitles._4_layout.caption_composition import CaptionCompositionPolicy
 from ..palette.palette_registry import PaletteId
 from ..typography.typography import FONT_REGISTRY
@@ -108,6 +108,9 @@ class CaptionTemplateSpec:
     # Hold each block until the next one when the gap is at most this long,
     # otherwise this long past its last word (tscaps gap_free).
     hold_gap_seconds: float | None = None
+    # One-word blocks: an implausibly long aligned word shows only its
+    # plausible tail (template_adaptation.trim_stretched_onsets).
+    trim_stretched_onsets: bool = False
     # Export on the exact source frame clock (compositor frame_exact_output).
     frame_exact_export: bool = False
     # Keyframe motion preset (magic_hour_subtitles._3_creative.motion.keyframe_motion) that
@@ -128,6 +131,8 @@ class CaptionTemplateSpec:
     # Share of a face box a reading-line block may cover before it must move.
     # None keeps the planner default (only substantial coverage counts).
     reading_line_face_overlap: float | None = None
+    # Every block stays on the anchored line; no face or occupancy moves it.
+    reading_line_pinned: bool = False
     # One or two huge display words chosen by Redline's acoustic phrase stress
     # over small quiet support rows (magic_hour_subtitles._3_creative.style.
     # stressed_headline_treatments). False leaves every existing template unchanged.
@@ -186,7 +191,7 @@ SPOKEN_WEAK_BOUNDARY_WORDS = ("will", "would", "can", "could", "should", "must",
 
 # Product status (docs/TEMPLATES.md). Final templates are the decided product
 # set; drafts stay selectable for experimentation and may change freely.
-FINAL_TEMPLATE_IDS = ("redline_kinetic", "sara", "ezra", "glow_script", "pastor")
+FINAL_TEMPLATE_IDS = ("redline_kinetic", "sara", "ezra", "glow_script", "pastor", "overdrive")
 DRAFT_TEMPLATE_IDS: tuple[str, ...] = ()
 
 TEMPLATE_CATALOG = {
@@ -415,6 +420,23 @@ TEMPLATE_CATALOG["eclipse"] = replace(
     clause_char_limits=(0, 32), max_block_words=6, reading_line_anchor=("bottom", .9),
     motion=replace(TEMPLATE_CATALOG["billboard"].motion,
                    provenance=MotionProvenance(source="preset", reasons=("template:eclipse",))))
+
+# Final (motorbike POV edit recreation). One wide capital word at a time,
+# centred, hard cuts; intense words fill the frame in front of the footage
+# (OVERDRIVE). No person matte, so it runs like any manual template.
+TEMPLATE_CATALOG["overdrive"] = replace(
+    TEMPLATE_CATALOG["billboard"], template_id="overdrive",
+    preset=CAPTION_STYLE_PRESETS[CaptionStylePresetName.OVERDRIVE], label="Overdrive",
+    version=1, listed=True, background_card=OVERDRIVE,
+    # Druk Wide capitals are 0.744 of the font size: the reference's 9.7% ink.
+    # A one-character budget makes every word its own block.
+    font_height_ratio=.070, landscape_font_height_ratio=.1257, text_blend_mode="difference",
+    palette_id=PaletteId.OVERDRIVE_SILVER,
+    clause_char_limits=(0, 1), sentence_boundaries_only=False, max_block_words=1, min_block_seconds=None,
+    reading_line_anchor=("center", .49), reading_line_pinned=True, hold_gap_seconds=.15,
+    trim_stretched_onsets=True,
+    motion=replace(TEMPLATE_CATALOG["billboard"].motion,
+                   provenance=MotionProvenance(source="preset", reasons=("template:overdrive",))))
 
 # Experiments reachable only through the CLI's --caption-style-preset; never
 # offered in the HQ integration.
