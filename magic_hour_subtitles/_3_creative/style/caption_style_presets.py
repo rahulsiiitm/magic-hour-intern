@@ -37,6 +37,7 @@ class CaptionStylePresetName(str, Enum):
     BILLBOARD = "billboard"
     SKYLINE = "skyline"
     ECLIPSE = "eclipse"
+    OVERDRIVE = "overdrive"
 
 
 class AnimationPolicy(str, Enum):
@@ -404,6 +405,15 @@ CAPTION_STYLE_PRESETS[CaptionStylePresetName.SKYLINE] = replace(
 CAPTION_STYLE_PRESETS[CaptionStylePresetName.ECLIPSE] = replace(
     CAPTION_STYLE_PRESETS[CaptionStylePresetName.SKYLINE], name=CaptionStylePresetName.ECLIPSE,
     shadow_alpha=150, shadow_offset_ratio=.02, shadow_blur_ratio=.04, fill_texture=("#4FC9D3", .6))
+
+# Overdrive: one Druk Wide capital word at a time with no shadow,
+# glow or haze; the template blends it by difference against the footage.
+CAPTION_STYLE_PRESETS[CaptionStylePresetName.OVERDRIVE] = replace(
+    CAPTION_STYLE_PRESETS[CaptionStylePresetName.BILLBOARD], name=CaptionStylePresetName.OVERDRIVE,
+    primary_font="library_druk_wide_drukwidemedium", hero_font="library_druk_wide_drukwidemedium",
+    uppercase=True, primary_tracking_em=0., highlight_tracking_em=0.,
+    shadow_alpha=0, shadow_offset_ratio=0., shadow_blur_ratio=0., glow_enabled=False,
+    haze_rgb=(0, 0, 0), haze_alpha=0, no_edge_stroke=True, authored_readability=True)
 
 FONT_FAMILY_BY_KEY = {
     "akzidenz_grotesk_medium": "Akzidenz Grotesk",

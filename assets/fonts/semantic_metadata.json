@@ -628,6 +628,19 @@
     ],
     "cautions": "Proprietary licensed face; retain Monotype agreement. ExtraBold only, no synthesized weights."
   },
+  "Druk Wide": {
+    "category": "display-sans",
+    "tags": [
+      "bold",
+      "extended",
+      "impact"
+    ],
+    "recommended_roles": [
+      "PRIMARY",
+      "KEYWORD"
+    ],
+    "cautions": "Proprietary Commercial Type face (license pending; this copy is web-font only). Capitals display use."
+  },
   "Gill Sans": {
     "category": "display-sans",
     "tags": [

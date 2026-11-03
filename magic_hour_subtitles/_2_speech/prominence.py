@@ -104,8 +104,8 @@ def _extract_word_prosody(
     # Words use the normalized media clock; decoded sample zero may start later.
     offset = 0.0
     if acoustic_primary and isinstance(audio, (str, Path)):
-        from .alignment import _audio_time_offset
-        offset = _audio_time_offset(audio)
+        from .prosody import audio_time_offset
+        offset = audio_time_offset(audio)
 
     durations = np.array([max(0.0, word.end - word.start) for word in words])
     duration_base = robust_baseline(durations[durations > 0], 0.08)

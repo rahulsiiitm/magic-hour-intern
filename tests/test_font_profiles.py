@@ -105,6 +105,15 @@ class FontProfileTests(unittest.TestCase):
                 self.assertIn('explicitly confirmed permission', provenance)
                 self.assertIn('User-supplied licensed font', font.source)
                 continue
+            if key == 'library_druk_wide_drukwidemedium':
+                self.assertEqual((font.license, font.family), ('Commercial Type proprietary', 'Druk Wide'))
+                self.assertFalse(font.is_alias)
+                notice = (FONTS_DIR / font.license_file).read_text(encoding='utf-8')
+                self.assertIn('Commercial Type', notice)
+                provenance = (font.path.parent / 'README.md').read_text(encoding='utf-8')
+                self.assertIn('LICENSE STATUS: PENDING', provenance)
+                self.assertIn('web font', provenance)
+                continue
             if key == 'library_gill_sans_gillsansultraboldcondensed':
                 self.assertEqual((font.license, font.family), ('Monotype proprietary', 'Gill Sans'))
                 self.assertFalse(font.is_alias)

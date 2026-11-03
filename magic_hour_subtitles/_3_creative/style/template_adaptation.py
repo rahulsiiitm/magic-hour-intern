@@ -9,6 +9,8 @@ from ..palette.palette_registry import resolve_palette
 
 
 MANUAL_TEMPLATE_HORIZONTAL_INSET_RATIO = .08
+STRETCHED_ONSET_BASE_SECONDS = .18
+STRETCHED_ONSET_LETTER_SECONDS = .07
 
 
 def _clean_sealed_type(style, **extra):
@@ -176,6 +178,8 @@ def adapt_template_plans(plans, template, word_prominence=None, *, style=None, l
         prominence_reasons=(*p.prominence_reasons,
             "template:accent-selected" if i in selected else "template:quiet-cadence"))
         for i, p in enumerate(ranked)]
+    if template.trim_stretched_onsets:
+        adapted = trim_stretched_onsets(adapted)
     if template.hold_gap_seconds is not None:
         adapted = hold_until_next(adapted, template.hold_gap_seconds,
                                   video_info.duration if video_info is not None else float("inf"))
@@ -186,6 +190,23 @@ def adapt_template_plans(plans, template, word_prominence=None, *, style=None, l
         return compile_balanced_row_treatments(adapted, template, style=style, layout=layout,
                                                video_info=video_info)
     return adapted
+
+
+def trim_stretched_onsets(plans):
+    """One-word blocks: a word aligned to more than twice the time its letters
+    plausibly take (over music the aligner can absorb the pause before it)
+    starts that plausible time before its end. Ends are unchanged.
+    """
+    result = []
+    for plan in plans:
+        if len(plan.caption.words) == 1:
+            word = plan.caption.words[0]
+            plausible = STRETCHED_ONSET_BASE_SECONDS + STRETCHED_ONSET_LETTER_SECONDS * sum(
+                c.isalnum() for c in word.text)
+            if word.end - word.start > 2 * plausible:
+                plan = replace(plan, caption=replace(plan.caption, words=[replace(word, start=word.end - plausible)]))
+        result.append(plan)
+    return result
 
 
 def hold_until_next(plans, max_gap, duration):

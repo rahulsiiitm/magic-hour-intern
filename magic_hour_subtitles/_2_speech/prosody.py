@@ -215,6 +215,16 @@ def contextual_speaking_rates(
     return rows
 
 
+def audio_time_offset(audio_path: str | Path) -> float:
+    """Locate decoded audio sample zero on FFmpeg's normalized media timeline."""
+    import av
+
+    with av.open(str(audio_path)) as container:
+        origin = (container.start_time or 0) / av.time_base
+        first = next(container.decode(audio=0))
+        return float((first.pts or 0) * first.time_base) - origin
+
+
 def decode_audio_mono(audio_path_or_video: str | Path, sample_rate: int = 16000) -> np.ndarray:
     """Decode audio track from video or audio file to 16kHz mono float array using PyAV."""
     try:
@@ -237,6 +247,74 @@ def decode_audio_mono(audio_path_or_video: str | Path, sample_rate: int = 16000)
         return np.concatenate(chunks)
     except Exception:
         return np.array([], dtype=np.float32)
+
+
+BEAT_HOP_SAMPLES = 160  # 10 ms at 16 kHz
+BEAT_WINDOW_SAMPLES = 1024
+BEAT_BAND_HZ = (30., 150.)  # kick and bass, below most of the voice
+BEAT_PERIOD_SECONDS = (.3, 1.2)
+# Music is judged per stretch of this length (half-overlapping), so a long
+# video with music in one part keeps beats only there. Audio up to two
+# stretches long is also judged whole: a sparse bed in a short clip may only
+# prove steady over its full length.
+BEAT_SECTION_SECONDS = 16.
+# A music bed repeats its bass hits at the beat period and again at twice it;
+# speech onsets do not (measured: music 0.19-0.23 / 0.13, speech at most 0.10 / 0.03).
+BEAT_MIN_PERIODICITY = .12
+BEAT_MIN_SECOND_PERIODICITY = .08
+BEAT_PEAK_MADS = 6.
+BEAT_PEAK_RADIUS = 5  # frames either side a hit must top
+
+
+def music_beats(audio: np.ndarray, sample_rate: int = 16000) -> tuple[float, ...]:
+    """Times (s, from the first decoded sample) of strong bass hits where the
+    audio carries a steady musical beat; () where it never does.
+
+    Deterministic: positive log-spectral flux in ``BEAT_BAND_HZ`` on a 10 ms
+    hop. Audio is musical where its ``BEAT_SECTION_SECONDS`` stretch (or the
+    whole track, up to two stretches long) has a steady beat: a flux
+    autocorrelation peak within ``BEAT_PERIOD_SECONDS`` that repeats at twice
+    that lag. Hits are local maxima more than ``BEAT_PEAK_MADS`` median
+    absolute deviations above the median flux, kept inside musical stretches.
+    """
+    hop = max(1, round(BEAT_HOP_SAMPLES * sample_rate / 16000))
+    window = BEAT_WINDOW_SAMPLES * sample_rate // 16000
+    if audio.size < window * 4:
+        return ()
+    padded = np.pad(audio.astype(np.float64), (window // 2, window // 2))
+    frames = np.lib.stride_tricks.sliding_window_view(padded, window)[::hop]
+    freqs = np.fft.rfftfreq(window, 1 / sample_rate)
+    band = (freqs >= BEAT_BAND_HZ[0]) & (freqs < BEAT_BAND_HZ[1])
+    level = np.log1p(100 * np.abs(np.fft.rfft(frames * np.hanning(window)))[:, band])
+    flux = np.r_[0., np.maximum(0., np.diff(level, axis=0)).sum(axis=1)]
+    step = hop / sample_rate
+    section = round(BEAT_SECTION_SECONDS / step)
+    starts = range(0, max(1, len(flux) - section + section // 2), section // 2)
+    musical = np.full(len(flux), len(flux) <= 2 * section and _steady_beat(flux, step))
+    for start in starts:
+        stop = min(len(flux), start + section)
+        if _steady_beat(flux[start:stop], step):
+            musical[start:stop] = True
+    if not musical.any():
+        return ()
+    median = np.median(flux)
+    threshold = median + BEAT_PEAK_MADS * np.median(np.abs(flux - median))
+    r = BEAT_PEAK_RADIUS
+    return tuple(round(i * step, 3) for i in range(r, len(flux) - r)
+                 if musical[i] and flux[i] > threshold and flux[i] == flux[i - r:i + r + 1].max())
+
+
+def _steady_beat(flux: np.ndarray, step: float) -> bool:
+    """Whether ``flux`` repeats at one period in ``BEAT_PERIOD_SECONDS`` and at twice it."""
+    centred = flux - flux.mean()
+    low, high = (round(seconds / step) for seconds in BEAT_PERIOD_SECONDS)
+    if not centred.any() or 2 * high >= len(centred):
+        return False
+    spectrum = np.fft.rfft(centred, 2 * len(centred))
+    correlation = np.fft.irfft(spectrum * np.conj(spectrum))[:len(centred)]
+    correlation /= correlation[0]
+    lag = low + int(np.argmax(correlation[low:high]))
+    return bool(correlation[lag] >= BEAT_MIN_PERIODICITY and correlation[2 * lag] >= BEAT_MIN_SECOND_PERIODICITY)
 
 
 def extract_audio_prosody(

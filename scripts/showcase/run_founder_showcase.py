@@ -30,6 +30,7 @@ SHOWCASE = {
     "ezra": "solo_podcast_short",
     "pastor": "asus_product_tech",
     "glow_script": "tom_holland_social_anxiety_01",
+    "overdrive": "you_are_not_lazy_motivation_clip",
 }
 
 # Output durations may differ from the source by a frame or two of encoding.

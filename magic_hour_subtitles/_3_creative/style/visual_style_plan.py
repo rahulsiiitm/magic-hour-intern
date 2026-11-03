@@ -270,9 +270,14 @@ def resolve_visual_style_plan(
             reasons=("dynamic_optical_defaults", cat_reason),
         )
 
-    # 2. Shadow Resolution
+    # 2. Shadow Resolution. A preset with authored readability owns its
+    # shadow exactly, including none (alpha 0); otherwise 0 means unset.
+    from .caption_style_presets import caption_style_preset_named
+    authored = caption_style_preset_named(provenance.preset_name)
     shadow_offset = style.shadow_offset if style.shadow_offset > 0 else max(1, round(font_size * 0.04))
-    if behavior.is_dynamic:
+    if authored is not None and authored.authored_readability:
+        shadow_offset, shadow_blur, shadow_alpha = style.shadow_offset, style.shadow_blur, style.shadow_alpha
+    elif behavior.is_dynamic:
         shadow_blur = style.shadow_blur if style.shadow_blur > 0 else round(font_size * 0.06, 2)
         shadow_alpha = style.shadow_alpha if style.shadow_alpha > 0 else 160
     elif behavior.is_editorial:

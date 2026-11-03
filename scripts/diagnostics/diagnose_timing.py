@@ -40,7 +40,7 @@ def audit_plan(plan_path: Path, source: Path, rendered: Path, output: Path, refe
     from faster_whisper.audio import decode_audio
     from faster_whisper.vad import VadOptions, get_speech_timestamps
     from PIL import Image, ImageDraw
-    from magic_hour_subtitles._2_speech.alignment import _audio_time_offset
+    from magic_hour_subtitles._2_speech.prosody import audio_time_offset
     from magic_hour_subtitles._3_creative.creative_plan_io import load_creative_plan
     from magic_hour_subtitles._5_render.renderer import SubtitleRenderer
     from magic_hour_subtitles._0_media.identity import media_sha256
@@ -58,7 +58,7 @@ def audit_plan(plan_path: Path, source: Path, rendered: Path, output: Path, refe
         reference_rows = baseline['words']
     output.mkdir(parents=True, exist_ok=True)
     audio = decode_audio(str(source), sampling_rate=16000)
-    offset = _audio_time_offset(source)
+    offset = audio_time_offset(source)
     hop = 80
     samples = audio[:len(audio)//hop*hop].reshape(-1, hop).astype(float)
     db = 20 * np.log10(np.sqrt(np.mean(samples*samples, axis=1)) + 1e-6)

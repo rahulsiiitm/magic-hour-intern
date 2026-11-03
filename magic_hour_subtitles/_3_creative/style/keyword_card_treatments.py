@@ -92,6 +92,8 @@ class CardLayout:
     # head crosses the type. Takes precedence over ``head_tuck_share``.
     head_offset_ratio: float | None = None
     portrait_head_offset_ratio: float | None = None  # None: ``head_offset_ratio``
+    # A line narrower than ``max_width_ratio`` is stretched horizontally to it.
+    stretch_to_width: bool = False
 
 
 @dataclass(frozen=True)
@@ -111,6 +113,7 @@ class CardMotion:
     rise_em: float = .6
     fade_share: float = .45
     dim_opacity: float = .45
+    fade_out_seconds: float = 0.  # "cut": linear fade over the card's last moments
 
 
 @dataclass(frozen=True)
@@ -119,13 +122,24 @@ class HeadlinePick:
     template's ordinary caption line.
 
     A block is picked when it is short (``min_words`` to ``max_words`` words)
-    with no cut during it and a
-    face on most of its samples (a person to put it behind, not a hand), and
-    the previous pick ended at least ``min_gap_seconds`` before it starts."""
+    with no cut during it (unless not ``avoid_cuts``), a face on most of its samples when ``needs_face``
+    (a person to put it behind, not a hand), one of ``words`` when given, and
+    no other pick lies within ``min_gap_seconds`` of it. Picks containing an
+    ``accent_words`` word use ``accent_color`` and win a conflict (the most
+    intense beat stands out); otherwise the earlier block wins."""
 
     min_words: int = 2
     max_words: int = 6
     min_gap_seconds: float = 1.
+    needs_face: bool = True
+    avoid_cuts: bool = True  # False: a pick may span a cut (edits often cut on the beat)
+    words: frozenset[str] | None = None
+    accent_words: frozenset[str] = frozenset()
+    accent_color: str | None = None
+    strip_punctuation: bool = False
+    # Rank candidates by ``beat_score`` (timing evidence of a stressed beat)
+    # instead of accent first, then time.
+    beat_scoring: bool = False
 
 
 @dataclass(frozen=True)
@@ -155,6 +169,9 @@ class BackgroundCardStyle:
     # (solid fill behind, outline in front). None: no front copy.
     front_outline_em: float | None = None
     weight_boost_em: float = 0.  # same-colour stroke, share of the font size
+    behind: bool = True  # False: cards always in front, no person matte
+    text_opacity: float = 1.
+    fit_caption_width: bool = False  # shrink caption words wider than ``max_width_ratio``
     # None: every block is on cards. Otherwise only the picked blocks are,
     # one card each with the whole block, and the rest keep their captions.
     headlines: HeadlinePick | None = None
@@ -196,6 +213,34 @@ ECLIPSE = BackgroundCardStyle(
     motion=CardMotion(kind="dim"), text_case="upper", headlines=HeadlinePick())
 
 
+# Overdrive: a motorbike POV edit, measured frame by frame. Ordinary words are
+# the caption line, one at a time, in Druk Wide Medium (the reference's face).
+# An intense word fills the frame in front of the footage: Anton capitals
+# thickened 0.02 em and letter-spaced, stretched to 88% of the width (ink up
+# to 40% of the height), translucent white, red for the heaviest.
+# Heavy words (red, +3 beat score): violence, death, rage, faith. Strong
+# words (white): vulnerability, drive and absolutes. Only these become giant;
+# beat_score decides which of them land.
+OVERDRIVE_HEAVY_WORDS = frozenset({
+    "hate", "hated", "kill", "killed", "dead", "death", "die", "died", "war", "blood", "fire", "revenge",
+    "rage", "god", "hell", "destroy", "destroyed", "burn", "scream", "pain"})
+OVERDRIVE_WORDS = OVERDRIVE_HEAVY_WORDS | frozenset({
+    "angry", "anger", "sorry", "alone", "lonely", "afraid", "scared", "fear", "hurt", "broken", "lost",
+    "cry", "cried", "tears", "sad", "empty", "weak", "tired", "free", "alive", "fight", "never",
+    "forever", "love", "loved", "dream", "believe", "everything", "nothing", "enough", "crazy",
+    "insane", "air", "breathe", "soul", "heaven", "pray", "faith", "enemy", "win", "lose"})
+OVERDRIVE = BackgroundCardStyle(
+    font_key="library_anton_anton_regular", tracking_em=.04, text_color="#FFFFFF", card_color=None,
+    layout=CardLayout(max_width_ratio=.88, max_height_ratio=.40, anchor_ratio=.47,
+                      portrait_max_height_ratio=.22, portrait_anchor_ratio=.47,
+                      anchor_share=.5, ink_fill=1., pad_x_em=0., max_words=1, stretch_to_width=True),
+    motion=CardMotion(kind="cut", fade_out_seconds=.17), text_case="upper", behind=False, text_opacity=.6,
+    fit_caption_width=True, weight_boost_em=.02,
+    headlines=HeadlinePick(min_words=1, max_words=1, min_gap_seconds=4., needs_face=False, avoid_cuts=False,
+                           words=OVERDRIVE_WORDS,
+                           accent_words=OVERDRIVE_HEAVY_WORDS,
+                           accent_color="#E0182D", strip_punctuation=True, beat_scoring=True))
+
 @dataclass(frozen=True)
 class CardChoice:
     caption_index: int
@@ -204,6 +249,8 @@ class CardChoice:
     end: float
     onsets: tuple[float, ...] = ()  # per big word, for "rise" entry
     lead: tuple[tuple[str, float], ...] = ()  # lead-in (word, onset)
+    color: str | None = None  # None: the style's ``text_color``
+    score: float = 0.  # ``beat_score`` when the pick ranks by it
 
 
 def card_font_path(card: BackgroundCardStyle) -> str:
@@ -268,7 +315,7 @@ def choose_cards(plans, states, card: BackgroundCardStyle) -> list[CardChoice]:
     return choices
 
 
-def pick_headlines(plans, states, card: BackgroundCardStyle, analyses) -> list[CardChoice]:
+def pick_headlines(plans, states, card: BackgroundCardStyle, analyses, beats=()) -> list[CardChoice]:
     """One card per picked block (``HeadlinePick``), its words' onsets for the "dim" entry."""
     from bisect import bisect_right
     pick = card.headlines
@@ -276,7 +323,9 @@ def pick_headlines(plans, states, card: BackgroundCardStyle, analyses) -> list[C
     tops = shot_head_tops(samples)
     cuts = [a.timestamp for a in samples if a.scene_cut]
     starts = [plan.caption.start for plan in plans] + [float("inf")]
-    choices, last_end = [], float("-inf")
+    spoken = sorted((w for plan in plans for w in plan.caption.words if w.text.strip()), key=lambda w: w.start)
+    median = sorted(w.end - w.start for w in spoken)[len(spoken) // 2] if spoken else 0.
+    candidates = []
     for ci, plan in enumerate(plans):
         shown = [s for s in states if starts[ci] - 1e-6 <= s.start < starts[ci + 1] and s.rendered_words]
         words = [w for w in plan.caption.words if w.text.strip()]
@@ -286,13 +335,67 @@ def pick_headlines(plans, states, card: BackgroundCardStyle, analyses) -> list[C
         during = [a for a in samples if start <= a.timestamp < end]
         faced = sum(bool(a.face_boxes) for a in during) * 2 > len(during)
         crosses_cut = bisect_right(cuts, start + 1e-6) != bisect_right(cuts, end - 1e-6)
-        if (start - last_end < pick.min_gap_seconds or _head_top_at(start, tops) is None
-                or crosses_cut or not faced):
+        bare = {w.text.strip().strip(_PUNCT).lower() for w in words}
+        if ((pick.avoid_cuts and crosses_cut)
+                or (pick.needs_face and (_head_top_at(start, tops) is None or not faced))
+                or (pick.words is not None and not bare & pick.words)):
             continue
         onsets = tuple(min(end, max(start, w.start)) for w in words)
-        choices.append(CardChoice(ci, _cased(" ".join(w.text.strip() for w in words), card), start, end, onsets))
-        last_end = end
-    return choices
+        color = pick.accent_color if bare & pick.accent_words else None
+        texts = [w.text.strip().strip(_PUNCT) if pick.strip_punctuation else w.text.strip() for w in words]
+        choice = CardChoice(ci, _cased(" ".join(texts), card), start, end, onsets, color=color)
+        if pick.beat_scoring:
+            later = [w.start for w in spoken if w.start >= words[-1].end - 1e-6]
+            choice = replace(choice, score=beat_score(words, BeatEvidence(
+                heavy=color is not None, median_duration=median,
+                pause_after=(later[0] if later else float("inf")) - words[-1].end,
+                cut_distance=min((abs(c - words[0].start) for c in cuts), default=float("inf")),
+                music_distance=min((abs(b - words[0].start) for b in beats), default=float("inf")),
+                repeated=any(c.text == choice.text and choice.start - c.start < REPEAT_WINDOW_SECONDS
+                             for c in candidates))))
+        candidates.append(choice)
+    choices = []
+    rank = ((lambda c: (-c.score, c.start)) if pick.beat_scoring else (lambda c: (c.color is None, c.start)))
+    for choice in sorted(candidates, key=rank):
+        if all(choice.start - other.end >= pick.min_gap_seconds or other.start - choice.end >= pick.min_gap_seconds
+               for other in choices):
+            choices.append(choice)
+    return sorted(choices, key=lambda c: c.start)
+
+
+REPEAT_WINDOW_SECONDS = 15.
+BEAT_SYNC_SECONDS = 2 / 30  # a cut or music beat this close to the onset lands on it
+
+
+@dataclass(frozen=True)
+class BeatEvidence:
+    """Timing evidence around one candidate (seconds; distances are inf when absent)."""
+
+    heavy: bool = False  # contains an accent word
+    median_duration: float = 0.  # the speaker's median word length
+    pause_after: float = 0.
+    cut_distance: float = float("inf")  # nearest scene cut to the onset
+    music_distance: float = float("inf")  # nearest music beat (prosody.music_beats) to the onset
+    repeated: bool = False  # the same word was a candidate in the last REPEAT_WINDOW_SECONDS
+
+
+def beat_score(words, evidence: BeatEvidence) -> float:
+    """How strongly the timing marks ``words`` as a spoken beat (higher is stronger).
+
+    +3 for a heavy (accent) word; +0..2 as it is drawn out beyond the median
+    word length; +1 for a pause of 0.25 s or more after it; +1 when it ends a
+    sentence (+0.5 more for "!"); +1 when the edit cuts, and +1 when a music
+    beat hits, within ``BEAT_SYNC_SECONDS`` of its onset; -2 when repeated.
+    """
+    duration = words[-1].end - words[0].start
+    median = evidence.median_duration
+    stretch = min(2., max(0., duration / median - 1.)) if median > 0 else 0.
+    last = words[-1].text.strip().rstrip("\"'”’")
+    return round((3. if evidence.heavy else 0.) + stretch + (1. if evidence.pause_after >= .25 else 0.)
+                 + (1. if last.endswith((".", "?", "!", "…")) else 0.) + (.5 if last.endswith("!") else 0.)
+                 + (1. if evidence.cut_distance <= BEAT_SYNC_SECONDS else 0.)
+                 + (1. if evidence.music_distance <= BEAT_SYNC_SECONDS else 0.)
+                 - (2. if evidence.repeated else 0.), 3)
 
 
 def lead_in_group(words, max_words: int) -> int:
@@ -325,6 +428,7 @@ class CardGeometry:
     baseline: int
     card: tuple[int, int, int, int]  # x0, y0, x1, y1
     baselines: tuple[int, ...] = ()  # per word on multi-line cards; empty: all on ``baseline``
+    scale_x: float = 1.  # horizontal stretch of every word (``CardLayout.stretch_to_width``)
 
 
 def head_line(head_top: float | None, video, card: BackgroundCardStyle) -> tuple[float, float] | None:
@@ -418,7 +522,12 @@ def fit_card(text, video, card: BackgroundCardStyle, head_top: float | None = No
     # Renderer: draw origin = slot - (min(0,bbox0) + max(advance,bbox2)) / 2.
     words = tuple((word, round(origin + x + (min(0, run.bbox[0]) + max(run.advance, run.bbox[2])) / 2))
                   for word, run, x in runs)
-    return CardGeometry(size, words, baseline, (x0, y0, x0 + width, y0 + height))
+    stretch = max(1., video.width * layout.max_width_ratio / width) if layout.stretch_to_width else 1.
+    if stretch > 1.:
+        centre = x0 + width / 2
+        words = tuple((word, round(centre + (slot - centre) * stretch)) for word, slot in words)
+        x0, width = round(centre - width * stretch / 2), round(width * stretch)
+    return CardGeometry(size, words, baseline, (x0, y0, x0 + width, y0 + height), scale_x=stretch)
 
 
 def _line_splits(count: int, lines: int):
@@ -511,12 +620,15 @@ def wipe_rectangles(geometry: CardGeometry, video, fps: float, motion: CardMotio
         t += frame
 
 
-def plan_keyword_cards(states, plans, video, analyses, style, card: BackgroundCardStyle = BILLBOARD):
-    """Put every caption on cards behind the speaker; return states, compositor, records."""
+def plan_keyword_cards(states, plans, video, analyses, style, card: BackgroundCardStyle = BILLBOARD,
+                       music_beats=()):
+    """Put every caption on cards behind the speaker; return states, compositor, records.
+
+    ``music_beats`` (s) feed ``beat_score`` when the headlines rank by it."""
     from bisect import bisect_right
     from magic_hour_subtitles._3_creative.placement.occlusion_policy import MAX_DROPOUT_FRAMES
     tops = shot_head_tops(analyses)
-    choices = (pick_headlines(plans, states, card, analyses) if card.headlines
+    choices = (pick_headlines(plans, states, card, analyses, music_beats) if card.headlines
                else choose_cards(plans, states, card))
     # One place only: a carded block's caption words are replaced by its cards
     # (every block, unless the style picks headlines).
@@ -525,9 +637,13 @@ def plan_keyword_cards(states, plans, video, analyses, style, card: BackgroundCa
     emptied = [replace(state, rendered_words=[], visual_style=None)
                if not card.headlines or bisect_right(starts, state.start) - 1 in carded else state
                for state in states]
+    if card.fit_caption_width:
+        strip = bool(card.headlines and card.headlines.strip_punctuation)
+        emptied = [_fit_caption_words(state, style, video, card.layout.max_width_ratio, strip)
+                   for state in emptied]
     fps = min(30., max(1., video.fps))
     # With video analysis the card goes behind the speaker, matted per frame.
-    behind = bool(analyses)
+    behind = bool(analyses) and card.behind
     cards, records = [], []
     for choice in choices:
         head_top = _head_top_at(choice.start, tops)
@@ -541,6 +657,8 @@ def plan_keyword_cards(states, plans, video, analyses, style, card: BackgroundCa
             record["head_top"] = round(head_top, 4)
         if choice.lead:
             record["lead"] = " ".join(text for text, _ in choice.lead)
+        if card.headlines and card.headlines.beat_scoring:
+            record["beat_score"] = choice.score
         records.append(record)
     result, blocks = _splice_cards(emptied, cards, card, style, video, fps)
     compositor = dict(behind_subject=any(b["mode"] == "BEHIND_SUBJECT" for b in blocks),
@@ -548,9 +666,26 @@ def plan_keyword_cards(states, plans, video, analyses, style, card: BackgroundCa
         frame_analyses=[replace(f, foreground_map=f.person_map, clutter_map=None, motion_map=None,
             gray_map=None, text_gray_map=None, chroma=None, face_map=None, face_boxes=(),
             face_directions=(), product_map=None, product_boxes=()) for f in analyses],
-        headline_mask_max_dropout_frames=MAX_DROPOUT_FRAMES, dense_person_matte=True,
+        headline_mask_max_dropout_frames=MAX_DROPOUT_FRAMES, dense_person_matte=behind,
         person_matte_backend=card.matte_backend)
     return result, compositor, records
+
+
+def _fit_caption_words(state, style, video, width_ratio: float, strip_punctuation: bool = False):
+    """``state`` with each word wider than ``width_ratio`` of the frame scaled down to it
+    and centred (edge punctuation dropped when ``strip_punctuation``)."""
+    max_width = video.width * width_ratio
+    from magic_hour_subtitles._3_creative.typography.typography import measure_word
+    words = []
+    for word in state.rendered_words:
+        if strip_punctuation and word.text.strip(_PUNCT):
+            word = replace(word, text=word.text.strip(_PUNCT))
+        shown = word.text.upper() if style.uppercase else word.text
+        run = measure_word(style, shown, word.font_role, word.scale, word.resolved_font_path)
+        width = run.bbox[2] - run.bbox[0]
+        words.append(replace(word, scale=word.scale * max_width / width, x=round(video.width / 2))
+                     if width > max_width else word)
+    return replace(state, rendered_words=words)
 
 
 def fit_lead_in(choice: CardChoice, geometry: CardGeometry, video, card: BackgroundCardStyle):
@@ -588,8 +723,9 @@ def _card_words(choice: CardChoice, geometry: CardGeometry, card: BackgroundCard
         font_role=FontRole.HIGHLIGHT, asr_start=choice.start, asr_end=choice.end,
         raw_start=choice.start, raw_end=choice.end, aligned_start=choice.start,
         aligned_end=choice.end, visual_reveal_time=choice.start,
-        resolved_font_path=card_font_path(card), resolved_color=card.text_color,
-        resolved_weight_boost=round(card.weight_boost_em * geometry.font_px))
+        resolved_font_path=card_font_path(card), resolved_color=choice.color or card.text_color,
+        resolved_weight_boost=round(card.weight_boost_em * geometry.font_px),
+        opacity=card.text_opacity, scale_x=geometry.scale_x)
         for (text, x), y in zip(geometry.words, baselines)]
     if choice.lead:
         from magic_hour_subtitles._3_creative.typography.typography import FONT_REGISTRY
@@ -645,6 +781,20 @@ def _dim_frames(choice, motion: CardMotion):
             for a, b in zip(cuts, cuts[1:]) if b - a > 1e-6]
 
 
+def _fade_out_frames(choice, count, fps, card: BackgroundCardStyle):
+    """(start, end, None, shown) segments: whole until the fade, then one step per frame."""
+    frame = 1 / max(1., fps)
+    steps = max(1, round(card.motion.fade_out_seconds * fps))
+    fade_start = max(choice.start, choice.end - steps * frame)
+    segments = [(choice.start, fade_start, None, None)] if fade_start - choice.start > 1e-6 else []
+    for j in range(steps):
+        a, b = fade_start + j * frame, min(choice.end, fade_start + (j + 1) * frame)
+        if b - a > 1e-6:
+            opacity = round(card.text_opacity * (1 - (j + 1) / (steps + 1)), 3)
+            segments.append((a, b, None, {k: (opacity, 0) for k in range(count)}))
+    return segments
+
+
 def _card_frames(choice, geometry, video, fps, motion: CardMotion):
     """(start, end, card x-range or None) segments: ghost, wipe frames, whole card."""
     delay = motion.delay_seconds if motion.kind == "wipe" else 0.
@@ -671,6 +821,9 @@ def _splice_cards(states, cards, card, style, video, fps):
         frames = {id(choice): _rise_frames(choice, geometry, fps, card.motion) for choice, geometry, _ in cards}
     elif card.motion.kind == "dim":
         frames = {id(choice): _dim_frames(choice, card.motion) for choice, _, _ in cards}
+    elif card.motion.kind == "cut" and card.motion.fade_out_seconds > 0:
+        frames = {id(choice): _fade_out_frames(choice, len(geometry.words), fps, card)
+                  for choice, geometry, _ in cards}
     else:
         frames = {id(choice): [(*seg, None) for seg in _card_frames(choice, geometry, video, fps, card.motion)]
                   for choice, geometry, _ in cards}
@@ -691,7 +844,8 @@ def _splice_cards(states, cards, card, style, video, fps):
         result.extend(SubtitleState(rendered_words=[], start=a, end=b) for a, b in gaps)
     result.sort(key=lambda s: s.start)
     # Card words carry a resolved font path; this style applies the card's tracking to it.
-    card_style = replace(style, primary_tracking_em=card.tracking_em, resolved_font_tracking=True)
+    card_style = replace(style, primary_tracking_em=card.tracking_em, resolved_font_tracking=True,
+                         text_blend_mode="normal")
     blocks = []
     for choice, geometry, behind in cards:
         rows, card_rows = [], []

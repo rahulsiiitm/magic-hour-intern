@@ -183,6 +183,11 @@ def compose(
                 head.save(headline_paths[i], "PNG")
                 front.save(front_paths[i], "PNG")
                 Image.alpha_composite(head, front).save(png_path, "PNG")
+                if blend_glyphs:
+                    # Card words draw normally; the difference layer has nothing here.
+                    glyph_path = tmp / f"glyph_{i:05d}.png"
+                    Image.new("RGBA", (video_info.width, video_info.height)).save(glyph_path, "PNG")
+                    glyph_paths.append(glyph_path)
             elif blend_glyphs:
                 glyph_path = tmp / f"glyph_{i:05d}.png"
                 if blends_text(state):

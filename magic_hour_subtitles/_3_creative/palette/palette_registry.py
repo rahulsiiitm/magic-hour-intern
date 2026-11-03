@@ -22,6 +22,7 @@ class PaletteId(str, Enum):
     DRAMATIC = "dramatic-gold"
     MOTORSPORT_RED = "motorsport-red"
     PASTOR_YELLOW = "pastor-yellow"
+    OVERDRIVE_SILVER = "overdrive-silver"
 
 
 @dataclass(frozen=True)
@@ -44,6 +45,9 @@ _PALETTES = {
     PaletteId.MOTORSPORT_RED: ("#FFFFFF", "#FD060A", (253, 6, 10)),
     # Pastor: near-white soft yellow support under a saturated yellow headline.
     PaletteId.PASTOR_YELLOW: ("#FFFFFF", "#F2E14C", (242, 225, 76)),
+    # Overdrive: the fill its difference blend uses, measured on the reference
+    # (letter + ground over dark asphalt), and the red of its heaviest words.
+    PaletteId.OVERDRIVE_SILVER: ("#DFE2E5", "#E0182D", (223, 226, 229)),
 }
 
 

@@ -35,6 +35,19 @@ def _hex_to_rgba(hex_color: str, alpha: int = 255) -> tuple[int, int, int, int]:
     return (r, g, b, alpha)
 
 
+def _stretch_about(layer: Image.Image, x: int, factor: float) -> Image.Image:
+    """``layer`` stretched horizontally by ``factor`` about column ``x``, same size."""
+    box = layer.getbbox()
+    if box is None:
+        return layer
+    piece = layer.crop(box)
+    width = max(1, round(piece.width * factor))
+    out = Image.new("RGBA", layer.size)
+    out.paste(piece.resize((width, piece.height), Image.Resampling.LANCZOS),
+              (round(x + (box[0] - x) * factor), box[1]))
+    return out
+
+
 class SubtitleRenderer:
     """Renders SubtitleState objects to transparent PNG images."""
 
@@ -79,6 +92,14 @@ class SubtitleRenderer:
 
     def render(self, state: SubtitleState) -> Image.Image:
         """Render a subtitle state to a transparent RGBA ``Image``."""
+        stretched = [w for w in state.rendered_words if w.scale_x != 1.]
+        if stretched:
+            image = self.render(replace(state, rendered_words=[w for w in state.rendered_words if w.scale_x == 1.]))
+            for word in stretched:
+                layer = self.render(replace(state, rendered_words=[replace(word, scale_x=1.)],
+                                            decoration_lines=(), background_color=None))
+                image.alpha_composite(_stretch_about(layer, word.x, word.scale_x))
+            return image
         if state.visual_style is not None and state.visual_style != self.style:
             # Cache the small set of caption treatments; use this same renderer
             # for measurement-compatible rasterization, not a second draw path.
