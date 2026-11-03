@@ -215,6 +215,16 @@ def contextual_speaking_rates(
     return rows
 
 
+def audio_time_offset(audio_path: str | Path) -> float:
+    """Locate decoded audio sample zero on FFmpeg's normalized media timeline."""
+    import av
+
+    with av.open(str(audio_path)) as container:
+        origin = (container.start_time or 0) / av.time_base
+        first = next(container.decode(audio=0))
+        return float((first.pts or 0) * first.time_base) - origin
+
+
 def decode_audio_mono(audio_path_or_video: str | Path, sample_rate: int = 16000) -> np.ndarray:
     """Decode audio track from video or audio file to 16kHz mono float array using PyAV."""
     try:

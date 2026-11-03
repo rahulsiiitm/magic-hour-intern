@@ -18,6 +18,7 @@ import warnings
 
 import numpy as np
 
+from magic_hour_subtitles._2_speech.prosody import audio_time_offset
 from magic_hour_subtitles.core.models import Word
 
 
@@ -79,16 +80,6 @@ def _alignment_text(text: str) -> str:
     if percent:
         spoken += " percent"
     return ({"-": "minus ", "+": "plus "}.get(sign, "") + spoken)
-
-
-def _audio_time_offset(audio_path: str | Path) -> float:
-    """Locate decoded audio sample zero on FFmpeg's normalized media timeline."""
-    import av
-
-    with av.open(str(audio_path)) as container:
-        origin = (container.start_time or 0) / av.time_base
-        first = next(container.decode(audio=0))
-        return float((first.pts or 0) * first.time_base) - origin
 
 
 @lru_cache(maxsize=1)
@@ -376,7 +367,7 @@ def align_words(audio_path: str | Path, words: list[Word], *, language: str = "e
     emissions, times, frame_duration = _emissions(audio, processor, model)
     # decode_audio returns samples, without their container PTS. A clip may
     # have leading video before its first audio sample (43 ms in the benchmark).
-    time_offset = _audio_time_offset(audio_path)
+    time_offset = audio_time_offset(audio_path)
     times = times + time_offset
     aligned = _align_drift_guarded(words, emissions, times, frame_duration,
                                     processor.tokenizer.get_vocab(), model.config.pad_token_id)

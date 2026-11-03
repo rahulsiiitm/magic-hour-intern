@@ -18,8 +18,9 @@ from magic_hour_subtitles._5_render.compositor import _compose_normal, compose
 from magic_hour_subtitles._0_media.ffmpeg import run_ffmpeg
 from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_config
 from magic_hour_subtitles.core.models import Caption, FontRole, LayoutConfig, PipelineConfig, StyleConfig, VideoInfo, Word
+from magic_hour_subtitles._2_speech.prosody import audio_time_offset
 from magic_hour_subtitles._2_speech.alignment import (_align_drift_guarded, _align_emissions, _alignment_text,
-                                    _audio_time_offset, _ctc_path, _refine_onsets_after_pauses, _decoder_onsets)
+                                    _ctc_path, _refine_onsets_after_pauses, _decoder_onsets)
 from magic_hour_subtitles.pipeline import run_pipeline
 from magic_hour_subtitles._3_creative.style.renderer_style_defaults import resolve_dynamic_style
 from magic_hour_subtitles._2_speech.transcription import _transcribe_with_model, transcribe
@@ -306,7 +307,7 @@ class AcousticTimingTests(unittest.TestCase):
                        '-c:v', 'libx264', '-c:a', 'aac', str(source))
             samples = decode_audio(str(source), sampling_rate=16000)
             first_signal = np.flatnonzero(np.abs(samples) > .02)[0] / 16000
-            self.assertAlmostEqual(first_signal + _audio_time_offset(source), .2, delta=.01)
+            self.assertAlmostEqual(first_signal + audio_time_offset(source), .2, delta=.01)
 
     def test_encoded_short_word_is_visible_and_never_precedes_its_acoustic_onset(self):
         # Sparse sources must gain animation frames before the text overlay.
@@ -385,7 +386,7 @@ def test_short_word_cannot_absorb_a_measured_silent_pause():
     with patch('faster_whisper.audio.decode_audio',return_value=audio), \
          patch.object(alignment,'_load_aligner',return_value=(processor,model)), \
          patch.object(alignment,'_emissions',return_value=(np.zeros((1,2)),np.array([0.]),.02)), \
-         patch.object(alignment,'_audio_time_offset',return_value=0.), \
+         patch.object(alignment,'audio_time_offset',return_value=0.), \
          patch.object(alignment,'_align_drift_guarded',return_value=words):
         result = alignment.align_words('fixture.wav',words)
     assert abs(result[1].start - .7) <= .015
@@ -406,7 +407,7 @@ def test_whisper_onset_cannot_lead_confident_ctc_evidence():
     with patch('faster_whisper.audio.decode_audio', return_value=audio), \
          patch.object(alignment, '_load_aligner', return_value=(processor, model)), \
          patch.object(alignment, '_emissions', return_value=(np.zeros((1, 2)), np.array([0.]), .02)), \
-         patch.object(alignment, '_audio_time_offset', return_value=0.), \
+         patch.object(alignment, 'audio_time_offset', return_value=0.), \
          patch.object(alignment, '_align_drift_guarded', return_value=ctc), \
          patch.object(alignment, '_refine_onsets_after_pauses', return_value=ctc):
         result = alignment.align_words('fixture.wav', asr)
@@ -427,7 +428,7 @@ def test_low_confidence_opening_word_is_capped_when_attack_confirms_ctc():
            Word("hero", 2.85, 3.10, asr_start=2.80, asr_end=3.16, alignment_score=.9)]
     processor = SimpleNamespace(tokenizer=SimpleNamespace(get_vocab=lambda: {}))
     model = SimpleNamespace(config=SimpleNamespace(pad_token_id=0))
-    with patch('faster_whisper.audio.decode_audio', return_value=audio),          patch.object(alignment, '_load_aligner', return_value=(processor, model)),          patch.object(alignment, '_emissions', return_value=(np.zeros((1, 2)), np.array([0.]), .02)),          patch.object(alignment, '_audio_time_offset', return_value=0.),          patch.object(alignment, '_align_drift_guarded', return_value=ctc),          patch.object(alignment, '_refine_onsets_after_pauses', return_value=ctc):
+    with patch('faster_whisper.audio.decode_audio', return_value=audio),          patch.object(alignment, '_load_aligner', return_value=(processor, model)),          patch.object(alignment, '_emissions', return_value=(np.zeros((1, 2)), np.array([0.]), .02)),          patch.object(alignment, 'audio_time_offset', return_value=0.),          patch.object(alignment, '_align_drift_guarded', return_value=ctc),          patch.object(alignment, '_refine_onsets_after_pauses', return_value=ctc):
         result = alignment.align_words('fixture.wav', asr)
     assert abs(result[0].start - 2.53) < 1e-9
     assert result[0].alignment_source == 'ctc-capped-whisper-onset'
@@ -446,6 +447,6 @@ def test_weak_ctc_peak_cannot_pull_a_word_a_second_early_over_music():
     attacks = [ctc[0], replace(ctc[1], start=4.0, aligned_start=4.0)]
     processor = SimpleNamespace(tokenizer=SimpleNamespace(get_vocab=lambda: {}))
     model = SimpleNamespace(config=SimpleNamespace(pad_token_id=0))
-    with patch('faster_whisper.audio.decode_audio', return_value=audio),          patch.object(alignment, '_load_aligner', return_value=(processor, model)),          patch.object(alignment, '_emissions', return_value=(np.zeros((1, 2)), np.array([0.]), .02)),          patch.object(alignment, '_audio_time_offset', return_value=0.),          patch.object(alignment, '_align_drift_guarded', return_value=ctc),          patch.object(alignment, '_refine_onsets_after_pauses', return_value=attacks):
+    with patch('faster_whisper.audio.decode_audio', return_value=audio),          patch.object(alignment, '_load_aligner', return_value=(processor, model)),          patch.object(alignment, '_emissions', return_value=(np.zeros((1, 2)), np.array([0.]), .02)),          patch.object(alignment, 'audio_time_offset', return_value=0.),          patch.object(alignment, '_align_drift_guarded', return_value=ctc),          patch.object(alignment, '_refine_onsets_after_pauses', return_value=attacks):
         result = alignment.align_words('fixture.wav', asr)
     assert result[1].start == 4.96

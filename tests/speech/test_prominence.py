@@ -187,7 +187,7 @@ def test_redline_stress_uses_the_normalized_audio_clock():
     words = [Word('we',.5,.7),Word('win.',.8,1.)]
     samples = _spoken_audio([replace(w,start=w.start-.5,end=w.end-.5) for w in words],[.8,.05])
     with patch('magic_hour_subtitles._2_speech.prominence.decode_audio_mono',return_value=samples), \
-         patch('magic_hour_subtitles._2_speech.alignment._audio_time_offset',return_value=.5):
+         patch('magic_hour_subtitles._2_speech.prosody.audio_time_offset',return_value=.5):
         row = analyze_word_prominence('offset.mp4',analyze_captions([Caption(words)]),
                                      acoustic_primary=True)[0]
     assert [s.text for s in row if s.selected] == ['win.']
