@@ -96,7 +96,7 @@ def _sealed_matte_plan(tmp_path, backend):
     video = VideoInfo(720, 1280, 30, 4)
     source = tmp_path / "source.mp4"
     source.write_bytes(b"stable source")
-    template = TEMPLATE_CATALOG["lime_words"]
+    template = TEMPLATE_CATALOG["skyline"]
     style, layout = resolve_visual_config(video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig())
     style = apply_caption_style_preset(style, template.preset)
     plans = analyze_captions([Caption([Word("Evidence", .1, 1.)])])

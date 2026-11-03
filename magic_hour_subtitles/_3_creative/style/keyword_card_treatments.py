@@ -2,13 +2,13 @@
 
 Experiments recreated from VEED renders, both CLI-only:
 
-- ``lime_card`` (``LIME_CARD``), from VEED's lime renders of
+- ``billboard`` (``BILLBOARD``), from VEED's lime renders of
   ``assets/inputs/smriti_mandhana_emotions_interview_clip.mp4`` (landscape) and
   ``assets/inputs/solo_podcast_short.mp4`` (portrait): each caption block is a
   sequence of cards of one or two words (two when the first is a short lead
   such as "and", "i'm", "of"), lower case with their punctuation, in type on a
   coloured rectangle behind the speaker.
-- ``lime_words`` (``LIME_WORDS``), from VEED's second solo podcast render: no
+- ``skyline`` (``SKYLINE``), from VEED's second solo podcast render: no
   card; each block's last one or two words in huge lime condensed capitals
   behind the speaker, each rising into place at its own onset, under small
   white handwritten lead-in words that build up in front of the speaker.
@@ -82,14 +82,26 @@ class CardLayout:
     # The card's top stays at least this share of the height below the frame
     # top (platform UI, and any lead-in line above the type).
     top_margin_ratio: float = .08
+    # Up to this many balanced lines. Above one, ``max_height_ratio`` (and its
+    # portrait twin) caps each line's ink height and lines sit ``line_gap_em``
+    # apart, centred.
+    max_lines: int = 1
+    line_gap_em: float = .12
+    # Behind the head: with person evidence the block's centre sits this share
+    # of the height below the top of the person's head (held per shot), so the
+    # head crosses the type. Takes precedence over ``head_tuck_share``.
+    head_offset_ratio: float | None = None
+    portrait_head_offset_ratio: float | None = None  # None: ``head_offset_ratio``
 
 
 @dataclass(frozen=True)
 class CardMotion:
-    """Card entry: "wipe" (ghost text, then the rectangle wipes in), "cut" or
+    """Card entry: "wipe" (ghost text, then the rectangle wipes in), "cut",
     "rise" (each word at its onset, rising ``rise_em`` into place with a cubic
     ease-out over ``rise_seconds``; it is fully opaque after ``fade_share`` of
-    the rise, so a start low behind the head is revealed by the person matte)."""
+    the rise, so a start low behind the head is revealed by the person matte)
+    or "dim" (every word from the card's start at ``dim_opacity``, full once
+    spoken)."""
 
     kind: str = "wipe"
     delay_seconds: float = .15
@@ -98,6 +110,22 @@ class CardMotion:
     rise_seconds: float = .25
     rise_em: float = .6
     fade_share: float = .45
+    dim_opacity: float = .45
+
+
+@dataclass(frozen=True)
+class HeadlinePick:
+    """Only some blocks become cards ("punch lines"); the rest keep the
+    template's ordinary caption line.
+
+    A block is picked when it is short (``min_words`` to ``max_words`` words)
+    with no cut during it and a
+    face on most of its samples (a person to put it behind, not a hand), and
+    the previous pick ended at least ``min_gap_seconds`` before it starts."""
+
+    min_words: int = 2
+    max_words: int = 6
+    min_gap_seconds: float = 1.
 
 
 @dataclass(frozen=True)
@@ -126,13 +154,17 @@ class BackgroundCardStyle:
     # person, this share of the font size wide, so hidden letters stay traced
     # (solid fill behind, outline in front). None: no front copy.
     front_outline_em: float | None = None
+    weight_boost_em: float = 0.  # same-colour stroke, share of the font size
+    # None: every block is on cards. Otherwise only the picked blocks are,
+    # one card each with the whole block, and the rest keep their captions.
+    headlines: HeadlinePick | None = None
 
 
 # VEED's lime card, measured frame by frame on its two exports. Landscape
 # (1282x720): the largest card spans 11.1%-63.5% of the height; portrait
 # (720x1280): 16.5% at most, its point 20% down at 19.4% of the height. Both
 # span at most 77.5% of the width, centred.
-LIME_CARD = BackgroundCardStyle(
+BILLBOARD = BackgroundCardStyle(
     font_key="library_inter_static_inter_28pt_mediumitalic", tracking_em=-.07, text_color="#161616", card_color="#95FE1A",
     layout=CardLayout(max_width_ratio=.775, max_height_ratio=.524, anchor_ratio=.111 + .2 * .524,
                       portrait_max_height_ratio=.165, portrait_anchor_ratio=.194, head_tuck_share=.2),
@@ -143,7 +175,7 @@ LIME_CARD = BackgroundCardStyle(
 # it, words 0.3 em apart; white felt-tip lead-in words (Gaegu, 4.1% of the
 # height, the closest OFL match to VEED's hand), baseline 1.7% above. Landscape has no
 # VEED reference: the same column, a larger height cap, higher on the frame.
-LIME_WORDS = BackgroundCardStyle(
+SKYLINE = BackgroundCardStyle(
     font_key="library_anton_anton_regular", tracking_em=0., text_color="#95FE1A", card_color=None,
     layout=CardLayout(max_width_ratio=.77, max_height_ratio=.30, anchor_ratio=.12,
                       portrait_max_height_ratio=.204, portrait_anchor_ratio=.189,
@@ -153,6 +185,15 @@ LIME_WORDS = BackgroundCardStyle(
     motion=CardMotion(kind="rise"), text_case="upper", front_outline_em=.012,
     lead_in=LeadInText(font_key="library_gaegu_gaegu_regular", color="#FFFFFF",
                        height_ratio=.041, gap_ratio=.017))
+
+# Behind headline: a Spider-Man fan edit, measured frame by frame.
+ECLIPSE = BackgroundCardStyle(
+    font_key="library_anton_anton_regular", tracking_em=0., text_color="#F2F2F2", card_color=None,
+    layout=CardLayout(max_width_ratio=.88, max_height_ratio=.15, anchor_ratio=.2,
+                      portrait_max_height_ratio=.085, portrait_anchor_ratio=.2,
+                      anchor_share=0., ink_fill=1., pad_x_em=0., max_lines=2,
+                      head_offset_ratio=.10, portrait_head_offset_ratio=-.02, top_margin_ratio=.05),
+    motion=CardMotion(kind="dim"), text_case="upper", headlines=HeadlinePick())
 
 
 @dataclass(frozen=True)
@@ -227,6 +268,33 @@ def choose_cards(plans, states, card: BackgroundCardStyle) -> list[CardChoice]:
     return choices
 
 
+def pick_headlines(plans, states, card: BackgroundCardStyle, analyses) -> list[CardChoice]:
+    """One card per picked block (``HeadlinePick``), its words' onsets for the "dim" entry."""
+    from bisect import bisect_right
+    pick = card.headlines
+    samples = sorted(analyses, key=lambda a: a.timestamp)
+    tops = shot_head_tops(samples)
+    cuts = [a.timestamp for a in samples if a.scene_cut]
+    starts = [plan.caption.start for plan in plans] + [float("inf")]
+    choices, last_end = [], float("-inf")
+    for ci, plan in enumerate(plans):
+        shown = [s for s in states if starts[ci] - 1e-6 <= s.start < starts[ci + 1] and s.rendered_words]
+        words = [w for w in plan.caption.words if w.text.strip()]
+        if not shown or not pick.min_words <= len(words) <= pick.max_words:
+            continue
+        start, end = min(s.start for s in shown), max(s.end for s in shown)
+        during = [a for a in samples if start <= a.timestamp < end]
+        faced = sum(bool(a.face_boxes) for a in during) * 2 > len(during)
+        crosses_cut = bisect_right(cuts, start + 1e-6) != bisect_right(cuts, end - 1e-6)
+        if (start - last_end < pick.min_gap_seconds or _head_top_at(start, tops) is None
+                or crosses_cut or not faced):
+            continue
+        onsets = tuple(min(end, max(start, w.start)) for w in words)
+        choices.append(CardChoice(ci, _cased(" ".join(w.text.strip() for w in words), card), start, end, onsets))
+        last_end = end
+    return choices
+
+
 def lead_in_group(words, max_words: int) -> int:
     """How many words form the next lead-in group: up to ``max_words``, ending after punctuation."""
     for count, word in enumerate(words[:max_words], 1):
@@ -256,6 +324,7 @@ class CardGeometry:
     words: tuple[tuple[str, int], ...]  # (word, text slot centre, renderer convention)
     baseline: int
     card: tuple[int, int, int, int]  # x0, y0, x1, y1
+    baselines: tuple[int, ...] = ()  # per word on multi-line cards; empty: all on ``baseline``
 
 
 def head_line(head_top: float | None, video, card: BackgroundCardStyle) -> tuple[float, float] | None:
@@ -318,8 +387,9 @@ def fit_card(text, video, card: BackgroundCardStyle, head_top: float | None = No
 
     ``head_top`` (share of the height) places the card from the person's head
     (``head_line``) instead of the fixed anchor."""
-    from magic_hour_subtitles._3_creative.typography.typography import measure_text
     layout = card.layout
+    if layout.max_lines > 1:
+        return _fit_lines(text, video, card, head_top)
     portrait = video.height > video.width
     max_height = layout.portrait_max_height_ratio if portrait else layout.max_height_ratio
     anchor = layout.portrait_anchor_ratio if portrait else layout.anchor_ratio
@@ -349,6 +419,59 @@ def fit_card(text, video, card: BackgroundCardStyle, head_top: float | None = No
     words = tuple((word, round(origin + x + (min(0, run.bbox[0]) + max(run.advance, run.bbox[2])) / 2))
                   for word, run, x in runs)
     return CardGeometry(size, words, baseline, (x0, y0, x0 + width, y0 + height))
+
+
+def _line_splits(count: int, lines: int):
+    """Every split of ``count`` words into ``lines`` non-empty runs, as (start, end) pairs."""
+    from itertools import combinations
+    for cuts in combinations(range(1, count), lines - 1):
+        edges = (0, *cuts, count)
+        yield list(zip(edges, edges[1:]))
+
+
+def _fit_lines(text, video, card: BackgroundCardStyle, head_top: float | None) -> CardGeometry:
+    """The largest type over one to ``max_lines`` lines; fewer lines win a tie.
+
+    Each line's ink is capped at ``max_height_ratio`` of the height and
+    ``max_width_ratio`` of the width; lines are centred, ``line_gap_em``
+    apart. With a head top and ``head_offset_ratio`` the block is centred
+    that far below the head, else its top sits at the anchor."""
+    layout = card.layout
+    portrait = video.height > video.width
+    line_cap = video.height * (layout.portrait_max_height_ratio if portrait else layout.max_height_ratio)
+    path, words = card_font_path(card), text.split()
+    best = None
+    for count in range(1, min(layout.max_lines, len(words)) + 1):
+        for split in _line_splits(len(words), count):
+            lines = [" ".join(words[a:b]) for a, b in split]
+            boxes = [_card_line(path, 1000, line, card.tracking_em, layout.word_space_em)[1] for line in lines]
+            size = min(min(video.width * layout.max_width_ratio / ((b[2] - b[0]) / 1000),
+                           line_cap / ((b[3] - b[1]) / 1000)) for b in boxes)
+            if best is None or size > best[0] + 1e-6:
+                best = (size, lines)
+    size = max(8, int(best[0]))
+    laid = [_card_line(path, size, line, card.tracking_em, layout.word_space_em) for line in best[1]]
+    gap = round(size * layout.line_gap_em)
+    total = sum(round(bbox[3] - bbox[1]) for _, bbox in laid) + gap * (len(laid) - 1)
+    offset = (layout.portrait_head_offset_ratio if portrait and layout.portrait_head_offset_ratio is not None
+              else layout.head_offset_ratio)
+    if head_top is not None and offset is not None:
+        top = video.height * (head_top + offset) - total / 2
+    else:
+        top = video.height * (layout.portrait_anchor_ratio if portrait else layout.anchor_ratio)
+    y = y0 = max(round(video.height * layout.top_margin_ratio), round(top))
+    placed, baselines, left, right = [], [], video.width, 0
+    for runs, bbox in laid:
+        width = round(bbox[2] - bbox[0])
+        x0 = (round(video.width * (1 - layout.max_width_ratio) / 2) if layout.align == "left"
+              else round((video.width - width) / 2))
+        origin, baseline = x0 - bbox[0], round(y - bbox[1])
+        for word, run, x in runs:
+            placed.append((word, round(origin + x + (min(0, run.bbox[0]) + max(run.advance, run.bbox[2])) / 2)))
+            baselines.append(baseline)
+        left, right = min(left, x0), max(right, x0 + width)
+        y += round(bbox[3] - bbox[1]) + gap
+    return CardGeometry(size, tuple(placed), baselines[0], (left, y0, right, y0 + total), tuple(baselines))
 
 
 def _card_line(path, size, text, tracking_em, word_space_em=None):
@@ -388,17 +511,24 @@ def wipe_rectangles(geometry: CardGeometry, video, fps: float, motion: CardMotio
         t += frame
 
 
-def plan_keyword_cards(states, plans, video, analyses, style, card: BackgroundCardStyle = LIME_CARD):
+def plan_keyword_cards(states, plans, video, analyses, style, card: BackgroundCardStyle = BILLBOARD):
     """Put every caption on cards behind the speaker; return states, compositor, records."""
+    from bisect import bisect_right
     from magic_hour_subtitles._3_creative.placement.occlusion_policy import MAX_DROPOUT_FRAMES
-    choices = choose_cards(plans, states, card)
-    # One place only: the layout's caption words are replaced by the cards.
-    emptied = [replace(state, rendered_words=[], visual_style=None) for state in states]
+    tops = shot_head_tops(analyses)
+    choices = (pick_headlines(plans, states, card, analyses) if card.headlines
+               else choose_cards(plans, states, card))
+    # One place only: a carded block's caption words are replaced by its cards
+    # (every block, unless the style picks headlines).
+    starts = [plan.caption.start - 1e-6 for plan in plans]
+    carded = {choice.caption_index for choice in choices}
+    emptied = [replace(state, rendered_words=[], visual_style=None)
+               if not card.headlines or bisect_right(starts, state.start) - 1 in carded else state
+               for state in states]
     fps = min(30., max(1., video.fps))
     # With video analysis the card goes behind the speaker, matted per frame.
     behind = bool(analyses)
     cards, records = [], []
-    tops = shot_head_tops(analyses)
     for choice in choices:
         head_top = _head_top_at(choice.start, tops)
         geometry = fit_card(choice.text, video, card, head_top)
@@ -406,7 +536,8 @@ def plan_keyword_cards(states, plans, video, analyses, style, card: BackgroundCa
         record = dict(text=choice.text, caption_index=choice.caption_index,
             start=round(choice.start, 3), end=round(choice.end, 3), font_px=geometry.font_px,
             card=list(geometry.card), mode="BEHIND_SUBJECT" if behind else "FOREGROUND")
-        if head_line(head_top, video, card) is not None:
+        if head_top is not None and (card.layout.head_offset_ratio is not None
+                                     or head_line(head_top, video, card) is not None):
             record["head_top"] = round(head_top, 4)
         if choice.lead:
             record["lead"] = " ".join(text for text, _ in choice.lead)
@@ -452,12 +583,14 @@ def fit_lead_in(choice: CardChoice, geometry: CardGeometry, video, card: Backgro
 def _card_words(choice: CardChoice, geometry: CardGeometry, card: BackgroundCardStyle,
                 font_size: int, video=None) -> list[RenderedWord]:
     """Big words, then lead-in words."""
-    words = [RenderedWord(text=text, x=x, y=geometry.baseline, scale=geometry.font_px / font_size,
+    baselines = geometry.baselines or (geometry.baseline,) * len(geometry.words)
+    words = [RenderedWord(text=text, x=x, y=y, scale=geometry.font_px / font_size,
         font_role=FontRole.HIGHLIGHT, asr_start=choice.start, asr_end=choice.end,
         raw_start=choice.start, raw_end=choice.end, aligned_start=choice.start,
         aligned_end=choice.end, visual_reveal_time=choice.start,
-        resolved_font_path=card_font_path(card), resolved_color=card.text_color)
-        for text, x in geometry.words]
+        resolved_font_path=card_font_path(card), resolved_color=card.text_color,
+        resolved_weight_boost=round(card.weight_boost_em * geometry.font_px))
+        for (text, x), y in zip(geometry.words, baselines)]
     if choice.lead:
         from magic_hour_subtitles._3_creative.typography.typography import FONT_REGISTRY
         baseline = geometry.card[1] - round(video.height * card.lead_in.gap_ratio)
@@ -503,6 +636,15 @@ def _rise_frames(choice, geometry, fps, motion: CardMotion):
     return segments
 
 
+def _dim_frames(choice, motion: CardMotion):
+    """(start, end, None, shown) segments: every word from the card's start,
+    at ``dim_opacity`` until its onset, then full."""
+    cuts = sorted({choice.start, choice.end, *(t for t in choice.onsets if choice.start < t < choice.end)})
+    return [(a, b, None, {i: (1. if onset <= a + 1e-6 else motion.dim_opacity, 0)
+                          for i, onset in enumerate(choice.onsets)})
+            for a, b in zip(cuts, cuts[1:]) if b - a > 1e-6]
+
+
 def _card_frames(choice, geometry, video, fps, motion: CardMotion):
     """(start, end, card x-range or None) segments: ghost, wipe frames, whole card."""
     delay = motion.delay_seconds if motion.kind == "wipe" else 0.
@@ -527,6 +669,8 @@ def _splice_cards(states, cards, card, style, video, fps):
         return list(states), []
     if card.motion.kind == "rise":
         frames = {id(choice): _rise_frames(choice, geometry, fps, card.motion) for choice, geometry, _ in cards}
+    elif card.motion.kind == "dim":
+        frames = {id(choice): _dim_frames(choice, card.motion) for choice, _, _ in cards}
     else:
         frames = {id(choice): [(*seg, None) for seg in _card_frames(choice, geometry, video, fps, card.motion)]
                   for choice, geometry, _ in cards}

@@ -100,7 +100,7 @@ their time-bounded envelopes before placement. Layer 3 consumes these through
 the existing face/text exclusions; Layer 4 retains measurement and fitting
 ownership. Luma evidence is stripped from sealed compositor masks, so historical
 CreativePlans retain their approved geometry and no inference runs on replay,
-except the lime person matte described under plan replay.
+except the person matte of the behind-the-person templates, described under plan replay.
 
 Speech alignment separates decoder word onsets from CTC letter-posterior peaks.
 Connected speech uses decoder onsets; sustained 500–4000 Hz attacks after
@@ -227,7 +227,7 @@ the artifact, restores states and calls the same compositor. It does not select
 a new template or restyle captions. Missing fonts, changed source content,
 tampering and unsupported execution primitives fail clearly.
 
-**Exception: lime templates.** `lime_card` and `lime_words` seal
+**Exception: behind-the-person templates.** `billboard`, `skyline` and `eclipse` seal
 `dense_person_matte` and `person_matte_backend` into the compositor settings
 instead of the matte itself, so replay constructs `DensePersonMatte` and re-runs
 YOLO (and SAM 2 with BiRefNet for `sam2`) on the source. A replayed lime render

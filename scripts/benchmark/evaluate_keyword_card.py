@@ -237,7 +237,7 @@ def main(argv=None):
             continue
         comp_frame = cv2.resize(comp_frame, (ours_frame.shape[1], ours_frame.shape[0]))
         panels = []
-        for label, frame in (("VEED", comp_frame), ("Magic Hour lime_card", ours_frame)):
+        for label, frame in (("VEED", comp_frame), ("Magic Hour billboard", ours_frame)):
             frame = cv2.cvtColor(frame, cv2.COLOR_RGB2BGR).copy()
             cv2.rectangle(frame, (0, 0), (frame.shape[1], 44), (0, 0, 0), -1)
             cv2.putText(frame, f"{label}  t={time + args.start:.2f}s", (12, 32), cv2.FONT_HERSHEY_SIMPLEX,

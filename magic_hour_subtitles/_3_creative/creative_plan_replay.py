@@ -199,7 +199,7 @@ def compose_creative_plan(
     from copy import deepcopy
     compositor = deepcopy(plan.execution_compositor)
     if compositor.get("dense_person_matte"):
-        # The one replay exception: lime templates re-run the person matte
+        # The one replay exception: behind-the-person templates re-run the person matte
         # (docs/ARCHITECTURE.md). Fail before rendering rather than download.
         from magic_hour_subtitles._1_understanding.person_matte import missing_matte_weights
         backend = compositor.get("person_matte_backend", "yolo")

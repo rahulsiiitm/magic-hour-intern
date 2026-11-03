@@ -50,7 +50,7 @@ def test_motion_padding_covers_the_template_preset():
 
 
 def test_only_listed_templates_carry_keyframe_motion():
-    # Redline, Sara, Normal and the lime experiments keep their layout reveal.
+    # Redline, Sara, Normal and the behind-the-person experiments keep their layout reveal.
     assert all(spec.keyframe_motion is None for key, spec in TEMPLATE_CATALOG.items()
                if key not in ('ezra', 'glow_script', 'pastor'))
 

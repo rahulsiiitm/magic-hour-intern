@@ -14,7 +14,7 @@ under "Current contract" is verified in this repository; everything under
 | `magic_hour_subtitles.pipeline.run_pipeline(config, *, video_info=None, progress_callback=None, diagnostics_callback=None) -> Path` | In-process Python API; returns the final MP4 path |
 | `magic_hour_subtitles.isolated.run_pipeline_isolated(config, *, timeout_seconds, should_cancel=None, progress_callback=None, diagnostics_summary=None, diagnostics_callback=None, log_callback=None) -> Path` | Same job in a spawned process with a hard timeout and cancellation (see below) |
 | `python -m magic_hour_subtitles INPUT -o OUTPUT [options]` / `magic-hour-subtitles` | CLI; builds the same `PipelineConfig` (`magic_hour_subtitles/cli.py`) |
-| `PipelineConfig(..., creative_plan=<plan.json>)` / `--creative-plan` | Replay a sealed plan with no ASR, alignment, vision or model calls (except the CLI-only lime templates, which re-run the person matte: [plan replay](ARCHITECTURE.md#plan-authority-and-replay)) |
+| `PipelineConfig(..., creative_plan=<plan.json>)` / `--creative-plan` | Replay a sealed plan with no ASR, alignment, vision or model calls (except the CLI-only behind-the-person templates, which re-run the person matte: [plan replay](ARCHITECTURE.md#plan-authority-and-replay)) |
 
 A minimal deterministic creative run (no optional local LLM/vision calls):
 
@@ -217,7 +217,7 @@ The placement measurement is reproducible with `evaluate_spatiotemporal_placemen
 With `ai_creative=False` and `ai_vision=False` the same input, configuration and
 environment produce the same plan. Replay of a sealed plan is the reproducibility
 contract: it validates source identity, plan checksum and font fingerprints and
-renders the approved states without inference (lime templates excepted: they
+renders the approved states without inference (behind-the-person templates excepted: they
 re-run the person matte, see [plan replay](ARCHITECTURE.md#plan-authority-and-replay)).
 
 ## Open questions for HQ

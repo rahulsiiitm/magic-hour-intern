@@ -501,7 +501,7 @@ def approve_execution_geometry(states, plans, video, style, layout, *, fit_rest_
     that travels in from beyond the safe area is clipped by the frame, as in
     CSS, instead of shrinking the settled caption.
     ``placed_by_template`` is for templates that position every glyph from a
-    measured reference (the lime card): their geometry is only checked to lie
+    measured reference (Billboard): their geometry is only checked to lie
     inside the frame, never refitted, so no block is moved or resized.
     """
     from math import ceil, floor
