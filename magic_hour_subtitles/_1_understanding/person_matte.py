@@ -9,7 +9,7 @@ requested frame and segments the people in it with one of two backends:
 - ``yolo`` (default): the bundled YOLO model at ``SEGMENT_SIZE`` with
   full-resolution masks, its edge snapped to the frame's own luminance with a
   guided filter. Every frame is segmented on its own.
-- ``sam2``: SAM 2.1 Hiera-L video propagation, prompted with YOLO's person
+- ``sam2``: SAM 2.1 Hiera-T (tiny) video propagation, prompted with YOLO's person
   boxes on the first frame of each shot (cuts come from the sampled
   analysis), so the target and its outline stay stable from frame to frame.
   The edge is re-estimated by BiRefNet matting on a crop around the tracked
@@ -36,8 +36,11 @@ EDGE_RADIUS_RATIO = .006
 EDGE_EPSILON = 1e-3
 
 BACKENDS = ("yolo", "sam2")
-SAM2_CHECKPOINT = "sam2.1_hiera_large.pt"
-SAM2_CONFIG = "configs/sam2.1/sam2.1_hiera_l.yaml"
+# Tiny (39M parameters, 78 MB) rather than Hiera-L (224M, 898 MB): BiRefNet
+# redraws the outline, and Skyline on solo_podcast_short looked the same
+# with it while the render took 584 s instead of 885 s (2026-11-04).
+SAM2_CHECKPOINT = "sam2.1_t.pt"
+SAM2_CONFIG = "configs/sam2.1/sam2.1_hiera_t.yaml"
 # YOLO boxes that start a SAM 2 track; weaker detections are left untracked.
 PROMPT_CONFIDENCE = .5
 MAX_TRACKED_PEOPLE = 3
@@ -47,7 +50,10 @@ SAM2_KEPT_FRAMES = 16
 # Frames tracked (and discarded) before the first frame requested after a gap.
 PREROLL_FRAMES = 3
 BIREFNET_DIR = "BiRefNet-matting"
-BIREFNET_SIZE = 1024
+# 512 rather than BiRefNet's native 1024: 3.1x faster (0.74 s against 2.32 s a
+# frame on a 4 GB RTX 3050), masks at IoU 0.98 with 1024's, edges slightly
+# softer (solo_podcast_short, 2026-11-04).
+BIREFNET_SIZE = 512
 # Crop margin around the tracked mask, as a share of its larger side.
 CROP_MARGIN = .12
 # BiRefNet decides alpha only within this band (share of frame height) around
