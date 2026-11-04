@@ -17,9 +17,9 @@ for model routing and the expected diagnostics.
 | `ezra` | tscaps Ezra recreation: left-aligned Fraunces lines around one isolated big Fraunces word (one font family); landscape face-side composition | Final: founder readability recommendations addressed and accepted (2026-10-20) |
 | `glow_script` | VEED glow + script word recreation: white Inter Bold line with black halo bloom and legible Dancing Script Bold hero word | Final: revision 2 Dancing Script typography accepted and finalized |
 | `pastor` | Gill Sans Ultra Bold Condensed headlines on about one block in three, in the character/scene accent with yellow fallback, over white support; spoken-onset fades | Final: revision 5 (Gill Sans headlines, 2026-10-30; license pending) with Sara's character/scene accents (2026-10-31) |
-| `overdrive` | Motorbike POV edit recreation: one Druk Wide capital word at a time, difference-blended with no shadow, hard cuts; intense words fill the frame in translucent Anton capitals, red for the heaviest | Final: revision 1 (2026-11-03; Druk Wide license pending), founder review pending |
+| `overdrive` | Motorbike POV edit recreation: one Druk Wide capital word at a time, difference-blended with no shadow, hard cuts; intense words fill the frame in translucent Anton capitals, red for the heaviest | Final: revision 1 (2026-11-03; Druk Wide license pending), accepted after review on four new clips (2026-11-04) |
 | `billboard` | VEED lime card recreation: every caption on lime cards of one or two words behind the speaker, no subtitle line | Experiment, CLI only (`CLI_ONLY_TEMPLATE_IDS`): not in the HQ integration; founder review against the VEED export pending |
-| `skyline` | VEED lime words recreation: each block's last word(s) in huge lime capitals behind the speaker, rising out from behind their head, under small white handwritten lead-in words; no card | Experiment, CLI only (`CLI_ONLY_TEMPLATE_IDS`); founder review against the VEED export pending |
+| `skyline` | VEED lime words recreation: each block's last word(s) in huge lime capitals behind the speaker, rising out from behind their head, under small white handwritten lead-in words; no card | Final for action/B-roll footage (founder, 2026-11-05), still CLI only (`CLI_ONLY_TEMPLATE_IDS`); not yet fit for clips with on-screen slides or graphics, which its words can cover |
 | `eclipse` | Fan-edit recreation: small white condensed capitals low on the frame; only short phrases become huge white capitals across the speaker's forehead, words grey until spoken | Experiment, CLI only (`CLI_ONLY_TEMPLATE_IDS`); founder review against the reference pending |
 
 Status vocabulary: **stable** describes the established conventional mode;
@@ -969,13 +969,14 @@ only (`--caption-style-preset billboard`).
   computed on every output frame at full resolution
   (`_1_understanding/person_matte.py`), not from the 160 px sampled analysis
   maps. The plan seals compositor `person_matte_backend="sam2"`:
-  SAM 2.1 Hiera-L video tracking, prompted by YOLO's person boxes at the first
+  SAM 2.1 Hiera-T (tiny) video tracking, prompted by YOLO's person boxes at the first
   frame of each analysed shot (and again if the track is lost), with the
-  outline redrawn by BiRefNet matting on a 1024 px crop and small edge-band
+  outline redrawn by BiRefNet matting on a 512 px crop (3.1x faster than its native 1024 px,
+  masks at IoU 0.98 with it, edges slightly softer) and small edge-band
   changes smoothed over time. Foreground BiRefNet finds touching the tracked
   person (the microphone and its arm, a mug) joins the matte, so it stays in
   front of the card as in VEED; SAM alone tracks the person without them. It needs the `person-matte` extra and local
-  weights `assets/models/sam2.1_hiera_large.pt` (Apache-2.0) and
+  weights `assets/models/sam2.1_t.pt` (SAM 2.1 Hiera-T, Apache-2.0) and
   `assets/models/BiRefNet-matting/` (MIT, Hugging Face
   `ZhengPeng7/BiRefNet-matting`); without them the export fails rather than
   silently using another matte. The compositor's own default, `yolo` (bundled
@@ -999,27 +1000,32 @@ frame-aligned VEED export; evidence under `benchmarks/generated/<date>/lime-*`
 (ignored). Exit: PROMOTE after founder review, otherwise DELETE the entry,
 preset, treatment module, `card_states` support and evaluation script.
 
-## Skyline (VEED lime words recreation, CLI-only experiment)
+## Skyline (VEED lime words recreation, CLI only)
 
 Recreates VEED's second lime render of `assets/inputs/solo_podcast_short.mp4`
-(720x1280, 30 fps), measured frame by frame. Same owner module and system as
+(720x1280, 30 fps) and, for landscape, VEED's lime words on
+`assets/inputs/extreme_sports_adrenaline_montage.mp4` (960x720; local
+reference `assets/inputs/extreme_sports_veed_lime_words_reference.mp4`),
+measured frame by frame. Same owner module and system as
 Billboard: `SKYLINE` is another `BackgroundCardStyle`; preset
 `SKYLINE`; `--caption-style-preset skyline`.
 
-- One place, no card: each block is split into groups of at most three words
-  (`LeadInText.max_group_words`), a group ending early after punctuation, so a
-  big word comes within a few words, as in VEED. Each group shows its last
-  word big, with the word before when that is a short lead word (at most three
-  letters or a function word, no punctuation) and another word stays small;
-  the rest is lead-in. A group holds from its first word's onset until the
-  next group's (the block's first from the block start, its last to the block
-  end). "has" + "A NEGATIVE", "to" + "ME,", "CONNOTATION." alone.
+- One place, no card: each block is split into VEED's groups
+  (`lead_in_split`, revised 2026-11-04 against both references): up to four
+  words, ending after a sentence end; the last two big when there are three
+  or more, else the last one; the rest is the small lead-in. "We got" +
+  "ONE SHOT", "like the" + "CRAZY ONE?", "has" + "A NEGATIVE", "You" +
+  "KNOW", "CONNOTATION." alone. A group holds from its first word's onset
+  until the next group's (the block's first from the block start, its last
+  to the block end).
 - Big words: Anton (OFL 1.1, bundled) capitals, lime `#95FE1A`, left-aligned
   from 11.5% of the frame width and fitted to 77% of it, the ink top at 18.9%
   of the height in portrait, at most 20.4% of it tall ("IT" and "ME," are
   huge, "CELEBRATING" smaller); words 0.3 em apart. VEED lets "A NEGATIVE" run
-  off the right edge; here the group always fits. Landscape (no VEED
-  reference): ink top at 12%, at most 30% of the height.
+  off the right edge; here the group always fits. Landscape (VEED montage, 58
+  frames): one fixed column (`CardLayout.landscape_left_ratio`), ink left at
+  26.8% of the width and top at 23.1% of the height, at most 14% of the height
+  tall and 68% of the width wide, with no head anchoring.
 - Outline ghost (`BackgroundCardStyle.front_outline_em`, 1.2% of the font
   size, at least 2 px): behind the speaker, each big word also gets a
   stroke-only lime copy in front of them, so letters their head hides stay
@@ -1027,29 +1033,34 @@ Billboard: `SKYLINE` is another `BackgroundCardStyle`; preset
   "outline text" effect). The block's `front_outline` (width px, colour)
   carries it to the compositor; the ring is the stroked word minus its fill,
   so it never paints over visible letters. Not drawn in front-only renders.
-- Head-anchored placement as Billboard (above), with the big words'
+- Portrait: head-anchored placement as Billboard (above), with the big words'
   bottom 25% able to tuck behind the head and their top at least 14% below
   the frame top, which leaves room for the lead-in line above them.
-- Entry (`rise`), emerging from behind the head: each big word appears at its
-  own onset 0.6 em low, which with the head-anchored line puts nearly all of
-  it below the head top, so the person matte hides it, and rises into place
-  over 0.25 s with a cubic ease-out; the speaker's outline reveals it as it
-  comes out from behind them. The parts beside the head fade in linearly,
-  fully opaque after 45% of the rise (`CardMotion.fade_share`), so nothing pops
-  in and no frame's opacity step exceeds 0.4 at 24 fps or more. No blur: the founder
-  found VEED's blur-in flashing. Rising words carry their opacity and y offset
+- Entry (`settle`, 2026-11-04, as VEED): each big word appears at its own
+  onset 0.1 em above its place (about 2% of the frame height in portrait) and
+  drops into place over 0.2 s with a cubic ease-out, fading in linearly until
+  fully opaque at half of the move (`CardMotion.fade_share`), so no frame's
+  opacity step exceeds 0.4 at 24 fps or more. VEED's faint blur-in is left
+  out: the founder found it flashing. Entering words carry their opacity and y offset
   on the rendered word, so the compositor needs no extra state. Lead-in words
   never move. The block cuts out at its end.
 - Lead-in: Gaegu Regular (OFL 1.1, bundled for this template; the closest
   match to VEED's rounded felt-tip hand among the candidates compared), white,
-  4.1% of the frame height, baseline 1.7% of the height above
-  the big ink top, left-aligned with it; each word appears at its onset with
+  5.3% of the frame height in portrait (9.1% in landscape: 1.3x the first
+  measurement, matching VEED's "One life," ink, 2026-11-05), with a soft
+  drop shadow like VEED's (`LeadInText.shadow_alpha` 150, offset 0.05 em,
+  blur 0.08 em) so it reads on bright sky or spray; shaded lead-in words
+  leave the flat card pass, the big words stay flat. Baseline 1.7% of the height above (4.3% in landscape) the big ink
+  top, left-aligned with it; each word appears at its onset with
   no animation and stays until the block ends. It is drawn in front of the
   speaker, the big words behind (same SAM 2 matte as Billboard).
 
 Known differences: VEED's two faces are not bundled (Anton and Gaegu are close
 substitutes). Block splits follow our chunker, so which words are big can
-differ from VEED's. Exit: as Billboard.
+differ from VEED's. Status: accepted for action/B-roll footage after the
+montage comparison (2026-11-05). On a talking head with on-screen slides
+(`how_to_speak_better_clip`) the words cover printed titles and boards;
+avoiding on-screen text is open work.
 
 ## Eclipse (fan-edit reference recreation, CLI-only experiment)
 
@@ -1071,7 +1082,10 @@ Measured on the reference, frame by frame:
 - **Punch lines** (`HeadlinePick`): a block of 2-6 words,
   with no cut during it (the reference cuts with the shot) and a face on
   most of its own samples (cut detection can miss a cut; a hand close-up has
-  no head to go behind), at least 1 s after the previous headline ends.
+  no head to go behind). Candidates rank by `beat_score` (2026-11-05:
+  sentence end, a pause after, drawn-out delivery, a cut on the onset), so
+  the strongest beats win rather than the earliest, and picks stay at least
+  3 s apart.
   Its caption words are replaced by the whole sentence in off-white Anton
   capitals (its flat-cut S matches the reference), in one or two balanced lines (the
   larger type wins; one line on a tie). On the 4:3 reference a line's ink is

@@ -142,7 +142,7 @@ def test_missing_matte_weights_lists_backend_files(monkeypatch, tmp_path):
     from magic_hour_subtitles.core import models
     monkeypatch.setattr(models, "resolve_bundled_reference", lambda name: str(tmp_path / name))
     assert person_matte.missing_matte_weights("yolo") == ["yolo11n-seg.pt"]
-    assert person_matte.missing_matte_weights("sam2") == ["yolo11n-seg.pt", "sam2.1_hiera_large.pt", "BiRefNet-matting"]
+    assert person_matte.missing_matte_weights("sam2") == ["yolo11n-seg.pt", "sam2.1_t.pt", "BiRefNet-matting"]
 
 
 def test_execution_payload_decodes_once_and_reads_stay_detached(tmp_path, monkeypatch):

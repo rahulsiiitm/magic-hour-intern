@@ -41,6 +41,28 @@ and replay. The CLI and Python API use the same production pipeline.
 Recorded evaluations below use real local video clips. Dates and scopes matter:
 color-stage checks do not measure complete render quality or identity accuracy.
 
+### Processing time per template — 4 November 2026
+
+Wall-clock CLI time from input to finished export, one run each, default
+settings, run one at a time on an RTX 3050 Laptop GPU (4 GB). Every run is a
+fresh process, so model loading is included. Short clips pay that fixed startup
+cost over fewer seconds, so the per-second rate falls on longer footage.
+
+| Template | Clip | Time | Seconds per second of footage |
+|---|---|---|---|
+| `overdrive` | `overdrive_racing_with_reference_audio` (23.8 s) | 54 s | 2.3 |
+| `glow_script` | same | 62 s | 2.6 |
+| `sara` | same | 68 s | 2.9 |
+| `pastor` | same | 76 s | 3.2 |
+| `redline_kinetic` | same | 91 s | 3.8 |
+| `ezra` | same | 100 s | 4.2 |
+| `redline_kinetic` | `spider_man_vs_smart_hulk` (158.1 s) | 292 s | 1.8 |
+
+These are single warm runs, not averaged; expect a few seconds of run-to-run
+noise. The first run after the models' files leave the OS disk cache is slower:
+Overdrive took 92 s cold against 54 s warm on the same clip.
+The lime behind-the-person experiments (SAM 2 matte) were not timed.
+
 ### Latest color review — 25 October 2026
 
 Sara's production segmentation, emphasis and color stages were exercised on

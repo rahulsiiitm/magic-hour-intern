@@ -394,7 +394,7 @@ CAPTION_STYLE_PRESETS[CaptionStylePresetName.BILLBOARD] = replace(
     glow_enabled=False,
 )
 
-# Skyline (experiment): Billboard's plain base in the big words' Anton
+# Skyline: Billboard's plain base in the big words' Anton
 # capitals; the big words and lead-in layer (style.keyword_card_treatments)
 # brings its own fonts, sizes and colours.
 CAPTION_STYLE_PRESETS[CaptionStylePresetName.SKYLINE] = replace(

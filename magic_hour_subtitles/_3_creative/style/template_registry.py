@@ -395,9 +395,10 @@ TEMPLATE_CATALOG["billboard"] = CaptionTemplateSpec(
 # Experiment (VEED reference recreation), same owner and exit as billboard.
 # Recreates VEED's second lime export of assets/inputs/solo_podcast_short.mp4:
 # no card; each block's last word(s) in huge lime capitals behind the speaker,
-# blurring into focus word by word, under small white handwritten lead-in
-# words. Status: CLI only (--caption-style-preset skyline). Blocks split
-# into groups of at most three words (LeadInText), so a big word comes early.
+# dropping into place word by word, under small shaded white handwritten
+# lead-in words. Status: final for action/B-roll (2026-11-05), still CLI only
+# (--caption-style-preset skyline). Blocks split into groups of up to four
+# words (lead_in_split), so a big word comes early.
 TEMPLATE_CATALOG["skyline"] = replace(
     TEMPLATE_CATALOG["billboard"], template_id="skyline",
     preset=CAPTION_STYLE_PRESETS[CaptionStylePresetName.SKYLINE], label="Skyline",

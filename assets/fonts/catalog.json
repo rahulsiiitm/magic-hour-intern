@@ -548,6 +548,20 @@
       "sha256": "3722299d62af9b61d36c7834c0845269462de7dce47e810cac3be4c683b8e8b2"
     },
     {
+      "key": "library_druk_wide_drukwidemedium",
+      "path": "Druk_Wide/DrukWideMedium.ttf",
+      "family": "Druk Wide",
+      "display_name": "Druk Wide Medium",
+      "weight": 500,
+      "italic": false,
+      "axes": [],
+      "glyph_count": 491,
+      "license": "Commercial Type proprietary",
+      "license_file": "Druk_Wide/LICENSE.txt",
+      "source": "User-supplied web font (license pending); Commercial Type.",
+      "sha256": "9d00be8d80a1b22714f804ca15f09cb1a9b849f449d4f8b6d302d658ecc1205c"
+    },
+    {
       "key": "library_exo_2_exo2_italic_variablefont_wght",
       "path": "Exo_2/Exo2-Italic-VariableFont_wght.ttf",
       "family": "Exo 2",
@@ -1815,6 +1829,20 @@
       "sha256": "aa52c98336f7c62e2896fc8b12b56a75d5b476d88a2f104b0980f4f7ce0adfc3"
     },
     {
+      "key": "library_gill_sans_gillsansultraboldcondensed",
+      "path": "Gill_Sans/GillSansUltraBoldCondensed.ttf",
+      "family": "Gill Sans",
+      "display_name": "Gill Sans Ultra Bold Condensed",
+      "weight": 400,
+      "italic": false,
+      "axes": [],
+      "glyph_count": 294,
+      "license": "Monotype proprietary",
+      "license_file": "Gill_Sans/LICENSE.txt",
+      "source": "User-supplied licensed font (license pending); Monotype Typography.",
+      "sha256": "9c96a89a866bcc0b36d1d80f61ebb6ba9251cf9708e0060ac94546be57dbd881"
+    },
+    {
       "key": "library_great_vibes_greatvibes_regular",
       "path": "Great_Vibes/GreatVibes-Regular.ttf",
       "family": "Great Vibes",
@@ -1841,6 +1869,20 @@
       "license_file": "Hachi_Maru_Pop/OFL.txt",
       "source": "https://nonty.net/",
       "sha256": "a1460e0fb8608bca3cc74f91605ccdb84f62c9b9808061037b4f5ccaad489a17"
+    },
+    {
+      "key": "library_helvetica_now_display_extra_bold",
+      "path": "Helvetica_Now_Display/HelveticaNowDisplay-ExtraBold.ttf",
+      "family": "Helvetica Now Display",
+      "display_name": "Helvetica Now Display ExtraBold",
+      "weight": 800,
+      "italic": false,
+      "axes": [],
+      "glyph_count": 825,
+      "license": "Monotype proprietary",
+      "license_file": "Helvetica_Now_Display/LICENSE.txt",
+      "source": "User-supplied licensed font; Monotype Imaging Inc.",
+      "sha256": "348a8a56b320afdff2e96fc6763cee0fb7db214ae959edec2e62a1932dcc9df8"
     },
     {
       "key": "library_im_fell_english_imfeenrm28p",
@@ -3974,48 +4016,6 @@
       "license_file": "Yusei_Magic/OFL.txt",
       "source": "https://github.com/tanukifont/YuseiMagic",
       "sha256": "972e3a23b22a88f67f5ccd37ff6129fefa08cb689a65e8cb3e53425fa55bcac9"
-    },
-    {
-      "key": "library_helvetica_now_display_extra_bold",
-      "path": "Helvetica_Now_Display/HelveticaNowDisplay-ExtraBold.ttf",
-      "family": "Helvetica Now Display",
-      "display_name": "Helvetica Now Display ExtraBold",
-      "weight": 800,
-      "italic": false,
-      "axes": [],
-      "glyph_count": 825,
-      "license": "Monotype proprietary",
-      "license_file": "Helvetica_Now_Display/LICENSE.txt",
-      "source": "User-supplied licensed font; Monotype Imaging Inc.",
-      "sha256": "348a8a56b320afdff2e96fc6763cee0fb7db214ae959edec2e62a1932dcc9df8"
-    },
-    {
-      "key": "library_druk_wide_drukwidemedium",
-      "path": "Druk_Wide/DrukWideMedium.ttf",
-      "family": "Druk Wide",
-      "display_name": "Druk Wide Medium",
-      "weight": 500,
-      "italic": false,
-      "axes": [],
-      "glyph_count": 491,
-      "license": "Commercial Type proprietary",
-      "license_file": "Druk_Wide/LICENSE.txt",
-      "source": "User-supplied web font (license pending); Commercial Type.",
-      "sha256": "9d00be8d80a1b22714f804ca15f09cb1a9b849f449d4f8b6d302d658ecc1205c"
-    },
-    {
-      "key": "library_gill_sans_gillsansultraboldcondensed",
-      "path": "Gill_Sans/GillSansUltraBoldCondensed.ttf",
-      "family": "Gill Sans",
-      "display_name": "Gill Sans Ultra Bold Condensed",
-      "weight": 400,
-      "italic": false,
-      "axes": [],
-      "glyph_count": 294,
-      "license": "Monotype proprietary",
-      "license_file": "Gill_Sans/LICENSE.txt",
-      "source": "User-supplied licensed font (license pending); Monotype Typography.",
-      "sha256": "9c96a89a866bcc0b36d1d80f61ebb6ba9251cf9708e0060ac94546be57dbd881"
     }
   ]
 }
