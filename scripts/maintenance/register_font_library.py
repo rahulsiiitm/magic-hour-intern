@@ -14,8 +14,17 @@ def normalized(value):
     return re.sub(r"[^a-z0-9]", "", value.lower())
 
 
+# Hand-recorded provenance (licence, source, names) wins over what a file's
+# name table claims: a proprietary face shipped beside a LICENSE.txt is not
+# Apache-2.0. Kept while the file's sha256 is unchanged.
+RECORDED_FIELDS = ("license", "source", "display_name", "glyph_count")
+
+
 def discover_fonts():
     from fontTools.ttLib import TTFont
+    catalog = FONTS_DIR / "catalog.json"
+    recorded = ({row["sha256"]: row for row in json.loads(catalog.read_text(encoding="utf-8"))["fonts"]}
+                if catalog.is_file() else {})
     families = json.loads((FONTS_DIR / "semantic_metadata.json").read_text(encoding="utf-8"))
     known = {f.path.resolve(): key for key, f in FONT_REGISTRY.items() if key.startswith("library_")}
     rows = []
@@ -48,6 +57,9 @@ def discover_fonts():
                 license=license_name,license_file=license_path.relative_to(FONTS_DIR).as_posix(),
                 source=names.getDebugName(11) or "User-supplied bundled font library",
                 sha256=hashlib.sha256(path.read_bytes()).hexdigest()))
+            previous = recorded.get(rows[-1]["sha256"])
+            if previous is not None and previous["path"] == rows[-1]["path"]:
+                rows[-1].update({field: previous[field] for field in RECORDED_FIELDS if field in previous})
     return dict(version=1,fonts=rows)
 
 

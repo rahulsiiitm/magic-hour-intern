@@ -44,7 +44,11 @@ validation; it is not required for subtitle rendering.
 
 Add semantic metadata for a new family before discovery. Unknown families and
 missing license files fail discovery explicitly. Discovery updates `catalog.json`
-and the generated catalog section in `fonts/SOURCES.md`.
+and the generated catalog section in `fonts/SOURCES.md`. A file whose SHA-256
+is unchanged keeps its recorded licence, source, display name and glyph count
+(`RECORDED_FIELDS`), so hand-recorded provenance survives regeneration: a
+proprietary face shipped beside a `LICENSE.txt` is never relabelled
+Apache-2.0. Add new fonts through discovery, not by editing the catalog.
 
 The preview command validates file loading, licenses, representative cmap
 coverage and actual Creative Planning V2/V3 rendering. It creates one PNG per
