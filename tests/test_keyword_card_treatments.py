@@ -307,26 +307,28 @@ class SkylineTests(unittest.TestCase):
         # Big words behind the speaker, the lead-in in front.
         block = compositor["headline_blocks"][0]
         self.assertEqual(dict(block["states"])[last.start], (0, 1))
-        self.assertEqual(dict(block["card_states"])[last.start], (0, 1, 2))
+        # Big words print flat; the white lead-in keeps its soft drop shadow.
+        self.assertEqual(dict(block["card_states"])[last.start], (0, 1))
+        self.assertEqual(last.visual_style.shadow_alpha, WORDS.lead_in.shadow_alpha)
+        self.assertGreater(last.visual_style.shadow_offset, 0)
 
-    def test_long_blocks_split_so_a_big_word_comes_within_three_words(self):
-        texts = ["to", "me,", "i'm", "like,", "well,", "yeah.", "you", "should", "be", "celebrating"]
+    def test_groups_of_up_to_four_words_end_with_their_last_one_or_two_big(self):
+        texts = ["we", "got", "one", "shot", "like", "the", "crazy", "one?", "wildest", "dreams?", "you", "know"]
         plans = [plan(texts, step=.3)]
-        states = [line(texts, 0., 3.2)]
-        _, _, records = cards.plan_keyword_cards(states, plans, PORTRAIT, [], self.style, WORDS)
-        # Groups end after punctuation or at three words.
+        states = [line(texts, 0., 3.8)]
+        _, _, records = cards.plan_keyword_cards(states, plans, VIDEO, [], self.style, WORDS)
         self.assertEqual([(r.get("lead"), r["text"]) for r in records],
-                         [("to", "ME,"), ("i'm", "LIKE,"), (None, "WELL,"), (None, "YEAH."),
-                          ("you", "SHOULD BE"), (None, "CELEBRATING")])
-        for record in records:
-            self.assertLessEqual(len(record["text"].split()) + len((record.get("lead") or "").split()), 3)
+                         [("we got", "ONE SHOT"), ("like the", "CRAZY ONE?"), ("wildest", "DREAMS?"),
+                          ("you", "KNOW")])
+        self.assertEqual([cards.lead_in_split(t) for t in (["connotation."], ["has", "a", "negative"])],
+                         [(0, 1), (1, 2)])
         # Back to back from the block start to its end.
         self.assertEqual(records[0]["start"], 0.)
-        self.assertEqual(records[-1]["end"], 3.2)
+        self.assertEqual(records[-1]["end"], 3.8)
         for a, b in zip(records, records[1:]):
             self.assertEqual(a["end"], b["start"])
 
-    def test_each_big_word_rises_into_place_at_its_onset_without_flashing(self):
+    def test_each_big_word_drops_into_place_at_its_onset_without_flashing(self):
         states, compositor, _ = self.plan_words()
         self.assertFalse(any("blur_states" in block for block in compositor["headline_blocks"]))
         shown = [(s.start, {w.text: w for w in s.rendered_words}) for s in states if s.rendered_words]
@@ -335,30 +337,43 @@ class SkylineTests(unittest.TestCase):
         first_neg = next(t for t, words in shown if "NEGATIVE" in words)
         self.assertAlmostEqual(first_a, .3)
         self.assertAlmostEqual(first_neg, .6)
-        rising = [words["A"] for t, words in shown if "A" in words]
-        opacity = [w.opacity for w in rising]
-        offsets = [w.y_offset for w in rising]
+        entering = [words["A"] for t, words in shown if "A" in words]
+        opacity = [w.opacity for w in entering]
+        offsets = [w.y_offset for w in entering]
         self.assertGreater(opacity[0], 0)
         self.assertLess(opacity[0], 1)
-        self.assertGreater(offsets[0], 0)
+        self.assertLess(offsets[0], 0)
         self.assertEqual(opacity, sorted(opacity))
-        self.assertEqual(offsets, sorted(offsets, reverse=True))
+        self.assertEqual(offsets, sorted(offsets))
         self.assertEqual((opacity[-1], offsets[-1]), (1., 0))
-        # Fully opaque before the rise ends, while the word is still below its place.
+        # Fully opaque before the drop ends, while the word is still above its place.
         settled_at = opacity.index(1.)
-        self.assertGreater(offsets[settled_at], 0)
+        self.assertLess(offsets[settled_at], 0)
         self.assertLess(settled_at, len(offsets) - 1)
         # No frame-to-frame jump reads as a flash; the lead-in never moves.
         self.assertTrue(all(b - a <= .4 for a, b in zip([0., *opacity], opacity)))
         self.assertTrue(all((w["has"].opacity, w["has"].y_offset) == (1., 0) for _, w in shown))
+
+    def test_landscape_matches_veed_montage_column_and_lead_in(self):
+        choice = cards.CardChoice(0, "A NEGATIVE", 0., 1., (0., .3), (("has", 0.),))
+        sizes = {}
+        for video in (VIDEO, PORTRAIT):
+            [(_, _, px)] = cards.fit_lead_in(choice, cards.fit_card("A NEGATIVE", video, WORDS), video, WORDS)
+            sizes[video is PORTRAIT] = px / video.height
+        self.assertAlmostEqual(sizes[True], WORDS.lead_in.height_ratio, delta=.002)
+        self.assertAlmostEqual(sizes[False], WORDS.lead_in.landscape_height_ratio, delta=.002)
+        # VEED's fixed landscape column: left 26.8%, top 23.1%; no head anchoring.
+        x0, y0, _, _ = cards.fit_card("ONE SHOT", VIDEO, WORDS, head_top=.4).card
+        self.assertEqual((x0, y0), (round(VIDEO.width * .268), round(VIDEO.height * .231)))
 
     def test_big_words_fit_left_aligned_inside_the_frame(self):
         for video in (VIDEO, PORTRAIT):
             for text in ("A NEGATIVE", "CONNOTATION.", "BE CELEBRATING", "IT"):
                 geometry = cards.fit_card(text, video, WORDS)
                 x0, y0, x1, y1 = geometry.card
-                self.assertEqual(x0, round(video.width * (1 - WORDS.layout.max_width_ratio) / 2))
-                self.assertLessEqual(x1, video.width - x0 + 1, text)
+                left, room = WORDS.layout.column(video)
+                self.assertEqual(x0, round(video.width * left))
+                self.assertLessEqual(x1, round(video.width * (left + room)) + 1, text)
                 anchor = WORDS.layout.portrait_anchor_ratio if video is PORTRAIT else WORDS.layout.anchor_ratio
                 self.assertEqual(y0, round(video.height * anchor))
 
