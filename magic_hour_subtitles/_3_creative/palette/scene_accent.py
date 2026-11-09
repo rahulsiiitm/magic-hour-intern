@@ -155,15 +155,19 @@ def _picture(rgb):
     return slice(rows[0], rows[-1] + 1), slice(cols[0], cols[-1] + 1)
 
 
+def _circular_mean_hue(hue):
+    """Mean of OpenCV hues (0-179) as a 0-1 hue, wrapping around red."""
+    angles = np.radians(hue * 2.)
+    return float(np.degrees(np.arctan2(np.sin(angles).mean(), np.cos(angles).mean())) % 360) / 360
+
+
 def _dominant_hue(hue, vivid, bins, region):
     """Winning hue bin inside ``region``: (bin, share of region, circular mean hue)."""
     counts = np.bincount(bins[vivid & region], minlength=HUE_BINS)
     winner = int(np.argmax(counts))
     share = float(counts[winner] / max(1, int(region.sum())))
-    angles = np.radians(hue[vivid & region & (bins == winner)] * 2.)
-    mean = (float(np.degrees(np.arctan2(np.sin(angles).mean(), np.cos(angles).mean())) % 360) / 360
-            if angles.size else 0.)
-    return winner, share, mean
+    pixels = hue[vivid & region & (bins == winner)]
+    return winner, share, _circular_mean_hue(pixels) if pixels.size else 0.
 
 
 def _readable_accent(mean_hue, backdrop):
@@ -264,9 +268,7 @@ def _next_shot_accent(frames, avoid, band):
             return None
         if _hues_repeat(winner, avoid):
             continue
-        angles = np.radians(hue[vivid & (bins == winner)] * 2.)
-        mean_hue = float(np.degrees(np.arctan2(np.sin(angles).mean(), np.cos(angles).mean())) % 360) / 360
-        accent, measured, readable = _readable_accent(mean_hue, backdrop)
+        accent, measured, readable = _readable_accent(_circular_mean_hue(hue[vivid & (bins == winner)]), backdrop)
         if readable:
             return accent, dict(source="variety", hue_name=HUE_NAMES[winner], area_share=round(share, 3),
                                 reason=f"next hue {HUE_NAMES[winner]} covers {share:.0%} of the shot", **measured)
