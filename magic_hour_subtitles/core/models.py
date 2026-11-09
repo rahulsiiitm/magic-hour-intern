@@ -582,6 +582,12 @@ class StyleConfig:
     shadow_alpha: int = 160
     # (colour, strength): cloudy frame-fixed tint over glyph fills; out of repr.
     fill_texture: tuple[str, float] | None = field(default=None, repr=False)
+    # Masking-tape glyphs (0-1): letters cut from straight strips, with stroke
+    # fibres and a darker rim, frame-fixed. 0: clean glyphs.
+    glyph_tape: float = 0.
+    # Paper grain (0-1) on decoration shapes (word tags, cards): fibre tone
+    # variation and a faint darker inner rim. 0: flat colour.
+    decoration_grain: float = 0.
     font_pair: str | FontPair | None = None
     normal_scale: float = 1.0
     primary_tracking_em: float = 0.0
@@ -646,6 +652,8 @@ class StyleConfig:
     smart_punctuation: bool = False
     # Display-only removal of trailing . , ; : and ellipses (tscaps effect).
     remove_trailing_punctuation: bool = False
+    # Display-only Title Case: each word's first letter capitalized, the rest kept.
+    title_case: bool = False
     # Apply primary tracking to resolved per-word font paths as well
     # (historical resolved roles were measured without tracking).
     resolved_font_tracking: bool = False

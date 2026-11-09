@@ -297,6 +297,7 @@ class PlacementPlanner:
         subject_reading_zone: bool = False,
         face_clearance_ratio: float = 0.,
         face_side_only: bool = False,
+        face_side_gap_ratio: float = .025,
         safe_area=None,
         motion_padding=None,
         font_size: int | None = None,
@@ -315,6 +316,9 @@ class PlacementPlanner:
         self.allowed_placements = tuple(allowed_placements)
         self.subject_reading_zone = subject_reading_zone
         self.face_clearance_ratio = max(0., face_clearance_ratio)
+        # Clear space kept around faces by face-side placement, as a share of
+        # the frame's shorter side.
+        self.face_side_gap_ratio = face_side_gap_ratio
         self.face_side_only = face_side_only
         # Portrait only: an unverified face-side block may search the full safe
         # height (above heads too) and prefers lines clear of person bodies.
@@ -409,7 +413,7 @@ class PlacementPlanner:
         right = min(w-self.layout.margin_x, round(w*(1-area.right)) if area else w)
         top = max(self.layout.margin_y, round(h * area.top) if area else 0)
         bottom = min(h-self.layout.margin_y, round(h*(1-area.bottom)) if area else h)
-        padding = min(w, h) * .025
+        padding = min(w, h) * self.face_side_gap_ratio
         contexts, baseline, baseline_size, side, epoch = [], None, None, None, -1
         pending_side, pending_count = None, 0
         previous_start = -1.
@@ -585,7 +589,7 @@ class PlacementPlanner:
             return 'outside-safe-area'
         if bounds_only:
             return None
-        padding = min(self.video.width,self.video.height)*.025
+        padding = min(self.video.width,self.video.height)*self.face_side_gap_ratio
         if any(p.x < d.box[2]*self.video.width+padding and p.x+width > d.box[0]*self.video.width-padding
                and p.y < d.box[3]*self.video.height+padding and p.y+height > d.box[1]*self.video.height-padding
                for f in context['frames'] for d in f.face_directions if d.confidence >= .7):

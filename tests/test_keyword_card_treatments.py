@@ -249,8 +249,11 @@ class BillboardUnchangedTests(unittest.TestCase):
     # caption_style_mode replaced the style_v1/2/3 booleans and when the preset
     # was renamed lime_card -> billboard (both verified: the old name or flags
     # reproduce the previous digests).
-    EXPECTED = ((VIDEO, ("5254d442f471fa34", "8ed4cb4bb4c2d706", "3208f3faaaedca22")),
-                (PORTRAIT, ("2454f8243eab1737", "8ed4cb4bb4c2d706", "9a2f354a09ee995b")))
+    # 2026-11-06: StyleConfig gained glyph_tape, decoration_grain and
+    # title_case (all off by default); the states' repr changed, stripping
+    # them gives the earlier 5254d442f471fa34 / 2454f8243eab1737 exactly.
+    EXPECTED = ((VIDEO, ("c11b2f843d1ddeeb", "8ed4cb4bb4c2d706", "3208f3faaaedca22")),
+                (PORTRAIT, ("ef146202f37f18dd", "8ed4cb4bb4c2d706", "9a2f354a09ee995b")))
 
     def setUp(self):
         from unittest import mock

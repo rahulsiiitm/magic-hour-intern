@@ -665,5 +665,18 @@
       "KEYWORD"
     ],
     "cautions": "Proprietary Monotype face (license pending). Ultra Bold Condensed only: headline/keyword use, not body text."
+  },
+  "Londrina Solid": {
+    "category": "display",
+    "tags": [
+      "condensed",
+      "chunky",
+      "hand-cut",
+      "poster"
+    ],
+    "recommended_roles": [
+      "PRIMARY"
+    ],
+    "cautions": "Black weight only; set on solid tags or calm backgrounds"
   }
 }
