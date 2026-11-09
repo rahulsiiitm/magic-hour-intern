@@ -1,6 +1,6 @@
-"""Background text captions: every caption in big type behind the speaker.
+"""Background text captions: big type behind the speaker.
 
-Experiments recreated from VEED renders, both CLI-only:
+Templates recreated from VEED renders, all CLI only:
 
 - ``billboard`` (``BILLBOARD``), from VEED's lime renders of
   ``assets/inputs/smriti_mandhana_emotions_interview_clip.mp4`` (landscape) and
@@ -19,7 +19,8 @@ Experiments recreated from VEED renders, both CLI-only:
   it, behind the people in the shot; the rest in small Gloock centred under
   the picture's bottom edge.
 
-Captions appear in ONE place; there is no subtitle line.
+Billboard's and Skyline's captions appear in one place, with no subtitle line;
+Horizon's small words sit in their own line under the picture.
 
 A style is configuration, not code. ``BackgroundCardStyle`` combines
 independent parts that a template selects (``CaptionTemplateSpec.background_card``):
