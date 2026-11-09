@@ -1843,6 +1843,20 @@
       "sha256": "9c96a89a866bcc0b36d1d80f61ebb6ba9251cf9708e0060ac94546be57dbd881"
     },
     {
+      "key": "library_gloock_gloock_regular",
+      "path": "Gloock/Gloock-Regular.ttf",
+      "family": "Gloock",
+      "display_name": "Gloock Regular",
+      "weight": 400,
+      "italic": false,
+      "axes": [],
+      "glyph_count": 446,
+      "license": "OFL-1.1",
+      "license_file": "Gloock/OFL.txt",
+      "source": "https://www.behance.net/dwarte",
+      "sha256": "c3a67e0212f7da01764796ae721cb9bab3e122d142354f97cf9c63fb763e6d77"
+    },
+    {
       "key": "library_great_vibes_greatvibes_regular",
       "path": "Great_Vibes/GreatVibes-Regular.ttf",
       "family": "Great Vibes",

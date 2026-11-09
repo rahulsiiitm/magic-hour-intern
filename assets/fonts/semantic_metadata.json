@@ -220,6 +220,18 @@
     ],
     "cautions": "Light felt-tip strokes; keep it large on calm backgrounds"
   },
+  "Gloock": {
+    "category": "display-serif",
+    "tags": [
+      "editorial",
+      "elegant",
+      "dramatic"
+    ],
+    "recommended_roles": [
+      "KEYWORD"
+    ],
+    "cautions": "High contrast with hairline serifs; keep it large"
+  },
   "Great Vibes": {
     "category": "script",
     "tags": [

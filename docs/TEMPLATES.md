@@ -20,6 +20,7 @@ for model routing and the expected diagnostics.
 | `overdrive` | Motorbike POV edit recreation: one Druk Wide capital word at a time, difference-blended with no shadow, hard cuts; intense words fill the frame in translucent Anton capitals, red for the heaviest | Final: revision 1 (2026-11-03; Druk Wide license pending), accepted after review on four new clips (2026-11-04) |
 | `billboard` | VEED lime card recreation: every caption on lime cards of one or two words behind the speaker, no subtitle line | Experiment, CLI only (`CLI_ONLY_TEMPLATE_IDS`): not in the HQ integration; founder review against the VEED export pending |
 | `skyline` | VEED lime words recreation: each block's last word(s) in huge lime capitals behind the speaker, rising out from behind their head, under small white handwritten lead-in words; no card | Final for action/B-roll footage (founder, 2026-11-05), still CLI only (`CLI_ONLY_TEMPLATE_IDS`); not yet fit for clips with on-screen slides or graphics, which its words can cover |
+| `horizon` | VEED pale-yellow serif recreation: each group's first word or two in big Gloock hanging from the picture's top edge (into the letterbox bar above it) behind the people in the shot, the rest in small Gloock centred under the picture | Experiment, CLI only (`CLI_ONLY_TEMPLATE_IDS`); founder review against the VEED export pending |
 | `eclipse` | Fan-edit recreation: small white condensed capitals low on the frame; only short phrases become huge white capitals across the speaker's forehead, words grey until spoken | Experiment, CLI only (`CLI_ONLY_TEMPLATE_IDS`); founder review against the reference pending |
 
 Status vocabulary: **stable** describes the established conventional mode;
@@ -1069,6 +1070,62 @@ differ from VEED's. Status: accepted for action/B-roll footage after the
 montage comparison (2026-11-05). On a talking head with on-screen slides
 (`how_to_speak_better_clip`) the words cover printed titles and boards;
 avoiding on-screen text is open work.
+
+## Horizon (VEED pale-yellow serif recreation, CLI-only experiment)
+
+Recreates VEED's portrait export of
+`assets/inputs/extreme_sports_adrenaline_montage.mp4`: the 960x720 montage
+letterboxed in a 720x1280 frame (picture rows 370-909), measured frame by
+frame. Same owner module and system as Skyline: `HORIZON` is another
+`BackgroundCardStyle`; preset `HORIZON`; `--caption-style-preset horizon`.
+To reproduce the reference, letterbox the source the same way (ffmpeg
+`scale=720:540,pad=720:1280:0:370`) and render that.
+
+- Picture: `picture_band` finds the letterbox bars, rows dark in every
+  analysed frame (`text_gray_map`, about 1.3 px a row at 1280). Without bars
+  the picture is the whole frame.
+- Groups (`trailing_split`): up to four words ending after a sentence end;
+  the first two big when there are three or more, else the first one; the
+  rest small ("We got" + "one shot", "the crazy" + "one?", "wildest" +
+  "dreams?", "Good."). Groups follow each other as in Skyline: a group holds
+  from its first word's onset until the next group's.
+- Big words: Gloock (OFL 1.1, bundled for this template), `#FDF594`, tracked
+  -0.06 em (predicted ink heights match VEED's within 3%). Each group is
+  sized to span 82% of the width, left-aligned from 9%, its ascender line
+  (the top of an "l") 7.9% of the width above the picture's top edge
+  (`CardLayout.picture_rise_ratio`), so the letters rise out of the bar.
+  The size is capped so the ascender is at most 36% of the picture height
+  (VEED's largest group, "and a", is about 248 px). Behind the people in the
+  shot (SAM 2 matte, as Skyline), always; bringing hidden words in front was
+  tried on 2026-11-09 and rejected by Rahul.
+- Groups that cannot show fully on top go down: big words needing a font under
+  120 px at 720 wide (`CardLayout.min_font_ratio`; VEED's smallest top group is
+  128 px, and "running like" and "towards our", 114-115 px to fit, are on its
+  small line) or that the person would hide more than 35% of
+  (`BackgroundCardStyle.max_word_cover`, a word's ink box, median of the
+  sampled person maps while it shows; hair crossing a word stays at or under a
+  third, words lost on `real_steel` reach 89%). They become a group of their
+  own on the small line and the next group starts after them. VEED also
+  puts a few short phrases down that would fit ("just one.", "at all."); that
+  choice is not recreated.
+- Small words (`LeadInText.trailing`): Gloock 87 px at 720 wide (12.1% of the
+  width), tracked like the big words, words 0.26 em apart, centred, baseline
+  6.9% of the width below the picture's bottom edge, so only ascenders reach
+  into the picture. In front of the footage.
+- Entry: every word cuts in at its spoken onset with no movement; the group
+  cuts out at its end (VEED's small words take one 33% frame; left out).
+- Without bars (landscape footage, full-frame portrait) the same type sits
+  on the footage: the big line starts 8% below the frame top and the small
+  baseline stays 8% above the frame bottom, at the letterboxed sizes and
+  flat. A smaller, shadowed variant was tried on the 960x720 montage
+  (2026-11-08) and Rahul preferred this one.
+
+Measured against VEED (`benchmarks/generated/2026-11-08/horizon/`, ignored):
+big-line ink matches within a few pixels where the groups agree ("We got",
+"than a", "or not", "I got"), word gaps 41/47/41 px against VEED's 39/37/35.
+Known differences: VEED also puts words behind objects (the hot-air balloon,
+the blimp); the matte cuts out people only. Groups follow our chunker, so
+which words are big can differ (VEED shows "One life, just one." all small).
 
 ## Eclipse (fan-edit reference recreation, CLI-only experiment)
 

@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 
 from .caption_style_presets import (CaptionStylePresetName, CaptionStylePreset, CAPTION_STYLE_PRESETS)
-from .keyword_card_treatments import BILLBOARD, ECLIPSE, OVERDRIVE, SKYLINE, BackgroundCardStyle
+from .keyword_card_treatments import BILLBOARD, ECLIPSE, HORIZON, OVERDRIVE, SKYLINE, BackgroundCardStyle
 from magic_hour_subtitles._4_layout.caption_composition import CaptionCompositionPolicy
 from ..palette.palette_registry import PaletteId
 from ..typography.typography import FONT_REGISTRY
@@ -410,6 +410,20 @@ TEMPLATE_CATALOG["skyline"] = replace(
     motion=replace(TEMPLATE_CATALOG["billboard"].motion,
                    provenance=MotionProvenance(source="preset", reasons=("template:skyline",))))
 
+# Experiment (VEED reference recreation), same owner as billboard and skyline.
+# Recreates VEED's portrait export of the extreme sports montage (letterboxed
+# in 720x1280): each group's first word or two in big pale-yellow Gloock
+# hanging from the picture's top edge behind the people in the shot, the rest
+# small and centred under the picture (HORIZON). Status: CLI only
+# (--caption-style-preset horizon). Exit: PROMOTE after founder review,
+# otherwise DELETE the entry, preset and HORIZON.
+TEMPLATE_CATALOG["horizon"] = replace(
+    TEMPLATE_CATALOG["skyline"], template_id="horizon",
+    preset=CAPTION_STYLE_PRESETS[CaptionStylePresetName.HORIZON], label="Horizon",
+    version=1, background_card=HORIZON,
+    motion=replace(TEMPLATE_CATALOG["skyline"].motion,
+                   provenance=MotionProvenance(source="preset", reasons=("template:horizon",))))
+
 # Experiment (fan-edit reference recreation). Owner: behind-the-subject thread.
 # Recreates a Spider-Man fan edit (960x720): small white condensed capitals
 # low on the frame, and only short complete sentences in big white capitals
@@ -445,7 +459,7 @@ TEMPLATE_CATALOG["overdrive"] = replace(
 
 # Experiments reachable only through the CLI's --caption-style-preset; never
 # offered in the HQ integration.
-CLI_ONLY_TEMPLATE_IDS = ("billboard", "skyline", "eclipse")
+CLI_ONLY_TEMPLATE_IDS = ("billboard", "skyline", "horizon", "eclipse")
 
 # Normal mode: fixed phone-readable sizes in both orientations (a landscape
 # frame watched inline on a phone is about 219pt tall).
