@@ -6,6 +6,7 @@ from dataclasses import dataclass, replace
 
 from .caption_style_presets import (CaptionStylePresetName, CaptionStylePreset, CAPTION_STYLE_PRESETS)
 from .keyword_card_treatments import BILLBOARD, ECLIPSE, OVERDRIVE, SKYLINE, BackgroundCardStyle
+from .word_tags import SWATCH_TAGS, WordTagStyle
 from magic_hour_subtitles._4_layout.caption_composition import CaptionCompositionPolicy
 from ..palette.palette_registry import PaletteId
 from ..typography.typography import FONT_REGISTRY
@@ -51,6 +52,9 @@ class CaptionTemplateSpec:
     # (PipelineConfig.face_side_policy "classic"); otherwise it is the
     # template's only placement.
     face_side_placement: bool = False
+    # Clear space face-side placement keeps around faces, as a share of the
+    # frame's shorter side.
+    face_side_gap_ratio: float = .025
     # Portrait face-side only: prefer positions that keep the speaker's body
     # clear, and fall back to the safe top band instead of covering a person.
     portrait_person_rescue: bool = False
@@ -149,6 +153,9 @@ class CaptionTemplateSpec:
     # (keyword_card_treatments.BackgroundCardStyle). None leaves every
     # existing template unchanged.
     background_card: BackgroundCardStyle | None = None
+    # Every word on its own coloured tag (style.word_tags.WordTagStyle),
+    # resolved after placement. None leaves every existing template unchanged.
+    word_tags: WordTagStyle | None = None
     # Black glow and stronger shadow on blocks over bright backgrounds
     # (readability.apply_bright_backdrop_shadow), for white text without a
     # heavy authored shadow. False keeps the authored look (Redline's heavy
@@ -439,9 +446,37 @@ TEMPLATE_CATALOG["overdrive"] = replace(
     motion=replace(TEMPLATE_CATALOG["billboard"].motion,
                    provenance=MotionProvenance(source="preset", reasons=("template:overdrive",))))
 
+# Experiment (original design, founder reference smile_tags_reference.mp4):
+# each word on its own grained paper tag, letters of torn masking tape, colour
+# sets alternating by block, centred rows beside the speaker's face. Measured
+# on the 1136x720 reference: cap height 8.75% of the height (Londrina caps are
+# 0.718 em), tags 28 px (0.32 em) apart, rows 129 px (1.48 em) apart.
+# Exit: PROMOTE after founder review, otherwise DELETE the entry, preset,
+# SWATCH_TAGS and style.word_tags.
+TEMPLATE_CATALOG["swatch"] = CaptionTemplateSpec(
+    "swatch", CAPTION_STYLE_PRESETS[CaptionStylePresetName.SWATCH], "Swatch",
+    version=1, listed=False, max_lines=2,
+    default_placement=PlacementPolicyType.MIDDLE_CENTER_SAFE,
+    preferred_regions=("middle-center",),
+    # The reference's 8.75% cap is .122; .105 (7.5% cap) still fits beside a
+    # face on tight two-person interviews.
+    font_height_ratio=.074, landscape_font_height_ratio=.105,
+    clause_char_limits=(0, 22), max_block_words=4, min_block_seconds=.8,
+    balanced_row_width_ratio=.40,
+    # Tag gap 0.32 em plus 0.14 em padding each side: 0.6 em between inks
+    # (Londrina's space is 0.2 em).
+    composition=CaptionCompositionPolicy(word_spacing_multiplier=3., line_gap_multiplier=4.6, center_rows=True),
+    # The reference leaves at least about 17% of the height beside the face;
+    # tight two-person interviews have no room for that.
+    face_side_placement=True, portrait_person_rescue=True, face_side_gap_ratio=.08,
+    emphasis_threshold=float("inf"),
+    word_tags=SWATCH_TAGS,
+    motion=replace(TEMPLATE_CATALOG["billboard"].motion,
+                   provenance=MotionProvenance(source="preset", reasons=("template:swatch",))))
+
 # Experiments reachable only through the CLI's --caption-style-preset; never
 # offered in the HQ integration.
-CLI_ONLY_TEMPLATE_IDS = ("billboard", "skyline", "eclipse")
+CLI_ONLY_TEMPLATE_IDS = ("billboard", "skyline", "eclipse", "swatch")
 
 # Normal mode: fixed phone-readable sizes in both orientations (a landscape
 # frame watched inline on a phone is about 219pt tall).

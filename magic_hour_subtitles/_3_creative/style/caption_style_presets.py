@@ -38,6 +38,7 @@ class CaptionStylePresetName(str, Enum):
     SKYLINE = "skyline"
     ECLIPSE = "eclipse"
     OVERDRIVE = "overdrive"
+    SWATCH = "swatch"
 
 
 class AnimationPolicy(str, Enum):
@@ -90,6 +91,7 @@ class CaptionStylePreset:
     shadow_under_glow: bool = False
     smart_punctuation: bool = False
     remove_trailing_punctuation: bool = False
+    title_case: bool = False  # StyleConfig.title_case
     # Readability device (visual_style_plan contrast policy). Large display
     # type reads at a 3:1 target with clean type (no stroke or optical core
     # glow) and never takes adaptive backing.
@@ -99,6 +101,8 @@ class CaptionStylePreset:
     no_edge_stroke: bool = False
     # Cloudy tint over the glyph fill (StyleConfig.fill_texture); None: flat.
     fill_texture: tuple[str, float] | None = None
+    glyph_tape: float = 0.  # StyleConfig.glyph_tape
+    decoration_grain: float = 0.  # StyleConfig.decoration_grain
     # The preset's authored shadow/glow layers are its readability device: no
     # adaptive shadow, edge or backing, so support never switches on per word.
     authored_readability: bool = False
@@ -415,6 +419,17 @@ CAPTION_STYLE_PRESETS[CaptionStylePresetName.OVERDRIVE] = replace(
     shadow_alpha=0, shadow_offset_ratio=0., shadow_blur_ratio=0., glow_enabled=False,
     haze_rgb=(0, 0, 0), haze_alpha=0, no_edge_stroke=True, authored_readability=True)
 
+# Swatch: chunky Londrina Solid letters cut from straight strips of tape
+# (glyph_tape) on grained per-word paper tags (style.word_tags,
+# decoration_grain). The tags are the readability device: no shadow, glow or
+# stroke.
+CAPTION_STYLE_PRESETS[CaptionStylePresetName.SWATCH] = replace(
+    CAPTION_STYLE_PRESETS[CaptionStylePresetName.BILLBOARD], name=CaptionStylePresetName.SWATCH,
+    primary_font="library_londrina_solid_londrinasolid_black",
+    hero_font="library_londrina_solid_londrinasolid_black",
+    uppercase=False, haze_rgb=(0, 0, 0), haze_alpha=0, no_edge_stroke=True, authored_readability=True,
+    remove_trailing_punctuation=True, title_case=True, glyph_tape=.9, decoration_grain=.12)
+
 FONT_FAMILY_BY_KEY = {
     "akzidenz_grotesk_medium": "Akzidenz Grotesk",
     "akzidenz_grotesk_bold": "Akzidenz Grotesk",
@@ -622,7 +637,10 @@ def apply_caption_style_preset(
         shadow_under_glow=preset.shadow_under_glow,
         smart_punctuation=preset.smart_punctuation,
         remove_trailing_punctuation=preset.remove_trailing_punctuation,
+        title_case=preset.title_case,
         fill_texture=preset.fill_texture,
+        glyph_tape=preset.glyph_tape,
+        decoration_grain=preset.decoration_grain,
         **({} if preset.haze_rgb is None else dict(
             black_glow_enabled=preset.haze_alpha > 0, black_glow_color=preset.haze_rgb,
             black_glow_alpha=preset.haze_alpha, black_glow_blur_ratio=preset.haze_blur_ratio,

@@ -48,6 +48,12 @@ def _stretch_about(layer: Image.Image, x: int, factor: float) -> Image.Image:
     return out
 
 
+# Masking-tape letters (``glyph_tape``), measured on the founder's reference:
+# outlines straight to within this many em, strokes thinned this many em a
+# side so counters stay open after the straight cuts.
+TAPE_CUT_EM = .035
+TAPE_THIN_EM = .014
+
 class SubtitleRenderer:
     """Renders SubtitleState objects to transparent PNG images."""
 
@@ -225,7 +231,21 @@ class SubtitleRenderer:
         for line in state.decoration_lines:
             draw.line((line.x1, line.y, line.x2, line.y),
                       fill=_hex_to_rgba(line.color, round(255*line.opacity)), width=line.thickness)
+        if self.style.decoration_grain > 0:
+            layer = self._grained(layer)
         image.alpha_composite(layer)
+
+    def _grained(self, layer: Image.Image) -> Image.Image:
+        """Paper/wood grain on decoration shapes (``decoration_grain``): fine
+        horizontal fibres and a faint darker inner rim."""
+        rgba = np.asarray(layer, np.float32).copy()
+        grain = self.style.decoration_grain
+        fibres = .7 * self._frame_noise(31, self.height // 5, self.width // 50)             + .3 * self._frame_noise(32, self.height // 2, self.width // 12)
+        alpha = rgba[..., 3] / 255
+        inner = np.asarray(layer.getchannel("A").filter(ImageFilter.MinFilter(5)), np.float32) / 255
+        tone = (1 + grain * (fibres - .5)) * (1 - .18 * (alpha - inner))
+        rgba[..., :3] = np.clip(rgba[..., :3] * tone[..., None], 0, 255)
+        return Image.fromarray(rgba.round().astype(np.uint8), "RGBA")
 
     def _render_dynamic(self, state: SubtitleState, img: Image.Image, *, separate_layers=False):
         """Shared measured runs, whole-word script shaping, and shadow-only contrast."""
@@ -402,12 +422,107 @@ class SubtitleRenderer:
             )
         if self.style.fill_texture is not None:
             layer = self._textured(layer, left, top)
+        if self.style.glyph_tape > 0:
+            layer = self._taped(layer, left, top)
         if separate_layers:
             glyphs = Image.new("RGBA", img.size)
             glyphs.alpha_composite(layer, (left, top))
             return img, glyphs
         img.alpha_composite(layer, (left, top))
         return img
+
+    def _frame_noise(self, seed: int, rows: int, cols: int) -> np.ndarray:
+        """Frame-sized smooth value noise in 0..1 on a ``rows`` x ``cols`` grid
+        (bicubic), fixed to the frame so textures never crawl; cached per grid."""
+        cache = self.__dict__.setdefault("_noise", {})
+        key = (seed, rows, cols)
+        if key not in cache:
+            grid = np.random.default_rng(seed).random((max(2, rows), max(2, cols))).astype(np.float32)
+            cache[key] = np.clip(np.asarray(Image.fromarray(grid).resize(
+                (self.width, self.height), Image.Resampling.BICUBIC)), 0, 1)
+        return cache[key]
+
+    def _frame_pieces(self, seed: int, cell: int) -> tuple[np.ndarray, np.ndarray]:
+        """Frame-fixed irregular pieces (jittered-grid Voronoi cells about
+        ``cell`` px across): a 0..1 tone per piece and a 0/1 seam map."""
+        cache = self.__dict__.setdefault("_pieces", {})
+        if (seed, cell) not in cache:
+            step = 3  # compute at 1/3 resolution, then upscale
+            rows, cols = self.height // cell + 2, self.width // cell + 2
+            rng = np.random.default_rng(seed)
+            seeds = (np.stack(np.meshgrid(np.arange(rows), np.arange(cols), indexing="ij"), -1)
+                     + rng.random((rows, cols, 2))) * cell
+            tones = rng.random((rows, cols)).astype(np.float32)
+            ys, xs = np.mgrid[0:self.height:step, 0:self.width:step].astype(np.float32)
+            gy, gx = (ys // cell).astype(int), (xs // cell).astype(int)
+            best = np.full(ys.shape, np.inf, np.float32)
+            label = np.zeros(ys.shape, np.int64)
+            for dy in (-1, 0, 1):
+                for dx in (-1, 0, 1):
+                    cy, cx = np.clip(gy + dy, 0, rows - 1), np.clip(gx + dx, 0, cols - 1)
+                    d = (seeds[cy, cx, 0] - ys) ** 2 + (seeds[cy, cx, 1] - xs) ** 2
+                    closer = d < best
+                    best[closer], label[closer] = d[closer], (cy * cols + cx)[closer]
+            tone = tones.ravel()[label]
+            seam = np.zeros(label.shape, np.float32)
+            seam[1:] = label[1:] != label[:-1]
+            seam[:, 1:] = np.maximum(seam[:, 1:], label[:, 1:] != label[:, :-1])
+            size = (self.width, self.height)
+            cache[(seed, cell)] = tuple(np.asarray(Image.fromarray(a).resize(size, Image.Resampling.NEAREST))
+                                        for a in (tone, seam))
+        return cache[(seed, cell)]
+
+    def _cut_from_tape(self, alpha: np.ndarray) -> np.ndarray:
+        """``alpha`` as letters cut from straight strips of tape: strokes
+        thinned by ``TAPE_THIN_EM`` a side and every outline traced in straight
+        segments within ``TAPE_CUT_EM`` of the glyph, so curves become hard
+        angled cuts. Depends only on the glyphs, so a word never changes shape."""
+        import cv2
+        peak = float(alpha.max())
+        if peak <= 0:
+            return alpha
+        scale, px = 4, self.style.font_size
+        big = cv2.resize(alpha, None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC)
+        solid = (big > .5 * peak).astype(np.uint8)
+        thin = round(TAPE_THIN_EM * px * scale)
+        if thin:
+            solid = cv2.erode(solid, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * thin + 1, 2 * thin + 1)))
+        contours, hierarchy = cv2.findContours(solid, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_NONE)
+        canvas = np.zeros(solid.shape, np.uint8)
+        if contours:
+            # Outer outlines first, then the counters punched out of them.
+            for hole in (False, True):
+                for contour, links in zip(contours, hierarchy[0]):
+                    if bool(links[3] >= 0) is hole:
+                        polygon = cv2.approxPolyDP(contour, TAPE_CUT_EM * px * scale, True)
+                        cv2.fillPoly(canvas, [polygon], 0 if hole else 255)
+        return cv2.resize(canvas, (alpha.shape[1], alpha.shape[0]), interpolation=cv2.INTER_AREA).astype(np.float32) / 255 * peak
+
+    def _taped(self, layer: Image.Image, left: int, top: int) -> Image.Image:
+        """Masking-tape glyphs (``glyph_tape``): letters cut from straight
+        strips, tape-piece tone, fibres along both stroke directions and a
+        faint darker rim, all frame-fixed."""
+        rgba = np.asarray(layer, np.float32).copy()
+        y0, x0 = max(0, top), max(0, left)
+        y1, x1 = min(self.height, top + rgba.shape[0]), min(self.width, left + rgba.shape[1])
+        if y1 <= y0 or x1 <= x0:
+            return layer
+        h, w, tape = self.height, self.width, self.style.glyph_tape
+        region = (slice(y0, y1), slice(x0, x1))
+        local = (slice(y0 - top, y1 - top), slice(x0 - left, x1 - left))
+        # Tape pieces: irregular patches about 3% of the height, each a little
+        # lighter or darker, with a thin seam where one overlaps the next;
+        # faint fibres.
+        pieces, seams = (a[region] for a in self._frame_pieces(21, max(8, h // 32)))
+        fibres = .5 * (self._frame_noise(22, h // 4, w // 40) + self._frame_noise(23, h // 40, w // 4))[region]
+        alpha = self._cut_from_tape(rgba[local][..., 3] / 255)
+        inner = np.asarray(Image.fromarray((alpha * 255).astype(np.uint8)).filter(ImageFilter.MinFilter(3)),
+                           np.float32) / 255
+        tone = ((1 + tape * (.14 * (pieces - .5) + .12 * (fibres - .5))) * (1 - .25 * (alpha - inner))
+                * (1 - tape * .05 * seams))
+        rgba[local][..., :3] = np.clip(rgba[local][..., :3] * tone[..., None], 0, 255)
+        rgba[local][..., 3] = alpha * 255
+        return Image.fromarray(rgba.round().astype(np.uint8), "RGBA")
 
     def _textured(self, layer: Image.Image, left: int, top: int) -> Image.Image:
         """Blend ``fill_texture``'s colour into the fill by a cloudy frame-fixed mask."""

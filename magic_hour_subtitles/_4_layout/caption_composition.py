@@ -42,6 +42,9 @@ class CaptionCompositionPolicy:
     # largest scale, as ``line-height: 1`` resolves them. Rows then stack by
     # line box instead of measured ink plus a gap. None keeps ink stacking.
     line_box_em: tuple[float, float] | None = None
+    # True: rows are centred on the block whatever side it is placed on
+    # (a face-side block otherwise aligns its rows toward the face).
+    center_rows: bool = False
 
     def __post_init__(self) -> None:
         if self.caption_width_ratio is not None and not .2 <= self.caption_width_ratio <= 1.:
@@ -69,8 +72,8 @@ class CaptionCompositionPolicy:
             raise ValueError("backplate ratios cannot be negative")
         if not .5 <= self.word_spacing_multiplier <= 3.:
             raise ValueError("word spacing multiplier must be between 0.5 and 3.0")
-        if not 0.8 <= self.line_gap_multiplier <= 2.0:
-            raise ValueError("line gap multiplier must be between 0.8 and 2.0")
+        if not 0.8 <= self.line_gap_multiplier <= 6.0:
+            raise ValueError("line gap multiplier must be between 0.8 and 6.0")
 
 
 @dataclass(frozen=True)

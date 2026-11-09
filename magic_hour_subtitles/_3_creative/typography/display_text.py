@@ -119,6 +119,18 @@ def remove_trailing_punctuation(text: str) -> str:
     return _TRAILING_PUNCTUATION.sub("", text, count=1)
 
 
+def title_case_display_text(text: str) -> str:
+    """Capitalize the first letter and keep the rest; a word with an inner
+    capital ("iPhone", "ASUS") stays as spoken."""
+    letters = [c for c in text if c.isalpha()]
+    if any(c.isupper() for c in letters[1:]):
+        return text
+    for i, char in enumerate(text):
+        if char.isalpha():
+            return text[:i] + char.upper() + text[i + 1:]
+    return text
+
+
 def _clean_token_text(raw: str) -> str:
     text = raw.strip()
     text = re.sub(r"\s+([,.;:!?%])", r"\1", text)

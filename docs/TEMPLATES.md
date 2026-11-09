@@ -20,6 +20,7 @@ for model routing and the expected diagnostics.
 | `overdrive` | Motorbike POV edit recreation: one Druk Wide capital word at a time, difference-blended with no shadow, hard cuts; intense words fill the frame in translucent Anton capitals, red for the heaviest | Final: revision 1 (2026-11-03; Druk Wide license pending), accepted after review on four new clips (2026-11-04) |
 | `billboard` | VEED lime card recreation: every caption on lime cards of one or two words behind the speaker, no subtitle line | Experiment, CLI only (`CLI_ONLY_TEMPLATE_IDS`): not in the HQ integration; founder review against the VEED export pending |
 | `skyline` | VEED lime words recreation: each block's last word(s) in huge lime capitals behind the speaker, rising out from behind their head, under small white handwritten lead-in words; no card | Final for action/B-roll footage (founder, 2026-11-05), still CLI only (`CLI_ONLY_TEMPLATE_IDS`); not yet fit for clips with on-screen slides or graphics, which its words can cover |
+| `swatch` | Original design (no competitor equivalent found in VEED, Opus or Submagic): every word on its own grained paper tag, colour sets alternating by block, masking-tape Londrina Solid letters in Title Case, centred rows beside the face | Experiment, CLI only (`CLI_ONLY_TEMPLATE_IDS`); founder review pending |
 | `eclipse` | Fan-edit recreation: small white condensed capitals low on the frame; only short phrases become huge white capitals across the speaker's forehead, words grey until spoken | Experiment, CLI only (`CLI_ONLY_TEMPLATE_IDS`); founder review against the reference pending |
 
 Status vocabulary: **stable** describes the established conventional mode;
@@ -55,7 +56,7 @@ took Sara's colors by setting `scene_accent=True, character_colors=True`.
 |---|---|---|---|
 | Character/scene accent color | `scene_accent`, `character_colors`, `scene_accent_band` | `palette/scene_accent.py`, `palette/character_colors.py` | Sara, Pastor, Redline |
 | Accent by spoken stress | `acoustic_phrase_stress` | `semantics/acoustic_phrase_stress.py` | Redline, Pastor |
-| Face-side placement | `face_side_placement`, `portrait_person_rescue` | `placement/placement.py` ([placement settings](PLACEMENT.md#template-placement-settings)) | Redline, Sara (rescue also Glow Script) |
+| Face-side placement | `face_side_placement`, `portrait_person_rescue` | `placement/placement.py` ([placement settings](PLACEMENT.md#template-placement-settings)) | Redline, Sara, Swatch (rescue also Glow Script) |
 | Reading line | `reading_line_placement`, `reading_line_anchor`, `hold_position_per_shot`, `reading_line_bottom_inset`, `focus_placement`, `person_head_avoidance`, `portrait_full_safe_width` | `placement/placement.py`, `style/template_adaptation.py` | Sara Classic, Ezra, Glow Script, Pastor |
 | Grammar composition beside the speaker | `landscape_face_side`, `portrait_face_side` | `style/template_adaptation.py` | Ezra, Glow Script, Pastor (portrait too: Glow Script) |
 | Behind-subject | `behind_subject_hero_only` | `placement/occlusion_policy.py` | Redline |
@@ -63,6 +64,8 @@ took Sara's colors by setting `scene_accent=True, character_colors=True`.
 | Bright-background shadow | `bright_backdrop_shadow` | `style/readability.py` | Sara, Ezra, Glow Script, Pastor |
 | Readability device | preset `large_display`, `no_edge_stroke`, `authored_readability` | `style/visual_style_plan.py` | Redline/Pastor; Sara; Sara/Glow Script/Ezra |
 | Keyframe motion | `keyframe_motion`, `mirror_entrance_beside_face` | `motion/keyframe_motion.py` | Ezra, Pastor (mirrored: Ezra) |
+| Word tags | `word_tags` (`WordTagStyle`: palette, padding) | `style/word_tags.py` | Swatch |
+| Tape glyphs, grained tags, Title Case, centred rows | preset `glyph_tape`, `decoration_grain`, `title_case`; composition `center_rows` | `_5_render/renderer.py`, `typography/display_text.py`, `_4_layout/caption_geometry.py` | Swatch |
 | Text grammar (one per template) | `kinetic_grammar`, `stressed_headline_grammar`, `isolated_word_grammar`, `script_word_grammar`, `balanced_row_width_ratio`, `background_card` | `style/*_treatments.py` | Redline, Pastor, Ezra, Glow Script, Sara, behind-the-person experiments |
 
 A text grammar defines a template's look. Placement, color and readability
@@ -1061,6 +1064,53 @@ differ from VEED's. Status: accepted for action/B-roll footage after the
 montage comparison (2026-11-05). On a talking head with on-screen slides
 (`how_to_speak_better_clip`) the words cover printed titles and boards;
 avoiding on-screen text is open work.
+
+## Swatch (original tag design, CLI-only experiment)
+
+From the founder's reference `assets/inputs/smile_tags_reference.mp4`
+(1136x720, captions burned in), measured frame by frame at 30 fps (revised
+2026-11-06). Spec `swatch`; preset `SWATCH`; tags `word_tags.SWATCH_TAGS`;
+`--caption-style-preset swatch`. No person matte.
+
+- Tags (`style/word_tags.py`): after placement, each placed word gets a tag
+  rectangle (a `ResolvedDecorationLine`, drawn beneath the text) that hugs
+  it: from the font's cap height less 0.17 em (tags on a row start level) to
+  the lower of baseline and ink plus 0.14 em (a descender makes the tag
+  taller, as "Though" on the reference), and the ink plus 0.14 em each side.
+  The word takes the tag's text colour; an entering word's tag carries its
+  opacity.
+- Colours alternate by block (`WordTagStyle.palettes`), each block starting
+  its set from the first entry in speech order: pink `#DCA2A3`/brick, bottle
+  green `#2C5B34`/cream, cream `#D8D192`/green, brick `#8C4833`/pink; then
+  slate `#53564D`/cream, cream/rose, rose `#BE6E6E`/cream. A state shows one
+  block; its first spoken word names it, so a word keeps its colour in every
+  state.
+- Letters: Londrina Solid Black, Title Case (`title_case`), trailing
+  punctuation removed. The reference's letters are torn masking-tape strips;
+  `glyph_tape` (0.9) approximates them: outlines traced in straight segments
+  (hard angled cuts, even on round letters), frame-fixed irregular pieces of
+  slightly different tone, faint stroke fibres and a darker rim. Tags get `decoration_grain` (0.12): horizontal paper fibres and a faint
+  darker inner rim. No shadow, glow or stroke; the tag is the readability
+  device.
+- Size and spacing: the reference's cap height is 8.75% of the height (font
+  12.2%; Londrina caps are 0.718 em); landscape uses 10.5% so blocks fit
+  beside a face on tight two-person interviews, portrait 7.4%. Tags 0.32 em
+  apart (`word_spacing_multiplier` 3), rows 1.48 em apart
+  (`line_gap_multiplier` 4.6, applied on the polished path too); blocks of up
+  to four words in balanced rows, centred on the block (`center_rows`).
+- Motion and placement: every tag cuts in whole at its word's onset (no
+  animation, as the reference at 30 fps); a block builds up and clears at its
+  end. Face-side, holding one side per shot, with 8% of the frame's shorter
+  side kept clear around faces (`face_side_gap_ratio`; other face-side
+  templates keep 2.5%); portrait falls back below the face.
+
+Known differences: the reference's taped letterforms are not bundled
+(Londrina plus `glyph_tape` is the closest licensed match). Blocks that do
+not fit beside the face fall back over the speaker (on
+`smriti_mandhana_emotions_interview_clip`, 16 of 51 placement records are
+lower-centre with the 8% face gap, against 8 with 2.5%). Placement avoids burned-in text,
+so on the reference itself, which already has tags, ours move off its left
+side.
 
 ## Eclipse (fan-edit reference recreation, CLI-only experiment)
 

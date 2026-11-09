@@ -68,6 +68,7 @@ class CaptionStylePresetTests(unittest.TestCase):
             "skyline",
             "eclipse",
             "overdrive",
+            "swatch",
         )
         self.assertEqual(tuple(item.value for item in CaptionStylePresetName), expected)
         self.assertEqual(
@@ -116,8 +117,9 @@ class CaptionStylePresetTests(unittest.TestCase):
                     self.assertEqual(style.editorial_scale, 1.00)
                     self.assertEqual(style.editorial_word_limit, 1)
                 elif name in (CaptionStylePresetName.BILLBOARD, CaptionStylePresetName.SKYLINE,
-                              CaptionStylePresetName.ECLIPSE, CaptionStylePresetName.OVERDRIVE):
-                    # One quiet subtitle face; the card layer owns its keyword font.
+                              CaptionStylePresetName.ECLIPSE, CaptionStylePresetName.OVERDRIVE,
+                              CaptionStylePresetName.SWATCH):
+                    # One face; the card or tag layer carries the emphasis.
                     self.assertEqual(style.font_path, style.editorial_font_path)
                     self.assertEqual(style.editorial_scale, 1.00)
                     self.assertEqual(style.editorial_word_limit, 0)
@@ -234,7 +236,7 @@ class CaptionStylePresetTests(unittest.TestCase):
                 ]
                 if name in (CaptionStylePresetName.NORMAL_SUBTITLE, CaptionStylePresetName.BILLBOARD,
                             CaptionStylePresetName.SKYLINE, CaptionStylePresetName.ECLIPSE,
-                            CaptionStylePresetName.OVERDRIVE):
+                            CaptionStylePresetName.OVERDRIVE, CaptionStylePresetName.SWATCH):
                     # No hero words: Lime Card repeats its keyword on a card layer instead.
                     self.assertEqual(hero_states, [])
                     bbox = SubtitleRenderer(self.video, style).render(states[-1]).getbbox()

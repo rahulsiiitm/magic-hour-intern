@@ -271,6 +271,7 @@ All imported faces below were supplied in the local library. Font metadata and l
 | `library_league_spartan_static_leaguespartan_thin` | `League_Spartan/static/LeagueSpartan-Thin.ttf` | OFL-1.1 |
 | `library_lilita_one_lilitaone_regular` | `Lilita_One/LilitaOne-Regular.ttf` | OFL-1.1 |
 | `library_lobster_lobster_regular` | `Lobster/Lobster-Regular.ttf` | OFL-1.1 |
+| `library_londrina_solid_londrinasolid_black` | `Londrina_Solid/LondrinaSolid-Black.ttf` | OFL-1.1 |
 | `library_mochiy_pop_one_mochiypopone_regular` | `Mochiy_Pop_One/MochiyPopOne-Regular.ttf` | OFL-1.1 |
 | `library_montserrat_montserrat_italic_variablefont_wght` | `Montserrat/Montserrat-Italic-VariableFont_wght.ttf` | OFL-1.1 |
 | `library_montserrat_montserrat_variablefont_wght` | `Montserrat/Montserrat-VariableFont_wght.ttf` | OFL-1.1 |
