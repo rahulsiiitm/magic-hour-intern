@@ -1,7 +1,7 @@
 # Bundled font library
 
-The font registry contains 292 file-backed faces (274 catalogued files) and 15
-compatibility aliases. `catalog.json` lists 45 families, one folder each.
+The font registry contains 293 file-backed faces (275 catalogued files) and 15
+compatibility aliases. `catalog.json` lists 46 families, one folder each.
 Additions after the initial library: IM Fell English Regular (OFL, Igino Marini, from
 Google Fonts `google/fonts/ofl/imfellenglish`) for the Sara template; Lobster
 Regular (OFL, Pablo Impallari, from `google/fonts/ofl/lobster`), added for the retired Milo draft; Barlow
@@ -10,14 +10,10 @@ Condensed Bold (OFL, The Barlow Project Authors, Google Fonts static v1.408 from
 The Gaegu Project Authors / JIKJI SOFT, from `google/fonts/ofl/gaegu`, 3.1 MB
 because it carries Hangul) for the Skyline lead-in; Druk Wide Medium
 (Commercial Type, proprietary, LICENSE STATUS: PENDING; this copy is a
-<<<<<<< HEAD
 web-font release, see `Druk_Wide/README.md`) for Overdrive; Gloock Regular
-(OFL, The Gloock Project Authors, from `google/fonts/ofl/gloock`) for Horizon. Existing
-=======
-web-font release, see `Druk_Wide/README.md`) for Overdrive; Londrina Solid
-Black (OFL, The Londrina Solid Authors, from `google/fonts/ofl/londrinasolid`)
-for Swatch. Existing
->>>>>>> swatch-template
+(OFL, The Gloock Project Authors, from `google/fonts/ofl/gloock`) for Horizon;
+Londrina Solid Black (OFL, The Londrina Solid Authors, from
+`google/fonts/ofl/londrinasolid`) for Swatch. Existing
 font keys, preset assignments and optical corrections are preserved. New keys start with `library_` and encode their relative file path.
 Distinct static and variable files remain separately inspectable; duplicate
 family names do not overwrite existing keys.

@@ -5,12 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 
 from .caption_style_presets import (CaptionStylePresetName, CaptionStylePreset, CAPTION_STYLE_PRESETS)
-<<<<<<< HEAD
 from .keyword_card_treatments import BILLBOARD, ECLIPSE, HORIZON, OVERDRIVE, SKYLINE, BackgroundCardStyle
-=======
-from .keyword_card_treatments import BILLBOARD, ECLIPSE, OVERDRIVE, SKYLINE, BackgroundCardStyle
 from .word_tags import SWATCH_TAGS, WordTagStyle
->>>>>>> swatch-template
 from magic_hour_subtitles._4_layout.caption_composition import CaptionCompositionPolicy
 from ..palette.palette_registry import PaletteId
 from ..typography.typography import FONT_REGISTRY
@@ -498,11 +494,7 @@ TEMPLATE_CATALOG["swatch"] = CaptionTemplateSpec(
 
 # Experiments reachable only through the CLI's --caption-style-preset; never
 # offered in the HQ integration.
-<<<<<<< HEAD
-CLI_ONLY_TEMPLATE_IDS = ("billboard", "skyline", "horizon", "eclipse")
-=======
-CLI_ONLY_TEMPLATE_IDS = ("billboard", "skyline", "eclipse", "swatch")
->>>>>>> swatch-template
+CLI_ONLY_TEMPLATE_IDS = ("billboard", "skyline", "horizon", "eclipse", "swatch")
 
 # Normal mode: fixed phone-readable sizes in both orientations (a landscape
 # frame watched inline on a phone is about 219pt tall).

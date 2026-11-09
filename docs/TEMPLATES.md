@@ -20,11 +20,8 @@ for model routing and the expected diagnostics.
 | `overdrive` | Motorbike POV edit recreation: one Druk Wide capital word at a time, difference-blended with no shadow, hard cuts; intense words fill the frame in translucent Anton capitals, red for the heaviest | Final: revision 1 (2026-11-03; Druk Wide license pending), accepted after review on four new clips (2026-11-04) |
 | `billboard` | VEED lime card recreation: every caption on lime cards of one or two words behind the speaker, no subtitle line | Experiment, CLI only (`CLI_ONLY_TEMPLATE_IDS`): not in the HQ integration; founder review against the VEED export pending |
 | `skyline` | VEED lime words recreation: each block's last word(s) in huge lime capitals behind the speaker, rising out from behind their head, under small white handwritten lead-in words; no card | Final for action/B-roll footage (founder, 2026-11-05), still CLI only (`CLI_ONLY_TEMPLATE_IDS`); not yet fit for clips with on-screen slides or graphics, which its words can cover |
-<<<<<<< HEAD
 | `horizon` | VEED pale-yellow serif recreation: each group's first word or two in big Gloock hanging from the picture's top edge (into the letterbox bar above it) behind the people in the shot, the rest in small Gloock centred under the picture | Experiment, CLI only (`CLI_ONLY_TEMPLATE_IDS`); founder review against the VEED export pending |
-=======
 | `swatch` | Original design (no competitor equivalent found in VEED, Opus or Submagic): every word on its own grained paper tag, colour sets alternating by block, masking-tape Londrina Solid letters in Title Case, centred rows beside the face | Experiment, CLI only (`CLI_ONLY_TEMPLATE_IDS`); founder review pending |
->>>>>>> swatch-template
 | `eclipse` | Fan-edit recreation: small white condensed capitals low on the frame; only short phrases become huge white capitals across the speaker's forehead, words grey until spoken | Experiment, CLI only (`CLI_ONLY_TEMPLATE_IDS`); founder review against the reference pending |
 
 Status vocabulary: **stable** describes the established conventional mode;
@@ -1077,7 +1074,6 @@ montage comparison (2026-11-05). On a talking head with on-screen slides
 (`how_to_speak_better_clip`) the words cover printed titles and boards;
 avoiding on-screen text is open work.
 
-<<<<<<< HEAD
 ## Horizon (VEED pale-yellow serif recreation, CLI-only experiment)
 
 Recreates VEED's portrait export of
@@ -1133,7 +1129,7 @@ big-line ink matches within a few pixels where the groups agree ("We got",
 Known differences: VEED also puts words behind objects (the hot-air balloon,
 the blimp); the matte cuts out people only. Groups follow our chunker, so
 which words are big can differ (VEED shows "One life, just one." all small).
-=======
+
 ## Swatch (original tag design, CLI-only experiment)
 
 From the founder's reference `assets/inputs/smile_tags_reference.mp4`
@@ -1180,7 +1176,6 @@ not fit beside the face fall back over the speaker (on
 lower-centre with the 8% face gap, against 8 with 2.5%). Placement avoids burned-in text,
 so on the reference itself, which already has tags, ours move off its left
 side.
->>>>>>> swatch-template
 
 ## Eclipse (fan-edit reference recreation, CLI-only experiment)
 
