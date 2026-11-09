@@ -82,6 +82,59 @@ def test_accent_stable_within_shot_and_changes_only_at_cut():
     assert apply_scene_accents(styled, shots, [red, grey], GOLD) == (result, records)
 
 
+def accented_blocks(count):
+    from dataclasses import replace
+    words = [Word(f"w{i}", float(i), i + .8) for i in range(count * 2)]
+    plans = analyze_captions([Caption(words[i:i + 2]) for i in range(0, count * 2, 2)])
+    roles = (ResolvedWordStyle('f', 1.4, GOLD), ResolvedWordStyle('f', 1., '#FFFFFF'))
+    return [replace(p, resolved_word_styles=roles,
+                    resolved_lines=(ResolvedCaptionLine(0, 2, 'f', 'f', 1., 1.4, '#FFFFFF', GOLD, 'center'),))
+            for p in plans]
+
+
+def green_with_orange():
+    image = frame((30, 170, 40)).copy()
+    image[:, :20] = (235, 120, 20)
+    return image
+
+
+def two_second_shots(count):
+    return [(float(i * 2), float(i * 2 + 2)) for i in range(count)]
+
+
+def test_repeated_shot_hue_takes_the_shots_next_hue():
+    green = [frame((30, 170, 40))] * 3
+    varied = [green_with_orange()] * 3
+    result, records = apply_scene_accents(accented_blocks(3), two_second_shots(2) + [(4., 6.)],
+                                          [green, varied, green], GOLD, vary_repeats=True)
+    assert [r['source'] for r in records] == ['scene', 'variety', 'scene']
+    first, second, third = (hue_of(r['accent']) for r in records)
+    assert 90 < first < 150 and 15 < second < 45 and 90 < third < 150
+    assert result[1].resolved_word_styles[0].color == records[1]['accent']
+    assert result[1].resolved_lines[0].keyword_color == records[1]['accent']
+
+
+def test_repeated_hue_with_no_other_color_falls_back_to_gold():
+    green = [frame((30, 170, 40))] * 3
+    _, records = apply_scene_accents(accented_blocks(2), two_second_shots(2), [green, green], GOLD, vary_repeats=True)
+    assert records[0]['source'] == 'scene'
+    assert records[1]['source'] == 'fallback' and records[1]['accent'] == GOLD
+
+
+def test_gold_blocks_do_not_reset_the_repeat_check():
+    green, grey = [frame((30, 170, 40))] * 3, [frame((128, 128, 128))] * 3
+    _, records = apply_scene_accents(accented_blocks(3), two_second_shots(2) + [(4., 6.)],
+                                     [green, grey, green], GOLD, vary_repeats=True)
+    assert [r['accent'] == GOLD for r in records] == [False, True, True]
+
+
+def test_variety_is_off_by_default_and_only_sara_uses_it():
+    green = [frame((30, 170, 40))] * 3
+    _, records = apply_scene_accents(accented_blocks(2), two_second_shots(2), [green, green], GOLD)
+    assert records[0]['accent'] == records[1]['accent'] != GOLD
+    assert {k for k, v in TEMPLATE_CATALOG.items() if v.scene_accent_variety} == {'sara'}
+
+
 def test_sara_pastor_and_redline_use_scene_accent_and_character_colors():
     used = {'sara', 'pastor', 'redline_kinetic'}
     assert {k for k, v in TEMPLATE_CATALOG.items() if v.scene_accent} == used

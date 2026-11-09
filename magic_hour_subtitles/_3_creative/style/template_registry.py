@@ -165,6 +165,10 @@ class CaptionTemplateSpec:
     # Frame band (left, top, right, bottom fractions) whose luma the scene
     # accent must read against. None keeps palette.scene_accent.CAPTION_BAND.
     scene_accent_band: tuple[float, float, float, float] | None = None
+    # A shot color repeating the last shown hue takes the shot's next readable
+    # hue, else the preset accent, so one dominant color cannot take over a
+    # video (palette.scene_accent). Requires scene_accent.
+    scene_accent_variety: bool = False
     # Each spoken phrase's accent is its measured acoustic stress winner
     # (semantics.acoustic_phrase_stress), not the lexical keyword ranking.
     acoustic_phrase_stress: bool = False
@@ -224,7 +228,7 @@ TEMPLATE_CATALOG["redline_kinetic"] = CaptionTemplateSpec(
 # commit 9a34f7e. Only the reading line moves, and only for verified conflicts.
 TEMPLATE_CATALOG["sara"] = CaptionTemplateSpec(
     "sara", CAPTION_STYLE_PRESETS[CaptionStylePresetName.SARA], "Sara",
-    version=4, listed=True, max_lines=3, scene_accent=True, character_colors=True,
+    version=5, listed=True, max_lines=3, scene_accent=True, character_colors=True, scene_accent_variety=True,
     # line-height: 1 over IM Fell's hhea metrics (ascent 1854, descent 744 of
     # 2048 units) gives a .771/.229 em line box. Words are inline blocks
     # .22em apart less the -.048em tracking after their last letter: .172em,

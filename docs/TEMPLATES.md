@@ -13,7 +13,7 @@ for model routing and the expected diagnostics.
 |---|---|---|
 | `normal-subtitle` | Restrained body typography in bundled Inter SemiBold at fixed phone-readable sizes (5% portrait / 6.7% landscape, version 2); conventional safe placement | Stable: conventional Normal mode |
 | `redline_kinetic` | Subject-aware placement, kinetic support/hero treatment and red accent | Final: revision 8 rechecked against founder review clips and accepted (2026-10-20) |
-| `sara` | tscaps Sara recreation: IM Fell English with character/scene accents, crisp drop shadow, balanced rows, per-word fade | Final: revision 4 color attribution and portrait person rescue accepted (2026-10-29) on hotel tour, Spirited Away, ASUS, solo podcast and dying-father clips |
+| `sara` | tscaps Sara recreation: IM Fell English with character/scene accents, crisp drop shadow, balanced rows, per-word fade | Final: revision 5 adds accent color variety (2026-11-09) to revision 4's color attribution and portrait person rescue, accepted (2026-10-29) on hotel tour, Spirited Away, ASUS, solo podcast and dying-father clips |
 | `ezra` | tscaps Ezra recreation: left-aligned Fraunces lines around one isolated big Fraunces word (one font family); landscape face-side composition | Final: founder readability recommendations addressed and accepted (2026-10-20) |
 | `glow_script` | VEED glow + script word recreation: white Inter Bold line with black halo bloom and legible Dancing Script Bold hero word | Final: revision 2 Dancing Script typography accepted and finalized |
 | `pastor` | Gill Sans Ultra Bold Condensed headlines on about one block in three, in the character/scene accent with yellow fallback, over white support; spoken-onset fades | Final: revision 5 (Gill Sans headlines, 2026-10-30; license pending) with Sara's character/scene accents (2026-10-31) |
@@ -53,7 +53,7 @@ took Sara's colors by setting `scene_accent=True, character_colors=True`.
 
 | Concern | Setting | Owner module | Used by |
 |---|---|---|---|
-| Character/scene accent color | `scene_accent`, `character_colors`, `scene_accent_band` | `palette/scene_accent.py`, `palette/character_colors.py` | Sara, Pastor, Redline |
+| Character/scene accent color | `scene_accent`, `character_colors`, `scene_accent_band`, `scene_accent_variety` (Sara) | `palette/scene_accent.py`, `palette/character_colors.py` | Sara, Pastor, Redline |
 | Accent by spoken stress | `acoustic_phrase_stress` | `semantics/acoustic_phrase_stress.py` | Redline, Pastor |
 | Face-side placement | `face_side_placement`, `portrait_person_rescue` | `placement/placement.py` ([placement settings](PLACEMENT.md#template-placement-settings)) | Redline, Sara (rescue also Glow Script) |
 | Reading line | `reading_line_placement`, `reading_line_anchor`, `hold_position_per_shot`, `reading_line_bottom_inset`, `focus_placement`, `person_head_avoidance`, `portrait_full_safe_width` | `placement/placement.py`, `style/template_adaptation.py` | Sara Classic, Ezra, Glow Script, Pastor |
@@ -466,6 +466,14 @@ The WeSpeaker voice model is likewise read only from `assets/models/`.
    the picture.
 3. *Fallback:* Champagne Gold.
 
+*Variety (`scene_accent_variety`, Sara).* A block's shot color that repeats the
+hue of the last color shown (same or neighbouring 30° bin; gold does not
+count) takes the shot's next strongest readable hue covering at least 3% of
+the picture (source `variety`), else Champagne Gold, so one dominant color,
+such as foliage, cannot take over a video. Character colors never change.
+On *The Boy and the Heron* trailer green accents went from 13 of 31 to 7; on
+the five accepted clips only one block changed (2026-11-09).
+
 Every hue becomes an HLS accent at saturation .88 and lightness .60, raised
 in .04 steps to at most .76 until it reads at 3:1 against the
 shadow-darkened caption band and 1.5:1 against the raw band (frame x 20-80%,
@@ -474,7 +482,7 @@ unreadable shot hue falls to the next step. Color is constant within a block.
 The color pass preserves body text, fonts, scale, rows, timing and motion;
 the earlier voice pass can split blocks at speaker turns. Each block's accent, voice, character,
 source (`character`, `character_canonical`, `character_pixels`, `subject`,
-`scene`, `fallback`) and reason is recorded under `scene_accent`, each
+`scene`, `variety`, `fallback`) and reason is recorded under `scene_accent`, each
 character's evidence under `characters` and the voice clustering under
 `speaker_voices`, in the
 diagnostics and the CreativePlan safety record; replay reproduces the sealed
