@@ -36,6 +36,7 @@ class CaptionStylePresetName(str, Enum):
     PASTOR = "pastor"
     BILLBOARD = "billboard"
     SKYLINE = "skyline"
+    HORIZON = "horizon"
     ECLIPSE = "eclipse"
     OVERDRIVE = "overdrive"
 
@@ -400,6 +401,12 @@ CAPTION_STYLE_PRESETS[CaptionStylePresetName.BILLBOARD] = replace(
 CAPTION_STYLE_PRESETS[CaptionStylePresetName.SKYLINE] = replace(
     CAPTION_STYLE_PRESETS[CaptionStylePresetName.BILLBOARD], name=CaptionStylePresetName.SKYLINE,
     primary_font="library_anton_anton_regular", hero_font="library_anton_anton_regular", uppercase=True)
+
+# Horizon: Billboard's plain base in Gloock; the big and small words
+# (style.keyword_card_treatments) bring their own sizes and colour.
+CAPTION_STYLE_PRESETS[CaptionStylePresetName.HORIZON] = replace(
+    CAPTION_STYLE_PRESETS[CaptionStylePresetName.BILLBOARD], name=CaptionStylePresetName.HORIZON,
+    primary_font="library_gloock_gloock_regular", hero_font="library_gloock_gloock_regular")
 
 # Behind headline (experiment): small cyan-mottled capitals; punch lines go behind the speaker.
 CAPTION_STYLE_PRESETS[CaptionStylePresetName.ECLIPSE] = replace(

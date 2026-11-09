@@ -183,6 +183,7 @@ explicitly selected template; contextual model calls do not replace its design.
 | `overdrive` | One wide capital word at a time, difference-blended; intense words fill the frame |
 | `billboard` | Every caption on a lime card behind the speaker (CLI-only experiment) |
 | `skyline` | Last word(s) in huge lime capitals behind the speaker (CLI-only experiment) |
+| `horizon` | First word(s) in big pale-yellow Gloock hanging from the picture's top edge, the rest small under it (CLI-only experiment) |
 
 To add a template, follow [Adding a template](docs/TEMPLATES.md#adding-a-template).
 

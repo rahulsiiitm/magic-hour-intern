@@ -227,7 +227,7 @@ the artifact, restores states and calls the same compositor. It does not select
 a new template or restyle captions. Missing fonts, changed source content,
 tampering and unsupported execution primitives fail clearly.
 
-**Exception: behind-the-person templates.** `billboard`, `skyline` and `eclipse` seal
+**Exception: behind-the-person templates.** `billboard`, `skyline`, `horizon` and `eclipse` seal
 `dense_person_matte` and `person_matte_backend` into the compositor settings
 instead of the matte itself, so replay constructs `DensePersonMatte` and re-runs
 YOLO (and SAM 2 with BiRefNet for `sam2`) on the source. A replayed lime render

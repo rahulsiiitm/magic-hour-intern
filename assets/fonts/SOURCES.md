@@ -195,6 +195,7 @@ All imported faces below were supplied in the local library. Font metadata and l
 | `library_fredoka_static_fredoka_semiexpanded_semibold` | `Fredoka/static/Fredoka_SemiExpanded-SemiBold.ttf` | OFL-1.1 |
 | `library_gaegu_gaegu_regular` | `Gaegu/Gaegu-Regular.ttf` | OFL-1.1 |
 | `library_gill_sans_gillsansultraboldcondensed` | `Gill_Sans/GillSansUltraBoldCondensed.ttf` | Monotype proprietary |
+| `library_gloock_gloock_regular` | `Gloock/Gloock-Regular.ttf` | OFL-1.1 |
 | `library_great_vibes_greatvibes_regular` | `Great_Vibes/GreatVibes-Regular.ttf` | OFL-1.1 |
 | `library_hachi_maru_pop_hachimarupop_regular` | `Hachi_Maru_Pop/HachiMaruPop-Regular.ttf` | OFL-1.1 |
 | `library_helvetica_now_display_extra_bold` | `Helvetica_Now_Display/HelveticaNowDisplay-ExtraBold.ttf` | Monotype proprietary |
