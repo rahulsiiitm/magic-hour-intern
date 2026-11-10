@@ -18,7 +18,7 @@ for model routing and the expected diagnostics.
 | `glow_script` | VEED glow + script word recreation: white Inter Bold line with black halo bloom and legible Dancing Script Bold hero word | Final: revision 2 Dancing Script typography accepted and finalized |
 | `pastor` | Gill Sans Ultra Bold Condensed headlines on about one block in three, in the character/scene accent with yellow fallback, over white support; spoken-onset fades | Final: revision 5 (Gill Sans headlines, 2026-10-30; license pending) with Sara's character/scene accents (2026-10-31) |
 | `overdrive` | Motorbike POV edit recreation: one Druk Wide capital word at a time, difference-blended with no shadow, hard cuts; intense words fill the frame in translucent Anton capitals, red for the heaviest | Final: revision 1 (2026-11-03; Druk Wide license pending), accepted after review on four new clips (2026-11-04) |
-| `billboard` | VEED lime card recreation: every caption on lime cards of up to three words behind the speaker, placed opposite them per block, no subtitle line | Final: revision 3 readability and person-aware placement (2026-11-10) |
+| `billboard` | VEED lime card recreation: every caption on one-word lime cards behind the speaker, shown with no wipe, placed opposite them per block, no subtitle line | Final: revision 4 one word per card, no wipe (founder review 2026-11-11), on revision 3's person-aware placement |
 | `billboard_classic` | The original VEED lime card look: one- or two-word cards, head-anchored, with the delayed wipe | Draft: kept beside Billboard's readability revision |
 | `skyline` | VEED lime words recreation: each block's last word(s) in huge lime capitals behind the speaker, rising out from behind their head, under small white handwritten lead-in words; no card | Final for action/B-roll footage (founder, 2026-11-05); not yet fit for clips with on-screen slides or graphics, which its words can cover |
 | `horizon` | VEED pale-yellow serif recreation: each group's first word or two in big Gloock hanging from the picture's top edge (into the letterbox bar above it) behind the people in the shot, the rest in small Gloock centred under the picture | Final (Rahul's lineup, 2026-11-06); founder review against the VEED export pending |
@@ -943,11 +943,13 @@ Recreates VEED's "lime card" captions from VEED's lime renders of
 Owner module: `style/keyword_card_treatments.py`; preset `BILLBOARD`; `--caption-style-preset billboard`.
 
 - One place only (founder review): every caption is on the card; there is no
-  subtitle line. Each block becomes a sequence of cards of one word, two when
-  the first has at most three letters or is a weak function word and carries
-  no punctuation ("you know", "and you're", "to me,"), lower case with
-  punctuation. A card holds from its first word's onset until the next card's
+  subtitle line. Each block becomes a sequence of one-word cards (revision 4,
+  founder review 2026-11-11: one word at a time), lower case with
+  punctuation. A card holds from its word's onset until the next card's
   (the block's first card from the block start, its last to the block end).
+  Billboard Classic keeps VEED's pairing: two words when the first has at most
+  three letters or is a weak function word and carries no punctuation
+  ("you know", "and you're", "to me,").
 - Configuration, not code paths: `CaptionTemplateSpec.background_card` holds a
   `BackgroundCardStyle`: font (`font_key`, `tracking_em`, `text_case`) and
   colours (`card_color` None draws no card); `CardLayout` geometry (`align`
@@ -975,20 +977,19 @@ Owner module: `style/keyword_card_treatments.py`; preset `BILLBOARD`; `--caption
   less than half the usual height cap, or no person is in most of the shot,
   the fixed anchor above applies. The plan records `head_top` per card.
 - Readability and placement (`BackgroundCardStyle.adaptive`, revision 3,
-  founder review: words were not on screen long enough to read). Cards under
-  0.6 s merge with a neighbour in their block, up to three words, while the
-  type stays large. Measured on saved plans, the median card went from 0.33-0.41 s
-  to 0.5-0.72 s. Landscape: every card's top is on one line (11% of the height),
+  founder review: words were not on screen long enough to read). Revision 3
+  merged short cards into up to three words; revision 4 replaced that with
+  one word per card shown at once (no wipe), so each word is readable for its
+  whole time on screen. Landscape: every card's top is on one line (11% of the height),
   one size per block, at most 20% of the height tall and never under 15%. A
   block is placed from where people are during it: one person on the right puts
   the card left, one on the left puts it right, none or several centre it. The
   card reaches about one letter into the person so they cut it without hiding
   the words; a person near the middle keeps the shot's side, and small movement
   leaves the card alone. This replaces head-anchored placement in landscape.
-  Portrait: up to two balanced lines above the head, 12% of the card behind it.
-- Motion (`wipe`): the lime rectangle starts wiping in from its right edge at
-  once (quadratic ease-out over 0.2 s, sliding 5.8% of the frame width into
-  place); each card cuts out at its end.
+  Portrait: the card above the head, 12% of the card behind it.
+- Motion (`cut`, revision 4; founder review 2026-11-11 disliked the swipe):
+  card and word appear together at the word's onset and cut out at the card's end.
 - The card is always drawn behind the speaker; letters they cover are hidden,
   as in VEED. Without video analysis it is drawn in front. The matte is
   computed on every output frame at full resolution
@@ -1014,7 +1015,7 @@ Owner module: `style/keyword_card_treatments.py`; preset `BILLBOARD`; `--caption
   at ~1.2 s per 1886x1060 frame on an RTX 3050 Laptop (4 GB; ~2.3 GB peak)
   against ~0.18 s (measured before foreground objects joined the matte).
 
-Known differences: the two-line portrait cards, merged cards and side placement
+Known differences: one word per card with no wipe, and side placement,
 go beyond VEED for readability. VEED's card font is not bundled (its italic "f" descends
 and its proportions differ). VEED also shows the rest of each phrase as a
 small white line; here, by the founder's one-place rule, every word is on a
@@ -1026,8 +1027,9 @@ frame-aligned VEED export; evidence under `benchmarks/generated/<date>/lime-*`
 (ignored).
 
 Billboard Classic (`billboard_classic`, treatment `BILLBOARD_CLASSIC`) is
-Billboard without `adaptive` and with the default `CardMotion` delayed wipe: the
-original look, kept as a draft so both are available.
+Billboard without `adaptive`, with VEED's one- or two-word cards and the
+default `CardMotion` delayed wipe: the original look, kept as a draft so both
+are available.
 
 ## Skyline (VEED lime words recreation)
 

@@ -380,7 +380,8 @@ TEMPLATE_CATALOG["glow_script"] = CaptionTemplateSpec(
 # subtitle line.
 TEMPLATE_CATALOG["billboard"] = CaptionTemplateSpec(
     "billboard", CAPTION_STYLE_PRESETS[CaptionStylePresetName.BILLBOARD], "Billboard",
-    version=3, listed=True, max_lines=1,
+    # Revision 4 (founder review 2026-11-11): one word per card, shown with no wipe.
+    version=4, listed=True, max_lines=1,
     default_placement=PlacementPolicyType.BOTTOM_CENTER_SAFE,
     preferred_regions=("bottom-center",),
     # VEED's subtitle line is Inter at 9.1% of the frame height (x-height 4.7%
