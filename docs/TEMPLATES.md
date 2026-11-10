@@ -973,9 +973,21 @@ only (`--caption-style-preset billboard`).
   stays `top_margin_ratio` (8%) below the frame top; when the headroom allows
   less than half the usual height cap, or no person is in most of the shot,
   the fixed anchor above applies. The plan records `head_top` per card.
-- Motion (`wipe`): the card text appears first, dark; 0.15 s later the lime
-  rectangle wipes in from its right edge (quadratic ease-out over 0.136 s,
-  sliding 5.8% of the frame width into place); each card cuts out at its end.
+- Readability and placement (`BackgroundCardStyle.adaptive`, revision 3,
+  founder review: words were not on screen long enough to read). Cards under
+  0.6 s merge with a neighbour in their block, up to three words, while the
+  type stays large. Measured on saved plans, the median card went from 0.33-0.41 s
+  to 0.5-0.72 s. Landscape: every card's top is on one line (11% of the height),
+  one size per block, at most 20% of the height tall and never under 15%. A
+  block is placed from where people are during it: one person on the right puts
+  the card left, one on the left puts it right, none or several centre it. The
+  card reaches about one letter into the person so they cut it without hiding
+  the words; a person near the middle keeps the shot's side, and small movement
+  leaves the card alone. This replaces head-anchored placement in landscape.
+  Portrait: up to two balanced lines above the head, 12% of the card behind it.
+- Motion (`wipe`): the lime rectangle starts wiping in from its right edge at
+  once (quadratic ease-out over 0.2 s, sliding 5.8% of the frame width into
+  place); each card cuts out at its end.
 - The card is always drawn behind the speaker; letters they cover are hidden,
   as in VEED. Without video analysis it is drawn in front. The matte is
   computed on every output frame at full resolution
@@ -1001,7 +1013,8 @@ only (`--caption-style-preset billboard`).
   at ~1.2 s per 1886x1060 frame on an RTX 3050 Laptop (4 GB; ~2.3 GB peak)
   against ~0.18 s (measured before foreground objects joined the matte).
 
-Known differences: VEED's card font is not bundled (its italic "f" descends
+Known differences: the two-line portrait cards, merged cards and side placement
+go beyond VEED for readability. VEED's card font is not bundled (its italic "f" descends
 and its proportions differ). VEED also shows the rest of each phrase as a
 small white line; here, by the founder's one-place rule, every word is on a
 card instead. Each card's geometry is sealed in the plan's `keyword_cards`

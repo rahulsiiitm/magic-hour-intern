@@ -379,7 +379,7 @@ TEMPLATE_CATALOG["glow_script"] = CaptionTemplateSpec(
 # the entry, preset and keyword_card_treatments.
 TEMPLATE_CATALOG["billboard"] = CaptionTemplateSpec(
     "billboard", CAPTION_STYLE_PRESETS[CaptionStylePresetName.BILLBOARD], "Billboard",
-    version=2, listed=False, max_lines=1,
+    version=3, listed=False, max_lines=1,
     default_placement=PlacementPolicyType.BOTTOM_CENTER_SAFE,
     preferred_regions=("bottom-center",),
     # VEED's subtitle line is Inter at 9.1% of the frame height (x-height 4.7%
@@ -412,7 +412,7 @@ TEMPLATE_CATALOG["billboard"] = CaptionTemplateSpec(
 # words (lead_in_split), so a big word comes early.
 TEMPLATE_CATALOG["skyline"] = replace(
     TEMPLATE_CATALOG["billboard"], template_id="skyline",
-    preset=CAPTION_STYLE_PRESETS[CaptionStylePresetName.SKYLINE], label="Skyline",
+    preset=CAPTION_STYLE_PRESETS[CaptionStylePresetName.SKYLINE], label="Skyline", version=2,
     background_card=SKYLINE,
     motion=replace(TEMPLATE_CATALOG["billboard"].motion,
                    provenance=MotionProvenance(source="preset", reasons=("template:skyline",))))
