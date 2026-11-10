@@ -79,6 +79,9 @@ All imported faces below were supplied in the local library. Font metadata and l
 | `library_bangers_bangers_regular` | `Bangers/Bangers-Regular.ttf` | OFL-1.1 |
 | `library_barlow_condensed_barlowcondensed_bold` | `Barlow_Condensed/BarlowCondensed-Bold.ttf` | OFL-1.1 |
 | `library_black_ops_one_blackopsone_regular` | `Black_Ops_One/BlackOpsOne-Regular.ttf` | OFL-1.1 |
+| `library_bricolage_grotesque_bricolagegrotesque_opsz_wdth_wght` | `Bricolage_Grotesque/BricolageGrotesque[opsz,wdth,wght].ttf` | OFL-1.1 |
+| `library_bricolage_grotesque_static_bricolagegrotesque_14pt_bold` | `Bricolage_Grotesque/static/BricolageGrotesque_14pt-Bold.ttf` | OFL-1.1 |
+| `library_bricolage_grotesque_static_bricolagegrotesque_14pt_medium` | `Bricolage_Grotesque/static/BricolageGrotesque_14pt-Medium.ttf` | OFL-1.1 |
 | `library_bungee_bungee_regular` | `Bungee/Bungee-Regular.ttf` | OFL-1.1 |
 | `library_bungee_inline_bungeeinline_regular` | `Bungee_Inline/BungeeInline-Regular.ttf` | OFL-1.1 |
 | `library_chewy_chewy_regular` | `Chewy/Chewy-Regular.ttf` | Apache-2.0 |
@@ -195,6 +198,7 @@ All imported faces below were supplied in the local library. Font metadata and l
 | `library_fredoka_static_fredoka_semiexpanded_semibold` | `Fredoka/static/Fredoka_SemiExpanded-SemiBold.ttf` | OFL-1.1 |
 | `library_gaegu_gaegu_regular` | `Gaegu/Gaegu-Regular.ttf` | OFL-1.1 |
 | `library_gill_sans_gillsansultraboldcondensed` | `Gill_Sans/GillSansUltraBoldCondensed.ttf` | Monotype proprietary |
+| `library_gloock_gloock_regular` | `Gloock/Gloock-Regular.ttf` | OFL-1.1 |
 | `library_great_vibes_greatvibes_regular` | `Great_Vibes/GreatVibes-Regular.ttf` | OFL-1.1 |
 | `library_hachi_maru_pop_hachimarupop_regular` | `Hachi_Maru_Pop/HachiMaruPop-Regular.ttf` | OFL-1.1 |
 | `library_helvetica_now_display_extra_bold` | `Helvetica_Now_Display/HelveticaNowDisplay-ExtraBold.ttf` | Monotype proprietary |
@@ -271,6 +275,7 @@ All imported faces below were supplied in the local library. Font metadata and l
 | `library_league_spartan_static_leaguespartan_thin` | `League_Spartan/static/LeagueSpartan-Thin.ttf` | OFL-1.1 |
 | `library_lilita_one_lilitaone_regular` | `Lilita_One/LilitaOne-Regular.ttf` | OFL-1.1 |
 | `library_lobster_lobster_regular` | `Lobster/Lobster-Regular.ttf` | OFL-1.1 |
+| `library_londrina_solid_londrinasolid_black` | `Londrina_Solid/LondrinaSolid-Black.ttf` | OFL-1.1 |
 | `library_mochiy_pop_one_mochiypopone_regular` | `Mochiy_Pop_One/MochiyPopOne-Regular.ttf` | OFL-1.1 |
 | `library_montserrat_montserrat_italic_variablefont_wght` | `Montserrat/Montserrat-Italic-VariableFont_wght.ttf` | OFL-1.1 |
 | `library_montserrat_montserrat_variablefont_wght` | `Montserrat/Montserrat-VariableFont_wght.ttf` | OFL-1.1 |

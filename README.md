@@ -181,8 +181,13 @@ explicitly selected template; contextual model calls do not replace its design.
 | `glow_script` | White Inter glow with a Dancing Script hero word |
 | `pastor` | Yellow Gill Sans Ultra Bold Condensed headlines alternating with white support |
 | `overdrive` | One wide capital word at a time, difference-blended; intense words fill the frame |
-| `billboard` | Every caption on a lime card behind the speaker (CLI-only experiment) |
-| `skyline` | Last word(s) in huge lime capitals behind the speaker (CLI-only experiment) |
+| `billboard` | Readable lime cards that move opposite the speaker and tuck behind them |
+| `billboard_classic` | The original one- or two-word lime cards behind the speaker (draft) |
+| `skyline` | Last word(s) in huge lime capitals behind the speaker |
+| `horizon` | First word(s) in big pale-yellow Gloock hanging from the picture's top edge, the rest small under it |
+| `eclipse` | Short punch lines in huge capitals behind the speaker's head, the rest small (draft) |
+| `swatch` | Every word on its own coloured paper tag in cut-tape letters, beside the face |
+| `caret` | Bricolage Grotesque beside the face, typing on letter by letter behind a moving grey bar |
 
 To add a template, follow [Adding a template](docs/TEMPLATES.md#adding-a-template).
 

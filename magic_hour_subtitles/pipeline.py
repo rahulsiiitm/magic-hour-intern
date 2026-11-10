@@ -1027,6 +1027,13 @@ def _plan_and_approve_layout(run: _PipelineRun) -> None:
         _plan_occlusion(run)
         if run.template_selection is not None and run.template_selection.template.background_card:
             _apply_keyword_cards(run)
+        if run.template_selection is not None and run.template_selection.template.word_tags:
+            from magic_hour_subtitles._3_creative.style.word_tags import apply_word_tags
+            run.states = apply_word_tags(run.states, run.resolved_style, run.template_selection.template.word_tags)
+        if run.template_selection is not None and run.template_selection.template.typing_reveal:
+            from magic_hour_subtitles._3_creative.style.typing_reveal import apply_typing_reveal
+            run.states = apply_typing_reveal(run.states, run.resolved_style,
+                                             run.template_selection.template.typing_reveal, run.video_info.fps)
         if config.caption_diagnostics:
             _print_layout_diagnostics(run)
     else:
@@ -1256,8 +1263,9 @@ def _resolve_caption_prominence(run: _PipelineRun) -> None:
             block_characters = _resolve_block_characters(run, plans, shots, shot_frames, shot_analyses)
         plans, accent_records = apply_scene_accents(
             plans, shots, shot_frames, template_selection.template.preset.hero_color, shot_masks,
-            block_characters, **({"band": template_selection.template.scene_accent_band}
-                                 if template_selection.template.scene_accent_band else {}))
+            block_characters, vary_repeats=template_selection.template.scene_accent_variety,
+            **({"band": template_selection.template.scene_accent_band}
+               if template_selection.template.scene_accent_band else {}))
         run.creative_diagnostics["scene_accent"] = accent_records
     run.plans = plans
     run.creative_diagnostics["prominent_words"] = [
@@ -1541,6 +1549,7 @@ def _plan_legacy_placements(run: _PipelineRun) -> None:
             from magic_hour_subtitles._3_creative.style.platform_presets import resolve_platform_safe_area
             planner_kwargs["face_side_only"] = True
             planner_kwargs["portrait_person_rescue"] = template.portrait_person_rescue
+            planner_kwargs["face_side_gap_ratio"] = template.face_side_gap_ratio
             planner_kwargs["safe_area"] = resolve_platform_safe_area(
                 config.platform, video_info.width, video_info.height)
             planner_kwargs["motion_padding"] = _keyframe_motion_padding(template, resolved_style)

@@ -41,6 +41,8 @@ MIN_AREA_SHARE = .08
 # subject's winning hue must cover this share of the subject's own pixels.
 SUBJECT_MIN_SHARE = .10
 SUBJECT_MIN_HUE_SHARE = .15
+# Accent variety: a shot's next hue must cover this share of its picture.
+NEXT_HUE_MIN_SHARE = .03
 # Accent lightness/saturation (HLS); lightness rises until readable.
 ACCENT_LIGHTNESS = .6
 MAX_ACCENT_LIGHTNESS = .76
@@ -153,15 +155,19 @@ def _picture(rgb):
     return slice(rows[0], rows[-1] + 1), slice(cols[0], cols[-1] + 1)
 
 
+def _circular_mean_hue(hue):
+    """Mean of OpenCV hues (0-179) as a 0-1 hue, wrapping around red."""
+    angles = np.radians(hue * 2.)
+    return float(np.degrees(np.arctan2(np.sin(angles).mean(), np.cos(angles).mean())) % 360) / 360
+
+
 def _dominant_hue(hue, vivid, bins, region):
     """Winning hue bin inside ``region``: (bin, share of region, circular mean hue)."""
     counts = np.bincount(bins[vivid & region], minlength=HUE_BINS)
     winner = int(np.argmax(counts))
     share = float(counts[winner] / max(1, int(region.sum())))
-    angles = np.radians(hue[vivid & region & (bins == winner)] * 2.)
-    mean = (float(np.degrees(np.arctan2(np.sin(angles).mean(), np.cos(angles).mean())) % 360) / 360
-            if angles.size else 0.)
-    return winner, share, mean
+    pixels = hue[vivid & region & (bins == winner)]
+    return winner, share, _circular_mean_hue(pixels) if pixels.size else 0.
 
 
 def _readable_accent(mean_hue, backdrop):
@@ -237,6 +243,38 @@ def resolve_shot_accent(frames, fallback, masks=None, band=CAPTION_BAND):
         [*notes, f"dominant {HUE_NAMES[winner]} covers {share:.0%} of the shot"]), **evidence)
 
 
+def _hue_bin(degrees):
+    return int(((degrees + 15) % 360) // (360 // HUE_BINS))
+
+
+def _hues_repeat(a, b):
+    """Same or neighbouring 30-degree hue bin: reads as the same colour."""
+    return min((a - b) % HUE_BINS, (b - a) % HUE_BINS) <= 1
+
+
+def _next_shot_accent(frames, avoid, band):
+    """The shot's strongest readable hue that does not repeat bin ``avoid``.
+
+    Returns (accent, reason) or None. Hues are ranked over the whole picture,
+    subject included, and each must cover ``NEXT_HUE_MIN_SHARE`` of it.
+    """
+    pictures = [np.ascontiguousarray(f[_picture(f)]) for f in frames]
+    hue, _, vivid, bins = _pixel_channels(pictures)
+    counts = np.bincount(bins[vivid], minlength=HUE_BINS)
+    backdrop = _backdrop_luma(frames, band)
+    for winner in (int(b) for b in np.argsort(counts)[::-1]):
+        share = float(counts[winner] / max(1, bins.size))
+        if share < NEXT_HUE_MIN_SHARE:
+            return None
+        if _hues_repeat(winner, avoid):
+            continue
+        accent, measured, readable = _readable_accent(_circular_mean_hue(hue[vivid & (bins == winner)]), backdrop)
+        if readable:
+            return accent, dict(source="variety", hue_name=HUE_NAMES[winner], area_share=round(share, 3),
+                                reason=f"next hue {HUE_NAMES[winner]} covers {share:.0%} of the shot", **measured)
+    return None
+
+
 def _block_shot(plan, shots):
     """The shot covering most of the block's spoken span."""
     start, end = plan.caption.start, max(plan.caption.end, plan.caption.start + 1e-3)
@@ -245,8 +283,12 @@ def _block_shot(plan, shots):
 
 
 def apply_scene_accents(plans, shots, shot_frames, authored, shot_masks=None, block_characters=None,
-                        band=CAPTION_BAND):
+                        band=CAPTION_BAND, vary_repeats=False):
     """Recolor each block's authored-accent words: character, then shot, then authored.
+
+    With ``vary_repeats``, a shot color that repeats the hue of the last shown
+    color (the authored accent does not count) takes the shot's next readable
+    hue, else the authored accent; character colors never change.
 
     Returns the plans and one diagnostic record per block. Words whose color
     is not the authored accent (body text) are never changed.
@@ -256,7 +298,7 @@ def apply_scene_accents(plans, shots, shot_frames, authored, shot_masks=None, bl
     block_characters = block_characters or [None] * len(plans)
     resolved = [resolve_shot_accent(frames, authored, masks, band)
                 for frames, masks in zip(shot_frames, shot_masks, strict=True)]
-    result, records = [], []
+    result, records, last_hue = [], [], None
     for index, (plan, person) in enumerate(zip(plans, block_characters, strict=True)):
         shot = _block_shot(plan, shots) if shots else None
         accent, reason = resolved[shot] if shot is not None else (authored, dict(source="fallback",
@@ -274,6 +316,15 @@ def apply_scene_accents(plans, shots, shot_frames, authored, shot_masks=None, bl
             # on the authored accent instead of borrowing another person's.
             accent, reason = authored, dict(source="fallback",
                                             reason=f"{person['character']} ({person['how']}): {person['reason']}")
+        if vary_repeats and any(w.color == authored for w in plan.resolved_word_styles):
+            degrees = reason.get("hue_degrees")
+            if (reason["source"] in ("scene", "subject") and last_hue is not None and degrees is not None
+                    and _hues_repeat(_hue_bin(degrees), last_hue)):
+                repeated = accent
+                accent, reason = _next_shot_accent(shot_frames[shot], last_hue, band) or (authored, dict(
+                    source="fallback", reason=f"{repeated} repeats the last accent; no other readable hue"))
+            if reason["source"] != "fallback" and reason.get("hue_degrees") is not None:
+                last_hue = _hue_bin(reason["hue_degrees"])
         reason = dict(reason, speaker=block_speaker(plan),
                       character=person["character"] if person is not None else None)
         if accent != authored:

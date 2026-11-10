@@ -1,6 +1,6 @@
-"""Background text captions: every caption in big type behind the speaker.
+"""Background text captions: big type behind the speaker.
 
-Experiments recreated from VEED renders, both CLI-only:
+Templates recreated from VEED renders:
 
 - ``billboard`` (``BILLBOARD``), from VEED's lime renders of
   ``assets/inputs/smriti_mandhana_emotions_interview_clip.mp4`` (landscape) and
@@ -12,8 +12,15 @@ Experiments recreated from VEED renders, both CLI-only:
   card; each block's last one or two words in huge lime condensed capitals
   behind the speaker, each rising into place at its own onset, under small
   white handwritten lead-in words that build up in front of the speaker.
+- ``horizon`` (``HORIZON``), from VEED's portrait export of
+  ``assets/inputs/extreme_sports_adrenaline_montage.mp4`` (the landscape
+  montage letterboxed in 720x1280): each group's first word or two in big
+  pale-yellow Gloock hanging from the picture's top edge into the bar above
+  it, behind the people in the shot; the rest in small Gloock centred under
+  the picture's bottom edge.
 
-Captions appear in ONE place; there is no subtitle line.
+Billboard's and Skyline's captions appear in one place, with no subtitle line;
+Horizon's small words sit in their own line under the picture.
 
 A style is configuration, not code. ``BackgroundCardStyle`` combines
 independent parts that a template selects (``CaptionTemplateSpec.background_card``):
@@ -100,6 +107,16 @@ class CardLayout:
     # anchor (no head anchoring). None: centred ``max_width_ratio``.
     landscape_left_ratio: float | None = None
     landscape_max_width_ratio: float | None = None
+    # Hang the type from the picture's top edge (``picture_band``: the frame
+    # without letterbox bars): its ascender line sits this share of the frame
+    # width above that edge, but at least ``top_margin_ratio`` below the frame
+    # top, so with no bars it starts inside the frame. The type spans the
+    # column; ``max_height_ratio`` caps its ascender height as a share of the
+    # picture height. None: ``anchor_ratio`` or the head line places it.
+    picture_rise_ratio: float | None = None
+    # Hanging type needing a font smaller than this share of the frame width
+    # does not fit on top; its words go on the trailing small line instead.
+    min_font_ratio: float | None = None
 
     def column(self, video) -> tuple[float, float]:
         """(left edge, width) of the type as shares of the frame width."""
@@ -156,7 +173,8 @@ class HeadlinePick:
 
 @dataclass(frozen=True)
 class LeadInText:
-    """Small opening words above the big type, in front of the speaker."""
+    """Small words in front of the speaker: a group's opening words above the
+    big type or, when ``trailing``, its closing words centred under the picture."""
 
     font_key: str
     color: str
@@ -168,12 +186,52 @@ class LeadInText:
     shadow_alpha: int = 0
     shadow_offset_em: float = 0.
     shadow_blur_em: float = 0.
+    # Trailing: the group's big words come first and these words close it.
+    # ``height_ratio`` and ``gap_ratio`` are then shares of the frame width
+    # (the picture's own scale in a letterbox) and the baseline sits ``gap_ratio``
+    # below the picture's bottom edge, at most ``bottom_margin_ratio`` of the
+    # height from the frame bottom.
+    trailing: bool = False
+    bottom_margin_ratio: float = .08
+    word_space_em: float | None = None  # gap between words; None: the font's space, tracked
 
     def ratios(self, video) -> tuple[float, float]:
-        """(font size, gap) as shares of this frame's height."""
-        if video.height > video.width:
+        """(font size, gap) as shares of this frame's height (width when ``trailing``)."""
+        if self.trailing or video.height > video.width:
             return self.height_ratio, self.gap_ratio
         return (self.landscape_height_ratio or self.height_ratio, self.landscape_gap_ratio or self.gap_ratio)
+
+    def unscaled_px(self, video) -> float:
+        return (video.width if self.trailing else video.height) * self.ratios(video)[0]
+
+    def font_px(self, video) -> int:
+        return max(8, round(self.unscaled_px(video)))
+
+
+@dataclass(frozen=True)
+class AdaptiveCards:
+    """Readable, steady cards: longer holds, and placement that answers the people in the shot.
+
+    Short cards merge so each stays on longer. In landscape every card sits on
+    one top line at one size per block, opposite a single person (centred for
+    none or several) and reaching about one letter into them, so the person
+    cuts the card without hiding its words. In portrait a card takes up to two
+    lines above the head, its bottom just behind the hair."""
+
+    min_hold_seconds: float = .6
+    max_words: int = 3
+    portrait_min_font_ratio: float = 100 / 720  # merged portrait type, share of the width
+    portrait_tuck_share: float = .12  # share of the card behind the head
+    top_line_ratio: float = .11  # landscape card top, share of the height
+    max_card_height_ratio: float = .2
+    min_font_height_ratio: float = .15
+    occupied_share: float = .15  # a column belongs to a person above this cover of the card's band
+    min_person_width_ratio: float = .04
+    edge_margin_ratio: float = .02
+    deadband_ratio: float = .06  # a person this near the middle keeps the shot's side
+    steady_ratio: float = .03  # a person's edge moving less than this leaves the card alone
+    min_side_room_ratio: float = .25  # less space than this beside the person: centre instead
+    cut_letters: float = .75  # how far the card reaches into the person, in average letter widths
 
 
 @dataclass(frozen=True)
@@ -198,6 +256,13 @@ class BackgroundCardStyle:
     # None: every block is on cards. Otherwise only the picked blocks are,
     # one card each with the whole block, and the rest keep their captions.
     headlines: HeadlinePick | None = None
+    # With a trailing small line: big words the person would hide more than
+    # this share of (a word's ink box, median of the samples while it shows)
+    # cannot be shown fully on top, so the group goes on the small line.
+    # Words that stay on top always stay behind the person.
+    max_word_cover: float | None = None
+    # Longer holds and person-aware placement; None keeps ``layout`` as is.
+    adaptive: AdaptiveCards | None = None
 
 
 # VEED's lime card, measured frame by frame on its two exports. Landscape
@@ -208,7 +273,13 @@ BILLBOARD = BackgroundCardStyle(
     font_key="library_inter_static_inter_28pt_mediumitalic", tracking_em=-.07, text_color="#161616", card_color="#95FE1A",
     layout=CardLayout(max_width_ratio=.775, max_height_ratio=.524, anchor_ratio=.111 + .2 * .524,
                       portrait_max_height_ratio=.165, portrait_anchor_ratio=.194, head_tuck_share=.2),
-    motion=CardMotion())
+    # The founder could not read one-word cards behind a 0.28 s entry, so cards
+    # hold longer, and the wipe starts at once and takes long enough to see.
+    motion=CardMotion(delay_seconds=0., wipe_seconds=.2), adaptive=AdaptiveCards())
+
+# The original look, before the readability revision: one- or two-word cards,
+# head-anchored, with VEED's delayed wipe.
+BILLBOARD_CLASSIC = replace(BILLBOARD, motion=CardMotion(), adaptive=None)
 
 # VEED's lime words (solo podcast, 720x1280): Anton-like capitals left-aligned
 # at x 10.5-87%, ink top at 18.9% of the height, the tallest ("ME,") 20.4% of
@@ -238,6 +309,32 @@ SKYLINE = BackgroundCardStyle(
                        # the big ink top. VEED's white words carry a soft shade.
                        landscape_height_ratio=.091, landscape_gap_ratio=.043,
                        shadow_alpha=150, shadow_offset_em=.05, shadow_blur_em=.08))
+
+# VEED's pale-yellow serif words (extreme_sports_adrenaline_montage letterboxed
+# in 720x1280, picture rows 370-909), measured frame by frame: Gloock tracked
+# -0.06 em (the predicted ink heights match within 3%), #FDF594. The big group
+# spans x 64-655 (82% of the width, left-aligned) with its ascender line at
+# y 313, 57 px (7.9% of the width) above the picture; its words cut in at their
+# onsets. Its largest group ("and a") is about 248 px: an ascender 36% of the
+# picture height, the cap that keeps one short word from filling the picture.
+# Its smallest top group is 128 px; "running like" and "towards our" (114-115 px
+# to fit) go on the small line instead, hence the 120 px floor.
+# The small words (Gloock 87 px: 12.1% of the width, tracked as the big ones,
+# words 0.26 em apart) are centred with their baseline 50 px (6.9%) under the
+# picture, so only ascenders reach in.
+HORIZON = BackgroundCardStyle(
+    font_key="library_gloock_gloock_regular", tracking_em=-.06, text_color="#FDF594", card_color=None,
+    layout=CardLayout(max_width_ratio=.82, max_height_ratio=.36, anchor_ratio=0.,
+                      portrait_max_height_ratio=.36, portrait_anchor_ratio=0.,
+                      anchor_share=0., ink_fill=1., pad_x_em=0., align="left", picture_rise_ratio=.079,
+                      min_font_ratio=120 / 720),
+    motion=CardMotion(kind="settle", settle_seconds=1 / 30, settle_em=0., fade_share=0.),
+    text_case="as_spoken",
+    # Hair crossing a word stays at or under a third (Tom Holland interview,
+    # solo podcast); words lost behind a body reach .7-.9 (Real Steel).
+    max_word_cover=.35,
+    lead_in=LeadInText(font_key="library_gloock_gloock_regular", color="#FDF594",
+                       height_ratio=.121, gap_ratio=.069, trailing=True, word_space_em=.26))
 
 # Behind headline: a Spider-Man fan edit, measured frame by frame.
 ECLIPSE = BackgroundCardStyle(
@@ -313,13 +410,16 @@ def _cased(text: str, card: BackgroundCardStyle) -> str:
     return text.lower() if card.text_case == "lower" else text.upper() if card.text_case == "upper" else text
 
 
-def choose_cards(plans, states, card: BackgroundCardStyle) -> list[CardChoice]:
+def choose_cards(plans, states, card: BackgroundCardStyle, fits_on_top=None) -> list[CardChoice]:
     """Every word of every block on a card: consecutive cards from each word's onset.
 
     A block's first card starts when the block is shown, its last ends with it;
     each other card holds until the next card's first word is spoken. With a
     lead-in, a block is split the same way into VEED's groups
     (``lead_in_split``): a short small phrase, then its last word or two big.
+    ``fits_on_top(words, end)`` (trailing small lines): big words that fail it
+    become a group of their own on the small line, and the next group starts
+    after them.
     """
     starts = [plan.caption.start for plan in plans] + [float("inf")]
     choices = []
@@ -329,10 +429,17 @@ def choose_cards(plans, states, card: BackgroundCardStyle) -> list[CardChoice]:
         if not shown or not words:
             continue
         block_start, block_end = min(s.start for s in shown), max(s.end for s in shown)
-        groups, index = [], 0
+        groups, down, index = [], set(), 0
         while index < len(words):
             if card.lead_in is not None:
-                count = sum(lead_in_split([w.text for w in words[index:]]))
+                split = trailing_split if card.lead_in.trailing else lead_in_split
+                texts = [w.text for w in words[index:]]
+                count = sum(split(texts))
+                if fits_on_top is not None and card.lead_in.trailing:
+                    big = split(texts)[0]
+                    if not fits_on_top(words[index:index + big], words[index + count - 1].end):
+                        count = big
+                        down.add(len(groups))
             else:
                 count = card_head([w.text for w in words[index:]], card.layout.max_words)
             groups.append(words[index:index + count])
@@ -340,11 +447,11 @@ def choose_cards(plans, states, card: BackgroundCardStyle) -> list[CardChoice]:
         onsets = [max(block_start, g[0].start) for g in groups]
         onsets[0] = block_start
         ends = onsets[1:] + [block_end]
-        for group, start, end in zip(groups, onsets, ends):
+        for number, (group, start, end) in enumerate(zip(groups, onsets, ends)):
             if end - start <= 1e-6:
                 continue
             if card.lead_in is not None:
-                choices.append(_lead_in_card(ci, group, start, end, card))
+                choices.append(_lead_in_card(ci, group, start, end, card, number in down))
                 continue
             text = " ".join(w.text.strip() for w in group)
             choices.append(CardChoice(ci, _cased(text, card), start, end))
@@ -438,25 +545,47 @@ _SENTENCE_END = (".", "?", "!", "…")
 LEAD_IN_GROUP_WORDS = 4
 
 
+def _group_size(texts: list[str]) -> int:
+    """Words in the next group: up to ``LEAD_IN_GROUP_WORDS``, ending after a sentence end."""
+    count = 0
+    for count, text in enumerate(texts[:LEAD_IN_GROUP_WORDS], 1):
+        if text.strip().endswith(_SENTENCE_END):
+            break
+    return count
+
+
 def lead_in_split(texts: list[str]) -> tuple[int, int]:
     """(lead-in, big) word counts of the next group, as in VEED's lime words
     (montage and podcast): up to four words, ending after a sentence end;
     the last two big when there are three or more, else the last one ("We got"
     + "ONE SHOT", "has" + "A NEGATIVE", "You" + "KNOW", "CONNOTATION.")."""
-    count = 0
-    for count, text in enumerate(texts[:LEAD_IN_GROUP_WORDS], 1):
-        if text.strip().endswith(_SENTENCE_END):
-            break
+    count = _group_size(texts)
     big = 2 if count >= 3 else min(count, 1)
     return count - big, big
 
 
-def _lead_in_card(ci, words, start, end, card: BackgroundCardStyle) -> CardChoice:
-    lead_count, _ = lead_in_split([w.text for w in words])
-    lead, head = words[:lead_count], words[lead_count:]
+def trailing_split(texts: list[str]) -> tuple[int, int]:
+    """(big, small) word counts of the next group, as in VEED's yellow serif
+    words (montage): up to four words, ending after a sentence end; the first
+    two big when there are three or more, else the first one ("We got" +
+    "one shot", "the crazy" + "one?", "wildest" + "dreams?", "Good.")."""
+    count = _group_size(texts)
+    big = 2 if count >= 3 else min(count, 1)
+    return big, count - big
+
+
+def _lead_in_card(ci, words, start, end, card: BackgroundCardStyle, down: bool = False) -> CardChoice:
+    if down:
+        head, lead = [], words
+    elif card.lead_in.trailing:
+        big_count, _ = trailing_split([w.text for w in words])
+        head, lead = words[:big_count], words[big_count:]
+    else:
+        lead_count, _ = lead_in_split([w.text for w in words])
+        lead, head = words[:lead_count], words[lead_count:]
     onsets = [min(end, max(start, w.start)) for w in head]
     lead_onsets = [min(end, max(start, w.start)) for w in lead]
-    if lead_onsets:
+    if lead_onsets and (down or not card.lead_in.trailing):
         lead_onsets[0] = start
     else:
         onsets[0] = start
@@ -472,6 +601,7 @@ class CardGeometry:
     card: tuple[int, int, int, int]  # x0, y0, x1, y1
     baselines: tuple[int, ...] = ()  # per word on multi-line cards; empty: all on ``baseline``
     scale_x: float = 1.  # horizontal stretch of every word (``CardLayout.stretch_to_width``)
+    picture: tuple[int, int] | None = None  # (top, bottom) rows the type hangs from; None: the frame
 
 
 def head_line(head_top: float | None, video, card: BackgroundCardStyle) -> tuple[float, float] | None:
@@ -523,6 +653,62 @@ def shot_head_tops(analyses) -> list[tuple[float, float | None]]:
     return result
 
 
+def picture_band(analyses, video) -> tuple[int, int]:
+    """(top, bottom) rows of the picture in the frame, without letterbox bars.
+
+    A bar row is dark (``LETTERBOX_MAX``) in every analysed frame; only bars
+    touching the top or bottom edge count. Without analyses, or with no bars,
+    the picture is the whole frame."""
+    import numpy as np
+    from magic_hour_subtitles._3_creative.palette.scene_accent import LETTERBOX_MAX
+    maps = [np.asarray(m) for a in analyses
+            if (m := a.text_gray_map if a.text_gray_map is not None else a.gray_map) is not None]
+    maps = [m for m in maps if m.ndim == 2 and m.size]
+    if not maps or len({m.shape for m in maps}) != 1:
+        return 0, video.height
+    lit = np.flatnonzero(np.max([m.max(axis=1) for m in maps], axis=0) > LETTERBOX_MAX)
+    if not lit.size:
+        return 0, video.height
+    rows = maps[0].shape[0]
+    return round(lit[0] * video.height / rows), round((lit[-1] + 1) * video.height / rows)
+
+
+def _word_cover(text, slot, start, end, geometry, video, analyses, card) -> float:
+    """Median share of a big word's ink box the person hides while it shows."""
+    import numpy as np
+    from magic_hour_subtitles._3_creative.typography.typography import measure_text
+    run = measure_text(card_font_path(card), geometry.font_px, text, card.tracking_em)
+    left = slot - (min(0, run.bbox[0]) + max(run.advance, run.bbox[2])) / 2 + run.bbox[0]
+    right = left + run.bbox[2] - run.bbox[0]
+    top, bottom = geometry.baseline + run.bbox[1], geometry.baseline + run.bbox[3]
+    samples = ([a for a in analyses if start <= a.timestamp < end]
+               or [min(analyses, key=lambda a: abs(a.timestamp - start))])
+    shares = []
+    for analysis in samples:
+        person = None if analysis.person_map is None else np.asarray(analysis.person_map)
+        if person is None or not person.size:
+            continue
+        x_scale, y_scale = analysis.map_width / video.width, analysis.map_height / video.height
+        patch = person[max(0, int(top * y_scale)):ceil(bottom * y_scale),
+                       max(0, int(left * x_scale)):ceil(right * x_scale)]
+        maximum = 255. if np.issubdtype(person.dtype, np.integer) else 1.
+        if patch.size:
+            shares.append(float((patch >= maximum * .5).mean()))
+    return float(np.median(shares)) if shares else 0.
+
+
+def _fits_on_top(words, end, video, analyses, card: BackgroundCardStyle, picture) -> bool:
+    """Whether big ``words`` can show fully on top: large enough, and not lost behind the person."""
+    text = _cased(" ".join(w.text.strip() for w in words), card)
+    geometry = fit_card(text, video, card, None, picture)
+    if card.layout.min_font_ratio is not None and geometry.font_px < video.width * card.layout.min_font_ratio:
+        return False
+    if not analyses or not card.behind or card.max_word_cover is None:
+        return True
+    return all(_word_cover(placed, slot, word.start, end, geometry, video, analyses, card) <= card.max_word_cover
+               for (placed, slot), word in zip(geometry.words, words))
+
+
 def _head_top_at(time: float, tops: list[tuple[float, float | None]]) -> float | None:
     current = tops[0][1] if tops else None
     for start, top in tops:
@@ -531,12 +717,18 @@ def _head_top_at(time: float, tops: list[tuple[float, float | None]]) -> float |
     return current
 
 
-def fit_card(text, video, card: BackgroundCardStyle, head_top: float | None = None) -> CardGeometry:
+def fit_card(text, video, card: BackgroundCardStyle, head_top: float | None = None,
+             picture: tuple[int, int] | None = None) -> CardGeometry:
     """Text spans the card width; the card height follows the type, capped.
 
     ``head_top`` (share of the height) places the card from the person's head
-    (``head_line``) instead of the fixed anchor."""
+    (``head_line``) instead of the fixed anchor; ``picture`` (``picture_band``)
+    is the edge ``CardLayout.picture_rise_ratio`` type hangs from."""
     layout = card.layout
+    if layout.picture_rise_ratio is not None:
+        if not text:  # every word of the group is on the small line
+            return CardGeometry(0, (), 0, (0, 0, 0, 0), picture=picture or (0, video.height))
+        return _fit_hanging(text, video, card, picture or (0, video.height))
     if layout.max_lines > 1:
         return _fit_lines(text, video, card, head_top)
     portrait = video.height > video.width
@@ -565,15 +757,42 @@ def fit_card(text, video, card: BackgroundCardStyle, head_top: float | None = No
     # Ink centred vertically in the card.
     baseline = round(y0 + height / 2 - (bbox[1] + bbox[3]) / 2)
     origin = x0 + pad - bbox[0]
-    # Renderer: draw origin = slot - (min(0,bbox0) + max(advance,bbox2)) / 2.
-    words = tuple((word, round(origin + x + (min(0, run.bbox[0]) + max(run.advance, run.bbox[2])) / 2))
-                  for word, run, x in runs)
+    words = tuple((word, _word_slot(origin, x, run)) for word, run, x in runs)
     stretch = max(1., video.width * layout.max_width_ratio / width) if layout.stretch_to_width else 1.
     if stretch > 1.:
         centre = x0 + width / 2
         words = tuple((word, round(centre + (slot - centre) * stretch)) for word, slot in words)
         x0, width = round(centre - width * stretch / 2), round(width * stretch)
     return CardGeometry(size, words, baseline, (x0, y0, x0 + width, y0 + height), scale_x=stretch)
+
+
+def _fit_hanging(text, video, card: BackgroundCardStyle, picture: tuple[int, int]) -> CardGeometry:
+    """One line spanning the column, its ascender line ``picture_rise_ratio``
+    of the width above the picture (``CardLayout.picture_rise_ratio``).
+
+    The ascender line is the top of an "l", so a group's line and size depend
+    only on its full text: words revealed one by one never move."""
+    from magic_hour_subtitles._3_creative.typography.typography import measure_text
+    layout = card.layout
+    path = card_font_path(card)
+    ascender = -measure_text(path, 1000, "l", card.tracking_em).bbox[1] / 1000
+    _, bbox = _card_line(path, 1000, text, card.tracking_em, layout.word_space_em)
+    left, room = layout.column(video)
+    size = max(8, int(min(video.width * room / ((bbox[2] - bbox[0]) / 1000),
+                          (picture[1] - picture[0]) * layout.max_height_ratio / ascender)))
+    line = max(video.height * layout.top_margin_ratio, picture[0] - video.width * layout.picture_rise_ratio)
+    baseline = round(line + ascender * size)
+    runs, bbox = _card_line(path, size, text, card.tracking_em, layout.word_space_em)
+    x0 = round(video.width * left)
+    origin = x0 - bbox[0]
+    words = tuple((word, _word_slot(origin, x, run)) for word, run, x in runs)
+    card_box = (x0, round(baseline + bbox[1]), x0 + round(bbox[2] - bbox[0]), round(baseline + bbox[3]))
+    return CardGeometry(size, words, baseline, card_box, picture=picture)
+
+
+def _word_slot(origin, x, run) -> int:
+    """Renderer convention: draw origin = slot - (min(0, bbox0) + max(advance, bbox2)) / 2."""
+    return round(origin + x + (min(0, run.bbox[0]) + max(run.advance, run.bbox[2])) / 2)
 
 
 def _line_splits(count: int, lines: int):
@@ -622,7 +841,7 @@ def _fit_lines(text, video, card: BackgroundCardStyle, head_top: float | None) -
               else round((video.width - width) / 2))
         origin, baseline = x0 - bbox[0], round(y - bbox[1])
         for word, run, x in runs:
-            placed.append((word, round(origin + x + (min(0, run.bbox[0]) + max(run.advance, run.bbox[2])) / 2)))
+            placed.append((word, _word_slot(origin, x, run)))
             baselines.append(baseline)
         left, right = min(left, x0), max(right, x0 + width)
         y += round(bbox[3] - bbox[1]) + gap
@@ -666,6 +885,189 @@ def wipe_rectangles(geometry: CardGeometry, video, fps: float, motion: CardMotio
         t += frame
 
 
+def _type_band(card: BackgroundCardStyle, size: int) -> tuple[float, float]:
+    """(top, bottom) of the type's fixed band: capitals to descenders, whatever the letters."""
+    _, bbox = _card_line(card_font_path(card), size, "Hgp", card.tracking_em)
+    return bbox[1], bbox[3]
+
+
+def _landscape_size(text, video, card: BackgroundCardStyle, room: float) -> int:
+    """The largest size that fits ``room`` px wide within the card height limit."""
+    _, bbox = _card_line(card_font_path(card), 1000, text, card.tracking_em, card.layout.word_space_em)
+    top, bottom = _type_band(card, 1000)
+    return max(8, int(min(room / ((bbox[2] - bbox[0]) / 1000 + 2 * card.layout.pad_x_em),
+                          video.height * card.adaptive.max_card_height_ratio / ((bottom - top) / 1000))))
+
+
+def _people_in_band(start, end, video, analyses, adaptive: AdaptiveCards) -> tuple[int, float, float]:
+    """(people, left edge px, right edge px) in the landscape card band over a block."""
+    import numpy as np
+    samples = ([a for a in analyses if start <= a.timestamp < end]
+               or [min(analyses, key=lambda a: abs(a.timestamp - start))])
+    counts, lefts, rights, faces = [], [], [], []
+    for analysis in samples:
+        if analysis.person_map is None:
+            continue
+        person = np.asarray(analysis.person_map)
+        person = person >= (255. if np.issubdtype(person.dtype, np.integer) else 1.) * .5
+        top = int(adaptive.top_line_ratio * analysis.map_height)
+        bottom = ceil((adaptive.top_line_ratio + adaptive.max_card_height_ratio) * analysis.map_height)
+        occupied = person[top:bottom].mean(axis=0) > adaptive.occupied_share
+        scale = video.width / len(occupied)
+        runs, begin = [], None
+        for column, taken in enumerate([*occupied, False]):
+            if taken and begin is None:
+                begin = column
+            elif not taken and begin is not None:
+                if (column - begin) * scale >= adaptive.min_person_width_ratio * video.width:
+                    runs.append((begin * scale, column * scale))
+                begin = None
+        counts.append(len(runs))
+        faces.append(len(analysis.face_boxes or ()))
+        if runs:
+            lefts.append(runs[0][0])
+            rights.append(runs[-1][1])
+    if not lefts:
+        return 0, 0., 0.
+    return (max(int(np.median(counts)), 2 if np.median(faces) >= 2 else 0),
+            float(np.median(lefts)), float(np.median(rights)))
+
+
+@dataclass(frozen=True)
+class _CardLane:
+    side: str  # "left", "right" or "centre"
+    edge: float  # the person's edge the card reaches to, px
+    room: float  # px the card may span
+
+
+def _card_lanes(choices, video, analyses, card: BackgroundCardStyle) -> dict[int, _CardLane]:
+    """Per block, the card opposite one person and centred otherwise.
+
+    A person near the middle keeps the shot's current side, and a small
+    change of their edge keeps the card where it is."""
+    adaptive = card.adaptive
+    centred = _CardLane("centre", video.width / 2, video.width * card.layout.max_width_ratio)
+    blocks: dict[int, list[float]] = {}
+    for choice in choices:
+        block = blocks.setdefault(choice.caption_index, [choice.start, choice.end])
+        block[1] = max(block[1], choice.end)
+    lanes, previous, previous_shot = {}, centred, None
+    for index, (start, end) in sorted(blocks.items()):
+        lane = centred
+        shot = sum(a.scene_cut and a.timestamp <= start + 1e-6 for a in analyses)
+        people, left, right = _people_in_band(start, end, video, analyses, adaptive) if analyses else (0, 0., 0.)
+        if people == 1:
+            same_shot = shot == previous_shot and previous.side != "centre"
+            middle = (left + right) / 2
+            if same_shot and abs(middle - video.width / 2) < adaptive.deadband_ratio * video.width:
+                side = previous.side
+            else:
+                side = "left" if middle >= video.width / 2 else "right"
+            edge = left if side == "left" else right
+            if same_shot and side == previous.side and abs(edge - previous.edge) < adaptive.steady_ratio * video.width:
+                edge = previous.edge
+            margin = adaptive.edge_margin_ratio * video.width
+            room = edge - margin if side == "left" else video.width - margin - edge
+            if room >= adaptive.min_side_room_ratio * video.width:
+                lane = _CardLane(side, edge, min(room, centred.room))
+        lanes[index] = lane
+        previous, previous_shot = lane, shot
+    return lanes
+
+
+def _landscape_card(text, video, card: BackgroundCardStyle, size: int, lane: _CardLane) -> CardGeometry:
+    """One line on the fixed top line, reaching about one letter into the person."""
+    adaptive = card.adaptive
+    runs, bbox = _card_line(card_font_path(card), size, text, card.tracking_em, card.layout.word_space_em)
+    top, bottom = _type_band(card, size)
+    pad = ceil(size * card.layout.pad_x_em)
+    width = round(bbox[2] - bbox[0]) + 2 * pad
+    cut = adaptive.cut_letters * (bbox[2] - bbox[0]) / max(1, len(text.replace(" ", "")))
+    x0 = (round(lane.edge + cut) - width if lane.side == "left"
+          else round(lane.edge - cut) if lane.side == "right"
+          else round((video.width - width) / 2))
+    margin = round(adaptive.edge_margin_ratio * video.width)
+    x0 = max(margin, min(video.width - margin - width, x0))
+    y0 = round(video.height * adaptive.top_line_ratio)
+    origin = x0 + pad - bbox[0]
+    return CardGeometry(size, tuple((word, _word_slot(origin, x, run)) for word, run, x in runs), round(y0 - top),
+                        (x0, y0, x0 + width, y0 + round(bottom - top)))
+
+
+def _portrait_card(text, video, card: BackgroundCardStyle, head_top: float | None) -> CardGeometry:
+    """Up to two balanced lines, the head cutting the bottom of the card a little."""
+    layout, adaptive = card.layout, card.adaptive
+    if len(text.split()) < 2:
+        return fit_card(text, video, card, head_top)
+    room = head_top - layout.top_margin_ratio if head_top is not None else 2 * layout.portrait_max_height_ratio
+    line_cap = min(layout.portrait_max_height_ratio, room / 2.3)
+    if line_cap < .04:
+        return fit_card(text, video, card, head_top)
+    two = replace(card, layout=replace(layout, max_lines=2, portrait_max_height_ratio=line_cap))
+    geometry = _fit_lines(text, video, two, None)
+    x0, y0, x1, y1 = geometry.card
+    pad = round(geometry.font_px * .08)
+    height = y1 - y0 + 2 * pad
+    top = (round(head_top * video.height + adaptive.portrait_tuck_share * height) - height if head_top is not None
+           else round(video.height * layout.portrait_anchor_ratio - layout.anchor_share * height))
+    top = max(round(video.height * layout.top_margin_ratio), top)
+    shift = top + pad - y0
+    return replace(geometry, baseline=geometry.baseline + shift, baselines=tuple(b + shift for b in geometry.baselines),
+                   card=(x0 - pad, top, x1 + pad, top + height))
+
+
+def _merge_short_cards(choices, can_join, min_hold: float) -> list[CardChoice]:
+    """Within a block, a card held under ``min_hold`` takes its neighbour while ``can_join`` allows it."""
+    def joined(first, second):
+        return replace(first, text=f"{first.text} {second.text}", end=second.end)
+
+    forward = []
+    for choice in choices:
+        if forward and forward[-1].end - forward[-1].start < min_hold and can_join(forward[-1], choice):
+            forward[-1] = joined(forward[-1], choice)
+        else:
+            forward.append(choice)
+    result = []
+    for choice in forward:
+        if result and choice.end - choice.start < min_hold and can_join(result[-1], choice):
+            result[-1] = joined(result[-1], choice)
+        else:
+            result.append(choice)
+    return result
+
+
+def _adapted_cards(choices, video, analyses, card: BackgroundCardStyle):
+    """(cards merged for reading time, place(choice, head top) -> geometry, block sides)."""
+    adaptive = card.adaptive
+    analyses = sorted(analyses, key=lambda a: a.timestamp)
+
+    def joins(first, second, large_enough):
+        text = f"{first.text} {second.text}"
+        return (first.caption_index == second.caption_index and len(text.split()) <= adaptive.max_words
+                and large_enough(text, first.caption_index))
+
+    if video.height > video.width:
+        def portrait_large(text, _):
+            return _portrait_card(text, video, card, None).font_px >= video.width * adaptive.portrait_min_font_ratio
+        merged = _merge_short_cards(choices, lambda a, b: joins(a, b, portrait_large), adaptive.min_hold_seconds)
+        return merged, (lambda choice, head_top: _portrait_card(choice.text, video, card, head_top)), {}
+    lanes = _card_lanes(choices, video, analyses, card)
+
+    def landscape_large(text, index):
+        return _landscape_size(text, video, card, lanes[index].room) >= adaptive.min_font_height_ratio * video.height
+    merged = _merge_short_cards(choices, lambda a, b: joins(a, b, landscape_large), adaptive.min_hold_seconds)
+    sizes: dict[int, int] = {}
+    for choice in merged:  # every card of a block shares its smallest size
+        own = _landscape_size(choice.text, video, card, lanes[choice.caption_index].room)
+        sizes[choice.caption_index] = min(sizes.get(choice.caption_index, own), own)
+    floor = max(8, round(adaptive.min_font_height_ratio * video.height))
+
+    def place(choice, _):
+        return _landscape_card(choice.text, video, card, max(floor, sizes[choice.caption_index]),
+                               lanes[choice.caption_index])
+    return merged, place, {index: lane.side for index, lane in lanes.items()}
+
+
 def plan_keyword_cards(states, plans, video, analyses, style, card: BackgroundCardStyle = BILLBOARD,
                        music_beats=()):
     """Put every caption on cards behind the speaker; return states, compositor, records.
@@ -674,8 +1076,16 @@ def plan_keyword_cards(states, plans, video, analyses, style, card: BackgroundCa
     from bisect import bisect_right
     from magic_hour_subtitles._3_creative.placement.occlusion_policy import MAX_DROPOUT_FRAMES
     tops = shot_head_tops(analyses)
+    picture = picture_band(analyses, video) if card.layout.picture_rise_ratio is not None else None
+    fits = None
+    if card.lead_in is not None and card.lead_in.trailing:
+        def fits(words, end):
+            return _fits_on_top(words, end, video, analyses, card, picture)
     choices = (pick_headlines(plans, states, card, analyses, music_beats) if card.headlines
-               else choose_cards(plans, states, card))
+               else choose_cards(plans, states, card, fits))
+    place, sides = None, {}
+    if card.adaptive is not None:
+        choices, place, sides = _adapted_cards(choices, video, analyses, card)
     # One place only: a carded block's caption words are replaced by its cards
     # (every block, unless the style picks headlines).
     starts = [plan.caption.start - 1e-6 for plan in plans]
@@ -693,7 +1103,7 @@ def plan_keyword_cards(states, plans, video, analyses, style, card: BackgroundCa
     cards, records = [], []
     for choice in choices:
         head_top = _head_top_at(choice.start, tops)
-        geometry = fit_card(choice.text, video, card, head_top)
+        geometry = place(choice, head_top) if place else fit_card(choice.text, video, card, head_top, picture)
         cards.append((choice, geometry, behind))
         record = dict(text=choice.text, caption_index=choice.caption_index,
             start=round(choice.start, 3), end=round(choice.end, 3), font_px=geometry.font_px,
@@ -701,8 +1111,12 @@ def plan_keyword_cards(states, plans, video, analyses, style, card: BackgroundCa
         if head_top is not None and (card.layout.head_offset_ratio is not None
                                      or head_line(head_top, video, card) is not None):
             record["head_top"] = round(head_top, 4)
+        if choice.caption_index in sides:
+            record["side"] = sides[choice.caption_index]
         if choice.lead:
             record["lead"] = " ".join(text for text, _ in choice.lead)
+        if geometry.picture is not None:
+            record["picture"] = list(geometry.picture)
         if card.headlines and card.headlines.beat_scoring:
             record["beat_score"] = choice.score
         records.append(record)
@@ -735,16 +1149,18 @@ def _fit_caption_words(state, style, video, width_ratio: float, strip_punctuatio
 
 
 def fit_lead_in(choice: CardChoice, geometry: CardGeometry, video, card: BackgroundCardStyle):
-    """(word, slot x, font px) per lead-in word, left-aligned with the big type above its ink."""
+    """(word, slot x, font px) per lead-in word: left-aligned with the big type
+    above its ink or, when trailing, the whole line centred on the frame."""
     from magic_hour_subtitles._3_creative.typography.typography import FONT_REGISTRY, load_font, measure_text
     lead = card.lead_in
     path = str(FONT_REGISTRY[lead.font_key].path)
     texts = [text for text, _ in choice.lead]
-    size = max(8, round(video.height * lead.ratios(video)[0]))
+    size = lead.font_px(video)
     room = video.width * card.layout.column(video)[1]
 
     def layout(px):
-        space = load_font(path, px).getlength(" ") + px * card.tracking_em
+        space = (load_font(path, px).getlength(" ") + px * card.tracking_em if lead.word_space_em is None
+                 else px * lead.word_space_em)
         runs, x = [], 0.
         for text in texts:
             run = measure_text(path, px, text, card.tracking_em)
@@ -754,11 +1170,11 @@ def fit_lead_in(choice: CardChoice, geometry: CardGeometry, video, card: Backgro
 
     runs, width = layout(size)
     if width > room:
-        runs, _ = layout(max(8, int(size * room / width)))
         size = max(8, int(size * room / width))
-    origin = geometry.card[0] - runs[0][1].bbox[0]
-    return [(text, round(origin + x + (min(0, run.bbox[0]) + max(run.advance, run.bbox[2])) / 2), size)
-            for text, run, x in runs]
+        runs, width = layout(size)
+    origin = ((video.width - width) / 2 - min(x + run.bbox[0] for _, run, x in runs) if lead.trailing
+              else geometry.card[0] - runs[0][1].bbox[0])
+    return [(text, _word_slot(origin, x, run), size) for text, run, x in runs]
 
 
 def _card_words(choice: CardChoice, geometry: CardGeometry, card: BackgroundCardStyle,
@@ -775,8 +1191,14 @@ def _card_words(choice: CardChoice, geometry: CardGeometry, card: BackgroundCard
         for (text, x), y in zip(geometry.words, baselines)]
     if choice.lead:
         from magic_hour_subtitles._3_creative.typography.typography import FONT_REGISTRY
-        baseline = geometry.card[1] - round(video.height * card.lead_in.ratios(video)[1])
-        path = str(FONT_REGISTRY[card.lead_in.font_key].path)
+        lead = card.lead_in
+        if lead.trailing:
+            bottom = (geometry.picture or (0, video.height))[1]
+            baseline = min(bottom + round(video.width * lead.gap_ratio),
+                           video.height - round(video.height * lead.bottom_margin_ratio))
+        else:
+            baseline = geometry.card[1] - round(video.height * lead.ratios(video)[1])
+        path = str(FONT_REGISTRY[lead.font_key].path)
         words += [RenderedWord(text=text, x=x, y=baseline, scale=px / font_size,
             font_role=FontRole.HIGHLIGHT, asr_start=onset, asr_end=choice.end,
             raw_start=onset, raw_end=choice.end, aligned_start=onset,
@@ -899,7 +1321,7 @@ def _splice_cards(states, cards, card, style, video, fps):
         lead = card.lead_in
         if choice.lead and lead.shadow_alpha:
             # Shaded lead-in words leave the flat card pass; the big words stay flat.
-            px = video.height * lead.ratios(video)[0]
+            px = lead.unscaled_px(video)
             state_style = replace(card_style, shadow_alpha=lead.shadow_alpha,
                                   shadow_offset=max(1, round(lead.shadow_offset_em * px)),
                                   shadow_blur=round(lead.shadow_blur_em * px, 2))

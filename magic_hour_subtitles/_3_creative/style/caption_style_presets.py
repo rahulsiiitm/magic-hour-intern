@@ -36,8 +36,12 @@ class CaptionStylePresetName(str, Enum):
     PASTOR = "pastor"
     BILLBOARD = "billboard"
     SKYLINE = "skyline"
+    HORIZON = "horizon"
     ECLIPSE = "eclipse"
     OVERDRIVE = "overdrive"
+    SWATCH = "swatch"
+    CARET = "caret"
+    BILLBOARD_CLASSIC = "billboard_classic"
 
 
 class AnimationPolicy(str, Enum):
@@ -90,6 +94,7 @@ class CaptionStylePreset:
     shadow_under_glow: bool = False
     smart_punctuation: bool = False
     remove_trailing_punctuation: bool = False
+    title_case: bool = False  # StyleConfig.title_case
     # Readability device (visual_style_plan contrast policy). Large display
     # type reads at a 3:1 target with clean type (no stroke or optical core
     # glow) and never takes adaptive backing.
@@ -99,6 +104,8 @@ class CaptionStylePreset:
     no_edge_stroke: bool = False
     # Cloudy tint over the glyph fill (StyleConfig.fill_texture); None: flat.
     fill_texture: tuple[str, float] | None = None
+    glyph_tape: float = 0.  # StyleConfig.glyph_tape
+    decoration_grain: float = 0.  # StyleConfig.decoration_grain
     # The preset's authored shadow/glow layers are its readability device: no
     # adaptive shadow, edge or backing, so support never switches on per word.
     authored_readability: bool = False
@@ -401,6 +408,12 @@ CAPTION_STYLE_PRESETS[CaptionStylePresetName.SKYLINE] = replace(
     CAPTION_STYLE_PRESETS[CaptionStylePresetName.BILLBOARD], name=CaptionStylePresetName.SKYLINE,
     primary_font="library_anton_anton_regular", hero_font="library_anton_anton_regular", uppercase=True)
 
+# Horizon: Billboard's plain base in Gloock; the big and small words
+# (style.keyword_card_treatments) bring their own sizes and colour.
+CAPTION_STYLE_PRESETS[CaptionStylePresetName.HORIZON] = replace(
+    CAPTION_STYLE_PRESETS[CaptionStylePresetName.BILLBOARD], name=CaptionStylePresetName.HORIZON,
+    primary_font="library_gloock_gloock_regular", hero_font="library_gloock_gloock_regular")
+
 # Behind headline (experiment): small cyan-mottled capitals; punch lines go behind the speaker.
 CAPTION_STYLE_PRESETS[CaptionStylePresetName.ECLIPSE] = replace(
     CAPTION_STYLE_PRESETS[CaptionStylePresetName.SKYLINE], name=CaptionStylePresetName.ECLIPSE,
@@ -414,6 +427,28 @@ CAPTION_STYLE_PRESETS[CaptionStylePresetName.OVERDRIVE] = replace(
     uppercase=True, primary_tracking_em=0., highlight_tracking_em=0.,
     shadow_alpha=0, shadow_offset_ratio=0., shadow_blur_ratio=0., glow_enabled=False,
     haze_rgb=(0, 0, 0), haze_alpha=0, no_edge_stroke=True, authored_readability=True)
+
+# Swatch: chunky Londrina Solid letters cut from straight strips of tape
+# (glyph_tape) on grained per-word paper tags (style.word_tags,
+# decoration_grain). The tags are the readability device: no shadow, glow or
+# stroke.
+CAPTION_STYLE_PRESETS[CaptionStylePresetName.SWATCH] = replace(
+    CAPTION_STYLE_PRESETS[CaptionStylePresetName.BILLBOARD], name=CaptionStylePresetName.SWATCH,
+    primary_font="library_londrina_solid_londrinasolid_black",
+    hero_font="library_londrina_solid_londrinasolid_black",
+    uppercase=False, haze_rgb=(0, 0, 0), haze_alpha=0, no_edge_stroke=True, authored_readability=True,
+    remove_trailing_punctuation=True, title_case=True, glyph_tape=.9, decoration_grain=.12)
+
+# Caret: Normal's plain setup in Bricolage Grotesque; the typing pass
+# (style.typing_reveal) alternates its weights and draws the bar.
+CAPTION_STYLE_PRESETS[CaptionStylePresetName.CARET] = replace(
+    CAPTION_STYLE_PRESETS[CaptionStylePresetName.NORMAL_SUBTITLE], name=CaptionStylePresetName.CARET,
+    primary_font="library_bricolage_grotesque_static_bricolagegrotesque_14pt_medium",
+    hero_font="library_bricolage_grotesque_static_bricolagegrotesque_14pt_medium",
+    primary_tracking_em=0.)
+
+CAPTION_STYLE_PRESETS[CaptionStylePresetName.BILLBOARD_CLASSIC] = replace(
+    CAPTION_STYLE_PRESETS[CaptionStylePresetName.BILLBOARD], name=CaptionStylePresetName.BILLBOARD_CLASSIC)
 
 FONT_FAMILY_BY_KEY = {
     "akzidenz_grotesk_medium": "Akzidenz Grotesk",
@@ -622,7 +657,10 @@ def apply_caption_style_preset(
         shadow_under_glow=preset.shadow_under_glow,
         smart_punctuation=preset.smart_punctuation,
         remove_trailing_punctuation=preset.remove_trailing_punctuation,
+        title_case=preset.title_case,
         fill_texture=preset.fill_texture,
+        glyph_tape=preset.glyph_tape,
+        decoration_grain=preset.decoration_grain,
         **({} if preset.haze_rgb is None else dict(
             black_glow_enabled=preset.haze_alpha > 0, black_glow_color=preset.haze_rgb,
             black_glow_alpha=preset.haze_alpha, black_glow_blur_ratio=preset.haze_blur_ratio,

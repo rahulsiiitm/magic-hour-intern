@@ -149,6 +149,8 @@ class CaptionGeometry:
                 anchor_name in (RIGHT_MIDDLE, "middle-right", "bottom-right")
                 or "right" in anchor_name.lower()
             )
+            if self.composition_policy is not None and self.composition_policy.center_rows:
+                is_left_anchor = is_right_anchor = False
             is_center_anchor = not (is_left_anchor or is_right_anchor)
 
         normal_total = sum(self.font.getmetrics())
@@ -689,7 +691,10 @@ class CaptionGeometry:
         elif self.style_behavior.is_polished:
             top, bottom, padding = self._polished_vertical_bounds(plan)
             ink_height = bottom - top
-            line_height = ink_height + max(1, round(self.style.font_size * POLISHED_STYLE_DEFAULTS.line_gap_frac))
+            line_gap_multiplier = (self.composition_policy.line_gap_multiplier
+                                   if self.composition_policy is not None else 1.0)
+            line_height = ink_height + max(1, round(self.style.font_size * POLISHED_STYLE_DEFAULTS.line_gap_frac
+                                                    * line_gap_multiplier))
             block_height = ink_height + (len(lines) - 1) * line_height + 2 * padding
         line_widths = [
             self._resolved_row_width(row_index, line, plan, display_tokens)
@@ -950,6 +955,9 @@ class CaptionGeometry:
         if self.style.remove_trailing_punctuation:
             from .._3_creative.typography.display_text import remove_trailing_punctuation
             tokens = [replace(token, text=remove_trailing_punctuation(token.text)) for token in tokens]
+        if self.style.title_case:
+            from .._3_creative.typography.display_text import title_case_display_text
+            tokens = [replace(token, text=title_case_display_text(token.text)) for token in tokens]
         return tokens
 
     def _resolved_row_width(self, row_index, line, plan, display_tokens) -> float:

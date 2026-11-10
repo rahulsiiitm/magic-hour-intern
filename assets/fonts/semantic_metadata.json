@@ -84,6 +84,18 @@
     ],
     "cautions": "Stencil details need readable size"
   },
+  "Bricolage Grotesque": {
+    "category": "sans",
+    "tags": [
+      "friendly",
+      "contemporary",
+      "editorial"
+    ],
+    "recommended_roles": [
+      "PRIMARY"
+    ],
+    "cautions": "Variable default is display weight; use the 14pt static cuts for captions"
+  },
   "Bungee": {
     "category": "display-sans",
     "tags": [
@@ -219,6 +231,18 @@
       "PRIMARY"
     ],
     "cautions": "Light felt-tip strokes; keep it large on calm backgrounds"
+  },
+  "Gloock": {
+    "category": "display-serif",
+    "tags": [
+      "editorial",
+      "elegant",
+      "dramatic"
+    ],
+    "recommended_roles": [
+      "KEYWORD"
+    ],
+    "cautions": "High contrast with hairline serifs; keep it large"
   },
   "Great Vibes": {
     "category": "script",
@@ -653,5 +677,18 @@
       "KEYWORD"
     ],
     "cautions": "Proprietary Monotype face (license pending). Ultra Bold Condensed only: headline/keyword use, not body text."
+  },
+  "Londrina Solid": {
+    "category": "display",
+    "tags": [
+      "condensed",
+      "chunky",
+      "hand-cut",
+      "poster"
+    ],
+    "recommended_roles": [
+      "PRIMARY"
+    ],
+    "cautions": "Black weight only; set on solid tags or calm backgrounds"
   }
 }

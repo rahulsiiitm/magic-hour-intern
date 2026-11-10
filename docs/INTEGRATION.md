@@ -78,7 +78,10 @@ final_path = run_pipeline(config)
 - **Template:** `caption_style_preset` takes a template id from
   `magic_hour_subtitles/_3_creative/style/template_registry.py:MANUAL_TEMPLATE_IDS`
   (catalog and status in [TEMPLATES.md](TEMPLATES.md)). Sara currently seals
-  template revision 4; its color attribution was accepted on 2026-10-29. Existing plans retain their sealed revision.
+  template revision 5; its color attribution was accepted on 2026-10-29. Existing plans retain their sealed revision.
+  Billboard, Billboard Classic, Skyline, Horizon and Eclipse draw type behind people, so a
+  worker offering them needs the `person-matte` extra and the local SAM 2.1 and BiRefNet weights;
+  without them the export fails. Expect them to take several times longer than the other templates.
 - **Platform safe areas:** `platform` (`tiktok`, `reels`, `shorts`).
 
 Sara's character-color pass is local and runs independently of `ai_creative`

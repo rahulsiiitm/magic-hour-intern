@@ -9,7 +9,7 @@ import numpy as np
 from magic_hour_subtitles._3_creative.style import keyword_card_treatments as cards
 from magic_hour_subtitles._3_creative.style.caption_style_presets import apply_caption_style_preset
 from magic_hour_subtitles._3_creative.style.template_registry import (
-    CLI_ONLY_TEMPLATE_IDS, MANUAL_TEMPLATE_IDS, TEMPLATE_CATALOG)
+    DRAFT_TEMPLATE_IDS, FINAL_TEMPLATE_IDS, MANUAL_TEMPLATE_IDS, TEMPLATE_CATALOG)
 from magic_hour_subtitles._4_layout.layout import resolve_visual_config
 from magic_hour_subtitles._5_render.renderer import SubtitleRenderer
 from magic_hour_subtitles.core.contracts import CaptionStyleMode
@@ -18,7 +18,8 @@ from magic_hour_subtitles.core.models import (
 
 VIDEO = VideoInfo(1280, 720, 30.0, 4.0)
 PORTRAIT = VideoInfo(720, 1280, 30.0, 4.0)
-LIME = cards.BILLBOARD
+# The shared card path: Billboard's geometry and wipe without its adaptive cards.
+LIME = cards.BILLBOARD_CLASSIC
 WORDS = cards.SKYLINE
 
 
@@ -220,17 +221,19 @@ class CardRenderTests(unittest.TestCase):
 
 
 class BillboardRegistryTests(unittest.TestCase):
-    def test_cli_only_experiments_configured_by_their_spec(self):
-        for template_id, card in (("billboard", LIME), ("skyline", WORDS)):
-            self.assertIn(template_id, CLI_ONLY_TEMPLATE_IDS)
-            self.assertNotIn(template_id, MANUAL_TEMPLATE_IDS)
+    def test_background_card_templates_are_offered_and_configured_by_their_spec(self):
+        for template_id, card in (("billboard", cards.BILLBOARD), ("skyline", WORDS), ("horizon", cards.HORIZON),
+                                  ("billboard_classic", cards.BILLBOARD_CLASSIC)):
+            self.assertIn(template_id, MANUAL_TEMPLATE_IDS)
             self.assertIs(TEMPLATE_CATALOG[template_id].background_card, card)
         self.assertEqual({t for t, spec in TEMPLATE_CATALOG.items() if spec.background_card},
-                         {"billboard", "skyline", "eclipse", "overdrive"})
+                         {"billboard", "billboard_classic", "skyline", "horizon", "eclipse", "overdrive"})
+        self.assertIn("billboard_classic", DRAFT_TEMPLATE_IDS)
+        self.assertIn("billboard", FINAL_TEMPLATE_IDS)
 
     def test_skyline_differs_from_billboard_only_by_its_own_settings(self):
         card, words = TEMPLATE_CATALOG["billboard"], TEMPLATE_CATALOG["skyline"]
-        same = replace(words, template_id=card.template_id, preset=card.preset, label=card.label,
+        same = replace(words, template_id=card.template_id, preset=card.preset, label=card.label, version=card.version,
                        max_block_words=card.max_block_words, background_card=card.background_card,
                        motion=card.motion)
         self.assertEqual(same, card)
@@ -249,8 +252,11 @@ class BillboardUnchangedTests(unittest.TestCase):
     # caption_style_mode replaced the style_v1/2/3 booleans and when the preset
     # was renamed lime_card -> billboard (both verified: the old name or flags
     # reproduce the previous digests).
-    EXPECTED = ((VIDEO, ("5254d442f471fa34", "8ed4cb4bb4c2d706", "3208f3faaaedca22")),
-                (PORTRAIT, ("2454f8243eab1737", "8ed4cb4bb4c2d706", "9a2f354a09ee995b")))
+    # 2026-11-06: StyleConfig gained glyph_tape, decoration_grain and
+    # title_case (all off by default); the states' repr changed, stripping
+    # them gives the earlier 5254d442f471fa34 / 2454f8243eab1737 exactly.
+    EXPECTED = ((VIDEO, ("c11b2f843d1ddeeb", "8ed4cb4bb4c2d706", "3208f3faaaedca22")),
+                (PORTRAIT, ("ef146202f37f18dd", "8ed4cb4bb4c2d706", "9a2f354a09ee995b")))
 
     def setUp(self):
         from unittest import mock
@@ -448,7 +454,7 @@ class HeadAnchoredPlacementTests(unittest.TestCase):
         return cards.plan_keyword_cards(self.states, self.plans, PORTRAIT, analyses, self.style, card)
 
     def test_cards_in_a_shot_share_one_top_and_only_their_bottom_tucks_behind_the_head(self):
-        for card in (WORDS, cards.BILLBOARD):
+        for card in (WORDS, LIME):
             head = .45
             _, _, records = self.plan([frame(t / 10, person_from(head)) for t in range(23)], card)
             self.assertGreater(len(records), 1)
@@ -594,6 +600,204 @@ class EclipseTests(unittest.TestCase):
 
     def test_registry_entry_is_a_cli_only_experiment(self):
         spec = TEMPLATE_CATALOG["eclipse"]
-        self.assertIn("eclipse", CLI_ONLY_TEMPLATE_IDS)
+        self.assertIn("eclipse", MANUAL_TEMPLATE_IDS)
         self.assertIs(spec.background_card, HEADLINE)
         self.assertIsNone(HEADLINE.front_outline_em)
+
+
+HORIZON = cards.HORIZON
+
+
+def narrow_person(width=90, height=160):
+    """A person too thin to hide a whole word."""
+    mask = np.zeros((height, width), dtype=np.uint8)
+    mask[5:, 44:47] = 255
+    return mask
+
+
+def letterboxed(time, top=370, bottom=910, person=None):
+    """A 720x1280 frame analysis whose picture spans rows ``top``-``bottom`` (text map at 1/10)."""
+    gray = np.zeros((128, 72), dtype=np.uint8)
+    gray[top // 10:bottom // 10] = 120
+    analysis = frame(time, person if person is not None else narrow_person())
+    return replace(analysis, text_gray_map=gray)
+
+
+class HorizonTests(unittest.TestCase):
+    def setUp(self):
+        self.style, _ = resolve_visual_config(PORTRAIT, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig())
+        self.plans = [plan(["We", "got", "one", "shot"], step=.3)]
+        self.states = [line(["We", "got", "one", "shot"], 0., 1.3)]
+        self.analyses = [letterboxed(t / 10) for t in range(14)]
+
+    def test_picture_band_is_the_frame_without_letterbox_bars(self):
+        self.assertEqual(cards.picture_band(self.analyses, PORTRAIT), (370, 910))
+        full = [replace(a, text_gray_map=np.full((128, 72), 90, dtype=np.uint8)) for a in self.analyses]
+        self.assertEqual(cards.picture_band(full, PORTRAIT), (0, 1280))
+        self.assertEqual(cards.picture_band([], PORTRAIT), (0, 1280))
+        # A dark scene is not a bar while another frame lights those rows.
+        dark = [replace(self.analyses[0], text_gray_map=np.zeros((128, 72), dtype=np.uint8)), *self.analyses[1:]]
+        self.assertEqual(cards.picture_band(dark, PORTRAIT), (370, 910))
+
+    def test_groups_open_with_their_first_one_or_two_words_big(self):
+        cases = {("We", "got", "one", "shot"): (2, 2), ("the", "crazy", "one?"): (2, 1),
+                 ("wildest", "dreams?"): (1, 1), ("Good.",): (1, 0), ("is", "nuts.", "Good."): (1, 1)}
+        for texts, expected in cases.items():
+            self.assertEqual(cards.trailing_split(list(texts)), expected, texts)
+
+    def test_big_words_hang_from_the_picture_top_small_words_sit_under_it(self):
+        states, compositor, records = cards.plan_keyword_cards(
+            self.states, self.plans, PORTRAIT, self.analyses, self.style, HORIZON)
+        self.assertEqual((records[0]["text"], records[0]["lead"], records[0]["picture"]),
+                         ("We got", "one shot", [370, 910]))
+        last = states[-1]
+        self.assertEqual([w.text for w in last.rendered_words], ["We", "got", "one", "shot"])
+        self.assertEqual({w.resolved_color for w in last.rendered_words}, {HORIZON.text_color})
+        big, small = last.rendered_words[:2], last.rendered_words[2:]
+        # The big line rises out of the bar above the picture; the small line's
+        # baseline sits under the picture's bottom edge, centred.
+        x0, y0, x1, _ = records[0]["card"]
+        self.assertLess(y0, 370)
+        self.assertGreater(big[0].y, 370)
+        self.assertAlmostEqual(x0, PORTRAIT.width * (1 - HORIZON.layout.max_width_ratio) / 2, delta=1)
+        self.assertAlmostEqual(x1, PORTRAIT.width * (1 + HORIZON.layout.max_width_ratio) / 2, delta=2)
+        self.assertEqual({w.y for w in small}, {910 + round(PORTRAIT.width * HORIZON.lead_in.gap_ratio)})
+        self.assertAlmostEqual(sum(w.x for w in small) / 2, PORTRAIT.width / 2, delta=40)
+        # Big words behind the person, small words in front, all flat.
+        block = compositor["headline_blocks"][0]
+        self.assertEqual(dict(block["states"])[last.start], (0, 1))
+        self.assertEqual(dict(block["card_states"])[last.start], (0, 1, 2, 3))
+
+    def test_big_words_a_person_would_hide_go_down_and_the_next_group_follows(self):
+        # This person covers the right third of the frame: all of "got".
+        analyses = [letterboxed(t / 10, person=person_in_centre(90, 160)) for t in range(14)]
+        _, _, records = cards.plan_keyword_cards(self.states, self.plans, PORTRAIT, analyses, self.style, HORIZON)
+        self.assertEqual((records[0]["text"], records[0]["lead"]), ("", "We got"))
+        self.assertEqual(records[1]["lead"], "shot")
+
+    def test_big_words_too_small_to_fit_go_down_and_the_rest_regroups(self):
+        texts = ["towards", "our", "wildest", "dreams?"]
+        plans = [plan(texts, step=.3)]
+        states = [line(texts, 0., 1.3)]
+        _, _, records = cards.plan_keyword_cards(states, plans, PORTRAIT, self.analyses, self.style, HORIZON)
+        self.assertEqual([(r["text"], r.get("lead")) for r in records],
+                         [("", "towards our"), ("wildest", "dreams?")])
+
+    def test_words_that_stay_on_top_are_always_behind_the_person(self):
+        states, compositor, records = cards.plan_keyword_cards(
+            self.states, self.plans, PORTRAIT, self.analyses, self.style, HORIZON)
+        self.assertEqual(records[0]["text"], "We got")
+        self.assertEqual(dict(compositor["headline_blocks"][0]["states"])[states[-1].start], (0, 1))
+
+    def test_words_cut_in_at_their_onsets_without_moving(self):
+        states, _, _ = cards.plan_keyword_cards(
+            self.states, self.plans, PORTRAIT, self.analyses, self.style, HORIZON)
+        shown = [[w.text for w in s.rendered_words] for s in states if s.rendered_words]
+        self.assertEqual(shown[0], ["We"])
+        self.assertEqual([texts for texts in shown if len(texts) == 2][0], ["We", "got"])
+        self.assertEqual(shown[-1], ["We", "got", "one", "shot"])
+        for state in states:
+            self.assertTrue(all(w.opacity == 1. and w.y_offset == 0 for w in state.rendered_words))
+        positions = {(w.text, w.x, w.y) for s in states for w in s.rendered_words}
+        self.assertEqual(len(positions), 4)
+
+    def test_without_bars_the_lines_stay_inside_the_frame(self):
+        full = [replace(a, text_gray_map=np.full((128, 72), 90, dtype=np.uint8)) for a in self.analyses]
+        states, _, records = cards.plan_keyword_cards(self.states, self.plans, PORTRAIT, full, self.style, HORIZON)
+        self.assertEqual(records[0]["picture"], [0, 1280])
+        self.assertGreaterEqual(records[0]["card"][1], 0)
+        small = states[-1].rendered_words[2:]
+        self.assertLessEqual(max(w.y for w in small),
+                             PORTRAIT.height - round(PORTRAIT.height * HORIZON.lead_in.bottom_margin_ratio))
+
+
+BILLBOARD = cards.BILLBOARD
+
+
+def person_columns(*spans, width=160, height=90):
+    mask = np.zeros((height, width), dtype=np.uint8)
+    for left, right in spans:
+        mask[:, left:right] = 255
+    return mask
+
+
+class AdaptiveBillboardTests(unittest.TestCase):
+    def setUp(self):
+        self.style, _ = resolve_visual_config(VIDEO, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig())
+
+    def records(self, texts, video=VIDEO, analyses=(), step=.2, card=BILLBOARD):
+        plans = [plan(texts, step=step)]
+        states = [line(texts, 0., len(texts) * step)]
+        return cards.plan_keyword_cards(states, plans, video, list(analyses), self.style, card)[2]
+
+    def analyses(self, *spans):
+        return [frame(t / 10, person_columns(*spans)) for t in range(12)]
+
+    def test_short_cards_merge_up_to_three_words_while_large(self):
+        records = self.records(["one", "two", "three", "four", "five", "six"])
+        self.assertEqual([r["text"] for r in records], ["one two three", "four five six"])
+
+    def test_cards_held_long_enough_stay_separate(self):
+        records = self.records(["hello", "lovely", "friend"], step=.7)
+        self.assertEqual([r["text"] for r in records], ["hello", "lovely", "friend"])
+
+    def test_wide_merged_text_stays_apart_when_it_would_be_too_small(self):
+        long = ["internationalization", "misunderstanding"]
+        self.assertEqual([r["text"] for r in self.records(long)], [t for t in long])
+
+    def test_card_goes_opposite_one_person_and_reaches_one_letter_into_them(self):
+        right = self.records(["we", "got", "time"], analyses=self.analyses((110, 150)))
+        self.assertEqual(right[0]["side"], "left")
+        edge = 110 * 1280 / 160
+        self.assertGreater(right[0]["card"][2], edge)
+        self.assertLess(right[0]["card"][2] - edge, right[0]["font_px"])
+        left = self.records(["we", "got", "time"], analyses=self.analyses((10, 50)))
+        self.assertEqual(left[0]["side"], "right")
+        edge = 50 * 1280 / 160
+        self.assertLess(left[0]["card"][0], edge)
+        self.assertLess(edge - left[0]["card"][0], left[0]["font_px"])
+
+    def test_no_person_or_several_people_centre_the_card(self):
+        for analyses in ((), self.analyses(), self.analyses((10, 50), (110, 150))):
+            record = self.records(["we", "got", "time"], analyses=analyses)[0]
+            self.assertAlmostEqual((record["card"][0] + record["card"][2]) / 2, 640, delta=2)
+
+    def test_a_person_with_no_room_beside_them_centres_the_card(self):
+        record = self.records(["we", "got", "time"], analyses=self.analyses((30, 130)))[0]
+        self.assertEqual(record["side"], "centre")
+
+    def test_every_landscape_card_shares_one_top_line_and_its_block_one_size(self):
+        records = self.records(["one", "two", "three", "wonderful", "day"], step=.7)
+        self.assertEqual({r["card"][1] for r in records}, {round(720 * BILLBOARD.adaptive.top_line_ratio)})
+        self.assertEqual(len({r["font_px"] for r in records}), 1)
+        self.assertEqual(len({r["card"][3] - r["card"][1] for r in records}), 1)
+
+    def test_a_person_near_the_middle_keeps_the_shots_side(self):
+        video_plans = [plan(["we", "got"], start=0., step=.5), plan(["more", "time"], start=1., step=.5)]
+        states = [line(["we", "got"], 0., 1.), line(["more", "time"], 1., 2.)]
+        early = [frame(t / 10, person_columns((105, 145))) for t in range(10)]
+        late = [frame(1 + t / 10, person_columns((60, 96))) for t in range(10)]
+        records = cards.plan_keyword_cards(states, video_plans, VIDEO, early + late, self.style, BILLBOARD)[2]
+        self.assertEqual({r["side"] for r in records}, {"left"})
+
+    def test_a_person_changing_sides_at_a_cut_moves_the_card(self):
+        video_plans = [plan(["we", "got"], start=0., step=.5), plan(["more", "time"], start=1., step=.5)]
+        states = [line(["we", "got"], 0., 1.), line(["more", "time"], 1., 2.)]
+        early = [frame(t / 10, person_columns((110, 150))) for t in range(10)]
+        late = [replace(frame(1 + t / 10, person_columns((10, 50))), scene_cut=t == 0) for t in range(10)]
+        records = cards.plan_keyword_cards(states, video_plans, VIDEO, early + late, self.style, BILLBOARD)[2]
+        self.assertEqual([records[0]["side"], records[-1]["side"]], ["left", "right"])
+
+    def test_portrait_cards_take_two_lines_with_the_head_cutting_their_bottom(self):
+        head = person_in_centre(90, 160)
+        analyses = [frame(t / 10, np.where(np.arange(160)[:, None] >= 60, head, 0).astype(np.uint8)) for t in range(12)]
+        records = self.records(["a", "negative", "connotation?"], video=PORTRAIT, analyses=analyses)
+        record = records[0]
+        self.assertEqual(record["text"], "a negative connotation?")
+        head_line = record["head_top"] * PORTRAIT.height if "head_top" in record else 60 / 160 * PORTRAIT.height
+        self.assertGreater(record["card"][3], head_line)
+        self.assertLess(record["card"][3] - head_line, .2 * (record["card"][3] - record["card"][1]))
+
+    def test_wipe_starts_at_once_and_is_long_enough_to_see(self):
+        self.assertEqual(BILLBOARD.motion.delay_seconds, 0.)
+        self.assertGreaterEqual(BILLBOARD.motion.wipe_seconds, .2)
