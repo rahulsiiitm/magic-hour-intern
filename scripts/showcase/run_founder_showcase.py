@@ -31,6 +31,13 @@ SHOWCASE = {
     "pastor": "asus_product_tech",
     "glow_script": "tom_holland_social_anxiety_01",
     "overdrive": "you_are_not_lazy_motivation_clip",
+    "billboard": "youtube_interview_clip",
+    "billboard_classic": "solo_podcast_short",
+    "skyline": "extreme_sports_adrenaline_montage",
+    "horizon": "extreme_sports_adrenaline_montage",
+    "eclipse": "spider_man_vs_smart_hulk",
+    "swatch": "smriti_mandhana_emotions_interview_clip",
+    "caret": "youtube_interview_clip",
 }
 
 # Output durations may differ from the source by a frame or two of encoding.

@@ -5,7 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 
 from .caption_style_presets import (CaptionStylePresetName, CaptionStylePreset, CAPTION_STYLE_PRESETS)
-from .keyword_card_treatments import BILLBOARD, ECLIPSE, HORIZON, OVERDRIVE, SKYLINE, BackgroundCardStyle
+from .keyword_card_treatments import (BILLBOARD, BILLBOARD_CLASSIC, ECLIPSE, HORIZON, OVERDRIVE, SKYLINE,
+                                      BackgroundCardStyle)
 from .typing_reveal import TypingReveal
 from .word_tags import SWATCH_TAGS, WordTagStyle
 from magic_hour_subtitles._4_layout.caption_composition import CaptionCompositionPolicy
@@ -205,8 +206,9 @@ SPOKEN_WEAK_BOUNDARY_WORDS = ("will", "would", "can", "could", "should", "must",
 
 # Product status (docs/TEMPLATES.md). Final templates are the decided product
 # set; drafts stay selectable for experimentation and may change freely.
-FINAL_TEMPLATE_IDS = ("redline_kinetic", "sara", "ezra", "glow_script", "pastor", "overdrive")
-DRAFT_TEMPLATE_IDS: tuple[str, ...] = ()
+FINAL_TEMPLATE_IDS = ("redline_kinetic", "sara", "ezra", "glow_script", "pastor", "overdrive",
+                      "billboard", "skyline", "horizon", "swatch", "caret")
+DRAFT_TEMPLATE_IDS = ("billboard_classic", "eclipse")
 
 TEMPLATE_CATALOG = {
     "normal-subtitle": CaptionTemplateSpec(
@@ -371,18 +373,14 @@ TEMPLATE_CATALOG["glow_script"] = CaptionTemplateSpec(
         provenance=MotionProvenance(source="preset", reasons=("template:glow_script",))),
 )
 
-# Experiment (VEED reference recreation). Owner: style.keyword_card_treatments
+# VEED reference recreation. Owner: style.keyword_card_treatments
 # (BILLBOARD) and this entry. Recreates VEED's "lime card" exports of
 # assets/inputs/smriti_mandhana_emotions_interview_clip.mp4 and
-# solo_podcast_short.mp4: every caption on lime cards of one or two words
-# behind the speaker, no subtitle line. Status: CLI only
-# (--caption-style-preset billboard, CLI_ONLY_TEMPLATE_IDS); deliberately
-# outside MANUAL_TEMPLATE_IDS, so it is not offered as a manual template.
-# Exit: PROMOTE after founder review of the VEED comparison, otherwise DELETE
-# the entry, preset and keyword_card_treatments.
+# solo_podcast_short.mp4: every caption on lime cards behind the speaker, no
+# subtitle line.
 TEMPLATE_CATALOG["billboard"] = CaptionTemplateSpec(
     "billboard", CAPTION_STYLE_PRESETS[CaptionStylePresetName.BILLBOARD], "Billboard",
-    version=3, listed=False, max_lines=1,
+    version=3, listed=True, max_lines=1,
     default_placement=PlacementPolicyType.BOTTOM_CENTER_SAFE,
     preferred_regions=("bottom-center",),
     # VEED's subtitle line is Inter at 9.1% of the frame height (x-height 4.7%
@@ -406,12 +404,11 @@ TEMPLATE_CATALOG["billboard"] = CaptionTemplateSpec(
         provenance=MotionProvenance(source="preset", reasons=("template:billboard",))),
 )
 
-# Experiment (VEED reference recreation), same owner and exit as billboard.
+# VEED reference recreation, same owner as billboard.
 # Recreates VEED's second lime export of assets/inputs/solo_podcast_short.mp4:
 # no card; each block's last word(s) in huge lime capitals behind the speaker,
 # dropping into place word by word, under small shaded white handwritten
-# lead-in words. Status: final for action/B-roll (2026-11-05), still CLI only
-# (--caption-style-preset skyline). Blocks split into groups of up to four
+# lead-in words. Final for action/B-roll (2026-11-05). Blocks split into groups of up to four
 # words (lead_in_split), so a big word comes early.
 TEMPLATE_CATALOG["skyline"] = replace(
     TEMPLATE_CATALOG["billboard"], template_id="skyline",
@@ -420,13 +417,11 @@ TEMPLATE_CATALOG["skyline"] = replace(
     motion=replace(TEMPLATE_CATALOG["billboard"].motion,
                    provenance=MotionProvenance(source="preset", reasons=("template:skyline",))))
 
-# Experiment (VEED reference recreation), same owner as billboard and skyline.
+# VEED reference recreation, same owner as billboard and skyline.
 # Recreates VEED's portrait export of the extreme sports montage (letterboxed
 # in 720x1280): each group's first word or two in big pale-yellow Gloock
 # hanging from the picture's top edge behind the people in the shot, the rest
-# small and centred under the picture (HORIZON). Status: CLI only
-# (--caption-style-preset horizon). Exit: PROMOTE after founder review,
-# otherwise DELETE the entry, preset and HORIZON.
+# small and centred under the picture (HORIZON).
 TEMPLATE_CATALOG["horizon"] = replace(
     TEMPLATE_CATALOG["skyline"], template_id="horizon",
     preset=CAPTION_STYLE_PRESETS[CaptionStylePresetName.HORIZON], label="Horizon",
@@ -438,9 +433,8 @@ TEMPLATE_CATALOG["horizon"] = replace(
 # Recreates a Spider-Man fan edit (960x720): small white condensed capitals
 # low on the frame, and only short complete sentences in big white capitals
 # across the speaker's forehead, words grey until spoken (ECLIPSE).
-# Status: CLI only (--caption-style-preset eclipse): the person matte
-# runs only while a headline is behind the speaker. Exit: PROMOTE after
-# founder review, otherwise DELETE the entry, preset and ECLIPSE.
+# Draft: the person matte runs only while a headline is behind the speaker.
+# Exit: PROMOTE after founder review, otherwise DELETE the entry, preset and ECLIPSE.
 TEMPLATE_CATALOG["eclipse"] = replace(
     TEMPLATE_CATALOG["billboard"], template_id="eclipse",
     preset=CAPTION_STYLE_PRESETS[CaptionStylePresetName.ECLIPSE], label="Eclipse",
@@ -467,16 +461,14 @@ TEMPLATE_CATALOG["overdrive"] = replace(
     motion=replace(TEMPLATE_CATALOG["billboard"].motion,
                    provenance=MotionProvenance(source="preset", reasons=("template:overdrive",))))
 
-# Experiment (original design, founder reference smile_tags_reference.mp4):
+# Original design (founder reference smile_tags_reference.mp4):
 # each word on its own grained paper tag, letters of torn masking tape, colour
 # sets alternating by block, centred rows beside the speaker's face. Measured
 # on the 1136x720 reference: cap height 8.75% of the height (Londrina caps are
 # 0.718 em), tags 28 px (0.32 em) apart, rows 129 px (1.48 em) apart.
-# Exit: PROMOTE after founder review, otherwise DELETE the entry, preset,
-# SWATCH_TAGS and style.word_tags.
 TEMPLATE_CATALOG["swatch"] = CaptionTemplateSpec(
     "swatch", CAPTION_STYLE_PRESETS[CaptionStylePresetName.SWATCH], "Swatch",
-    version=1, listed=False, max_lines=2,
+    version=1, listed=True, max_lines=2,
     default_placement=PlacementPolicyType.MIDDLE_CENTER_SAFE,
     preferred_regions=("middle-center",),
     # The reference's 8.75% cap is .122; .105 (7.5% cap) still fits beside a
@@ -497,7 +489,16 @@ TEMPLATE_CATALOG["swatch"] = CaptionTemplateSpec(
 
 # Experiments reachable only through the CLI's --caption-style-preset; never
 # offered in the HQ integration.
-CLI_ONLY_TEMPLATE_IDS = ("billboard", "skyline", "horizon", "eclipse", "swatch", "caret")
+CLI_ONLY_TEMPLATE_IDS: tuple[str, ...] = ()
+
+# The original VEED look: one- or two-word cards at a fixed anchor with a short
+# delayed wipe. Draft beside Billboard's readability revision.
+TEMPLATE_CATALOG["billboard_classic"] = replace(
+    TEMPLATE_CATALOG["billboard"], template_id="billboard_classic",
+    preset=CAPTION_STYLE_PRESETS[CaptionStylePresetName.BILLBOARD_CLASSIC], label="Billboard Classic",
+    version=2, background_card=BILLBOARD_CLASSIC,
+    motion=replace(TEMPLATE_CATALOG["billboard"].motion,
+                   provenance=MotionProvenance(source="preset", reasons=("template:billboard_classic",))))
 
 # Normal mode: fixed phone-readable sizes in both orientations (a landscape
 # frame watched inline on a phone is about 219pt tall).
@@ -508,14 +509,12 @@ TEMPLATE_CATALOG["normal-subtitle"] = replace(TEMPLATE_CATALOG["normal-subtitle"
 # place a template's product status is declared.
 MANUAL_TEMPLATE_IDS = (*FINAL_TEMPLATE_IDS, *DRAFT_TEMPLATE_IDS)
 
-# Experiment (VEED reference recreation): Normal's sizes in Bricolage Grotesque,
+# VEED reference recreation: Normal's sizes in Bricolage Grotesque,
 # placed beside the face like Sara and Swatch, typing on letter by letter behind
-# a moving grey bar (style.typing_reveal). Status: CLI only
-# (--caption-style-preset caret).
-# Exit: PROMOTE after founder review, otherwise DELETE the entry and preset.
+# a moving grey bar (style.typing_reveal).
 TEMPLATE_CATALOG["caret"] = replace(
     TEMPLATE_CATALOG["normal-subtitle"], template_id="caret",
-    preset=CAPTION_STYLE_PRESETS[CaptionStylePresetName.CARET], label="Caret", version=1, max_lines=2,
+    preset=CAPTION_STYLE_PRESETS[CaptionStylePresetName.CARET], label="Caret", version=1, listed=True, max_lines=2,
     default_placement=PlacementPolicyType.MIDDLE_CENTER_SAFE, preferred_regions=("middle-center",),
     clause_char_limits=(0, 22), max_block_words=4, balanced_row_width_ratio=.40,
     # No accent words; setting it resolves the per-word styles the face-side row fitter measures.

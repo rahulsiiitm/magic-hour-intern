@@ -41,6 +41,7 @@ class CaptionStylePresetName(str, Enum):
     OVERDRIVE = "overdrive"
     SWATCH = "swatch"
     CARET = "caret"
+    BILLBOARD_CLASSIC = "billboard_classic"
 
 
 class AnimationPolicy(str, Enum):
@@ -445,6 +446,9 @@ CAPTION_STYLE_PRESETS[CaptionStylePresetName.CARET] = replace(
     primary_font="library_bricolage_grotesque_static_bricolagegrotesque_14pt_medium",
     hero_font="library_bricolage_grotesque_static_bricolagegrotesque_14pt_medium",
     primary_tracking_em=0.)
+
+CAPTION_STYLE_PRESETS[CaptionStylePresetName.BILLBOARD_CLASSIC] = replace(
+    CAPTION_STYLE_PRESETS[CaptionStylePresetName.BILLBOARD], name=CaptionStylePresetName.BILLBOARD_CLASSIC)
 
 FONT_FAMILY_BY_KEY = {
     "akzidenz_grotesk_medium": "Akzidenz Grotesk",

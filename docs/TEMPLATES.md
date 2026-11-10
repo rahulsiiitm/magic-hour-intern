@@ -1,6 +1,6 @@
 # Current caption templates
 
-NORMAL is a product mode. CREATIVE offers six manual templates in the CLI, all final designs (Redline, Sara, Ezra, Glow Script, Pastor, Overdrive).
+NORMAL is a product mode. CREATIVE offers thirteen manual templates: eleven final designs (Redline, Sara, Ezra, Glow Script, Pastor, Overdrive, Billboard, Skyline, Horizon, Swatch, Caret) and two drafts (Billboard Classic, Eclipse).
 The Milo draft was retired on 2026-11-02; its saved plans still replay. Auto Designer is not implemented. Classification supplies context, not manual design selection.
 The public renderer-generation selector has been removed.
 
@@ -18,12 +18,13 @@ for model routing and the expected diagnostics.
 | `glow_script` | VEED glow + script word recreation: white Inter Bold line with black halo bloom and legible Dancing Script Bold hero word | Final: revision 2 Dancing Script typography accepted and finalized |
 | `pastor` | Gill Sans Ultra Bold Condensed headlines on about one block in three, in the character/scene accent with yellow fallback, over white support; spoken-onset fades | Final: revision 5 (Gill Sans headlines, 2026-10-30; license pending) with Sara's character/scene accents (2026-10-31) |
 | `overdrive` | Motorbike POV edit recreation: one Druk Wide capital word at a time, difference-blended with no shadow, hard cuts; intense words fill the frame in translucent Anton capitals, red for the heaviest | Final: revision 1 (2026-11-03; Druk Wide license pending), accepted after review on four new clips (2026-11-04) |
-| `billboard` | VEED lime card recreation: every caption on lime cards of one or two words behind the speaker, no subtitle line | Experiment, CLI only (`CLI_ONLY_TEMPLATE_IDS`): not in the HQ integration; founder review against the VEED export pending |
-| `skyline` | VEED lime words recreation: each block's last word(s) in huge lime capitals behind the speaker, rising out from behind their head, under small white handwritten lead-in words; no card | Final for action/B-roll footage (founder, 2026-11-05), still CLI only (`CLI_ONLY_TEMPLATE_IDS`); not yet fit for clips with on-screen slides or graphics, which its words can cover |
-| `horizon` | VEED pale-yellow serif recreation: each group's first word or two in big Gloock hanging from the picture's top edge (into the letterbox bar above it) behind the people in the shot, the rest in small Gloock centred under the picture | Experiment, CLI only (`CLI_ONLY_TEMPLATE_IDS`); founder review against the VEED export pending |
-| `swatch` | Original design (no competitor equivalent found in VEED, Opus or Submagic): every word on its own grained paper tag, colour sets alternating by block, masking-tape Londrina Solid letters in Title Case, centred rows beside the face | Experiment, CLI only (`CLI_ONLY_TEMPLATE_IDS`); founder review pending |
-| `caret` | VEED typing recreation: Normal's sizes in Bricolage Grotesque, placed beside the face like Sara, typing on letter by letter behind a moving rounded grey bar, word weights alternating | Experiment, CLI only (`CLI_ONLY_TEMPLATE_IDS`); founder review against the VEED export pending |
-| `eclipse` | Fan-edit recreation: small white condensed capitals low on the frame; only short phrases become huge white capitals across the speaker's forehead, words grey until spoken | Experiment, CLI only (`CLI_ONLY_TEMPLATE_IDS`); founder review against the reference pending |
+| `billboard` | VEED lime card recreation: every caption on lime cards of up to three words behind the speaker, placed opposite them per block, no subtitle line | Final: revision 3 readability and person-aware placement (2026-11-10) |
+| `billboard_classic` | The original VEED lime card look: one- or two-word cards, head-anchored, with the delayed wipe | Draft: kept beside Billboard's readability revision |
+| `skyline` | VEED lime words recreation: each block's last word(s) in huge lime capitals behind the speaker, rising out from behind their head, under small white handwritten lead-in words; no card | Final for action/B-roll footage (founder, 2026-11-05); not yet fit for clips with on-screen slides or graphics, which its words can cover |
+| `horizon` | VEED pale-yellow serif recreation: each group's first word or two in big Gloock hanging from the picture's top edge (into the letterbox bar above it) behind the people in the shot, the rest in small Gloock centred under the picture | Final (Rahul's lineup, 2026-11-06); founder review against the VEED export pending |
+| `swatch` | Original design (no competitor equivalent found in VEED, Opus or Submagic): every word on its own grained paper tag, colour sets alternating by block, masking-tape Londrina Solid letters in Title Case, centred rows beside the face | Final (Rahul, 2026-11-10); founder review pending |
+| `caret` | VEED typing recreation: Normal's sizes in Bricolage Grotesque, placed beside the face like Sara, typing on letter by letter behind a moving rounded grey bar, word weights alternating | Final (Rahul, 2026-11-10); founder review against the VEED export pending |
+| `eclipse` | Fan-edit recreation: small white condensed capitals low on the frame; only short phrases become huge white capitals across the speaker's forehead, words grey until spoken | Draft: founder review against the reference pending |
 
 Status vocabulary: **stable** describes the established conventional mode;
 **conditional** requires the stated review or content constraints; **draft** is
@@ -33,8 +34,8 @@ has known unresolved behavior failures. These labels do not certify every input.
 `style/template_registry.py` owns identity, revisions, product labels,
 placement vocabulary, composition and motion. `MANUAL_TEMPLATE_IDS` is the one
 list the CLI offers, split by status into `FINAL_TEMPLATE_IDS` and
-`DRAFT_TEMPLATE_IDS` (currently empty).
-`CLI_ONLY_TEMPLATE_IDS` contains experiments reachable only through `--caption-style-preset`.
+`DRAFT_TEMPLATE_IDS`.
+`CLI_ONLY_TEMPLATE_IDS` holds experiments reachable only through `--caption-style-preset` (currently empty).
 Landscape face-side templates are placed by
 the grammar planner `template_adaptation.landscape_face_side_planner` returns,
 and every face-side placement then passes the shared readable-type floor
@@ -295,7 +296,7 @@ reruns this grammar or placement. No renderer primitive is added.
 Validate structural work with template tests, save/load/replay, containment and
 readability checks. `scripts/diagnostics/template_smoke.py` compares exact RGBA frame
 and approved-state hashes on fixed portrait/landscape speech for every registry
-template (manual, CLI-only behind-the-person experiments and Normal), with optional sealed
+template (manual, including behind-the-person, and Normal), with optional sealed
 replay encoding. Behind-the-person templates plan their cards against a synthetic centred person and
 `--render` swaps in a mocked person matte, so no matte model loads. This does
 not establish ASR, inferred-placement or matte quality.
@@ -934,13 +935,12 @@ beat, which is why picks stay 4 s apart and favour the most intense word;
 extended faces lose legibility when pushed further, so the stretch stays at
 the reference's.
 
-## Billboard (VEED lime card recreation, CLI-only experiment)
+## Billboard (VEED lime card recreation)
 
 Recreates VEED's "lime card" captions from VEED's lime renders of
 `assets/inputs/smriti_mandhana_emotions_interview_clip.mp4` (1282x720) and
 `assets/inputs/solo_podcast_short.mp4` (720x1280), measured frame by frame.
-Owner module: `style/keyword_card_treatments.py`; preset `BILLBOARD`; CLI
-only (`--caption-style-preset billboard`).
+Owner module: `style/keyword_card_treatments.py`; preset `BILLBOARD`; `--caption-style-preset billboard`.
 
 - One place only (founder review): every caption is on the card; there is no
   subtitle line. Each block becomes a sequence of cards of one word, two when
@@ -1023,10 +1023,13 @@ safety record.
 
 Evaluation: `scripts/benchmark/evaluate_keyword_card.py` against the
 frame-aligned VEED export; evidence under `benchmarks/generated/<date>/lime-*`
-(ignored). Exit: PROMOTE after founder review, otherwise DELETE the entry,
-preset, treatment module, `card_states` support and evaluation script.
+(ignored).
 
-## Skyline (VEED lime words recreation, CLI only)
+Billboard Classic (`billboard_classic`, treatment `BILLBOARD_CLASSIC`) is
+Billboard without `adaptive` and with the default `CardMotion` delayed wipe: the
+original look, kept as a draft so both are available.
+
+## Skyline (VEED lime words recreation)
 
 Recreates VEED's second lime render of `assets/inputs/solo_podcast_short.mp4`
 (720x1280, 30 fps) and, for landscape, VEED's lime words on
@@ -1088,7 +1091,7 @@ montage comparison (2026-11-05). On a talking head with on-screen slides
 (`how_to_speak_better_clip`) the words cover printed titles and boards;
 avoiding on-screen text is open work.
 
-## Horizon (VEED pale-yellow serif recreation, CLI-only experiment)
+## Horizon (VEED pale-yellow serif recreation)
 
 Recreates VEED's portrait export of
 `assets/inputs/extreme_sports_adrenaline_montage.mp4`: the 960x720 montage
@@ -1144,7 +1147,7 @@ Known differences: VEED also puts words behind objects (the hot-air balloon,
 the blimp); the matte cuts out people only. Groups follow our chunker, so
 which words are big can differ (VEED shows "One life, just one." all small).
 
-## Swatch (original tag design, CLI-only experiment)
+## Swatch (original tag design)
 
 From the founder's reference `assets/inputs/smile_tags_reference.mp4`
 (1136x720, captions burned in), measured frame by frame at 30 fps (revised
@@ -1191,7 +1194,7 @@ lower-centre with the 8% face gap, against 8 with 2.5%). Placement avoids burned
 so on the reference itself, which already has tags, ours move off its left
 side.
 
-## Caret (VEED typing recreation, CLI-only experiment)
+## Caret (VEED typing recreation)
 
 Recreates the typing animation of a VEED export of
 `assets/inputs/extreme_sports_adrenaline_montage.mp4` (720x1280, 30 fps),
@@ -1219,7 +1222,7 @@ Known differences: VEED's bar only ever sits on black, so whether it is solid
 grey or translucent white is unknown; here it is solid so the white letters
 stay readable on footage. Block splits follow our chunker.
 
-## Eclipse (fan-edit reference recreation, CLI-only experiment)
+## Eclipse (fan-edit reference recreation, draft)
 
 Recreates a Spider-Man fan edit (960x720) that puts text behind the speaker
 only on punch lines, which is the founder's round-2 direction ("text above the

@@ -9,7 +9,7 @@ import numpy as np
 from magic_hour_subtitles._3_creative.style import keyword_card_treatments as cards
 from magic_hour_subtitles._3_creative.style.caption_style_presets import apply_caption_style_preset
 from magic_hour_subtitles._3_creative.style.template_registry import (
-    CLI_ONLY_TEMPLATE_IDS, MANUAL_TEMPLATE_IDS, TEMPLATE_CATALOG)
+    DRAFT_TEMPLATE_IDS, FINAL_TEMPLATE_IDS, MANUAL_TEMPLATE_IDS, TEMPLATE_CATALOG)
 from magic_hour_subtitles._4_layout.layout import resolve_visual_config
 from magic_hour_subtitles._5_render.renderer import SubtitleRenderer
 from magic_hour_subtitles.core.contracts import CaptionStyleMode
@@ -19,7 +19,7 @@ from magic_hour_subtitles.core.models import (
 VIDEO = VideoInfo(1280, 720, 30.0, 4.0)
 PORTRAIT = VideoInfo(720, 1280, 30.0, 4.0)
 # The shared card path: Billboard's geometry and wipe without its adaptive cards.
-LIME = replace(cards.BILLBOARD, adaptive=None, motion=cards.CardMotion())
+LIME = cards.BILLBOARD_CLASSIC
 WORDS = cards.SKYLINE
 
 
@@ -221,13 +221,15 @@ class CardRenderTests(unittest.TestCase):
 
 
 class BillboardRegistryTests(unittest.TestCase):
-    def test_cli_only_experiments_configured_by_their_spec(self):
-        for template_id, card in (("billboard", cards.BILLBOARD), ("skyline", WORDS), ("horizon", cards.HORIZON)):
-            self.assertIn(template_id, CLI_ONLY_TEMPLATE_IDS)
-            self.assertNotIn(template_id, MANUAL_TEMPLATE_IDS)
+    def test_background_card_templates_are_offered_and_configured_by_their_spec(self):
+        for template_id, card in (("billboard", cards.BILLBOARD), ("skyline", WORDS), ("horizon", cards.HORIZON),
+                                  ("billboard_classic", cards.BILLBOARD_CLASSIC)):
+            self.assertIn(template_id, MANUAL_TEMPLATE_IDS)
             self.assertIs(TEMPLATE_CATALOG[template_id].background_card, card)
         self.assertEqual({t for t, spec in TEMPLATE_CATALOG.items() if spec.background_card},
-                         {"billboard", "skyline", "horizon", "eclipse", "overdrive"})
+                         {"billboard", "billboard_classic", "skyline", "horizon", "eclipse", "overdrive"})
+        self.assertIn("billboard_classic", DRAFT_TEMPLATE_IDS)
+        self.assertIn("billboard", FINAL_TEMPLATE_IDS)
 
     def test_skyline_differs_from_billboard_only_by_its_own_settings(self):
         card, words = TEMPLATE_CATALOG["billboard"], TEMPLATE_CATALOG["skyline"]
@@ -598,7 +600,7 @@ class EclipseTests(unittest.TestCase):
 
     def test_registry_entry_is_a_cli_only_experiment(self):
         spec = TEMPLATE_CATALOG["eclipse"]
-        self.assertIn("eclipse", CLI_ONLY_TEMPLATE_IDS)
+        self.assertIn("eclipse", MANUAL_TEMPLATE_IDS)
         self.assertIs(spec.background_card, HEADLINE)
         self.assertIsNone(HEADLINE.front_outline_em)
 

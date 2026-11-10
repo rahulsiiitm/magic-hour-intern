@@ -7,7 +7,7 @@ import numpy as np
 
 from magic_hour_subtitles._3_creative.style.caption_style_presets import (CaptionStylePresetName,
                                                                          apply_caption_style_preset)
-from magic_hour_subtitles._3_creative.style.template_registry import CLI_ONLY_TEMPLATE_IDS, TEMPLATE_CATALOG
+from magic_hour_subtitles._3_creative.style.template_registry import FINAL_TEMPLATE_IDS, TEMPLATE_CATALOG
 from magic_hour_subtitles._3_creative.style.word_tags import SWATCH_TAGS, WordTagStyle, apply_word_tags
 from magic_hour_subtitles._3_creative.typography.display_text import title_case_display_text
 from magic_hour_subtitles._3_creative.typography.typography import FONT_REGISTRY
@@ -137,9 +137,9 @@ class TitleCaseTests(unittest.TestCase):
 
 
 class SwatchTemplateTests(unittest.TestCase):
-    def test_swatch_is_a_cli_only_tag_template_with_its_reference_style(self):
+    def test_swatch_is_a_final_tag_template_with_its_reference_style(self):
         spec = TEMPLATE_CATALOG["swatch"]
-        self.assertIn("swatch", CLI_ONLY_TEMPLATE_IDS)
+        self.assertIn("swatch", FINAL_TEMPLATE_IDS)
         self.assertIs(spec.word_tags, SWATCH_TAGS)
         self.assertEqual(spec.preset.name, CaptionStylePresetName.SWATCH)
         self.assertTrue(spec.preset.title_case and spec.preset.remove_trailing_punctuation)

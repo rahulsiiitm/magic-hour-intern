@@ -1,6 +1,6 @@
 """Background text captions: big type behind the speaker.
 
-Templates recreated from VEED renders, all CLI only:
+Templates recreated from VEED renders:
 
 - ``billboard`` (``BILLBOARD``), from VEED's lime renders of
   ``assets/inputs/smriti_mandhana_emotions_interview_clip.mp4`` (landscape) and
@@ -276,6 +276,10 @@ BILLBOARD = BackgroundCardStyle(
     # The founder could not read one-word cards behind a 0.28 s entry, so cards
     # hold longer, and the wipe starts at once and takes long enough to see.
     motion=CardMotion(delay_seconds=0., wipe_seconds=.2), adaptive=AdaptiveCards())
+
+# The original look, before the readability revision: one- or two-word cards,
+# head-anchored, with VEED's delayed wipe.
+BILLBOARD_CLASSIC = replace(BILLBOARD, motion=CardMotion(), adaptive=None)
 
 # VEED's lime words (solo podcast, 720x1280): Anton-like capitals left-aligned
 # at x 10.5-87%, ink top at 18.9% of the height, the tallest ("ME,") 20.4% of
