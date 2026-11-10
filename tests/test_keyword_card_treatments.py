@@ -409,13 +409,18 @@ class OutlineGhostTests(unittest.TestCase):
         self.states = [line(["has", "a", "negative"], 0., 1.6)]
         self.analyses = [frame(t / 10, person_in_centre(90, 160)) for t in range(17)]
 
+    def test_skyline_draws_no_outline(self):
+        # Founder review 2026-11-05: the lime ring over the speaker read as an extra border.
+        self.assertIsNone(WORDS.front_outline_em)
+
     def test_behind_words_carry_a_front_outline_and_foreground_ones_do_not(self):
+        outlined = replace(WORDS, front_outline_em=.012)
         _, compositor, _ = cards.plan_keyword_cards(self.states, self.plans, PORTRAIT, self.analyses,
-                                                    self.style, WORDS)
+                                                    self.style, outlined)
         width, color = compositor["headline_blocks"][0]["front_outline"]
         self.assertGreaterEqual(width, 2)
         self.assertEqual(color, WORDS.text_color)
-        _, compositor, _ = cards.plan_keyword_cards(self.states, self.plans, PORTRAIT, [], self.style, WORDS)
+        _, compositor, _ = cards.plan_keyword_cards(self.states, self.plans, PORTRAIT, [], self.style, outlined)
         self.assertFalse(any("front_outline" in b for b in compositor["headline_blocks"]))
         _, compositor, _ = cards.plan_keyword_cards(self.states, self.plans, PORTRAIT, self.analyses,
                                                     self.style, cards.BILLBOARD)
