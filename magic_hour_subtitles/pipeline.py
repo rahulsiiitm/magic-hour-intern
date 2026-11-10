@@ -1030,6 +1030,10 @@ def _plan_and_approve_layout(run: _PipelineRun) -> None:
         if run.template_selection is not None and run.template_selection.template.word_tags:
             from magic_hour_subtitles._3_creative.style.word_tags import apply_word_tags
             run.states = apply_word_tags(run.states, run.resolved_style, run.template_selection.template.word_tags)
+        if run.template_selection is not None and run.template_selection.template.typing_reveal:
+            from magic_hour_subtitles._3_creative.style.typing_reveal import apply_typing_reveal
+            run.states = apply_typing_reveal(run.states, run.resolved_style,
+                                             run.template_selection.template.typing_reveal, run.video_info.fps)
         if config.caption_diagnostics:
             _print_layout_diagnostics(run)
     else:

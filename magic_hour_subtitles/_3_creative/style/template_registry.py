@@ -6,6 +6,7 @@ from dataclasses import dataclass, replace
 
 from .caption_style_presets import (CaptionStylePresetName, CaptionStylePreset, CAPTION_STYLE_PRESETS)
 from .keyword_card_treatments import BILLBOARD, ECLIPSE, HORIZON, OVERDRIVE, SKYLINE, BackgroundCardStyle
+from .typing_reveal import TypingReveal
 from .word_tags import SWATCH_TAGS, WordTagStyle
 from magic_hour_subtitles._4_layout.caption_composition import CaptionCompositionPolicy
 from ..palette.palette_registry import PaletteId
@@ -156,6 +157,8 @@ class CaptionTemplateSpec:
     # Every word on its own coloured tag (style.word_tags.WordTagStyle),
     # resolved after placement. None leaves every existing template unchanged.
     word_tags: WordTagStyle | None = None
+    # Letter-by-letter typing behind a moving bar (style.typing_reveal).
+    typing_reveal: TypingReveal | None = None
     # Black glow and stronger shadow on blocks over bright backgrounds
     # (readability.apply_bright_backdrop_shadow), for white text without a
     # heavy authored shadow. False keeps the authored look (Redline's heavy
@@ -494,7 +497,7 @@ TEMPLATE_CATALOG["swatch"] = CaptionTemplateSpec(
 
 # Experiments reachable only through the CLI's --caption-style-preset; never
 # offered in the HQ integration.
-CLI_ONLY_TEMPLATE_IDS = ("billboard", "skyline", "horizon", "eclipse", "swatch")
+CLI_ONLY_TEMPLATE_IDS = ("billboard", "skyline", "horizon", "eclipse", "swatch", "caret")
 
 # Normal mode: fixed phone-readable sizes in both orientations (a landscape
 # frame watched inline on a phone is about 219pt tall).
@@ -504,6 +507,20 @@ TEMPLATE_CATALOG["normal-subtitle"] = replace(TEMPLATE_CATALOG["normal-subtitle"
 # Every manual template the CLI offers: the status lists above are the one
 # place a template's product status is declared.
 MANUAL_TEMPLATE_IDS = (*FINAL_TEMPLATE_IDS, *DRAFT_TEMPLATE_IDS)
+
+# Experiment (VEED reference recreation): Normal's sizes in Bricolage Grotesque,
+# placed beside the face like Sara and Swatch, typing on letter by letter behind
+# a moving grey bar (style.typing_reveal). Status: CLI only
+# (--caption-style-preset caret).
+# Exit: PROMOTE after founder review, otherwise DELETE the entry and preset.
+TEMPLATE_CATALOG["caret"] = replace(
+    TEMPLATE_CATALOG["normal-subtitle"], template_id="caret",
+    preset=CAPTION_STYLE_PRESETS[CaptionStylePresetName.CARET], label="Caret", version=1, max_lines=2,
+    default_placement=PlacementPolicyType.MIDDLE_CENTER_SAFE, preferred_regions=("middle-center",),
+    clause_char_limits=(0, 22), max_block_words=4, balanced_row_width_ratio=.40,
+    # No accent words; setting it resolves the per-word styles the face-side row fitter measures.
+    emphasis_threshold=float("inf"), face_side_placement=True, portrait_person_rescue=True,
+    typing_reveal=TypingReveal("library_bricolage_grotesque_static_bricolagegrotesque_14pt_bold"))
 
 FALLBACK_TEMPLATE_ID = "normal-subtitle"
 

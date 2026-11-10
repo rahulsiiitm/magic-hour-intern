@@ -422,6 +422,7 @@ class ResolvedDecorationLine:
     thickness: int
     color: str
     opacity: float = 1.
+    radius: int = field(default=0, repr=False)  # rounded corners, px; 0 keeps the plain line
 
     def __post_init__(self):
         if self.x2 <= self.x1 or self.thickness < 1 or not 0 <= self.opacity <= 1:

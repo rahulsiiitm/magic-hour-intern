@@ -40,6 +40,7 @@ class CaptionStylePresetName(str, Enum):
     ECLIPSE = "eclipse"
     OVERDRIVE = "overdrive"
     SWATCH = "swatch"
+    CARET = "caret"
 
 
 class AnimationPolicy(str, Enum):
@@ -436,6 +437,14 @@ CAPTION_STYLE_PRESETS[CaptionStylePresetName.SWATCH] = replace(
     hero_font="library_londrina_solid_londrinasolid_black",
     uppercase=False, haze_rgb=(0, 0, 0), haze_alpha=0, no_edge_stroke=True, authored_readability=True,
     remove_trailing_punctuation=True, title_case=True, glyph_tape=.9, decoration_grain=.12)
+
+# Caret: Normal's plain setup in Bricolage Grotesque; the typing pass
+# (style.typing_reveal) alternates its weights and draws the bar.
+CAPTION_STYLE_PRESETS[CaptionStylePresetName.CARET] = replace(
+    CAPTION_STYLE_PRESETS[CaptionStylePresetName.NORMAL_SUBTITLE], name=CaptionStylePresetName.CARET,
+    primary_font="library_bricolage_grotesque_static_bricolagegrotesque_14pt_medium",
+    hero_font="library_bricolage_grotesque_static_bricolagegrotesque_14pt_medium",
+    primary_tracking_em=0.)
 
 FONT_FAMILY_BY_KEY = {
     "akzidenz_grotesk_medium": "Akzidenz Grotesk",

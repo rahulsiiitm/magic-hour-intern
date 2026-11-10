@@ -114,6 +114,67 @@
       "sha256": "5d505959baae778ca9ade82c0fed076aa5109eec2a69b9104462a7bd0c728fdb"
     },
     {
+      "key": "library_bricolage_grotesque_bricolagegrotesque_opsz_wdth_wght",
+      "path": "Bricolage_Grotesque/BricolageGrotesque[opsz,wdth,wght].ttf",
+      "family": "Bricolage Grotesque",
+      "display_name": "Bricolage Grotesque 96pt ExtraBold",
+      "weight": 800,
+      "italic": false,
+      "axes": [
+        {
+          "tag": "opsz",
+          "minimum": 12.0,
+          "default": 96.0,
+          "maximum": 96.0
+        },
+        {
+          "tag": "wght",
+          "minimum": 200.0,
+          "default": 800.0,
+          "maximum": 800.0
+        },
+        {
+          "tag": "wdth",
+          "minimum": 75.0,
+          "default": 100.0,
+          "maximum": 100.0
+        }
+      ],
+      "glyph_count": 527,
+      "license": "OFL-1.1",
+      "license_file": "Bricolage_Grotesque/OFL.txt",
+      "source": "https://www.readvisions.com/",
+      "sha256": "413e7357809ddd12fd80a96a8a396de0e401638d4acd3cb3e37532f0472ac682"
+    },
+    {
+      "key": "library_bricolage_grotesque_static_bricolagegrotesque_14pt_bold",
+      "path": "Bricolage_Grotesque/static/BricolageGrotesque_14pt-Bold.ttf",
+      "family": "Bricolage Grotesque",
+      "display_name": "Bricolage Grotesque 14pt Bold",
+      "weight": 700,
+      "italic": false,
+      "axes": [],
+      "glyph_count": 527,
+      "license": "OFL-1.1",
+      "license_file": "Bricolage_Grotesque/OFL.txt",
+      "source": "https://www.readvisions.com/",
+      "sha256": "2d425edb2c1538756ab36871115f9f056dee4d1b0b6bfe41329c2793460ebfe6"
+    },
+    {
+      "key": "library_bricolage_grotesque_static_bricolagegrotesque_14pt_medium",
+      "path": "Bricolage_Grotesque/static/BricolageGrotesque_14pt-Medium.ttf",
+      "family": "Bricolage Grotesque",
+      "display_name": "Bricolage Grotesque 14pt Medium",
+      "weight": 500,
+      "italic": false,
+      "axes": [],
+      "glyph_count": 527,
+      "license": "OFL-1.1",
+      "license_file": "Bricolage_Grotesque/OFL.txt",
+      "source": "https://www.readvisions.com/",
+      "sha256": "d6965ece7088a01491b65523721ce513ed3fb3e281c063f29da783cffee9c85e"
+    },
+    {
       "key": "library_bungee_bungee_regular",
       "path": "Bungee/Bungee-Regular.ttf",
       "family": "Bungee",

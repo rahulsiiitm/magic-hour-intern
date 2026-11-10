@@ -79,6 +79,9 @@ All imported faces below were supplied in the local library. Font metadata and l
 | `library_bangers_bangers_regular` | `Bangers/Bangers-Regular.ttf` | OFL-1.1 |
 | `library_barlow_condensed_barlowcondensed_bold` | `Barlow_Condensed/BarlowCondensed-Bold.ttf` | OFL-1.1 |
 | `library_black_ops_one_blackopsone_regular` | `Black_Ops_One/BlackOpsOne-Regular.ttf` | OFL-1.1 |
+| `library_bricolage_grotesque_bricolagegrotesque_opsz_wdth_wght` | `Bricolage_Grotesque/BricolageGrotesque[opsz,wdth,wght].ttf` | OFL-1.1 |
+| `library_bricolage_grotesque_static_bricolagegrotesque_14pt_bold` | `Bricolage_Grotesque/static/BricolageGrotesque_14pt-Bold.ttf` | OFL-1.1 |
+| `library_bricolage_grotesque_static_bricolagegrotesque_14pt_medium` | `Bricolage_Grotesque/static/BricolageGrotesque_14pt-Medium.ttf` | OFL-1.1 |
 | `library_bungee_bungee_regular` | `Bungee/Bungee-Regular.ttf` | OFL-1.1 |
 | `library_bungee_inline_bungeeinline_regular` | `Bungee_Inline/BungeeInline-Regular.ttf` | OFL-1.1 |
 | `library_chewy_chewy_regular` | `Chewy/Chewy-Regular.ttf` | Apache-2.0 |

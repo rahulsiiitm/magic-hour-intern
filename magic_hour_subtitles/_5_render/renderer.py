@@ -229,11 +229,25 @@ class SubtitleRenderer:
         layer = Image.new("RGBA", image.size)
         draw = ImageDraw.Draw(layer)
         for line in state.decoration_lines:
-            draw.line((line.x1, line.y, line.x2, line.y),
-                      fill=_hex_to_rgba(line.color, round(255*line.opacity)), width=line.thickness)
+            fill = _hex_to_rgba(line.color, round(255*line.opacity))
+            if line.radius:
+                self._paste_rounded_bar(layer, line, fill)
+            else:
+                draw.line((line.x1, line.y, line.x2, line.y), fill=fill, width=line.thickness)
         if self.style.decoration_grain > 0:
             layer = self._grained(layer)
         image.alpha_composite(layer)
+
+    @staticmethod
+    def _paste_rounded_bar(layer: Image.Image, line, fill) -> None:
+        """A rounded bar with antialiased corners, centred on ``line.y``."""
+        # The layout's shift can leave fractional coordinates.
+        left, width, height, scale = round(line.x1), round(line.x2 - line.x1), round(line.thickness), 4
+        mask = Image.new("L", (width * scale, height * scale))
+        ImageDraw.Draw(mask).rounded_rectangle((0, 0, width * scale - 1, height * scale - 1),
+                                               radius=line.radius * scale, fill=fill[3])
+        layer.paste(Image.new("RGBA", (width, height), (*fill[:3], 255)),
+                    (left, round(line.y) - height // 2), mask.resize((width, height), Image.Resampling.LANCZOS))
 
     def _grained(self, layer: Image.Image) -> Image.Image:
         """Paper/wood grain on decoration shapes (``decoration_grain``): fine

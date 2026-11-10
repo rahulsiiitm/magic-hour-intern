@@ -130,7 +130,7 @@ def test_placement_and_readability_are_settings_not_template_names():
         assert _uses_face_side_placement(selection("ezra"), automatic)
     finally:
         TEMPLATE_CATALOG["ezra"] = original
-    assert [k for k, v in TEMPLATE_CATALOG.items() if v.face_side_placement] == ["redline_kinetic", "sara", "swatch"]
+    assert [k for k, v in TEMPLATE_CATALOG.items() if v.face_side_placement] == ["redline_kinetic", "sara", "swatch", "caret"]
     assert caption_style_preset_named("pastor").large_display
     assert caption_style_preset_named("glow_script").authored_readability
     assert caption_style_preset_named("not-a-preset") is None

@@ -555,7 +555,7 @@ def approve_execution_geometry(states, plans, video, style, layout, *, fit_rest_
                     y=round(y0 + (word.y - y0) * shrink)) for word in result[i].rendered_words],
                     decoration_lines=tuple(replace(line,
                         x1=round(x0+(line.x1-x0)*shrink), x2=round(x0+(line.x2-x0)*shrink),
-                        y=round(y0+(line.y-y0)*shrink), thickness=max(1,round(line.thickness*shrink)))
+                        y=round(y0+(line.y-y0)*shrink), radius=round(line.radius*shrink), thickness=max(1,round(line.thickness*shrink)))
                         for line in result[i].decoration_lines))
         dx = max(left - x0, min(0, right - x1))
         dy = max(top - y0, min(0, bottom - y1))

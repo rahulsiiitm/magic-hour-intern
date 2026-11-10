@@ -84,6 +84,18 @@
     ],
     "cautions": "Stencil details need readable size"
   },
+  "Bricolage Grotesque": {
+    "category": "sans",
+    "tags": [
+      "friendly",
+      "contemporary",
+      "editorial"
+    ],
+    "recommended_roles": [
+      "PRIMARY"
+    ],
+    "cautions": "Variable default is display weight; use the 14pt static cuts for captions"
+  },
   "Bungee": {
     "category": "display-sans",
     "tags": [

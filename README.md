@@ -186,6 +186,7 @@ explicitly selected template; contextual model calls do not replace its design.
 | `horizon` | First word(s) in big pale-yellow Gloock hanging from the picture's top edge, the rest small under it (CLI-only experiment) |
 | `eclipse` | Short punch lines in huge capitals behind the speaker's head, the rest small (CLI-only experiment) |
 | `swatch` | Every word on its own coloured paper tag in cut-tape letters, beside the face (CLI-only experiment) |
+| `caret` | Bricolage Grotesque beside the face, typing on letter by letter behind a moving grey bar (CLI-only experiment) |
 
 To add a template, follow [Adding a template](docs/TEMPLATES.md#adding-a-template).
 
