@@ -16,7 +16,7 @@ for model routing and the expected diagnostics.
 | `sara` | tscaps Sara recreation: IM Fell English with character/scene accents, crisp drop shadow, balanced rows, per-word fade | Final: revision 5 adds accent color variety (2026-11-09) to revision 4's color attribution and portrait person rescue, accepted (2026-10-29) on hotel tour, Spirited Away, ASUS, solo podcast and dying-father clips |
 | `ezra` | tscaps Ezra recreation: left-aligned Fraunces lines around one isolated big Fraunces word (one font family); landscape face-side composition | Final: founder readability recommendations addressed and accepted (2026-10-20) |
 | `glow_script` | VEED glow + script word recreation: white Inter Bold line with black halo bloom and legible Dancing Script Bold hero word | Final: revision 2 Dancing Script typography accepted and finalized |
-| `pastor` | Gill Sans Ultra Bold Condensed headlines on about one block in three, in the character/scene accent with yellow fallback, over white support; spoken-onset fades | Final: revision 5 (Gill Sans headlines, 2026-10-30; license pending) with Sara's character/scene accents (2026-10-31) |
+| `pastor` | Gill Sans Ultra Bold Condensed headlines on about one block in three, in the character/scene accent with yellow fallback, over white support; spoken-onset fades | Final: revision 6 keeps one home position across cuts (founder 2026-11-11) on revision 5 (Gill Sans headlines, 2026-10-30; license pending) with Sara's character/scene accents (2026-10-31) |
 | `overdrive` | Motorbike POV edit recreation: one Druk Wide capital word at a time, difference-blended with no shadow, hard cuts; intense words fill the frame in translucent Anton capitals, red for the heaviest | Final: revision 1 (2026-11-03; Druk Wide license pending), accepted after review on four new clips (2026-11-04) |
 | `billboard` | VEED lime card recreation: every caption on one-word lime cards behind the speaker, shown with no wipe, placed opposite them per block, no subtitle line | Final: revision 4 one word per card, no wipe (founder review 2026-11-11), on revision 3's person-aware placement |
 | `billboard_classic` | The original VEED lime card look: one- or two-word cards, head-anchored, with the delayed wipe | Draft: kept beside Billboard's readability revision |
@@ -60,7 +60,7 @@ took Sara's colors by setting `scene_accent=True, character_colors=True`.
 | Character/scene accent color | `scene_accent`, `character_colors`, `scene_accent_band`, `scene_accent_variety` (Sara) | `palette/scene_accent.py`, `palette/character_colors.py` | Sara, Pastor, Redline |
 | Accent by spoken stress | `acoustic_phrase_stress` | `semantics/acoustic_phrase_stress.py` | Redline, Pastor |
 | Face-side placement | `face_side_placement`, `portrait_person_rescue` | `placement/placement.py` ([placement settings](PLACEMENT.md#template-placement-settings)) | Redline, Sara, Swatch (rescue also Glow Script) |
-| Reading line | `reading_line_placement`, `reading_line_anchor`, `hold_position_per_shot`, `reading_line_bottom_inset`, `focus_placement`, `person_head_avoidance`, `portrait_full_safe_width` | `placement/placement.py`, `style/template_adaptation.py` | Sara Classic, Ezra, Glow Script, Pastor |
+| Reading line | `reading_line_placement`, `reading_line_anchor`, `hold_position_per_shot`, `hold_position_across_cuts`, `reading_line_bottom_inset`, `focus_placement`, `person_head_avoidance`, `portrait_full_safe_width` | `placement/placement.py`, `style/template_adaptation.py` | Sara Classic, Ezra, Glow Script, Pastor |
 | Grammar composition beside the speaker | `landscape_face_side`, `portrait_face_side` | `style/template_adaptation.py` | Ezra, Glow Script, Pastor (portrait too: Glow Script) |
 | Behind-subject | `behind_subject_hero_only` | `placement/occlusion_policy.py` | Redline |
 | Final fit keeps authored word sizes | `sealed_word_sizes` | `planning/creative_plan_compiler.py` | Ezra, Pastor |
@@ -768,8 +768,13 @@ frame-matched reference recreation.
 - Placement: the reading-line planner with the block's top edge at 7% of the
   height, clamped inside the platform safe area (at least 10% from the bottom,
   `reading_line_bottom_inset`), moving only vertically for
-  verified face/occupancy conflicts, held until a scene cut or a verified
-  face/source-text conflict. Any overlap above 1% of a confident face box is a
+  verified face/occupancy conflicts. Revision 6 (founder 2026-11-11: keep the
+  text static, move only with a good reason; `hold_position_across_cuts`):
+  the first block's position is the home for the whole video, kept across
+  cuts; a block whose home box covers a verified face or source text takes
+  its own position for that block only, and the next block returns home. On
+  the ASUS clip the text sits at its home for 32 of 37 blocks, against 6 of 37
+  in revision 5 (22 distinct heights down to 3). Any overlap above 1% of a confident face box is a
   conflict (`reading_line_face_overlap`), so in portrait the block drops below a
   face in the top band. When every position conflicts, the shot-locked line
   takes the position covering the least face area among those without hard
@@ -777,9 +782,11 @@ frame-matched reference recreation.
   the face: a block spanning a cut from a shot whose burned-in text forbids
   every lower position keeps the clear top line even if it covers the face
   after the cut.
-- Faceless people (template setting `person_head_avoidance`, Pastor
-  only, both orientations): a masked, helmeted or dark-silhouette person is
-  still a person. Each person-mask component holding no confident face
+- Faceless people: revision 6 turned `person_head_avoidance` off. On product
+  footage its person-mask "heads" were hands and arms (22 of 37 ASUS blocks
+  moved for them), so a masked or helmeted person with no detected face is
+  no longer avoided. The setting is still available: a masked, helmeted or
+  dark-silhouette person is still a person. Each person-mask component holding no confident face
   protects its top 40% (`PERSON_HEAD_SHARE`, never taller than the component
   is wide) exactly like a face box, on the reading line and in the shot hold;
   a held position over such a head is released

@@ -27,7 +27,8 @@ any template can reuse a behavior by turning its setting on:
 | `hold_position_per_shot` | The reading line holds one start per shot and keeps nearby starts identical ([held reading line](#held-reading-line)) | Pastor, Ezra |
 | `reading_line_bottom_inset` | Minimum bottom inset for the reading line, with each block's visible ink below its box kept above it | Pastor, Ezra |
 | `focus_placement` | A top-anchored, left-pinned reading line takes each shot's start beside the visual focus ([focus placement](#focus-placement)) | Ezra |
-| `person_head_avoidance` | Person masks without a verified face count as heads to avoid | Pastor |
+| `hold_position_across_cuts` | With `hold_position_per_shot`: one home position for the whole video, kept across cuts; a conflicting block moves for that block only | Pastor |
+| `person_head_avoidance` | Person masks without a verified face count as heads to avoid | None (Pastor until revision 6) |
 | `landscape_face_side` | Landscape only: the template's own face-side composition planner, else the reading line | Ezra, Glow Script, Pastor |
 | `portrait_face_side` | The template's own face-side composition planner in portrait too | Glow Script |
 | `portrait_full_safe_width` | Portrait text may span the whole platform-safe width | Pastor |
@@ -140,6 +141,9 @@ least-covering start is used. The start moves at cuts as the subject does.
 With `hold_position_per_shot` (`plan_reading_line(lock_shot=True)`) the
 template's anchored edge (Ezra's top-left start, Pastor's top) is held for the
 shot and released only at a cut or a verified conflict at the held position.
+With `hold_position_across_cuts` (Pastor) cuts no longer release it: the first
+block's position is the home for the whole video, a conflicting block takes
+its own position for that block only, and the next block returns home.
 Further rules (founder 2026-10-31: no layout shift between captions):
 
 - One home line per video: when a block near the anchor is too tall to reach

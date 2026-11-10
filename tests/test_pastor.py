@@ -178,6 +178,40 @@ def test_below_face_shot_holds_bottom_edge_when_support_rows_grow():
     assert held[1].change_reason == 'shot-held'
 
 
+def test_across_cuts_one_home_is_kept_and_a_conflict_moves_only_its_block():
+    import numpy as np
+    from magic_hour_subtitles.core.models import FrameAnalysis, Placement, PlacementPlan
+    from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
+    video=VideoInfo(960,540,30,10.)
+    plans=plans_for('one steady line','another steady line','last steady line')
+    empty=np.zeros((90,160),dtype=np.uint8)
+    # A cut before every block after the first.
+    frames=[FrameAnalysis(p.caption.start,i,160,90,empty,empty,empty,scene_cut=i > 0) for i,p in enumerate(plans)]
+    proposed=[PlacementPlan(p,Placement('offset-center',300,310 if i == 0 else 80,300,70),
+                            display_start=p.caption.start,display_end=p.caption.end)
+              for i,p in enumerate(plans)]
+    planner=PlacementPlanner(video,LayoutConfig(),production=True)
+    per_shot=planner.hold_shot_placements(plans,frames,proposed)
+    assert [p.placement.y for p in per_shot] == [310,80,80]
+    held=planner.hold_shot_placements(plans,frames,proposed,across_cuts=True)
+    assert [p.placement.y for p in held] == [310,310,310]
+    second=plans[1].caption.start
+
+    def violation(context,placement,**_):
+        return 'face-overlap' if context['start'] <= second < context['end'] and placement.y == 310 else None
+    with patch.object(planner,'_face_side_violation',side_effect=violation):
+        moved=planner.hold_shot_placements(plans,frames,proposed,across_cuts=True)
+    assert [p.placement.y for p in moved] == [310,80,310]
+    assert moved[1].change_reason == 'shot-conflict:face-overlap'
+    assert moved[2].change_reason == 'shot-held'
+
+
+def test_pastor_holds_one_home_and_moves_only_for_verified_faces():
+    template=TEMPLATE_CATALOG['pastor']
+    assert template.hold_position_per_shot and template.hold_position_across_cuts
+    assert not template.person_head_avoidance
+
+
 def test_shot_lock_does_not_jump_between_two_face_conflicting_fallbacks():
     from magic_hour_subtitles.core.models import Placement, PlacementPlan
     from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
@@ -375,7 +409,7 @@ def test_sealed_plan_replays_without_regrammar(tmp_path):
     path = tmp_path / 'plan.json'
     save_creative_plan(final, path)
     loaded = load_creative_plan(path)
-    assert loaded.template_id == 'pastor' and loaded.template_revision == 5
+    assert loaded.template_id == 'pastor' and loaded.template_revision == 6
     assert any(role.lowercase for c in loaded.captions for role in c.resolved_word_styles)
     with patch('magic_hour_subtitles._3_creative.style.template_registry.TEMPLATE_CATALOG', {}), patch(
             'magic_hour_subtitles._3_creative.style.template_adaptation.adapt_template_plans',

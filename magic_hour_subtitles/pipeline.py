@@ -1663,7 +1663,7 @@ def _plan_reading_line_placements(run: _PipelineRun, planner: PlacementPlanner, 
     if template.hold_position_per_shot:
         run.placement_plans = planner.hold_shot_placements(
             run.plans,analyses,run.placement_plans,left_aligned=template.reading_line_left is not None,
-            bottom_inset=template.reading_line_bottom_inset)
+            bottom_inset=template.reading_line_bottom_inset, across_cuts=template.hold_position_across_cuts)
 
 
 def _focus_subject_maps(run: _PipelineRun) -> dict:

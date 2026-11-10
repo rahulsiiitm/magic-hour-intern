@@ -63,10 +63,15 @@ class CaptionTemplateSpec:
     # Treat a person mask with no verified face (masked, helmeted or turned
     # away) as a head to keep captions off.
     person_head_avoidance: bool = False
-    # Reading line: hold one position for a whole shot (re-evaluated at cuts),
+    # Reading line: hold one position for a whole shot (re-evaluated at cuts unless
+    # ``hold_position_across_cuts``),
     # then keep each shot's held position after the landscape face-side pass
     # unless its measured box conflicts (PlacementPlanner.hold_shot_placements).
     hold_position_per_shot: bool = False
+    # With ``hold_position_per_shot``: one home position for the whole video,
+    # kept across cuts. A block whose home box conflicts takes its own
+    # placement for that block only; the next block tries home again.
+    hold_position_across_cuts: bool = False
     # Reading line (top-anchored, left-pinned): each shot's start goes beside
     # where the viewer looks (PlacementPlanner.focus_starts) instead of the
     # fixed anchor, which stays the fallback for diffuse evidence.
@@ -304,7 +309,8 @@ TEMPLATE_CATALOG["ezra"] = CaptionTemplateSpec(
 # spoken fades.
 TEMPLATE_CATALOG["pastor"] = CaptionTemplateSpec(
     "pastor", CAPTION_STYLE_PRESETS[CaptionStylePresetName.PASTOR], "Pastor",
-    version=5, listed=True, palette_id=PaletteId.PASTOR_YELLOW, max_lines=3,
+    # Revision 6 (founder 2026-11-11): one home position kept across cuts.
+    version=6, listed=True, palette_id=PaletteId.PASTOR_YELLOW, max_lines=3,
     # Redline's spoken block boundaries and emphasis cadence.
     release_hanging_words=True, max_block_words=4, weak_boundary_words=SPOKEN_WEAK_BOUNDARY_WORDS,
     emphasis_threshold=7.,
@@ -315,8 +321,10 @@ TEMPLATE_CATALOG["pastor"] = CaptionTemplateSpec(
     preferred_regions=("middle-center",),
     stressed_headline_grammar=True, block_readability=True, bright_backdrop_shadow=True,
     acoustic_phrase_stress=True, sealed_word_sizes=True, portrait_full_safe_width=True,
-    # A masked or helmeted person is still a person to avoid.
-    person_head_avoidance=True, hold_position_per_shot=True, reading_line_bottom_inset=.10,
+    # Founder 2026-11-11: keep the text static and move it only with a good
+    # reason, not at every cut. Only detected faces move it: faceless person
+    # "heads" from the mask were mostly hands and arms in product footage.
+    hold_position_per_shot=True, hold_position_across_cuts=True, reading_line_bottom_inset=.10,
     # Sara's character/scene accent recolors the yellow headline
     # words only (support stays white; yellow is the fallback). Readability
     # is measured over the top reading band, where Pastor's blocks sit.

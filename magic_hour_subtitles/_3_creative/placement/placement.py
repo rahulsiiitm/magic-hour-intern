@@ -1610,7 +1610,8 @@ class PlacementPlanner:
         half = int(np.searchsorted(np.cumsum(ordered), .5)) + 1
         return None if half / total.size > FOCUS_MAX_HALF_MASS_AREA else total
 
-    def hold_shot_placements(self, captions, analyses, placements, *, left_aligned=False, bottom_inset=None):
+    def hold_shot_placements(self, captions, analyses, placements, *, left_aligned=False, bottom_inset=None,
+                             across_cuts=False):
         """Hold a shot's reading edge/centre X unless its measured box conflicts.
 
         Runs after a template's face-side selection so mode changes cannot
@@ -1618,6 +1619,8 @@ class PlacementPlanner:
         ``left_aligned`` (a left-pinned reading line) holds the top-left
         corner, where every row starts reading, instead. ``bottom_inset``
         (fraction of frame height) tightens the safe bottom held blocks keep.
+        ``across_cuts``: the first block's position is the home for the whole
+        video; a conflicting block takes its own placement for that block only.
         """
         intervals = [(p.display_start if p.display_start is not None else c.caption.start,
                       p.display_end if p.display_end is not None else c.caption.end)
@@ -1629,7 +1632,7 @@ class PlacementPlanner:
             if bottom_inset is not None:
                 context = dict(context,safe_bottom=min(context['safe_bottom'],(1-bottom_inset)*self.video.height))
             shot = bisect_right(cuts,caption.caption.start)
-            if shot != previous_shot:
+            if shot != previous_shot and not across_cuts:
                 held = None
             candidate, conflict = entry.placement, None
             held_degraded = False
@@ -1661,7 +1664,9 @@ class PlacementPlanner:
                                   degraded=entry.degraded or held_degraded,
                                   fallback_reason='shot-has-no-clear-face-position' if held_degraded else entry.fallback_reason,
                                   persistent_anchor=candidate.name))
-            held, previous_shot = candidate, shot
+            if not (across_cuts and held is not None):  # across cuts the home never moves
+                held = candidate
+            previous_shot = shot
         return result
 
     def _single_face_centre(self, frames):
