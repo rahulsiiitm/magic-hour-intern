@@ -301,7 +301,7 @@ SKYLINE = BackgroundCardStyle(
     # VEED's big words drop about 2% of the frame height into place in
     # 0.15-0.2 s. Its faint blur-in is left out: the founder found it flashing.
     motion=CardMotion(kind="settle", settle_seconds=.2, settle_em=-.1, fade_share=.5),
-    text_case="upper", front_outline_em=.012,
+    text_case="upper",
     lead_in=LeadInText(font_key="library_gaegu_gaegu_regular", color="#FFFFFF",
                        height_ratio=.053, gap_ratio=.017,
                        # Landscape (same VEED montage): "One life," ink ~1.3x

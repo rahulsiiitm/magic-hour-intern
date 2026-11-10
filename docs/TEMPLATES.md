@@ -1055,9 +1055,11 @@ Billboard: `SKYLINE` is another `BackgroundCardStyle`; preset
   frames): one fixed column (`CardLayout.landscape_left_ratio`), ink left at
   26.8% of the width and top at 23.1% of the height, at most 14% of the height
   tall and 68% of the width wide, with no head anchoring.
-- Outline ghost (`BackgroundCardStyle.front_outline_em`, 1.2% of the font
+- No outline ghost (2026-11-05): the founder read Skyline's lime ring over
+  the speaker as an extra border, so hidden letters stay hidden. The option
+  remains on `BackgroundCardStyle.front_outline_em` (a share of the font
   size, at least 2 px): behind the speaker, each big word also gets a
-  stroke-only lime copy in front of them, so letters their head hides stay
+  stroke-only copy in front of them, so letters their head hides stay
   traced (solid fill behind, outline in front, as in Adobe's Premiere
   "outline text" effect). The block's `front_outline` (width px, colour)
   carries it to the compositor; the ring is the stroked word minus its fill,
