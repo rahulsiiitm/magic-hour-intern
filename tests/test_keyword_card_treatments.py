@@ -368,9 +368,21 @@ class SkylineTests(unittest.TestCase):
             sizes[video is PORTRAIT] = px / video.height
         self.assertAlmostEqual(sizes[True], WORDS.lead_in.height_ratio, delta=.002)
         self.assertAlmostEqual(sizes[False], WORDS.lead_in.landscape_height_ratio, delta=.002)
-        # VEED's fixed landscape column: left 26.8%, top 23.1%; no head anchoring.
-        x0, y0, _, _ = cards.fit_card("ONE SHOT", VIDEO, WORDS, head_top=.4).card
-        self.assertEqual((x0, y0), (round(VIDEO.width * .268), round(VIDEO.height * .231)))
+        # Fixed landscape column (founder 2026-11-11: wider than VEED's 26.8% left
+        # edge so the type can be really big), top 23.1%; no head anchoring.
+        x0, y0, x1, y1 = cards.fit_card("ONE SHOT", VIDEO, WORDS, head_top=.4).card
+        self.assertEqual((x0, y0), (round(VIDEO.width * .05), round(VIDEO.height * .231)))
+        self.assertGreater(y1 - y0, .3 * VIDEO.height)
+
+    def test_two_big_words_too_small_leave_only_the_last_word_big(self):
+        plans = [plan(["has", "negative", "connotation?"], step=.4)]
+        states = [line(["has", "negative", "connotation?"], 0., 1.2)]
+        records = cards.plan_keyword_cards(states, plans, PORTRAIT, [], self.style, WORDS)[2]
+        self.assertEqual(records[0]["text"], "CONNOTATION?")
+        short = [plan(["we", "got", "one", "shot"], step=.4)]
+        records = cards.plan_keyword_cards([line(["we", "got", "one", "shot"], 0., 1.6)], short, PORTRAIT, [],
+                                           self.style, WORDS)[2]
+        self.assertEqual(records[0]["text"], "ONE SHOT")
 
     def test_big_words_fit_left_aligned_inside_the_frame(self):
         for video in (VIDEO, PORTRAIT):

@@ -20,7 +20,7 @@ for model routing and the expected diagnostics.
 | `overdrive` | Motorbike POV edit recreation: one Druk Wide capital word at a time, difference-blended with no shadow, hard cuts; intense words fill the frame in translucent Anton capitals, red for the heaviest | Final: revision 1 (2026-11-03; Druk Wide license pending), accepted after review on four new clips (2026-11-04) |
 | `billboard` | VEED lime card recreation: every caption on one-word lime cards behind the speaker, shown with no wipe, placed opposite them per block, no subtitle line | Final: revision 4 one word per card, no wipe (founder review 2026-11-11), on revision 3's person-aware placement |
 | `billboard_classic` | The original VEED lime card look: one- or two-word cards, head-anchored, with the delayed wipe | Draft: kept beside Billboard's readability revision |
-| `skyline` | VEED lime words recreation: each block's last word(s) in huge lime capitals behind the speaker, rising out from behind their head, under small white handwritten lead-in words; no card | Final for action/B-roll footage (founder, 2026-11-05); not yet fit for clips with on-screen slides or graphics, which its words can cover |
+| `skyline` | VEED lime words recreation: each block's last word(s) in huge lime capitals behind the speaker, rising out from behind their head, under small white handwritten lead-in words; no card | Final for action/B-roll footage (founder, 2026-11-05); revision 3 makes the big words much bigger (founder 2026-11-11); not yet fit for clips with on-screen slides or graphics, which its words can cover |
 | `horizon` | VEED pale-yellow serif recreation: each group's first word or two in big Gloock hanging from the picture's top edge (into the letterbox bar above it) behind the people in the shot, the rest in small Gloock centred under the picture | Final (Rahul's lineup, 2026-11-06); founder review against the VEED export pending |
 | `swatch` | Original design (no competitor equivalent found in VEED, Opus or Submagic): every word on its own grained paper tag, colour sets alternating by block, masking-tape Londrina Solid letters in Title Case, centred rows beside the face | Final (Rahul, 2026-11-10); founder review pending |
 | `caret` | VEED typing recreation: Normal's sizes in Bricolage Grotesque, placed beside the face like Sara, typing on letter by letter behind a moving rounded grey bar, word weights alternating | Final (Rahul, 2026-11-10); founder review against the VEED export pending |
@@ -1055,15 +1055,20 @@ Billboard: `SKYLINE` is another `BackgroundCardStyle`; preset
   "ONE SHOT", "like the" + "CRAZY ONE?", "has" + "A NEGATIVE", "You" +
   "KNOW", "CONNOTATION." alone. A group holds from its first word's onset
   until the next group's (the block's first from the block start, its last
-  to the block end).
-- Big words: Anton (OFL 1.1, bundled) capitals, lime `#95FE1A`, left-aligned
-  from 11.5% of the frame width and fitted to 77% of it, the ink top at 18.9%
-  of the height in portrait, at most 20.4% of it tall ("IT" and "ME," are
-  huge, "CELEBRATING" smaller); words 0.3 em apart. VEED lets "A NEGATIVE" run
-  off the right edge; here the group always fits. Landscape (VEED montage, 58
-  frames): one fixed column (`CardLayout.landscape_left_ratio`), ink left at
-  26.8% of the width and top at 23.1% of the height, at most 14% of the height
-  tall and 68% of the width wide, with no head anchoring.
+  to the block end). Revision 3: when two big words would need a font under
+  14% of the frame width (`CardLayout.min_font_ratio`), only the last word
+  stays big and the other joins the lead-in ("has negative" + "CONNOTATION?":
+  10% of the width as two words, 17% as one).
+- Big words: Anton (OFL 1.1, bundled) capitals, lime `#95FE1A`, left-aligned,
+  words 0.3 em apart; the group always fits (VEED lets "A NEGATIVE" run off
+  the right edge). Revision 3 (founder 2026-11-11: words behind people were
+  hard to read, "make it really, really big") roughly doubles them: a 90%
+  column from 5% of the width, at most 30% of the height tall in portrait and
+  34% in landscape. VEED's measured sizes were a 77% column from 11.5% with
+  at most 20.4% in portrait, and in landscape (montage, 58 frames) ink left at
+  26.8%, at most 14% of the height and 68% of the width. Portrait keeps the ink
+  top at 18.9% of the height with head anchoring; landscape keeps the top at
+  23.1% with none.
 - No outline ghost (2026-11-05): the founder read Skyline's lime ring over
   the speaker as an extra border, so hidden letters stay hidden. The option
   remains on `BackgroundCardStyle.front_outline_em` (a share of the font

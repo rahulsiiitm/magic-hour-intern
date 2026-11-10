@@ -115,8 +115,9 @@ class CardLayout:
     # column; ``max_height_ratio`` caps its ascender height as a share of the
     # picture height. None: ``anchor_ratio`` or the head line places it.
     picture_rise_ratio: float | None = None
-    # Hanging type needing a font smaller than this share of the frame width
-    # does not fit on top; its words go on the trailing small line instead.
+    # Big type needing a font smaller than this share of the frame width is
+    # too small: hanging type's words go on the trailing small line instead,
+    # and with a lead-in above only the last word stays big.
     min_font_ratio: float | None = None
 
     def column(self, video) -> tuple[float, float]:
@@ -292,9 +293,15 @@ SKYLINE = BackgroundCardStyle(
     # (960x720), measured on 58 frames: one fixed column, ink left at 26.8% of
     # the width and top at 23.1% of the height, single lines 13.8-14.7% tall.
     # VEED runs long lines off the right edge; here they shrink to fit.
-    layout=CardLayout(max_width_ratio=.77, max_height_ratio=.14, anchor_ratio=.231,
-                      landscape_left_ratio=.268, landscape_max_width_ratio=.68,
-                      portrait_max_height_ratio=.204, portrait_anchor_ratio=.189,
+    # Founder 2026-11-11: words behind people were hard to read, so the big
+    # type is "really, really big": a 90% column, up to 34% of the height in
+    # landscape and 30% in portrait, so a person never hides the whole word.
+    layout=CardLayout(max_width_ratio=.9, max_height_ratio=.34, anchor_ratio=.231,
+                      landscape_left_ratio=.05, landscape_max_width_ratio=.9,
+                      portrait_max_height_ratio=.30, portrait_anchor_ratio=.189,
+                      # Two big words under 14% of the width ("NEGATIVE
+                      # CONNOTATION?", 10%): only the last word stays big.
+                      min_font_ratio=.14,
                       anchor_share=0., ink_fill=1., pad_x_em=0., align="left", word_space_em=.3,
                       # The lead-in line (4.1% + 1.7% gap) sits above the big type.
                       head_tuck_share=.25, top_margin_ratio=.14),
@@ -417,9 +424,10 @@ def choose_cards(plans, states, card: BackgroundCardStyle, fits_on_top=None) -> 
     each other card holds until the next card's first word is spoken. With a
     lead-in, a block is split the same way into VEED's groups
     (``lead_in_split``): a short small phrase, then its last word or two big.
-    ``fits_on_top(words, end)`` (trailing small lines): big words that fail it
-    become a group of their own on the small line, and the next group starts
-    after them.
+    ``fits_on_top(words, end)``: with trailing small lines, big words that
+    fail it become a group of their own on the small line, and the next group
+    starts after them; with a lead-in above, two big words that fail it leave
+    only the last word big and the other joins the lead-in.
     """
     starts = [plan.caption.start for plan in plans] + [float("inf")]
     choices = []
@@ -429,7 +437,7 @@ def choose_cards(plans, states, card: BackgroundCardStyle, fits_on_top=None) -> 
         if not shown or not words:
             continue
         block_start, block_end = min(s.start for s in shown), max(s.end for s in shown)
-        groups, down, index = [], set(), 0
+        groups, down, last_big, index = [], set(), set(), 0
         while index < len(words):
             if card.lead_in is not None:
                 split = trailing_split if card.lead_in.trailing else lead_in_split
@@ -440,6 +448,10 @@ def choose_cards(plans, states, card: BackgroundCardStyle, fits_on_top=None) -> 
                     if not fits_on_top(words[index:index + big], words[index + count - 1].end):
                         count = big
                         down.add(len(groups))
+                elif fits_on_top is not None:
+                    lead, big = split(texts)
+                    if big > 1 and not fits_on_top(words[index + lead:index + count], words[index + count - 1].end):
+                        last_big.add(len(groups))
             else:
                 count = card_head([w.text for w in words[index:]], card.layout.max_words)
             groups.append(words[index:index + count])
@@ -451,7 +463,7 @@ def choose_cards(plans, states, card: BackgroundCardStyle, fits_on_top=None) -> 
             if end - start <= 1e-6:
                 continue
             if card.lead_in is not None:
-                choices.append(_lead_in_card(ci, group, start, end, card, number in down))
+                choices.append(_lead_in_card(ci, group, start, end, card, number in down, number in last_big))
                 continue
             text = " ".join(w.text.strip() for w in group)
             choices.append(CardChoice(ci, _cased(text, card), start, end))
@@ -574,7 +586,8 @@ def trailing_split(texts: list[str]) -> tuple[int, int]:
     return big, count - big
 
 
-def _lead_in_card(ci, words, start, end, card: BackgroundCardStyle, down: bool = False) -> CardChoice:
+def _lead_in_card(ci, words, start, end, card: BackgroundCardStyle, down: bool = False,
+                  last_word_big: bool = False) -> CardChoice:
     if down:
         head, lead = [], words
     elif card.lead_in.trailing:
@@ -582,6 +595,8 @@ def _lead_in_card(ci, words, start, end, card: BackgroundCardStyle, down: bool =
         head, lead = words[:big_count], words[big_count:]
     else:
         lead_count, _ = lead_in_split([w.text for w in words])
+        if last_word_big:
+            lead_count = len(words) - 1
         lead, head = words[:lead_count], words[lead_count:]
     onsets = [min(end, max(start, w.start)) for w in head]
     lead_onsets = [min(end, max(start, w.start)) for w in lead]
@@ -1044,7 +1059,7 @@ def plan_keyword_cards(states, plans, video, analyses, style, card: BackgroundCa
     tops = shot_head_tops(analyses)
     picture = picture_band(analyses, video) if card.layout.picture_rise_ratio is not None else None
     fits = None
-    if card.lead_in is not None and card.lead_in.trailing:
+    if card.lead_in is not None and (card.lead_in.trailing or card.layout.min_font_ratio is not None):
         def fits(words, end):
             return _fits_on_top(words, end, video, analyses, card, picture)
     choices = (pick_headlines(plans, states, card, analyses, music_beats) if card.headlines

@@ -418,10 +418,11 @@ TEMPLATE_CATALOG["billboard"] = CaptionTemplateSpec(
 # no card; each block's last word(s) in huge lime capitals behind the speaker,
 # dropping into place word by word, under small shaded white handwritten
 # lead-in words. Final for action/B-roll (2026-11-05). Blocks split into groups of up to four
-# words (lead_in_split), so a big word comes early.
+# words (lead_in_split), so a big word comes early. Revision 3 (founder
+# 2026-11-11): much bigger big words, and only the last word big when two would be small.
 TEMPLATE_CATALOG["skyline"] = replace(
     TEMPLATE_CATALOG["billboard"], template_id="skyline",
-    preset=CAPTION_STYLE_PRESETS[CaptionStylePresetName.SKYLINE], label="Skyline", version=2,
+    preset=CAPTION_STYLE_PRESETS[CaptionStylePresetName.SKYLINE], label="Skyline", version=3,
     background_card=SKYLINE,
     motion=replace(TEMPLATE_CATALOG["billboard"].motion,
                    provenance=MotionProvenance(source="preset", reasons=("template:skyline",))))
