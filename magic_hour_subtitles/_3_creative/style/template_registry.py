@@ -15,6 +15,7 @@ from ..motion.motion_style_plan import MotionStylePlan, MotionProvenance
 from .content_style_policies import PlacementPolicyType
 from ..._1_understanding.content_profile import ContentStyleProfile
 from magic_hour_subtitles.core.contracts import PodcastFormat
+from magic_hour_subtitles.core.models import CaptionOverrides
 
 
 TEMPLATE_REGISTRY_VERSION = 1
@@ -544,11 +545,15 @@ class TemplateSelection:
     fallback: bool = False
     source: str = "automatic"
     variant: str | None = None  # a name from the template's ``variants``; None: the default
+    overrides: CaptionOverrides | None = None  # the user's fonts, colours and border
 
     @property
     def template(self) -> CaptionTemplateSpec:
+        from .caption_overrides import apply_overrides
         spec = TEMPLATE_CATALOG[self.template_id]
-        return spec if self.variant is None else replace(spec, preset=dict(spec.variants)[self.variant])
+        if self.variant is not None:
+            spec = replace(spec, preset=dict(spec.variants)[self.variant])
+        return apply_overrides(spec, self.overrides)
 
 
 def check_template_variant(spec: CaptionTemplateSpec, variant: str | None) -> None:
@@ -581,6 +586,7 @@ def resolve_production_template(
     explicit_template: str | CaptionStylePresetName | None = None,
     auto_template: str | CaptionStylePresetName | None = None,
     variant: str | None = None,
+    overrides: CaptionOverrides | None = None,
 ) -> TemplateSelection:
     """Resolve a current manual design or the deterministic safe fallback.
 
@@ -593,12 +599,16 @@ def resolve_production_template(
         key = requested.value if isinstance(requested, CaptionStylePresetName) else requested
         spec = TEMPLATE_CATALOG.get(key)
         if spec is not None:
+            from .caption_overrides import check_overrides
             check_template_variant(spec, variant)
-            _require_template_fonts(spec)
-            return TemplateSelection(spec.template_id, spec.preset.name, spec.version,
-                                     ("selection:explicit" if explicit_template is not None else "selection:auto",),
-                                     source="manual" if explicit_template is not None else "automatic",
-                                     variant=variant)
+            check_overrides(spec, overrides)
+            selection = TemplateSelection(spec.template_id, spec.preset.name, spec.version,
+                                          ("selection:explicit" if explicit_template is not None
+                                           else "selection:auto",),
+                                          source="manual" if explicit_template is not None else "automatic",
+                                          variant=variant, overrides=overrides)
+            _require_template_fonts(selection.template)
+            return selection
         return TemplateSelection(FALLBACK_TEMPLATE_ID, CaptionStylePresetName.NORMAL_SUBTITLE,
                                  TEMPLATE_CATALOG[FALLBACK_TEMPLATE_ID].version, ("fallback:unknown-template",),
                                  True, "fallback")

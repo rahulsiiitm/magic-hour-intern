@@ -88,6 +88,15 @@ final_path = run_pipeline(config)
   `swatch-colours`. An unknown name, or a variant without a template, raises
   `ValueError` before any model work. The sealed plan carries the chosen
   look's style, so replay needs no variant.
+- **User overrides:** `caption_overrides=CaptionOverrides(font=..., highlight_font=...,
+  text_color=..., highlight_color=..., border_color=...)` (CLI `--override-*`)
+  changes a template's fonts, colours and outline; every field is optional and
+  None keeps the template's choice. Fonts are ids from
+  `caption_overrides.OVERRIDE_FONTS`, colours `#RRGGBB`. Each template allows
+  only the controls that fit it (`caption_overrides.supported_overrides(spec)`;
+  table in [user overrides](TEMPLATES.md#user-overrides)); anything else raises
+  `ValueError` naming what it allows, before model work. Overrides combine with
+  `template_variant`, and the sealed plan carries the result.
 - **Platform safe areas:** `platform` (`tiktok`, `reels`, `shorts`).
 
 Sara's character-color pass is local and runs independently of `ai_creative`

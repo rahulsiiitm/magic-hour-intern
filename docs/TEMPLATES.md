@@ -84,6 +84,61 @@ around each glyph and a full-strength drop shadow
 safety record. Redline already separates from bright frames with its heavy
 shadow.
 
+## User overrides
+
+Users can change a template's look with five optional controls
+(`CaptionOverrides`, owner `style/caption_overrides.py`), and nothing that
+moves text (founder 2026-11-11: font and colours only). The set is the common
+ground of VEED (font, outline, active-word colour, with the highlighted word
+styled separately), Captions (text colour, emphasis colour, stroke) and
+Submagic (primary and highlight colours):
+
+| Control | CLI | Meaning |
+|---|---|---|
+| `font` | `--override-font` | Face of ordinary words |
+| `highlight_font` | `--override-highlight-font` | Face of the template's highlighted words |
+| `text_color` | `--override-text-color` | Colour of ordinary words |
+| `highlight_color` | `--override-highlight-color` | Colour of highlighted words |
+| `border_color` | `--override-border-color` | An outline of this colour around every word |
+
+A control left empty keeps the template's own choice, and with no overrides a
+template renders exactly as before. Fonts are ids from `OVERRIDE_FONTS`:
+18 bundled, commercially licensed faces legible at caption sizes (`inter`,
+`montserrat`, `outfit`, `league-spartan`, `bricolage`, `space-grotesk`,
+`anton`, `barlow-condensed`, `bangers`, `lilita-one`, `fraunces`, `dm-serif`,
+`playfair`, `gloock`, `im-fell`, `dancing-script`, `permanent-marker`,
+`kalam`). Colours are `#RRGGBB`.
+
+Each template family honours what fits its design; asking for anything else
+fails before model work with `ValueError` naming what the template allows:
+
+| Template | Font | Highlight font | Text colour | Highlight colour | Border |
+|---|---|---|---|---|---|
+| Redline, Ezra, Glow Script, Pastor | Ordinary words | Highlighted words (Redline's stressed word, Ezra's big word, Glow Script's script word, Pastor's headline) | Ordinary words | Highlighted words | Outline |
+| Sara, Caret, Normal | Every word (Caret: both of its alternating weights) | No: they highlight by colour only | Ordinary words | Highlighted words (Caret: its emphasised words) | Outline |
+| Billboard, Billboard Classic | Card text | No | Card text | The card | No |
+| Skyline, Horizon | Small lead-in words | Big words | Small words | Big words | No |
+| Eclipse | Caption line | Punch-line words | No: keeps its grey-until-spoken reveal | Punch-line words | No |
+| Overdrive | Ordinary words | Giant words | No: words blend by difference with the footage | No | No |
+| Swatch | No | No | No | No | No: pick a look instead |
+
+How they apply:
+
+- Fonts replace the template's faces before layout (on its preset, its card
+  style or Caret's typing), so text is measured in the face it is drawn in.
+  A selection carries the overrides with its look
+  (`TemplateSelection.overrides`), and the sealed plan records them.
+- Caption-line colours recolour the final words before contrast approval, so
+  shadows and edges adapt to the chosen colours (`recolor_states`). A word is
+  highlighted when the template coloured it differently from its ordinary text
+  (Redline's red, Sara's character and scene colours, Pastor's headlines,
+  Caret's alternate words), drew it in its own highlight face (Glow Script's
+  script word, Ezra's big word) or drew it larger. A highlight colour replaces
+  Sara's and Pastor's per-character and scene accents with one colour.
+- The border is an outline 0.06 of the font size wide (at least 2 px), set on
+  the resolved style before layout (`apply_border`).
+- Card families take their fonts and colours on the card style.
+
 ## Template development strategy
 
 New templates are not invented designs. Each recreates one proven commercial

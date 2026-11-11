@@ -241,6 +241,15 @@ def _default_font_path() -> str:
     default=None,
     help="Select a current manual caption template.",
 )
+@click.option("--override-font", default=None, metavar="FONT",
+              help="Template override: font of ordinary words (an id such as inter, montserrat, anton; see docs/TEMPLATES.md).")
+@click.option("--override-highlight-font", default=None, metavar="FONT",
+              help="Template override: font of the template's highlighted words.")
+@click.option("--override-text-color", default=None, metavar="#RRGGBB", help="Template override: colour of ordinary words.")
+@click.option("--override-highlight-color", default=None, metavar="#RRGGBB",
+              help="Template override: colour of highlighted words (Billboard: the card).")
+@click.option("--override-border-color", default=None, metavar="#RRGGBB",
+              help="Template override: an outline of this colour around every word.")
 @click.option("--template-variant", default=None, metavar="NAME",
               help="One of the template's named looks (Swatch: magazine, chaotic, swatch-colours) [default: its first].")
 @click.option(
@@ -320,6 +329,11 @@ def main(
     local_vision_model: str | None,
     caption_style_preset: str | None,
     template_variant: str | None,
+    override_font: str | None,
+    override_highlight_font: str | None,
+    override_text_color: str | None,
+    override_highlight_color: str | None,
+    override_border_color: str | None,
     preset: str | None,
     subtitle_mode: str,
     placement_engine: str,
@@ -333,7 +347,7 @@ def main(
     """
     from magic_hour_subtitles._0_media.ffmpeg import get_ffmpeg_exe, get_ffmpeg_version, get_video_info
     from magic_hour_subtitles._4_layout.layout import resolve_visual_config
-    from magic_hour_subtitles.core.models import LayoutConfig, PipelineConfig, StyleConfig, VisionConfig
+    from magic_hour_subtitles.core.models import CaptionOverrides, LayoutConfig, PipelineConfig, StyleConfig, VisionConfig
     from .pipeline import run_pipeline
     from magic_hour_subtitles._3_creative.style.platform_presets import resolve_preset
     from magic_hour_subtitles.core.contracts import CaptionStyleMode
@@ -455,49 +469,56 @@ def main(
     console.print(f"  Output: {output_video}", style="dim")
     console.print()
 
-    pipeline_config = PipelineConfig(
-        input_video=input_path,
-        output_video=output_path,
-        style=style,
-        layout=layout_cfg,
-        vision=VisionConfig(cache_dir=vision_cache_dir),
-        language=language,
-        whisper_prompt=whisper_prompt,
-        transcript_path=transcript_path,
-        timed_words_path=timed_words_path,
-        export_srt=export_srt,
-        dynamic_captions=(
-            dynamic_captions or selected_style is not CaptionStyleMode.CLASSIC
-        ),
-        smart_placement=bool(smart_placement),
-        smart_placement_is_manual=smart_placement is not None,
-        behind_subject=behind_subject,
-        caption_diagnostics=caption_diagnostics,
-        creative_style=creative_style,
-        ai_creative=ai_creative,
-        ai_palette=ai_palette,
-        caption_accent_color=caption_accent_color,
-        ai_vision=ai_vision,
-        ai_review=ai_review,
-        prosody_enabled=ai_audio,
-        creative_plan=creative_plan,
-        creative_local_model=local_creative_model,
-        creative_local_vision_model=local_vision_model,
-        content_category=content_category,
-        content_format=content_format,
-        layout_position_is_manual=position is not None,
-        layout_max_lines_is_manual=max_lines is not None,
-        auto_classify_content=auto_classify_content,
-        content_classifier_mode=content_classifier_mode,
-        podcast_format=podcast_format,
-        caption_style_preset=caption_style_preset,
-        template_variant=template_variant,
-        face_side_policy=face_side_policy,
-        platform=preset,
-        subtitle_mode=subtitle_mode,
-        placement_engine=placement_engine,
-        placement_selector=placement_selector,
-    )
+    try:
+        pipeline_config = PipelineConfig(
+            input_video=input_path,
+            output_video=output_path,
+            style=style,
+            layout=layout_cfg,
+            vision=VisionConfig(cache_dir=vision_cache_dir),
+            language=language,
+            whisper_prompt=whisper_prompt,
+            transcript_path=transcript_path,
+            timed_words_path=timed_words_path,
+            export_srt=export_srt,
+            dynamic_captions=(
+                dynamic_captions or selected_style is not CaptionStyleMode.CLASSIC
+            ),
+            smart_placement=bool(smart_placement),
+            smart_placement_is_manual=smart_placement is not None,
+            behind_subject=behind_subject,
+            caption_diagnostics=caption_diagnostics,
+            creative_style=creative_style,
+            ai_creative=ai_creative,
+            ai_palette=ai_palette,
+            caption_accent_color=caption_accent_color,
+            ai_vision=ai_vision,
+            ai_review=ai_review,
+            prosody_enabled=ai_audio,
+            creative_plan=creative_plan,
+            creative_local_model=local_creative_model,
+            creative_local_vision_model=local_vision_model,
+            content_category=content_category,
+            content_format=content_format,
+            layout_position_is_manual=position is not None,
+            layout_max_lines_is_manual=max_lines is not None,
+            auto_classify_content=auto_classify_content,
+            content_classifier_mode=content_classifier_mode,
+            podcast_format=podcast_format,
+            caption_style_preset=caption_style_preset,
+            template_variant=template_variant,
+            caption_overrides=CaptionOverrides(
+                font=override_font, highlight_font=override_highlight_font, text_color=override_text_color,
+                highlight_color=override_highlight_color, border_color=override_border_color),
+            face_side_policy=face_side_policy,
+            platform=preset,
+            subtitle_mode=subtitle_mode,
+            placement_engine=placement_engine,
+            placement_selector=placement_selector,
+        )
+    except ValueError as exc:
+        # Invalid combinations, an unknown font or an override the template cannot honour.
+        raise click.ClickException(str(exc)) from exc
 
     # -- Pipeline ---------------------------------------------------
     progress = Progress(
