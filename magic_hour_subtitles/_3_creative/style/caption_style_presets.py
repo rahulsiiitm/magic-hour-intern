@@ -440,7 +440,7 @@ CAPTION_STYLE_PRESETS[CaptionStylePresetName.SWATCH] = replace(
     remove_trailing_punctuation=True, title_case=True, glyph_tape=.9, decoration_grain=.12)
 
 # Caret: Normal's plain setup in Bricolage Grotesque; the typing pass
-# (style.typing_reveal) alternates its weights and draws the bar.
+# (style.typing_reveal) alternates its weights.
 CAPTION_STYLE_PRESETS[CaptionStylePresetName.CARET] = replace(
     CAPTION_STYLE_PRESETS[CaptionStylePresetName.NORMAL_SUBTITLE], name=CaptionStylePresetName.CARET,
     primary_font="library_bricolage_grotesque_static_bricolagegrotesque_14pt_medium",

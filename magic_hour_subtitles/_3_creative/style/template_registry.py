@@ -163,7 +163,7 @@ class CaptionTemplateSpec:
     # Every word on its own coloured tag (style.word_tags.WordTagStyle),
     # resolved after placement. None leaves every existing template unchanged.
     word_tags: WordTagStyle | None = None
-    # Letter-by-letter typing behind a moving bar (style.typing_reveal).
+    # Letter-by-letter typing (style.typing_reveal).
     typing_reveal: TypingReveal | None = None
     # Black glow and stronger shadow on blocks over bright backgrounds
     # (readability.apply_bright_backdrop_shadow), for white text without a
@@ -520,11 +520,11 @@ TEMPLATE_CATALOG["normal-subtitle"] = replace(TEMPLATE_CATALOG["normal-subtitle"
 MANUAL_TEMPLATE_IDS = (*FINAL_TEMPLATE_IDS, *DRAFT_TEMPLATE_IDS)
 
 # VEED reference recreation: Normal's sizes in Bricolage Grotesque,
-# placed beside the face like Sara and Swatch, typing on letter by letter behind
-# a moving grey bar (style.typing_reveal).
+# placed beside the face like Sara and Swatch, typing on letter by letter
+# (style.typing_reveal). Revision 2 (founder 2026-11-11) removes VEED's moving bar.
 TEMPLATE_CATALOG["caret"] = replace(
     TEMPLATE_CATALOG["normal-subtitle"], template_id="caret",
-    preset=CAPTION_STYLE_PRESETS[CaptionStylePresetName.CARET], label="Caret", version=1, listed=True, max_lines=2,
+    preset=CAPTION_STYLE_PRESETS[CaptionStylePresetName.CARET], label="Caret", version=2, listed=True, max_lines=2,
     default_placement=PlacementPolicyType.MIDDLE_CENTER_SAFE, preferred_regions=("middle-center",),
     clause_char_limits=(0, 22), max_block_words=4, balanced_row_width_ratio=.40,
     # No accent words; setting it resolves the per-word styles the face-side row fitter measures.

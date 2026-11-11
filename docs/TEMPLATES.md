@@ -23,7 +23,7 @@ for model routing and the expected diagnostics.
 | `skyline` | VEED lime words recreation: each block's last word(s) in huge lime capitals behind the speaker, rising out from behind their head, under small white handwritten lead-in words; no card | Final for action/B-roll footage (founder, 2026-11-05); revision 3 makes the big words much bigger (founder 2026-11-11); not yet fit for clips with on-screen slides or graphics, which its words can cover |
 | `horizon` | VEED pale-yellow serif recreation: each group's first word or two in big Gloock hanging from the picture's top edge (into the letterbox bar above it) behind the people in the shot, the rest in small Gloock centred under the picture | Final (Rahul's lineup, 2026-11-06); founder review against the VEED export pending |
 | `swatch` | Original design (no competitor equivalent found in VEED, Opus or Submagic): every word on its own grained paper tag, colour sets alternating by block, masking-tape Londrina Solid letters in Title Case, centred rows beside the face | Final (Rahul, 2026-11-10); founder review pending |
-| `caret` | VEED typing recreation: Normal's sizes in Bricolage Grotesque, placed beside the face like Sara, typing on letter by letter behind a moving rounded grey bar, word weights alternating | Final (Rahul, 2026-11-10); founder review against the VEED export pending |
+| `caret` | VEED typing recreation: Normal's sizes in Bricolage Grotesque, placed beside the face like Sara, typing on letter by letter with no bar (revision 2), word weights alternating | Final (Rahul, 2026-11-10); revision 2 removes VEED's moving bar (founder 2026-11-11: too distracting) |
 | `eclipse` | Fan-edit recreation: small white condensed capitals low on the frame; only short phrases become huge white capitals across the speaker's forehead, words grey until spoken | Draft: founder review against the reference pending |
 
 Status vocabulary: **stable** describes the established conventional mode;
@@ -1228,15 +1228,12 @@ own line sits under a letterboxed picture; that position is not recreated.
   grid; the newest letter shows at 50% for its first frame, then solid
   (`visible_characters`; earlier letters stay solid underneath). Blocks cut
   in and out.
-- Bar: a rounded `#5E5E5E` rectangle (`ResolvedDecorationLine.radius`) behind
-  the newest letter, 2.79 em tall (131 px on 47 px type), 0.3 em corners, from
-  0.22 em before the letter to 0.14 em after it. It arrives once the letter
-  is solid, so it flickers as letters land, and leaves 4 frames after the
-  last letter with no new one following.
+- No bar (revision 2, founder review 2026-11-11: "too distracting"). VEED
+  draws a rounded grey bar behind the newest letter; revision 1 recreated it
+  (2.79 em tall, 0.3 em corners). Plans sealed with revision 1 keep their bar
+  on replay (`ResolvedDecorationLine.radius` stays for them).
 
-Known differences: VEED's bar only ever sits on black, so whether it is solid
-grey or translucent white is unknown; here it is solid so the white letters
-stay readable on footage. Block splits follow our chunker.
+Known differences: no moving bar. Block splits follow our chunker.
 
 ## Eclipse (fan-edit reference recreation, draft)
 
