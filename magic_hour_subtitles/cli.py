@@ -29,11 +29,11 @@ from rich.progress import (
 )
 
 from . import __version__
+from .api import build_style_and_layout
 from magic_hour_subtitles._3_creative.style.caption_style_presets import CaptionStylePresetName
 from magic_hour_subtitles._3_creative.style.template_registry import TEMPLATE_CATALOG
 from magic_hour_subtitles._1_understanding.content_profile import ContentFormat
 from magic_hour_subtitles._3_creative.style.content_style_policies import ContentCategory, PodcastFormat
-from magic_hour_subtitles._3_creative.typography.typography import FONTS_DIR
 
 console = Console()
 
@@ -42,7 +42,6 @@ if getattr(sys, "frozen", False):
     _PACKAGE_DIR = Path(sys._MEIPASS) / "magic_hour_subtitles"
 else:
     _PACKAGE_DIR = Path(__file__).resolve().parent
-_DEFAULT_FONT = FONTS_DIR / "Inter" / "static" / "Inter_24pt-Medium.ttf"
 
 
 class _ConsoleStreamHandler(logging.StreamHandler):
@@ -105,20 +104,6 @@ def _validate_hex_color(
             param=param,
         )
     return f"#{value.lstrip('#').upper()}"
-
-
-def _default_font_path() -> str:
-    if _DEFAULT_FONT.is_file():
-        return str(_DEFAULT_FONT)
-    matches = list(FONTS_DIR.glob("**/SpaceGrotesk-Bold.ttf"))
-    if not matches:
-        matches = list(FONTS_DIR.glob("**/Montserrat-Bold.ttf"))
-    if matches:
-        return str(matches[0])
-    raise click.ClickException(
-        f"Bundled font not found at {_DEFAULT_FONT}. "
-        "Please provide --font /path/to/font.ttf"
-    )
 
 
 @click.command(
@@ -346,11 +331,8 @@ def main(
     then renders subtitles with the selected typography and animation options.
     """
     from magic_hour_subtitles._0_media.ffmpeg import get_ffmpeg_exe, get_ffmpeg_version, get_video_info
-    from magic_hour_subtitles._4_layout.layout import resolve_visual_config
-    from magic_hour_subtitles.core.models import CaptionOverrides, LayoutConfig, PipelineConfig, StyleConfig, VisionConfig
+    from magic_hour_subtitles.core.models import CaptionOverrides, PipelineConfig, VisionConfig
     from .pipeline import run_pipeline
-    from magic_hour_subtitles._3_creative.style.platform_presets import resolve_preset
-    from magic_hour_subtitles.core.contracts import CaptionStyleMode
     from magic_hour_subtitles._3_creative.planning.creative_planning.provider import load_env_defaults
 
     load_env_defaults()
@@ -382,66 +364,19 @@ def main(
         style="dim",
     )
 
-    # -- Resolve defaults via preset --------------------------------
-    defaults = {}
+    # -- Style and layout (shared with the JSON API) -------------------
     if preset:
-        defaults = resolve_preset(preset, video_info.width, video_info.height)
         console.print(f"  Preset: {preset}", style="dim")
-
-    def _val(explicit, key, fallback):
-        if explicit is not None:
-            return explicit
-        return defaults.get(key, fallback)
-
-    selected_style = CaptionStyleMode.DYNAMIC
-    resolved_font = font_path or _default_font_path()
-    resolved_font_size = max(
-        1,
-        _val(font_size, "font_size", int(video_info.height * 0.05)),
-    )
-    if selected_style is CaptionStyleMode.DYNAMIC and font_size is None and not preset:
-        resolved_font_size = 0  # Resolve typography responsively from video dimensions.
-
-    style = StyleConfig(
-        font_path=resolved_font,
-        font_size=resolved_font_size,
-        font_color=_val(font_color, "font_color", "#FFFFFF"),
-        highlight_color=_val(highlight_color, "highlight_color", "#FFD700"),
-        outline_color=_val(outline_color, "outline_color", "#000000"),
-        outline_width=_val(outline_width, "outline_width", 5),
-        shadow_color=_val(shadow_color, "shadow_color", "#000000"),
-        shadow_offset=_val(shadow_offset, "shadow_offset", 2),
-        uppercase=uppercase,
-        highlight_size=highlight_size if highlight_size is not None else 0,
-        caption_style_mode=selected_style,
-    )
-
-    if no_highlight:
-        style.highlight_color = style.font_color
-
-    resolved_margin_x = _val(
-        margin_x, "margin_x", int(video_info.width * 0.10)
-    )
-    if resolved_margin_x * 2 >= video_info.width:
-        raise click.ClickException(
-            "--margin-x must leave a positive-width subtitle area."
-        )
-    resolved_margin_y = _val(
-        margin_y, "margin_y", int(video_info.height * 0.05)
-    )
-    if resolved_margin_y >= video_info.height:
-        raise click.ClickException("--margin-y must be less than the video height.")
-
-    layout_cfg = LayoutConfig(
-        mode=_val(mode, "mode", "karaoke"),
-        words_per_line=words_per_line,
-        max_lines=_val(max_lines, "max_lines", 3),
-        words_per_chunk=_val(words_per_chunk, "words_per_chunk", 3),
-        position=_val(position, "position", "bottom-center-safe"),
-        margin_x=resolved_margin_x,
-        margin_y=resolved_margin_y,
-    )
-    style, layout_cfg = resolve_visual_config(video_info, style, layout_cfg)
+    try:
+        style, layout_cfg = build_style_and_layout(
+            video_info, platform=preset, font_path=font_path, font_size=font_size, font_color=font_color,
+            highlight_color=highlight_color, outline_color=outline_color, outline_width=outline_width,
+            shadow_color=shadow_color, shadow_offset=shadow_offset, uppercase=uppercase,
+            highlight_size=highlight_size, no_highlight=no_highlight, mode=mode, words_per_line=words_per_line,
+            max_lines=max_lines, words_per_chunk=words_per_chunk, position=position, margin_x=margin_x,
+            margin_y=margin_y)
+    except (FileNotFoundError, ValueError) as exc:
+        raise click.ClickException(str(exc)) from exc
     if video_info.height > video_info.width:
         console.print(
             f"  Portrait polish: font={style.font_size}px, "
@@ -470,6 +405,9 @@ def main(
     console.print()
 
     try:
+        overrides = CaptionOverrides(
+            font=override_font, highlight_font=override_highlight_font, text_color=override_text_color,
+            highlight_color=override_highlight_color, border_color=override_border_color)
         pipeline_config = PipelineConfig(
             input_video=input_path,
             output_video=output_path,
@@ -481,9 +419,7 @@ def main(
             transcript_path=transcript_path,
             timed_words_path=timed_words_path,
             export_srt=export_srt,
-            dynamic_captions=(
-                dynamic_captions or selected_style is not CaptionStyleMode.CLASSIC
-            ),
+            dynamic_captions=True,
             smart_placement=bool(smart_placement),
             smart_placement_is_manual=smart_placement is not None,
             behind_subject=behind_subject,
@@ -507,9 +443,7 @@ def main(
             podcast_format=podcast_format,
             caption_style_preset=caption_style_preset,
             template_variant=template_variant,
-            caption_overrides=CaptionOverrides(
-                font=override_font, highlight_font=override_highlight_font, text_color=override_text_color,
-                highlight_color=override_highlight_color, border_color=override_border_color),
+            caption_overrides=overrides if overrides.requested() else None,
             face_side_policy=face_side_policy,
             platform=preset,
             subtitle_mode=subtitle_mode,
