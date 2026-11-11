@@ -128,6 +128,11 @@ class SpeechProvenance:
     rejected_words: tuple[str, ...] = ()
     # sha256 of a supplied timed-words file; None when this engine transcribed.
     supplied_words_hash: str | None = None
+    # (start, end) stretches of at least SPEECH_GAP_MIN_SECONDS where voice
+    # activity detection hears speech but no final word overlaps: lines the
+    # speech model may have missed. Music can register as speech, so this is a
+    # review report, not a deletion or recovery signal.
+    speech_without_words: tuple[tuple[float, float], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -145,6 +150,31 @@ class CanonicalSpeechPlan:
     def to_legacy_words(self) -> list[Word]:
         """Return fresh mutable Word objects for existing downstream consumers."""
         return [word.to_legacy() for word in self.words]
+
+
+SPEECH_GAP_MIN_SECONDS = 1.
+SPEECH_GAP_WORD_MARGIN = .3
+
+
+def _speech_without_words(audio_path: str | Path, words: list[Word]) -> tuple[tuple[float, float], ...]:
+    """Detected speech no final word covers, in stretches of at least SPEECH_GAP_MIN_SECONDS."""
+    from faster_whisper.audio import decode_audio
+    from faster_whisper.vad import get_speech_timestamps
+    audio = decode_audio(str(audio_path), sampling_rate=16000).astype("float32")
+    covered = sorted((w.start - SPEECH_GAP_WORD_MARGIN, w.end + SPEECH_GAP_WORD_MARGIN) for w in words)
+    gaps = []
+    for span in get_speech_timestamps(audio):
+        start, end = span["start"] / 16000, span["end"] / 16000
+        cursor = start
+        for low, high in covered:
+            if high <= cursor or low >= end:
+                continue
+            if low - cursor >= SPEECH_GAP_MIN_SECONDS:
+                gaps.append((round(cursor, 2), round(low, 2)))
+            cursor = max(cursor, high)
+        if end - cursor >= SPEECH_GAP_MIN_SECONDS:
+            gaps.append((round(cursor, 2), round(end, 2)))
+    return tuple(gaps)
 
 
 def _notify(callback: StageCallback | None, stage: str, done: bool) -> None:
@@ -327,13 +357,15 @@ def build_canonical_speech_plan(
     align_words_fn: AlignFn = align_words,
     stage_callback: StageCallback | None = None,
     transcription_callback: WordsCallback | None = None,
+    report_speech_gaps: bool = False,
 ) -> CanonicalSpeechPlan:
     """Run the existing Layer 2 sequence once and freeze its final words.
 
     ``supplied_words_path`` replaces ASR with externally timed words
     (``load_supplied_words``). They are still acoustically aligned, but are
     authoritative content: no script correction, recovery decode or
-    low-evidence deletion changes them.
+    low-evidence deletion changes them. ``report_speech_gaps`` runs voice
+    activity detection on the audio to fill ``speech_without_words``.
     """
     if supplied_words_path is not None and transcript_path is not None:
         raise ValueError("Supplied timed words cannot be combined with a transcript script")
@@ -452,6 +484,10 @@ def build_canonical_speech_plan(
             words = [w for i, w in enumerate(words) if i not in rejected]
 
     words = normalize_transcript_words(words)
+    # Injected transcribers (tests, legacy callers) run on no real audio.
+    real_audio = supplied_words_path is not None or transcribe_fn is None or transcribe_fn is transcribe
+    speech_without_words = (_speech_without_words(transcription_audio_path, words)
+                            if report_speech_gaps and real_audio else ())
     canonical_words = tuple(
         CanonicalWord.from_legacy(index, word) for index, word in enumerate(words)
     )
@@ -485,6 +521,7 @@ def build_canonical_speech_plan(
         rejected_words=rejected_words,
         corroboration_segments=corroboration_segments,
         supplied_words_hash=supplied_hash,
+        speech_without_words=speech_without_words,
     )
     return CanonicalSpeechPlan(
         schema_version=SPEECH_PLAN_SCHEMA_VERSION,

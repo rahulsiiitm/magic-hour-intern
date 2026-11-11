@@ -646,3 +646,55 @@ def test_recovered_words_keep_the_primary_punctuation_and_case():
     merged = _merge_recovery_words(primary, primary, recovery)
     assert [w.text for w in merged] == ['things,', 'okay?', 'Clearly,', 'wow']
     assert [w.start for w in merged] == [w.start for w in recovery]
+
+
+def _segment(start, end, *words, no_speech=.01, logprob=-.2):
+    from types import SimpleNamespace
+    return SimpleNamespace(start=start, end=end, no_speech_prob=no_speech, avg_logprob=logprob,
+                           text="".join(t for t, _a, _b in words),
+                           words=[SimpleNamespace(word=t, start=a, end=b, probability=.9) for t, a, b in words])
+
+
+def _opening_model(main, opening):
+    """A decoder whose full-file decode returns ``main`` and whose cropped-audio decode returns ``opening``."""
+    model = Mock()
+    model.transcribe.side_effect = lambda audio, **kw: (iter(main if isinstance(audio, str) else opening), None)
+    return model
+
+
+def test_a_short_opening_line_the_main_decode_skipped_is_recovered(tmp_path):
+    from magic_hour_subtitles._2_speech.transcription import _transcribe_with_model
+    main = [_segment(.6, 2., (" I'd", .6, 1.08), (" say", 1.08, 1.24))]
+    opening = [_segment(0., .5, (" Close", 0., .22), (" to", .22, .36), (" them.", .36, .48))]
+    model = _opening_model(main, opening)
+    with patch('faster_whisper.audio.decode_audio', return_value=np.zeros(40 * 16000, np.float32)), \
+         patch('faster_whisper.vad.get_speech_timestamps', return_value=[{'start': 0, 'end': 8000}]):
+        words = _transcribe_with_model(model, tmp_path / 'audio.wav', 'en', None, speech_timing=True)
+    assert [w.text for w in words] == ['Close', 'to', 'them.', "I'd", 'say']
+    # The opening stretch is decoded alone, with the main decode's settings.
+    cropped = model.transcribe.call_args_list[1]
+    assert len(cropped.args[0]) == round(.6 * 16000)
+    assert cropped.kwargs['initial_prompt'] == model.transcribe.call_args_list[0].kwargs['initial_prompt']
+
+
+def test_no_opening_decode_without_speech_or_when_words_start_at_once(tmp_path):
+    from magic_hour_subtitles._2_speech.transcription import _transcribe_with_model
+    late = [_segment(2., 3., (" Hello.", 2., 2.4))]
+    music = _opening_model(late, [_segment(0., 1., (" Thank", 0., .4), (" you.", .4, .8))])
+    with patch('faster_whisper.audio.decode_audio', return_value=np.zeros(40 * 16000, np.float32)), \
+         patch('faster_whisper.vad.get_speech_timestamps', return_value=[]):
+        words = _transcribe_with_model(music, tmp_path / 'audio.wav', 'en', None, speech_timing=True)
+    assert [w.text for w in words] == ['Hello.'] and music.transcribe.call_count == 1
+    prompt = _opening_model([_segment(.1, 1., (" Hello.", .1, .5))], [])
+    words = _transcribe_with_model(prompt, tmp_path / 'audio.wav', 'en', None, speech_timing=True)
+    assert [w.text for w in words] == ['Hello.'] and prompt.transcribe.call_count == 1
+
+
+def test_a_weak_opening_decode_adds_nothing(tmp_path):
+    from magic_hour_subtitles._2_speech.transcription import _transcribe_with_model
+    model = _opening_model([_segment(2., 3., (" Hello.", 2., 2.4))],
+                           [_segment(0., 1., (" Thank", 0., .4), (" you.", .4, .8), no_speech=.8, logprob=-1.3)])
+    with patch('faster_whisper.audio.decode_audio', return_value=np.zeros(40 * 16000, np.float32)), \
+         patch('faster_whisper.vad.get_speech_timestamps', return_value=[{'start': 0, 'end': 16000}]):
+        words = _transcribe_with_model(model, tmp_path / 'audio.wav', 'en', None, speech_timing=True)
+    assert [w.text for w in words] == ['Hello.']

@@ -155,8 +155,20 @@ prompt uses a style-only punctuated prompt (`transcription.DEFAULT_ENGLISH_PROMP
 with previous-text conditioning disabled, large-v3-turbo otherwise writes
 unpunctuated lower case, and caption chunking needs sentence punctuation. A
 caller prompt replaces it; the provenance fingerprint records the prompt used.
-Known cost: a fragment in the first half second from a previous shot can be
-dropped (Tom Holland clip: "close to them"). A recovery run of four or more identical consecutive
+With the prompt, Whisper can start its first segment after a short opening
+line by another voice (Tom Holland clip: "Close to them." at 0.0-0.5 s, first
+segment at 0.6 s). When at least 0.3 s precedes the first word and voice
+activity detection hears at least 0.15 s of speech there, that stretch is
+decoded again on its own with the same settings (`transcription._recover_opening`).
+Short music openings make Whisper invent text or echo its prompt ("No. Well,
+okay."), so only segments with average log probability of at least -0.6 that
+are not a piece of the prompt are kept. On the 26 evaluation clips this adds
+"Close to them." to the Tom Holland clip and nothing anywhere else; the
+words after the first decoded word never change. Every run also records
+`speech_without_words`: stretches of at least 1 s where voice activity
+detection hears speech that no final word covers, as a review report of
+possibly missed lines (music can register as speech, so nothing is deleted
+or recovered from it). A recovery run of four or more identical consecutive
 tokens ("no, no, no, no" over music) is rejected only when the primary decode
 does not also repeat that token at least four times at the same occurrence
 (350 ms timing tolerance). Agreed repetitions stay. Rejected runs are recorded
@@ -170,7 +182,7 @@ requires both no_speech_prob >= 0.6 and avg_logprob <= -1.0. Unsupported words
 require weak decoder and CTC evidence plus weak utterance context before deletion;
 CTC below 0.1 always disqualifies a Redline accent, including semantic fallback.
 Canonical provenance records primary/effective runtime, recovery windows, segment
-decisions and rejected words. The sealed CreativePlan retains this audit.
+decisions, rejected words and speech without words. The sealed CreativePlan retains this audit.
 Speaker labels also constrain segmentation: unknown words do not erase the
 preceding known speaker, and a subsequent different known speaker starts a
 new utterance. `chunking_rules.has_speaker_change` keeps micro-caption merges,
