@@ -390,7 +390,8 @@ def _resolve_run_config(
     if upper_requested:
         config = replace(config,layout=replace(config.layout,position="bottom-center-safe"))
     template_selection = (
-        resolve_production_template(explicit_template=config.caption_style_preset)
+        resolve_production_template(explicit_template=config.caption_style_preset,
+                                    variant=config.template_variant)
         if config.caption_style_preset is not None else None
     )
     requested_template_layout = config.layout
@@ -1027,9 +1028,6 @@ def _plan_and_approve_layout(run: _PipelineRun) -> None:
         _plan_occlusion(run)
         if run.template_selection is not None and run.template_selection.template.background_card:
             _apply_keyword_cards(run)
-        if run.template_selection is not None and run.template_selection.template.word_tags:
-            from magic_hour_subtitles._3_creative.style.word_tags import apply_word_tags
-            run.states = apply_word_tags(run.states, run.resolved_style, run.template_selection.template.word_tags)
         if run.template_selection is not None and run.template_selection.template.typing_reveal:
             from magic_hour_subtitles._3_creative.style.typing_reveal import apply_typing_reveal
             run.states = apply_typing_reveal(run.states, run.resolved_style,
@@ -1663,7 +1661,7 @@ def _plan_reading_line_placements(run: _PipelineRun, planner: PlacementPlanner, 
     if template.hold_position_per_shot:
         run.placement_plans = planner.hold_shot_placements(
             run.plans,analyses,run.placement_plans,left_aligned=template.reading_line_left is not None,
-            bottom_inset=template.reading_line_bottom_inset)
+            bottom_inset=template.reading_line_bottom_inset, across_cuts=template.hold_position_across_cuts)
 
 
 def _focus_subject_maps(run: _PipelineRun) -> dict:

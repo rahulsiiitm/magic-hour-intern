@@ -1,11 +1,12 @@
-"""Typing reveal: a caption types on letter by letter behind a moving grey bar.
+"""Typing reveal: a caption types on letter by letter.
 
 A template opts in with ``CaptionTemplateSpec.typing_reveal``. Placement, line
 breaks and block timing stay the layout's; this pass rebuilds each block's
 states so that its letters appear in speech order. Each word's letters are
-spread over its spoken time, the newest letter fades in over one frame, and a
-rounded bar sits behind that letter for a few frames after it lands. Words
-alternate between the preset's font and ``bold_font_key``.
+spread over its spoken time and the newest letter fades in over one frame.
+Words alternate between the preset's font and ``bold_font_key``. VEED's grey
+bar behind the newest letter was removed after founder review (2026-11-11:
+too distracting); saved plans that sealed it still replay it.
 
 Measured frame by frame on a VEED export of
 ``assets/inputs/extreme_sports_adrenaline_montage.mp4`` (720x1280, 47 px type).
@@ -15,22 +16,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 
-from magic_hour_subtitles.core.models import ResolvedDecorationLine, StyleConfig, SubtitleState
-
-_CAP_CENTRE_EM = .33  # Bricolage's capitals are .66 em tall
+from magic_hour_subtitles.core.models import StyleConfig, SubtitleState
 
 
 @dataclass(frozen=True)
 class TypingReveal:
     bold_font_key: str
-    bar_color: str = "#5E5E5E"
-    # Shares of the font size: 131 px tall on 47 px type, 14 px corners.
-    bar_height_em: float = 2.79
-    bar_radius_em: float = .3
-    bar_pad_left_em: float = .22
-    bar_pad_right_em: float = .14
     fade_opacity: float = .5  # the newest letter's opacity on its first frame
-    bar_hold_frames: int = 4  # frames the bar stays on a letter with no new letter after it
 
 
 @dataclass(frozen=True)
@@ -109,9 +101,8 @@ def _typed_block(shown, style, typing, frame):
     words = _weighted_words(base.rendered_words, style, typing)
     letters = _letters(words, start, frame)
     cuts = {start, end}
-    for i, letter in enumerate(letters):
-        following = letters[i + 1].time if i + 1 < len(letters) else float("inf")
-        cuts |= {letter.time, letter.time + frame, min(following, letter.time + (1 + typing.bar_hold_frames) * frame)}
+    for letter in letters:
+        cuts |= {letter.time, letter.time + frame}
     cuts = sorted(t for t in cuts if start <= t <= end)
     states = []
     for a, b in zip(cuts, cuts[1:]):
@@ -135,28 +126,7 @@ def _typed_block(shown, style, typing, frame):
                     rendered.append(replace(word, visible_characters=count - 1))
             else:
                 rendered.append(replace(word, visible_characters=visible))
-        following = letters[letters.index(newest) + 1].time if newest is not letters[-1] else float("inf")
-        bar = not fading and a < min(following, newest.time + (1 + typing.bar_hold_frames) * frame) - 1e-6
-        lines = (_bar(words[newest.word], newest.count, style, typing),) if bar else ()
-        states.append(replace(base, rendered_words=rendered, decoration_lines=lines, start=a, end=b,
+        states.append(replace(base, rendered_words=rendered, decoration_lines=(), start=a, end=b,
                               is_caption_entrance=False, caption_enter_progress=1.))
     return states
 
-
-def _bar(word, count, style, typing):
-    """The rounded bar behind the word's newest letter."""
-    from math import ceil, floor
-    from magic_hour_subtitles._3_creative.typography.typography import measure_word
-    px = style.font_size * word.scale
-
-    def run(text):
-        return measure_word(style, text, word.font_role, word.scale, word.resolved_font_path)
-
-    whole = run(word.text)
-    left = word.x - (min(0, whole.bbox[0]) + max(whole.advance, whole.bbox[2])) / 2
-    before = run(word.text[:count - 1]).advance if count > 1 else 0.
-    typed = run(word.text[:count])
-    return ResolvedDecorationLine(
-        x1=floor(left + before - typing.bar_pad_left_em * px), x2=ceil(left + typed.bbox[2] + typing.bar_pad_right_em * px),
-        y=round(word.y - _CAP_CENTRE_EM * px), thickness=max(1, round(typing.bar_height_em * px)),
-        color=typing.bar_color, radius=round(typing.bar_radius_em * px))

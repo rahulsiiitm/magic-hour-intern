@@ -4,11 +4,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 
-from .caption_style_presets import (CaptionStylePresetName, CaptionStylePreset, CAPTION_STYLE_PRESETS)
+from .caption_style_presets import (CaptionStylePresetName, CaptionStylePreset, CAPTION_STYLE_PRESETS, SWATCH_VARIANTS)
 from .keyword_card_treatments import (BILLBOARD, BILLBOARD_CLASSIC, ECLIPSE, HORIZON, OVERDRIVE, SKYLINE,
                                       BackgroundCardStyle)
 from .typing_reveal import TypingReveal
-from .word_tags import SWATCH_TAGS, WordTagStyle
 from magic_hour_subtitles._4_layout.caption_composition import CaptionCompositionPolicy
 from ..palette.palette_registry import PaletteId
 from ..typography.typography import FONT_REGISTRY
@@ -32,6 +31,9 @@ class CaptionTemplateSpec:
     preset: CaptionStylePreset
     # Product name shown wherever a template is offered.
     label: str = ""
+    # Named looks of this one template, each a whole preset, chosen with
+    # PipelineConfig.template_variant. The first is ``preset`` (the default).
+    variants: tuple[tuple[str, CaptionStylePreset], ...] = ()
     composition: CaptionCompositionPolicy = CaptionCompositionPolicy()
     version: int = TEMPLATE_REGISTRY_VERSION
     listed: bool = False
@@ -63,10 +65,15 @@ class CaptionTemplateSpec:
     # Treat a person mask with no verified face (masked, helmeted or turned
     # away) as a head to keep captions off.
     person_head_avoidance: bool = False
-    # Reading line: hold one position for a whole shot (re-evaluated at cuts),
+    # Reading line: hold one position for a whole shot (re-evaluated at cuts unless
+    # ``hold_position_across_cuts``),
     # then keep each shot's held position after the landscape face-side pass
     # unless its measured box conflicts (PlacementPlanner.hold_shot_placements).
     hold_position_per_shot: bool = False
+    # With ``hold_position_per_shot``: one home position for the whole video,
+    # kept across cuts. A block whose home box conflicts takes its own
+    # placement for that block only; the next block tries home again.
+    hold_position_across_cuts: bool = False
     # Reading line (top-anchored, left-pinned): each shot's start goes beside
     # where the viewer looks (PlacementPlanner.focus_starts) instead of the
     # fixed anchor, which stays the fallback for diffuse evidence.
@@ -155,10 +162,7 @@ class CaptionTemplateSpec:
     # (keyword_card_treatments.BackgroundCardStyle). None leaves every
     # existing template unchanged.
     background_card: BackgroundCardStyle | None = None
-    # Every word on its own coloured tag (style.word_tags.WordTagStyle),
-    # resolved after placement. None leaves every existing template unchanged.
-    word_tags: WordTagStyle | None = None
-    # Letter-by-letter typing behind a moving bar (style.typing_reveal).
+    # Letter-by-letter typing (style.typing_reveal).
     typing_reveal: TypingReveal | None = None
     # Black glow and stronger shadow on blocks over bright backgrounds
     # (readability.apply_bright_backdrop_shadow), for white text without a
@@ -304,7 +308,8 @@ TEMPLATE_CATALOG["ezra"] = CaptionTemplateSpec(
 # spoken fades.
 TEMPLATE_CATALOG["pastor"] = CaptionTemplateSpec(
     "pastor", CAPTION_STYLE_PRESETS[CaptionStylePresetName.PASTOR], "Pastor",
-    version=5, listed=True, palette_id=PaletteId.PASTOR_YELLOW, max_lines=3,
+    # Revision 6 (founder 2026-11-11): one home position kept across cuts.
+    version=6, listed=True, palette_id=PaletteId.PASTOR_YELLOW, max_lines=3,
     # Redline's spoken block boundaries and emphasis cadence.
     release_hanging_words=True, max_block_words=4, weak_boundary_words=SPOKEN_WEAK_BOUNDARY_WORDS,
     emphasis_threshold=7.,
@@ -315,8 +320,10 @@ TEMPLATE_CATALOG["pastor"] = CaptionTemplateSpec(
     preferred_regions=("middle-center",),
     stressed_headline_grammar=True, block_readability=True, bright_backdrop_shadow=True,
     acoustic_phrase_stress=True, sealed_word_sizes=True, portrait_full_safe_width=True,
-    # A masked or helmeted person is still a person to avoid.
-    person_head_avoidance=True, hold_position_per_shot=True, reading_line_bottom_inset=.10,
+    # Founder 2026-11-11: keep the text static and move it only with a good
+    # reason, not at every cut. Only detected faces move it: faceless person
+    # "heads" from the mask were mostly hands and arms in product footage.
+    hold_position_per_shot=True, hold_position_across_cuts=True, reading_line_bottom_inset=.10,
     # Sara's character/scene accent recolors the yellow headline
     # words only (support stays white; yellow is the fallback). Readability
     # is measured over the top reading band, where Pastor's blocks sit.
@@ -380,7 +387,8 @@ TEMPLATE_CATALOG["glow_script"] = CaptionTemplateSpec(
 # subtitle line.
 TEMPLATE_CATALOG["billboard"] = CaptionTemplateSpec(
     "billboard", CAPTION_STYLE_PRESETS[CaptionStylePresetName.BILLBOARD], "Billboard",
-    version=3, listed=True, max_lines=1,
+    # Revision 4 (founder review 2026-11-11): one word per card, shown with no wipe.
+    version=4, listed=True, max_lines=1,
     default_placement=PlacementPolicyType.BOTTOM_CENTER_SAFE,
     preferred_regions=("bottom-center",),
     # VEED's subtitle line is Inter at 9.1% of the frame height (x-height 4.7%
@@ -409,10 +417,11 @@ TEMPLATE_CATALOG["billboard"] = CaptionTemplateSpec(
 # no card; each block's last word(s) in huge lime capitals behind the speaker,
 # dropping into place word by word, under small shaded white handwritten
 # lead-in words. Final for action/B-roll (2026-11-05). Blocks split into groups of up to four
-# words (lead_in_split), so a big word comes early.
+# words (lead_in_split), so a big word comes early. Revision 3 (founder
+# 2026-11-11): much bigger big words, and only the last word big when two would be small.
 TEMPLATE_CATALOG["skyline"] = replace(
     TEMPLATE_CATALOG["billboard"], template_id="skyline",
-    preset=CAPTION_STYLE_PRESETS[CaptionStylePresetName.SKYLINE], label="Skyline", version=2,
+    preset=CAPTION_STYLE_PRESETS[CaptionStylePresetName.SKYLINE], label="Skyline", version=3,
     background_card=SKYLINE,
     motion=replace(TEMPLATE_CATALOG["billboard"].motion,
                    provenance=MotionProvenance(source="preset", reasons=("template:skyline",))))
@@ -461,14 +470,17 @@ TEMPLATE_CATALOG["overdrive"] = replace(
     motion=replace(TEMPLATE_CATALOG["billboard"].motion,
                    provenance=MotionProvenance(source="preset", reasons=("template:overdrive",))))
 
-# Original design (founder reference smile_tags_reference.mp4):
-# each word on its own grained paper tag, letters of torn masking tape, colour
-# sets alternating by block, centred rows beside the speaker's face. Measured
-# on the 1136x720 reference: cap height 8.75% of the height (Londrina caps are
-# 0.718 em), tags 28 px (0.32 em) apart, rows 129 px (1.48 em) apart.
+# Original design (founder reference smile_tags_reference.mp4), centred rows
+# beside the speaker's face. Measured on the 1136x720 reference: cap height
+# 8.75% of the height (Londrina caps are 0.718 em), tags 28 px (0.32 em) apart,
+# rows 129 px (1.48 em) apart. Revision 2 (founder 2026-11-11) replaces the
+# per-word tags and tape letters with ransom-note letters, each cut from a
+# different magazine (caption_style_presets.SWATCH_CUTOUTS).
 TEMPLATE_CATALOG["swatch"] = CaptionTemplateSpec(
     "swatch", CAPTION_STYLE_PRESETS[CaptionStylePresetName.SWATCH], "Swatch",
-    version=1, listed=True, max_lines=2,
+    # Rahul 2026-11-11: keep all three mockup looks under this one template.
+    variants=SWATCH_VARIANTS,
+    version=2, listed=True, max_lines=2,
     default_placement=PlacementPolicyType.MIDDLE_CENTER_SAFE,
     preferred_regions=("middle-center",),
     # The reference's 8.75% cap is .122; .105 (7.5% cap) still fits beside a
@@ -476,14 +488,13 @@ TEMPLATE_CATALOG["swatch"] = CaptionTemplateSpec(
     font_height_ratio=.074, landscape_font_height_ratio=.105,
     clause_char_limits=(0, 22), max_block_words=4, min_block_seconds=.8,
     balanced_row_width_ratio=.40,
-    # Tag gap 0.32 em plus 0.14 em padding each side: 0.6 em between inks
-    # (Londrina's space is 0.2 em).
+    # 0.6 em between inks (Londrina's space is 0.2 em): the scraps' padding
+    # plus a clear gap between words.
     composition=CaptionCompositionPolicy(word_spacing_multiplier=3., line_gap_multiplier=4.6, center_rows=True),
     # The reference leaves at least about 17% of the height beside the face;
     # tight two-person interviews have no room for that.
     face_side_placement=True, portrait_person_rescue=True, face_side_gap_ratio=.08,
     emphasis_threshold=float("inf"),
-    word_tags=SWATCH_TAGS,
     motion=replace(TEMPLATE_CATALOG["billboard"].motion,
                    provenance=MotionProvenance(source="preset", reasons=("template:swatch",))))
 
@@ -510,11 +521,11 @@ TEMPLATE_CATALOG["normal-subtitle"] = replace(TEMPLATE_CATALOG["normal-subtitle"
 MANUAL_TEMPLATE_IDS = (*FINAL_TEMPLATE_IDS, *DRAFT_TEMPLATE_IDS)
 
 # VEED reference recreation: Normal's sizes in Bricolage Grotesque,
-# placed beside the face like Sara and Swatch, typing on letter by letter behind
-# a moving grey bar (style.typing_reveal).
+# placed beside the face like Sara and Swatch, typing on letter by letter
+# (style.typing_reveal). Revision 2 (founder 2026-11-11) removes VEED's moving bar.
 TEMPLATE_CATALOG["caret"] = replace(
     TEMPLATE_CATALOG["normal-subtitle"], template_id="caret",
-    preset=CAPTION_STYLE_PRESETS[CaptionStylePresetName.CARET], label="Caret", version=1, listed=True, max_lines=2,
+    preset=CAPTION_STYLE_PRESETS[CaptionStylePresetName.CARET], label="Caret", version=2, listed=True, max_lines=2,
     default_placement=PlacementPolicyType.MIDDLE_CENTER_SAFE, preferred_regions=("middle-center",),
     clause_char_limits=(0, 22), max_block_words=4, balanced_row_width_ratio=.40,
     # No accent words; setting it resolves the per-word styles the face-side row fitter measures.
@@ -532,10 +543,19 @@ class TemplateSelection:
     reason_codes: tuple[str, ...]
     fallback: bool = False
     source: str = "automatic"
+    variant: str | None = None  # a name from the template's ``variants``; None: the default
 
     @property
     def template(self) -> CaptionTemplateSpec:
-        return TEMPLATE_CATALOG[self.template_id]
+        spec = TEMPLATE_CATALOG[self.template_id]
+        return spec if self.variant is None else replace(spec, preset=dict(spec.variants)[self.variant])
+
+
+def check_template_variant(spec: CaptionTemplateSpec, variant: str | None) -> None:
+    """Raise ``ValueError`` naming the choices when ``variant`` is not one of the template's."""
+    if variant is not None and variant not in dict(spec.variants):
+        choices = ", ".join(name for name, _ in spec.variants) or "none"
+        raise ValueError(f"Template {spec.template_id!r} has no variant {variant!r} (variants: {choices})")
 
 
 def _require_template_fonts(spec: CaptionTemplateSpec) -> None:
@@ -560,6 +580,7 @@ def resolve_production_template(
     podcast_format: PodcastFormat | None = None,
     explicit_template: str | CaptionStylePresetName | None = None,
     auto_template: str | CaptionStylePresetName | None = None,
+    variant: str | None = None,
 ) -> TemplateSelection:
     """Resolve a current manual design or the deterministic safe fallback.
 
@@ -572,10 +593,12 @@ def resolve_production_template(
         key = requested.value if isinstance(requested, CaptionStylePresetName) else requested
         spec = TEMPLATE_CATALOG.get(key)
         if spec is not None:
+            check_template_variant(spec, variant)
             _require_template_fonts(spec)
             return TemplateSelection(spec.template_id, spec.preset.name, spec.version,
                                      ("selection:explicit" if explicit_template is not None else "selection:auto",),
-                                     source="manual" if explicit_template is not None else "automatic")
+                                     source="manual" if explicit_template is not None else "automatic",
+                                     variant=variant)
         return TemplateSelection(FALLBACK_TEMPLATE_ID, CaptionStylePresetName.NORMAL_SUBTITLE,
                                  TEMPLATE_CATALOG[FALLBACK_TEMPLATE_ID].version, ("fallback:unknown-template",),
                                  True, "fallback")

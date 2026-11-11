@@ -1,4 +1,4 @@
-"""Letter-by-letter typing behind a moving bar (style.typing_reveal) and the Caret template."""
+"""Letter-by-letter typing (style.typing_reveal) and the Caret template."""
 
 import numpy as np
 
@@ -48,33 +48,22 @@ def test_letters_appear_in_order_and_the_line_finishes_whole():
     assert all(a.end == b.start for a, b in zip(states, states[1:]))
 
 
-def test_newest_letter_fades_in_for_one_frame_with_no_bar_then_the_bar_arrives():
+def test_newest_letter_fades_in_for_one_frame_then_stays_solid():
     states = typed()
     first = states[0]
-    assert [w.opacity for w in first.rendered_words] == [TYPING.fade_opacity] and not first.decoration_lines
+    assert [w.opacity for w in first.rendered_words] == [TYPING.fade_opacity]
     assert first.end - first.start <= 1 / 30 + 1e-6
-    assert states[1].decoration_lines and all(w.opacity == 1. for w in states[1].rendered_words)
+    assert all(w.opacity == 1. for w in states[1].rendered_words)
+
+
+def test_no_bar_is_drawn_behind_the_letters():
+    # Founder review 2026-11-11: the moving bar was too distracting.
+    assert not any(s.decoration_lines for s in typed())
 
 
 def test_earlier_letters_stay_solid_while_a_new_one_fades():
     state = next(s for s in typed() if len(s.rendered_words) >= 2 and shown(s) == {"just": 3})
     assert sorted((w.visible_characters, w.opacity) for w in state.rendered_words) == [(2, 1.), (3, TYPING.fade_opacity)]
-
-
-def test_bar_is_rounded_and_sits_behind_the_newest_letter():
-    states = typed()
-    bars = [s.decoration_lines[0] for s in states if s.decoration_lines]
-    assert all(b.radius > 0 and b.color == TYPING.bar_color for b in bars)
-    assert bars == sorted(bars, key=lambda b: b.x1) or [b.x1 for b in bars] == sorted(b.x1 for b in bars)
-    px = style().font_size
-    assert abs(bars[0].thickness - TYPING.bar_height_em * px) <= 1
-
-
-def test_bar_leaves_a_few_frames_after_the_last_letter():
-    states = typed()
-    assert not states[-1].decoration_lines
-    last_with_bar = max(s.end for s in states if s.decoration_lines)
-    assert last_with_bar < 1.2
 
 
 def test_words_alternate_weights_and_the_line_stays_centred():
@@ -85,7 +74,8 @@ def test_words_alternate_weights_and_the_line_stays_centred():
     assert abs((words[0].x + words[1].x) / 2 - 360) < 20
 
 
-def test_rounded_bar_draws_corners_and_plain_lines_stay_square():
+def test_rounded_lines_draw_corners_and_plain_lines_stay_square():
+    # Saved Caret plans from before 2026-11-11 seal a rounded bar; replay still draws it.
     st = style()
     def alpha(radius):
         line = ResolvedDecorationLine(100, 200, 500, 100, "#5E5E5E", radius=radius)

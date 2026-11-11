@@ -16,14 +16,14 @@ for model routing and the expected diagnostics.
 | `sara` | tscaps Sara recreation: IM Fell English with character/scene accents, crisp drop shadow, balanced rows, per-word fade | Final: revision 5 adds accent color variety (2026-11-09) to revision 4's color attribution and portrait person rescue, accepted (2026-10-29) on hotel tour, Spirited Away, ASUS, solo podcast and dying-father clips |
 | `ezra` | tscaps Ezra recreation: left-aligned Fraunces lines around one isolated big Fraunces word (one font family); landscape face-side composition | Final: founder readability recommendations addressed and accepted (2026-10-20) |
 | `glow_script` | VEED glow + script word recreation: white Inter Bold line with black halo bloom and legible Dancing Script Bold hero word | Final: revision 2 Dancing Script typography accepted and finalized |
-| `pastor` | Gill Sans Ultra Bold Condensed headlines on about one block in three, in the character/scene accent with yellow fallback, over white support; spoken-onset fades | Final: revision 5 (Gill Sans headlines, 2026-10-30; license pending) with Sara's character/scene accents (2026-10-31) |
+| `pastor` | Gill Sans Ultra Bold Condensed headlines on about one block in three, in the character/scene accent with yellow fallback, over white support; spoken-onset fades | Final: revision 6 keeps one home position across cuts (founder 2026-11-11) on revision 5 (Gill Sans headlines, 2026-10-30; license pending) with Sara's character/scene accents (2026-10-31) |
 | `overdrive` | Motorbike POV edit recreation: one Druk Wide capital word at a time, difference-blended with no shadow, hard cuts; intense words fill the frame in translucent Anton capitals, red for the heaviest | Final: revision 1 (2026-11-03; Druk Wide license pending), accepted after review on four new clips (2026-11-04) |
-| `billboard` | VEED lime card recreation: every caption on lime cards of up to three words behind the speaker, placed opposite them per block, no subtitle line | Final: revision 3 readability and person-aware placement (2026-11-10) |
+| `billboard` | VEED lime card recreation: every caption on one-word lime cards behind the speaker, shown with no wipe, placed opposite them per block, no subtitle line | Final: revision 4 one word per card, no wipe (founder review 2026-11-11), on revision 3's person-aware placement |
 | `billboard_classic` | The original VEED lime card look: one- or two-word cards, head-anchored, with the delayed wipe | Draft: kept beside Billboard's readability revision |
-| `skyline` | VEED lime words recreation: each block's last word(s) in huge lime capitals behind the speaker, rising out from behind their head, under small white handwritten lead-in words; no card | Final for action/B-roll footage (founder, 2026-11-05); not yet fit for clips with on-screen slides or graphics, which its words can cover |
+| `skyline` | VEED lime words recreation: each block's last word(s) in huge lime capitals behind the speaker, rising out from behind their head, under small white handwritten lead-in words; no card | Final for action/B-roll footage (founder, 2026-11-05); revision 3 makes the big words much bigger (founder 2026-11-11); not yet fit for clips with on-screen slides or graphics, which its words can cover |
 | `horizon` | VEED pale-yellow serif recreation: each group's first word or two in big Gloock hanging from the picture's top edge (into the letterbox bar above it) behind the people in the shot, the rest in small Gloock centred under the picture | Final (Rahul's lineup, 2026-11-06); founder review against the VEED export pending |
-| `swatch` | Original design (no competitor equivalent found in VEED, Opus or Submagic): every word on its own grained paper tag, colour sets alternating by block, masking-tape Londrina Solid letters in Title Case, centred rows beside the face | Final (Rahul, 2026-11-10); founder review pending |
-| `caret` | VEED typing recreation: Normal's sizes in Bricolage Grotesque, placed beside the face like Sara, typing on letter by letter behind a moving rounded grey bar, word weights alternating | Final (Rahul, 2026-11-10); founder review against the VEED export pending |
+| `swatch` | Original design: ransom-note letters, each cut from a different magazine (mixed faces, cases and paper scraps), centred rows beside the face; looks `magazine` (default), `chaotic`, `swatch-colours` | Final: revision 2 ransom-note letters (founder 2026-11-11; Rahul picked the "magazine" mockup) |
+| `caret` | VEED typing recreation: Normal's sizes in Bricolage Grotesque, placed beside the face like Sara, typing on letter by letter with no bar (revision 2), word weights alternating | Final (Rahul, 2026-11-10); revision 2 removes VEED's moving bar (founder 2026-11-11: too distracting) |
 | `eclipse` | Fan-edit recreation: small white condensed capitals low on the frame; only short phrases become huge white capitals across the speaker's forehead, words grey until spoken | Draft: founder review against the reference pending |
 
 Status vocabulary: **stable** describes the established conventional mode;
@@ -60,14 +60,14 @@ took Sara's colors by setting `scene_accent=True, character_colors=True`.
 | Character/scene accent color | `scene_accent`, `character_colors`, `scene_accent_band`, `scene_accent_variety` (Sara) | `palette/scene_accent.py`, `palette/character_colors.py` | Sara, Pastor, Redline |
 | Accent by spoken stress | `acoustic_phrase_stress` | `semantics/acoustic_phrase_stress.py` | Redline, Pastor |
 | Face-side placement | `face_side_placement`, `portrait_person_rescue` | `placement/placement.py` ([placement settings](PLACEMENT.md#template-placement-settings)) | Redline, Sara, Swatch (rescue also Glow Script) |
-| Reading line | `reading_line_placement`, `reading_line_anchor`, `hold_position_per_shot`, `reading_line_bottom_inset`, `focus_placement`, `person_head_avoidance`, `portrait_full_safe_width` | `placement/placement.py`, `style/template_adaptation.py` | Sara Classic, Ezra, Glow Script, Pastor |
+| Reading line | `reading_line_placement`, `reading_line_anchor`, `hold_position_per_shot`, `hold_position_across_cuts`, `reading_line_bottom_inset`, `focus_placement`, `person_head_avoidance`, `portrait_full_safe_width` | `placement/placement.py`, `style/template_adaptation.py` | Sara Classic, Ezra, Glow Script, Pastor |
 | Grammar composition beside the speaker | `landscape_face_side`, `portrait_face_side` | `style/template_adaptation.py` | Ezra, Glow Script, Pastor (portrait too: Glow Script) |
 | Behind-subject | `behind_subject_hero_only` | `placement/occlusion_policy.py` | Redline |
 | Final fit keeps authored word sizes | `sealed_word_sizes` | `planning/creative_plan_compiler.py` | Ezra, Pastor |
 | Bright-background shadow | `bright_backdrop_shadow` | `style/readability.py` | Sara, Ezra, Glow Script, Pastor |
 | Readability device | preset `large_display`, `no_edge_stroke`, `authored_readability` | `style/visual_style_plan.py` | Redline/Pastor; Sara; Sara/Glow Script/Ezra |
 | Keyframe motion | `keyframe_motion`, `mirror_entrance_beside_face` | `motion/keyframe_motion.py` | Ezra, Pastor (mirrored: Ezra) |
-| Word tags | `word_tags` (`WordTagStyle`: palette, padding) | `style/word_tags.py` | Swatch |
+| Cut-out letters | `StyleConfig.cutout_letters` (`CutoutLetters`: faces, papers, tilt, sizes) | `_5_render/renderer.py` | Swatch |
 | Tape glyphs, grained tags, Title Case, centred rows | preset `glyph_tape`, `decoration_grain`, `title_case`; composition `center_rows` | `_5_render/renderer.py`, `typography/display_text.py`, `_4_layout/caption_geometry.py` | Swatch |
 | Text grammar (one per template) | `kinetic_grammar`, `stressed_headline_grammar`, `isolated_word_grammar`, `script_word_grammar`, `balanced_row_width_ratio`, `background_card` | `style/*_treatments.py` | Redline, Pastor, Ezra, Glow Script, Sara, behind-the-person experiments |
 
@@ -768,8 +768,13 @@ frame-matched reference recreation.
 - Placement: the reading-line planner with the block's top edge at 7% of the
   height, clamped inside the platform safe area (at least 10% from the bottom,
   `reading_line_bottom_inset`), moving only vertically for
-  verified face/occupancy conflicts, held until a scene cut or a verified
-  face/source-text conflict. Any overlap above 1% of a confident face box is a
+  verified face/occupancy conflicts. Revision 6 (founder 2026-11-11: keep the
+  text static, move only with a good reason; `hold_position_across_cuts`):
+  the first block's position is the home for the whole video, kept across
+  cuts; a block whose home box covers a verified face or source text takes
+  its own position for that block only, and the next block returns home. On
+  the ASUS clip the text sits at its home for 32 of 37 blocks, against 6 of 37
+  in revision 5 (22 distinct heights down to 3). Any overlap above 1% of a confident face box is a
   conflict (`reading_line_face_overlap`), so in portrait the block drops below a
   face in the top band. When every position conflicts, the shot-locked line
   takes the position covering the least face area among those without hard
@@ -777,9 +782,11 @@ frame-matched reference recreation.
   the face: a block spanning a cut from a shot whose burned-in text forbids
   every lower position keeps the clear top line even if it covers the face
   after the cut.
-- Faceless people (template setting `person_head_avoidance`, Pastor
-  only, both orientations): a masked, helmeted or dark-silhouette person is
-  still a person. Each person-mask component holding no confident face
+- Faceless people: revision 6 turned `person_head_avoidance` off. On product
+  footage its person-mask "heads" were hands and arms (22 of 37 ASUS blocks
+  moved for them), so a masked or helmeted person with no detected face is
+  no longer avoided. The setting is still available: a masked, helmeted or
+  dark-silhouette person is still a person. Each person-mask component holding no confident face
   protects its top 40% (`PERSON_HEAD_SHARE`, never taller than the component
   is wide) exactly like a face box, on the reading line and in the shot hold;
   a held position over such a head is released
@@ -943,11 +950,13 @@ Recreates VEED's "lime card" captions from VEED's lime renders of
 Owner module: `style/keyword_card_treatments.py`; preset `BILLBOARD`; `--caption-style-preset billboard`.
 
 - One place only (founder review): every caption is on the card; there is no
-  subtitle line. Each block becomes a sequence of cards of one word, two when
-  the first has at most three letters or is a weak function word and carries
-  no punctuation ("you know", "and you're", "to me,"), lower case with
-  punctuation. A card holds from its first word's onset until the next card's
+  subtitle line. Each block becomes a sequence of one-word cards (revision 4,
+  founder review 2026-11-11: one word at a time), lower case with
+  punctuation. A card holds from its word's onset until the next card's
   (the block's first card from the block start, its last to the block end).
+  Billboard Classic keeps VEED's pairing: two words when the first has at most
+  three letters or is a weak function word and carries no punctuation
+  ("you know", "and you're", "to me,").
 - Configuration, not code paths: `CaptionTemplateSpec.background_card` holds a
   `BackgroundCardStyle`: font (`font_key`, `tracking_em`, `text_case`) and
   colours (`card_color` None draws no card); `CardLayout` geometry (`align`
@@ -975,20 +984,19 @@ Owner module: `style/keyword_card_treatments.py`; preset `BILLBOARD`; `--caption
   less than half the usual height cap, or no person is in most of the shot,
   the fixed anchor above applies. The plan records `head_top` per card.
 - Readability and placement (`BackgroundCardStyle.adaptive`, revision 3,
-  founder review: words were not on screen long enough to read). Cards under
-  0.6 s merge with a neighbour in their block, up to three words, while the
-  type stays large. Measured on saved plans, the median card went from 0.33-0.41 s
-  to 0.5-0.72 s. Landscape: every card's top is on one line (11% of the height),
+  founder review: words were not on screen long enough to read). Revision 3
+  merged short cards into up to three words; revision 4 replaced that with
+  one word per card shown at once (no wipe), so each word is readable for its
+  whole time on screen. Landscape: every card's top is on one line (11% of the height),
   one size per block, at most 20% of the height tall and never under 15%. A
   block is placed from where people are during it: one person on the right puts
   the card left, one on the left puts it right, none or several centre it. The
   card reaches about one letter into the person so they cut it without hiding
   the words; a person near the middle keeps the shot's side, and small movement
   leaves the card alone. This replaces head-anchored placement in landscape.
-  Portrait: up to two balanced lines above the head, 12% of the card behind it.
-- Motion (`wipe`): the lime rectangle starts wiping in from its right edge at
-  once (quadratic ease-out over 0.2 s, sliding 5.8% of the frame width into
-  place); each card cuts out at its end.
+  Portrait: the card above the head, 12% of the card behind it.
+- Motion (`cut`, revision 4; founder review 2026-11-11 disliked the swipe):
+  card and word appear together at the word's onset and cut out at the card's end.
 - The card is always drawn behind the speaker; letters they cover are hidden,
   as in VEED. Without video analysis it is drawn in front. The matte is
   computed on every output frame at full resolution
@@ -1014,7 +1022,7 @@ Owner module: `style/keyword_card_treatments.py`; preset `BILLBOARD`; `--caption
   at ~1.2 s per 1886x1060 frame on an RTX 3050 Laptop (4 GB; ~2.3 GB peak)
   against ~0.18 s (measured before foreground objects joined the matte).
 
-Known differences: the two-line portrait cards, merged cards and side placement
+Known differences: one word per card with no wipe, and side placement,
 go beyond VEED for readability. VEED's card font is not bundled (its italic "f" descends
 and its proportions differ). VEED also shows the rest of each phrase as a
 small white line; here, by the founder's one-place rule, every word is on a
@@ -1026,8 +1034,9 @@ frame-aligned VEED export; evidence under `benchmarks/generated/<date>/lime-*`
 (ignored).
 
 Billboard Classic (`billboard_classic`, treatment `BILLBOARD_CLASSIC`) is
-Billboard without `adaptive` and with the default `CardMotion` delayed wipe: the
-original look, kept as a draft so both are available.
+Billboard without `adaptive`, with VEED's one- or two-word cards and the
+default `CardMotion` delayed wipe: the original look, kept as a draft so both
+are available.
 
 ## Skyline (VEED lime words recreation)
 
@@ -1046,15 +1055,20 @@ Billboard: `SKYLINE` is another `BackgroundCardStyle`; preset
   "ONE SHOT", "like the" + "CRAZY ONE?", "has" + "A NEGATIVE", "You" +
   "KNOW", "CONNOTATION." alone. A group holds from its first word's onset
   until the next group's (the block's first from the block start, its last
-  to the block end).
-- Big words: Anton (OFL 1.1, bundled) capitals, lime `#95FE1A`, left-aligned
-  from 11.5% of the frame width and fitted to 77% of it, the ink top at 18.9%
-  of the height in portrait, at most 20.4% of it tall ("IT" and "ME," are
-  huge, "CELEBRATING" smaller); words 0.3 em apart. VEED lets "A NEGATIVE" run
-  off the right edge; here the group always fits. Landscape (VEED montage, 58
-  frames): one fixed column (`CardLayout.landscape_left_ratio`), ink left at
-  26.8% of the width and top at 23.1% of the height, at most 14% of the height
-  tall and 68% of the width wide, with no head anchoring.
+  to the block end). Revision 3: when two big words would need a font under
+  14% of the frame width (`CardLayout.min_font_ratio`), only the last word
+  stays big and the other joins the lead-in ("has negative" + "CONNOTATION?":
+  10% of the width as two words, 17% as one).
+- Big words: Anton (OFL 1.1, bundled) capitals, lime `#95FE1A`, left-aligned,
+  words 0.3 em apart; the group always fits (VEED lets "A NEGATIVE" run off
+  the right edge). Revision 3 (founder 2026-11-11: words behind people were
+  hard to read, "make it really, really big") roughly doubles them: a 90%
+  column from 5% of the width, at most 30% of the height tall in portrait and
+  34% in landscape. VEED's measured sizes were a 77% column from 11.5% with
+  at most 20.4% in portrait, and in landscape (montage, 58 frames) ink left at
+  26.8%, at most 14% of the height and 68% of the width. Portrait keeps the ink
+  top at 18.9% of the height with head anchoring; landscape keeps the top at
+  23.1% with none.
 - No outline ghost (2026-11-05): the founder read Skyline's lime ring over
   the speaker as an extra border, so hidden letters stay hidden. The option
   remains on `BackgroundCardStyle.front_outline_em` (a share of the font
@@ -1149,52 +1163,70 @@ Known differences: VEED also puts words behind objects (the hot-air balloon,
 the blimp); the matte cuts out people only. Groups follow our chunker, so
 which words are big can differ (VEED shows "One life, just one." all small).
 
-## Swatch (original tag design)
+## Swatch (ransom-note letters)
 
-From the founder's reference `assets/inputs/smile_tags_reference.mp4`
-(1136x720, captions burned in), measured frame by frame at 30 fps (revised
-2026-11-06). Spec `swatch`; preset `SWATCH`; tags `word_tags.SWATCH_TAGS`;
-`--caption-style-preset swatch`. No person matte.
+Revision 2 (founder review 2026-11-11: take inspiration from the letters
+"serial killers put together with collages from magazines", a more
+recognisable style; Rahul picked mockup A, "magazine", from
+`benchmarks/generated/2026-11-11/swatch-ransom/`). Spec `swatch`; preset
+`SWATCH`; letters `caption_style_presets.SWATCH_CUTOUTS`;
+`--caption-style-preset swatch`. No person matte. Revision 1 (per-word tags
+and tape letters from the founder's `smile_tags_reference.mp4`) is in git
+history; plans sealed with it still replay their tags, `glyph_tape` and
+`decoration_grain`.
 
-- Tags (`style/word_tags.py`): after placement, each placed word gets a tag
-  rectangle (a `ResolvedDecorationLine`, drawn beneath the text) that hugs
-  it: from the font's cap height less 0.17 em (tags on a row start level) to
-  the lower of baseline and ink plus 0.14 em (a descender makes the tag
-  taller, as "Though" on the reference), and the ink plus 0.14 em each side.
-  The word takes the tag's text colour; an entering word's tag carries its
-  opacity.
-- Colours alternate by block (`WordTagStyle.palettes`), each block starting
-  its set from the first entry in speech order: pink `#DCA2A3`/brick, bottle
-  green `#2C5B34`/cream, cream `#D8D192`/green, brick `#8C4833`/pink; then
-  slate `#53564D`/cream, cream/rose, rose `#BE6E6E`/cream. A state shows one
-  block; its first spoken word names it, so a word keeps its colour in every
-  state.
-- Letters: Londrina Solid Black, Title Case (`title_case`), trailing
-  punctuation removed. The reference's letters are torn masking-tape strips;
-  `glyph_tape` (0.9) approximates them: outlines traced in straight segments
-  (hard angled cuts, even on round letters), frame-fixed irregular pieces of
-  slightly different tone, faint stroke fibres and a darker rim. Tags get `decoration_grain` (0.12): horizontal paper fibres and a faint
-  darker inner rim. No shadow, glow or stroke; the tag is the readability
-  device.
-- Size and spacing: the reference's cap height is 8.75% of the height (font
-  12.2%; Londrina caps are 0.718 em); landscape uses 10.5% so blocks fit
-  beside a face on tight two-person interviews, portrait 7.4%. Tags 0.32 em
-  apart (`word_spacing_multiplier` 3), rows 1.48 em apart
-  (`line_gap_multiplier` 4.6, applied on the polished path too); blocks of up
-  to four words in balanced rows, centred on the block (`center_rows`).
-- Motion and placement: every tag cuts in whole at its word's onset (no
-  animation, as the reference at 30 fps); a block builds up and clears at its
-  end. Face-side, holding one side per shot, with 8% of the frame's shorter
-  side kept clear around faces (`face_side_gap_ratio`; other face-side
-  templates keep 2.5%); portrait falls back below the face.
+- Letters (`StyleConfig.cutout_letters`, a `CutoutLetters`, drawn by
+  `SubtitleRenderer._paste_cutout_word`): each letter of a word is its own
+  scrap, cut from one of 17 bundled faces (bold sans such as Anton, Bungee,
+  Rubik Mono One, Black Ops One, and display serifs such as Abril Fatface, DM
+  Serif Display, Playfair Display, IM Fell English; all OFL), upper case 55%
+  of the time, at 0.75 em of the font size within +-12%, on a newsprint,
+  black, red, yellow or grey paper scrap with its ink pair, padded 0.03-0.08
+  em, corners roughened by up to 0.05 em, faint grain, tilted within +-4
+  degrees, nudged within +-0.05 em and over a soft shadow. Scraps overlap by
+  0.08 em. Choices are seeded by the word's text and onset, so a word looks
+  the same in every state and frame.
+- Three looks under the one template (`CaptionTemplateSpec.variants`,
+  chosen with `PipelineConfig.template_variant` / `--template-variant`;
+  Rahul 2026-11-11, from the three mockups): `magazine` (the default,
+  described above), `chaotic` (adds Lobster and Permanent Marker, blue, pink,
+  green, orange and white papers, size within +-28%, tilt within +-10
+  degrees, nudge within +-0.1 em, state bounds 0.32 em above and below) and
+  `swatch-colours` (revision 1's tag palette, pink, bottle green, cream,
+  brick, slate and rose, on every letter, tilt within +-5 degrees). The
+  variant changes only the preset; template revision, layout and placement
+  rules are shared. An unknown variant fails naming the choices.
+- Fit: the scraps span the word's measured glyph width plus 0.06 em a side
+  (`side_pad_em`), scaled within 0.75-1.15 to fit. The layout measures
+  untracked Londrina Solid as in revision 1, so every block keeps revision 1's
+  box and placement: on the YouTube, Tom Holland, Smriti, solo podcast and
+  hotel clips the same blocks sit beside the face (28/33, 22/35, 35/51,
+  0/11, 0/28). Wider scraps were tried and rejected: 0.06-0.16 em paper
+  margins tracked 0.15 em put 23 of 33 YouTube blocks beside the face, and
+  even 0.03 em tracking (boxes about 5% wider) moved hotel blocks from the
+  clear top band onto the people. The cost is size: magazine faces are wider
+  per letter than Londrina, so in the same box a letter is about 0.73 em of
+  the font size and its capitals about 30% shorter than revision 1's. Measured
+  on 160 transcript words per look in both orientations, 97-100% of words fill
+  their box within 10% (chaotic about 90%); very short words such as "I" come
+  out narrower. State bounds (`measure_rendered_state_bounds`,
+  `CutoutLetters.bounds_em`) add 0.2 em a side and 0.22 em above and below
+  (chaotic 0.32 em), covering every measured scrap and shadow.
+- Measuring face: Londrina Solid Black, Title Case (`title_case`), trailing
+  punctuation removed; its glyphs are never drawn. No shadow, glow or stroke
+  on the letters; the scraps are the readability device.
+- Size and spacing: landscape font 10.5% of the height, portrait 7.4%; words
+  0.32 em apart (`word_spacing_multiplier` 3), rows 1.48 em apart
+  (`line_gap_multiplier` 4.6); blocks of up to four words in balanced rows,
+  centred on the block (`center_rows`).
+- Motion and placement: every word cuts in whole at its onset; a block builds
+  up and clears at its end. Face-side, holding one side per shot, with 8% of
+  the frame's shorter side kept clear around faces (`face_side_gap_ratio`;
+  other face-side templates keep 2.5%); portrait falls back below the face.
 
-Known differences: the reference's taped letterforms are not bundled
-(Londrina plus `glyph_tape` is the closest licensed match). Blocks that do
-not fit beside the face fall back over the speaker (on
-`smriti_mandhana_emotions_interview_clip`, 16 of 51 placement records are
-lower-centre with the 8% face gap, against 8 with 2.5%). Placement avoids burned-in text,
-so on the reference itself, which already has tags, ours move off its left
-side.
+Known differences: the letter sizes match the chosen mockup (about 5.5% of
+the height in landscape). Blocks that do not fit beside the face fall back
+over the speaker, as in revision 1.
 
 ## Caret (VEED typing recreation)
 
@@ -1214,15 +1246,12 @@ own line sits under a letterboxed picture; that position is not recreated.
   grid; the newest letter shows at 50% for its first frame, then solid
   (`visible_characters`; earlier letters stay solid underneath). Blocks cut
   in and out.
-- Bar: a rounded `#5E5E5E` rectangle (`ResolvedDecorationLine.radius`) behind
-  the newest letter, 2.79 em tall (131 px on 47 px type), 0.3 em corners, from
-  0.22 em before the letter to 0.14 em after it. It arrives once the letter
-  is solid, so it flickers as letters land, and leaves 4 frames after the
-  last letter with no new one following.
+- No bar (revision 2, founder review 2026-11-11: "too distracting"). VEED
+  draws a rounded grey bar behind the newest letter; revision 1 recreated it
+  (2.79 em tall, 0.3 em corners). Plans sealed with revision 1 keep their bar
+  on replay (`ResolvedDecorationLine.radius` stays for them).
 
-Known differences: VEED's bar only ever sits on black, so whether it is solid
-grey or translucent white is unknown; here it is solid so the white letters
-stay readable on footage. Block splits follow our chunker.
+Known differences: no moving bar. Block splits follow our chunker.
 
 ## Eclipse (fan-edit reference recreation, draft)
 
