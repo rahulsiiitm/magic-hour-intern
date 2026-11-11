@@ -555,6 +555,35 @@ class VideoInfo:
 
 
 @dataclass(frozen=True)
+class CaptionOverrides:
+    """A user's optional changes to a template's look (style.caption_overrides).
+
+    ``font`` and ``highlight_font`` are ids from ``caption_overrides.OVERRIDE_FONTS``;
+    colours are ``#RRGGBB``. None keeps the template's own choice.
+    """
+
+    font: str | None = None
+    highlight_font: str | None = None
+    text_color: str | None = None
+    highlight_color: str | None = None
+    border_color: str | None = None
+
+    def __post_init__(self):
+        for name in ("text_color", "highlight_color", "border_color"):
+            value = getattr(self, name)
+            if value is None:
+                continue
+            if not isinstance(value, str) or not re.fullmatch(r"#[0-9a-fA-F]{6}", value):
+                raise ValueError(f"{name} must be #RRGGBB, got {value!r}")
+            object.__setattr__(self, name, value.upper())
+
+    def requested(self) -> tuple[str, ...]:
+        """The controls this override sets, in a fixed order."""
+        return tuple(name for name in ("font", "highlight_font", "text_color", "highlight_color", "border_color")
+                     if getattr(self, name) is not None)
+
+
+@dataclass(frozen=True)
 class CutoutLetters:
     """Ransom-note letters: the renderer draws each letter of a word as its own
     magazine cut-out, fitted to the word's measured box.
@@ -794,6 +823,8 @@ class PipelineConfig:
     caption_style_preset: str | None = None
     # One of the template's named looks (CaptionTemplateSpec.variants); None: its default.
     template_variant: str | None = None
+    # The user's fonts, colours and border on the template (style.caption_overrides).
+    caption_overrides: CaptionOverrides | None = None
     # Vertical-feed safe area for reading-line templates (tiktok/reels/shorts).
     # None keeps captions inside all supported platform safe areas at once.
     platform: str | None = None
@@ -832,6 +863,11 @@ class PipelineConfig:
                 raise ValueError("template_variant needs a template (caption_style_preset)")
             from .._3_creative.style.template_registry import check_template_variant
             check_template_variant(template, self.template_variant)
+        if self.caption_overrides is not None and self.caption_overrides.requested():
+            if template is None:
+                raise ValueError("caption_overrides need a template (caption_style_preset)")
+            from .._3_creative.style.caption_overrides import check_overrides
+            check_overrides(template, self.caption_overrides)
         optional_face_side = bool(template and template.face_side_placement
                                   and template.reading_line_placement)
         # Contextual planning (ai_creative) and the subject palette never run

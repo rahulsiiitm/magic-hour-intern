@@ -391,7 +391,7 @@ def _resolve_run_config(
         config = replace(config,layout=replace(config.layout,position="bottom-center-safe"))
     template_selection = (
         resolve_production_template(explicit_template=config.caption_style_preset,
-                                    variant=config.template_variant)
+                                    variant=config.template_variant, overrides=config.caption_overrides)
         if config.caption_style_preset is not None else None
     )
     requested_template_layout = config.layout
@@ -868,6 +868,9 @@ def _apply_caption_styling(run: _PipelineRun) -> None:
         )
         resolved_style = apply_visual_style_plan_to_style(resolved_style, run.visual_style_plan)
         run.creative_diagnostics["visual_style_plan"] = asdict(run.visual_style_plan)
+    if run.template_selection is not None:
+        from magic_hour_subtitles._3_creative.style.caption_overrides import apply_border
+        resolved_style = apply_border(resolved_style, run.template_selection.overrides)
     run.resolved_style = resolved_style
 
 
@@ -1018,6 +1021,11 @@ def _plan_and_approve_layout(run: _PipelineRun) -> None:
             _plan_placements(run)
         _compile_canonical_plan(run)
         _build_dynamic_states(run)
+        if run.template_selection is not None and run.template_selection.overrides is not None:
+            # The user's colours, before contrast approval adapts shadows and edges to them.
+            from magic_hour_subtitles._3_creative.style.caption_overrides import recolor_states
+            run.states = recolor_states(run.states, run.resolved_style, run.template_selection.template,
+                                        run.template_selection.overrides)
         _approve_state_contrast(run)
         run.creative_context = _make_creative_context(run)
         _apply_contextual_creative(run)
