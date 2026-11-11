@@ -62,7 +62,7 @@ class ProductionConfigurationTests(unittest.TestCase):
 
             with patch("magic_hour_subtitles._0_media.ffmpeg.get_video_info") as mock_info, \
                  patch("magic_hour_subtitles.pipeline.run_pipeline") as mock_run, \
-                 patch("magic_hour_subtitles.cli._default_font_path", return_value="font.ttf"):
+                 patch("magic_hour_subtitles.api.default_font_path", return_value="font.ttf"):
                 mock_info.return_value = VideoInfo(1920, 1080, 30.0, 10.0)
                 result = runner.invoke(main, [str(input_file), "-o", str(output_file)])
 
@@ -83,7 +83,7 @@ class ProductionConfigurationTests(unittest.TestCase):
 
             with patch("magic_hour_subtitles._0_media.ffmpeg.get_video_info", return_value=VideoInfo(1920, 1080, 30.0, 10.0)), \
                  patch("magic_hour_subtitles.pipeline.run_pipeline") as mock_run, \
-                 patch("magic_hour_subtitles.cli._default_font_path", return_value="font.ttf"):
+                 patch("magic_hour_subtitles.api.default_font_path", return_value="font.ttf"):
                 result = runner.invoke(main, [str(input_file), "-o", str(Path(tmpdir) / "out.mp4"),
                                               "--timed-words", str(words)])
 
@@ -101,7 +101,7 @@ class ProductionConfigurationTests(unittest.TestCase):
 
             with patch("magic_hour_subtitles._0_media.ffmpeg.get_video_info") as mock_info, \
                  patch("magic_hour_subtitles.pipeline.run_pipeline") as mock_run, \
-                 patch("magic_hour_subtitles.cli._default_font_path", return_value="font.ttf"):
+                 patch("magic_hour_subtitles.api.default_font_path", return_value="font.ttf"):
                 mock_info.return_value = VideoInfo(1920, 1080, 30.0, 10.0)
                 result = runner.invoke(main, [str(input_file), "-o", str(output_file), "--auto-classify-content"])
 
@@ -234,7 +234,7 @@ class ProductionConfigurationTests(unittest.TestCase):
                  patch("magic_hour_subtitles.pipeline.compose", return_value=output_file), \
                  patch("magic_hour_subtitles.pipeline.build_analysis_bundle", side_effect=RuntimeError("Vision disabled in configuration test")), \
                  patch("magic_hour_subtitles._3_creative.planning.creative_planning.runtime.LocalJsonProvider") as mock_provider_cls, \
-                 patch("magic_hour_subtitles.cli._default_font_path", return_value=str(font_path)):
+                 patch("magic_hour_subtitles.api.default_font_path", return_value=str(font_path)):
                 mock_provider = MagicMock()
                 mock_provider.vision_model = None
                 mock_provider.events = []
@@ -267,7 +267,7 @@ class ProductionConfigurationTests(unittest.TestCase):
 
             with patch("magic_hour_subtitles._0_media.ffmpeg.get_video_info") as mock_info, \
                  patch("magic_hour_subtitles.pipeline.run_pipeline") as mock_run, \
-                 patch("magic_hour_subtitles.cli._default_font_path", return_value="font.ttf"):
+                 patch("magic_hour_subtitles.api.default_font_path", return_value="font.ttf"):
                 mock_info.return_value = VideoInfo(1920, 1080, 30.0, 10.0)
                 result = runner.invoke(main, [str(input_file), "-o", str(output_file),
                                               "--vision-cache-dir", str(Path(tmpdir) / "vision-cache")])

@@ -11,6 +11,7 @@ under "Current contract" is verified in this repository; everything under
 
 | Entry | Use |
 |---|---|
+| `magic_hour_subtitles.api.render(request) -> result` / `python -m magic_hour_subtitles.api render` | Versioned JSON boundary for a backend ([JSON API](#json-api-recommended-for-a-backend)) |
 | `magic_hour_subtitles.pipeline.run_pipeline(config, *, video_info=None, progress_callback=None, diagnostics_callback=None) -> Path` | In-process Python API; returns the final MP4 path |
 | `magic_hour_subtitles.isolated.run_pipeline_isolated(config, *, timeout_seconds, should_cancel=None, progress_callback=None, diagnostics_summary=None, diagnostics_callback=None, log_callback=None) -> Path` | Same job in a spawned process with a hard timeout and cancellation (see below) |
 | `python -m magic_hour_subtitles INPUT -o OUTPUT [options]` / `magic-hour-subtitles` | CLI; builds the same `PipelineConfig` (`magic_hour_subtitles/cli.py`) |
@@ -37,6 +38,80 @@ final_path = run_pipeline(config)
 
 `PipelineConfig.__post_init__` validates and normalizes options and raises
 `ValueError` for invalid combinations before any model work.
+
+### JSON API (recommended for a backend)
+
+`magic_hour_subtitles.api` is the versioned JSON boundary. A backend in any
+language needs only these calls:
+
+| Call | Command line | Returns |
+|---|---|---|
+| `template_catalog()` | `python -m magic_hour_subtitles.api catalog` | `template-catalog.v1`: every offered template with `status`, `revision`, `looks`, `default_look`, the `controls` users may change, `needs_person_matte`, and `available` (with the reason when this worker cannot run it), plus the `fonts` users may pick |
+| `render(request)` | `python -m magic_hour_subtitles.api render REQUEST.json [--result RESULT.json]` | `render-result.v1` (exit code 0 only when `status` is `ok`) |
+| `request_schema()`, `result_schema()` | `python -m magic_hour_subtitles.api schema request\|result` | JSON Schema, generated from the validator's own field table |
+
+A request needs four fields; everything else has a default:
+
+```json
+{"schema": "render-request.v1",
+ "input_video": "/jobs/123/in.mp4",
+ "output_video": "/jobs/123/out.mp4",
+ "template": "pastor",
+ "look": null,
+ "overrides": {"highlight_font": "anton", "highlight_color": "#00C2FF"},
+ "platform": "reels",
+ "language": "auto",
+ "words_file": null,
+ "export_srt": true,
+ "device": "cuda",
+ "timeout_seconds": 1800}
+```
+
+Calling `render` from Python starts each job in a fresh process (`spawn`),
+which re-imports the caller's entry script. Guard it, or every job re-runs
+your script:
+
+```python
+from magic_hour_subtitles import api
+
+def main():
+    result = api.render({"schema": "render-request.v1", "input_video": "in.mp4",
+                         "output_video": "out.mp4", "template": "sara"})
+    print(result["status"], result["error"])
+
+if __name__ == "__main__":
+    main()
+```
+
+The `render` command needs no guard.
+
+`render` validates the request, checks that the worker has the template's
+fonts and model weights, then runs the job through `run_pipeline_isolated`
+(hard timeout, cancellation through `should_cancel`, progress through
+`progress(stage, done, total)`). It never raises for a job problem; the result
+carries `status` (`ok`, `failed`, `cancelled`, `timed_out`) and, on failure,
+`error.code` with a sentence saying how to fix it:
+
+| Code | Meaning |
+|---|---|
+| `INVALID_REQUEST` | The request does not match `render-request.v1` |
+| `UNKNOWN_TEMPLATE`, `UNKNOWN_LOOK` | Not in the catalog |
+| `INVALID_OVERRIDE` | Unknown font, malformed colour, or a control the template does not allow |
+| `TEMPLATE_UNAVAILABLE`, `MODEL_MISSING` | This worker lacks a font or model weights the template needs |
+| `INPUT_NOT_FOUND`, `INPUT_UNREADABLE` | The input video is missing or is not readable video |
+| `TIMEOUT`, `CANCELLED` | The job hit `timeout_seconds` or was cancelled |
+| `RENDER_FAILED` | The engine failed; the message carries its error |
+
+A successful result gives the paths of the video, `.srt` and sealed
+`.creative-plan.json`, the video length, the number of captioned words, and
+`speech_without_words` (detected speech no caption covers) with matching
+`warnings`, including a speech model that fell back from CUDA to CPU.
+
+The JSON path and the command line build the same run: both take their style
+and layout from `api.build_style_and_layout`, and a test requires their
+`PipelineConfig` to match field for field (a JSON render of Sara on the
+YouTube interview was 1,049 of 1,049 frames identical to the command-line
+render).
 
 ### Inputs
 
@@ -248,10 +323,11 @@ These need HQ's code before an adapter is written; nothing here is implemented.
 1. **Distribution.** The import package is `magic_hour_subtitles` (distribution
    `magic-hour-subtitles`). Decide whether HQ installs the wheel, vendors the
    repository, or runs the engine as a separate process/service.
-2. **Invocation boundary.** In-process `run_pipeline` versus a subprocess/CLI or
-   a job service. `run_pipeline` is synchronous, emits diagnostics through logging and
-   is not documented as thread-safe; one job per process (and per GPU) is the
-   verified mode.
+2. **Invocation boundary.** The [JSON API](#json-api-recommended-for-a-backend)
+   works from Python (`api.render`) or any language (the `render` command); it
+   runs one isolated job per call. HQ still decides how many jobs share a GPU
+   (one per process and per GPU is the verified mode) and whether a long-lived
+   worker process wraps it.
 3. **Speech input.** Whether HQ's ASR output can be exported as
    `timed-words.v1` (above), and on which media clock its timestamps are.
 4. **Storage.** Local paths in and out; HQ object storage, cache location and
