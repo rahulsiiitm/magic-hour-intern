@@ -411,7 +411,7 @@ def render(data: Any, *, progress: Callable[[str, int, int], None] | None = None
         return failed("CANCELLED", str(exc), "cancelled")
     except PipelineFailed as exc:
         return failed("RENDER_FAILED", str(exc))
-    except (OSError, RuntimeError, ValueError) as exc:
+    except Exception as exc:  # The JSON boundary reports every job failure as a result.
         return failed("RENDER_FAILED", f"{type(exc).__name__}: {exc}")
 
     output = Path(output)

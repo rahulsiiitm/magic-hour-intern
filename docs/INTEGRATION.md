@@ -67,6 +67,24 @@ A request needs four fields; everything else has a default:
  "timeout_seconds": 1800}
 ```
 
+Calling `render` from Python starts each job in a fresh process (`spawn`),
+which re-imports the caller's entry script. Guard it, or every job re-runs
+your script:
+
+```python
+from magic_hour_subtitles import api
+
+def main():
+    result = api.render({"schema": "render-request.v1", "input_video": "in.mp4",
+                         "output_video": "out.mp4", "template": "sara"})
+    print(result["status"], result["error"])
+
+if __name__ == "__main__":
+    main()
+```
+
+The `render` command needs no guard.
+
 `render` validates the request, checks that the worker has the template's
 fonts and model weights, then runs the job through `run_pipeline_isolated`
 (hard timeout, cancellation through `should_cancel`, progress through

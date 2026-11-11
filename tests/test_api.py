@@ -170,3 +170,11 @@ def test_the_command_line_prints_catalog_schema_and_results(video, tmp_path, cap
     assert api.main(["render", str(request_file), "--result", str(result_file)]) == 1
     printed = json.loads(capsys.readouterr().out)
     assert printed["error"]["code"] == "INVALID_REQUEST" == json.loads(result_file.read_text())["error"]["code"]
+
+
+def test_an_unexpected_engine_error_is_still_a_result(video):
+    with patch("magic_hour_subtitles._0_media.ffmpeg.get_video_info", return_value=VideoInfo(720, 1280, 30., 10.)), \
+         patch("magic_hour_subtitles.isolated.run_pipeline_isolated", side_effect=KeyError("plan")):
+        result = api.render(request(video))
+    assert (result["status"], result["error"]["code"]) == ("failed", "RENDER_FAILED")
+    assert result["error"]["message"].startswith("KeyError")
