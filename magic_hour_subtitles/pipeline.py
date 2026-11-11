@@ -503,6 +503,7 @@ def _prepare_media_and_speech(run: _PipelineRun, video_info: VideoInfo | None) -
                 if config.caption_diagnostics
                 else None
             ),
+            report_speech_gaps=True,
         )
         run.speech_plan = speech_plan
         run.words = speech_plan.to_legacy_words()
@@ -512,6 +513,9 @@ def _prepare_media_and_speech(run: _PipelineRun, video_info: VideoInfo | None) -
               f"effective={speech_plan.provenance.effective_model} "
               f"{speech_plan.provenance.effective_device}/{speech_plan.provenance.effective_compute_type}; "
               f"recovery_windows={speech_plan.provenance.recovery_windows}")
+        if speech_plan.provenance.speech_without_words:
+            _log.info("Speech with no captions (check for missed lines): "
+                      + ", ".join(f"{a:.1f}-{b:.1f}s" for a, b in speech_plan.provenance.speech_without_words))
 
 
 # ----------------------------------------------------------------------

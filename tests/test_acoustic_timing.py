@@ -6,6 +6,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
+import numpy as np
+
 try:
     import cv2
     import numpy as np
@@ -210,8 +212,11 @@ class AcousticTimingTests(unittest.TestCase):
         model.transcribe.return_value = (iter([SimpleNamespace(words=[
             SimpleNamespace(word='only', start=12.28, end=12.76, probability=.9),
         ])]), object())
-        result = _transcribe_with_model(model, Path('audio.mp3'), 'en', None, speech_timing=True)
+        # A silent opening: the opening-line recovery decodes nothing more.
+        with patch('faster_whisper.audio.decode_audio', return_value=np.zeros(13 * 16000, np.float32)),              patch('faster_whisper.vad.get_speech_timestamps', return_value=[]):
+            result = _transcribe_with_model(model, Path('audio.mp3'), 'en', None, speech_timing=True)
         self.assertEqual(result[0].start, 12.28)
+        self.assertEqual(model.transcribe.call_count, 1)
         self.assertFalse(model.transcribe.call_args.kwargs['vad_filter'])
         self.assertEqual(model.transcribe.call_args.kwargs['temperature'], 0.)
         self.assertEqual(result[0].asr_start, 12.28)

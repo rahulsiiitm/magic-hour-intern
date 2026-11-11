@@ -27,6 +27,18 @@ DEFAULT_CPU_MODEL_MULTILINGUAL = "small"
 PROMPT_CHAR_LIMIT = 500
 CACHED_RECOVERY_MODEL = "large-v3-turbo"
 RECOVERY_WINDOW_SECONDS = 30.
+# Speech before the first decoded word: with the style prompt, Whisper can
+# start its first segment after a short opening line by another voice ("Close
+# to them." before the speaker, 0.0-0.5 s). A stretch at least this long that
+# holds at least OPENING_MIN_SPEECH seconds of detected speech is decoded again
+# on its own.
+OPENING_MIN_SECONDS = .3
+OPENING_MIN_SPEECH = .15
+# Short openings over music make Whisper invent text or echo its prompt
+# ("No. Well, okay." on 4 of 26 evaluation clips, average log probability
+# -0.88 to -1.41); the real opening line scored -0.43. Keep only confident
+# opening segments that are not a piece of the prompt.
+OPENING_MIN_LOGPROB = -.6
 
 
 def _package_version(name: str) -> str:
@@ -272,7 +284,34 @@ def _transcribe_with_model(
     if vad_parameters is not None:
         kwargs["vad_parameters"] = vad_parameters
     segments, _info = model.transcribe(str(audio_path), **kwargs)
-    return _segment_words(segments, evidence=evidence)
+    words = _segment_words(segments, evidence=evidence)
+    return _recover_opening(model, audio_path, words, kwargs, evidence) + words
+
+
+def _recover_opening(model: Any, audio_path: Path, words: list[Word], kwargs: dict[str, Any],
+                     evidence: list | None) -> list[Word]:
+    """Words Whisper skipped before its first decoded word, or [].
+
+    The stretch before the first word is decoded on its own with the same
+    settings when the voice activity detector finds speech in it. Only
+    confident segments (OPENING_MIN_LOGPROB) that are not a piece of the prompt
+    are kept, so music or silence there adds nothing.
+    """
+    if not words or words[0].start < OPENING_MIN_SECONDS:
+        return []
+    from faster_whisper.audio import decode_audio
+    from faster_whisper.vad import get_speech_timestamps
+    first = words[0].start
+    audio = decode_audio(str(audio_path), sampling_rate=16000)[:round(first * 16000)]
+    speech = sum(span["end"] - span["start"] for span in get_speech_timestamps(audio)) / 16000
+    if speech < OPENING_MIN_SPEECH:
+        return []
+    segments, _info = model.transcribe(audio, **kwargs)
+    prompt = " ".join(str(kwargs.get("initial_prompt", "")).lower().split())
+    confident = [segment for segment in segments
+                 if float(getattr(segment, "avg_logprob", -9.)) >= OPENING_MIN_LOGPROB
+                 and " ".join(str(getattr(segment, "text", "")).lower().split()) not in prompt]
+    return [word for word in _segment_words(confident, evidence=evidence) if word.end <= first + .05]
 
 
 def _segment_words(segments, *, offset: float = 0., evidence: list | None = None) -> list[Word]:
