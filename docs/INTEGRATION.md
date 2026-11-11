@@ -82,6 +82,12 @@ final_path = run_pipeline(config)
   Billboard, Billboard Classic, Skyline, Horizon and Eclipse draw type behind people, so a
   worker offering them needs the `person-matte` extra and the local SAM 2.1 and BiRefNet weights;
   without them the export fails. Expect them to take several times longer than the other templates.
+- **Template variant:** `template_variant` (`--template-variant`) picks one of a
+  template's named looks (`CaptionTemplateSpec.variants`); None uses its
+  first. Only Swatch has variants today: `magazine` (default), `chaotic`,
+  `swatch-colours`. An unknown name, or a variant without a template, raises
+  `ValueError` before any model work. The sealed plan carries the chosen
+  look's style, so replay needs no variant.
 - **Platform safe areas:** `platform` (`tiktok`, `reels`, `shorts`).
 
 Sara's character-color pass is local and runs independently of `ai_creative`

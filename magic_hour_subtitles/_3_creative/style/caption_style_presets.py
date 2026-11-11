@@ -7,7 +7,7 @@ from enum import Enum
 
 from ..typography.font_profiles import FontCategory, resolve_font_profile
 from ..palette.palette_registry import PaletteId, resolve_palette
-from magic_hour_subtitles.core.models import StyleConfig
+from magic_hour_subtitles.core.models import CutoutLetters, StyleConfig
 from .content_style_policies import StyleFamily
 from magic_hour_subtitles.core.contracts import CaptionStyleMode
 from .renderer_style_defaults import DYNAMIC_STYLE_DEFAULTS, resolve_style_fonts
@@ -106,6 +106,7 @@ class CaptionStylePreset:
     fill_texture: tuple[str, float] | None = None
     glyph_tape: float = 0.  # StyleConfig.glyph_tape
     decoration_grain: float = 0.  # StyleConfig.decoration_grain
+    cutout_letters: CutoutLetters | None = None  # StyleConfig.cutout_letters
     # The preset's authored shadow/glow layers are its readability device: no
     # adaptive shadow, edge or backing, so support never switches on per word.
     authored_readability: bool = False
@@ -428,16 +429,54 @@ CAPTION_STYLE_PRESETS[CaptionStylePresetName.OVERDRIVE] = replace(
     shadow_alpha=0, shadow_offset_ratio=0., shadow_blur_ratio=0., glow_enabled=False,
     haze_rgb=(0, 0, 0), haze_alpha=0, no_edge_stroke=True, authored_readability=True)
 
-# Swatch: chunky Londrina Solid letters cut from straight strips of tape
-# (glyph_tape) on grained per-word paper tags (style.word_tags,
-# decoration_grain). The tags are the readability device: no shadow, glow or
-# stroke.
+# Swatch revision 2 (founder 2026-11-11: "letters serial killers put together
+# from magazine collages"; Rahul picked mockup A, "magazine"): every letter cut
+# from a different magazine, bold sans and display serif faces, on newsprint,
+# black, red and yellow scraps (StyleConfig.cutout_letters). Londrina Solid
+# stays the layout's measuring face, untracked, so every block keeps revision
+# 1's box and placement; the scraps fit inside it. The
+# paper scraps are the readability device: no shadow, glow or stroke.
+SWATCH_CUTOUTS = CutoutLetters(
+    font_keys=("library_anton_anton_regular", "library_bungee_bungee_regular",
+               "library_rubik_mono_one_rubikmonoone_regular", "library_black_ops_one_blackopsone_regular",
+               "library_russo_one_russoone_regular", "library_lilita_one_lilitaone_regular",
+               "library_bangers_bangers_regular", "library_barlow_condensed_barlowcondensed_bold",
+               "library_league_spartan_static_leaguespartan_semibold", "library_montserrat_static_montserrat_semibold",
+               "library_abril_fatface_abrilfatface_regular", "library_dm_serif_display_dmserifdisplay_regular",
+               "library_playfair_display_static_playfairdisplay_semibold", "library_gloock_gloock_regular",
+               "library_fraunces_static_fraunces_72pt_supersoft_semibold", "library_im_fell_english_imfeenrm28p",
+               "library_cinzel_static_cinzel_semibold"),
+    papers=(("#F1ECE0", "#151515"), ("#151515", "#F1ECE0"), ("#C9222F", "#FFFFFF"),
+            ("#F2D02B", "#151515"), ("#DAD8D2", "#1B1B1B"), ("#F1ECE0", "#C9222F")))
 CAPTION_STYLE_PRESETS[CaptionStylePresetName.SWATCH] = replace(
     CAPTION_STYLE_PRESETS[CaptionStylePresetName.BILLBOARD], name=CaptionStylePresetName.SWATCH,
     primary_font="library_londrina_solid_londrinasolid_black",
     hero_font="library_londrina_solid_londrinasolid_black",
     uppercase=False, haze_rgb=(0, 0, 0), haze_alpha=0, no_edge_stroke=True, authored_readability=True,
-    remove_trailing_punctuation=True, title_case=True, glyph_tape=.9, decoration_grain=.12)
+    remove_trailing_punctuation=True, title_case=True, cutout_letters=SWATCH_CUTOUTS)
+
+# Swatch's other looks (the mockups Rahul kept, 2026-11-11), chosen per run
+# with PipelineConfig.template_variant. "chaotic": more faces (two hand
+# lettered), colours, size and tilt;
+# "swatch-colours": revision 1's tag palette on every letter.
+SWATCH_CUTOUTS_CHAOTIC = replace(
+    SWATCH_CUTOUTS,
+    font_keys=(*SWATCH_CUTOUTS.font_keys, "library_lobster_lobster_regular",
+               "library_permanent_marker_permanentmarker_regular"),
+    papers=(*SWATCH_CUTOUTS.papers[:4], ("#2C5BD0", "#FFFFFF"), ("#F4A6C0", "#151515"),
+            ("#2E8B57", "#F1ECE0"), ("#FFFFFF", "#2C5BD0"), ("#E86A1C", "#151515")),
+    tilt_deg=10., size_jitter=.28, upper_share=.5, baseline_jitter=.1, bounds_em=(.2, .32))
+SWATCH_CUTOUTS_COLOURS = replace(
+    SWATCH_CUTOUTS,
+    papers=(("#DCA2A3", "#84442D"), ("#2C5B34", "#E4DB9C"), ("#D8D192", "#2B562F"),
+            ("#8C4833", "#E8ABAC"), ("#53564D", "#E4DB9C"), ("#BE6E6E", "#E4DB9C")),
+    tilt_deg=5., size_jitter=.15, upper_share=.5, baseline_jitter=.06)
+SWATCH_VARIANTS = (
+    ("magazine", CAPTION_STYLE_PRESETS[CaptionStylePresetName.SWATCH]),
+    ("chaotic", replace(CAPTION_STYLE_PRESETS[CaptionStylePresetName.SWATCH], cutout_letters=SWATCH_CUTOUTS_CHAOTIC)),
+    ("swatch-colours", replace(CAPTION_STYLE_PRESETS[CaptionStylePresetName.SWATCH],
+                               cutout_letters=SWATCH_CUTOUTS_COLOURS)),
+)
 
 # Caret: Normal's plain setup in Bricolage Grotesque; the typing pass
 # (style.typing_reveal) alternates its weights.
@@ -661,6 +700,7 @@ def apply_caption_style_preset(
         fill_texture=preset.fill_texture,
         glyph_tape=preset.glyph_tape,
         decoration_grain=preset.decoration_grain,
+        cutout_letters=preset.cutout_letters,
         **({} if preset.haze_rgb is None else dict(
             black_glow_enabled=preset.haze_alpha > 0, black_glow_color=preset.haze_rgb,
             black_glow_alpha=preset.haze_alpha, black_glow_blur_ratio=preset.haze_blur_ratio,

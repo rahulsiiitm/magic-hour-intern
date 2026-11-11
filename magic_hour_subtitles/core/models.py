@@ -554,6 +554,42 @@ class VideoInfo:
     duration: float
 
 
+@dataclass(frozen=True)
+class CutoutLetters:
+    """Ransom-note letters: the renderer draws each letter of a word as its own
+    magazine cut-out, fitted to the word's measured box.
+
+    Every letter takes a font from ``font_keys`` (``FONT_REGISTRY`` keys), a
+    random case, a (paper, ink) pair from ``papers``, a size of ``letter_em``
+    of the style's font size within ``size_jitter``, a tilt within
+    ``tilt_deg``, a vertical nudge within ``baseline_jitter`` and paper
+    padding between ``pad_em`` (shares of the font size), on a scrap with
+    slightly rough corners, faint grain and a soft shadow. The scraps span the
+    word's glyph width plus ``side_pad_em`` a side. Choices are seeded by the
+    word's text and onset, so a word looks the same in every state and frame.
+    """
+
+    font_keys: tuple[str, ...]
+    papers: tuple[tuple[str, str], ...]
+    letter_em: float = .75
+    tilt_deg: float = 4.
+    size_jitter: float = .12
+    upper_share: float = .55
+    baseline_jitter: float = .05
+    pad_em: tuple[float, float] = (.03, .08)
+    overlap_em: float = .08  # neighbouring scraps overlap this much
+    side_pad_em: float = .06
+    # How far scraps and shadow reach beyond the word's glyph box (x, y, em);
+    # measured per look in tests/test_swatch.py, used by state bounds.
+    bounds_em: tuple[float, float] = (.2, .22)
+    shadow_alpha: int = 115
+    grain: float = 7.  # paper grain noise, 0-255 levels
+
+    def __post_init__(self):
+        if not self.font_keys or not self.papers:
+            raise ValueError("CutoutLetters needs fonts and papers")
+
+
 @dataclass
 class StyleConfig:
     """Visual styling parameters consumed after style resolution.
@@ -589,6 +625,8 @@ class StyleConfig:
     # Paper grain (0-1) on decoration shapes (word tags, cards): fibre tone
     # variation and a faint darker inner rim. 0: flat colour.
     decoration_grain: float = 0.
+    # Ransom-note cut-out letters drawn in place of each word; out of repr. None: ordinary glyphs.
+    cutout_letters: CutoutLetters | None = field(default=None, repr=False)
     font_pair: str | FontPair | None = None
     normal_scale: float = 1.0
     primary_tracking_em: float = 0.0
@@ -754,6 +792,8 @@ class PipelineConfig:
     podcast_format: PodcastFormat | str | None = None
     # Explicit creative style; independent of category and disabled by default.
     caption_style_preset: str | None = None
+    # One of the template's named looks (CaptionTemplateSpec.variants); None: its default.
+    template_variant: str | None = None
     # Vertical-feed safe area for reading-line templates (tiktok/reels/shorts).
     # None keeps captions inside all supported platform safe areas at once.
     platform: str | None = None
@@ -787,6 +827,11 @@ class PipelineConfig:
         from .._3_creative.style.template_registry import TEMPLATE_CATALOG
         preset = getattr(self.caption_style_preset, "value", self.caption_style_preset)
         template = TEMPLATE_CATALOG.get(preset) if preset is not None else None
+        if self.template_variant is not None:
+            if template is None:
+                raise ValueError("template_variant needs a template (caption_style_preset)")
+            from .._3_creative.style.template_registry import check_template_variant
+            check_template_variant(template, self.template_variant)
         optional_face_side = bool(template and template.face_side_placement
                                   and template.reading_line_placement)
         # Contextual planning (ai_creative) and the subject palette never run

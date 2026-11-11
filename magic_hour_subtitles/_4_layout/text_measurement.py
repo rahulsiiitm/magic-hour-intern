@@ -42,6 +42,10 @@ def measure_rendered_state_bounds(style: StyleConfig, state):
               for line in state.decoration_lines]
     for word in state.rendered_words:
         b = measure_rendered_word_bounds(effective, word)
+        if effective.cutout_letters is not None:
+            # Ransom-note scraps reach beyond the glyphs (CutoutLetters.bounds_em).
+            dx, dy = (effective.font_size * word.scale * m for m in effective.cutout_letters.bounds_em)
+            b = (b[0] - dx, b[1] - dy, b[2] + dx, b[3] + dy)
         bounds.append((b[0]-support, b[1]-support, b[2]+support, b[3]+support))
     return ((min(b[0] for b in bounds), min(b[1] for b in bounds),
              max(b[2] for b in bounds), max(b[3] for b in bounds)) if bounds else None)

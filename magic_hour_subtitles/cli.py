@@ -241,6 +241,8 @@ def _default_font_path() -> str:
     default=None,
     help="Select a current manual caption template.",
 )
+@click.option("--template-variant", default=None, metavar="NAME",
+              help="One of the template's named looks (Swatch: magazine, chaotic, swatch-colours) [default: its first].")
 @click.option(
     "--preset",
     type=click.Choice(["tiktok", "reels", "shorts"], case_sensitive=False),
@@ -317,6 +319,7 @@ def main(
     local_creative_model: str | None,
     local_vision_model: str | None,
     caption_style_preset: str | None,
+    template_variant: str | None,
     preset: str | None,
     subtitle_mode: str,
     placement_engine: str,
@@ -488,6 +491,7 @@ def main(
         content_classifier_mode=content_classifier_mode,
         podcast_format=podcast_format,
         caption_style_preset=caption_style_preset,
+        template_variant=template_variant,
         face_side_policy=face_side_policy,
         platform=preset,
         subtitle_mode=subtitle_mode,

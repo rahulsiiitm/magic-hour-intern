@@ -22,7 +22,7 @@ for model routing and the expected diagnostics.
 | `billboard_classic` | The original VEED lime card look: one- or two-word cards, head-anchored, with the delayed wipe | Draft: kept beside Billboard's readability revision |
 | `skyline` | VEED lime words recreation: each block's last word(s) in huge lime capitals behind the speaker, rising out from behind their head, under small white handwritten lead-in words; no card | Final for action/B-roll footage (founder, 2026-11-05); revision 3 makes the big words much bigger (founder 2026-11-11); not yet fit for clips with on-screen slides or graphics, which its words can cover |
 | `horizon` | VEED pale-yellow serif recreation: each group's first word or two in big Gloock hanging from the picture's top edge (into the letterbox bar above it) behind the people in the shot, the rest in small Gloock centred under the picture | Final (Rahul's lineup, 2026-11-06); founder review against the VEED export pending |
-| `swatch` | Original design (no competitor equivalent found in VEED, Opus or Submagic): every word on its own grained paper tag, colour sets alternating by block, masking-tape Londrina Solid letters in Title Case, centred rows beside the face | Final (Rahul, 2026-11-10); founder review pending |
+| `swatch` | Original design: ransom-note letters, each cut from a different magazine (mixed faces, cases and paper scraps), centred rows beside the face; looks `magazine` (default), `chaotic`, `swatch-colours` | Final: revision 2 ransom-note letters (founder 2026-11-11; Rahul picked the "magazine" mockup) |
 | `caret` | VEED typing recreation: Normal's sizes in Bricolage Grotesque, placed beside the face like Sara, typing on letter by letter with no bar (revision 2), word weights alternating | Final (Rahul, 2026-11-10); revision 2 removes VEED's moving bar (founder 2026-11-11: too distracting) |
 | `eclipse` | Fan-edit recreation: small white condensed capitals low on the frame; only short phrases become huge white capitals across the speaker's forehead, words grey until spoken | Draft: founder review against the reference pending |
 
@@ -67,7 +67,7 @@ took Sara's colors by setting `scene_accent=True, character_colors=True`.
 | Bright-background shadow | `bright_backdrop_shadow` | `style/readability.py` | Sara, Ezra, Glow Script, Pastor |
 | Readability device | preset `large_display`, `no_edge_stroke`, `authored_readability` | `style/visual_style_plan.py` | Redline/Pastor; Sara; Sara/Glow Script/Ezra |
 | Keyframe motion | `keyframe_motion`, `mirror_entrance_beside_face` | `motion/keyframe_motion.py` | Ezra, Pastor (mirrored: Ezra) |
-| Word tags | `word_tags` (`WordTagStyle`: palette, padding) | `style/word_tags.py` | Swatch |
+| Cut-out letters | `StyleConfig.cutout_letters` (`CutoutLetters`: faces, papers, tilt, sizes) | `_5_render/renderer.py` | Swatch |
 | Tape glyphs, grained tags, Title Case, centred rows | preset `glyph_tape`, `decoration_grain`, `title_case`; composition `center_rows` | `_5_render/renderer.py`, `typography/display_text.py`, `_4_layout/caption_geometry.py` | Swatch |
 | Text grammar (one per template) | `kinetic_grammar`, `stressed_headline_grammar`, `isolated_word_grammar`, `script_word_grammar`, `balanced_row_width_ratio`, `background_card` | `style/*_treatments.py` | Redline, Pastor, Ezra, Glow Script, Sara, behind-the-person experiments |
 
@@ -1163,52 +1163,70 @@ Known differences: VEED also puts words behind objects (the hot-air balloon,
 the blimp); the matte cuts out people only. Groups follow our chunker, so
 which words are big can differ (VEED shows "One life, just one." all small).
 
-## Swatch (original tag design)
+## Swatch (ransom-note letters)
 
-From the founder's reference `assets/inputs/smile_tags_reference.mp4`
-(1136x720, captions burned in), measured frame by frame at 30 fps (revised
-2026-11-06). Spec `swatch`; preset `SWATCH`; tags `word_tags.SWATCH_TAGS`;
-`--caption-style-preset swatch`. No person matte.
+Revision 2 (founder review 2026-11-11: take inspiration from the letters
+"serial killers put together with collages from magazines", a more
+recognisable style; Rahul picked mockup A, "magazine", from
+`benchmarks/generated/2026-11-11/swatch-ransom/`). Spec `swatch`; preset
+`SWATCH`; letters `caption_style_presets.SWATCH_CUTOUTS`;
+`--caption-style-preset swatch`. No person matte. Revision 1 (per-word tags
+and tape letters from the founder's `smile_tags_reference.mp4`) is in git
+history; plans sealed with it still replay their tags, `glyph_tape` and
+`decoration_grain`.
 
-- Tags (`style/word_tags.py`): after placement, each placed word gets a tag
-  rectangle (a `ResolvedDecorationLine`, drawn beneath the text) that hugs
-  it: from the font's cap height less 0.17 em (tags on a row start level) to
-  the lower of baseline and ink plus 0.14 em (a descender makes the tag
-  taller, as "Though" on the reference), and the ink plus 0.14 em each side.
-  The word takes the tag's text colour; an entering word's tag carries its
-  opacity.
-- Colours alternate by block (`WordTagStyle.palettes`), each block starting
-  its set from the first entry in speech order: pink `#DCA2A3`/brick, bottle
-  green `#2C5B34`/cream, cream `#D8D192`/green, brick `#8C4833`/pink; then
-  slate `#53564D`/cream, cream/rose, rose `#BE6E6E`/cream. A state shows one
-  block; its first spoken word names it, so a word keeps its colour in every
-  state.
-- Letters: Londrina Solid Black, Title Case (`title_case`), trailing
-  punctuation removed. The reference's letters are torn masking-tape strips;
-  `glyph_tape` (0.9) approximates them: outlines traced in straight segments
-  (hard angled cuts, even on round letters), frame-fixed irregular pieces of
-  slightly different tone, faint stroke fibres and a darker rim. Tags get `decoration_grain` (0.12): horizontal paper fibres and a faint
-  darker inner rim. No shadow, glow or stroke; the tag is the readability
-  device.
-- Size and spacing: the reference's cap height is 8.75% of the height (font
-  12.2%; Londrina caps are 0.718 em); landscape uses 10.5% so blocks fit
-  beside a face on tight two-person interviews, portrait 7.4%. Tags 0.32 em
-  apart (`word_spacing_multiplier` 3), rows 1.48 em apart
-  (`line_gap_multiplier` 4.6, applied on the polished path too); blocks of up
-  to four words in balanced rows, centred on the block (`center_rows`).
-- Motion and placement: every tag cuts in whole at its word's onset (no
-  animation, as the reference at 30 fps); a block builds up and clears at its
-  end. Face-side, holding one side per shot, with 8% of the frame's shorter
-  side kept clear around faces (`face_side_gap_ratio`; other face-side
-  templates keep 2.5%); portrait falls back below the face.
+- Letters (`StyleConfig.cutout_letters`, a `CutoutLetters`, drawn by
+  `SubtitleRenderer._paste_cutout_word`): each letter of a word is its own
+  scrap, cut from one of 17 bundled faces (bold sans such as Anton, Bungee,
+  Rubik Mono One, Black Ops One, and display serifs such as Abril Fatface, DM
+  Serif Display, Playfair Display, IM Fell English; all OFL), upper case 55%
+  of the time, at 0.75 em of the font size within +-12%, on a newsprint,
+  black, red, yellow or grey paper scrap with its ink pair, padded 0.03-0.08
+  em, corners roughened by up to 0.05 em, faint grain, tilted within +-4
+  degrees, nudged within +-0.05 em and over a soft shadow. Scraps overlap by
+  0.08 em. Choices are seeded by the word's text and onset, so a word looks
+  the same in every state and frame.
+- Three looks under the one template (`CaptionTemplateSpec.variants`,
+  chosen with `PipelineConfig.template_variant` / `--template-variant`;
+  Rahul 2026-11-11, from the three mockups): `magazine` (the default,
+  described above), `chaotic` (adds Lobster and Permanent Marker, blue, pink,
+  green, orange and white papers, size within +-28%, tilt within +-10
+  degrees, nudge within +-0.1 em, state bounds 0.32 em above and below) and
+  `swatch-colours` (revision 1's tag palette, pink, bottle green, cream,
+  brick, slate and rose, on every letter, tilt within +-5 degrees). The
+  variant changes only the preset; template revision, layout and placement
+  rules are shared. An unknown variant fails naming the choices.
+- Fit: the scraps span the word's measured glyph width plus 0.06 em a side
+  (`side_pad_em`), scaled within 0.75-1.15 to fit. The layout measures
+  untracked Londrina Solid as in revision 1, so every block keeps revision 1's
+  box and placement: on the YouTube, Tom Holland, Smriti, solo podcast and
+  hotel clips the same blocks sit beside the face (28/33, 22/35, 35/51,
+  0/11, 0/28). Wider scraps were tried and rejected: 0.06-0.16 em paper
+  margins tracked 0.15 em put 23 of 33 YouTube blocks beside the face, and
+  even 0.03 em tracking (boxes about 5% wider) moved hotel blocks from the
+  clear top band onto the people. The cost is size: magazine faces are wider
+  per letter than Londrina, so in the same box a letter is about 0.73 em of
+  the font size and its capitals about 30% shorter than revision 1's. Measured
+  on 160 transcript words per look in both orientations, 97-100% of words fill
+  their box within 10% (chaotic about 90%); very short words such as "I" come
+  out narrower. State bounds (`measure_rendered_state_bounds`,
+  `CutoutLetters.bounds_em`) add 0.2 em a side and 0.22 em above and below
+  (chaotic 0.32 em), covering every measured scrap and shadow.
+- Measuring face: Londrina Solid Black, Title Case (`title_case`), trailing
+  punctuation removed; its glyphs are never drawn. No shadow, glow or stroke
+  on the letters; the scraps are the readability device.
+- Size and spacing: landscape font 10.5% of the height, portrait 7.4%; words
+  0.32 em apart (`word_spacing_multiplier` 3), rows 1.48 em apart
+  (`line_gap_multiplier` 4.6); blocks of up to four words in balanced rows,
+  centred on the block (`center_rows`).
+- Motion and placement: every word cuts in whole at its onset; a block builds
+  up and clears at its end. Face-side, holding one side per shot, with 8% of
+  the frame's shorter side kept clear around faces (`face_side_gap_ratio`;
+  other face-side templates keep 2.5%); portrait falls back below the face.
 
-Known differences: the reference's taped letterforms are not bundled
-(Londrina plus `glyph_tape` is the closest licensed match). Blocks that do
-not fit beside the face fall back over the speaker (on
-`smriti_mandhana_emotions_interview_clip`, 16 of 51 placement records are
-lower-centre with the 8% face gap, against 8 with 2.5%). Placement avoids burned-in text,
-so on the reference itself, which already has tags, ours move off its left
-side.
+Known differences: the letter sizes match the chosen mockup (about 5.5% of
+the height in landscape). Blocks that do not fit beside the face fall back
+over the speaker, as in revision 1.
 
 ## Caret (VEED typing recreation)
 

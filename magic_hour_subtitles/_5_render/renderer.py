@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from pathlib import Path
 from dataclasses import replace
-from functools import partial
+from functools import lru_cache, partial
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
@@ -46,6 +46,13 @@ def _stretch_about(layer: Image.Image, x: int, factor: float) -> Image.Image:
     out.paste(piece.resize((width, piece.height), Image.Resampling.LANCZOS),
               (round(x + (box[0] - x) * factor), box[1]))
     return out
+
+
+@lru_cache(maxsize=256)
+def _cutout_font(key: str, size: int) -> ImageFont.FreeTypeFont:
+    """A ransom-note letter's face (``CutoutLetters.font_keys``) at ``size`` px."""
+    from magic_hour_subtitles._3_creative.typography.typography import FONT_REGISTRY
+    return ImageFont.truetype(str(FONT_REGISTRY[key].path), size)
 
 
 # Masking-tape letters (``glyph_tape``), measured on the founder's reference:
@@ -109,12 +116,17 @@ class SubtitleRenderer:
         if state.visual_style is not None and state.visual_style != self.style:
             # Cache the small set of caption treatments; use this same renderer
             # for measurement-compatible rasterization, not a second draw path.
-            key = (repr(state.visual_style), state.visual_style.fill_texture)
+            key = (repr(state.visual_style), state.visual_style.fill_texture, state.visual_style.cutout_letters)
             if key not in self._caption_renderers:
                 if len(self._caption_renderers) >= 16:
                     self._caption_renderers.pop(next(iter(self._caption_renderers)))
                 self._caption_renderers[key] = SubtitleRenderer(self.video, state.visual_style)
             return self._caption_renderers[key].render(replace(state, visual_style=None))
+        if self.style.cutout_letters is not None and state.rendered_words:
+            img = self.render(replace(state, rendered_words=[]))
+            for word in state.rendered_words:
+                self._paste_cutout_word(img, word)
+            return img
         background = _hex_to_rgba(state.background_color) if state.background_color else (0, 0, 0, 0)
         img = Image.new("RGBA", (self.width, self.height), background)
         self._draw_decorations(img, state)
@@ -444,6 +456,99 @@ class SubtitleRenderer:
             return img, glyphs
         img.alpha_composite(layer, (left, top))
         return img
+
+    def _paste_cutout_word(self, image: Image.Image, word) -> None:
+        """Draw ``word`` as ransom-note letters (``cutout_letters``), centred on its measured box."""
+        from magic_hour_subtitles._4_layout.text_measurement import measure_rendered_word_bounds
+        if word.opacity <= 0:
+            return
+        text = word.text if word.visible_characters is None else word.text[:word.visible_characters]
+        if not text:
+            return
+        x1, _, x2, _ = measure_rendered_word_bounds(self.style, word)
+        cap = measure_word(self.style, "H", word.font_role, word.scale, word.resolved_font_path).bbox
+        px = self.style.font_size * word.scale
+        piece, (ax, ay) = self._cutout_piece(text, round(word.aligned_start, 3), round(px), max(1, x2 - x1))
+        if word.opacity < 1:
+            piece = piece.copy()
+            piece.putalpha(piece.getchannel("A").point(lambda a: round(a * word.opacity)))
+        centre_y = word.y + word.y_offset + (cap[1] + cap[3]) / 2
+        image.alpha_composite(piece, (round((x1 + x2) / 2 - ax), round(centre_y - ay)))
+
+    def _cutout_piece(self, text: str, onset: float, px: int, ink_width: int):
+        """(RGBA scraps of the whole word with their shadow, its centre point); cached.
+
+        The scraps are scaled (within 0.75-1.15) so the word spans its glyph
+        width plus ``side_pad_em`` a side: the footprint the layout reserved."""
+        import hashlib
+        import random
+        cutouts = self.style.cutout_letters
+        cache = self.__dict__.setdefault("_cutouts", {})
+        key = (text, onset, px, ink_width)
+        if key in cache:
+            return cache[key]
+
+        def scraps(size):
+            rng = random.Random(int(hashlib.sha256(f"{text}|{onset:.3f}".encode()).hexdigest()[:12], 16))
+            out = []
+            for ch in text:
+                font = _cutout_font(rng.choice(cutouts.font_keys),
+                                    max(6, round(size * (1 + rng.uniform(-cutouts.size_jitter, cutouts.size_jitter)))))
+                if ch.isalpha():
+                    ch = ch.upper() if rng.random() < cutouts.upper_share else ch.lower()
+                paper, ink = rng.choice(cutouts.papers)
+                left, top, right, bottom = font.getbbox(ch)
+                pads = [font.size * rng.uniform(*cutouts.pad_em) for _ in range(4)]
+                w = max(2, round(right - left + pads[0] + pads[2]))
+                h = max(2, round(bottom - top + pads[1] + pads[3]))
+                rough, margin = font.size * .05, 4
+                scrap = Image.new("RGBA", (w + 2 * margin, h + 2 * margin))
+                corners = [(margin + rng.uniform(0, rough), margin + rng.uniform(0, rough)),
+                           (margin + w - rng.uniform(0, rough), margin + rng.uniform(0, rough)),
+                           (margin + w - rng.uniform(0, rough), margin + h - rng.uniform(0, rough)),
+                           (margin + rng.uniform(0, rough), margin + h - rng.uniform(0, rough))]
+                ImageDraw.Draw(scrap).polygon(corners, fill=paper)
+                if cutouts.grain > 0:
+                    rgba = np.asarray(scrap, np.float32).copy()
+                    noise = np.random.default_rng(rng.randrange(1 << 30)).normal(0, cutouts.grain, rgba.shape[:2])
+                    rgba[..., :3] = np.clip(rgba[..., :3] + (noise * (rgba[..., 3] > 0))[..., None], 0, 255)
+                    scrap = Image.fromarray(rgba.round().astype(np.uint8), "RGBA")
+                ImageDraw.Draw(scrap).text((margin + pads[0] - left, margin + pads[1] - top), ch, font=font, fill=ink)
+                scrap = scrap.rotate(rng.uniform(-cutouts.tilt_deg, cutouts.tilt_deg),
+                                     resample=Image.Resampling.BICUBIC, expand=True)
+                scrap = scrap.crop(scrap.getbbox())
+                out.append((scrap, rng.uniform(-cutouts.baseline_jitter, cutouts.baseline_jitter) * size))
+            return out
+
+        overlap = cutouts.overlap_em * px
+        target = ink_width + 2 * cutouts.side_pad_em * px
+
+        def span(pieces):
+            return sum(p.width for p, _ in pieces) - overlap * (len(pieces) - 1)
+
+        size = px * cutouts.letter_em
+        pieces = scraps(size)
+        fit = min(1.15, max(.75, target / max(1., span(pieces))))
+        if abs(fit - 1) > .01:
+            pieces = scraps(size * fit)
+        height = max(p.height + 2 * abs(dy) for p, dy in pieces)
+        blur = max(1., px * .05)
+        pad = round(3 * blur + px * .06)
+        word = Image.new("RGBA", (round(span(pieces)) + 2 * pad, round(height) + 2 * pad))
+        shadow = Image.new("RGBA", word.size)
+        x = pad
+        for scrap, dy in pieces:
+            y = round(pad + (height - scrap.height) / 2 + dy)
+            dark = Image.new("RGBA", scrap.size, (0, 0, 0, 255))
+            dark.putalpha(scrap.getchannel("A").point(lambda a: a * cutouts.shadow_alpha // 255))
+            shadow.alpha_composite(dark, (round(x + px * .03), y + round(px * .04)))
+            word.alpha_composite(scrap, (round(x), y))
+            x += scrap.width - overlap
+        out = Image.alpha_composite(shadow.filter(ImageFilter.GaussianBlur(blur)), word)
+        if len(cache) >= 512:
+            cache.pop(next(iter(cache)))
+        cache[key] = (out, (out.width / 2, pad + height / 2))
+        return cache[key]
 
     def _frame_noise(self, seed: int, rows: int, cols: int) -> np.ndarray:
         """Frame-sized smooth value noise in 0..1 on a ``rows`` x ``cols`` grid
