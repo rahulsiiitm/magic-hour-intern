@@ -1,6 +1,6 @@
 # Current caption templates
 
-NORMAL is a product mode. CREATIVE offers thirteen manual templates: eleven final designs (Redline, Sara, Ezra, Glow Script, Pastor, Overdrive, Billboard, Skyline, Horizon, Swatch, Caret) and two drafts (Billboard Classic, Eclipse).
+NORMAL is a product mode. CREATIVE offers twelve manual templates: eleven final designs (Redline, Sara, Ezra, Glow Script, Pastor, Overdrive, Billboard, Skyline, Horizon, Swatch, Caret) and one draft (Eclipse). Billboard has two looks (one-word, classic) and Swatch three (magazine, chaotic, swatch-colours).
 The Milo draft was retired on 2026-11-02; its saved plans still replay. Auto Designer is not implemented. Classification supplies context, not manual design selection.
 The public renderer-generation selector has been removed.
 
@@ -18,8 +18,7 @@ for model routing and the expected diagnostics.
 | `glow_script` | VEED glow + script word recreation: white Inter Bold line with black halo bloom and legible Dancing Script Bold hero word | Final: revision 2 Dancing Script typography accepted and finalized |
 | `pastor` | Gill Sans Ultra Bold Condensed headlines on about one block in three, in the character/scene accent with yellow fallback, over white support; spoken-onset fades | Final: revision 6 keeps one home position across cuts (founder 2026-11-11) on revision 5 (Gill Sans headlines, 2026-10-30; license pending) with Sara's character/scene accents (2026-10-31) |
 | `overdrive` | Motorbike POV edit recreation: one Druk Wide capital word at a time, difference-blended with no shadow, hard cuts; intense words fill the frame in translucent Anton capitals, red for the heaviest | Final: revision 1 (2026-11-03; Druk Wide license pending), accepted after review on four new clips (2026-11-04) |
-| `billboard` | VEED lime card recreation: every caption on one-word lime cards behind the speaker, shown with no wipe, placed opposite them per block, no subtitle line | Final: revision 4 one word per card, no wipe (founder review 2026-11-11), on revision 3's person-aware placement |
-| `billboard_classic` | The original VEED lime card look: one- or two-word cards, head-anchored, with the delayed wipe | Draft: kept beside Billboard's readability revision |
+| `billboard` | VEED lime card recreation: every caption on one-word lime cards behind the speaker, shown with no wipe, placed opposite them per block, no subtitle line. Look `classic`: the original one- or two-word head-anchored cards with VEED's delayed wipe | Final: revision 4 one word per card, no wipe (founder review 2026-11-11), on revision 3's person-aware placement; `classic` was the Billboard Classic draft template until 2026-11-12 |
 | `skyline` | VEED lime words recreation: each block's last word(s) in huge lime capitals behind the speaker, rising out from behind their head, under small white handwritten lead-in words; no card | Final for action/B-roll footage (founder, 2026-11-05); revision 3 makes the big words much bigger (founder 2026-11-11); not yet fit for clips with on-screen slides or graphics, which its words can cover |
 | `horizon` | VEED pale-yellow serif recreation: each group's first word or two in big Gloock hanging from the picture's top edge (into the letterbox bar above it) behind the people in the shot, the rest in small Gloock centred under the picture | Final (Rahul's lineup, 2026-11-06); founder review against the VEED export pending |
 | `swatch` | Original design: ransom-note letters, each cut from a different magazine (mixed faces, cases and paper scraps), centred rows beside the face; looks `magazine` (default), `chaotic`, `swatch-colours` | Final: revision 2 ransom-note letters (founder 2026-11-11; Rahul picked the "magazine" mockup) |
@@ -116,7 +115,7 @@ fails before model work with `ValueError` naming what the template allows:
 |---|---|---|---|---|---|
 | Redline, Ezra, Glow Script, Pastor | Ordinary words | Highlighted words (Redline's stressed word, Ezra's big word, Glow Script's script word, Pastor's headline) | Ordinary words | Highlighted words | Outline |
 | Sara, Caret, Normal | Every word (Caret: both of its alternating weights) | No: they highlight by colour only | Ordinary words | Highlighted words (Caret: its emphasised words) | Outline |
-| Billboard, Billboard Classic | Card text | No | Card text | The card | No |
+| Billboard (both looks) | Card text | No | Card text | The card | No |
 | Skyline, Horizon | Small lead-in words | Big words | Small words | Big words | No |
 | Eclipse | Caption line | Punch-line words | No: keeps its grey-until-spoken reveal | Punch-line words | No |
 | Overdrive | Ordinary words | Giant words | No: words blend by difference with the footage | No | No |
@@ -1009,7 +1008,7 @@ Owner module: `style/keyword_card_treatments.py`; preset `BILLBOARD`; `--caption
   founder review 2026-11-11: one word at a time), lower case with
   punctuation. A card holds from its word's onset until the next card's
   (the block's first card from the block start, its last to the block end).
-  Billboard Classic keeps VEED's pairing: two words when the first has at most
+  The `classic` look keeps VEED's pairing: two words when the first has at most
   three letters or is a weak function word and carries no punctuation
   ("you know", "and you're", "to me,").
 - Configuration, not code paths: `CaptionTemplateSpec.background_card` holds a
@@ -1088,10 +1087,11 @@ Evaluation: `scripts/benchmark/evaluate_keyword_card.py` against the
 frame-aligned VEED export; evidence under `benchmarks/generated/<date>/lime-*`
 (ignored).
 
-Billboard Classic (`billboard_classic`, treatment `BILLBOARD_CLASSIC`) is
-Billboard without `adaptive`, with VEED's one- or two-word cards and the
-default `CardMotion` delayed wipe: the original look, kept as a draft so both
-are available.
+Billboard's `classic` look (`TemplateLook` with card treatment
+`BILLBOARD_CLASSIC`) is Billboard without `adaptive`, with VEED's one- or
+two-word cards and the default `CardMotion` delayed wipe: the original look.
+It was the separate `billboard_classic` draft template until 2026-11-12;
+plans sealed under that id still replay (their states are sealed).
 
 ## Skyline (VEED lime words recreation)
 

@@ -9,7 +9,7 @@ import numpy as np
 from magic_hour_subtitles._3_creative.style import keyword_card_treatments as cards
 from magic_hour_subtitles._3_creative.style.caption_style_presets import apply_caption_style_preset
 from magic_hour_subtitles._3_creative.style.template_registry import (
-    DRAFT_TEMPLATE_IDS, FINAL_TEMPLATE_IDS, MANUAL_TEMPLATE_IDS, TEMPLATE_CATALOG)
+    FINAL_TEMPLATE_IDS, MANUAL_TEMPLATE_IDS, TEMPLATE_CATALOG)
 from magic_hour_subtitles._4_layout.layout import resolve_visual_config
 from magic_hour_subtitles._5_render.renderer import SubtitleRenderer
 from magic_hour_subtitles.core.contracts import CaptionStyleMode
@@ -222,20 +222,31 @@ class CardRenderTests(unittest.TestCase):
 
 class BillboardRegistryTests(unittest.TestCase):
     def test_background_card_templates_are_offered_and_configured_by_their_spec(self):
-        for template_id, card in (("billboard", cards.BILLBOARD), ("skyline", WORDS), ("horizon", cards.HORIZON),
-                                  ("billboard_classic", cards.BILLBOARD_CLASSIC)):
+        for template_id, card in (("billboard", cards.BILLBOARD), ("skyline", WORDS), ("horizon", cards.HORIZON)):
             self.assertIn(template_id, MANUAL_TEMPLATE_IDS)
             self.assertIs(TEMPLATE_CATALOG[template_id].background_card, card)
         self.assertEqual({t for t, spec in TEMPLATE_CATALOG.items() if spec.background_card},
-                         {"billboard", "billboard_classic", "skyline", "horizon", "eclipse", "overdrive"})
-        self.assertIn("billboard_classic", DRAFT_TEMPLATE_IDS)
+                         {"billboard", "skyline", "horizon", "eclipse", "overdrive"})
         self.assertIn("billboard", FINAL_TEMPLATE_IDS)
+
+    def test_classic_is_a_billboard_look_with_the_original_cards(self):
+        """Rahul 2026-11-12: Billboard Classic lives under Billboard, not as its own template."""
+        from magic_hour_subtitles._3_creative.style.template_registry import resolve_production_template
+        self.assertNotIn("billboard_classic", TEMPLATE_CATALOG)
+        self.assertEqual([name for name, _ in TEMPLATE_CATALOG["billboard"].variants], ["one-word", "classic"])
+        default = resolve_production_template(explicit_template="billboard").template
+        classic = resolve_production_template(explicit_template="billboard", variant="classic").template
+        self.assertIs(default.background_card, cards.BILLBOARD)
+        self.assertIs(classic.background_card, cards.BILLBOARD_CLASSIC)
+        self.assertEqual((classic.template_id, classic.preset), ("billboard", default.preset))
+        # Templates built from Billboard's spec do not inherit its looks.
+        self.assertEqual({t for t, spec in TEMPLATE_CATALOG.items() if spec.variants}, {"billboard", "swatch"})
 
     def test_skyline_differs_from_billboard_only_by_its_own_settings(self):
         card, words = TEMPLATE_CATALOG["billboard"], TEMPLATE_CATALOG["skyline"]
         same = replace(words, template_id=card.template_id, preset=card.preset, label=card.label, version=card.version,
                        max_block_words=card.max_block_words, background_card=card.background_card,
-                       motion=card.motion)
+                       motion=card.motion, variants=card.variants)
         self.assertEqual(same, card)
 
 

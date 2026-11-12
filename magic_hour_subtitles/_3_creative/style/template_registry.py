@@ -22,6 +22,14 @@ TEMPLATE_REGISTRY_VERSION = 1
 
 
 @dataclass(frozen=True)
+class TemplateLook:
+    """One named look of a template: its style preset and, when the look
+    changes how cards behave, its own card style (None: the template's)."""
+    preset: CaptionStylePreset
+    background_card: BackgroundCardStyle | None = None
+
+
+@dataclass(frozen=True)
 class CaptionTemplateSpec:
     """Manual styling authority composed from existing renderer primitives.
 
@@ -32,9 +40,9 @@ class CaptionTemplateSpec:
     preset: CaptionStylePreset
     # Product name shown wherever a template is offered.
     label: str = ""
-    # Named looks of this one template, each a whole preset, chosen with
-    # PipelineConfig.template_variant. The first is ``preset`` (the default).
-    variants: tuple[tuple[str, CaptionStylePreset], ...] = ()
+    # Named looks of this one template, chosen with PipelineConfig.template_variant.
+    # The first is the template's own preset and card (the default).
+    variants: tuple[tuple[str, TemplateLook], ...] = ()
     composition: CaptionCompositionPolicy = CaptionCompositionPolicy()
     version: int = TEMPLATE_REGISTRY_VERSION
     listed: bool = False
@@ -213,7 +221,7 @@ SPOKEN_WEAK_BOUNDARY_WORDS = ("will", "would", "can", "could", "should", "must",
 # set; drafts stay selectable for experimentation and may change freely.
 FINAL_TEMPLATE_IDS = ("redline_kinetic", "sara", "ezra", "glow_script", "pastor", "overdrive",
                       "billboard", "skyline", "horizon", "swatch", "caret")
-DRAFT_TEMPLATE_IDS = ("billboard_classic", "eclipse")
+DRAFT_TEMPLATE_IDS = ("eclipse",)
 
 TEMPLATE_CATALOG = {
     "normal-subtitle": CaptionTemplateSpec(
@@ -404,6 +412,11 @@ TEMPLATE_CATALOG["billboard"] = CaptionTemplateSpec(
     composition=CaptionCompositionPolicy(caption_width_ratio=.85),
     reading_line_placement=True, reading_line_anchor=("bottom", .95), hold_gap_seconds=.6,
     background_card=BILLBOARD,
+    # Rahul 2026-11-12: the original VEED look (one- or two-word cards at a
+    # fixed anchor with a short delayed wipe) is a look, not its own template.
+    variants=(("one-word", TemplateLook(CAPTION_STYLE_PRESETS[CaptionStylePresetName.BILLBOARD])),
+              ("classic", TemplateLook(CAPTION_STYLE_PRESETS[CaptionStylePresetName.BILLBOARD],
+                                       background_card=BILLBOARD_CLASSIC))),
     emphasis_threshold=float("inf"),
     motion=MotionStylePlan(caption_enter_enabled=False,
         caption_enter_scale_start=1., caption_enter_y_offset_ratio=0.,
@@ -421,7 +434,7 @@ TEMPLATE_CATALOG["billboard"] = CaptionTemplateSpec(
 # words (lead_in_split), so a big word comes early. Revision 3 (founder
 # 2026-11-11): much bigger big words, and only the last word big when two would be small.
 TEMPLATE_CATALOG["skyline"] = replace(
-    TEMPLATE_CATALOG["billboard"], template_id="skyline",
+    TEMPLATE_CATALOG["billboard"], template_id="skyline", variants=(),  # Billboard's looks swap its own cards.
     preset=CAPTION_STYLE_PRESETS[CaptionStylePresetName.SKYLINE], label="Skyline", version=3,
     background_card=SKYLINE,
     motion=replace(TEMPLATE_CATALOG["billboard"].motion,
@@ -446,7 +459,7 @@ TEMPLATE_CATALOG["horizon"] = replace(
 # Draft: the person matte runs only while a headline is behind the speaker.
 # Exit: PROMOTE after founder review, otherwise DELETE the entry, preset and ECLIPSE.
 TEMPLATE_CATALOG["eclipse"] = replace(
-    TEMPLATE_CATALOG["billboard"], template_id="eclipse",
+    TEMPLATE_CATALOG["billboard"], template_id="eclipse", variants=(),  # Billboard's looks swap its own cards.
     preset=CAPTION_STYLE_PRESETS[CaptionStylePresetName.ECLIPSE], label="Eclipse",
     version=1, background_card=ECLIPSE,
     font_height_ratio=.038, landscape_font_height_ratio=.057,
@@ -458,7 +471,7 @@ TEMPLATE_CATALOG["eclipse"] = replace(
 # centred, hard cuts; intense words fill the frame in front of the footage
 # (OVERDRIVE). No person matte, so it runs like any manual template.
 TEMPLATE_CATALOG["overdrive"] = replace(
-    TEMPLATE_CATALOG["billboard"], template_id="overdrive",
+    TEMPLATE_CATALOG["billboard"], template_id="overdrive", variants=(),  # Billboard's looks swap its own cards.
     preset=CAPTION_STYLE_PRESETS[CaptionStylePresetName.OVERDRIVE], label="Overdrive",
     version=1, listed=True, background_card=OVERDRIVE,
     # Druk Wide capitals are 0.744 of the font size: the reference's 9.7% ink.
@@ -480,7 +493,7 @@ TEMPLATE_CATALOG["overdrive"] = replace(
 TEMPLATE_CATALOG["swatch"] = CaptionTemplateSpec(
     "swatch", CAPTION_STYLE_PRESETS[CaptionStylePresetName.SWATCH], "Swatch",
     # Rahul 2026-11-11: keep all three mockup looks under this one template.
-    variants=SWATCH_VARIANTS,
+    variants=tuple((name, TemplateLook(preset)) for name, preset in SWATCH_VARIANTS),
     version=2, listed=True, max_lines=2,
     default_placement=PlacementPolicyType.MIDDLE_CENTER_SAFE,
     preferred_regions=("middle-center",),
@@ -502,15 +515,6 @@ TEMPLATE_CATALOG["swatch"] = CaptionTemplateSpec(
 # Experiments reachable only through the CLI's --caption-style-preset; never
 # offered in the HQ integration.
 CLI_ONLY_TEMPLATE_IDS: tuple[str, ...] = ()
-
-# The original VEED look: one- or two-word cards at a fixed anchor with a short
-# delayed wipe. Draft beside Billboard's readability revision.
-TEMPLATE_CATALOG["billboard_classic"] = replace(
-    TEMPLATE_CATALOG["billboard"], template_id="billboard_classic",
-    preset=CAPTION_STYLE_PRESETS[CaptionStylePresetName.BILLBOARD_CLASSIC], label="Billboard Classic",
-    version=2, background_card=BILLBOARD_CLASSIC,
-    motion=replace(TEMPLATE_CATALOG["billboard"].motion,
-                   provenance=MotionProvenance(source="preset", reasons=("template:billboard_classic",))))
 
 # Normal mode: fixed phone-readable sizes in both orientations (a landscape
 # frame watched inline on a phone is about 219pt tall).
@@ -552,7 +556,8 @@ class TemplateSelection:
         from .caption_overrides import apply_overrides
         spec = TEMPLATE_CATALOG[self.template_id]
         if self.variant is not None:
-            spec = replace(spec, preset=dict(spec.variants)[self.variant])
+            look = dict(spec.variants)[self.variant]
+            spec = replace(spec, preset=look.preset, background_card=look.background_card or spec.background_card)
         return apply_overrides(spec, self.overrides)
 
 

@@ -183,7 +183,7 @@ def template_catalog() -> dict:
             missing = missing_matte_weights(spec.background_card.matte_backend)
             if missing:
                 unavailable = {"code": "MODEL_MISSING", "message": f"Missing person-matte weights: {', '.join(missing)}"}
-        looks = [name for name, _preset in spec.variants]
+        looks = [name for name, _look in spec.variants]
         allowed = supported_overrides(spec)
         templates.append({
             "id": template_id, "label": spec.label or template_id,

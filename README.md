@@ -181,8 +181,7 @@ explicitly selected template; contextual model calls do not replace its design.
 | `glow_script` | White Inter glow with a Dancing Script hero word |
 | `pastor` | Yellow Gill Sans Ultra Bold Condensed headlines alternating with white support |
 | `overdrive` | One wide capital word at a time, difference-blended; intense words fill the frame |
-| `billboard` | Readable lime cards that move opposite the speaker and tuck behind them |
-| `billboard_classic` | The original one- or two-word lime cards behind the speaker (draft) |
+| `billboard` | Readable lime cards that move opposite the speaker and tuck behind them; look `classic` keeps the original one- or two-word cards with VEED's wipe |
 | `skyline` | Last word(s) in huge lime capitals behind the speaker |
 | `horizon` | First word(s) in big pale-yellow Gloock hanging from the picture's top edge, the rest small under it |
 | `eclipse` | Short punch lines in huge capitals behind the speaker's head, the rest small (draft) |
