@@ -375,3 +375,157 @@ class DensePersonMatte:
 
     def close(self) -> None:
         self._capture.release()
+
+
+# ---------------------------------------------------------------------------
+# Persistent matte cache: a restyle of the same video reuses its person cut-out.
+# ---------------------------------------------------------------------------
+
+# Total size of the matte cache before the least recently used entries go.
+MATTE_CACHE_LIMIT_MB = 2048
+
+
+def person_matte_provider(source_video, *, output_width: int, output_height: int, backend: str,
+                          scene_cuts=(), frame_interval: float | None = None):
+    """A ``DensePersonMatte``, served from the matte cache when this exact cut-out was made before."""
+    from magic_hour_subtitles.core.models import cache_directory
+
+    def build():
+        return DensePersonMatte(source_video, output_width=output_width, output_height=output_height,
+                                backend=backend, scene_cuts=scene_cuts, frame_interval=frame_interval)
+    folder = cache_directory("person_mattes")
+    if folder is None:
+        return build()
+    key = _matte_cache_key(source_video, output_width, output_height, backend, scene_cuts, frame_interval)
+    return CachedPersonMatte(folder, key, build, output_width=output_width, output_height=output_height,
+                             backend=backend, scene_cuts=scene_cuts)
+
+
+def _matte_cache_key(source_video, width, height, backend, scene_cuts, frame_interval) -> str:
+    """Video bytes, matte settings, this module's code, weight files and libraries."""
+    import hashlib
+    import importlib.metadata
+    import json
+    import sys
+    import torch
+    from magic_hour_subtitles._0_media.identity import media_sha256
+    from magic_hour_subtitles.core.models import resolve_bundled_reference, source_fingerprint
+
+    def version(package):
+        try:
+            return importlib.metadata.version(package)
+        except importlib.metadata.PackageNotFoundError:
+            return "missing"
+
+    def weights(name):
+        path = Path(resolve_bundled_reference(name))
+        files = sorted(path.rglob("*")) if path.is_dir() else [path] if path.is_file() else []
+        return [(f.name, f.stat().st_size) for f in files if f.is_file()]
+    manifest = {
+        "format": "person-matte-cache.v1", "source": media_sha256(source_video),
+        "size": [width, height], "backend": backend, "cuts": [round(c, 6) for c in sorted(scene_cuts)],
+        "frame_interval": frame_interval, "code": source_fingerprint(sys.modules[__name__]),
+        "weights": {n: weights(n) for n in ([MODEL_NAME] + ([SAM2_CHECKPOINT, BIREFNET_DIR] if backend == "sam2" else []))},
+        "device": "cuda" if torch.cuda.is_available() else "cpu",
+        "libraries": {p: version(p) for p in ("torch", "ultralytics", "sam2", "transformers", "opencv-python")},
+    }
+    return hashlib.sha256(json.dumps(manifest, sort_keys=True).encode()).hexdigest()
+
+
+class CachedPersonMatte:
+    """``DensePersonMatte``'s interface over cached masks, computing only what is missing.
+
+    A mask depends on every earlier request (tracking, pre-roll after gaps), so
+    an entry serves a run only while that run's requests repeat the entry's
+    exactly. On the first different request a live matte is built, fed every
+    earlier request to rebuild its tracking state, and continues: the masks
+    always equal a run without the cache. ``close()`` stores a run that
+    computed anything as a new entry and prunes the folder to
+    MATTE_CACHE_LIMIT_MB (``MAGIC_HOUR_MATTE_CACHE_MB``).
+    """
+
+    def __init__(self, folder: Path, key: str, build, *, output_width: int, output_height: int,
+                 backend: str, scene_cuts=()) -> None:
+        self.output_width, self.output_height = output_width, output_height
+        self._folder, self._key, self._build = folder, key, build
+        self._backend, self._cuts = backend, sorted(scene_cuts)
+        self._requests: list[float] = []
+        self._encoded: list[bytes | None] = []
+        self._live = None
+        self._candidates = []
+        for path in sorted(folder.glob(f"{key}-*.npz")):
+            try:
+                entry = np.load(path)
+                self._candidates.append((path, entry, entry["timestamps"], entry["present"]))
+            except (OSError, ValueError, KeyError):
+                path.unlink(missing_ok=True)
+
+    @property
+    def computed(self) -> bool:
+        """Whether this run needed the live matte for any frame."""
+        return self._live is not None
+
+    def scene_cut_between(self, start: float, end: float) -> bool:
+        if self._backend == "yolo":
+            return False
+        if end < start:
+            start, end = end, start
+        return bisect_right(self._cuts, end) > bisect_right(self._cuts, start)
+
+    def mask_at(self, timestamp: float) -> np.ndarray | None:
+        import cv2
+        index = len(self._requests)
+        self._requests.append(timestamp)
+        if self._live is None:
+            self._candidates = [c for c in self._candidates
+                                if index < len(c[2]) and abs(float(c[2][index]) - timestamp) < 1e-6]
+            if self._candidates:
+                _path, entry, _times, present = self._candidates[0]
+                encoded = bytes(entry[f"m{index}"]) if present[index] else None
+                self._encoded.append(encoded)
+                return None if encoded is None else cv2.imdecode(np.frombuffer(encoded, np.uint8), cv2.IMREAD_GRAYSCALE)
+            self._live = self._build()
+            for earlier in self._requests[:-1]:
+                self._live.mask_at(earlier)  # Rebuild the tracking state a full run would have.
+        mask = self._live.mask_at(timestamp)
+        self._encoded.append(None if mask is None else cv2.imencode(".png", mask)[1].tobytes())
+        return mask
+
+    def close(self) -> None:
+        import logging
+        import os
+        import tempfile
+        logging.getLogger(__name__).info(
+            "Person matte: %s %d frames.", "computed" if self._live is not None else "reused the cached",
+            len(self._requests))
+        for path, entry, _times, _present in self._candidates:
+            entry.close()
+            if self._live is None:
+                os.utime(path)  # Recently used entries survive pruning.
+        if self._live is None:
+            return
+        self._live.close()
+        if len(self._encoded) != len(self._requests):
+            return  # A request failed mid-way; nothing trustworthy to store.
+        import hashlib
+        self._folder.mkdir(parents=True, exist_ok=True)
+        sequence = hashlib.sha256(np.asarray(self._requests, np.float64).tobytes()).hexdigest()[:16]
+        arrays = {f"m{i}": np.frombuffer(e, np.uint8) for i, e in enumerate(self._encoded) if e is not None}
+        handle, temporary = tempfile.mkstemp(dir=self._folder, suffix=".npz")
+        os.close(handle)
+        np.savez(temporary, timestamps=np.asarray(self._requests, np.float64),
+                 present=np.asarray([e is not None for e in self._encoded]), **arrays)
+        os.replace(temporary, self._folder / f"{self._key}-{sequence}.npz")
+        _prune(self._folder)
+
+
+def _prune(folder: Path) -> None:
+    import os
+    limit = float(os.environ.get("MAGIC_HOUR_MATTE_CACHE_MB", MATTE_CACHE_LIMIT_MB)) * 1024 * 1024
+    entries = sorted(folder.glob("*.npz"), key=lambda p: p.stat().st_mtime)
+    total = sum(p.stat().st_size for p in entries)
+    for path in entries[:-1]:  # Never delete the entry just written.
+        if total <= limit:
+            break
+        total -= path.stat().st_size
+        path.unlink(missing_ok=True)

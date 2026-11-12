@@ -51,7 +51,7 @@ Magic Hour HQ integration contracts and open questions are in
 |---|---|
 | Media | `_0_media/ffmpeg.py`: probing, extraction, encoding helpers; `identity.py`: source fingerprints |
 | Understanding | `analysis_bundle.py`, `analysis_cache.py`, `vision.py`, `occupancy/`: shared evidence, subjects, faces, source text and forbidden regions; `subject_saliency.py`: BiRefNet subject masks for focus placement |
-| Speech | `transcription.py`, `alignment.py`, `transcript_normalizer.py`, `canonical_speech.py`, chunkers and prominence/prosody: timed words and segmentation; `prosody.py` also owns audio decoding (`decode_audio_mono`, `audio_time_offset`) and `music_beats` (bass hits of a steady music bed, for templates that rank giant words by `beat_score`); `speaker_voices.py`: local voice-cluster `speaker_id` labels (templates with `character_colors`). The pipeline run decodes the soundtrack once (`_PipelineRun.mono_audio`) and computes music beats at most once (`music_beat_times`) for any consumer |
+| Speech | `transcription.py`, `alignment.py`, `transcript_normalizer.py`, `canonical_speech.py`, chunkers and prominence/prosody: timed words and segmentation; `prosody.py` also owns audio decoding (`decode_audio_mono`, `audio_time_offset`) and `music_beats` (bass hits of a steady music bed, for templates that rank giant words by `beat_score`); `speaker_voices.py`: local voice-cluster `speaker_id` labels (templates with `character_colors`); `speech_cache.py`: the stored final speech plan a restyle of the same video reuses. The pipeline run decodes the soundtrack once (`_PipelineRun.mono_audio`) and computes music beats at most once (`music_beat_times`) for any consumer |
 | Creative | `planning/caption_analysis.py`, `style/template_registry.py`, `style/template_adaptation.py`, `placement/`, `palette/` (incl. `scene_accent.py` per-shot accents and `character_colors.py` on-screen characters with one color each, CLIP from the local cache), `motion/`: semantic/design decisions and policy safety |
 | Plan | `creative_plan.py`, `planning/creative_plan_compiler.py`, `creative_plan_io.py`: canonical decision contract, projection, sealing, save/load |
 | Layout | `layout.py` (`LayoutEngine` construction, public API, fitting, execution approval and the measured bottom safe-margin pass `enforce_bottom_safe_margin`) composes `caption_states.py` (`CaptionStateBuilder`: timed state, reveal-interval and pagination building) and `caption_geometry.py` (`CaptionGeometry`: measurement, line composition, positioning, containment, `resolve_word_scale`); `geometry.py` (spatial primitives, `is_portrait`), `text_measurement.py`, `keyframe_sampling.py`, `contrast_adapter.py`, `temporal.py` |
@@ -242,9 +242,10 @@ tampering and unsupported execution primitives fail clearly.
 **Exception: behind-the-person templates.** `billboard`, `skyline`, `horizon` and `eclipse` seal
 `dense_person_matte` and `person_matte_backend` into the compositor settings
 instead of the matte itself, so replay constructs `DensePersonMatte` and re-runs
-YOLO (and SAM 2 with BiRefNet for `sam2`) on the source. A replayed lime render
-therefore costs inference time and GPU memory, and may differ slightly if the
-model weights or device change. Replay checks the local weights first and
+YOLO (and SAM 2 with BiRefNet for `sam2`) on the source, unless the restyle
+cache (`person_matte_provider`, see [integration](INTEGRATION.md)) already
+holds this exact matte. A replayed lime render without it costs inference time
+and GPU memory, and may differ slightly if the model weights or device change. Replay checks the local weights first and
 raises `MissingCreativePlanAssetError` naming the missing files instead of
 letting Ultralytics download them. Mattes are not persisted while lime is a
 CLI-only experiment; persisting them (an inference-free replay) is part of

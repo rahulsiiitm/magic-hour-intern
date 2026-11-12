@@ -271,6 +271,7 @@ class _PipelineRun:
     vision_analysis_seconds: float = 0.0
     occupancy_detection_seconds: float = 0.0
     vision_cache_hit: bool = False
+    speech_cache_hit: bool = False
     analysis_cache_diagnostics: dict = field(default_factory=_initial_analysis_cache_diagnostics)
     # Soundtrack (decoded at most once, on demand; see audio_source).
     mono_audio_cache: np.ndarray | None = field(default=None, repr=False)
@@ -483,9 +484,7 @@ def _prepare_media_and_speech(run: _PipelineRun, video_info: VideoInfo | None) -
         def speech_stage(stage: str, done: bool) -> None:
             _notify(progress_callback, speech_stage_labels[stage], int(done), 1)
 
-        speech_plan = build_canonical_speech_plan(
-            audio_path,
-            alignment_audio_path,
+        speech_settings = dict(
             language=config.language,
             prompt=config.whisper_prompt,
             model_size=config.whisper_model,
@@ -495,16 +494,37 @@ def _prepare_media_and_speech(run: _PipelineRun, video_info: VideoInfo | None) -
             speech_timing=speech_timing,
             transcript_path=config.transcript_path,
             supplied_words_path=config.timed_words_path,
-            transcribe_fn=transcribe,
-            align_words_fn=align_words,
-            stage_callback=speech_stage,
-            transcription_callback=(
-                lambda raw_words: _print_word_stage("TRANSCRIBED", list(raw_words))
-                if config.caption_diagnostics
-                else None
-            ),
             report_speech_gaps=True,
         )
+        # A re-render of the same video and speech settings reuses its words
+        # (speech_cache); injected test speech functions never touch the cache.
+        from magic_hour_subtitles._2_speech import alignment as _alignment, transcription as _transcription
+        from magic_hour_subtitles._2_speech.speech_cache import (
+            load_speech_plan, save_speech_plan, speech_cache_key)
+        cacheable = transcribe is _transcription.transcribe and align_words is _alignment.align_words
+        cache_key = speech_cache_key(input_path, speech_settings) if cacheable else None
+        speech_plan = load_speech_plan(cache_key) if cache_key else None
+        run.speech_cache_hit = speech_plan is not None
+        if speech_plan is not None:
+            _log.info("Speech: reused the cached words for this video and settings.")
+            for stage in ("transcription", "acoustic_alignment"):
+                speech_stage(stage, True)
+        else:
+            speech_plan = build_canonical_speech_plan(
+                audio_path,
+                alignment_audio_path,
+                transcribe_fn=transcribe,
+                align_words_fn=align_words,
+                stage_callback=speech_stage,
+                transcription_callback=(
+                    lambda raw_words: _print_word_stage("TRANSCRIBED", list(raw_words))
+                    if config.caption_diagnostics
+                    else None
+                ),
+                **speech_settings,
+            )
+            if cache_key:
+                save_speech_plan(cache_key, speech_plan)
         run.speech_plan = speech_plan
         run.words = speech_plan.to_legacy_words()
         run.creative_diagnostics["speech"] = asdict(speech_plan.provenance)
@@ -2545,6 +2565,7 @@ def _pipeline_diagnostics(run: _PipelineRun, occupancy_diagnostics: dict) -> Pip
         analysis_cache=run.analysis_cache_diagnostics,
         analysis_bundle=run.analysis_bundle,
         speech_plan=run.speech_plan,
+        speech_cache_hit=run.speech_cache_hit,
         creative_context=run.creative_context,
         creative_plan=run.creative_plan,
     )

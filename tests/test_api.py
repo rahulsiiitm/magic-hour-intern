@@ -129,6 +129,7 @@ def test_a_render_reports_outputs_words_and_warnings(video):
     assert (result["words"], result["speech_without_words"], result["video_seconds"]) == (42, [[0.0, 2.3]], 10.)
     assert result["overrides"] == {"text_color": "#FFFFFF"}
     assert any("0.0-2.3s" in w for w in result["warnings"]) and any("instead of cuda" in w for w in result["warnings"])
+    assert result["reused"] == []
     assert set(result) == set(api.result_schema()["properties"])
 
 
