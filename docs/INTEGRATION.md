@@ -196,8 +196,9 @@ render).
   without them the export fails. Expect them to take several times longer than the other templates.
 - **Template variant:** `template_variant` (`--template-variant`) picks one of a
   template's named looks (`CaptionTemplateSpec.variants`); None uses its
-  first. Only Swatch has variants today: `magazine` (default), `chaotic`,
-  `swatch-colours`. An unknown name, or a variant without a template, raises
+  first. Two templates have variants today: Billboard (`one-word` default,
+  `classic`) and Swatch (`magazine` default, `chaotic`, `swatch-colours`).
+  An unknown name, or a variant without a template, raises
   `ValueError` before any model work. The sealed plan carries the chosen
   look's style, so replay needs no variant.
 - **User overrides:** `caption_overrides=CaptionOverrides(font=..., highlight_font=...,
