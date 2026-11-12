@@ -145,6 +145,12 @@ def result_schema() -> dict:
             "words": {"type": ["integer", "null"], "description": "Spoken words in the captions."},
             "speech_without_words": {"type": "array", "items": {"type": "array", "items": {"type": "number"}},
                                      "description": "(start, end) seconds of detected speech no caption covers."},
+            "quality": {"type": ["object", "null"], "description":
+                        "Final check of the sealed captions: passed, outside_frame (state start times "
+                        "whose text leaves the frame), unshown_words ([word start, word] never drawn).",
+                        "properties": {"passed": {"type": "boolean"},
+                                       "outside_frame": {"type": "array", "items": {"type": "number"}},
+                                       "unshown_words": {"type": "array", "items": {"type": "array"}}}},
             "reused": {"type": "array", "items": {"enum": ["speech", "analysis"]},
                        "description": "Cached work this render reused instead of recomputing."},
             "warnings": {"type": "array", "items": {"type": "string"}},
@@ -349,6 +355,10 @@ def _summary(diagnostics) -> dict:
         "speech_without_words": [list(span) for span in (provenance.speech_without_words if provenance else ())],
         "requested_device": provenance.requested_device if provenance else None,
         "effective_device": provenance.effective_device if provenance else None,
+        "quality": None if diagnostics.final_checks is None else {
+            "passed": not (diagnostics.final_checks["outside_frame"] or diagnostics.final_checks["unshown_words"]),
+            "outside_frame": diagnostics.final_checks["outside_frame"],
+            "unshown_words": [list(item) for item in diagnostics.final_checks["unshown_words"]]},
         "reused": [name for name, hit in (("speech", diagnostics.speech_cache_hit),
                                           ("analysis", (diagnostics.analysis_cache or {}).get("hit") is True)) if hit],
     }
@@ -361,7 +371,8 @@ def _result(status: str, started: float, *, request: RenderRequest | None = None
               "overrides": ({k: getattr(request.overrides, k) for k in request.overrides.requested()}
                             if request and request.overrides else None),
               "video_seconds": None, "elapsed_seconds": round(time.perf_counter() - started, 3),
-              "words": None, "speech_without_words": [], "reused": [], "warnings": [], "error": error}
+              "words": None, "speech_without_words": [], "quality": None, "reused": [], "warnings": [],
+              "error": error}
     result.update(fields)
     return result
 
@@ -423,12 +434,18 @@ def render(data: Any, *, progress: Callable[[str, int, int], None] | None = None
     if gaps:
         warnings.append("Speech with no captions (check for missed lines): "
                         + ", ".join(f"{a:.1f}-{b:.1f}s" for a, b in gaps))
+    quality = summary.get("quality")
+    if quality and not quality["passed"]:
+        warnings.append("Quality gate failed (review before delivery): "
+                        + "; ".join(part for part in (
+                            quality["outside_frame"] and f"text outside the frame at {quality['outside_frame'][:5]}s",
+                            quality["unshown_words"] and f"words never shown: {quality['unshown_words'][:5]}") if part))
     if summary.get("effective_device") and summary.get("effective_device") != summary.get("requested_device"):
         warnings.append(f"Speech ran on {summary['effective_device']} instead of {summary['requested_device']}.")
     return _result("ok", started, request=request, output_video=str(output),
                    srt=str(srt) if srt.is_file() else None, plan=str(plan) if plan.is_file() else None,
                    video_seconds=round(video_info.duration, 3), words=summary.get("words"),
-                   speech_without_words=gaps, reused=summary.get("reused", []), warnings=warnings)
+                   speech_without_words=gaps, quality=quality, reused=summary.get("reused", []), warnings=warnings)
 
 
 # ---------------------------------------------------------------------------

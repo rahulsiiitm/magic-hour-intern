@@ -569,6 +569,52 @@ def approve_execution_geometry(states, plans, video, style, layout, *, fit_rest_
     return result, records
 
 
+
+def check_final_captions(states, captions, video, style) -> dict:
+    """Independent check of a sealed plan's drawn captions: the render quality gate.
+
+    Two invariants that held on 460 of the 461 sealed plans of current
+    templates (2026-11-12); the exception was misheard speech stacked into
+    zero-length captions. A violation is an engine or speech fault:
+
+    - ``outside_frame``: start times of settled states (every word fully
+      opaque) whose glyph and effect bounds leave the frame. Entrances may
+      travel in from beyond the edge and are clipped like CSS
+      (``approve_execution_geometry(fit_rest_only=True)``).
+    - ``unshown_words``: (word start, word) of spoken words that no visible
+      state draws between the word's onset and its caption's end.
+
+    Text near faces is deliberately not judged: sampled face boxes reach from
+    hair to neck, so a box test flagged every reviewed template that sets text
+    under the chin.
+    """
+    import re
+    from magic_hour_subtitles._4_layout.text_measurement import measure_rendered_state_bounds
+
+    def token(text):
+        return re.sub(r"[\W_]", "", text.casefold())  # Apostrophe styles and punctuation differ.
+    outside = []
+    for state in states:
+        if not state.rendered_words or any(word.opacity < 1 for word in state.rendered_words):
+            continue
+        box = measure_rendered_state_bounds(style, state)
+        if box and (box[0] < 0 or box[1] < 0 or box[2] > video.width or box[3] > video.height):
+            outside.append(round(state.start, 3))
+    unshown = []
+    for index, caption in enumerate(captions):
+        stop = max(caption.end, captions[index + 1].start if index + 1 < len(captions) else video.duration)
+        # A word counts as shown when a state draws it between its onset and
+        # the caption's end: templates that page one or two words at a time
+        # repeat a word ("I think I ...") in different states.
+        drawn = [(state.start, state.end, {token(w.text) for w in state.rendered_words
+                                           if w.opacity >= .5 and w.visible_characters != 0})
+                 for state in states if state.end > caption.start - 1e-3 and state.start < stop + 1e-3]
+        for word, onset in zip(caption.words, caption.word_starts):
+            wanted = token(word)
+            if wanted and not any(end > onset - 1e-3 and wanted in words for _start, end, words in drawn):
+                unshown.append((round(onset, 3), wanted))
+    return {"outside_frame": outside, "unshown_words": unshown}
+
 def enforce_bottom_safe_margin(
     placement_plans: list[PlacementPlan],
     engine: LayoutEngine,

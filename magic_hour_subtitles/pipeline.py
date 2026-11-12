@@ -272,6 +272,7 @@ class _PipelineRun:
     occupancy_detection_seconds: float = 0.0
     vision_cache_hit: bool = False
     speech_cache_hit: bool = False
+    final_checks: dict | None = None
     analysis_cache_diagnostics: dict = field(default_factory=_initial_analysis_cache_diagnostics)
     # Soundtrack (decoded at most once, on demand; see audio_source).
     mono_audio_cache: np.ndarray | None = field(default=None, repr=False)
@@ -336,6 +337,7 @@ def run_pipeline(
     _resolve_animation_policy(run)
     _print_resolution_summary(run)
     _seal_creative_plan(run)
+    _check_final_captions(run)
     _compose_output(run)
     _write_artifacts(run, diagnostics_callback)
     return run.output_path
@@ -2357,6 +2359,19 @@ def _seal_creative_plan(run: _PipelineRun) -> None:
     creative_diagnostics["execution_plan_approved"] = True
 
 
+def _check_final_captions(run: _PipelineRun) -> None:
+    """Quality gate on the sealed plan: reported, never blocking (check_final_captions)."""
+    plan = run.creative_plan
+    if plan is None or not run.style_behavior.is_dynamic:
+        return
+    from magic_hour_subtitles._4_layout.layout import check_final_captions
+    run.final_checks = check_final_captions(plan.approved_states, plan.captions,
+                                            plan.execution_video_info, plan.execution_style)
+    if run.final_checks["outside_frame"] or run.final_checks["unshown_words"]:
+        _log.warning("Quality gate: captions outside the frame at %s; spoken words never shown: %s",
+                     run.final_checks["outside_frame"] or "none", run.final_checks["unshown_words"] or "none")
+
+
 def _compose_output(run: _PipelineRun) -> None:
     """Render through the sealed plan when one exists, else compose states directly."""
     config, creative_plan = run.config, run.creative_plan
@@ -2566,6 +2581,7 @@ def _pipeline_diagnostics(run: _PipelineRun, occupancy_diagnostics: dict) -> Pip
         analysis_bundle=run.analysis_bundle,
         speech_plan=run.speech_plan,
         speech_cache_hit=run.speech_cache_hit,
+        final_checks=run.final_checks,
         creative_context=run.creative_context,
         creative_plan=run.creative_plan,
     )

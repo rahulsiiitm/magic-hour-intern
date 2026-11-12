@@ -5,6 +5,27 @@ can rely on, and which contracts still need confirmation against HQ. Everything
 under "Current contract" is verified in this repository; everything under
 "Open questions for HQ" is an assumption until HQ's code is available.
 
+## Start here
+
+The shortest path from a fresh GPU machine to captioned videos in a backend:
+
+1. **Set up the worker.** Install the engine (or build the reference
+   `Dockerfile`), run `python -m magic_hour_subtitles.api provision`, then
+   `... check`. Every final template should report `ready`
+   ([Worker setup](#worker-setup)).
+2. **Build the picker.** `... catalog` lists templates, their looks, the
+   controls users may change and the fonts they may pick.
+3. **Render.** Send `render-request.v1`; read `render-result.v1`. Deliver when
+   `status` is `ok`; show `error.message` otherwise ([JSON API](#json-api-recommended-for-a-backend)).
+4. **Watch the flags.** `warnings` and `quality` say when a render needs a
+   person to look at it (missed speech, a failed quality gate, a CPU fallback).
+5. **Restyle cheaply.** A second render of the same video reuses speech and
+   the person matte when the workers share `MAGIC_HOUR_CACHE_DIR`.
+6. **Measure.** Run `scripts/benchmark/worker_speed.py` on a real clip to size
+   timeouts and GPU count.
+7. **Decide** the [open questions](#open-questions-for-hq), especially model
+   and font licences.
+
 ## Current contract
 
 ### Entry points
@@ -108,6 +129,20 @@ A successful result gives the paths of the video, `.srt` and sealed
 `speech_without_words` (detected speech no caption covers) with matching
 `warnings`, including a speech model that fell back from CUDA to CPU, and
 `reused`: the cached work (`speech`, `analysis`) the render did not repeat.
+
+**Quality gate.** Every creative render checks its sealed plan before
+compositing (`check_final_captions` in `_4_layout/layout.py`) and reports
+`quality`: `passed`, `outside_frame` (start times of settled captions whose
+text leaves the frame) and `unshown_words` (`[word start, word]` spoken but
+never drawn). Across the 461 sealed plans of current templates in this
+repository (2026-11-12), no caption left the frame and every spoken word was
+drawn, except one Overdrive render of a Hindi song whose speech had been
+misheard as dozens of stacked zero-length "Well, no." captions: the case the
+gate exists to catch. A failure is an engine or speech fault: the video is still
+delivered (`status` stays `ok`) with a "Quality gate failed" warning, and HQ
+decides whether to hold it for review. The gate costs under 0.2 s a render.
+Text near faces is not judged: face boxes reach from hair to neck, and a box
+test flagged reviewed renders that set text under the chin.
 
 The JSON path and the command line build the same run: both take their style
 and layout from `api.build_style_and_layout`, and a test requires their
@@ -428,5 +463,14 @@ These need HQ's code before an adapter is written; nothing here is implemented.
    concurrency per GPU and retry policy.
 6. **Template exposure.** HQ chooses which templates to expose. Base designs
    are accepted, including Sara revision 4 color attribution (2026-10-29).
+   Pastor and Overdrive need the Gill Sans and Druk Wide licences before a
+   wheel or container worker can offer them.
 7. **Logging.** HQ can attach a handler to `magic_hour_subtitles`; confirm its
    structured record format and correlation identifiers before writing an adapter.
+8. **Model licences.** `yolo11n-seg` (people and faces, every render) is
+   AGPL-3.0: a commercial service needs an Ultralytics licence or a replacement
+   detector. The other weights are MIT, Apache-2.0 or CC-BY-4.0 (attribution).
+9. **Quality gate policy.** Whether a render with `quality.passed: false` is
+   delivered, held for review or retried.
+10. **Container.** The reference `Dockerfile` has not been built or run on a
+   GPU host yet; HQ's build is its first verification.
