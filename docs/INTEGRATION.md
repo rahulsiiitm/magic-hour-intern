@@ -9,8 +9,8 @@ under "Current contract" is verified in this repository; everything under
 
 The shortest path from a fresh GPU machine to captioned videos in a backend:
 
-1. **Set up the worker.** Install the engine (or build the reference
-   `Dockerfile`), run `python -m magic_hour_subtitles.api provision`, then
+1. **Set up the worker.** Install the engine from this repository (README
+   quick start), run `python -m magic_hour_subtitles.api provision`, then
    `... check`. Every final template should report `ready`
    ([Worker setup](#worker-setup)).
 2. **Build the picker.** `... catalog` lists templates, their looks, the
@@ -403,17 +403,6 @@ A provisioned worker renders identical frames with the network off: Sara
 only freshly provisioned weights, no Ollama and no Gemini key matched renders
 from the development machine exactly (2026-11-12).
 
-**Reference container.** The root `Dockerfile` builds a CUDA 12 worker with
-the engine installed as a wheel (so Pastor and Overdrive, whose fonts are
-pending a licence, are reported unavailable). Weights stay on a volume:
-
-```bash
-docker build -t magic-hour-worker .
-docker run --rm -v mh-models:/models magic-hour-worker python -m magic_hour_subtitles.api provision
-docker run --rm --gpus all -v mh-models:/models magic-hour-worker
-docker run --rm --gpus all -v mh-models:/models -v mh-cache:/cache -v "$PWD/jobs:/jobs"     magic-hour-worker python -m magic_hour_subtitles.api render /jobs/request.json
-```
-
 ### Fixed behavior defaults
 
 Integrators get the behavior measured on the eight canonical clips on
@@ -463,8 +452,8 @@ These need HQ's code before an adapter is written; nothing here is implemented.
    concurrency per GPU and retry policy.
 6. **Template exposure.** HQ chooses which templates to expose. Base designs
    are accepted, including Sara revision 4 color attribution (2026-10-29).
-   Pastor and Overdrive need the Gill Sans and Druk Wide licences before a
-   wheel or container worker can offer them.
+   Pastor and Overdrive need the Gill Sans and Druk Wide licences before an
+   installed wheel can offer them (a checkout carries the fonts).
 7. **Logging.** HQ can attach a handler to `magic_hour_subtitles`; confirm its
    structured record format and correlation identifiers before writing an adapter.
 8. **Model licences.** `yolo11n-seg` (people and faces, every render) is
@@ -472,5 +461,3 @@ These need HQ's code before an adapter is written; nothing here is implemented.
    detector. The other weights are MIT, Apache-2.0 or CC-BY-4.0 (attribution).
 9. **Quality gate policy.** Whether a render with `quality.passed: false` is
    delivered, held for review or retried.
-10. **Container.** The reference `Dockerfile` has not been built or run on a
-   GPU host yet; HQ's build is its first verification.
