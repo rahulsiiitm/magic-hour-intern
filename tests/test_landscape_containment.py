@@ -110,3 +110,60 @@ def test_final_measurement_fits_late_weight_and_keeps_caption_position_stable():
             coordinates.setdefault(word.raw_start, set()).add((word.x, word.y))
     assert all(len(points) == 1 for points in coordinates.values())
     assert [(state.start, state.end) for state in approved] == [(state.start, state.end) for state in states]
+
+
+def _gate_case(text="I'm here, aren't you"):
+    from types import SimpleNamespace
+    video = VideoInfo(1280, 720, 30, 4)
+    engine = make_engine(video, 48)
+    plan = make_plan(text)
+    states = engine.build_dynamic_states([plan])
+    caption = SimpleNamespace(start=plan.caption.start, end=plan.caption.end, words=text.split(),
+                              word_starts=tuple(w.start for w in plan.caption.words))
+    return video, engine.style, states, [caption]
+
+
+def test_the_quality_gate_passes_contained_captions_with_every_word_drawn():
+    from magic_hour_subtitles._4_layout.layout import check_final_captions
+    video, style, states, captions = _gate_case()
+    assert check_final_captions(states, captions, video, style) == {"outside_frame": [], "unshown_words": []}
+    # Typographic apostrophes and punctuation in the drawn text still match the spoken words.
+    curly = [replace(s, rendered_words=[replace(w, text=w.text.replace("'", "’").upper())
+                                        for w in s.rendered_words]) for s in states]
+    assert check_final_captions(curly, captions, video, style)["unshown_words"] == []
+
+
+def test_the_quality_gate_reports_settled_text_off_frame_but_not_entrances():
+    from magic_hour_subtitles._4_layout.layout import check_final_captions
+    video, style, states, captions = _gate_case()
+    last = states[-1]
+    shifted = replace(last, rendered_words=[replace(w, x=w.x + video.width) for w in last.rendered_words])
+    assert check_final_captions(states[:-1] + [shifted], captions, video, style)["outside_frame"] == [
+        round(last.start, 3)]
+    entering = replace(shifted, rendered_words=[replace(w, opacity=.4) for w in shifted.rendered_words])
+    assert check_final_captions(states[:-1] + [entering], captions, video, style)["outside_frame"] == []
+
+
+def test_the_quality_gate_names_spoken_words_never_drawn():
+    from magic_hour_subtitles._4_layout.layout import check_final_captions
+    video, style, states, captions = _gate_case()
+    dropped = [replace(s, rendered_words=[w for w in s.rendered_words if w.text.strip(",") != "here"])
+               for s in states]
+    assert check_final_captions(dropped, captions, video, style)["unshown_words"] == [
+        (round(captions[0].word_starts[1], 3), "here")]
+
+
+def test_a_word_repeated_across_paged_states_counts_each_time_it_is_drawn():
+    """Billboard pages "I think I mentioned but I" two words at a time: every "I" is shown."""
+    from types import SimpleNamespace
+    from magic_hour_subtitles._4_layout.layout import check_final_captions
+    video, style, states, _ = _gate_case("I think I mentioned")
+    template = states[-1]
+    pages = [replace(template, start=0., end=.55, rendered_words=[replace(w, text=t) for w, t in
+                                                                zip(template.rendered_words, ("I", "think"))][:2]),
+             replace(template, start=.6, end=1.2, rendered_words=[replace(w, text=t) for w, t in
+                                                                 zip(template.rendered_words, ("I", "mentioned"))][:2])]
+    caption = SimpleNamespace(start=0., end=1.2, words=("I", "think", "I", "mentioned"),
+                              word_starts=(0., .3, .6, .9))
+    assert check_final_captions(pages, [caption], video, style)["unshown_words"] == []
+    assert check_final_captions(pages[:1], [caption], video, style)["unshown_words"] == [(.6, "i"), (.9, "mentioned")]

@@ -179,3 +179,18 @@ def test_an_unexpected_engine_error_is_still_a_result(video):
         result = api.render(request(video))
     assert (result["status"], result["error"]["code"]) == ("failed", "RENDER_FAILED")
     assert result["error"]["message"].startswith("KeyError")
+
+
+def test_a_failed_quality_gate_is_reported_but_still_delivered(video):
+    def run(config, **kwargs):
+        kwargs["diagnostics_callback"]({"words": 3, "speech_without_words": [], "requested_device": "cuda",
+                                        "effective_device": "cuda", "reused": [],
+                                        "quality": {"passed": False, "outside_frame": [1.25],
+                                                    "unshown_words": [[0.5, "hello"]]}})
+        Path(config.output_video).write_bytes(b"mp4")
+        return Path(config.output_video)
+    with patch("magic_hour_subtitles._0_media.ffmpeg.get_video_info", return_value=VideoInfo(720, 1280, 30., 10.)), \
+         patch("magic_hour_subtitles.isolated.run_pipeline_isolated", side_effect=run):
+        result = api.render(request(video))
+    assert result["status"] == "ok" and result["quality"]["passed"] is False
+    assert any("Quality gate failed" in w and "1.25" in w and "hello" in w for w in result["warnings"])

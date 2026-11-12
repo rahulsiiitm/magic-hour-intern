@@ -1011,6 +1011,7 @@ class PipelineDiagnostics:
     analysis_bundle: AnalysisBundle | None = None
     speech_plan: CanonicalSpeechPlan | None = None
     speech_cache_hit: bool = False
+    final_checks: dict[str, Any] | None = None
     creative_context: CreativeContext | None = None
     creative_plan: Any = None
 

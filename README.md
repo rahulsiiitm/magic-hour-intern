@@ -214,9 +214,9 @@ revisions and limitations live in [the template guide](docs/TEMPLATES.md).
 
 ## Quick Start
 
-Requires Python 3.10+, FFmpeg and the relevant local model assets. A GPU is
-optional. Fonts and the YuNet detector are included; ASR, alignment, segmentation
-and optional character/voice weights have their own provisioning requirements.
+Requires Python 3.10+ and FFmpeg (bundled through `imageio-ffmpeg`). A GPU is
+optional. Fonts and the YuNet detector are included; every other model weight
+is fetched once at a pinned revision by `provision`.
 
 ```powershell
 git clone https://github.com/rahulsiiitm/magic-hour-intern.git
@@ -229,6 +229,16 @@ python -m pip install -e ".[test]"
 On Linux/macOS, activate with `source .venv/bin/activate`.
 
 ```powershell
+# Character colours and behind-the-speaker templates need the optional packages
+python -m pip install -e ".[speaker-voices]" timm einops kornia
+$env:SAM2_BUILD_CUDA = "0"; python -m pip install --no-build-isolation sam2==1.1.0
+
+# Download every model weight (verified), then see what this machine can render
+python -m magic_hour_subtitles.api provision
+python -m magic_hour_subtitles.api check
+```
+
+```powershell
 # Conventional subtitles
 python -m magic_hour_subtitles input.mp4 -o normal.mp4 --subtitle-mode normal --no-ai-creative --no-ai-vision
 
@@ -239,14 +249,13 @@ python -m magic_hour_subtitles input.mp4 -o sara.mp4 --caption-style-preset sara
 python -m magic_hour_subtitles input.mp4 -o replay.mp4 --creative-plan sara.creative-plan.json
 ```
 
-Sara's optional voice pass needs `python -m pip install -e ".[speaker-voices]"`
-and separately provisioned WeSpeaker weights. Character colors require cached
-CLIP weights. These passes do not download their weights during rendering;
-missing support produces a diagnostic and a documented fallback. See
-[model requirements](docs/TEMPLATES.md#sara-tscaps-reference-recreation).
+Renders never download weights. Without the character-colour models (CLIP,
+WeSpeaker) Sara, Redline and Pastor fall back to fewer colours, which `check`
+reports as `degraded`.
 
-The [Python integration guide](docs/INTEGRATION.md) covers supplied
-word timing, cancellation, isolation, caches and output contracts.
+The [integration guide](docs/INTEGRATION.md) is the handoff document: the JSON
+API, worker setup, quality gate, caches, supplied word timing, cancellation and
+output contracts.
 
 ## Verification
 
