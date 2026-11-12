@@ -195,13 +195,60 @@ _PACKAGE_MODELS = Path(__file__).resolve().parents[1] / "assets" / "models"
 def cache_directory(name: str) -> Path | None:
     """The folder for one persistent result cache, or None when caching is off.
 
-    Caches live under ``MAGIC_HOUR_CACHE_DIR`` (default ``.cache`` in the
-    working directory); ``MAGIC_HOUR_CACHE=off`` turns them off. The frame
-    analysis cache keeps its own ``MAGIC_HOUR_VISION_CACHE_DIR`` setting.
+    Every persistent cache (frame analysis, speech, person matte) lives under
+    ``MAGIC_HOUR_CACHE_DIR`` (default ``.cache`` in the working directory);
+    ``MAGIC_HOUR_CACHE=off`` turns them off. ``prune_cache_folder`` keeps
+    each folder within its size cap.
     """
     if os.environ.get("MAGIC_HOUR_CACHE", "").lower() in ("off", "0", "false", "no"):
         return None
     return Path(os.environ.get("MAGIC_HOUR_CACHE_DIR") or ".cache") / name
+
+
+def prune_cache_folder(folder: Path, limit_bytes: float, *, keep: str | None = None) -> int:
+    """Delete the least recently used entries until ``folder`` fits ``limit_bytes``.
+
+    An entry is every file sharing a name stem (``<key>.npz`` with
+    ``<key>.json``); hidden temporaries are never touched, and nor is the
+    entry ``keep``. Files another worker deletes or holds open at the same
+    time are skipped, so pruning never fails the render that triggered it.
+    Returns the number of entries removed.
+    """
+    entries: dict[str, list] = {}
+    for path in folder.glob("*"):
+        if path.name.startswith(".") or not path.is_file():
+            continue
+        try:
+            status = path.stat()
+        except OSError:
+            continue  # Removed meanwhile.
+        entry = entries.setdefault(path.name.split(".")[0], [0., 0, []])
+        entry[0] = max(entry[0], status.st_mtime)
+        entry[1] += status.st_size
+        entry[2].append(path)
+    total = sum(size for _mtime, size, _paths in entries.values())
+    removed = 0
+    for stem, (_mtime, size, paths) in sorted(entries.items(), key=lambda item: item[1][0]):
+        if total <= limit_bytes:
+            break
+        if stem == keep:
+            continue
+        for path in paths:
+            try:
+                path.unlink(missing_ok=True)
+            except OSError:
+                pass  # Open elsewhere (Windows) or already gone.
+        total -= size
+        removed += 1
+    return removed
+
+
+def cache_limit_bytes(variable: str, default_mb: float) -> float:
+    """A cache's size limit from ``variable`` (megabytes), else ``default_mb``."""
+    try:
+        return float(os.environ.get(variable) or default_mb) * 1024 * 1024
+    except ValueError as exc:
+        raise ValueError(f"{variable} must be a number of megabytes") from exc
 
 
 def source_fingerprint(*modules) -> str:

@@ -439,9 +439,11 @@ class CachedPersonMatte:
     an entry serves a run only while that run's requests repeat the entry's
     exactly. On the first different request a live matte is built, fed every
     earlier request to rebuild its tracking state, and continues: the masks
-    always equal a run without the cache. ``close()`` stores a run that
-    computed anything as a new entry and prunes the folder to
-    MATTE_CACHE_LIMIT_MB (``MAGIC_HOUR_MATTE_CACHE_MB``).
+    always equal a run without the cache; an entry that cannot be read
+    mid-run is dropped the same way. ``close()`` stores a run that computed
+    anything as a new entry and prunes the folder to MATTE_CACHE_LIMIT_MB
+    (``MAGIC_HOUR_MATTE_CACHE_MB``). The cache never fails a render: storing
+    or pruning problems (a full disk, another worker pruning) are logged.
     """
 
     def __init__(self, folder: Path, key: str, build, *, output_width: int, output_height: int,
@@ -457,8 +459,8 @@ class CachedPersonMatte:
             try:
                 entry = np.load(path)
                 self._candidates.append((path, entry, entry["timestamps"], entry["present"]))
-            except (OSError, ValueError, KeyError):
-                path.unlink(missing_ok=True)
+            except Exception:  # Unreadable entry (any zip/numpy error): a miss, never a failure.
+                _discard(path)
 
     @property
     def computed(self) -> bool:
@@ -480,10 +482,19 @@ class CachedPersonMatte:
             self._candidates = [c for c in self._candidates
                                 if index < len(c[2]) and abs(float(c[2][index]) - timestamp) < 1e-6]
             if self._candidates:
-                _path, entry, _times, present = self._candidates[0]
-                encoded = bytes(entry[f"m{index}"]) if present[index] else None
-                self._encoded.append(encoded)
-                return None if encoded is None else cv2.imdecode(np.frombuffer(encoded, np.uint8), cv2.IMREAD_GRAYSCALE)
+                path, entry, _times, present = self._candidates[0]
+                try:
+                    encoded = bytes(entry[f"m{index}"]) if present[index] else None
+                    mask = None if encoded is None else cv2.imdecode(
+                        np.frombuffer(encoded, np.uint8), cv2.IMREAD_GRAYSCALE)
+                    if encoded is not None and mask is None:
+                        raise ValueError("undecodable mask")
+                except Exception:  # Damaged entry: compute live from here, as on a miss.
+                    self._release_candidates()
+                    _discard(path)
+                else:
+                    self._encoded.append(encoded)
+                    return mask
             self._live = self._build()
             for earlier in self._requests[:-1]:
                 self._live.mask_at(earlier)  # Rebuild the tracking state a full run would have.
@@ -491,41 +502,62 @@ class CachedPersonMatte:
         self._encoded.append(None if mask is None else cv2.imencode(".png", mask)[1].tobytes())
         return mask
 
+    def _release_candidates(self) -> None:
+        for _path, entry, _times, _present in self._candidates:
+            try:
+                entry.close()
+            except Exception:
+                pass
+        self._candidates = []
+
     def close(self) -> None:
         import logging
         import os
-        import tempfile
-        logging.getLogger(__name__).info(
-            "Person matte: %s %d frames.", "computed" if self._live is not None else "reused the cached",
-            len(self._requests))
-        for path, entry, _times, _present in self._candidates:
-            entry.close()
-            if self._live is None:
-                os.utime(path)  # Recently used entries survive pruning.
+        log = logging.getLogger(__name__)
+        log.info("Person matte: %s %d frames.", "computed" if self._live is not None else "reused the cached",
+                 len(self._requests))
+        if self._live is None:
+            for path, *_entry in self._candidates:
+                try:
+                    os.utime(path)  # Recently used entries survive pruning.
+                except OSError:
+                    pass
+        self._release_candidates()
         if self._live is None:
             return
         self._live.close()
         if len(self._encoded) != len(self._requests):
             return  # A request failed mid-way; nothing trustworthy to store.
+        try:
+            self._store()
+        except Exception as exc:  # The render already has its masks; only the cache is lost.
+            log.warning("Person matte cache not stored (%s: %s); the next restyle recomputes it.",
+                        type(exc).__name__, exc)
+
+    def _store(self) -> None:
         import hashlib
+        import os
+        import tempfile
+        from magic_hour_subtitles.core.models import cache_limit_bytes, prune_cache_folder
         self._folder.mkdir(parents=True, exist_ok=True)
         sequence = hashlib.sha256(np.asarray(self._requests, np.float64).tobytes()).hexdigest()[:16]
+        name = f"{self._key}-{sequence}"
         arrays = {f"m{i}": np.frombuffer(e, np.uint8) for i, e in enumerate(self._encoded) if e is not None}
-        handle, temporary = tempfile.mkstemp(dir=self._folder, suffix=".npz")
+        # Hidden while written, so a concurrent prune never takes it for an entry.
+        handle, temporary = tempfile.mkstemp(dir=self._folder, prefix=".", suffix=".npz")
         os.close(handle)
-        np.savez(temporary, timestamps=np.asarray(self._requests, np.float64),
-                 present=np.asarray([e is not None for e in self._encoded]), **arrays)
-        os.replace(temporary, self._folder / f"{self._key}-{sequence}.npz")
-        _prune(self._folder)
+        try:
+            np.savez(temporary, timestamps=np.asarray(self._requests, np.float64),
+                     present=np.asarray([e is not None for e in self._encoded]), **arrays)
+            os.replace(temporary, self._folder / f"{name}.npz")
+        finally:
+            Path(temporary).unlink(missing_ok=True)
+        prune_cache_folder(self._folder, cache_limit_bytes("MAGIC_HOUR_MATTE_CACHE_MB", MATTE_CACHE_LIMIT_MB),
+                           keep=name)
 
 
-def _prune(folder: Path) -> None:
-    import os
-    limit = float(os.environ.get("MAGIC_HOUR_MATTE_CACHE_MB", MATTE_CACHE_LIMIT_MB)) * 1024 * 1024
-    entries = sorted(folder.glob("*.npz"), key=lambda p: p.stat().st_mtime)
-    total = sum(p.stat().st_size for p in entries)
-    for path in entries[:-1]:  # Never delete the entry just written.
-        if total <= limit:
-            break
-        total -= path.stat().st_size
+def _discard(path: Path) -> None:
+    try:
         path.unlink(missing_ok=True)
+    except OSError:
+        pass  # Held open by another worker (Windows); it stays a miss here.

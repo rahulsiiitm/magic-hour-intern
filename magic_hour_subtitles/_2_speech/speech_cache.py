@@ -19,9 +19,11 @@ import tempfile
 from dataclasses import asdict
 from pathlib import Path
 
-from magic_hour_subtitles.core.models import cache_directory, source_fingerprint
+from magic_hour_subtitles.core.models import cache_directory, cache_limit_bytes, prune_cache_folder, source_fingerprint
 
 CACHE_FORMAT = "speech-cache.v1"
+# Entries are kilobytes; the cap only bounds a worker that never restarts.
+SPEECH_CACHE_LIMIT_MB = 256
 _TUPLE_FIELDS = ("recovery_windows", "transcription_segments", "corroboration_segments", "rejected_words",
                  "normalization_stages", "speech_without_words")
 
@@ -86,12 +88,19 @@ def load_speech_plan(key: str):
     except (OSError, ValueError, KeyError, TypeError):
         path.unlink(missing_ok=True)  # Unreadable entries are rebuilt, never trusted.
         return None
-    os.utime(path)  # Recently used entries survive pruning.
+    try:
+        os.utime(path)  # Recently used entries survive pruning.
+    except OSError:
+        pass
     return plan
 
 
 def save_speech_plan(key: str, plan) -> Path | None:
-    """Write ``plan`` atomically, unless caching is off or the run used a fallback model."""
+    """Write ``plan`` atomically, unless caching is off or the run used a fallback model.
+
+    A write problem (full disk, permissions) is logged and returns None: the
+    render already has its words, only the cache entry is lost.
+    """
     folder = cache_directory("speech_plans")
     provenance = plan.provenance
     # The primary decode is the requested model's; recovery windows may add a
@@ -99,10 +108,19 @@ def save_speech_plan(key: str, plan) -> Path | None:
     if folder is None or (provenance.primary_model, provenance.primary_device) != (
             provenance.requested_model, provenance.requested_device):
         return None
-    folder.mkdir(parents=True, exist_ok=True)
     path = folder / f"{key}.json"
-    handle, temporary = tempfile.mkstemp(dir=folder, suffix=".tmp")
-    with os.fdopen(handle, "w", encoding="utf-8") as stream:
-        json.dump(_plan_to_json(plan), stream)
-    os.replace(temporary, path)
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+        handle, temporary = tempfile.mkstemp(dir=folder, prefix=".", suffix=".tmp")
+        try:
+            with os.fdopen(handle, "w", encoding="utf-8") as stream:
+                json.dump(_plan_to_json(plan), stream)
+            os.replace(temporary, path)
+        finally:
+            Path(temporary).unlink(missing_ok=True)
+        prune_cache_folder(folder, cache_limit_bytes("MAGIC_HOUR_SPEECH_CACHE_MB", SPEECH_CACHE_LIMIT_MB), keep=key)
+    except OSError as exc:
+        import logging
+        logging.getLogger(__name__).warning("Speech cache not stored (%s); the next render transcribes again.", exc)
+        return None
     return path
