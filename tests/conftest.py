@@ -13,3 +13,11 @@ try:
         torch.cuda.init()
 except Exception:
     pass
+
+import pytest
+
+
+@pytest.fixture(autouse=True)
+def _no_persistent_caches(monkeypatch):
+    """Tests never read or write the speech and matte caches unless they ask to."""
+    monkeypatch.setenv("MAGIC_HOUR_CACHE", "off")

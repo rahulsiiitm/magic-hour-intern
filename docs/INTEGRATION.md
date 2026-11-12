@@ -105,7 +105,8 @@ carries `status` (`ok`, `failed`, `cancelled`, `timed_out`) and, on failure,
 A successful result gives the paths of the video, `.srt` and sealed
 `.creative-plan.json`, the video length, the number of captioned words, and
 `speech_without_words` (detected speech no caption covers) with matching
-`warnings`, including a speech model that fell back from CUDA to CPU.
+`warnings`, including a speech model that fell back from CUDA to CPU, and
+`reused`: the cached work (`speech`, `analysis`) the render did not repeat.
 
 The JSON path and the command line build the same run: both take their style
 and layout from `api.build_style_and_layout`, and a test requires their
@@ -285,6 +286,31 @@ color thresholds and remaining acceptance limits.
   relative to the process working directory. Storage location does not change
   cache identity or caption decisions. Cache hits preserve full float precision;
   older rounded cache entries are missed and can be explicitly purged.
+- **Restyle caches.** A second render of the same video (another template,
+  look, font or colour) reuses work instead of repeating it. It is an ordinary
+  render; nothing changes in the request. Under `MAGIC_HOUR_CACHE_DIR`
+  (default `.cache`, relative to the working directory):
+  - `speech_plans/`: the final timed words (`_2_speech/speech_cache.py`). The key
+    covers the video's bytes, every speech setting (language, transcript or
+    words file contents, models, device), the speech code and the ASR/alignment
+    library versions. A run whose speech fell back from the requested model or
+    device is not stored.
+  - `person_mattes/`: the full-resolution person cut-out of behind-the-speaker
+    templates (`CachedPersonMatte` in `_1_understanding/person_matte.py`). The
+    key covers the video's bytes, frame size and rate, scene cuts, backend,
+    the matte code, weight files and library versions. An entry also records
+    which frames were requested; a render asking for other frames rebuilds the
+    tracking from the start, so its masks equal an uncached render's. The
+    folder is pruned oldest first above `MAGIC_HOUR_MATTE_CACHE_MB` (2048).
+
+  `MAGIC_HOUR_CACHE=off` turns both off (the sampled-vision cache has its own
+  setting above). Speech entries are a few kilobytes and are not pruned.
+  Cached and uncached renders give identical frames; delete the folders at any
+  time to reclaim space. Measured on a 4 GB RTX 3050 (2026-11-12): Billboard
+  on `solo_podcast_short` with a new text colour took 24 s instead of 181 s;
+  Sara on the 40 s Tom clip took 86 s instead of 106 s; Skyline after Billboard
+  on the same clip (other frames, so the matte was rebuilt) matched its
+  uncached render frame for frame. A matte entry is about 16 MB per 10 s.
 - GPU is optional; the CUDA cache is released after visual analysis
   (`_release_gpu_cache`). ASR and alignment models stay cached per process
   (`functools.lru_cache`), so a long-lived worker keeps them in memory.
@@ -331,7 +357,8 @@ These need HQ's code before an adapter is written; nothing here is implemented.
 3. **Speech input.** Whether HQ's ASR output can be exported as
    `timed-words.v1` (above), and on which media clock its timestamps are.
 4. **Storage.** Local paths in and out; HQ object storage, cache location and
-   cleanup policy for `.cache/vision_analyses` and the plan artifacts.
+   cleanup policy for `.cache/vision_analyses`, the restyle caches and the plan
+   artifacts. Workers that share a cache folder share restyle speedups.
 5. **Cancellation, retries, timeouts.** `run_pipeline_isolated` provides hard
    limits and cancellation; HQ still needs to choose its job timeout, worker
    concurrency per GPU and retry policy.

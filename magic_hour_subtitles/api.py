@@ -144,6 +144,8 @@ def result_schema() -> dict:
             "words": {"type": ["integer", "null"], "description": "Spoken words in the captions."},
             "speech_without_words": {"type": "array", "items": {"type": "array", "items": {"type": "number"}},
                                      "description": "(start, end) seconds of detected speech no caption covers."},
+            "reused": {"type": "array", "items": {"enum": ["speech", "analysis"]},
+                       "description": "Cached work this render reused instead of recomputing."},
             "warnings": {"type": "array", "items": {"type": "string"}},
             "error": {"type": ["object", "null"], "properties": {
                 "code": {"enum": list(ERROR_CODES)}, "message": {"type": "string"}}},
@@ -350,6 +352,8 @@ def _summary(diagnostics) -> dict:
         "speech_without_words": [list(span) for span in (provenance.speech_without_words if provenance else ())],
         "requested_device": provenance.requested_device if provenance else None,
         "effective_device": provenance.effective_device if provenance else None,
+        "reused": [name for name, hit in (("speech", diagnostics.speech_cache_hit),
+                                          ("analysis", (diagnostics.analysis_cache or {}).get("hit") is True)) if hit],
     }
 
 
@@ -360,7 +364,7 @@ def _result(status: str, started: float, *, request: RenderRequest | None = None
               "overrides": ({k: getattr(request.overrides, k) for k in request.overrides.requested()}
                             if request and request.overrides else None),
               "video_seconds": None, "elapsed_seconds": round(time.perf_counter() - started, 3),
-              "words": None, "speech_without_words": [], "warnings": [], "error": error}
+              "words": None, "speech_without_words": [], "reused": [], "warnings": [], "error": error}
     result.update(fields)
     return result
 
@@ -426,7 +430,7 @@ def render(data: Any, *, progress: Callable[[str, int, int], None] | None = None
     return _result("ok", started, request=request, output_video=str(output),
                    srt=str(srt) if srt.is_file() else None, plan=str(plan) if plan.is_file() else None,
                    video_seconds=round(video_info.duration, 3), words=summary.get("words"),
-                   speech_without_words=gaps, warnings=warnings)
+                   speech_without_words=gaps, reused=summary.get("reused", []), warnings=warnings)
 
 
 # ---------------------------------------------------------------------------

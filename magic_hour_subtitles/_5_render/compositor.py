@@ -591,18 +591,18 @@ def _compose_headline_alpha(source_video, output_path, temp_dir, video_info,
 
     Uses the same renderer-produced PNGs. Foreground support is added last.
     """
-    from bisect import bisect_right
     import numpy as np
     from PIL import Image
     fps = render_fps or min(30., max(1.,video_info.fps))
     if dense_person_matte:
         # Segmented at full resolution on every output frame with text behind
         # the speaker (sealed plan setting); tracking re-seeds after a gap.
-        from magic_hour_subtitles._1_understanding.person_matte import DensePersonMatte
-        provider = DensePersonMatte(source_video, output_width=video_info.width,
-                                    output_height=video_info.height, backend=person_matte_backend,
-                                    scene_cuts=[f.timestamp for f in analyses if f.scene_cut],
-                                    frame_interval=1 / fps)
+        # A restyle of the same video reuses the cached matte (person_matte_provider).
+        from magic_hour_subtitles._1_understanding.person_matte import person_matte_provider
+        provider = person_matte_provider(source_video, output_width=video_info.width,
+                                         output_height=video_info.height, backend=person_matte_backend,
+                                         scene_cuts=[f.timestamp for f in analyses if f.scene_cut],
+                                         frame_interval=1 / fps)
     else:
         provider = TemporalMaskProvider(analyses, output_width=video_info.width,
             output_height=video_info.height, dilate=mask_dilate, blur=mask_blur,
@@ -617,6 +617,25 @@ def _compose_headline_alpha(source_video, output_path, temp_dir, video_info,
     onsets = [s.start for s in states]
     full = np.full((video_info.height,video_info.width),255,dtype=np.uint8)
     blank = Image.new("RGBA",(video_info.width,video_info.height))
+    try:
+        _write_clipped_frames(masks, fps, onsets, states, raster_paths, headline_blocks, headline_paths,
+                              front_paths, intervals, regions, full, blank, folder)
+    finally:
+        if hasattr(provider, "close"):
+            provider.close()  # Releases the video; a cached matte stores what it computed.
+    overlay = temp_dir / "clipped_caption_overlay.mkv"
+    run_ffmpeg("-y","-framerate",f"{fps:g}","-i",str(folder / "caption_%06d.png"),
+        "-frames:v",str(count),"-c:v","png","-pix_fmt","rgba",str(overlay))
+    _compose_normal(source_video,overlay,output_path,render_fps=fps,
+        output_fps=output_fps,opening_fade_seconds=opening_fade_seconds,
+        duration_seconds=video_info.duration)
+
+
+def _write_clipped_frames(masks, fps, onsets, states, raster_paths, headline_blocks, headline_paths,
+                          front_paths, intervals, regions, full, blank, folder):
+    """One clipped caption PNG per output frame, each with its person mask applied."""
+    from bisect import bisect_right
+    from PIL import Image
     previous_index, raster = None, blank
     head, front = blank, blank
     for frame, mask in enumerate(masks):
@@ -648,12 +667,6 @@ def _compose_headline_alpha(source_video, output_path, temp_dir, video_info,
             # been multiplied by the foreground mask and is composited last.
             current = Image.alpha_composite(headline,front)
         current.save(folder / f"caption_{frame:06d}.png","PNG")
-    overlay = temp_dir / "clipped_caption_overlay.mkv"
-    run_ffmpeg("-y","-framerate",f"{fps:g}","-i",str(folder / "caption_%06d.png"),
-        "-frames:v",str(count),"-c:v","png","-pix_fmt","rgba",str(overlay))
-    _compose_normal(source_video,overlay,output_path,render_fps=fps,
-        output_fps=output_fps,opening_fade_seconds=opening_fade_seconds,
-        duration_seconds=video_info.duration)
 
 
 def _behind_intervals(headline_blocks):

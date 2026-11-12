@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
+import os
 import re
 from typing import TYPE_CHECKING, Any
 
@@ -189,6 +190,28 @@ class CaptionPlan:
 _REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 # Installed wheels carry the tracked model files here (setup.py).
 _PACKAGE_MODELS = Path(__file__).resolve().parents[1] / "assets" / "models"
+
+
+def cache_directory(name: str) -> Path | None:
+    """The folder for one persistent result cache, or None when caching is off.
+
+    Caches live under ``MAGIC_HOUR_CACHE_DIR`` (default ``.cache`` in the
+    working directory); ``MAGIC_HOUR_CACHE=off`` turns them off. The frame
+    analysis cache keeps its own ``MAGIC_HOUR_VISION_CACHE_DIR`` setting.
+    """
+    if os.environ.get("MAGIC_HOUR_CACHE", "").lower() in ("off", "0", "false", "no"):
+        return None
+    return Path(os.environ.get("MAGIC_HOUR_CACHE_DIR") or ".cache") / name
+
+
+def source_fingerprint(*modules) -> str:
+    """sha256 of the given modules' source files: a cache made by other code is a miss."""
+    import hashlib
+    import inspect
+    digest = hashlib.sha256()
+    for module in modules:
+        digest.update(Path(inspect.getfile(module)).read_bytes())
+    return digest.hexdigest()
 
 
 def resolve_bundled_reference(reference: str) -> str:
@@ -978,6 +1001,7 @@ class PipelineDiagnostics:
     analysis_cache: dict[str, Any] | None = None
     analysis_bundle: AnalysisBundle | None = None
     speech_plan: CanonicalSpeechPlan | None = None
+    speech_cache_hit: bool = False
     creative_context: CreativeContext | None = None
     creative_plan: Any = None
 
