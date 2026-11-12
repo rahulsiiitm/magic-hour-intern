@@ -217,15 +217,24 @@ def source_fingerprint(*modules) -> str:
 def resolve_bundled_reference(reference: str) -> str:
     """Resolve a relative model/asset path independently of the working directory.
 
-    A relative path that exists from the working directory keeps that meaning;
-    otherwise the copy in this source checkout is used, then a file of the same
-    name in ``assets/models`` (the one home for model files, e.g. the local
-    ``yolo11n-seg.pt``), then the copy an installed wheel carries. Anything
+    A worker's ``MAGIC_HOUR_MODELS_DIR`` (see ``provisioning``) is searched
+    first. Otherwise a relative path that exists from the working directory
+    keeps that meaning, then the copy in this source checkout, then a file of
+    the same name in ``assets/models`` (the one home for model files, e.g. the
+    local ``yolo11n-seg.pt``), then the copy an installed wheel carries. Anything
     else, such as an Ultralytics model name it may download, is returned
     unchanged so the existing fallbacks still apply.
     """
     path = Path(reference)
-    if path.is_absolute() or path.exists():
+    if path.is_absolute():
+        return reference
+    configured = os.environ.get("MAGIC_HOUR_MODELS_DIR")
+    if configured:
+        # "assets/models/x/y.onnx" lives at <dir>/x/y.onnx; bare names at <dir>/<name>.
+        parts = path.parts[2:] if path.parts[:2] == ("assets", "models") else (path.name,)
+        if parts and Path(configured).joinpath(*parts).exists():
+            return str(Path(configured).joinpath(*parts))
+    if path.exists():
         return reference
     for bundled in (_REPOSITORY_ROOT / path, _REPOSITORY_ROOT / "assets" / "models" / path.name,
                     _PACKAGE_MODELS / path.name):

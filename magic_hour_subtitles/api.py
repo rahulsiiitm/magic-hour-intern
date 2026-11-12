@@ -12,7 +12,8 @@ A backend in any language uses three calls, all plain JSON:
   from the same field table the validator uses.
 
 From the command line: ``python -m magic_hour_subtitles.api catalog``,
-``... schema`` and ``... render REQUEST.json [--result RESULT.json]``.
+``... schema`` and ``... render REQUEST.json [--result RESULT.json]``; for
+worker setup, ``... check`` and ``... provision`` (``provisioning``).
 
 ``build_style_and_layout`` is the one place the command line and this API turn
 a video and optional manual settings into the run's style and layout, so the
@@ -157,14 +158,10 @@ def result_schema() -> dict:
 # Catalog
 # ---------------------------------------------------------------------------
 
-def _needs_person_matte(spec) -> bool:
-    card = spec.background_card
-    return card is not None and card.behind
-
-
 def template_catalog() -> dict:
     """template-catalog.v1: what a website can offer on this worker."""
     from ._1_understanding.person_matte import missing_matte_weights
+    from .provisioning import needs_person_matte
     from ._3_creative.style.caption_overrides import ALL_CONTROLS, OVERRIDE_FONTS, supported_overrides
     from ._3_creative.style.template_registry import (
         DRAFT_TEMPLATE_IDS, FINAL_TEMPLATE_IDS, TEMPLATE_CATALOG, _require_template_fonts)
@@ -176,7 +173,7 @@ def template_catalog() -> dict:
             _require_template_fonts(spec)
         except FileNotFoundError as exc:
             unavailable = {"code": "TEMPLATE_UNAVAILABLE", "message": str(exc)}
-        if unavailable is None and _needs_person_matte(spec):
+        if unavailable is None and needs_person_matte(spec):
             missing = missing_matte_weights(spec.background_card.matte_backend)
             if missing:
                 unavailable = {"code": "MODEL_MISSING", "message": f"Missing person-matte weights: {', '.join(missing)}"}
@@ -187,7 +184,7 @@ def template_catalog() -> dict:
             "status": "final" if template_id in FINAL_TEMPLATE_IDS else "draft",
             "revision": spec.version, "looks": looks, "default_look": looks[0] if looks else None,
             "controls": [control for control in ALL_CONTROLS if control in allowed],
-            "needs_person_matte": _needs_person_matte(spec),
+            "needs_person_matte": needs_person_matte(spec),
             "available": unavailable is None, "unavailable": unavailable,
         })
     return {"schema": CATALOG_SCHEMA, "engine_version": __version__, "templates": templates,
@@ -376,6 +373,7 @@ def render(data: Any, *, progress: Callable[[str, int, int], None] | None = None
     from ._1_understanding.person_matte import missing_matte_weights
     from ._3_creative.style.template_registry import resolve_production_template
     from .isolated import PipelineCancelled, PipelineFailed, run_pipeline_isolated
+    from .provisioning import needs_person_matte
     started = time.perf_counter()
     try:
         request = parse_request(data)
@@ -391,7 +389,7 @@ def render(data: Any, *, progress: Callable[[str, int, int], None] | None = None
     except FileNotFoundError as exc:
         return failed("TEMPLATE_UNAVAILABLE", str(exc))
     spec = selection.template
-    if _needs_person_matte(spec):
+    if needs_person_matte(spec):
         missing = missing_matte_weights(spec.background_card.matte_backend)
         if missing:
             return failed("MODEL_MISSING", f"Install the person-matte weights: {', '.join(missing)}")
@@ -448,7 +446,20 @@ def main(argv: list[str] | None = None) -> int:
     run = commands.add_parser("render", help="Run a render-request.v1 file and print render-result.v1.")
     run.add_argument("request", type=Path, help="Request JSON file.")
     run.add_argument("--result", type=Path, help="Also write the result to this file.")
+    commands.add_parser("check", help="Print worker-check.v1: what this worker can render. Exit 1 if not ready.")
+    fetch = commands.add_parser("provision", help="Download missing model weights, then print worker-check.v1.")
+    fetch.add_argument("models", nargs="*", help="Model ids (default: all). See 'check' for the ids.")
     args = parser.parse_args(argv)
+    if args.command in ("check", "provision"):
+        from .provisioning import MODELS, check, provision
+        if args.command == "provision":
+            unknown = sorted(set(args.models) - {m.id for m in MODELS})
+            if unknown:
+                parser.error(f"unknown model ids: {', '.join(unknown)}")
+            provision(args.models or None, log=lambda line: print(line, file=sys.stderr, flush=True))
+        payload = check()
+        print(json.dumps(payload, indent=2))
+        return 0 if payload["ready"] else 1
     if args.command == "catalog":
         payload = template_catalog()
     elif args.command == "schema":

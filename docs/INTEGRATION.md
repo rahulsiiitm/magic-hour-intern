@@ -49,6 +49,7 @@ language needs only these calls:
 | `template_catalog()` | `python -m magic_hour_subtitles.api catalog` | `template-catalog.v1`: every offered template with `status`, `revision`, `looks`, `default_look`, the `controls` users may change, `needs_person_matte`, and `available` (with the reason when this worker cannot run it), plus the `fonts` users may pick |
 | `render(request)` | `python -m magic_hour_subtitles.api render REQUEST.json [--result RESULT.json]` | `render-result.v1` (exit code 0 only when `status` is `ok`) |
 | `request_schema()`, `result_schema()` | `python -m magic_hour_subtitles.api schema request\|result` | JSON Schema, generated from the validator's own field table |
+| `provisioning.check()` | `python -m magic_hour_subtitles.api check` | `worker-check.v1`: GPU, FFmpeg, every model and package, and per template `ready`, `degraded` or `unavailable` with reasons (exit code 0 only when every final template is ready; see [Worker setup](#worker-setup)) |
 
 A request needs four fields; everything else has a default:
 
@@ -249,14 +250,12 @@ color thresholds and remaining acceptance limits.
 
 - Python 3.10+, dependencies from `pyproject.toml`. FFmpeg comes from
   `imageio-ffmpeg`/`static-ffmpeg`.
-- Models: faster-whisper `large-v3-turbo` (downloaded on first use; a missing
-  or failing CUDA runtime falls back to a CPU model), `facebook/wav2vec2-base-960h`
-  at a pinned revision (downloaded on first use), YOLO `yolo11n-seg.pt`, and
-  the tracked YuNet face model. `assets/models/` is the one folder for model
-  files: local weights placed there (git-ignored, e.g. `yolo11n-seg.pt`,
-  `wav2vec2-base-960h`, or Whisper model folders) are resolved by name via
-  `resolve_bundled_reference`; otherwise weights download into cache or working
-  directory on first use. Provision these ahead of time for offline/air-gapped workers.
+- Models: provision them with `python -m magic_hour_subtitles.api provision`
+  (see [Worker setup](#worker-setup)). A missing or failing CUDA runtime makes
+  speech fall back to a CPU model. Local weight files are resolved by name via
+  `resolve_bundled_reference`: `MAGIC_HOUR_MODELS_DIR` first, then
+  `assets/models/` in the checkout (git-ignored, except the tracked YuNet face
+  model).
 - Set `MAGIC_HOUR_TMP_DIR` to specify a dedicated high-capacity scratch directory
   for intermediate subtitle PNG states, MKV concatenation files, and temporary audio
   extraction. If unset, the system default temporary directory is used. Cloud and
@@ -314,6 +313,71 @@ color thresholds and remaining acceptance limits.
 - GPU is optional; the CUDA cache is released after visual analysis
   (`_release_gpu_cache`). ASR and alignment models stay cached per process
   (`functools.lru_cache`), so a long-lived worker keeps them in memory.
+
+### Worker setup
+
+`magic_hour_subtitles/provisioning.py` lists every model weight with its
+source, pinned commit, licence and checksum, and which templates need it.
+
+```bash
+python -m magic_hour_subtitles.api provision   # download what is missing, verify, print the check
+python -m magic_hour_subtitles.api check       # worker-check.v1; exit 1 unless every final template is ready
+```
+
+`provision` takes model ids to fetch only some. Files are verified against
+their sha256 before they are moved into place, so an interrupted or tampered
+download is never installed. Where each weight lives:
+
+| Model | Used for | Needed by | Licence | Home |
+|---|---|---|---|---|
+| `whisper-large-v3-turbo` | speech recognition | every render | MIT | Hugging Face cache |
+| `wav2vec2-base-960h` | word timing | every render | Apache-2.0 | Hugging Face cache |
+| `all-MiniLM-L6-v2` | content classification | every render | Apache-2.0 | Hugging Face cache |
+| `yolo11n-seg` | people and faces | every render | AGPL-3.0 | models folder |
+| `clip-vit-base-patch32` | who is on screen | character colours (Sara, Redline, Pastor) | MIT | Hugging Face cache |
+| `wespeaker-resnet34` | who is speaking | character colours | CC-BY-4.0 | models folder |
+| `birefnet-matting` | subject and person edges | behind-the-speaker templates, Ezra | MIT | models folder |
+| `sam2.1-hiera-tiny` | person tracking | behind-the-speaker templates | Apache-2.0 | models folder |
+
+The Hugging Face cache is `HF_HOME`; the models folder is
+`MAGIC_HOUR_MODELS_DIR` (default `assets/models`). Notes:
+
+- Some models degrade a template instead of failing it: without CLIP or
+  WeSpeaker, Sara, Redline and Pastor render with fewer colours; without
+  BiRefNet, Ezra places around faces only. Each logs a warning. `check`
+  lists such templates as `degraded`, and as `unavailable` when a model, the
+  `sam2`/`onnxruntime`/`timm` package or a font is missing.
+- SAM 2.1 comes from `facebook/sam2.1-hiera-tiny` on Hugging Face (Meta's
+  own download host served an expired certificate on 2026-11-12). It is stored
+  as a half-precision copy, checked by a hash of its tensor values: the
+  weights every verified render used.
+- YOLO11 is AGPL-3.0: a commercial deployment needs an Ultralytics licence
+  or a replacement detector. HQ should decide this before launch.
+
+Template renders never call the LLM planner (Ollama or Gemini): it runs only
+for template-free creative runs, so a worker needs no LLM service or key.
+
+**Speed on your GPU.** `python -m scripts.benchmark.worker_speed --video clip.mp4`
+renders each final template on a clip through the JSON API, once with empty
+caches and once as a restyle (another text colour), and writes a Markdown
+table of seconds and real-time factor to `benchmarks/generated/<date>/worker-speed/`.
+Use a clip like your real traffic; renders run one at a time.
+
+A provisioned worker renders identical frames with the network off: Sara
+(1,030 frames) and Billboard (250 frames) rendered with `HF_HUB_OFFLINE=1`,
+only freshly provisioned weights, no Ollama and no Gemini key matched renders
+from the development machine exactly (2026-11-12).
+
+**Reference container.** The root `Dockerfile` builds a CUDA 12 worker with
+the engine installed as a wheel (so Pastor and Overdrive, whose fonts are
+pending a licence, are reported unavailable). Weights stay on a volume:
+
+```bash
+docker build -t magic-hour-worker .
+docker run --rm -v mh-models:/models magic-hour-worker python -m magic_hour_subtitles.api provision
+docker run --rm --gpus all -v mh-models:/models magic-hour-worker
+docker run --rm --gpus all -v mh-models:/models -v mh-cache:/cache -v "$PWD/jobs:/jobs"     magic-hour-worker python -m magic_hour_subtitles.api render /jobs/request.json
+```
 
 ### Fixed behavior defaults
 
