@@ -23,6 +23,8 @@ MANIFEST_SCHEMA_VERSION = "analysis-manifest.v1"
 CACHE_FORMAT_VERSION = "frame-analysis-npz.v2"
 VISION_ANALYZER_VERSION = "vision-analyzer.v5"
 DEFAULT_CACHE_DIR = Path(".cache/vision_analyses")
+# A sampled analysis of a minute of video is tens of megabytes.
+VISION_CACHE_LIMIT_MB = 4096
 _CACHE_ARTIFACT_PATTERN = re.compile(r"[0-9a-f]{64}\.(?:npz|json)")
 _CACHE_KEY_PATTERN = re.compile(r"[0-9a-f]{64}")
 
@@ -195,11 +197,23 @@ class _ManifestMismatch(ValueError):
 
 
 class AnalysisCache:
-    """Safe local NPZ store for complete ``FrameAnalysis`` replay."""
+    """Safe local NPZ store for complete ``FrameAnalysis`` replay.
+
+    The folder is ``root`` when given (``VisionConfig.cache_dir``, CLI
+    ``--vision-cache-dir``), else ``MAGIC_HOUR_VISION_CACHE_DIR``, else
+    ``vision_analyses`` in the shared cache folder (``cache_directory``:
+    ``MAGIC_HOUR_CACHE_DIR``, default ``.cache``). Without an explicit root,
+    ``MAGIC_HOUR_CACHE=off`` disables it: every load is a miss and nothing is
+    written. After each write the folder is pruned, least recently used first,
+    to ``VISION_CACHE_LIMIT_MB`` (``MAGIC_HOUR_VISION_CACHE_MB``).
+    """
 
     def __init__(self, root: str | Path | None = None) -> None:
-        self.root = Path(root if root is not None else
-                         os.environ.get("MAGIC_HOUR_VISION_CACHE_DIR") or DEFAULT_CACHE_DIR)
+        from magic_hour_subtitles.core.models import cache_directory
+        shared = cache_directory("vision_analyses")
+        configured = root if root is not None else os.environ.get("MAGIC_HOUR_VISION_CACHE_DIR")
+        self.root = Path(configured) if configured else (shared or DEFAULT_CACHE_DIR)
+        self.enabled = root is not None or shared is not None
 
     def data_path(self, key: str) -> Path:
         return self.root / f"{key}.npz"
@@ -240,6 +254,8 @@ class AnalysisCache:
     def load(self, manifest: AnalysisManifest) -> CacheLoadResult:
         started = time.perf_counter()
         path = self.data_path(manifest.key)
+        if not self.enabled:
+            return CacheLoadResult(None, manifest.key, path, 0.0, "cache_disabled")
         if not path.is_file():
             return CacheLoadResult(
                 None, manifest.key, path, time.perf_counter() - started, "not_found"
@@ -267,6 +283,11 @@ class AnalysisCache:
                     self._decode_frame(index, row, payload)
                     for index, row in enumerate(rows)
                 )
+                for touched in (path, self.manifest_path(manifest.key)):
+                    try:
+                        os.utime(touched)  # Recently used entries survive pruning.
+                    except OSError:
+                        pass
                 return CacheLoadResult(
                     frames,
                     manifest.key,
@@ -303,6 +324,8 @@ class AnalysisCache:
     ) -> CacheWriteResult:
         started = time.perf_counter()
         path = self.data_path(manifest.key)
+        if not self.enabled:
+            return CacheWriteResult(path, 0.0)  # Off by choice, not a failure (load reports "cache_disabled").
         temp_path = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
         temp_manifest = self.manifest_path(manifest.key).with_name(
             f".{manifest.key}.{uuid.uuid4().hex}.json.tmp"
@@ -352,6 +375,9 @@ class AnalysisCache:
                 encoding="utf-8",
             )
             os.replace(temp_manifest, self.manifest_path(manifest.key))
+            from magic_hour_subtitles.core.models import cache_limit_bytes, prune_cache_folder
+            prune_cache_folder(self.root, cache_limit_bytes("MAGIC_HOUR_VISION_CACHE_MB", VISION_CACHE_LIMIT_MB),
+                               keep=manifest.key)
             return CacheWriteResult(path, time.perf_counter() - started)
         except Exception as exc:
             for temporary in (temp_path, temp_manifest):

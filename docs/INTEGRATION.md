@@ -314,37 +314,43 @@ color thresholds and remaining acceptance limits.
   packaged. Installing a wheel into a fresh environment and running from outside
   the repository was verified to resolve the packaged fonts, load face detection,
   export a live Sara render, and replay a checkout-sealed plan pixel-identically.
-- Set `VisionConfig(cache_dir=...)`, CLI `--vision-cache-dir`, or
-  `MAGIC_HOUR_VISION_CACHE_DIR` for a worker-owned sampled-vision cache directory,
-  in that precedence order. The unchanged fallback is `.cache/vision_analyses`
-  relative to the process working directory. Storage location does not change
-  cache identity or caption decisions. Cache hits preserve full float precision;
-  older rounded cache entries are missed and can be explicitly purged.
-- **Restyle caches.** A second render of the same video (another template,
-  look, font or colour) reuses work instead of repeating it. It is an ordinary
-  render; nothing changes in the request. Under `MAGIC_HOUR_CACHE_DIR`
-  (default `.cache`, relative to the working directory):
-  - `speech_plans/`: the final timed words (`_2_speech/speech_cache.py`). The key
-    covers the video's bytes, every speech setting (language, transcript or
-    words file contents, models, device), the speech code and the ASR/alignment
-    library versions. A run whose speech fell back from the requested model or
-    device is not stored.
-  - `person_mattes/`: the full-resolution person cut-out of behind-the-speaker
-    templates (`CachedPersonMatte` in `_1_understanding/person_matte.py`). The
-    key covers the video's bytes, frame size and rate, scene cuts, backend,
-    the matte code, weight files and library versions. An entry also records
-    which frames were requested; a render asking for other frames rebuilds the
-    tracking from the start, so its masks equal an uncached render's. The
-    folder is pruned oldest first above `MAGIC_HOUR_MATTE_CACHE_MB` (2048).
+- **Caches.** Every persistent cache lives in one folder, `MAGIC_HOUR_CACHE_DIR`
+  (default `.cache`, relative to the working directory), and
+  `MAGIC_HOUR_CACHE=off` turns them all off. A second render of the same video
+  (another template, look, font or colour) reuses their work; it is an
+  ordinary render and nothing changes in the request.
 
-  `MAGIC_HOUR_CACHE=off` turns both off (the sampled-vision cache has its own
-  setting above). Speech entries are a few kilobytes and are not pruned.
-  Cached and uncached renders give identical frames; delete the folders at any
-  time to reclaim space. Measured on a 4 GB RTX 3050 (2026-11-12): Billboard
-  on `solo_podcast_short` with a new text colour took 24 s instead of 181 s;
-  Sara on the 40 s Tom clip took 86 s instead of 106 s; Skyline after Billboard
-  on the same clip (other frames, so the matte was rebuilt) matched its
-  uncached render frame for frame. A matte entry is about 16 MB per 10 s.
+  | Folder | Holds | Size cap (MB) |
+  |---|---|---|
+  | `vision_analyses/` | sampled frame analysis (`_1_understanding/analysis_cache.py`) | `MAGIC_HOUR_VISION_CACHE_MB` (4096) |
+  | `speech_plans/` | final timed words (`_2_speech/speech_cache.py`) | `MAGIC_HOUR_SPEECH_CACHE_MB` (256) |
+  | `person_mattes/` | full-resolution person cut-out (`CachedPersonMatte`) | `MAGIC_HOUR_MATTE_CACHE_MB` (2048) |
+
+  - Keys cover everything that changes the result: the video's bytes, the
+    settings, the producing code, model weights and library versions. A
+    change is a miss, never a stale hit. Speech that fell back from the
+    requested model or device is not stored.
+  - A matte entry records which frames were requested; a render asking for
+    other frames rebuilds the tracking from the start, so its masks equal an
+    uncached render's.
+  - Above its cap a folder is pruned least recently used first; reuse
+    refreshes an entry. Writes are atomic.
+  - A cache never fails a render. A damaged entry is a miss, and a full disk,
+    an unwritable folder or another worker pruning the same folder are logged
+    while the render completes. Workers may share the folder.
+  - `VisionConfig(cache_dir=...)`, CLI `--vision-cache-dir` or
+    `MAGIC_HOUR_VISION_CACHE_DIR` still move the frame-analysis cache alone,
+    in that precedence order. An explicit `cache_dir` or `--vision-cache-dir`
+    keeps it on even with `MAGIC_HOUR_CACHE=off`. Hits replay full float
+    precision; older rounded entries are missed.
+
+  Cached and uncached renders give identical frames; delete the folders at
+  any time to reclaim space. Measured on a 4 GB RTX 3050 (2026-11-12): Billboard
+  on `solo_podcast_short` took 177 s with empty caches and 19 s again; with a
+  new text colour, 24 s instead of 181 s. Sara on the 40 s Tom clip took 86 s
+  instead of 106 s. Skyline after Billboard on the same clip (other frames, so
+  the matte was rebuilt) matched its uncached render frame for frame. A matte
+  entry is about 16 MB per 10 s of video, a frame analysis about 14 MB.
 - GPU is optional; the CUDA cache is released after visual analysis
   (`_release_gpu_cache`). ASR and alignment models stay cached per process
   (`functools.lru_cache`), so a long-lived worker keeps them in memory.

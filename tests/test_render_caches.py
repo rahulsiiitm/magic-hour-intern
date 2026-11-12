@@ -128,15 +128,75 @@ def test_scene_cuts_are_answered_without_a_model(tmp_path):
     assert _FakeMatte.built == 0
 
 
-def test_the_folder_is_pruned_oldest_first(tmp_path, monkeypatch):
+def test_pruning_removes_whole_entries_oldest_first_and_spares_the_kept_one(tmp_path):
     import os
-    monkeypatch.setenv("MAGIC_HOUR_MATTE_CACHE_MB", str(1500 / 1024 / 1024))
-    for i, name in enumerate(("old", "mid", "new")):
-        path = tmp_path / f"{name}.npz"
-        path.write_bytes(b"x" * 1000)
-        os.utime(path, (i, i))
-    person_matte._prune(tmp_path)
-    assert sorted(p.stem for p in tmp_path.glob("*.npz")) == ["new"]
+    from magic_hour_subtitles.core.models import prune_cache_folder
+    for i, name in enumerate(("old", "mid", "new", "kept")):
+        for suffix in (".npz", ".json"):
+            path = tmp_path / f"{name}{suffix}"
+            path.write_bytes(b"x" * 500)
+            os.utime(path, (i if name != "kept" else -1,) * 2)  # "kept" is the oldest.
+    (tmp_path / ".writing.npz").write_bytes(b"x" * 5000)  # Another worker's temporary.
+    assert prune_cache_folder(tmp_path, 2000, keep="kept") == 2
+    assert sorted(p.name for p in tmp_path.iterdir()) == [
+        ".writing.npz", "kept.json", "kept.npz", "new.json", "new.npz"]
+
+
+def test_pruning_skips_files_that_vanish_or_cannot_be_deleted(tmp_path, monkeypatch):
+    from pathlib import Path
+    from magic_hour_subtitles.core.models import prune_cache_folder
+    for name in ("a", "b"):
+        (tmp_path / f"{name}.npz").write_bytes(b"x" * 100)
+    real_unlink = Path.unlink
+
+    def locked(self, missing_ok=False):
+        if self.name == "a.npz":
+            raise PermissionError("held open by another worker")
+        return real_unlink(self, missing_ok=missing_ok)
+    monkeypatch.setattr(Path, "unlink", locked)
+    prune_cache_folder(tmp_path, 0)  # Must not raise.
+    assert [p.name for p in tmp_path.iterdir()] == ["a.npz"]
+
+
+def test_a_matte_cache_that_cannot_be_stored_never_fails_the_render(tmp_path, monkeypatch, caplog):
+    times = [0., .5]
+    provider = _cached(tmp_path)
+    masks = [provider.mask_at(t) for t in times]
+    monkeypatch.setattr(np, "savez", lambda *a, **k: (_ for _ in ()).throw(OSError("No space left on device")))
+    provider.close()  # Must not raise.
+    assert "not stored" in caplog.text and not list(tmp_path.glob("*.npz")) and not list(tmp_path.glob(".*"))
+    assert all(m is not None for m in masks)
+
+
+def test_a_damaged_matte_entry_falls_back_to_the_live_matte(tmp_path):
+    times = [0., .5, 1.]
+    expected = _run(_cached(tmp_path), times)
+    [entry] = tmp_path.glob("*.npz")
+    data = dict(np.load(entry))
+    del data["m1"]  # The second mask is missing from the stored entry.
+    np.savez(entry, **data)
+    provider = _cached(tmp_path)
+    assert _same(_run(provider, times), expected) and provider.computed
+
+
+def test_a_speech_plan_that_cannot_be_written_is_only_logged(cache, monkeypatch, caplog):
+    import tempfile
+    monkeypatch.setattr(tempfile, "mkstemp", lambda **k: (_ for _ in ()).throw(OSError("read-only")))
+    assert speech_cache.save_speech_plan("k", _plan()) is None
+    assert "Speech cache not stored" in caplog.text
+
+
+def test_the_frame_analysis_cache_follows_the_shared_cache_settings(tmp_path, monkeypatch):
+    from magic_hour_subtitles._1_understanding.analysis_cache import AnalysisCache
+    monkeypatch.delenv("MAGIC_HOUR_VISION_CACHE_DIR", raising=False)
+    monkeypatch.setenv("MAGIC_HOUR_CACHE", "on")
+    monkeypatch.setenv("MAGIC_HOUR_CACHE_DIR", str(tmp_path))
+    assert AnalysisCache().root == tmp_path / "vision_analyses" and AnalysisCache().enabled
+    monkeypatch.setenv("MAGIC_HOUR_VISION_CACHE_DIR", str(tmp_path / "own"))
+    assert AnalysisCache().root == tmp_path / "own"
+    monkeypatch.setenv("MAGIC_HOUR_CACHE", "off")
+    assert not AnalysisCache().enabled
+    assert AnalysisCache(tmp_path / "explicit").enabled  # An explicit folder is a deliberate choice.
 
 
 def test_the_provider_uses_the_live_matte_when_caching_is_off(monkeypatch, tmp_path):

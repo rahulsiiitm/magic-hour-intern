@@ -347,9 +347,11 @@ cannot become empty approvals. Review cache keys isolate older permissive result
 without changing saved-plan versions. Model confidence does not establish
 ownership of every matching-color pixel.
 
-Engine diagnostics use package logging with no library console handler. Vision
-cache storage is configurable through `VisionConfig.cache_dir`, the CLI or
-`MAGIC_HOUR_VISION_CACHE_DIR`; location is excluded from analysis identity.
+Engine diagnostics use package logging with no library console handler. The
+frame-analysis, speech and person-matte caches share `MAGIC_HOUR_CACHE_DIR`
+(see [integration](INTEGRATION.md)); the frame-analysis folder can also be set
+through `VisionConfig.cache_dir`, the CLI or `MAGIC_HOUR_VISION_CACHE_DIR`.
+Location is excluded from analysis identity.
 
 Occupancy failures remain nonfatal and logged. The analysis builder additionally
 reports per-detector errors, preserves healthy evidence, and records identities
