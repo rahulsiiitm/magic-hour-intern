@@ -32,7 +32,7 @@ SHOWCASE = {
     "glow_script": "tom_holland_social_anxiety_01",
     "overdrive": "you_are_not_lazy_motivation_clip",
     "billboard": "youtube_interview_clip",
-    "billboard_classic": "solo_podcast_short",
+    "billboard:classic": "solo_podcast_short",  # template:look
     "skyline": "extreme_sports_adrenaline_montage",
     "horizon": "extreme_sports_adrenaline_montage",
     "eclipse": "spider_man_vs_smart_hulk",
@@ -44,29 +44,31 @@ SHOWCASE = {
 DURATION_TOLERANCE_S = 0.1
 
 
-def render(template: str, clip: str, output_dir: Path, index: int) -> Path:
+def render(entry: str, clip: str, output_dir: Path, index: int) -> Path:
+    template, _, look = entry.partition(":")
     source = INPUTS / f"{clip}.mp4"
     if not source.is_file():
-        raise FileNotFoundError(f"Showcase input for {template} is missing: {source}")
-    output = output_dir / f"{index:02d}_{template}__{clip}.mp4"
+        raise FileNotFoundError(f"Showcase input for {entry} is missing: {source}")
+    output = output_dir / f"{index:02d}_{entry.replace(':', '-')}__{clip}.mp4"
     log = output.with_suffix(".log")
     command = [sys.executable, "-m", "magic_hour_subtitles", str(source),
-               "-o", str(output), "--caption-style-preset", template]
+               "-o", str(output), "--caption-style-preset", template,
+               *(["--template-variant", look] if look else [])]
     with log.open("w", encoding="utf-8") as handle:
         result = subprocess.run(command, cwd=REPO_ROOT, stdin=subprocess.DEVNULL,
                                 stdout=handle, stderr=subprocess.STDOUT)
     if result.returncode != 0 or not output.is_file():
-        raise RuntimeError(f"{template} render failed (exit {result.returncode}); see {log}")
+        raise RuntimeError(f"{entry} render failed (exit {result.returncode}); see {log}")
     expected, actual = get_video_info(source).duration, get_video_info(output).duration
     if abs(expected - actual) > DURATION_TOLERANCE_S:
-        raise RuntimeError(f"{template}: output lasts {actual:.2f}s but the source lasts {expected:.2f}s")
+        raise RuntimeError(f"{entry}: output lasts {actual:.2f}s but the source lasts {expected:.2f}s")
     return output
 
 
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--template", action="append", choices=sorted(SHOWCASE),
-                        help="Template to render (repeatable); default is every template.")
+                        help="Template or template:look to render (repeatable); default is every entry.")
     parser.add_argument("--output", type=Path,
                         default=REPO_ROOT / "benchmarks" / "generated" / date.today().isoformat() / "founder-showcase")
     args = parser.parse_args(argv)

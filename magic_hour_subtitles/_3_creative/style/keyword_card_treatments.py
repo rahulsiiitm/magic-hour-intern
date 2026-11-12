@@ -7,7 +7,7 @@ Templates recreated from VEED renders:
   ``assets/inputs/solo_podcast_short.mp4`` (portrait): each caption block is a
   sequence of one-word cards, lower case with their punctuation, in type on a
   coloured rectangle behind the speaker, each shown at once at its word's onset.
-  ``billboard_classic`` keeps VEED's cards of one or two words (two when the
+  ``BILLBOARD_CLASSIC`` (Billboard's ``classic`` look) keeps VEED's cards of one or two words (two when the
   first is a short lead such as "and", "i'm", "of") and its wipe.
 - ``skyline`` (``SKYLINE``), from VEED's second solo podcast render: no
   card; each block's last one or two words in huge lime condensed capitals

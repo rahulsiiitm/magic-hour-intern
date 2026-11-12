@@ -71,7 +71,6 @@ class CaptionStylePresetTests(unittest.TestCase):
             "overdrive",
             "swatch",
             "caret",
-            "billboard_classic",
         )
         self.assertEqual(tuple(item.value for item in CaptionStylePresetName), expected)
         self.assertEqual(
@@ -122,7 +121,7 @@ class CaptionStylePresetTests(unittest.TestCase):
                 elif name in (CaptionStylePresetName.BILLBOARD, CaptionStylePresetName.SKYLINE,
                               CaptionStylePresetName.HORIZON, CaptionStylePresetName.ECLIPSE,
                               CaptionStylePresetName.OVERDRIVE, CaptionStylePresetName.SWATCH,
-                              CaptionStylePresetName.CARET, CaptionStylePresetName.BILLBOARD_CLASSIC):
+                              CaptionStylePresetName.CARET):
                     # One face; the card or tag layer carries the emphasis.
                     self.assertEqual(style.font_path, style.editorial_font_path)
                     self.assertEqual(style.editorial_scale, 1.00)
@@ -161,8 +160,7 @@ class CaptionStylePresetTests(unittest.TestCase):
             ))
             typography_pairs.add((style.font_path, style.editorial_font_path))
             hero_fonts.add(style.editorial_font_path)
-        # Billboard Classic shares Billboard's style on purpose; only its cards differ.
-        self.assertEqual(len(configurations), len(CaptionStylePresetName) - 1)
+        self.assertEqual(len(configurations), len(CaptionStylePresetName))
         # Typography pairs: each preset has a distinct (body, hero) font path pair
         # except when two presets intentionally share the same physical fonts
         # (e.g. podcast-short variants share a hero script font with creator-story).
@@ -242,8 +240,7 @@ class CaptionStylePresetTests(unittest.TestCase):
                 if name in (CaptionStylePresetName.NORMAL_SUBTITLE, CaptionStylePresetName.BILLBOARD,
                             CaptionStylePresetName.SKYLINE, CaptionStylePresetName.HORIZON,
                             CaptionStylePresetName.ECLIPSE, CaptionStylePresetName.OVERDRIVE,
-                            CaptionStylePresetName.SWATCH,
-                              CaptionStylePresetName.CARET, CaptionStylePresetName.BILLBOARD_CLASSIC):
+                            CaptionStylePresetName.SWATCH, CaptionStylePresetName.CARET):
                     # No hero words: Lime Card repeats its keyword on a card layer instead.
                     self.assertEqual(hero_states, [])
                     bbox = SubtitleRenderer(self.video, style).render(states[-1]).getbbox()

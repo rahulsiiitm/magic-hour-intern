@@ -83,9 +83,9 @@ class CutoutLetterTests(unittest.TestCase):
 
     def test_every_looks_scraps_stay_inside_the_state_bounds(self):
         words = "I'd Say Sort Of More Than A Memory Photographer Comedian Always Home Kids".split()
-        for name, preset in TEMPLATE_CATALOG["swatch"].variants:
-            style = replace(self.style, cutout_letters=preset.cutout_letters,
-                            primary_tracking_em=preset.primary_tracking_em)
+        for name, look in TEMPLATE_CATALOG["swatch"].variants:
+            style = replace(self.style, cutout_letters=look.preset.cutout_letters,
+                            primary_tracking_em=look.preset.primary_tracking_em)
             for i, text in enumerate(words):
                 w = word(text, 640, 360, float(i))
                 x0, y0, x1, y1 = measure_rendered_state_bounds(style, SubtitleState([w], 0., 1.))
@@ -134,8 +134,8 @@ class SwatchVariantTests(unittest.TestCase):
     def test_three_named_looks_with_magazine_the_default(self):
         spec = TEMPLATE_CATALOG["swatch"]
         self.assertEqual([name for name, _ in spec.variants], ["magazine", "chaotic", "swatch-colours"])
-        self.assertIs(spec.variants[0][1], spec.preset)
-        looks = {name: preset.cutout_letters for name, preset in spec.variants}
+        self.assertIs(spec.variants[0][1].preset, spec.preset)
+        looks = {name: look.preset.cutout_letters for name, look in spec.variants}
         self.assertEqual(len({(c.papers, c.tilt_deg) for c in looks.values()}), 3)
         self.assertGreater(looks["chaotic"].tilt_deg, looks["magazine"].tilt_deg)
         self.assertTrue(all(key in FONT_REGISTRY for c in looks.values() for key in c.font_keys))
@@ -146,7 +146,7 @@ class SwatchVariantTests(unittest.TestCase):
         chaotic = resolve_production_template(explicit_template="swatch", variant="chaotic")
         self.assertIs(default.template.preset, TEMPLATE_CATALOG["swatch"].preset)
         self.assertEqual(chaotic.variant, "chaotic")
-        self.assertIs(chaotic.template.preset, dict(TEMPLATE_CATALOG["swatch"].variants)["chaotic"])
+        self.assertIs(chaotic.template.preset, dict(TEMPLATE_CATALOG["swatch"].variants)["chaotic"].preset)
         self.assertEqual(chaotic.template.version, default.template.version)
 
     def test_an_unknown_or_unsupported_variant_fails_naming_the_choices(self):
