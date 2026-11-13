@@ -376,16 +376,29 @@ color thresholds and remaining acceptance limits.
 The engine sets no maximum video length of its own. A request can carry
 `max_video_seconds`: a longer video is refused with `INPUT_TOO_LONG` before
 any model work, so HQ can cap length per template or per plan. Without it,
-`timeout_seconds` is the only guard. Measured on a
-4 GB RTX 3050 (2026-11-12), all growing linearly with video length:
+`timeout_seconds` is the only guard.
 
-| Cost | Measured | A 10-minute video (extrapolated) |
+A real 10-minute render, measured on a 4 GB RTX 3050 with caches off
+(2026-11-13; Sara, 1886x1060, 1,465 words):
+
+| Measure | Result |
+|---|---|
+| Outcome | `ok`, quality gate passed |
+| Wall time | 1,994 s (3.3x the video length): over the default 1,800 s timeout |
+| Peak memory of the job's processes | 7.2 GB |
+| Peak GPU memory | 2.4 GB |
+| Sealed plan file | 96 MB (8,888 caption states) |
+| Export | 189 MB |
+
+So for ordinary templates allow roughly four times the video length as
+`timeout_seconds`, and about 0.7 GB of memory per minute of video. Short-clip
+measurements (2026-11-12), all growing linearly with length:
+
+| Cost | Measured | A 10-minute video |
 |---|---|---|
-| Frame analysis in memory, for the whole job | 230-290 MB per minute of video | about 2.5 GB |
-| Frame-analysis cache entry | 80-110 MB per minute | about 1 GB of the 4 GB cap |
-| Person-matte cache entry, also held in memory until the job ends | about 16 MB per 10 s | about 1 GB of the 2 GB cap |
-| Render time, ordinary templates | Sara: 106 s for a 40 s clip | about 25 minutes |
-| Render time, behind-the-speaker templates | Billboard: 136-177 s for an 8-10 s clip | hours: beyond the default 1800 s timeout |
+| Frame-analysis cache entry | 80-110 MB per minute | about 1 GB of the 4 GB cap (extrapolated) |
+| Person-matte cache entry, also held in memory until the job ends | about 16 MB per 10 s | about 1 GB of the 2 GB cap (extrapolated) |
+| Render time, behind-the-speaker templates | Billboard: 136-177 s for an 8-10 s clip | hours (extrapolated, not run): set `max_video_seconds` for these templates |
 
 - The default cache caps suit one machine. The 4 GB frame-analysis cap holds
   about 45 minutes of video in total, so a fleet that wants restyle hits
