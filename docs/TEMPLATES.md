@@ -1110,7 +1110,10 @@ Billboard: `SKYLINE` is another `BackgroundCardStyle`; preset
   "ONE SHOT", "like the" + "CRAZY ONE?", "has" + "A NEGATIVE", "You" +
   "KNOW", "CONNOTATION." alone. A group holds from its first word's onset
   until the next group's (the block's first from the block start, its last
-  to the block end). Revision 3: when two big words would need a font under
+  to the block end). A group's last word spoken under 0.08 s (two frames,
+  `MIN_WORD_SHOW_SECONDS`) before the next group starts would flash and
+  vanish, so it opens the next group instead (2026-11-13; speech timed "to"
+  10 ms before "me,": "to" + "ME,"); this also applies to Horizon. Revision 3: when two big words would need a font under
   14% of the frame width (`CardLayout.min_font_ratio`), only the last word
   stays big and the other joins the lead-in ("has negative" + "CONNOTATION?":
   10% of the width as two words, 17% as one).
