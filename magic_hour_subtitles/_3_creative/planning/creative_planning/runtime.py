@@ -45,7 +45,8 @@ def review_frames(path, video, plans, states, applied, base, limit=4):
     import cv2
     from PIL import Image
     from ...._5_render.renderer import SubtitleRenderer
-    cap = cv2.VideoCapture(str(path))
+    from magic_hour_subtitles._0_media.frames import open_video_capture
+    cap = open_video_capture(path)
     result, ids = [], []
     renderer = SubtitleRenderer(video, base)
     if not applied:

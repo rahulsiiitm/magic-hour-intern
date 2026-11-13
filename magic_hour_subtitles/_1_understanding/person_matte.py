@@ -154,7 +154,8 @@ class DensePersonMatte:
         if backend not in BACKENDS:
             raise ValueError(f"Unknown person matte backend {backend!r}; expected one of {BACKENDS}")
         self.output_width, self.output_height, self.backend = output_width, output_height, backend
-        self._capture = cv2.VideoCapture(str(source_video))
+        from magic_hour_subtitles._0_media.frames import open_video_capture
+        self._capture = open_video_capture(source_video)
         if not self._capture.isOpened():
             raise RuntimeError(f"Could not open video for the person matte: {source_video}")
         self._frame, self._pending, self._last_request = None, None, float("-inf")
@@ -281,7 +282,9 @@ class DensePersonMatte:
         if self._torch_device.type == "cuda":
             self._birefnet.half()
         import cv2
-        self._frame_budget = 2 * int(self._capture.get(cv2.CAP_PROP_FRAME_COUNT)) + 10
+        # Containers without a frame count (browser recordings) report zero or less.
+        count = int(self._capture.get(cv2.CAP_PROP_FRAME_COUNT))
+        self._frame_budget = 2 * count + 10 if count > 0 else 10_000_000
 
     def _sam2_tensor(self, frame):
         import cv2

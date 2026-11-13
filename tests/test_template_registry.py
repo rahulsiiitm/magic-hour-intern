@@ -160,5 +160,16 @@ def test_every_template_is_fully_wired(template_id):
     assert sum(statuses) == 1, 'declare the template in exactly one status list'
     if template_id in MANUAL_TEMPLATE_IDS:
         assert template_id in SHOWCASE, 'give the template a showcase clip'
+    if spec.variants:
+        from magic_hour_subtitles._3_creative.style.caption_overrides import supported_overrides
+        from magic_hour_subtitles._3_creative.style.template_registry import resolve_production_template
+        names = [name for name, _ in spec.variants]
+        assert len(set(names)) == len(names), 'look names must be unique'
+        default = spec.variants[0][1]
+        assert default.preset is spec.preset and default.background_card in (None, spec.background_card), (
+            'the first look is the template itself')
+        for name in names:
+            look = resolve_production_template(explicit_template=template_id, variant=name).template
+            assert supported_overrides(look) == supported_overrides(spec), "looks share the template's user controls"
     catalog = (Path(__file__).resolve().parents[1] / 'docs' / 'TEMPLATES.md').read_text(encoding='utf-8')
     assert f'| `{template_id}` |' in catalog, 'add the template to the docs/TEMPLATES.md catalog table'

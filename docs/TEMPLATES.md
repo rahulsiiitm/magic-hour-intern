@@ -204,19 +204,38 @@ so a new template is usually a preset plus a spec. In order:
 4. **Status.** Add the id to exactly one of `FINAL_TEMPLATE_IDS`,
    `DRAFT_TEMPLATE_IDS` or `CLI_ONLY_TEMPLATE_IDS`. `MANUAL_TEMPLATE_IDS` and
    the CLI choices follow from these lists.
-5. **New text grammar (only if none fits).** Add `style/<grammar>_treatments.py`,
+5. **Looks (optional).** A variation of the same design is a look, not
+   another template: list `variants=(("name", TemplateLook(preset)), ...)` on
+   the spec, the default first. A look can swap the style preset, the card
+   style (`TemplateLook(preset, background_card=...)`) or both. Billboard and
+   Swatch are the examples.
+6. **New text grammar (only if none fits).** Add `style/<grammar>_treatments.py`,
    a setting on `CaptionTemplateSpec`, and its branches in
    `style/template_adaptation.py`.
-6. **Keyframe motion (optional).** Add a preset to `MOTION_PRESETS` in
+7. **Keyframe motion (optional).** Add a preset to `MOTION_PRESETS` in
    `motion/keyframe_motion.py` and name it in `keyframe_motion`.
-7. **Showcase clip.** Map the id to an `assets/inputs/` clip in
+8. **Showcase clip.** Map the id to an `assets/inputs/` clip in
    `scripts/showcase/run_founder_showcase.py`.
-8. **Docs.** Add a catalog row above and a section for the template.
-9. **Verify.** Add `tests/test_<id>.py`, then run
+9. **Docs.** Add a catalog row above and a section for the template.
+10. **Verify.** Add `tests/test_<id>.py`, then run
    `python -m pytest -q tests/test_template_registry.py` (its
    `test_every_template_is_fully_wired` names any missing step), the
    template smoke (`python -m scripts.diagnostics.template_smoke`, which covers
-   every catalog template automatically) and the full suite.
+   every catalog template automatically) and the full suite. Then render it
+   for real on a GPU machine:
+   `python -m scripts.diagnostics.verify_worker_renders --video clip.mp4 --template <id>`
+   renders the template, each look and every control it allows through the
+   JSON API.
+
+Nothing else needs editing. These follow from the spec and the status lists:
+
+| Follows automatically | From |
+|---|---|
+| CLI `--caption-style-preset` choices and `--template-variant` checking | `TEMPLATE_CATALOG`, `variants` |
+| JSON API catalog entry (`looks`, `controls`, `needs_person_matte`, `available`) and request validation | `api.template_catalog`, `api.parse_request` |
+| Which user controls the template honours | `caption_overrides.supported_overrides`, from the spec's text grammar and card style ([user overrides](#user-overrides)) |
+| Models and fonts the worker check requires for it | `provisioning.check`, from the spec |
+| Sealed plan and replay | the plan stores the resolved style, so replay never looks the template up |
 
 ## Redline production typography, placement and focus
 
@@ -1110,7 +1129,10 @@ Billboard: `SKYLINE` is another `BackgroundCardStyle`; preset
   "ONE SHOT", "like the" + "CRAZY ONE?", "has" + "A NEGATIVE", "You" +
   "KNOW", "CONNOTATION." alone. A group holds from its first word's onset
   until the next group's (the block's first from the block start, its last
-  to the block end). Revision 3: when two big words would need a font under
+  to the block end). A group's last word spoken under 0.08 s (two frames,
+  `MIN_WORD_SHOW_SECONDS`) before the next group starts would flash and
+  vanish, so it opens the next group instead (2026-11-13; speech timed "to"
+  10 ms before "me,": "to" + "ME,"); this also applies to Horizon. Revision 3: when two big words would need a font under
   14% of the frame width (`CardLayout.min_font_ratio`), only the last word
   stays big and the other joins the lead-in ("has negative" + "CONNOTATION?":
   10% of the width as two words, 17% as one).

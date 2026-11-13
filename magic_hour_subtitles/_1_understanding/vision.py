@@ -206,7 +206,8 @@ class VisionAnalyzer:
             else str(requested_device)
         )
         model = YOLO(resolve_bundled_reference(self.config.model_name))
-        capture = cv2.VideoCapture(str(path))
+        from magic_hour_subtitles._0_media.frames import open_video_capture
+        capture = open_video_capture(path)
         if not capture.isOpened():
             del model
             raise RuntimeError(f"Could not open video for visual analysis: {path}")

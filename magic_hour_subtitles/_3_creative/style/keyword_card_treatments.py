@@ -427,7 +427,9 @@ def choose_cards(plans, states, card: BackgroundCardStyle, fits_on_top=None) -> 
     ``fits_on_top(words, end)``: with trailing small lines, big words that
     fail it become a group of their own on the small line, and the next group
     starts after them; with a lead-in above, two big words that fail it leave
-    only the last word big and the other joins the lead-in.
+    only the last word big and the other joins the lead-in. A group's last
+    word that would be replaced within MIN_WORD_SHOW_SECONDS of being spoken
+    opens the next group instead.
     """
     starts = [plan.caption.start for plan in plans] + [float("inf")]
     choices = []
@@ -441,8 +443,18 @@ def choose_cards(plans, states, card: BackgroundCardStyle, fits_on_top=None) -> 
         while index < len(words):
             if card.lead_in is not None:
                 split = trailing_split if card.lead_in.trailing else lead_in_split
-                texts = [w.text for w in words[index:]]
-                count = sum(split(texts))
+                available = len(words) - index
+                while True:
+                    texts = [w.text for w in words[index:index + available]]
+                    count = sum(split(texts))
+                    following = words[index + count] if index + count < len(words) else None
+                    # A group is replaced when the next one starts, so a last word spoken
+                    # just before that would flash for a frame: it opens the next group.
+                    if (count > 1 and following is not None
+                            and following.start - words[index + count - 1].start < MIN_WORD_SHOW_SECONDS):
+                        available = count - 1
+                        continue
+                    break
                 if fits_on_top is not None and card.lead_in.trailing:
                     big = split(texts)[0]
                     if not fits_on_top(words[index:index + big], words[index + count - 1].end):
@@ -555,6 +567,11 @@ def beat_score(words, evidence: BeatEvidence) -> float:
 
 _SENTENCE_END = (".", "?", "!", "…")
 LEAD_IN_GROUP_WORDS = 4
+# Shortest time a group's last word is on screen before the next group replaces
+# it; a later word joins the next group instead ("to" timed 10 ms before "me,").
+# Two frames: across the sealed Skyline and Horizon plans of 2026-11-12, flashes
+# lasted 0.01-0.06 s and ordinary fast speech 0.10 s or more.
+MIN_WORD_SHOW_SECONDS = .08
 
 
 def _group_size(texts: list[str]) -> int:

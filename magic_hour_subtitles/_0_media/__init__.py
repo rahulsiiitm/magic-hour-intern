@@ -9,6 +9,7 @@ from .ffmpeg import (
     get_video_stream_format,
     lacks_audio_stream,
     run_ffmpeg,
+    source_preparation_filters,
     VideoStreamFormat,
 )
 
@@ -21,5 +22,6 @@ __all__ = [
     "get_video_stream_format",
     "lacks_audio_stream",
     "run_ffmpeg",
+    "source_preparation_filters",
     "VideoStreamFormat",
 ]

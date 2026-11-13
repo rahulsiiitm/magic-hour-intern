@@ -29,7 +29,7 @@ from typing import Callable
 from fractions import Fraction
 from math import ceil
 
-from magic_hour_subtitles._0_media.ffmpeg import exact_frame_rate, run_ffmpeg
+from magic_hour_subtitles._0_media.ffmpeg import exact_frame_rate, run_ffmpeg, source_preparation_filters
 from magic_hour_subtitles.core.models import (
     FrameAnalysis,
     OcclusionDecision,
@@ -220,6 +220,7 @@ def compose(
                     "-i", str(source_video),
                     "-map", "0:v:0",
                     "-map", "0:a?",
+                    *(["-vf", ",".join(prepare)] if (prepare := source_preparation_filters(source_video)) else []),
                     *H264_EXPORT_ARGS,
                     *AAC_EXPORT_ARGS,
                     "-map_metadata", "0",
@@ -429,7 +430,7 @@ def _compose_normal(
     # untouched, and text can reveal over the opening just as in the reference.
     source = "[0:v:0]"
     preparation = ""
-    filters = []
+    filters = source_preparation_filters(source_video)
     if render_fps is not None:
         # Fill gaps in screen recordings before applying timed text. Resampling
         # after overlay can move a future subtitle frame back in time.
@@ -539,8 +540,9 @@ def _compose_behind_subject(
         "-i", str(mask_video),
         *(["-i", str(glyph_video)] if glyph_video is not None else []),
         "-filter_complex",
-        (f"[0:v:0]fps={mask_fps:g},split=2[base][foreground];" if glyph_video is not None
-         else "[0:v:0]split=2[base][foreground];")
+        "[0:v:0]" + "".join(f + "," for f in source_preparation_filters(source_video))
+        + (f"fps={mask_fps:g},split=2[base][foreground];" if glyph_video is not None
+           else "split=2[base][foreground];")
         + _text_composite_filter("[base]", "[1:v:0]", "[3:v:0]" if glyph_video is not None else None, "[captioned]") + ";"
         "[captioned]format=gbrp[captioned_rgb];"
         "[foreground]format=gbrp[foreground_rgb];"

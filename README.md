@@ -264,6 +264,14 @@ python -m pytest -q tests/test_scene_accent.py tests/test_speaker_voices.py test
 python -m scripts.diagnostics.check_benchmark_environment
 ```
 
+On a GPU machine, the acceptance run renders every template, look and user
+control through the JSON API and checks the refusals (exit code 0 only when
+all pass):
+
+```powershell
+python -m scripts.diagnostics.verify_worker_renders --video clip.mp4
+```
+
 Ordinary unit tests use deterministic fixtures. Media/integration evaluations
 have explicit input and environment requirements. Keep generated outputs under
 ignored directories; use [the benchmarking guide](docs/BENCHMARKING.md) and current

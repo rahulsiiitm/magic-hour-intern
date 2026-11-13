@@ -19,7 +19,8 @@ class OpenCVFrameDecoder:
     def decode(self, path: str | Path, duration: float) -> tuple[RepresentativeFrame, ...]:
         import cv2
 
-        capture = cv2.VideoCapture(str(path))
+        from magic_hour_subtitles._0_media.frames import open_video_capture
+        capture = open_video_capture(path)
         try:
             if not capture.isOpened():
                 raise OSError("Cannot open video for classification")

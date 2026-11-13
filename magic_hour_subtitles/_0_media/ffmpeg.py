@@ -69,29 +69,91 @@ def get_ffmpeg_version() -> str:
     return match.group(1) if match else "unknown"
 
 
-def get_video_info(video_path: str | Path) -> VideoInfo:
-    """Extract width, height, fps, and duration from a video file.
+def _probe(media_path: str | Path) -> str:
+    """FFmpeg's description of a media file (``ffmpeg -i`` stderr; no ffprobe is bundled)."""
+    result = subprocess.run([get_ffmpeg_exe(), "-i", str(media_path)], stdout=subprocess.PIPE,
+                            stderr=subprocess.PIPE, **_popen_kwargs())
+    return result.stderr.decode(errors="ignore")
 
-    Uses ``ffmpeg -i`` stderr parsing since imageio-ffmpeg does not
-    bundle ffprobe.
+
+def _video_stream_line(stderr: str) -> str:
+    """The first real video stream's description line.
+
+    Sizes and rates are read from this line only: the file name and metadata
+    such as a title ("Shot in 3840x2160, 60 fps") appear earlier in FFmpeg's
+    output and must not be taken for the stream's own values. Cover art
+    (an attached picture) is not the video.
     """
-    exe = get_ffmpeg_exe()
-    result = subprocess.run(
-        [exe, "-i", str(video_path)],
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        **_popen_kwargs(),
-    )
-    stderr = result.stderr.decode(errors="ignore")
+    for line in stderr.splitlines():
+        if re.match(r"\s*Stream #\d+:\d+.*?:\s*Video:", line) and "(attached pic)" not in line:
+            return line
+    raise ValueError("Could not find a video stream in FFmpeg output.")
 
-    width, height = _parse_dimensions(stderr)
-    rotation = _parse_rotation(stderr)
+
+def _stored_video_geometry(stderr: str) -> tuple[int, int, float]:
+    """(width, height, rotation) as stored, before display rotation."""
+    width, height = _parse_dimensions(_video_stream_line(stderr))
+    return width, height, _parse_rotation(stderr)
+
+
+def get_video_info(video_path: str | Path) -> VideoInfo:
+    """Width, height, fps and duration of a video as it is displayed and exported.
+
+    A phone clip stored sideways with a rotation tag reports its upright size.
+    Odd sizes report the even size the export uses (H.264 4:2:0 needs even
+    dimensions; ``source_preparation_filters`` crops the extra row or column).
+    A file without a duration header (browser recordings) is measured by
+    reading its packets.
+    """
+    stderr = _probe(video_path)
+    width, height, rotation = _stored_video_geometry(stderr)
     if round(abs(rotation)) % 180 == 90:
         width, height = height, width
-    fps = _parse_fps(stderr)
-    duration = _precise_media_duration(video_path, _parse_duration(stderr))
+    fps = _parse_fps(_video_stream_line(stderr))
+    try:
+        header_duration = _parse_duration(stderr)
+    except ValueError:
+        header_duration = None
+    duration = _precise_media_duration(video_path, header_duration)
+    if duration is None:
+        duration = _scanned_duration(video_path)
+    return VideoInfo(width=width - width % 2, height=height - height % 2, fps=fps, duration=duration)
 
-    return VideoInfo(width=width, height=height, fps=fps, duration=duration)
+
+def source_preparation_filters(video_path: str | Path) -> list[str]:
+    """FFmpeg filters that turn the decoded source into the exported picture.
+
+    FFmpeg already rotates a tagged source upright, but with an overlay input
+    it also copies the rotation tag to the export, which players would apply
+    a second time; the tag is removed. An odd-sized picture loses its last row
+    or column. An ordinary source needs none, so its export is unchanged.
+    A file FFmpeg cannot describe needs none either: like ``check_has_audio``,
+    this only probes, and the encode that follows reports the real error.
+    """
+    try:
+        width, height, rotation = _stored_video_geometry(_probe(video_path))
+    except ValueError:
+        return []
+    filters = []
+    if abs(rotation) > 1e-6:
+        filters.append("sidedata=mode=delete:type=DISPLAYMATRIX")
+    if width % 2 or height % 2:
+        filters.append("crop=trunc(iw/2)*2:trunc(ih/2)*2:0:0")
+    return filters
+
+
+def _scanned_duration(media_path: str | Path) -> float:
+    """Duration from the last packet time, for containers that declare none."""
+    result = subprocess.run([get_ffmpeg_exe(), "-i", str(media_path), "-map", "0:v:0", "-c", "copy", "-f", "null", "-"],
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, **_popen_kwargs())
+    times = re.findall(r"time=(\d+):(\d+):(\d+(?:\.\d+)?)", result.stderr.decode(errors="ignore"))
+    if not times:
+        raise ValueError("Could not determine video duration from FFmpeg output.")
+    h, m, sec = times[-1]
+    duration = int(h) * 3600 + int(m) * 60 + float(sec)
+    if duration <= 0:
+        raise ValueError("Could not determine video duration from FFmpeg output.")
+    return duration
 
 
 @dataclass(frozen=True)
@@ -132,7 +194,7 @@ def get_media_duration(media_path: str | Path) -> float:
     return _precise_media_duration(media_path, _parse_duration(stderr))
 
 
-def _precise_media_duration(media_path: str | Path, fallback: float) -> float:
+def _precise_media_duration(media_path: str | Path, fallback: float | None) -> float | None:
     """Retain the container end beyond FFmpeg's centisecond display.
 
     PyAV is already used by speech decoding. Metadata-only access is optional;
@@ -266,17 +328,17 @@ def exact_frame_rate(fps: float | Fraction) -> Fraction:
 
 def _parse_rotation(stderr: str) -> float:
     display_matrix = re.search(
-        r"rotation of\s+(-?\d+(?:\.\d+)?)\s+degrees",
+        r"^\s*displaymatrix:\s*rotation of\s+(-?\d+(?:\.\d+)?)\s+degrees",
         stderr,
-        flags=re.IGNORECASE,
+        flags=re.IGNORECASE | re.MULTILINE,
     )
     if display_matrix:
         return float(display_matrix.group(1))
 
     rotate_tag = re.search(
-        r"\brotate\s*:\s*(-?\d+(?:\.\d+)?)",
+        r"^\s*rotate\s*:\s*(-?\d+(?:\.\d+)?)",
         stderr,
-        flags=re.IGNORECASE,
+        flags=re.IGNORECASE | re.MULTILINE,
     )
     return float(rotate_tag.group(1)) if rotate_tag else 0.0
 
@@ -313,7 +375,7 @@ def _parse_video_stream_format(stderr: str) -> VideoStreamFormat:
 
 def _parse_duration(stderr: str) -> float:
     match = re.search(
-        r"Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)", stderr
+        r"^\s*Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)", stderr, flags=re.MULTILINE
     )
     if not match:
         raise ValueError("Could not determine video duration from FFmpeg output.")

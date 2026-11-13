@@ -224,7 +224,8 @@ def sample_visual_intent(path, duration, analyses=None):
                 contrast.append(float(gm.std()))
 
     if not edges:
-        capture = cv2.VideoCapture(str(path))
+        from magic_hour_subtitles._0_media.frames import open_video_capture
+        capture = open_video_capture(path)
         try:
             for fraction in (0.2, 0.5, 0.8):
                 capture.set(cv2.CAP_PROP_POS_MSEC, duration * fraction * 1000)

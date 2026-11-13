@@ -329,6 +329,22 @@ class SkylineTests(unittest.TestCase):
         self.assertEqual(last.visual_style.shadow_alpha, WORDS.lead_in.shadow_alpha)
         self.assertGreater(last.visual_style.shadow_offset, 0)
 
+    def test_a_last_word_spoken_just_before_the_next_group_opens_that_group(self):
+        """Speech timed "to" 10 ms before "me,": it must not flash for a frame as the group is replaced."""
+        from dataclasses import replace
+        texts = ["a", "negative", "connotation", "to", "me,"]
+        timed = plan(texts, step=.3)
+        words = timed.caption.words
+        words[3] = replace(words[3], start=words[4].start - .01, end=words[4].start)
+        _, _, records = cards.plan_keyword_cards([line(texts, 0., 1.8)], [timed], VIDEO, [], self.style, WORDS)
+        self.assertEqual([(r.get("lead"), r["text"]) for r in records],
+                         [("a negative", "CONNOTATION"), ("to", "ME,")])
+        # Ordinary timing keeps VEED's groups of four.
+        _, _, records = cards.plan_keyword_cards([line(texts, 0., 1.8)], [plan(texts, step=.3)], VIDEO, [],
+                                                 self.style, WORDS)
+        self.assertEqual([(r.get("lead"), r["text"]) for r in records],
+                         [("a negative", "CONNOTATION TO"), (None, "ME,")])
+
     def test_groups_of_up_to_four_words_end_with_their_last_one_or_two_big(self):
         texts = ["we", "got", "one", "shot", "like", "the", "crazy", "one?", "wildest", "dreams?", "you", "know"]
         plans = [plan(texts, step=.3)]

@@ -16,7 +16,8 @@ def sample_frames(path, video, analyses=(), limit=8, *, include_intro=False):
     scene_limit = 16
     chosen = scenes if len(scenes) <= scene_limit else [scenes[int(i*len(scenes)/scene_limit)] for i in range(scene_limit)]
     timestamps.update((start+end)/2 for start,end in chosen)
-    cap = cv2.VideoCapture(str(path))
+    from magic_hour_subtitles._0_media.frames import open_video_capture
+    cap = open_video_capture(path)
     samples = []
     try:
         if not cap.isOpened():

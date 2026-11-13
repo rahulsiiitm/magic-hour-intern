@@ -32,6 +32,7 @@ def request(video, **fields):
     ({"extra": 1}, "INVALID_REQUEST", "Unknown request fields: extra"),
     ({"export_srt": "yes"}, "INVALID_REQUEST", "'export_srt' must be boolean"),
     ({"timeout_seconds": 0}, "INVALID_REQUEST", "finite positive"),
+    ({"max_video_seconds": -5}, "INVALID_REQUEST", "'max_video_seconds' must be a finite positive"),
     ({"device": "tpu"}, "INVALID_REQUEST", "one of cuda, cpu"),
     ({"platform": "youtube"}, "INVALID_REQUEST", "one of tiktok, reels, shorts"),
     ({"template": "comic"}, "UNKNOWN_TEMPLATE", "Unknown template 'comic'"),
@@ -154,6 +155,15 @@ def test_request_problems_and_unreadable_video_are_results_too(video):
     assert (result["status"], result["error"]["code"]) == ("failed", "INPUT_UNREADABLE")
 
 
+def test_a_video_longer_than_the_requests_limit_is_refused_before_any_work(video):
+    from magic_hour_subtitles.core.models import VideoInfo
+    with patch("magic_hour_subtitles._0_media.ffmpeg.get_video_info", return_value=VideoInfo(1280, 720, 30., 601.)),          patch("magic_hour_subtitles.isolated.run_pipeline_isolated", side_effect=AssertionError("must not start")):
+        result = api.render(request(video, max_video_seconds=600))
+    assert (result["status"], result["error"]["code"]) == ("failed", "INPUT_TOO_LONG")
+    assert "601.0 s" in result["error"]["message"] and "600 s" in result["error"]["message"]
+    assert api.parse_request(request(video)).max_video_seconds is None  # No limit unless asked.
+
+
 def test_missing_matte_weights_are_reported_before_any_work(video):
     with patch("magic_hour_subtitles._1_understanding.person_matte.missing_matte_weights", return_value=["sam2.1_t.pt"]):
         result = api.render(request(video, template="billboard"))
@@ -194,3 +204,15 @@ def test_a_failed_quality_gate_is_reported_but_still_delivered(video):
         result = api.render(request(video))
     assert result["status"] == "ok" and result["quality"]["passed"] is False
     assert any("Quality gate failed" in w and "1.25" in w and "hello" in w for w in result["warnings"])
+
+
+def test_a_cpu_recovery_decode_after_a_gpu_transcription_is_not_reported_as_a_fallback():
+    from types import SimpleNamespace
+    def summary(primary):
+        provenance = SimpleNamespace(speech_without_words=(), requested_device="cuda", effective_device="cpu",
+                                     primary_device=primary)
+        return api._summary(SimpleNamespace(speech_plan=SimpleNamespace(provenance=provenance), words=[],
+                                            final_checks=None, speech_cache_hit=False, analysis_cache=None))
+    assert summary("cuda")["effective_device"] == "cuda"  # Recovery windows ran on the CPU: a normal run.
+    assert summary("cpu")["effective_device"] == "cpu"    # The main decode fell back: warn.
+    assert summary("")["effective_device"] == "cpu"       # Older provenance without a primary device.

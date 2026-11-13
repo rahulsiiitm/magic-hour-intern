@@ -169,7 +169,8 @@ class ClipCharacterModel:
 def decode_crop_frames(path, timestamps, width=CROP_FRAME_WIDTH):
     """RGB frames at ``width`` for the given timestamps (character crops)."""
     import cv2
-    cap = cv2.VideoCapture(str(path))
+    from magic_hour_subtitles._0_media.frames import open_video_capture
+    cap = open_video_capture(path)
     frames = {}
     try:
         for timestamp in sorted(set(timestamps)):
