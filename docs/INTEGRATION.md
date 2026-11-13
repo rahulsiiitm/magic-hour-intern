@@ -89,7 +89,8 @@ A request needs four fields; everything else has a default:
  "words_file": null,
  "export_srt": true,
  "device": "cuda",
- "timeout_seconds": 1800}
+ "timeout_seconds": 1800,
+ "max_video_seconds": null}
 ```
 
 Calling `render` from Python starts each job in a fresh process (`spawn`),
@@ -124,6 +125,7 @@ carries `status` (`ok`, `failed`, `cancelled`, `timed_out`) and, on failure,
 | `INVALID_OVERRIDE` | Unknown font, malformed colour, or a control the template does not allow |
 | `TEMPLATE_UNAVAILABLE`, `MODEL_MISSING` | This worker lacks a font or model weights the template needs |
 | `INPUT_NOT_FOUND`, `INPUT_UNREADABLE` | The input video is missing or is not readable video |
+| `INPUT_TOO_LONG` | The video is longer than the request's `max_video_seconds` (refused before any model work) |
 | `TIMEOUT`, `CANCELLED` | The job hit `timeout_seconds` or was cancelled |
 | `RENDER_FAILED` | The engine failed; the message carries its error |
 
@@ -371,8 +373,10 @@ color thresholds and remaining acceptance limits.
 
 ### Sizing and limits
 
-The engine sets no maximum video length; `timeout_seconds` is the only guard,
-so HQ should cap upload length for the templates it offers. Measured on a
+The engine sets no maximum video length of its own. A request can carry
+`max_video_seconds`: a longer video is refused with `INPUT_TOO_LONG` before
+any model work, so HQ can cap length per template or per plan. Without it,
+`timeout_seconds` is the only guard. Measured on a
 4 GB RTX 3050 (2026-11-12), all growing linearly with video length:
 
 | Cost | Measured | A 10-minute video (extrapolated) |

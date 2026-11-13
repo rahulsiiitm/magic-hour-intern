@@ -46,6 +46,7 @@ ERROR_CODES = {
     "MODEL_MISSING": "This worker lacks local model weights the template needs.",
     "INPUT_NOT_FOUND": "The input video does not exist.",
     "INPUT_UNREADABLE": "The input video could not be read as video.",
+    "INPUT_TOO_LONG": "The input video is longer than the request's max_video_seconds.",
     "TIMEOUT": "The render exceeded timeout_seconds.",
     "CANCELLED": "The caller cancelled the render.",
     "RENDER_FAILED": "The render failed; the message carries the engine's error.",
@@ -72,6 +73,8 @@ _REQUEST_FIELDS: dict[str, tuple[tuple[str, ...], bool, Any, dict, str]] = {
                "Speech model device; cuda falls back to cpu when unavailable."),
     "timeout_seconds": (("number",), False, DEFAULT_TIMEOUT_SECONDS, {"exclusiveMinimum": 0},
                         "Hard limit for the whole job."),
+    "max_video_seconds": (("number", "null"), False, None, {"exclusiveMinimum": 0},
+                          "Refuse a longer video before any model work; null for no limit."),
 }
 _OVERRIDE_FIELDS = ("font", "highlight_font", "text_color", "highlight_color", "border_color")
 _PY_TYPES = {"string": str, "boolean": bool, "object": dict, "null": type(None)}
@@ -98,6 +101,7 @@ class RenderRequest:
     export_srt: bool
     device: str
     timeout_seconds: float
+    max_video_seconds: float | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -232,8 +236,9 @@ def parse_request(data: Any) -> RenderRequest:
                            f"Field {name!r} must be one of {', '.join(str(e) for e in extra['enum'] if e)}.")
         if isinstance(value, str) and len(value) < extra.get("minLength", 0):
             raise ApiError("INVALID_REQUEST", f"Field {name!r} is too short.")
-        if name == "timeout_seconds" and not (math.isfinite(value) and value > 0):
-            raise ApiError("INVALID_REQUEST", "Field 'timeout_seconds' must be a finite positive number.")
+        if name in ("timeout_seconds", "max_video_seconds") and value is not None and not (
+                math.isfinite(value) and value > 0):
+            raise ApiError("INVALID_REQUEST", f"Field {name!r} must be a finite positive number.")
         values[name] = value
 
     spec = TEMPLATE_CATALOG.get(values["template"])
@@ -263,7 +268,7 @@ def parse_request(data: Any) -> RenderRequest:
         raise ApiError("INVALID_REQUEST", f"words_file not found: {words_file}")
     return RenderRequest(input_video, output_video, values["template"], values["look"], overrides,
                          values["platform"], values["language"], words_file, values["export_srt"],
-                         values["device"], float(values["timeout_seconds"]))
+                         values["device"], float(values["timeout_seconds"]), values["max_video_seconds"])
 
 
 def build_style_and_layout(video_info, *, platform: str | None = None, font_path: str | None = None,
@@ -408,6 +413,9 @@ def render(data: Any, *, progress: Callable[[str, int, int], None] | None = None
         video_info = get_video_info(request.input_video)
     except (OSError, RuntimeError, ValueError) as exc:
         return failed("INPUT_UNREADABLE", str(exc))
+    if request.max_video_seconds is not None and video_info.duration > request.max_video_seconds:
+        return failed("INPUT_TOO_LONG", f"The video lasts {video_info.duration:.1f} s; this request allows "
+                                        f"{request.max_video_seconds:g} s. Trim it or raise max_video_seconds.")
     try:
         config = pipeline_config(request, video_info)
     except ValueError as exc:

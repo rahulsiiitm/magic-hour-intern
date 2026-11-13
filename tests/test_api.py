@@ -32,6 +32,7 @@ def request(video, **fields):
     ({"extra": 1}, "INVALID_REQUEST", "Unknown request fields: extra"),
     ({"export_srt": "yes"}, "INVALID_REQUEST", "'export_srt' must be boolean"),
     ({"timeout_seconds": 0}, "INVALID_REQUEST", "finite positive"),
+    ({"max_video_seconds": -5}, "INVALID_REQUEST", "'max_video_seconds' must be a finite positive"),
     ({"device": "tpu"}, "INVALID_REQUEST", "one of cuda, cpu"),
     ({"platform": "youtube"}, "INVALID_REQUEST", "one of tiktok, reels, shorts"),
     ({"template": "comic"}, "UNKNOWN_TEMPLATE", "Unknown template 'comic'"),
@@ -152,6 +153,15 @@ def test_request_problems_and_unreadable_video_are_results_too(video):
     with patch("magic_hour_subtitles._0_media.ffmpeg.get_video_info", side_effect=RuntimeError("no video stream")):
         result = api.render(request(video))
     assert (result["status"], result["error"]["code"]) == ("failed", "INPUT_UNREADABLE")
+
+
+def test_a_video_longer_than_the_requests_limit_is_refused_before_any_work(video):
+    from magic_hour_subtitles.core.models import VideoInfo
+    with patch("magic_hour_subtitles._0_media.ffmpeg.get_video_info", return_value=VideoInfo(1280, 720, 30., 601.)),          patch("magic_hour_subtitles.isolated.run_pipeline_isolated", side_effect=AssertionError("must not start")):
+        result = api.render(request(video, max_video_seconds=600))
+    assert (result["status"], result["error"]["code"]) == ("failed", "INPUT_TOO_LONG")
+    assert "601.0 s" in result["error"]["message"] and "600 s" in result["error"]["message"]
+    assert api.parse_request(request(video)).max_video_seconds is None  # No limit unless asked.
 
 
 def test_missing_matte_weights_are_reported_before_any_work(video):

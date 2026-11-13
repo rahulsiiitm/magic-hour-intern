@@ -37,6 +37,7 @@ REFUSALS = (
     ({"overrides": {"text_color": "yellow"}}, "INVALID_OVERRIDE"),
     ({"overrides": {"font": "no-such-font"}}, "INVALID_OVERRIDE"),
     ({"input_video": "no-such-video.mp4"}, "INPUT_NOT_FOUND"),
+    ({"max_video_seconds": 0.001}, "INPUT_TOO_LONG"),
     ({"schema": "render-request.v0"}, "INVALID_REQUEST"),
     ({"surprise": 1}, "INVALID_REQUEST"),
 )
