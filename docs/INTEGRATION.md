@@ -21,9 +21,12 @@ The shortest path from a fresh GPU machine to captioned videos in a backend:
    person to look at it (missed speech, a failed quality gate, a CPU fallback).
 5. **Restyle cheaply.** A second render of the same video reuses speech and
    the person matte when the workers share `MAGIC_HOUR_CACHE_DIR`.
-6. **Measure.** Run `scripts/benchmark/worker_speed.py` on a real clip to size
-   timeouts and GPU count.
-7. **Decide** the [open questions](#open-questions-for-hq), especially model
+6. **Accept the worker.** `python -m scripts.diagnostics.verify_worker_renders --video clip.mp4`
+   renders every template, look and user control through the JSON API and
+   checks the refusals; it exits 0 only when all pass ([Worker setup](#worker-setup)).
+7. **Measure.** Run `scripts/benchmark/worker_speed.py` on a real clip to size
+   timeouts and GPU count ([Sizing and limits](#sizing-and-limits)).
+8. **Decide** the [open questions](#open-questions-for-hq), especially model
    and font licences.
 
 ## Current contract
@@ -36,7 +39,7 @@ The shortest path from a fresh GPU machine to captioned videos in a backend:
 | `magic_hour_subtitles.pipeline.run_pipeline(config, *, video_info=None, progress_callback=None, diagnostics_callback=None) -> Path` | In-process Python API; returns the final MP4 path |
 | `magic_hour_subtitles.isolated.run_pipeline_isolated(config, *, timeout_seconds, should_cancel=None, progress_callback=None, diagnostics_summary=None, diagnostics_callback=None, log_callback=None) -> Path` | Same job in a spawned process with a hard timeout and cancellation (see below) |
 | `python -m magic_hour_subtitles INPUT -o OUTPUT [options]` / `magic-hour-subtitles` | CLI; builds the same `PipelineConfig` (`magic_hour_subtitles/cli.py`) |
-| `PipelineConfig(..., creative_plan=<plan.json>)` / `--creative-plan` | Replay a sealed plan with no ASR, alignment, vision or model calls (except the CLI-only behind-the-person templates, which re-run the person matte: [plan replay](ARCHITECTURE.md#plan-authority-and-replay)) |
+| `PipelineConfig(..., creative_plan=<plan.json>)` / `--creative-plan` | Replay a sealed plan with no ASR, alignment, vision or model calls (except the behind-the-person templates, which re-run the person matte: [plan replay](ARCHITECTURE.md#plan-authority-and-replay)) |
 
 A minimal deterministic creative run (no optional local LLM/vision calls):
 
@@ -154,7 +157,17 @@ render).
 
 - **Video:** a local file path. Audio is extracted from the same file; there is
   no separate audio input. Any FFmpeg-decodable container works; VFR sources are
-  exported constant-rate (see [Architecture](ARCHITECTURE.md)).
+  exported constant-rate (see [Architecture](ARCHITECTURE.md)). Uploads that
+  are not a plain upright MP4 are handled, not refused (`tests/test_media_inputs.py`):
+  - A phone clip stored sideways with a rotation tag is analysed and exported
+    upright, with the tag removed (`_0_media/frames.py:open_video_capture`,
+    `ffmpeg.source_preparation_filters`).
+  - An odd width or height loses its last column or row, because H.264 4:2:0
+    needs even sizes: 853x480 exports as 852x480.
+  - A recording with no duration header (browser `MediaRecorder` WebM) is
+    measured by reading its packets.
+  - Size, frame rate, duration and rotation are read from the video stream
+    itself, never from the file name or metadata such as a title.
 - **Transcript:** `transcript_path` is an optional *script* used to correct the
   ASR words and their alignment; ASR and alignment still run.
 - **Timed words:** `timed_words_path` (`--timed-words`) replaces ASR with words
@@ -356,6 +369,30 @@ color thresholds and remaining acceptance limits.
   (`_release_gpu_cache`). ASR and alignment models stay cached per process
   (`functools.lru_cache`), so a long-lived worker keeps them in memory.
 
+### Sizing and limits
+
+The engine sets no maximum video length; `timeout_seconds` is the only guard,
+so HQ should cap upload length for the templates it offers. Measured on a
+4 GB RTX 3050 (2026-11-12), all growing linearly with video length:
+
+| Cost | Measured | A 10-minute video (extrapolated) |
+|---|---|---|
+| Frame analysis in memory, for the whole job | 230-290 MB per minute of video | about 2.5 GB |
+| Frame-analysis cache entry | 80-110 MB per minute | about 1 GB of the 4 GB cap |
+| Person-matte cache entry, also held in memory until the job ends | about 16 MB per 10 s | about 1 GB of the 2 GB cap |
+| Render time, ordinary templates | Sara: 106 s for a 40 s clip | about 25 minutes |
+| Render time, behind-the-speaker templates | Billboard: 136-177 s for an 8-10 s clip | hours: beyond the default 1800 s timeout |
+
+- The default cache caps suit one machine. The 4 GB frame-analysis cap holds
+  about 45 minutes of video in total, so a fleet that wants restyle hits
+  should raise `MAGIC_HOUR_VISION_CACHE_MB` and `MAGIC_HOUR_MATTE_CACHE_MB`.
+- One job per GPU is the verified mode. Each job loads its models in a fresh
+  process, and a behind-the-speaker render used 3.8 GB of a 4 GB card.
+- Six processes sharing one cache folder with caps small enough to force
+  constant pruning produced no errors, wrong entries or leftover temporary
+  files (2026-11-12); on Windows some writes were skipped while another
+  process held the file, which only costs a later recompute.
+
 ### Worker setup
 
 `magic_hour_subtitles/provisioning.py` lists every model weight with its
@@ -398,6 +435,16 @@ The Hugging Face cache is `HF_HOME`; the models folder is
 
 Template renders never call the LLM planner (Ollama or Gemini): it runs only
 for template-free creative runs, so a worker needs no LLM service or key.
+
+**Acceptance run.** `python -m scripts.diagnostics.verify_worker_renders --video clip.mp4`
+reads this worker's catalog and renders, through the JSON API, every offered
+template with its default look, each other look, once with every control it
+allows, and Normal mode. A render passes when the result is `ok`, the quality
+gate passes, the sealed plan exists and the export lasts as long as the
+source. It then sends requests that must be refused and checks their error
+codes. Results are a JSON file and a Markdown table in
+`benchmarks/generated/<date>/worker-renders/`; the exit code is 0 only when
+everything passed. New templates and looks are covered without editing it.
 
 **Speed on your GPU.** `python -m scripts.benchmark.worker_speed --video clip.mp4`
 renders each final template on a clip through the JSON API, once with empty
