@@ -179,7 +179,7 @@ explicitly selected template; contextual model calls do not replace its design.
 | `sara` | IM Fell English; speaker-first character colors, shot color or gold fallback |
 | `ezra` | Left-aligned Fraunces with one isolated big word |
 | `glow_script` | White Inter glow with a Dancing Script hero word |
-| `pastor` | Yellow Gill Sans Ultra Bold Condensed headlines alternating with white support |
+| `pastor` | Yellow Passion One Black headlines alternating with white support |
 | `overdrive` | One wide capital word at a time, difference-blended; intense words fill the frame |
 | `billboard` | Readable lime cards that move opposite the speaker and tuck behind them; look `classic` keeps the original one- or two-word cards with VEED's wipe |
 | `skyline` | Last word(s) in huge lime capitals behind the speaker |
@@ -205,7 +205,7 @@ Each still is one frame of a production CLI render of a dedicated
 | | |
 |---|---|
 | ![Ezra on a portrait podcast](docs/images/template_ezra.jpg) | ![Pastor on a portrait product unboxing](docs/images/template_pastor.jpg) |
-| **Ezra**: left-aligned Fraunces with one isolated big word (`solo_podcast_short`, 9.6 s) | **Pastor**: a yellow Gill Sans Ultra Bold Condensed headline over white support (`asus_product_tech`, 23.6 s) |
+| **Ezra**: left-aligned Fraunces with one isolated big word (`solo_podcast_short`, 9.6 s) | **Pastor**: a yellow headline over white support (`asus_product_tech`, 23.6 s) |
 
 Base designs are accepted. Sara revision 4 color attribution still needs broader
 identity acceptance; its revision 3 typography is retained. Source credits,

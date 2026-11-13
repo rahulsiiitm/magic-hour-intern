@@ -78,14 +78,16 @@ the additional character specimen is measured using the shared typography tools.
 
 ## Licenses and packaging
 
-Chewy and Permanent Marker carry Apache 2.0 licenses. Two faces are proprietary
-Monotype software: Helvetica Now Display ExtraBold (the owner confirmed
-bundling and server-side rendering under their Monotype agreement) and Gill
-Sans Ultra Bold Condensed (Pastor headlines; license **pending**). The
-remaining faces carry OFL 1.1. License files are retained with the assets.
+Chewy and Permanent Marker carry Apache 2.0 licenses. Two faces are proprietary:
+Helvetica Now Display ExtraBold (Monotype; the owner confirmed bundling and
+server-side rendering under their Monotype agreement) and Druk Wide Medium
+(Commercial Type; Overdrive; license **pending**). The remaining faces carry
+OFL 1.1, including Passion One Black (Fontstage, from `google/fonts/ofl/passionone`),
+which replaced the unlicensed Gill Sans Ultra Bold Condensed for Pastor
+headlines on 2026-11-13. License files are retained with the assets.
 
 A family whose README contains `LICENSE STATUS: PENDING` stays in the source
 checkout for development but is left out of the sdist and wheel (`setup.py`,
-`MANIFEST.in`). Today that is Gill Sans, so an installed package cannot run
-Pastor: selecting it raises `FileNotFoundError` naming the missing font. When
+`MANIFEST.in`). Today that is Druk Wide, so an installed package cannot run
+Overdrive: selecting it raises `FileNotFoundError` naming the missing font. When
 the license is in place, record it in that README and remove the marker.

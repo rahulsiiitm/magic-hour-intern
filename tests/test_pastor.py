@@ -239,7 +239,7 @@ def test_identity_fonts_palette_and_redline_speech_grammar():
     template, _, style, layout = fixture()
     redline = TEMPLATE_CATALOG['redline_kinetic']
     assert 'pastor' in FINAL_TEMPLATE_IDS
-    assert FONT_REGISTRY[template.preset.hero_font].family == 'Gill Sans'
+    assert FONT_REGISTRY[template.preset.hero_font].family == 'Passion One'
     assert FONT_REGISTRY[template.preset.primary_font].family == 'Outfit'
     assert style.highlight_color == YELLOW and style.font_color == SOFT and not style.uppercase
     # Clean type: a slight soft shadow, no outline, glow or backing by default.
@@ -280,8 +280,8 @@ def test_about_one_block_in_three_becomes_a_headline():
             assert role.color == (YELLOW if k in p.primary_span else SOFT)
         if p.primary_span:
             assert p.primary_span == (1,) and p.design_intensity in ('HERO', 'ACCENT')
-            # Width-fitted Gill Sans Ultra Bold Condensed keeps even a long
-            # headline ("progress") above the 6.2% portrait support (2026-11-01).
+            # The width-fitted headline face keeps even a long headline
+            # ("progress") above the 6.2% portrait support (2026-11-01).
             assert p.resolved_word_styles[1].scale >= 1.3
         else:
             assert p.design_intensity == 'BASE'
@@ -409,7 +409,7 @@ def test_sealed_plan_replays_without_regrammar(tmp_path):
     path = tmp_path / 'plan.json'
     save_creative_plan(final, path)
     loaded = load_creative_plan(path)
-    assert loaded.template_id == 'pastor' and loaded.template_revision == 6
+    assert loaded.template_id == 'pastor' and loaded.template_revision == 7
     assert any(role.lowercase for c in loaded.captions for role in c.resolved_word_styles)
     with patch('magic_hour_subtitles._3_creative.style.template_registry.TEMPLATE_CATALOG', {}), patch(
             'magic_hour_subtitles._3_creative.style.template_adaptation.adapt_template_plans',
@@ -454,7 +454,8 @@ def test_close_up_fits_exact_minimum_headline_without_shrinking_support():
     from magic_hour_subtitles._3_creative.style.stressed_headline_treatments import (
         compile_stressed_headline_treatments, _fit_close_up_block, _scale_headline)
     template, video, style, layout = fixture(VideoInfo(1886,1060,30,12.))
-    source = replace(plans_for('all of my brothers')[0], primary_span=(3,), dynamic_hero_index=3)
+    # A word whose landscape headline clears the 2:1 minimum (Passion One caps "brothers" at 1.94).
+    source = replace(plans_for('all of my friends')[0], primary_span=(3,), dynamic_hero_index=3)
     plan = compile_stressed_headline_treatments([source], template, style=style, layout=layout, video_info=video)[0]
     engine = LayoutEngine(video,style,layout,composition_policy=template.composition)
     minimum = _scale_headline(plan, 2./plan.resolved_word_styles[3].scale)
@@ -477,7 +478,7 @@ def test_epoch_fits_or_demotes_blocking_headline_before_lower_line(pocket,height
         compile_stressed_headline_treatments, plan_stressed_headline_face_side)
     from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
     template,video,style,layout = fixture(VideoInfo(1886,1060,30,12.))
-    sources = plans_for('all of my brothers', 'we can', 'go now')
+    sources = plans_for('all of my friends', 'we can', 'go now')
     sources[0] = replace(sources[0],primary_span=(3,),dynamic_hero_index=3)
     plans = compile_stressed_headline_treatments(sources,template,style=style,layout=layout,video_info=video)
     engine = LayoutEngine(video,style,layout,composition_policy=template.composition)
@@ -583,11 +584,11 @@ def test_shot_that_cannot_sit_beside_the_face_takes_one_safe_band_not_the_face_l
     assert out[0].primary_span == plans[0].primary_span  # the headline is kept
 
 
-def test_headline_font_is_bundled_gill_sans_ultra_bold_condensed_with_license():
+def test_headline_font_is_bundled_passion_one_black_with_open_license():
     template, *_ = fixture()
     font = FONT_REGISTRY[template.preset.hero_font]
-    assert (font.family, font.license, font.is_alias) == ('Gill Sans', 'Monotype proprietary', False)
-    assert font.path.is_file() and font.path.name == 'GillSansUltraBoldCondensed.ttf'
+    assert (font.family, font.license, font.is_alias) == ('Passion One', 'OFL-1.1', False)
+    assert font.path.is_file() and font.path.name == 'PassionOne-Black.ttf'
     assert (font.path.parent.parent / font.license_file).is_file()
 
 

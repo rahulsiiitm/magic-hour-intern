@@ -321,12 +321,11 @@ color thresholds and remaining acceptance limits.
 - `python -m pip wheel . --no-deps` builds a self-contained wheel:
   `setup.py` copies the fonts with their license files and the YuNet model into
   `magic_hour_subtitles/assets/`, leaving out any family whose README marks its
-  license as pending (currently Gill Sans and Druk Wide, which Pastor and
-  Overdrive need; see
+  license as pending (currently Druk Wide, which Overdrive needs; see
   [FONT_LIBRARY.md](FONT_LIBRARY.md)). The font registry and model lookup use
   that folder when there is no checkout. A template needing an excluded font
-  fails at selection with an explicit error, so Pastor and Overdrive do not run
-  from a wheel until their fonts are licensed. Evaluation media and local weights are never
+  fails at selection with an explicit error, so Overdrive does not run
+  from a wheel until Druk Wide is licensed. Evaluation media and local weights are never
   packaged. Installing a wheel into a fresh environment and running from outside
   the repository was verified to resolve the packaged fonts, load face detection,
   export a live Sara render, and replay a checkout-sealed plan pixel-identically.
@@ -523,8 +522,10 @@ These need HQ's code before an adapter is written; nothing here is implemented.
    concurrency per GPU and retry policy.
 6. **Template exposure.** HQ chooses which templates to expose. Base designs
    are accepted, including Sara revision 4 color attribution (2026-10-29).
-   Pastor and Overdrive need the Gill Sans and Druk Wide licences before an
-   installed wheel can offer them (a checkout carries the fonts).
+   Overdrive needs a Druk Wide licence (Commercial Type) before an installed
+   wheel can offer it (a checkout carries the font). Commercial Type's EULA
+   names no server or video licence and bars use with AI services, so ask
+   info@commercialtype.com for written terms.
 7. **Logging.** HQ can attach a handler to `magic_hour_subtitles`; confirm its
    structured record format and correlation identifiers before writing an adapter.
 8. **Model licences.** `yolo11n-seg` (people and faces, every render) is

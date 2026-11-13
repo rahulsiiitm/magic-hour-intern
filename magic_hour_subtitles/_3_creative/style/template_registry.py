@@ -312,13 +312,13 @@ TEMPLATE_CATALOG["ezra"] = CaptionTemplateSpec(
         provenance=MotionProvenance(source="preset", reasons=("template:ezra",))),
 )
 
-# Final. Revision 5 sets the yellow headlines in Gill Sans Ultra Bold Condensed (Rahul,
-# 2026-10-30) over Outfit Bold support (2026-11-01), headlines on about one block in three and calm
-# spoken fades.
+# Final. Yellow headlines over Outfit Bold support (2026-11-01), headlines on about one block in
+# three and calm spoken fades. Revision 7 (Rahul, 2026-11-13) sets the headlines in Passion One
+# Black (OFL) in place of the unlicensed Gill Sans Ultra Bold Condensed of revisions 5-6.
 TEMPLATE_CATALOG["pastor"] = CaptionTemplateSpec(
     "pastor", CAPTION_STYLE_PRESETS[CaptionStylePresetName.PASTOR], "Pastor",
     # Revision 6 (founder 2026-11-11): one home position kept across cuts.
-    version=6, listed=True, palette_id=PaletteId.PASTOR_YELLOW, max_lines=3,
+    version=7, listed=True, palette_id=PaletteId.PASTOR_YELLOW, max_lines=3,
     # Redline's spoken block boundaries and emphasis cadence.
     release_hanging_words=True, max_block_words=4, weak_boundary_words=SPOKEN_WEAK_BOUNDARY_WORDS,
     emphasis_threshold=7.,

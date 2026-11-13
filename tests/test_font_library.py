@@ -81,8 +81,8 @@ def _load_setup_module():
 def test_packaging_excludes_fonts_with_pending_license():
     setup_module = _load_setup_module()
     pending = setup_module.pending_license_families(FONTS_DIR)
-    assert 'Gill_Sans' in pending
-    assert 'Helvetica_Now_Display' not in pending and 'Inter' not in pending
+    assert 'Druk_Wide' in pending
+    assert 'Helvetica_Now_Display' not in pending and 'Inter' not in pending and 'Passion_One' not in pending
 
 
 def test_template_with_missing_font_fails_clearly(monkeypatch, tmp_path):
@@ -97,12 +97,12 @@ def test_wheel_build_drops_fonts_left_by_an_earlier_build(tmp_path, monkeypatch)
     from setuptools import Distribution
     setup_module = _load_setup_module()
     monkeypatch.setattr(setup_module.build_py, 'run', lambda self: None)  # assets step only
-    stale = tmp_path / 'magic_hour_subtitles' / 'assets' / 'fonts' / 'Gill_Sans' / 'stale.ttf'
+    stale = tmp_path / 'magic_hour_subtitles' / 'assets' / 'fonts' / 'Druk_Wide' / 'stale.ttf'
     stale.parent.mkdir(parents=True)
     stale.write_bytes(b'old build')
     command = setup_module.BuildPyWithAssets(Distribution())
     command.build_lib = str(tmp_path)
     command.run()
     fonts = tmp_path / 'magic_hour_subtitles' / 'assets' / 'fonts'
-    assert not (fonts / 'Gill_Sans').exists()
+    assert not (fonts / 'Druk_Wide').exists()
     assert (fonts / 'Inter').is_dir()

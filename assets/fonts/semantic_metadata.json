@@ -665,18 +665,18 @@
     ],
     "cautions": "Proprietary Commercial Type face (license pending; this copy is web-font only). Capitals display use."
   },
-  "Gill Sans": {
+  "Passion One": {
     "category": "display-sans",
     "tags": [
       "heavy",
-      "condensed",
-      "humanist",
-      "quirky"
+      "rounded",
+      "tight",
+      "poster"
     ],
     "recommended_roles": [
       "KEYWORD"
     ],
-    "cautions": "Proprietary Monotype face (license pending). Ultra Bold Condensed only: headline/keyword use, not body text."
+    "cautions": "Black weight only: headline/keyword use, not body text."
   },
   "Londrina Solid": {
     "category": "display",
