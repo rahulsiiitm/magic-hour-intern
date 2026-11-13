@@ -114,14 +114,6 @@ class FontProfileTests(unittest.TestCase):
                 self.assertIn('LICENSE STATUS: PENDING', provenance)
                 self.assertIn('web font', provenance)
                 continue
-            if key == 'library_gill_sans_gillsansultraboldcondensed':
-                self.assertEqual((font.license, font.family), ('Monotype proprietary', 'Gill Sans'))
-                self.assertFalse(font.is_alias)
-                notice = (FONTS_DIR / font.license_file).read_text(encoding='utf-8')
-                self.assertIn('Monotype', notice)
-                provenance = (font.path.parent / 'README.md').read_text(encoding='utf-8')
-                self.assertIn('LICENSE STATUS', provenance)
-                continue
             self.assertIn(font.license, ('OFL-1.1', 'Apache-2.0'))
             self.assertTrue(font.source)
             self.assertTrue(font.license_file)

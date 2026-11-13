@@ -1890,20 +1890,6 @@
       "sha256": "aa52c98336f7c62e2896fc8b12b56a75d5b476d88a2f104b0980f4f7ce0adfc3"
     },
     {
-      "key": "library_gill_sans_gillsansultraboldcondensed",
-      "path": "Gill_Sans/GillSansUltraBoldCondensed.ttf",
-      "family": "Gill Sans",
-      "display_name": "Gill Sans Ultra Bold Condensed",
-      "weight": 400,
-      "italic": false,
-      "axes": [],
-      "glyph_count": 294,
-      "license": "Monotype proprietary",
-      "license_file": "Gill_Sans/LICENSE.txt",
-      "source": "User-supplied licensed font (license pending); Monotype Typography.",
-      "sha256": "9c96a89a866bcc0b36d1d80f61ebb6ba9251cf9708e0060ac94546be57dbd881"
-    },
-    {
       "key": "library_gloock_gloock_regular",
       "path": "Gloock/Gloock-Regular.ttf",
       "family": "Gloock",
@@ -3587,6 +3573,20 @@
       "license_file": "Outfit/OFL.txt",
       "source": "www.fragtypefoundry.xyz",
       "sha256": "a99279798b78f5f47c5c86e387881532582d04856b4a9f3ac92171cac12567fd"
+    },
+    {
+      "key": "library_passion_one_passionone_black",
+      "path": "Passion_One/PassionOne-Black.ttf",
+      "family": "Passion One",
+      "display_name": "Passion One Black",
+      "weight": 900,
+      "italic": false,
+      "axes": [],
+      "glyph_count": 269,
+      "license": "OFL-1.1",
+      "license_file": "Passion_One/OFL.txt",
+      "source": "github.com/google/fonts (ofl/passionone)",
+      "sha256": "c954dbac8835bf16f938f8d97fe1627d47aa122d60246169ff55cec772949e96"
     },
     {
       "key": "library_permanent_marker_permanentmarker_regular",

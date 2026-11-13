@@ -364,7 +364,7 @@ CAPTION_STYLE_PRESETS[CaptionStylePresetName.GLOW_SCRIPT] = replace(
 )
 
 
-# Pastor: one or two huge Gill Sans Ultra Bold Condensed headline words over short,
+# Pastor: one or two huge Passion One Black headline words over short,
 # quieter Outfit Bold support (roles and rows: style.stressed_headline_treatments). Colors come
 # from PaletteId.PASTOR_YELLOW; a soft black shadow separates bright backgrounds.
 CAPTION_STYLE_PRESETS[CaptionStylePresetName.PASTOR] = replace(
@@ -374,7 +374,7 @@ CAPTION_STYLE_PRESETS[CaptionStylePresetName.PASTOR] = replace(
     # Inter Bold and League Spartan Bold): heavier and narrower, so the larger
     # support reads on busy frames without extra wrapping.
     primary_font="library_outfit_static_outfit_bold",
-    hero_font="library_gill_sans_gillsansultraboldcondensed",
+    hero_font="library_passion_one_passionone_black",
     font_size_multiplier=.9, hero_scale=1., hero_color="#F2E14C",
     uppercase=False, primary_tracking_em=0., highlight_tracking_em=0.,
     word_reveal_duration_ms=40, highlight_reveal_duration_ms=40, hero_reveal_scale_start=1.,

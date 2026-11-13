@@ -197,7 +197,6 @@ All imported faces below were supplied in the local library. Font metadata and l
 | `library_fredoka_static_fredoka_semiexpanded_regular` | `Fredoka/static/Fredoka_SemiExpanded-Regular.ttf` | OFL-1.1 |
 | `library_fredoka_static_fredoka_semiexpanded_semibold` | `Fredoka/static/Fredoka_SemiExpanded-SemiBold.ttf` | OFL-1.1 |
 | `library_gaegu_gaegu_regular` | `Gaegu/Gaegu-Regular.ttf` | OFL-1.1 |
-| `library_gill_sans_gillsansultraboldcondensed` | `Gill_Sans/GillSansUltraBoldCondensed.ttf` | Monotype proprietary |
 | `library_gloock_gloock_regular` | `Gloock/Gloock-Regular.ttf` | OFL-1.1 |
 | `library_great_vibes_greatvibes_regular` | `Great_Vibes/GreatVibes-Regular.ttf` | OFL-1.1 |
 | `library_hachi_maru_pop_hachimarupop_regular` | `Hachi_Maru_Pop/HachiMaruPop-Regular.ttf` | OFL-1.1 |
@@ -314,6 +313,7 @@ All imported faces below were supplied in the local library. Font metadata and l
 | `library_outfit_static_outfit_regular` | `Outfit/static/Outfit-Regular.ttf` | OFL-1.1 |
 | `library_outfit_static_outfit_semibold` | `Outfit/static/Outfit-SemiBold.ttf` | OFL-1.1 |
 | `library_outfit_static_outfit_thin` | `Outfit/static/Outfit-Thin.ttf` | OFL-1.1 |
+| `library_passion_one_passionone_black` | `Passion_One/PassionOne-Black.ttf` | OFL-1.1 |
 | `library_permanent_marker_permanentmarker_regular` | `Permanent_Marker/PermanentMarker-Regular.ttf` | Apache-2.0 |
 | `library_pinyon_script_pinyonscript_regular` | `Pinyon_Script/PinyonScript-Regular.ttf` | OFL-1.1 |
 | `library_playfair_display_playfairdisplay_italic_variablefont_wght` | `Playfair_Display/PlayfairDisplay-Italic-VariableFont_wght.ttf` | OFL-1.1 |
