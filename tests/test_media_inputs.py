@@ -75,7 +75,14 @@ def test_a_sideways_phone_clip_is_analysed_and_exported_upright(tmp_path, uprigh
     sideways = tmp_path / "sideways.mp4"
     run_ffmpeg("-y", "-i", str(upright), "-vf", "transpose=1", "-pix_fmt", "yuv420p", "-c:a", "copy", str(sideways))
     phone = tmp_path / "phone.mp4"
-    run_ffmpeg("-y", "-display_rotation", "90", "-i", str(sideways), "-c", "copy", str(phone))
+    # FFmpeg builds differ in how a stream copy can be given a rotation tag.
+    for tagging in (("-display_rotation", "90", "-i", str(sideways), "-c", "copy"),
+                    ("-i", str(sideways), "-c", "copy", "-metadata:s:v:0", "rotate=270")):
+        run_ffmpeg("-y", *tagging, str(phone))
+        if ffmpeg._parse_rotation(ffmpeg._probe(phone)):
+            break
+    else:
+        pytest.skip("this FFmpeg build cannot write a rotation tag onto a copied stream")
 
     info = get_video_info(phone)
     assert (info.width, info.height) == (180, 320)
@@ -113,3 +120,39 @@ def test_a_recording_without_a_duration_header_is_measured(tmp_path):
     info = get_video_info(recording)
     assert (info.width, info.height) == (320, 180)
     assert info.duration == pytest.approx(1.0, abs=0.15)
+
+
+def test_a_source_is_hashed_once_until_it_changes(tmp_path, monkeypatch):
+    import hashlib
+    import os
+    from magic_hour_subtitles._0_media import identity
+    source = tmp_path / "video.bin"
+    source.write_bytes(b"first")
+    opened = []
+    real_open = type(source).open
+    monkeypatch.setattr(type(source), "open", lambda self, *a, **k: (opened.append(self.name), real_open(self, *a, **k))[1])
+    first = identity.media_sha256(source)
+    assert identity.media_sha256(source) == first == hashlib.sha256(b"first").hexdigest()
+    assert opened.count("video.bin") == 1
+    source.write_bytes(b"second")
+    os.utime(source, ns=(1, 1))  # Same length is still a new file once its time changes.
+    assert identity.media_sha256(source) == hashlib.sha256(b"second").hexdigest()
+
+
+@pytest.mark.parametrize("stream, side_data, expected", [
+    ("640x360", "", []),
+    ("640x360", "      displaymatrix: rotation of -90.00 degrees\n", ["sidedata=mode=delete:type=DISPLAYMATRIX"]),
+    ("853x480", "", ["crop=trunc(iw/2)*2:trunc(ih/2)*2:0:0"]),
+    ("853x481", "      displaymatrix: rotation of 90.00 degrees\n",
+     ["sidedata=mode=delete:type=DISPLAYMATRIX", "crop=trunc(iw/2)*2:trunc(ih/2)*2:0:0"]),
+])
+def test_preparation_and_reported_size_follow_the_probed_stream(monkeypatch, stream, side_data, expected):
+    probe = (PROBE.replace("640x360", stream) + side_data)
+    monkeypatch.setattr(ffmpeg, "_probe", lambda path: probe)
+    monkeypatch.setattr(ffmpeg, "_precise_media_duration", lambda path, fallback: fallback)
+    assert source_preparation_filters("clip.mp4") == expected
+    width, height = (int(n) for n in stream.split("x"))
+    if side_data:
+        width, height = height, width
+    info = get_video_info("clip.mp4")
+    assert (info.width, info.height, info.fps, info.duration) == (width - width % 2, height - height % 2, 30.0, 2.0)
