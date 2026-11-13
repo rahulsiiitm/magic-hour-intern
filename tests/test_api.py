@@ -204,3 +204,15 @@ def test_a_failed_quality_gate_is_reported_but_still_delivered(video):
         result = api.render(request(video))
     assert result["status"] == "ok" and result["quality"]["passed"] is False
     assert any("Quality gate failed" in w and "1.25" in w and "hello" in w for w in result["warnings"])
+
+
+def test_a_cpu_recovery_decode_after_a_gpu_transcription_is_not_reported_as_a_fallback():
+    from types import SimpleNamespace
+    def summary(primary):
+        provenance = SimpleNamespace(speech_without_words=(), requested_device="cuda", effective_device="cpu",
+                                     primary_device=primary)
+        return api._summary(SimpleNamespace(speech_plan=SimpleNamespace(provenance=provenance), words=[],
+                                            final_checks=None, speech_cache_hit=False, analysis_cache=None))
+    assert summary("cuda")["effective_device"] == "cuda"  # Recovery windows ran on the CPU: a normal run.
+    assert summary("cpu")["effective_device"] == "cpu"    # The main decode fell back: warn.
+    assert summary("")["effective_device"] == "cpu"       # Older provenance without a primary device.

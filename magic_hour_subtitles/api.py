@@ -359,7 +359,9 @@ def _summary(diagnostics) -> dict:
         "words": len(diagnostics.words),
         "speech_without_words": [list(span) for span in (provenance.speech_without_words if provenance else ())],
         "requested_device": provenance.requested_device if provenance else None,
-        "effective_device": provenance.effective_device if provenance else None,
+        # The main decode's device: recovery windows always re-decode on the CPU,
+        # which is part of a normal run and not a fallback.
+        "effective_device": (provenance.primary_device or provenance.effective_device) if provenance else None,
         "quality": None if diagnostics.final_checks is None else {
             "passed": not (diagnostics.final_checks["outside_frame"] or diagnostics.final_checks["unshown_words"]),
             "outside_frame": diagnostics.final_checks["outside_frame"],
