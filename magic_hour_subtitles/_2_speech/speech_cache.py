@@ -86,7 +86,10 @@ def load_speech_plan(key: str):
     try:
         plan = _plan_from_json(json.loads(path.read_text(encoding="utf-8")))
     except (OSError, ValueError, KeyError, TypeError):
-        path.unlink(missing_ok=True)  # Unreadable entries are rebuilt, never trusted.
+        try:
+            path.unlink(missing_ok=True)  # Unreadable entries are rebuilt, never trusted.
+        except OSError:
+            pass  # Held open by another worker (Windows); it stays a miss here.
         return None
     try:
         os.utime(path)  # Recently used entries survive pruning.
@@ -119,7 +122,7 @@ def save_speech_plan(key: str, plan) -> Path | None:
         finally:
             Path(temporary).unlink(missing_ok=True)
         prune_cache_folder(folder, cache_limit_bytes("MAGIC_HOUR_SPEECH_CACHE_MB", SPEECH_CACHE_LIMIT_MB), keep=key)
-    except OSError as exc:
+    except (OSError, ValueError) as exc:  # ValueError: a malformed MAGIC_HOUR_SPEECH_CACHE_MB.
         import logging
         logging.getLogger(__name__).warning("Speech cache not stored (%s); the next render transcribes again.", exc)
         return None

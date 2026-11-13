@@ -203,3 +203,17 @@ def test_the_provider_uses_the_live_matte_when_caching_is_off(monkeypatch, tmp_p
     monkeypatch.setattr(person_matte, "DensePersonMatte", lambda *a, **k: ("live", k["backend"]))
     assert person_matte.person_matte_provider(tmp_path / "v.mp4", output_width=4, output_height=4,
                                               backend="yolo") == ("live", "yolo")
+
+
+def test_a_locked_unreadable_speech_entry_and_a_malformed_size_never_fail_the_render(cache, monkeypatch, caplog):
+    from pathlib import Path
+    (cache / "speech_plans").mkdir(parents=True)
+    (cache / "speech_plans" / "bad.json").write_text("{not json")
+    monkeypatch.setattr(Path, "unlink", lambda self, missing_ok=False: (_ for _ in ()).throw(PermissionError("in use")))
+    assert speech_cache.load_speech_plan("bad") is None  # Held open by another worker: a miss, not an error.
+    monkeypatch.undo()
+    monkeypatch.setenv("MAGIC_HOUR_CACHE", "on")
+    monkeypatch.setenv("MAGIC_HOUR_CACHE_DIR", str(cache))
+    monkeypatch.setenv("MAGIC_HOUR_SPEECH_CACHE_MB", "plenty")
+    assert speech_cache.save_speech_plan("k", _plan()) is None
+    assert "Speech cache not stored" in caplog.text
