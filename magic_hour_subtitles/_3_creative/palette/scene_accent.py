@@ -87,7 +87,8 @@ def decode_shot_frames(path, shots, analyses=(), *, block_times=()):
     without analysed frames are sampled evenly with no mask or analysis (None).
     """
     import cv2
-    cap = cv2.VideoCapture(str(path))
+    from magic_hour_subtitles._0_media.frames import open_video_capture
+    cap = open_video_capture(path)
     if not cap.isOpened():
         raise ValueError(f"Cannot decode frames for scene accent: {path}")
     frames, masks, used = [], [], []

@@ -37,7 +37,8 @@ def subject_masks(video_path, timestamps, width) -> dict[float, np.ndarray]:
     weights = Path(resolve_bundled_reference(BIREFNET_DIR))
     if not weights.exists():
         raise FileNotFoundError(f"Subject masks need local weights at assets/models/{BIREFNET_DIR}")
-    capture = cv2.VideoCapture(str(video_path))
+    from magic_hour_subtitles._0_media.frames import open_video_capture
+    capture = open_video_capture(video_path)
     if not capture.isOpened():
         raise ValueError(f"Cannot decode frames for subject masks: {video_path}")
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
