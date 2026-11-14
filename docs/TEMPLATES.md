@@ -22,7 +22,7 @@ language model designs captions. See
 | `horizon` | VEED pale-yellow serif recreation: each group's first word or two in big Gloock hanging from the picture's top edge (into the letterbox bar above it) behind the people in the shot, the rest in small Gloock centred under the picture | Final (Rahul's lineup, 2026-11-06); founder review against the VEED export pending |
 | `swatch` | Original design: ransom-note letters, each cut from a different magazine (mixed faces, cases and paper scraps), centred rows beside the face; looks `magazine` (default), `chaotic`, `swatch-colours` | Final: revision 2 ransom-note letters (founder 2026-11-11; Rahul picked the "magazine" mockup) |
 | `caret` | VEED typing recreation: Normal's sizes in Bricolage Grotesque, placed beside the face like Sara, typing on letter by letter with no bar (revision 2), word weights alternating | Final (Rahul, 2026-11-10); revision 2 removes VEED's moving bar (founder 2026-11-11: too distracting) |
-| `spotlight` | Karaoke pill: up to three Montserrat ExtraBold capitals beside the speaker's face, the whole block shown with a violet pill behind the spoken word | Final (Rahul, 2026-11-14); founder review pending |
+| `spotlight` | Karaoke pill: up to three Montserrat ExtraBold capitals beside the speaker's face, the whole block shown with a violet pill behind the spoken word | Final (Rahul, 2026-11-14); revision 2 (2026-11-15) wraps rows inside the portrait inset and raises landscape text; founder review pending |
 | `eclipse` | Fan-edit recreation: small white condensed capitals low on the frame; only short phrases become huge white capitals across the speaker's forehead, words grey until spoken | Draft: founder review against the reference pending |
 
 Status vocabulary: **stable** describes the established conventional mode;
@@ -1333,10 +1333,14 @@ Hormozi families; OpusClip's 2026 clip study). Spec `spotlight`; preset
 (`style/karaoke_pill.py`); `--caption-style-preset spotlight`.
 
 - Font: Montserrat ExtraBold (OFL, bundled), white capitals, Normal's shadow
-  plus the bright-backdrop shadow. 5.2% of the frame height in portrait, 7.2%
-  in landscape.
-- Blocks: up to three words and 18 characters, so blocks are not shrunk to
-  fit and keep one size; at most two balanced rows.
+  plus the bright-backdrop shadow. 5.2% of the frame height in portrait, 8.5%
+  in landscape (revision 2; was 7.2%).
+- Blocks: up to three words and 18 characters in at most two balanced rows of
+  up to 68% of the frame width. That fits the portrait design inset (15% a
+  side), so a block that falls back below the face wraps into two rows rather
+  than being shrunk (revision 2; revision 1's 88% rows shrank those blocks to
+  about 0.77). A single word too long for the column, such as "CONNOTATION?",
+  is still scaled down to fit.
 - Placement: the shared face-side policy (`face_side_placement`,
   `portrait_person_rescue`, as Sara, Swatch and Caret) puts each block beside
   the speaker's face and keeps the body clear in portrait. `--face-side-policy

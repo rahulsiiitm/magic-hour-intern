@@ -552,12 +552,14 @@ TEMPLATE_CATALOG["caret"] = replace(
 # --face-side-policy classic keeps the lower reading line.
 TEMPLATE_CATALOG["spotlight"] = replace(
     TEMPLATE_CATALOG["normal-subtitle"], template_id="spotlight",
-    preset=CAPTION_STYLE_PRESETS[CaptionStylePresetName.SPOTLIGHT], label="Spotlight", version=1, listed=True,
+    preset=CAPTION_STYLE_PRESETS[CaptionStylePresetName.SPOTLIGHT], label="Spotlight", version=2, listed=True,
     max_lines=2, default_placement=PlacementPolicyType.MIDDLE_CENTER_SAFE,
     preferred_regions=("middle-center", "bottom-center"),
-    # Short blocks keep one size: longer ones would be shrunk to fit their rows.
-    font_height_ratio=.052, landscape_font_height_ratio=.072,
-    clause_char_limits=(0, 18), max_block_words=3, balanced_row_width_ratio=.88,
+    # Short blocks keep one size. Revision 2: rows wrap at 68% of the width, inside
+    # the portrait design inset (15% a side), so a block that falls below the face
+    # wraps into two rows instead of being shrunk; landscape text 8.5% (was 7.2%).
+    font_height_ratio=.052, landscape_font_height_ratio=.085,
+    clause_char_limits=(0, 18), max_block_words=3, balanced_row_width_ratio=.68,
     # Room between words for the pill's padding on both sides.
     composition=CaptionCompositionPolicy(word_spacing_multiplier=1.6),
     reading_line_placement=True, reading_line_anchor=("center", .70), hold_gap_seconds=.6,
