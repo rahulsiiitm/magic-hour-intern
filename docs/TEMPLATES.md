@@ -12,7 +12,7 @@ for model routing and the expected diagnostics.
 | ID | Grammar | Status |
 |---|---|---|
 | `normal-subtitle` | Restrained body typography in bundled Inter SemiBold at fixed phone-readable sizes (5% portrait / 6.7% landscape, version 2); conventional safe placement | Stable: conventional Normal mode |
-| `redline_kinetic` | Subject-aware placement, kinetic support/hero treatment and red accent | Final: revision 8 rechecked against founder review clips and accepted (2026-10-20) |
+| `redline_kinetic` | Subject-aware placement, kinetic support/hero treatment and red accent | Final: revision 9 (2026-11-14) takes character colours only, no shot colours, on revision 8 accepted (2026-10-20) |
 | `sara` | tscaps Sara recreation: IM Fell English with character/scene accents, crisp drop shadow, balanced rows, per-word fade | Final: revision 5 adds accent color variety (2026-11-09) to revision 4's color attribution and portrait person rescue, accepted (2026-10-29) on hotel tour, Spirited Away, ASUS, solo podcast and dying-father clips |
 | `ezra` | tscaps Ezra recreation: left-aligned Fraunces lines around one isolated big Fraunces word (one font family); landscape face-side composition | Final: founder readability recommendations addressed and accepted (2026-10-20) |
 | `glow_script` | VEED glow + script word recreation: white Inter Bold line with black halo bloom and legible Dancing Script Bold hero word | Final: revision 2 Dancing Script typography accepted and finalized |
@@ -57,7 +57,7 @@ took Sara's colors by setting `scene_accent=True, character_colors=True`.
 
 | Concern | Setting | Owner module | Used by |
 |---|---|---|---|
-| Character/scene accent color | `scene_accent`, `character_colors`, `scene_accent_band`, `scene_accent_variety` (Sara) | `palette/scene_accent.py`, `palette/character_colors.py` | Sara, Pastor, Redline |
+| Character/scene accent color | `scene_accent`, `character_colors`, `scene_accent_band`, `scene_accent_variety` (Sara), `scene_accent_shot_colors` (off for Redline) | `palette/scene_accent.py`, `palette/character_colors.py` | Sara, Pastor, Redline |
 | Accent by spoken stress | `acoustic_phrase_stress` | `semantics/acoustic_phrase_stress.py` | Redline, Pastor |
 | Face-side placement | `face_side_placement`, `portrait_person_rescue` | `placement/placement.py` ([placement settings](PLACEMENT.md#template-placement-settings)) | Redline, Sara, Swatch (rescue also Glow Script) |
 | Reading line | `reading_line_placement`, `reading_line_anchor`, `hold_position_per_shot`, `hold_position_across_cuts`, `reading_line_bottom_inset`, `focus_placement`, `person_head_avoidance`, `portrait_full_safe_width` | `placement/placement.py`, `style/template_adaptation.py` | Sara Classic, Ezra, Glow Script, Pastor |
@@ -250,9 +250,11 @@ Reproduce current windows with `scripts/benchmark/evaluate_template_windows.py`.
 **Typography.** Genuine bundled Helvetica Now Display ExtraBold (800) for every
 word; support/key contrast comes from size and white/red color, not font
 substitution, synthetic bold or stretching. The landing words take Sara's
-character/scene accent (`scene_accent`, `character_colors`; founder
+character accent (`scene_accent`, `character_colors`; founder
 2026-10-31: Hulk's words green), with red `#FD060A` as the fallback; support
-stays white. Character colors also label voices and split blocks at speaker
+stays white. Revision 9 turns shot colours off (`scene_accent_shot_colors=False`):
+the founder read orange shot accents next to red fallbacks on the Hulk clip as
+a bug (2026-11-11), so every accent is now red or its speaker's colour. Character colors also label voices and split blocks at speaker
 turns. Base size is 1.45x the profile size. Accent/hero relative scales 1.9/2.6,
 hero support .90, landscape group-width cap 38%. Long support rows may regroup
 into at most three measured rows before uniform shrinking, retaining at least

@@ -284,8 +284,11 @@ def _block_shot(plan, shots):
 
 
 def apply_scene_accents(plans, shots, shot_frames, authored, shot_masks=None, block_characters=None,
-                        band=CAPTION_BAND, vary_repeats=False):
+                        band=CAPTION_BAND, vary_repeats=False, shot_colors=True):
     """Recolor each block's authored-accent words: character, then shot, then authored.
+
+    With ``shot_colors`` False, only characters recolor: a block without a
+    character color keeps the authored accent instead of the shot's.
 
     With ``vary_repeats``, a shot color that repeats the hue of the last shown
     color (the authored accent does not count) takes the shot's next readable
@@ -304,6 +307,8 @@ def apply_scene_accents(plans, shots, shot_frames, authored, shot_masks=None, bl
         shot = _block_shot(plan, shots) if shots else None
         accent, reason = resolved[shot] if shot is not None else (authored, dict(source="fallback",
                                                                                  reason="no shots"))
+        if not shot_colors:
+            accent, reason = authored, dict(source="fallback", reason="template takes character colors only")
         if person is not None and person["hue"] is not None and shot is not None and shot_frames[shot]:
             spoken, measured, readable = _readable_accent(person["hue"], _backdrop_luma(shot_frames[shot], band))
             if readable:
