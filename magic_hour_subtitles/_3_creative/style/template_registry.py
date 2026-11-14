@@ -7,6 +7,7 @@ from dataclasses import dataclass, replace
 from .caption_style_presets import (CaptionStylePresetName, CaptionStylePreset, CAPTION_STYLE_PRESETS, SWATCH_VARIANTS)
 from .keyword_card_treatments import (BILLBOARD, BILLBOARD_CLASSIC, ECLIPSE, HORIZON, OVERDRIVE, SKYLINE,
                                       BackgroundCardStyle)
+from .karaoke_pill import KaraokePill
 from .typing_reveal import TypingReveal
 from magic_hour_subtitles._4_layout.caption_composition import CaptionCompositionPolicy
 from ..palette.palette_registry import PaletteId
@@ -173,6 +174,8 @@ class CaptionTemplateSpec:
     background_card: BackgroundCardStyle | None = None
     # Letter-by-letter typing (style.typing_reveal).
     typing_reveal: TypingReveal | None = None
+    # Whole block shown with a pill behind the spoken word (style.karaoke_pill).
+    karaoke_pill: KaraokePill | None = None
     # Black glow and stronger shadow on blocks over bright backgrounds
     # (readability.apply_bright_backdrop_shadow), for white text without a
     # heavy authored shadow. False keeps the authored look (Redline's heavy
@@ -220,7 +223,7 @@ SPOKEN_WEAK_BOUNDARY_WORDS = ("will", "would", "can", "could", "should", "must",
 # Product status (docs/TEMPLATES.md). Final templates are the decided product
 # set; drafts stay selectable for experimentation and may change freely.
 FINAL_TEMPLATE_IDS = ("redline_kinetic", "sara", "ezra", "glow_script", "pastor", "overdrive",
-                      "billboard", "skyline", "horizon", "swatch", "caret")
+                      "billboard", "skyline", "horizon", "swatch", "caret", "spotlight")
 DRAFT_TEMPLATE_IDS = ("eclipse",)
 
 TEMPLATE_CATALOG = {
@@ -536,6 +539,26 @@ TEMPLATE_CATALOG["caret"] = replace(
     # No accent words; setting it resolves the per-word styles the face-side row fitter measures.
     emphasis_threshold=float("inf"), face_side_placement=True, portrait_person_rescue=True,
     typing_reveal=TypingReveal("library_bricolage_grotesque_static_bricolagegrotesque_14pt_bold"))
+
+# Original design: the market's most used caption style (word-by-word bold
+# sans with the spoken word highlighted). The whole block sits beside the
+# speaker's face (shared face-side policy, as Sara, Swatch and Caret) and a
+# violet pill moves behind each word as it is spoken (style.karaoke_pill).
+# --face-side-policy classic keeps the lower reading line.
+TEMPLATE_CATALOG["spotlight"] = replace(
+    TEMPLATE_CATALOG["normal-subtitle"], template_id="spotlight",
+    preset=CAPTION_STYLE_PRESETS[CaptionStylePresetName.SPOTLIGHT], label="Spotlight", version=1, listed=True,
+    max_lines=2, default_placement=PlacementPolicyType.MIDDLE_CENTER_SAFE,
+    preferred_regions=("middle-center", "bottom-center"),
+    # Short blocks keep one size: longer ones would be shrunk to fit their rows.
+    font_height_ratio=.052, landscape_font_height_ratio=.072,
+    clause_char_limits=(0, 18), max_block_words=3, balanced_row_width_ratio=.88,
+    # Room between words for the pill's padding on both sides.
+    composition=CaptionCompositionPolicy(word_spacing_multiplier=1.6),
+    reading_line_placement=True, reading_line_anchor=("center", .70), hold_gap_seconds=.6,
+    face_side_placement=True, portrait_person_rescue=True,
+    emphasis_threshold=float("inf"), bright_backdrop_shadow=True, frame_exact_export=True,
+    karaoke_pill=KaraokePill("#7C4DFF"))
 
 FALLBACK_TEMPLATE_ID = "normal-subtitle"
 

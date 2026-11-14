@@ -20,9 +20,9 @@ any template can reuse a behavior by turning its setting on:
 
 | Setting | Behavior | Used by |
 |---|---|---|
-| `face_side_placement` | The shared face-side planner (`PlacementPlanner.plan_fixed_face_side`, described below) places each whole block beside the speaker's face | Redline, Sara |
-| `portrait_person_rescue` | Portrait face-side search keeps the body clear and may use the full safe height | Sara, Glow Script |
-| `reading_line_placement` | One centered reading line that moves only for verified conflicts (`plan_reading_line`) | Sara Classic, Ezra, Glow Script, Pastor, Overdrive, behind-the-person experiments |
+| `face_side_placement` | The shared face-side planner (`PlacementPlanner.plan_fixed_face_side`, described below) places each whole block beside the speaker's face | Redline, Sara, Swatch, Caret, Spotlight |
+| `portrait_person_rescue` | Portrait face-side search keeps the body clear and may use the full safe height | Sara, Glow Script, Swatch, Caret, Spotlight |
+| `reading_line_placement` | One centered reading line that moves only for verified conflicts (`plan_reading_line`) | Sara Classic, Spotlight Classic, Ezra, Glow Script, Pastor, Overdrive, behind-the-person experiments |
 | `reading_line_pinned` | The reading line never moves: no face or occupancy conflict shifts a block (`plan_reading_line(pinned=True)`) | Overdrive |
 | `hold_position_per_shot` | The reading line holds one start per shot and keeps nearby starts identical ([held reading line](#held-reading-line)) | Pastor, Ezra |
 | `reading_line_bottom_inset` | Minimum bottom inset for the reading line, with each block's visible ink below its box kept above it | Pastor, Ezra |
@@ -41,7 +41,9 @@ blocks to the pocket before placement (Redline's subject pockets in
 `style/balanced_row_treatments.py`, for templates with
 `balanced_row_width_ratio`). A template with both face-side and reading-line
 placement (Sara) uses face-side by default; `--face-side-policy classic`
-(`PipelineConfig.face_side_policy`) keeps its reading line. On a placement
+(`PipelineConfig.face_side_policy`) keeps its reading line. Spotlight works
+the same way: face-side by default, `classic` keeps its reading line centred
+at 70% of the height. On a placement
 error, face-side templates hold a lower-center fallback marked degraded.
 Redline keeps its own recovery: its grammar refits each block for the lower
 band from its authored sizes. Forcing failures on the seven template windows

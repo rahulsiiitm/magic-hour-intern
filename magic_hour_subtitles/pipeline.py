@@ -1066,6 +1066,10 @@ def _plan_and_approve_layout(run: _PipelineRun) -> None:
             from magic_hour_subtitles._3_creative.style.typing_reveal import apply_typing_reveal
             run.states = apply_typing_reveal(run.states, run.resolved_style,
                                              run.template_selection.template.typing_reveal, run.video_info.fps)
+        if run.template_selection is not None and run.template_selection.template.karaoke_pill:
+            from magic_hour_subtitles._3_creative.style.karaoke_pill import apply_karaoke_pill
+            run.states = apply_karaoke_pill(run.states, run.resolved_style,
+                                            run.template_selection.template.karaoke_pill)
         if config.caption_diagnostics:
             _print_layout_diagnostics(run)
     else:
