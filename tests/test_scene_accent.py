@@ -587,3 +587,23 @@ def test_shared_camera_motion_does_not_identify_a_speaker():
     _, analyses = two_person_shot((40, 110, 230), (200, 20, 25))
     current = replace(analyses[0], motion_map=np.full_like(analyses[0].motion_map, 180))
     assert speaking_component(current, (90, 160))[0] is None
+
+
+def test_without_shot_colors_only_a_character_recolors():
+    # Redline revision 9: an accent is the speaker's color or the authored one, never the shot's.
+    orange, grey = [frame((235, 120, 20))] * 3, [frame((128, 128, 128))] * 3
+    hulk = dict(hue=125 / 360, source="character", character="character-1", how="face", reason="green skin")
+    result, records = apply_scene_accents(accented_blocks(2), two_second_shots(2), [orange, grey], GOLD,
+                                          block_characters=[None, hulk], shot_colors=False)
+    assert records[0]['source'] == 'fallback' and records[0]['accent'] == GOLD
+    assert records[1]['source'] == 'character' and 90 < hue_of(records[1]['accent']) < 150
+    assert result[1].resolved_word_styles[0].color == records[1]['accent']
+    # Shot colors on (Sara, Pastor): the same orange shot recolors the first block.
+    _, sara = apply_scene_accents(accented_blocks(2), two_second_shots(2), [orange, grey], GOLD)
+    assert sara[0]['source'] == 'scene'
+
+
+def test_redline_takes_character_colors_only():
+    from magic_hour_subtitles._3_creative.style.template_registry import TEMPLATE_CATALOG
+    assert not TEMPLATE_CATALOG["redline_kinetic"].scene_accent_shot_colors
+    assert all(TEMPLATE_CATALOG[t].scene_accent_shot_colors for t in ("sara", "pastor"))

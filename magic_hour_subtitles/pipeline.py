@@ -1300,6 +1300,7 @@ def _resolve_caption_prominence(run: _PipelineRun) -> None:
         plans, accent_records = apply_scene_accents(
             plans, shots, shot_frames, template_selection.template.preset.hero_color, shot_masks,
             block_characters, vary_repeats=template_selection.template.scene_accent_variety,
+            shot_colors=template_selection.template.scene_accent_shot_colors,
             **({"band": template_selection.template.scene_accent_band}
                if template_selection.template.scene_accent_band else {}))
         run.creative_diagnostics["scene_accent"] = accent_records

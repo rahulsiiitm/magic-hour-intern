@@ -68,7 +68,7 @@ def test_acoustic_phrase_boundaries_inside_a_visual_block_keep_both_beats():
 
 def test_canonical_identity_faces_palette_and_no_genre_selection():
     template, _, style, layout, _ = fixture()
-    assert template.version == 8
+    assert template.version == 9
     assert 'social-punch' not in TEMPLATE_CATALOG
     assert resolve_production_template(explicit_template='redline_kinetic').template is template
     assert FONT_REGISTRY[template.preset.primary_font].family == 'Helvetica Now Display'
@@ -130,7 +130,7 @@ def test_manual_compilation_category_independence_and_final_replay(tmp_path):
     final = finalize_creative_plan(a, states=states, plans=projected, style=style, layout=layout,
                                   video_info=video, source_video=source)
     path = tmp_path/'plan.json'; save_creative_plan(final,path); loaded = load_creative_plan(path)
-    assert loaded.template_id == 'redline_kinetic' and loaded.template_revision == 8
+    assert loaded.template_id == 'redline_kinetic' and loaded.template_revision == 9
     assert loaded.captions == final.captions
     with patch('magic_hour_subtitles._3_creative.style.template_registry.TEMPLATE_CATALOG', {}), patch(
         'magic_hour_subtitles._3_creative.style.template_adaptation.adapt_template_plans', side_effect=AssertionError('adaptation during replay')):

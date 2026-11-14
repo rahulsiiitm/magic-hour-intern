@@ -196,6 +196,9 @@ class CaptionTemplateSpec:
     # hue, else the preset accent, so one dominant color cannot take over a
     # video (palette.scene_accent). Requires scene_accent.
     scene_accent_variety: bool = False
+    # Shot colors recolor accents when no character color applies. False:
+    # only character colors do; other blocks keep the preset accent.
+    scene_accent_shot_colors: bool = True
     # Each spoken phrase's accent is its measured acoustic stress winner
     # (semantics.acoustic_phrase_stress), not the lexical keyword ranking.
     acoustic_phrase_stress: bool = False
@@ -232,15 +235,17 @@ TEMPLATE_CATALOG = {
 }
 TEMPLATE_CATALOG["redline_kinetic"] = CaptionTemplateSpec(
     "redline_kinetic", CAPTION_STYLE_PRESETS[CaptionStylePresetName.REDLINE_KINETIC], "Redline",
-    version=8, listed=True, palette_id=PaletteId.MOTORSPORT_RED, max_lines=3,
+    version=9, listed=True, palette_id=PaletteId.MOTORSPORT_RED, max_lines=3,
     composition=CaptionCompositionPolicy(caption_width_ratio=.38),
     default_placement=PlacementPolicyType.BOTTOM_CENTER_SAFE,
     preferred_regions=("middle-left", "middle-right", "middle-center", "bottom-center"),
     kinetic_grammar=True, face_side_placement=True, block_readability=True,
     acoustic_phrase_stress=True, behind_subject_hero_only=True,
-    # Founder 2026-10-31: Hulk's text green. Sara's character/scene accent
-    # recolors the red hero words; red stays the fallback.
-    scene_accent=True, character_colors=True,
+    # Founder 2026-10-31: Hulk's text green. Sara's character accent
+    # recolors the red hero words; red stays the fallback. Revision 9
+    # (founder 2026-11-11: orange and red on one clip read as a bug): no shot
+    # colors, so an accent is red or its speaker's color.
+    scene_accent=True, character_colors=True, scene_accent_shot_colors=False,
     frame_exact_export=True,
     release_hanging_words=True, max_block_words=4,
     weak_boundary_words=SPOKEN_WEAK_BOUNDARY_WORDS,
