@@ -7,7 +7,7 @@
 <p align="center">
   <a href="pyproject.toml"><img src="https://img.shields.io/badge/Python-3.10%2B-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.10+" /></a>
   <a href="docs/ARCHITECTURE.md"><img src="https://img.shields.io/badge/Rendering-FFmpeg-007808?style=for-the-badge&logo=ffmpeg&logoColor=white" alt="FFmpeg rendering" /></a>
-  <a href="docs/TEMPLATES.md"><img src="https://img.shields.io/badge/Templates-6%20Creative-7C3AED?style=for-the-badge" alt="Six creative templates" /></a>
+  <a href="docs/TEMPLATES.md"><img src="https://img.shields.io/badge/Templates-12%20Final-7C3AED?style=for-the-badge" alt="Twelve final templates" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-555555?style=for-the-badge" alt="MIT license" /></a>
 </p>
 
@@ -114,7 +114,8 @@ can leave a visible colored speaker on gold.
 
 | Check | Recorded result | Scope |
 |---|---|---|
-| Full local suite, 29 Oct 2026 | **2,319 passed · 1 skipped · 175 subtests passed** | Windows / Python 3.12; 204.82 s, main at `298a9e9` |
+| Full local suite, 14 Nov 2026 | **2,511 passed · 226 subtests passed** | Windows / Python 3.12; handover cleanup on main `9aea801` |
+| Worker acceptance, 14 Nov 2026 | **37 / 37 passed** | `verify_worker_renders` on `solo_podcast_short`: every template, look, user control and refusal through the JSON API; RTX 3050 4 GB |
 | Template isolation replay, 28 Oct 2026 | **6 / 6 byte-identical** | Sealed Pastor, Sara, Ezra, Glow Script, Redline and Milo plans replayed on `tom_clean_12s` before and after the lime card merge; decoded video MD5 |
 | Targeted suite after docs and package-extra updates | **92 passed** | Sara, color, voice and production/replay tests |
 | [PR #59 CI](https://github.com/rahulsiiitm/magic-hour-intern/actions/runs/40206499907) | **Passed** | GitHub required pytest job; 3 min 45 s |
@@ -175,7 +176,7 @@ explicitly selected template; contextual model calls do not replace its design.
 
 | Template | Design |
 |---|---|
-| `redline_kinetic` | Face-side kinetic text; measured acoustic emphasis in red |
+| `redline_kinetic` | Face-side kinetic text; measured acoustic emphasis in red, or the speaker's character colour |
 | `sara` | IM Fell English; speaker-first character colors, shot color or gold fallback |
 | `ezra` | Left-aligned Fraunces with one isolated big word |
 | `glow_script` | White Inter glow with a Dancing Script hero word |
@@ -201,15 +202,15 @@ Each still is one frame of a production CLI render of a dedicated
 | ![Redline Kinetic on Spider-Man vs Smart Hulk](docs/images/template_redline_kinetic.jpg) | ![Sara on the Kiki's Delivery Service trailer](docs/images/template_sara.jpg) |
 | **Redline Kinetic**: the acoustically stressed word in red, beside the face (`spider_man_vs_smart_hulk`, 49.2 s) | **Sara**: IM Fell English with the speaker's character color (`kikis_delivery_service_trailer`, 12.6 s) |
 | ![Glow Script on a Tom Holland interview](docs/images/template_glow_script.jpg) | ![Billboard on the Smriti Mandhana interview](docs/images/template_billboard.jpg) |
-| **Glow Script**: white Inter glow with a Dancing Script hero word (`tom_holland_social_anxiety_01`, 17.4 s) | **Lime Card**: the caption on a lime card matted behind the speaker (`smriti_mandhana_emotions_interview_clip`, 11.85 s) |
+| **Glow Script**: white Inter glow with a Dancing Script hero word (`tom_holland_social_anxiety_01`, 17.4 s) | **Billboard** (earlier revision): the caption on a lime card matted behind the speaker (`smriti_mandhana_emotions_interview_clip`, 11.85 s) |
 
 | | |
 |---|---|
 | ![Ezra on a portrait podcast](docs/images/template_ezra.jpg) | ![Pastor on a portrait product unboxing](docs/images/template_pastor.jpg) |
 | **Ezra**: left-aligned Fraunces with one isolated big word (`solo_podcast_short`, 9.6 s) | **Pastor**: a yellow headline over white support (`asus_product_tech`, 23.6 s) |
 
-Base designs are accepted. Sara revision 4 color attribution still needs broader
-identity acceptance; its revision 3 typography is retained. Source credits,
+Twelve templates are final and Eclipse is a draft. Spotlight and Redline
+revision 9 (character colours only) await founder review. Source credits,
 revisions and limitations live in [the template guide](docs/TEMPLATES.md).
 
 ## Quick Start

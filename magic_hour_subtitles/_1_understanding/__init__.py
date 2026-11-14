@@ -3,7 +3,6 @@
 from . import (
     analysis_bundle,
     analysis_cache,
-    classification_evaluation,
     content_classification,
     content_profile,
     semantic_genre,
@@ -14,7 +13,6 @@ from . import (
 __all__ = [
     "analysis_bundle",
     "analysis_cache",
-    "classification_evaluation",
     "content_classification",
     "content_profile",
     "semantic_genre",

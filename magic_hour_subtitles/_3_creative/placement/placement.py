@@ -1779,19 +1779,6 @@ class PlacementPlanner:
                      "FACE_RIGHT" if directions and right / len(directions) >= .6 else None)
         return boxes, preferred
 
-    def subject_width_limit(self, frames, *, facing_side_only=True):
-        """Measured usable side pocket for pre-placement text fitting."""
-        boxes, preferred = self._subject_evidence(frames)
-        if not boxes:
-            return None
-        padding = min(self.video.width, self.video.height) * .025
-        left = min(b[0] for b in boxes)*self.video.width-self.layout.margin_x-padding
-        right = self.video.width-self.layout.margin_x-max(b[2] for b in boxes)*self.video.width-padding
-        width = (left if preferred == "FACE_LEFT" else right if preferred == "FACE_RIGHT" else max(left,right))
-        if not facing_side_only:
-            width = max(left, right)
-        return int(width) if width >= self.video.width*.20 else None
-
     def _face_side_type_is_readable(self, minimum_scale):
         from magic_hour_subtitles._4_layout.resolved_caption_fit import minimum_readable_font_size
         return self.font_size is None or round(self.font_size*minimum_scale) >= minimum_readable_font_size(self.video)

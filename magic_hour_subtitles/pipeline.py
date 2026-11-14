@@ -15,7 +15,7 @@ import numpy as np
 
 from magic_hour_subtitles._3_creative.planning.caption_analysis import analyze_captions
 from magic_hour_subtitles._3_creative.semantics.creative_profile import CreativeProfiler, assign_semantic_roles, sample_visual_intent
-from magic_hour_subtitles._3_creative.semantics import resolve_phrase_prominence
+from magic_hour_subtitles._3_creative.semantics.phrase_prominence import resolve_phrase_prominence
 from magic_hour_subtitles._3_creative.palette.palette_registry import apply_profile_palette, resolve_profile_palette
 from magic_hour_subtitles._3_creative.style.visual_style_plan import resolve_visual_style_plan, apply_visual_style_plan_to_style
 from magic_hour_subtitles._4_layout.contrast_adapter import ContrastSafetyAdapter, CaptionGeometryContext
