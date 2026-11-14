@@ -1053,11 +1053,10 @@ Owner module: `style/keyword_card_treatments.py`; preset `BILLBOARD`; `--caption
   stays `top_margin_ratio` (8%) below the frame top; when the headroom allows
   less than half the usual height cap, or no person is in most of the shot,
   the fixed anchor above applies. The plan records `head_top` per card.
-- Readability and placement (`BackgroundCardStyle.adaptive`, revision 3,
-  founder review: words were not on screen long enough to read). Revision 3
-  merged short cards into up to three words; revision 4 replaced that with
-  one word per card shown at once (no wipe), so each word is readable for its
-  whole time on screen. Landscape: every card's top is on one line (11% of the height),
+- Readability and placement (`BackgroundCardStyle.adaptive`; founder review:
+  words were not on screen long enough to read): one word per card, shown at
+  once with no wipe (revision 4), so each word is readable for its whole time
+  on screen. Landscape: every card's top is on one line (11% of the height),
   one size per block, at most 20% of the height tall and never under 15%. A
   block is placed from where people are during it: one person on the right puts
   the card left, one on the left puts it right, none or several centre it. The

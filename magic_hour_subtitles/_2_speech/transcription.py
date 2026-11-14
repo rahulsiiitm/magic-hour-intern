@@ -213,7 +213,7 @@ def _load_model(model_size: str, device: str, compute_type: str, *, local_files_
         from faster_whisper import WhisperModel
     except ImportError as exc:
         raise RuntimeError(
-            "faster-whisper is not installed. Run: pip install -r requirements.txt"
+            "faster-whisper is not installed. Run: pip install -e ."
         ) from exc
 
     from magic_hour_subtitles.core.models import resolve_bundled_reference

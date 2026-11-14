@@ -22,7 +22,7 @@ dependencies = [
     "numpy",
     "opencv-python==4.11.0.86",
     "ultralytics",
-    # Imported directly (alignment, vision, provider HTTP); previously only transitive.
+    # Imported directly (alignment, vision, model provisioning); previously only transitive.
     "torch",
     "requests",
 ]

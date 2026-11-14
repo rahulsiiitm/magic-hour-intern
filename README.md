@@ -38,93 +38,19 @@ and replay. The CLI and Python API use the same production pipeline.
 
 ## Measured Results
 
-Recorded evaluations below use real local video clips. Dates and scopes matter:
-color-stage checks do not measure complete render quality or identity accuracy.
+Current evidence for the handover state (14 November 2026, Windows, Python 3.12,
+RTX 3050 Laptop GPU, 4 GB):
 
-### Processing time per template — 4 November 2026
-
-Wall-clock CLI time from input to finished export, one run each, default
-settings, run one at a time on an RTX 3050 Laptop GPU (4 GB). Every run is a
-fresh process, so model loading is included. Short clips pay that fixed startup
-cost over fewer seconds, so the per-second rate falls on longer footage.
-
-| Template | Clip | Time | Seconds per second of footage |
-|---|---|---|---|
-| `overdrive` | `overdrive_racing_with_reference_audio` (23.8 s) | 54 s | 2.3 |
-| `glow_script` | same | 62 s | 2.6 |
-| `sara` | same | 68 s | 2.9 |
-| `pastor` | same | 76 s | 3.2 |
-| `redline_kinetic` | same | 91 s | 3.8 |
-| `ezra` | same | 100 s | 4.2 |
-| `redline_kinetic` | `spider_man_vs_smart_hulk` (158.1 s) | 292 s | 1.8 |
-
-These are single warm runs, not averaged; expect a few seconds of run-to-run
-noise. The first run after the models' files leave the OS disk cache is slower:
-Overdrive took 92 s cold against 54 s warm on the same clip.
-The lime behind-the-person experiments (SAM 2 matte) were not timed.
-
-### Latest color review — 25 October 2026
-
-Sara's production segmentation, emphasis and color stages were exercised on
-**10 clips / 273 caption blocks**. **178 blocks contained accented words.**
-Speech text and word times were frozen from source-verified plans; voice labels
-were recomputed, with cached vision evidence and local CPU CLIP / WeSpeaker.
-Placement and compositing were excluded.
-
-| Review clip | Blocks | Character color | Subject / scene color | Gold fallback |
-|---|---:|---:|---:|---:|
-| Tom Holland interview | 25 | 25 | 0 | 0 |
-| Smriti Mandhana interview | 22 | 10 | 0 | 12 |
-| Spider-Man / Smart Hulk | 27 | 13 | 1 | 13 |
-| ASUS product demo | 25 | 22 | 0 | 3 |
-| YouTube interview | 26 | 0 | 1 | 25 |
-| How to speak better | 48 | 1 | 1 | 46 |
-| Real Steel | 28 | 2 | 4 | 22 |
-| F1 editorial | 31 | 0 | 0 | 31 |
-| Coco song | 14 | 2 | 3 | 9 |
-| Kiki's Delivery Service | 27 | 7 | 7 | 13 |
-
-These columns count **selected color sources**, including blocks with no accent
-word. They are not success rates. Character color combines CLIP-family and
-person-pixel decisions. Gold means the rules retained the authored fallback.
-
-This ten-clip run preceded the final adjustment for consistent, dull character
-colors across shots. The subsequent **Hulk recheck** used frozen caption intervals,
-voice labels and emphasis with the updated production color resolver:
-
-| Spoken interval | Selected accent | Result |
+| Check | Result | Scope |
 |---|---|---|
-| 6.453–7.400 s | Red `#F33F48` | Spider-Man keeps his character color |
-| 30.000–31.633 s | Gold `#E5C378` | Conflicting speaker evidence; unresolved |
-| 45.512–46.153 s | Green `#3FF33F` | Hulk's green takes priority |
-| 49.980–51.113 s | Gold `#E5C378` | Conflicting speaker evidence; unresolved |
-| 56.345–56.920 s | Green `#3FF33F` | Hulk's green takes priority |
+| Full test suite | **2,049 passed · 226 subtests passed** | Handover cleanup ([PR #123](https://github.com/rahulsiiitm/magic-hour-intern/pull/123)) |
+| Worker acceptance | **37 / 37 passed** | `verify_worker_renders` on `solo_podcast_short`: every template, look, user control and refusal through the JSON API |
+| Cleanup equivalence | **Frame-identical** | Redline, Sara and Pastor (249 frames each) and Sara on the Kiki trailer with six character and scene colours (1,191 frames), before and after the cleanup |
 
-The green family was supported by **14 distinct frames across 6 shots**.
-Because the measured pixels were too dull, the resolver used the accepted green
-family's canonical hue, then adjusted it for readability.
-
-Input hashes, configuration, exact source counts and recheck evidence are in
-[the Sara revision 4 evaluation](benchmarks/evaluations/captions/sara_rev4.json).
-Sara's color attribution remains under review: hand-only regions can acquire a
-color, animated characters can split into appearance clusters, and voice conflicts
-can leave a visible colored speaker on gold.
-
-### Regression and export verification
-
-| Check | Recorded result | Scope |
-|---|---|---|
-| Full local suite, 14 Nov 2026 | **2,491 passed · 226 subtests passed** | Windows / Python 3.12; handover cleanup on main `9aea801` |
-| Worker acceptance, 14 Nov 2026 | **37 / 37 passed** | `verify_worker_renders` on `solo_podcast_short`: every template, look, user control and refusal through the JSON API; RTX 3050 4 GB |
-| Template isolation replay, 28 Oct 2026 | **6 / 6 byte-identical** | Sealed Pastor, Sara, Ezra, Glow Script, Redline and Milo plans replayed on `tom_clean_12s` before and after the lime card merge; decoded video MD5 |
-| Targeted suite after docs and package-extra updates | **92 passed** | Sara, color, voice and production/replay tests |
-| [PR #59 CI](https://github.com/rahulsiiitm/magic-hour-intern/actions/runs/40206499907) | **Passed** | GitHub required pytest job; 3 min 45 s |
-| Canonical production baseline, 15 Oct 2026 | **8 / 8 exports passed integrity checks** | Two portrait and six landscape inputs; earlier production snapshot |
-
-The canonical result checks export integrity; it does not certify visual quality
-or benchmark the latest Sara revision. See the [fixed behavior baseline](docs/INTEGRATION.md#fixed-behavior-defaults)
-and [benchmark methodology](docs/BENCHMARKING.md) for the evaluation boundaries.
-No end-to-end speed or human-labelled accuracy claim is derived from the color review.
+Speed, memory and long-video limits are measured in
+[sizing and limits](docs/INTEGRATION.md#sizing-and-limits); per-template
+evaluations and their limits are in [the template guide](docs/TEMPLATES.md) and
+`benchmarks/evaluations/`. A passing test or valid MP4 does not replace visual review.
 
 ---
 
