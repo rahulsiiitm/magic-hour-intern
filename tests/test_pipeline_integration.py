@@ -63,7 +63,7 @@ class PipelineIntegrationTests(unittest.TestCase):
 
     def test_manual_podcast_category_resolves_dynamic_podcast_behavior(self):
         config = PipelineConfig(
-            ai_creative=False, input_video="in.mp4", output_video="out.mp4",
+            input_video="in.mp4", output_video="out.mp4",
             style=StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC),
             layout=LayoutConfig(),
             content_category="podcast-interview",
@@ -217,7 +217,7 @@ class PipelineIntegrationTests(unittest.TestCase):
 
     def test_classic_legacy_fallback_remains_available(self):
         config = PipelineConfig(
-            ai_creative=False, input_video="in.mp4", output_video="out.mp4",
+            input_video="in.mp4", output_video="out.mp4",
             style=StyleConfig(caption_style_mode=CaptionStyleMode.EDITORIAL),
             layout=LayoutConfig(),
         )

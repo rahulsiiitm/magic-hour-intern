@@ -326,7 +326,7 @@ class StyleV3Tests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory)/'in.mp4'; source.write_bytes(b'video')
             config = PipelineConfig(source,Path(directory)/'out.mp4',StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC),self.layout,
-                                    ai_creative=False, smart_placement=True,behind_subject=True)
+                                    smart_placement=True,behind_subject=True)
             with patch('magic_hour_subtitles.pipeline.extract_audio') as extract, \
                  patch('magic_hour_subtitles.pipeline.transcribe',return_value=words) as transcription, \
                  patch('magic_hour_subtitles.pipeline.align_words', return_value=words), \

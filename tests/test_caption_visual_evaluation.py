@@ -161,7 +161,7 @@ class DiscoveryAndPlanningTests(unittest.TestCase):
 class ConfigurationTests(unittest.TestCase):
     @patch("scripts.benchmark.evaluate_caption_visuals.build_baseline_config")
     def test_forced_category_uses_existing_pipeline_override(self, build_baseline):
-        config = PipelineConfig("in.mp4", "out.mp4", StyleConfig(), LayoutConfig(), ai_creative=False)
+        config = PipelineConfig("in.mp4", "out.mp4", StyleConfig(), LayoutConfig())
         build_baseline.return_value = (config, VideoInfo(640, 360, 30, 1))
         spec = RenderSpec(
             _sample(Path("in.mp4")),
@@ -176,7 +176,7 @@ class ConfigurationTests(unittest.TestCase):
 
     @patch("scripts.benchmark.evaluate_caption_visuals.build_baseline_config")
     def test_automatic_mode_preserves_normal_classification_routing(self, build_baseline):
-        config = PipelineConfig("in.mp4", "out.mp4", StyleConfig(), LayoutConfig(), ai_creative=False)
+        config = PipelineConfig("in.mp4", "out.mp4", StyleConfig(), LayoutConfig())
         build_baseline.return_value = (config, VideoInfo(640, 360, 30, 1))
         spec = RenderSpec(_sample(Path("in.mp4")), "category-policy", Path("out.mp4"))
         resolved, _ = build_evaluation_config(spec, CaptionStyleMode.DYNAMIC)
@@ -186,7 +186,7 @@ class ConfigurationTests(unittest.TestCase):
 
     @patch("scripts.benchmark.evaluate_caption_visuals.build_baseline_config")
     def test_control_disables_category_automation(self, build_baseline):
-        config = PipelineConfig("in.mp4", "out.mp4", StyleConfig(), LayoutConfig(), ai_creative=False)
+        config = PipelineConfig("in.mp4", "out.mp4", StyleConfig(), LayoutConfig())
         build_baseline.return_value = (config, VideoInfo(640, 360, 30, 1))
         spec = RenderSpec(_sample(Path("in.mp4")), "control", Path("out.mp4"))
         resolved, _ = build_evaluation_config(spec, CaptionStyleMode.DYNAMIC)
@@ -212,7 +212,7 @@ class ArtifactTests(unittest.TestCase):
                 spec.output_path,
                 StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC, font_size=42),
                 LayoutConfig(margin_x=20, margin_y=20),
-                ai_creative=False, content_category=ContentCategory.TALKING_HEAD,
+                content_category=ContentCategory.TALKING_HEAD,
                 caption_diagnostics=True,
             )
             record = serialize_diagnostics(spec, config, _diagnostics(), "")
@@ -256,8 +256,7 @@ class ArtifactTests(unittest.TestCase):
                 video,
                 root / "placeholder.mp4",
                 StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC, font_size=42),
-                LayoutConfig(margin_x=20, margin_y=20),
-            ai_creative=False)
+                LayoutConfig(margin_x=20, margin_y=20))
             build_config_mock.return_value = (config, VideoInfo(640, 360, 30, 1))
 
             def fake_run(pipeline_config, **kwargs):

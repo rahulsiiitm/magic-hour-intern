@@ -342,7 +342,7 @@ def pipeline_config(request: RenderRequest, video_info):
     return PipelineConfig(
         input_video=request.input_video, output_video=request.output_video, style=style, layout=layout,
         vision=VisionConfig(), language=request.language, timed_words_path=request.words_file,
-        export_srt=request.export_srt, dynamic_captions=True, creative_style=True, ai_creative=True, ai_vision=True,
+        export_srt=request.export_srt, dynamic_captions=True, creative_style=True, profile_content=True,
         caption_style_preset=request.template, template_variant=request.look,
         caption_overrides=request.overrides, platform=request.platform,
         whisper_device=request.device, whisper_compute_type="float16" if request.device == "cuda" else "int8")

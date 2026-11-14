@@ -80,7 +80,6 @@ def build_config(
         dynamic_captions=True,
         smart_placement=True,
         behind_subject=variant.mode in {CaptionStyleMode.CLASSIC, CaptionStyleMode.EDITORIAL},
-        ai_creative=False,
     ), video_info
 
 

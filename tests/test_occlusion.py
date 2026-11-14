@@ -83,11 +83,11 @@ class OcclusionDecisionTests(unittest.TestCase):
         for category in ContentCategory:
             disabled, _ = resolve_pipeline_style(PipelineConfig(
                 "in.mp4", "out.mp4", StyleConfig(), LayoutConfig(),
-                ai_creative=False, content_category=category,
+                content_category=category,
             ))
             enabled, _ = resolve_pipeline_style(PipelineConfig(
                 "in.mp4", "out.mp4", StyleConfig(), LayoutConfig(),
-                ai_creative=False, content_category=category,
+                content_category=category,
                 behind_subject=True,
             ))
             self.assertFalse(disabled.behind_subject)

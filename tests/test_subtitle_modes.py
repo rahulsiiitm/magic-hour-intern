@@ -56,7 +56,6 @@ def _make_config(**kwargs) -> PipelineConfig:
         "output_video": "output.mp4",
         "style": StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC),
         "layout": LayoutConfig(),
-        "ai_creative": False,
     }
     defaults.update(kwargs)
     return PipelineConfig(**defaults)

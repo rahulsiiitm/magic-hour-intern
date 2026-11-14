@@ -7,6 +7,7 @@ Usage:
 from __future__ import annotations
 
 import logging
+import os
 import re
 import sys
 from pathlib import Path
@@ -62,6 +63,22 @@ class _ConsoleStreamHandler(logging.StreamHandler):
     @stream.setter
     def stream(self, _value) -> None:
         pass
+
+
+def _load_env_defaults():
+    """Fill unset environment variables from a local .env (repository root or working folder)."""
+    for candidate in (Path(".env"), Path(__file__).resolve().parents[1] / ".env"):
+        if candidate.is_file():
+            try:
+                for line in candidate.read_text(encoding="utf-8").splitlines():
+                    line = line.strip()
+                    if line and not line.startswith("#") and "=" in line:
+                        key, value = line.split("=", 1)
+                        key = key.strip()
+                        if key and key not in os.environ:
+                            os.environ[key] = value.strip().strip("'\"")
+            except OSError:
+                pass
 
 
 def _show_run_diagnostics() -> None:
@@ -211,15 +228,7 @@ def _validate_hex_color(
 @click.option("--behind-subject", is_flag=True, default=False, help="Enable foreground-aware behind-subject compositing.")
 @click.option("--caption-diagnostics", is_flag=True, default=False, help="Print caption tone, keywords, and timing.")
 @click.option("--creative-style/--no-creative-style", default=True, help="Enable approved creative style intelligence.")
-@click.option("--ai-creative/--no-ai-creative", default=True, show_default=True, help="Use local contextual caption planning; --ai-palette can use vision independently.")
-@click.option("--ai-vision/--no-ai-vision", default=True, show_default=True, help="Analyze sampled video frames with the local vision model.")
-@click.option("--ai-review", is_flag=True, help="Review sampled rendered captions with the vision model; one repair pass.")
-@click.option("--ai-palette", is_flag=True, help="Choose a subject-aware accent from verified visual evidence without changing caption geometry.")
-@click.option("--caption-accent-color", default=None, metavar="#RRGGBB", help="Explicit caption accent; takes priority over inferred palettes.")
-@click.option("--ai-audio", is_flag=True, help="Include local acoustic prosody evidence in creative planning.")
 @click.option("--creative-plan", type=click.Path(exists=True, dir_okay=False), default=None, help="Replay a saved creative plan without model calls.")
-@click.option("--local-creative-model", default=None, metavar="MODEL", help="Local text model (Ollama model tag or Hugging Face ID; default: llama3.2).")
-@click.option("--local-vision-model", default=None, metavar="MODEL", help="Local vision model (Ollama model tag or Hugging Face ID; default: moondream).")
 @click.option(
     "--caption-style-preset",
     type=click.Choice(list(TEMPLATE_CATALOG)),
@@ -304,15 +313,7 @@ def main(
     behind_subject: bool,
     caption_diagnostics: bool,
     creative_style: bool,
-    ai_creative: bool,
-    ai_vision: bool,
-    ai_review: bool,
-    ai_palette: bool,
-    caption_accent_color: str | None,
-    ai_audio: bool,
     creative_plan: str | None,
-    local_creative_model: str | None,
-    local_vision_model: str | None,
     caption_style_preset: str | None,
     template_variant: str | None,
     override_font: str | None,
@@ -334,9 +335,7 @@ def main(
     from magic_hour_subtitles._0_media.ffmpeg import get_ffmpeg_exe, get_ffmpeg_version, get_video_info
     from magic_hour_subtitles.core.models import CaptionOverrides, PipelineConfig, VisionConfig
     from .pipeline import run_pipeline
-    from magic_hour_subtitles._3_creative.planning.creative_planning.provider import load_env_defaults
-
-    load_env_defaults()
+    _load_env_defaults()
     _show_run_diagnostics()
 
     # -- Banner & FFmpeg check --------------------------------------
@@ -426,15 +425,8 @@ def main(
             behind_subject=behind_subject,
             caption_diagnostics=caption_diagnostics,
             creative_style=creative_style,
-            ai_creative=ai_creative,
-            ai_palette=ai_palette,
-            caption_accent_color=caption_accent_color,
-            ai_vision=ai_vision,
-            ai_review=ai_review,
-            prosody_enabled=ai_audio,
+            profile_content=True,
             creative_plan=creative_plan,
-            creative_local_model=local_creative_model,
-            creative_local_vision_model=local_vision_model,
             content_category=content_category,
             content_format=content_format,
             layout_position_is_manual=position is not None,

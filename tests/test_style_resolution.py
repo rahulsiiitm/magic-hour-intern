@@ -46,7 +46,7 @@ class StyleResolutionTests(unittest.TestCase):
             StyleConfig(caption_style_mode="v3")
 
     def test_creative_inputs_promote_classic_to_dynamic(self):
-        config = PipelineConfig("input.mp4", "output.mp4", StyleConfig(), LayoutConfig(), ai_creative=True)
+        config = PipelineConfig("input.mp4", "output.mp4", StyleConfig(), LayoutConfig(), creative_plan="plan.json")
         resolved, behavior = resolve_pipeline_style(config)
         self.assertIs(behavior.mode, CaptionStyleMode.DYNAMIC)
         self.assertIs(resolved.style.caption_style_mode, CaptionStyleMode.DYNAMIC)
@@ -58,7 +58,7 @@ class StyleResolutionTests(unittest.TestCase):
             "output.mp4",
             StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC),
             LayoutConfig(),
-            ai_creative=False, behind_subject=True,
+            behind_subject=True,
         )
         resolved, behavior = resolve_pipeline_style(original)
         self.assertTrue(original.behind_subject)
@@ -74,7 +74,7 @@ class StyleResolutionTests(unittest.TestCase):
             "output.mp4",
             StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC),
             LayoutConfig(),
-            ai_creative=False, smart_placement=True,
+            smart_placement=True,
         )
 
         resolved, _behavior = resolve_pipeline_style(original)

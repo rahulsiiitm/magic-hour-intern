@@ -281,7 +281,6 @@ class _PipelineRun:
     placement_engine: object = None
     geometry_engines: list = field(default_factory=list)
     treatments: list = field(default_factory=list)
-    contextual_audio_cues: list | None = None
     bible: object = None
     prosody_active: bool = False
     vision_summary: tuple[str, int, float] | None = None
@@ -312,7 +311,6 @@ def run_pipeline(
     ``magic_hour_subtitles.isolated.run_pipeline_isolated`` instead.
     """
     # Canonical replay is detected before models, ASR, or alignment are touched.
-    # Legacy contextual-plan files retain their existing compatibility route.
     if config.creative_plan:
         import json
         from magic_hour_subtitles._3_creative.creative_plan import CREATIVE_PLAN_SCHEMA_VERSION
@@ -322,6 +320,8 @@ def run_pipeline(
             return render_from_creative_plan(config.creative_plan, config.input_video,
                                             config.output_video, video_info=video_info,
                                             progress_callback=progress_callback)
+        raise ValueError(f"{config.creative_plan} is not a {CREATIVE_PLAN_SCHEMA_VERSION} artifact; "
+                         "contextual-plan files from the retired AI planner are no longer replayed")
     pipeline_started = time.perf_counter()
     _warm_cuda()
     run = _resolve_run_config(config, progress_callback, pipeline_started)
@@ -370,20 +370,10 @@ def _resolve_run_config(
         and config.subtitle_mode is not SubtitleMode.NORMAL
     )
     if spatiotemporal_requested:
-        if config.ai_creative or config.creative_plan:
-            raise ValueError("Spatiotemporal placement cannot combine with a separate placement-replacing creative route")
         if config.layout_position_is_manual:
             raise ValueError("Spatiotemporal placement requires automatic placement; remove the manual position override")
         config = replace(config, dynamic_captions=True, smart_placement=True, smart_placement_is_manual=True)
         smart_placement_explicit = True
-    if config.ai_vision and not (config.ai_creative or config.ai_palette):
-        raise ValueError("AI vision requires ai_creative or ai_palette.")
-    if config.ai_review and not config.ai_creative:
-        raise ValueError("AI review requires ai_creative; use --ai-creative.")
-    if config.ai_creative or config.creative_plan or config.ai_palette or config.caption_accent_color:
-        if not style_behavior.is_dynamic:
-            raise ValueError("Contextual creative planning requires the dynamic caption style.")
-        config = replace(config, dynamic_captions=True)
     # Global production rule, including explicit legacy/manual upper positions.
     upper_requested = config.layout.position.lower().startswith(("top", "upper"))
     if upper_requested:
@@ -574,7 +564,7 @@ def _understand_content(run: _PipelineRun) -> None:
     run.content_classification = content_classification
 
     content_style_profile = None
-    if effective_format is not None or config.auto_classify_content or config.ai_creative:
+    if effective_format is not None or config.auto_classify_content or config.profile_content:
         density, character = sample_visual_intent(input_path, video_info.duration)
         run.visual_character = character
         run.creative_profile = CreativeProfiler().profile(
@@ -651,8 +641,6 @@ def _resolve_caption_policy(run: _PipelineRun) -> None:
             "adaptations": "geometry-and-local-contrast-safety-only",
             "suppressed": [name for name, enabled in (
                 ("creative_style", config.creative_style),
-                ("contextual_planning", config.ai_creative or config.creative_plan),
-                ("subject_palette", config.ai_palette or config.caption_accent_color),
             ) if enabled],
         }
     behavior_policy = run.behavior_policy
@@ -869,8 +857,6 @@ def _apply_caption_styling(run: _PipelineRun) -> None:
         or style_behavior.is_dynamic
         or style_behavior.is_editorial
         or style_behavior.is_polished
-        or config.ai_creative
-        or bool(config.creative_plan)
         or caption_style_preset is not None
         or run.content_style_profile is not None
     ):
@@ -1046,7 +1032,6 @@ def _plan_and_approve_layout(run: _PipelineRun) -> None:
                                         run.template_selection.overrides)
         _approve_state_contrast(run)
         run.creative_context = _make_creative_context(run)
-        _apply_contextual_creative(run)
         _apply_cut_and_readability_safety(run)
         # Regional placement consumes the already-resolved typography/support
         # treatment. It is still provisional: measurement approval and plan
@@ -1352,8 +1337,6 @@ def _direct_creative_treatments(run: _PipelineRun) -> None:
     prosody_active = False
     try:
         prosody_profiles = extract_audio_prosody(run.audio_path, plans, words=words)
-        if config.prosody_enabled:
-            run.contextual_audio_cues = [asdict(cue) for cue in prosody_profiles]
         prosody_active = bool(prosody_profiles and any(p.confidence > 0 for p in prosody_profiles))
     except Exception:
         prosody_active = False
@@ -1976,71 +1959,6 @@ def _approve_state_contrast(run: _PipelineRun) -> None:
     run.creative_diagnostics["contrast_adaptations"] = contrast_records
 
 
-def _apply_contextual_creative(run: _PipelineRun) -> None:
-    """Template-free contextual planning and subject palette, then geometry re-approval."""
-    config, input_path, video_info = run.config, run.input_path, run.video_info
-    template_selection, creative_diagnostics = run.template_selection, run.creative_diagnostics
-    progress_callback = run.progress_callback
-    if template_selection is None and (config.ai_creative or config.creative_plan):
-        from magic_hour_subtitles._3_creative.planning.creative_planning.runtime import run_contextual_planning
-        run.states, run.placement_plans, contextual_report = run_contextual_planning(
-            config, input_path, video_info, run.plans, run.states, run.placement_plans,
-            run.resolved_style, run.resolved_layout, analyses=run.analyses,
-            creative_context=run.creative_context,
-            category=getattr(run.semantic_category, "value", None),
-            content_profile=(
-                asdict(run.content_style_profile)
-                if run.content_style_profile is not None else None
-            ),
-            audio_cues=run.contextual_audio_cues,
-            notify=lambda phase: _notify(progress_callback, phase, 0, 1),
-        )
-        creative_diagnostics["contextual"] = contextual_report
-        if contextual_report["status"] == "fallback":
-            _log.warning("\nContextual planning retained the existing captions: " +
-                  contextual_report.get("error", "no model treatments passed validation"))
-    if (template_selection is None and not run.is_normal_mode
-            and any(state.rendered_words for state in run.states)
-            and (config.ai_palette or config.caption_accent_color
-                 or (config.ai_creative and not config.creative_plan))):
-        from magic_hour_subtitles._3_creative.palette.subject_palette import run_subject_palette
-        _notify(progress_callback, "Resolving subject-aware caption palette", 0, 1)
-        run.states, palette_report = run_subject_palette(
-            config, input_path, video_info, run.plans, run.states, run.resolved_style, analyses=run.analyses)
-        creative_diagnostics["subject_palette"] = palette_report
-        if palette_report.get("applied_to_states"):
-            resolved_style = replace(run.resolved_style, highlight_color=palette_report["accent"],
-                white_glow_enabled=False, black_glow_enabled=False,
-                optical_core_glow_enabled=False, outline_color="#FFFFFF",
-                outline_width=0, outline_alpha=0, shadow_alpha=0, shadow_blur=0)
-            run.resolved_style = resolved_style
-            visual_style_plan = run.visual_style_plan
-            if visual_style_plan is not None:
-                run.visual_style_plan = replace(
-                    visual_style_plan,
-                    palette=replace(visual_style_plan.palette, accent=palette_report["accent"]),
-                    shadow=replace(visual_style_plan.shadow,
-                        color_rgba=(0, 0, 0, 0)),
-                    edge=replace(visual_style_plan.edge, treatment="none",
-                        width_px=0,
-                        color_rgba=(255, 255, 255, resolved_style.outline_alpha), core_alpha=0,
-                        core_blur_px=0),
-                    backing=replace(visual_style_plan.backing,
-                        white_glow_enabled=False, black_glow_enabled=False),
-                    provenance=replace(visual_style_plan.provenance, source="subject_palette",
-                        reasons=(f"authority:{palette_report['source']}",)),
-                )
-                creative_diagnostics["visual_style_plan"] = asdict(run.visual_style_plan)
-        _notify(progress_callback, "Resolving subject-aware caption palette", 1, 1)
-    if (template_selection is None
-            and (creative_diagnostics.get("contextual")
-                 or creative_diagnostics.get("subject_palette", {}).get("applied_to_states"))):
-        from magic_hour_subtitles._4_layout.layout import approve_execution_geometry
-        run.states, geometry_records = approve_execution_geometry(
-            run.states, run.plans, video_info, run.resolved_style, run.resolved_layout)
-        creative_diagnostics["final_geometry"] = geometry_records
-
-
 def _apply_cut_and_readability_safety(run: _PipelineRun) -> None:
     """Trim tails at scene cuts, then local and per-block readability support."""
     config, style_behavior, analyses = run.config, run.style_behavior, run.analyses
@@ -2264,11 +2182,7 @@ def _print_resolution_summary(run: _PipelineRun) -> None:
     )
     _log.info(f"Animation policy: {animation_policy or 'legacy'}")
     _log.info(f"Renderer: {renderer_mode_identifier(style_behavior.mode)}")
-    plan_status = (
-        creative_diagnostics.get("contextual", {}).get("status")
-        if (config.ai_creative or config.creative_plan)
-        else "deterministic"
-    )
+    plan_status = "deterministic"
     cat_name = (semantic_category or ContentCategory.OTHER).value if semantic_category else "none"
     style_name = profile.style_family.value if profile else "default"
     comp_name = composition_policy.composition.value if composition_policy else "default"
@@ -2334,7 +2248,7 @@ def _seal_creative_plan(run: _PipelineRun) -> None:
         video_info=run.video_info, source_video=run.input_path, composition=run.composition_policy,
         safety={key: creative_diagnostics[key] for key in
             ("contrast_adaptations", "local_readability", "block_readability", "cut_tail_trimming",
-             "subject_palette", "final_geometry", "keyword_cards", "backdrop_shadow", "scene_accent",
+             "keyword_cards", "backdrop_shadow", "scene_accent",
              "speaker_voices", "characters")
             if key in creative_diagnostics}, compositor=compositor_settings, visual_style=run.visual_style_plan,
         speech_provenance=creative_diagnostics.get("speech"))

@@ -236,7 +236,6 @@ def test_pipeline_diagnostics_expose_bundle_track_by_identity(tmp_path):
         layout=LayoutConfig(),
         subtitle_mode=SubtitleMode.NORMAL,
         smart_placement=True,
-        ai_creative=False,
         vision=config,
     )
     words = [Word("hello", 0.0, 0.5)]
@@ -279,7 +278,6 @@ def test_pipeline_preserves_vision_when_occupancy_fails(tmp_path, failure_mode):
         layout=LayoutConfig(),
         subtitle_mode=SubtitleMode.NORMAL,
         smart_placement=True,
-        ai_creative=False,
         vision=config,
     )
     words = [Word("hello", 0.0, 0.5)]

@@ -47,7 +47,7 @@ class PipelineTests(unittest.TestCase):
             style = StyleConfig(font_path="font.ttf", font_size=40)
             layout = LayoutConfig(margin_x=20, margin_y=20)
             config = PipelineConfig(
-                ai_creative=False, input_video=input_path,
+                input_video=input_path,
                 output_video=output_path,
                 style=style,
                 layout=layout,
@@ -103,7 +103,7 @@ class PipelineTests(unittest.TestCase):
             style = StyleConfig(font_path="font.ttf", font_size=40)
             layout = LayoutConfig(margin_x=20, margin_y=20)
             config = PipelineConfig(
-                ai_creative=False, input_video=input_path,
+                input_video=input_path,
                 output_video=output_path,
                 style=style,
                 layout=layout,
@@ -154,7 +154,7 @@ class PipelineTests(unittest.TestCase):
             input_path = temp / "input.mp4"
             input_path.write_bytes(b"video")
             config = PipelineConfig(
-                ai_creative=False, input_video=input_path,
+                input_video=input_path,
                 output_video=temp / "output.mp4",
                 style=StyleConfig(font_path="font.ttf", font_size=32),
                 layout=LayoutConfig(max_lines=3, margin_x=32, margin_y=32),
@@ -207,7 +207,7 @@ class PipelineTests(unittest.TestCase):
             output_path = temp / "output.mp4"
             input_path.write_bytes(b"video")
             config = PipelineConfig(
-                ai_creative=False, input_video=input_path,
+                input_video=input_path,
                 output_video=output_path,
                 style=StyleConfig(font_path="font.ttf", font_size=40),
                 layout=LayoutConfig(margin_x=20, margin_y=20),
@@ -264,7 +264,7 @@ class PipelineTests(unittest.TestCase):
             input_path.write_bytes(b"video")
             layout = LayoutConfig(margin_x=20, margin_y=20)
             config = PipelineConfig(
-                ai_creative=False, input_video=input_path,
+                input_video=input_path,
                 output_video=output_path,
                 style=StyleConfig(font_path="font.ttf", font_size=40),
                 layout=layout,
@@ -344,7 +344,7 @@ class PipelineTests(unittest.TestCase):
             input_path.write_bytes(b"video")
             layout = LayoutConfig(margin_x=20, margin_y=20)
             config = PipelineConfig(
-                ai_creative=False, input_video=input_path,
+                input_video=input_path,
                 output_video=output_path,
                 style=StyleConfig(font_path="font.ttf", font_size=40),
                 layout=layout,

@@ -107,15 +107,15 @@ def test_production_general_planner_excludes_top_and_never_splits(adaptive):
     assert all(not n.startswith(("top","upper")) for n in placements[0].scores)
 
 
-def run_real_components(tmp_path,category,text,creative=True,auto=False,position=None,template=None,ai_palette=False,bright=False):
+def run_real_components(tmp_path,category,text,creative=True,auto=False,position=None,template=None,bright=False):
     source=tmp_path/"source.mp4"; source.touch()
     video=VideoInfo(720,1280,30,6)
     data=words(text); mask=np.zeros((160,90),np.uint8); mask[10:100,20:65]=255
     frames=[FrameAnalysis(t,i,90,160,mask,np.zeros_like(mask),np.zeros_like(mask),
                           person_confidence=.9,scene_cut=t==2.5,gray_map=np.full_like(mask,255) if bright else None) for i,t in enumerate(np.arange(0,6,.5))]
-    config=PipelineConfig(ai_creative=False, input_video=source,output_video=tmp_path/"out.mp4",style=StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC),layout=LayoutConfig(position=position or "bottom-center-safe",margin_x=70,margin_y=60),
+    config=PipelineConfig(input_video=source,output_video=tmp_path/"out.mp4",style=StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC),layout=LayoutConfig(position=position or "bottom-center-safe",margin_x=70,margin_y=60),
         content_category=None if auto else category,auto_classify_content=auto,creative_style=creative,
-        smart_placement=True,caption_diagnostics=False,caption_style_preset=template,ai_palette=ai_palette)
+        smart_placement=True,caption_diagnostics=False,caption_style_preset=template)
     captured={}; diagnostic=[]
 
     def analyze_frames(analyzer, path, info):
@@ -195,12 +195,11 @@ def test_optional_visual_dependencies_do_not_block_creative_fallback():
 
 
 @pytest.mark.parametrize("template", ["sara", "redline_kinetic"])
-def test_resolved_template_blocks_late_creative_and_palette_replacement(tmp_path, template):
-    with patch("magic_hour_subtitles.pipeline.select_creative_style", side_effect=AssertionError("late style replacement")), \
-         patch("magic_hour_subtitles._3_creative.palette.subject_palette.run_subject_palette", side_effect=AssertionError("late palette replacement")):
+def test_resolved_template_blocks_late_creative_replacement(tmp_path, template):
+    with patch("magic_hour_subtitles.pipeline.select_creative_style", side_effect=AssertionError("late style replacement")):
         diagnostics, captured = run_real_components(
             tmp_path, ContentCategory.PODCAST_INTERVIEW, "Today we discuss the process and the report",
-            auto=True, template=template, ai_palette=True)
+            auto=True, template=template)
     from magic_hour_subtitles._3_creative.style.template_registry import resolve_production_template
     from magic_hour_subtitles._3_creative.style.template_adaptation import apply_template_execution_settings
     spec = resolve_production_template(explicit_template=template).template
@@ -243,18 +242,6 @@ def test_unknown_template_runs_safe_fallback_through_existing_renderer(tmp_path)
     assert diagnostics.resolved_style.editorial_word_limit == 0
 
 
-def test_contextual_planning_cannot_override_template(tmp_path):
-    original = run_pipeline
-    def contextual_requested(config, **kwargs):
-        return original(replace(config, ai_creative=True), **kwargs)
-    with patch(__name__ + ".run_pipeline", side_effect=contextual_requested), \
-         patch("magic_hour_subtitles._3_creative.planning.creative_planning.runtime.run_contextual_planning",
-               side_effect=AssertionError("contextual replacement")):
-        diagnostics, _ = run_real_components(tmp_path, ContentCategory.PRODUCT_TECH,
-            "The display has incredible performance", template="redline_kinetic")
-    assert diagnostics.caption_style_preset == "redline_kinetic"
-
-
 @pytest.mark.parametrize("template", ["sara", "redline_kinetic"])
 def test_saved_manual_plan_reproduces_initial_execution_without_inference(tmp_path, template):
     from magic_hour_subtitles._3_creative.creative_plan_io import load_creative_plan, save_creative_plan
@@ -282,7 +269,6 @@ def test_saved_manual_plan_reproduces_initial_execution_without_inference(tmp_pa
     with patch("magic_hour_subtitles.pipeline.transcribe", side_effect=AssertionError("ASR during replay")), \
          patch("magic_hour_subtitles.pipeline.align_words", side_effect=AssertionError("alignment during replay")), \
          patch("magic_hour_subtitles.pipeline.VisionAnalyzer.analyze", side_effect=AssertionError("vision during replay")), \
-         patch("magic_hour_subtitles._3_creative.palette.subject_palette.run_subject_palette", side_effect=AssertionError("palette inference")), \
          patch("magic_hour_subtitles._3_creative.planning.caption_treatment_director.CaptionTreatmentDirector.plan_video",
                side_effect=AssertionError("creative inference")), \
          patch("magic_hour_subtitles._3_creative.creative_plan_replay.compose") as compositor:

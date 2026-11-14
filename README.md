@@ -240,7 +240,7 @@ python -m magic_hour_subtitles.api check
 
 ```powershell
 # Conventional subtitles
-python -m magic_hour_subtitles input.mp4 -o normal.mp4 --subtitle-mode normal --no-ai-creative --no-ai-vision
+python -m magic_hour_subtitles input.mp4 -o normal.mp4 --subtitle-mode normal
 
 # Sara, using its default face-side placement
 python -m magic_hour_subtitles input.mp4 -o sara.mp4 --caption-style-preset sara --export-srt

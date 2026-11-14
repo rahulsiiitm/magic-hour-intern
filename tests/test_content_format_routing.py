@@ -208,6 +208,5 @@ def test_pipeline_config_rejects_unknown_content_format(tmp_path):
             output_video=tmp_path / "out.mp4",
             style=StyleConfig(),
             layout=LayoutConfig(),
-            ai_creative=False,
             content_format="made-up-format",
         )

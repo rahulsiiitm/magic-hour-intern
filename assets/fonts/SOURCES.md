@@ -72,10 +72,8 @@ All imported faces below were supplied in the local library. Font metadata and l
 | Registry key | File | License |
 |---|---|---|
 | `library_abril_fatface_abrilfatface_regular` | `Abril_Fatface/AbrilFatface-Regular.ttf` | OFL-1.1 |
-| `library_alex_brush_alexbrush_regular` | `Alex_Brush/AlexBrush-Regular.ttf` | OFL-1.1 |
 | `library_allura_allura_regular` | `Allura/Allura-Regular.ttf` | OFL-1.1 |
 | `library_anton_anton_regular` | `Anton/Anton-Regular.ttf` | OFL-1.1 |
-| `library_audiowide_audiowide_regular` | `Audiowide/Audiowide-Regular.ttf` | OFL-1.1 |
 | `library_bangers_bangers_regular` | `Bangers/Bangers-Regular.ttf` | OFL-1.1 |
 | `library_barlow_condensed_barlowcondensed_bold` | `Barlow_Condensed/BarlowCondensed-Bold.ttf` | OFL-1.1 |
 | `library_black_ops_one_blackopsone_regular` | `Black_Ops_One/BlackOpsOne-Regular.ttf` | OFL-1.1 |
@@ -83,8 +81,6 @@ All imported faces below were supplied in the local library. Font metadata and l
 | `library_bricolage_grotesque_static_bricolagegrotesque_14pt_bold` | `Bricolage_Grotesque/static/BricolageGrotesque_14pt-Bold.ttf` | OFL-1.1 |
 | `library_bricolage_grotesque_static_bricolagegrotesque_14pt_medium` | `Bricolage_Grotesque/static/BricolageGrotesque_14pt-Medium.ttf` | OFL-1.1 |
 | `library_bungee_bungee_regular` | `Bungee/Bungee-Regular.ttf` | OFL-1.1 |
-| `library_bungee_inline_bungeeinline_regular` | `Bungee_Inline/BungeeInline-Regular.ttf` | OFL-1.1 |
-| `library_chewy_chewy_regular` | `Chewy/Chewy-Regular.ttf` | Apache-2.0 |
 | `library_cinzel_cinzel_variablefont_wght` | `Cinzel/Cinzel-VariableFont_wght.ttf` | OFL-1.1 |
 | `library_cinzel_static_cinzel_black` | `Cinzel/static/Cinzel-Black.ttf` | OFL-1.1 |
 | `library_cinzel_static_cinzel_bold` | `Cinzel/static/Cinzel-Bold.ttf` | OFL-1.1 |
@@ -112,26 +108,6 @@ All imported faces below were supplied in the local library. Font metadata and l
 | `library_dm_serif_display_dmserifdisplay_italic` | `DM_Serif_Display/DMSerifDisplay-Italic.ttf` | OFL-1.1 |
 | `library_dm_serif_display_dmserifdisplay_regular` | `DM_Serif_Display/DMSerifDisplay-Regular.ttf` | OFL-1.1 |
 | `library_druk_wide_drukwidemedium` | `Druk_Wide/DrukWideMedium.ttf` | Commercial Type proprietary |
-| `library_exo_2_exo2_italic_variablefont_wght` | `Exo_2/Exo2-Italic-VariableFont_wght.ttf` | OFL-1.1 |
-| `library_exo_2_exo2_variablefont_wght` | `Exo_2/Exo2-VariableFont_wght.ttf` | OFL-1.1 |
-| `library_exo_2_static_exo2_black` | `Exo_2/static/Exo2-Black.ttf` | OFL-1.1 |
-| `library_exo_2_static_exo2_blackitalic` | `Exo_2/static/Exo2-BlackItalic.ttf` | OFL-1.1 |
-| `library_exo_2_static_exo2_bold` | `Exo_2/static/Exo2-Bold.ttf` | OFL-1.1 |
-| `library_exo_2_static_exo2_bolditalic` | `Exo_2/static/Exo2-BoldItalic.ttf` | OFL-1.1 |
-| `library_exo_2_static_exo2_extrabold` | `Exo_2/static/Exo2-ExtraBold.ttf` | OFL-1.1 |
-| `library_exo_2_static_exo2_extrabolditalic` | `Exo_2/static/Exo2-ExtraBoldItalic.ttf` | OFL-1.1 |
-| `library_exo_2_static_exo2_extralight` | `Exo_2/static/Exo2-ExtraLight.ttf` | OFL-1.1 |
-| `library_exo_2_static_exo2_extralightitalic` | `Exo_2/static/Exo2-ExtraLightItalic.ttf` | OFL-1.1 |
-| `library_exo_2_static_exo2_italic` | `Exo_2/static/Exo2-Italic.ttf` | OFL-1.1 |
-| `library_exo_2_static_exo2_light` | `Exo_2/static/Exo2-Light.ttf` | OFL-1.1 |
-| `library_exo_2_static_exo2_lightitalic` | `Exo_2/static/Exo2-LightItalic.ttf` | OFL-1.1 |
-| `library_exo_2_static_exo2_medium` | `Exo_2/static/Exo2-Medium.ttf` | OFL-1.1 |
-| `library_exo_2_static_exo2_mediumitalic` | `Exo_2/static/Exo2-MediumItalic.ttf` | OFL-1.1 |
-| `library_exo_2_static_exo2_regular` | `Exo_2/static/Exo2-Regular.ttf` | OFL-1.1 |
-| `library_exo_2_static_exo2_semibold` | `Exo_2/static/Exo2-SemiBold.ttf` | OFL-1.1 |
-| `library_exo_2_static_exo2_semibolditalic` | `Exo_2/static/Exo2-SemiBoldItalic.ttf` | OFL-1.1 |
-| `library_exo_2_static_exo2_thin` | `Exo_2/static/Exo2-Thin.ttf` | OFL-1.1 |
-| `library_exo_2_static_exo2_thinitalic` | `Exo_2/static/Exo2-ThinItalic.ttf` | OFL-1.1 |
 | `library_fraunces_fraunces_italic_variablefont_soft_wonk_opsz_wght` | `Fraunces/Fraunces-Italic-VariableFont_SOFT,WONK,opsz,wght.ttf` | OFL-1.1 |
 | `library_fraunces_fraunces_variablefont_soft_wonk_opsz_wght` | `Fraunces/Fraunces-VariableFont_SOFT,WONK,opsz,wght.ttf` | OFL-1.1 |
 | `library_fraunces_static_fraunces_72pt_black` | `Fraunces/static/Fraunces_72pt-Black.ttf` | OFL-1.1 |
@@ -170,36 +146,9 @@ All imported faces below were supplied in the local library. Font metadata and l
 | `library_fraunces_static_fraunces_72pt_supersoft_semibolditalic` | `Fraunces/static/Fraunces_72pt_SuperSoft-SemiBoldItalic.ttf` | OFL-1.1 |
 | `library_fraunces_static_fraunces_72pt_supersoft_thin` | `Fraunces/static/Fraunces_72pt_SuperSoft-Thin.ttf` | OFL-1.1 |
 | `library_fraunces_static_fraunces_72pt_supersoft_thinitalic` | `Fraunces/static/Fraunces_72pt_SuperSoft-ThinItalic.ttf` | OFL-1.1 |
-| `library_fredoka_fredoka_variablefont_wdth_wght` | `Fredoka/Fredoka-VariableFont_wdth,wght.ttf` | OFL-1.1 |
-| `library_fredoka_static_fredoka_bold` | `Fredoka/static/Fredoka-Bold.ttf` | OFL-1.1 |
-| `library_fredoka_static_fredoka_light` | `Fredoka/static/Fredoka-Light.ttf` | OFL-1.1 |
-| `library_fredoka_static_fredoka_medium` | `Fredoka/static/Fredoka-Medium.ttf` | OFL-1.1 |
-| `library_fredoka_static_fredoka_regular` | `Fredoka/static/Fredoka-Regular.ttf` | OFL-1.1 |
-| `library_fredoka_static_fredoka_semibold` | `Fredoka/static/Fredoka-SemiBold.ttf` | OFL-1.1 |
-| `library_fredoka_static_fredoka_condensed_bold` | `Fredoka/static/Fredoka_Condensed-Bold.ttf` | OFL-1.1 |
-| `library_fredoka_static_fredoka_condensed_light` | `Fredoka/static/Fredoka_Condensed-Light.ttf` | OFL-1.1 |
-| `library_fredoka_static_fredoka_condensed_medium` | `Fredoka/static/Fredoka_Condensed-Medium.ttf` | OFL-1.1 |
-| `library_fredoka_static_fredoka_condensed_regular` | `Fredoka/static/Fredoka_Condensed-Regular.ttf` | OFL-1.1 |
-| `library_fredoka_static_fredoka_condensed_semibold` | `Fredoka/static/Fredoka_Condensed-SemiBold.ttf` | OFL-1.1 |
-| `library_fredoka_static_fredoka_expanded_bold` | `Fredoka/static/Fredoka_Expanded-Bold.ttf` | OFL-1.1 |
-| `library_fredoka_static_fredoka_expanded_light` | `Fredoka/static/Fredoka_Expanded-Light.ttf` | OFL-1.1 |
-| `library_fredoka_static_fredoka_expanded_medium` | `Fredoka/static/Fredoka_Expanded-Medium.ttf` | OFL-1.1 |
-| `library_fredoka_static_fredoka_expanded_regular` | `Fredoka/static/Fredoka_Expanded-Regular.ttf` | OFL-1.1 |
-| `library_fredoka_static_fredoka_expanded_semibold` | `Fredoka/static/Fredoka_Expanded-SemiBold.ttf` | OFL-1.1 |
-| `library_fredoka_static_fredoka_semicondensed_bold` | `Fredoka/static/Fredoka_SemiCondensed-Bold.ttf` | OFL-1.1 |
-| `library_fredoka_static_fredoka_semicondensed_light` | `Fredoka/static/Fredoka_SemiCondensed-Light.ttf` | OFL-1.1 |
-| `library_fredoka_static_fredoka_semicondensed_medium` | `Fredoka/static/Fredoka_SemiCondensed-Medium.ttf` | OFL-1.1 |
-| `library_fredoka_static_fredoka_semicondensed_regular` | `Fredoka/static/Fredoka_SemiCondensed-Regular.ttf` | OFL-1.1 |
-| `library_fredoka_static_fredoka_semicondensed_semibold` | `Fredoka/static/Fredoka_SemiCondensed-SemiBold.ttf` | OFL-1.1 |
-| `library_fredoka_static_fredoka_semiexpanded_bold` | `Fredoka/static/Fredoka_SemiExpanded-Bold.ttf` | OFL-1.1 |
-| `library_fredoka_static_fredoka_semiexpanded_light` | `Fredoka/static/Fredoka_SemiExpanded-Light.ttf` | OFL-1.1 |
-| `library_fredoka_static_fredoka_semiexpanded_medium` | `Fredoka/static/Fredoka_SemiExpanded-Medium.ttf` | OFL-1.1 |
-| `library_fredoka_static_fredoka_semiexpanded_regular` | `Fredoka/static/Fredoka_SemiExpanded-Regular.ttf` | OFL-1.1 |
-| `library_fredoka_static_fredoka_semiexpanded_semibold` | `Fredoka/static/Fredoka_SemiExpanded-SemiBold.ttf` | OFL-1.1 |
 | `library_gaegu_gaegu_regular` | `Gaegu/Gaegu-Regular.ttf` | OFL-1.1 |
 | `library_gloock_gloock_regular` | `Gloock/Gloock-Regular.ttf` | OFL-1.1 |
 | `library_great_vibes_greatvibes_regular` | `Great_Vibes/GreatVibes-Regular.ttf` | OFL-1.1 |
-| `library_hachi_maru_pop_hachimarupop_regular` | `Hachi_Maru_Pop/HachiMaruPop-Regular.ttf` | OFL-1.1 |
 | `library_helvetica_now_display_extra_bold` | `Helvetica_Now_Display/HelveticaNowDisplay-ExtraBold.ttf` | Monotype proprietary |
 | `library_im_fell_english_imfeenrm28p` | `IM_Fell_English/IMFeENrm28P.ttf` | OFL-1.1 |
 | `library_inter_inter_italic_variablefont_opsz_wght` | `Inter/Inter-Italic-VariableFont_opsz,wght.ttf` | OFL-1.1 |
@@ -275,7 +224,6 @@ All imported faces below were supplied in the local library. Font metadata and l
 | `library_lilita_one_lilitaone_regular` | `Lilita_One/LilitaOne-Regular.ttf` | OFL-1.1 |
 | `library_lobster_lobster_regular` | `Lobster/Lobster-Regular.ttf` | OFL-1.1 |
 | `library_londrina_solid_londrinasolid_black` | `Londrina_Solid/LondrinaSolid-Black.ttf` | OFL-1.1 |
-| `library_mochiy_pop_one_mochiypopone_regular` | `Mochiy_Pop_One/MochiyPopOne-Regular.ttf` | OFL-1.1 |
 | `library_montserrat_montserrat_italic_variablefont_wght` | `Montserrat/Montserrat-Italic-VariableFont_wght.ttf` | OFL-1.1 |
 | `library_montserrat_montserrat_variablefont_wght` | `Montserrat/Montserrat-VariableFont_wght.ttf` | OFL-1.1 |
 | `library_montserrat_static_montserrat_black` | `Montserrat/static/Montserrat-Black.ttf` | OFL-1.1 |
@@ -315,7 +263,6 @@ All imported faces below were supplied in the local library. Font metadata and l
 | `library_outfit_static_outfit_thin` | `Outfit/static/Outfit-Thin.ttf` | OFL-1.1 |
 | `library_passion_one_passionone_black` | `Passion_One/PassionOne-Black.ttf` | OFL-1.1 |
 | `library_permanent_marker_permanentmarker_regular` | `Permanent_Marker/PermanentMarker-Regular.ttf` | Apache-2.0 |
-| `library_pinyon_script_pinyonscript_regular` | `Pinyon_Script/PinyonScript-Regular.ttf` | OFL-1.1 |
 | `library_playfair_display_playfairdisplay_italic_variablefont_wght` | `Playfair_Display/PlayfairDisplay-Italic-VariableFont_wght.ttf` | OFL-1.1 |
 | `library_playfair_display_playfairdisplay_variablefont_wght` | `Playfair_Display/PlayfairDisplay-VariableFont_wght.ttf` | OFL-1.1 |
 | `library_playfair_display_static_playfairdisplay_black` | `Playfair_Display/static/PlayfairDisplay-Black.ttf` | OFL-1.1 |
@@ -330,7 +277,6 @@ All imported faces below were supplied in the local library. Font metadata and l
 | `library_playfair_display_static_playfairdisplay_regular` | `Playfair_Display/static/PlayfairDisplay-Regular.ttf` | OFL-1.1 |
 | `library_playfair_display_static_playfairdisplay_semibold` | `Playfair_Display/static/PlayfairDisplay-SemiBold.ttf` | OFL-1.1 |
 | `library_playfair_display_static_playfairdisplay_semibolditalic` | `Playfair_Display/static/PlayfairDisplay-SemiBoldItalic.ttf` | OFL-1.1 |
-| `library_rampart_one_rampartone_regular` | `Rampart_One/RampartOne-Regular.ttf` | OFL-1.1 |
 | `library_rubik_mono_one_rubikmonoone_regular` | `Rubik_Mono_One/RubikMonoOne-Regular.ttf` | OFL-1.1 |
 | `library_russo_one_russoone_regular` | `Russo_One/RussoOne-Regular.ttf` | OFL-1.1 |
 | `library_space_grotesk_spacegrotesk_variablefont_wght` | `Space_Grotesk/SpaceGrotesk-VariableFont_wght.ttf` | OFL-1.1 |
@@ -339,13 +285,3 @@ All imported faces below were supplied in the local library. Font metadata and l
 | `library_space_grotesk_static_spacegrotesk_medium` | `Space_Grotesk/static/SpaceGrotesk-Medium.ttf` | OFL-1.1 |
 | `library_space_grotesk_static_spacegrotesk_regular` | `Space_Grotesk/static/SpaceGrotesk-Regular.ttf` | OFL-1.1 |
 | `library_space_grotesk_static_spacegrotesk_semibold` | `Space_Grotesk/static/SpaceGrotesk-SemiBold.ttf` | OFL-1.1 |
-| `library_unbounded_static_unbounded_black` | `Unbounded/static/Unbounded-Black.ttf` | OFL-1.1 |
-| `library_unbounded_static_unbounded_bold` | `Unbounded/static/Unbounded-Bold.ttf` | OFL-1.1 |
-| `library_unbounded_static_unbounded_extrabold` | `Unbounded/static/Unbounded-ExtraBold.ttf` | OFL-1.1 |
-| `library_unbounded_static_unbounded_extralight` | `Unbounded/static/Unbounded-ExtraLight.ttf` | OFL-1.1 |
-| `library_unbounded_static_unbounded_light` | `Unbounded/static/Unbounded-Light.ttf` | OFL-1.1 |
-| `library_unbounded_static_unbounded_medium` | `Unbounded/static/Unbounded-Medium.ttf` | OFL-1.1 |
-| `library_unbounded_static_unbounded_regular` | `Unbounded/static/Unbounded-Regular.ttf` | OFL-1.1 |
-| `library_unbounded_static_unbounded_semibold` | `Unbounded/static/Unbounded-SemiBold.ttf` | OFL-1.1 |
-| `library_unbounded_unbounded_variablefont_wght` | `Unbounded/Unbounded-VariableFont_wght.ttf` | OFL-1.1 |
-| `library_yusei_magic_yuseimagic_regular` | `Yusei_Magic/YuseiMagic-Regular.ttf` | OFL-1.1 |

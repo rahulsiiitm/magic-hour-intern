@@ -159,8 +159,7 @@ def run_benchmark_video(video_meta: dict[str, Any]) -> dict[str, Any]:
         layout=LayoutConfig(position="bottom-center-safe"),
         dynamic_captions=True,
         auto_classify_content=True,
-        ai_creative=True,
-        ai_vision=True,
+        profile_content=True,
         caption_diagnostics=True,
         export_srt=True,
     )
@@ -215,18 +214,6 @@ def run_benchmark_video(video_meta: dict[str, Any]) -> dict[str, Any]:
 
     sample_frames = extract_sample_frames(output_path, key, timestamps) if out_exists else []
 
-    # Creative planning info
-    creative_info = diag.creative_diagnostics.get("contextual", {}) if diag else {}
-    creative_status = creative_info.get("status", "unknown")
-    val_applied = creative_info.get("validation", {}).get("applied", [])
-    if isinstance(val_applied, list) and (val_applied or "validation" in creative_info):
-        creative_accepted = len(val_applied)
-    elif "applied_count" in creative_info:
-        creative_accepted = creative_info["applied_count"]
-    else:
-        creative_accepted = len(creative_info.get("treatments", [])) if "treatments" in creative_info else 0
-    creative_error = creative_info.get("error")
-
     # Font pair
     normal_font = Path(diag.resolved_style.font_path).name if diag and diag.resolved_style.font_path else "default"
     hero_font = Path(diag.resolved_style.editorial_font_path).name if diag and diag.resolved_style.editorial_font_path else normal_font
@@ -257,13 +244,6 @@ def run_benchmark_video(video_meta: dict[str, Any]) -> dict[str, Any]:
             "caption_style_preset": diag.caption_style_preset,
             "composition_policy": diag.composition_policy,
         },
-        "creative_planning": {
-            "enabled": config.ai_creative,
-            "status": creative_status,
-            "accepted_treatments": creative_accepted,
-            "error_or_fallback_reason": creative_error,
-            "elapsed_seconds": creative_info.get("elapsed_seconds"),
-        },
         "placement": {
             "anchors_used": anchors_used,
             "forbidden_placement_violations": forbidden_violations,
@@ -289,7 +269,6 @@ def run_benchmark_video(video_meta: dict[str, Any]) -> dict[str, Any]:
     print(f"\n--- COMPLETED {key} in {total_elapsed:.1f}s ---")
     print(f"Category: {result['classification']['final_category']} (conf={result['classification']['final_confidence']})")
     print(f"Style: {result['styling']['style_profile']} | Fonts: {normal_font} / {hero_font}")
-    print(f"Creative: {creative_status} (err: {creative_error})")
     print(f"Placement: {anchors_used} (violations: {len(forbidden_violations)})")
     print(f"Output Integrity: {'PASSED' if integrity_ok else 'FAILED'}")
     return result

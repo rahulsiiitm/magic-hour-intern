@@ -281,13 +281,10 @@ def test_sara_defaults_to_face_side_and_explicit_policy_rejects_competing_routes
     from magic_hour_subtitles.core.models import PipelineConfig
     def config(**kw):
         return PipelineConfig('input.mp4','output.mp4',StyleConfig(),LayoutConfig(),**kw)
-    # Automatic creative Sara uses the shared face-side placement, including the AI palette flags.
-    # The CLI's default --ai-creative skips contextual planning for an explicit template.
-    for default in [config(caption_style_preset='sara'),
-                    config(caption_style_preset='sara',ai_palette=True,ai_vision=True),
-                    config(caption_style_preset='sara',ai_creative=True)]:
-        assert default.face_side_policy=='face-side'
-        assert default.smart_placement and default.smart_placement_is_manual
+    # Automatic creative Sara uses the shared face-side placement.
+    default=config(caption_style_preset='sara')
+    assert default.face_side_policy=='face-side'
+    assert default.smart_placement and default.smart_placement_is_manual
     assert config(caption_style_preset='sara',face_side_policy='classic').face_side_policy=='classic'
     # Redline has no reading line to choose: face-side is its only placement.
     assert config(caption_style_preset='redline_kinetic').face_side_policy is None

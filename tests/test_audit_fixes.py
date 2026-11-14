@@ -94,7 +94,7 @@ class AuditFixTests(unittest.TestCase):
                                   baseline_placement='scene-aware')
         diagnostics = PipelineDiagnostics(video, tuple(plan.caption.words), (plan,),
                                           (placement,), (), style, LayoutConfig(), 1)
-        config = PipelineConfig('in.mp4', 'out.mp4', style, LayoutConfig(), ai_creative=False)
+        config = PipelineConfig('in.mp4', 'out.mp4', style, LayoutConfig())
         metadata = diagnostics_to_metadata({'id': 'one', 'category': 'talking_head'}, config, diagnostics)
         self.assertEqual(metadata['captions'][0]['hero_word'], 'family')
         self.assertIsNone(metadata['captions'][0]['placement_moved'])
@@ -147,7 +147,7 @@ class AuditFixTests(unittest.TestCase):
                      patch('magic_hour_subtitles.pipeline.transcribe', return_value=[Word('hello', 0, .5)]), \
                      patch('magic_hour_subtitles.pipeline.VisionAnalyzer.analyze', return_value=[]), \
                      patch('magic_hour_subtitles.pipeline.compose') as compositor:
-                    run_pipeline(PipelineConfig(source, root / 'out.mp4', style, LayoutConfig(), ai_creative=False),
+                    run_pipeline(PipelineConfig(source, root / 'out.mp4', style, LayoutConfig()),
                                  video_info=video)
                     actual = compositor.call_args.kwargs['style']
                     for name, value in overrides.items():

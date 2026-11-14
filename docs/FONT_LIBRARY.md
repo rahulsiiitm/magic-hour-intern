@@ -1,7 +1,10 @@
 # Bundled font library
 
-The font registry contains 296 file-backed faces (278 catalogued files) and 15
-compatibility aliases. `catalog.json` lists 47 families, one folder each.
+The font registry contains 232 file-backed faces (214 catalogued files) and 15
+compatibility aliases. `catalog.json` lists 35 families, one folder each. Twelve
+families that only the retired AI caption planner could choose were removed on
+2026-11-14 (Alex Brush, Audiowide, Bungee Inline, Chewy, Exo 2, Fredoka, Hachi
+Maru Pop, Mochiy Pop One, Pinyon Script, Rampart One, Unbounded, Yusei Magic).
 Additions after the initial library: IM Fell English Regular (OFL, Igino Marini, from
 Google Fonts `google/fonts/ofl/imfellenglish`) for the Sara template; Lobster
 Regular (OFL, Pablo Impallari, from `google/fonts/ofl/lobster`), added for the retired Milo draft; Barlow
@@ -34,11 +37,6 @@ requires only the existing standard library and Pillow. No runtime discovery,
 font downloads, arbitrary axis control or alternate renderer is added.
 Variable files use their built-in default axes. Every static face is selectable.
 
-Contextual creative planning receives all available registered keys with their actual
-face/weight descriptions and shared semantic guidance per family. Metadata is
-sent once per family rather than repeated for each weight. Existing per-video
-font-count limits, treatment validation and missing-glyph fallback still apply.
-
 ## Regenerate
 
 The optional `font-tools` dependency group supplies FontTools for discovery and
@@ -59,14 +57,14 @@ proprietary face shipped beside a `LICENSE.txt` is never relabelled
 Apache-2.0. Add new fonts through discovery, not by editing the catalog.
 
 The preview command validates file loading, licenses, representative cmap
-coverage and actual Creative Planning V2/V3 rendering. It creates one PNG per
-face, a searchable `index.html`, paginated contact sheets and `validation.json`.
-Each preview uses the existing caption planner, layout and subtitle renderer;
-the additional character specimen is measured using the shared typography tools.
+coverage and a caption-sized sample line drawn with the production typography
+tools. It creates one PNG per face, a searchable `index.html`, paginated contact
+sheets and `validation.json`.
 
 ## Catalog validation snapshot
 
-- 292/292 faces loaded and rendered; no failed subtitle samples.
+- 2026-11-14: 246/247 registered faces loaded and rendered; Helvetica Now Display
+  ExtraBold fails only the OFL/Apache licence-text check (proprietary licence).
 - Eight faces have partial ASCII coverage: seven Orbitron variants lack `^`;
   Rubik Mono One lacks the backtick. Extended sample coverage is recorded too.
   These fonts remain usable for supported text; existing per-caption glyph

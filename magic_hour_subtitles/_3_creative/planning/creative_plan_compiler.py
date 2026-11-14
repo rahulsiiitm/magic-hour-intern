@@ -612,10 +612,6 @@ def finalize_creative_plan(draft, *, states, plans, style, layout, video_info,
     if draft.execution_payload is not None:
         raise ValueError("CreativePlan is already finalized; compile a new draft to change decisions")
     safety = dict(safety or {})
-    if "subject_palette" in safety:
-        palette = safety["subject_palette"]
-        safety["subject_palette"] = {key: palette[key] for key in
-            ("source", "status", "accent", "applied_to_states", "fallback_reason") if key in palette}
     from magic_hour_subtitles._4_layout.layout import approve_execution_geometry
     style = replace(style, visual_style_plan=visual_style or style.visual_style_plan)
     from magic_hour_subtitles._3_creative.style.template_registry import TEMPLATE_CATALOG
