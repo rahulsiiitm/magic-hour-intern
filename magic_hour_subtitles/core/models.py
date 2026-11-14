@@ -912,9 +912,6 @@ class PipelineConfig:
     # API and the CLI turn it on.
     profile_content: bool = False
     creative_plan: str | Path | None = None
-    # Explicit migration route; the existing production selector remains default.
-    placement_engine: str = "legacy"
-    placement_selector: str = "temporal"
     # User-facing mode: CREATIVE (default) preserves all existing behaviour;
     # NORMAL forces fixed bottom-center-safe and body-only rendering.
     subtitle_mode: SubtitleMode | str = "creative"
@@ -944,7 +941,7 @@ class PipelineConfig:
                                   and template.reading_line_placement)
         # A replayed CreativePlan carries its own placement.
         competing_route = bool(
-            self.layout_position_is_manual or self.placement_engine != "legacy"
+            self.layout_position_is_manual
             or self.behind_subject
             or self.creative_plan or self.subtitle_mode == "normal")
         if self.face_side_policy is None:
@@ -964,10 +961,6 @@ class PipelineConfig:
         if self.timed_words_path is not None and self.transcript_path is not None:
             raise ValueError("timed_words_path and transcript_path cannot be combined; "
                              "supplied timed words are the transcript")
-        if self.placement_engine not in {"legacy", "spatiotemporal"}:
-            raise ValueError("placement_engine must be legacy or spatiotemporal")
-        if self.placement_selector not in {"greedy", "temporal"}:
-            raise ValueError("placement_selector must be greedy or temporal")
         if self.platform is not None:
             from .._3_creative.style.platform_presets import PLATFORM_SAFE_AREAS
             self.platform = self.platform.lower()

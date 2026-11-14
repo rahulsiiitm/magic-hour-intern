@@ -291,7 +291,6 @@ def test_sara_defaults_to_face_side_and_explicit_policy_rejects_competing_routes
     for route in [{'layout_position_is_manual':True},{'subtitle_mode':'normal'},{'behind_subject':True}]:
         assert config(caption_style_preset='sara',**route).face_side_policy=='classic'
     for override in [{'caption_style_preset':'redline_kinetic'},{'caption_style_preset':'ezra'},
-                     {'placement_engine':'spatiotemporal'},
                      {'layout_position_is_manual':True},{'behind_subject':True},{'subtitle_mode':'normal'}]:
         with pytest.raises(ValueError):
             PipelineConfig('input.mp4','output.mp4',StyleConfig(),LayoutConfig(),**({'caption_style_preset':'sara','face_side_policy':'face-side'}|override))

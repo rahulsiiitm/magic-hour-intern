@@ -344,13 +344,11 @@ their inherited values materialized first.
 
 Deferred migrations, each blocked on separately approved behavior evidence:
 
-1. **Placement:** `legacy` stays the default; `spatiotemporal` is blocked by
-   forbidden collisions on the ASUS clip.
-2. **Preset data:** see above.
-3. **Renderer branches:** internal classic/editorial/polished branches
+1. **Preset data:** see above.
+2. **Renderer branches:** internal classic/editorial/polished branches
    remain until unsealed-replay equivalence fixtures exist; sealed replay
    stays authoritative.
-4. **Benchmark tooling:** some helpers still accept historical metadata names.
+3. **Benchmark tooling:** some helpers still accept historical metadata names.
 
 The retired short-form renderer and evaluation-only DesignSystem executor are
 removed. Active podcast format/placement/stability policies remain in the common

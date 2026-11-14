@@ -669,7 +669,7 @@ reported as verified-safe. Transient YuNet boxes on hands or objects (seen on th
 window) are still treated as faces: ignoring them would not make a position
 verified, so such blocks stay unverified pending a separate vision-quality
 evaluation.
-A competing manual, spatiotemporal, CreativePlan replay, behind-subject or
+A competing manual, CreativePlan replay, behind-subject or
 Normal route keeps Classic by default and rejects an explicit face-side request.
 Sara Classic uses the stable reading-line planner with the same evidence
 policy: confident YuNet faces, hard/strong-cost occupancy, platform safe areas,

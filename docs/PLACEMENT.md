@@ -1,8 +1,11 @@
 # Placement contracts and acceptance status
 
-`legacy` is the production default; `spatiotemporal` is pending cross-video
-acceptance. Both are Layer 3 implementations selected by
-`PipelineConfig.placement_engine`, within the common production pipeline.
+Placement is Layer 3's `legacy` engine (`placement/placement.py`,
+`podcast_placement.py`), within the common production pipeline.
+The experimental `spatiotemporal` engine was retired on 2026-11-14. On the
+2026-10-15 eight-clip run it cut face interference about tenfold but recorded
+forbidden source-text collisions on ASUS and took about 20x the placement time,
+so it never passed promotion. Its code is last present in commit `54d0d75`.
 
 NORMAL defaults to `BOTTOM_CENTER_SAFE`; top/upper requests resolve there.
 Only high-confidence forbidden occupancy over the actual display interval permits
@@ -169,7 +172,7 @@ its text box (inside the measured effect padding) has its top edge at 62% of
 frame height, centered. Blocks move only for verified conflicts (confident
 faces, hard/strong-cost occupancy, safe areas), by the smallest vertical shift,
 and return after two clear blocks. This is Sara Classic
-(`--face-side-policy classic`, or a competing manual, spatiotemporal,
+(`--face-side-policy classic`, or a competing manual,
 behind-subject, CreativePlan replay or Normal route).
 Automatic creative Sara defaults to the shared face-side planner: the same YuNet
 face tracking, facing-side selection, lip axis and permitted reset rules as
@@ -205,31 +208,10 @@ Layer 3 owns placement; Layer 4 owns measured text fitting and wrapping.
 
 `placement/placement.py` and `podcast_placement.py` own default and active
 speaker/stability policies. Podcast content uses the common pipeline without a
-separate renderer. `engine.py`, `candidates.py`, `constraints.py`, `scoring.py`,
-`scene.py` and `temporal.py` implement measured spatiotemporal selection.
-`compatibility.py` certifies fallback interoperability; uncertified failures
-cannot silently replace a plan. Layer 1 occupancy supplies independent evidence.
+separate renderer. Layer 1 occupancy supplies independent evidence.
 
 One continuously visible block owns one base anchor/X/Y across its display
 segment. Word opacity/scale/reveal cannot move that base. Preserve position through
 cuts during speech; `layout/temporal.py` trims silent post-speech hold at cuts.
 Approved placement and cut decisions are sealed into CreativePlan.
 
-Promotion requires all dedicated clips, portrait/landscape stability, face/subject
-safety, legal containment, useful negative-space selection and certified fallback.
-The greedy/temporal selector diagnostic distinction remains pending acceptance.
-Keep placement regression tests and diagnostics during this deferred migration.
-
-The cleanup comparison on dedicated ASUS portrait and Tom Holland landscape
-clips validated repeatability and exports. ASUS recorded one forbidden collision
-for each spatiotemporal selector versus zero for legacy; Tom Holland recorded zero
-for all three. This is evidence against deleting the current default. Full metrics
-are generated locally under `benchmarks/generated/placement-cleanup/`.
-
-The 2026-10-15 all-eight run (372 captions per arm) confirmed the blocker:
-temporal spatiotemporal had duration-weighted face interference 0.09 versus 0.91
-for legacy, zero top/safe-area violations (legacy 226/20) and 8 ABA
-oscillations (legacy 17), but two forbidden collisions on ASUS versus one for
-legacy on dying_father, three degraded placements and 29.6 s versus 1.5 s of
-placement time. Legacy stays the default; resolving the ASUS collision is the
-remaining promotion condition.

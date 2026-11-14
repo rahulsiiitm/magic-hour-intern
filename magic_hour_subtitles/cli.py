@@ -271,9 +271,6 @@ def _validate_hex_color(
               help="Templates with both face-side and reading-line placement (Sara): face-side "
                    "(default for automatic creative runs) places each block beside the speaker's face "
                    "without changing typography; classic keeps the template's reading line.")
-@click.option("--placement-engine", type=click.Choice(["legacy", "spatiotemporal"]), default="legacy", show_default=True,
-              help="Opt in to measured spatiotemporal placement; NORMAL keeps its existing route.")
-@click.option("--placement-selector", type=click.Choice(["greedy", "temporal"]), default="temporal", show_default=True)
 @click.option("--vision-cache-dir", type=click.Path(file_okay=False, path_type=Path), default=None,
               help="Frame-analysis cache directory (or MAGIC_HOUR_VISION_CACHE_DIR).")
 def main(
@@ -323,8 +320,7 @@ def main(
     override_border_color: str | None,
     preset: str | None,
     subtitle_mode: str,
-    placement_engine: str,
-    placement_selector: str,
+
     vision_cache_dir: Path | None,
 ) -> None:
     """Generate animated subtitles for a video.
@@ -440,8 +436,7 @@ def main(
             face_side_policy=face_side_policy,
             platform=preset,
             subtitle_mode=subtitle_mode,
-            placement_engine=placement_engine,
-            placement_selector=placement_selector,
+
         )
     except ValueError as exc:
         # Invalid combinations, an unknown font or an override the template cannot honour.

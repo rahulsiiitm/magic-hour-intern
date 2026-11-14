@@ -192,7 +192,6 @@ class _PipelineRun:
     pipeline_started: float
     # Config resolution.
     smart_placement_explicit: bool = False
-    spatiotemporal_requested: bool = False
     template_selection: object = None
     requested_template_layout: object = None
     caption_style_preset: object = None
@@ -365,15 +364,6 @@ def _resolve_run_config(
         config.smart_placement or config.smart_placement_is_manual
     )
     config, style_behavior = resolve_pipeline_style(config)
-    spatiotemporal_requested = (
-        config.placement_engine == "spatiotemporal"
-        and config.subtitle_mode is not SubtitleMode.NORMAL
-    )
-    if spatiotemporal_requested:
-        if config.layout_position_is_manual:
-            raise ValueError("Spatiotemporal placement requires automatic placement; remove the manual position override")
-        config = replace(config, dynamic_captions=True, smart_placement=True, smart_placement_is_manual=True)
-        smart_placement_explicit = True
     # Global production rule, including explicit legacy/manual upper positions.
     upper_requested = config.layout.position.lower().startswith(("top", "upper"))
     if upper_requested:
@@ -392,7 +382,6 @@ def _resolve_run_config(
     creative_diagnostics = {"active":False,"prosody_active":False,
                             "prosody_status":"inactive: audio adapter remains evaluation-only"}
     placement_route = {
-        "requested_engine": config.placement_engine,
         "effective_engine": "normal" if config.subtitle_mode is SubtitleMode.NORMAL else "legacy",
         "fallback_reason": None,
     }
@@ -403,7 +392,6 @@ def _resolve_run_config(
         progress_callback=progress_callback,
         pipeline_started=pipeline_started,
         smart_placement_explicit=smart_placement_explicit,
-        spatiotemporal_requested=spatiotemporal_requested,
         template_selection=template_selection,
         requested_template_layout=requested_template_layout,
         caption_style_preset=explicit_caption_style_preset,
@@ -1414,16 +1402,13 @@ def _plan_placements(run: _PipelineRun) -> None:
             )
             run.planner_type = "normal-mode-occupancy" if run.occupancy_track.regions else "normal-mode"
         elif config.smart_placement or config.behind_subject:
-            if run.spatiotemporal_requested:
-                _plan_spatiotemporal_placements(run)
-            else:
-                _plan_legacy_placements(run)
+            _plan_legacy_placements(run)
         else:
             run.placement_plans = []
             run.planner_type = "fixed"
             run.placement_source = "manual" if config.layout_position_is_manual else "fixed"
 
-        if not run.placement_plans and (config.smart_placement or config.behind_subject) and not run.spatiotemporal_requested:
+        if not run.placement_plans and (config.smart_placement or config.behind_subject):
             run.placement_source = "fallback"
             run.placement_fallback_reason = "visual analysis returned no usable placement"
         device_name = getattr(run.analysis_bundle, "device", "cpu") if run.analysis_bundle is not None else "cpu"
@@ -1466,38 +1451,6 @@ def _refresh_style_from_chromatic_profile(run: _PipelineRun) -> None:
         run.visual_style_updated = True
         run.creative_diagnostics["visual_style_plan"] = asdict(run.visual_style_plan)
         run.creative_diagnostics["video_chromatic_profile"] = asdict(video_chromatic_profile)
-
-
-def _plan_spatiotemporal_placements(run: _PipelineRun) -> None:
-    # Spatiotemporal path: skip all legacy planners entirely.
-    # plan_spatiotemporal owns candidate selection, scoring, and
-    # temporal smoothing; legacy planners must not run.
-    from magic_hour_subtitles._3_creative.placement.engine import plan_spatiotemporal
-    config, video_info = run.config, run.video_info
-
-    def finalize_placement(placed):
-        result = [placed]
-        if run.portrait or run.style_behavior.is_dynamic:
-            for final_engine in run.geometry_engines:
-                result = enforce_bottom_safe_margin(
-                    result, final_engine, video_info, safe_fraction=0.90,
-                )
-        return result[0]
-
-    placement_result = plan_spatiotemporal(
-        run.plans, run.analysis_bundle, run.engine,
-        context=_make_creative_context(run),
-        selector=config.placement_selector,
-        # Non-upper portrait proposals are evaluation-only
-        # (scripts/benchmark/evaluate_spatiotemporal_placement.py).
-        experimental_portrait_candidates=False,
-        finalize=finalize_placement,
-    )
-    run.placement_plans = list(placement_result.placement_plans)
-    run.creative_diagnostics["spatiotemporal"] = placement_result.diagnostics
-    run.placement_route["effective_engine"] = "spatiotemporal"
-    run.placement_source = "spatiotemporal"
-    run.planner_type = f"spatiotemporal-{config.placement_selector}"
 
 
 def _plan_legacy_placements(run: _PipelineRun) -> None:
@@ -1730,14 +1683,6 @@ def _recover_placement_failure(run: _PipelineRun, exc: Exception) -> None:
         held_fallback = True
     else:
         held_fallback = False
-    if run.spatiotemporal_requested and not held_fallback:
-        # The old fixed fallback has not passed the new safety gate.
-        # Fail closed rather than rendering it as a successful route.
-        run.placement_route["fallback_reason"] = f"{type(exc).__name__}: {exc}"
-        raise RuntimeError(
-            "Spatiotemporal placement failed before rendering; "
-            "no certified legacy fallback is available: " + str(exc)
-        ) from exc
     if not held_fallback:
         run.placement_source = "fallback"
         run.placement_fallback_reason = str(exc)

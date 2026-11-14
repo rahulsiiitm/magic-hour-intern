@@ -479,15 +479,8 @@ Integrators get the behavior measured on the eight canonical clips on
   blocks). The global phrase chunker had marginally fewer too-fast (181 vs 189)
   and too-brief (74 vs 77) captions but nearly double the weak line endings
   (17 vs 9) over 377/383 captions; it was never promoted and has been removed.
-- **Placement: `legacy` engine.** `spatiotemporal` (temporal selector) cut face
-  interference about tenfold, removed top/safe-area violations and halved
-  oscillation, but recorded two forbidden source-text collisions on ASUS
-  (legacy: one, on another clip), three degraded placements, and about 20x the
-  placement time. Promotion requires no forbidden-collision regression, so it
-  remains opt-in (`placement_engine="spatiotemporal"`).
-
-The placement measurement is reproducible with `evaluate_spatiotemporal_placement`
-(see [BENCHMARKING.md](BENCHMARKING.md)).
+- **Placement: `legacy` engine**, the only engine. The experimental
+  `spatiotemporal` engine was retired on 2026-11-14 ([PLACEMENT.md](PLACEMENT.md)).
 
 ### Determinism
 
