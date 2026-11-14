@@ -18,7 +18,7 @@ from .scoring import frame_head_map, measured_region
 class ConstraintConfig:
     """Evaluation configuration; legacy routes and their thresholds are untouched.
 
-    Face/UI defaults reproduce PlacementPolicyConfig values. The geometry-based
+    The geometry-based
     no-upper guard requires the visual center in the middle/lower half, closing
     a name-only loophole for externally proposed layouts.
     """

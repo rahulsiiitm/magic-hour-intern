@@ -397,8 +397,8 @@ if __name__ == "__main__":
 def test_video_without_audio_stream_transcribes_silence(tmp_path, monkeypatch):
     import pytest
     from magic_hour_subtitles import pipeline
-    from magic_hour_subtitles._0_media import run_ffmpeg
-    from magic_hour_subtitles._5_render import check_has_audio
+    from magic_hour_subtitles._0_media.ffmpeg import run_ffmpeg
+    from magic_hour_subtitles._5_render.export import check_has_audio
     video = tmp_path / "no_audio.mp4"
     run_ffmpeg("-y", "-f", "lavfi", "-i", "color=c=gray:s=64x64:d=1", str(video))
     seen = {}

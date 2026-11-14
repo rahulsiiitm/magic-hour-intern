@@ -917,7 +917,6 @@ class PipelineConfig:
     creative_plan: str | Path | None = None
     creative_local_model: str | None = None
     creative_local_vision_model: str | None = None
-    layer3_placement: bool = False
     # Explicit migration route; the existing production selector remains default.
     placement_engine: str = "legacy"
     placement_selector: str = "temporal"

@@ -401,4 +401,4 @@ Deferred migrations, each blocked on separately approved behavior evidence:
 
 The retired short-form renderer and evaluation-only DesignSystem executor are
 removed. Active podcast format/placement/stability policies remain in the common
-pipeline. `magic_hour_subtitles/qa` holds evaluation metrics; production does not depend on scripts.
+pipeline. Placement collision metrics live in `scripts/benchmark/placement_metrics.py`; production does not depend on scripts.

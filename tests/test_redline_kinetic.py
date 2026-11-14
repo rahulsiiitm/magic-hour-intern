@@ -500,7 +500,7 @@ def test_reading_line_respects_named_platform_and_hard_occupancy():
     import pytest
     from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
     from magic_hour_subtitles._3_creative.style.platform_presets import resolve_platform_safe_area, PLATFORM_SAFE_AREAS
-    from magic_hour_subtitles._1_understanding.occupancy import OccupancyTrack
+    from magic_hour_subtitles._1_understanding.occupancy.track import OccupancyTrack
     from magic_hour_subtitles._1_understanding.occupancy.track import OccupancyRegion, OccupancyClass, make_evidence, SCHEMA_VERSION
     video = VideoInfo(1080, 1920, 30, 12.)
     layout = LayoutConfig(margin_x=130, margin_y=0)
@@ -562,7 +562,7 @@ def test_redline_boundary_words_move_without_retiming_speech():
 def test_reading_line_avoids_medium_confidence_card_but_not_soft_cost():
     from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
     from magic_hour_subtitles._3_creative.style.platform_presets import resolve_platform_safe_area
-    from magic_hour_subtitles._1_understanding.occupancy import OccupancyTrack
+    from magic_hour_subtitles._1_understanding.occupancy.track import OccupancyTrack
     from magic_hour_subtitles._1_understanding.occupancy.track import OccupancyRegion, OccupancyClass, make_evidence, SCHEMA_VERSION
     video = VideoInfo(1886, 1060, 30, 12.)
     layout = LayoutConfig(margin_x=151, margin_y=0)
@@ -652,7 +652,7 @@ def test_hanging_phrase_openers_move_forward_without_retiming():
 def test_reading_line_keeps_clearance_from_card_edges():
     from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner, READING_LINE_OCCUPANCY_CLEARANCE
     from magic_hour_subtitles._3_creative.style.platform_presets import resolve_platform_safe_area
-    from magic_hour_subtitles._1_understanding.occupancy import OccupancyTrack
+    from magic_hour_subtitles._1_understanding.occupancy.track import OccupancyTrack
     from magic_hour_subtitles._1_understanding.occupancy.track import OccupancyRegion, OccupancyClass, make_evidence, SCHEMA_VERSION
     video = VideoInfo(1886, 1060, 30, 12.)
     layout = LayoutConfig(margin_x=151, margin_y=0)

@@ -7,7 +7,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Callable
 
-from ._5_render import normalise_timeline
+from magic_hour_subtitles._4_layout.temporal import normalise_timeline
 from ._3_creative.placement.placement import HEAD_SAFE_THRESHOLD
 from ._3_creative.typography.display_text import format_display_text
 from ._4_layout.layout import LayoutEngine

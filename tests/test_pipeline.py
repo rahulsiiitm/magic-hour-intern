@@ -7,7 +7,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from magic_hour_subtitles._1_understanding.occupancy import EMPTY_TRACK
+from magic_hour_subtitles._1_understanding.occupancy.track import EMPTY_TRACK
 from magic_hour_subtitles.core.models import (
     Caption,
     FrameAnalysis,

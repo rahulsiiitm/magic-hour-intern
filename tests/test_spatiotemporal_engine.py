@@ -7,7 +7,7 @@ import pytest
 
 from magic_hour_subtitles._1_understanding.analysis_bundle import AnalysisBuildResult, AnalysisBundle
 from magic_hour_subtitles._1_understanding.analysis_cache import AnalysisManifest
-from magic_hour_subtitles._1_understanding.occupancy import EMPTY_TRACK
+from magic_hour_subtitles._1_understanding.occupancy.track import EMPTY_TRACK
 from magic_hour_subtitles._3_creative.placement.engine import PlacementFailure, plan_spatiotemporal
 from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_config
 from magic_hour_subtitles.core.contracts import CaptionStyleMode
@@ -189,7 +189,6 @@ def test_spatiotemporal_pipeline_routing_isolation(inputs, tmp_path):
          patch('magic_hour_subtitles.pipeline.build_analysis_bundle', return_value=build_result), \
          patch('magic_hour_subtitles.pipeline.PlacementPlanner.plan', side_effect=AssertionError('PlacementPlanner.plan must not be called')), \
          patch('magic_hour_subtitles.pipeline.PodcastPlacementPlanner.plan_placements', side_effect=AssertionError('PodcastPlacementPlanner.plan_placements must not be called')), \
-         patch('magic_hour_subtitles._3_creative.placement.placement_policy.plan_layer3_placements', side_effect=AssertionError('plan_layer3_placements must not be called')), \
          patch('magic_hour_subtitles.pipeline.compose') as compose, \
          patch('magic_hour_subtitles._3_creative.placement.engine.plan_spatiotemporal', wraps=plan_spatiotemporal) as spatiotemporal_spy:
         captured = []

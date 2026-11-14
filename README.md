@@ -114,7 +114,7 @@ can leave a visible colored speaker on gold.
 
 | Check | Recorded result | Scope |
 |---|---|---|
-| Full local suite, 14 Nov 2026 | **2,511 passed · 226 subtests passed** | Windows / Python 3.12; handover cleanup on main `9aea801` |
+| Full local suite, 14 Nov 2026 | **2,491 passed · 226 subtests passed** | Windows / Python 3.12; handover cleanup on main `9aea801` |
 | Worker acceptance, 14 Nov 2026 | **37 / 37 passed** | `verify_worker_renders` on `solo_podcast_short`: every template, look, user control and refusal through the JSON API; RTX 3050 4 GB |
 | Template isolation replay, 28 Oct 2026 | **6 / 6 byte-identical** | Sealed Pastor, Sara, Ezra, Glow Script, Redline and Milo plans replayed on `tom_clean_12s` before and after the lime card merge; decoded video MD5 |
 | Targeted suite after docs and package-extra updates | **92 passed** | Sara, color, voice and production/replay tests |
@@ -164,7 +164,6 @@ No end-to-end speed or human-labelled accuracy claim is derived from the color r
 | `_3_creative/` | Templates, emphasis, character/scene palettes, placement and plan compilation |
 | `_4_layout/` | Text measurement, wrapping, motion sampling and layout approval |
 | `_5_render/` | Rasterization, compositing and export |
-| `qa/` | Collision checks and decoded-render verification |
 | `pipeline.py` / `core/` | Orchestration and shared contracts |
 
 See [architecture and replay](docs/ARCHITECTURE.md) for ownership and execution order.

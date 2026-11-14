@@ -32,7 +32,7 @@ from magic_hour_subtitles._3_creative.placement.podcast_placement import (
     PodcastStabilityConfig,
 )
 from magic_hour_subtitles._4_layout.temporal import trim_post_speech_tails_at_cuts
-from magic_hour_subtitles._5_render import compose
+from magic_hour_subtitles._5_render.compositor import compose
 from magic_hour_subtitles._1_understanding.content_classification import (
     GenreFusion,
 )
@@ -43,7 +43,7 @@ from magic_hour_subtitles._1_understanding.content_profile import (
     resolve_layout_category,
     resolve_podcast_category,
 )
-from magic_hour_subtitles._0_media import extract_audio, get_video_info, lacks_audio_stream, run_ffmpeg
+from magic_hour_subtitles._0_media.ffmpeg import extract_audio, get_video_info, lacks_audio_stream, run_ffmpeg
 from magic_hour_subtitles._3_creative.typography.font_profiles import font_profile_metadata
 from magic_hour_subtitles._2_speech.alignment import align_words
 from magic_hour_subtitles._2_speech.canonical_speech import (
@@ -78,11 +78,7 @@ from magic_hour_subtitles._3_creative.placement.placement import (
     plan_normal_mode_placements,
     resolve_placement_preference,
 )
-from magic_hour_subtitles._1_understanding.occupancy import (
-    EMPTY_TRACK,
-    OccupancyClass,
-    OccupancyTrack,
-)
+from magic_hour_subtitles._1_understanding.occupancy.track import EMPTY_TRACK, OccupancyClass, OccupancyTrack
 from magic_hour_subtitles._1_understanding.analysis_bundle import AnalysisBundle, build_analysis_bundle
 from magic_hour_subtitles.pipeline_support import (
     ProgressCallback,
@@ -1550,21 +1546,6 @@ def _plan_legacy_placements(run: _PipelineRun) -> None:
         )
         run.placement_plans = podcast_plans
         run.planner_type = "podcast-long-form-adjacent" if podcast_format is PodcastFormat.LONG_FORM else "podcast-short-form"
-    elif getattr(config, "layer3_placement", False) and not (
-        template_selection and template_selection.template.preferred_regions
-    ):
-        from magic_hour_subtitles._3_creative import plan_layer3_placements
-        effective_cat = run.semantic_category or run.layout_category
-        run.placement_plans, _l3_decisions = plan_layer3_placements(
-            run.plans,
-            analyses,
-            video_info,
-            resolved_layout,
-            placement_engine,
-            category=effective_cat,
-            occupancy_track=occupancy_track,
-        )
-        run.planner_type = f"layer3-{effective_cat.value if effective_cat else 'safe'}"
     else:
         planner_kwargs = {
             "font_size": resolved_style.font_size,

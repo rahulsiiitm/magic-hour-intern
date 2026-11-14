@@ -1,6 +1,4 @@
-"""QA metrics for occupancy-aware placement evaluation.
-
-Seeds the §1.7 measurement harness:
+"""Collision metrics for occupancy-aware placement evaluation:
 1. Exact temporal intersection invariant check: Measures exact interval overlap
    between placed captions and high-confidence FORBIDDEN occupancy regions.
 2. RenderQA evidence: 250 ms decoded-frame sampling (forbidden_overlap_frames).

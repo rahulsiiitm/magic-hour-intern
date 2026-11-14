@@ -8,12 +8,8 @@ from pathlib import Path
 from typing import Any
 
 from magic_hour_subtitles._1_understanding.analysis_cache import AnalysisManifest
-from magic_hour_subtitles._1_understanding.occupancy import (
-    EMPTY_TRACK,
-    OccupancyDetectorRegistry,
-    OccupancyTrack,
-    build_default_registry,
-)
+from magic_hour_subtitles._1_understanding.occupancy.track import EMPTY_TRACK, OccupancyTrack
+from magic_hour_subtitles._1_understanding.occupancy.registry import OccupancyDetectorRegistry, build_default_registry
 from magic_hour_subtitles._1_understanding.vision import VisionAnalyzer
 from magic_hour_subtitles.core.models import FrameAnalysis, VideoInfo, VisionConfig
 

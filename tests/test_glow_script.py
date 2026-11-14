@@ -251,7 +251,7 @@ def test_long_script_keyword_fits_verified_safe_band_without_shrinking_body():
     from magic_hour_subtitles._3_creative.style.script_word_treatments import plan_script_word_face_side
     from magic_hour_subtitles._3_creative.style.platform_presets import resolve_platform_safe_area
     from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
-    from magic_hour_subtitles._1_understanding.occupancy import EMPTY_TRACK
+    from magic_hour_subtitles._1_understanding.occupancy.track import EMPTY_TRACK
     video=VideoInfo(1886,1060,30,12.)
     template,style,layout,plans=fixture(video,"a photographer so to us")
     frames=_frames(video,lambda t: ((.30,.15,.55,.70),(.72,.15,.88,.70)))
@@ -274,7 +274,7 @@ def test_long_keyword_rewraps_beside_face_after_bounded_accent_fit():
     from magic_hour_subtitles._3_creative.style.script_word_treatments import plan_script_word_face_side
     from magic_hour_subtitles._3_creative.style.platform_presets import resolve_platform_safe_area
     from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
-    from magic_hour_subtitles._1_understanding.occupancy import EMPTY_TRACK
+    from magic_hour_subtitles._1_understanding.occupancy.track import EMPTY_TRACK
     video=VideoInfo(1886,1060,30,12.)
     template,style,layout,plans=fixture(video,"a photographer so to us")
     frames=_frames(video,lambda t: ((.27,.05,.55,.70),))

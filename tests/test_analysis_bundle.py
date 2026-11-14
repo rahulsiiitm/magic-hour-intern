@@ -14,9 +14,8 @@ from magic_hour_subtitles._1_understanding.analysis_bundle import (
     build_analysis_bundle,
 )
 from magic_hour_subtitles._1_understanding.analysis_cache import AnalysisCache, build_analysis_manifest
-from magic_hour_subtitles._1_understanding.occupancy import (
-    EMPTY_TRACK, OccupancyClass, OccupancyDetectorRegistry, OccupancyRegion,
-)
+from magic_hour_subtitles._1_understanding.occupancy.track import EMPTY_TRACK, OccupancyClass, OccupancyRegion
+from magic_hour_subtitles._1_understanding.occupancy.registry import OccupancyDetectorRegistry
 from magic_hour_subtitles._1_understanding.vision import VisionAnalyzer
 from magic_hour_subtitles.core.contracts import CaptionStyleMode
 from magic_hour_subtitles.core.models import (
