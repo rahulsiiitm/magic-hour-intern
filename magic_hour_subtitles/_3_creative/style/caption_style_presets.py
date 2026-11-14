@@ -41,6 +41,7 @@ class CaptionStylePresetName(str, Enum):
     OVERDRIVE = "overdrive"
     SWATCH = "swatch"
     CARET = "caret"
+    SPOTLIGHT = "spotlight"
 
 
 class AnimationPolicy(str, Enum):
@@ -484,6 +485,14 @@ CAPTION_STYLE_PRESETS[CaptionStylePresetName.CARET] = replace(
     primary_font="library_bricolage_grotesque_static_bricolagegrotesque_14pt_medium",
     hero_font="library_bricolage_grotesque_static_bricolagegrotesque_14pt_medium",
     primary_tracking_em=0.)
+
+# Spotlight: bold capitals in Montserrat ExtraBold (OFL); the karaoke pass
+# (style.karaoke_pill) puts a pill behind the spoken word.
+CAPTION_STYLE_PRESETS[CaptionStylePresetName.SPOTLIGHT] = replace(
+    CAPTION_STYLE_PRESETS[CaptionStylePresetName.NORMAL_SUBTITLE], name=CaptionStylePresetName.SPOTLIGHT,
+    primary_font="library_montserrat_static_montserrat_extrabold",
+    hero_font="library_montserrat_static_montserrat_extrabold",
+    hero_color="#FFFFFF", uppercase=True, primary_tracking_em=0.)
 
 FONT_FAMILY_BY_KEY = {
     "akzidenz_grotesk_medium": "Akzidenz Grotesk",

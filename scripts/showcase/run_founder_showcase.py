@@ -38,6 +38,7 @@ SHOWCASE = {
     "eclipse": "spider_man_vs_smart_hulk",
     "swatch": "smriti_mandhana_emotions_interview_clip",
     "caret": "youtube_interview_clip",
+    "spotlight": "solo_podcast_short",
 }
 
 # Output durations may differ from the source by a frame or two of encoding.

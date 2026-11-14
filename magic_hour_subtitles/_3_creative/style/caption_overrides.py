@@ -29,6 +29,9 @@ How they apply, by family:
   its spoken-word reveal (grey until spoken), so it takes no text colour.
 - Overdrive: fonts only; its words are blended by difference with the
   footage, so their colour is the picture's.
+- Spotlight: a caption-line template whose highlight is its pill:
+  ``highlight_color`` recolours the pill, ``text_color`` the words off it
+  (the karaoke pass, after it, gives the spoken word the pill's text colour), and ``font`` every word.
 - Swatch: none; its looks (``CaptionTemplateSpec.variants``) are its choices.
 """
 
@@ -148,6 +151,9 @@ def apply_overrides(spec: CaptionTemplateSpec, overrides: CaptionOverrides | Non
         if spec.typing_reveal is not None and font:
             # Caret alternates two weights of one face; a chosen face replaces both.
             spec = replace(spec, typing_reveal=replace(spec.typing_reveal, bold_font_key=font))
+        if spec.karaoke_pill is not None and overrides.highlight_color:
+            # Spotlight's highlight is its pill.
+            spec = replace(spec, karaoke_pill=replace(spec.karaoke_pill, color=overrides.highlight_color))
         return spec
     if family == "card":
         return replace(spec, background_card=replace(

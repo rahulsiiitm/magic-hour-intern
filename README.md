@@ -187,6 +187,7 @@ explicitly selected template; contextual model calls do not replace its design.
 | `eclipse` | Short punch lines in huge capitals behind the speaker's head, the rest small (draft) |
 | `swatch` | Ransom-note letters, each cut from a different magazine, beside the face |
 | `caret` | Bricolage Grotesque beside the face, typing on letter by letter |
+| `spotlight` | Bold capitals with a violet pill moving behind the spoken word (karaoke) |
 
 To add a template, follow [Adding a template](docs/TEMPLATES.md#adding-a-template).
 

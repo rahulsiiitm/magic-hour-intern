@@ -1,6 +1,6 @@
 # Current caption templates
 
-NORMAL is a product mode. CREATIVE offers twelve manual templates: eleven final designs (Redline, Sara, Ezra, Glow Script, Pastor, Overdrive, Billboard, Skyline, Horizon, Swatch, Caret) and one draft (Eclipse). Billboard has two looks (one-word, classic) and Swatch three (magazine, chaotic, swatch-colours).
+NORMAL is a product mode. CREATIVE offers thirteen manual templates: twelve final designs (Redline, Sara, Ezra, Glow Script, Pastor, Overdrive, Billboard, Skyline, Horizon, Swatch, Caret, Spotlight) and one draft (Eclipse). Billboard has two looks (one-word, classic) and Swatch three (magazine, chaotic, swatch-colours).
 The Milo draft was retired on 2026-11-02; its saved plans still replay. Auto Designer is not implemented. Classification supplies context, not manual design selection.
 The public renderer-generation selector has been removed.
 
@@ -23,6 +23,7 @@ for model routing and the expected diagnostics.
 | `horizon` | VEED pale-yellow serif recreation: each group's first word or two in big Gloock hanging from the picture's top edge (into the letterbox bar above it) behind the people in the shot, the rest in small Gloock centred under the picture | Final (Rahul's lineup, 2026-11-06); founder review against the VEED export pending |
 | `swatch` | Original design: ransom-note letters, each cut from a different magazine (mixed faces, cases and paper scraps), centred rows beside the face; looks `magazine` (default), `chaotic`, `swatch-colours` | Final: revision 2 ransom-note letters (founder 2026-11-11; Rahul picked the "magazine" mockup) |
 | `caret` | VEED typing recreation: Normal's sizes in Bricolage Grotesque, placed beside the face like Sara, typing on letter by letter with no bar (revision 2), word weights alternating | Final (Rahul, 2026-11-10); revision 2 removes VEED's moving bar (founder 2026-11-11: too distracting) |
+| `spotlight` | Karaoke pill: up to three Montserrat ExtraBold capitals beside the speaker's face, the whole block shown with a violet pill behind the spoken word | Final (Rahul, 2026-11-14); founder review pending |
 | `eclipse` | Fan-edit recreation: small white condensed capitals low on the frame; only short phrases become huge white capitals across the speaker's forehead, words grey until spoken | Draft: founder review against the reference pending |
 
 Status vocabulary: **stable** describes the established conventional mode;
@@ -115,6 +116,7 @@ fails before model work with `ValueError` naming what the template allows:
 |---|---|---|---|---|---|
 | Redline, Ezra, Glow Script, Pastor | Ordinary words | Highlighted words (Redline's stressed word, Ezra's big word, Glow Script's script word, Pastor's headline) | Ordinary words | Highlighted words | Outline |
 | Sara, Caret, Normal | Every word (Caret: both of its alternating weights) | No: they highlight by colour only | Ordinary words | Highlighted words (Caret: its emphasised words) | Outline |
+| Spotlight | Every word | No: it highlights with its pill | Words off the pill (the spoken word keeps white) | The pill behind the spoken word | Outline |
 | Billboard (both looks) | Card text | No | Card text | The card | No |
 | Skyline, Horizon | Small lead-in words | Big words | Small words | Big words | No |
 | Eclipse | Caption line | Punch-line words | No: keeps its grey-until-spoken reveal | Punch-line words | No |
@@ -1327,6 +1329,32 @@ own line sits under a letterboxed picture; that position is not recreated.
   draws a rounded grey bar behind the newest letter; revision 1 recreated it
   (2.79 em tall, 0.3 em corners). Plans sealed with revision 1 keep their bar
   on replay (`ResolvedDecorationLine.radius` stays for them).
+
+## Spotlight (karaoke pill)
+
+Original design filling the lineup's gap: the market's most used caption
+style is word-by-word bold sans with the spoken word highlighted (karaoke /
+Hormozi families; OpusClip's 2026 clip study). Spec `spotlight`; preset
+`SPOTLIGHT`; pill pass `CaptionTemplateSpec.karaoke_pill`
+(`style/karaoke_pill.py`); `--caption-style-preset spotlight`.
+
+- Font: Montserrat ExtraBold (OFL, bundled), white capitals, Normal's shadow
+  plus the bright-backdrop shadow. 5.2% of the frame height in portrait, 7.2%
+  in landscape.
+- Blocks: up to three words and 18 characters, so blocks are not shrunk to
+  fit and keep one size; at most two balanced rows.
+- Placement: the shared face-side policy (`face_side_placement`,
+  `portrait_person_rescue`, as Sara, Swatch and Caret) puts each block beside
+  the speaker's face and keeps the body clear in portrait. `--face-side-policy
+  classic` keeps a reading line centred at 70% of the height, moved only for
+  verified face or occupancy conflicts.
+- Karaoke: each block shows whole from its start. At each word's aligned
+  start a rounded pill (`#7C4DFF`, 0.18 em corners) moves behind it and the
+  word turns white on it. The pill spans the word's ink plus 0.16 em each side
+  and the font's cap height plus 0.16 em above and below, so it keeps one
+  height along a line. Words sit 1.6x the normal space apart to leave room
+  for the padding. No pill before the block's first word is spoken.
+- Highlight colour override recolours the pill.
 
 Known differences: no moving bar. Block splits follow our chunker.
 
