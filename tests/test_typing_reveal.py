@@ -8,8 +8,15 @@ from magic_hour_subtitles._3_creative.style.typing_reveal import apply_typing_re
 from magic_hour_subtitles._3_creative.typography.typography import FONT_REGISTRY
 from magic_hour_subtitles._4_layout.layout import resolve_visual_config
 from magic_hour_subtitles._5_render.renderer import SubtitleRenderer
-from magic_hour_subtitles.core.models import (CaptionStyleMode, LayoutConfig, RenderedWord, ResolvedDecorationLine,
-                                              StyleConfig, SubtitleState, VideoInfo)
+from magic_hour_subtitles.core.models import (
+    LayoutConfig,
+    RenderedWord,
+    ResolvedDecorationLine,
+    StyleConfig,
+    SubtitleState,
+    VideoInfo,
+)
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 
 VIDEO = VideoInfo(720, 1280, 30., 3.)
 SPEC = TEMPLATE_CATALOG["caret"]

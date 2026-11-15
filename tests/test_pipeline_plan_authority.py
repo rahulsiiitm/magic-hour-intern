@@ -9,7 +9,6 @@ from magic_hour_subtitles.core.models import (
     Caption,
     CaptionPlan,
     CaptionStyle,
-    ContentCategory,
     LayoutConfig,
     PipelineConfig,
     StyleConfig,
@@ -17,6 +16,7 @@ from magic_hour_subtitles.core.models import (
     VideoInfo,
     Word,
 )
+from magic_hour_subtitles.core.contracts import ContentCategory
 from magic_hour_subtitles._3_creative.planning.creative_plan_compiler import (
     compile_creative_plan,
     creative_plan_to_layout_input,

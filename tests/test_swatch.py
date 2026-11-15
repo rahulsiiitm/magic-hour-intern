@@ -16,8 +16,16 @@ from magic_hour_subtitles._4_layout.layout import resolve_visual_config
 from magic_hour_subtitles._4_layout.text_measurement import (measure_rendered_state_bounds,
                                                              measure_rendered_word_bounds)
 from magic_hour_subtitles._5_render.renderer import SubtitleRenderer
-from magic_hour_subtitles.core.models import (CaptionStyleMode, CutoutLetters, LayoutConfig, RenderedWord,
-                                              ResolvedDecorationLine, StyleConfig, SubtitleState, VideoInfo)
+from magic_hour_subtitles.core.models import (
+    CutoutLetters,
+    LayoutConfig,
+    RenderedWord,
+    ResolvedDecorationLine,
+    StyleConfig,
+    SubtitleState,
+    VideoInfo,
+)
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 
 VIDEO = VideoInfo(1280, 720, 30., 2.)
 

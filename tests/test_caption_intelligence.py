@@ -9,12 +9,12 @@ from PIL import ImageFont
 
 from magic_hour_subtitles._3_creative.planning.caption_analysis import (
     STOPWORDS,
-    TONE_STYLES,
     analyze_captions,
     classify_tone,
     normalize_word,
     select_keyword_indices,
 )
+from magic_hour_subtitles._3_creative.style.renderer_style_defaults import TONE_STYLES
 from magic_hour_subtitles._2_speech.caption_chunker import (
     chunk_words,
     fit_captions_to_line_limit,

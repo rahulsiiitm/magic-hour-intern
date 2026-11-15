@@ -11,7 +11,6 @@ from magic_hour_subtitles.core.models import (
     Caption,
     CaptionPlan,
     CaptionStyle,
-    ContentCategory,
     LayoutConfig,
     Placement,
     PlacementPlan,
@@ -21,6 +20,7 @@ from magic_hour_subtitles.core.models import (
     VideoInfo,
     Word,
 )
+from magic_hour_subtitles.core.contracts import ContentCategory
 from magic_hour_subtitles._2_speech.canonical_speech import CanonicalSpeechPlan
 from magic_hour_subtitles._3_creative.creative_plan import (
     CREATIVE_PLAN_SCHEMA_VERSION,
@@ -39,7 +39,6 @@ from magic_hour_subtitles._3_creative.motion.motion_style_plan import MotionStyl
 from magic_hour_subtitles._3_creative.planning.caption_analysis import analyze_captions
 from magic_hour_subtitles._3_creative.planning.caption_treatment_director import (
     AnimationProfileId,
-    CaptionComposition,
     CaptionIntent,
     CaptionTreatmentPlan,
     ColorRole,
@@ -47,6 +46,7 @@ from magic_hour_subtitles._3_creative.planning.caption_treatment_director import
     TypographyRole,
     VideoStyleBible,
 )
+from magic_hour_subtitles._4_layout.caption_composition import CaptionComposition
 from magic_hour_subtitles._3_creative.style.visual_style_plan import (
     BackingSpecification,
     ColorPalette,

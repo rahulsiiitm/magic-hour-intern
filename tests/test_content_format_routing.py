@@ -16,17 +16,17 @@ from magic_hour_subtitles._1_understanding.content_classification import (
     genre_to_content_category,
 )
 from magic_hour_subtitles._1_understanding.content_profile import (
-    ContentFormat,
     PresentationFormat,
     category_to_content_format,
     format_to_content_category,
     genre_to_content_format,
 )
+from magic_hour_subtitles.core.contracts import ContentFormat
 from magic_hour_subtitles._3_creative.semantics.creative_profile import VisualCharacter, VisualDensity
 from magic_hour_subtitles.core.models import LayoutConfig, PipelineConfig, StyleConfig, VideoInfo, Word
 from magic_hour_subtitles.pipeline import run_pipeline
 from magic_hour_subtitles._2_speech.prominence import WordProminence
-from magic_hour_subtitles._3_creative.style.content_style_policies import ContentCategory
+from magic_hour_subtitles.core.contracts import ContentCategory
 from magic_hour_subtitles.core.contracts import CaptionStyleMode
 
 

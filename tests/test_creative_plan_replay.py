@@ -29,17 +29,16 @@ from magic_hour_subtitles.core.models import (
     Caption,
     CaptionPlan,
     CaptionStyle,
-    ContentCategory,
     LayoutConfig,
     Placement,
     PlacementPlan,
     SemanticFontRole,
     StyleConfig,
-    SubtitleMode,
     Tone,
     VideoInfo,
     Word,
 )
+from magic_hour_subtitles.core.contracts import ContentCategory, SubtitleMode
 from magic_hour_subtitles._3_creative.creative_plan import CREATIVE_PLAN_SCHEMA_VERSION, CreativeCaption, CreativePlan, CreativePlanDegradation, CreativePlanProvenance, CreativeTypographyPlan, deterministic_caption_id, deterministic_plan_id
 from magic_hour_subtitles._3_creative.creative_plan_io import CreativePlanFingerprintError, MissingCreativePlanAssetError, load_creative_plan, save_creative_plan
 from magic_hour_subtitles._3_creative.creative_plan_replay import build_states_from_creative_plan, reconstruct_caption_plans_from_creative_plan, render_from_creative_plan, replay_creative_plan
@@ -47,7 +46,6 @@ from magic_hour_subtitles._3_creative.motion.motion_sequence_plan import MotionS
 from magic_hour_subtitles._3_creative.motion.motion_style_plan import MotionProvenance, MotionStylePlan
 from magic_hour_subtitles._3_creative.planning.caption_treatment_director import (
     AnimationProfileId,
-    CaptionComposition,
     CaptionIntent,
     CaptionTreatmentPlan,
     ColorRole,
@@ -55,6 +53,7 @@ from magic_hour_subtitles._3_creative.planning.caption_treatment_director import
     TypographyRole,
     VideoStyleBible,
 )
+from magic_hour_subtitles._4_layout.caption_composition import CaptionComposition
 from magic_hour_subtitles._3_creative.style.visual_style_plan import (
     BackingSpecification,
     ColorPalette,

@@ -6,9 +6,10 @@ from magic_hour_subtitles.core.models import (
     CaptionPlan, LayoutConfig, RenderedWord, SubtitleState, VideoInfo
 )
 from magic_hour_subtitles._3_creative.placement.podcast_placement import (
-    BOTTOM_CENTER_SAFE, LEFT_MIDDLE, RIGHT_MIDDLE,
-    PodcastPlacementPlanner, PodcastStabilityConfig,
+    PodcastPlacementPlanner,
+    PodcastStabilityConfig,
 )
+from magic_hour_subtitles._4_layout.geometry import BOTTOM_CENTER_SAFE, LEFT_MIDDLE, RIGHT_MIDDLE
 from magic_hour_subtitles._4_layout.temporal import trim_post_speech_tails_at_cuts
 from test_podcast_placement import _make_frame_analysis, _make_plan
 

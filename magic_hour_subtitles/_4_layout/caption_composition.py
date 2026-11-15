@@ -104,44 +104,6 @@ class CompositionDiagnostics:
         }
 
 
-PRESET_COMPOSITION_PREFERENCES: dict[str, tuple[CaptionComposition, ...]] = {
-    "clean-editorial": (
-        CaptionComposition.INLINE,
-        CaptionComposition.TWO_LINE_BALANCED,
-    ),
-    "tech-premium": (
-        CaptionComposition.INLINE,
-        CaptionComposition.TWO_LINE_BALANCED,
-    ),
-    "educational-focus": (
-        CaptionComposition.INLINE,
-        CaptionComposition.TWO_LINE_BALANCED,
-    ),
-    "social-punch": (
-        CaptionComposition.INLINE,
-        CaptionComposition.HERO_SECOND_LINE,
-        CaptionComposition.HERO_CENTERED,
-    ),
-    "sports-hype": (
-        CaptionComposition.HERO_SECOND_LINE,
-        CaptionComposition.HERO_CENTERED,
-    ),
-    "cinematic-minimal": (
-        CaptionComposition.INLINE,
-        CaptionComposition.TWO_LINE_BALANCED,
-    ),
-    "creator-story": (
-        CaptionComposition.INLINE,
-        CaptionComposition.HERO_SECOND_LINE,
-        CaptionComposition.HERO_CENTERED,
-    ),
-    "creator-casual": (
-        CaptionComposition.INLINE,
-        CaptionComposition.HERO_SECOND_LINE,
-    ),
-}
-
-
 def apply_composition_effects(style, policy: CaptionCompositionPolicy):
     """Apply optional V3 readability effects without changing default styles."""
     return replace(

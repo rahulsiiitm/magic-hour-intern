@@ -21,7 +21,7 @@ from magic_hour_subtitles.core.models import (
     VideoInfo,
     Word,
 )
-from magic_hour_subtitles._3_creative.style.content_style_policies import ContentCategory
+from magic_hour_subtitles.core.contracts import ContentCategory
 from magic_hour_subtitles.core.contracts import CaptionStyleMode
 from scripts.benchmark.evaluate_caption_visuals import (
     RenderSpec,

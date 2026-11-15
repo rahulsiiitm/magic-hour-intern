@@ -2,7 +2,8 @@
 from dataclasses import replace
 from unittest.mock import patch
 from math import floor
-from magic_hour_subtitles.core.models import Caption, Word, StyleConfig, LayoutConfig, VideoInfo, ContentCategory
+from magic_hour_subtitles.core.models import Caption, Word, StyleConfig, LayoutConfig, VideoInfo
+from magic_hour_subtitles.core.contracts import ContentCategory
 from magic_hour_subtitles._3_creative.style.template_registry import resolve_production_template, TEMPLATE_CATALOG
 from magic_hour_subtitles._3_creative.style.caption_style_presets import apply_caption_style_preset
 from magic_hour_subtitles._3_creative.style.template_adaptation import apply_template_execution_settings, adapt_template_plans

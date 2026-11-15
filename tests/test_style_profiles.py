@@ -31,13 +31,13 @@ from magic_hour_subtitles._3_creative.style.content_style_policies import (
     EditorialAllowance,
     EmphasisIntensity,
     MotionIntensity,
-    ContentCategory,
     PlacementPolicyType,
     ScaleTendency,
     StyleFamily,
     resolve_caption_behavior_policy,
     resolve_style_profile,
 )
+from magic_hour_subtitles.core.contracts import ContentCategory
 from magic_hour_subtitles._3_creative.typography.typography import FONT_REGISTRY, measure_word, resolve_font_pair
 from magic_hour_subtitles.core.models import FontRole
 from magic_hour_subtitles.core.contracts import CaptionStyleMode

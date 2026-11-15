@@ -8,16 +8,12 @@ Does not perform layout geometry or pixel rendering.
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
-from enum import Enum
-from typing import Any, TYPE_CHECKING
+from typing import Any
 
 from magic_hour_subtitles.core.contracts import CaptionStyleMode
 from magic_hour_subtitles.core.models import StyleConfig, VideoInfo
 from magic_hour_subtitles._3_creative.style.style_behavior import resolve_style_behavior
 
-if TYPE_CHECKING:
-    from magic_hour_subtitles._1_understanding.content_profile import ContentStyleProfile
-    from magic_hour_subtitles._3_creative.palette.palette_registry import PaletteSelection
 
 
 VISUAL_STYLE_PLAN_SCHEMA_VERSION = "visual-style-plan.v1"

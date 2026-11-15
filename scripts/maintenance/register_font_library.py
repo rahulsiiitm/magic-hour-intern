@@ -4,7 +4,6 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-from pathlib import Path
 import re
 
 from magic_hour_subtitles._3_creative.typography.typography import FONTS_DIR, FONT_REGISTRY

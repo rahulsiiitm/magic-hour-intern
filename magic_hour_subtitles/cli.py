@@ -31,10 +31,9 @@ from rich.progress import (
 
 from . import __version__
 from .api import build_style_and_layout
-from magic_hour_subtitles._3_creative.style.caption_style_presets import CaptionStylePresetName
 from magic_hour_subtitles._3_creative.style.template_registry import TEMPLATE_CATALOG
-from magic_hour_subtitles._1_understanding.content_profile import ContentFormat
-from magic_hour_subtitles._3_creative.style.content_style_policies import ContentCategory, PodcastFormat
+from magic_hour_subtitles.core.contracts import ContentFormat
+from magic_hour_subtitles.core.contracts import ContentCategory, PodcastFormat
 
 console = Console()
 

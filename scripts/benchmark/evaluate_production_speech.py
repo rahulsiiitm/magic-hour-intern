@@ -18,12 +18,10 @@ import statistics
 import json
 import os
 import re
-import string
 import sys
 import time
-from dataclasses import asdict
 from pathlib import Path
-from typing import Any, Sequence
+from typing import Any
 
 import numpy as np
 
@@ -36,7 +34,6 @@ from magic_hour_subtitles._2_speech.transcription import transcribe
 from magic_hour_subtitles._2_speech.alignment import align_words
 from magic_hour_subtitles._2_speech.caption_chunker import chunk_words
 from magic_hour_subtitles._2_speech.transcript_normalizer import normalize_numeric_words, normalize_transcript_words
-from magic_hour_subtitles.core.models import Word
 
 
 # ---------------------------------------------------------------------------

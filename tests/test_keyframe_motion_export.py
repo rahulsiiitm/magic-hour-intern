@@ -28,7 +28,7 @@ from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_c
 from magic_hour_subtitles._5_render.compositor import compose, overlay_frame_clock
 from magic_hour_subtitles._5_render.renderer import SubtitleRenderer
 from magic_hour_subtitles.core.contracts import CaptionStyleMode
-from magic_hour_subtitles.core.models import (Caption, LayoutConfig, PlacementPlan, StyleConfig, SubtitleState, VideoInfo,
+from magic_hour_subtitles.core.models import (Caption, LayoutConfig, Placement, PlacementPlan, StyleConfig, SubtitleState, VideoInfo,
                              Word)
 
 W, H, DUR = 640, 360, 3.0
@@ -60,7 +60,9 @@ def _setup(rate: Fraction):
     for text, start in (("never give up", 0.40), ("full throttle now", 1.55)):
         plan = analyze_captions([Caption([Word(t, start + i * 0.33, start + (i + 1) * 0.33)
                                           for i, t in enumerate(text.split())])])[0]
-        plans.append((plan, engine.place_dynamic_caption(plan, name="center", center_x=.5, center_y=.7)))
+        width, height = engine.measure_dynamic_caption(plan)
+        plans.append((plan, Placement("center", round(W * .5 - width / 2), round(H * .7 - height / 2),
+                                      width, height, "center")))
     return video, style, engine, plans
 
 

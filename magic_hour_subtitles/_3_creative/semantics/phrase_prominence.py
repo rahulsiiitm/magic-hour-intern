@@ -16,10 +16,9 @@ from magic_hour_subtitles._3_creative.semantics.semantic_rules import (
     EMPHASIS_WORDS,
     EXCITED_WORDS,
     SERIOUS_WORDS,
-    TONE_ALIASES,
 )
-from magic_hour_subtitles._3_creative.style.content_style_policies import ContentCategory
-from magic_hour_subtitles.core.models import Caption, CaptionPlan, ExpressionType, SemanticFontRole, Word
+from magic_hour_subtitles.core.contracts import ContentCategory
+from magic_hour_subtitles.core.models import Caption, CaptionPlan, Word
 
 
 # ==============================================================================

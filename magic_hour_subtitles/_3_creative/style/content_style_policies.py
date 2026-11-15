@@ -7,11 +7,7 @@ from ..._4_layout.caption_composition import CaptionComposition
 from ..typography.font_profiles import FontCategory
 
 
-from magic_hour_subtitles.core.contracts import (
-    ContentCategory,
-    PodcastFormat,
-    SubtitleMode,
-)
+from magic_hour_subtitles.core.contracts import ContentCategory, PodcastFormat
 
 
 PODCAST_SHORT_CLIP_MAX_SECONDS = 60.0

@@ -6,17 +6,17 @@ name for the future high-level DesignSystem / CreativePolicy architecture.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from enum import Enum
 import math
-from pathlib import Path
 import re
 from typing import Any, Sequence
 
 import importlib
 
 from ..._4_layout.caption_composition import CaptionComposition
-from magic_hour_subtitles.core.models import ContentCategory, SemanticFontRole, Word, CaptionPlan
+from magic_hour_subtitles.core.models import SemanticFontRole, Word, CaptionPlan
+from magic_hour_subtitles.core.contracts import ContentCategory
 
 
 def _get_prosody_module():
@@ -86,18 +86,6 @@ class AnimationProfileId(str, Enum):
     TECH_SPEC = "tech_spec"                  # Snappy entrance, tight snap settle, crisp peak
     IMPACT = "impact"                        # Strong bounded active scale, tight settle
     SOFT_EDITORIAL = "soft_editorial"        # Slower reveal, minimal scale expansion
-
-
-COLOR_ROLE_PALETTES: dict[ColorRole, dict[str, str]] = {
-    ColorRole.BASE_WHITE: {"text": "#FFFFFF", "highlight": "#FFFFFF", "glow": "#FFFFFF"},
-    ColorRole.WARM_WHITE: {"text": "#FFFDF9", "highlight": "#FFF7EB", "glow": "#FFEED6"},
-    ColorRole.COOL_WHITE: {"text": "#F5F9FD", "highlight": "#EBF4FA", "glow": "#DDF0FC"},
-    ColorRole.MUTED_SECONDARY: {"text": "#E2E5EB", "highlight": "#FFFFFF", "glow": "#FFFFFF"},
-    ColorRole.ACCENT_WARM: {"text": "#FFFDF9", "highlight": "#FFE6C7", "glow": "#FFD59E"},
-    ColorRole.ACCENT_COOL: {"text": "#F5F9FD", "highlight": "#CFEEFF", "glow": "#A8E1FF"},
-    ColorRole.ACCENT_TECH: {"text": "#FFFFFF", "highlight": "#4DF4FF", "glow": "#00E5FF"},
-    ColorRole.ACCENT_EMOTIONAL: {"text": "#FFFDF9", "highlight": "#FFDFE6", "glow": "#FFBAC7"},
-}
 
 
 @dataclass(frozen=True)

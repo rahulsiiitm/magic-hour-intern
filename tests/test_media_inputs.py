@@ -13,7 +13,7 @@ from magic_hour_subtitles._0_media import ffmpeg
 from magic_hour_subtitles._0_media.ffmpeg import (
     get_ffmpeg_exe, get_video_info, run_ffmpeg, source_preparation_filters)
 from magic_hour_subtitles._0_media.frames import open_video_capture
-from magic_hour_subtitles._4_layout.layout import SubtitleState
+from magic_hour_subtitles.core.models import SubtitleState
 from magic_hour_subtitles._5_render.compositor import compose
 from magic_hour_subtitles.core.contracts import CaptionStyleMode
 from magic_hour_subtitles.core.models import StyleConfig

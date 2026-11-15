@@ -19,7 +19,6 @@ from magic_hour_subtitles._4_layout.caption_composition import CaptionCompositio
 from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_config
 from magic_hour_subtitles.core.models import (
     Caption,
-    ContentCategory,
     FrameAnalysis,
     LayoutConfig,
     PipelineConfig,
@@ -29,6 +28,7 @@ from magic_hour_subtitles.core.models import (
     VideoInfo,
     Word,
 )
+from magic_hour_subtitles.core.contracts import ContentCategory
 from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
 from magic_hour_subtitles._3_creative.placement.podcast_placement import (
     PodcastPlacementPlanner,

@@ -21,7 +21,6 @@ from magic_hour_subtitles.core.models import (
     Caption,
     CaptionPlan,
     CaptionStyle,
-    ContentCategory,
     FontRole,
     LayoutConfig,
     Placement,
@@ -31,6 +30,7 @@ from magic_hour_subtitles.core.models import (
     VideoInfo,
     Word,
 )
+from magic_hour_subtitles.core.contracts import ContentCategory
 from magic_hour_subtitles._2_speech.prosody import (
     CaptionMotionFactors,
     ProsodyProfile,

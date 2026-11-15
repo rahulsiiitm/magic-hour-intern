@@ -9,7 +9,6 @@ from collections.abc import Callable
 from .chunking_rules import (
     AVOID_END_WORDS,
     AVOID_START_WORDS,
-    BOUND_PAIRS,
     COMMA_END_RE,
     PAUSE_BREAK_SECONDS,
     PREFERRED_MIN_CAPTION_DURATION,

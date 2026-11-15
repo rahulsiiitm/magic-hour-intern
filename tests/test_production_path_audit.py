@@ -14,16 +14,15 @@ import pytest
 from magic_hour_subtitles.core.models import (
     Caption,
     CaptionPlan,
-    ContentCategory,
     LayoutConfig,
     PipelineConfig,
     PipelineDiagnostics,
     StyleConfig,
-    SubtitleMode,
     Tone,
     VideoInfo,
     Word,
 )
+from magic_hour_subtitles.core.contracts import ContentCategory, SubtitleMode
 from magic_hour_subtitles._1_understanding.occupancy.registry import build_default_registry
 from magic_hour_subtitles._3_creative.motion.motion_sequence_plan import plan_motion_sequence, resolve_motion_sequence_plan
 from magic_hour_subtitles._3_creative.motion.motion_style_plan import resolve_motion_style_plan

@@ -7,7 +7,7 @@ from magic_hour_subtitles._3_creative.semantics.phrase_prominence import (
     resolve_caption_phrase_prominence,
     resolve_phrase_prominence,
 )
-from magic_hour_subtitles._3_creative.style.content_style_policies import ContentCategory
+from magic_hour_subtitles.core.contracts import ContentCategory
 from magic_hour_subtitles._3_creative.planning.caption_analysis import analyze_captions
 from magic_hour_subtitles._4_layout.caption_composition import CaptionCompositionPolicy
 from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_config

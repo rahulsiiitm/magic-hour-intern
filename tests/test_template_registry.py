@@ -7,15 +7,15 @@ from types import SimpleNamespace
 from magic_hour_subtitles._3_creative.style.caption_style_presets import CaptionStylePresetName
 from magic_hour_subtitles._1_understanding.content_profile import (
     CameraMode,
-    ContentFormat,
     ContentStyleProfile,
     EditEnergy,
     Pace,
     ProfileTone,
     SpeakerMode,
 )
+from magic_hour_subtitles.core.contracts import ContentFormat
 from magic_hour_subtitles._3_creative.semantics.creative_profile import VisualCharacter, VisualDensity
-from magic_hour_subtitles._3_creative.style.content_style_policies import ContentCategory
+from magic_hour_subtitles.core.contracts import ContentCategory
 from magic_hour_subtitles._3_creative.style.template_registry import resolve_production_template, TEMPLATE_CATALOG
 
 

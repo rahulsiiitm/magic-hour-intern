@@ -43,7 +43,6 @@ from magic_hour_subtitles._3_creative.motion.motion_sequence_plan import (
 from magic_hour_subtitles._3_creative.motion.motion_style_plan import MotionProvenance, MotionStylePlan
 from magic_hour_subtitles._3_creative.planning.caption_treatment_director import (
     AnimationProfileId,
-    CaptionComposition,
     CaptionIntent,
     CaptionTreatmentPlan,
     ColorRole,
@@ -51,6 +50,7 @@ from magic_hour_subtitles._3_creative.planning.caption_treatment_director import
     TypographyRole,
     VideoStyleBible,
 )
+from magic_hour_subtitles._4_layout.caption_composition import CaptionComposition
 from magic_hour_subtitles._3_creative.style.visual_style_plan import (
     BackingSpecification,
     ColorPalette,

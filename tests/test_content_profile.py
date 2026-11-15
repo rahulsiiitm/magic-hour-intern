@@ -14,7 +14,6 @@ from magic_hour_subtitles._1_understanding.content_classification import (
 )
 from magic_hour_subtitles._1_understanding.content_profile import (
     CameraMode,
-    ContentFormat,
     ContentStyleProfile,
     ContentStyleProfiler,
     EditEnergy,
@@ -25,6 +24,7 @@ from magic_hour_subtitles._1_understanding.content_profile import (
     is_podcast_profile,
     resolve_layout_category,
 )
+from magic_hour_subtitles.core.contracts import ContentFormat
 from magic_hour_subtitles._3_creative.semantics.creative_profile import (
     CreativeProfile,
     Mood,
@@ -32,7 +32,8 @@ from magic_hour_subtitles._3_creative.semantics.creative_profile import (
     VisualDensity,
 )
 from magic_hour_subtitles.core.models import Word
-from magic_hour_subtitles._3_creative.style.content_style_policies import ContentCategory, MotionIntensity
+from magic_hour_subtitles._3_creative.style.content_style_policies import MotionIntensity
+from magic_hour_subtitles.core.contracts import ContentCategory
 
 
 def timed_words(count, duration):
