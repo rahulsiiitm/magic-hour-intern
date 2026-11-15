@@ -40,15 +40,7 @@ from magic_hour_subtitles.core.models import ResolvedCaptionLine, ResolvedWordSt
 from .constraints import LayoutConstraints
 from .caption_geometry import CaptionGeometry
 from .caption_states import CaptionStateBuilder
-from .geometry import (
-    is_portrait,
-    BOTTOM_CENTER_SAFE,
-    BOTTOM_CENTER_SAFE_ANCHOR_Y,
-    POSITION_ANCHORS,
-    Rect,
-    is_forbidden_anchor,
-    resolve_anchor_y,
-)
+from .geometry import is_portrait, BOTTOM_CENTER_SAFE, Rect, is_forbidden_anchor, resolve_anchor_y
 
 PORTRAIT_FONT_SIZE_RATIO = 0.039
 PORTRAIT_MARGIN_X_RATIO = 0.15

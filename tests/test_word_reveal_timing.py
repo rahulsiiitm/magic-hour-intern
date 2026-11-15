@@ -6,12 +6,12 @@ from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_c
 from magic_hour_subtitles.core.models import Caption, LayoutConfig, StyleConfig, VideoInfo, Word
 from magic_hour_subtitles.core.contracts import CaptionStyleMode
 from magic_hour_subtitles._3_creative.style.renderer_style_defaults import (
-    FontRole,
     get_word_font_role,
     resolve_editorial_style,
     resolve_polished_style,
     resolve_dynamic_style,
 )
+from magic_hour_subtitles.core.models import FontRole
 
 
 def _make_plan(text: str, duration: float = 0.35, start: float = 0.0):

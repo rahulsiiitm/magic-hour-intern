@@ -23,11 +23,11 @@ from magic_hour_subtitles.core.models import (
     LayoutConfig,
     PipelineConfig,
     StyleConfig,
-    SubtitleMode,
     VideoInfo,
     VisionConfig,
     Word,
 )
+from magic_hour_subtitles.core.contracts import SubtitleMode
 
 
 def _frame() -> FrameAnalysis:

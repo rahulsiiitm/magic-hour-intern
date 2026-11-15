@@ -29,18 +29,6 @@ if TYPE_CHECKING:
 
 
 @dataclass
-class SpeechPause:
-    """A detected acoustic silence interval between spoken words."""
-
-    start: float
-    end: float
-    duration: float
-    previous_word_index: int
-    next_word_index: int
-    classification: str = "natural"  # "continuous", "micro", "natural", "strong"
-
-
-@dataclass
 class Word:
     """A single transcribed word with timing information from Whisper."""
 

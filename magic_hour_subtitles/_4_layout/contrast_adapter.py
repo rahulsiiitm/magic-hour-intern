@@ -8,12 +8,10 @@ placement, anchors, line breaking, or the video-wide creative palette.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Sequence, TYPE_CHECKING
+from typing import Any, Sequence
 
 from magic_hour_subtitles.core.models import StyleConfig
 
-if TYPE_CHECKING:
-    from magic_hour_subtitles._3_creative.style.visual_style_plan import VisualStylePlan
 
 
 @dataclass(frozen=True)

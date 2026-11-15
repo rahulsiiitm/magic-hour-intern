@@ -28,7 +28,7 @@ from magic_hour_subtitles.core.models import (
 from magic_hour_subtitles.pipeline import run_pipeline
 from magic_hour_subtitles._5_render.renderer import SubtitleRenderer
 from magic_hour_subtitles._3_creative.style.style_behavior import resolve_pipeline_style
-from magic_hour_subtitles._3_creative.style.content_style_policies import ContentCategory
+from magic_hour_subtitles.core.contracts import ContentCategory
 from magic_hour_subtitles._3_creative.typography.typography import FONT_REGISTRY, resolve_font_pair
 from scripts.benchmark.evaluate_caption_style_presets import HERO_INDEX, SAMPLE_TEXT, shared_caption_plan
 from magic_hour_subtitles.core.contracts import CaptionStyleMode

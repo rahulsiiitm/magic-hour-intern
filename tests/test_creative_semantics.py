@@ -56,7 +56,8 @@ from magic_hour_subtitles._3_creative.style.approved_creative_styles import (
     resolve_creative_style,
     select_creative_style,
 )
-from magic_hour_subtitles._3_creative.style.content_style_policies import ContentCategory, MotionIntensity
+from magic_hour_subtitles._3_creative.style.content_style_policies import MotionIntensity
+from magic_hour_subtitles.core.contracts import ContentCategory
 from magic_hour_subtitles._3_creative.style.renderer_style_defaults import get_word_font_role, resolve_dynamic_style
 from magic_hour_subtitles._3_creative.typography.typography import FONT_REGISTRY, FontConfig
 from magic_hour_subtitles.core.contracts import CaptionStyleMode

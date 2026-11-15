@@ -7,12 +7,11 @@ deterministic decision envelope. Does NOT perform pixel rendering or alter Layer
 """
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Sequence
+from typing import Any
 
-from magic_hour_subtitles.core.models import PlacementPlan, VideoInfo, StyleConfig, LayoutConfig, SubtitleState, ResolvedCaptionLine, ResolvedWordStyle
-from magic_hour_subtitles._3_creative.creative_context import CreativeContext
+from magic_hour_subtitles.core.models import PlacementPlan, ResolvedCaptionLine, ResolvedWordStyle
 from magic_hour_subtitles._3_creative.motion.motion_sequence_plan import MotionSequencePlan, MotionTransition
 from magic_hour_subtitles._3_creative.motion.motion_style_plan import MotionStylePlan
 from magic_hour_subtitles._3_creative.planning.caption_treatment_director import CaptionTreatmentPlan, VideoStyleBible

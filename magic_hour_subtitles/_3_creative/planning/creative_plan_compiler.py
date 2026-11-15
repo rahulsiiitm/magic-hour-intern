@@ -20,12 +20,12 @@ from typing import Any, Sequence
 
 from magic_hour_subtitles.core.models import (
     CaptionPlan,
-    ContentCategory,
     LayoutConfig,
     PlacementPlan,
     StyleConfig,
     VideoInfo,
 )
+from magic_hour_subtitles.core.contracts import ContentCategory
 from magic_hour_subtitles._3_creative.creative_context import CreativeContext
 from magic_hour_subtitles._3_creative.creative_plan import (
     CREATIVE_PLAN_SCHEMA_VERSION,

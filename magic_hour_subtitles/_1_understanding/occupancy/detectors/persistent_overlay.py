@@ -37,18 +37,7 @@ from ..track import (
     make_evidence,
     rect_iou,
 )
-from .transient_card import (
-    AREA_MAX,
-    AREA_MIN,
-    ASPECT_MAX,
-    ASPECT_MIN,
-    BORDER_DILATION_PX,
-    GRADIENT_THRESHOLD_NORM,
-    LUM_DISC_MIN,
-    RECT_THRESHOLD,
-    _detect_flat_regions,
-    _luminance_discontinuity,
-)
+from .transient_card import GRADIENT_THRESHOLD_NORM, LUM_DISC_MIN, RECT_THRESHOLD, _detect_flat_regions
 
 _log = logging.getLogger(__name__)
 

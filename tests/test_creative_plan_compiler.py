@@ -24,7 +24,6 @@ import pytest
 from magic_hour_subtitles.core.models import (
     Caption,
     CaptionPlan,
-    ContentCategory,
     LayoutConfig,
     Placement,
     PlacementPlan,
@@ -33,6 +32,7 @@ from magic_hour_subtitles.core.models import (
     VideoInfo,
     Word,
 )
+from magic_hour_subtitles.core.contracts import ContentCategory
 from magic_hour_subtitles._3_creative.creative_plan import (
     CREATIVE_PLAN_SCHEMA_VERSION,
     CreativePlan,
@@ -52,7 +52,6 @@ from magic_hour_subtitles._3_creative.motion.motion_style_plan import (
 from magic_hour_subtitles._3_creative.planning.caption_analysis import analyze_captions
 from magic_hour_subtitles._3_creative.planning.caption_treatment_director import (
     AnimationProfileId,
-    CaptionComposition,
     CaptionIntent,
     CaptionTreatmentDirector,
     CaptionTreatmentPlan,
@@ -61,6 +60,7 @@ from magic_hour_subtitles._3_creative.planning.caption_treatment_director import
     TypographyRole,
     VideoStyleBible,
 )
+from magic_hour_subtitles._4_layout.caption_composition import CaptionComposition
 from magic_hour_subtitles._3_creative.planning.creative_plan_compiler import (
     compile_creative_plan,
 )

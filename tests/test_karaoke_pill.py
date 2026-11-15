@@ -7,8 +7,15 @@ from magic_hour_subtitles._3_creative.style.caption_style_presets import apply_c
 from magic_hour_subtitles._3_creative.style.karaoke_pill import apply_karaoke_pill
 from magic_hour_subtitles._3_creative.style.template_registry import FINAL_TEMPLATE_IDS, TEMPLATE_CATALOG
 from magic_hour_subtitles._4_layout.layout import resolve_visual_config
-from magic_hour_subtitles.core.models import (CaptionOverrides, CaptionStyleMode, LayoutConfig, RenderedWord,
-                                              StyleConfig, SubtitleState, VideoInfo)
+from magic_hour_subtitles.core.models import (
+    CaptionOverrides,
+    LayoutConfig,
+    RenderedWord,
+    StyleConfig,
+    SubtitleState,
+    VideoInfo,
+)
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 
 VIDEO = VideoInfo(720, 1280, 30., 3.)
 SPEC = TEMPLATE_CATALOG["spotlight"]

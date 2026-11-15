@@ -18,7 +18,8 @@ from magic_hour_subtitles._5_render.compositor import compose
 from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_config
 from magic_hour_subtitles.core.models import (Caption, FontRole, LayoutConfig, PipelineConfig,
                                         Placement, PlacementPlan, StyleConfig, VideoInfo, Word)
-from magic_hour_subtitles.pipeline import run_pipeline, _validate_state_coverage
+from magic_hour_subtitles.pipeline import run_pipeline
+from magic_hour_subtitles.pipeline_support import _validate_state_coverage
 from magic_hour_subtitles._5_render.renderer import SubtitleRenderer
 from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
 from magic_hour_subtitles._3_creative.style.renderer_style_defaults import DYNAMIC_STYLE_DEFAULTS, get_word_font_role

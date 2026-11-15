@@ -40,11 +40,8 @@ from magic_hour_subtitles._4_layout.caption_composition import (
     CaptionComposition,
     CaptionCompositionPolicy,
 )
-from magic_hour_subtitles._4_layout.layout import (
-    LayoutEngine,
-    SubtitleState,
-    resolve_visual_config,
-)
+from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_config
+from magic_hour_subtitles.core.models import SubtitleState
 from magic_hour_subtitles._4_layout.temporal import trim_post_speech_tails_at_cuts
 from magic_hour_subtitles._5_render.compositor import compose
 from magic_hour_subtitles.core.contracts import CaptionStyleMode

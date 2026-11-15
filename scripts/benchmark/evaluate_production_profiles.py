@@ -14,7 +14,6 @@ from magic_hour_subtitles._3_creative.planning.caption_analysis import analyze_c
 from magic_hour_subtitles._2_speech.caption_chunker import chunk_words
 from magic_hour_subtitles._1_understanding.content_classification import GenreFusion
 from magic_hour_subtitles._1_understanding.content_profile import (
-    ContentFormat,
     ContentStyleProfiler,
     PresentationFormat,
     ProfileTone,
@@ -22,6 +21,7 @@ from magic_hour_subtitles._1_understanding.content_profile import (
     resolve_layout_category,
     resolve_podcast_category,
 )
+from magic_hour_subtitles.core.contracts import ContentFormat
 from magic_hour_subtitles._3_creative.semantics.creative_profile import (
     CreativeProfiler,
     VisualCharacter,
@@ -31,10 +31,8 @@ from magic_hour_subtitles._3_creative.semantics.creative_profile import (
 from magic_hour_subtitles._0_media.ffmpeg import get_video_info
 from magic_hour_subtitles._3_creative.palette.palette_registry import resolve_profile_palette
 from magic_hour_subtitles._1_understanding.semantic_genre import build_transcript_classifier
-from magic_hour_subtitles._3_creative.style.content_style_policies import (
-    ContentCategory,
-    resolve_podcast_format,
-)
+from magic_hour_subtitles._3_creative.style.content_style_policies import resolve_podcast_format
+from magic_hour_subtitles.core.contracts import ContentCategory
 from magic_hour_subtitles._3_creative.style.template_registry import resolve_production_template
 from magic_hour_subtitles._2_speech.prominence import analyze_word_prominence, apply_word_prominence
 from magic_hour_subtitles._2_speech.transcription import transcribe

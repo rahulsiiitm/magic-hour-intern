@@ -37,12 +37,12 @@ from magic_hour_subtitles._1_understanding.content_classification import (
     GenreFusion,
 )
 from magic_hour_subtitles._1_understanding.content_profile import (
-    ContentFormat,
     ContentStyleProfiler,
     format_to_content_category,
     resolve_layout_category,
     resolve_podcast_category,
 )
+from magic_hour_subtitles.core.contracts import ContentFormat
 from magic_hour_subtitles._0_media.ffmpeg import extract_audio, get_video_info, lacks_audio_stream, run_ffmpeg
 from magic_hour_subtitles._3_creative.typography.font_profiles import font_profile_metadata
 from magic_hour_subtitles._2_speech.alignment import align_words
@@ -99,14 +99,13 @@ from magic_hour_subtitles.pipeline_support import (
 from magic_hour_subtitles._3_creative.style.style_behavior import renderer_mode_identifier, resolve_pipeline_style
 from magic_hour_subtitles._3_creative.style.template_registry import resolve_production_template
 from magic_hour_subtitles._3_creative.style.content_style_policies import (
-    ContentCategory,
     resolve_style_profile,
     PlacementPolicyType,
-    PodcastFormat,
-    SubtitleMode,
     resolve_caption_behavior_policy,
     resolve_podcast_format,
 )
+from magic_hour_subtitles.core.contracts import ContentCategory, PodcastFormat
+from magic_hour_subtitles.core.contracts import SubtitleMode
 from magic_hour_subtitles._3_creative.style.caption_style_presets import (
     apply_caption_style_preset,
     caption_style_preset_metadata,
@@ -1319,7 +1318,6 @@ def _direct_creative_treatments(run: _PipelineRun) -> None:
     _prosody_mod = importlib.import_module("magic_hour_subtitles._2_speech.prosody")
     extract_audio_prosody = _prosody_mod.extract_audio_prosody
     from magic_hour_subtitles._3_creative.planning.caption_treatment_director import CaptionTreatmentDirector
-    from magic_hour_subtitles._3_creative.typography.typography import FONT_REGISTRY
 
     prosody_profiles = []
     prosody_active = False

@@ -11,8 +11,15 @@ from magic_hour_subtitles._3_creative.style.template_registry import (
     MANUAL_TEMPLATE_IDS, TEMPLATE_CATALOG, resolve_production_template)
 from magic_hour_subtitles._3_creative.typography.typography import FONT_REGISTRY
 from magic_hour_subtitles.core.models import (
-    CaptionOverrides, CaptionStyleMode, FontRole, LayoutConfig, PipelineConfig, RenderedWord, StyleConfig,
-    SubtitleState)
+    CaptionOverrides,
+    FontRole,
+    LayoutConfig,
+    PipelineConfig,
+    RenderedWord,
+    StyleConfig,
+    SubtitleState,
+)
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
 
 
 def test_every_override_font_is_bundled_and_licensed():

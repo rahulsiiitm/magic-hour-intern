@@ -5,7 +5,7 @@ intensity modulation without changing placement, typography selection, or captio
 """
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 import math
 from pathlib import Path
 from typing import Any

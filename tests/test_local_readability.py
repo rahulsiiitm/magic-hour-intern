@@ -56,7 +56,7 @@ def test_white_on_white_or_cream_resolves_bounded_existing_edge(luma):
                    outline_alpha=before.visual_style.outline_alpha) == before.visual_style
 
 
-def test_bright_accent_on_bright_background_keeps_subject_palette_and_weight():
+def test_bright_accent_on_bright_background_keeps_accent_colour_and_weight():
     before, after, evidence = apply(np.full((90, 160), 250, np.uint8), "#FFCF40", weight=1)
     assert evidence["treatment"] == "dark_edge"
     assert after.rendered_words[0].resolved_color == "#FFCF40"

@@ -42,10 +42,9 @@ CHANNEL_IDENTITY: Mapping[str, float] = {
     "dx_frame": 0.0,
     "reveal": 1.0,  # Visible fraction of a word's characters.
 }
-# Channels the current Layer 5 renderer cannot execute. Recipes needing them
-# (snap-in, wobble-in rotation; highlight-pulse colour) are rejected rather
-# than silently degraded.
-UNSUPPORTED_CHANNELS = ("rotation_deg", "color")
+# The Layer 5 renderer cannot execute rotation or colour channels, so recipes
+# needing them (snap-in, wobble-in rotation; highlight-pulse colour) are
+# rejected as unknown channels rather than silently degraded.
 
 SCOPES = ("caption", "line", "word")
 ANCHORS = ("caption_start", "line_start", "word_start")

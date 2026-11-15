@@ -4,13 +4,13 @@ import pytest
 
 from magic_hour_subtitles._1_understanding.content_profile import (
     CameraMode,
-    ContentFormat,
     ContentStyleProfile,
     EditEnergy,
     Pace,
     ProfileTone,
     SpeakerMode,
 )
+from magic_hour_subtitles.core.contracts import ContentFormat
 from magic_hour_subtitles._3_creative.semantics.creative_profile import VisualCharacter, VisualDensity
 from magic_hour_subtitles.core.models import StyleConfig
 from magic_hour_subtitles._3_creative.palette.palette_registry import (
@@ -18,7 +18,7 @@ from magic_hour_subtitles._3_creative.palette.palette_registry import (
     apply_profile_palette,
     resolve_profile_palette,
 )
-from magic_hour_subtitles._3_creative.style.content_style_policies import ContentCategory
+from magic_hour_subtitles.core.contracts import ContentCategory
 
 
 def profile(**updates):

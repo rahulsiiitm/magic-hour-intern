@@ -28,7 +28,8 @@ from magic_hour_subtitles.core.models import (
 from magic_hour_subtitles._3_creative.planning.caption_analysis import analyze_captions
 from magic_hour_subtitles._1_understanding.vision import VisionAnalyzer
 from scripts.benchmark.utils import diagnostics_to_metadata
-from magic_hour_subtitles.pipeline import _export_srt, run_pipeline
+from magic_hour_subtitles.pipeline import run_pipeline
+from magic_hour_subtitles.pipeline_support import _export_srt
 from magic_hour_subtitles.cli import main
 from magic_hour_subtitles._3_creative.style.renderer_style_defaults import resolve_dynamic_style
 from magic_hour_subtitles._2_speech.alignment import align_to_script

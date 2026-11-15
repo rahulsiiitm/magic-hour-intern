@@ -9,7 +9,7 @@ from pathlib import Path
 from magic_hour_subtitles._1_understanding.content_classification import GenreFusion, VideoGenre, genre_to_content_category
 from magic_hour_subtitles._0_media.ffmpeg import get_video_info
 from magic_hour_subtitles._1_understanding.semantic_genre import build_transcript_classifier
-from magic_hour_subtitles._3_creative.style.content_style_policies import ContentCategory
+from magic_hour_subtitles.core.contracts import ContentCategory
 from magic_hour_subtitles._2_speech.transcript_normalizer import normalize_transcript_words
 from magic_hour_subtitles._1_understanding.visual_genre import (
     CategoryVisualGenreClassifier,

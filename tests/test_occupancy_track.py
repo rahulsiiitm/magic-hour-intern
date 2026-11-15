@@ -449,8 +449,8 @@ class TestTransientCardDetector:
         from magic_hour_subtitles._1_understanding.occupancy.detectors.transient_card import (
             TransientCardDetector,
             SINGLE_FRAME_CONFIDENCE_CAP,
-            CONFIDENCE_HIGH,
         )
+        from magic_hour_subtitles._1_understanding.occupancy.track import CONFIDENCE_HIGH
         detector = TransientCardDetector()
         frames = [self._make_frame_with_flat_bar(timestamp=0.5, frame_index=0)]
         regions = detector.detect(frames, MagicMock())

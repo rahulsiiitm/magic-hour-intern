@@ -6,9 +6,11 @@ import pytest
 from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_config
 from magic_hour_subtitles.core.models import StyleConfig, VideoInfo, LayoutConfig
 from magic_hour_subtitles._3_creative.placement.podcast_placement import (
-    BOTTOM_CENTER_SAFE, LEFT_MIDDLE, RIGHT_MIDDLE, PodcastPlacementPlanner,
-    PodcastStabilityConfig, select_stable_anchor,
+    PodcastPlacementPlanner,
+    PodcastStabilityConfig,
+    select_stable_anchor,
 )
+from magic_hour_subtitles._4_layout.geometry import BOTTOM_CENTER_SAFE, LEFT_MIDDLE, RIGHT_MIDDLE
 from test_podcast_placement import _make_frame_analysis, _make_plan
 from magic_hour_subtitles.core.contracts import CaptionStyleMode
 

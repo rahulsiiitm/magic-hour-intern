@@ -6,7 +6,7 @@ from ..._4_layout.caption_composition import CaptionComposition, CaptionComposit
 from ..semantics.creative_profile import (CreativeProfile, Mood, EffectIntent, MotionIntent, VisualDensity,
                                TypographyIntent, EmphasisDensity)
 from magic_hour_subtitles.core.models import SemanticFontRole, StyleConfig
-from .content_style_policies import ContentCategory
+from magic_hour_subtitles.core.contracts import ContentCategory
 from .renderer_style_defaults import resolve_style_fonts
 from ..typography.typography import FontPair, resolve_font_pair
 

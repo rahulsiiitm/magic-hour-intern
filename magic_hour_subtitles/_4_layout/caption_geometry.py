@@ -314,39 +314,6 @@ class CaptionGeometry:
         )
         return (int(round(width)), int(round(height)))
 
-    def place_dynamic_caption(
-        self,
-        plan: CaptionPlan,
-        *,
-        name: str,
-        center_x: float,
-        center_y: float,
-        text_alignment: str = "center",
-    ) -> Placement:
-        """Resolve a normalized proposal point using authoritative text size.
-
-        This is used only by the opt-in placement engine. A proposal point is
-        not a certified safe rectangle: no fitting, clamping or safety repair
-        occurs here. The caller must measure the final visual bounds and check
-        them before selecting the placement.
-        """
-        from math import isfinite
-
-        if any(isinstance(value, bool) or not isinstance(value, (int, float))
-               or not isfinite(value) or not 0 <= value <= 1
-               for value in (center_x, center_y)):
-            raise ValueError("proposal center coordinates must be finite and in [0, 1]")
-        if not isinstance(name, str) or not name.strip():
-            raise ValueError("proposal name must be a nonempty string")
-        if text_alignment not in ("auto", "left", "center", "right"):
-            raise ValueError("unsupported proposal text alignment")
-        width, height = self.measure_dynamic_caption(plan)
-        return Placement(
-            name, round(self.video.width * center_x - width / 2),
-            round(self.video.height * center_y - height / 2),
-            width, height, text_alignment,
-        )
-
     def position_caption_snapshot(self, plan: CaptionPlan, placement: Placement) -> list[tuple[int, RenderedWord]]:
         """Measured static slots for authored hard-cut states, with source timing."""
         engine = self._resolved_plan_engine(plan)

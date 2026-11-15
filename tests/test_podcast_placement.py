@@ -13,13 +13,10 @@ from magic_hour_subtitles.core.models import (
     Word,
 )
 from magic_hour_subtitles._3_creative.placement.podcast_placement import (
-    BOTTOM_CENTER_SAFE,
-    CENTER_MIDDLE,
-    LEFT_MIDDLE,
-    RIGHT_MIDDLE,
     PodcastPlacementPlanner,
     PodcastStabilityConfig,
 )
+from magic_hour_subtitles._4_layout.geometry import BOTTOM_CENTER_SAFE, CENTER_MIDDLE, LEFT_MIDDLE, RIGHT_MIDDLE
 
 
 def _make_plan(text: str, start: float, end: float) -> CaptionPlan:

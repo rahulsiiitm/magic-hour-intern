@@ -19,7 +19,7 @@ at actual camera cuts or when sustained unsafe conditions occur.
 from __future__ import annotations
 
 from collections import Counter
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from typing import Sequence
 
 import cv2
@@ -27,8 +27,14 @@ import numpy as np
 
 from ..._4_layout.geometry import (BOTTOM_CENTER_SAFE, BOTTOM_CENTER_SAFE_ANCHOR_Y,
                      MIDDLE_CENTER_SAFE, LEFT_MIDDLE, RIGHT_MIDDLE, CENTER_MIDDLE)
-from magic_hour_subtitles.core.models import (CaptionPlan, FrameAnalysis, LayoutConfig, Placement, PlacementPlan,
-                     SubtitleState, VideoInfo)
+from magic_hour_subtitles.core.models import (
+    CaptionPlan,
+    FrameAnalysis,
+    LayoutConfig,
+    Placement,
+    PlacementPlan,
+    VideoInfo,
+)
 from magic_hour_subtitles._1_understanding.vision import derive_upper_person_region
 from magic_hour_subtitles._1_understanding.occupancy.track import (
     OccupancyTrack,

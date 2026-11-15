@@ -21,9 +21,9 @@ from magic_hour_subtitles._3_creative.placement.placement import (
 )
 from magic_hour_subtitles._3_creative.style.content_style_policies import (
     CaptionStability,
-    ContentCategory,
     resolve_caption_behavior_policy,
 )
+from magic_hour_subtitles.core.contracts import ContentCategory
 
 
 def _plan(text: str, start: float, end: float) -> CaptionPlan:

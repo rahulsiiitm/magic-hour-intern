@@ -24,14 +24,15 @@ from magic_hour_subtitles.core.models import (
 from magic_hour_subtitles._3_creative.style.caption_style_presets import (
     CaptionStylePreset,
     CaptionStylePresetName,
-    FontCategory,
-    StyleFamily,
     AnimationPolicy,
     apply_caption_style_preset,
     caption_style_preset_metadata,
     resolve_caption_style_preset,
 )
-from magic_hour_subtitles._3_creative.style.content_style_policies import ContentCategory, PodcastFormat, resolve_podcast_format
+from magic_hour_subtitles._3_creative.typography.font_profiles import FontCategory
+from magic_hour_subtitles._3_creative.style.content_style_policies import StyleFamily
+from magic_hour_subtitles._3_creative.style.content_style_policies import resolve_podcast_format
+from magic_hour_subtitles.core.contracts import ContentCategory, PodcastFormat
 from magic_hour_subtitles._3_creative.typography.typography import (
     FONT_REGISTRY,
     FontPair,
