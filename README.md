@@ -1,235 +1,308 @@
 <h1 align="center">Magic Hour Captions</h1>
 
 <p align="center">
-  <strong>A local video-captioning engine that connects speech timing, visual understanding, typography, and deterministic rendering.</strong>
+  <strong>A local caption engine: word-timed speech, visual understanding and twelve designed caption templates, rendered deterministically to H.264.</strong>
 </p>
 
 <p align="center">
   <a href="pyproject.toml"><img src="https://img.shields.io/badge/Python-3.10%2B-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.10+" /></a>
-  <a href="docs/ARCHITECTURE.md"><img src="https://img.shields.io/badge/Rendering-FFmpeg-007808?style=for-the-badge&logo=ffmpeg&logoColor=white" alt="FFmpeg rendering" /></a>
+  <a href="docs/INTEGRATION.md"><img src="https://img.shields.io/badge/API-JSON%20v1-0A7B83?style=for-the-badge" alt="JSON API v1" /></a>
   <a href="docs/TEMPLATES.md"><img src="https://img.shields.io/badge/Templates-12%20Final-7C3AED?style=for-the-badge" alt="Twelve final templates" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-555555?style=for-the-badge" alt="MIT license" /></a>
 </p>
 
 <p align="center">
-  <a href="#measured-results">Measured results</a> ·
-  <a href="#architecture">Architecture</a> ·
   <a href="#templates">Templates</a> ·
   <a href="#quick-start">Quick start</a> ·
-  <a href="docs/INTEGRATION.md">Integration</a>
+  <a href="#usage">Usage</a> ·
+  <a href="#customization">Customization</a> ·
+  <a href="#production-deployment">Deployment</a> ·
+  <a href="#architecture">Architecture</a> ·
+  <a href="#verification">Verification</a>
 </p>
 
 ---
 
 ## Overview
 
-This engine turns video into word-timed captions and an H.264 export. It runs
-local transcription and alignment, analyzes faces, subjects and occupied regions,
-chooses emphasis and placement, then seals the result into a **CreativePlan**.
-That plan can be inspected, saved and replayed without running inference again.
+The engine turns a video into styled, word-timed captions burned into an H.264
+export (plus an optional SRT). It runs speech recognition and alignment
+locally, finds faces, people and on-screen text, picks emphasis and placement,
+and seals every decision into a **CreativePlan** that replays without any model.
 
-The engineering problem extends beyond recognizing speech: captions need to
-arrive on the spoken word, survive scene cuts, stay clear of faces and existing
-text, and retain the selected template's typography and motion.
-
-The project combines learned perception with explicit rules: models supply speech
-and visual evidence; deterministic code handles boundaries, fit, fallback decisions
-and replay. The CLI and Python API use the same production pipeline.
-
-## Measured Results
-
-Current evidence for the handover state (15 November 2026, `main` after PRs
-#123-#125; Windows, Python 3.12, RTX 3050 Laptop GPU, 4 GB):
-
-| Check | Result | Scope |
-|---|---|---|
-| Full test suite | **2,049 passed · 226 subtests passed** | `python -m pytest -q` |
-| Worker acceptance | **37 / 37 passed** on a portrait and on a landscape clip | `verify_worker_renders`: every template, look, user control and refusal through the JSON API |
-| Settings matrix | **214 cases pass** | Every template and look in both orientations; every allowed control alone and combined; all 18 fonts; every refusal; TikTok, Reels and Shorts safe areas; SRT export; supplied word timings |
-| Stability | **Frame-identical** | All 13 templates and their looks re-rendered from scratch with caches off, and replayed from their saved plans |
-| Restyle | **2-8x faster** | A second style on the same video reuses speech and analysis: 9-24 s instead of 26-46 s for caption templates, about 20 s instead of 129-166 s for behind-the-speaker templates (10 s clip) |
-
-Speed, memory and long-video limits are measured in
-[sizing and limits](docs/INTEGRATION.md#sizing-and-limits); per-template
-evaluations and their limits are in [the template guide](docs/TEMPLATES.md) and
-`benchmarks/evaluations/`. A passing test or valid MP4 does not replace visual review.
-
----
-
-## Architecture
-
-```text
-                         Input video / supplied words
-                                      │
-                    ┌─────────────────┴─────────────────┐
-                    ▼                                   ▼
-           Speech evidence                      Visual evidence
-       transcription · alignment            faces · subjects · motion
-       voice labels · word timing           cuts · text/UI occupancy
-                    │                                   │
-                    └─────────────────┬─────────────────┘
-                                      ▼
-                          Caption design and layout
-                     segmentation · emphasis · color
-                     typography · placement · motion
-                                      │
-                                      ▼
-                                CreativePlan
-                      sealed decisions + safety evidence
-                                      │
-                                      ▼
-                           Deterministic rendering
-                         H.264 MP4 · optional SRT
-                                      │
-                                      └── saved plan → replay
-```
-
-| Owner | Responsibility |
-|---|---|
-| `_0_media/` | FFmpeg probing, extraction, source identity and encoding |
-| `_1_understanding/` | Sampled vision, face/subject evidence, occupancy and cache |
-| `_2_speech/` | Faster-Whisper, alignment, normalization, chunking and voice labels |
-| `_3_creative/` | Templates, emphasis, character/scene palettes, placement and plan compilation |
-| `_4_layout/` | Text measurement, wrapping, motion sampling and layout approval |
-| `_5_render/` | Rasterization, compositing and export |
-| `pipeline.py` / `core/` | Orchestration and shared contracts |
-
-See [architecture and replay](docs/ARCHITECTURE.md) for ownership and execution order.
+- **Twelve final templates and one draft**, each with its own typography,
+  colour, placement and motion. No language model designs captions.
+- **User customization**: looks, fonts, text, highlight and border colours,
+  and TikTok, Reels or Shorts safe areas. Each template allows only the
+  controls that fit its design.
+- **One versioned JSON API** (`render-request.v1` → `render-result.v1`) with
+  isolated jobs, hard timeouts, cancellation and stable error codes.
+- **Restyle cache**: a second style on the same video reuses speech and
+  analysis, 2–8× faster.
+- **Quality gate and replay**: every render checks that no caption leaves the
+  frame and every spoken word is drawn. Sealed plans replay byte for byte.
 
 ## Templates
 
-Normal mode provides conventional safe-area subtitles. Creative mode uses one
-explicitly selected template, which owns its typography, colour, placement and
-motion; no language model designs captions.
-
-| Template | Design |
-|---|---|
-| `redline_kinetic` | Face-side kinetic text; measured acoustic emphasis in red, or the speaker's character colour |
-| `sara` | IM Fell English; speaker-first character colors, shot color or gold fallback |
-| `ezra` | Left-aligned Fraunces with one isolated big word |
-| `glow_script` | White Inter glow with a Dancing Script hero word |
-| `pastor` | Yellow Passion One Black headlines alternating with white support |
-| `overdrive` | One wide capital word at a time, difference-blended; intense words fill the frame |
-| `billboard` | Readable lime cards that move opposite the speaker and tuck behind them; look `classic` keeps the original one- or two-word head-anchored cards |
-| `skyline` | Last word(s) in huge lime capitals behind the speaker |
-| `horizon` | First word(s) in big pale-yellow Gloock hanging from the picture's top edge, the rest small under it |
-| `eclipse` | Short punch lines in huge capitals behind the speaker's head, the rest small (draft) |
-| `swatch` | Ransom-note letters, each cut from a different magazine, beside the face |
-| `caret` | Bricolage Grotesque beside the face, typing on letter by letter |
-| `spotlight` | Bold capitals with a violet pill moving behind the spoken word (karaoke) |
-
-To add a template, follow [Adding a template](docs/TEMPLATES.md#adding-a-template).
-
-### Examples
-
-Each still is one frame of a production CLI render of a dedicated
-`assets/inputs` clip, exported with `python -m scripts.showcase.generate_readme_assets`.
+Portrait (left) and landscape (right) frames of real renders through the JSON
+API, with each template's default settings.
 
 | | |
-|---|---|
-| ![Redline Kinetic on Spider-Man vs Smart Hulk](docs/images/template_redline_kinetic.jpg) | ![Sara on the Kiki's Delivery Service trailer](docs/images/template_sara.jpg) |
-| **Redline Kinetic**: the acoustically stressed word in red, beside the face (`spider_man_vs_smart_hulk`, 49.2 s) | **Sara**: IM Fell English with the speaker's character color (`kikis_delivery_service_trailer`, 12.6 s) |
-| ![Glow Script on a Tom Holland interview](docs/images/template_glow_script.jpg) | ![Billboard on the Smriti Mandhana interview](docs/images/template_billboard.jpg) |
-| **Glow Script**: white Inter glow with a Dancing Script hero word (`tom_holland_social_anxiety_01`, 17.4 s) | **Billboard** (earlier revision): the caption on a lime card matted behind the speaker (`smriti_mandhana_emotions_interview_clip`, 11.85 s) |
+|:--|:--|
+| ![Redline](docs/images/template_redline_kinetic.jpg)<br>**Redline** `redline_kinetic`: kinetic text beside the face; the stressed word in red or the speaker's colour | ![Sara](docs/images/template_sara.jpg)<br>**Sara** `sara`: IM Fell English with character and scene accent colours |
+| ![Ezra](docs/images/template_ezra.jpg)<br>**Ezra** `ezra`: left-aligned Fraunces with one isolated big word, following the video's focus | ![Glow Script](docs/images/template_glow_script.jpg)<br>**Glow Script** `glow_script`: white Inter glow with a Dancing Script hero word |
+| ![Pastor](docs/images/template_pastor.jpg)<br>**Pastor** `pastor`: Passion One headlines over white support, held in one place | ![Overdrive](docs/images/template_overdrive.jpg)<br>**Overdrive** `overdrive`: one wide capital word at a time, blended into the footage |
+| ![Billboard](docs/images/template_billboard.jpg)<br>**Billboard** `billboard`: one word per lime card behind the speaker; looks `one-word`, `classic` | ![Skyline](docs/images/template_skyline.jpg)<br>**Skyline** `skyline`: the last word in huge lime capitals behind the speaker |
+| ![Horizon](docs/images/template_horizon.jpg)<br>**Horizon** `horizon`: big Gloock words hanging from the picture's top edge | ![Swatch](docs/images/template_swatch.jpg)<br>**Swatch** `swatch`: ransom-note letters; looks `magazine`, `chaotic`, `swatch-colours` |
+| ![Caret](docs/images/template_caret.jpg)<br>**Caret** `caret`: Bricolage Grotesque typing on letter by letter beside the face | ![Spotlight](docs/images/template_spotlight.jpg)<br>**Spotlight** `spotlight`: karaoke capitals with a pill behind the spoken word |
+| ![Eclipse](docs/images/template_eclipse.jpg)<br>**Eclipse** `eclipse` (draft): punch lines in huge capitals behind the head | ![Normal](docs/images/template_normal-subtitle.jpg)<br>**Normal** `normal-subtitle`: conventional safe-area subtitles |
 
-| | |
-|---|---|
-| ![Ezra on a portrait podcast](docs/images/template_ezra.jpg) | ![Pastor on a portrait product unboxing](docs/images/template_pastor.jpg) |
-| **Ezra**: left-aligned Fraunces with one isolated big word (`solo_podcast_short`, 9.6 s) | **Pastor**: a yellow headline over white support (`asus_product_tech`, 23.6 s) |
+| Template | Looks | User controls | Person cut-out |
+|---|---|---|---|
+| Redline, Ezra, Glow Script, Pastor | — | font, highlight font, text, highlight, border | — |
+| Sara, Caret, Spotlight | — | font, text, highlight, border | — |
+| Overdrive | — | font, highlight font | — |
+| Billboard | `one-word` (default), `classic` | font, text, card colour | yes |
+| Skyline, Horizon | — | font, highlight font, text, highlight | yes |
+| Eclipse (draft) | — | font, highlight font, highlight | yes |
+| Swatch | `magazine` (default), `chaotic`, `swatch-colours` | — (looks only) | — |
 
-Twelve templates are final and Eclipse is a draft. Awaiting founder review:
-Spotlight (revision 2), Redline revision 9 (character colours only) and
-Billboard revision 5 (no wipe on the `classic` look). Source credits,
-revisions and limitations live in [the template guide](docs/TEMPLATES.md).
+Behaviour, sources and limits of each template are in
+[the template guide](docs/TEMPLATES.md); [adding a template](docs/TEMPLATES.md#adding-a-template)
+is a preset plus a spec.
+
+<details>
+<summary>Example sources</summary>
+
+Portrait: `assets/inputs/solo_podcast_short.mp4`. Landscape: seconds 14–26 of
+`assets/inputs/tom_holland_social_anxiety_01.mp4`. Regenerate a tile with
+`python -m scripts.showcase.generate_readme_assets <id>=<portrait.mp4>@<s>,<landscape.mp4>@<s>`.
+Frames (portrait s, landscape s): Redline 3.82, 8.26 · Sara 8.48, 6.72 ·
+Ezra 5.6, 5.66 · Glow Script 8.88, 3.29 · Pastor 3.82, 8.26 · Overdrive 3.99, 3.39 ·
+Billboard 5.6, 5.66 · Skyline 6.45, 1.86 · Horizon 5.6, 5.66 · Swatch 5.31, 9.85 ·
+Caret 4.11, 10.02 · Spotlight 2.73, 1.92 · Eclipse 5.6, 6.72 · Normal 5.6, 6.72.
+</details>
 
 ## Quick Start
 
-Requires Python 3.10+ and FFmpeg (bundled through `imageio-ffmpeg`). A GPU is
-optional. Fonts and the YuNet detector are included; every other model weight
-is fetched once at a pinned revision by `provision`.
+**Requirements:** Python 3.10+ (3.12 verified); FFmpeg is bundled through
+`imageio-ffmpeg`. An NVIDIA GPU with 4 GB or more is recommended (speech falls
+back to CPU without CUDA). Disk: about 5 GB for model weights.
 
-```powershell
+```bash
 git clone https://github.com/rahulsiiitm/magic-hour-intern.git
 cd magic-hour-intern
 python -m venv .venv
-.venv\Scripts\activate
+source .venv/bin/activate            # Windows: .venv\Scripts\activate
 python -m pip install -e ".[test]"
-```
 
-On Linux/macOS, activate with `source .venv/bin/activate`.
-
-```powershell
-# Character colours and behind-the-speaker templates need the optional packages
+# Character colours and the behind-the-speaker templates
 python -m pip install -e ".[speaker-voices]" timm einops kornia
-$env:SAM2_BUILD_CUDA = "0"; python -m pip install --no-build-isolation sam2==1.1.0
+SAM2_BUILD_CUDA=0 python -m pip install --no-build-isolation sam2==1.1.0   # Windows: $env:SAM2_BUILD_CUDA="0"; ...
 
-# Download every model weight (verified), then see what this machine can render
+# Fetch every pinned, checksum-verified model weight, then see what this machine can render
 python -m magic_hour_subtitles.api provision
 python -m magic_hour_subtitles.api check
 ```
 
-```powershell
-# Conventional subtitles
-python -m magic_hour_subtitles input.mp4 -o normal.mp4 --subtitle-mode normal
+Renders never download weights. `check` reports each template as `ready`,
+`degraded` (fewer colours without the optional colour models) or `unavailable`,
+with the reason.
 
-# Sara, using its default face-side placement
-python -m magic_hour_subtitles input.mp4 -o sara.mp4 --caption-style-preset sara --export-srt
+## Usage
 
-# Render an existing plan without running inference again
-python -m magic_hour_subtitles input.mp4 -o replay.mp4 --creative-plan sara.creative-plan.json
+### Command line
 
-# A template's look, and the user's font, colours and border
-python -m magic_hour_subtitles input.mp4 -o swatch.mp4 --caption-style-preset swatch --template-variant chaotic
-python -m magic_hour_subtitles input.mp4 -o spotlight.mp4 --caption-style-preset spotlight --override-font anton --override-text-color "#FFE14D" --override-highlight-color "#E5262B" --override-border-color "#000000"
+```bash
+# A template
+python -m magic_hour_subtitles input.mp4 -o out.mp4 --caption-style-preset sara --export-srt
+
+# A look, the user's font and colours, and a platform safe area
+python -m magic_hour_subtitles input.mp4 -o out.mp4 --caption-style-preset billboard --template-variant classic
+python -m magic_hour_subtitles input.mp4 -o out.mp4 --caption-style-preset spotlight \
+    --override-font anton --override-text-color "#FFE14D" --override-highlight-color "#E5262B" \
+    --override-border-color "#000000" --preset tiktok
+
+# Conventional subtitles, supplied word timings, and replay of a sealed plan
+python -m magic_hour_subtitles input.mp4 -o out.mp4 --subtitle-mode normal
+python -m magic_hour_subtitles input.mp4 -o out.mp4 --caption-style-preset sara --timed-words words.json
+python -m magic_hour_subtitles input.mp4 -o replay.mp4 --creative-plan out.creative-plan.json
 ```
 
-Each template allows only the controls that fit its design; `api catalog`
-lists them per template, and [user overrides](docs/TEMPLATES.md#user-overrides)
-explains each one.
+### JSON API (recommended for a backend)
 
-Renders never download weights. Without the character-colour models (CLIP,
-WeSpeaker) Sara, Redline and Pastor fall back to fewer colours, which `check`
-reports as `degraded`.
+```bash
+python -m magic_hour_subtitles.api catalog              # templates, looks, controls, fonts, platforms
+python -m magic_hour_subtitles.api schema request       # JSON Schema of the request (or: result)
+python -m magic_hour_subtitles.api render request.json --result result.json
+```
 
-The [integration guide](docs/INTEGRATION.md) is the handoff document: the JSON
-API, worker setup, quality gate, caches, supplied word timing, cancellation and
-output contracts.
+```json
+{"schema": "render-request.v1",
+ "input_video": "/jobs/123/in.mp4",
+ "output_video": "/jobs/123/out.mp4",
+ "template": "spotlight",
+ "look": null,
+ "overrides": {"font": "anton", "highlight_color": "#FF2D55"},
+ "platform": "reels",
+ "language": "auto",
+ "words_file": null,
+ "export_srt": true,
+ "device": "cuda",
+ "timeout_seconds": 1800,
+ "max_video_seconds": 600}
+```
+
+Only `schema`, `input_video`, `output_video` and `template` are required. The
+result reports `status` (`ok`, `failed`, `cancelled`, `timed_out`), the output,
+SRT and sealed-plan paths, the quality gate, warnings, cached work reused, and
+on failure an `error.code` with a sentence saying how to fix it:
+
+```json
+{"schema": "render-result.v1", "status": "ok", "template": "spotlight",
+ "output_video": "/jobs/123/out.mp4", "srt": "/jobs/123/out.srt",
+ "plan": "/jobs/123/out.creative-plan.json", "video_seconds": 10.385,
+ "elapsed_seconds": 13.365, "words": 34,
+ "quality": {"passed": true, "outside_frame": [], "unshown_words": []},
+ "reused": ["speech", "analysis"], "warnings": [], "error": null}
+```
+
+| Error code | Meaning |
+|---|---|
+| `INVALID_REQUEST`, `UNKNOWN_TEMPLATE`, `UNKNOWN_LOOK`, `INVALID_OVERRIDE` | The request; refused before any model work |
+| `INPUT_NOT_FOUND`, `INPUT_UNREADABLE`, `INPUT_TOO_LONG` | The input video |
+| `TEMPLATE_UNAVAILABLE`, `MODEL_MISSING` | This worker lacks a font or model the template needs |
+| `TIMEOUT`, `CANCELLED`, `RENDER_FAILED` | The job |
+
+From Python, `api.render(request_dict)` returns the same result. Each job runs
+in a fresh process, so guard the entry script with `if __name__ == "__main__":`.
+The full contract, progress callbacks and cancellation are in
+[the integration guide](docs/INTEGRATION.md#json-api-recommended-for-a-backend).
+
+## Customization
+
+| Setting | Request field / CLI | Values |
+|---|---|---|
+| Template | `template` / `--caption-style-preset` | the catalog ids above, or `normal-subtitle` |
+| Look | `look` / `--template-variant` | Billboard: `one-word`, `classic`; Swatch: `magazine`, `chaotic`, `swatch-colours` |
+| Font | `overrides.font` / `--override-font` | `inter`, `montserrat`, `outfit`, `league-spartan`, `bricolage`, `space-grotesk`, `anton`, `barlow-condensed`, `bangers`, `lilita-one`, `fraunces`, `dm-serif`, `playfair`, `gloock`, `im-fell`, `dancing-script`, `permanent-marker`, `kalam` |
+| Highlight font | `overrides.highlight_font` / `--override-highlight-font` | the same 18 fonts, for the template's highlighted words |
+| Text, highlight, border colour | `overrides.text_color`, `highlight_color`, `border_color` / `--override-*-color` | `#RRGGBB` |
+| Platform safe area | `platform` / `--preset` | `tiktok`, `reels`, `shorts`; none keeps captions inside all three |
+| Speech | `language`, `words_file` / `--language`, `--timed-words` | ISO code or `auto`; or `timed-words.v1` words to skip recognition |
+
+What "highlight" means depends on the template: Spotlight's pill, Billboard's
+card, Pastor's headline, Redline's stressed word. The per-template table is in
+[user overrides](docs/TEMPLATES.md#user-overrides). A control a template does
+not allow is refused with `INVALID_OVERRIDE`, naming the controls it allows.
+
+## Production Deployment
+
+**Worker setup.** Install as in [Quick start](#quick-start), run `provision`,
+then `check`, which exits 0 only when every final template is ready. Accept a
+new worker with
+`python -m scripts.diagnostics.verify_worker_renders --video clip.mp4`: it
+renders every template, look and control through the JSON API and checks the
+refusals. Size it with `python -m scripts.benchmark.worker_speed --video clip.mp4`.
+
+**Measured on an RTX 3050 Laptop GPU (4 GB)**, 10-second clip:
+
+| Templates | First render | Restyle, same video |
+|---|---|---|
+| Caption templates (Redline, Sara, Ezra, Glow Script, Pastor, Overdrive, Swatch, Caret, Spotlight) | 26–46 s | 9–24 s |
+| Behind-the-speaker (Billboard, Skyline, Horizon) | 129–166 s | 18–21 s |
+
+A 10-minute Sara render took 1,994 s (3.3× the video length), 7.2 GB peak RAM
+and 2.4 GB of GPU memory.
+
+**Operating guidance**
+- Run one job per GPU, the verified mode. Set `timeout_seconds` to about four
+  times the video length.
+- Set `max_video_seconds` for the behind-the-speaker templates (catalog
+  `needs_person_matte`); they refuse long videos before any model work.
+- Share `MAGIC_HOUR_CACHE_DIR` between workers so restyles hit the cache.
+- Deliver on `status: ok`. A failed quality gate keeps `ok` with a warning,
+  so decide whether to hold those for review.
+
+| Environment variable | Default | Purpose |
+|---|---|---|
+| `MAGIC_HOUR_MODELS_DIR` | `assets/models` | Model weights folder (`HF_HOME` holds the Hugging Face models) |
+| `MAGIC_HOUR_CACHE_DIR` | `.cache` | Speech, frame-analysis and person cut-out caches |
+| `MAGIC_HOUR_CACHE` | on | `off` disables every cache |
+| `MAGIC_HOUR_VISION_CACHE_MB`, `MAGIC_HOUR_SPEECH_CACHE_MB`, `MAGIC_HOUR_MATTE_CACHE_MB` | 4096, 256, 2048 | Cache size caps; least recently used entries are pruned |
+| `MAGIC_HOUR_TMP_DIR` | system temp | Scratch for intermediate frames and audio; 10 GB or more |
+
+**Before commercial launch**
+- `yolo11n-seg` (people and faces, every render) is AGPL-3.0, so it needs an
+  Ultralytics licence or a replacement detector.
+- Overdrive's Druk Wide font needs a licence from Commercial Type.
+
+Every model, its licence and its use are listed in
+[worker setup](docs/INTEGRATION.md#worker-setup).
+
+## Architecture
+
+```text
+ input video / supplied words
+        │
+        ├── speech: transcription · alignment · voice labels · word timing
+        ├── vision: faces · people · cuts · on-screen text
+        ▼
+ caption design: segmentation · emphasis · colour · typography · placement · motion
+        ▼
+ CreativePlan (sealed decisions + safety evidence) ──► replay without models
+        ▼
+ deterministic rendering ──► H.264 MP4 · SRT
+```
+
+| Package | Owns |
+|---|---|
+| `_0_media/` | FFmpeg probing, extraction, source identity and encoding |
+| `_1_understanding/` | Frame analysis, faces, people, occupancy, person cut-out, caches |
+| `_2_speech/` | Faster-Whisper, alignment, normalization, chunking, voice labels |
+| `_3_creative/` | Templates, emphasis, colour, placement and plan compilation |
+| `_4_layout/` | Text measurement, wrapping, caption states and layout approval |
+| `_5_render/` | Rasterization, compositing and export |
+| `api.py`, `cli.py`, `pipeline.py`, `core/` | Entry points, orchestration and shared contracts |
+
+Ownership, execution order and replay are in [architecture](docs/ARCHITECTURE.md).
 
 ## Verification
 
-```powershell
-python -m pytest -q
-python -m pytest -q tests/test_scene_accent.py tests/test_speaker_voices.py tests/test_sara.py
-python -m scripts.diagnostics.check_benchmark_environment
+```bash
+python -m pytest -q                                                       # 2,051 tests, no GPU or model downloads
+python -m scripts.diagnostics.verify_worker_renders --video clip.mp4     # GPU acceptance
 ```
 
-On a GPU machine, the acceptance run renders every template, look and user
-control through the JSON API and checks the refusals (exit code 0 only when
-all pass):
+Evidence for the handover state (15 November 2026; Windows, Python 3.12, RTX
+3050 Laptop GPU):
 
-```powershell
-python -m scripts.diagnostics.verify_worker_renders --video clip.mp4
-```
+| Check | Result |
+|---|---|
+| Test suite | 2,051 passed |
+| Worker acceptance, portrait and landscape clips | 37 / 37 each |
+| Settings matrix: every template and look in both orientations, every control alone and combined, all 18 fonts, every refusal, platforms, SRT, supplied words | 214 cases pass |
+| Stability: every template re-rendered from scratch and replayed from its sealed plan | frame-identical |
 
-Ordinary unit tests use deterministic fixtures. Media/integration evaluations
-have explicit input and environment requirements. Keep generated outputs under
-ignored directories; use [the benchmarking guide](docs/BENCHMARKING.md) and current
-manifests when reproducing evaluations. A passing test or valid MP4 does not
-replace visual review.
+A passing test or a valid MP4 does not replace visual review; see
+[benchmarking](docs/BENCHMARKING.md).
 
-## Documentation
+## Repository
 
-- [Architecture and CreativePlan replay](docs/ARCHITECTURE.md)
-- [Template behavior and acceptance status](docs/TEMPLATES.md)
-- [Placement policies and safety](docs/PLACEMENT.md)
-- [Benchmarks and reproduction](docs/BENCHMARKING.md)
-- [Python API and integration](docs/INTEGRATION.md)
-- [Fonts and asset provenance](docs/FONT_LIBRARY.md)
-- [Repository operating policy](AGENTS.md)
+| Path | Contents |
+|---|---|
+| `magic_hour_subtitles/` | The engine (installable package) |
+| `tests/` | Automated tests |
+| `scripts/` | Benchmark, diagnostic, maintenance and showcase tools |
+| `docs/` | Guides: [integration](docs/INTEGRATION.md), [templates](docs/TEMPLATES.md), [architecture](docs/ARCHITECTURE.md), [placement](docs/PLACEMENT.md), [benchmarking](docs/BENCHMARKING.md), [fonts](docs/FONT_LIBRARY.md) |
+| `assets/` | Fonts with licences and the bundled face detector; local evaluation clips (not tracked) |
+| `benchmarks/` | Manifests, evaluation records; generated output is ignored |
+| `notebooks/` | Colab demo |
+| [`AGENTS.md`](AGENTS.md) | Repository operating policy |
 
 ## License and Author
 
-MIT — see [LICENSE](LICENSE). Template source credits and font-specific licenses
-are documented in the guides above.
+MIT — see [LICENSE](LICENSE). Template source credits and font licences are in
+the guides above.
 
 **Rahul Sharma** · Computer Science & Engineering (AI & Data Science), IIIT Manipur
