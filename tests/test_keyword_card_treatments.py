@@ -92,20 +92,15 @@ class OnePlaceTests(unittest.TestCase):
             self.assertLessEqual(len(state.decoration_lines), 1)
         self.assertEqual(card_texts(states), ["clearly,", "you wanted", "and you're", "winning."])
 
-    def test_ghost_text_then_right_to_left_wipe_then_whole_card(self):
+    def test_classic_card_is_whole_from_its_first_frame(self):
+        # Founder 2026-11-11: no wipe. The card and its words appear together.
         states, _, records = cards.plan_keyword_cards(self.states[:1], self.plans[:1], VIDEO, [], self.style, LIME)
         first = [s for s in states if s.start < records[0]["end"] - 1e-6 and s.rendered_words]
-        lime = [next((d for d in s.decoration_lines if d.color == LIME.card_color), None) for s in first]
-        # Ghost: the card text alone until the wipe starts.
-        self.assertIsNone(lime[0])
-        self.assertAlmostEqual(first[1].start, LIME.motion.delay_seconds)
-        wipe = [d for d in lime if d is not None]
-        widths = [d.x2 - d.x1 for d in wipe]
         x0, _, x1, _ = records[0]["card"]
-        self.assertEqual(widths, sorted(widths))
-        self.assertEqual((wipe[-1].x1, wipe[-1].x2), (x0, x1))
-        # VEED's first visible wipe frame shows 44% of the card.
-        self.assertAlmostEqual(widths[0] / (x1 - x0), .4375, delta=.02)
+        for state in first:
+            lime = next((d for d in state.decoration_lines if d.color == LIME.card_color), None)
+            self.assertIsNotNone(lime, state.start)
+            self.assertEqual((lime.x1, lime.x2), (x0, x1))
 
     def test_card_is_drawn_behind_a_continuous_person_mask(self):
         analyses = [frame(t, person_in_centre()) for t in np.arange(0., 3.01, .25)]
@@ -266,8 +261,11 @@ class BillboardUnchangedTests(unittest.TestCase):
     # 2026-11-06: StyleConfig gained glyph_tape, decoration_grain and
     # title_case (all off by default); the states' repr changed, stripping
     # them gives the earlier 5254d442f471fa34 / 2454f8243eab1737 exactly.
-    EXPECTED = ((VIDEO, ("c11b2f843d1ddeeb", "8ed4cb4bb4c2d706", "3208f3faaaedca22")),
-                (PORTRAIT, ("ef146202f37f18dd", "8ed4cb4bb4c2d706", "9a2f354a09ee995b")))
+    # 2026-11-15: the classic card no longer wipes in (founder 2026-11-11: no
+    # wipe), so states and compositor blocks lose the ghost and wipe frames;
+    # the records (card choices and geometry) are unchanged.
+    EXPECTED = ((VIDEO, ("c296bd3bd8ead16a", "6fbf82817aea9735", "3208f3faaaedca22")),
+                (PORTRAIT, ("ee87bc9d5c3d7b53", "6fbf82817aea9735", "9a2f354a09ee995b")))
 
     def setUp(self):
         from unittest import mock
@@ -840,4 +838,4 @@ class AdaptiveBillboardTests(unittest.TestCase):
 
     def test_cards_appear_whole_with_no_wipe(self):
         self.assertEqual(BILLBOARD.motion.kind, "cut")
-        self.assertEqual(cards.BILLBOARD_CLASSIC.motion.kind, "wipe")
+        self.assertEqual(cards.BILLBOARD_CLASSIC.motion.kind, "cut")
