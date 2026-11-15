@@ -167,3 +167,29 @@ def test_a_word_repeated_across_paged_states_counts_each_time_it_is_drawn():
                               word_starts=(0., .3, .6, .9))
     assert check_final_captions(pages, [caption], video, style)["unshown_words"] == []
     assert check_final_captions(pages[:1], [caption], video, style)["unshown_words"] == [(.6, "i"), (.9, "mentioned")]
+
+
+def _too_wide(deferred):
+    # One word wider than the frame, as an Overdrive-sized landscape word.
+    video = VideoInfo(1886, 1060, 30, 10)
+    style, layout = resolve_visual_config(
+        video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig(margin_x=0, margin_y=0))
+    style = replace(style, font_size=style.font_size * 4)
+    engine = LayoutEngine(video, style, layout, deferred_width_fit=deferred)
+    plan = make_plan("PHOTOGRAPHER.")
+    width, height = engine.measure_dynamic_caption(plan)
+    assert width > video.width
+    return video, engine, plan, Placement("center", round((video.width - width) / 2), 400, width, height)
+
+
+def test_an_over_wide_landscape_caption_is_refused_unless_a_later_stage_fits_it():
+    video, engine, plan, placement = _too_wide(deferred=False)
+    with pytest.raises(ValueError, match="exceeds the available safe area"):
+        engine.measure_final_visual_bbox(plan, placement, contain=True)
+
+
+def test_deferred_width_fit_centres_an_over_wide_caption_for_the_card_stage():
+    # Overdrive's keyword cards scale over-wide words into the frame after layout.
+    video, engine, plan, placement = _too_wide(deferred=True)
+    left, _, right, _ = engine.measure_final_visual_bbox(plan, placement, contain=True)
+    assert abs((left + right) / 2 - video.width / 2) <= 1

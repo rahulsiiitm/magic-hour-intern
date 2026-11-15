@@ -137,6 +137,7 @@ class LayoutEngine(CaptionStateBuilder, CaptionGeometry):
         resolved_lines: tuple[ResolvedCaptionLine, ...] = (),
         constraints: LayoutConstraints | None = None,
         resolved_word_styles: tuple[ResolvedWordStyle, ...] = (),
+        deferred_width_fit: bool = False,
     ) -> None:
         style = resolve_style_fonts(style)
         self.video = video
@@ -149,6 +150,10 @@ class LayoutEngine(CaptionStateBuilder, CaptionGeometry):
         self.composition_diagnostics: dict[int, CompositionDiagnostics] = {}
         self.timing_diagnostics: list[WordTimingDiagnostic] = []
         self._caption_engines: dict[tuple, LayoutEngine] = {}
+        # A later stage fits over-wide caption words to the frame (keyword
+        # cards with ``fit_caption_width``, Overdrive), so landscape
+        # containment centres an over-wide caption instead of refusing it.
+        self.deferred_width_fit = deferred_width_fit
 
         self.font = ImageFont.truetype(style.font_path, style.font_size)
         highlight_size = (
@@ -400,7 +405,8 @@ class LayoutEngine(CaptionStateBuilder, CaptionGeometry):
                 self.video, self.style, self.layout,
                 composition_policy=self.composition_policy,
                 resolved_lines=plan.resolved_lines, constraints=self.constraints,
-                resolved_word_styles=plan.resolved_word_styles)
+                resolved_word_styles=plan.resolved_word_styles,
+                deferred_width_fit=self.deferred_width_fit)
             self._caption_engines[key].timing_diagnostics = self.timing_diagnostics
         return self._caption_engines[key]
 

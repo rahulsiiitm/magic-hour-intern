@@ -397,9 +397,11 @@ class CaptionGeometry:
         top = ceil(max(0, self.layout.margin_y, safe.top))
         bottom = floor(min(self.video.height, self.video.height - self.layout.margin_y, safe.bottom))
         x0, y0, x1, y1 = self._positioned_visual_bbox(plan, positioned)
-        if x1 - x0 > right - left or y1 - y0 > bottom - top:
+        too_wide = x1 - x0 > right - left
+        if (too_wide and not self.deferred_width_fit) or y1 - y0 > bottom - top:
             raise ValueError("Caption render envelope exceeds the available safe area; fit or wrap the caption before rendering")
-        dx = max(left - x0, min(0, right - x1))
+        # Deferred width fit: centre now; the later stage scales it into the frame.
+        dx = (left + right - x0 - x1) / 2 if too_wide else max(left - x0, min(0, right - x1))
         dy = max(top - y0, min(0, bottom - y1))
         return [(index, replace(word, x=word.x + dx, y=word.y + dy))
                 for index, word in positioned]
