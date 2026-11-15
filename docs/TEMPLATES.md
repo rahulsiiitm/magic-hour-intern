@@ -980,7 +980,8 @@ preset `OVERDRIVE`; giant words from `OVERDRIVE` in
   `#DFE2E5` (`PaletteId.OVERDRIVE_SILVER`), measured on the reference as
   letter plus ground over dark asphalt: about 196 grey there, cyan over red,
   dark over bright, with the ground's own grain inside the letters. Words
-  wider than 88% of the frame shrink to fit, centred.
+  wider than 88% of the frame shrink to fit, centred, in both orientations
+  (landscape layout containment defers to this fit: `LayoutEngine.deferred_width_fit`).
 - **Intense words** fill the frame in front of the footage, replacing their
   caption. Only `OVERDRIVE_WORDS` qualify: heavy words (`OVERDRIVE_HEAVY_WORDS`:
   violence, death, rage, faith) are **red** `#E0182D`, the rest white. Which

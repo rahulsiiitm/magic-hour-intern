@@ -58,7 +58,7 @@ class PipelineTests(unittest.TestCase):
 
         self.assertEqual(result, output_path)
         transcribe.assert_called_once()
-        layout_engine.assert_called_once_with(video_info, style, layout)
+        layout_engine.assert_called_once_with(video_info, style, layout, deferred_width_fit=False)
         layout_engine.return_value.build_states.assert_called_once_with([replace(words[0], text="Hello")])
         layout_engine.return_value.build_dynamic_states.assert_not_called()
         compose.assert_called_once()

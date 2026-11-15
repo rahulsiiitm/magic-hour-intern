@@ -984,6 +984,7 @@ def _plan_and_approve_layout(run: _PipelineRun) -> None:
         run.video_info,
         run.resolved_style,
         run.resolved_layout,
+        deferred_width_fit=_defers_width_fit(run),
         **engine_kwargs,
     )
     _notify(run.progress_callback, "Calculating layout", 0, 1)
@@ -1352,7 +1353,8 @@ def _direct_creative_treatments(run: _PipelineRun) -> None:
 
     if selected is not None:
         creative_engine = LayoutEngine(run.video_info,creative_style,run.resolved_layout,
-                                       composition_policy=creative_composition)
+                                       composition_policy=creative_composition,
+                                       deferred_width_fit=_defers_width_fit(run))
         run.geometry_engines.append(creative_engine)
         run.placement_engine = PlacementGeometryEnvelope(*run.geometry_engines)
         if config.creative_style:
@@ -1778,6 +1780,12 @@ def _compile_canonical_plan(run: _PipelineRun) -> None:
         raise
 
 
+def _defers_width_fit(run: _PipelineRun) -> bool:
+    """Whether the template's keyword cards fit over-wide caption words later (Overdrive)."""
+    card = run.template_selection.template.background_card if run.template_selection is not None else None
+    return bool(card and card.fit_caption_width)
+
+
 def _build_dynamic_states(run: _PipelineRun) -> None:
     """Lay out subtitle states, re-animated on the overlay clock for keyframe templates."""
     engine, video_info, template_selection = run.engine, run.video_info, run.template_selection
@@ -1791,6 +1799,7 @@ def _build_dynamic_states(run: _PipelineRun) -> None:
             composition_policy=engine.composition_policy,
             resolved_lines=engine.resolved_lines,
             resolved_word_styles=engine.resolved_word_styles,
+            deferred_width_fit=engine.deferred_width_fit,
         )
     else:
         state_engine = engine
