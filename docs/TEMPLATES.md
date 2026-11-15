@@ -4,10 +4,9 @@ NORMAL is a product mode. CREATIVE offers thirteen manual templates: twelve fina
 The Milo draft was retired on 2026-11-02; its saved plans still replay. Auto Designer is not implemented. Classification supplies context, not manual design selection.
 The public renderer-generation selector has been removed.
 
-Manual templates intentionally use their own keyword/emphasis rules and bypass
-Gemini contextual planning, even with `--ai-creative` enabled. See
-[the contextual planning boundary](ARCHITECTURE.md#existing-optional-contextual-planning)
-for model routing and the expected diagnostics.
+Manual templates use their own deterministic keyword/emphasis rules; no
+language model designs captions. See
+[template emphasis and colour](ARCHITECTURE.md#template-emphasis-and-colour).
 
 | ID | Grammar | Status |
 |---|---|---|
@@ -163,8 +162,7 @@ windows and compare against the reference at the same timestamps for design,
 animation, timing, readability and playback, correcting differences rather than
 redesigning.
 
-Explicit templates suppress category-driven design replacement, contextual
-replacement and subject palette overrides. Layout still enforces containment and
+Explicit templates suppress category-driven design replacement. Layout still enforces containment and
 platform margins; local contrast protection still applies. Word animation cannot
 move the block's base anchor during its display interval.
 
@@ -176,8 +174,8 @@ canvas. The resolved pixel inset is saved in CreativePlan; historical finalized
 plans replay their original margins instead of adopting new defaults.
 
 ```powershell
-python -m magic_hour_subtitles input.mp4 -o creative.mp4 --subtitle-mode creative --caption-style-preset sara --no-ai-creative --no-ai-vision
-python -m magic_hour_subtitles input.mp4 -o normal.mp4 --subtitle-mode normal --no-ai-creative --no-ai-vision
+python -m magic_hour_subtitles input.mp4 -o creative.mp4 --subtitle-mode creative --caption-style-preset sara
+python -m magic_hour_subtitles input.mp4 -o normal.mp4 --subtitle-mode normal
 ```
 
 The active catalog is exactly the IDs above. Retired aliases such as
@@ -318,8 +316,7 @@ without audio uses that same fallback. Other templates retain their policy.
 Words with CTC alignment confidence below 0.1 cannot receive either measured
 or fallback accents. A phrase whose every word lacks acoustic support remains
 unaccented; semantic meaning must not certify uncertain speech over music.
-Redline acoustic highlights run by default and do not require `--ai-audio`;
-the optional caption-motion prosody adapter is a separate feature.
+Redline acoustic highlights run by default.
 
 Source-track RMS and pitch can include music and overlapping voices: this is not
 vocal source separation. Incorrect ASR words or uncertain alignments also limit
@@ -524,8 +521,7 @@ model weights are separate. Provision WeSpeaker at
 `assets/models/wespeaker-voxceleb-resnet34-LM/voxceleb_resnet34_LM.onnx`
 and CLIP `openai/clip-vit-base-patch32` in the local Hugging Face cache before
 rendering. No voice or CLIP weights are bundled with the Python package or
-downloaded by these passes. These local passes run even when contextual
-`ai_creative` and `ai_vision` are disabled.
+downloaded by these passes.
 
 CLIP ViT-B/32 loads once per
 render from the local Hugging Face cache (`~/.cache/huggingface/hub`) with
@@ -673,11 +669,8 @@ reported as verified-safe. Transient YuNet boxes on hands or objects (seen on th
 window) are still treated as faces: ignoring them would not make a position
 verified, so such blocks stay unverified pending a separate vision-quality
 evaluation.
-A competing manual, spatiotemporal, CreativePlan replay, behind-subject or
+A competing manual, CreativePlan replay, behind-subject or
 Normal route keeps Classic by default and rejects an explicit face-side request.
-Contextual planning (`--ai-creative`, on by default in the CLI) and the subject
-palette never run for an explicit template, so they do not prevent face-side
-placement.
 Sara Classic uses the stable reading-line planner with the same evidence
 policy: confident YuNet faces, hard/strong-cost occupancy, platform safe areas,
 the smallest vertical shift on the centered axis and a two-block return. Moves
@@ -1060,11 +1053,10 @@ Owner module: `style/keyword_card_treatments.py`; preset `BILLBOARD`; `--caption
   stays `top_margin_ratio` (8%) below the frame top; when the headroom allows
   less than half the usual height cap, or no person is in most of the shot,
   the fixed anchor above applies. The plan records `head_top` per card.
-- Readability and placement (`BackgroundCardStyle.adaptive`, revision 3,
-  founder review: words were not on screen long enough to read). Revision 3
-  merged short cards into up to three words; revision 4 replaced that with
-  one word per card shown at once (no wipe), so each word is readable for its
-  whole time on screen. Landscape: every card's top is on one line (11% of the height),
+- Readability and placement (`BackgroundCardStyle.adaptive`; founder review:
+  words were not on screen long enough to read): one word per card, shown at
+  once with no wipe (revision 4), so each word is readable for its whole time
+  on screen. Landscape: every card's top is on one line (11% of the height),
   one size per block, at most 20% of the height tall and never under 15%. A
   block is placed from where people are during it: one person on the right puts
   the card left, one on the left puts it right, none or several centre it. The

@@ -74,10 +74,10 @@ class StyleProfileTests(unittest.TestCase):
         self.assertEqual(PlacementPolicyType.MIDDLE_CENTER_SAFE.value, 'middle-center-safe')
         for category in ContentCategory:
             config = PipelineConfig('in.mp4', 'out.mp4', StyleConfig(), LayoutConfig(),
-                                    ai_creative=False, content_category=category.value)
+                                    content_category=category.value)
             self.assertIs(config.content_category, category)
         with self.assertRaises(ValueError):
-            PipelineConfig('in.mp4', 'out.mp4', StyleConfig(), LayoutConfig(), ai_creative=False, content_category='invalid')
+            PipelineConfig('in.mp4', 'out.mp4', StyleConfig(), LayoutConfig(), content_category='invalid')
         # resolve_style_profile silently returns the universal fallback for any
         # unrecognized string (consistent with the universal-fallback policy).
         fallback = resolve_style_profile('invalid')
@@ -264,7 +264,7 @@ class StyleProfileTests(unittest.TestCase):
                 Path(temp) / "output.mp4",
                 StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC),
                 LayoutConfig(),
-                ai_creative=False, content_category=ContentCategory.PRODUCT_TECH,
+                content_category=ContentCategory.PRODUCT_TECH,
                 caption_diagnostics=True,
             )
             # The run report is emitted on the package logger, not stdout.
@@ -398,7 +398,7 @@ class StyleProfileTests(unittest.TestCase):
                         position='top', max_lines=4 if position_manual else 3,
                         margin_x=40, margin_y=30,
                     ),
-                    ai_creative=False, dynamic_captions=True,
+                    dynamic_captions=True,
                     smart_placement=smart,
                     smart_placement_is_manual=smart_manual,
                     content_category=category,

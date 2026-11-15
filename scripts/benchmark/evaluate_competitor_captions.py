@@ -21,7 +21,7 @@ from unittest.mock import patch
 if __package__ in {None, ""}:
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from magic_hour_subtitles._0_media import get_video_info
+from magic_hour_subtitles._0_media.ffmpeg import get_video_info
 from magic_hour_subtitles._0_media.ffmpeg import get_ffmpeg_exe
 from magic_hour_subtitles._3_creative.creative_plan import CreativePlan
 from magic_hour_subtitles._3_creative.creative_plan_io import save_creative_plan
@@ -121,8 +121,7 @@ def _magic_hour_run(clip: dict[str, Any], output_dir: Path) -> dict[str, Any]:
         style=StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC),
         layout=LayoutConfig(),
         dynamic_captions=True,
-        placement_engine="spatiotemporal",
-        placement_selector="temporal",
+        smart_placement=True,
         caption_diagnostics=True,
     )
     with patch(

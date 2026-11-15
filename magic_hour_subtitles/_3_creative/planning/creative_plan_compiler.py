@@ -8,7 +8,7 @@ Subsystems coordinated (not reimplemented):
 - FONT_REGISTRY, FONT_PAIRS, resolve_font_pair
 - resolve_visual_style_plan & VisualStylePlan
 - resolve_motion_sequence_plan & MotionSequencePlan
-- PlacementPlanner / plan_normal_mode_placements / plan_spatiotemporal
+- PlacementPlanner / plan_normal_mode_placements
 
 Does NOT alter Layer 4 layout geometry or Layer 5 pixel rendering.
 """
@@ -282,7 +282,7 @@ def compile_creative_plan(
     - treatment_plans: Pre-resolved treatments or None to resolve via director.
     - placement_plans: Pre-resolved placement plans or None.
     - sequence_plan: Pre-resolved MotionSequencePlan or None to resolve.
-    - placement_engine: "legacy" or "spatiotemporal".
+    - placement_engine: "legacy" (recorded provenance; the only engine).
     - cut_timestamps: Video cut timestamps for sequence reset preservation.
     - is_creative_engine: True for Creative V3 motion timing constants.
     - is_normal_mode: True if NORMAL subtitle mode (bypasses creative routing).
@@ -612,10 +612,6 @@ def finalize_creative_plan(draft, *, states, plans, style, layout, video_info,
     if draft.execution_payload is not None:
         raise ValueError("CreativePlan is already finalized; compile a new draft to change decisions")
     safety = dict(safety or {})
-    if "subject_palette" in safety:
-        palette = safety["subject_palette"]
-        safety["subject_palette"] = {key: palette[key] for key in
-            ("source", "status", "accent", "applied_to_states", "fallback_reason") if key in palette}
     from magic_hour_subtitles._4_layout.layout import approve_execution_geometry
     style = replace(style, visual_style_plan=visual_style or style.visual_style_plan)
     from magic_hour_subtitles._3_creative.style.template_registry import TEMPLATE_CATALOG

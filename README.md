@@ -7,7 +7,7 @@
 <p align="center">
   <a href="pyproject.toml"><img src="https://img.shields.io/badge/Python-3.10%2B-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.10+" /></a>
   <a href="docs/ARCHITECTURE.md"><img src="https://img.shields.io/badge/Rendering-FFmpeg-007808?style=for-the-badge&logo=ffmpeg&logoColor=white" alt="FFmpeg rendering" /></a>
-  <a href="docs/TEMPLATES.md"><img src="https://img.shields.io/badge/Templates-6%20Creative-7C3AED?style=for-the-badge" alt="Six creative templates" /></a>
+  <a href="docs/TEMPLATES.md"><img src="https://img.shields.io/badge/Templates-12%20Final-7C3AED?style=for-the-badge" alt="Twelve final templates" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-555555?style=for-the-badge" alt="MIT license" /></a>
 </p>
 
@@ -38,92 +38,19 @@ and replay. The CLI and Python API use the same production pipeline.
 
 ## Measured Results
 
-Recorded evaluations below use real local video clips. Dates and scopes matter:
-color-stage checks do not measure complete render quality or identity accuracy.
+Current evidence for the handover state (14 November 2026, Windows, Python 3.12,
+RTX 3050 Laptop GPU, 4 GB):
 
-### Processing time per template — 4 November 2026
-
-Wall-clock CLI time from input to finished export, one run each, default
-settings, run one at a time on an RTX 3050 Laptop GPU (4 GB). Every run is a
-fresh process, so model loading is included. Short clips pay that fixed startup
-cost over fewer seconds, so the per-second rate falls on longer footage.
-
-| Template | Clip | Time | Seconds per second of footage |
-|---|---|---|---|
-| `overdrive` | `overdrive_racing_with_reference_audio` (23.8 s) | 54 s | 2.3 |
-| `glow_script` | same | 62 s | 2.6 |
-| `sara` | same | 68 s | 2.9 |
-| `pastor` | same | 76 s | 3.2 |
-| `redline_kinetic` | same | 91 s | 3.8 |
-| `ezra` | same | 100 s | 4.2 |
-| `redline_kinetic` | `spider_man_vs_smart_hulk` (158.1 s) | 292 s | 1.8 |
-
-These are single warm runs, not averaged; expect a few seconds of run-to-run
-noise. The first run after the models' files leave the OS disk cache is slower:
-Overdrive took 92 s cold against 54 s warm on the same clip.
-The lime behind-the-person experiments (SAM 2 matte) were not timed.
-
-### Latest color review — 25 October 2026
-
-Sara's production segmentation, emphasis and color stages were exercised on
-**10 clips / 273 caption blocks**. **178 blocks contained accented words.**
-Speech text and word times were frozen from source-verified plans; voice labels
-were recomputed, with cached vision evidence and local CPU CLIP / WeSpeaker.
-Placement and compositing were excluded.
-
-| Review clip | Blocks | Character color | Subject / scene color | Gold fallback |
-|---|---:|---:|---:|---:|
-| Tom Holland interview | 25 | 25 | 0 | 0 |
-| Smriti Mandhana interview | 22 | 10 | 0 | 12 |
-| Spider-Man / Smart Hulk | 27 | 13 | 1 | 13 |
-| ASUS product demo | 25 | 22 | 0 | 3 |
-| YouTube interview | 26 | 0 | 1 | 25 |
-| How to speak better | 48 | 1 | 1 | 46 |
-| Real Steel | 28 | 2 | 4 | 22 |
-| F1 editorial | 31 | 0 | 0 | 31 |
-| Coco song | 14 | 2 | 3 | 9 |
-| Kiki's Delivery Service | 27 | 7 | 7 | 13 |
-
-These columns count **selected color sources**, including blocks with no accent
-word. They are not success rates. Character color combines CLIP-family and
-person-pixel decisions. Gold means the rules retained the authored fallback.
-
-This ten-clip run preceded the final adjustment for consistent, dull character
-colors across shots. The subsequent **Hulk recheck** used frozen caption intervals,
-voice labels and emphasis with the updated production color resolver:
-
-| Spoken interval | Selected accent | Result |
+| Check | Result | Scope |
 |---|---|---|
-| 6.453–7.400 s | Red `#F33F48` | Spider-Man keeps his character color |
-| 30.000–31.633 s | Gold `#E5C378` | Conflicting speaker evidence; unresolved |
-| 45.512–46.153 s | Green `#3FF33F` | Hulk's green takes priority |
-| 49.980–51.113 s | Gold `#E5C378` | Conflicting speaker evidence; unresolved |
-| 56.345–56.920 s | Green `#3FF33F` | Hulk's green takes priority |
+| Full test suite | **2,049 passed · 226 subtests passed** | Handover cleanup ([PR #123](https://github.com/rahulsiiitm/magic-hour-intern/pull/123)) |
+| Worker acceptance | **37 / 37 passed** | `verify_worker_renders` on `solo_podcast_short`: every template, look, user control and refusal through the JSON API |
+| Cleanup equivalence | **Frame-identical** | Redline, Sara and Pastor (249 frames each) and Sara on the Kiki trailer with six character and scene colours (1,191 frames), before and after the cleanup |
 
-The green family was supported by **14 distinct frames across 6 shots**.
-Because the measured pixels were too dull, the resolver used the accepted green
-family's canonical hue, then adjusted it for readability.
-
-Input hashes, configuration, exact source counts and recheck evidence are in
-[the Sara revision 4 evaluation](benchmarks/evaluations/captions/sara_rev4.json).
-Sara's color attribution remains under review: hand-only regions can acquire a
-color, animated characters can split into appearance clusters, and voice conflicts
-can leave a visible colored speaker on gold.
-
-### Regression and export verification
-
-| Check | Recorded result | Scope |
-|---|---|---|
-| Full local suite, 29 Oct 2026 | **2,319 passed · 1 skipped · 175 subtests passed** | Windows / Python 3.12; 204.82 s, main at `298a9e9` |
-| Template isolation replay, 28 Oct 2026 | **6 / 6 byte-identical** | Sealed Pastor, Sara, Ezra, Glow Script, Redline and Milo plans replayed on `tom_clean_12s` before and after the lime card merge; decoded video MD5 |
-| Targeted suite after docs and package-extra updates | **92 passed** | Sara, color, voice and production/replay tests |
-| [PR #59 CI](https://github.com/rahulsiiitm/magic-hour-intern/actions/runs/40206499907) | **Passed** | GitHub required pytest job; 3 min 45 s |
-| Canonical production baseline, 15 Oct 2026 | **8 / 8 exports passed integrity checks** | Two portrait and six landscape inputs; earlier production snapshot |
-
-The canonical result checks export integrity; it does not certify visual quality
-or benchmark the latest Sara revision. See the [fixed behavior baseline](docs/INTEGRATION.md#fixed-behavior-defaults)
-and [benchmark methodology](docs/BENCHMARKING.md) for the evaluation boundaries.
-No end-to-end speed or human-labelled accuracy claim is derived from the color review.
+Speed, memory and long-video limits are measured in
+[sizing and limits](docs/INTEGRATION.md#sizing-and-limits); per-template
+evaluations and their limits are in [the template guide](docs/TEMPLATES.md) and
+`benchmarks/evaluations/`. A passing test or valid MP4 does not replace visual review.
 
 ---
 
@@ -163,7 +90,6 @@ No end-to-end speed or human-labelled accuracy claim is derived from the color r
 | `_3_creative/` | Templates, emphasis, character/scene palettes, placement and plan compilation |
 | `_4_layout/` | Text measurement, wrapping, motion sampling and layout approval |
 | `_5_render/` | Rasterization, compositing and export |
-| `qa/` | Collision checks and decoded-render verification |
 | `pipeline.py` / `core/` | Orchestration and shared contracts |
 
 See [architecture and replay](docs/ARCHITECTURE.md) for ownership and execution order.
@@ -175,7 +101,7 @@ explicitly selected template; contextual model calls do not replace its design.
 
 | Template | Design |
 |---|---|
-| `redline_kinetic` | Face-side kinetic text; measured acoustic emphasis in red |
+| `redline_kinetic` | Face-side kinetic text; measured acoustic emphasis in red, or the speaker's character colour |
 | `sara` | IM Fell English; speaker-first character colors, shot color or gold fallback |
 | `ezra` | Left-aligned Fraunces with one isolated big word |
 | `glow_script` | White Inter glow with a Dancing Script hero word |
@@ -201,15 +127,15 @@ Each still is one frame of a production CLI render of a dedicated
 | ![Redline Kinetic on Spider-Man vs Smart Hulk](docs/images/template_redline_kinetic.jpg) | ![Sara on the Kiki's Delivery Service trailer](docs/images/template_sara.jpg) |
 | **Redline Kinetic**: the acoustically stressed word in red, beside the face (`spider_man_vs_smart_hulk`, 49.2 s) | **Sara**: IM Fell English with the speaker's character color (`kikis_delivery_service_trailer`, 12.6 s) |
 | ![Glow Script on a Tom Holland interview](docs/images/template_glow_script.jpg) | ![Billboard on the Smriti Mandhana interview](docs/images/template_billboard.jpg) |
-| **Glow Script**: white Inter glow with a Dancing Script hero word (`tom_holland_social_anxiety_01`, 17.4 s) | **Lime Card**: the caption on a lime card matted behind the speaker (`smriti_mandhana_emotions_interview_clip`, 11.85 s) |
+| **Glow Script**: white Inter glow with a Dancing Script hero word (`tom_holland_social_anxiety_01`, 17.4 s) | **Billboard** (earlier revision): the caption on a lime card matted behind the speaker (`smriti_mandhana_emotions_interview_clip`, 11.85 s) |
 
 | | |
 |---|---|
 | ![Ezra on a portrait podcast](docs/images/template_ezra.jpg) | ![Pastor on a portrait product unboxing](docs/images/template_pastor.jpg) |
 | **Ezra**: left-aligned Fraunces with one isolated big word (`solo_podcast_short`, 9.6 s) | **Pastor**: a yellow headline over white support (`asus_product_tech`, 23.6 s) |
 
-Base designs are accepted. Sara revision 4 color attribution still needs broader
-identity acceptance; its revision 3 typography is retained. Source credits,
+Twelve templates are final and Eclipse is a draft. Spotlight and Redline
+revision 9 (character colours only) await founder review. Source credits,
 revisions and limitations live in [the template guide](docs/TEMPLATES.md).
 
 ## Quick Start
@@ -240,7 +166,7 @@ python -m magic_hour_subtitles.api check
 
 ```powershell
 # Conventional subtitles
-python -m magic_hour_subtitles input.mp4 -o normal.mp4 --subtitle-mode normal --no-ai-creative --no-ai-vision
+python -m magic_hour_subtitles input.mp4 -o normal.mp4 --subtitle-mode normal
 
 # Sara, using its default face-side placement
 python -m magic_hour_subtitles input.mp4 -o sara.mp4 --caption-style-preset sara --export-srt

@@ -23,7 +23,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Callable, Sequence
 
-from magic_hour_subtitles._0_media import get_video_info
+from magic_hour_subtitles._0_media.ffmpeg import get_video_info
 from magic_hour_subtitles._3_creative.creative_plan import (
     CreativePlan,
     validate_creative_plan,
@@ -46,7 +46,7 @@ from magic_hour_subtitles._4_layout.layout import (
     resolve_visual_config,
 )
 from magic_hour_subtitles._4_layout.temporal import trim_post_speech_tails_at_cuts
-from magic_hour_subtitles._5_render import compose
+from magic_hour_subtitles._5_render.compositor import compose
 from magic_hour_subtitles.core.contracts import CaptionStyleMode
 from magic_hour_subtitles.core.models import (
     Caption,

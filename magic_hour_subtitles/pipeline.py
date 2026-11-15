@@ -15,7 +15,7 @@ import numpy as np
 
 from magic_hour_subtitles._3_creative.planning.caption_analysis import analyze_captions
 from magic_hour_subtitles._3_creative.semantics.creative_profile import CreativeProfiler, assign_semantic_roles, sample_visual_intent
-from magic_hour_subtitles._3_creative.semantics import resolve_phrase_prominence
+from magic_hour_subtitles._3_creative.semantics.phrase_prominence import resolve_phrase_prominence
 from magic_hour_subtitles._3_creative.palette.palette_registry import apply_profile_palette, resolve_profile_palette
 from magic_hour_subtitles._3_creative.style.visual_style_plan import resolve_visual_style_plan, apply_visual_style_plan_to_style
 from magic_hour_subtitles._4_layout.contrast_adapter import ContrastSafetyAdapter, CaptionGeometryContext
@@ -32,7 +32,7 @@ from magic_hour_subtitles._3_creative.placement.podcast_placement import (
     PodcastStabilityConfig,
 )
 from magic_hour_subtitles._4_layout.temporal import trim_post_speech_tails_at_cuts
-from magic_hour_subtitles._5_render import compose
+from magic_hour_subtitles._5_render.compositor import compose
 from magic_hour_subtitles._1_understanding.content_classification import (
     GenreFusion,
 )
@@ -43,7 +43,7 @@ from magic_hour_subtitles._1_understanding.content_profile import (
     resolve_layout_category,
     resolve_podcast_category,
 )
-from magic_hour_subtitles._0_media import extract_audio, get_video_info, lacks_audio_stream, run_ffmpeg
+from magic_hour_subtitles._0_media.ffmpeg import extract_audio, get_video_info, lacks_audio_stream, run_ffmpeg
 from magic_hour_subtitles._3_creative.typography.font_profiles import font_profile_metadata
 from magic_hour_subtitles._2_speech.alignment import align_words
 from magic_hour_subtitles._2_speech.canonical_speech import (
@@ -78,11 +78,7 @@ from magic_hour_subtitles._3_creative.placement.placement import (
     plan_normal_mode_placements,
     resolve_placement_preference,
 )
-from magic_hour_subtitles._1_understanding.occupancy import (
-    EMPTY_TRACK,
-    OccupancyClass,
-    OccupancyTrack,
-)
+from magic_hour_subtitles._1_understanding.occupancy.track import EMPTY_TRACK, OccupancyClass, OccupancyTrack
 from magic_hour_subtitles._1_understanding.analysis_bundle import AnalysisBundle, build_analysis_bundle
 from magic_hour_subtitles.pipeline_support import (
     ProgressCallback,
@@ -196,7 +192,6 @@ class _PipelineRun:
     pipeline_started: float
     # Config resolution.
     smart_placement_explicit: bool = False
-    spatiotemporal_requested: bool = False
     template_selection: object = None
     requested_template_layout: object = None
     caption_style_preset: object = None
@@ -285,7 +280,6 @@ class _PipelineRun:
     placement_engine: object = None
     geometry_engines: list = field(default_factory=list)
     treatments: list = field(default_factory=list)
-    contextual_audio_cues: list | None = None
     bible: object = None
     prosody_active: bool = False
     vision_summary: tuple[str, int, float] | None = None
@@ -316,7 +310,6 @@ def run_pipeline(
     ``magic_hour_subtitles.isolated.run_pipeline_isolated`` instead.
     """
     # Canonical replay is detected before models, ASR, or alignment are touched.
-    # Legacy contextual-plan files retain their existing compatibility route.
     if config.creative_plan:
         import json
         from magic_hour_subtitles._3_creative.creative_plan import CREATIVE_PLAN_SCHEMA_VERSION
@@ -326,6 +319,8 @@ def run_pipeline(
             return render_from_creative_plan(config.creative_plan, config.input_video,
                                             config.output_video, video_info=video_info,
                                             progress_callback=progress_callback)
+        raise ValueError(f"{config.creative_plan} is not a {CREATIVE_PLAN_SCHEMA_VERSION} artifact; "
+                         "contextual-plan files from the retired AI planner are no longer replayed")
     pipeline_started = time.perf_counter()
     _warm_cuda()
     run = _resolve_run_config(config, progress_callback, pipeline_started)
@@ -369,25 +364,6 @@ def _resolve_run_config(
         config.smart_placement or config.smart_placement_is_manual
     )
     config, style_behavior = resolve_pipeline_style(config)
-    spatiotemporal_requested = (
-        config.placement_engine == "spatiotemporal"
-        and config.subtitle_mode is not SubtitleMode.NORMAL
-    )
-    if spatiotemporal_requested:
-        if config.ai_creative or config.creative_plan:
-            raise ValueError("Spatiotemporal placement cannot combine with a separate placement-replacing creative route")
-        if config.layout_position_is_manual:
-            raise ValueError("Spatiotemporal placement requires automatic placement; remove the manual position override")
-        config = replace(config, dynamic_captions=True, smart_placement=True, smart_placement_is_manual=True)
-        smart_placement_explicit = True
-    if config.ai_vision and not (config.ai_creative or config.ai_palette):
-        raise ValueError("AI vision requires ai_creative or ai_palette.")
-    if config.ai_review and not config.ai_creative:
-        raise ValueError("AI review requires ai_creative; use --ai-creative.")
-    if config.ai_creative or config.creative_plan or config.ai_palette or config.caption_accent_color:
-        if not style_behavior.is_dynamic:
-            raise ValueError("Contextual creative planning requires the dynamic caption style.")
-        config = replace(config, dynamic_captions=True)
     # Global production rule, including explicit legacy/manual upper positions.
     upper_requested = config.layout.position.lower().startswith(("top", "upper"))
     if upper_requested:
@@ -406,7 +382,6 @@ def _resolve_run_config(
     creative_diagnostics = {"active":False,"prosody_active":False,
                             "prosody_status":"inactive: audio adapter remains evaluation-only"}
     placement_route = {
-        "requested_engine": config.placement_engine,
         "effective_engine": "normal" if config.subtitle_mode is SubtitleMode.NORMAL else "legacy",
         "fallback_reason": None,
     }
@@ -417,7 +392,6 @@ def _resolve_run_config(
         progress_callback=progress_callback,
         pipeline_started=pipeline_started,
         smart_placement_explicit=smart_placement_explicit,
-        spatiotemporal_requested=spatiotemporal_requested,
         template_selection=template_selection,
         requested_template_layout=requested_template_layout,
         caption_style_preset=explicit_caption_style_preset,
@@ -578,7 +552,7 @@ def _understand_content(run: _PipelineRun) -> None:
     run.content_classification = content_classification
 
     content_style_profile = None
-    if effective_format is not None or config.auto_classify_content or config.ai_creative:
+    if effective_format is not None or config.auto_classify_content or config.profile_content:
         density, character = sample_visual_intent(input_path, video_info.duration)
         run.visual_character = character
         run.creative_profile = CreativeProfiler().profile(
@@ -655,8 +629,6 @@ def _resolve_caption_policy(run: _PipelineRun) -> None:
             "adaptations": "geometry-and-local-contrast-safety-only",
             "suppressed": [name for name, enabled in (
                 ("creative_style", config.creative_style),
-                ("contextual_planning", config.ai_creative or config.creative_plan),
-                ("subject_palette", config.ai_palette or config.caption_accent_color),
             ) if enabled],
         }
     behavior_policy = run.behavior_policy
@@ -873,8 +845,6 @@ def _apply_caption_styling(run: _PipelineRun) -> None:
         or style_behavior.is_dynamic
         or style_behavior.is_editorial
         or style_behavior.is_polished
-        or config.ai_creative
-        or bool(config.creative_plan)
         or caption_style_preset is not None
         or run.content_style_profile is not None
     ):
@@ -1050,7 +1020,6 @@ def _plan_and_approve_layout(run: _PipelineRun) -> None:
                                         run.template_selection.overrides)
         _approve_state_contrast(run)
         run.creative_context = _make_creative_context(run)
-        _apply_contextual_creative(run)
         _apply_cut_and_readability_safety(run)
         # Regional placement consumes the already-resolved typography/support
         # treatment. It is still provisional: measurement approval and plan
@@ -1356,8 +1325,6 @@ def _direct_creative_treatments(run: _PipelineRun) -> None:
     prosody_active = False
     try:
         prosody_profiles = extract_audio_prosody(run.audio_path, plans, words=words)
-        if config.prosody_enabled:
-            run.contextual_audio_cues = [asdict(cue) for cue in prosody_profiles]
         prosody_active = bool(prosody_profiles and any(p.confidence > 0 for p in prosody_profiles))
     except Exception:
         prosody_active = False
@@ -1435,16 +1402,13 @@ def _plan_placements(run: _PipelineRun) -> None:
             )
             run.planner_type = "normal-mode-occupancy" if run.occupancy_track.regions else "normal-mode"
         elif config.smart_placement or config.behind_subject:
-            if run.spatiotemporal_requested:
-                _plan_spatiotemporal_placements(run)
-            else:
-                _plan_legacy_placements(run)
+            _plan_legacy_placements(run)
         else:
             run.placement_plans = []
             run.planner_type = "fixed"
             run.placement_source = "manual" if config.layout_position_is_manual else "fixed"
 
-        if not run.placement_plans and (config.smart_placement or config.behind_subject) and not run.spatiotemporal_requested:
+        if not run.placement_plans and (config.smart_placement or config.behind_subject):
             run.placement_source = "fallback"
             run.placement_fallback_reason = "visual analysis returned no usable placement"
         device_name = getattr(run.analysis_bundle, "device", "cpu") if run.analysis_bundle is not None else "cpu"
@@ -1489,38 +1453,6 @@ def _refresh_style_from_chromatic_profile(run: _PipelineRun) -> None:
         run.creative_diagnostics["video_chromatic_profile"] = asdict(video_chromatic_profile)
 
 
-def _plan_spatiotemporal_placements(run: _PipelineRun) -> None:
-    # Spatiotemporal path: skip all legacy planners entirely.
-    # plan_spatiotemporal owns candidate selection, scoring, and
-    # temporal smoothing; legacy planners must not run.
-    from magic_hour_subtitles._3_creative.placement.engine import plan_spatiotemporal
-    config, video_info = run.config, run.video_info
-
-    def finalize_placement(placed):
-        result = [placed]
-        if run.portrait or run.style_behavior.is_dynamic:
-            for final_engine in run.geometry_engines:
-                result = enforce_bottom_safe_margin(
-                    result, final_engine, video_info, safe_fraction=0.90,
-                )
-        return result[0]
-
-    placement_result = plan_spatiotemporal(
-        run.plans, run.analysis_bundle, run.engine,
-        context=_make_creative_context(run),
-        selector=config.placement_selector,
-        # Non-upper portrait proposals are evaluation-only
-        # (scripts/benchmark/evaluate_spatiotemporal_placement.py).
-        experimental_portrait_candidates=False,
-        finalize=finalize_placement,
-    )
-    run.placement_plans = list(placement_result.placement_plans)
-    run.creative_diagnostics["spatiotemporal"] = placement_result.diagnostics
-    run.placement_route["effective_engine"] = "spatiotemporal"
-    run.placement_source = "spatiotemporal"
-    run.planner_type = f"spatiotemporal-{config.placement_selector}"
-
-
 def _plan_legacy_placements(run: _PipelineRun) -> None:
     """Podcast, layer-3 and template/general planners, then the bottom-safe margin.
 
@@ -1550,21 +1482,6 @@ def _plan_legacy_placements(run: _PipelineRun) -> None:
         )
         run.placement_plans = podcast_plans
         run.planner_type = "podcast-long-form-adjacent" if podcast_format is PodcastFormat.LONG_FORM else "podcast-short-form"
-    elif getattr(config, "layer3_placement", False) and not (
-        template_selection and template_selection.template.preferred_regions
-    ):
-        from magic_hour_subtitles._3_creative import plan_layer3_placements
-        effective_cat = run.semantic_category or run.layout_category
-        run.placement_plans, _l3_decisions = plan_layer3_placements(
-            run.plans,
-            analyses,
-            video_info,
-            resolved_layout,
-            placement_engine,
-            category=effective_cat,
-            occupancy_track=occupancy_track,
-        )
-        run.planner_type = f"layer3-{effective_cat.value if effective_cat else 'safe'}"
     else:
         planner_kwargs = {
             "font_size": resolved_style.font_size,
@@ -1766,14 +1683,6 @@ def _recover_placement_failure(run: _PipelineRun, exc: Exception) -> None:
         held_fallback = True
     else:
         held_fallback = False
-    if run.spatiotemporal_requested and not held_fallback:
-        # The old fixed fallback has not passed the new safety gate.
-        # Fail closed rather than rendering it as a successful route.
-        run.placement_route["fallback_reason"] = f"{type(exc).__name__}: {exc}"
-        raise RuntimeError(
-            "Spatiotemporal placement failed before rendering; "
-            "no certified legacy fallback is available: " + str(exc)
-        ) from exc
     if not held_fallback:
         run.placement_source = "fallback"
         run.placement_fallback_reason = str(exc)
@@ -1993,71 +1902,6 @@ def _approve_state_contrast(run: _PipelineRun) -> None:
                     new_states.append(state)
             run.states = new_states
     run.creative_diagnostics["contrast_adaptations"] = contrast_records
-
-
-def _apply_contextual_creative(run: _PipelineRun) -> None:
-    """Template-free contextual planning and subject palette, then geometry re-approval."""
-    config, input_path, video_info = run.config, run.input_path, run.video_info
-    template_selection, creative_diagnostics = run.template_selection, run.creative_diagnostics
-    progress_callback = run.progress_callback
-    if template_selection is None and (config.ai_creative or config.creative_plan):
-        from magic_hour_subtitles._3_creative.planning.creative_planning.runtime import run_contextual_planning
-        run.states, run.placement_plans, contextual_report = run_contextual_planning(
-            config, input_path, video_info, run.plans, run.states, run.placement_plans,
-            run.resolved_style, run.resolved_layout, analyses=run.analyses,
-            creative_context=run.creative_context,
-            category=getattr(run.semantic_category, "value", None),
-            content_profile=(
-                asdict(run.content_style_profile)
-                if run.content_style_profile is not None else None
-            ),
-            audio_cues=run.contextual_audio_cues,
-            notify=lambda phase: _notify(progress_callback, phase, 0, 1),
-        )
-        creative_diagnostics["contextual"] = contextual_report
-        if contextual_report["status"] == "fallback":
-            _log.warning("\nContextual planning retained the existing captions: " +
-                  contextual_report.get("error", "no model treatments passed validation"))
-    if (template_selection is None and not run.is_normal_mode
-            and any(state.rendered_words for state in run.states)
-            and (config.ai_palette or config.caption_accent_color
-                 or (config.ai_creative and not config.creative_plan))):
-        from magic_hour_subtitles._3_creative.palette.subject_palette import run_subject_palette
-        _notify(progress_callback, "Resolving subject-aware caption palette", 0, 1)
-        run.states, palette_report = run_subject_palette(
-            config, input_path, video_info, run.plans, run.states, run.resolved_style, analyses=run.analyses)
-        creative_diagnostics["subject_palette"] = palette_report
-        if palette_report.get("applied_to_states"):
-            resolved_style = replace(run.resolved_style, highlight_color=palette_report["accent"],
-                white_glow_enabled=False, black_glow_enabled=False,
-                optical_core_glow_enabled=False, outline_color="#FFFFFF",
-                outline_width=0, outline_alpha=0, shadow_alpha=0, shadow_blur=0)
-            run.resolved_style = resolved_style
-            visual_style_plan = run.visual_style_plan
-            if visual_style_plan is not None:
-                run.visual_style_plan = replace(
-                    visual_style_plan,
-                    palette=replace(visual_style_plan.palette, accent=palette_report["accent"]),
-                    shadow=replace(visual_style_plan.shadow,
-                        color_rgba=(0, 0, 0, 0)),
-                    edge=replace(visual_style_plan.edge, treatment="none",
-                        width_px=0,
-                        color_rgba=(255, 255, 255, resolved_style.outline_alpha), core_alpha=0,
-                        core_blur_px=0),
-                    backing=replace(visual_style_plan.backing,
-                        white_glow_enabled=False, black_glow_enabled=False),
-                    provenance=replace(visual_style_plan.provenance, source="subject_palette",
-                        reasons=(f"authority:{palette_report['source']}",)),
-                )
-                creative_diagnostics["visual_style_plan"] = asdict(run.visual_style_plan)
-        _notify(progress_callback, "Resolving subject-aware caption palette", 1, 1)
-    if (template_selection is None
-            and (creative_diagnostics.get("contextual")
-                 or creative_diagnostics.get("subject_palette", {}).get("applied_to_states"))):
-        from magic_hour_subtitles._4_layout.layout import approve_execution_geometry
-        run.states, geometry_records = approve_execution_geometry(
-            run.states, run.plans, video_info, run.resolved_style, run.resolved_layout)
-        creative_diagnostics["final_geometry"] = geometry_records
 
 
 def _apply_cut_and_readability_safety(run: _PipelineRun) -> None:
@@ -2283,11 +2127,7 @@ def _print_resolution_summary(run: _PipelineRun) -> None:
     )
     _log.info(f"Animation policy: {animation_policy or 'legacy'}")
     _log.info(f"Renderer: {renderer_mode_identifier(style_behavior.mode)}")
-    plan_status = (
-        creative_diagnostics.get("contextual", {}).get("status")
-        if (config.ai_creative or config.creative_plan)
-        else "deterministic"
-    )
+    plan_status = "deterministic"
     cat_name = (semantic_category or ContentCategory.OTHER).value if semantic_category else "none"
     style_name = profile.style_family.value if profile else "default"
     comp_name = composition_policy.composition.value if composition_policy else "default"
@@ -2353,7 +2193,7 @@ def _seal_creative_plan(run: _PipelineRun) -> None:
         video_info=run.video_info, source_video=run.input_path, composition=run.composition_policy,
         safety={key: creative_diagnostics[key] for key in
             ("contrast_adaptations", "local_readability", "block_readability", "cut_tail_trimming",
-             "subject_palette", "final_geometry", "keyword_cards", "backdrop_shadow", "scene_accent",
+             "keyword_cards", "backdrop_shadow", "scene_accent",
              "speaker_voices", "characters")
             if key in creative_diagnostics}, compositor=compositor_settings, visual_style=run.visual_style_plan,
         speech_provenance=creative_diagnostics.get("speech"))

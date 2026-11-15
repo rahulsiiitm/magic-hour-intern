@@ -14,9 +14,8 @@ from magic_hour_subtitles._1_understanding.analysis_bundle import (
     build_analysis_bundle,
 )
 from magic_hour_subtitles._1_understanding.analysis_cache import AnalysisCache, build_analysis_manifest
-from magic_hour_subtitles._1_understanding.occupancy import (
-    EMPTY_TRACK, OccupancyClass, OccupancyDetectorRegistry, OccupancyRegion,
-)
+from magic_hour_subtitles._1_understanding.occupancy.track import EMPTY_TRACK, OccupancyClass, OccupancyRegion
+from magic_hour_subtitles._1_understanding.occupancy.registry import OccupancyDetectorRegistry
 from magic_hour_subtitles._1_understanding.vision import VisionAnalyzer
 from magic_hour_subtitles.core.contracts import CaptionStyleMode
 from magic_hour_subtitles.core.models import (
@@ -237,7 +236,6 @@ def test_pipeline_diagnostics_expose_bundle_track_by_identity(tmp_path):
         layout=LayoutConfig(),
         subtitle_mode=SubtitleMode.NORMAL,
         smart_placement=True,
-        ai_creative=False,
         vision=config,
     )
     words = [Word("hello", 0.0, 0.5)]
@@ -280,7 +278,6 @@ def test_pipeline_preserves_vision_when_occupancy_fails(tmp_path, failure_mode):
         layout=LayoutConfig(),
         subtitle_mode=SubtitleMode.NORMAL,
         smart_placement=True,
-        ai_creative=False,
         vision=config,
     )
     words = [Word("hello", 0.0, 0.5)]

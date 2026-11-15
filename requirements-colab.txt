@@ -1,2 +1,0 @@
-# Colab dependencies for faster-whisper and YOLO segmentation.
--r requirements.txt

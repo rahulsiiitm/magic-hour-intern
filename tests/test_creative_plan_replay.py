@@ -40,24 +40,9 @@ from magic_hour_subtitles.core.models import (
     VideoInfo,
     Word,
 )
-from magic_hour_subtitles._3_creative import (
-    CREATIVE_PLAN_SCHEMA_VERSION,
-    CreativeCaption,
-    CreativePlan,
-    CreativePlanDegradation,
-    CreativePlanFingerprintError,
-    CreativePlanProvenance,
-    CreativeTypographyPlan,
-    MissingCreativePlanAssetError,
-    build_states_from_creative_plan,
-    deterministic_caption_id,
-    deterministic_plan_id,
-    load_creative_plan,
-    reconstruct_caption_plans_from_creative_plan,
-    render_from_creative_plan,
-    replay_creative_plan,
-    save_creative_plan,
-)
+from magic_hour_subtitles._3_creative.creative_plan import CREATIVE_PLAN_SCHEMA_VERSION, CreativeCaption, CreativePlan, CreativePlanDegradation, CreativePlanProvenance, CreativeTypographyPlan, deterministic_caption_id, deterministic_plan_id
+from magic_hour_subtitles._3_creative.creative_plan_io import CreativePlanFingerprintError, MissingCreativePlanAssetError, load_creative_plan, save_creative_plan
+from magic_hour_subtitles._3_creative.creative_plan_replay import build_states_from_creative_plan, reconstruct_caption_plans_from_creative_plan, render_from_creative_plan, replay_creative_plan
 from magic_hour_subtitles._3_creative.motion.motion_sequence_plan import MotionSequencePlan, MotionTransition
 from magic_hour_subtitles._3_creative.motion.motion_style_plan import MotionProvenance, MotionStylePlan
 from magic_hour_subtitles._3_creative.planning.caption_treatment_director import (
@@ -390,7 +375,7 @@ def test_replay_pure_offline_no_analysis_called():
         patch("magic_hour_subtitles._1_understanding.vision.VisionAnalyzer.analyze") as mock_vision,
         patch("magic_hour_subtitles._2_speech.transcription.transcribe") as mock_asr,
         patch("magic_hour_subtitles._2_speech.alignment.align_words") as mock_align,
-        patch("magic_hour_subtitles._0_media.extract_audio") as mock_audio,
+        patch("magic_hour_subtitles._0_media.ffmpeg.extract_audio") as mock_audio,
         patch("magic_hour_subtitles._3_creative.creative_plan_replay.compose") as mock_compose,
         tempfile.TemporaryDirectory() as tmp_dir,
     ):

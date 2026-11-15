@@ -331,54 +331,6 @@ def test_stress_labels_reject_changed_phrase_identity(tmp_path):
         accents(args)
 
 
-def test_provider_benchmark_reports_failures_and_invalid_indices(monkeypatch, capsys):
-    from scripts.benchmark import benchmark_llm_providers as benchmark
-    monkeypatch.setenv("GEMINI_API_KEY", "unit-test-key")
-    monkeypatch.delenv("CREATIVE_BACKEND", raising=False)
-    monkeypatch.setattr(benchmark.LocalJsonProvider, "check_availability", lambda self: None)
-    for response in (None, {"emphasis": [-1]}, {"emphasis": [True]}, {"emphasis": []}, {"emphasis": [1, 1]}):
-        def request(self, *args):
-            if response is None:
-                raise benchmark.PlanningUnavailable("offline")
-            return response
-        monkeypatch.setattr(benchmark.LocalJsonProvider, "request", request)
-        assert benchmark.run_benchmark() == 1
-        output = capsys.readouterr().out
-        assert "Valid requests: 0/5; failures: 5" in output
-        assert "100%" not in output
-    def success(self, *args):
-        self.events.append(dict(backend="gemini", model="gemini-3.7-flash"))
-        return {"emphasis": [1]}
-    monkeypatch.setattr(benchmark.LocalJsonProvider, "request", success)
-    assert benchmark.run_benchmark() == 0
-    assert "Valid requests: 5/5; failures: 0" in capsys.readouterr().out
-    def mixed(self, *args):
-        if len(self.events) == 4:
-            raise benchmark.PlanningUnavailable("last request failed")
-        return success(self, *args)
-    monkeypatch.setattr(benchmark.LocalJsonProvider, "request", mixed)
-    assert benchmark.run_benchmark() == 1
-    assert "Valid requests: 4/5; failures: 1" in capsys.readouterr().out
-    def local(self, *args):
-        self.events.append(dict(backend="ollama", model="local"))
-        return {"emphasis": [1]}
-    monkeypatch.setattr(benchmark.LocalJsonProvider, "request", local)
-    assert benchmark.run_benchmark() == 1
-    assert "Valid requests: 0/5; failures: 5" in capsys.readouterr().out
-
-
-def test_provider_benchmark_uses_production_text_only_prominence():
-    import numpy as np
-    from scripts.benchmark.benchmark_llm_providers import production_emphasis_indices
-    from magic_hour_subtitles._2_speech.prominence import analyze_word_prominence
-    from magic_hour_subtitles._3_creative.planning.caption_analysis import analyze_captions
-    from magic_hour_subtitles.core.models import Caption, Word
-    text = "The extraordinary result changed everything"
-    plans = analyze_captions([Caption([Word(t, i*.3, (i+1)*.3) for i,t in enumerate(text.split())])])
-    expected = [s.word_index for s in analyze_word_prominence(np.array([], dtype=float), plans)[0] if s.selected]
-    assert production_emphasis_indices(text) == expected
-
-
 def test_environment_checker_accepts_canonical_layout_without_generated_outputs(monkeypatch):
     from scripts.diagnostics import check_benchmark_environment as checker
     # The checkout's canonical source directories exist; generated/retired
@@ -389,37 +341,6 @@ def test_environment_checker_accepts_canonical_layout_without_generated_outputs(
     results = checker.collect_environment_results(checker.DEFAULT_MANIFEST)
     assert not [r for r in results if r.blocking and "Benchmark directory" in r.message]
     assert not any("baseline_outputs" in r.message or "reports/media" in r.message for r in results)
-
-
-def test_template_audit_requires_diagnostics_and_real_contextual_success(tmp_path, monkeypatch):
-    from scripts.diagnostics import test_all_templates_with_gemini as audit
-    from magic_hour_subtitles.core.models import VideoInfo
-    monkeypatch.setattr(audit, "get_video_info", lambda *a: VideoInfo(640, 360, 30., 1.))
-    monkeypatch.setattr(audit, "check_has_audio", lambda *a: True)
-    monkeypatch.setattr(audit, "validate_exported_video", lambda *a, **kw: VideoInfo(640, 360, 30., 1.))
-    monkeypatch.setattr(audit, "TEMPLATES_TO_TEST", ("sara", "normal-subtitle"))
-
-    def pipeline(config, diagnostics_callback):
-        diag = SimpleNamespace(caption_plans=[1], subtitle_states=[1], creative_diagnostics={})
-        diagnostics_callback(diag)
-        return config.output_video
-    monkeypatch.setattr(audit, "run_pipeline", pipeline)
-    assert audit.run_audit(tmp_path/'in.mp4', tmp_path/'manual', include_gemini=False) == 0
-    assert audit.run_audit(tmp_path/'in.mp4', tmp_path/'missing-cloud') == 1
-    rows = json.loads((tmp_path/'missing-cloud'/'summary.json').read_text())
-    assert [r['status'] for r in rows] == ['passed', 'passed', 'failed']
-
-    def contextual_pipeline(config, diagnostics_callback):
-        contextual = not config.caption_style_preset and config.subtitle_mode != "normal"
-        report = {'contextual': dict(status='applied', requests=[dict(backend='gemini', model='gemini-3.7-flash', cached=False)])} if contextual else {}
-        diagnostics_callback(SimpleNamespace(caption_plans=[1], subtitle_states=[1], creative_diagnostics=report))
-        return config.output_video
-    monkeypatch.setattr(audit, "run_pipeline", contextual_pipeline)
-    assert audit.run_audit(tmp_path/'in.mp4', tmp_path/'applied-cloud') == 0
-    rows = json.loads((tmp_path/'applied-cloud'/'summary.json').read_text())
-    assert rows[-1]['gemini_requests'] == 1 and rows[-1]['effective_models'] == ['gemini-3.7-flash']
-    monkeypatch.setattr(audit, "run_pipeline", lambda *a, **kw: tmp_path/'out.mp4')
-    assert audit.run_audit(tmp_path/'in.mp4', tmp_path/'no-diagnostics', include_gemini=False) == 1
 
 
 def test_production_verifier_handles_video_info_and_serializes_measured_stages(tmp_path, monkeypatch):

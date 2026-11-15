@@ -825,7 +825,7 @@ class TestQAMetrics:
 
     def test_zero_when_no_forbidden(self):
         from magic_hour_subtitles.core.models import VideoInfo
-        from magic_hour_subtitles.qa.metrics import forbidden_overlap_frames, occupancy_collision_rate
+        from scripts.benchmark.placement_metrics import forbidden_overlap_frames, occupancy_collision_rate
         video = VideoInfo(width=1000, height=1000, fps=30.0, duration=10.0)
         plans = [self._make_plan(1.0, 2.0, 100, 100, 200, 50)]
         assert forbidden_overlap_frames(plans, EMPTY_TRACK, video) == 0
@@ -833,7 +833,7 @@ class TestQAMetrics:
 
     def test_counts_collisions_when_overlapping(self):
         from magic_hour_subtitles.core.models import VideoInfo
-        from magic_hour_subtitles.qa.metrics import forbidden_overlap_frames, occupancy_collision_rate
+        from scripts.benchmark.placement_metrics import forbidden_overlap_frames, occupancy_collision_rate
         video = VideoInfo(width=1000, height=1000, fps=30.0, duration=10.0)
         # Caption placed at bottom: y in [800, 860], normalized y in [0.80, 0.86]
         plans = [self._make_plan(1.0, 2.0, 400, 800, 200, 60)]
@@ -858,7 +858,7 @@ class TestQAMetrics:
 
     def test_ignores_medium_confidence(self):
         from magic_hour_subtitles.core.models import VideoInfo
-        from magic_hour_subtitles.qa.metrics import forbidden_overlap_frames
+        from scripts.benchmark.placement_metrics import forbidden_overlap_frames
         video = VideoInfo(width=1000, height=1000, fps=30.0, duration=10.0)
         plans = [self._make_plan(1.0, 2.0, 400, 800, 200, 60)]
         # Medium confidence (0.65 < CONFIDENCE_HIGH 0.80)
@@ -877,7 +877,7 @@ class TestQAMetrics:
 
     def test_exact_forbidden_overlaps_precision(self):
         from magic_hour_subtitles.core.models import VideoInfo
-        from magic_hour_subtitles.qa.metrics import exact_forbidden_overlaps, exact_forbidden_overlap_count
+        from scripts.benchmark.placement_metrics import exact_forbidden_overlaps, exact_forbidden_overlap_count
         video = VideoInfo(width=1000, height=1000, fps=30.0, duration=10.0)
         # Caption from t=1.0 to t=2.0, rect [400, 800, 600, 860]
         plans = [self._make_plan(1.0, 2.0, 400, 800, 200, 60)]
@@ -1092,148 +1092,3 @@ class TestOccupancyTrackProductionIntegration:
         # Fail-safe: broken detector produces empty track, does not raise
         assert len(track.regions) == 0
         assert track.schema_version == SCHEMA_VERSION
-
-    def test_layer3_hold_tail_is_part_of_occupancy_legality(self):
-        from magic_hour_subtitles._3_creative.placement.placement_policy import plan_layer3_placements
-        from magic_hour_subtitles.core.models import ContentCategory, FrameAnalysis
-
-        video, layout, plans, engine = self._setup_captions()
-        empty = np.zeros((36, 64), dtype=np.uint8)
-        analyses = [
-            FrameAnalysis(
-                timestamp=t,
-                frame_index=index,
-                map_width=64,
-                map_height=36,
-                person_map=empty,
-                clutter_map=empty,
-                motion_map=empty,
-            )
-            for index, t in enumerate((1.5, 2.5, 3.5, 4.0))
-        ]
-        tail_modal = OccupancyRegion(
-            rect=(0.2, 0.75, 0.8, 0.98),
-            kind="modal",
-            cls=OccupancyClass.FORBIDDEN,
-            confidence=0.95,
-            t_start=3.4,
-            t_end=4.0,
-            detector_id="test.v1",
-            evidence=make_evidence(),
-        )
-        track = OccupancyTrack(SCHEMA_VERSION, (tail_modal,))
-
-        placements, _ = plan_layer3_placements(
-            plans,
-            analyses,
-            video,
-            layout,
-            engine,
-            category=ContentCategory.OTHER,
-            occupancy_track=track,
-        )
-
-        assert placements[0].display_start == 1.0
-        assert placements[0].display_end == 5.0
-        assert placements[0].placement.name != "bottom-center-safe"
-        assert "bottom-center-safe" in placements[0].occupancy_hard_excluded_candidates
-
-    def test_layer3_all_forbidden_selects_deterministic_least_bad(self):
-        from magic_hour_subtitles._3_creative.placement.placement_policy import plan_layer3_placements
-        from magic_hour_subtitles.core.models import ContentCategory, FrameAnalysis
-
-        video, layout, plans, engine = self._setup_captions()
-        plans = plans[:1]
-        empty = np.zeros((36, 64), dtype=np.uint8)
-        analyses = [FrameAnalysis(
-            timestamp=2.0,
-            frame_index=0,
-            map_width=64,
-            map_height=36,
-            person_map=empty,
-            clutter_map=empty,
-            motion_map=empty,
-        )]
-        screen = OccupancyRegion(
-            rect=(0.0, 0.0, 1.0, 1.0),
-            kind="modal",
-            cls=OccupancyClass.FORBIDDEN,
-            confidence=0.80,
-            t_start=1.0,
-            t_end=5.0,
-            detector_id="test.v1",
-            evidence=make_evidence(),
-        )
-        bottom_extra = OccupancyRegion(
-            rect=(0.15, 0.75, 0.85, 1.0),
-            kind="modal",
-            cls=OccupancyClass.FORBIDDEN,
-            confidence=1.0,
-            t_start=1.0,
-            t_end=5.0,
-            detector_id="test.v1",
-            evidence=make_evidence(extra=True),
-        )
-        track = OccupancyTrack(SCHEMA_VERSION, (screen, bottom_extra))
-
-        placements, _ = plan_layer3_placements(
-            plans,
-            analyses,
-            video,
-            layout,
-            engine,
-            category=ContentCategory.PRODUCT_TECH,
-            occupancy_track=track,
-        )
-
-        result = placements[0]
-        assert result.degraded is True
-        assert result.fallback_reason == "all_candidates_forbidden_degraded"
-        assert result.placement.name != "bottom-center-safe"
-        assert len(result.occupancy_hard_excluded_candidates) >= 2
-
-    def test_layer3_continuity_uses_final_occupancy_resolved_anchor(self):
-        from magic_hour_subtitles._3_creative.placement.placement_policy import plan_layer3_placements
-        from magic_hour_subtitles.core.models import ContentCategory, FrameAnalysis
-
-        video, layout, plans, engine = self._setup_captions()
-        empty = np.zeros((36, 64), dtype=np.uint8)
-        analyses = [
-            FrameAnalysis(
-                timestamp=t,
-                frame_index=index,
-                map_width=64,
-                map_height=36,
-                person_map=empty,
-                clutter_map=empty,
-                motion_map=empty,
-            )
-            for index, t in enumerate((1.5, 3.5, 5.5, 7.5, 9.5))
-        ]
-        modal = OccupancyRegion(
-            rect=(0.15, 0.75, 0.85, 1.0),
-            kind="modal",
-            cls=OccupancyClass.FORBIDDEN,
-            confidence=0.95,
-            t_start=5.2,
-            t_end=9.2,
-            detector_id="test.v1",
-            evidence=make_evidence(),
-        )
-        track = OccupancyTrack(SCHEMA_VERSION, (modal,))
-
-        placements, decisions = plan_layer3_placements(
-            plans,
-            analyses,
-            video,
-            layout,
-            engine,
-            category=ContentCategory.OTHER,
-            occupancy_track=track,
-        )
-
-        assert placements[0].placement.name == "bottom-center-safe"
-        assert placements[1].placement.name != "bottom-center-safe"
-        assert placements[2].placement.name == placements[1].placement.name
-        assert decisions[1].selected_anchor == placements[1].placement.name
-        assert decisions[2].previous_anchor == decisions[1].selected_anchor

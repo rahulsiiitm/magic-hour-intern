@@ -274,78 +274,33 @@ Unusual non-NTSC rates still retain the reported decimal precision; the snap
 helper cannot recover an arbitrary rational from rounded metadata. Original VFR
 frame counts are not preserved by this intentionally filled CFR export.
 
-## Existing optional contextual planning
+## Template emphasis and colour
 
-CREATIVE without a manual template may use `planning/creative_planning/` for
-bounded local or cloud model treatments and `palette/subject_palette.py` for measured
-accent selection. They feed the existing plan/layout/render foundation and cannot
-replace manual-template or NORMAL styling. Unavailable/invalid responses retain
-deterministic treatments. Review permits a bounded repair pass.
+Captions are designed by the selected template; no language model designs
+or styles them (the optional AI caption planner and AI palette were removed on
+2026-11-14). Speech transcription, alignment, scene/face analysis and the
+person matte use their own models.
 
-**Manual templates intentionally bypass the contextual planner, including Gemini
-keyword/emphasis selection.** This preserves each template's authored emphasis,
-typography, palette, placement and motion rules. Setting `--ai-creative`, choosing
-a Gemini model or configuring its API key does not override that boundary.
-Suppressed contextual planning and zero Gemini requests are expected for these
-template runs; they do not indicate a provider failure or missing integration.
-
-Template emphasis still runs: Redline combines measured acoustic stress with
-deterministic content-word selection; Sara and Glow Script use the shared
-deterministic phrase-keyword selector. Sharing keyword utilities with the
-contextual planner does not invoke an LLM. Speech transcription, alignment and
-scene/face analysis can still use their own models.
+Template emphasis is deterministic: Redline combines measured acoustic stress
+with content-word selection; Sara and Glow Script use the shared phrase-keyword
+selector in `planning/caption_analysis.py`. It covers each two-phrase window
+with content emphasis when possible, and emphasizes at least half the phrases
+when meaningful content permits. Role/identity and passion statements take
+priority over spacing limits; no closed job-title dictionary is needed.
+Selected words receive an explicit visible accent treatment; filler-only
+phrases stay plain. These guards do not rewrite words or their timing.
 
 Sara additionally labels voices before segmentation and resolves character/shot
 accent colors after emphasis styling, before placement and plan sealing. These
-local passes are enabled by the template, independently of contextual AI flags.
-Only authored accent colors change. The sealed word styles and safety diagnostics
-preserve the decisions for replay; missing optional model support exposes a
-warning and the recorded fallback. [Sara's contract](TEMPLATES.md#sara-tscaps-reference-recreation)
+local passes are enabled by the template. Only authored accent colors change.
+The sealed word styles and safety diagnostics preserve the decisions for
+replay; missing optional model support exposes a warning and the recorded
+fallback. [Sara's contract](TEMPLATES.md#sara-tscaps-reference-recreation)
 owns the priority rules, model requirements and acceptance limits.
 
-The contextual request includes deterministic content-word candidates plus
-neighbouring captions. Valid contextual choices remain; filler-only spans are
-trimmed or replaced by the shared lexical ranking, and filler-only captions
-become plain support. Shared selection in `planning/caption_analysis.py` covers
-each two-phrase window with content emphasis when possible, and emphasizes at
-least half the phrases when meaningful content permits. Role/identity and passion statements take
-priority over spacing limits; no closed job-title dictionary is needed. This
-policy is shared by general phrase prominence, Sara, Glow Script and contextual
-planning. An empty LLM emphasis or SUPPORT role cannot silently erase the cadence:
-selected words receive an explicit visible accent treatment. Filler-only phrases
-stay plain. These guards do not rewrite words or their timing.
-
-The CLI enables contextual planning and vision by default when no manual template
-is selected; Python configuration uses explicit defaults. For
-deterministic CLI execution use
-`--no-ai-creative --no-ai-vision`. Model defaults are `llama3.2` and `moondream`;
-CLI overrides and `CREATIVE_LOCAL_MODEL` / `CREATIVE_LOCAL_VISION_MODEL` select
-providers. Caches and `.creative/` artifacts are generated local data.
-
-`CREATIVE_BACKEND=gemini` selects cloud planning with `GEMINI_API_KEY` (or
-`GOOGLE_API_KEY`); explicit Gemini model names also select that provider.
-Without a backend override, unavailable Ollama models may cascade to Gemini
-when a key is configured. `CREATIVE_BACKEND=ollama` keeps inference local.
-Text and vision route independently; a cascade changes only Ollama routes,
-preserving explicit Transformers models. Generation, cache identity and events
-use the resolved route. Events retain `requested_model` and put the successful
-candidate in `model`, including Gemini retries and later cache hits. Gemini
-cache entries store that provenance; older entries without it are invalidated
-through the cache key. Gemini credentials travel in the `x-goog-api-key`
-header, rather than request URLs.
-
-Palette authority is explicit user accent, explicit template, measured subject
-evidence, then deterministic fallback. Selection cannot change speech timing or
-base placement. Provider requests share an overall deadline and a per-request
-budget. Local Transformers generation receives the remaining budget as `max_time`;
-late results from loading, preprocessing or generation are rejected before caching.
-This is cooperative: model loading and an in-progress generation step are not
-forcibly interrupted. Ollama and Gemini HTTP calls use the remaining request
-budget; availability probes also respect the overall deadline.
-Invalid review JSON/IDs report review failure, including failed batches; they
-cannot become empty approvals. Review cache keys isolate older permissive results
-without changing saved-plan versions. Model confidence does not establish
-ownership of every matching-color pixel.
+`PipelineConfig.profile_content` profiles the transcript and sampled frames
+(creative and content-style profile) even without a content category; the
+JSON API and the CLI turn it on, and `run_pipeline` callers choose it.
 
 Engine diagnostics use package logging with no library console handler. The
 frame-analysis, speech and person-matte caches share `MAGIC_HOUR_CACHE_DIR`
@@ -377,9 +332,7 @@ every retained plan without it).
 The dynamic-style hero word is `CaptionPlan.dynamic_hero_index` (chosen by
 `caption_analysis.select_dynamic_hero_index`). It needs no decode adapter:
 sealed plans never encode a `CaptionPlan`, only its resolved lines, word
-styles and render states. Contextual-planning diagnostics report each caption
-as `creative` or `deterministic_fallback`; these are runtime report values,
-not saved-plan fields.
+styles and render states.
 
 The CLI offers the manual templates of
 `MANUAL_TEMPLATE_IDS` ([TEMPLATES.md](TEMPLATES.md)) and Normal. Older preset
@@ -391,14 +344,12 @@ their inherited values materialized first.
 
 Deferred migrations, each blocked on separately approved behavior evidence:
 
-1. **Placement:** `legacy` stays the default; `spatiotemporal` is blocked by
-   forbidden collisions on the ASUS clip.
-2. **Preset data:** see above.
-3. **Renderer branches:** internal classic/editorial/polished branches
+1. **Preset data:** see above.
+2. **Renderer branches:** internal classic/editorial/polished branches
    remain until unsealed-replay equivalence fixtures exist; sealed replay
    stays authoritative.
-4. **Benchmark tooling:** some helpers still accept historical metadata names.
+3. **Benchmark tooling:** some helpers still accept historical metadata names.
 
 The retired short-form renderer and evaluation-only DesignSystem executor are
 removed. Active podcast format/placement/stability policies remain in the common
-pipeline. `magic_hour_subtitles/qa` holds evaluation metrics; production does not depend on scripts.
+pipeline. Placement collision metrics live in `scripts/benchmark/placement_metrics.py`; production does not depend on scripts.

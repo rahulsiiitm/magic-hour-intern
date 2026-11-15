@@ -6,14 +6,10 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from magic_hour_subtitles._5_render import (
-    SubtitleRenderer,
-    normalise_timeline,
-    restore_foreground_pixels,
-    validate_export_paths,
-    validate_exported_video,
-    validate_timeline_assets,
-)
+from magic_hour_subtitles._5_render.renderer import SubtitleRenderer
+from magic_hour_subtitles._4_layout.temporal import normalise_timeline
+from magic_hour_subtitles._5_render.compositor import restore_foreground_pixels
+from magic_hour_subtitles._5_render.export import validate_export_paths, validate_exported_video, validate_timeline_assets
 from magic_hour_subtitles.core.models import (
     RenderedWord,
     StyleConfig,

@@ -41,7 +41,7 @@ The shortest path from a fresh GPU machine to captioned videos in a backend:
 | `python -m magic_hour_subtitles INPUT -o OUTPUT [options]` / `magic-hour-subtitles` | CLI; builds the same `PipelineConfig` (`magic_hour_subtitles/cli.py`) |
 | `PipelineConfig(..., creative_plan=<plan.json>)` / `--creative-plan` | Replay a sealed plan with no ASR, alignment, vision or model calls (except the behind-the-person templates, which re-run the person matte: [plan replay](ARCHITECTURE.md#plan-authority-and-replay)) |
 
-A minimal deterministic creative run (no optional local LLM/vision calls):
+A minimal template run from Python:
 
 ```python
 from magic_hour_subtitles.core.contracts import CaptionStyleMode
@@ -54,7 +54,7 @@ config = PipelineConfig(
     layout=LayoutConfig(position="bottom-center-safe"),
     dynamic_captions=True, subtitle_mode="creative",
     caption_style_preset="sara",          # any id in MANUAL_TEMPLATE_IDS
-    ai_creative=False, ai_vision=False,
+    profile_content=True,                # as the JSON API and CLI do
     whisper_device="cuda", whisper_compute_type="float16",  # or "cpu", "int8"
 )
 final_path = run_pipeline(config)
@@ -227,8 +227,7 @@ render).
   `template_variant`, and the sealed plan carries the result.
 - **Platform safe areas:** `platform` (`tiktok`, `reels`, `shorts`).
 
-Sara's character-color pass is local and runs independently of `ai_creative`
-and `ai_vision`. An established visible speaker's color takes priority; an
+Sara's character-color pass is local. An established visible speaker's color takes priority; an
 identified character with no usable color, or ambiguous speaker evidence,
 retains gold. Shot color is used only when no character is identified.
 The optional `speaker-voices` package extra supplies ONNX Runtime; WeSpeaker
@@ -250,8 +249,6 @@ color thresholds and remaining acceptance limits.
   and `speaker_voices` safety diagnostics. Replay uses those colors without
   running character or voice inference again.
 - `<output>.srt` when `export_srt=True`.
-- `<output>.creative/` only when the optional contextual planner (`ai_creative`)
-  runs.
 - `diagnostics_callback` receives a `PipelineDiagnostics` (`magic_hour_subtitles/core/models.py`)
   with the timed words, caption plans, placement plans, occupancy and analysis
   cache diagnostics, and the creative plan.
@@ -449,8 +446,8 @@ The Hugging Face cache is `HF_HOME`; the models folder is
 - YOLO11 is AGPL-3.0: a commercial deployment needs an Ultralytics licence
   or a replacement detector. HQ should decide this before launch.
 
-Template renders never call the LLM planner (Ollama or Gemini): it runs only
-for template-free creative runs, so a worker needs no LLM service or key.
+No render calls a language model service (the AI caption planner was removed
+on 2026-11-14), so a worker needs no LLM service or API key.
 
 **Acceptance run.** `python -m scripts.diagnostics.verify_worker_renders --video clip.mp4`
 reads this worker's catalog and renders, through the JSON API, every offered
@@ -470,7 +467,7 @@ Use a clip like your real traffic; renders run one at a time.
 
 A provisioned worker renders identical frames with the network off: Sara
 (1,030 frames) and Billboard (250 frames) rendered with `HF_HUB_OFFLINE=1`,
-only freshly provisioned weights, no Ollama and no Gemini key matched renders
+only freshly provisioned weights and no language model service matched renders
 from the development machine exactly (2026-11-12).
 
 ### Fixed behavior defaults
@@ -482,20 +479,12 @@ Integrators get the behavior measured on the eight canonical clips on
   blocks). The global phrase chunker had marginally fewer too-fast (181 vs 189)
   and too-brief (74 vs 77) captions but nearly double the weak line endings
   (17 vs 9) over 377/383 captions; it was never promoted and has been removed.
-- **Placement: `legacy` engine.** `spatiotemporal` (temporal selector) cut face
-  interference about tenfold, removed top/safe-area violations and halved
-  oscillation, but recorded two forbidden source-text collisions on ASUS
-  (legacy: one, on another clip), three degraded placements, and about 20x the
-  placement time. Promotion requires no forbidden-collision regression, so it
-  remains opt-in (`placement_engine="spatiotemporal"`).
-
-The placement measurement is reproducible with `evaluate_spatiotemporal_placement`
-(see [BENCHMARKING.md](BENCHMARKING.md)).
+- **Placement: `legacy` engine**, the only engine. The experimental
+  `spatiotemporal` engine was retired on 2026-11-14 ([PLACEMENT.md](PLACEMENT.md)).
 
 ### Determinism
 
-With `ai_creative=False` and `ai_vision=False` the same input, configuration and
-environment produce the same plan. Replay of a sealed plan is the reproducibility
+The same input, configuration and environment produce the same plan. Replay of a sealed plan is the reproducibility
 contract: it validates source identity, plan checksum and font fingerprints and
 renders the approved states without inference (behind-the-person templates excepted: they
 re-run the person matte, see [plan replay](ARCHITECTURE.md#plan-authority-and-replay)).

@@ -244,57 +244,6 @@ _register_bundled_library()
 
 
 
-def creative_font_catalog():
-    """Compact shared family guidance and every available registered face."""
-    fonts, families = {}, {}
-    for key, font in sorted(FONT_REGISTRY.items()):
-        if not font.path.is_file():
-            continue
-        fonts[key] = (f"{font.family}: {font.display_name}; weight {font.weight}"
-                      + ("; italic" if font.italic else "")
-                      + ("; variable default axes" if font.variable_axes else ""))
-        families[font.family] = dict(category=font.category, tags=list(font.semantic_tags),
-            recommended_roles=list(font.recommended_roles), cautions=font.cautions)
-    return fonts, families
-
-
-def compact_font_catalog():
-    """Token-efficient semantic font catalog grouped by family for model planning.
-
-    Preserves all 37 semantic font families with category, recommended roles,
-    concise tags, cautions, and 1-2 representative registered font keys.
-    """
-    curated_keys = {k for k in FONT_REGISTRY if not k.startswith("library_")}
-    fonts, families = {}, {}
-    for fam in sorted({f.family for f in FONT_REGISTRY.values()}):
-        fam_fonts = [f for f in FONT_REGISTRY.values() if f.family == fam and f.path.is_file()]
-        if not fam_fonts:
-            continue
-        fam_slug = fam.lower().replace(" ", "_")
-        exact_curated = [f.key for f in fam_fonts if f.key in curated_keys and f.key.startswith(fam_slug)]
-        if not exact_curated:
-            exact_curated = [f.key for f in fam_fonts if f.key in curated_keys]
-        if exact_curated:
-            c_keys = exact_curated[:2]
-        else:
-            bold_or_reg = [f.key for f in fam_fonts if "bold" in f.key.lower() or "regular" in f.key.lower()]
-            c_keys = (bold_or_reg if bold_or_reg else [f.key for f in fam_fonts])[:2]
-
-        first = fam_fonts[0]
-        tags = list(first.semantic_tags)[:3]
-        caution = first.cautions.split(";")[0].strip() if first.cautions else ""
-        families[fam] = {
-            "category": first.category,
-            "roles": list(first.recommended_roles),
-            "tags": tags,
-            "caution": caution,
-            "keys": c_keys,
-        }
-        for k in c_keys:
-            fonts[k] = fam
-    return fonts, families
-
-
 FONT_PAIRS = {
     "veed_script": FontPair(
         "veed_script", "Veed Script", "montserrat_bold", "allura_regular",

@@ -117,7 +117,7 @@ class TypographyTests(unittest.TestCase):
         video = VideoInfo(640, 360, 30, 2)
         for pair in ('modern_editorial', replace(FONT_PAIRS['modern_editorial'], key='custom')):
             style, layout = resolve_visual_config(video, StyleConfig(caption_style_mode=CaptionStyleMode.POLISHED, font_pair=pair), LayoutConfig())
-            config = PipelineConfig('input.mp4', 'output.mp4', style, layout, ai_creative=False)
+            config = PipelineConfig('input.mp4', 'output.mp4', style, layout)
             diagnostics = PipelineDiagnostics(video, (), (), (), (), style, layout, 1)
             metadata = diagnostics_to_metadata({'id':'one', 'category':'talking_head'}, config, diagnostics)
             encoded = json.dumps(metadata)

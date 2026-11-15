@@ -7,11 +7,6 @@ import pytest
 from click.testing import CliRunner
 
 from magic_hour_subtitles._3_creative.style.caption_style_presets import CaptionStylePresetName
-from magic_hour_subtitles._1_understanding.classification_evaluation import (
-    ClassificationMetrics,
-    ClassificationSample,
-    evaluate_classifier,
-)
 from magic_hour_subtitles.cli import main
 from magic_hour_subtitles._1_understanding.content_classification import (
     ContentClassification,
@@ -47,22 +42,6 @@ def test_format_mapping_helpers():
 def test_content_classification_format_property():
     classification = ContentClassification(VideoGenre.PODCAST, ContentCategory.PODCAST_INTERVIEW, 0.9)
     assert classification.format is ContentFormat.PODCAST_INTERVIEW
-
-
-def test_classification_evaluation_computes_format_accuracy():
-    class DummyClassifier:
-        def classify(self, text):
-            return GenrePrediction(VideoGenre.PODCAST, 0.9)
-
-    samples = (
-        ClassificationSample("1", "hello", VideoGenre.PODCAST, ContentCategory.PODCAST_INTERVIEW),
-        ClassificationSample("2", "world", VideoGenre.INTERVIEW, ContentCategory.PODCAST_INTERVIEW),
-        ClassificationSample("3", "code", VideoGenre.TUTORIAL, ContentCategory.EDUCATIONAL_TUTORIAL),
-    )
-    metrics = evaluate_classifier(DummyClassifier(), samples)
-    assert isinstance(metrics, ClassificationMetrics)
-    # Samples 1 and 2 both have format PODCAST_INTERVIEW which DummyClassifier predicted!
-    assert metrics.format_accuracy == pytest.approx(2.0 / 3.0)
 
 
 def test_cli_accepts_content_format_option():
@@ -229,6 +208,5 @@ def test_pipeline_config_rejects_unknown_content_format(tmp_path):
             output_video=tmp_path / "out.mp4",
             style=StyleConfig(),
             layout=LayoutConfig(),
-            ai_creative=False,
             content_format="made-up-format",
         )

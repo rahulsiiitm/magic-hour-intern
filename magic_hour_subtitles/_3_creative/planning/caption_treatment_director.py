@@ -185,31 +185,6 @@ def _extract_numeric_spec(caption_text: str) -> tuple[int | None, str | None]:
 class CaptionTreatmentDirector:
     """Production Creative Director coordinating video style bible and caption treatments."""
 
-    def __init__(self, *, use_local_model: bool = True):
-        self._use_local_model = use_local_model
-        self._embedding_model = None
-        self._tokenizer = None
-        self._model_checked = False
-
-    def _init_local_model(self):
-        if self._model_checked:
-            return
-        self._model_checked = True
-        if not self._use_local_model:
-            return
-        try:
-            from transformers import AutoTokenizer, AutoModel
-            self._tokenizer = AutoTokenizer.from_pretrained(
-                "sentence-transformers/all-MiniLM-L6-v2", local_files_only=True
-            )
-            self._embedding_model = AutoModel.from_pretrained(
-                "sentence-transformers/all-MiniLM-L6-v2", local_files_only=True
-            )
-            self._embedding_model.eval()
-        except Exception:
-            self._tokenizer = None
-            self._embedding_model = None
-
     def plan_video(
         self,
         words: list[Word],

@@ -19,7 +19,7 @@ import sys
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT))
 
-from magic_hour_subtitles._0_media import get_video_info  # noqa: E402
+from magic_hour_subtitles._0_media.ffmpeg import get_video_info
 
 INPUTS = REPO_ROOT / "assets" / "inputs"
 

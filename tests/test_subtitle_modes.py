@@ -48,22 +48,6 @@ from magic_hour_subtitles._4_layout.geometry import (
     MIDDLE_CENTER_SAFE,
     POSITION_ANCHORS,
 )
-from magic_hour_subtitles._3_creative.placement.placement_policy import (
-    CANDIDATE_ZONES_PROPORTIONAL,
-    FORBIDDEN_PRODUCTION_PREFIXES,
-    LOWER_CENTER,
-    LOWER_LEFT,
-    LOWER_RIGHT,
-    PORTRAIT_CANDIDATE_ANCHORS,
-    PRODUCTION_ANCHOR_WHITELIST,
-    V1_CANDIDATE_ANCHORS,
-    CaptionContext,
-    HardSafetyFilter,
-    PlacementArchetype,
-    PlacementPolicyConfig,
-    PlacementPolicyEngine,
-    SceneEvidence,
-)
 
 
 def _make_config(**kwargs) -> PipelineConfig:
@@ -72,7 +56,6 @@ def _make_config(**kwargs) -> PipelineConfig:
         "output_video": "output.mp4",
         "style": StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC),
         "layout": LayoutConfig(),
-        "ai_creative": False,
     }
     defaults.update(kwargs)
     return PipelineConfig(**defaults)
@@ -149,144 +132,6 @@ def test_normal_mode_uses_inter_semibold_rather_than_montserrat():
 def test_middle_center_safe_geometry():
     assert MIDDLE_CENTER_SAFE in POSITION_ANCHORS
     assert POSITION_ANCHORS[MIDDLE_CENTER_SAFE] == 0.50
-
-    assert MIDDLE_CENTER_SAFE in CANDIDATE_ZONES_PROPORTIONAL
-    zone = CANDIDATE_ZONES_PROPORTIONAL[MIDDLE_CENTER_SAFE]
-    x0, y0, x1, y1 = zone
-    # Must be horizontally centered and vertically near 0.50
-    assert 0.0 < x0 < 0.5
-    assert 0.5 < x1 < 1.0
-    assert y0 < 0.50 < y1
-
-
-# ---------------------------------------------------------------------------
-# Test 4: Whitelist Logic for middle-center-safe
-# ---------------------------------------------------------------------------
-def test_middle_center_safe_whitelist_and_forbidden_prefixes():
-    # "middle" prefix is still in FORBIDDEN_PRODUCTION_PREFIXES
-    assert "middle" in FORBIDDEN_PRODUCTION_PREFIXES
-
-    # middle-center-safe is explicitly whitelisted
-    assert MIDDLE_CENTER_SAFE in PRODUCTION_ANCHOR_WHITELIST
-
-    config = PlacementPolicyConfig()
-    filter_ = HardSafetyFilter(config)
-    empty_evidence = SceneEvidence(
-        start_time=0.0, end_time=1.0, scene_cut=False, sampled_frame_count=1,
-        max_person_map=None, mean_person_map=None, max_head_map=None,
-        mean_clutter_map=None, mean_motion_map=None, dominant_subject_cx=None,
-        dominant_subject_cy=None, dominant_subject_area=0.0, detection_confidence=0.8,
-        is_portrait=True,
-    )
-
-    # Whitelisted middle-center-safe passes prefix check
-    is_safe, _ = filter_.evaluate(MIDDLE_CENTER_SAFE, empty_evidence)
-    assert is_safe
-
-    # Non-whitelisted middle anchors are still prohibited
-    for forbidden in ("middle", "middle-left", "middle-right", "middle-center"):
-        is_safe_f, reason = filter_.evaluate(forbidden, empty_evidence)
-        assert not is_safe_f
-        assert "prohibited" in reason or "unsupported" in reason
-
-
-# ---------------------------------------------------------------------------
-# Test 5: Portrait Candidate Set & Restriction
-# ---------------------------------------------------------------------------
-def test_portrait_candidate_anchors_definition():
-    assert PORTRAIT_CANDIDATE_ANCHORS == (BOTTOM_CENTER_SAFE, MIDDLE_CENTER_SAFE)
-    assert LOWER_LEFT not in PORTRAIT_CANDIDATE_ANCHORS
-    assert LOWER_RIGHT not in PORTRAIT_CANDIDATE_ANCHORS
-    assert LOWER_CENTER not in PORTRAIT_CANDIDATE_ANCHORS
-
-
-def test_portrait_placement_never_produces_side_anchors():
-    engine = PlacementPolicyEngine()
-
-    portrait_evidence = SceneEvidence(
-        start_time=0.0, end_time=1.0, scene_cut=False, sampled_frame_count=1,
-        max_person_map=np.zeros((10, 10), dtype=np.uint8),
-        mean_person_map=np.zeros((10, 10), dtype=np.float32),
-        max_head_map=None,
-        mean_clutter_map=None, mean_motion_map=None,
-        dominant_subject_cx=0.80, dominant_subject_cy=0.50,
-        dominant_subject_area=0.10, detection_confidence=0.9,
-        is_portrait=True,
-    )
-
-    context = CaptionContext(
-        caption_id=1, text="Test", start=0.0, end=1.0, words=[],
-        estimated_width_ratio=0.35, estimated_height_ratio=0.05,
-    )
-
-    decision = engine.decide(
-        context,
-        portrait_evidence,
-        ContentCategory.PODCAST_INTERVIEW,
-    )
-
-    # In portrait, candidate pool is strictly (BOTTOM_CENTER_SAFE, MIDDLE_CENTER_SAFE)
-    assert decision.selected_anchor in PORTRAIT_CANDIDATE_ANCHORS
-    assert decision.selected_anchor not in (LOWER_LEFT, LOWER_RIGHT, LOWER_CENTER)
-
-
-def test_landscape_placement_preserves_side_aware_candidates():
-    engine = PlacementPolicyEngine()
-
-    landscape_evidence = SceneEvidence(
-        start_time=0.0, end_time=1.0, scene_cut=False, sampled_frame_count=1,
-        max_person_map=np.zeros((100, 100), dtype=np.uint8),
-        mean_person_map=np.zeros((100, 100), dtype=np.float32),
-        max_head_map=None,
-        mean_clutter_map=None, mean_motion_map=None,
-        dominant_subject_cx=0.80, dominant_subject_cy=0.60,
-        dominant_subject_area=0.15, detection_confidence=0.95,
-        is_portrait=False,
-    )
-
-    context = CaptionContext(
-        caption_id=1, text="Test", start=0.0, end=1.0, words=[],
-        estimated_width_ratio=0.35, estimated_height_ratio=0.05,
-    )
-
-    decision = engine.decide(
-        context,
-        landscape_evidence,
-        ContentCategory.PODCAST_INTERVIEW,
-    )
-
-    # In landscape with speaker on right (cx=0.80), opposing side is lower-left
-    assert decision.selected_anchor in (LOWER_LEFT, BOTTOM_CENTER_SAFE)
-
-
-# ---------------------------------------------------------------------------
-# Test 6: Face Safety for middle-center-safe
-# ---------------------------------------------------------------------------
-def test_middle_center_safe_face_overlap_rejection():
-    config = PlacementPolicyConfig(max_face_overlap=0.05)
-    filter_ = HardSafetyFilter(config)
-
-    # Create a 100x100 head map with a face squarely in the center band: y: 45..55, x: 40..60
-    # CANDIDATE_ZONES_PROPORTIONAL[MIDDLE_CENTER_SAFE] is (0.15, 0.44, 0.85, 0.56)
-    head_map = np.zeros((100, 100), dtype=np.uint8)
-    head_map[45:55, 40:60] = 255
-
-    evidence_center_face = SceneEvidence(
-        start_time=0.0, end_time=1.0, scene_cut=False, sampled_frame_count=1,
-        max_person_map=head_map, mean_person_map=head_map.astype(np.float32),
-        max_head_map=head_map, mean_clutter_map=None, mean_motion_map=None,
-        dominant_subject_cx=0.50, dominant_subject_cy=0.50, dominant_subject_area=0.10,
-        detection_confidence=0.9, is_portrait=True,
-    )
-
-    # middle-center-safe MUST be rejected due to face overlap
-    is_safe_mid, reason = filter_.evaluate(MIDDLE_CENTER_SAFE, evidence_center_face)
-    assert not is_safe_mid
-    assert "severe_face_overlap" in reason
-
-    # bottom-center-safe is outside the center face region and survives
-    is_safe_bc, _ = filter_.evaluate(BOTTOM_CENTER_SAFE, evidence_center_face)
-    assert is_safe_bc
 
 
 # ---------------------------------------------------------------------------

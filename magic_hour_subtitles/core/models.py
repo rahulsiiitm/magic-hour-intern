@@ -877,7 +877,6 @@ class PipelineConfig:
     # Placement precedence: manual position > explicit smart choice > category
     # preference > generic fixed fallback. This distinguishes opt-out from unset.
     smart_placement_is_manual: bool | None = None
-    prosody_enabled: bool = False
     vision: VisionConfig = field(default_factory=VisionConfig)
     behind_subject: bool = False
     behind_subject_min_overlap: float = 0.10
@@ -908,19 +907,11 @@ class PipelineConfig:
     # None keeps captions inside all supported platform safe areas at once.
     platform: str | None = None
     creative_style: bool = False
-    ai_creative: bool = False
-    # Evidence-based accent only; does not enable free-form layout or animation.
-    ai_palette: bool = False
-    caption_accent_color: str | None = None
-    ai_vision: bool = True
-    ai_review: bool = False
+    # Profile the transcript and sampled frames (creative and content-style
+    # profile) even without a content category or classification. The JSON
+    # API and the CLI turn it on.
+    profile_content: bool = False
     creative_plan: str | Path | None = None
-    creative_local_model: str | None = None
-    creative_local_vision_model: str | None = None
-    layer3_placement: bool = False
-    # Explicit migration route; the existing production selector remains default.
-    placement_engine: str = "legacy"
-    placement_selector: str = "temporal"
     # User-facing mode: CREATIVE (default) preserves all existing behaviour;
     # NORMAL forces fixed bottom-center-safe and body-only rendering.
     subtitle_mode: SubtitleMode | str = "creative"
@@ -933,7 +924,6 @@ class PipelineConfig:
     face_side_policy: str | None = None
 
     def __post_init__(self) -> None:
-        from .._3_creative.planning.creative_planning.provider import resolve_local_model, resolve_local_vision_model
         from .._3_creative.style.template_registry import TEMPLATE_CATALOG
         preset = getattr(self.caption_style_preset, "value", self.caption_style_preset)
         template = TEMPLATE_CATALOG.get(preset) if preset is not None else None
@@ -949,11 +939,9 @@ class PipelineConfig:
             check_overrides(template, self.caption_overrides)
         optional_face_side = bool(template and template.face_side_placement
                                   and template.reading_line_placement)
-        # Contextual planning (ai_creative) and the subject palette never run
-        # for an explicit template, so neither competes with face-side placement.
-        # A replayed CreativePlan still does: it carries its own placement.
+        # A replayed CreativePlan carries its own placement.
         competing_route = bool(
-            self.layout_position_is_manual or self.placement_engine != "legacy"
+            self.layout_position_is_manual
             or self.behind_subject
             or self.creative_plan or self.subtitle_mode == "normal")
         if self.face_side_policy is None:
@@ -970,26 +958,14 @@ class PipelineConfig:
                                  "a competing layout/material route")
             self.smart_placement = True
             self.smart_placement_is_manual = True
-        if self.caption_accent_color is not None:
-            if not isinstance(self.caption_accent_color, str) or not re.fullmatch(r"#[0-9a-fA-F]{6}", self.caption_accent_color):
-                raise ValueError("caption_accent_color must be #RRGGBB")
-            self.caption_accent_color = self.caption_accent_color.upper()
         if self.timed_words_path is not None and self.transcript_path is not None:
             raise ValueError("timed_words_path and transcript_path cannot be combined; "
                              "supplied timed words are the transcript")
-        if self.placement_engine not in {"legacy", "spatiotemporal"}:
-            raise ValueError("placement_engine must be legacy or spatiotemporal")
-        if self.placement_selector not in {"greedy", "temporal"}:
-            raise ValueError("placement_selector must be greedy or temporal")
         if self.platform is not None:
             from .._3_creative.style.platform_presets import PLATFORM_SAFE_AREAS
             self.platform = self.platform.lower()
             if self.platform not in PLATFORM_SAFE_AREAS:
                 raise ValueError(f"platform must be one of: {', '.join(PLATFORM_SAFE_AREAS)}")
-        self.creative_local_model = resolve_local_model(self.creative_local_model)
-        self.creative_local_vision_model = resolve_local_vision_model(self.creative_local_vision_model)
-        if not (self.ai_creative or self.ai_palette):
-            self.ai_vision = False
         if self.smart_placement_is_manual is None:
             if self.smart_placement is None:
                 self.smart_placement = False

@@ -54,7 +54,7 @@ class PodcastFormatTests(unittest.TestCase):
             root = Path(temp)
             (root / "input.mp4").touch()
             config = PipelineConfig(
-                ai_creative=False, input_video=root / "input.mp4",
+                input_video=root / "input.mp4",
                 output_video=root / "output.mp4",
                 style=StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC),
                 layout=LayoutConfig(),

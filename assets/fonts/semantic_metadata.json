@@ -11,18 +11,6 @@
     ],
     "cautions": "High contrast; avoid tiny sizes"
   },
-  "Alex Brush": {
-    "category": "script",
-    "tags": [
-      "romantic",
-      "elegant",
-      "flowing"
-    ],
-    "recommended_roles": [
-      "KEYWORD"
-    ],
-    "cautions": "Use short mixed-case phrases; long flourishes"
-  },
   "Allura": {
     "category": "script",
     "tags": [
@@ -47,18 +35,6 @@
       "KEYWORD"
     ],
     "cautions": "Dense display face; use restraint"
-  },
-  "Audiowide": {
-    "category": "display-sans",
-    "tags": [
-      "futuristic",
-      "electronic",
-      "gaming"
-    ],
-    "recommended_roles": [
-      "KEYWORD"
-    ],
-    "cautions": "Wide letterforms need space"
   },
   "Bangers": {
     "category": "comic-display",
@@ -107,30 +83,6 @@
       "KEYWORD"
     ],
     "cautions": "Uppercase display; wide block forms"
-  },
-  "Bungee Inline": {
-    "category": "inline-display",
-    "tags": [
-      "retro",
-      "decorative",
-      "poster"
-    ],
-    "recommended_roles": [
-      "KEYWORD"
-    ],
-    "cautions": "Inline details lose clarity at small sizes"
-  },
-  "Chewy": {
-    "category": "comic-display",
-    "tags": [
-      "friendly",
-      "playful",
-      "bouncy"
-    ],
-    "recommended_roles": [
-      "KEYWORD"
-    ],
-    "cautions": "Informal rounded display"
   },
   "Cinzel": {
     "category": "display-serif",
@@ -181,19 +133,6 @@
     ],
     "cautions": "Mixed case preferred; avoid dense long lines"
   },
-  "Exo 2": {
-    "category": "sans",
-    "tags": [
-      "technical",
-      "modern",
-      "energetic"
-    ],
-    "recommended_roles": [
-      "PRIMARY",
-      "KEYWORD"
-    ],
-    "cautions": "Thin weights need contrast and size"
-  },
   "Fraunces": {
     "category": "display-serif",
     "tags": [
@@ -206,19 +145,6 @@
       "KEYWORD"
     ],
     "cautions": "Optical and softness variants differ; choose deliberately"
-  },
-  "Fredoka": {
-    "category": "rounded-sans",
-    "tags": [
-      "friendly",
-      "playful",
-      "youthful"
-    ],
-    "recommended_roles": [
-      "PRIMARY",
-      "KEYWORD"
-    ],
-    "cautions": "Width variants affect line fit"
   },
   "Gaegu": {
     "category": "handwritten",
@@ -255,19 +181,6 @@
       "KEYWORD"
     ],
     "cautions": "Long swashes; use short mixed-case accents"
-  },
-  "Hachi Maru Pop": {
-    "category": "handwritten",
-    "tags": [
-      "cute",
-      "gentle",
-      "playful",
-      "japanese"
-    ],
-    "recommended_roles": [
-      "KEYWORD"
-    ],
-    "cautions": "Delicate monoline; avoid tiny sizes"
   },
   "IM Fell English": {
     "category": "old-style-serif",
@@ -359,19 +272,6 @@
     ],
     "cautions": "Connected script with heavy contrast; keep to short supporting words with a soft shadow"
   },
-  "Mochiy Pop One": {
-    "category": "rounded-sans",
-    "tags": [
-      "playful",
-      "friendly",
-      "japanese"
-    ],
-    "recommended_roles": [
-      "PRIMARY",
-      "KEYWORD"
-    ],
-    "cautions": "Broad rounded forms need space"
-  },
   "Montserrat": {
     "category": "geometric-sans",
     "tags": [
@@ -422,18 +322,6 @@
     ],
     "cautions": "Marker texture; informal accents"
   },
-  "Pinyon Script": {
-    "category": "script",
-    "tags": [
-      "formal",
-      "romantic",
-      "luxury"
-    ],
-    "recommended_roles": [
-      "KEYWORD"
-    ],
-    "cautions": "Long ascenders and flourishes; short mixed case"
-  },
   "Playfair Display": {
     "category": "serif",
     "tags": [
@@ -446,18 +334,6 @@
       "KEYWORD"
     ],
     "cautions": "High contrast; avoid thin small text"
-  },
-  "Rampart One": {
-    "category": "outline-display",
-    "tags": [
-      "playful",
-      "dimensional",
-      "japanese"
-    ],
-    "recommended_roles": [
-      "KEYWORD"
-    ],
-    "cautions": "Decorative outline; large short accents"
   },
   "Rubik Mono One": {
     "category": "mono-display",
@@ -496,31 +372,6 @@
       "KEYWORD"
     ],
     "cautions": "Neutral readable technical identity"
-  },
-  "Unbounded": {
-    "category": "geometric-sans",
-    "tags": [
-      "futuristic",
-      "bold",
-      "expansive"
-    ],
-    "recommended_roles": [
-      "KEYWORD"
-    ],
-    "cautions": "Very wide; reserve room"
-  },
-  "Yusei Magic": {
-    "category": "handwritten",
-    "tags": [
-      "warm",
-      "friendly",
-      "japanese"
-    ],
-    "recommended_roles": [
-      "PRIMARY",
-      "KEYWORD"
-    ],
-    "cautions": "Informal handwritten character"
   },
   "Barlow Condensed": {
     "category": "condensed-sans",

@@ -38,34 +38,19 @@ python -m scripts.diagnostics.template_smoke --output benchmarks/generated/templ
 python -m scripts.diagnostics.template_smoke --output benchmarks/generated/template-after --compare benchmarks/generated/template-before/snapshot.json --render
 ```
 
-Provider unit tests mock HTTP and never require cloud credentials. To check a
-live Gemini call, configure `GEMINI_API_KEY` or `GOOGLE_API_KEY` and run the
-template audit below without `--skip-gemini`.
-
-`python -m scripts.benchmark.benchmark_llm_providers` is an opt-in cloud
-emphasis probe. It compares the production text-only prominence selector,
-reports actual valid/failed requests, and exits nonzero for failures or malformed
-indices. Its five illustrative anchor lists are qualitative references;
-semantic accuracy and GPU memory are not measured.
-
 `python -m scripts.benchmark.benchmark_head_pose <video.mp4>` measures the
 production facing classifier's latency and direction distribution. It uses no
 second pose implementation and makes no ground-truth accuracy claim.
 
-`python -m scripts.diagnostics.test_all_templates_with_gemini --input <video.mp4>`
-captures actual pipeline diagnostics. NORMAL/manual templates must suppress
-contextual requests; a separate template-free case requires applied Gemini
-planning and records effective models, requests and cached responses. Use
-`--skip-gemini` for offline template verification. It covers Normal and
-`MANUAL_TEMPLATE_IDS` except the behind-the-person templates: a real run of those loads the SAM 2
-person matte, and template smoke covers them with a mocked matte. Export validation is not
-subjective visual acceptance.
+`python -m scripts.diagnostics.verify_worker_renders --video <video.mp4>` renders
+every template, look and user control through the JSON API and checks the
+refusals. Export validation is not subjective visual acceptance.
 `python -m scripts.diagnostics.verify_production_path --input <video.mp4>`
 records actual progress-stage intervals, without inventing separate timings for
 layers that share a stage, and checks the exported audio/video streams.
 
 The production benchmark runs the real pipeline and a CLI invocation. It requires
-local ASR/alignment/vision assets and local creative models when enabled. Report
+local ASR/alignment/vision assets. Report
 per-clip errors: process exit zero alone does not prove export success. Offline
 frame checks use fixed speech and the production compiler/layout/replay/compositor;
 they do not replace the full benchmark.

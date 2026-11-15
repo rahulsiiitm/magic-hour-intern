@@ -29,7 +29,7 @@ def derive_upper_person_region(person_map: Any) -> Any:
     so the protected region better reflects head/torso geometry.
 
     This is the single canonical implementation owned by Layer 1.
-    Layer 3 placement modules (placement.py, placement_policy.py,
+    Layer 3 placement modules (placement.py,
     podcast_placement.py) import this function rather than maintaining a
     local copy.
 

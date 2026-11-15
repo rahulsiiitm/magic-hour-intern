@@ -83,7 +83,7 @@ def resolve_pipeline_style(config: PipelineConfig) -> tuple[PipelineConfig, Styl
     resolved_style = config.style
     if (
         resolved_style.caption_style_mode is CaptionStyleMode.CLASSIC
-        and (config.ai_creative or config.creative_plan or config.ai_palette or config.caption_accent_color)
+        and config.creative_plan
     ):
         resolved_style = replace(resolved_style, caption_style_mode=CaptionStyleMode.DYNAMIC)
 
