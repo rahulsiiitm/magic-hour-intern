@@ -8,7 +8,7 @@ Templates recreated from VEED renders:
   sequence of one-word cards, lower case with their punctuation, in type on a
   coloured rectangle behind the speaker, each shown at once at its word's onset.
   ``BILLBOARD_CLASSIC`` (Billboard's ``classic`` look) keeps VEED's cards of one or two words (two when the
-  first is a short lead such as "and", "i'm", "of") and its wipe.
+  first is a short lead such as "and", "i'm", "of"), shown at once like Billboard.
 - ``skyline`` (``SKYLINE``), from VEED's second solo podcast render: no
   card; each block's last one or two words in huge lime condensed capitals
   behind the speaker, each rising into place at its own onset, under small
@@ -35,9 +35,7 @@ independent parts that a template selects (``CaptionTemplateSpec.background_card
   stays at ``anchor_ratio`` of the height. Portrait and landscape take their
   own cap and anchor (VEED's two renders); ``align`` centres the card or puts
   it at the left edge of that width;
-- ``CardMotion``: entry ("wipe": dark text first, then the rectangle wipes in
-  from its right edge with a quadratic ease-out while sliding into place;
-  "cut": card and text together; "settle": each big word appears at its own
+- ``CardMotion``: entry ("cut": card and text together; "settle": each big word appears at its own
   onset, settling into place as it fades in). Every card cuts out at its end;
 - ``LeadInText`` (optional): a group's opening words before the big type,
   small, in their own font above it and in front of the speaker, each from
@@ -129,17 +127,13 @@ class CardLayout:
 
 @dataclass(frozen=True)
 class CardMotion:
-    """Card entry: "wipe" (ghost text, then the rectangle wipes in), "cut",
-    "settle" (each word at its onset, offset ``settle_em`` from its place,
+    """Card entry: "cut" (card and words at once), "settle" (each word at its onset, offset ``settle_em`` from its place,
     positive below and negative above, moving into place with a cubic
     ease-out over ``settle_seconds``; fully opaque after ``fade_share`` of it)
     or "dim" (every word from the card's start at ``dim_opacity``, full once
     spoken)."""
 
-    kind: str = "wipe"
-    delay_seconds: float = .15
-    wipe_seconds: float = 4 / 30
-    slide_ratio: float = .058
+    kind: str = "cut"
     settle_seconds: float = .25
     settle_em: float = .6
     fade_share: float = .45
@@ -278,9 +272,9 @@ BILLBOARD = BackgroundCardStyle(
     motion=CardMotion(kind="cut"), adaptive=AdaptiveCards())
 
 # The original look, before the readability revisions: one- or two-word cards,
-# head-anchored, with VEED's delayed wipe.
-BILLBOARD_CLASSIC = replace(BILLBOARD, layout=replace(BILLBOARD.layout, max_words=2), motion=CardMotion(),
-                            adaptive=None)
+# head-anchored. Shown at once like Billboard (founder 2026-11-11: no wipe); VEED's
+# delayed wipe showed the dark words on the video before their card arrived.
+BILLBOARD_CLASSIC = replace(BILLBOARD, layout=replace(BILLBOARD.layout, max_words=2), adaptive=None)
 
 # VEED's lime words (solo podcast, 720x1280): Anton-like capitals left-aligned
 # at x 10.5-87%, ink top at 18.9% of the height, the tallest ("ME,") 20.4% of
@@ -898,25 +892,6 @@ def _card_line(path, size, text, tracking_em, word_space_em=None):
     return runs, bbox
 
 
-def wipe_rectangles(geometry: CardGeometry, video, fps: float, motion: CardMotion):
-    """(time offset from the wipe start, x0, x1) per output frame until the card is whole."""
-    x0, _, x1, _ = geometry.card
-    if motion.kind == "cut" or motion.wipe_seconds <= 0:
-        return [(0., x0, x1)]
-    width, slide = x1 - x0, video.width * motion.slide_ratio
-    frame = 1 / max(1., fps)
-    steps, t = [], 0.
-    while True:
-        # VEED's first visible wipe frame is a quarter through the ease.
-        u = min(1., (t + frame) / motion.wipe_seconds)
-        p = 1 - (1 - u) ** 2
-        right = round(x1 + (1 - p) * slide)
-        steps.append((t, max(0, right - round(p * width)), min(video.width, right)))
-        if u >= 1:
-            return steps
-        t += frame
-
-
 def _type_band(card: BackgroundCardStyle, size: int) -> tuple[float, float]:
     """(top, bottom) of the type's fixed band: capitals to descenders, whatever the letters."""
     _, bbox = _card_line(card_font_path(card), size, "Hgp", card.tracking_em)
@@ -1260,18 +1235,10 @@ def _fade_out_frames(choice, count, fps, card: BackgroundCardStyle):
     return segments
 
 
-def _card_frames(choice, geometry, video, fps, motion: CardMotion):
-    """(start, end, card x-range or None) segments: ghost, wipe frames, whole card."""
-    delay = motion.delay_seconds if motion.kind == "wipe" else 0.
-    wipe_start = min(choice.end, choice.start + delay)
-    segments = [(choice.start, wipe_start, None)]
-    for offset, x0, x1 in wipe_rectangles(geometry, video, fps, motion):
-        t = wipe_start + offset
-        if t >= choice.end:
-            break
-        segments.append((t, None, (x0, x1)))
-    bounds = [s[0] for s in segments[1:]] + [choice.end]
-    return [(a, b, rect) for (a, _, rect), b in zip(segments, bounds) if b - a > 1e-6]
+def _card_frames(choice, geometry):
+    """(start, end, card x-range): the whole card for the card's whole interval."""
+    x0, _, x1, _ = geometry.card
+    return [(choice.start, choice.end, (x0, x1))] if choice.end - choice.start > 1e-6 else []
 
 
 def _splice_cards(states, cards, card, style, video, fps):
@@ -1290,7 +1257,7 @@ def _splice_cards(states, cards, card, style, video, fps):
         frames = {id(choice): _fade_out_frames(choice, len(geometry.words), fps, card)
                   for choice, geometry, _ in cards}
     else:
-        frames = {id(choice): [(*seg, None) for seg in _card_frames(choice, geometry, video, fps, card.motion)]
+        frames = {id(choice): [(*seg, None) for seg in _card_frames(choice, geometry)]
                   for choice, geometry, _ in cards}
     cuts_all = sorted({t for segs in frames.values() for a, b, _, _ in segs for t in (a, b)})
     result = []
@@ -1330,7 +1297,7 @@ def _splice_cards(states, cards, card, style, video, fps):
                 continue
             rect, shown = next(((r, v) for a, b, r, v in frames[id(choice)] if a - 1e-6 <= state.start < b - 1e-6),
                                (None, None))
-            # shown None: every word in place (wipe and cut entries).
+            # shown None: every word in place (cut entries).
             keep = range(len(all_words)) if shown is None else sorted(shown)
             words = [all_words[k] if shown is None or shown[k] == (1., 0)
                      else replace(all_words[k], opacity=shown[k][0], y_offset=shown[k][1]) for k in keep]

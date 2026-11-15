@@ -17,7 +17,7 @@ language model designs captions. See
 | `glow_script` | VEED glow + script word recreation: white Inter Bold line with black halo bloom and legible Dancing Script Bold hero word | Final: revision 2 Dancing Script typography accepted and finalized |
 | `pastor` | Passion One Black headlines on about one block in three, in the character/scene accent with yellow fallback, over white support; spoken-onset fades | Final: revision 7 sets headlines in Passion One Black (OFL) in place of the unlicensed Gill Sans (2026-11-13) on revision 6, which keeps one home position across cuts (founder 2026-11-11) on revision 5 (2026-10-30) with Sara's character/scene accents (2026-10-31) |
 | `overdrive` | Motorbike POV edit recreation: one Druk Wide capital word at a time, difference-blended with no shadow, hard cuts; intense words fill the frame in translucent Anton capitals, red for the heaviest | Final: revision 1 (2026-11-03; Druk Wide license pending), accepted after review on four new clips (2026-11-04) |
-| `billboard` | VEED lime card recreation: every caption on one-word lime cards behind the speaker, shown with no wipe, placed opposite them per block, no subtitle line. Look `classic`: the original one- or two-word head-anchored cards with VEED's delayed wipe | Final: revision 4 one word per card, no wipe (founder review 2026-11-11), on revision 3's person-aware placement; `classic` was the Billboard Classic draft template until 2026-11-12 |
+| `billboard` | VEED lime card recreation: every caption on one-word lime cards behind the speaker, shown with no wipe, placed opposite them per block, no subtitle line. Look `classic`: the original one- or two-word head-anchored cards, also shown with no wipe | Final: revision 4 one word per card, no wipe (founder review 2026-11-11), on revision 3's person-aware placement; revision 5 (2026-11-15) removes the wipe from `classic` too; `classic` was the Billboard Classic draft template until 2026-11-12 |
 | `skyline` | VEED lime words recreation: each block's last word(s) in huge lime capitals behind the speaker, rising out from behind their head, under small white handwritten lead-in words; no card | Final for action/B-roll footage (founder, 2026-11-05); revision 3 makes the big words much bigger (founder 2026-11-11); not yet fit for clips with on-screen slides or graphics, which its words can cover |
 | `horizon` | VEED pale-yellow serif recreation: each group's first word or two in big Gloock hanging from the picture's top edge (into the letterbox bar above it) behind the people in the shot, the rest in small Gloock centred under the picture | Final (Rahul's lineup, 2026-11-06); founder review against the VEED export pending |
 | `swatch` | Original design: ransom-note letters, each cut from a different magazine (mixed faces, cases and paper scraps), centred rows beside the face; looks `magazine` (default), `chaotic`, `swatch-colours` | Final: revision 2 ransom-note letters (founder 2026-11-11; Rahul picked the "magazine" mockup) |
@@ -1030,8 +1030,8 @@ Owner module: `style/keyword_card_treatments.py`; preset `BILLBOARD`; `--caption
 - Configuration, not code paths: `CaptionTemplateSpec.background_card` holds a
   `BackgroundCardStyle`: font (`font_key`, `tracking_em`, `text_case`) and
   colours (`card_color` None draws no card); `CardLayout` geometry (`align`
-  centre or left, optional `word_space_em`); `CardMotion` entry (`wipe`, `cut`
-  or `blur`); an optional `LeadInText`; and the matte backend. A new
+  centre or left, optional `word_space_em`); `CardMotion` entry (`cut`, `settle`
+  or `dim`); an optional `LeadInText`; and the matte backend. A new
   behind-the-person style is a new `BackgroundCardStyle` (`skyline` below).
 - `BILLBOARD` geometry: lime `#95FE1A` rectangle, text `#161616` Inter Medium
   Italic at -0.07 em tracking (VEED's letters nearly touch; the space between
@@ -1104,7 +1104,10 @@ frame-aligned VEED export; evidence under `benchmarks/generated/<date>/lime-*`
 
 Billboard's `classic` look (`TemplateLook` with card treatment
 `BILLBOARD_CLASSIC`) is Billboard without `adaptive`, with VEED's one- or
-two-word cards and the default `CardMotion` delayed wipe: the original look.
+two-word cards, head-anchored. Since revision 5 it appears at once like
+Billboard (`cut`; founder 2026-11-11: no wipe). VEED's delayed wipe showed
+the dark words on the video before their card arrived, unreadable on dark
+footage; plans sealed with the wipe still replay it.
 It was the separate `billboard_classic` draft template until 2026-11-12;
 plans sealed under that id still replay (their states are sealed).
 
