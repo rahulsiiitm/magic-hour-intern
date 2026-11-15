@@ -2,16 +2,13 @@
 
 ## Conversation and speaker state
 
-The current Magic Hour path has caption timing, visual evidence, placement
-decisions, and occupancy/person observations, but no explicit diarized
-`speaker_id` on `Word`, `Caption`, or `CreativeCaption`. Face/person evidence
-is geometric and frame-local/track-local rather than a durable speaker identity.
-
-The smallest future signal is a diarization label aligned to caption spans,
-optionally joined to a stable face/person track when visible. Later policy can
-map a speaker label to a preferred observed subject region or relation without
-hardcoding left/right positions. This benchmark records the limitation and
-does not infer identity.
+Words carry a `speaker_id`: supplied labels, or local voice labels
+(`_2_speech/speaker_voices.py`, WeSpeaker) when none are supplied. Caption
+blocks end at speaker turns, and character colours join a voice to an
+on-screen character where the evidence agrees ([TEMPLATES.md](../../../docs/TEMPLATES.md#sara-tscaps-reference-recreation)).
+Face/person evidence itself stays geometric and frame-local/track-local.
+This benchmark records speaker evidence as reported and does not infer
+identity from appearance.
 
 ## Emphasis inspection
 

@@ -129,7 +129,29 @@ carries `status` (`ok`, `failed`, `cancelled`, `timed_out`) and, on failure,
 | `TIMEOUT`, `CANCELLED` | The job hit `timeout_seconds` or was cancelled |
 | `RENDER_FAILED` | The engine failed; the message carries its error |
 
-A successful result gives the paths of the video, `.srt` and sealed
+A successful result, here a Spotlight render with a pill colour (real output, paths shortened):
+
+```json
+{"schema": "render-result.v1",
+ "status": "ok",
+ "engine_version": "0.1.0",
+ "output_video": "/jobs/123/out.mp4",
+ "srt": "/jobs/123/out.srt",
+ "plan": "/jobs/123/out.creative-plan.json",
+ "template": "spotlight",
+ "look": null,
+ "overrides": {"highlight_color": "#FF2D55"},
+ "video_seconds": 10.385,
+ "elapsed_seconds": 13.365,
+ "words": 34,
+ "speech_without_words": [],
+ "quality": {"passed": true, "outside_frame": [], "unshown_words": []},
+ "reused": ["speech", "analysis"],
+ "warnings": [],
+ "error": null}
+```
+
+It gives the paths of the video, `.srt` and sealed
 `.creative-plan.json`, the video length, the number of captioned words, and
 `speech_without_words` (detected speech no caption covers) with matching
 `warnings`, including a speech model that fell back from CUDA to CPU, and
@@ -510,7 +532,9 @@ These need HQ's code before an adapter is written; nothing here is implemented.
    limits and cancellation; HQ still needs to choose its job timeout, worker
    concurrency per GPU and retry policy.
 6. **Template exposure.** HQ chooses which templates to expose. Base designs
-   are accepted, including Sara revision 4 color attribution (2026-10-29).
+   are accepted, including Sara's colour attribution (revision 5). Awaiting
+   founder review: Spotlight revision 2, Redline revision 9 (character colours
+   only) and Billboard revision 5 (no wipe on the `classic` look).
    Overdrive needs a Druk Wide licence (Commercial Type) before an installed
    wheel can offer it (a checkout carries the font). Commercial Type's EULA
    names no server or video licence and bars use with AI services, so ask
