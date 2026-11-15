@@ -323,8 +323,8 @@ Prefer isolation for large/risky experiments or overlapping work.
 Do not create branches for trivial changes.
 Inspect uncommitted work before switching; never strand, overwrite or silently
 move user changes. Confirm the actual starting ref rather than guessing.
-Branch names MUST describe intent. Use the configured codex/ prefix unless the
-user specifies another name, e.g. codex/fix-placement-safety.
+Branch names MUST describe intent, with no tool prefix unless the user asks for
+one, e.g. fix-placement-safety.
 Retire task-owned temporary worktrees only after preserving required results;
 do not remove user-owned checkouts.
 

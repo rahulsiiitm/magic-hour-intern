@@ -38,14 +38,16 @@ and replay. The CLI and Python API use the same production pipeline.
 
 ## Measured Results
 
-Current evidence for the handover state (14 November 2026, Windows, Python 3.12,
-RTX 3050 Laptop GPU, 4 GB):
+Current evidence for the handover state (15 November 2026, `main` after PRs
+#123-#125; Windows, Python 3.12, RTX 3050 Laptop GPU, 4 GB):
 
 | Check | Result | Scope |
 |---|---|---|
-| Full test suite | **2,049 passed · 226 subtests passed** | Handover cleanup ([PR #123](https://github.com/rahulsiiitm/magic-hour-intern/pull/123)) |
-| Worker acceptance | **37 / 37 passed** | `verify_worker_renders` on `solo_podcast_short`: every template, look, user control and refusal through the JSON API |
-| Cleanup equivalence | **Frame-identical** | Redline, Sara and Pastor (249 frames each) and Sara on the Kiki trailer with six character and scene colours (1,191 frames), before and after the cleanup |
+| Full test suite | **2,049 passed · 226 subtests passed** | `python -m pytest -q` |
+| Worker acceptance | **37 / 37 passed** on a portrait and on a landscape clip | `verify_worker_renders`: every template, look, user control and refusal through the JSON API |
+| Settings matrix | **214 cases pass** | Every template and look in both orientations; every allowed control alone and combined; all 18 fonts; every refusal; TikTok, Reels and Shorts safe areas; SRT export; supplied word timings |
+| Stability | **Frame-identical** | All 13 templates and their looks re-rendered from scratch with caches off, and replayed from their saved plans |
+| Restyle | **2-8x faster** | A second style on the same video reuses speech and analysis: 9-24 s instead of 26-46 s for caption templates, about 20 s instead of 129-166 s for behind-the-speaker templates (10 s clip) |
 
 Speed, memory and long-video limits are measured in
 [sizing and limits](docs/INTEGRATION.md#sizing-and-limits); per-template
@@ -97,7 +99,8 @@ See [architecture and replay](docs/ARCHITECTURE.md) for ownership and execution 
 ## Templates
 
 Normal mode provides conventional safe-area subtitles. Creative mode uses one
-explicitly selected template; contextual model calls do not replace its design.
+explicitly selected template, which owns its typography, colour, placement and
+motion; no language model designs captions.
 
 | Template | Design |
 |---|---|
@@ -134,8 +137,9 @@ Each still is one frame of a production CLI render of a dedicated
 | ![Ezra on a portrait podcast](docs/images/template_ezra.jpg) | ![Pastor on a portrait product unboxing](docs/images/template_pastor.jpg) |
 | **Ezra**: left-aligned Fraunces with one isolated big word (`solo_podcast_short`, 9.6 s) | **Pastor**: a yellow headline over white support (`asus_product_tech`, 23.6 s) |
 
-Twelve templates are final and Eclipse is a draft. Spotlight and Redline
-revision 9 (character colours only) await founder review. Source credits,
+Twelve templates are final and Eclipse is a draft. Awaiting founder review:
+Spotlight (revision 2), Redline revision 9 (character colours only) and
+Billboard revision 5 (no wipe on the `classic` look). Source credits,
 revisions and limitations live in [the template guide](docs/TEMPLATES.md).
 
 ## Quick Start
@@ -173,7 +177,15 @@ python -m magic_hour_subtitles input.mp4 -o sara.mp4 --caption-style-preset sara
 
 # Render an existing plan without running inference again
 python -m magic_hour_subtitles input.mp4 -o replay.mp4 --creative-plan sara.creative-plan.json
+
+# A template's look, and the user's font, colours and border
+python -m magic_hour_subtitles input.mp4 -o swatch.mp4 --caption-style-preset swatch --template-variant chaotic
+python -m magic_hour_subtitles input.mp4 -o spotlight.mp4 --caption-style-preset spotlight --override-font anton --override-text-color "#FFE14D" --override-highlight-color "#E5262B" --override-border-color "#000000"
 ```
+
+Each template allows only the controls that fit its design; `api catalog`
+lists them per template, and [user overrides](docs/TEMPLATES.md#user-overrides)
+explains each one.
 
 Renders never download weights. Without the character-colour models (CLIP,
 WeSpeaker) Sara, Redline and Pastor fall back to fewer colours, which `check`

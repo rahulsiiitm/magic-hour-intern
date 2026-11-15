@@ -7,13 +7,11 @@ layout, rendering, or CreativePlan behavior.
 ## Layout
 
 ```text
-benchmarks/competitor_caption_benchmark/
-  manifest.json
-  README.md
-  reports/       # generated, ignored
-  comparisons/   # generated, ignored
-benchmarks/competitor_outputs/
-  <vendor>/<clip-id>.mp4
+benchmarks/manifests/competitor/captions.json   # the clip set
+benchmarks/competitor/README.md                 # this guide
+benchmarks/generated/competitor/reports/        # generated, ignored
+benchmarks/generated/competitor/comparisons/    # generated, ignored
+benchmarks/competitor_outputs/<vendor>/<clip-id>.mp4
 ```
 
 The manifest currently selects six canonical clips from `assets/inputs/`.
@@ -31,19 +29,19 @@ No vendor name is hardcoded in the framework.
 
 ```powershell
 # Validate the manifest and print the exact source set.
-python scripts/evaluate_competitor_captions.py --list
+python -m scripts.benchmark.evaluate_competitor_captions --list
 
 # Generate Magic Hour evaluation output and diagnostics.
-python scripts/evaluate_competitor_captions.py --run-magic-hour
+python -m scripts.benchmark.evaluate_competitor_captions --run-magic-hour
 
 # Build available Original | Magic Hour | vendor comparisons.
-python scripts/evaluate_competitor_captions.py --compare
+python -m scripts.benchmark.evaluate_competitor_captions --compare
 
 # Generate review contact sheets and placement evidence images.
-python scripts/evaluate_competitor_captions.py --review
+python -m scripts.benchmark.evaluate_competitor_captions --review
 
 # Run all evaluation stages.
-python scripts/evaluate_competitor_captions.py --all
+python -m scripts.benchmark.evaluate_competitor_captions --all
 ```
 
 Generated reports include per-clip media metadata, duration differences,
