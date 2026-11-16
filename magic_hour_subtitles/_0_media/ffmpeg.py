@@ -327,8 +327,10 @@ def exact_frame_rate(fps: float | Fraction) -> Fraction:
 
 
 def _parse_rotation(stderr: str) -> float:
+    # FFmpeg 7 prints "displaymatrix: rotation of ..."; FFmpeg 8+ prints
+    # "Display Matrix: rotation of ...". Bundled builds differ by platform.
     display_matrix = re.search(
-        r"^\s*displaymatrix:\s*rotation of\s+(-?\d+(?:\.\d+)?)\s+degrees",
+        r"^\s*display\s*matrix:\s*rotation of\s+(-?\d+(?:\.\d+)?)\s+degrees",
         stderr,
         flags=re.IGNORECASE | re.MULTILINE,
     )

@@ -36,6 +36,8 @@ def test_size_rate_duration_and_rotation_come_from_the_stream_not_names_or_title
     assert ffmpeg._parse_duration(PROBE) == 2.0
     assert ffmpeg._parse_rotation(PROBE) == 0.0
     assert ffmpeg._parse_rotation(PROBE + "      displaymatrix: rotation of -90.00 degrees\n") == -90.0
+    # FFmpeg 8+ spelling (the Linux build bundled by current imageio-ffmpeg).
+    assert ffmpeg._parse_rotation(PROBE + "      Display Matrix: rotation of 90.00 degrees\n") == 90.0
     with pytest.raises(ValueError, match="video stream"):
         ffmpeg._video_stream_line("Stream #0:0: Audio: mp3, 44100 Hz")
 
