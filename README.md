@@ -109,6 +109,17 @@ Renders never download weights. `check` reports each template as `ready`,
 `degraded` (fewer colours without the optional colour models) or `unavailable`,
 with the reason.
 
+**Linux GPU speech:** faster-whisper needs the CUDA 12 cuBLAS and cuDNN 9
+libraries, which current torch builds (CUDA 13) do not provide. Without them,
+speech falls back to CPU and the render result warns
+`Speech ran on cpu instead of cuda`. Install them and expose them before running:
+
+```bash
+python -m pip install nvidia-cublas-cu12 "nvidia-cudnn-cu12==9.*"
+SP=$(python -c "import site; print(site.getsitepackages()[0])")
+export LD_LIBRARY_PATH=$SP/nvidia/cublas/lib:$SP/nvidia/cudnn/lib:$LD_LIBRARY_PATH
+```
+
 ## Usage
 
 ### Command line
