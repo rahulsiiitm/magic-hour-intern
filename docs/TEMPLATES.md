@@ -438,7 +438,8 @@ cosine similarity (merge at .45). Shorter speech joins a voice only at .55
 similarity and a .08 lead over the next voice; an uncertain stretch between
 two stretches of the same voice takes that voice only when both adjacent gaps
 are at most .3 s and the segment acoustically matches that voice. A voice
-heard under 2 s in total is dropped. Words get
+heard under 2 s in total is dropped. Lyrics are not labelled (one singer
+under music became many voices; see [architecture](ARCHITECTURE.md)). Words get
 `speaker_id` "voice-1", "voice-2", ...; supplied labels are kept. Blocks then
 end at every known speaker turn, including a turn separated by unknown
 words. Caption merging and phrase repair preserve those boundaries. A block
