@@ -440,6 +440,24 @@ def test_primary_phrase_crossing_recovery_window_edge_keeps_words_before_it():
     assert [w.text for w in _merge_recovery_words(primary, [], recovery)] == texts[7:]
 
 
+def test_recovery_omission_inside_a_long_lyric_phrase_keeps_the_primary_words():
+    # Kaiju No. 8 ending ("Nobody", OneRepublic): unpunctuated lyrics make one
+    # 150-word primary phrase, every 30 s window goes to recovery, and the
+    # recovery decode hears nothing from 29.8 s to 61.5 s. That hole is an
+    # omission, not a no-speech verdict: its primary words stay.
+    texts = [f"w{i}" for i in range(70)]
+    # Back-to-back sung words: no pause splits the phrase.
+    primary = [_word(t, i * 1., i * 1. + .9) for i, t in enumerate(texts)]
+    heard = [*range(0, 30), *range(62, 70)]
+    recovery = [_word(texts[i], i * 1. + .05, i * 1. + .85) for i in heard]
+    windows = ((0., 30.), (30., 60.), (60., 90.))
+    merged = _merge_recovery_words(primary, [], recovery, windows=windows)
+    assert [w.text for w in merged] == texts
+    # Words next to recovered speech are still the recovery's, never doubled.
+    assert merged[29] is not primary[29] and merged[62] is not primary[62]
+    assert merged[31] is primary[31] and merged[60] is primary[60]
+
+
 def test_recovery_in_gap_between_primary_phrases_preserves_both():
     primary = [_word('First.', 1., 1.2), _word('Second.', 3., 3.2)]
     recovery = [_word('Between.', 2., 2.2)]

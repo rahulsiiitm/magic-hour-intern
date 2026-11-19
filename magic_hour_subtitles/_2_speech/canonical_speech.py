@@ -215,6 +215,18 @@ def _unsupported_word_indices(words: list[Word]) -> set[int]:
     return rejected
 
 
+# A gap of at least this many seconds between recovered words is a recovery
+# omission: primary words inside it are kept. Shorter gaps are pauses within
+# the recovery's own phrasing, so primary words never interleave with it.
+RECOVERY_OMISSION_SECONDS = 2.
+
+
+def _in_omission(word: Word, heard: list[Word]) -> bool:
+    before = max((o.end for o in heard if o.end <= word.start), default=-math.inf)
+    after = min((o.start for o in heard if o.start >= word.end), default=math.inf)
+    return after - before >= RECOVERY_OMISSION_SECONDS
+
+
 def _merge_recovery_words(primary: list[Word], corroboration: list[Word],
                           recovery: list[Word],
                           rejected_spans: tuple[tuple[float, float], ...] = (),
@@ -229,7 +241,11 @@ def _merge_recovery_words(primary: list[Word], corroboration: list[Word],
     exception: overlapping words cannot return, but the rest of a phrase stays.
     Recovery decodes only its ``windows``: a primary phrase crossing a window
     edge keeps its words outside every window ("Both fighting a losing battle
-    against the" before a 30 s block that starts mid-sentence).
+    against the" before a 30 s block that starts mid-sentence). Inside a
+    window, a primary word in a gap of at least ``RECOVERY_OMISSION_SECONDS``
+    between recovered words is in a recovery omission and stays too: sung
+    lyrics with no punctuation or pause form one long phrase, and the recovery
+    decoder can skip half a minute of it (Kaiju No. 8 ending, 29.8-61.5 s).
     A recovered word that is the primary's word at the same occurrence keeps
     the primary's punctuation and case: the recovery decode is unpunctuated,
     and sentence and clause boundaries drive caption grouping.
@@ -267,8 +283,9 @@ def _merge_recovery_words(primary: list[Word], corroboration: list[Word],
             result.extend(utterance)
         elif windows:
             unheard = [w for w in utterance
-                       if not any(start <= w.start < end for start, end in windows)
-                       and not any(r.start < w.end and r.end > w.start for r in result)]
+                       if not any(r.start < w.end and r.end > w.start for r in result)
+                       and (not any(start <= w.start < end for start, end in windows)
+                            or _in_omission(w, result))]
             result.extend(unheard)
     return sorted(result, key=lambda w: w.start)
 
