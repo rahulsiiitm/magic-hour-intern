@@ -266,6 +266,9 @@ class _PipelineRun:
     occupancy_detection_seconds: float = 0.0
     vision_cache_hit: bool = False
     speech_cache_hit: bool = False
+    # Sung or recited lines (transcript_normalizer.is_lyric_transcript),
+    # decided once before lyric punctuation is added.
+    lyric_transcript: bool = False
     final_checks: dict | None = None
     analysis_cache_diagnostics: dict = field(default_factory=_initial_analysis_cache_diagnostics)
     # Soundtrack (decoded at most once, on demand; see audio_source).
@@ -764,8 +767,9 @@ def _capitalize_opening_word(run: _PipelineRun) -> None:
     words = run.words
     if (run.language.lower().startswith("en")
             and run.config.timed_words_path is None and run.config.transcript_path is None):
-        from magic_hour_subtitles._2_speech.transcript_normalizer import (normalize_sentence_case,
-                                                                          punctuate_lyric_lines)
+        from magic_hour_subtitles._2_speech.transcript_normalizer import (
+            is_lyric_transcript, normalize_sentence_case, punctuate_lyric_lines)
+        run.lyric_transcript = is_lyric_transcript(words)
         words = normalize_sentence_case(punctuate_lyric_lines(words))
         run.words = words
     if run.style_behavior.progressive_reveal and words:
@@ -1053,9 +1057,15 @@ def _segment_captions(run: _PipelineRun) -> None:
     template_selection = run.template_selection
     if (template_selection is not None and template_selection.template.character_colors
             and run.words and all(w.speaker_id is None for w in run.words)):
-        # Voice labels: blocks then split at speaker turns, and the scene
-        # accent can follow the speaker. Supplied labels stay authoritative.
-        run.words = _label_speaker_voices(run, run.words)
+        if run.lyric_transcript:
+            # Under music the voice model splits one singer into many voices
+            # (8 on the Kaiju No. 8 ending, 7 on Coco's "Remember Me", every
+            # turn mid-line), and each turn would cut a sung line.
+            run.creative_diagnostics["speaker_voices"] = dict(status="skipped: lyrics")
+        else:
+            # Voice labels: blocks then split at speaker turns, and the scene
+            # accent can follow the speaker. Supplied labels stay authoritative.
+            run.words = _label_speaker_voices(run, run.words)
     words = run.words
     if run.visual_evidence_required:
         _ensure_analysis_bundle(run)

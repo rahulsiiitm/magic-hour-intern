@@ -303,6 +303,30 @@ def test_unpunctuated_lyrics_end_each_capitalized_line():
     assert [(w.start, w.end) for w in punctuate_lyric_lines(words)] == [(w.start, w.end) for w in words]
 
 
+def test_partly_punctuated_lyrics_still_end_each_capitalized_line():
+    # Kaiju No. 8 ending ("Nobody", OneRepublic): chant commas and one
+    # hallucinated sentence put it over the punctuation share of the first
+    # gate, but everyday words still open unpunctuated lines.
+    from magic_hour_subtitles._2_speech.transcript_normalizer import is_lyric_transcript, punctuate_lyric_lines
+    text = ("Nobody got you the way I do Whatever demons you're fighting through "
+            "When you need somebody to turn to Nobody, nobody, nobody Got you the way I do "
+            "We'll be right back.").split()
+    words = [Word(t, i * .3, i * .3 + .25) for i, t in enumerate(text)]
+    assert is_lyric_transcript(words)
+    result = " ".join(w.text for w in punctuate_lyric_lines(words))
+    assert result == ("Nobody got you the way I do. Whatever demons you're fighting through. "
+                      "When you need somebody to turn to. Nobody, nobody, nobody. Got you the way I do. "
+                      "We'll be right back.")
+
+
+def test_names_in_lightly_punctuated_speech_are_not_lyric_lines():
+    from magic_hour_subtitles._2_speech.transcript_normalizer import is_lyric_transcript
+    text = ("So I met Tom and Jerry at Netflix in London on Monday and we talked about Apple "
+            "and Google for an hour, then we went to Paris with Emma and the On Purpose team.").split()
+    words = [Word(t, i * .3, i * .3 + .25) for i, t in enumerate(text)]
+    assert not is_lyric_transcript(words)
+
+
 def test_punctuated_speech_is_not_treated_as_lyrics():
     from magic_hour_subtitles._2_speech.transcript_normalizer import punctuate_lyric_lines
     text = ("If things don't work out, you can always come home. And come back a failure? "

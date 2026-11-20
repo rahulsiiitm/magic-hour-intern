@@ -208,9 +208,10 @@ class LeadInText:
 class AdaptiveCards:
     """Readable, steady cards: placement that answers the people in the shot.
 
-    In landscape every card sits on one top line at one size per block,
-    opposite a single person (centred for none or several) and reaching about
-    one letter into them, so the person cuts the card without hiding its words.
+    In landscape every card sits on one top line at one size and one lane per
+    shot, opposite a single person (centred for none or several) and reaching
+    about one letter into them, so the person cuts the card without hiding its
+    words.
     In portrait a card takes up to two lines above the head, its bottom just
     behind the hair."""
 
@@ -221,8 +222,6 @@ class AdaptiveCards:
     occupied_share: float = .15  # a column belongs to a person above this cover of the card's band
     min_person_width_ratio: float = .04
     edge_margin_ratio: float = .02
-    deadband_ratio: float = .06  # a person this near the middle keeps the shot's side
-    steady_ratio: float = .03  # a person's edge moving less than this leaves the card alone
     min_side_room_ratio: float = .25  # less space than this beside the person: centre instead
     cut_letters: float = .75  # how far the card reaches into the person, in average letter widths
 
@@ -940,6 +939,9 @@ def _people_in_band(start, end, video, analyses, adaptive: AdaptiveCards) -> tup
             float(np.median(lefts)), float(np.median(rights)))
 
 
+_ALPHABET = "abcdefghijklmnopqrstuvwxyz"
+
+
 @dataclass(frozen=True)
 class _CardLane:
     side: str  # "left", "right" or "centre"
@@ -947,39 +949,40 @@ class _CardLane:
     room: float  # px the card may span
 
 
-def _card_lanes(choices, video, analyses, card: BackgroundCardStyle) -> dict[int, _CardLane]:
-    """Per block, the card opposite one person and centred otherwise.
+def _block_shots(choices, analyses) -> dict[int, int]:
+    """Each block's shot: the number of analysed cuts at or before its start."""
+    starts: dict[int, float] = {}
+    for choice in choices:
+        starts[choice.caption_index] = min(starts.get(choice.caption_index, choice.start), choice.start)
+    return {index: sum(a.scene_cut and a.timestamp <= start + 1e-6 for a in analyses)
+            for index, start in starts.items()}
 
-    A person near the middle keeps the shot's current side, and a small
-    change of their edge keeps the card where it is."""
+
+def _card_lanes(choices, video, analyses, card: BackgroundCardStyle,
+                shots: dict[int, int]) -> dict[int, _CardLane]:
+    """Per shot, one lane for all its blocks: opposite one person, else centred.
+
+    Founder review 2026-11-17: a card may move at a cut, never within a shot,
+    so the people are measured over the whole shot's caption time."""
     adaptive = card.adaptive
     centred = _CardLane("centre", video.width / 2, video.width * card.layout.max_width_ratio)
-    blocks: dict[int, list[float]] = {}
+    spans: dict[int, list[float]] = {}
     for choice in choices:
-        block = blocks.setdefault(choice.caption_index, [choice.start, choice.end])
-        block[1] = max(block[1], choice.end)
-    lanes, previous, previous_shot = {}, centred, None
-    for index, (start, end) in sorted(blocks.items()):
+        span = spans.setdefault(shots[choice.caption_index], [choice.start, choice.end])
+        span[0], span[1] = min(span[0], choice.start), max(span[1], choice.end)
+    shot_lanes = {}
+    for shot, (start, end) in spans.items():
         lane = centred
-        shot = sum(a.scene_cut and a.timestamp <= start + 1e-6 for a in analyses)
         people, left, right = _people_in_band(start, end, video, analyses, adaptive) if analyses else (0, 0., 0.)
         if people == 1:
-            same_shot = shot == previous_shot and previous.side != "centre"
-            middle = (left + right) / 2
-            if same_shot and abs(middle - video.width / 2) < adaptive.deadband_ratio * video.width:
-                side = previous.side
-            else:
-                side = "left" if middle >= video.width / 2 else "right"
+            side = "left" if (left + right) / 2 >= video.width / 2 else "right"
             edge = left if side == "left" else right
-            if same_shot and side == previous.side and abs(edge - previous.edge) < adaptive.steady_ratio * video.width:
-                edge = previous.edge
             margin = adaptive.edge_margin_ratio * video.width
             room = edge - margin if side == "left" else video.width - margin - edge
             if room >= adaptive.min_side_room_ratio * video.width:
                 lane = _CardLane(side, edge, min(room, centred.room))
-        lanes[index] = lane
-        previous, previous_shot = lane, shot
-    return lanes
+        shot_lanes[shot] = lane
+    return {index: shot_lanes[shot] for index, shot in shots.items()}
 
 
 def _landscape_card(text, video, card: BackgroundCardStyle, size: int, lane: _CardLane) -> CardGeometry:
@@ -989,7 +992,10 @@ def _landscape_card(text, video, card: BackgroundCardStyle, size: int, lane: _Ca
     top, bottom = _type_band(card, size)
     pad = ceil(size * card.layout.pad_x_em)
     width = round(bbox[2] - bbox[0]) + 2 * pad
-    cut = adaptive.cut_letters * (bbox[2] - bbox[0]) / max(1, len(text.replace(" ", "")))
+    # The average letter of the alphabet, not of this word, so a lane's
+    # anchored edge stays put from word to word within a shot.
+    _, alphabet = _card_line(card_font_path(card), size, _ALPHABET, card.tracking_em)
+    cut = adaptive.cut_letters * (alphabet[2] - alphabet[0]) / len(_ALPHABET)
     x0 = (round(lane.edge + cut) - width if lane.side == "left"
           else round(lane.edge - cut) if lane.side == "right"
           else round((video.width - width) / 2))
@@ -1028,15 +1034,17 @@ def _adapted_cards(choices, video, analyses, card: BackgroundCardStyle):
     analyses = sorted(analyses, key=lambda a: a.timestamp)
     if video.height > video.width:
         return choices, (lambda choice, head_top: _portrait_card(choice.text, video, card, head_top)), {}
-    lanes = _card_lanes(choices, video, analyses, card)
+    shots = _block_shots(choices, analyses)
+    lanes = _card_lanes(choices, video, analyses, card, shots)
     sizes: dict[int, int] = {}
-    for choice in choices:  # every card of a block shares its smallest size
+    for choice in choices:  # every card of a shot shares its smallest size
+        shot = shots[choice.caption_index]
         own = _landscape_size(choice.text, video, card, lanes[choice.caption_index].room)
-        sizes[choice.caption_index] = min(sizes.get(choice.caption_index, own), own)
+        sizes[shot] = min(sizes.get(shot, own), own)
     floor = max(8, round(adaptive.min_font_height_ratio * video.height))
 
     def place(choice, _):
-        return _landscape_card(choice.text, video, card, max(floor, sizes[choice.caption_index]),
+        return _landscape_card(choice.text, video, card, max(floor, sizes[shots[choice.caption_index]]),
                                lanes[choice.caption_index])
     return choices, place, {index: lane.side for index, lane in lanes.items()}
 

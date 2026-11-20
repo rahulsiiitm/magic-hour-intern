@@ -7,6 +7,7 @@ from dataclasses import replace
 from typing import Sequence
 
 from .acronyms import KNOWN_ACRONYMS
+from .chunking_rules import PHRASE_OPENING_WORDS, normalize_chunk_token
 from magic_hour_subtitles.core.models import Word
     
 DEFAULT_MAX_ACRONYM_GAP_SECONDS = 0.25
@@ -40,24 +41,63 @@ LYRIC_MIN_WORDS = 20
 # capitalizing each lyric line instead ("to say goodbye Remember me Though I").
 LYRIC_MAX_PUNCTUATION_RATIO = 1 / 40
 LYRIC_LINE_PAUSE_SECONDS = 1.
+# A few marks (chant commas, a hallucinated "We'll be right back.") must not
+# hide lyrics: everyday words that are never names, capitalized after an
+# unpunctuated word, also open lyric lines. At least this many, and this share
+# of the words, make a transcript lyrics. On 22 cached transcripts
+# (2026-11-19): songs 12-20 (7-12% of words), a recited poem 4 (7%), every
+# punctuated speech clip none.
+LYRIC_LINE_OPENERS = PHRASE_OPENING_WORDS | frozenset("""
+you we they he she it me us them this that these those there here then now when where what whatever
+whenever who why how which while nobody somebody someone everybody everyone anybody nothing something
+everything oh ooh yeah hey no not never all every just got gonna can could will would should do don't
+is was are were let let's""".split())
+LYRIC_MIN_OPENER_STARTS = 3
+LYRIC_MIN_OPENER_SHARE = .03
+_CLAUSE_END_RE = re.compile(r"[.,!?;:][\"'’”)]*$")
+
+
+def _capitalized_line_starts(words: Sequence[Word]) -> list[int]:
+    """Indices of capitalized words other than the pronoun "I"."""
+    return [i for i in range(1, len(words)) if re.match(r"[\"“(]?[A-Z]", words[i].text)
+            and not re.match(r"I(?:['’]\w+)?\b", words[i].text)]
+
+
+def _opens_lyric_line(words: Sequence[Word], index: int) -> bool:
+    """An everyday word, capitalized after an unpunctuated word, not opening a title ("On Purpose")."""
+    following = words[index + 1].text if index + 1 < len(words) else ""
+    title_run = (bool(re.match(r"[\"“(]?[A-Z]", following))
+                 and not re.match(r"I(?:['’]\w+)?\b", following))
+    return (not _CLAUSE_END_RE.search(words[index - 1].text)
+            and normalize_chunk_token(words[index].text) in LYRIC_LINE_OPENERS
+            and not title_run)
+
+
+def is_lyric_transcript(words: Sequence[Word]) -> bool:
+    """Whether ``words`` are sung or recited lines whose capitals mark line starts."""
+    words = list(words)
+    starts = _capitalized_line_starts(words)
+    if len(words) < LYRIC_MIN_WORDS or not starts:
+        return False
+    marked = sum(bool(re.search(r"[.,!?;:]", w.text)) for w in words)
+    if marked <= len(words) * LYRIC_MAX_PUNCTUATION_RATIO:
+        return True
+    openers = sum(_opens_lyric_line(words, i) for i in starts)
+    return openers >= LYRIC_MIN_OPENER_STARTS and openers >= LYRIC_MIN_OPENER_SHARE * len(words)
 
 
 def punctuate_lyric_lines(words: Sequence[Word]) -> list[Word]:
     """End unpunctuated lyric lines so captions break at them.
 
-    Applies only to a transcript with almost no punctuation whose capitals
-    mark line starts: a capitalized word other than "I" closes the previous
-    line, as does a pause of LYRIC_LINE_PAUSE_SECONDS or the last word.
-    Timing, token count and provenance are unchanged; punctuated speech is
-    returned as is.
+    Applies only to lyrics (``is_lyric_transcript``): a capitalized word
+    other than "I" closes the previous line, as does a pause of
+    LYRIC_LINE_PAUSE_SECONDS or the last word. Timing, token count and
+    provenance are unchanged; punctuated speech is returned as is.
     """
     words = list(words)
-    marked = sum(bool(re.search(r"[.,!?;:]", w.text)) for w in words)
-    starts = [i for i in range(1, len(words)) if re.match(r"[\"“(]?[A-Z]", words[i].text)
-              and not re.match(r"I(?:['’]\w+)?\b", words[i].text)]
-    if len(words) < LYRIC_MIN_WORDS or marked > len(words) * LYRIC_MAX_PUNCTUATION_RATIO or not starts:
+    if not is_lyric_transcript(words):
         return words
-    starts = set(starts)
+    starts = set(_capitalized_line_starts(words))
     result = []
     for i, word in enumerate(words):
         last = i + 1 == len(words)

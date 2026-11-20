@@ -116,7 +116,17 @@ onset may not lead a confident CTC peak near its ASR span by more than 100 ms
 showed words up to ~0.5 s before they were spoken in connected speech and song.
 Unpunctuated lyric transcripts, whose only structure is a capital at each line
 start, get a full stop at every line end before sentence casing
-(`transcript_normalizer.punctuate_lyric_lines`); punctuated speech is unchanged. CTC occurrence
+(`transcript_normalizer.punctuate_lyric_lines`); punctuated speech is unchanged.
+A transcript is lyrics (`is_lyric_transcript`) when almost nothing is
+punctuated, or when a few marks (chant commas, a hallucinated "We'll be right
+back.") sit among at least 3 unpunctuated lines opened by an everyday word
+(`LYRIC_LINE_OPENERS`, never a name or "I"), 3% of its words. On 22 cached
+transcripts (2026-11-19) only songs and a recited poem qualified. English
+only, like the rest of this stage; other languages are unchanged. Lyrics skip
+voice labelling: under music the voice model split one singer into 8 voices
+(Kaiju No. 8 ending) or 7 (Coco, "Remember Me"), every turn mid-line, and
+fingerprint similarity cannot tell that from real speakers (the Tom Holland /
+Jay Shetty pair is closer, .63, than those false voices, .54-.64). CTC occurrence
 drift beyond 200 ms is re-anchored locally. Speech timing disables destructive
 VAD cropping and temperature fallback. The primary model is large-v3-turbo
 (faster-whisper, CUDA float16); poorly supported English spans route to
@@ -146,6 +156,12 @@ primary phrases in gaps remain, including when recovery returns no words.
 Recovery decodes only its fixed 30-second windows, so a primary phrase that
 crosses a window edge keeps its words outside every window (Spider-Man vs Hulk:
 "Both fighting a losing battle against the" before the 30 s block).
+Inside a window, primary words in a gap of at least 2 s between recovered
+words (`RECOVERY_OMISSION_SECONDS`) also remain: unpunctuated sung lyrics with
+no pause form one long phrase, and the recovery decoder can skip half a minute
+of it (Kaiju No. 8 ending, 2026-11-19: 29.8-61.5 s heard by the primary only;
+83 of 178 primary words were lost before this rule). Shorter gaps belong to
+the recovery's own phrasing, so the two decodes never interleave.
 A complementary VAD pass can refine an omitted utterance when the unfiltered
 primary decode agrees on at least three words and half its tokens at the same
 time. VAD-only utterances are not added. Competing decodes at the same occurrence

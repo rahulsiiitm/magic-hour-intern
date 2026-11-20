@@ -818,6 +818,19 @@ class AdaptiveBillboardTests(unittest.TestCase):
         records = cards.plan_keyword_cards(states, video_plans, VIDEO, early + late, self.style, BILLBOARD)[2]
         self.assertEqual({r["side"] for r in records}, {"left"})
 
+    def test_cards_hold_one_lane_size_and_edge_within_a_shot(self):
+        # Founder review 2026-11-17: no jitter within a scene. The person
+        # drifts and the blocks' words differ in length, yet every card keeps
+        # its anchored edge and size until a cut.
+        texts = [["we", "got"], ["wonderful", "time"], ["remarkably", "so"]]
+        video_plans = [plan(t, start=float(i), step=.5) for i, t in enumerate(texts)]
+        states = [line(t, float(i), i + 1.) for i, t in enumerate(texts)]
+        analyses = [frame(t / 10, person_columns((100 + t // 6, 150))) for t in range(30)]
+        records = cards.plan_keyword_cards(states, video_plans, VIDEO, analyses, self.style, BILLBOARD)[2]
+        self.assertEqual({r["side"] for r in records}, {"left"})
+        self.assertEqual(len({r["font_px"] for r in records}), 1)
+        self.assertEqual(len({r["card"][2] for r in records}), 1)
+
     def test_a_person_changing_sides_at_a_cut_moves_the_card(self):
         video_plans = [plan(["we", "got"], start=0., step=.5), plan(["more", "time"], start=1., step=.5)]
         states = [line(["we", "got"], 0., 1.), line(["more", "time"], 1., 2.)]

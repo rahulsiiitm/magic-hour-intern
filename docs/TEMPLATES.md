@@ -17,7 +17,7 @@ language model designs captions. See
 | `glow_script` | VEED glow + script word recreation: white Inter Bold line with black halo bloom and legible Dancing Script Bold hero word | Final: revision 2 Dancing Script typography accepted and finalized |
 | `pastor` | Passion One Black headlines on about one block in three, in the character/scene accent with yellow fallback, over white support; spoken-onset fades | Final: revision 7 sets headlines in Passion One Black (OFL) in place of the unlicensed Gill Sans (2026-11-13) on revision 6, which keeps one home position across cuts (founder 2026-11-11) on revision 5 (2026-10-30) with Sara's character/scene accents (2026-10-31) |
 | `overdrive` | Motorbike POV edit recreation: one Druk Wide capital word at a time, difference-blended with no shadow, hard cuts; intense words fill the frame in translucent Anton capitals, red for the heaviest | Final: revision 1 (2026-11-03; Druk Wide license pending), accepted after review on four new clips (2026-11-04) |
-| `billboard` | VEED lime card recreation: every caption on one-word lime cards behind the speaker, shown with no wipe, placed opposite them per block, no subtitle line. Look `classic`: the original one- or two-word head-anchored cards, also shown with no wipe | Final: revision 4 one word per card, no wipe (founder review 2026-11-11), on revision 3's person-aware placement; revision 5 (2026-11-15) removes the wipe from `classic` too; `classic` was the Billboard Classic draft template until 2026-11-12 |
+| `billboard` | VEED lime card recreation: every caption on one-word lime cards behind the speaker, shown with no wipe, placed opposite them with one lane and size per shot, no subtitle line. Look `classic`: the original one- or two-word head-anchored cards, also shown with no wipe | Final: revision 4 one word per card, no wipe (founder review 2026-11-11), on revision 3's person-aware placement; revision 5 (2026-11-15) removes the wipe from `classic` too; revision 6 (founder review 2026-11-17) holds lane and size per shot instead of per block; `classic` was the Billboard Classic draft template until 2026-11-12 |
 | `skyline` | VEED lime words recreation: each block's last word(s) in huge lime capitals behind the speaker, rising out from behind their head, under small white handwritten lead-in words; no card | Final for action/B-roll footage (founder, 2026-11-05); revision 3 makes the big words much bigger (founder 2026-11-11); not yet fit for clips with on-screen slides or graphics, which its words can cover |
 | `horizon` | VEED pale-yellow serif recreation: each group's first word or two in big Gloock hanging from the picture's top edge (into the letterbox bar above it) behind the people in the shot, the rest in small Gloock centred under the picture | Final (Rahul's lineup, 2026-11-06); founder review against the VEED export pending |
 | `swatch` | Original design: ransom-note letters, each cut from a different magazine (mixed faces, cases and paper scraps), centred rows beside the face; looks `magazine` (default), `chaotic`, `swatch-colours` | Final: revision 2 ransom-note letters (founder 2026-11-11; Rahul picked the "magazine" mockup) |
@@ -438,7 +438,8 @@ cosine similarity (merge at .45). Shorter speech joins a voice only at .55
 similarity and a .08 lead over the next voice; an uncertain stretch between
 two stretches of the same voice takes that voice only when both adjacent gaps
 are at most .3 s and the segment acoustically matches that voice. A voice
-heard under 2 s in total is dropped. Words get
+heard under 2 s in total is dropped. Lyrics are not labelled (one singer
+under music became many voices; see [architecture](ARCHITECTURE.md)). Words get
 `speaker_id` "voice-1", "voice-2", ...; supplied labels are kept. Blocks then
 end at every known speaker turn, including a turn separated by unknown
 words. Caption merging and phrase repair preserve those boundaries. A block
@@ -1058,12 +1059,16 @@ Owner module: `style/keyword_card_treatments.py`; preset `BILLBOARD`; `--caption
   words were not on screen long enough to read): one word per card, shown at
   once with no wipe (revision 4), so each word is readable for its whole time
   on screen. Landscape: every card's top is on one line (11% of the height),
-  one size per block, at most 20% of the height tall and never under 15%. A
-  block is placed from where people are during it: one person on the right puts
-  the card left, one on the left puts it right, none or several centre it. The
-  card reaches about one letter into the person so they cut it without hiding
-  the words; a person near the middle keeps the shot's side, and small movement
-  leaves the card alone. This replaces head-anchored placement in landscape.
+  at most 20% of the height tall and never under 15%. Revision 6 (founder
+  review 2026-11-17: the card jittered left and right and changed size within
+  a scene): one lane and one size per shot, the smallest that fits every card
+  of the shot. The lane comes from where people are over the shot's whole
+  caption time: one person on the right puts the card left, one on the left
+  puts it right, none or several centre it. The card reaches about one average
+  letter of the alphabet (not of the word) into the person, so they cut it
+  without hiding the words and its anchored edge stays put from word to word;
+  only a cut moves or resizes it. This replaces head-anchored placement in
+  landscape.
   Portrait: the card above the head, 12% of the card behind it.
 - Motion (`cut`, revision 4; founder review 2026-11-11 disliked the swipe):
   card and word appear together at the word's onset and cut out at the card's end.
