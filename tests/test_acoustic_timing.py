@@ -22,7 +22,7 @@ from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_c
 from magic_hour_subtitles.core.models import Caption, FontRole, LayoutConfig, PipelineConfig, StyleConfig, VideoInfo, Word
 from magic_hour_subtitles._2_speech.prosody import audio_time_offset
 from magic_hour_subtitles._2_speech.alignment import (_align_drift_guarded, _align_emissions, _alignment_text,
-                                    _ctc_path, _refine_onsets_after_pauses, _decoder_onsets)
+                                    _ctc_path, _refine_onsets_after_pauses, _decoder_onsets, _quiet_gap)
 from magic_hour_subtitles.pipeline import run_pipeline
 from magic_hour_subtitles._3_creative.style.renderer_style_defaults import resolve_dynamic_style
 from magic_hour_subtitles._2_speech.transcription import _transcribe_with_model, transcribe
@@ -373,6 +373,56 @@ class AcousticTimingTests(unittest.TestCase):
             finally:
                 capture.release()
 
+
+
+class StrandedLetterTests(unittest.TestCase):
+    """A word's first letters aligned onto a stray sound well before the rest."""
+
+    vocab = {'<pad>': 0, '|': 1, 'A': 2, 'B': 3, 'C': 4, 'D': 5, 'E': 6, 'F': 7}
+
+    def align(self, letter_frames, level_by_second, word='abcdef', first_probability=.3):
+        emissions = np.full((200, 8), -12.0)
+        emissions[:, 0] = 0
+        for position, (frame, letter) in enumerate(letter_frames):
+            emissions[frame, 0], emissions[frame, self.vocab[letter]] = -12, 0
+            if position == 0:  # the stray letter is weak evidence unless a test says otherwise
+                emissions[frame, 0] = np.log(1 - first_probability) - 3
+                emissions[frame, self.vocab[letter]] = np.log(first_probability)
+        times = np.arange(200) * .02
+        audio = np.concatenate([np.full(1600, 10 ** (db / 20)) for db in level_by_second])
+        words = [Word(word, 0., 3.)]
+        return _align_emissions(words, emissions, times, .02, self.vocab, 0, _quiet_gap(audio, 0.))[0]
+
+    # 40 tenths of a second: a faint click at 0.5 s, speech from 2.0 s.
+    quiet = [-40.] * 5 + [-22.] + [-40.] * 14 + [-18.] * 8 + [-40.] * 12
+    rest = [(100 + 4 * i, letter) for i, letter in enumerate('BCDEF')]
+
+    def test_a_stranded_first_letter_before_a_quiet_gap_moves_the_onset(self):
+        word = self.align([(25, 'A'), *self.rest], self.quiet)
+        self.assertAlmostEqual(word.start, 2.0)
+        self.assertAlmostEqual(word.end, 2.34)
+        self.assertEqual((word.text, word.asr_start, word.asr_end), ('abcdef', 0., 3.))
+
+    def test_a_clearly_heard_first_letter_keeps_the_onset(self):
+        word = self.align([(25, 'A'), *self.rest], self.quiet, first_probability=.95)
+        self.assertAlmostEqual(word.start, .5)
+
+    def test_sound_through_the_gap_keeps_the_onset(self):
+        held = [-40.] * 5 + [-18.] * 23 + [-40.] * 12
+        self.assertAlmostEqual(self.align([(25, 'A'), *self.rest], held).start, .5)
+
+    def test_a_short_gap_or_a_large_prefix_keeps_the_onset(self):
+        self.assertAlmostEqual(self.align([(85, 'A'), *self.rest], self.quiet).start, 1.7)
+        half = [(25, 'A'), (27, 'B'), (29, 'C'), (100, 'D'), (104, 'E'), (108, 'F')]
+        self.assertAlmostEqual(self.align(half, self.quiet).start, .5)
+
+    def test_without_audio_evidence_the_forced_path_is_unchanged(self):
+        emissions = np.full((200, 8), -12.0)
+        emissions[:, 0] = 0
+        for frame, letter in [(25, 'A'), *self.rest]:
+            emissions[frame, 0], emissions[frame, self.vocab[letter]] = -12, 0
+        word = _align_emissions([Word('abcdef', 0., 3.)], emissions, np.arange(200) * .02, .02, self.vocab, 0)[0]
+        self.assertAlmostEqual(word.start, .5)
 
 if __name__ == '__main__':
     unittest.main()

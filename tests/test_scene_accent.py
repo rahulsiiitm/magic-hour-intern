@@ -46,10 +46,22 @@ def test_blue_sky_gives_blue_accent():
     assert reason['source'] == 'scene' and 200 < hue_of(accent) < 235
 
 
-def test_grey_and_skin_scenes_fall_back_to_gold():
-    for rgb in ((128, 128, 128), (10, 10, 10), (245, 245, 245), (224, 172, 140), (190, 130, 100)):
+def test_grey_scenes_fall_back_to_gold():
+    for rgb in ((128, 128, 128), (10, 10, 10), (245, 245, 245)):
         accent, reason = resolve_shot_accent([frame(rgb)] * 3, GOLD)
         assert (accent, reason['source']) == (GOLD, 'fallback'), rgb
+
+
+def test_skin_never_tints_the_accent_but_warm_scenery_does():
+    # Skin is judged only where a person is. A face filling the shot (its
+    # person mask) keeps gold; the same warm tone with nobody there (a beige
+    # wall, anime lamplight) is a color. Kaiju No. 8 ending: the old global
+    # skin rule removed 30-46% of warm anime frames.
+    for rgb in ((224, 172, 140), (190, 130, 100)):
+        person = [np.ones((90, 160), bool)] * 3
+        assert resolve_shot_accent([frame(rgb)] * 3, GOLD, person)[0] == GOLD, rgb
+        accent, reason = resolve_shot_accent([frame(rgb)] * 3, GOLD)
+        assert reason['source'] == 'scene' and 10 < hue_of(accent) < 40, rgb
 
 
 def test_small_vivid_object_does_not_win():
@@ -105,9 +117,16 @@ def two_second_shots(count):
 def test_repeated_shot_hue_takes_the_shots_next_hue():
     green = [frame((30, 170, 40))] * 3
     varied = [green_with_orange()] * 3
+    # The words sit on green, so the orange stands out and is chosen outright.
     result, records = apply_scene_accents(accented_blocks(3), two_second_shots(2) + [(4., 6.)],
                                           [green, varied, green], GOLD, vary_repeats=True)
-    assert [r['source'] for r in records] == ['scene', 'variety', 'scene']
+    assert [r['source'] for r in records] == ['scene', 'scene', 'scene']
+    # On a colorless caption band green leads again and repeats: variety takes the orange.
+    neutral = green_with_orange().copy()
+    neutral[40:77, 32:128] = (110, 110, 110)
+    _, by_variety = apply_scene_accents(accented_blocks(2), two_second_shots(2), [green, [neutral] * 3], GOLD,
+                                        vary_repeats=True)
+    assert [r['source'] for r in by_variety] == ['scene', 'variety'] and 15 < hue_of(by_variety[1]['accent']) < 45
     first, second, third = (hue_of(r['accent']) for r in records)
     assert 90 < first < 150 and 15 < second < 45 and 90 < third < 150
     assert result[1].resolved_word_styles[0].color == records[1]['accent']
@@ -607,3 +626,162 @@ def test_redline_takes_character_colors_only():
     from magic_hour_subtitles._3_creative.style.template_registry import TEMPLATE_CATALOG
     assert not TEMPLATE_CATALOG["redline_kinetic"].scene_accent_shot_colors
     assert all(TEMPLATE_CATALOG[t].scene_accent_shot_colors for t in ("sara", "pastor"))
+
+
+# Kaiju No. 8 ending ("Nobody"), 2026-11-20: 36 of 40 Sara blocks kept the
+# authored gold. The tests below pin the background-first order.
+def violet_room_with_yellow_lamp():
+    """A vivid violet room, a mid-grey floor behind the captions, a yellow lamp (10%)."""
+    image = frame((150, 60, 230)).copy()
+    image[40:77, 32:128] = (170, 170, 170)
+    image[:25, :60] = (240, 220, 40)
+    return image
+
+
+def test_unreadable_dominant_hue_takes_the_backgrounds_next_readable_hue():
+    # The opening of the Kaiju No. 8 ending: violet cannot be made clearly
+    # lighter than the floor behind the words; the room's yellow can.
+    accent, reason = resolve_shot_accent([violet_room_with_yellow_lamp()] * 3, GOLD)
+    assert reason['source'] == 'scene' and reason['candidates'][0]['hue_name'] == 'violet'
+    assert 40 < hue_of(accent) < 70, accent
+    # Without another hue, a pale tone of the room's own violet comes before gold.
+    plain = frame((150, 60, 230)).copy()
+    plain[40:77, 32:128] = (170, 170, 170)
+    accent, reason = resolve_shot_accent([plain] * 3, GOLD)
+    assert reason['source'] == 'scene' and 250 < hue_of(accent) < 300
+
+
+def test_character_without_a_color_takes_the_background_not_the_other_person():
+    # A grey speaker beside a red listener over a blue backdrop: the words go
+    # blue (the background), never red (the listener's color).
+    shot = frame((40, 110, 230)).copy()
+    shot[20:90, 15:55], shot[20:90, 105:145] = (200, 20, 25), (90, 90, 90)
+    people = np.zeros(shot.shape[:2], bool)
+    people[20:90, 15:55] = people[20:90, 105:145] = True
+    grey = dict(hue=None, source="character", character="character-1", how="face", reason="no confident color")
+    _, records = apply_scene_accents(accented_blocks(1), [(0., 2.)], [[shot] * 3], GOLD,
+                                     shot_masks=[[people] * 3], block_characters=[grey])
+    assert records[0]['source'] == 'background' and 190 < hue_of(records[0]['accent']) < 250
+    # Without person masks the background cannot be told from the listener: gold.
+    _, records = apply_scene_accents(accented_blocks(1), [(0., 2.)], [[shot] * 3], GOLD,
+                                     block_characters=[grey])
+    assert records[0]['source'] == 'fallback' and hue_of(records[0]['accent']) < 60
+
+
+def test_repeat_keeps_the_shot_color_when_gold_is_the_same_color_family():
+    orange = [frame((235, 120, 20))] * 3
+    _, records = apply_scene_accents(accented_blocks(2), two_second_shots(2), [orange, orange], GOLD,
+                                     vary_repeats=True)
+    assert records[0]['source'] == 'scene'
+    assert records[1]['accent'] == records[0]['accent'] and records[1]['source'] == 'scene'
+
+
+def test_fallback_gold_is_lightened_until_readable():
+    from magic_hour_subtitles._3_creative.palette.scene_accent import (
+        MIN_BACKDROP_CONTRAST, _backdrop_luma, _contrast)
+    beige = [frame((185, 175, 155))] * 3  # grey-beige, no hue (16% saturation); gold reads at about 1.4:1
+    result, records = apply_scene_accents(accented_blocks(1), [(0., 2.)], [beige], GOLD)
+    accent = records[0]['accent']
+    assert records[0]['source'] == 'fallback' and accent != GOLD
+    assert abs(hue_of(accent) - hue_of(GOLD)) < 4
+    assert _contrast(accent, _backdrop_luma(beige)) >= MIN_BACKDROP_CONTRAST
+    assert result[0].resolved_word_styles[0].color == accent
+
+
+def test_pale_watercolor_sky_still_names_its_hue():
+    # Anime skies are soft (about 33% saturation): the hue is clear even
+    # though the pixels are not vivid; the accent is rebuilt as a vivid tone.
+    accent, reason = resolve_shot_accent([frame((150, 185, 225))] * 3, GOLD)
+    assert reason['source'] == 'scene' and 200 < hue_of(accent) < 235
+
+
+def test_a_color_that_stands_out_beats_the_backdrops_own_color():
+    # Words over a green field: the field's green cannot stand out from it,
+    # the red flowers (5% of the picture) can.
+    field = frame((60, 140, 60)).copy()
+    field[:12, :60] = (210, 30, 40)
+    accent, reason = resolve_shot_accent([field] * 3, GOLD)
+    assert reason['source'] == 'scene' and (hue_of(accent) < 15 or hue_of(accent) > 345), reason
+    # With no other color the field's own green is still used.
+    accent, reason = resolve_shot_accent([frame((60, 140, 60))] * 3, GOLD)
+    assert reason['source'] == 'scene' and 90 < hue_of(accent) < 150
+
+
+def _state_over(gray, color, start=0., end=1.):
+    """One caption state whose accent word sits on a uniform gray region, with its evidence."""
+    from magic_hour_subtitles.core.models import RenderedWord, SubtitleState, VideoInfo
+    word = RenderedWord('word', 100, 100, resolved_color=color)
+    body = RenderedWord('body', 300, 100, resolved_color='#FFFFFF')
+    state = SubtitleState(rendered_words=[word, body], start=start, end=end)
+    frame_gray = np.full((90, 160), gray, np.uint8)
+    analysis = FrameAnalysis(start, 0, 160, 90, None, None, None, gray_map=frame_gray)
+    return state, [(80, 80, 200, 130), (280, 80, 400, 130)], analysis, VideoInfo(width=640, height=360, fps=24., duration=1.)
+
+
+def test_final_accent_is_readable_where_the_words_actually_sit():
+    from magic_hour_subtitles._3_creative.palette.scene_accent import (
+        MIN_BACKDROP_CONTRAST, _contrast, finalize_accents_at_text)
+    from magic_hour_subtitles._3_creative.style.readability import relative_luma
+    blue = dict(hue=215., source='scene', reason='sky')
+    # Gold was the fallback over the bright band, but the words sit on a
+    # dark window: the shot's blue reads there and replaces it.
+    state, boxes, analysis, video = _state_over(40, GOLD)
+    record = dict(block=0, accent=GOLD, source='fallback', reason='band too bright', candidates=[blue])
+    states, records = finalize_accents_at_text([state], [boxes], [analysis], video, [0], [record], GOLD)
+    final = states[0].rendered_words[0].resolved_color
+    assert records[0]['source'] == 'scene' and 200 < hue_of(final) < 235
+    assert states[0].rendered_words[1].resolved_color == '#FFFFFF'
+    # An orange accent landing on a white file window cannot be read there:
+    # no candidate reads either, so the authored gold is lightened as far as it goes.
+    orange = '#F3BC3F'
+    state, boxes, analysis, video = _state_over(250, orange)
+    record = dict(block=0, accent=orange, source='scene', reason='orange', candidates=[dict(hue=40., source='scene', reason='orange')])
+    states, records = finalize_accents_at_text([state], [boxes], [analysis], video, [0], [record], GOLD)
+    assert records[0]['final_check'] != 'kept'
+    # A readable accent is kept as chosen.
+    state, boxes, analysis, video = _state_over(30, orange)
+    states, records = finalize_accents_at_text([state], [boxes], [analysis], video, [0], [dict(record)], GOLD)
+    assert states[0].rendered_words[0].resolved_color == orange and records[0]['final_check'] == 'kept'
+
+
+def test_a_speakers_color_is_paled_before_another_color_takes_the_line():
+    # ASUS host (azure): over a mid-bright spot the vivid blue does not read,
+    # but a paler blue does; it must win over the background's orange, so a
+    # person keeps one color family (2026-11-20 comparison: one block went orange).
+    from magic_hour_subtitles._3_creative.palette.scene_accent import finalize_accents_at_text
+    host = dict(hue=210., source='character_pixels', reason='azure covers 41% of their pixels')
+    wall = dict(hue=30., source='background', reason='orange covers 33% of the shot')
+    state, boxes, analysis, video = _state_over(160, "#52AEF4")  # luma .35: vivid blue fails, vivid orange reads
+    record = dict(block=0, accent='#52AEF4', source='character_pixels', reason='host', candidates=[host, wall])
+    states, records = finalize_accents_at_text([state], [boxes], [analysis], video, [0], [record], GOLD)
+    final = states[0].rendered_words[0].resolved_color
+    assert records[0]['source'] == 'character_pixels' and 190 < hue_of(final) < 230, (final, records[0])
+
+
+def test_character_colors_only_keeps_one_red_and_never_a_pale_tint():
+    from dataclasses import replace
+    from magic_hour_subtitles._3_creative.palette import scene_accent as module
+    red = '#FD060A'
+    blocks = [replace(p, resolved_word_styles=tuple(
+        replace(w, color=red if w.color == GOLD else w.color) for w in p.resolved_word_styles))
+        for p in accented_blocks(3)]
+    def person(degrees):
+        return dict(character='character-1', how='speaking on screen', reason='clothing',
+                    hue=degrees / 360, source='character')
+    people = [person(344.2), person(14.6), person(120.)]
+    dark = frame((10, 10, 10))
+    shots = two_second_shots(2) + [(4., 6.)]
+    _, records = module.apply_scene_accents(blocks, shots, [[dark] * 3] * 3, red,
+                                            block_characters=people, shot_colors=False)
+    # Crimson and red-orange clothing keep the template red; green stays green.
+    assert [r['accent'] for r in records[:2]] == [red, red]
+    assert records[2]['accent'] != red and records[2]['source'] == 'character'
+    # Where no vivid tone reads, the template red is used rather than a pale tint.
+    for level in range(60, 256, 15):
+        bright = frame((level, level, level))
+        _, records = module.apply_scene_accents(blocks[:1], shots[:1], [[bright] * 3], red,
+                                                block_characters=[person(220.)], shot_colors=False)
+        if records[0]['accent'] != red:
+            lightness = module.colorsys.rgb_to_hls(
+                *(int(records[0]['accent'][i:i + 2], 16) / 255 for i in (1, 3, 5)))[1]
+            assert lightness <= module.MAX_ACCENT_LIGHTNESS + .01

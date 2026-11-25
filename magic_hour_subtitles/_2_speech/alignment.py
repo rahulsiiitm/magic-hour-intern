@@ -161,7 +161,55 @@ def _ctc_path(log_probs: np.ndarray, tokens: list[int], blank: int) -> np.ndarra
     return path
 
 
-def _align_emissions(words, log_probs, frame_times, frame_duration, vocab, blank):
+# A forced path must put every letter somewhere, so a word's first letter can
+# land on a breath or noise long before the word ("H" 1.3 s ahead of the rest of
+# "Housewarming"). At most this many leading letters, at most this share of the
+# word, count as stranded when this long a quiet gap follows them.
+STRANDED_MAX_LETTERS = 2
+STRANDED_MAX_SHARE = 1 / 3
+STRANDED_MIN_GAP_SECONDS = .5
+# The gap's typical level sits this far under the loudest sound after it.
+STRANDED_QUIET_DB = 10.
+# A stranded letter was never really heard there. A clearly heard one is real
+# speech, such as the first "wasn't" of a repeat the transcript kept once.
+STRANDED_MAX_LETTER_PROBABILITY = .6
+
+
+def _main_onset(letter_spans, letter_probabilities, is_quiet):
+    """Where the word's letters really start: after a stranded prefix, else None.
+
+    ``letter_spans`` are (first, end) times of each aligned letter in order and
+    ``letter_probabilities`` each one's best acoustic probability.
+    ``is_quiet(gap_start, gap_end, word_end)`` must confirm the audio; without
+    it a held sound would look like a gap.
+    """
+    if is_quiet is None:
+        return None
+    for count in range(1, STRANDED_MAX_LETTERS + 1):
+        if (count > STRANDED_MAX_SHARE * len(letter_spans)
+                or letter_probabilities[count - 1] >= STRANDED_MAX_LETTER_PROBABILITY):
+            break
+        gap_start, gap_end = letter_spans[count - 1][1], letter_spans[count][0]
+        if gap_end - gap_start >= STRANDED_MIN_GAP_SECONDS and is_quiet(gap_start, gap_end, letter_spans[-1][1]):
+            return gap_end
+    return None
+
+
+def _quiet_gap(audio, time_offset):
+    """``is_quiet`` over 20 ms levels of the alignment audio."""
+    hop = SAMPLE_RATE // 50
+    count = len(audio) // hop
+    frames = np.asarray(audio[:count * hop], np.float64).reshape(count, hop)
+    levels = 20 * np.log10(np.sqrt(np.mean(frames * frames, axis=1)) + 1e-5)
+
+    def is_quiet(gap_start, gap_end, word_end):
+        first, resume, last = (max(0, round((t - time_offset) * 50)) for t in (gap_start, gap_end, word_end))
+        gap, rest = levels[first:resume], levels[resume:max(resume + 1, last)]
+        return bool(gap.size and rest.size and np.median(gap) <= rest.max() - STRANDED_QUIET_DB)
+    return is_quiet
+
+
+def _align_emissions(words, log_probs, frame_times, frame_duration, vocab, blank, is_quiet=None):
     tokens, owners = [], []
     separator = vocab["|"]
     for index, word in enumerate(words):
@@ -193,6 +241,17 @@ def _align_emissions(words, log_probs, frame_times, frame_duration, vocab, blank
             raise ValueError(f"No acoustic evidence aligned for word {word.text!r}.")
         start = float(frame_times[frames[0]])
         end = float(frame_times[frames[-1]] + frame_duration)
+        spans, probabilities = {}, {}
+        for frame in frames:
+            letter = token_positions[frame]
+            first, _ = spans.get(letter, (float(frame_times[frame]), 0.))
+            spans[letter] = (first, float(frame_times[frame] + frame_duration))
+            probabilities[letter] = max(probabilities.get(letter, 0.),
+                                        float(np.exp(log_probs[frame, token_ids[letter]])))
+        order = sorted(spans)
+        onset = _main_onset([spans[p] for p in order], [probabilities[p] for p in order], is_quiet)
+        if onset is not None:
+            start = onset
         score = float(np.exp(log_probs[frames, token_ids[token_positions[frames]]]).mean())
         result.append(replace(
             word, start=start, end=end, aligned_start=start, aligned_end=end,
@@ -229,7 +288,7 @@ def _drifted(word: Word) -> bool:
             or word.end < asr_start - DRIFT_TOLERANCE_SECONDS)
 
 
-def _align_drift_guarded(words, log_probs, frame_times, frame_duration, vocab, blank):
+def _align_drift_guarded(words, log_probs, frame_times, frame_duration, vocab, blank, is_quiet=None):
     """Whole-clip alignment, re-anchored near ASR time wherever it drifts.
 
     Under music or effects, misheard words can absorb unrelated frames in the
@@ -239,7 +298,7 @@ def _align_drift_guarded(words, log_probs, frame_times, frame_duration, vocab, b
     neighbouring groups, so re-anchored groups never overlap. Groups within
     tolerance keep the whole-clip result, which recovers ASR-absorbed pauses.
     """
-    aligned = _align_emissions(words, log_probs, frame_times, frame_duration, vocab, blank)
+    aligned = _align_emissions(words, log_probs, frame_times, frame_duration, vocab, blank, is_quiet)
     groups = _asr_groups(words)
     anchored = set()
     for position, group in enumerate(groups):
@@ -257,7 +316,7 @@ def _align_drift_guarded(words, log_probs, frame_times, frame_duration, vocab, b
         frames = (frame_times >= low) & (frame_times < high)
         try:
             local = _align_emissions([words[i] for i in group], log_probs[frames],
-                                     frame_times[frames], frame_duration, vocab, blank)
+                                     frame_times[frames], frame_duration, vocab, blank, is_quiet)
         except ValueError:
             # The window holds fewer frames than the group's letters; the
             # whole-clip path is still a valid alignment for these words.
@@ -370,7 +429,8 @@ def align_words(audio_path: str | Path, words: list[Word], *, language: str = "e
     time_offset = audio_time_offset(audio_path)
     times = times + time_offset
     aligned = _align_drift_guarded(words, emissions, times, frame_duration,
-                                    processor.tokenizer.get_vocab(), model.config.pad_token_id)
+                                    processor.tokenizer.get_vocab(), model.config.pad_token_id,
+                                    _quiet_gap(audio, time_offset))
     attacks = _refine_onsets_after_pauses(aligned, audio, time_offset, speech_band=True)
     uncertain = [word.text for word in aligned if word.alignment_score < .1]
     if uncertain:

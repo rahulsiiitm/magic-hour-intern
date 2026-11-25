@@ -36,7 +36,8 @@ def color_luma(color):
     return float(np.dot(relative_luma(rgb), (.2126, .7152, .0722)))
 
 
-def _local_pixels(frame, box, video):
+def local_pixels(frame, box, video):
+    """Gray-map pixels (0-255) under a frame-space box."""
     height,width=frame.gray_map.shape[:2]
     left,top,right,bottom=box
     x0,y0=max(0,floor(left*width/video.width)),max(0,floor(top*height/video.height))
@@ -49,7 +50,7 @@ def _measure_local_evidence(state, style, video, boxes, frame, policy):
     for word, (left, top, right, bottom) in zip(state.rendered_words, boxes, strict=True):
         if not word.text or word.opacity <= 0 or word.visible_characters == 0:
             continue
-        pixels = _local_pixels(frame,(left,top,right,bottom),video)
+        pixels = local_pixels(frame,(left,top,right,bottom),video)
         if not pixels.size:
             continue
         color = word.resolved_color or (style.highlight_color if word.font_role in (FontRole.HIGHLIGHT, FontRole.NUMERIC) else style.font_color)
@@ -257,7 +258,7 @@ def apply_bright_backdrop_shadow(
             f for f in frames if state.start < f.timestamp < state.end]
         for frame in candidates:
             pixels = [p for word, box in zip(state.rendered_words, boxes, strict=True)
-                      if word.text and word.opacity > 0 for p in _local_pixels(frame, box, video)]
+                      if word.text and word.opacity > 0 for p in local_pixels(frame, box, video)]
             if pixels:
                 brightest[block] = max(brightest.get(block, 0.), float(np.median(pixels)))
     lit = {block for block, luma in brightest.items() if luma >= BRIGHT_BACKDROP_LUMA}

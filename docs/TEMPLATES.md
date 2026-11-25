@@ -11,8 +11,8 @@ language model designs captions. See
 | ID | Grammar | Status |
 |---|---|---|
 | `normal-subtitle` | Restrained body typography in bundled Inter SemiBold at fixed phone-readable sizes (5% portrait / 6.7% landscape, version 2); conventional safe placement | Stable: conventional Normal mode |
-| `redline_kinetic` | Subject-aware placement, kinetic support/hero treatment and red accent | Final: revision 9 (2026-11-14) takes character colours only, no shot colours, on revision 8 accepted (2026-10-20) |
-| `sara` | tscaps Sara recreation: IM Fell English with character/scene accents, crisp drop shadow, balanced rows, per-word fade | Final: revision 5 adds accent color variety (2026-11-09) to revision 4's color attribution and portrait person rescue, accepted (2026-10-29) on hotel tour, Spirited Away, ASUS, solo podcast and dying-father clips |
+| `redline_kinetic` | Subject-aware placement, kinetic support/hero treatment and red accent | Final: revision 10 (2026-11-25) sets a size floor for ordinary words and smaller highlights, review pending, on revision 9 (2026-11-14: character colours only) and revision 8 accepted (2026-10-20) |
+| `sara` | tscaps Sara recreation: IM Fell English with character/scene accents, crisp drop shadow, balanced rows, per-word fade | Final: background-first accent order with readable fallback (2026-11-20) on revision 5, which adds accent color variety (2026-11-09) to revision 4's color attribution and portrait person rescue, accepted (2026-10-29) on hotel tour, Spirited Away, ASUS, solo podcast and dying-father clips |
 | `ezra` | tscaps Ezra recreation: left-aligned Fraunces lines around one isolated big Fraunces word (one font family); landscape face-side composition | Final: founder readability recommendations addressed and accepted (2026-10-20) |
 | `glow_script` | VEED glow + script word recreation: white Inter Bold line with black halo bloom and legible Dancing Script Bold hero word | Final: revision 2 Dancing Script typography accepted and finalized |
 | `pastor` | Passion One Black headlines on about one block in three, in the character/scene accent with yellow fallback, over white support; spoken-onset fades | Final: revision 7 sets headlines in Passion One Black (OFL) in place of the unlicensed Gill Sans (2026-11-13) on revision 6, which keeps one home position across cuts (founder 2026-11-11) on revision 5 (2026-10-30) with Sara's character/scene accents (2026-10-31) |
@@ -252,12 +252,24 @@ character accent (`scene_accent`, `character_colors`; founder
 2026-10-31: Hulk's words green), with red `#FD060A` as the fallback; support
 stays white. Revision 9 turns shot colours off (`scene_accent_shot_colors=False`):
 the founder read orange shot accents next to red fallbacks on the Hulk clip as
-a bug (2026-11-11), so every accent is now red or its speaker's colour. Character colors also label voices and split blocks at speaker
-turns. Base size is 1.45x the profile size. Accent/hero relative scales 1.9/2.6,
-hero support .90, landscape group-width cap 38%. Long support rows may regroup
-into at most three measured rows before uniform shrinking, retaining at least
-2:1 hero/support or 1.6:1 accent/support contrast. Every row is centered on the
-block's axis.
+a bug (2026-11-11), so every accent is now red or its speaker's colour. A speaker hue within 25
+degrees of the red keeps the red (`AUTHORED_FAMILY_DEGREES`): a red cape graded
+crimson rendered hot pink and red-orange clothing coral, three near-reds on one
+film clip (2026-11-25). Redline uses a vivid speaker tone or the red, never a
+pale tint, and its accents are not re-checked under the words after layout.
+Character colors also label voices and split blocks at speaker
+turns. Base size is 1.45x the profile size. Accent/hero relative scales 1.7/2.0
+(an accent that is its whole caption 1.35), hero support .90, landscape
+group-width cap 38%. Long support rows may regroup into at most three measured
+rows before uniform shrinking. Ordinary words keep at least .86 of the base size
+(`SUPPORT_FLOOR_SCALE`, 7.5% of height in landscape); a block that cannot keep
+it in the 38% column widens in steps to at most 70%. The floor yields only when
+even the widest fallback cannot hold it, and in tight portrait layouts it is not
+yet met. As a landscape last resort, when the lower fallback would cover a face,
+the block may sit beside the face with ordinary words at .75 of the base size
+(6.5% of height, `LAST_RESORT_FLOOR_SCALE`, reason `redline:last-resort-size`).
+The highlight stays at least 1.3x its support, which can also widen the column.
+Every row is centered on the block's axis.
 
 **Placement.** The existing `PlacementPlanner` uses confident YuNet faces
 (`face_directions`, >= .7), with 2.5% short-side clearance; upper-person proxies
@@ -277,9 +289,9 @@ objects are allowed beneath captions. Text/cards from hard or strong-cost
 occupancy and platform safe areas remain hard exclusions.
 The block hugs the face: its inner edge sits just past the face margin (rounded
 away from the face), like a speech bubble, rather than centred in the free space.
-A large red key word is reduced on its own first (100% down to 50% of its
+A large red key word is reduced on its own first (100% down to 66% of its
 authored size) before the block is refitted. If the block still cannot fit
-beside the face (support >=55% of authored scale, the key word >=50% of its
+beside the face (ordinary words at their size floor, the key word >=66% of its
 authored scale and at least 1.3x its support, everything >=4.5% frame height),
 the opposite pocket is tried before that block uses the shot's safe lower band.
 Fitting and placement reuse the shared held-face envelope and per-block verifier;
@@ -290,6 +302,30 @@ never lands below its support size. Each fallback records why in
 its sealed reasons (`redline:side-rejected:` no-confident-face, pocket-too-small,
 face-overlap, outside-safe-area or occupancy). No grid or additional object model is used. Unsatisfiable placement exports
 through the held lower-center fallback and records the reason as degraded.
+Revision 10 (`face_clear_recovery`): when that fallback would cover a face, the
+block takes the clear spot nearest the speaker's lip line anywhere in the safe
+frame, off-centre if needed (`redline:face-clear-fit`, placement reason
+`face-clear-spot`). Order: ordinary words at their size floor with a re-wrap or
+smaller highlight as needed, then in landscape .75 beside the face, then .75 in
+a clear spot. On a 4-minute film clip (2026-11-25) face-covering placements went
+from 17 to 9 of 156 (11 before revision 10); the 9 are close-ups where no
+tested size had a clear spot.
+
+**Portrait (2026-11-25).** The safe width is 70% of the frame (504 px at 720
+wide). When a highlight cannot stay 1.3x its words there, the block first takes
+the widest column, then three explicit rows, then a smaller highlight, down to
+the size of its words (`redline:portrait-level-highlight`, told apart by
+colour), instead of shrinking every word: on one product clip ordinary words
+went from a 4.0% minimum to 5.3% of height. A single long word such as
+"CONNOTATION?" is still limited by that width (about 4.6%). Kept by Rahul
+(2026-11-25) with that limit.
+
+**Revision 10 open limits (seven-clip check, 2026-11-25).** Landscape close-ups
+with no clear spot still cover a face (8 of 156 on a film clip; none on four
+other landscape clips). Raw
+contrast of the red, or of a speaker color, against a similar backdrop can fall
+under 2:1 (the shadow carries it), and one speaker color can take several
+lightness steps across shots. Revision 10 awaits human review.
 
 **Emphasis.** Redline highlights the strongest measured acoustic word in every
 spoken phrase, even when the phrase spans multiple visual blocks. A phrase ends
@@ -424,8 +460,10 @@ visible colored speaker on gold.
 the character who speaks the block, else of the block's shot. Characters
 come from the reusable `_3_creative/palette/character_colors.py` (template
 flag `character_colors`), shot colors and the final per-block choice from
-`_3_creative/palette/scene_accent.py` (flag `scene_accent`); Sara and
-Pastor enable them. Deterministic, local, no network.
+`_3_creative/palette/scene_accent.py` (flag `scene_accent`); Sara, Pastor and
+Redline enable them. Redline takes character colors only
+([its rules](#redline-production-typography-placement-and-focus)). Deterministic,
+local, no network.
 
 *Voices.* Before segmentation, words are labelled by voice
 (`_2_speech/speaker_voices.py`) only when all input words lack speaker labels;
@@ -535,34 +573,59 @@ The WeSpeaker voice model is likewise read only from `assets/models/`.
 
 *Block order.*
 
-1. *Character:* the block's character's color, in any shot. A character
-   without its own color stays Champagne Gold, never borrowing another's.
-2. *No character:* the block's shot decides. Grey, near-black (or
-   low-chroma dark noise) and lit skin-toned pixels (warm hue under 50°,
-   moderate saturation) never count; dark saturated pixels do; letterbox bars
-   are dropped. A subject-focused shot (people or characters cover 10% of
-   the picture) uses the subject's winning hue when it covers 15% of the
-   subject; otherwise the winning hue outside the subject must cover 8% of
-   the picture.
-3. *Fallback:* Champagne Gold.
+1. *Character:* the block's character's color, in any shot, when readable.
+   A character without a usable color (neutral, uncertain, a hue another
+   character owns, or unreadable here) takes the shot's *background*: the same
+   hue rule on the picture with the people masked out, so a line never takes
+   another person's color (source `background`). Without person masks the
+   background cannot be separated, and the block falls to step 3 (Rahul,
+   2026-11-20: speaker color, then background, then fallback).
+2. *No character:* the block's shot decides. A scenery pixel names its hue
+   from 25% saturation (`MIN_SCENE_SATURATION`; anime skies and watercolor
+   rooms sit at 20-35%, and the accent is rebuilt as a vivid tone anyway).
+   Grey, near-black and low-chroma dark noise never count; letterbox bars are
+   dropped. Lit skin-toned pixels (warm hue under 50°, moderate saturation)
+   are excluded only inside the people (person/foreground masks), so warm
+   lamplight, hair and wallpaper count (2026-11-20: the old global skin rule
+   removed 30-46% of warm anime frames). A subject-focused shot (people or
+   characters cover 10% of the picture) offers the subject's winning hue
+   first when it covers 15% of the subject. Then the shot's colors: a hue
+   covering 8% of the picture, or 3% when it stands out from the color behind
+   the words (the caption band's hue when one covers 25% of the band, compared
+   by 30° bin), ranked with colors that stand out first; the backdrop's own
+   hue family comes last (a blue window beats the yellow desktop it sits on).
+3. *Fallback:* Champagne Gold, lightened in its own hue until it reads over
+   the caption band (up to .90 lightness: pale gold on a yellow scene).
 
 *Variety (`scene_accent_variety`, Sara).* A block's shot color that repeats the
 hue of the last color shown (same or neighbouring 30° bin; gold does not
 count) takes the shot's next strongest readable hue covering at least 3% of
-the picture (source `variety`), else Champagne Gold, so one dominant color,
+the picture (source `variety`), else Champagne Gold when gold is a different
+color (an orange or yellow shot keeps its own color: gold would repeat it), so one dominant color,
 such as foliage, cannot take over a video. Character colors never change.
 On *The Boy and the Heron* trailer green accents went from 13 of 31 to 7; on
 the five accepted clips only one block changed (2026-11-09).
 
 Every hue becomes an HLS accent at saturation .88 and lightness .60, raised
-in .04 steps to at most .76 until it reads at 3:1 against the
-shadow-darkened caption band and 1.5:1 against the raw band (frame x 20-80%,
-y 45-85%) of the block's shot; an unreadable character hue gives gold, an
-unreadable shot hue falls to the next step. Color is constant within a block.
+in .04 steps until it is lighter than what it sits on: 1.5:1 above the raw
+backdrop and 3:1 above the shadow-darkened one. The check is one-sided: a
+darker accent on a white window is not readable, since Sara is light text on
+a dark shadow. Candidates are tried in order as vivid tones (lightness up to
+.76) and only then as pale tints (up to .90) before the fallback; a
+character's own color is tried vivid and pale before any other candidate, so
+a person keeps one color family (a paler blue on a bright spot, never the
+wall's orange). The first
+pick is judged over the caption band (frame x 20-80%, y 45-85%) of the
+block's shot; after layout `finalize_accents_at_text` re-checks it on the
+gray-map pixels under the block's accent words. A pick that reads there
+stays; otherwise the block's first candidate that reads there wins, else the
+gold lightened there, else the color stays and the record says the shadow
+carries it (`final_check`, `text_backdrop_luma`). Color is constant within a
+block.
 The color pass preserves body text, fonts, scale, rows, timing and motion;
 the earlier voice pass can split blocks at speaker turns. Each block's accent, voice, character,
-source (`character`, `character_canonical`, `character_pixels`, `subject`,
-`scene`, `variety`, `fallback`) and reason is recorded under `scene_accent`, each
+source (`character`, `character_canonical`, `character_pixels`, `background`,
+`subject`, `scene`, `variety`, `fallback`) and reason is recorded under `scene_accent`, each
 character's evidence under `characters` and the voice clustering under
 `speaker_voices`, in the
 diagnostics and the CreativePlan safety record; replay reproduces the sealed
@@ -574,8 +637,11 @@ apply to look-alike characters. The local voice pass clusters speech embeddings;
 it does not separate overlapping voices or detect every change within a
 continuous four-second segment. [Overlap-aware diarization research](https://www.isca-archive.org/interspeech_2021/bredin21_interspeech.html)
 uses explicit speaker segmentation for that problem. Conflicting character
-and voice evidence keeps the authored gold; missing character evidence may
-still use the shot color. Broader identity
+and voice evidence uses the background color, else gold; missing character
+evidence may still use the shot color. On the Kaiju No. 8 ending (anime, no
+confident character colors) 36 of 40 blocks were gold before this order and
+13 of 26 after, 9 of those lightened to read on its yellow scenes
+(2026-11-20). Broader identity
 accuracy still needs independently labelled video and speaker turns.
 
 **Segmentation and rows.** Blocks end at sentence or clause punctuation, then
@@ -1067,8 +1133,10 @@ Owner module: `style/keyword_card_treatments.py`; preset `BILLBOARD`; `--caption
   puts it right, none or several centre it. The card reaches about one average
   letter of the alphabet (not of the word) into the person, so they cut it
   without hiding the words and its anchored edge stays put from word to word;
-  only a cut moves or resizes it. This replaces head-anchored placement in
-  landscape.
+  only a cut moves or resizes it. Each card takes the shot on screen while it
+  shows, not the shot its caption block started in; a card still showing at a
+  cut is split there, so the new shot's lane and size apply from the cut
+  (2026-11-25). This replaces head-anchored placement in landscape.
   Portrait: the card above the head, 12% of the card behind it.
 - Motion (`cut`, revision 4; founder review 2026-11-11 disliked the swipe):
   card and word appear together at the word's onset and cut out at the card's end.

@@ -57,6 +57,13 @@ def apply_acoustic_phrase_stress(plans, word_prominence):
     return result
 
 
+def _ends_a_name(words, key):
+    """Whether the landing word closes a capitalised pair such as "Jane Doe"."""
+    before, last = words[key - 1].text.strip(), words[key].text.strip()
+    return (before[:1].isupper() and last[:1].isupper() and before[-1:].isalpha()
+            and before != "I" and not before.startswith(("I'", "I\u2019")))
+
+
 def split_punch_words(plans, word_prominence=None):
     """Split "the power of | AMBITION" when the accent is spoken as a landing.
 
@@ -79,6 +86,7 @@ def split_punch_words(plans, word_prominence=None):
         landing = (stress >= PUNCH_STRESS or following - words[-1].end >= PUNCH_PAUSE_SECONDS
                    or plan.hero_score >= 15.)
         if (key is None or key != len(words) - 1 or len(words) < 3 or not landing
+                or _ends_a_name(words, key)
                 or words[key].start - words[0].start < PUNCH_MIN_LEADIN_SECONDS
                 or following - words[key].start < PUNCH_MIN_DISPLAY_SECONDS):
             result.append(plan)

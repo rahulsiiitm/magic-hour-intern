@@ -481,6 +481,13 @@ codes. Results are a JSON file and a Markdown table in
 `benchmarks/generated/<date>/worker-renders/`; the exit code is 0 only when
 everything passed. New templates and looks are covered without editing it.
 
+**Trying it as a user.** `python -m scripts.diagnostics.serve_test_site`
+serves a throwaway page on `http://127.0.0.1:8765` that uses only the JSON API:
+the pickers come from the catalog, a video is uploaded, one render runs at a
+time, and the result plays back with MP4 and SRT download links. Uploads and
+results stay under `.tmp/test-site/`. It is a stand-in for the product's upload
+page, not a deliverable.
+
 **Speed on your GPU.** `python -m scripts.benchmark.worker_speed --video clip.mp4`
 renders each final template on a clip through the JSON API, once with empty
 caches and once as a restyle (another text colour), and writes a Markdown

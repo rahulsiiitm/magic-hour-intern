@@ -114,6 +114,15 @@ without moving connected speech or applying a global audio shift. A decoder
 onset may not lead a confident CTC peak near its ASR span by more than 100 ms
 (`MAX_ONSET_LEAD_SECONDS`, source `ctc-capped-whisper-onset`); Whisper otherwise
 showed words up to ~0.5 s before they were spoken in connected speech and song.
+A forced path must place every letter, so a word's first letter can land on a
+stray sound before the word. When at most two leading letters (at most a third
+of the word) are weak evidence (best probability under .6), a gap of at least
+.5 s follows them and the audio in that gap sits 10 dB under the rest of the
+word, the CTC onset is where the remaining letters start (`_main_onset`,
+`STRANDED_*`). On 3,345 words from 30 saved transcripts (2026-11-25) two moved,
+each about 1.2 s later; the weak-letter condition was added after the first run
+also moved a clearly heard first "wasn't" of a repeat transcribed once. The
+thresholds were set on those same clips, not on independent data.
 Unpunctuated lyric transcripts, whose only structure is a capital at each line
 start, get a full stop at every line end before sentence casing
 (`transcript_normalizer.punctuate_lyric_lines`); punctuated speech is unchanged.
@@ -306,8 +315,9 @@ priority over spacing limits; no closed job-title dictionary is needed.
 Selected words receive an explicit visible accent treatment; filler-only
 phrases stay plain. These guards do not rewrite words or their timing.
 
-Sara additionally labels voices before segmentation and resolves character/shot
-accent colors after emphasis styling, before placement and plan sealing. These
+Sara, Pastor and Redline additionally label voices before segmentation and resolve
+accent colors after emphasis styling, before placement and plan sealing (Redline
+from characters only; Sara and Pastor also from the shot). These
 local passes are enabled by the template. Only authored accent colors change.
 The sealed word styles and safety diagnostics preserve the decisions for
 replay; missing optional model support exposes a warning and the recorded

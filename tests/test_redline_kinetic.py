@@ -2,6 +2,9 @@
 from dataclasses import replace
 from unittest.mock import patch
 from math import floor
+
+import pytest
+
 from magic_hour_subtitles.core.models import Caption, Word, StyleConfig, LayoutConfig, VideoInfo
 from magic_hour_subtitles.core.contracts import ContentCategory
 from magic_hour_subtitles._3_creative.style.template_registry import resolve_production_template, TEMPLATE_CATALOG
@@ -69,7 +72,7 @@ def test_acoustic_phrase_boundaries_inside_a_visual_block_keep_both_beats():
 
 def test_canonical_identity_faces_palette_and_no_genre_selection():
     template, _, style, layout, _ = fixture()
-    assert template.version == 9
+    assert template.version == 10
     assert 'social-punch' not in TEMPLATE_CATALOG
     assert resolve_production_template(explicit_template='redline_kinetic').template is template
     assert FONT_REGISTRY[template.preset.primary_font].family == 'Helvetica Now Display'
@@ -131,7 +134,7 @@ def test_manual_compilation_category_independence_and_final_replay(tmp_path):
     final = finalize_creative_plan(a, states=states, plans=projected, style=style, layout=layout,
                                   video_info=video, source_video=source)
     path = tmp_path/'plan.json'; save_creative_plan(final,path); loaded = load_creative_plan(path)
-    assert loaded.template_id == 'redline_kinetic' and loaded.template_revision == 9
+    assert loaded.template_id == 'redline_kinetic' and loaded.template_revision == 10
     assert loaded.captions == final.captions
     with patch('magic_hour_subtitles._3_creative.style.template_registry.TEMPLATE_CATALOG', {}), patch(
         'magic_hour_subtitles._3_creative.style.template_adaptation.adapt_template_plans', side_effect=AssertionError('adaptation during replay')):
@@ -236,7 +239,8 @@ def test_complete_role_geometry_fits_before_placement_without_changing_speech():
     assert [p.caption for p in result]==[p.caption for p in plans]
     for plan in result:
         width,height=engine.measure_dynamic_caption(plan)
-        assert width <= engine.area_width
+        # The template column, widened only when ordinary words need it.
+        assert width <= max(engine.area_width, .7 * video.width)
         assert height <= video.height-2*layout.margin_y
         assert {w.font_path for w in plan.resolved_word_styles} == {style.font_path}
 
@@ -761,10 +765,10 @@ def test_redline_pocket_never_squeezes_key_word_in_narrow_fixture():
             key = before.primary_span[0]
             assert (after.resolved_word_styles[key].scale
                     >= POCKET_KEY_STEPS[-1] * before.resolved_word_styles[key].scale * .99)
-    # This narrow fixture needs lower-band fits for all blocks; the mixed-fit
-    # regression below verifies that other blocks retain usable side pockets.
-    lower = {'redline:lower-center-fit' in p.prominence_reasons for p in fitted}
-    assert len(lower) == 1
+    # Blocks that cannot keep their size in the pocket fall back; the rest stay
+    # beside the face, and neither shrinks ordinary words below the floor.
+    assert any('redline:lower-center-fit' in p.prominence_reasons for p in fitted)
+    assert all(_ordinary_scales(p) >= .86 - 1e-6 for p in fitted)
 
 
 def test_redline_role_subjects_override_loud_fillers_without_inheriting_hero_strength():
@@ -839,3 +843,130 @@ def test_redline_oversized_neighbour_does_not_push_readable_blocks_below_face():
     assert all(placed[i].placement.name == 'FACE_RIGHT' and not placed[i].degraded for i in [0,2])
     assert all('redline:lower-center-fit' not in fitted[i].prominence_reasons for i in [0,2])
     assert [p.caption for p in fitted] == [p.caption for p in authored]
+
+
+def _ordinary_scales(plan):
+    """The smallest resolved scale among a block's non-highlight words."""
+    key = plan.primary_span[0] if plan.primary_span else None
+    return min((w.scale for i, w in enumerate(plan.resolved_word_styles) if i != key), default=1.)
+
+
+def test_ordinary_words_keep_their_size_floor_in_long_blocks_and_face_pockets():
+    import numpy as np
+    from magic_hour_subtitles.core.models import FrameAnalysis, FaceDirectionEvidence
+    from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
+    from magic_hour_subtitles._3_creative.style.redline_treatments import (
+        compile_redline_treatments, fit_redline_subject_pockets, SUPPORT_FLOOR_SCALE)
+    template, video, style, layout, _ = fixture()
+    texts = ['something catastrophic', 'your housewarming gift', 'you gotta understand', 'could have happened']
+    plans = analyze_captions([Caption([Word(t, i*2+j*.4, i*2+(j+1)*.4) for j, t in enumerate(text.split())])
+                              for i, text in enumerate(texts)])
+    authored = compile_redline_treatments(plans, template, style=style, layout=layout, video_info=video)
+    assert all(_ordinary_scales(p) >= SUPPORT_FLOOR_SCALE - 1e-6 for p in authored)
+    empty = np.zeros((60, 100), dtype=np.uint8)
+    frames = [FrameAnalysis(float(i), i*30, 100, 60, empty, empty, empty, person_confidence=.9,
+        face_directions=(FaceDirectionEvidence((.44, .15, .56, .5), 'right', .95),)) for i in range(9)]
+    planner = PlacementPlanner(video, layout, production=True, face_side_only=True, font_size=style.font_size)
+    fitted = fit_redline_subject_pockets(authored, planner, frames, video, style, layout, template.composition)
+    assert all(_ordinary_scales(p) >= SUPPORT_FLOOR_SCALE - 1e-6 for p in fitted)
+    assert [p.caption for p in fitted] == [p.caption for p in plans]
+
+
+def test_highlights_are_capped_and_a_lone_highlight_stays_smaller():
+    from magic_hour_subtitles._3_creative.style.redline_treatments import compile_redline_treatments
+    template, _, _, _, _ = fixture()
+    plans = analyze_captions([Caption([Word('photographer', 0., .6)]),
+                              Caption([Word('a', 2., 2.2), Word('champion', 2.2, 2.8)])])
+    result = compile_redline_treatments([replace(p, primary_span=(len(p.caption.words)-1,), hero_score=9.)
+                                         for p in plans], template)
+    lone, paired = (p.resolved_word_styles[p.primary_span[0]].scale for p in result)
+    assert (lone, paired) == (1.35, 1.7)
+    assert max(w.scale for p in result for w in p.resolved_word_styles) <= 2.0
+
+
+def test_a_capitalised_name_is_not_split_into_a_punch_block():
+    from magic_hour_subtitles._3_creative.semantics.acoustic_phrase_stress import split_punch_words
+    def block(*texts):
+        words = [Word(t, i*.5, i*.5+.4) for i, t in enumerate(texts)]
+        return replace(analyze_captions([Caption(words)])[0], primary_span=(len(words)-1,), hero_score=20.)
+    assert len(split_punch_words([block('my', 'name', 'Jane', 'Doe.')])) == 1
+    assert len(split_punch_words([block('the', 'power', 'of', 'Ambition')])) == 2
+
+
+@pytest.mark.parametrize('fallback_covers_face', [True, False])
+def test_smaller_type_beside_the_face_is_only_a_last_resort(fallback_covers_face):
+    import numpy as np
+    from magic_hour_subtitles.core.models import FrameAnalysis, FaceDirectionEvidence
+    from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
+    from magic_hour_subtitles._3_creative.style.redline_treatments import (
+        compile_redline_treatments, fit_redline_subject_pockets, LAST_RESORT_FLOOR_SCALE, SUPPORT_FLOOR_SCALE)
+    template, video, style, layout, _ = fixture()
+    plans = analyze_captions([Caption([Word('you', 0., .4), Word('gotta', .4, .8), Word('understand', .8, 1.6)])])
+    authored = compile_redline_treatments(plans, template, style=style, layout=layout, video_info=video)
+    # A close-up reaching into the lower band, or a face well above it.
+    bottom = .95 if fallback_covers_face else .45
+    empty = np.zeros((60, 100), dtype=np.uint8)
+    outcomes = []
+    for left in (.40, .42, .44, .46, .48):
+        frames = [FrameAnalysis(float(i), i*30, 100, 60, empty, empty, empty, person_confidence=.9,
+            face_directions=(FaceDirectionEvidence((left, .12, .72, bottom), 'left', .95),)) for i in range(3)]
+        planner = PlacementPlanner(video, layout, production=True, face_side_only=True, font_size=style.font_size)
+        fitted = fit_redline_subject_pockets(authored, planner, frames, video, style, layout, template.composition)[0]
+        smaller = 'redline:last-resort-size' in fitted.prominence_reasons
+        floor = LAST_RESORT_FLOOR_SCALE if smaller else SUPPORT_FLOOR_SCALE
+        assert _ordinary_scales(fitted) >= floor - 1e-6
+        assert not (smaller and 'redline:lower-center-fit' in fitted.prominence_reasons)
+        outcomes.append(smaller)
+    assert any(outcomes) == fallback_covers_face
+
+
+def test_face_clear_recovery_takes_a_free_spot_only_when_enabled():
+    import numpy as np
+    from magic_hour_subtitles.core.models import FrameAnalysis, FaceDirectionEvidence
+    from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
+    video = VideoInfo(1920, 1080, 30, 4.)
+    plans = _reading_line_plans(count=2)
+    empty = np.zeros((60, 100), dtype=np.uint8)
+    # A close-up filling the lower frame: neither pocket nor a lower line is clear, the top is.
+    face = (.24, .35, .80, .96)
+    frames = [FrameAnalysis(i * .5, i * 15, 100, 60, empty, empty, empty, empty, person_confidence=.9,
+        face_directions=(FaceDirectionEvidence(face, 'right', .95),)) for i in range(8)]
+    sizes = [(560, 170)] * 2
+    off = PlacementPlanner(video, LayoutConfig(), production=True, face_side_only=True,
+                           font_size=94).plan_fixed_face_side(plans, frames, sizes)
+    on = PlacementPlanner(video, LayoutConfig(), production=True, face_side_only=True, font_size=94,
+                          face_clear_recovery=True).plan_fixed_face_side(plans, frames, sizes)
+    assert all(p.degraded and 'face-overlap' in p.fallback_reason for p in off)
+    for placed in on:
+        box = placed.placement
+        assert not placed.degraded and placed.change_reason.endswith(':face-clear-spot')
+        assert (box.x + box.width <= face[0] * video.width or box.x >= face[2] * video.width
+                or box.y + box.height <= face[1] * video.height or box.y >= face[3] * video.height)
+        assert 0 <= box.x and box.x + box.width <= video.width and 0 <= box.y
+    assert resolve_production_template(explicit_template='redline_kinetic').template.face_clear_recovery
+    assert not resolve_production_template(explicit_template='sara').template.face_clear_recovery
+
+
+def test_portrait_keeps_ordinary_words_readable_before_the_highlight_size():
+    from magic_hour_subtitles._3_creative.style.redline_treatments import (
+        compile_redline_treatments, SUPPORT_FLOOR_SCALE)
+    template, _, _, _, _ = fixture()
+    video = VideoInfo(720, 1280, 30, 61.)
+    style, layout = resolve_visual_config(video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC),
+                                          LayoutConfig())
+    style = apply_caption_style_preset(style, template.preset)
+    style, layout = apply_template_execution_settings(style, layout, template, video)
+    texts = ['to drop any questions', 'a really cool external']
+    plans = analyze_captions([Caption([Word(t, i*2+j*.4, i*2+(j+1)*.4) for j, t in enumerate(text.split())])
+                              for i, text in enumerate(texts)])
+    plans = [replace(p, primary_span=(len(p.caption.words)-1,), hero_score=9.) for p in plans]
+    result = compile_redline_treatments(plans, template, style=style, layout=layout, video_info=video)
+    engine = LayoutEngine(video, style, layout, composition_policy=template.composition)
+    for plan in result:
+        key = plan.primary_span[0]
+        scales = [w.scale for w in plan.resolved_word_styles]
+        assert _ordinary_scales(plan) >= SUPPORT_FLOOR_SCALE - .02
+        assert scales[key] >= max(scales) - 1e-6 or scales[key] >= 1.3 * _ordinary_scales(plan)
+        assert len(plan.resolved_lines) <= 3
+        assert engine.measure_dynamic_caption(plan)[0] <= engine.area_width + 1
+    assert [p.caption for p in result] == [p.caption for p in plans]
