@@ -1942,6 +1942,21 @@ def _apply_cut_and_readability_safety(run: _PipelineRun) -> None:
             "trim_records": _trim_records,
         }
 
+    accent_records = run.creative_diagnostics.get("scene_accent")
+    if (style_behavior.is_dynamic and analyses and accent_records and template_selection is not None
+            and template_selection.template.scene_accent_shot_colors and len(accent_records) == len(run.plans)):
+        # The accent was chosen over a fixed caption band; re-check it where
+        # the words actually landed and recolor only accent words.
+        from bisect import bisect_right
+        from magic_hour_subtitles._4_layout.text_measurement import measure_rendered_word_bounds
+        from magic_hour_subtitles._3_creative.palette.scene_accent import finalize_accents_at_text
+        starts = [plan.caption.start for plan in run.plans]
+        block_of = [bisect_right(starts, state.start + 1e-6) - 1 if starts else None for state in run.states]
+        regions = [[measure_rendered_word_bounds(state.visual_style or resolved_style, word)
+                    for word in state.rendered_words] for state in run.states]
+        run.states, run.creative_diagnostics["scene_accent"] = finalize_accents_at_text(
+            run.states, regions, analyses, run.video_info, block_of, accent_records,
+            template_selection.template.preset.hero_color)
     if style_behavior.is_dynamic and visual_style_plan is not None and analyses:
         from magic_hour_subtitles._4_layout.text_measurement import measure_rendered_word_bounds
         from magic_hour_subtitles._3_creative.style.readability import apply_local_readability_support

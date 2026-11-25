@@ -12,7 +12,7 @@ language model designs captions. See
 |---|---|---|
 | `normal-subtitle` | Restrained body typography in bundled Inter SemiBold at fixed phone-readable sizes (5% portrait / 6.7% landscape, version 2); conventional safe placement | Stable: conventional Normal mode |
 | `redline_kinetic` | Subject-aware placement, kinetic support/hero treatment and red accent | Final: revision 9 (2026-11-14) takes character colours only, no shot colours, on revision 8 accepted (2026-10-20) |
-| `sara` | tscaps Sara recreation: IM Fell English with character/scene accents, crisp drop shadow, balanced rows, per-word fade | Final: revision 5 adds accent color variety (2026-11-09) to revision 4's color attribution and portrait person rescue, accepted (2026-10-29) on hotel tour, Spirited Away, ASUS, solo podcast and dying-father clips |
+| `sara` | tscaps Sara recreation: IM Fell English with character/scene accents, crisp drop shadow, balanced rows, per-word fade | Final: background-first accent order with readable fallback (2026-11-20) on revision 5, which adds accent color variety (2026-11-09) to revision 4's color attribution and portrait person rescue, accepted (2026-10-29) on hotel tour, Spirited Away, ASUS, solo podcast and dying-father clips |
 | `ezra` | tscaps Ezra recreation: left-aligned Fraunces lines around one isolated big Fraunces word (one font family); landscape face-side composition | Final: founder readability recommendations addressed and accepted (2026-10-20) |
 | `glow_script` | VEED glow + script word recreation: white Inter Bold line with black halo bloom and legible Dancing Script Bold hero word | Final: revision 2 Dancing Script typography accepted and finalized |
 | `pastor` | Passion One Black headlines on about one block in three, in the character/scene accent with yellow fallback, over white support; spoken-onset fades | Final: revision 7 sets headlines in Passion One Black (OFL) in place of the unlicensed Gill Sans (2026-11-13) on revision 6, which keeps one home position across cuts (founder 2026-11-11) on revision 5 (2026-10-30) with Sara's character/scene accents (2026-10-31) |
@@ -535,34 +535,59 @@ The WeSpeaker voice model is likewise read only from `assets/models/`.
 
 *Block order.*
 
-1. *Character:* the block's character's color, in any shot. A character
-   without its own color stays Champagne Gold, never borrowing another's.
-2. *No character:* the block's shot decides. Grey, near-black (or
-   low-chroma dark noise) and lit skin-toned pixels (warm hue under 50°,
-   moderate saturation) never count; dark saturated pixels do; letterbox bars
-   are dropped. A subject-focused shot (people or characters cover 10% of
-   the picture) uses the subject's winning hue when it covers 15% of the
-   subject; otherwise the winning hue outside the subject must cover 8% of
-   the picture.
-3. *Fallback:* Champagne Gold.
+1. *Character:* the block's character's color, in any shot, when readable.
+   A character without a usable color (neutral, uncertain, a hue another
+   character owns, or unreadable here) takes the shot's *background*: the same
+   hue rule on the picture with the people masked out, so a line never takes
+   another person's color (source `background`). Without person masks the
+   background cannot be separated, and the block falls to step 3 (Rahul,
+   2026-11-20: speaker color, then background, then fallback).
+2. *No character:* the block's shot decides. A scenery pixel names its hue
+   from 25% saturation (`MIN_SCENE_SATURATION`; anime skies and watercolor
+   rooms sit at 20-35%, and the accent is rebuilt as a vivid tone anyway).
+   Grey, near-black and low-chroma dark noise never count; letterbox bars are
+   dropped. Lit skin-toned pixels (warm hue under 50°, moderate saturation)
+   are excluded only inside the people (person/foreground masks), so warm
+   lamplight, hair and wallpaper count (2026-11-20: the old global skin rule
+   removed 30-46% of warm anime frames). A subject-focused shot (people or
+   characters cover 10% of the picture) offers the subject's winning hue
+   first when it covers 15% of the subject. Then the shot's colors: a hue
+   covering 8% of the picture, or 3% when it stands out from the color behind
+   the words (the caption band's hue when one covers 25% of the band, compared
+   by 30° bin), ranked with colors that stand out first; the backdrop's own
+   hue family comes last (a blue window beats the yellow desktop it sits on).
+3. *Fallback:* Champagne Gold, lightened in its own hue until it reads over
+   the caption band (up to .90 lightness: pale gold on a yellow scene).
 
 *Variety (`scene_accent_variety`, Sara).* A block's shot color that repeats the
 hue of the last color shown (same or neighbouring 30° bin; gold does not
 count) takes the shot's next strongest readable hue covering at least 3% of
-the picture (source `variety`), else Champagne Gold, so one dominant color,
+the picture (source `variety`), else Champagne Gold when gold is a different
+color (an orange or yellow shot keeps its own color: gold would repeat it), so one dominant color,
 such as foliage, cannot take over a video. Character colors never change.
 On *The Boy and the Heron* trailer green accents went from 13 of 31 to 7; on
 the five accepted clips only one block changed (2026-11-09).
 
 Every hue becomes an HLS accent at saturation .88 and lightness .60, raised
-in .04 steps to at most .76 until it reads at 3:1 against the
-shadow-darkened caption band and 1.5:1 against the raw band (frame x 20-80%,
-y 45-85%) of the block's shot; an unreadable character hue gives gold, an
-unreadable shot hue falls to the next step. Color is constant within a block.
+in .04 steps until it is lighter than what it sits on: 1.5:1 above the raw
+backdrop and 3:1 above the shadow-darkened one. The check is one-sided: a
+darker accent on a white window is not readable, since Sara is light text on
+a dark shadow. Candidates are tried in order as vivid tones (lightness up to
+.76) and only then as pale tints (up to .90) before the fallback; a
+character's own color is tried vivid and pale before any other candidate, so
+a person keeps one color family (a paler blue on a bright spot, never the
+wall's orange). The first
+pick is judged over the caption band (frame x 20-80%, y 45-85%) of the
+block's shot; after layout `finalize_accents_at_text` re-checks it on the
+gray-map pixels under the block's accent words. A pick that reads there
+stays; otherwise the block's first candidate that reads there wins, else the
+gold lightened there, else the color stays and the record says the shadow
+carries it (`final_check`, `text_backdrop_luma`). Color is constant within a
+block.
 The color pass preserves body text, fonts, scale, rows, timing and motion;
 the earlier voice pass can split blocks at speaker turns. Each block's accent, voice, character,
-source (`character`, `character_canonical`, `character_pixels`, `subject`,
-`scene`, `variety`, `fallback`) and reason is recorded under `scene_accent`, each
+source (`character`, `character_canonical`, `character_pixels`, `background`,
+`subject`, `scene`, `variety`, `fallback`) and reason is recorded under `scene_accent`, each
 character's evidence under `characters` and the voice clustering under
 `speaker_voices`, in the
 diagnostics and the CreativePlan safety record; replay reproduces the sealed
@@ -574,8 +599,11 @@ apply to look-alike characters. The local voice pass clusters speech embeddings;
 it does not separate overlapping voices or detect every change within a
 continuous four-second segment. [Overlap-aware diarization research](https://www.isca-archive.org/interspeech_2021/bredin21_interspeech.html)
 uses explicit speaker segmentation for that problem. Conflicting character
-and voice evidence keeps the authored gold; missing character evidence may
-still use the shot color. Broader identity
+and voice evidence uses the background color, else gold; missing character
+evidence may still use the shot color. On the Kaiju No. 8 ending (anime, no
+confident character colors) 36 of 40 blocks were gold before this order and
+13 of 26 after, 9 of those lightened to read on its yellow scenes
+(2026-11-20). Broader identity
 accuracy still needs independently labelled video and speaker turns.
 
 **Segmentation and rows.** Blocks end at sentence or clause punctuation, then
