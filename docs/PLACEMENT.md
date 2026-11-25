@@ -169,6 +169,16 @@ Further rules (founder 2026-10-31: no layout shift between captions):
 - The post-placement shot hold (`hold_shot_placements`) keeps a left-pinned
   line's top-left corner (`reading_line_left`); centred lines keep Pastor's
   rule (top edge, or bottom edge below the frame centre).
+- With a home across cuts, face area decides between two spots that both touch
+  a face (`FACE_COVER_TOLERANCE`, 2% of the face box): the reading line keeps
+  the previous start (`compare_face_cover`), and the hold keeps the home, only
+  when it covers no more than the alternative. A shot-held line without a home
+  across cuts (Ezra) is unchanged.
+- With a home across cuts, consecutive blocks of a shot that left home for the
+  lower band share one of their own bottom edges
+  (`PlacementPlanner._share_lower_line`) when every one of them stays in the
+  safe area and gains no face area, face contact or source-text conflict. Home
+  and beside-face blocks never move for it.
 
 Sara uses the reading-line planner (`plan_reading_line`) with a template anchor:
 its text box (inside the measured effect padding) has its top edge at 62% of

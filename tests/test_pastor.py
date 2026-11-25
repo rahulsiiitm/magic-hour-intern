@@ -227,6 +227,81 @@ def test_shot_lock_does_not_jump_between_two_face_conflicting_fallbacks():
     assert held[1].degraded and held[1].change_reason == 'shot-held-degraded:face-overlap'
 
 
+@pytest.mark.parametrize('home_cover,own_cover,expected', [(.30, .03, 310), (.03, .30, 80), (.10, .09, 80)])
+def test_home_across_cuts_is_kept_only_when_it_covers_no_more_face(home_cover, own_cover, expected):
+    from magic_hour_subtitles.core.models import Placement, PlacementPlan
+    from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
+    video=VideoInfo(960,540,30,10.)
+    plans=plans_for('one steady line','another steady line')
+    # The home (first block) is at the top; the second block's own spot is lower.
+    proposed=[PlacementPlan(p,Placement('offset-center',300,80 if i == 0 else 310,300,70),
+                            display_start=p.caption.start,display_end=p.caption.end)
+              for i,p in enumerate(plans)]
+    planner=PlacementPlanner(video,LayoutConfig(),production=True)
+    with patch.object(planner,'_face_side_violation',return_value='face-overlap'),          patch.object(planner,'_face_coverage',
+                      side_effect=lambda placement,frames: home_cover if placement.y == 80 else own_cover):
+        held=planner.hold_shot_placements(plans,[],proposed,across_cuts=True)
+        per_shot=planner.hold_shot_placements(plans,[],proposed)
+    assert held[1].placement.y == expected
+    # Without a home across cuts the shot still holds, whatever the areas.
+    assert per_shot[1].placement.y == 80
+
+
+@pytest.mark.parametrize('blocked', [False, True])
+def test_lower_blocks_of_a_shot_share_a_bottom_line_unless_it_adds_a_conflict(blocked):
+    from magic_hour_subtitles.core.models import Placement, PlacementPlan
+    from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
+    video=VideoInfo(960,540,30,12.)
+    plans=plans_for('the home line','one lower line','a taller lower block','another lower line')
+    # Home at the top, then three lower blocks that each chose their own height.
+    boxes=[(40,70),(320,60),(330,130),(350,60)]
+    proposed=[PlacementPlan(p,Placement('offset-center',300,y,300,h),display_start=p.caption.start,
+                            display_end=p.caption.end) for p,(y,h) in zip(plans,boxes)]
+    planner=PlacementPlanner(video,LayoutConfig(),production=True)
+
+    def violation(context,placement,bounds_only=False):
+        if bounds_only:
+            return None
+        if placement.y < 100:
+            return 'face-overlap' if context['start'] >= plans[1].caption.start else None
+        # With ``blocked``, source text forbids the first lower block from moving.
+        own_bottom = placement.y + placement.height == 380
+        return 'occupancy' if blocked and context['start'] < plans[2].caption.start and not own_bottom else None
+
+    with patch.object(planner,'_face_side_violation',side_effect=violation), \
+         patch.object(planner,'_face_coverage',return_value=0.):
+        held=planner.hold_shot_placements(plans,[],proposed,across_cuts=True)
+        per_shot=planner.hold_shot_placements(plans,[],proposed)
+    bottoms=[p.placement.y+p.placement.height for p in held]
+    assert held[0].placement.y == 40
+    assert len(set(bottoms[1:])) == 1 if not blocked else bottoms[1] == 380
+    assert [p.placement.height for p in held] == [h for _,h in boxes]
+    # Ezra's per-shot hold does not use the shared line.
+    assert not any('shared-lower-line' in p.change_reason for p in per_shot)
+
+
+def test_a_second_face_seen_in_only_one_frame_is_ignored_for_the_speaker_side():
+    import numpy as np
+    from magic_hour_subtitles.core.models import FaceDirectionEvidence, FrameAnalysis
+    from magic_hour_subtitles._3_creative.style.stressed_headline_treatments import _without_flicker_faces
+    empty = np.zeros((90,160),dtype=np.uint8)
+    speaker = FaceDirectionEvidence((.35,.15,.48,.50),'frontal',.94)
+    hand = FaceDirectionEvidence((.12,.64,.24,.95),'frontal',.71)
+    guest = FaceDirectionEvidence((.70,.20,.80,.48),'frontal',.90)
+
+    def frame(n,*faces,cut=False):
+        return FrameAnalysis(n*.4,n,160,90,empty,empty,empty,scene_cut=cut,face_directions=faces)
+
+    # The hand reads as a face once; a real second person is found again.
+    frames = [frame(0,speaker),frame(1,speaker,hand),frame(2,speaker),
+              frame(6,speaker,guest),frame(7,speaker,guest),
+              # Seen again only across a cut: not the same shot.
+              frame(12,speaker,hand),frame(13,speaker,hand,cut=True)]
+    counts = [len(f.face_directions) for f in _without_flicker_faces(frames)]
+    assert counts == [1,1,1,2,2,1,1]
+    assert all(f.face_directions[0] is speaker for f in _without_flicker_faces(frames))
+
+
 def stress(plans, winners):
     """Measured acoustic evidence selecting ``winners[i]`` in block ``i``."""
     return tuple(tuple(WordProminence(k, w.text, .8, .8, 0., 0., SemanticFontRole.BASE,
@@ -286,6 +361,25 @@ def test_about_one_block_in_three_becomes_a_headline():
         else:
             assert p.design_intensity == 'BASE'
     assert out == adapt_template_plans(out,template,style=style,layout=layout,video_info=video)
+
+
+def test_a_headline_that_would_only_flash_goes_to_another_block():
+    from dataclasses import replace
+    from magic_hour_subtitles._3_creative.style.stressed_headline_treatments import select_headline_blocks
+
+    def block(*timed):
+        plan = analyze_captions([Caption([Word(t, a, b) for t, a, b in timed])])[0]
+        return replace(plan, primary_span=(len(timed) - 1,), dynamic_hero_index=len(timed) - 1, hero_score=19.)
+
+    # "years" is spoken .2 s before the next block takes over; "habits" stays .9 s.
+    flash = block(('many', 0., .8), ('years', .8, 1.))
+    readable = block(('better', 8., 8.3), ('habits', 8.3, 8.6))
+    following = block(('discipline', 1., 1.5))
+    last = block(('progress', 9.2, 10.))
+    plans = [flash, following, readable, last]
+    assert select_headline_blocks(plans[:2]) == {1}
+    chosen = select_headline_blocks(plans)
+    assert chosen and 0 not in chosen
 
 
 def test_headline_companions_and_unaccented_blocks():
@@ -409,7 +503,7 @@ def test_sealed_plan_replays_without_regrammar(tmp_path):
     path = tmp_path / 'plan.json'
     save_creative_plan(final, path)
     loaded = load_creative_plan(path)
-    assert loaded.template_id == 'pastor' and loaded.template_revision == 7
+    assert loaded.template_id == 'pastor' and loaded.template_revision == 8
     assert any(role.lowercase for c in loaded.captions for role in c.resolved_word_styles)
     with patch('magic_hour_subtitles._3_creative.style.template_registry.TEMPLATE_CATALOG', {}), patch(
             'magic_hour_subtitles._3_creative.style.template_adaptation.adapt_template_plans',
