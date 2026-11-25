@@ -704,7 +704,9 @@ def test_no_opening_decode_without_speech_or_when_words_start_at_once(tmp_path):
         words = _transcribe_with_model(music, tmp_path / 'audio.wav', 'en', None, speech_timing=True)
     assert [w.text for w in words] == ['Hello.'] and music.transcribe.call_count == 1
     prompt = _opening_model([_segment(.1, 1., (" Hello.", .1, .5))], [])
-    words = _transcribe_with_model(prompt, tmp_path / 'audio.wav', 'en', None, speech_timing=True)
+    with patch('faster_whisper.audio.decode_audio', return_value=np.zeros(40 * 16000, np.float32)), \
+         patch('faster_whisper.vad.get_speech_timestamps', return_value=[]):
+        words = _transcribe_with_model(prompt, tmp_path / 'audio.wav', 'en', None, speech_timing=True)
     assert [w.text for w in words] == ['Hello.'] and prompt.transcribe.call_count == 1
 
 
@@ -716,3 +718,32 @@ def test_a_weak_opening_decode_adds_nothing(tmp_path):
          patch('faster_whisper.vad.get_speech_timestamps', return_value=[{'start': 0, 'end': 16000}]):
         words = _transcribe_with_model(model, tmp_path / 'audio.wav', 'en', None, speech_timing=True)
     assert [w.text for w in words] == ['Hello.']
+
+
+def test_speech_the_decoder_skipped_mid_clip_is_recovered(tmp_path):
+    from magic_hour_subtitles._2_speech.transcription import _transcribe_with_model
+    main = [_segment(0., 1., (" Airflow.", 0., 1.)), _segment(7., 8., (" This", 7., 8.))]
+    skipped = [_segment(0., 3., (" Come", 0., .6), (" on.", .6, 1.1))]
+    junk = [_segment(0., 1., (" No.", 0., .4), logprob=-1.1)]
+    growl = [_segment(0., 3., (" Grrr", 0., 3.))]
+    growl[0].compression_ratio = 9.
+    spoken = [{'start': 0, 'end': 8 * 16000}]
+
+    def run(crop, language='en', speech_timing=True, **kwargs):
+        model = _opening_model(main, crop)
+        with patch('faster_whisper.audio.decode_audio', return_value=np.zeros(9 * 16000, np.float32)),              patch('faster_whisper.vad.get_speech_timestamps', return_value=spoken):
+            words = _transcribe_with_model(model, tmp_path / 'audio.wav', language, None,
+                                           speech_timing=speech_timing, **kwargs)
+        return model, [(w.text, round(w.start, 2)) for w in words]
+
+    model, words = run(skipped)
+    # Only the uncovered stretch is decoded alone, and its times are the clip's.
+    assert words == [('Airflow.', 0.), ('Come', 1.3), ('on.', 1.9), ('This', 7.)]
+    assert len(model.transcribe.call_args_list[1].args[0]) == round(5.4 * 16000)
+    kept = [('Airflow.', 0.), ('This', 7.)]
+    assert run(junk)[1] == kept
+    assert run(growl)[1] == kept
+    # Other languages and VAD-filtered decodes are left as decoded.
+    for model, words in (run(skipped, language='hi'),
+                         run(skipped, speech_timing=False, vad_parameters={'speech_pad_ms': 30})):
+        assert words == kept and model.transcribe.call_count == 1

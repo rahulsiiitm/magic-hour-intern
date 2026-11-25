@@ -245,6 +245,32 @@ class AcousticTimingTests(unittest.TestCase):
         self.assertEqual([(w.text, w.start) for w in words], [('voice', 31.)])
         self.assertEqual([s[-1] for s in evidence], [False, True])
 
+    def test_split_percent_and_hyphen_tokens_rejoin_their_word(self):
+        from magic_hour_subtitles._2_speech.transcription import _segment_words
+
+        def decode(*tokens):
+            words = [SimpleNamespace(word=text, start=start, end=end, probability=p)
+                     for text, start, end, p in tokens]
+            segment = SimpleNamespace(start=0., end=9., words=words, no_speech_prob=0., avg_logprob=-.2)
+            return _segment_words([segment])
+
+        joined = decode((' 26', 1., 1.4, .9), ('%.', 1.4, 1.6, .6), (' next', 2., 2.3, .8),
+                        ('-gen', 2.3, 2.6, .9), (' three', 3., 3.2, .9), ('-stage', 3.2, 3.6, .9),
+                        ('-ready,', 3.6, 3.9, .9))
+        self.assertEqual([w.text for w in joined], ['26%.', 'next-gen', 'three-stage-ready,'])
+        self.assertEqual((joined[0].start, joined[0].end, joined[0].asr_end, joined[0].aligned_end),
+                         (1., 1.6, 1.6, 1.6))
+        self.assertEqual(joined[0].confidence, .6)
+
+        # A spaced dash, a later token, a sign after a word, a bare dash and
+        # unspaced scripts stay as the decoder gave them.
+        kept = decode((' Wait', 1., 1.3, .9), (' -No', 1.3, 1.5, .9), (' low', 2., 2.2, .9),
+                      ('-speed', 2.6, 2.9, .9), (' rate', 3., 3.2, .9), ('%', 3.2, 3.3, .9),
+                      (' and', 4., 4.2, .9), ('-', 4.2, 4.3, .9), (' 東', 5., 5.2, .9),
+                      ('京', 5.2, 5.4, .9))
+        self.assertEqual([w.text for w in kept],
+                         ['Wait', '-No', 'low', '-speed', 'rate', 'and', '東', '京'])
+
     def test_cpu_fallback_keeps_speech_timing_enabled(self):
         with tempfile.TemporaryDirectory() as temp:
             audio = Path(temp) / 'audio.mp3'

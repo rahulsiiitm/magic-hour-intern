@@ -5,6 +5,7 @@ from __future__ import annotations
 import warnings
 import hashlib
 import importlib.metadata
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from dataclasses import replace
@@ -39,6 +40,23 @@ OPENING_MIN_SPEECH = .15
 # -0.88 to -1.41); the real opening line scored -0.43. Keep only confident
 # opening segments that are not a piece of the prompt.
 OPENING_MIN_LOGPROB = -.6
+# Speech the decoder skipped anywhere else ("Come on. Come on. Three, two..."
+# over a demonstration): each stretch of detected speech of at least
+# SPEECH_GAP_MIN_SECONDS that no word covers (within SPEECH_GAP_WORD_MARGIN)
+# is decoded on its own, for English caption timing only. Segments need the opening's confidence;
+# on 11 flagged stretches from six clips, made-up text scored -0.68 to -1.30
+# and the one real line -0.35. A confident "Grrrr..." over a fight is
+# rejected by Whisper's own repeated-text measure.
+SPEECH_GAP_MIN_SECONDS = 1.
+SPEECH_GAP_WORD_MARGIN = .3
+RECOVERED_MAX_COMPRESSION_RATIO = 2.4
+# Whisper can split one written word into two tokens: "26" "%" and "next"
+# "-gen". The second token has no leading space and starts where the first ends.
+# Only these two shapes are joined, so scripts written without spaces are never
+# glued together, and a spaced dialogue dash stays its own word.
+CONTINUATION_MAX_GAP_SECONDS = .05
+_PERCENT_TAIL = re.compile(r"""^%[.,!?;:…"'”’)\]]*$""")
+_HYPHEN_TAIL = re.compile(r"""^-[^\W_][\w'’-]*[.,!?;:…"”)\]]*$""")
 
 
 def _package_version(name: str) -> str:
@@ -285,7 +303,56 @@ def _transcribe_with_model(
         kwargs["vad_parameters"] = vad_parameters
     segments, _info = model.transcribe(str(audio_path), **kwargs)
     words = _segment_words(segments, evidence=evidence)
-    return _recover_opening(model, audio_path, words, kwargs, evidence) + words
+    words = _recover_opening(model, audio_path, words, kwargs, evidence) + words
+    if speech_timing and language.lower().startswith("en"):
+        # Caption timing only: the VAD-filtered decodes (plain subtitles, the
+        # recovery pass's second opinion) never gain recovered words.
+        words = _recover_gaps(model, audio_path, words, kwargs, evidence)
+    return words
+
+
+def speech_gaps(audio, words: Sequence[Word]) -> tuple[tuple[float, float], ...]:
+    """Detected speech in 16 kHz ``audio`` that no word covers, in long enough stretches."""
+    from faster_whisper.vad import get_speech_timestamps
+    covered = sorted((w.start - SPEECH_GAP_WORD_MARGIN, w.end + SPEECH_GAP_WORD_MARGIN) for w in words)
+    gaps = []
+    for span in get_speech_timestamps(audio):
+        start, end = span["start"] / 16000, span["end"] / 16000
+        cursor = start
+        for low, high in covered:
+            if high <= cursor or low >= end:
+                continue
+            if low - cursor >= SPEECH_GAP_MIN_SECONDS:
+                gaps.append((round(cursor, 2), round(low, 2)))
+            cursor = max(cursor, high)
+        if end - cursor >= SPEECH_GAP_MIN_SECONDS:
+            gaps.append((round(cursor, 2), round(end, 2)))
+    return tuple(gaps)
+
+
+def _recover_gaps(model: Any, audio_path: Path, words: list[Word], kwargs: dict[str, Any],
+                  evidence: list | None) -> list[Word]:
+    """``words`` plus confident speech Whisper skipped between them.
+
+    Each stretch from ``speech_gaps`` is decoded on its own with the same
+    settings. Existing words are never changed or removed.
+    """
+    if not words:
+        return words
+    from faster_whisper.audio import decode_audio
+    audio = decode_audio(str(audio_path), sampling_rate=16000).astype("float32")
+    prompt = " ".join(str(kwargs.get("initial_prompt", "")).lower().split())
+    recovered: list[Word] = []
+    for low, high in speech_gaps(audio, words):
+        segments, _info = model.transcribe(audio[round(low * 16000):round(high * 16000)],
+                                           **{**kwargs, "vad_filter": False})
+        confident = [segment for segment in segments
+                     if float(getattr(segment, "avg_logprob", -9.)) >= OPENING_MIN_LOGPROB
+                     and float(getattr(segment, "compression_ratio", 0.)) <= RECOVERED_MAX_COMPRESSION_RATIO
+                     and " ".join(str(getattr(segment, "text", "")).lower().split()) not in prompt]
+        recovered += [word for word in _segment_words(confident, offset=low, evidence=evidence)
+                      if word.end <= high + .05]
+    return sorted([*words, *recovered], key=lambda word: word.start) if recovered else words
 
 
 def _recover_opening(model: Any, audio_path: Path, words: list[Word], kwargs: dict[str, Any],
@@ -330,7 +397,17 @@ def _segment_words(segments, *, offset: float = 0., evidence: list | None = None
             continue
         for word in segment.words or []:
             text = word.word.strip()
-            if not text or word.start is None or word.end is None or not any(c.isalnum() for c in text):
+            if not text or word.start is None or word.end is None:
+                continue
+            if words and _continues_word(words[-1], word.word, float(word.start) + offset):
+                end = max(words[-1].end, float(word.end) + offset)
+                probability = getattr(word, "probability", None)
+                words[-1] = replace(words[-1], text=words[-1].text + text, end=end,
+                    asr_end=end, aligned_end=end,
+                    confidence=words[-1].confidence if probability is None
+                    else min(words[-1].confidence, float(probability)))
+                continue
+            if not any(c.isalnum() for c in text):
                 continue
             prob = float(getattr(word, "probability", 1.0)) if getattr(word, "probability", None) is not None else 1.0
             s_val = float(word.start) + offset
@@ -348,6 +425,16 @@ def _segment_words(segments, *, offset: float = 0., evidence: list | None = None
                 )
             )
     return words
+
+
+def _continues_word(previous: Word, raw: str, start: float) -> bool:
+    """Whether the raw decoder token ``raw`` is the rest of ``previous``."""
+    if raw[:1].isspace() or start - previous.end > CONTINUATION_MAX_GAP_SECONDS:
+        return False
+    token = raw.strip()
+    if _PERCENT_TAIL.match(token):
+        return previous.text[-1:].isdigit()
+    return bool(_HYPHEN_TAIL.match(token)) and previous.text[-1:].isalnum()
 
 
 def recover_uncertain_windows(
