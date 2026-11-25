@@ -311,10 +311,18 @@ a clear spot. On a 4-minute film clip (2026-11-25) face-covering placements went
 from 17 to 9 of 156 (11 before revision 10); the 9 are close-ups where no
 tested size had a clear spot.
 
-**Revision 10 open limits (seven-clip check, 2026-11-25).** Portrait is not
-ready: long highlights shrink to the narrow column, down to about 4% of height
-and below their own support. Landscape close-ups with no clear spot still cover
-a face (8 of 156 on a film clip; none on four other landscape clips). Raw
+**Portrait (2026-11-25).** The safe width is 70% of the frame (504 px at 720
+wide). When a highlight cannot stay 1.3x its words there, the block first takes
+the widest column, then three explicit rows, then a smaller highlight, down to
+the size of its words (`redline:portrait-level-highlight`, told apart by
+colour), instead of shrinking every word: on one product clip ordinary words
+went from a 4.0% minimum to 5.3% of height. A single long word such as
+"CONNOTATION?" is still limited by that width (about 4.6%). Kept by Rahul
+(2026-11-25) with that limit.
+
+**Revision 10 open limits (seven-clip check, 2026-11-25).** Landscape close-ups
+with no clear spot still cover a face (8 of 156 on a film clip; none on four
+other landscape clips). Raw
 contrast of the red, or of a speaker color, against a similar backdrop can fall
 under 2:1 (the shadow carries it), and one speaker color can take several
 lightness steps across shots. Revision 10 awaits human review.

@@ -178,12 +178,56 @@ def _compound_breaks(plan):
 
 def _fit_readable_block(plan, video, style, layout, composition):
     """The template's column, widened only as far as the block needs to keep
-    its ordinary-word floor and a dominant highlight."""
-    for column in (composition, *_wider_columns(composition)):
+    its ordinary-word floor and a dominant highlight. In portrait the highlight
+    then steps down toward its words before they shrink. Later fits cannot make
+    a word larger than this step leaves it."""
+    columns = (composition, *_wider_columns(composition))
+    for column in columns:
         fitted = _fit_redline_block(plan, video, style, layout, column)
         if _support_keeps_floor(fitted) and _keeps_dominance(fitted):
-            break
+            return fitted
+    key = plan.primary_span[0] if plan.primary_span else None
+    if video.height > video.width and len(plan.caption.words) > 1:
+        # In the widest column: the authored rows, then every three-row split,
+        # each from the full highlight down to the size of its words.
+        for rows in (plan, *_three_row_options(plan, layout)):
+            for factor in ((1.,) + PORTRAIT_LEVEL_KEY_STEPS if key is not None else (1.,)):
+                source = rows if factor == 1. else _scale_key(rows, key, factor)
+                level = _fit_redline_block(source, video, style, layout, columns[-1])
+                if _support_keeps_floor(level) and _highlight_not_smaller(level):
+                    return replace(level, prominence_reasons=(*level.prominence_reasons,
+                        'redline:portrait-level-highlight'))
     return fitted
+
+
+def _three_row_options(plan, layout):
+    """``plan`` as every ordered three-row split that keeps compounds whole."""
+    count = len(plan.caption.words)
+    if layout.max_lines < 3 or count < 3 or not plan.resolved_word_styles:
+        return ()
+    blocked = set(_compound_breaks(plan))
+    key = plan.primary_span[0] if plan.primary_span else None
+    options = []
+    for first in range(1, count - 1):
+        for second in range(first + 1, count):
+            if {first, second} & blocked:
+                continue
+            rows = []
+            for start, end in ((0, first), (first, second), (second, count)):
+                roles = plan.resolved_word_styles[start:end]
+                support = next((w for i, w in enumerate(roles, start) if i != key), roles[0])
+                peak = plan.resolved_word_styles[key] if key is not None else support
+                rows.append(ResolvedCaptionLine(start, end, support.font_path, peak.font_path,
+                                                support.scale, peak.scale, support.color, peak.color, 'center'))
+            options.append(replace(plan, resolved_lines=tuple(rows)))
+    return tuple(options)
+
+
+def _highlight_not_smaller(plan):
+    """A highlight told apart by colour alone: at least as large as its words."""
+    key = plan.primary_span[0] if plan.primary_span else None
+    return key is None or all(plan.resolved_word_styles[key].scale >= w.scale - 1e-6
+                              for w in plan.resolved_word_styles)
 
 
 def _fit_redline_block(plan, video, style, layout, composition, max_width=None, max_height=None,
@@ -226,6 +270,10 @@ POCKET_KEY_DOMINANCE = 1.3
 
 # Authored key-word sizes tried, largest first, when a block must fit a face pocket.
 POCKET_KEY_STEPS = (1., .85, .75, .66)
+# Portrait's narrow safe width often cannot hold a highlight 1.3x its words. The
+# first fit and the lower band then step the highlight further, down to the size
+# of those words, instead of shrinking the whole block.
+PORTRAIT_LEVEL_KEY_STEPS = (.66, .58, .52, .5, .44)
 
 
 def _scale_key(plan, key, factor):
@@ -252,13 +300,14 @@ def fit_redline_subject_pockets(plans, planner, analyses, video, style, layout, 
                 for i, context in zip(indices, group)}
     contexts = [by_index[i] for i in range(len(plans))]
 
-    def fit(plan, width, height, column=composition, floor=SUPPORT_FLOOR_SCALE, accept=None):
+    def fit(plan, width, height, column=composition, floor=SUPPORT_FLOOR_SCALE, accept=None, level=False):
         if width <= 0 or height <= 0:
             return None
         key = plan.primary_span[0] if plan.primary_span else None
         # A large red key word is usually what overflows a face pocket, so
         # it is reduced on its own first; support keeps its authored size.
-        for factor in (POCKET_KEY_STEPS if key is not None and len(plan.caption.words) > 1 else (1.,)):
+        steps = PORTRAIT_LEVEL_KEY_STEPS if level else POCKET_KEY_STEPS
+        for factor in (steps if key is not None and len(plan.caption.words) > 1 else (1.,)):
             source = plan if factor == 1. else _scale_key(plan, key, factor)
             fitted = _fit_redline_block(source, video, style, layout, column,
                                         max_width=width, max_height=height, floor=floor)
@@ -269,6 +318,10 @@ def fit_redline_subject_pockets(plans, planner, analyses, video, style, layout, 
             kept = key is None or scales[key].scale >= POCKET_KEY_STEPS[-1] * plan.resolved_word_styles[key].scale * .99
             dominant = _keeps_dominance(fitted)
             readable = all(round(style.font_size*w.scale) >= minimum_readable_font_size(video) for w in scales)
+            if level:
+                # Highlighted by colour: never smaller than the words beside it.
+                kept = True
+                dominant = _highlight_not_smaller(fitted)
             if (_support_keeps_floor(fitted, floor) and kept and dominant and readable
                     and (accept is None or accept(fitted))):
                 return fitted
@@ -327,8 +380,13 @@ def fit_redline_subject_pockets(plans, planner, analyses, video, style, layout, 
 
         def band_fit(top, bottom):
             width = context['safe_right']-context['safe_left']
-            return next((found for column in (composition, *_wider_columns(composition))
-                         if (found := fit(plan, width, bottom-top, column)) is not None), None)
+            for level in ((False, True) if video.height > video.width else (False,)):
+                for column in (composition, *_wider_columns(composition)):
+                    found = fit(plan, width, bottom-top, column, level=level)
+                    if found is not None:
+                        return replace(found, prominence_reasons=(*found.prominence_reasons,
+                            'redline:portrait-level-highlight')) if level else found
+            return None
 
         fitted = band_fit(*band)
         if fitted is None:

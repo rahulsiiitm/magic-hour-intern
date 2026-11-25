@@ -1,8 +1,10 @@
-import pytest
 """Manual Redline identity, bounded rhythm, canonical roles and sealed replay."""
 from dataclasses import replace
 from unittest.mock import patch
 from math import floor
+
+import pytest
+
 from magic_hour_subtitles.core.models import Caption, Word, StyleConfig, LayoutConfig, VideoInfo
 from magic_hour_subtitles.core.contracts import ContentCategory
 from magic_hour_subtitles._3_creative.style.template_registry import resolve_production_template, TEMPLATE_CATALOG
@@ -943,3 +945,28 @@ def test_face_clear_recovery_takes_a_free_spot_only_when_enabled():
         assert 0 <= box.x and box.x + box.width <= video.width and 0 <= box.y
     assert resolve_production_template(explicit_template='redline_kinetic').template.face_clear_recovery
     assert not resolve_production_template(explicit_template='sara').template.face_clear_recovery
+
+
+def test_portrait_keeps_ordinary_words_readable_before_the_highlight_size():
+    from magic_hour_subtitles._3_creative.style.redline_treatments import (
+        compile_redline_treatments, SUPPORT_FLOOR_SCALE)
+    template, _, _, _, _ = fixture()
+    video = VideoInfo(720, 1280, 30, 61.)
+    style, layout = resolve_visual_config(video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC),
+                                          LayoutConfig())
+    style = apply_caption_style_preset(style, template.preset)
+    style, layout = apply_template_execution_settings(style, layout, template, video)
+    texts = ['to drop any questions', 'a really cool external']
+    plans = analyze_captions([Caption([Word(t, i*2+j*.4, i*2+(j+1)*.4) for j, t in enumerate(text.split())])
+                              for i, text in enumerate(texts)])
+    plans = [replace(p, primary_span=(len(p.caption.words)-1,), hero_score=9.) for p in plans]
+    result = compile_redline_treatments(plans, template, style=style, layout=layout, video_info=video)
+    engine = LayoutEngine(video, style, layout, composition_policy=template.composition)
+    for plan in result:
+        key = plan.primary_span[0]
+        scales = [w.scale for w in plan.resolved_word_styles]
+        assert _ordinary_scales(plan) >= SUPPORT_FLOOR_SCALE - .02
+        assert scales[key] >= max(scales) - 1e-6 or scales[key] >= 1.3 * _ordinary_scales(plan)
+        assert len(plan.resolved_lines) <= 3
+        assert engine.measure_dynamic_caption(plan)[0] <= engine.area_width + 1
+    assert [p.caption for p in result] == [p.caption for p in plans]
