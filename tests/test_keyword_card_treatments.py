@@ -839,6 +839,19 @@ class AdaptiveBillboardTests(unittest.TestCase):
         records = cards.plan_keyword_cards(states, video_plans, VIDEO, early + late, self.style, BILLBOARD)[2]
         self.assertEqual([records[0]["side"], records[-1]["side"]], ["left", "right"])
 
+    def test_a_block_spanning_a_cut_changes_layout_at_the_cut(self):
+        # One caption block runs across the cut at 0.75 s, inside its second word.
+        texts = ["we", "got", "more", "time"]
+        before = [frame(t / 20, person_columns((110, 150))) for t in range(15)]
+        after = [replace(frame(t / 20, person_columns((10, 50))), scene_cut=t == 15) for t in range(15, 40)]
+        records = self.records(texts, analyses=before + after, step=.5)
+        self.assertEqual([(r["text"], r["start"], r["end"], r["side"]) for r in records],
+                         [("we", 0., .5, "left"), ("got", .5, .75, "left"), ("got", .75, 1., "right"),
+                          ("more", 1., 1.5, "right"), ("time", 1.5, 2., "right")])
+        # Each side keeps one anchored edge, measured from its own shot's people.
+        self.assertEqual(len({r["card"][2] for r in records[:2]}), 1)
+        self.assertEqual(len({r["card"][0] for r in records[2:]}), 1)
+
     def test_portrait_card_sits_above_the_head_with_the_head_cutting_its_bottom(self):
         head = person_in_centre(90, 160)
         analyses = [frame(t / 10, np.where(np.arange(160)[:, None] >= 60, head, 0).astype(np.uint8)) for t in range(12)]

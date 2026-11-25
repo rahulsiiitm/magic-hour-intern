@@ -1067,8 +1067,10 @@ Owner module: `style/keyword_card_treatments.py`; preset `BILLBOARD`; `--caption
   puts it right, none or several centre it. The card reaches about one average
   letter of the alphabet (not of the word) into the person, so they cut it
   without hiding the words and its anchored edge stays put from word to word;
-  only a cut moves or resizes it. This replaces head-anchored placement in
-  landscape.
+  only a cut moves or resizes it. Each card takes the shot on screen while it
+  shows, not the shot its caption block started in; a card still showing at a
+  cut is split there, so the new shot's lane and size apply from the cut
+  (2026-11-25). This replaces head-anchored placement in landscape.
   Portrait: the card above the head, 12% of the card behind it.
 - Motion (`cut`, revision 4; founder review 2026-11-11 disliked the swipe):
   card and word appear together at the word's onset and cut out at the card's end.

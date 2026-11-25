@@ -949,18 +949,23 @@ class _CardLane:
     room: float  # px the card may span
 
 
-def _block_shots(choices, analyses) -> dict[int, int]:
-    """Each block's shot: the number of analysed cuts at or before its start."""
-    starts: dict[int, float] = {}
+def _shot_at(time: float, analyses) -> int:
+    """The shot on screen at ``time``: the number of analysed cuts at or before it."""
+    return sum(a.scene_cut and a.timestamp <= time + 1e-6 for a in analyses)
+
+
+def _split_at_cuts(choices, analyses) -> list[CardChoice]:
+    """Cards still showing at a cut become one card on each side of it."""
+    cuts = [a.timestamp for a in analyses if a.scene_cut]
+    pieces = []
     for choice in choices:
-        starts[choice.caption_index] = min(starts.get(choice.caption_index, choice.start), choice.start)
-    return {index: sum(a.scene_cut and a.timestamp <= start + 1e-6 for a in analyses)
-            for index, start in starts.items()}
+        times = [choice.start, *(t for t in cuts if choice.start + 1e-6 < t < choice.end - 1e-6), choice.end]
+        pieces += [replace(choice, start=start, end=end) for start, end in zip(times, times[1:])]
+    return pieces
 
 
-def _card_lanes(choices, video, analyses, card: BackgroundCardStyle,
-                shots: dict[int, int]) -> dict[int, _CardLane]:
-    """Per shot, one lane for all its blocks: opposite one person, else centred.
+def _card_lanes(choices, video, analyses, card: BackgroundCardStyle) -> dict[int, _CardLane]:
+    """Per shot, one lane for all its cards: opposite one person, else centred.
 
     Founder review 2026-11-17: a card may move at a cut, never within a shot,
     so the people are measured over the whole shot's caption time."""
@@ -968,7 +973,7 @@ def _card_lanes(choices, video, analyses, card: BackgroundCardStyle,
     centred = _CardLane("centre", video.width / 2, video.width * card.layout.max_width_ratio)
     spans: dict[int, list[float]] = {}
     for choice in choices:
-        span = spans.setdefault(shots[choice.caption_index], [choice.start, choice.end])
+        span = spans.setdefault(_shot_at(choice.start, analyses), [choice.start, choice.end])
         span[0], span[1] = min(span[0], choice.start), max(span[1], choice.end)
     shot_lanes = {}
     for shot, (start, end) in spans.items():
@@ -982,7 +987,7 @@ def _card_lanes(choices, video, analyses, card: BackgroundCardStyle,
             if room >= adaptive.min_side_room_ratio * video.width:
                 lane = _CardLane(side, edge, min(room, centred.room))
         shot_lanes[shot] = lane
-    return {index: shot_lanes[shot] for index, shot in shots.items()}
+    return shot_lanes
 
 
 def _landscape_card(text, video, card: BackgroundCardStyle, size: int, lane: _CardLane) -> CardGeometry:
@@ -1029,24 +1034,24 @@ def _portrait_card(text, video, card: BackgroundCardStyle, head_top: float | Non
 
 
 def _adapted_cards(choices, video, analyses, card: BackgroundCardStyle):
-    """(cards, place(choice, head top) -> geometry, block sides)."""
+    """(cards, place(choice, head top) -> geometry, side per card)."""
     adaptive = card.adaptive
     analyses = sorted(analyses, key=lambda a: a.timestamp)
     if video.height > video.width:
         return choices, (lambda choice, head_top: _portrait_card(choice.text, video, card, head_top)), {}
-    shots = _block_shots(choices, analyses)
-    lanes = _card_lanes(choices, video, analyses, card, shots)
+    choices = _split_at_cuts(choices, analyses)
+    lanes = _card_lanes(choices, video, analyses, card)
     sizes: dict[int, int] = {}
     for choice in choices:  # every card of a shot shares its smallest size
-        shot = shots[choice.caption_index]
-        own = _landscape_size(choice.text, video, card, lanes[choice.caption_index].room)
+        shot = _shot_at(choice.start, analyses)
+        own = _landscape_size(choice.text, video, card, lanes[shot].room)
         sizes[shot] = min(sizes.get(shot, own), own)
     floor = max(8, round(adaptive.min_font_height_ratio * video.height))
 
     def place(choice, _):
-        return _landscape_card(choice.text, video, card, max(floor, sizes[shots[choice.caption_index]]),
-                               lanes[choice.caption_index])
-    return choices, place, {index: lane.side for index, lane in lanes.items()}
+        shot = _shot_at(choice.start, analyses)
+        return _landscape_card(choice.text, video, card, max(floor, sizes[shot]), lanes[shot])
+    return choices, place, {choice: lanes[_shot_at(choice.start, analyses)].side for choice in choices}
 
 
 def plan_keyword_cards(states, plans, video, analyses, style, card: BackgroundCardStyle = BILLBOARD,
@@ -1092,8 +1097,8 @@ def plan_keyword_cards(states, plans, video, analyses, style, card: BackgroundCa
         if head_top is not None and (card.layout.head_offset_ratio is not None
                                      or head_line(head_top, video, card) is not None):
             record["head_top"] = round(head_top, 4)
-        if choice.caption_index in sides:
-            record["side"] = sides[choice.caption_index]
+        if choice in sides:
+            record["side"] = sides[choice]
         if choice.lead:
             record["lead"] = " ".join(text for text, _ in choice.lead)
         if geometry.picture is not None:
