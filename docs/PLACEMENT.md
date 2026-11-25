@@ -24,6 +24,7 @@ any template can reuse a behavior by turning its setting on:
 | Setting | Behavior | Used by |
 |---|---|---|
 | `face_side_placement` | The shared face-side planner (`PlacementPlanner.plan_fixed_face_side`, described below) places each whole block beside the speaker's face | Redline, Sara, Swatch, Caret, Spotlight |
+| `face_clear_recovery` | When a block fits neither pocket and its fallback would cover a face, take the clear spot nearest the speaker anywhere in the safe frame (`PlacementPlanner.face_clear_spot`) | Redline |
 | `portrait_person_rescue` | Portrait face-side search keeps the body clear and may use the full safe height | Sara, Glow Script, Swatch, Caret, Spotlight |
 | `reading_line_placement` | One centered reading line that moves only for verified conflicts (`plan_reading_line`) | Sara Classic, Spotlight Classic, Ezra, Glow Script, Pastor, Overdrive, behind-the-person experiments |
 | `reading_line_pinned` | The reading line never moves: no face or occupancy conflict shifts a block (`plan_reading_line(pinned=True)`) | Overdrive |
@@ -68,9 +69,11 @@ blocks grow around it. Only cuts, face-center moves greater than 12% of the
 frame, or an opposite-facing majority held for two consecutive captions release
 the axis, at block boundaries.
 A block never moves during its display. Complete blocks fit before placement,
-retaining at least 55% of authored role scale and a nominal minimum of 4.5% of
+retaining at least 55% of authored role scale (Redline instead keeps its
+[ordinary-word floor](TEMPLATES.md#redline-production-typography-placement-and-focus)) and a nominal minimum of 4.5% of
 frame height (rounded up to pixels). If the side cannot fit at that size,
-one reserved lower-center band is used and held until the next permitted reset.
+that block uses a verified lower-center position, while other blocks that fit stay
+beside the face (each block is fitted on its own when a neighbour does not fit).
 The fallback is also face/text-safe and inside the platform bounds. When a
 readable safe fit is impossible, export through the same stable lower-center
 fallback and record the constraint conflict as degraded.
@@ -183,7 +186,8 @@ The held face's envelope defines its inner edge. Other faces keep their
 hard exclusions; they do not push that edge beyond the farthest person.
 Face selection remains Redline's dominant initial face, without active-speaker attribution.
 If any block has no reliable face or cannot fit beside it, the epoch holds bottom-center-safe
-instead of alternating side and fallback between captions. Occupancy-conflicted
+only for the blocks that cannot fit: blocks that fit alone stay beside the face
+(speaker first, then fallback). Occupancy-conflicted
 fallbacks are labeled degraded; a composition too large for safe fallback, or a
 placement error, holds one degraded lower-center axis without resizing.
 Sara revision 3 may re-wrap an epoch's rows narrower (never smaller type)

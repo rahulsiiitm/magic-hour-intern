@@ -199,6 +199,9 @@ class CaptionTemplateSpec:
     # Shot colors recolor accents when no character color applies. False:
     # only character colors do; other blocks keep the preset accent.
     scene_accent_shot_colors: bool = True
+    # A block that fits neither face pocket and whose centred fallback covers a
+    # face takes the nearest clear spot (PlacementPlanner.face_clear_spot).
+    face_clear_recovery: bool = False
     # Each spoken phrase's accent is its measured acoustic stress winner
     # (semantics.acoustic_phrase_stress), not the lexical keyword ranking.
     acoustic_phrase_stress: bool = False
@@ -235,11 +238,14 @@ TEMPLATE_CATALOG = {
 }
 TEMPLATE_CATALOG["redline_kinetic"] = CaptionTemplateSpec(
     "redline_kinetic", CAPTION_STYLE_PRESETS[CaptionStylePresetName.REDLINE_KINETIC], "Redline",
-    version=9, listed=True, palette_id=PaletteId.MOTORSPORT_RED, max_lines=3,
+    version=10, listed=True, palette_id=PaletteId.MOTORSPORT_RED, max_lines=3,
     composition=CaptionCompositionPolicy(caption_width_ratio=.38),
     default_placement=PlacementPolicyType.BOTTOM_CENTER_SAFE,
     preferred_regions=("middle-left", "middle-right", "middle-center", "bottom-center"),
     kinetic_grammar=True, face_side_placement=True, block_readability=True,
+    # Revision 10: when the centred fallback would cover a face, take the
+    # nearest clear spot anywhere in the frame.
+    face_clear_recovery=True,
     acoustic_phrase_stress=True, behind_subject_hero_only=True,
     # Founder 2026-10-31: Hulk's text green. Sara's character accent
     # recolors the red hero words; red stays the fallback. Revision 9

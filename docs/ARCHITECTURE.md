@@ -306,8 +306,9 @@ priority over spacing limits; no closed job-title dictionary is needed.
 Selected words receive an explicit visible accent treatment; filler-only
 phrases stay plain. These guards do not rewrite words or their timing.
 
-Sara additionally labels voices before segmentation and resolves character/shot
-accent colors after emphasis styling, before placement and plan sealing. These
+Sara, Pastor and Redline additionally label voices before segmentation and resolve
+accent colors after emphasis styling, before placement and plan sealing (Redline
+from characters only; Sara and Pastor also from the shot). These
 local passes are enabled by the template. Only authored accent colors change.
 The sealed word styles and safety diagnostics preserve the decisions for
 replay; missing optional model support exposes a warning and the recorded

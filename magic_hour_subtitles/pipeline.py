@@ -1512,6 +1512,7 @@ def _plan_legacy_placements(run: _PipelineRun) -> None:
         if face_side:
             from magic_hour_subtitles._3_creative.style.platform_presets import resolve_platform_safe_area
             planner_kwargs["face_side_only"] = True
+            planner_kwargs["face_clear_recovery"] = template.face_clear_recovery
             planner_kwargs["portrait_person_rescue"] = template.portrait_person_rescue
             planner_kwargs["face_side_gap_ratio"] = template.face_side_gap_ratio
             planner_kwargs["safe_area"] = resolve_platform_safe_area(

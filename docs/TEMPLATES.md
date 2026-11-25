@@ -11,7 +11,7 @@ language model designs captions. See
 | ID | Grammar | Status |
 |---|---|---|
 | `normal-subtitle` | Restrained body typography in bundled Inter SemiBold at fixed phone-readable sizes (5% portrait / 6.7% landscape, version 2); conventional safe placement | Stable: conventional Normal mode |
-| `redline_kinetic` | Subject-aware placement, kinetic support/hero treatment and red accent | Final: revision 9 (2026-11-14) takes character colours only, no shot colours, on revision 8 accepted (2026-10-20) |
+| `redline_kinetic` | Subject-aware placement, kinetic support/hero treatment and red accent | Final: revision 10 (2026-11-25) sets a size floor for ordinary words and smaller highlights, review pending, on revision 9 (2026-11-14: character colours only) and revision 8 accepted (2026-10-20) |
 | `sara` | tscaps Sara recreation: IM Fell English with character/scene accents, crisp drop shadow, balanced rows, per-word fade | Final: background-first accent order with readable fallback (2026-11-20) on revision 5, which adds accent color variety (2026-11-09) to revision 4's color attribution and portrait person rescue, accepted (2026-10-29) on hotel tour, Spirited Away, ASUS, solo podcast and dying-father clips |
 | `ezra` | tscaps Ezra recreation: left-aligned Fraunces lines around one isolated big Fraunces word (one font family); landscape face-side composition | Final: founder readability recommendations addressed and accepted (2026-10-20) |
 | `glow_script` | VEED glow + script word recreation: white Inter Bold line with black halo bloom and legible Dancing Script Bold hero word | Final: revision 2 Dancing Script typography accepted and finalized |
@@ -252,12 +252,24 @@ character accent (`scene_accent`, `character_colors`; founder
 2026-10-31: Hulk's words green), with red `#FD060A` as the fallback; support
 stays white. Revision 9 turns shot colours off (`scene_accent_shot_colors=False`):
 the founder read orange shot accents next to red fallbacks on the Hulk clip as
-a bug (2026-11-11), so every accent is now red or its speaker's colour. Character colors also label voices and split blocks at speaker
-turns. Base size is 1.45x the profile size. Accent/hero relative scales 1.9/2.6,
-hero support .90, landscape group-width cap 38%. Long support rows may regroup
-into at most three measured rows before uniform shrinking, retaining at least
-2:1 hero/support or 1.6:1 accent/support contrast. Every row is centered on the
-block's axis.
+a bug (2026-11-11), so every accent is now red or its speaker's colour. A speaker hue within 25
+degrees of the red keeps the red (`AUTHORED_FAMILY_DEGREES`): a red cape graded
+crimson rendered hot pink and red-orange clothing coral, three near-reds on one
+film clip (2026-11-25). Redline uses a vivid speaker tone or the red, never a
+pale tint, and its accents are not re-checked under the words after layout.
+Character colors also label voices and split blocks at speaker
+turns. Base size is 1.45x the profile size. Accent/hero relative scales 1.7/2.0
+(an accent that is its whole caption 1.35), hero support .90, landscape
+group-width cap 38%. Long support rows may regroup into at most three measured
+rows before uniform shrinking. Ordinary words keep at least .86 of the base size
+(`SUPPORT_FLOOR_SCALE`, 7.5% of height in landscape); a block that cannot keep
+it in the 38% column widens in steps to at most 70%. The floor yields only when
+even the widest fallback cannot hold it, and in tight portrait layouts it is not
+yet met. As a landscape last resort, when the lower fallback would cover a face,
+the block may sit beside the face with ordinary words at .75 of the base size
+(6.5% of height, `LAST_RESORT_FLOOR_SCALE`, reason `redline:last-resort-size`).
+The highlight stays at least 1.3x its support, which can also widen the column.
+Every row is centered on the block's axis.
 
 **Placement.** The existing `PlacementPlanner` uses confident YuNet faces
 (`face_directions`, >= .7), with 2.5% short-side clearance; upper-person proxies
@@ -277,9 +289,9 @@ objects are allowed beneath captions. Text/cards from hard or strong-cost
 occupancy and platform safe areas remain hard exclusions.
 The block hugs the face: its inner edge sits just past the face margin (rounded
 away from the face), like a speech bubble, rather than centred in the free space.
-A large red key word is reduced on its own first (100% down to 50% of its
+A large red key word is reduced on its own first (100% down to 66% of its
 authored size) before the block is refitted. If the block still cannot fit
-beside the face (support >=55% of authored scale, the key word >=50% of its
+beside the face (ordinary words at their size floor, the key word >=66% of its
 authored scale and at least 1.3x its support, everything >=4.5% frame height),
 the opposite pocket is tried before that block uses the shot's safe lower band.
 Fitting and placement reuse the shared held-face envelope and per-block verifier;
@@ -290,6 +302,22 @@ never lands below its support size. Each fallback records why in
 its sealed reasons (`redline:side-rejected:` no-confident-face, pocket-too-small,
 face-overlap, outside-safe-area or occupancy). No grid or additional object model is used. Unsatisfiable placement exports
 through the held lower-center fallback and records the reason as degraded.
+Revision 10 (`face_clear_recovery`): when that fallback would cover a face, the
+block takes the clear spot nearest the speaker's lip line anywhere in the safe
+frame, off-centre if needed (`redline:face-clear-fit`, placement reason
+`face-clear-spot`). Order: ordinary words at their size floor with a re-wrap or
+smaller highlight as needed, then in landscape .75 beside the face, then .75 in
+a clear spot. On a 4-minute film clip (2026-11-25) face-covering placements went
+from 17 to 9 of 156 (11 before revision 10); the 9 are close-ups where no
+tested size had a clear spot.
+
+**Revision 10 open limits (seven-clip check, 2026-11-25).** Portrait is not
+ready: long highlights shrink to the narrow column, down to about 4% of height
+and below their own support. Landscape close-ups with no clear spot still cover
+a face (8 of 156 on a film clip; none on four other landscape clips). Raw
+contrast of the red, or of a speaker color, against a similar backdrop can fall
+under 2:1 (the shadow carries it), and one speaker color can take several
+lightness steps across shots. Revision 10 awaits human review.
 
 **Emphasis.** Redline highlights the strongest measured acoustic word in every
 spoken phrase, even when the phrase spans multiple visual blocks. A phrase ends
@@ -424,8 +452,10 @@ visible colored speaker on gold.
 the character who speaks the block, else of the block's shot. Characters
 come from the reusable `_3_creative/palette/character_colors.py` (template
 flag `character_colors`), shot colors and the final per-block choice from
-`_3_creative/palette/scene_accent.py` (flag `scene_accent`); Sara and
-Pastor enable them. Deterministic, local, no network.
+`_3_creative/palette/scene_accent.py` (flag `scene_accent`); Sara, Pastor and
+Redline enable them. Redline takes character colors only
+([its rules](#redline-production-typography-placement-and-focus)). Deterministic,
+local, no network.
 
 *Voices.* Before segmentation, words are labelled by voice
 (`_2_speech/speaker_voices.py`) only when all input words lack speaker labels;

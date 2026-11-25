@@ -296,6 +296,7 @@ class PlacementPlanner:
         allowed_placements: tuple[str, ...] = (),
         subject_reading_zone: bool = False,
         face_side_only: bool = False,
+        face_clear_recovery: bool = False,
         face_side_gap_ratio: float = .025,
         safe_area=None,
         motion_padding=None,
@@ -318,6 +319,7 @@ class PlacementPlanner:
         # the frame's shorter side.
         self.face_side_gap_ratio = face_side_gap_ratio
         self.face_side_only = face_side_only
+        self.face_clear_recovery = face_clear_recovery
         # Portrait only: an unverified face-side block may search the full safe
         # height (above heads too) and prefers lines clear of person bodies.
         self.portrait_person_rescue = portrait_person_rescue and video.height > video.width
@@ -575,6 +577,39 @@ class PlacementPlanner:
         self.face_side_rejection = self._face_side_violation(context, p, bounds_only=degraded)
         return None if self.face_side_rejection else p
 
+    def face_clear_spot(self, context, size):
+        """The safe rectangle nearest the held speaker, anywhere in the frame.
+
+        Recovery for a block that fits neither face pocket and whose centred
+        fallback covers a face: close-ups often leave a free corner that no
+        centred line reaches. Same hard checks as every face-side position.
+        Anchored on the held face, else the largest face in the block's own
+        frames; returns None without a face or when nothing is clear.
+        """
+        center, line = context['reference_center'], context['line']
+        if center is None or line is None:
+            box = max((d.box for f in context['frames'] for d in f.face_directions if d.confidence >= .7),
+                      key=lambda b: (b[2]-b[0])*(b[3]-b[1]), default=None)
+            if box is None:
+                return None
+            center = ((box[0]+box[2])/2, (box[1]+box[3])/2)
+            line = (box[1]+FACE_SIDE_LINE*(box[3]-box[1]))*self.video.height
+        width, height = size
+        step = max(4, round(.012 * self.video.height))
+        face_x = center[0] * self.video.width
+        spots = ((x, y)
+                 for y in range(int(np.ceil(context['safe_top'])), int(context['safe_bottom'] - height) + 1, step)
+                 for x in range(int(np.ceil(context['safe_left'])), int(context['safe_right'] - width) + 1, step))
+        # Nearest the speaker's reading line first; height counts double, so
+        # text stays near lip level before it jumps above or below the face.
+        for x, y in sorted(spots, key=lambda s: (abs(s[0] + width / 2 - face_x)
+                                                 + 2 * abs(s[1] + height / 2 - line), s)):
+            name = ('FACE_LEFT' if x + width <= face_x else 'FACE_RIGHT' if x >= face_x else 'bottom-center')
+            p = Placement(name, x, y, width, height, 'center')
+            if self._face_side_violation(context, p) is None:
+                return p
+        return None
+
     def _face_side_violation(self, context, p, *, bounds_only=False):
         """The first failed safety check for ``p`` over a context, or None.
 
@@ -819,8 +854,13 @@ class PlacementPlanner:
                         cx = fallback.x + maximum[0]/2
                         cy = fallback.y + maximum[1]/2
                         p = Placement('bottom-center',round(cx-width/2),round(cy-height/2),width,height,'center')
+                    spot = (self.face_clear_spot(c, sizes[i]) if self.face_clear_recovery and not block_which
+                            and not block_verified and 'face-overlap' in (block_note or '') else None)
+                    if spot is not None:
+                        p, block_verified, block_note = spot, True, 'face-clear-spot'
                     reason = (c['reason'] + (':opposite-side' if block_which == 'opposite' else '') if block_which
-                              else c['reason']+':fixed-composition-fallback')
+                              else c['reason']+(':face-clear-spot' if spot is not None
+                                                else ':fixed-composition-fallback'))
                     previous = result[i-1].placement.name if i and result[i-1] else ''
                     result[i] = PlacementPlan(captions[i],p,persistent_anchor=p.name,previous_anchor=previous,
                         anchor_retained=c['reason']=='stable-face-side',change_reason=reason,

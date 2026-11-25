@@ -67,6 +67,10 @@ MAX_ACCENT_LIGHTNESS = .76
 # (kept in its own hue). On a yellow scene (relative luma .46) no vivid tone
 # reaches the 1.5:1 backdrop bar; Sara's gold gets there near .82 lightness.
 RESCUE_MAX_LIGHTNESS = .9
+# Character colors only (Redline): a hue this close to the authored accent is not
+# a second color. A red cape graded to 344 degrees rendered hot pink beside the
+# template's red, and red-orange clothing rendered coral.
+AUTHORED_FAMILY_DEGREES = 25.
 ACCENT_SATURATION = .88
 # Sara's black shadow carries the glyph edge, so a same-hue accent must be
 # large-text readable (3:1) against the shadow-darkened backdrop and still
@@ -312,7 +316,12 @@ def _ranked_candidates(hue, colored, bins, region, backdrop_bin, source):
     return [c for *_, c in sorted(found, key=lambda item: item[:2])]
 
 
-def _first_readable(candidates, backdrop):
+def _near_authored(degrees, authored):
+    hue = colorsys.rgb_to_hls(*(int(authored[i:i + 2], 16) / 255 for i in (1, 3, 5)))[0] * 360
+    return abs((degrees - hue + 180) % 360 - 180) <= AUTHORED_FAMILY_DEGREES
+
+
+def _first_readable(candidates, backdrop, tiers=(MAX_ACCENT_LIGHTNESS, RESCUE_MAX_LIGHTNESS)):
     """The first candidate readable over ``backdrop``: vivid tones first, then pale ones.
 
     A character's own color is tried vivid and then pale before any other
@@ -322,7 +331,7 @@ def _first_readable(candidates, backdrop):
     own = [c for c in candidates if str(c["source"]).startswith("character")]
     rest = [c for c in candidates if not str(c["source"]).startswith("character")]
     for group in (own, rest):
-        for max_lightness in (MAX_ACCENT_LIGHTNESS, RESCUE_MAX_LIGHTNESS):
+        for max_lightness in tiers:
             for candidate in group:
                 accent, measured, readable = _readable_accent(candidate["hue"] / 360, backdrop, max_lightness)
                 if readable:
@@ -446,7 +455,8 @@ def apply_scene_accents(plans, shots, shot_frames, authored, shot_masks=None, bl
     character, or the shot's colors for a block without one. The first that
     reads over the shot's caption band is provisional; ``finalize_accents_at_text``
     re-checks it where the words land. With ``shot_colors`` False (Redline)
-    only a character recolors.
+    only a character recolors, with a vivid tone or not at all (no pale tint),
+    and a hue near the authored accent keeps the authored accent.
 
     With ``vary_repeats``, a shot color that repeats the hue of the last shown
     color (the authored accent does not count) takes the next readable
@@ -479,8 +489,12 @@ def apply_scene_accents(plans, shots, shot_frames, authored, shot_masks=None, bl
                 background_resolved[shot] = resolve_background_accent(frames, authored, shot_masks[shot], band)
             background = background_resolved[shot][1] if shot_colors else dict(candidates=[], reason="")
             candidates = spoken + background["candidates"]
-            accent, chosen = (_first_readable(candidates, _backdrop_luma(frames, band)) if frames and candidates
-                              else (None, None))
+            if not shot_colors and spoken and _near_authored(spoken[0]["hue"], authored):
+                candidates = []
+                why = f"{why}; close to the template accent, which is kept"
+            tiers = (MAX_ACCENT_LIGHTNESS, RESCUE_MAX_LIGHTNESS) if shot_colors else (MAX_ACCENT_LIGHTNESS,)
+            accent, chosen = (_first_readable(candidates, _backdrop_luma(frames, band), tiers)
+                              if frames and candidates else (None, None))
             if accent is None:
                 accent, reason = authored, dict(source="fallback", candidates=candidates, reason="; ".join(
                     filter(None, [why, background["reason"] if shot_colors else ""])))

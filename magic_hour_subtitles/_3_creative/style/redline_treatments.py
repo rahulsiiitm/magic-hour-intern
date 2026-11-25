@@ -10,6 +10,42 @@ from ..semantics.phrase_prominence import clean_token, STOPWORDS
 from ..planning.caption_analysis import rank_content_keywords, select_phrase_keywords
 
 
+# Founder-batch review 2026-11-25: words ranged from 4.5% to 22.6% of the frame
+# height on one video. Ordinary words keep at least this share of the template's
+# base size (7.5% of height in landscape, where the base is 8.7%).
+SUPPORT_FLOOR_SCALE = .86
+# Landscape last resort (6.5% of height), only beside a face and only when the
+# lower fallback at the full floor would cover a face.
+LAST_RESORT_FLOOR_SCALE = .75
+# Highlight sizes over the base size. A highlight that is its whole caption has
+# no support beside it, so an ordinary one stays smaller.
+ACCENT_KEY_SCALE, HERO_KEY_SCALE, LONE_ACCENT_KEY_SCALE = 1.7, 2.0, 1.35
+# Columns, as shares of the frame width, tried narrowest first for a block whose
+# ordinary words cannot keep their floor in the template's own column.
+WIDE_COLUMN_RATIOS = (.46, .54, .62, .7)
+# Columns tried, in order, to give a block a shape that fits a face-clear spot.
+CLEAR_SPOT_COLUMN_RATIOS = (.38, .3, .24, .5, .62)
+
+
+def _support_keeps_floor(plan, floor=SUPPORT_FLOOR_SCALE):
+    key = plan.primary_span[0] if plan.primary_span else None
+    return all(w.scale >= floor - 1e-6
+               for i, w in enumerate(plan.resolved_word_styles) if i != key)
+
+
+def _keeps_dominance(plan):
+    """The highlight stays clearly larger than the words beside it."""
+    key = plan.primary_span[0] if plan.primary_span else None
+    scales = [w.scale for w in plan.resolved_word_styles]
+    return key is None or len(scales) == 1 or scales[key] >= POCKET_KEY_DOMINANCE * max(
+        v for i, v in enumerate(scales) if i != key)
+
+
+def _wider_columns(composition):
+    return tuple(replace(composition, caption_width_ratio=ratio) for ratio in WIDE_COLUMN_RATIOS
+                 if ratio > (composition.caption_width_ratio or 1.))
+
+
 def select_hero_blocks(plans, template):
     """Rare strongest accents: hero_fraction of blocks, hero_gap_seconds apart."""
     eligible = sorted((i for i, p in enumerate(plans) if p.primary_span
@@ -108,27 +144,28 @@ def compile_redline_treatments(plans, template, *, style=None, layout=None, vide
         rows = tuple(tuple(row) for row in rows if row)
         # Relative roles, never raw pixel sizes. Layer 4 fits their full footprint.
         support_scale = .90 if intensity == 'HERO' else 1.
-        key_scale = 2.6 if intensity == 'HERO' else 1.9
+        key_scale = (HERO_KEY_SCALE if intensity == 'HERO'
+                     else LONE_ACCENT_KEY_SCALE if count == 1 else ACCENT_KEY_SCALE)
         # Red is reserved for budgeted strong beats, including rare heroes.
         # Quiet and recovery captions stay white; no source-derived recoloring.
         key_color = palette.accent
         base_face = body
         roles = tuple(ResolvedWordStyle(hero if k == key else base_face,
-                      key_scale if k == key else .85 if composition == 'support_leadin' and k < 2 else support_scale,
+                      key_scale if k == key else .90 if composition == 'support_leadin' and k < 2 else support_scale,
                       key_color if k == key else palette.primary) for k in range(count))
         # Inline builds retain ordinary measured wrapping. Authored multi-row
         # treatments cover every speech word in order, including all support.
         # Every row is centered on the block's reading axis: alternating
         # left/right rows read as a zig-zag on a centered reading line.
         lines = tuple(ResolvedCaptionLine(row[0], row[-1]+1, base_face, hero,
-                      (.85 if composition == 'support_leadin' and r == 0 else support_scale),
+                      (.90 if composition == 'support_leadin' and r == 0 else support_scale),
                       key_scale, palette.primary, key_color, 'center')
                       for r, row in enumerate(rows) if row) if composition != 'inline_build' or forbidden else ()
         result.append(replace(plan, resolved_lines=lines, resolved_word_styles=roles,
                               design_intensity=intensity, design_composition=composition,
                               prominence_reasons=(*plan.prominence_reasons, 'redline:'+intensity.lower())))
     if style is not None and layout is not None and video_info is not None:
-        result = [_fit_redline_block(p, video_info, style, layout, template.composition)
+        result = [_fit_readable_block(p, video_info, style, layout, template.composition)
                   for p in result]
     return result
 
@@ -139,7 +176,18 @@ def _compound_breaks(plan):
         re.search(r'\w[-\u2010\u2011]$', plan.caption.words[i-1].text.strip())))
 
 
-def _fit_redline_block(plan, video, style, layout, composition, max_width=None, max_height=None):
+def _fit_readable_block(plan, video, style, layout, composition):
+    """The template's column, widened only as far as the block needs to keep
+    its ordinary-word floor and a dominant highlight."""
+    for column in (composition, *_wider_columns(composition)):
+        fitted = _fit_redline_block(plan, video, style, layout, column)
+        if _support_keeps_floor(fitted) and _keeps_dominance(fitted):
+            break
+    return fitted
+
+
+def _fit_redline_block(plan, video, style, layout, composition, max_width=None, max_height=None,
+                       floor=SUPPORT_FLOOR_SCALE):
     """Fit the full block, then recover support legibility around a fixed key.
 
     Role recovery remains bounded by the authored role and measured together
@@ -156,16 +204,20 @@ def _fit_redline_block(plan, video, style, layout, composition, max_width=None, 
     # Keep visible hierarchy while avoiding microscopic support when one long
     # display word, rather than the support row, limits the complete block.
     contrast = 2. if plan.design_intensity == 'HERO' else 1.6
-    roles = tuple(w if i == key else replace(w, scale=max(w.scale, min(
-        plan.resolved_word_styles[i].scale, key_scale / contrast)))
-        for i, w in enumerate(fitted.resolved_word_styles))
-    breaks = tuple(i for i in (key, key+1) if 0 < i < len(roles))
+    breaks = tuple(i for i in (key, key+1) if 0 < i < len(fitted.resolved_word_styles))
     if set(breaks).intersection(kwargs['forbidden_breaks']):
         return fitted
-    recovered = fit_resolved_caption(replace(fitted, resolved_word_styles=roles),
-        video, style, layout, composition, required_breaks=breaks, **kwargs)
-    # Never trade away the keyword merely to enlarge support.
-    return recovered if recovered.resolved_word_styles[key].scale >= key_scale * .99 else fitted
+    # Ask for the size floor first; where it cannot fit, for the contrast share.
+    for target in (max(floor, key_scale / contrast), key_scale / contrast):
+        roles = tuple(w if i == key else replace(w, scale=max(w.scale, min(
+            plan.resolved_word_styles[i].scale, target)))
+            for i, w in enumerate(fitted.resolved_word_styles))
+        recovered = fit_resolved_caption(replace(fitted, resolved_word_styles=roles),
+            video, style, layout, composition, required_breaks=breaks, **kwargs)
+        # Never trade away the keyword merely to enlarge support.
+        if recovered.resolved_word_styles[key].scale >= key_scale * .99:
+            return recovered
+    return fitted
 
 
 # Minimum key/support scale ratio when a block is refitted into a face-side pocket.
@@ -173,7 +225,7 @@ POCKET_KEY_DOMINANCE = 1.3
 
 
 # Authored key-word sizes tried, largest first, when a block must fit a face pocket.
-POCKET_KEY_STEPS = (1., .85, .72, .6, .5)
+POCKET_KEY_STEPS = (1., .85, .75, .66)
 
 
 def _scale_key(plan, key, factor):
@@ -189,8 +241,9 @@ def fit_redline_subject_pockets(plans, planner, analyses, video, style, layout, 
     """Fit each unchanged composition inside its held face envelope.
 
     Try both side pockets before fitting a safe lower band. Oversized neighbours
-    do not displace blocks that fit. Preserve the established role-scale bounds,
-    keyword dominance and readable floor; the shared planner verifies placement.
+    do not displace blocks that fit. Ordinary words keep their size floor (the
+    highlight shrinks first, then rows are added), keyword dominance and the
+    readable floor; the shared planner verifies placement.
     """
     from magic_hour_subtitles._4_layout.layout import LayoutEngine
     from magic_hour_subtitles._4_layout.resolved_caption_fit import minimum_readable_font_size
@@ -199,7 +252,7 @@ def fit_redline_subject_pockets(plans, planner, analyses, video, style, layout, 
                 for i, context in zip(indices, group)}
     contexts = [by_index[i] for i in range(len(plans))]
 
-    def fit(plan, width, height):
+    def fit(plan, width, height, column=composition, floor=SUPPORT_FLOOR_SCALE, accept=None):
         if width <= 0 or height <= 0:
             return None
         key = plan.primary_span[0] if plan.primary_span else None
@@ -207,54 +260,104 @@ def fit_redline_subject_pockets(plans, planner, analyses, video, style, layout, 
         # it is reduced on its own first; support keeps its authored size.
         for factor in (POCKET_KEY_STEPS if key is not None and len(plan.caption.words) > 1 else (1.,)):
             source = plan if factor == 1. else _scale_key(plan, key, factor)
-            fitted = _fit_redline_block(source, video, style, layout, composition,
-                                        max_width=width, max_height=height)
+            fitted = _fit_redline_block(source, video, style, layout, column,
+                                        max_width=width, max_height=height, floor=floor)
             scales = fitted.resolved_word_styles
-            # Support keeps 55% of its authored size; the key word keeps 50%
-            # and must stay clearly dominant over its support; everything
-            # stays >= 4.5% of frame height.
-            ratio = min((a.scale/b.scale for i,(a,b) in enumerate(zip(scales, plan.resolved_word_styles))
-                         if i != key), default=1.)
+            # Ordinary words keep their floor; the key word keeps 66% of its
+            # authored size and stays clearly dominant over its support;
+            # everything stays >= 4.5% of frame height.
             kept = key is None or scales[key].scale >= POCKET_KEY_STEPS[-1] * plan.resolved_word_styles[key].scale * .99
-            dominant = key is None or len(scales) == 1 or scales[key].scale >= POCKET_KEY_DOMINANCE * max(
-                w.scale for i, w in enumerate(scales) if i != key)
+            dominant = _keeps_dominance(fitted)
             readable = all(round(style.font_size*w.scale) >= minimum_readable_font_size(video) for w in scales)
-            if ratio >= .55 and kept and dominant and readable:
+            if (_support_keeps_floor(fitted, floor) and kept and dominant and readable
+                    and (accept is None or accept(fitted))):
                 return fitted
         return None
 
-    result = []
-    for plan, context in zip(plans, contexts):
-        fitted = None
+    def beside_face(plan, context, floor=SUPPORT_FLOOR_SCALE):
         for which in ('facing', 'opposite'):
             sided = planner.face_side_group([context], which)
             if sided is None or not context['face_reliable'] or context['speaker_ambiguous']:
                 continue
-            candidate = fit(plan, sided[0]['width'], sided[0]['height'])
+            candidate = fit(plan, sided[0]['width'], sided[0]['height'], floor=floor)
             if candidate is not None and planner.fixed_face_side_fits(
                     [context], engine.measure_dynamic_caption(candidate), which):
-                fitted = candidate
-                break
+                return candidate
+        return None
+
+    def clear_composition(source, context, first, floor):
+        """``first`` or a re-wrap of ``source``, with a face-clear spot, else None."""
+        if not planner.face_clear_recovery:
+            return None
+
+        def has_spot(candidate):
+            return planner.face_clear_spot(context, engine.measure_dynamic_caption(candidate)) is not None
+
+        if first is not None and has_spot(first):
+            return first
+        for ratio in CLEAR_SPOT_COLUMN_RATIOS:
+            column = replace(composition, caption_width_ratio=ratio)
+            # Each key-word step is tried until one takes a clear spot.
+            candidate = fit(source, context['safe_right']-context['safe_left'],
+                            context['safe_bottom']-context['safe_top'], column, floor=floor, accept=has_spot)
+            if candidate is not None:
+                return candidate
+        return None
+
+    def covers_a_face(candidate, context):
+        _, verified, note = planner.fixed_face_side_fallback(
+            [context], engine.measure_dynamic_caption(candidate))
+        return not verified and 'face-overlap' in (note or '')
+
+    result = []
+    for source_plan, context in zip(plans, contexts):
+        fitted = beside_face(source_plan, context)
         if fitted is not None:
             result.append(fitted)
             continue
         rejection = ('no-confident-face' if not context['side'] else
                      'ambiguous-speaker' if context['speaker_ambiguous'] else 'pocket-too-small')
-        plan = replace(plan, prominence_reasons=(*plan.prominence_reasons,
+        plan = replace(source_plan, prominence_reasons=(*source_plan.prominence_reasons,
                        'redline:side-rejected:'+rejection))
         band = context['fallback_band']
         degraded_reason = None
         if band is None:
             band = context['emergency_band']
             degraded_reason = 'no-face-text-safe-lower-center-band'
-        fitted = fit(plan, context['safe_right']-context['safe_left'], band[1]-band[0])
+
+        def band_fit(top, bottom):
+            width = context['safe_right']-context['safe_left']
+            return next((found for column in (composition, *_wider_columns(composition))
+                         if (found := fit(plan, width, bottom-top, column)) is not None), None)
+
+        fitted = band_fit(*band)
         if fitted is None:
             band = context['emergency_band']
             degraded_reason = 'readable-scale-unavailable-in-safe-band'
-            fitted = fit(plan, context['safe_right']-context['safe_left'],band[1]-band[0])
+            fitted = band_fit(*band)
             if fitted is None:
-                fitted = _fit_redline_block(plan,video,style,layout,composition,
+                fitted = _fit_redline_block(plan,video,style,layout,
+                    (composition, *_wider_columns(composition))[-1],
                     max_width=context['safe_right']-context['safe_left'],max_height=band[1]-band[0])
+        if covers_a_face(fitted, context):
+            # Full size anywhere clear, then (landscape) smaller beside the
+            # face, then smaller anywhere clear.
+            clear = clear_composition(source_plan, context, fitted, SUPPORT_FLOOR_SCALE)
+            if clear is None and video.width > video.height:
+                smaller = beside_face(source_plan, context, LAST_RESORT_FLOOR_SCALE)
+                if smaller is not None:
+                    result.append(replace(smaller, prominence_reasons=(*smaller.prominence_reasons,
+                        'redline:last-resort-size')))
+                    continue
+                clear = clear_composition(source_plan, context, None, LAST_RESORT_FLOOR_SCALE)
+                if clear is not None:
+                    clear = replace(clear, prominence_reasons=(*clear.prominence_reasons,
+                        'redline:last-resort-size'))
+            if clear is not None:
+                # Not 'lower-center-fit': the planner places it in the clear spot.
+                result.append(replace(clear, prominence_reasons=(*clear.prominence_reasons,
+                    'redline:face-clear-fit')))
+                continue
         fitted = replace(fitted, prominence_reasons=(*fitted.prominence_reasons, 'redline:lower-center-fit'))
         if degraded_reason:
             fitted = replace(fitted,prominence_reasons=(*fitted.prominence_reasons,

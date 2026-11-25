@@ -756,3 +756,32 @@ def test_a_speakers_color_is_paled_before_another_color_takes_the_line():
     states, records = finalize_accents_at_text([state], [boxes], [analysis], video, [0], [record], GOLD)
     final = states[0].rendered_words[0].resolved_color
     assert records[0]['source'] == 'character_pixels' and 190 < hue_of(final) < 230, (final, records[0])
+
+
+def test_character_colors_only_keeps_one_red_and_never_a_pale_tint():
+    from dataclasses import replace
+    from magic_hour_subtitles._3_creative.palette import scene_accent as module
+    red = '#FD060A'
+    blocks = [replace(p, resolved_word_styles=tuple(
+        replace(w, color=red if w.color == GOLD else w.color) for w in p.resolved_word_styles))
+        for p in accented_blocks(3)]
+    def person(degrees):
+        return dict(character='character-1', how='speaking on screen', reason='clothing',
+                    hue=degrees / 360, source='character')
+    people = [person(344.2), person(14.6), person(120.)]
+    dark = frame((10, 10, 10))
+    shots = two_second_shots(2) + [(4., 6.)]
+    _, records = module.apply_scene_accents(blocks, shots, [[dark] * 3] * 3, red,
+                                            block_characters=people, shot_colors=False)
+    # Crimson and red-orange clothing keep the template red; green stays green.
+    assert [r['accent'] for r in records[:2]] == [red, red]
+    assert records[2]['accent'] != red and records[2]['source'] == 'character'
+    # Where no vivid tone reads, the template red is used rather than a pale tint.
+    for level in range(60, 256, 15):
+        bright = frame((level, level, level))
+        _, records = module.apply_scene_accents(blocks[:1], shots[:1], [[bright] * 3], red,
+                                                block_characters=[person(220.)], shot_colors=False)
+        if records[0]['accent'] != red:
+            lightness = module.colorsys.rgb_to_hls(
+                *(int(records[0]['accent'][i:i + 2], 16) / 255 for i in (1, 3, 5)))[1]
+            assert lightness <= module.MAX_ACCENT_LIGHTNESS + .01
