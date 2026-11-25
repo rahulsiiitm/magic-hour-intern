@@ -11,6 +11,7 @@ from magic_hour_subtitles.core.models import Caption, ResolvedCaptionLine, Resol
 from ..typography.display_text import keeps_proper_case, sentence_start_flags
 from ..typography.typography import FONT_REGISTRY
 from ..palette.palette_registry import resolve_palette
+from ..semantics.acoustic_phrase_stress import PUNCH_MIN_DISPLAY_SECONDS
 from ..semantics.phrase_prominence import clean_token, STOPWORDS
 from .redline_treatments import select_hero_blocks
 
@@ -125,12 +126,26 @@ def headline_indices(plan, word_stress=None):
     return (key,)
 
 
+def _headline_flashes(plans, i, word_stress=None):
+    """Whether block ``i`` would show a headline word too briefly to read.
+
+    A word appears at its own spoken onset and leaves when the next block
+    starts, so a headline that ends its block can flash by. The limit is the one
+    punch landings already keep.
+    """
+    words = plans[i].caption.words
+    leaves = plans[i + 1].caption.start if i + 1 < len(plans) else words[-1].end + .6
+    latest = max(headline_indices(plans[i], word_stress))
+    return leaves - words[latest].start < PUNCH_MIN_DISPLAY_SECONDS
+
+
 def select_headline_blocks(plans, word_stress=None, heroes=()):
     """Blocks that carry a headline: about one in ``HEADLINE_BLOCK_INTERVAL``.
 
     A candidate's headline is a content word with stress evidence: the block
     holds a phrase stress winner, or its headline word was measured (a spoken
-    phrase has one winner but often spans several blocks). Redline heroes rank
+    phrase has one winner but often spans several blocks), and every headline
+    word stays on screen long enough to read (``_headline_flashes``). Redline heroes rank
     first, then phrase winners, then the headline's measured stress, then its
     length; each pick keeps ``HEADLINE_BLOCK_INTERVAL`` blocks and
     ``HEADLINE_MIN_GAP_SECONDS`` from every other.
@@ -146,6 +161,7 @@ def select_headline_blocks(plans, word_stress=None, heroes=()):
     candidates = [i for i, plan in enumerate(plans)
                   if (key := headline_key(plan, word_stress)) is not None
                   and _content_word(plan.caption.words[key].text)
+                  and not _headline_flashes(plans, i, word_stress)
                   and (plan.primary_span or _word_key(plan.caption.words[key]) in scores)]
     chosen = []
     for i in sorted(candidates, key=rank, reverse=True):
@@ -457,6 +473,52 @@ def _support_only(plan, template, *, band=False):
         prominence_reasons=(*plan.prominence_reasons, f'pastor:{mode}:headline-demoted'))
 
 
+# A second face counts only when a similar one is also found this close in
+# time: the detector can take a raised hand for a face in a single frame.
+SECOND_FACE_REPEAT_SECONDS = 1.
+SECOND_FACE_SAME_CENTRE = .08  # of the frame, per axis
+SECOND_FACE_SAME_SIZE = 1.6    # height ratio
+
+
+def _without_flicker_faces(analyses):
+    """``analyses`` without extra faces that no nearby frame of the shot repeats.
+
+    The largest confident face of a frame always stays, and so does any other
+    face seen again within ``SECOND_FACE_REPEAT_SECONDS`` in the same shot, so
+    a real second person is kept.
+    """
+    frames = sorted(analyses, key=lambda f: f.timestamp)
+    shots, shot = [], 0
+    for frame in frames:
+        shot += bool(frame.scene_cut)
+        shots.append(shot)
+
+    def confident(frame):
+        return [d for d in frame.face_directions if d.confidence >= .7]
+
+    def same(a, b):
+        tall, short = sorted((a.box[3] - a.box[1], b.box[3] - b.box[1]), reverse=True)
+        return (tall <= SECOND_FACE_SAME_SIZE * max(short, 1e-6)
+                and all(abs(a.box[k] + a.box[k + 2] - b.box[k] - b.box[k + 2]) / 2 <= SECOND_FACE_SAME_CENTRE
+                        for k in (0, 1)))
+
+    result = []
+    for n, frame in enumerate(frames):
+        faces = confident(frame)
+        if len(faces) < 2:
+            result.append(frame)
+            continue
+        main = max(faces, key=lambda d: (d.box[2] - d.box[0]) * (d.box[3] - d.box[1]))
+        nearby = [d for m, other in enumerate(frames) if m != n and shots[m] == shots[n]
+                  and abs(other.timestamp - frame.timestamp) <= SECOND_FACE_REPEAT_SECONDS
+                  for d in confident(other)]
+        kept = tuple(d for d in frame.face_directions
+                     if d.confidence < .7 or d is main or any(same(d, other) for other in nearby))
+        result.append(frame if len(kept) == len(frame.face_directions)
+                      else replace(frame, face_directions=kept))
+    return result
+
+
 def plan_stressed_headline_face_side(plans, template, *, style, layout, video_info, analyses,
                                      occupancy_track, safe_area, reading_line, measure):
     """Landscape: beside the speaker when a face blocks the top reading line.
@@ -473,6 +535,7 @@ def plan_stressed_headline_face_side(plans, template, *, style, layout, video_in
     from ..motion.keyframe_motion import motion_extent, resolve_motion_preset
     from ..placement.placement import PlacementPlanner
     from ..placement.placement import face_side_epochs, single_confident_face
+    analyses = _without_flicker_faces(analyses)
     pushed = _face_pushed(reading_line)
     close_up = [_close_up(p) for p in reading_line]
     extent = motion_extent(resolve_motion_preset(template.keyframe_motion))
@@ -641,12 +704,39 @@ def plan_stressed_headline_face_side(plans, template, *, style, layout, video_in
             runs = probe.fixed_face_side_runs(contexts, sizes, band.y + maximum[1] / 2)
             return [p for p, _ok, _n in runs] if all(ok for _p, ok, _n in runs) else None
 
+        def place_alone(i, candidate):
+            """``candidate`` for block ``i`` judged on its own: (plan, placement, width) or None."""
+            for ratio in widths:
+                alone = _fit_close_up_block(candidate, video_info, style, layout, template.composition,
+                                            max_width=round(video_info.width * ratio))
+                if not _legible(alone, alone) or any(round(style.font_size * w.scale) < floor
+                                                     for w in alone.resolved_word_styles):
+                    continue
+                single = planner.plan_fixed_face_side([alone], analyses, [measure(alone)])[0]
+                if not single.degraded and (single.placement.name.startswith('FACE_')
+                                            or single.placement.name == 'bottom-center'):
+                    return alone, single, ratio
+            return None
+
         placements = None
         for attempt in attempts:
             placements = place_shot(attempt)
             if placements is not None:
                 break
         if placements is None:
+            # No band serves the whole shot. A block whose own line crosses a
+            # face still takes a verified spot alone, giving up its headline
+            # only when it needs to; the others keep their reading line.
+            for i in group:
+                if not _crosses_face(reading_line[i], analyses, video_info):
+                    continue
+                found = place_alone(i, plans[i])
+                if found is None and plans[i].primary_span:
+                    found = place_alone(i, _support_only(plans[i], template, band=True))
+                if found is not None:
+                    out_plans[i], out_placements[i] = found[0], found[1]
+                    reasons[i] = f'pastor:block-face-clear:width={found[2]:g}'
+                    decided.add(i)
             continue
         # Give back any headline the shot still has room for, shortest first.
         for i in sorted((i for i in group if attempt[i] is not minimal[i] and plans[i].primary_span),
@@ -671,18 +761,10 @@ def plan_stressed_headline_face_side(plans, template, *, style, layout, video_in
                 out_plans[i], out_placements[i] = plans[i], reading_line[i]
                 reasons[i] = 'pastor:headline-restored:reading-line'
                 continue
-            for ratio in widths:
-                alone = _fit_close_up_block(plans[i], video_info, style, layout, template.composition,
-                                            max_width=round(video_info.width * ratio))
-                if not _legible(alone, alone) or any(round(style.font_size * w.scale) < floor
-                                                     for w in alone.resolved_word_styles):
-                    continue
-                single = planner.plan_fixed_face_side([alone], analyses, [measure(alone)])[0]
-                if not single.degraded and (single.placement.name.startswith('FACE_')
-                                            or single.placement.name == 'bottom-center'):
-                    out_plans[i], out_placements[i] = alone, single
-                    reasons[i] = f'pastor:headline-restored:width={ratio:g}'
-                    break
+            found = place_alone(i, plans[i])
+            if found is not None:
+                out_plans[i], out_placements[i] = found[0], found[1]
+                reasons[i] = f'pastor:headline-restored:width={found[2]:g}'
         decided |= set(group)
     for i, reason in enumerate(reasons):
         out_plans[i] = replace(out_plans[i], prominence_reasons=(*out_plans[i].prominence_reasons, reason))

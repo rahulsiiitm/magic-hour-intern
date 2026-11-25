@@ -332,7 +332,9 @@ TEMPLATE_CATALOG["ezra"] = CaptionTemplateSpec(
 TEMPLATE_CATALOG["pastor"] = CaptionTemplateSpec(
     "pastor", CAPTION_STYLE_PRESETS[CaptionStylePresetName.PASTOR], "Pastor",
     # Revision 6 (founder 2026-11-11): one home position kept across cuts.
-    version=7, listed=True, palette_id=PaletteId.PASTOR_YELLOW, max_lines=3,
+    # Revision 8 (2026-11-25): face area decides a held home, lower blocks share
+    # a line and headlines must stay long enough to read.
+    version=8, listed=True, palette_id=PaletteId.PASTOR_YELLOW, max_lines=3,
     # Redline's spoken block boundaries and emphasis cadence.
     release_hanging_words=True, max_block_words=4, weak_boundary_words=SPOKEN_WEAK_BOUNDARY_WORDS,
     emphasis_threshold=7.,

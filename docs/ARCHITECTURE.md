@@ -180,6 +180,29 @@ prompt uses a style-only punctuated prompt (`transcription.DEFAULT_ENGLISH_PROMP
 with previous-text conditioning disabled, large-v3-turbo otherwise writes
 unpunctuated lower case, and caption chunking needs sentence punctuation. A
 caller prompt replaces it; the provenance fingerprint records the prompt used.
+
+Whisper can split one written word into two tokens ("26" "%", "next" "-gen").
+`transcription._segment_words` joins the second to the first only when it has
+no leading space, starts within 50 ms (`CONTINUATION_MAX_GAP_SECONDS`) and is
+either a percent sign after a digit or a hyphen followed by letters or digits.
+Without this the "%" was dropped and the hyphen halves showed as two words.
+Other tokens, including spaced dialogue dashes and scripts written without
+spaces, are untouched.
+
+Whisper can also skip a line in the middle of a clip. For English caption
+timing, every stretch of at least 1 s where voice activity detection hears
+speech that no word covers (`transcription.speech_gaps`) is decoded on its own
+with the same settings (`transcription._recover_gaps`). A segment is added only
+at the opening recovery's confidence (-0.6), without repeated-text output
+(compression ratio at most 2.4) and when it is not a piece of the prompt;
+existing words never change. On 11 flagged stretches from six clips
+(2026-11-25) it added one real line, a spoken countdown, and nothing else:
+made-up text scored -0.68 to -1.30, and a long growl was rejected as repeated
+text. The cutoffs come from those same clips. Plain subtitles, other languages
+and the recovery pass's VAD decode do not use it. Each flagged stretch costs
+one extra short decode. Across all 32 input clips it added text on four: the
+countdown and three additions not yet checked by ear.
+
 With the prompt, Whisper can start its first segment after a short opening
 line by another voice (Tom Holland clip: "Close to them." at 0.0-0.5 s, first
 segment at 0.6 s). When at least 0.3 s precedes the first word and voice

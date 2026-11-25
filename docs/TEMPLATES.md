@@ -15,7 +15,7 @@ language model designs captions. See
 | `sara` | tscaps Sara recreation: IM Fell English with character/scene accents, crisp drop shadow, balanced rows, per-word fade | Final: background-first accent order with readable fallback (2026-11-20) on revision 5, which adds accent color variety (2026-11-09) to revision 4's color attribution and portrait person rescue, accepted (2026-10-29) on hotel tour, Spirited Away, ASUS, solo podcast and dying-father clips |
 | `ezra` | tscaps Ezra recreation: left-aligned Fraunces lines around one isolated big Fraunces word (one font family); landscape face-side composition | Final: founder readability recommendations addressed and accepted (2026-10-20) |
 | `glow_script` | VEED glow + script word recreation: white Inter Bold line with black halo bloom and legible Dancing Script Bold hero word | Final: revision 2 Dancing Script typography accepted and finalized |
-| `pastor` | Passion One Black headlines on about one block in three, in the character/scene accent with yellow fallback, over white support; spoken-onset fades | Final: revision 7 sets headlines in Passion One Black (OFL) in place of the unlicensed Gill Sans (2026-11-13) on revision 6, which keeps one home position across cuts (founder 2026-11-11) on revision 5 (2026-10-30) with Sara's character/scene accents (2026-10-31) |
+| `pastor` | Passion One Black headlines on about one block in three, in the character/scene accent with yellow fallback, over white support; spoken-onset fades | Final: revision 8 (2026-11-25) steadies lower captions, keeps them off faces and stops headlines flashing; revision 7 sets headlines in Passion One Black (OFL) in place of the unlicensed Gill Sans (2026-11-13) on revision 6, which keeps one home position across cuts (founder 2026-11-11) on revision 5 (2026-10-30) with Sara's character/scene accents (2026-10-31) |
 | `overdrive` | Motorbike POV edit recreation: one Druk Wide capital word at a time, difference-blended with no shadow, hard cuts; intense words fill the frame in translucent Anton capitals, red for the heaviest | Final: revision 1 (2026-11-03; Druk Wide license pending), accepted after review on four new clips (2026-11-04) |
 | `billboard` | VEED lime card recreation: every caption on one-word lime cards behind the speaker, shown with no wipe, placed opposite them with one lane and size per shot, no subtitle line. Look `classic`: the original one- or two-word head-anchored cards, also shown with no wipe | Final: revision 4 one word per card, no wipe (founder review 2026-11-11), on revision 3's person-aware placement; revision 5 (2026-11-15) removes the wipe from `classic` too; revision 6 (founder review 2026-11-17) holds lane and size per shot instead of per block; `classic` was the Billboard Classic draft template until 2026-11-12 |
 | `skyline` | VEED lime words recreation: each block's last word(s) in huge lime capitals behind the speaker, rising out from behind their head, under small white handwritten lead-in words; no card | Final for action/B-roll footage (founder, 2026-11-05); revision 3 makes the big words much bigger (founder 2026-11-11); not yet fit for clips with on-screen slides or graphics, which its words can cover |
@@ -869,6 +869,10 @@ frame-matched reference recreation.
   keeps twice the support size ("GOOD HABITS"). Redline heroes are labelled
   `HERO`, other headlines `ACCENT`; all are sized alike. Blocks without stress
   evidence never headline. Every other block is support only.
+  Revision 8: a block is not a candidate when a headline word would show for
+  less than .45 s (`PUNCH_MIN_DISPLAY_SECONDS`) between its spoken onset and
+  the next block, so another block takes the headline. A scene cut can still
+  trim a caption's tail after selection.
 - Filler: a block with no eligible word ("that we,", "I can say,") joins the
   following block's support (else the previous block's, preferring a
   neighbour with a headline) across a pause of at most .6 s while the merged
@@ -918,7 +922,21 @@ frame-matched reference recreation.
   occupancy (`<conflict>-least-bad`, degraded). Hard occupancy still outranks
   the face: a block spanning a cut from a shot whose burned-in text forbids
   every lower position keeps the clear top line even if it covers the face
-  after the cut.
+  after the cut. Revision 8: the previous start is then kept only if it also
+  covers no more face area than the best position, and the final hold keeps a
+  home that touches a face only if it covers no more of it than the block's
+  own position. Consecutive lower-band blocks of one shot share one bottom
+  line (`:shared-lower-line`) where it adds no face area, face contact or
+  source-text conflict
+  ([held reading line](PLACEMENT.md#held-reading-line)). On a three-minute
+  speech clip, captions with solid text on at least 15% of a detected face fell
+  from 16 to none (at least 5%: 32 to 3), and in-scene moves where a block's
+  top, centre and bottom all shift fell from 13 to 9 (from sampled frames, not
+  a full-speed watch). Small height changes between blocks still happen.
+  Open on that clip: lower-priority evidence such as a hand-held meter's
+  reading or a large burned-in year can still be covered, flat blurred objects
+  can still be read as overlay cards and move a line, and three headline words
+  still show for .37-.43 s where a caption's tail is trimmed.
 - Faceless people: revision 6 turned `person_head_avoidance` off. On product
   footage its person-mask "heads" were hands and arms (22 of 37 ASUS blocks
   moved for them), so a masked or helmeted person with no detected face is
@@ -953,12 +971,23 @@ frame-matched reference recreation.
   stays. Within a moved shot, blocks first take verified beside-face or lower
   positions with headlines kept; a headline whose own reading-line spot never
   crossed a face keeps that spot (`pastor:headline-restored:*`). Only when no
-  such position verifies does the reading-line fallback remain. Type never goes below 6.5% of frame height in
+  such position verifies does the reading-line fallback remain. When no band
+  serves the whole shot, each block still crossing a face takes its own
+  verified position, giving up its headline only if needed
+  (`pastor:block-face-clear:*`). Type never goes below 6.5% of frame height in
   landscape (`font-below-readable-floor`; the shared 4.5% floor is unchanged
   for other templates). A block whose frames hold two confident faces keeps
   the reading line (`pastor:reading-line:ambiguous-speaker`). Each block
   records `pastor:face-side:width=<ratio>`, `pastor:shot-safe-band` or
   `pastor:reading-line[:<reason>]`.
+- Revision 8: before the speaker-side step, a second face that no other frame
+  of the shot repeats within 1 s is ignored (`_without_flicker_faces`); the
+  largest face always stays. On the speech clip a raised hand read as a face
+  in one frame. Many captions still stay below the speaker because a shot
+  moves beside the face only when its blocks fit together. Letting each block
+  join on its own raised side captions from 19 to 45 there but in-shot moves
+  from 10 to 18, and in its preview render also covered a part the speaker was
+  holding up, so Rahul kept the steadier version (2026-11-25).
 - Persistent source text uses the shared sampled-luma occupancy detector,
   including burned-in subtitles and overlay cards. Unsampled brief overlays
   remain a detection limit; infeasible face/text layouts report degraded

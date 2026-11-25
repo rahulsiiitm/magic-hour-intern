@@ -29,6 +29,7 @@ from magic_hour_subtitles._2_speech.transcription import (
     transcribe,
     transcribe_with_provenance,
     recover_uncertain_windows,
+    speech_gaps,
     RECOVERY_WINDOW_SECONDS,
 )
 from magic_hour_subtitles.core.models import Word
@@ -152,29 +153,10 @@ class CanonicalSpeechPlan:
         return [word.to_legacy() for word in self.words]
 
 
-SPEECH_GAP_MIN_SECONDS = 1.
-SPEECH_GAP_WORD_MARGIN = .3
-
-
 def _speech_without_words(audio_path: str | Path, words: list[Word]) -> tuple[tuple[float, float], ...]:
     """Detected speech no final word covers, in stretches of at least SPEECH_GAP_MIN_SECONDS."""
     from faster_whisper.audio import decode_audio
-    from faster_whisper.vad import get_speech_timestamps
-    audio = decode_audio(str(audio_path), sampling_rate=16000).astype("float32")
-    covered = sorted((w.start - SPEECH_GAP_WORD_MARGIN, w.end + SPEECH_GAP_WORD_MARGIN) for w in words)
-    gaps = []
-    for span in get_speech_timestamps(audio):
-        start, end = span["start"] / 16000, span["end"] / 16000
-        cursor = start
-        for low, high in covered:
-            if high <= cursor or low >= end:
-                continue
-            if low - cursor >= SPEECH_GAP_MIN_SECONDS:
-                gaps.append((round(cursor, 2), round(low, 2)))
-            cursor = max(cursor, high)
-        if end - cursor >= SPEECH_GAP_MIN_SECONDS:
-            gaps.append((round(cursor, 2), round(end, 2)))
-    return tuple(gaps)
+    return speech_gaps(decode_audio(str(audio_path), sampling_rate=16000).astype("float32"), words)
 
 
 def _notify(callback: StageCallback | None, stage: str, done: bool) -> None:
