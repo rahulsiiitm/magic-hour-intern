@@ -54,7 +54,8 @@ _log = logging.getLogger(__name__)
 # the index at the front of the file. Filter graphs that composite in RGB
 # (Difference blending, masked merges) would otherwise negotiate yuv444p.
 def composite_frame_rate(video_info: VideoInfo, style: StyleConfig, *,
-                         frame_exact_output: bool = False) -> int | Fraction | None:
+                         frame_exact_output: bool = False,
+                         exact_source_rate: bool = False) -> int | Fraction | None:
     """Clock that progressive-reveal styles composite on (None: source clock).
 
     Screen recordings can have frame gaps, so timed text is overlaid on a
@@ -63,10 +64,13 @@ def composite_frame_rate(video_info: VideoInfo, style: StyleConfig, *,
     encoder, which shows each output frame a composite 1.5-2.4 frames old
     (measured: ~62 ms caption and picture lag at 23.98/23.16 FPS). With
     ``frame_exact_output`` fractional sources composite directly on their
-    exact export rate, so no conversion follows.
+    exact export rate, so no conversion follows. ``exact_source_rate`` extends
+    that to whole-number rates: without it a 24 or 25 FPS source is filled to
+    30 and exported there, repeating frames unevenly (visible judder). It is a
+    separate flag so plans sealed without it keep their clock on replay.
     """
     if resolve_style_behavior(style).progressive_reveal:
-        if frame_exact_output and export_frame_rate(video_info) is not None:
+        if frame_exact_output and (exact_source_rate or export_frame_rate(video_info) is not None):
             return exact_frame_rate(video_info.fps)
         return max(30, round(video_info.fps))
     return None
@@ -78,9 +82,11 @@ def export_frame_rate(video_info: VideoInfo) -> float | None:
 
 
 def overlay_frame_clock(video_info: VideoInfo, style: StyleConfig, *,
-                        frame_exact_output: bool = False) -> Fraction:
+                        frame_exact_output: bool = False,
+                        exact_source_rate: bool = False) -> Fraction:
     """Exact clock on which caption states are overlaid (one owner for samplers)."""
-    return exact_frame_rate(composite_frame_rate(video_info, style, frame_exact_output=frame_exact_output)
+    return exact_frame_rate(composite_frame_rate(video_info, style, frame_exact_output=frame_exact_output,
+                                                 exact_source_rate=exact_source_rate)
                             or video_info.fps)
 
 
@@ -115,6 +121,7 @@ def compose(
     dense_person_matte: bool = False,
     person_matte_backend: str = "yolo",
     causal_word_reveal: bool = False,
+    exact_source_rate: bool = False,
 ) -> Path:
     """Render subtitle states and burn them onto the source video.
 
@@ -235,7 +242,8 @@ def compose(
 
         # Write the concat demuxer list.
         concat_path = tmp / "concat.txt"
-        reveal_clock = (overlay_frame_clock(video_info, style, frame_exact_output=frame_exact_output)
+        reveal_clock = (overlay_frame_clock(video_info, style, frame_exact_output=frame_exact_output,
+                                            exact_source_rate=exact_source_rate)
                         if causal_word_reveal else None)
         _write_concat_file(concat_path, states, png_paths, video_info.duration, frame_clock=reveal_clock)
 
@@ -299,7 +307,8 @@ def compose(
                 max(0, style.opening_fade_duration_ms if style.opening_fade_duration_ms is not None else 600) / 1000.0
                 if style_behavior.progressive_reveal and style.enable_animation else 0.0
             ),
-            render_fps=composite_frame_rate(video_info, style, frame_exact_output=frame_exact_output),
+            render_fps=composite_frame_rate(video_info, style, frame_exact_output=frame_exact_output,
+                                            exact_source_rate=exact_source_rate),
             output_fps=export_frame_rate(video_info),
             frame_exact_output=frame_exact_output,
         )

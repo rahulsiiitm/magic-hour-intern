@@ -152,8 +152,10 @@ def apply_overrides(spec: CaptionTemplateSpec, overrides: CaptionOverrides | Non
             # Caret alternates two weights of one face; a chosen face replaces both.
             spec = replace(spec, typing_reveal=replace(spec.typing_reveal, bold_font_key=font))
         if spec.karaoke_pill is not None and overrides.highlight_color:
-            # Spotlight's highlight is its pill.
-            spec = replace(spec, karaoke_pill=replace(spec.karaoke_pill, color=overrides.highlight_color))
+            # Spotlight's highlight is its pill; a chosen colour also replaces
+            # the speaker and shot colours.
+            spec = replace(spec, scene_accent=False, character_colors=False,
+                           karaoke_pill=replace(spec.karaoke_pill, color=overrides.highlight_color))
         return spec
     if family == "card":
         return replace(spec, background_card=replace(

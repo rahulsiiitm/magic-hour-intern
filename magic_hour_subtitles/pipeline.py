@@ -1040,9 +1040,11 @@ def _plan_and_approve_layout(run: _PipelineRun) -> None:
             run.states = apply_typing_reveal(run.states, run.resolved_style,
                                              run.template_selection.template.typing_reveal, run.video_info.fps)
         if run.template_selection is not None and run.template_selection.template.karaoke_pill:
-            from magic_hour_subtitles._3_creative.style.karaoke_pill import apply_karaoke_pill
-            run.states = apply_karaoke_pill(run.states, run.resolved_style,
-                                            run.template_selection.template.karaoke_pill)
+            from magic_hour_subtitles._3_creative.style.karaoke_pill import apply_karaoke_pill, shot_pill_colors
+            run.states = apply_karaoke_pill(
+                run.states, run.resolved_style, run.template_selection.template.karaoke_pill,
+                block_colors=shot_pill_colors(run.creative_diagnostics.get("scene_accent", ()),
+                                              run.template_selection.template.karaoke_pill.color))
         if config.caption_diagnostics:
             _print_layout_diagnostics(run)
     else:
@@ -1276,12 +1278,20 @@ def _resolve_caption_prominence(run: _PipelineRun) -> None:
         block_characters = [None] * len(plans)
         if template_selection.template.character_colors:
             block_characters = _resolve_block_characters(run, plans, shots, shot_frames, shot_analyses)
+        pill = template_selection.template.karaoke_pill
+        # A pill template colours its pill: no word carries the pill colour, so
+        # no word changes and only the per-block records are used.
         plans, accent_records = apply_scene_accents(
-            plans, shots, shot_frames, template_selection.template.preset.hero_color, shot_masks,
-            block_characters, vary_repeats=template_selection.template.scene_accent_variety,
+            plans, shots, shot_frames, pill.color if pill else template_selection.template.preset.hero_color,
+            shot_masks, block_characters, vary_repeats=template_selection.template.scene_accent_variety,
             shot_colors=template_selection.template.scene_accent_shot_colors,
             **({"band": template_selection.template.scene_accent_band}
                if template_selection.template.scene_accent_band else {}))
+        if pill:
+            from magic_hour_subtitles._3_creative.palette.scene_accent import CAPTION_BAND
+            from magic_hour_subtitles._3_creative.style.karaoke_pill import backdrop_color
+            accent_records = [dict(record, backdrop_color=backdrop_color(shot_frames[record["shot"]], CAPTION_BAND)
+                                   if record["shot"] is not None else None) for record in accent_records]
         run.creative_diagnostics["scene_accent"] = accent_records
     run.plans = plans
     run.creative_diagnostics["prominent_words"] = [
@@ -1513,6 +1523,7 @@ def _plan_legacy_placements(run: _PipelineRun) -> None:
             from magic_hour_subtitles._3_creative.style.platform_presets import resolve_platform_safe_area
             planner_kwargs["face_side_only"] = True
             planner_kwargs["face_clear_recovery"] = template.face_clear_recovery
+            planner_kwargs["shot_hold"] = template.face_side_shot_hold
             planner_kwargs["portrait_person_rescue"] = template.portrait_person_rescue
             planner_kwargs["face_side_gap_ratio"] = template.face_side_gap_ratio
             planner_kwargs["safe_area"] = resolve_platform_safe_area(
@@ -1588,8 +1599,6 @@ def _plan_reading_line_placements(run: _PipelineRun, planner: PlacementPlanner, 
         bottom_inset=template.reading_line_bottom_inset, bottom_overhangs=overhangs,
         focus=template.focus_placement, subject_maps=subject_maps, focus_variants=focus_variants,
         pinned=template.reading_line_pinned,
-        # A home kept across cuts is judged by face area, not just by contact.
-        compare_face_cover=template.hold_position_across_cuts,
         # Landscape face-side templates fall back to the frame-centred line.
         face_column=template.reading_line_face_column and not (
             template.landscape_face_side
@@ -1828,7 +1837,8 @@ def _build_dynamic_states(run: _PipelineRun) -> None:
         from magic_hour_subtitles._5_render.compositor import overlay_frame_clock
         states, run.creative_diagnostics["keyframe_motion"] = animate_caption_states(
             states, run.plans, template_selection.template.keyframe_motion,
-            rate=overlay_frame_clock(video_info, resolved_style, frame_exact_output=True),
+            rate=overlay_frame_clock(video_info, resolved_style, frame_exact_output=True,
+                                     exact_source_rate=True),
             video_duration=video_info.duration, font_size=resolved_style.font_size,
             frame_width=video_info.width,
             # mirror_entrance_beside_face: a block right of the face slides in from
@@ -1930,14 +1940,14 @@ def _apply_cut_and_readability_safety(run: _PipelineRun) -> None:
     resolved_style, visual_style_plan = run.resolved_style, run.visual_style_plan
     plans, template_selection = run.plans, run.template_selection
     if style_behavior.is_dynamic and analyses:
-        cut_timestamps = sorted({
-            round(float(f.timestamp), 3)
-            for f in analyses
-            if getattr(f, "scene_cut", False)
-        })
+        # Trim at the cut frame's exact time: rounded up even by .5 ms, the
+        # frame-clock ceiling would keep the old text on the new shot's first frame.
+        exact_cuts = sorted({float(f.timestamp) for f in analyses if getattr(f, "scene_cut", False)})
+        cut_timestamps = sorted({round(t, 3) for t in exact_cuts})
         _trim_records = []
-        if cut_timestamps:
-            run.states, _trim_records = trim_post_speech_tails_at_cuts(run.states, plans, cut_timestamps)
+        if exact_cuts:
+            run.states, _trim_records = trim_post_speech_tails_at_cuts(
+                run.states, plans, exact_cuts, speech_tolerance=1 / run.video_info.fps)
             if config.caption_diagnostics and _trim_records:
                 _log.info(f"\nCUT TAIL TRIM: {len(_trim_records)} state(s) trimmed at cut boundaries")
         run.creative_diagnostics["cut_tail_trimming"] = {
@@ -1947,7 +1957,8 @@ def _apply_cut_and_readability_safety(run: _PipelineRun) -> None:
 
     accent_records = run.creative_diagnostics.get("scene_accent")
     if (style_behavior.is_dynamic and analyses and accent_records and template_selection is not None
-            and template_selection.template.scene_accent_shot_colors and len(accent_records) == len(run.plans)):
+            and template_selection.template.scene_accent_shot_colors and len(accent_records) == len(run.plans)
+            and not template_selection.template.karaoke_pill):
         # The accent was chosen over a fixed caption band; re-check it where
         # the words actually landed and recolor only accent words.
         from bisect import bisect_right
@@ -2213,15 +2224,16 @@ def _seal_creative_plan(run: _PipelineRun) -> None:
         compositor_settings = {**compositor_settings, **run.keyword_card_compositor}
     if template_selection is not None and template_selection.template.keyframe_motion:
         # Saved with the plan, so replay exports on the same exact clock.
-        compositor_settings = {**compositor_settings, "frame_exact_output": True}
+        compositor_settings = {**compositor_settings, "frame_exact_output": True, "exact_source_rate": True}
     if run.style_behavior.progressive_reveal:
         compositor_settings = {**compositor_settings, "causal_word_reveal": True}
     if ((run.style_behavior.progressive_reveal or (template_selection is not None and template_selection.template.frame_exact_export))
             and not compositor_settings.get("behind_subject")
             and not compositor_settings.get("headline_blocks")):
         # Composite on the exact export clock (sealed for replay); fractional
-        # sources otherwise show each frame a composite ~1.5 frames old.
-        compositor_settings = {**compositor_settings, "frame_exact_output": True}
+        # sources otherwise show each frame a composite ~1.5 frames old, and
+        # 24/25 FPS sources are filled to 30 with repeated frames.
+        compositor_settings = {**compositor_settings, "frame_exact_output": True, "exact_source_rate": True}
     from magic_hour_subtitles._3_creative.planning.creative_plan_compiler import finalize_creative_plan
     run.creative_plan = finalize_creative_plan(run.creative_plan,
         states=run.states, plans=run.plans, style=run.resolved_style, layout=run.resolved_layout,
@@ -2247,9 +2259,11 @@ def _check_final_captions(run: _PipelineRun) -> None:
     from magic_hour_subtitles._4_layout.layout import check_final_captions
     run.final_checks = check_final_captions(plan.approved_states, plan.captions,
                                             plan.execution_video_info, plan.execution_style)
-    if run.final_checks["outside_frame"] or run.final_checks["unshown_words"]:
-        _log.warning("Quality gate: captions outside the frame at %s; spoken words never shown: %s",
-                     run.final_checks["outside_frame"] or "none", run.final_checks["unshown_words"] or "none")
+    if any(run.final_checks.values()):
+        _log.warning("Quality gate: captions outside the frame at %s; spoken words never shown: %s; "
+                     "words the font cannot draw: %s",
+                     run.final_checks["outside_frame"] or "none", run.final_checks["unshown_words"] or "none",
+                     run.final_checks["undrawable_words"] or "none")
 
 
 def _compose_output(run: _PipelineRun) -> None:
@@ -2271,6 +2285,7 @@ def _compose_output(run: _PipelineRun) -> None:
     )
     if run.style_behavior.progressive_reveal and not config.behind_subject:
         compose_kwargs["frame_exact_output"] = True
+        compose_kwargs["exact_source_rate"] = True
         compose_kwargs["causal_word_reveal"] = True
     if config.behind_subject:
         compose_kwargs.update({

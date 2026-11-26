@@ -1,6 +1,8 @@
 """Ezra (tscaps templates/ezra) identity, isolated-word grammar, motion and placement."""
 from fractions import Fraction
 
+import pytest
+
 from magic_hour_subtitles.core.models import LayoutConfig, Placement, RenderedWord, StyleConfig, VideoInfo, Word
 from magic_hour_subtitles._2_speech.caption_chunker import chunk_clause_char_blocks
 from magic_hour_subtitles._3_creative.motion.keyframe_motion import (onset_readability_errors, resolve_motion_preset,
@@ -214,6 +216,78 @@ def test_nearby_start_is_kept_across_a_cut():
     first, second = _held_line([(800, 150), (800, 150)], frames)
     assert first.placement.y > round(.55 * 1080) and first.change_reason == 'face-occlusion-shift'
     assert second.placement.y == first.placement.y and second.change_reason == 'same-start-held'
+
+
+def test_a_held_start_is_kept_only_when_it_covers_no_more_face():
+    import numpy as np
+    from magic_hour_subtitles.core.models import FaceDirectionEvidence, FrameAnalysis
+    empty = np.zeros((90, 160), dtype=np.uint8)
+
+    def frames(box_then):
+        low = FaceDirectionEvidence((.05, .3, .5, .95), 'frontal', .95)   # moves block 1 to the top
+        return [FrameAnalysis(i * .2, i, 160, 90, empty, empty, empty,
+                              face_directions=(low if i < 5 else FaceDirectionEvidence(box_then, 'frontal', .95),))
+                for i in range(15)]
+
+    # Every position then touches the tall face, but the top covers far more of it.
+    first, second = _held_line([(800, 150), (800, 420)], frames((.05, 0., .5, .72)))
+    assert first.placement.y < .3 * 1080
+    assert second.degraded and second.placement.y + second.placement.height == round(.9 * 1080)
+    # A face that every position covers equally: the block keeps the held start.
+    first, second = _held_line([(800, 150), (800, 420)], frames((.05, 0., .5, 1.)))
+    assert second.degraded and second.placement.y == first.placement.y
+    assert second.change_reason.endswith(':held')
+
+
+@pytest.mark.parametrize('face_left, cut, held', [
+    (465, 2.0, True),    # only the clearance margin, for the last .2 s: stay
+    (440, 2.0, False),   # the next shot's face itself is under the text
+    (465, 1.4, False),   # .8 s in the next shot is long enough to move for
+])
+def test_a_brief_tail_past_a_cut_does_not_move_a_held_caption(face_left, cut, held):
+    import numpy as np
+    from magic_hour_subtitles.core.models import (Caption, FaceDirectionEvidence, FrameAnalysis, Placement,
+                                                  PlacementPlan)
+    from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
+    video = VideoInfo(960, 540, 30, 4.)
+    plans = analyze_captions([Caption([Word('steady', 0., .8)]), Caption([Word('steady', 1., 2.2)])])
+    proposed = [PlacementPlan(p, Placement('FACE_LEFT' if i == 0 else 'FACE_RIGHT', 60 if i == 0 else 600,
+                                           100, 400, 70), display_start=p.caption.start,
+                              display_end=1. if i == 0 else 2.2) for i, p in enumerate(plans)]
+    empty = np.zeros((90, 160), np.uint8)
+    face = FaceDirectionEvidence((face_left / 960, .15, (face_left + 90) / 960, .4), 'frontal', .95)
+    frames = [FrameAnalysis(i / 10, i, 160, 90, empty, empty, empty, scene_cut=i / 10 == cut,
+                            face_directions=(face,) if i / 10 >= cut else ()) for i in range(23)]
+    placed = PlacementPlanner(video, LayoutConfig(), production=True).hold_shot_placements(
+        plans, frames, proposed, left_aligned=True)
+    assert placed[1].placement.x == (60 if held else 600)
+    assert placed[1].change_reason == ('shot-held:brief-cut-tail' if held else 'shot-conflict:face-overlap')
+
+
+@pytest.mark.parametrize('spoken_until, face_left, x, reason', [
+    (1.6, None, 60, 'shot-held:spoken-across-cut'),   # still spoken in the new shot: keep its spot
+    (.9, None, 600, 'scene-cut'),                      # silent past the cut, so trimmed there
+    (1.6, 40, 600, 'scene-cut'),                       # the carried spot covers the new shot's face
+])
+def test_a_block_spoken_across_a_cut_keeps_its_spot_for_that_shot(spoken_until, face_left, x, reason):
+    import numpy as np
+    from magic_hour_subtitles.core.models import (Caption, FaceDirectionEvidence, FrameAnalysis, Placement,
+                                                  PlacementPlan)
+    from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
+    video = VideoInfo(960, 540, 30, 4.)
+    plans = analyze_captions([Caption([Word('steady', 0., spoken_until)]), Caption([Word('steady', 1.7, 2.5)])])
+    proposed = [PlacementPlan(p, Placement('FACE_LEFT' if i == 0 else 'FACE_RIGHT', 60 if i == 0 else 600,
+                                           100, 300, 70), display_start=p.caption.start,
+                              display_end=1.7 if i == 0 else 2.5) for i, p in enumerate(plans)]
+    empty = np.zeros((90, 160), np.uint8)
+    face = () if face_left is None else (
+        FaceDirectionEvidence((face_left / 960, .15, (face_left + 90) / 960, .4), 'frontal', .95),)
+    frames = [FrameAnalysis(i / 10, i, 160, 90, empty, empty, empty, scene_cut=i == 10,
+                            face_directions=face if i >= 17 else ()) for i in range(26)]
+    placed = PlacementPlanner(video, LayoutConfig(), production=True).hold_shot_placements(
+        plans, frames, proposed, left_aligned=True)
+    assert placed[1].placement.x == x and placed[1].change_reason == reason
+    assert not placed[1].degraded
 
 
 def test_left_pinned_shot_hold_keeps_the_top_left_corner():

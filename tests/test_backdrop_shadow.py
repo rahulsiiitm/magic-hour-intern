@@ -26,4 +26,4 @@ def test_dark_backdrop_only_over_bright_backgrounds_for_whole_blocks():
 
 
 def test_only_white_text_templates_opt_in():
-    assert {k for k, v in TEMPLATE_CATALOG.items() if v.bright_backdrop_shadow} == {'sara', 'ezra', 'glow_script', 'pastor', 'spotlight'}
+    assert {k for k, v in TEMPLATE_CATALOG.items() if v.bright_backdrop_shadow} == {'sara', 'ezra', 'glow_script', 'pastor', 'spotlight', 'caret'}

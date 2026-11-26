@@ -13,7 +13,7 @@ language model designs captions. See
 | `normal-subtitle` | Restrained body typography in bundled Inter SemiBold at fixed phone-readable sizes (5% portrait / 6.7% landscape, version 2); conventional safe placement | Stable: conventional Normal mode |
 | `redline_kinetic` | Subject-aware placement, kinetic support/hero treatment and red accent | Final: revision 10 (2026-11-25) sets a size floor for ordinary words and smaller highlights, review pending, on revision 9 (2026-11-14: character colours only) and revision 8 accepted (2026-10-20) |
 | `sara` | tscaps Sara recreation: IM Fell English with character/scene accents, crisp drop shadow, balanced rows, per-word fade | Final: background-first accent order with readable fallback (2026-11-20) on revision 5, which adds accent color variety (2026-11-09) to revision 4's color attribution and portrait person rescue, accepted (2026-10-29) on hotel tour, Spirited Away, ASUS, solo podcast and dying-father clips |
-| `ezra` | tscaps Ezra recreation: left-aligned Fraunces lines around one isolated big Fraunces word (one font family); landscape face-side composition | Final: founder readability recommendations addressed and accepted (2026-10-20) |
+| `ezra` | tscaps Ezra recreation: left-aligned Fraunces lines around one isolated big Fraunces word (one font family); landscape face-side composition | Final: revision 4 (2026-11-25) keeps a held start only when it covers no more face, review pending, on revision 3, founder readability recommendations addressed and accepted (2026-10-20) |
 | `glow_script` | VEED glow + script word recreation: white Inter Bold line with black halo bloom and legible Dancing Script Bold hero word | Final: revision 2 Dancing Script typography accepted and finalized |
 | `pastor` | Passion One Black headlines on about one block in three, in the character/scene accent with yellow fallback, over white support; spoken-onset fades | Final: revision 8 (2026-11-25) steadies lower captions, keeps them off faces and stops headlines flashing; revision 7 sets headlines in Passion One Black (OFL) in place of the unlicensed Gill Sans (2026-11-13) on revision 6, which keeps one home position across cuts (founder 2026-11-11) on revision 5 (2026-10-30) with Sara's character/scene accents (2026-10-31) |
 | `overdrive` | Motorbike POV edit recreation: one Druk Wide capital word at a time, difference-blended with no shadow, hard cuts; intense words fill the frame in translucent Anton capitals, red for the heaviest | Final: revision 1 (2026-11-03; Druk Wide license pending), accepted after review on four new clips (2026-11-04) |
@@ -22,7 +22,7 @@ language model designs captions. See
 | `horizon` | VEED pale-yellow serif recreation: each group's first word or two in big Gloock hanging from the picture's top edge (into the letterbox bar above it) behind the people in the shot, the rest in small Gloock centred under the picture | Final (Rahul's lineup, 2026-11-06); founder review against the VEED export pending |
 | `swatch` | Original design: ransom-note letters, each cut from a different magazine (mixed faces, cases and paper scraps), centred rows beside the face; looks `magazine` (default), `chaotic`, `swatch-colours` | Final: revision 2 ransom-note letters (founder 2026-11-11; Rahul picked the "magazine" mockup) |
 | `caret` | VEED typing recreation: Normal's sizes in Bricolage Grotesque, placed beside the face like Sara, typing on letter by letter with no bar (revision 2), word weights alternating | Final (Rahul, 2026-11-10); revision 2 removes VEED's moving bar (founder 2026-11-11: too distracting) |
-| `spotlight` | Karaoke pill: up to three Montserrat ExtraBold capitals beside the speaker's face, the whole block shown with a violet pill behind the spoken word | Final (Rahul, 2026-11-14); revision 2 (2026-11-15) wraps rows inside the portrait inset and raises landscape text; founder review pending |
+| `spotlight` | Karaoke pill: up to three Montserrat ExtraBold capitals beside the speaker's face, the whole block shown with a pill behind the spoken word, in the speaker's or shot's colour (violet fallback) | Final (Rahul, 2026-11-14); revision 2 (2026-11-15) wraps rows inside the portrait inset and raises landscape text; revision 3 (2026-11-26) holds one position per shot and colours the pill; founder review pending |
 | `eclipse` | Fan-edit recreation: small white condensed capitals low on the frame; only short phrases become huge white capitals across the speaker's forehead, words grey until spoken | Draft: founder review against the reference pending |
 
 Status vocabulary: **stable** describes the established conventional mode;
@@ -56,14 +56,14 @@ took Sara's colors by setting `scene_accent=True, character_colors=True`.
 
 | Concern | Setting | Owner module | Used by |
 |---|---|---|---|
-| Character/scene accent color | `scene_accent`, `character_colors`, `scene_accent_band`, `scene_accent_variety` (Sara), `scene_accent_shot_colors` (off for Redline) | `palette/scene_accent.py`, `palette/character_colors.py` | Sara, Pastor, Redline |
+| Character/scene accent color | `scene_accent`, `character_colors`, `scene_accent_band`, `scene_accent_variety` (Sara), `scene_accent_shot_colors` (off for Redline) | `palette/scene_accent.py`, `palette/character_colors.py` | Sara, Pastor, Redline, Caret (scene colours only) |
 | Accent by spoken stress | `acoustic_phrase_stress` | `semantics/acoustic_phrase_stress.py` | Redline, Pastor |
 | Face-side placement | `face_side_placement`, `portrait_person_rescue` | `placement/placement.py` ([placement settings](PLACEMENT.md#template-placement-settings)) | Redline, Sara, Swatch (rescue also Glow Script) |
 | Reading line | `reading_line_placement`, `reading_line_anchor`, `hold_position_per_shot`, `hold_position_across_cuts`, `reading_line_bottom_inset`, `focus_placement`, `person_head_avoidance`, `portrait_full_safe_width` | `placement/placement.py`, `style/template_adaptation.py` | Sara Classic, Ezra, Glow Script, Pastor |
 | Grammar composition beside the speaker | `landscape_face_side`, `portrait_face_side` | `style/template_adaptation.py` | Ezra, Glow Script, Pastor (portrait too: Glow Script) |
 | Behind-subject | `behind_subject_hero_only` | `placement/occlusion_policy.py` | Redline |
 | Final fit keeps authored word sizes | `sealed_word_sizes` | `planning/creative_plan_compiler.py` | Ezra, Pastor |
-| Bright-background shadow | `bright_backdrop_shadow` | `style/readability.py` | Sara, Ezra, Glow Script, Pastor |
+| Bright-background shadow | `bright_backdrop_shadow` | `style/readability.py` | Sara, Ezra, Glow Script, Pastor, Caret |
 | Readability device | preset `large_display`, `no_edge_stroke`, `authored_readability` | `style/visual_style_plan.py` | Redline/Pastor; Sara; Sara/Glow Script/Ezra |
 | Keyframe motion | `keyframe_motion`, `mirror_entrance_beside_face` | `motion/keyframe_motion.py` | Ezra, Pastor (mirrored: Ezra) |
 | Cut-out letters | `StyleConfig.cutout_letters` (`CutoutLetters`: faces, papers, tilt, sizes) | `_5_render/renderer.py` | Swatch |
@@ -73,7 +73,7 @@ took Sara's colors by setting `scene_accent=True, character_colors=True`.
 A text grammar defines a template's look. Placement, color and readability
 settings combine freely with any grammar.
 
-**Bright-background shadow.** Sara, Glow Script, Ezra and Pastor keep their
+**Bright-background shadow.** Sara, Glow Script, Ezra, Pastor and Caret keep their
 authored look except where a caption block sits on bright pixels (median
 gray-map luma under its words of 140 or more in any sampled frame, such as a
 whiteboard). That whole block then gets a black centred glow, a tight dark core
@@ -114,7 +114,7 @@ fails before model work with `ValueError` naming what the template allows:
 | Template | Font | Highlight font | Text colour | Highlight colour | Border |
 |---|---|---|---|---|---|
 | Redline, Ezra, Glow Script, Pastor | Ordinary words | Highlighted words (Redline's stressed word, Ezra's big word, Glow Script's script word, Pastor's headline) | Ordinary words | Highlighted words | Outline |
-| Sara, Caret, Normal | Every word (Caret: both of its alternating weights) | No: they highlight by colour only | Ordinary words | Highlighted words (Caret: its emphasised words) | Outline |
+| Sara, Caret, Normal | Every word (Caret: both of its alternating weights) | No: they highlight by colour only | Ordinary words | Highlighted words (Caret: its accent word) | Outline |
 | Spotlight | Every word | No: it highlights with its pill | Words off the pill (the spoken word keeps white) | The pill behind the spoken word | Outline |
 | Billboard (both looks) | Card text | No | Card text | The card | No |
 | Skyline, Horizon | Small lead-in words | Big words | Small words | Big words | No |
@@ -815,6 +815,15 @@ Recreates tscaps `templates/ezra` (MIT, commit 9a34f7e: `template.json`,
   Each shot's start goes beside its subject in clear space instead of the
   fixed corner (`focus_placement`; founder 2026-10-31), taking a narrower
   small-line wrap when needed; see [focus placement](PLACEMENT.md#focus-placement).
+  Revision 4: when every position conflicts, the held start is kept only if it
+  also covers no more face area than the best position. On a three-minute
+  cocktail clip a held top start had put three close-up captions across the
+  speaker's eyes; they now sit below the face. A caption running .22 s past a
+  cut no longer changes side before it, a caption spoken into a new shot keeps
+  its spot for that shot while clear, and old text no longer stays on the
+  first frame after a cut
+  ([held reading line](PLACEMENT.md#held-reading-line)). Open on that clip:
+  captions can cover objects being shown (a notebook, a glass).
 - Motion: each word fades from .65 to 1 over 120 ms at its own spoken onset.
   The reference's 1.05 small-word scale and the big word's frame-wide slide
   are removed, so no entrance travel is reserved.
@@ -1425,6 +1434,30 @@ own line sits under a letterboxed picture; that position is not recreated.
   grid; the newest letter shows at 50% for its first frame, then solid
   (`visible_characters`; earlier letters stay solid underneath). Blocks cut
   in and out.
+- Finished hold (2026-11-26): on fast speech the last letter landed as the
+  block left, so the whole caption was never readable. A word that would leave
+  the finished caption under 0.25 s now types faster, at most three letters a
+  frame and never before it is spoken; the last frame is always whole and solid. Block
+  timing is unchanged, so a word spoken right at a block's end still gives a
+  shorter hold.
+- Level text (2026-11-26): rows stack by a fixed line box (`line_box_em`,
+  1.08 em), not by their letters' ink, so a row without tall letters no longer
+  sits a few pixels higher than its neighbours.
+- Accent colour (2026-11-26, Rahul chose it from three test renders): one word
+  a block, selected as Sara selects it (threshold 11), at Caret's own size. It
+  takes the shot's scene colour with Sara's variety rule, else Champagne Gold
+  (`scene_accent`, `scene_accent_variety`). `character_colors` is off: on a
+  real vlog the cartoon skin-colour rule read the speaker's skin as purple. On
+  that clip 132 of 197 captions had an accent: 116 gold, 15 orange, 1 blue.
+- One position per shot (2026-11-26, `face_side_shot_hold="steady"`): only
+  a cut releases the held face position. When no single side holds every block
+  of a shot, the blocks are chosen together
+  ([placement](PLACEMENT.md#face-side-placement)).
+- No box (2026-11-26, Rahul: no black box behind Caret): the preset's
+  `no_backing` switches off the adaptive backing that drew a dark box on
+  washed-out frames, which grew letter by letter and showed on some captions
+  only. Bright captions get the bright-background shadow instead, one
+  treatment per caption block (`block_readability`).
 - No bar (revision 2, founder review 2026-11-11: "too distracting"). VEED
   draws a rounded grey bar behind the newest letter; revision 1 recreated it
   (2.79 em tall, 0.3 em corners). Plans sealed with revision 1 keep their bar
@@ -1448,13 +1481,24 @@ Hormozi families; OpusClip's 2026 clip study). Spec `spotlight`; preset
   about 0.77). A single word too long for the column, such as "CONNOTATION?",
   is still scaled down to fit.
 - Placement: the shared face-side policy (`face_side_placement`,
-  `portrait_person_rescue`, as Sara, Swatch and Caret) puts each block beside
-  the speaker's face and keeps the body clear in portrait. `--face-side-policy
-  classic` keeps a reading line centred at 70% of the height, moved only for
-  verified face or occupancy conflicts.
+  `portrait_person_rescue`, as Sara, Swatch and Caret) puts the text beside
+  the speaker's face and keeps the body clear in portrait. Revision 3 holds
+  one position per shot (`face_side_shot_hold="fixed"`,
+  [shot hold](PLACEMENT.md#shot-hold)), so captions move only at cuts.
+  `--face-side-policy classic` keeps a reading line centred at 70% of the
+  height, moved only for verified face or occupancy conflicts.
+- Pill colour (revision 3): Sara's and Pastor's
+  [character and scene accent](#sara) colours the pill: the speaking
+  character, else the shot's background or colour; the violet `#7C4DFF` is the
+  fallback. One colour holds per shot, the one most of its blocks chose,
+  because here every block is coloured. A light colour is deepened in its own
+  hue until the white word reads at 3.5:1. A colour that would vanish into the
+  picture behind the captions (CIE76 under 35 from the shot's caption band,
+  such as pink on a red screen) gives way to the violet when that stands out
+  more. A highlight colour override replaces all of this.
 - Karaoke: each block shows whole from its start. At each word's aligned
-  start a rounded pill (`#7C4DFF`, 0.18 em corners) moves behind it and the
-  word turns white on it. The pill spans the word's ink plus 0.16 em each side
+  start a rounded pill (0.18 em corners) moves behind it and the word turns
+  white on it. The pill spans the word's ink plus 0.16 em each side
   and the font's cap height plus 0.16 em above and below, so it keeps one
   height along a line. Words sit 1.6x the normal space apart to leave room
   for the padding. No pill before the block's first word is spoken.

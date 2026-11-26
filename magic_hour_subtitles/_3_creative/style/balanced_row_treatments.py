@@ -122,8 +122,10 @@ def fit_face_side_rows(plans, planner, analyses, template, engine, *, style, lay
     rows_engine = LayoutEngine(video_info, style, layout, composition_policy=template.composition)
     effect = 2 * shadow_padding(style)
     result = list(plans)
-    blocks = (([i], [context]) for indices, contexts in planner.fixed_face_side_epochs(plans, analyses)
-              for i, context in zip(indices, contexts))
+    epochs = planner.fixed_face_side_epochs(plans, analyses)
+    # A fixed shot hold decides side and rows once for the whole shot.
+    blocks = epochs if planner.shot_hold == 'fixed' else (
+        ([i], [context]) for indices, contexts in epochs for i, context in zip(indices, contexts))
     for indices, group in blocks:
         original = {i: engine.measure_dynamic_caption(plans[i]) for i in indices}
         maximum = lambda sizes: (max(w for w, _ in sizes.values()), max(h for _, h in sizes.values()))

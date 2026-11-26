@@ -151,10 +151,12 @@ def result_schema() -> dict:
                                      "description": "(start, end) seconds of detected speech no caption covers."},
             "quality": {"type": ["object", "null"], "description":
                         "Final check of the sealed captions: passed, outside_frame (state start times "
-                        "whose text leaves the frame), unshown_words ([word start, word] never drawn).",
+                        "whose text leaves the frame), unshown_words ([word start, word] never drawn), "
+                        "undrawable_words ([state start, word, missing characters] the font has no glyph for).",
                         "properties": {"passed": {"type": "boolean"},
                                        "outside_frame": {"type": "array", "items": {"type": "number"}},
-                                       "unshown_words": {"type": "array", "items": {"type": "array"}}}},
+                                       "unshown_words": {"type": "array", "items": {"type": "array"}},
+                                       "undrawable_words": {"type": "array", "items": {"type": "array"}}}},
             "reused": {"type": "array", "items": {"enum": ["speech", "analysis"]},
                        "description": "Cached work this render reused instead of recomputing."},
             "warnings": {"type": "array", "items": {"type": "string"}},
@@ -363,9 +365,10 @@ def _summary(diagnostics) -> dict:
         # which is part of a normal run and not a fallback.
         "effective_device": (provenance.primary_device or provenance.effective_device) if provenance else None,
         "quality": None if diagnostics.final_checks is None else {
-            "passed": not (diagnostics.final_checks["outside_frame"] or diagnostics.final_checks["unshown_words"]),
+            "passed": not any(diagnostics.final_checks.values()),
             "outside_frame": diagnostics.final_checks["outside_frame"],
-            "unshown_words": [list(item) for item in diagnostics.final_checks["unshown_words"]]},
+            "unshown_words": [list(item) for item in diagnostics.final_checks["unshown_words"]],
+            "undrawable_words": [list(item) for item in diagnostics.final_checks["undrawable_words"]]},
         "reused": [name for name, hit in (("speech", diagnostics.speech_cache_hit),
                                           ("analysis", (diagnostics.analysis_cache or {}).get("hit") is True)) if hit],
     }
@@ -449,7 +452,9 @@ def render(data: Any, *, progress: Callable[[str, int, int], None] | None = None
         warnings.append("Quality gate failed (review before delivery): "
                         + "; ".join(part for part in (
                             quality["outside_frame"] and f"text outside the frame at {quality['outside_frame'][:5]}s",
-                            quality["unshown_words"] and f"words never shown: {quality['unshown_words'][:5]}") if part))
+                            quality["unshown_words"] and f"words never shown: {quality['unshown_words'][:5]}",
+                            quality["undrawable_words"] and "words the font cannot draw (shown as boxes or "
+                            f"blank): {quality['undrawable_words'][:5]}") if part))
     if summary.get("effective_device") and summary.get("effective_device") != summary.get("requested_device"):
         warnings.append(f"Speech ran on {summary['effective_device']} instead of {summary['requested_device']}.")
     return _result("ok", started, request=request, output_video=str(output),

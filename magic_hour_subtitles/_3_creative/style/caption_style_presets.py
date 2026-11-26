@@ -110,6 +110,8 @@ class CaptionStylePreset:
     # The preset's authored shadow/glow layers are its readability device: no
     # adaptive shadow, edge or backing, so support never switches on per word.
     authored_readability: bool = False
+    # Never a box behind the text; shadow and edge may still adapt.
+    no_backing: bool = False
 
 
 def caption_style_preset_named(name: str | None) -> CaptionStylePreset | None:
@@ -479,12 +481,14 @@ SWATCH_VARIANTS = (
 )
 
 # Caret: Normal's plain setup in Bricolage Grotesque; the typing pass
-# (style.typing_reveal) alternates its weights.
+# (style.typing_reveal) alternates its weights. One word a block takes a scene
+# colour, with Sara's gold as the fallback.
 CAPTION_STYLE_PRESETS[CaptionStylePresetName.CARET] = replace(
     CAPTION_STYLE_PRESETS[CaptionStylePresetName.NORMAL_SUBTITLE], name=CaptionStylePresetName.CARET,
     primary_font="library_bricolage_grotesque_static_bricolagegrotesque_14pt_medium",
     hero_font="library_bricolage_grotesque_static_bricolagegrotesque_14pt_medium",
-    primary_tracking_em=0.)
+    primary_tracking_em=0., no_backing=True,
+    hero_color=CAPTION_STYLE_PRESETS[CaptionStylePresetName.SARA].hero_color, hero_scale=1.)
 
 # Spotlight: bold capitals in Montserrat ExtraBold (OFL); the karaoke pass
 # (style.karaoke_pill) puts a pill behind the spoken word.

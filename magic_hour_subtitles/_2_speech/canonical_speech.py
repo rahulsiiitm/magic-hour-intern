@@ -209,6 +209,48 @@ def _in_omission(word: Word, heard: list[Word]) -> bool:
     return after - before >= RECOVERY_OMISSION_SECONDS
 
 
+# The recovery decode can write a different word where the primary and VAD
+# decodes agree ("Bye-bye." for "further." at the end of a 30 s block,
+# "Körnungs." for "kernels"). Both agreeing words must be this sure, and the
+# recovery word less sure than RECOVERY_DOUBT_CONFIDENCE, for them to replace
+# it; an unsure agreement leaves the recovery its authority.
+AGREED_CONFIDENCE = .9
+RECOVERY_DOUBT_CONFIDENCE = .8
+
+
+def _same_slot(a: Word, b: Word) -> bool:
+    """Whether two words mostly overlap: over half of the shorter one."""
+    shared = min(a.end, b.end) - max(a.start, b.start)
+    return shared > .5 * min(a.end - a.start, b.end - b.start)
+
+
+def _restore_agreed_substitutions(primary: list[Word], corroboration: list[Word],
+                                  recovery: list[Word]) -> list[Word]:
+    """``recovery`` with its doubtful one-for-one substitutions undone.
+
+    Only a single recovery word standing where a single primary word stands is
+    replaced, so the recovery decode's own phrasing is never re-split. An
+    unpunctuated replacement keeps the recovery word's sentence end, which
+    caption grouping relies on.
+    """
+    token = lambda w: ''.join(c.lower() for c in w.text if c.isalnum())
+    result = list(recovery)
+    for index, word in enumerate(recovery):
+        if word.confidence >= RECOVERY_DOUBT_CONFIDENCE:
+            continue
+        rivals = [p for p in primary if _same_slot(p, word)]
+        if len(rivals) != 1 or sum(_same_slot(rivals[0], r) for r in recovery) != 1:
+            continue
+        agreed = rivals[0]
+        if (token(agreed) != token(word) and agreed.confidence >= AGREED_CONFIDENCE
+                and any(token(c) == token(agreed) and abs(c.start - agreed.start) <= .35
+                        and c.confidence >= AGREED_CONFIDENCE for c in corroboration)
+                and not any(token(r) == token(agreed) and abs(r.start - agreed.start) <= .6 for r in recovery)):
+            stop = word.text[-1] if word.text[-1] in ".?!" and agreed.text[-1].isalnum() else ""
+            result[index] = replace(agreed, text=agreed.text + stop)
+    return result
+
+
 def _merge_recovery_words(primary: list[Word], corroboration: list[Word],
                           recovery: list[Word],
                           rejected_spans: tuple[tuple[float, float], ...] = (),
@@ -232,6 +274,9 @@ def _merge_recovery_words(primary: list[Word], corroboration: list[Word],
     heard at the same time ("Step one," before "making the glass cold"): two
     views of it outweigh the recovery decoder saying nothing there. A copy the
     recovery placed just beside it is not repeated.
+    One exception to that authority: a doubtful recovery word standing where
+    the primary and VAD decodes confidently agree on another word gives way to
+    it (``_restore_agreed_substitutions``).
     A recovered word that is the primary's word at the same occurrence keeps
     the primary's punctuation and case: the recovery decode is unpunctuated,
     and sentence and clause boundaries drive caption grouping.
@@ -257,7 +302,9 @@ def _merge_recovery_words(primary: list[Word], corroboration: list[Word],
         same = next((p for p in primary if token(p) == token(word) and abs(p.start - word.start) <= .35), None)
         return replace(word, text=same.text) if same is not None and same.text != word.text else word
 
-    result = [primary_display(w) for w in recovery]
+    restored = _restore_agreed_substitutions(primary, corroboration, recovery)
+    result = [primary_display(w) if w is original else w for w, original in zip(restored, recovery)]
+    recovery = restored
     for phrase in spoken_phrase_ranges(corroboration):
         utterance = [corroboration[i] for i in phrase]
         if overlaps(utterance, recovery):

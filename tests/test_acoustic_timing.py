@@ -88,7 +88,7 @@ class AcousticTimingTests(unittest.TestCase):
         from magic_hour_subtitles._3_creative.style.template_adaptation import apply_template_execution_settings, adapt_template_plans
         from magic_hour_subtitles._5_render.compositor import overlay_frame_clock
         for template_id in ('redline_kinetic', 'sara'):
-            for fps in (23.16, 25.9, 29.97, 30., 60.):
+            for fps in (23.16, 24., 25., 25.9, 29.97, 30., 60.):
                 with self.subTest(template=template_id, fps=fps), tempfile.TemporaryDirectory() as temp:
                     source, output = Path(temp)/'source.mp4', Path(temp)/'out.mp4'
                     run_ffmpeg('-v', 'error', '-y', '-f', 'lavfi', '-i',
@@ -104,7 +104,7 @@ class AcousticTimingTests(unittest.TestCase):
                     engine = LayoutEngine(video, style, layout, composition_policy=template.composition)
                     states = engine.build_dynamic_states(plans)
                     compose(source, output, states, video, style, frame_exact_output=template.frame_exact_export,
-                            causal_word_reveal=True)
+                            exact_source_rate=template.frame_exact_export, causal_word_reveal=True)
                     capture = cv2.VideoCapture(str(output))
                     first_visible = None
                     output_fps = capture.get(cv2.CAP_PROP_FPS)
@@ -121,7 +121,8 @@ class AcousticTimingTests(unittest.TestCase):
                     finally:
                         capture.release()
                     self.assertIsNotNone(first_visible)
-                    clock = overlay_frame_clock(video, style, frame_exact_output=template.frame_exact_export)
+                    clock = overlay_frame_clock(video, style, frame_exact_output=template.frame_exact_export,
+                                                exact_source_rate=template.frame_exact_export)
                     self.assertGreaterEqual(first_visible, onset - 1e-6)
                     self.assertLessEqual(first_visible-onset, float(1/clock)+.002)
 
@@ -256,8 +257,10 @@ class AcousticTimingTests(unittest.TestCase):
 
         joined = decode((' 26', 1., 1.4, .9), ('%.', 1.4, 1.6, .6), (' next', 2., 2.3, .8),
                         ('-gen', 2.3, 2.6, .9), (' three', 3., 3.2, .9), ('-stage', 3.2, 3.6, .9),
-                        ('-ready,', 3.6, 3.9, .9))
-        self.assertEqual([w.text for w in joined], ['26%.', 'next-gen', 'three-stage-ready,'])
+                        ('-ready,', 3.6, 3.9, .9), (' o', 4., 4.1, .9), ("'clock.", 4.1, 4.4, .9))
+        self.assertEqual([w.text for w in joined], ['26%.', 'next-gen', 'three-stage-ready,', "o'clock."])
+        elided = decode((' go', 1., 1.4, .9), (" 'cause", 1.4, 1.6, .9))
+        self.assertEqual([w.text for w in elided], ['go', "'cause"])
         self.assertEqual((joined[0].start, joined[0].end, joined[0].asr_end, joined[0].aligned_end),
                          (1., 1.6, 1.6, 1.6))
         self.assertEqual(joined[0].confidence, .6)

@@ -24,6 +24,7 @@ any template can reuse a behavior by turning its setting on:
 | Setting | Behavior | Used by |
 |---|---|---|
 | `face_side_placement` | The shared face-side planner (`PlacementPlanner.plan_fixed_face_side`, described below) places each whole block beside the speaker's face | Redline, Sara, Swatch, Caret, Spotlight |
+| `face_side_shot_hold` | With face-side placement, only a cut re-anchors. `"steady"`: a shot's blocks are chosen together and move only when clearly worth it. `"fixed"`: one position per shot, clear of all its faces ([shot hold](#shot-hold)) | `"steady"`: Caret; `"fixed"`: Spotlight |
 | `face_clear_recovery` | When a block fits neither pocket and its fallback would cover a face, take the clear spot nearest the speaker anywhere in the safe frame (`PlacementPlanner.face_clear_spot`) | Redline |
 | `portrait_person_rescue` | Portrait face-side search keeps the body clear and may use the full safe height | Sara, Glow Script, Swatch, Caret, Spotlight |
 | `reading_line_placement` | One centered reading line that moves only for verified conflicts (`plan_reading_line`) | Sara Classic, Spotlight Classic, Ezra, Glow Script, Pastor, Overdrive, behind-the-person experiments |
@@ -54,6 +55,23 @@ band from its authored sizes. Forcing failures on the seven template windows
 showed the shared recovery would move Redline's blocks (up to 16 px in
 landscape) and change their sizes, so the two are not merged.
 
+## Shot hold
+
+With the `"fixed"` shot hold (`face_side_shot_hold`,
+`PlacementPlanner(shot_hold="fixed")`) the
+face-side planner decides once per shot. Face moves and turns no longer release
+the position, a block belongs to the shot showing most of it, and every block
+is checked against all faces detected anywhere in the shot, so a face the
+detector misses in some frames (profiles, drawn faces) stays protected. The
+whole shot takes one side of the held face (rows are re-wrapped for the shot
+as a whole), else one centred line. The line is the clear one nearest the lower
+band's centre; when a close-up leaves none clear, it is the line covering the
+least of the faces, lowest first, recorded as degraded. Cuts are the vision
+pass's scene cuts plus picture-change cuts with no other change within 0.3 s;
+fast motion reports the latter sample after sample. A face the detector never
+finds in a shot is still unprotected, and a block straddling a cut keeps its
+shot's position for its short stay in the other shot.
+
 ## Face-side placement
 
 The face-side planner (Redline revision 8, shared by Sara) uses
@@ -68,6 +86,19 @@ unclear direction chooses the side with more horizontal space. A fixed eye-to-ch
 blocks grow around it. Only cuts, face-center moves greater than 12% of the
 frame, or an opposite-facing majority held for two consecutive captions release
 the axis, at block boundaries.
+With the `"steady"` shot hold (`face_side_shot_hold`, Caret) only a cut releases the
+position: a face that moves or turns does not, and the shot's first visible
+face anchors blocks spoken before it appears or while it is hidden. A shot that
+one side holds uses it throughout. Blocks beside the face share one top edge for
+the shot. Otherwise each block may take either side or the lower line, and the
+shot's choice covers the fewest conflicts, then takes a move only for at least
+`STEADY_MOVE_WORTH` (3) more blocks beside the face (`_steady_shot`). The lower
+line is one top edge for the whole video, set so its tallest block ends at 88%
+of the height (`STEADY_LOWER_BOTTOM`), so first rows never shift with row count
+or descenders. A block leaves it only for a face or for text that must never be
+covered (hard occupancy); faint text does not move it, since a small dodge reads
+as shivering (`_steady_lower`). A block over faint text, or with no clear edge,
+stays on the line, marked degraded.
 A block never moves during its display. Complete blocks fit before placement,
 retaining at least 55% of authored role scale (Redline instead keeps its
 [ordinary-word floor](TEMPLATES.md#redline-production-typography-placement-and-focus)) and a nominal minimum of 4.5% of
@@ -169,16 +200,30 @@ Further rules (founder 2026-10-31: no layout shift between captions):
 - The post-placement shot hold (`hold_shot_placements`) keeps a left-pinned
   line's top-left corner (`reading_line_left`); centred lines keep Pastor's
   rule (top edge, or bottom edge below the frame centre).
-- With a home across cuts, face area decides between two spots that both touch
-  a face (`FACE_COVER_TOLERANCE`, 2% of the face box): the reading line keeps
-  the previous start (`compare_face_cover`), and the hold keeps the home, only
-  when it covers no more than the alternative. A shot-held line without a home
-  across cuts (Ezra) is unchanged.
+- Face area decides between two spots that both touch a face
+  (`FACE_COVER_TOLERANCE`, 2% of the face box). On every shot-held line the
+  reading line keeps the previous start only when it
+  covers no more than the alternative. With a home across cuts (Pastor) the
+  hold keeps the home by the same test; Ezra's per-shot hold keeps the contact
+  rule.
 - With a home across cuts, consecutive blocks of a shot that left home for the
   lower band share one of their own bottom edges
   (`PlacementPlanner._share_lower_line`) when every one of them stays in the
   safe area and gains no face area, face contact or source-text conflict. Home
   and beside-face blocks never move for it.
+- A caption may run a few frames past a cut. The hold keeps its spot when every
+  check passes before the cut and, for a tail of at most
+  `HOLD_BRIEF_CUT_TAIL_SECONDS` (.35 s), only the next shot's face clearance
+  margin is touched, never a face box (`shot-held:brief-cut-tail`). Otherwise
+  those frames would move the caption for its whole display, inside the shot it
+  is read in.
+- Per shot, a block still spoken past a cut (so shown in the next shot) gives
+  that shot its spot: the next blocks keep it while it is fully clear
+  (`shot-held:spoken-across-cut`), and otherwise take their own placement,
+  never a degraded hold. A silent tail is not shown past a cut: it is trimmed
+  at the cut frame's exact decoded time, so the new shot's first frame never
+  carries the old text. Speech ending less than one frame past a cut counts
+  as ended at it (aligned word ends are not more precise than that).
 
 Sara uses the reading-line planner (`plan_reading_line`) with a template anchor:
 its text box (inside the measured effect padding) has its top edge at 62% of

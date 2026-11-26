@@ -571,9 +571,9 @@ def approve_execution_geometry(states, plans, video, style, layout, *, fit_rest_
 def check_final_captions(states, captions, video, style) -> dict:
     """Independent check of a sealed plan's drawn captions: the render quality gate.
 
-    Two invariants that held on 460 of the 461 sealed plans of current
-    templates (2026-11-12); the exception was misheard speech stacked into
-    zero-length captions. A violation is an engine or speech fault:
+    A violation is an engine, speech or font fault. The first two invariants
+    held on 460 of the 461 sealed plans of current templates (2026-11-12); the
+    exception was misheard speech stacked into zero-length captions:
 
     - ``outside_frame``: start times of settled states (every word fully
       opaque) whose glyph and effect bounds leave the frame. Entrances may
@@ -581,12 +581,19 @@ def check_final_captions(states, captions, video, style) -> dict:
       (``approve_execution_geometry(fit_rest_only=True)``).
     - ``unshown_words``: (word start, word) of spoken words that no visible
       state draws between the word's onset and its caption's end.
+    - ``undrawable_words``: (state start, word, missing characters), once per
+      word, of drawn words with characters their face has no glyph for; they
+      render as empty boxes or not at all (Cyrillic in a Latin-only face).
+      There is no fallback face. A ransom-note word must be drawable in every
+      cut-out face, whose per-letter choice is made at draw time.
 
     Text near faces is deliberately not judged: sampled face boxes reach from
     hair to neck, so a box test flagged every reviewed template that sets text
     under the chin.
     """
     import re
+    from magic_hour_subtitles._3_creative.typography.typography import (
+        FONT_REGISTRY, measure_word, missing_glyphs)
     from magic_hour_subtitles._4_layout.text_measurement import measure_rendered_state_bounds
 
     def token(text):
@@ -611,7 +618,27 @@ def check_final_captions(states, captions, video, style) -> dict:
             wanted = token(word)
             if wanted and not any(end > onset - 1e-3 and wanted in words for _start, end, words in drawn):
                 unshown.append((round(onset, 3), wanted))
-    return {"outside_frame": outside, "unshown_words": unshown}
+    undrawable = {}
+    for state in states:
+        effective = state.visual_style or style
+        cutouts = effective.cutout_letters
+        for word in state.rendered_words:
+            if word.opacity <= 0 or word.visible_characters == 0:
+                continue
+            if cutouts is None:
+                faces = [measure_word(effective, word.text, word.font_role, word.scale,
+                                      word.resolved_font_path).font.path]
+                drawn_text = word.text
+            else:
+                faces = [str(FONT_REGISTRY[key].path) for key in cutouts.font_keys]
+                # Ransom-note letters take either case.
+                drawn_text = "".join(c.upper() + c.lower() if c.isalpha() else c for c in word.text)
+            missing = "".join(dict.fromkeys("".join(missing_glyphs(face, drawn_text) for face in faces)))
+            if missing:
+                undrawable.setdefault((word.text, missing), round(state.start, 3))
+    return {"outside_frame": outside, "unshown_words": unshown,
+            "undrawable_words": sorted((start, text, missing)
+                                       for (text, missing), start in undrawable.items())}
 
 def enforce_bottom_safe_margin(
     placement_plans: list[PlacementPlan],
