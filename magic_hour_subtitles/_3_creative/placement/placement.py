@@ -65,6 +65,10 @@ FACE_SIDE_CUT_DIFFERENCE = .10
 # floor and this many times the change on either side (dark same-set shots).
 FACE_SIDE_CUT_SPIKE_FLOOR = .04
 FACE_SIDE_CUT_SPIKE_RATIO = 8.
+# Holding per shot, a picture-change cut the vision pass did not report counts
+# only with no other change this close: fast motion (anime action, camera pans)
+# trips the picture test sample after sample, and each would move the captions.
+SHOT_HOLD_LONE_CUT_SECONDS = .3
 FACE_SIDE_SIZE_CHANGE = 1.25
 FACE_SIDE_MOVE_THRESHOLD = .12
 # Share of a block's visible frames that must contain a confident face.
@@ -306,6 +310,7 @@ class PlacementPlanner:
         font_size: int | None = None,
         portrait_person_rescue: bool = False,
         person_head_avoidance: bool = False,
+        hold_per_shot: bool = False,
     ) -> None:
         if motion_padding is not None and not face_side_only:
             raise ValueError("Motion reservation is only implemented for face-side placement")
@@ -323,6 +328,9 @@ class PlacementPlanner:
         self.face_side_gap_ratio = face_side_gap_ratio
         self.face_side_only = face_side_only
         self.face_clear_recovery = face_clear_recovery
+        # Face-side: every block of a shot shares one position, judged against
+        # all of the shot's faces, so captions only move at cuts.
+        self.hold_per_shot = hold_per_shot
         # Portrait only: an unverified face-side block may search the full safe
         # height (above heads too) and prefers lines clear of person bodies.
         self.portrait_person_rescue = portrait_person_rescue and video.height > video.width
@@ -410,6 +418,8 @@ class PlacementPlanner:
         frames = sorted(analyses, key=lambda f: f.timestamp)
         times = [f.timestamp for f in frames]
         cuts = sorted(set(f.timestamp for f in frames if f.scene_cut) | set(self._visual_cuts(frames)))
+        if self.hold_per_shot:
+            cuts = self._shot_hold_cuts(frames, cuts)
         w, h = self.video.width, self.video.height
         area = self.safe_area
         left = max(self.layout.margin_x, round(w * area.left) if area else 0)
@@ -420,6 +430,7 @@ class PlacementPlanner:
         contexts, baseline, baseline_size, side, epoch = [], None, None, None, -1
         pending_side, pending_count = None, 0
         previous_start = -1.
+        shot_faces = []  # Per epoch: the face a shot hold keeps, if any.
         for i, caption in enumerate(captions):
             start = caption.caption.start
             end = captions[i+1].caption.start if i+1 < len(captions) else self.video.duration
@@ -452,7 +463,9 @@ class PlacementPlanner:
             if main is None:
                 facing = None
             center = ((main.box[0]+main.box[2])/2, (main.box[1]+main.box[3])/2) if main else None
-            cut = any(previous_start < t <= start for t in cuts)
+            # A shot hold files a block under the shot showing most of it.
+            anchor_time = (start+end)/2 if self.hold_per_shot else start
+            cut = any(previous_start < t <= anchor_time for t in cuts)
             size = (main.box[3]-main.box[1]) if main else None
             moved = baseline is not None and center is not None and (
                 max(abs(a-b) for a,b in zip(center, baseline)) > FACE_SIDE_MOVE_THRESHOLD
@@ -463,6 +476,8 @@ class PlacementPlanner:
             else:
                 pending_side, pending_count = None, 0
             turned = pending_count >= 2
+            if self.hold_per_shot:
+                moved = turned = False
             reset = not contexts or cut or moved or turned
             reason = ('initial-face-side' if not contexts else 'scene-cut' if cut else
                       'large-face-move' if moved else 'face-turn' if turned else 'stable-face-side')
@@ -477,13 +492,22 @@ class PlacementPlanner:
                 if main and side is None:
                     side = 'left' if main.box[0]*w-left > right-main.box[2]*w else 'right'
                 line = (main.box[1]+FACE_SIDE_LINE*(main.box[3]-main.box[1]))*h if main else None
+                shot_faces.append((side, line, baseline) if main else None)
+            elif self.hold_per_shot and shot_faces[epoch] is None and main is not None:
+                # The shot's first blocks had no face; the first one found holds it.
+                baseline, baseline_size = center, size
+                side = facing or ('left' if main.box[0]*w-left > right-main.box[2]*w else 'right')
+                line = (main.box[1]+FACE_SIDE_LINE*(main.box[3]-main.box[1]))*h
+                shot_faces[epoch] = (side, line, baseline)
             contexts.append(dict(epoch=epoch, side=side, line=line, reason=reason,
                 reference_center=baseline,
                 minimum_word_scale=min((r.scale for r in caption.resolved_word_styles),default=1.),
                 face_reliable=main is not None,
                 frames=sampled, start=start, end=end, safe_left=left, safe_right=right,
                 safe_top=top, safe_bottom=bottom))
-            previous_start = start
+            previous_start = anchor_time
+        if self.hold_per_shot:
+            self._share_shot_evidence(contexts, shot_faces, cuts)
         for group_id in range(epoch+1):
             group = [c for c in contexts if c['epoch'] == group_id]
             boxes = [d.box for c in group for f in c['frames'] for d in f.face_directions if d.confidence >= .7]
@@ -532,6 +556,34 @@ class PlacementPlanner:
                          pocket_left=pocket_left, pocket_right=pocket_right, opposite=opposite,
                          fallback_band=band, emergency_band=(max(top,.55*h),bottom))
         return contexts
+
+    @staticmethod
+    def _shot_hold_cuts(frames, cuts):
+        """Scene cuts, plus the other picture-change cuts that stand alone."""
+        scene = {f.timestamp for f in frames if f.scene_cut}
+        return [t for i, t in enumerate(cuts) if t in scene or all(
+            abs(t-other) > SHOT_HOLD_LONE_CUT_SECONDS for j, other in enumerate(cuts) if j != i)]
+
+    @staticmethod
+    def _share_shot_evidence(contexts, shot_faces, cuts):
+        """Give every block of a shot the same side, line, frames and interval.
+
+        A face the detector finds in only some of a shot's frames (profiles,
+        drawn faces) then still protects every block of that shot.
+        """
+        for epoch, held in enumerate(shot_faces):
+            group = [c for c in contexts if c['epoch'] == epoch]
+            first_middle, last_middle = ((c['start']+c['end'])/2 for c in (group[0], group[-1]))
+            low = max((t for t in cuts if t <= first_middle), default=float('-inf'))
+            high = min((t for t in cuts if t > last_middle), default=float('inf'))
+            frames = {f.timestamp: f for c in group for f in c['frames'] if low <= f.timestamp < high}
+            shared = dict(start=group[0]['start'], end=max(c['end'] for c in group))
+            if frames:
+                shared['frames'] = [frames[t] for t in sorted(frames)]
+            if held:
+                shared.update(side=held[0], line=held[1], reference_center=held[2], face_reliable=True)
+            for c in group:
+                c.update(shared)
 
     def face_side_candidate(self, context, size, *, fallback=False, degraded=False):
         """One measured rectangle on the reserved axis, with hard exclusions.
@@ -743,6 +795,43 @@ class PlacementPlanner:
                 note = 'measured-block-exceeds-safe-fallback'
             return p, False, f"{note};unverified:{violation(p)}@{p.x},{p.y},{p.width}x{p.height}"
 
+    def fixed_face_side_shot_line(self, group, sizes):
+        """One centred line for every block of a held shot: (centre y, verified, note).
+
+        The clear line nearest the lower band's centre wins. When no line clears
+        every face (a close-up filling the frame), take the line that covers
+        the least of the faces, lowest first, and disclose it as unverified.
+        """
+        c0 = group[0]
+        low, high = c0['emergency_band']
+        cx = (c0['safe_left']+c0['safe_right'])/2
+        centre = (max(low, .55*self.video.height)+high)/2
+        step = max(2, round(.01*self.video.height))
+        tallest = max(height for _, height in sizes)
+        lines = list(range(int(np.ceil(low+tallest/2)), int(high-tallest/2)+1, step)) or [round(centre)]
+
+        def blocks(cy):
+            return [Placement('bottom-center', round(cx-width/2), round(cy-height/2), width, height, 'center')
+                    for width, height in sizes]
+
+        with self._without_background_planes():
+            def violations(cy):
+                return [v for c, p in zip(group, blocks(cy)) if (v := self._face_side_violation(c, p))]
+
+            clear = [cy for cy in lines if not violations(cy)]
+            if clear:
+                best = min(clear, key=lambda cy: (any(self._person_covered(group, p) for p in blocks(cy)),
+                                                  abs(cy-centre), cy))
+                return best, True, 'shot-line'
+
+            def cost(cy):
+                other = any(v not in ('face-overlap', 'person-head-overlap') for v in violations(cy))
+                covered = max(self._face_coverage(p, c['frames']) for c, p in zip(group, blocks(cy)))
+                return other, round(covered/FACE_COVER_TOLERANCE), -cy
+
+            best = min(lines, key=cost)
+            return best, False, f"shot-line;unverified:{violations(best)[0]}@y={best}"
+
     def fixed_face_side_runs(self, group, sizes, anchor):
         """Per-block recovery once no shared lower-center axis verifies.
 
@@ -829,8 +918,15 @@ class PlacementPlanner:
         for indices, group in epochs:
             maximum = (max(sizes[i][0] for i in indices), max(sizes[i][1] for i in indices))
             which = next((w for w in ('facing', 'opposite') if self.fixed_face_side_fits(group, maximum, w)), None)
+            line = None
             if which:
                 sided, verified, note = self.face_side_group(group, which), True, None
+            elif self.hold_per_shot:
+                line, verified, note = self.fixed_face_side_shot_line(group, [sizes[i] for i in indices])
+                base = ('ambiguous-speaker' if any(c['speaker_ambiguous'] for c in group) else
+                        'no-reliable-face' if not all(c['face_reliable'] for c in group) else
+                        'epoch-composition-does-not-fit-beside-face')
+                fallback = runs = None
             else:
                 fallback, verified, note = self.fixed_face_side_fallback(group, maximum)
                 base = ('ambiguous-speaker' if any(c['speaker_ambiguous'] for c in group) else
@@ -843,8 +939,9 @@ class PlacementPlanner:
             with self._without_background_planes():
                 for k,(i,c) in enumerate(zip(indices,group)):
                     block_verified, block_note = verified, note
-                    block_which = which or next((w for w in ('facing', 'opposite')
-                        if self.fixed_face_side_fits([c], sizes[i], w)), None)
+                    block_which = which or (None if self.hold_per_shot else next(
+                        (w for w in ('facing', 'opposite')
+                         if self.fixed_face_side_fits([c], sizes[i], w)), None))
                     if block_which:
                         block_context = self.face_side_group([c], block_which)[0]
                         p = self.face_side_candidate(block_context, sizes[i])
@@ -854,8 +951,8 @@ class PlacementPlanner:
                         block_note = 'shared-axis-rejected;'+run_note
                     else:
                         width,height = sizes[i]
-                        cx = fallback.x + maximum[0]/2
-                        cy = fallback.y + maximum[1]/2
+                        cx = (c['safe_left']+c['safe_right'])/2 if line is not None else fallback.x + maximum[0]/2
+                        cy = line if line is not None else fallback.y + maximum[1]/2
                         p = Placement('bottom-center',round(cx-width/2),round(cy-height/2),width,height,'center')
                     spot = (self.face_clear_spot(c, sizes[i]) if self.face_clear_recovery and not block_which
                             and not block_verified and 'face-overlap' in (block_note or '') else None)

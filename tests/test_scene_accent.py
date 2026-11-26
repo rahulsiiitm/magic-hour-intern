@@ -154,8 +154,8 @@ def test_variety_is_off_by_default_and_only_sara_uses_it():
     assert {k for k, v in TEMPLATE_CATALOG.items() if v.scene_accent_variety} == {'sara'}
 
 
-def test_sara_pastor_and_redline_use_scene_accent_and_character_colors():
-    used = {'sara', 'pastor', 'redline_kinetic'}
+def test_sara_pastor_redline_and_spotlight_use_scene_accent_and_character_colors():
+    used = {'sara', 'pastor', 'redline_kinetic', 'spotlight'}
     assert {k for k, v in TEMPLATE_CATALOG.items() if v.scene_accent} == used
     assert {k for k, v in TEMPLATE_CATALOG.items() if v.character_colors} == used
     # Pastor keeps its yellow and Redline its red as the fallback; Pastor

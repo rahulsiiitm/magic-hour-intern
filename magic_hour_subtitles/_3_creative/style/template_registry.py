@@ -202,6 +202,9 @@ class CaptionTemplateSpec:
     # A block that fits neither face pocket and whose centred fallback covers a
     # face takes the nearest clear spot (PlacementPlanner.face_clear_spot).
     face_clear_recovery: bool = False
+    # Face-side: one position per shot, judged against all of the shot's faces,
+    # so captions move only at cuts (PlacementPlanner hold_per_shot).
+    face_side_hold_per_shot: bool = False
     # Each spoken phrase's accent is its measured acoustic stress winner
     # (semantics.acoustic_phrase_stress), not the lexical keyword ranking.
     acoustic_phrase_stress: bool = False
@@ -557,11 +560,13 @@ TEMPLATE_CATALOG["caret"] = replace(
 # Original design: the market's most used caption style (word-by-word bold
 # sans with the spoken word highlighted). The whole block sits beside the
 # speaker's face (shared face-side policy, as Sara, Swatch and Caret) and a
-# violet pill moves behind each word as it is spoken (style.karaoke_pill).
+# pill moves behind each word as it is spoken (style.karaoke_pill).
 # --face-side-policy classic keeps the lower reading line.
 TEMPLATE_CATALOG["spotlight"] = replace(
     TEMPLATE_CATALOG["normal-subtitle"], template_id="spotlight",
-    preset=CAPTION_STYLE_PRESETS[CaptionStylePresetName.SPOTLIGHT], label="Spotlight", version=2, listed=True,
+    # Revision 3 (Rahul, 2026-11-26): one position per shot, and the pill takes
+    # the speaker's or shot's colour as Sara and Pastor do; violet is the fallback.
+    preset=CAPTION_STYLE_PRESETS[CaptionStylePresetName.SPOTLIGHT], label="Spotlight", version=3, listed=True,
     max_lines=2, default_placement=PlacementPolicyType.MIDDLE_CENTER_SAFE,
     preferred_regions=("middle-center", "bottom-center"),
     # Short blocks keep one size. Revision 2: rows wrap at 68% of the width, inside
@@ -572,7 +577,8 @@ TEMPLATE_CATALOG["spotlight"] = replace(
     # Room between words for the pill's padding on both sides.
     composition=CaptionCompositionPolicy(word_spacing_multiplier=1.6),
     reading_line_placement=True, reading_line_anchor=("center", .70), hold_gap_seconds=.6,
-    face_side_placement=True, portrait_person_rescue=True,
+    face_side_placement=True, portrait_person_rescue=True, face_side_hold_per_shot=True,
+    scene_accent=True, character_colors=True,
     emphasis_threshold=float("inf"), bright_backdrop_shadow=True, frame_exact_export=True,
     karaoke_pill=KaraokePill("#7C4DFF"))
 

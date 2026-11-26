@@ -24,6 +24,7 @@ any template can reuse a behavior by turning its setting on:
 | Setting | Behavior | Used by |
 |---|---|---|
 | `face_side_placement` | The shared face-side planner (`PlacementPlanner.plan_fixed_face_side`, described below) places each whole block beside the speaker's face | Redline, Sara, Swatch, Caret, Spotlight |
+| `face_side_hold_per_shot` | With face-side placement: one position per shot ([shot hold](#shot-hold)) | Spotlight |
 | `face_clear_recovery` | When a block fits neither pocket and its fallback would cover a face, take the clear spot nearest the speaker anywhere in the safe frame (`PlacementPlanner.face_clear_spot`) | Redline |
 | `portrait_person_rescue` | Portrait face-side search keeps the body clear and may use the full safe height | Sara, Glow Script, Swatch, Caret, Spotlight |
 | `reading_line_placement` | One centered reading line that moves only for verified conflicts (`plan_reading_line`) | Sara Classic, Spotlight Classic, Ezra, Glow Script, Pastor, Overdrive, behind-the-person experiments |
@@ -53,6 +54,22 @@ Redline keeps its own recovery: its grammar refits each block for the lower
 band from its authored sizes. Forcing failures on the seven template windows
 showed the shared recovery would move Redline's blocks (up to 16 px in
 landscape) and change their sizes, so the two are not merged.
+
+## Shot hold
+
+With `face_side_hold_per_shot` (`PlacementPlanner(hold_per_shot=True)`) the
+face-side planner decides once per shot. Face moves and turns no longer release
+the position, a block belongs to the shot showing most of it, and every block
+is checked against all faces detected anywhere in the shot, so a face the
+detector misses in some frames (profiles, drawn faces) stays protected. The
+whole shot takes one side of the held face (rows are re-wrapped for the shot
+as a whole), else one centred line. The line is the clear one nearest the lower
+band's centre; when a close-up leaves none clear, it is the line covering the
+least of the faces, lowest first, recorded as degraded. Cuts are the vision
+pass's scene cuts plus picture-change cuts with no other change within 0.3 s;
+fast motion reports the latter sample after sample. A face the detector never
+finds in a shot is still unprotected, and a block straddling a cut keeps its
+shot's position for its short stay in the other shot.
 
 ## Face-side placement
 
