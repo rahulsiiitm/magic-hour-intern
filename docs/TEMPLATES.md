@@ -14,7 +14,7 @@ language model designs captions. See
 | `redline_kinetic` | Subject-aware placement, kinetic support/hero treatment and red accent | Final: revision 10 (2026-11-25) sets a size floor for ordinary words and smaller highlights, review pending, on revision 9 (2026-11-14: character colours only) and revision 8 accepted (2026-10-20) |
 | `sara` | tscaps Sara recreation: IM Fell English with character/scene accents, crisp drop shadow, balanced rows, per-word fade | Final: background-first accent order with readable fallback (2026-11-20) on revision 5, which adds accent color variety (2026-11-09) to revision 4's color attribution and portrait person rescue, accepted (2026-10-29) on hotel tour, Spirited Away, ASUS, solo podcast and dying-father clips |
 | `ezra` | tscaps Ezra recreation: left-aligned Fraunces lines around one isolated big Fraunces word (one font family); landscape face-side composition | Final: revision 4 (2026-11-25) keeps a held start only when it covers no more face, review pending, on revision 3, founder readability recommendations addressed and accepted (2026-10-20) |
-| `glow_script` | VEED glow + script word recreation: white Inter Bold line with black halo bloom and legible Dancing Script Bold hero word | Final: revision 2 Dancing Script typography accepted and finalized |
+| `glow_script` | VEED glow + script word recreation: white Inter Bold line with black halo bloom and legible Dancing Script Bold hero word | Final: revision 2 Dancing Script typography accepted and finalized; revision 3 holds one position per shot and moves off source lettering (2026-11-26) |
 | `pastor` | Passion One Black headlines on about one block in three, in the character/scene accent with yellow fallback, over white support; spoken-onset fades | Final: revision 8 (2026-11-25) steadies lower captions, keeps them off faces and stops headlines flashing; revision 7 sets headlines in Passion One Black (OFL) in place of the unlicensed Gill Sans (2026-11-13) on revision 6, which keeps one home position across cuts (founder 2026-11-11) on revision 5 (2026-10-30) with Sara's character/scene accents (2026-10-31) |
 | `overdrive` | Motorbike POV edit recreation: one Druk Wide capital word at a time, difference-blended with no shadow, hard cuts; intense words fill the frame in translucent Anton capitals, red for the heaviest | Final: revision 1 (2026-11-03; Druk Wide license pending), accepted after review on four new clips (2026-11-04) |
 | `billboard` | VEED lime card recreation: every caption on one-word lime cards behind the speaker, shown with no wipe, placed opposite them with one lane and size per shot, no subtitle line. Look `classic`: the original one- or two-word head-anchored cards, also shown with no wipe | Final: revision 4 one word per card, no wipe (founder review 2026-11-11), on revision 3's person-aware placement; revision 5 (2026-11-15) removes the wipe from `classic` too; revision 6 (founder review 2026-11-17) holds lane and size per shot instead of per block; `classic` was the Billboard Classic draft template until 2026-11-12 |
@@ -1039,8 +1039,10 @@ preset name is not identified). Owner module:
 - Placement, both orientations: the shared face-side evidence policy
   (`landscape_face_side` with `portrait_face_side`,
   `script_word_treatments.plan_script_word_face_side`).
-  The shot holds the face envelope; each block tries both sides, facing side
-  first. A block that does not fit wraps into two
+  One position per shot (`face_side_shot_hold="fixed"`,
+  [shot hold](PLACEMENT.md#shot-hold)): the whole shot takes one side or one
+  centred line, facing side first; a shot that would lose its side to a long
+  script word first steps that accent down. A block that does not fit wraps into two
   balanced centred rows within the pocket, or three when the script word needs
   a row of its own. Body type never shrinks. If a long 2em script accent makes
   even the safe fallback fail verification, only that accent can step down to
@@ -1048,6 +1050,13 @@ preset name is not identified). Owner module:
   fallback, rather than restoring a line over the face. Oversized neighbouring
   blocks do not prevent a fitting block from using side space. Each block records
   `glow-script:face-side` or `glow-script:safe-fallback:<reason>`.
+- Source lettering: when a shot's lower line lands on a title, quote or credit
+  card, the whole shot takes one centred line anywhere in the safe height, else
+  a column beside the lettering (up to four rows; only the script accent may
+  step down). A spot is taken only when it is clear of lettering and faces
+  (`source-lettering:clear-line`, `source-lettering:column-left`/`-right`);
+  otherwise the shot stays degraded. A long line beside a full-height credit
+  list does not fit at body size and stays over it.
 - Motion: body and script words fade in over 70 ms at their spoken onsets
   The whole line clears at the
   next block.
