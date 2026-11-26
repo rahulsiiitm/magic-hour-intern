@@ -101,9 +101,13 @@ READING_LINE_RETURN_BLOCKS = 2
 # of frame height of the previous block's keeps the previous edge when clear,
 # even across a cut, so nearby captions never shift by a few pixels.
 READING_LINE_SAME_START = .05
-# Held spots compared by face area (a home kept across cuts): this much more
+# Held spots compared by face area (a home kept across cuts, or a shot-held
+# reading-line start): this much more
 # mean face share still counts as covering no more.
 FACE_COVER_TOLERANCE = .02
+# A held block that runs at most this long past a cut does not leave its place
+# when only the face clearance margin is touched there (not the face itself).
+HOLD_BRIEF_CUT_TAIL_SECONDS = .35
 # Focus placement: per shot, the line's start goes beside where the viewer
 # looks. The subject is what BiRefNet segments in a few frames per shot
 # (``subject_maps``: characters and the objects they use, also in drawings),
@@ -1668,7 +1672,9 @@ class PlacementPlanner:
         Runs after a template's face-side selection so mode changes cannot
         release the held composition while faces and text still leave it clear.
         ``left_aligned`` (a left-pinned reading line) holds the top-left
-        corner, where every row starts reading, instead. ``bottom_inset``
+        corner, where every row starts reading, instead. A held spot that is
+        clear until a cut, and then only touches the next shot's face margin
+        for a brief tail, is kept (``_clear_but_for_cut_tail``). ``bottom_inset``
         (fraction of frame height) tightens the safe bottom held blocks keep.
         ``across_cuts``: the first block's position is the home for the whole
         video; a conflicting block takes its own placement for that block only.
@@ -1686,10 +1692,15 @@ class PlacementPlanner:
         cuts = sorted({f.timestamp for f in analyses if f.scene_cut})
         result, held, previous_shot = [], None, None
         for caption,entry,context in zip(captions,placements,contexts):
+            tail_only = False
             if bottom_inset is not None:
                 context = dict(context,safe_bottom=min(context['safe_bottom'],(1-bottom_inset)*self.video.height))
             shot = bisect_right(cuts,caption.caption.start)
-            if shot != previous_shot and not across_cuts:
+            # A block still spoken past the cut shows its spot in this shot,
+            # so the shot keeps that spot, but only while it is fully clear.
+            carried = (shot != previous_shot and not across_cuts and held is not None and shot > 0
+                       and self._spoken_into_shot(result[-1], cuts[shot - 1]))
+            if shot != previous_shot and not across_cuts and not carried:
                 held = None
             candidate, conflict = entry.placement, None
             held_degraded = False
@@ -1706,17 +1717,24 @@ class PlacementPlanner:
                     x, y = held.x, held.y
                 kept = replace(candidate, name=held.name, x=x, y=y)
                 conflict = self._face_side_violation(context,kept)
+                tail_only = (conflict == 'face-overlap'
+                             and self._clear_but_for_cut_tail(context, kept, cuts))
+                if tail_only:
+                    conflict = None
                 if conflict is None:
                     candidate = kept
-                elif (conflict == 'face-overlap' and self._face_side_violation(context,candidate) == conflict
+                elif (not carried and conflict == 'face-overlap'
+                      and self._face_side_violation(context,candidate) == conflict
                       and (not across_cuts or self._face_coverage(kept, context['frames'])
                            <= self._face_coverage(candidate, context['frames']) + FACE_COVER_TOLERANCE)):
                     # Two face-conflicting fallbacks are not a safe reason to
                     # jump across the shot. Hold until a clear slot is available.
                     candidate, held_degraded = kept, True
             reason = ('shot-held-degraded:face-overlap' if held_degraded else
+                      'shot-held:brief-cut-tail' if tail_only else
+                      'shot-held:spoken-across-cut' if carried and conflict is None else
                       'shot-held' if held is not None and conflict is None else
-                      f'shot-conflict:{conflict}' if conflict else
+                      f'shot-conflict:{conflict}' if conflict and not carried else
                       'scene-cut' if previous_shot is not None else 'initial-shot')
             result.append(replace(entry,placement=candidate,change_reason=reason,
                                   anchor_retained=reason.startswith('shot-held'),scene_cut=shot != previous_shot,
@@ -1789,6 +1807,38 @@ class PlacementPlanner:
                                             change_reason=f'{result[i].change_reason}:shared-lower-line')
             start = stop
         return result
+
+    @staticmethod
+    def _spoken_into_shot(previous, cut):
+        """Whether ``previous`` (a placed block) is still spoken, so still shown, after ``cut``.
+
+        Silent holds are trimmed at cuts (``trim_post_speech_tails_at_cuts``).
+        """
+        words = previous.caption_plan.caption.words
+        return bool(words) and max(w.end for w in words) > cut
+
+    def _clear_but_for_cut_tail(self, context, placement, cuts):
+        """Whether ``placement`` is blocked only by margin contact in a brief tail past a cut.
+
+        A block spanning a cut by a few frames would otherwise move for its whole
+        display, jumping inside the shot it is read in. Every check must pass
+        before the cut; after it, no face box itself may lie under the block.
+        """
+        cut = next((t for t in cuts if context['start'] < t < context['end']
+                    and context['end'] - t <= HOLD_BRIEF_CUT_TAIL_SECONDS), None)
+        if cut is None:
+            return False
+        before = dict(context, end=cut, frames=[f for f in context['frames'] if f.timestamp < cut])
+        if self._face_side_violation(before, placement):
+            return False
+        # Bounds and occupancy over the whole display, faces aside.
+        if self._face_side_violation(dict(context, frames=[]), placement):
+            return False
+        width, height = self.video.width, self.video.height
+        return not any(placement.x < box[2] * width and placement.x + placement.width > box[0] * width
+                       and placement.y < box[3] * height and placement.y + placement.height > box[1] * height
+                       for f in context['frames'] if cut <= f.timestamp < context['end']
+                       for box in self._verified_faces(f))
 
     def _single_face_centre(self, frames):
         """Median centre x (px) of the one verified face in most frames, else None."""

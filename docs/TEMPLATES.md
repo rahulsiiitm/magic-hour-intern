@@ -13,7 +13,7 @@ language model designs captions. See
 | `normal-subtitle` | Restrained body typography in bundled Inter SemiBold at fixed phone-readable sizes (5% portrait / 6.7% landscape, version 2); conventional safe placement | Stable: conventional Normal mode |
 | `redline_kinetic` | Subject-aware placement, kinetic support/hero treatment and red accent | Final: revision 10 (2026-11-25) sets a size floor for ordinary words and smaller highlights, review pending, on revision 9 (2026-11-14: character colours only) and revision 8 accepted (2026-10-20) |
 | `sara` | tscaps Sara recreation: IM Fell English with character/scene accents, crisp drop shadow, balanced rows, per-word fade | Final: background-first accent order with readable fallback (2026-11-20) on revision 5, which adds accent color variety (2026-11-09) to revision 4's color attribution and portrait person rescue, accepted (2026-10-29) on hotel tour, Spirited Away, ASUS, solo podcast and dying-father clips |
-| `ezra` | tscaps Ezra recreation: left-aligned Fraunces lines around one isolated big Fraunces word (one font family); landscape face-side composition | Final: founder readability recommendations addressed and accepted (2026-10-20) |
+| `ezra` | tscaps Ezra recreation: left-aligned Fraunces lines around one isolated big Fraunces word (one font family); landscape face-side composition | Final: revision 4 (2026-11-25) keeps a held start only when it covers no more face, review pending, on revision 3, founder readability recommendations addressed and accepted (2026-10-20) |
 | `glow_script` | VEED glow + script word recreation: white Inter Bold line with black halo bloom and legible Dancing Script Bold hero word | Final: revision 2 Dancing Script typography accepted and finalized |
 | `pastor` | Passion One Black headlines on about one block in three, in the character/scene accent with yellow fallback, over white support; spoken-onset fades | Final: revision 8 (2026-11-25) steadies lower captions, keeps them off faces and stops headlines flashing; revision 7 sets headlines in Passion One Black (OFL) in place of the unlicensed Gill Sans (2026-11-13) on revision 6, which keeps one home position across cuts (founder 2026-11-11) on revision 5 (2026-10-30) with Sara's character/scene accents (2026-10-31) |
 | `overdrive` | Motorbike POV edit recreation: one Druk Wide capital word at a time, difference-blended with no shadow, hard cuts; intense words fill the frame in translucent Anton capitals, red for the heaviest | Final: revision 1 (2026-11-03; Druk Wide license pending), accepted after review on four new clips (2026-11-04) |
@@ -815,6 +815,15 @@ Recreates tscaps `templates/ezra` (MIT, commit 9a34f7e: `template.json`,
   Each shot's start goes beside its subject in clear space instead of the
   fixed corner (`focus_placement`; founder 2026-10-31), taking a narrower
   small-line wrap when needed; see [focus placement](PLACEMENT.md#focus-placement).
+  Revision 4: when every position conflicts, the held start is kept only if it
+  also covers no more face area than the best position. On a three-minute
+  cocktail clip a held top start had put three close-up captions across the
+  speaker's eyes; they now sit below the face. A caption running .22 s past a
+  cut no longer changes side before it, a caption spoken into a new shot keeps
+  its spot for that shot while clear, and old text no longer stays on the
+  first frame after a cut
+  ([held reading line](PLACEMENT.md#held-reading-line)). Open on that clip:
+  captions can cover objects being shown (a notebook, a glass).
 - Motion: each word fades from .65 to 1 over 120 ms at its own spoken onset.
   The reference's 1.05 small-word scale and the big word's frame-wide slide
   are removed, so no entrance travel is reserved.

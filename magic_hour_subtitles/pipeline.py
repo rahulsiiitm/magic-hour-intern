@@ -1588,8 +1588,8 @@ def _plan_reading_line_placements(run: _PipelineRun, planner: PlacementPlanner, 
         bottom_inset=template.reading_line_bottom_inset, bottom_overhangs=overhangs,
         focus=template.focus_placement, subject_maps=subject_maps, focus_variants=focus_variants,
         pinned=template.reading_line_pinned,
-        # A home kept across cuts is judged by face area, not just by contact.
-        compare_face_cover=template.hold_position_across_cuts,
+        # A held start is judged by face area, not just by contact.
+        compare_face_cover=template.hold_position_per_shot,
         # Landscape face-side templates fall back to the frame-centred line.
         face_column=template.reading_line_face_column and not (
             template.landscape_face_side
@@ -1930,14 +1930,14 @@ def _apply_cut_and_readability_safety(run: _PipelineRun) -> None:
     resolved_style, visual_style_plan = run.resolved_style, run.visual_style_plan
     plans, template_selection = run.plans, run.template_selection
     if style_behavior.is_dynamic and analyses:
-        cut_timestamps = sorted({
-            round(float(f.timestamp), 3)
-            for f in analyses
-            if getattr(f, "scene_cut", False)
-        })
+        # Trim at the cut frame's exact time: rounded up even by .5 ms, the
+        # frame-clock ceiling would keep the old text on the new shot's first frame.
+        exact_cuts = sorted({float(f.timestamp) for f in analyses if getattr(f, "scene_cut", False)})
+        cut_timestamps = sorted({round(t, 3) for t in exact_cuts})
         _trim_records = []
-        if cut_timestamps:
-            run.states, _trim_records = trim_post_speech_tails_at_cuts(run.states, plans, cut_timestamps)
+        if exact_cuts:
+            run.states, _trim_records = trim_post_speech_tails_at_cuts(
+                run.states, plans, exact_cuts, speech_tolerance=1 / run.video_info.fps)
             if config.caption_diagnostics and _trim_records:
                 _log.info(f"\nCUT TAIL TRIM: {len(_trim_records)} state(s) trimmed at cut boundaries")
         run.creative_diagnostics["cut_tail_trimming"] = {
