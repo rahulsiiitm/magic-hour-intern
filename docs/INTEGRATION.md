@@ -145,7 +145,7 @@ A successful result, here a Spotlight render with a pill colour (real output, pa
  "elapsed_seconds": 13.365,
  "words": 34,
  "speech_without_words": [],
- "quality": {"passed": true, "outside_frame": [], "unshown_words": []},
+ "quality": {"passed": true, "outside_frame": [], "unshown_words": [], "undrawable_words": []},
  "reused": ["speech", "analysis"],
  "warnings": [],
  "error": null}
@@ -160,14 +160,16 @@ It gives the paths of the video, `.srt` and sealed
 **Quality gate.** Every creative render checks its sealed plan before
 compositing (`check_final_captions` in `_4_layout/layout.py`) and reports
 `quality`: `passed`, `outside_frame` (start times of settled captions whose
-text leaves the frame) and `unshown_words` (`[word start, word]` spoken but
-never drawn). Across the 461 sealed plans of current templates in this
+text leaves the frame), `unshown_words` (`[word start, word]` spoken but
+never drawn) and `undrawable_words` (`[state start, word, missing characters]`
+drawn with a face that has no glyph for them, so they show as empty boxes or
+nothing; there is no fallback face). Across the 461 sealed plans of current templates in this
 repository (2026-11-12), no caption left the frame and every spoken word was
 drawn, except one Overdrive render of a Hindi song whose speech had been
 misheard as dozens of stacked zero-length "Well, no." captions: the case the
 gate exists to catch. A failure is an engine or speech fault: the video is still
 delivered (`status` stays `ok`) with a "Quality gate failed" warning, and HQ
-decides whether to hold it for review. The gate costs under 0.2 s a render.
+decides whether to hold it for review. The gate costs under 1 s a render.
 Text near faces is not judged: face boxes reach from hair to neck, and a box
 test flagged reviewed renders that set text under the chin.
 

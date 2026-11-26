@@ -2247,9 +2247,11 @@ def _check_final_captions(run: _PipelineRun) -> None:
     from magic_hour_subtitles._4_layout.layout import check_final_captions
     run.final_checks = check_final_captions(plan.approved_states, plan.captions,
                                             plan.execution_video_info, plan.execution_style)
-    if run.final_checks["outside_frame"] or run.final_checks["unshown_words"]:
-        _log.warning("Quality gate: captions outside the frame at %s; spoken words never shown: %s",
-                     run.final_checks["outside_frame"] or "none", run.final_checks["unshown_words"] or "none")
+    if any(run.final_checks.values()):
+        _log.warning("Quality gate: captions outside the frame at %s; spoken words never shown: %s; "
+                     "words the font cannot draw: %s",
+                     run.final_checks["outside_frame"] or "none", run.final_checks["unshown_words"] or "none",
+                     run.final_checks["undrawable_words"] or "none")
 
 
 def _compose_output(run: _PipelineRun) -> None:
