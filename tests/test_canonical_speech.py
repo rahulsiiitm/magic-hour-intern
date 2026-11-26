@@ -875,3 +875,37 @@ def test_a_doubtful_recovery_word_gives_way_to_a_confident_agreement():
     split = words(('step', 29.32, 29.5, 1.), ('Bye', 29.5, 29.7, .6), ('bye.', 29.7, 29.92, .6),
                   ('and', 30.0, 30.2, .87))
     assert merged(third=split) == ['step', 'Bye', 'bye.', 'and']
+
+
+def _heard(text, start, end, confidence):
+    return Word(text, start, end, confidence=confidence, asr_start=start, asr_end=end)
+
+
+def test_words_both_views_are_sure_of_survive_a_recovery_word_clipping_them():
+    primary = [_heard("revolution", 29.32, 29.76, .99), _heard("in", 29.76, 29.90, .85),
+               _heard("human", 29.90, 30.08, .99), _heard("history.", 30.08, 30.36, 1.)]
+    vad = [_heard("revolution", 29.34, 29.76, 1.), _heard("in", 29.76, 29.92, .94),
+           _heard("human", 29.92, 30.06, .99), _heard("history.", 30.06, 30.34, 1.)]
+    recovery = [_heard("revolution", 29.30, 29.80, .98), _heard("history", 30.00, 30.36, .04)]
+    merged = _merge_recovery_words(primary, vad, recovery, windows=((0., 60.),))
+    assert [w.text for w in merged] == ["revolution", "in", "human", "history."]
+    # One view alone, or an unsure one, leaves the recovery its authority.
+    assert [w.text for w in _merge_recovery_words(primary, [], recovery, windows=((0., 60.),))] == [
+        "revolution", "history."]
+    unsure = [replace(w, confidence=.5) for w in vad]
+    assert len(_merge_recovery_words(primary, unsure, recovery, windows=((0., 60.),))) == 2
+
+
+def test_recovery_word_standing_where_a_view_said_otherwise_is_not_doubled():
+    primary = [_heard("H.I.", 69.9, 70.3, .95)]
+    recovery = [_heard("AGI", 69.9, 70.35, .9)]
+    assert [w.text for w in _merge_recovery_words(primary, primary, recovery, windows=((60., 90.),))] == ["AGI"]
+
+
+def test_recovery_doubt_does_not_lower_a_word_both_other_views_heard():
+    primary = [_heard("I", 41.10, 41.22, .91)]
+    vad = [_heard("I", 41.11, 41.19, .82)]
+    recovery = [_heard("i", 41.10, 41.22, .38)]
+    merged = _merge_recovery_words(primary, vad, recovery, windows=((30., 60.),))
+    assert [(w.text, w.confidence) for w in merged] == [("I", .82)]
+    assert _merge_recovery_words(primary, [], recovery, windows=((30., 60.),))[0].confidence == .38

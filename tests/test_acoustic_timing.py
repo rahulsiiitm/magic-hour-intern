@@ -2,11 +2,13 @@
 
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 import numpy as np
+import pytest
 
 try:
     import cv2
@@ -534,3 +536,25 @@ def test_weak_ctc_peak_cannot_pull_a_word_a_second_early_over_music():
     with patch('faster_whisper.audio.decode_audio', return_value=audio),          patch.object(alignment, '_load_aligner', return_value=(processor, model)),          patch.object(alignment, '_emissions', return_value=(np.zeros((1, 2)), np.array([0.]), .02)),          patch.object(alignment, 'audio_time_offset', return_value=0.),          patch.object(alignment, '_align_drift_guarded', return_value=ctc),          patch.object(alignment, '_refine_onsets_after_pauses', return_value=attacks):
         result = alignment.align_words('fixture.wav', asr)
     assert result[1].start == 4.96
+
+
+@pytest.mark.parametrize("attack_start, shown", [(1.98, 2.60), (2.40, 2.40)])
+def test_long_pause_attack_cannot_show_a_word_well_before_the_decoder_heard_it(attack_start, shown):
+    import magic_hour_subtitles._2_speech.alignment as alignment
+    audio = np.zeros(64000)
+    # "Can" after a pause: a peak on an earlier sound is not this word's onset.
+    asr = [Word("yeah", .50, .80, asr_start=.50, asr_end=.80),
+           Word("Can", 2.60, 3.10, asr_start=2.60, asr_end=3.10)]
+    ctc = [Word("yeah", .52, .78, asr_start=.50, asr_end=.80, alignment_score=.9),
+           Word("Can", attack_start + .05, 3.05, asr_start=2.60, asr_end=3.10, alignment_score=.23)]
+    attacks = [ctc[0], replace(ctc[1], start=attack_start)]
+    processor = SimpleNamespace(tokenizer=SimpleNamespace(get_vocab=lambda: {}))
+    model = SimpleNamespace(config=SimpleNamespace(pad_token_id=0))
+    with patch('faster_whisper.audio.decode_audio', return_value=audio), \
+         patch.object(alignment, '_load_aligner', return_value=(processor, model)), \
+         patch.object(alignment, '_emissions', return_value=(np.zeros((1, 2)), np.array([0.]), .02)), \
+         patch.object(alignment, 'audio_time_offset', return_value=0.), \
+         patch.object(alignment, '_align_drift_guarded', return_value=ctc), \
+         patch.object(alignment, '_refine_onsets_after_pauses', return_value=attacks):
+        result = alignment.align_words('fixture.wav', asr)
+    assert abs(result[1].start - shown) < 1e-9

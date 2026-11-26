@@ -273,13 +273,18 @@ def _merge_recovery_words(primary: list[Word], corroboration: list[Word],
     So does a shorter omission's word that both the primary and the VAD decode
     heard at the same time ("Step one," before "making the glass cold"): two
     views of it outweigh the recovery decoder saying nothing there. A copy the
-    recovery placed just beside it is not repeated.
+    recovery placed just beside it is not repeated. When both views are sure of
+    that word, a recovery word that merely clips its edge does not hide it
+    ("in human" between a stretched "revolution" and "history").
     One exception to that authority: a doubtful recovery word standing where
     the primary and VAD decodes confidently agree on another word gives way to
     it (``_restore_agreed_substitutions``).
     A recovered word that is the primary's word at the same occurrence keeps
     the primary's punctuation and case: the recovery decode is unpunctuated,
-    and sentence and clause boundaries drive caption grouping.
+    and sentence and clause boundaries drive caption grouping. If the VAD decode
+    heard it there too, the recovery decoder's doubt does not lower its
+    confidence below what both other views gave it (``_unsupported_word_indices``
+    would otherwise delete the "I" of "Can I lie?").
     """
     from magic_hour_subtitles._2_speech.caption_chunker import spoken_phrase_ranges
     token = lambda w: ''.join(c.lower() for c in w.text if c.isalnum())
@@ -298,9 +303,24 @@ def _merge_recovery_words(primary: list[Word], corroboration: list[Word],
     corroboration = [w for w in corroboration if not looped(w)]
     recovery = [w for w in recovery if not looped(w)]
 
+    def matching(word: Word, others: list[Word]) -> Word | None:
+        return next((o for o in others if token(o) == token(word) and abs(o.start - word.start) <= .35), None)
+
     def primary_display(word: Word) -> Word:
-        same = next((p for p in primary if token(p) == token(word) and abs(p.start - word.start) <= .35), None)
-        return replace(word, text=same.text) if same is not None and same.text != word.text else word
+        same = matching(word, primary)
+        if same is None:
+            return word
+        second = matching(word, corroboration)
+        agreed = min(same.confidence, second.confidence) if second is not None else 0.
+        if same.text == word.text and agreed <= word.confidence:
+            return word
+        return replace(word, text=same.text, confidence=max(word.confidence, agreed))
+
+    def sure_in_both(word: Word) -> bool:
+        second = matching(word, corroboration)
+        return (second is not None and min(word.confidence, second.confidence) >= RECOVERY_DOUBT_CONFIDENCE
+                and not same_occurrence(word, result, .6)
+                and not any(_same_slot(word, r) for r in result))
 
     restored = _restore_agreed_substitutions(primary, corroboration, recovery)
     result = [primary_display(w) if w is original else w for w, original in zip(restored, recovery)]
@@ -319,11 +339,12 @@ def _merge_recovery_words(primary: list[Word], corroboration: list[Word],
             result.extend(utterance)
         elif windows:
             unheard = [w for w in utterance
-                       if not any(r.start < w.end and r.end > w.start for r in result)
-                       and (not any(start <= w.start < end for start, end in windows)
-                            or _in_omission(w, result)
-                            or (same_occurrence(w, corroboration, .35)
-                                and not same_occurrence(w, result, .6)))]
+                       if (not any(r.start < w.end and r.end > w.start for r in result)
+                           and (not any(start <= w.start < end for start, end in windows)
+                                or _in_omission(w, result)
+                                or (same_occurrence(w, corroboration, .35)
+                                    and not same_occurrence(w, result, .6))))
+                       or sure_in_both(w)]
             result.extend(unheard)
     return sorted(result, key=lambda w: w.start)
 
