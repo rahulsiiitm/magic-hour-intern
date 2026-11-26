@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import subprocess
+from dataclasses import replace
 from fractions import Fraction
 
 import numpy as np
@@ -44,6 +45,41 @@ def test_frame_clock_owner_keeps_the_existing_rule(fps, composite, export):
     exact = overlay_frame_clock(video, style, frame_exact_output=True)
     assert exact == (Fraction(composite) if export is None else
                      {23.98: Fraction(24000, 1001), 29.97: Fraction(30000, 1001)}[export])
+
+
+@pytest.mark.parametrize("fps, expected", [
+    (15.0, Fraction(15)), (24.0, Fraction(24)), (25.0, Fraction(25)), (30.0, Fraction(30)), (60.0, Fraction(60)),
+    (23.98, Fraction(24000, 1001)), (29.97, Fraction(30000, 1001)),
+])
+def test_exact_source_rate_keeps_every_source_rate(fps, expected):
+    video = VideoInfo(640, 360, fps, 3.0)
+    style = _style(video)
+    assert overlay_frame_clock(video, style, frame_exact_output=True, exact_source_rate=True) == expected
+    # It only refines frame-exact output; alone it changes nothing.
+    assert composite_frame_rate(video, style, exact_source_rate=True) == composite_frame_rate(video, style)
+
+
+@pytest.mark.parametrize("rate", [24, 25])
+def test_whole_number_rate_export_repeats_no_source_frames(tmp_path, rate):
+    import av
+
+    source = tmp_path / "moving.mp4"
+    subprocess.run([FFMPEG, "-v", "error", "-y", "-f", "lavfi", "-i", f"testsrc2=s={W}x{H}:r={rate}:d=2",
+                    "-c:v", "libx264", "-pix_fmt", "yuv420p", str(source)], check=True)
+    video = VideoInfo(W, H, float(rate), 2.0)
+    style = replace(_style(video), opening_fade_duration_ms=0)
+    states = [SubtitleState([RenderedWord("SYNC", 160, 130)], 0.5, 1.5)]
+    counts = {}
+    for exact_source_rate in (False, True):
+        output = tmp_path / f"out_{exact_source_rate}.mp4"
+        compose(source, output, states, video, style, frame_exact_output=True,
+                causal_word_reveal=True, exact_source_rate=exact_source_rate)
+        with av.open(str(output)) as container:
+            stream = container.streams.video[0]
+            counts[exact_source_rate] = (stream.average_rate, len(_decode(output)))
+    # A plan sealed without the flag keeps the filled 30 FPS clock on replay.
+    assert counts[False] == (30, 60)
+    assert counts[True] == (rate, 2 * rate)
 
 
 def _source(tmp_path, rate, vfr=False):

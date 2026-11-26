@@ -315,6 +315,10 @@ to fractional source rates at encode. New progressive exports seal the composito
 `frame_exact_output` composites directly on the exact rational source rate
 instead (normal compositing only; behind-subject and headline occlusion are
 rejected). Templates can also opt in through `CaptionTemplateSpec.frame_exact_export`.
+New exports also seal `exact_source_rate`, which applies the same rule to
+whole-number rates: a 24 or 25 FPS source exports at its own rate instead of
+being filled to 30 with repeated frames. Plans sealed without it replay on the
+30 FPS clock their states were approved on.
 New progressive exports additionally seal `causal_word_reveal`: sparse state
 boundaries round forward to the first output frame at or after onset, including
 the difference-blended glyph stream. A word cannot bypass its canonical onset
