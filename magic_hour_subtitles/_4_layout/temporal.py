@@ -11,8 +11,15 @@ def trim_post_speech_tails_at_cuts(
     states: list[SubtitleState],
     plans: list[CaptionPlan],
     cut_timestamps: Sequence[float],
+    *,
+    speech_tolerance: float = 0.0,
 ) -> tuple[list[SubtitleState], list[dict]]:
-    """Expire silent visual holds at cut boundaries; speech is never truncated."""
+    """Expire silent visual holds at cut boundaries; speech is never truncated.
+
+    Speech ending at most ``speech_tolerance`` seconds (the pipeline passes one
+    frame) past a cut counts as ended there: aligned word ends are not that
+    precise, and otherwise the old text stays on the new shot's first frame.
+    """
     if not states or not plans or not cut_timestamps:
         return states, []
 
@@ -35,8 +42,8 @@ def trim_post_speech_tails_at_cuts(
         plan_idx = indices.pop()
         speech_end = speech_ends[plan_idx]
 
-        if state.end > speech_end:
-            post_cut = next((c for c in cuts if speech_end <= c < state.end), None)
+        if state.end > speech_end - speech_tolerance:
+            post_cut = next((c for c in cuts if speech_end - speech_tolerance <= c < state.end), None)
             if post_cut is not None:
                 if state.start < post_cut:
                     trimmed_states.append(replace(state, end=post_cut))

@@ -297,10 +297,13 @@ TEMPLATE_CATALOG["sara"] = CaptionTemplateSpec(
 
 # Final (tscaps reference recreation). Owner: Ezra template thread.
 # Recreates tscaps templates/ezra (MIT): template.json and style.scss at commit
-# 9a34f7e. Revision 3 improves phone readability in both orientations.
+# 9a34f7e. Revision 3 improves phone readability in both orientations. Revision 4
+# (2026-11-25) keeps a held start only when it covers no more face, a few
+# frames past a cut no longer move a held caption, and a caption spoken into a
+# new shot keeps its spot there while clear (2026-11-26).
 TEMPLATE_CATALOG["ezra"] = CaptionTemplateSpec(
     "ezra", CAPTION_STYLE_PRESETS[CaptionStylePresetName.EZRA], "Ezra",
-    version=3, listed=True, max_lines=6, landscape_face_side=True,
+    version=4, listed=True, max_lines=6, landscape_face_side=True,
     # Words are inline blocks .08em margins apart: .863 of the .9 x .186em
     # measured Fraunces Bold space keeps the former Inter gap (.145em).
     composition=CaptionCompositionPolicy(word_spacing_multiplier=.863),

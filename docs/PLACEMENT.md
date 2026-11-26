@@ -183,16 +183,30 @@ Further rules (founder 2026-10-31: no layout shift between captions):
 - The post-placement shot hold (`hold_shot_placements`) keeps a left-pinned
   line's top-left corner (`reading_line_left`); centred lines keep Pastor's
   rule (top edge, or bottom edge below the frame centre).
-- With a home across cuts, face area decides between two spots that both touch
-  a face (`FACE_COVER_TOLERANCE`, 2% of the face box): the reading line keeps
-  the previous start (`compare_face_cover`), and the hold keeps the home, only
-  when it covers no more than the alternative. A shot-held line without a home
-  across cuts (Ezra) is unchanged.
+- Face area decides between two spots that both touch a face
+  (`FACE_COVER_TOLERANCE`, 2% of the face box). On every shot-held line the
+  reading line keeps the previous start (`compare_face_cover`) only when it
+  covers no more than the alternative. With a home across cuts (Pastor) the
+  hold keeps the home by the same test; Ezra's per-shot hold keeps the contact
+  rule.
 - With a home across cuts, consecutive blocks of a shot that left home for the
   lower band share one of their own bottom edges
   (`PlacementPlanner._share_lower_line`) when every one of them stays in the
   safe area and gains no face area, face contact or source-text conflict. Home
   and beside-face blocks never move for it.
+- A caption may run a few frames past a cut. The hold keeps its spot when every
+  check passes before the cut and, for a tail of at most
+  `HOLD_BRIEF_CUT_TAIL_SECONDS` (.35 s), only the next shot's face clearance
+  margin is touched, never a face box (`shot-held:brief-cut-tail`). Otherwise
+  those frames would move the caption for its whole display, inside the shot it
+  is read in.
+- Per shot, a block still spoken past a cut (so shown in the next shot) gives
+  that shot its spot: the next blocks keep it while it is fully clear
+  (`shot-held:spoken-across-cut`), and otherwise take their own placement,
+  never a degraded hold. A silent tail is not shown past a cut: it is trimmed
+  at the cut frame's exact decoded time, so the new shot's first frame never
+  carries the old text. Speech ending less than one frame past a cut counts
+  as ended at it (aligned word ends are not more precise than that).
 
 Sara uses the reading-line planner (`plan_reading_line`) with a template anchor:
 its text box (inside the measured effect padding) has its top edge at 62% of
