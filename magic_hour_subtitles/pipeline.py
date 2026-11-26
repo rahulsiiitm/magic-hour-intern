@@ -1828,7 +1828,8 @@ def _build_dynamic_states(run: _PipelineRun) -> None:
         from magic_hour_subtitles._5_render.compositor import overlay_frame_clock
         states, run.creative_diagnostics["keyframe_motion"] = animate_caption_states(
             states, run.plans, template_selection.template.keyframe_motion,
-            rate=overlay_frame_clock(video_info, resolved_style, frame_exact_output=True),
+            rate=overlay_frame_clock(video_info, resolved_style, frame_exact_output=True,
+                                     exact_source_rate=True),
             video_duration=video_info.duration, font_size=resolved_style.font_size,
             frame_width=video_info.width,
             # mirror_entrance_beside_face: a block right of the face slides in from
@@ -2213,15 +2214,16 @@ def _seal_creative_plan(run: _PipelineRun) -> None:
         compositor_settings = {**compositor_settings, **run.keyword_card_compositor}
     if template_selection is not None and template_selection.template.keyframe_motion:
         # Saved with the plan, so replay exports on the same exact clock.
-        compositor_settings = {**compositor_settings, "frame_exact_output": True}
+        compositor_settings = {**compositor_settings, "frame_exact_output": True, "exact_source_rate": True}
     if run.style_behavior.progressive_reveal:
         compositor_settings = {**compositor_settings, "causal_word_reveal": True}
     if ((run.style_behavior.progressive_reveal or (template_selection is not None and template_selection.template.frame_exact_export))
             and not compositor_settings.get("behind_subject")
             and not compositor_settings.get("headline_blocks")):
         # Composite on the exact export clock (sealed for replay); fractional
-        # sources otherwise show each frame a composite ~1.5 frames old.
-        compositor_settings = {**compositor_settings, "frame_exact_output": True}
+        # sources otherwise show each frame a composite ~1.5 frames old, and
+        # 24/25 FPS sources are filled to 30 with repeated frames.
+        compositor_settings = {**compositor_settings, "frame_exact_output": True, "exact_source_rate": True}
     from magic_hour_subtitles._3_creative.planning.creative_plan_compiler import finalize_creative_plan
     run.creative_plan = finalize_creative_plan(run.creative_plan,
         states=run.states, plans=run.plans, style=run.resolved_style, layout=run.resolved_layout,
@@ -2271,6 +2273,7 @@ def _compose_output(run: _PipelineRun) -> None:
     )
     if run.style_behavior.progressive_reveal and not config.behind_subject:
         compose_kwargs["frame_exact_output"] = True
+        compose_kwargs["exact_source_rate"] = True
         compose_kwargs["causal_word_reveal"] = True
     if config.behind_subject:
         compose_kwargs.update({
