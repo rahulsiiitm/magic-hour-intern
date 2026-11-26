@@ -174,7 +174,7 @@ on failure an `error.code` with a sentence saying how to fix it:
  "output_video": "/jobs/123/out.mp4", "srt": "/jobs/123/out.srt",
  "plan": "/jobs/123/out.creative-plan.json", "video_seconds": 10.385,
  "elapsed_seconds": 13.365, "words": 34,
- "quality": {"passed": true, "outside_frame": [], "unshown_words": []},
+ "quality": {"passed": true, "outside_frame": [], "unshown_words": [], "undrawable_words": []},
  "reused": ["speech", "analysis"], "warnings": [], "error": null}
 ```
 

@@ -126,7 +126,8 @@ def _gate_case(text="I'm here, aren't you"):
 def test_the_quality_gate_passes_contained_captions_with_every_word_drawn():
     from magic_hour_subtitles._4_layout.layout import check_final_captions
     video, style, states, captions = _gate_case()
-    assert check_final_captions(states, captions, video, style) == {"outside_frame": [], "unshown_words": []}
+    assert check_final_captions(states, captions, video, style) == {
+        "outside_frame": [], "unshown_words": [], "undrawable_words": []}
     # Typographic apostrophes and punctuation in the drawn text still match the spoken words.
     curly = [replace(s, rendered_words=[replace(w, text=w.text.replace("'", "’").upper())
                                         for w in s.rendered_words]) for s in states]
@@ -167,6 +168,31 @@ def test_a_word_repeated_across_paged_states_counts_each_time_it_is_drawn():
                               word_starts=(0., .3, .6, .9))
     assert check_final_captions(pages, [caption], video, style)["unshown_words"] == []
     assert check_final_captions(pages[:1], [caption], video, style)["unshown_words"] == [(.6, "i"), (.9, "mentioned")]
+
+
+def test_the_quality_gate_names_drawn_words_the_font_has_no_glyphs_for():
+    """A game clip's invented Russian captions rendered as boxes and passed the gate (2026-11-25)."""
+    from magic_hour_subtitles._4_layout.layout import check_final_captions
+    from magic_hour_subtitles._3_creative.typography.typography import FONT_REGISTRY
+    video, style, states, captions = _gate_case()
+    anton = str(FONT_REGISTRY["library_anton_anton_regular"].path)  # Latin only, no Cyrillic.
+    boxed = [replace(s, rendered_words=[replace(w, text="Музыка" if w.text.strip(",") == "here" else w.text,
+                                                resolved_font_path=anton)
+                                        for w in s.rendered_words]) for s in states]
+    first = next(s.start for s in boxed if any(w.text == "Музыка" and w.opacity > 0 for w in s.rendered_words))
+    assert check_final_captions(boxed, captions, video, style)["undrawable_words"] == [
+        (round(first, 3), "Музыка", "Музыка")]
+
+
+def test_ransom_note_words_must_be_drawable_in_every_cut_out_face():
+    from magic_hour_subtitles._3_creative.style.caption_style_presets import SWATCH_CUTOUTS
+    from magic_hour_subtitles._4_layout.layout import check_final_captions
+    video, style, states, captions = _gate_case()
+    cutouts = replace(style, cutout_letters=SWATCH_CUTOUTS)
+    assert check_final_captions(states, captions, video, cutouts)["undrawable_words"] == []
+    boxed = [replace(s, rendered_words=[replace(w, text="音楽") for w in s.rendered_words]) for s in states]
+    assert [(text, missing) for _, text, missing in
+            check_final_captions(boxed, captions, video, cutouts)["undrawable_words"]] == [("音楽", "音楽")]
 
 
 def _too_wide(deferred):

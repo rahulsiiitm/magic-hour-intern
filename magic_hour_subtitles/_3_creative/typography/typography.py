@@ -451,6 +451,31 @@ def load_font(path: str, size: int) -> ImageFont.FreeTypeFont:
     return ImageFont.truetype(path, size)
 
 
+def _glyph_signature(font: ImageFont.FreeTypeFont, char: str) -> tuple:
+    return font.getlength(char), font.getbbox(char), bytes(font.getmask(char))
+
+
+@lru_cache(maxsize=8192)
+def _is_missing_glyph(path: str, char: str) -> bool:
+    # FreeType draws every unmapped character with the face's .notdef glyph (a
+    # box, or nothing); U+10FFFF is permanently unassigned, so it shows which.
+    font = load_font(path, 64)
+    return _glyph_signature(font, char) == _glyph_signature(font, "\U0010ffff")
+
+
+def missing_glyphs(path: str, text: str) -> str:
+    """The characters of ``text``, once each, that the font at ``path`` cannot draw.
+
+    Spaces and invisible format characters (joiners, variation selectors) are
+    not drawn as glyphs of their own and are never reported.
+    """
+    return "".join(dict.fromkeys(
+        char for char in unicodedata.normalize("NFC", text)
+        if not (char.isspace() or unicodedata.category(char).startswith("C")
+                or "\ufe00" <= char <= "\ufe0f")
+        and _is_missing_glyph(path, char)))
+
+
 @dataclass(frozen=True)
 class TextRun:
     """One measured run; drawing consumes these exact glyph origins and bounds."""
