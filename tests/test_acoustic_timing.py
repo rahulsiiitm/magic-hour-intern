@@ -257,8 +257,10 @@ class AcousticTimingTests(unittest.TestCase):
 
         joined = decode((' 26', 1., 1.4, .9), ('%.', 1.4, 1.6, .6), (' next', 2., 2.3, .8),
                         ('-gen', 2.3, 2.6, .9), (' three', 3., 3.2, .9), ('-stage', 3.2, 3.6, .9),
-                        ('-ready,', 3.6, 3.9, .9))
-        self.assertEqual([w.text for w in joined], ['26%.', 'next-gen', 'three-stage-ready,'])
+                        ('-ready,', 3.6, 3.9, .9), (' o', 4., 4.1, .9), ("'clock.", 4.1, 4.4, .9))
+        self.assertEqual([w.text for w in joined], ['26%.', 'next-gen', 'three-stage-ready,', "o'clock."])
+        elided = decode((' go', 1., 1.4, .9), (" 'cause", 1.4, 1.6, .9))
+        self.assertEqual([w.text for w in elided], ['go', "'cause"])
         self.assertEqual((joined[0].start, joined[0].end, joined[0].asr_end, joined[0].aligned_end),
                          (1., 1.6, 1.6, 1.6))
         self.assertEqual(joined[0].confidence, .6)

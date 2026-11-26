@@ -50,13 +50,14 @@ OPENING_MIN_LOGPROB = -.6
 SPEECH_GAP_MIN_SECONDS = 1.
 SPEECH_GAP_WORD_MARGIN = .3
 RECOVERED_MAX_COMPRESSION_RATIO = 2.4
-# Whisper can split one written word into two tokens: "26" "%" and "next"
-# "-gen". The second token has no leading space and starts where the first ends.
-# Only these two shapes are joined, so scripts written without spaces are never
-# glued together, and a spaced dialogue dash stays its own word.
+# Whisper can split one written word into two tokens: "26" "%", "next" "-gen"
+# and "o" "'clock". The second token has no leading space and starts where the
+# first ends. Only these three shapes are joined, so scripts written without
+# spaces are never glued together, and a spaced dialogue dash stays its own word.
 CONTINUATION_MAX_GAP_SECONDS = .05
 _PERCENT_TAIL = re.compile(r"""^%[.,!?;:…"'”’)\]]*$""")
 _HYPHEN_TAIL = re.compile(r"""^-[^\W_][\w'’-]*[.,!?;:…"”)\]]*$""")
+_APOSTROPHE_TAIL = re.compile(r"""^['’][^\W\d_][\w'’-]*[.,!?;:…"”)\]]*$""")
 
 
 def _package_version(name: str) -> str:
@@ -434,7 +435,7 @@ def _continues_word(previous: Word, raw: str, start: float) -> bool:
     token = raw.strip()
     if _PERCENT_TAIL.match(token):
         return previous.text[-1:].isdigit()
-    return bool(_HYPHEN_TAIL.match(token)) and previous.text[-1:].isalnum()
+    return bool(_HYPHEN_TAIL.match(token) or _APOSTROPHE_TAIL.match(token)) and previous.text[-1:].isalnum()
 
 
 def recover_uncertain_windows(

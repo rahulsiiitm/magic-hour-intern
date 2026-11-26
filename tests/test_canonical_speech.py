@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import hashlib
-from dataclasses import FrozenInstanceError
+from dataclasses import FrozenInstanceError, replace
 from pathlib import Path
 from unittest.mock import Mock, patch
 
@@ -773,3 +773,31 @@ def test_a_short_phrase_both_decodes_heard_survives_a_recovery_that_skipped_it()
     other = [*recovery[:2], *words(('Stir', 58.1, 58.6)), *recovery[2:]]
     result = _merge_recovery_words(primary, seen_again, other, windows=((30., 60.),))
     assert [w.text for w in result] == ['as', 'well.', 'Stir', 'making', 'the', 'glass']
+
+
+def test_a_doubtful_recovery_word_gives_way_to_a_confident_agreement():
+    # A vlog: "step further." at the end of a 30 s block came back "step Bye-bye."
+    def words(*rows):
+        return [_word(t, a, b, confidence=c) for t, a, b, c in rows]
+
+    primary = words(('step', 29.32, 29.5, 1.), ('further.', 29.5, 29.86, 1.), ('and', 30.0, 30.2, .9))
+    recovery = words(('step', 29.32, 29.5, 1.), ('Bye-bye.', 29.5, 29.92, .69), ('and', 30.0, 30.2, .87))
+
+    def merged(first=primary, second=primary, third=recovery):
+        return [w.text for w in _merge_recovery_words(first, second, third, windows=((0., 30.),))]
+
+    assert merged() == ['step', 'further.', 'and']
+    # A sentence end only the recovery wrote stays on the replacement.
+    bare = [primary[0], replace(primary[1], text='further'), primary[2]]
+    assert merged(first=bare, second=bare) == ['step', 'further.', 'and']
+    # The recovery keeps its authority when it is sure, when either agreeing
+    # decode is unsure or missing, and when it splits the slot differently.
+    sure = [recovery[0], replace(recovery[1], confidence=.9), recovery[2]]
+    assert merged(third=sure) == ['step', 'Bye-bye.', 'and']
+    unsure = [primary[0], replace(primary[1], confidence=.6), primary[2]]
+    assert merged(first=unsure) == ['step', 'Bye-bye.', 'and']
+    assert merged(second=unsure) == ['step', 'Bye-bye.', 'and']
+    assert merged(second=[]) == ['step', 'Bye-bye.', 'and']
+    split = words(('step', 29.32, 29.5, 1.), ('Bye', 29.5, 29.7, .6), ('bye.', 29.7, 29.92, .6),
+                  ('and', 30.0, 30.2, .87))
+    assert merged(third=split) == ['step', 'Bye', 'bye.', 'and']

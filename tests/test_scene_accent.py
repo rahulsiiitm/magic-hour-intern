@@ -147,16 +147,17 @@ def test_gold_blocks_do_not_reset_the_repeat_check():
     assert [r['accent'] == GOLD for r in records] == [False, True, True]
 
 
-def test_variety_is_off_by_default_and_only_sara_uses_it():
+def test_variety_is_off_by_default_and_only_sara_and_caret_use_it():
     green = [frame((30, 170, 40))] * 3
     _, records = apply_scene_accents(accented_blocks(2), two_second_shots(2), [green, green], GOLD)
     assert records[0]['accent'] == records[1]['accent'] != GOLD
-    assert {k for k, v in TEMPLATE_CATALOG.items() if v.scene_accent_variety} == {'sara'}
+    assert {k for k, v in TEMPLATE_CATALOG.items() if v.scene_accent_variety} == {'sara', 'caret'}
 
 
 def test_sara_pastor_and_redline_use_scene_accent_and_character_colors():
     used = {'sara', 'pastor', 'redline_kinetic'}
-    assert {k for k, v in TEMPLATE_CATALOG.items() if v.scene_accent} == used
+    # Caret takes scene colours too, without character colours.
+    assert {k for k, v in TEMPLATE_CATALOG.items() if v.scene_accent} == used | {'caret'}
     assert {k for k, v in TEMPLATE_CATALOG.items() if v.character_colors} == used
     # Pastor keeps its yellow and Redline its red as the fallback; Pastor
     # measures its top band.

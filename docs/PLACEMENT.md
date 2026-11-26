@@ -24,6 +24,7 @@ any template can reuse a behavior by turning its setting on:
 | Setting | Behavior | Used by |
 |---|---|---|
 | `face_side_placement` | The shared face-side planner (`PlacementPlanner.plan_fixed_face_side`, described below) places each whole block beside the speaker's face | Redline, Sara, Swatch, Caret, Spotlight |
+| `face_side_one_position_per_shot` | Face-side placement keeps one position from cut to cut and chooses a shot's blocks together | Caret |
 | `face_clear_recovery` | When a block fits neither pocket and its fallback would cover a face, take the clear spot nearest the speaker anywhere in the safe frame (`PlacementPlanner.face_clear_spot`) | Redline |
 | `portrait_person_rescue` | Portrait face-side search keeps the body clear and may use the full safe height | Sara, Glow Script, Swatch, Caret, Spotlight |
 | `reading_line_placement` | One centered reading line that moves only for verified conflicts (`plan_reading_line`) | Sara Classic, Spotlight Classic, Ezra, Glow Script, Pastor, Overdrive, behind-the-person experiments |
@@ -68,6 +69,19 @@ unclear direction chooses the side with more horizontal space. A fixed eye-to-ch
 blocks grow around it. Only cuts, face-center moves greater than 12% of the
 frame, or an opposite-facing majority held for two consecutive captions release
 the axis, at block boundaries.
+With `face_side_one_position_per_shot` (Caret) only a cut releases the
+position: a face that moves or turns does not, and the shot's first visible
+face anchors blocks spoken before it appears or while it is hidden. A shot that
+one side holds uses it throughout. Blocks beside the face share one top edge for
+the shot. Otherwise each block may take either side or the lower line, and the
+shot's choice covers the fewest conflicts, then takes a move only for at least
+`STEADY_MOVE_WORTH` (3) more blocks beside the face (`_steady_shot`). The lower
+line is one top edge for the whole video, set so its tallest block ends at 88%
+of the height (`STEADY_LOWER_BOTTOM`), so first rows never shift with row count
+or descenders. A block leaves it only for a face or for text that must never be
+covered (hard occupancy); faint text does not move it, since a small dodge reads
+as shivering (`_steady_lower`). A block over faint text, or with no clear edge,
+stays on the line, marked degraded.
 A block never moves during its display. Complete blocks fit before placement,
 retaining at least 55% of authored role scale (Redline instead keeps its
 [ordinary-word floor](TEMPLATES.md#redline-production-typography-placement-and-focus)) and a nominal minimum of 4.5% of
