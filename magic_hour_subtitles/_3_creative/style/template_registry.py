@@ -66,9 +66,12 @@ class CaptionTemplateSpec:
     # (PipelineConfig.face_side_policy "classic"); otherwise it is the
     # template's only placement.
     face_side_placement: bool = False
-    # Face-side placement keeps one position from one cut to the next instead
-    # of fitting blocks on their own or following a face that moves or turns.
-    face_side_one_position_per_shot: bool = False
+    # Face-side shot hold, so captions do not follow a face that moves or turns
+    # inside a shot: "steady" (Caret: a shot's blocks are chosen together and
+    # move only when clearly worth it) or "fixed" (Spotlight: one position per
+    # shot, clear of all its faces). None fits blocks on their own
+    # (PlacementPlanner shot_hold).
+    face_side_shot_hold: str | None = None
     # Clear space face-side placement keeps around faces, as a share of the
     # frame's shorter side.
     face_side_gap_ratio: float = .025
@@ -561,7 +564,7 @@ TEMPLATE_CATALOG["caret"] = replace(
     # the scene, else gold; no character colours (Rahul 2026-11-26).
     emphasis_threshold=11., scene_accent=True, scene_accent_variety=True,
     face_side_placement=True, portrait_person_rescue=True,
-    face_side_one_position_per_shot=True,
+    face_side_shot_hold="steady",
     # A fixed line box: the baseline sits at one depth whatever letters a row
     # has, so captions placed at one top edge never shift (ink stacking moved
     # rows without tall letters up to 9 px). 1.08 em keeps the row spacing.
@@ -574,11 +577,13 @@ TEMPLATE_CATALOG["caret"] = replace(
 # Original design: the market's most used caption style (word-by-word bold
 # sans with the spoken word highlighted). The whole block sits beside the
 # speaker's face (shared face-side policy, as Sara, Swatch and Caret) and a
-# violet pill moves behind each word as it is spoken (style.karaoke_pill).
+# pill moves behind each word as it is spoken (style.karaoke_pill).
 # --face-side-policy classic keeps the lower reading line.
 TEMPLATE_CATALOG["spotlight"] = replace(
     TEMPLATE_CATALOG["normal-subtitle"], template_id="spotlight",
-    preset=CAPTION_STYLE_PRESETS[CaptionStylePresetName.SPOTLIGHT], label="Spotlight", version=2, listed=True,
+    # Revision 3 (Rahul, 2026-11-26): one position per shot, and the pill takes
+    # the speaker's or shot's colour as Sara and Pastor do; violet is the fallback.
+    preset=CAPTION_STYLE_PRESETS[CaptionStylePresetName.SPOTLIGHT], label="Spotlight", version=3, listed=True,
     max_lines=2, default_placement=PlacementPolicyType.MIDDLE_CENTER_SAFE,
     preferred_regions=("middle-center", "bottom-center"),
     # Short blocks keep one size. Revision 2: rows wrap at 68% of the width, inside
@@ -589,7 +594,8 @@ TEMPLATE_CATALOG["spotlight"] = replace(
     # Room between words for the pill's padding on both sides.
     composition=CaptionCompositionPolicy(word_spacing_multiplier=1.6),
     reading_line_placement=True, reading_line_anchor=("center", .70), hold_gap_seconds=.6,
-    face_side_placement=True, portrait_person_rescue=True,
+    face_side_placement=True, portrait_person_rescue=True, face_side_shot_hold="fixed",
+    scene_accent=True, character_colors=True,
     emphasis_threshold=float("inf"), bright_backdrop_shadow=True, frame_exact_export=True,
     karaoke_pill=KaraokePill("#7C4DFF"))
 

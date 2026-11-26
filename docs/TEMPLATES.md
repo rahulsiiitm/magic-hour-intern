@@ -22,7 +22,7 @@ language model designs captions. See
 | `horizon` | VEED pale-yellow serif recreation: each group's first word or two in big Gloock hanging from the picture's top edge (into the letterbox bar above it) behind the people in the shot, the rest in small Gloock centred under the picture | Final (Rahul's lineup, 2026-11-06); founder review against the VEED export pending |
 | `swatch` | Original design: ransom-note letters, each cut from a different magazine (mixed faces, cases and paper scraps), centred rows beside the face; looks `magazine` (default), `chaotic`, `swatch-colours` | Final: revision 2 ransom-note letters (founder 2026-11-11; Rahul picked the "magazine" mockup) |
 | `caret` | VEED typing recreation: Normal's sizes in Bricolage Grotesque, placed beside the face like Sara, typing on letter by letter with no bar (revision 2), word weights alternating | Final (Rahul, 2026-11-10); revision 2 removes VEED's moving bar (founder 2026-11-11: too distracting) |
-| `spotlight` | Karaoke pill: up to three Montserrat ExtraBold capitals beside the speaker's face, the whole block shown with a violet pill behind the spoken word | Final (Rahul, 2026-11-14); revision 2 (2026-11-15) wraps rows inside the portrait inset and raises landscape text; founder review pending |
+| `spotlight` | Karaoke pill: up to three Montserrat ExtraBold capitals beside the speaker's face, the whole block shown with a pill behind the spoken word, in the speaker's or shot's colour (violet fallback) | Final (Rahul, 2026-11-14); revision 2 (2026-11-15) wraps rows inside the portrait inset and raises landscape text; revision 3 (2026-11-26) holds one position per shot and colours the pill; founder review pending |
 | `eclipse` | Fan-edit recreation: small white condensed capitals low on the frame; only short phrases become huge white capitals across the speaker's forehead, words grey until spoken | Draft: founder review against the reference pending |
 
 Status vocabulary: **stable** describes the established conventional mode;
@@ -1449,7 +1449,7 @@ own line sits under a letterboxed picture; that position is not recreated.
   (`scene_accent`, `scene_accent_variety`). `character_colors` is off: on a
   real vlog the cartoon skin-colour rule read the speaker's skin as purple. On
   that clip 132 of 197 captions had an accent: 116 gold, 15 orange, 1 blue.
-- One position per shot (2026-11-26, `face_side_one_position_per_shot`): only
+- One position per shot (2026-11-26, `face_side_shot_hold="steady"`): only
   a cut releases the held face position. When no single side holds every block
   of a shot, the blocks are chosen together
   ([placement](PLACEMENT.md#face-side-placement)).
@@ -1481,13 +1481,24 @@ Hormozi families; OpusClip's 2026 clip study). Spec `spotlight`; preset
   about 0.77). A single word too long for the column, such as "CONNOTATION?",
   is still scaled down to fit.
 - Placement: the shared face-side policy (`face_side_placement`,
-  `portrait_person_rescue`, as Sara, Swatch and Caret) puts each block beside
-  the speaker's face and keeps the body clear in portrait. `--face-side-policy
-  classic` keeps a reading line centred at 70% of the height, moved only for
-  verified face or occupancy conflicts.
+  `portrait_person_rescue`, as Sara, Swatch and Caret) puts the text beside
+  the speaker's face and keeps the body clear in portrait. Revision 3 holds
+  one position per shot (`face_side_shot_hold="fixed"`,
+  [shot hold](PLACEMENT.md#shot-hold)), so captions move only at cuts.
+  `--face-side-policy classic` keeps a reading line centred at 70% of the
+  height, moved only for verified face or occupancy conflicts.
+- Pill colour (revision 3): Sara's and Pastor's
+  [character and scene accent](#sara) colours the pill: the speaking
+  character, else the shot's background or colour; the violet `#7C4DFF` is the
+  fallback. One colour holds per shot, the one most of its blocks chose,
+  because here every block is coloured. A light colour is deepened in its own
+  hue until the white word reads at 3.5:1. A colour that would vanish into the
+  picture behind the captions (CIE76 under 35 from the shot's caption band,
+  such as pink on a red screen) gives way to the violet when that stands out
+  more. A highlight colour override replaces all of this.
 - Karaoke: each block shows whole from its start. At each word's aligned
-  start a rounded pill (`#7C4DFF`, 0.18 em corners) moves behind it and the
-  word turns white on it. The pill spans the word's ink plus 0.16 em each side
+  start a rounded pill (0.18 em corners) moves behind it and the word turns
+  white on it. The pill spans the word's ink plus 0.16 em each side
   and the font's cap height plus 0.16 em above and below, so it keeps one
   height along a line. Words sit 1.6x the normal space apart to leave room
   for the padding. No pill before the block's first word is spoken.

@@ -154,8 +154,8 @@ def test_variety_is_off_by_default_and_only_sara_and_caret_use_it():
     assert {k for k, v in TEMPLATE_CATALOG.items() if v.scene_accent_variety} == {'sara', 'caret'}
 
 
-def test_sara_pastor_and_redline_use_scene_accent_and_character_colors():
-    used = {'sara', 'pastor', 'redline_kinetic'}
+def test_which_templates_use_scene_accent_and_character_colors():
+    used = {'sara', 'pastor', 'redline_kinetic', 'spotlight'}
     # Caret takes scene colours too, without character colours.
     assert {k for k, v in TEMPLATE_CATALOG.items() if v.scene_accent} == used | {'caret'}
     assert {k for k, v in TEMPLATE_CATALOG.items() if v.character_colors} == used

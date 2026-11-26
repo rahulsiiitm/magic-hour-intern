@@ -259,10 +259,10 @@ def _held_planner(video, layout, **kwargs):
     from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
     from magic_hour_subtitles._3_creative.style.platform_presets import resolve_platform_safe_area
     return PlacementPlanner(video, layout, safe_area=resolve_platform_safe_area(None, video.width, video.height),
-                            one_position_per_shot=True, **kwargs)
+                            shot_hold="steady", **kwargs)
 
 
-def test_one_position_per_shot_takes_one_lower_line_when_a_middle_block_does_not_fit():
+def test_steady_shot_hold_takes_one_lower_line_when_a_middle_block_does_not_fit():
     _, video, _, layout, plans = fixture(VideoInfo(1920, 1080, 30, 10.))
     sizes = [(200, 100)] * len(plans)
     frames = _face_frames((.45, .2, .60, .45))
@@ -276,7 +276,7 @@ def test_one_position_per_shot_takes_one_lower_line_when_a_middle_block_does_not
     assert [(p.placement.width, p.placement.height) for p in result] == sizes
 
 
-def test_one_position_per_shot_leaves_the_side_once_rather_than_cover_something_lower():
+def test_steady_shot_hold_leaves_the_side_once_rather_than_cover_something_lower():
     from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
     _, video, _, layout, plans = fixture(VideoInfo(1920, 1080, 30, 10.))
     sizes = [(200, 100)] * len(plans)
@@ -293,7 +293,7 @@ def test_one_position_per_shot_leaves_the_side_once_rather_than_cover_something_
     assert len({(p.placement.x, p.placement.y) for p in result[:-1]}) == 1 and not any(p.degraded for p in result)
 
 
-def test_one_position_per_shot_starts_every_lower_caption_at_one_height_for_the_video():
+def test_steady_shot_hold_starts_every_lower_caption_at_one_height_for_the_video():
     _, video, _, layout, plans = fixture(VideoInfo(1920, 1080, 30, 10.))
     # Different heights (descenders, two rows) and two shots with no face.
     sizes = [(300 + 20 * i, (66, 74, 126)[i % 3]) for i in range(len(plans))]
@@ -304,7 +304,7 @@ def test_one_position_per_shot_starts_every_lower_caption_at_one_height_for_the_
     assert max(p.placement.y + p.placement.height for p in result) <= round(.88 * 1080)
 
 
-def test_one_position_per_shot_gives_blocks_beside_the_face_one_top_edge():
+def test_steady_shot_hold_gives_blocks_beside_the_face_one_top_edge():
     _, video, _, layout, plans = fixture(VideoInfo(1920, 1080, 30, 10.))
     sizes = [(200, (66, 74, 126)[i % 3]) for i in range(len(plans))]
     result = _held_planner(video, layout).plan_fixed_face_side(plans, _face_frames((.2, .2, .35, .45)), sizes)
@@ -312,7 +312,7 @@ def test_one_position_per_shot_gives_blocks_beside_the_face_one_top_edge():
     assert len({(p.placement.x, p.placement.y) for p in result}) == 1
 
 
-def test_one_position_per_shot_ignores_a_moving_face_until_a_cut():
+def test_steady_shot_hold_ignores_a_moving_face_until_a_cut():
     _, video, _, layout, plans = fixture(VideoInfo(1920, 1080, 30, 10.))
     sizes = [(200, 100)] * len(plans)
     # The face moves 20% of the frame half way through, with no cut.
@@ -325,7 +325,7 @@ def test_one_position_per_shot_ignores_a_moving_face_until_a_cut():
     assert len({p.placement.y for p in released}) == 2
 
 
-def test_one_position_per_shot_holds_a_face_that_appears_after_the_first_block():
+def test_steady_shot_hold_holds_a_face_that_appears_after_the_first_block():
     _, video, _, layout, plans = fixture(VideoInfo(1920, 1080, 30, 10.))
     later = [f if f.timestamp >= 1.5 else replace(f, face_directions=()) for f in _face_frames((.2, .2, .35, .45))]
     result = _held_planner(video, layout).plan_fixed_face_side(plans, later, [(200, 100)] * len(plans))

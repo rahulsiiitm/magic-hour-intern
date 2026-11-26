@@ -1040,9 +1040,11 @@ def _plan_and_approve_layout(run: _PipelineRun) -> None:
             run.states = apply_typing_reveal(run.states, run.resolved_style,
                                              run.template_selection.template.typing_reveal, run.video_info.fps)
         if run.template_selection is not None and run.template_selection.template.karaoke_pill:
-            from magic_hour_subtitles._3_creative.style.karaoke_pill import apply_karaoke_pill
-            run.states = apply_karaoke_pill(run.states, run.resolved_style,
-                                            run.template_selection.template.karaoke_pill)
+            from magic_hour_subtitles._3_creative.style.karaoke_pill import apply_karaoke_pill, shot_pill_colors
+            run.states = apply_karaoke_pill(
+                run.states, run.resolved_style, run.template_selection.template.karaoke_pill,
+                block_colors=shot_pill_colors(run.creative_diagnostics.get("scene_accent", ()),
+                                              run.template_selection.template.karaoke_pill.color))
         if config.caption_diagnostics:
             _print_layout_diagnostics(run)
     else:
@@ -1276,12 +1278,20 @@ def _resolve_caption_prominence(run: _PipelineRun) -> None:
         block_characters = [None] * len(plans)
         if template_selection.template.character_colors:
             block_characters = _resolve_block_characters(run, plans, shots, shot_frames, shot_analyses)
+        pill = template_selection.template.karaoke_pill
+        # A pill template colours its pill: no word carries the pill colour, so
+        # no word changes and only the per-block records are used.
         plans, accent_records = apply_scene_accents(
-            plans, shots, shot_frames, template_selection.template.preset.hero_color, shot_masks,
-            block_characters, vary_repeats=template_selection.template.scene_accent_variety,
+            plans, shots, shot_frames, pill.color if pill else template_selection.template.preset.hero_color,
+            shot_masks, block_characters, vary_repeats=template_selection.template.scene_accent_variety,
             shot_colors=template_selection.template.scene_accent_shot_colors,
             **({"band": template_selection.template.scene_accent_band}
                if template_selection.template.scene_accent_band else {}))
+        if pill:
+            from magic_hour_subtitles._3_creative.palette.scene_accent import CAPTION_BAND
+            from magic_hour_subtitles._3_creative.style.karaoke_pill import backdrop_color
+            accent_records = [dict(record, backdrop_color=backdrop_color(shot_frames[record["shot"]], CAPTION_BAND)
+                                   if record["shot"] is not None else None) for record in accent_records]
         run.creative_diagnostics["scene_accent"] = accent_records
     run.plans = plans
     run.creative_diagnostics["prominent_words"] = [
@@ -1513,8 +1523,8 @@ def _plan_legacy_placements(run: _PipelineRun) -> None:
             from magic_hour_subtitles._3_creative.style.platform_presets import resolve_platform_safe_area
             planner_kwargs["face_side_only"] = True
             planner_kwargs["face_clear_recovery"] = template.face_clear_recovery
+            planner_kwargs["shot_hold"] = template.face_side_shot_hold
             planner_kwargs["portrait_person_rescue"] = template.portrait_person_rescue
-            planner_kwargs["one_position_per_shot"] = template.face_side_one_position_per_shot
             planner_kwargs["face_side_gap_ratio"] = template.face_side_gap_ratio
             planner_kwargs["safe_area"] = resolve_platform_safe_area(
                 config.platform, video_info.width, video_info.height)
@@ -1949,7 +1959,8 @@ def _apply_cut_and_readability_safety(run: _PipelineRun) -> None:
 
     accent_records = run.creative_diagnostics.get("scene_accent")
     if (style_behavior.is_dynamic and analyses and accent_records and template_selection is not None
-            and template_selection.template.scene_accent_shot_colors and len(accent_records) == len(run.plans)):
+            and template_selection.template.scene_accent_shot_colors and len(accent_records) == len(run.plans)
+            and not template_selection.template.karaoke_pill):
         # The accent was chosen over a fixed caption band; re-check it where
         # the words actually landed and recolor only accent words.
         from bisect import bisect_right
