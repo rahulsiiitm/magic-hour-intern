@@ -1488,7 +1488,7 @@ Hormozi families; OpusClip's 2026 clip study). Spec `spotlight`; preset
   `--face-side-policy classic` keeps a reading line centred at 70% of the
   height, moved only for verified face or occupancy conflicts.
 - Pill colour (revision 3): Sara's and Pastor's
-  [character and scene accent](#sara) colours the pill: the speaking
+  [character and scene accent](#sara-tscaps-reference-recreation) colours the pill: the speaking
   character, else the shot's background or colour; the violet `#7C4DFF` is the
   fallback. One colour holds per shot, the one most of its blocks chose,
   because here every block is coloured. A light colour is deepened in its own
