@@ -181,6 +181,14 @@ with previous-text conditioning disabled, large-v3-turbo otherwise writes
 unpunctuated lower case, and caption chunking needs sentence punctuation. A
 caller prompt replaces it; the provenance fingerprint records the prompt used.
 
+Inside a recovery window, a primary word the recovery decode left out also
+stays when the VAD decode heard the same word within .35 s of it and nothing
+recovered overlaps or repeats it (`canonical_speech._merge_recovery_words`).
+Without this a short phrase both other decodes heard, in a pause too short to
+count as an omission, was deleted ("Step one," on an interview clip). The
+missed-speech recovery cannot see such a loss when the remaining gap is under
+its 1 s minimum.
+
 Whisper can split one written word into two tokens ("26" "%", "next" "-gen").
 `transcription._segment_words` joins the second to the first only when it has
 no leading space, starts within 50 ms (`CONTINUATION_MAX_GAP_SECONDS`) and is
