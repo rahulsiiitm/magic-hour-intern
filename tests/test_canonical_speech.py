@@ -747,3 +747,29 @@ def test_speech_the_decoder_skipped_mid_clip_is_recovered(tmp_path):
     for model, words in (run(skipped, language='hi'),
                          run(skipped, speech_timing=False, vad_parameters={'speech_pad_ms': 30})):
         assert words == kept and model.transcribe.call_count == 1
+
+
+def test_a_short_phrase_both_decodes_heard_survives_a_recovery_that_skipped_it():
+    # An interview clip: the first and VAD decodes both heard "Step one,"; the
+    # recovery decode skipped it, in a pause too short to count as an omission.
+    def words(*rows):
+        return [_word(t, a, b) for t, a, b in rows]
+
+    primary = words(('as', 57.6, 57.74), ('well.', 57.74, 57.9), ('Step', 58.12, 58.26), ('one,', 58.26, 58.6),
+                    ('making', 59.04, 59.66), ('the', 59.66, 59.86), ('glass', 59.86, 60.34))
+    seen_again = words(('as', 57.6, 57.74), ('well.', 57.74, 57.9), ('Step', 58.12, 58.26), ('one,', 58.26, 58.6),
+                       ('making', 59.29, 59.67), ('the', 59.67, 59.87), ('glass', 59.87, 60.34))
+    recovery = words(('as', 57.6, 57.74), ('well', 57.74, 57.9), ('making', 59.29, 59.67),
+                     ('the', 59.67, 59.87), ('glass', 59.87, 60.34))
+
+    def merged(second_view):
+        return [w.text for w in _merge_recovery_words(primary, second_view, recovery, windows=((30., 60.),))]
+
+    assert merged(seen_again) == ['as', 'well.', 'Step', 'one,', 'making', 'the', 'glass']
+    # One decode alone is not enough, nor the same word heard at another time.
+    assert merged([]) == ['as', 'well.', 'making', 'the', 'glass']
+    assert merged(words(('Step', 52., 52.2), ('one,', 52.2, 52.4))) == ['as', 'well.', 'making', 'the', 'glass']
+    # Where the recovery heard something else there, it still wins.
+    other = [*recovery[:2], *words(('Stir', 58.1, 58.6)), *recovery[2:]]
+    result = _merge_recovery_words(primary, seen_again, other, windows=((30., 60.),))
+    assert [w.text for w in result] == ['as', 'well.', 'Stir', 'making', 'the', 'glass']

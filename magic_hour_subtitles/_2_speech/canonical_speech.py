@@ -228,6 +228,10 @@ def _merge_recovery_words(primary: list[Word], corroboration: list[Word],
     between recovered words is in a recovery omission and stays too: sung
     lyrics with no punctuation or pause form one long phrase, and the recovery
     decoder can skip half a minute of it (Kaiju No. 8 ending, 29.8-61.5 s).
+    So does a shorter omission's word that both the primary and the VAD decode
+    heard at the same time ("Step one," before "making the glass cold"): two
+    views of it outweigh the recovery decoder saying nothing there. A copy the
+    recovery placed just beside it is not repeated.
     A recovered word that is the primary's word at the same occurrence keeps
     the primary's punctuation and case: the recovery decode is unpunctuated,
     and sentence and clause boundaries drive caption grouping.
@@ -241,6 +245,9 @@ def _merge_recovery_words(primary: list[Word], corroboration: list[Word],
 
     def looped(word: Word) -> bool:
         return any(start < word.end and end > word.start for start, end in rejected_spans)
+
+    def same_occurrence(word: Word, others: list[Word], within: float) -> bool:
+        return any(token(word) == token(o) and abs(o.start - word.start) <= within for o in others)
 
     primary = [w for w in primary if not looped(w)]
     corroboration = [w for w in corroboration if not looped(w)]
@@ -267,7 +274,9 @@ def _merge_recovery_words(primary: list[Word], corroboration: list[Word],
             unheard = [w for w in utterance
                        if not any(r.start < w.end and r.end > w.start for r in result)
                        and (not any(start <= w.start < end for start, end in windows)
-                            or _in_omission(w, result))]
+                            or _in_omission(w, result)
+                            or (same_occurrence(w, corroboration, .35)
+                                and not same_occurrence(w, result, .6)))]
             result.extend(unheard)
     return sorted(result, key=lambda w: w.start)
 
