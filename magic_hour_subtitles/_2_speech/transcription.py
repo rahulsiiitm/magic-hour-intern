@@ -94,6 +94,10 @@ class TranscriptionResult:
     rejected_loops: tuple[tuple[float, float, str], ...] = ()
     # Language the decoder actually used (detected when AUTO_LANGUAGE was asked).
     language: str | None = None
+    # Recovery-only words heard by a later restart inside a rejected loop's
+    # span. Kept apart from ``words`` because the span still suppresses every
+    # decode's words, and these replace what it removed.
+    redecoded_words: tuple[Word, ...] = ()
 
 
 def transcribe(
@@ -452,7 +456,7 @@ def recover_uncertain_windows(
 
     model = _load_model(CACHED_RECOVERY_MODEL, "cpu", "int8", local_files_only=True)
     audio = decode_audio(str(audio_path), sampling_rate=16000)
-    words, evidence, loops = [], [], []
+    words, evidence, loops, redecoded = [], [], [], []
     for start, end in windows:
         segments, _ = model.transcribe(audio[round(start * 16000):round(end * 16000)],
             language=language, word_timestamps=True, vad_filter=False,
@@ -476,8 +480,62 @@ def recover_uncertain_windows(
             utterance, looped = split_repetition_loops(utterance, primary_words=primary_words)
             words.extend(utterance)
             loops.extend(looped)
+            for loop_start, loop_end, _text in looped:
+                if loop_end - loop_start >= LOOP_RETRY_MIN_SECONDS:
+                    redecoded.extend(_redecode_after_loop(
+                        model, audio, loop_start, loop_end, end, language=language,
+                        primary_words=primary_words, evidence=evidence))
     return TranscriptionResult(tuple(words), "faster-whisper", _package_version("faster-whisper"),
-                               CACHED_RECOVERY_MODEL, "cpu", "int8", None, tuple(evidence), tuple(loops))
+                               CACHED_RECOVERY_MODEL, "cpu", "int8", None, tuple(evidence), tuple(loops),
+                               redecoded_words=tuple(redecoded))
+
+
+# A loop this long hides whatever is said after the sound that started it: on a
+# comedy short, shouting at the start of a 30 s block filled 20.8 s with one
+# word and the closing lines were in no decode. Decoding again from later
+# fixed points heard them. Temperature stays 0, so a re-render gets the same
+# words.
+LOOP_RETRY_MIN_SECONDS = 10.
+LOOP_RETRY_STEP_SECONDS = 5.
+LOOP_RETRY_MIN_TAIL_SECONDS = 3.
+# Whisper's own low-confidence limit. The stricter OPENING_MIN_LOGPROB would
+# drop the real closing line above (-0.68), while its loop scored -0.1.
+LOOP_RETRY_MIN_LOGPROB = -1.
+
+
+def _redecode_after_loop(
+    model: Any, audio: Any, loop_start: float, loop_end: float, window_end: float, *,
+    language: str, primary_words: Sequence[Word], evidence: list,
+) -> list[Word]:
+    """Words inside a rejected loop's span from the first later restart that does not loop.
+
+    A restart whose decode repeats itself anywhere (a rejected run, or a segment
+    over RECOVERED_MAX_COMPRESSION_RATIO) is discarded whole and the next one is
+    tried. If every restart repeats itself, nothing is added.
+    """
+    restart = loop_start + LOOP_RETRY_STEP_SECONDS
+    while restart <= loop_end - LOOP_RETRY_MIN_TAIL_SECONDS:
+        segments, _ = model.transcribe(audio[round(restart * 16000):round(window_end * 16000)],
+            language=language, word_timestamps=True, vad_filter=False,
+            condition_on_previous_text=False, beam_size=5, temperature=0.)
+        found, seen, repeated = [], [], False
+        for segment in segments:
+            if float(getattr(segment, "compression_ratio", 0.)) > RECOVERED_MAX_COMPRESSION_RATIO:
+                repeated = True
+                break
+            if float(getattr(segment, "avg_logprob", 0.)) < LOOP_RETRY_MIN_LOGPROB:
+                continue
+            heard, looped = split_repetition_loops(
+                _segment_words([segment], offset=restart, evidence=seen), primary_words=primary_words)
+            if looped:
+                repeated = True
+                break
+            found.extend(heard)
+        if not repeated:
+            evidence.extend(seen)
+            return [word for word in found if loop_start <= word.start < loop_end]
+        restart += LOOP_RETRY_STEP_SECONDS
+    return []
 
 
 # Whisper without VAD or temperature fallback can lock into repeating one token

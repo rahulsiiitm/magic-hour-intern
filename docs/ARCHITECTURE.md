@@ -236,6 +236,13 @@ does not also repeat that token at least four times at the same occurrence
 (350 ms timing tolerance). Agreed repetitions stay. Rejected runs are recorded
 in rejected words; only individual primary/VAD words intersecting their time
 intervals are suppressed, preserving the rest of each phrase.
+A rejected run of 10 s or more is decoded again from fixed later points, 5 s
+apart, at temperature 0 (`transcription._redecode_after_loop`): shouting at the
+start of a window can hold the decoder in one word over later dialogue (a comedy
+short lost its closing lines this way, 2026-11-26). The first restart that does
+not repeat itself supplies the words inside the rejected span
+(`redecoded_words`); segments under -1.0 average log probability are dropped,
+and when every restart repeats itself nothing is added.
 Stretched
 decoder words receive a contextual timing check; matching crops may refine
 timestamps but cannot introduce transcript tokens. The original audio remains

@@ -528,6 +528,9 @@ def build_canonical_speech_plan(
                         [w for w in recovery.words if in_window(w)],
                         tuple((start, end) for start, end, _text in loops),
                         windows=recovery_windows)
+                    # Heard inside a rejected loop's span, where the merge keeps nothing.
+                    recovered = sorted([*recovered, *(w for w in recovery.redecoded_words if in_window(w))],
+                                       key=lambda w: w.start)
                     words = align_words_fn(alignment_audio_path, normalize_numeric_words(recovered), language=language)
                     transcription = recovery
                     alignment_state = "recovered"
