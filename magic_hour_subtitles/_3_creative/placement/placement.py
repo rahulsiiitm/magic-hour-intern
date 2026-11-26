@@ -277,6 +277,13 @@ def movement_penalty(
     return min(1.0, distance / max(1.0, hypot(video.width, video.height)))
 
 
+# One position per shot: how many more blocks beside the face one move must
+# bring. A side visit in the middle of a shot is two moves.
+STEADY_MOVE_WORTH = 3
+# One position per shot: the video's one lower line ends its tallest block here.
+STEADY_LOWER_BOTTOM = .88
+
+
 class PlacementPlanner:
     """Choose one stable measured position for every caption."""
 
@@ -306,6 +313,7 @@ class PlacementPlanner:
         font_size: int | None = None,
         portrait_person_rescue: bool = False,
         person_head_avoidance: bool = False,
+        one_position_per_shot: bool = False,
     ) -> None:
         if motion_padding is not None and not face_side_only:
             raise ValueError("Motion reservation is only implemented for face-side placement")
@@ -326,6 +334,8 @@ class PlacementPlanner:
         # Portrait only: an unverified face-side block may search the full safe
         # height (above heads too) and prefers lines clear of person bodies.
         self.portrait_person_rescue = portrait_person_rescue and video.height > video.width
+        # Face-side only: one position from one cut to the next.
+        self.one_position_per_shot = one_position_per_shot
         # Any orientation: person-mask heads without a verified face (masked,
         # helmeted, dark-silhouette people) block text like faces do.
         self.person_head_avoidance = person_head_avoidance
@@ -463,6 +473,10 @@ class PlacementPlanner:
             else:
                 pending_side, pending_count = None, 0
             turned = pending_count >= 2
+            if self.one_position_per_shot:
+                # Only a cut releases the position; every face in the shot
+                # still has to stay clear of it.
+                moved = turned = False
             reset = not contexts or cut or moved or turned
             reason = ('initial-face-side' if not contexts else 'scene-cut' if cut else
                       'large-face-move' if moved else 'face-turn' if turned else 'stable-face-side')
@@ -488,6 +502,14 @@ class PlacementPlanner:
             group = [c for c in contexts if c['epoch'] == group_id]
             boxes = [d.box for c in group for f in c['frames'] for d in f.face_directions if d.confidence >= .7]
             first = group[0]
+            if self.one_position_per_shot:
+                # The shot's first visible face anchors every block in it,
+                # including blocks spoken before or while it is hidden.
+                first = next((c for c in group if c['side'] and c['line'] is not None), first)
+                if first['side'] and first['line'] is not None:
+                    for c in group:
+                        c.update(side=first['side'], line=first['line'], face_reliable=True,
+                                 reference_center=first['reference_center'])
             # The held face defines the inner edge, not a second person on
             # the far side of the frame. Reuse the tracking epoch's movement
             # tolerance; every confident face remains a collision exclusion.
@@ -575,8 +597,9 @@ class PlacementPlanner:
         x = (round(cx-width/2) if fallback else
              # Round away from the face so pixel snapping never steps into its margin.
              int(np.ceil(cx-width/2)) if context['side'] == 'right' else int(np.floor(cx-width/2)))
+        y = context.get('hold_top') if not fallback else None
         p = Placement('bottom-center' if fallback else 'FACE_'+context['side'].upper(),
-                      x, round(cy-height/2), width, height, 'center')
+                      x, round(cy-height/2) if y is None else y, width, height, 'center')
         self.face_side_rejection = self._face_side_violation(context, p, bounds_only=degraded)
         return None if self.face_side_rejection else p
 
@@ -613,11 +636,12 @@ class PlacementPlanner:
                 return p
         return None
 
-    def _face_side_violation(self, context, p, *, bounds_only=False):
+    def _face_side_violation(self, context, p, *, bounds_only=False, faint_text_ok=False):
         """The first failed safety check for ``p`` over a context, or None.
 
         Safe bounds, then confident-face clearance, then occupancy (cards,
         logos, burned-in text) over the context's visible interval.
+        ``faint_text_ok`` fails only for text that must never be covered.
         """
         width, height = p.width, p.height
         if (p.x < context['safe_left'] or p.x+width > context['safe_right'] or
@@ -640,7 +664,8 @@ class PlacementPlanner:
             gap = READING_LINE_OCCUPANCY_CLEARANCE
             rect = (p.x/self.video.width-gap, p.y/self.video.height-gap,
                     (p.x+width)/self.video.width+gap, (p.y+height)/self.video.height+gap)
-            if evaluate_candidate(rect,context['start'],context['end'],self.occupancy_track).verdict in ('hard_excluded','costly'):
+            if evaluate_candidate(rect,context['start'],context['end'],self.occupancy_track).verdict in (
+                    ('hard_excluded',) if faint_text_ok else ('hard_excluded','costly')):
                 return 'occupancy'
         return None
 
@@ -813,10 +838,116 @@ class PlacementPlanner:
         finally:
             self.occupancy_track = track
 
+    def _steady_lower(self, group, sizes, home):
+        """Lower-line positions for a shot: (placement, verified, note) per block.
+
+        Every block starts at ``home``, the video's one lower top edge, so the
+        first row sits at one height. A block leaves it only for a face or text
+        that must not be covered, for the edge clear for most such blocks in a
+        row, nearest home. Faint text never moves it (a small dodge reads as
+        shivering); such a block, or one with no clear edge, stays home,
+        unverified.
+        """
+        low, high = group[0]['emergency_band']
+        cx = (group[0]['safe_left']+group[0]['safe_right'])/2
+        step = max(2, round(.01*self.video.height))
+        edges = sorted(set(range(int(np.ceil(low)), int(high)+1, step)) - {home},
+                       key=lambda y: (abs(y-home), y))
+
+        def at(k, top):
+            width, height = sizes[k]
+            return Placement('bottom-center', round(cx-width/2), top, width, height, 'center')
+
+        with self._without_background_planes():
+            def clear(k, top, bodies=True):
+                p = at(k, top)
+                return (self._face_side_violation(group[k], p) is None
+                        and not (bodies and self._person_covered([group[k]], p)))
+            def stays(k):
+                return (self._face_side_violation(group[k], at(k, home), faint_text_ok=True) is None
+                        and not self._person_covered([group[k]], at(k, home)))
+            out, k = [], 0
+            while k < len(group):
+                if clear(k, home):
+                    out.append((at(k, home), True, 'lower-line'))
+                    k += 1
+                    continue
+                if stays(k):
+                    out.append((at(k, home), False, 'lower-line;over-faint-text'))
+                    k += 1
+                    continue
+                best = None
+                # Portrait first looks for an edge clear of bodies too.
+                for bodies in ((True, False) if self.portrait_person_rescue else (False,)):
+                    for top in edges:
+                        if top < low or top+sizes[k][1] > high or not clear(k, top, bodies):
+                            continue
+                        last = k
+                        while (last+1 < len(group) and not clear(last+1, home) and not stays(last+1)
+                               and top+sizes[last+1][1] <= high and clear(last+1, top, bodies)):
+                            last += 1
+                        if best is None or last > best[1]:
+                            best = (top, last)
+                    if best:
+                        break
+                if best is None:
+                    p = at(k, home)
+                    out.append((p, False, f"lower-line;unverified:{self._face_side_violation(group[k], p)}"
+                                          f"@{p.x},{p.y},{p.width}x{p.height}"))
+                    k += 1
+                    continue
+                top, last = best
+                out += [(at(m, top), True, f"lower-line-moved:dy={top-home}") for m in range(k, last+1)]
+                k = last+1
+        return out
+
+    def _steady_shot(self, group, sizes, home):
+        """Positions for a shot that no single side holds: (side, placement, verified, note) per block.
+
+        Every block may sit on the facing side, the opposite side or the lower
+        line. Over the whole shot the choice covers the fewest conflicts, then
+        trades moves against blocks left on the lower line: a move is taken
+        only for at least ``STEADY_MOVE_WORTH`` more blocks beside the face.
+        """
+        options = []
+        for k, (c, size) in enumerate(zip(group, sizes)):
+            block = {}
+            for which in ('facing', 'opposite'):
+                if self.fixed_face_side_fits([c], size, which):
+                    with self._without_background_planes():
+                        p = self.face_side_candidate(self.face_side_group([c], which)[0], size)
+                    block[which] = (which, p, True, None)
+            options.append(block)
+        for block, (p, verified, note) in zip(options, self._steady_lower(group, sizes, home)):
+            block['lower'] = (None, p, verified, note)
+
+        def moved(a, b):
+            if a[0] != b[0]:
+                return True
+            return a[0] is None and a[1].y != b[1].y
+
+        def score(total, previous, choice):
+            conflicts, weighed, moves = total
+            move = previous is not None and moved(previous, choice)
+            return (conflicts + (not choice[2]),
+                    weighed + STEADY_MOVE_WORTH * move + (choice[0] is None), moves + move)
+
+        # Cheapest way to end on each option, block by block.
+        best = {name: (score((0, 0, 0), None, choice), (choice,)) for name, choice in options[0].items()}
+        for block in options[1:]:
+            step = {}
+            for name, choice in block.items():
+                step[name] = min(((score(total, path[-1], choice), path + (choice,))
+                                  for total, path in best.values()), key=lambda ranked: ranked[0])
+            best = step
+        return list(min(best.values(), key=lambda s: s[0])[1])
+
     def plan_fixed_face_side(self, captions, analyses, sizes):
         """Fixed-composition tracking with a held face envelope per epoch.
 
         Reserve the largest measured block, then translate each original size.
+        With ``one_position_per_shot`` an epoch is a whole shot and its blocks
+        are chosen together (``_steady_shot``) rather than one by one.
         Never invoke a typography fitter or clamp a block's dimensions. An
         Prefer a shared side, then fit each block independently when an oversized
         neighbour prevents it. Try facing and opposite pockets before a verified
@@ -826,13 +957,25 @@ class PlacementPlanner:
             raise ValueError('Every caption must have one measured bounding box.')
         epochs = self.fixed_face_side_epochs(captions, analyses)
         result = [None] * len(captions)
+        home = None
+        if self.one_position_per_shot and sizes:
+            # One lower top edge for the whole video; the tallest block fits it.
+            home = (min([round(STEADY_LOWER_BOTTOM*self.video.height)]
+                        + [c['safe_bottom'] for _, group in epochs for c in group])
+                    - max(height for _, height in sizes))
         for indices, group in epochs:
             maximum = (max(sizes[i][0] for i in indices), max(sizes[i][1] for i in indices))
+            if self.one_position_per_shot:
+                for c in group:
+                    if c['line'] is not None:
+                        c['hold_top'] = round(c['line'] - maximum[1]/2)
             which = next((w for w in ('facing', 'opposite') if self.fixed_face_side_fits(group, maximum, w)), None)
             if which:
                 sided, verified, note = self.face_side_group(group, which), True, None
             else:
-                fallback, verified, note = self.fixed_face_side_fallback(group, maximum)
+                # A steady shot has its own lower line (_steady_lower).
+                fallback, verified, note = ((None, True, None) if self.one_position_per_shot else
+                                            self.fixed_face_side_fallback(group, maximum))
                 base = ('ambiguous-speaker' if any(c['speaker_ambiguous'] for c in group) else
                         'no-reliable-face' if not all(c['face_reliable'] for c in group) else
                         'epoch-composition-does-not-fit-beside-face')
@@ -840,12 +983,16 @@ class PlacementPlanner:
                 # the shared line wherever consecutive blocks allow it.
                 runs = None if verified else self.fixed_face_side_runs(
                     group, [sizes[i] for i in indices], fallback.y+maximum[1]/2)
+            steady = (self._steady_shot(group, [sizes[i] for i in indices], home)
+                      if self.one_position_per_shot and not which else None)
             with self._without_background_planes():
                 for k,(i,c) in enumerate(zip(indices,group)):
                     block_verified, block_note = verified, note
                     block_which = which or next((w for w in ('facing', 'opposite')
                         if self.fixed_face_side_fits([c], sizes[i], w)), None)
-                    if block_which:
+                    if steady:
+                        block_which, p, block_verified, block_note = steady[k]
+                    elif block_which:
                         block_context = self.face_side_group([c], block_which)[0]
                         p = self.face_side_candidate(block_context, sizes[i])
                         block_verified, block_note = True, None

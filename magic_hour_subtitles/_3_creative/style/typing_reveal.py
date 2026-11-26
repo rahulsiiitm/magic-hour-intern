@@ -4,6 +4,8 @@ A template opts in with ``CaptionTemplateSpec.typing_reveal``. Placement, line
 breaks and block timing stay the layout's; this pass rebuilds each block's
 states so that its letters appear in speech order. Each word's letters are
 spread over its spoken time and the newest letter fades in over one frame.
+A word that would leave the finished caption less than
+``finished_hold_seconds`` on screen types faster, never before it is spoken.
 Words alternate between the preset's font and ``bold_font_key``. VEED's grey
 bar behind the newest letter was removed after founder review (2026-11-11:
 too distracting); saved plans that sealed it still replay it.
@@ -15,6 +17,7 @@ Measured frame by frame on a VEED export of
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
+from math import floor
 
 from magic_hour_subtitles.core.models import StyleConfig, SubtitleState
 
@@ -23,6 +26,10 @@ from magic_hour_subtitles.core.models import StyleConfig, SubtitleState
 class TypingReveal:
     bold_font_key: str
     fade_opacity: float = .5  # the newest letter's opacity on its first frame
+    # How long the finished caption should stay before it leaves, and the most
+    # letters a frame that faster typing may land to get there.
+    finished_hold_seconds: float = .25
+    max_letters_per_frame: int = 3
 
 
 @dataclass(frozen=True)
@@ -79,8 +86,16 @@ def _weighted_words(words, style, typing):
                     visible_characters=None) for w in spoken]
 
 
-def _letters(words, block_start, frame):
-    """Each letter's landing time: a word's letters spread over its spoken time, on the frame grid."""
+def _letters(words, block_start, block_end, typing, frame):
+    """Each letter's landing time: a word's letters spread over its spoken time, on the frame grid.
+
+    Letters that would land too late for the finished hold land sooner, at most
+    ``max_letters_per_frame`` a frame and never before their word starts; none
+    lands after the block's last frame.
+    """
+    # The last letter fades for one frame before the caption is whole.
+    latest_landing = block_end - typing.finished_hold_seconds - frame
+    last_frame = floor((block_end - frame) / frame + 1e-6) * frame
     letters = []
     for i, word in enumerate(words):
         start = max(block_start, word.aligned_start)
@@ -88,7 +103,11 @@ def _letters(words, block_start, frame):
         if i + 1 < len(words):
             end = min(end, max(start + frame, words[i + 1].aligned_start))
         step = (end - start) / len(word.text)
-        letters += [_Letter(round((start + k * step) / frame) * frame, i, k + 1) for k in range(len(word.text))]
+        gaps = len(word.text) - 1
+        if gaps and start + gaps * step > latest_landing:
+            step = min(step, max(frame / typing.max_letters_per_frame, (latest_landing - start) / gaps))
+        letters += [_Letter(min(round((start + k * step) / frame) * frame, last_frame), i, k + 1)
+                    for k in range(len(word.text))]
     latest = {}
     for letter in letters:  # letters landing on one frame show together
         latest[(letter.word, letter.time)] = letter
@@ -99,7 +118,7 @@ def _typed_block(shown, style, typing, frame):
     base = max(shown, key=lambda s: len(s.rendered_words))
     start, end = min(s.start for s in shown), max(s.end for s in shown)
     words = _weighted_words(base.rendered_words, style, typing)
-    letters = _letters(words, start, frame)
+    letters = _letters(words, start, end, typing, frame)
     cuts = {start, end}
     for letter in letters:
         cuts |= {letter.time, letter.time + frame}
@@ -112,7 +131,8 @@ def _typed_block(shown, style, typing, frame):
         if not landed:
             continue
         newest = landed[-1]
-        fading = a < newest.time + frame - 1e-6
+        # No fade when the caption would leave with it: its last frame is solid.
+        fading = a < newest.time + frame - 1e-6 and newest.time + frame < end - 1e-6
         rendered = []
         counts = {}
         for letter in landed:

@@ -174,7 +174,11 @@ the recovery's own phrasing, so the two decodes never interleave.
 A complementary VAD pass can refine an omitted utterance when the unfiltered
 primary decode agrees on at least three words and half its tokens at the same
 time. VAD-only utterances are not added. Competing decodes at the same occurrence
-retain recovery authority. Recovered words that are the primary's word at the same occurrence (350 ms)
+retain recovery authority, with one exception: a recovery word under .8
+confidence that stands one-for-one where the primary and VAD decodes both hear
+another word at .9 or more gives way to that word
+(`canonical_speech._restore_agreed_substitutions`; "Bye-bye." had replaced
+"further." at the end of a 30 s block on a vlog). Recovered words that are the primary's word at the same occurrence (350 ms)
 keep the primary's punctuation and case. English transcription without a caller
 prompt uses a style-only punctuated prompt (`transcription.DEFAULT_ENGLISH_PROMPT`):
 with previous-text conditioning disabled, large-v3-turbo otherwise writes
@@ -189,10 +193,12 @@ count as an omission, was deleted ("Step one," on an interview clip). The
 missed-speech recovery cannot see such a loss when the remaining gap is under
 its 1 s minimum.
 
-Whisper can split one written word into two tokens ("26" "%", "next" "-gen").
+Whisper can split one written word into two tokens ("26" "%", "next" "-gen",
+"o" "'clock").
 `transcription._segment_words` joins the second to the first only when it has
 no leading space, starts within 50 ms (`CONTINUATION_MAX_GAP_SECONDS`) and is
-either a percent sign after a digit or a hyphen followed by letters or digits.
+either a percent sign after a digit, a hyphen followed by letters or digits, or
+an apostrophe followed by letters.
 Without this the "%" was dropped and the hyphen halves showed as two words.
 Other tokens, including spaced dialogue dashes and scripts written without
 spaces, are untouched.

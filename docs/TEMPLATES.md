@@ -56,14 +56,14 @@ took Sara's colors by setting `scene_accent=True, character_colors=True`.
 
 | Concern | Setting | Owner module | Used by |
 |---|---|---|---|
-| Character/scene accent color | `scene_accent`, `character_colors`, `scene_accent_band`, `scene_accent_variety` (Sara), `scene_accent_shot_colors` (off for Redline) | `palette/scene_accent.py`, `palette/character_colors.py` | Sara, Pastor, Redline |
+| Character/scene accent color | `scene_accent`, `character_colors`, `scene_accent_band`, `scene_accent_variety` (Sara), `scene_accent_shot_colors` (off for Redline) | `palette/scene_accent.py`, `palette/character_colors.py` | Sara, Pastor, Redline, Caret (scene colours only) |
 | Accent by spoken stress | `acoustic_phrase_stress` | `semantics/acoustic_phrase_stress.py` | Redline, Pastor |
 | Face-side placement | `face_side_placement`, `portrait_person_rescue` | `placement/placement.py` ([placement settings](PLACEMENT.md#template-placement-settings)) | Redline, Sara, Swatch (rescue also Glow Script) |
 | Reading line | `reading_line_placement`, `reading_line_anchor`, `hold_position_per_shot`, `hold_position_across_cuts`, `reading_line_bottom_inset`, `focus_placement`, `person_head_avoidance`, `portrait_full_safe_width` | `placement/placement.py`, `style/template_adaptation.py` | Sara Classic, Ezra, Glow Script, Pastor |
 | Grammar composition beside the speaker | `landscape_face_side`, `portrait_face_side` | `style/template_adaptation.py` | Ezra, Glow Script, Pastor (portrait too: Glow Script) |
 | Behind-subject | `behind_subject_hero_only` | `placement/occlusion_policy.py` | Redline |
 | Final fit keeps authored word sizes | `sealed_word_sizes` | `planning/creative_plan_compiler.py` | Ezra, Pastor |
-| Bright-background shadow | `bright_backdrop_shadow` | `style/readability.py` | Sara, Ezra, Glow Script, Pastor |
+| Bright-background shadow | `bright_backdrop_shadow` | `style/readability.py` | Sara, Ezra, Glow Script, Pastor, Caret |
 | Readability device | preset `large_display`, `no_edge_stroke`, `authored_readability` | `style/visual_style_plan.py` | Redline/Pastor; Sara; Sara/Glow Script/Ezra |
 | Keyframe motion | `keyframe_motion`, `mirror_entrance_beside_face` | `motion/keyframe_motion.py` | Ezra, Pastor (mirrored: Ezra) |
 | Cut-out letters | `StyleConfig.cutout_letters` (`CutoutLetters`: faces, papers, tilt, sizes) | `_5_render/renderer.py` | Swatch |
@@ -73,7 +73,7 @@ took Sara's colors by setting `scene_accent=True, character_colors=True`.
 A text grammar defines a template's look. Placement, color and readability
 settings combine freely with any grammar.
 
-**Bright-background shadow.** Sara, Glow Script, Ezra and Pastor keep their
+**Bright-background shadow.** Sara, Glow Script, Ezra, Pastor and Caret keep their
 authored look except where a caption block sits on bright pixels (median
 gray-map luma under its words of 140 or more in any sampled frame, such as a
 whiteboard). That whole block then gets a black centred glow, a tight dark core
@@ -114,7 +114,7 @@ fails before model work with `ValueError` naming what the template allows:
 | Template | Font | Highlight font | Text colour | Highlight colour | Border |
 |---|---|---|---|---|---|
 | Redline, Ezra, Glow Script, Pastor | Ordinary words | Highlighted words (Redline's stressed word, Ezra's big word, Glow Script's script word, Pastor's headline) | Ordinary words | Highlighted words | Outline |
-| Sara, Caret, Normal | Every word (Caret: both of its alternating weights) | No: they highlight by colour only | Ordinary words | Highlighted words (Caret: its emphasised words) | Outline |
+| Sara, Caret, Normal | Every word (Caret: both of its alternating weights) | No: they highlight by colour only | Ordinary words | Highlighted words (Caret: its accent word) | Outline |
 | Spotlight | Every word | No: it highlights with its pill | Words off the pill (the spoken word keeps white) | The pill behind the spoken word | Outline |
 | Billboard (both looks) | Card text | No | Card text | The card | No |
 | Skyline, Horizon | Small lead-in words | Big words | Small words | Big words | No |
@@ -1425,6 +1425,30 @@ own line sits under a letterboxed picture; that position is not recreated.
   grid; the newest letter shows at 50% for its first frame, then solid
   (`visible_characters`; earlier letters stay solid underneath). Blocks cut
   in and out.
+- Finished hold (2026-11-26): on fast speech the last letter landed as the
+  block left, so the whole caption was never readable. A word that would leave
+  the finished caption under 0.25 s now types faster, at most three letters a
+  frame and never before it is spoken; the last frame is always whole and solid. Block
+  timing is unchanged, so a word spoken right at a block's end still gives a
+  shorter hold.
+- Level text (2026-11-26): rows stack by a fixed line box (`line_box_em`,
+  1.08 em), not by their letters' ink, so a row without tall letters no longer
+  sits a few pixels higher than its neighbours.
+- Accent colour (2026-11-26, Rahul chose it from three test renders): one word
+  a block, selected as Sara selects it (threshold 11), at Caret's own size. It
+  takes the shot's scene colour with Sara's variety rule, else Champagne Gold
+  (`scene_accent`, `scene_accent_variety`). `character_colors` is off: on a
+  real vlog the cartoon skin-colour rule read the speaker's skin as purple. On
+  that clip 132 of 197 captions had an accent: 116 gold, 15 orange, 1 blue.
+- One position per shot (2026-11-26, `face_side_one_position_per_shot`): only
+  a cut releases the held face position. When no single side holds every block
+  of a shot, the blocks are chosen together
+  ([placement](PLACEMENT.md#face-side-placement)).
+- No box (2026-11-26, Rahul: no black box behind Caret): the preset's
+  `no_backing` switches off the adaptive backing that drew a dark box on
+  washed-out frames, which grew letter by letter and showed on some captions
+  only. Bright captions get the bright-background shadow instead, one
+  treatment per caption block (`block_readability`).
 - No bar (revision 2, founder review 2026-11-11: "too distracting"). VEED
   draws a rounded grey bar behind the newest letter; revision 1 recreated it
   (2.79 em tall, 0.3 em corners). Plans sealed with revision 1 keep their bar

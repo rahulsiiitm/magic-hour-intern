@@ -66,6 +66,9 @@ class CaptionTemplateSpec:
     # (PipelineConfig.face_side_policy "classic"); otherwise it is the
     # template's only placement.
     face_side_placement: bool = False
+    # Face-side placement keeps one position from one cut to the next instead
+    # of fitting blocks on their own or following a face that moves or turns.
+    face_side_one_position_per_shot: bool = False
     # Clear space face-side placement keeps around faces, as a share of the
     # frame's shorter side.
     face_side_gap_ratio: float = .025
@@ -550,8 +553,19 @@ TEMPLATE_CATALOG["caret"] = replace(
     preset=CAPTION_STYLE_PRESETS[CaptionStylePresetName.CARET], label="Caret", version=2, listed=True, max_lines=2,
     default_placement=PlacementPolicyType.MIDDLE_CENTER_SAFE, preferred_regions=("middle-center",),
     clause_char_limits=(0, 22), max_block_words=4, balanced_row_width_ratio=.40,
-    # No accent words; setting it resolves the per-word styles the face-side row fitter measures.
-    emphasis_threshold=float("inf"), face_side_placement=True, portrait_person_rescue=True,
+    # One accent word a block, chosen as Sara chooses it (this also resolves the
+    # per-word styles the face-side row fitter measures). Its colour comes from
+    # the scene, else gold; no character colours (Rahul 2026-11-26).
+    emphasis_threshold=11., scene_accent=True, scene_accent_variety=True,
+    face_side_placement=True, portrait_person_rescue=True,
+    face_side_one_position_per_shot=True,
+    # A fixed line box: the baseline sits at one depth whatever letters a row
+    # has, so captions placed at one top edge never shift (ink stacking moved
+    # rows without tall letters up to 9 px). 1.08 em keeps the row spacing.
+    composition=replace(TEMPLATE_CATALOG["normal-subtitle"].composition or CaptionCompositionPolicy(),
+                        line_box_em=(.78, .30)),
+    # White text, never a box (CARET.no_backing): bright captions get Sara's dark glow.
+    block_readability=True, bright_backdrop_shadow=True,
     typing_reveal=TypingReveal("library_bricolage_grotesque_static_bricolagegrotesque_14pt_bold"))
 
 # Original design: the market's most used caption style (word-by-word bold
