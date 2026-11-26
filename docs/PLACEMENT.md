@@ -24,7 +24,7 @@ any template can reuse a behavior by turning its setting on:
 | Setting | Behavior | Used by |
 |---|---|---|
 | `face_side_placement` | The shared face-side planner (`PlacementPlanner.plan_fixed_face_side`, described below) places each whole block beside the speaker's face | Redline, Sara, Swatch, Caret, Spotlight |
-| `face_side_shot_hold` | With face-side placement, only a cut re-anchors. `"steady"`: a shot's blocks are chosen together and move only when clearly worth it. `"fixed"`: one position per shot, clear of all its faces ([shot hold](#shot-hold)) | `"steady"`: Caret; `"fixed"`: Spotlight |
+| `face_side_shot_hold` | With face-side placement, only a cut re-anchors. `"steady"`: a shot's blocks are chosen together and move only when clearly worth it. `"fixed"`: one position per shot, clear of all its faces ([shot hold](#shot-hold)) | `"steady"`: Caret; `"fixed"`: Spotlight, Glow Script |
 | `face_clear_recovery` | When a block fits neither pocket and its fallback would cover a face, take the clear spot nearest the speaker anywhere in the safe frame (`PlacementPlanner.face_clear_spot`) | Redline |
 | `portrait_person_rescue` | Portrait face-side search keeps the body clear and may use the full safe height | Sara, Glow Script, Swatch, Caret, Spotlight |
 | `reading_line_placement` | One centered reading line that moves only for verified conflicts (`plan_reading_line`) | Sara Classic, Spotlight Classic, Ezra, Glow Script, Pastor, Overdrive, behind-the-person experiments |

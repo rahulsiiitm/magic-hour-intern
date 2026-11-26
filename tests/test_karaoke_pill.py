@@ -161,9 +161,9 @@ def test_shot_hold_still_moves_at_a_cut():
     assert len(after) == 1 and not before & after
 
 
-def test_only_caret_and_spotlight_hold_face_side_positions_per_shot():
+def test_only_these_templates_hold_face_side_positions_per_shot():
     assert {k: v.face_side_shot_hold for k, v in TEMPLATE_CATALOG.items() if v.face_side_shot_hold} == {
-        "caret": "steady", "spotlight": "fixed"}
+        "caret": "steady", "spotlight": "fixed", "glow_script": "fixed"}
 
 
 def test_shot_hold_ignores_a_run_of_picture_changes_but_keeps_a_lone_one():

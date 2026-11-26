@@ -443,10 +443,13 @@ def align_words(audio_path: str | Path, words: list[Word], *, language: str = "e
         # A distant letter peak in an ordinary short word may be its final
         # consonant. Only trust a nearby attack, or a genuinely long pause
         # with confident letter evidence: over music, a weak peak can lock
-        # onto the score a second before the voice.
+        # onto the score a second before the voice. Even after a long pause the
+        # attack may not show a word much before the decoder heard it: a peak
+        # on an earlier sound would put the caption ahead of the speaker.
         after_pause = (gap >= ONSET_MIN_PAUSE_SECONDS and
                        abs(peak.start - start - time_offset) <= ONSET_MAX_SHIFT_SECONDS) or (
-                           gap >= 1. and peak.alignment_score >= .1)
+                           gap >= 1. and peak.alignment_score >= .1
+                           and attack.start >= start + time_offset - ONSET_MAX_SHIFT_SECONDS)
         absorbed_pause = end - start >= .75 and peak.start - start - time_offset >= .35
         # The decoder can absorb silence into a short word too ("I'd" after
         # another speaker, or "more" after a hesitation). A measured sustained

@@ -114,6 +114,9 @@ without moving connected speech or applying a global audio shift. A decoder
 onset may not lead a confident CTC peak near its ASR span by more than 100 ms
 (`MAX_ONSET_LEAD_SECONDS`, source `ctc-capped-whisper-onset`); Whisper otherwise
 showed words up to ~0.5 s before they were spoken in connected speech and song.
+After a pause of 1 s or more, a speech-band attack may move a word earlier than
+its decoder onset by at most 250 ms: "Can" after a pause had latched onto an
+earlier sound and showed 0.7 s early (film trailer, 2026-11-26).
 A forced path must place every letter, so a word's first letter can land on a
 stray sound before the word. When at most two leading letters (at most a third
 of the word) are weak evidence (best probability under .6), a gap of at least
@@ -179,7 +182,9 @@ confidence that stands one-for-one where the primary and VAD decodes both hear
 another word at .9 or more gives way to that word
 (`canonical_speech._restore_agreed_substitutions`; "Bye-bye." had replaced
 "further." at the end of a 30 s block on a vlog). Recovered words that are the primary's word at the same occurrence (350 ms)
-keep the primary's punctuation and case. English transcription without a caller
+keep the primary's punctuation and case. If the VAD decode heard such a word
+there too, its confidence is at least the lower of those two views, so recovery
+doubt alone cannot delete it (the "I" of "Can I lie?"). English transcription without a caller
 prompt uses a style-only punctuated prompt (`transcription.DEFAULT_ENGLISH_PROMPT`):
 with previous-text conditioning disabled, large-v3-turbo otherwise writes
 unpunctuated lower case, and caption chunking needs sentence punctuation. A
@@ -188,6 +193,9 @@ caller prompt replaces it; the provenance fingerprint records the prompt used.
 Inside a recovery window, a primary word the recovery decode left out also
 stays when the VAD decode heard the same word within .35 s of it and nothing
 recovered overlaps or repeats it (`canonical_speech._merge_recovery_words`).
+When both views are at least .8 sure, a recovery word that only clips its edge
+(under half of the shorter word) does not hide it either ("in human" between a
+stretched "revolution" and "history").
 Without this a short phrase both other decodes heard, in a pause too short to
 count as an omission, was deleted ("Step one," on an interview clip). The
 missed-speech recovery cannot see such a loss when the remaining gap is under

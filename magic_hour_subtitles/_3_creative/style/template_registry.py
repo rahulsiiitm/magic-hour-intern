@@ -387,7 +387,7 @@ TEMPLATE_CATALOG["pastor"] = CaptionTemplateSpec(
 # identified). Status: final.
 TEMPLATE_CATALOG["glow_script"] = CaptionTemplateSpec(
     "glow_script", CAPTION_STYLE_PRESETS[CaptionStylePresetName.GLOW_SCRIPT], "Glow Script",
-    version=2, listed=True, max_lines=1,
+    version=3, listed=True, max_lines=1,
     # Tight word gaps, as the reference's tracked-in lines.
     composition=CaptionCompositionPolicy(word_spacing_multiplier=.8),
     default_placement=PlacementPolicyType.MIDDLE_CENTER_SAFE,
@@ -404,6 +404,8 @@ TEMPLATE_CATALOG["glow_script"] = CaptionTemplateSpec(
     # without one verified face. Only occupancy conflicts move it.
     reading_line_placement=True, reading_line_anchor=("center", .5), reading_line_face_column=True,
     landscape_face_side=True, portrait_person_rescue=True, hold_gap_seconds=1.,
+    # One position per shot: no jump between a shot's captions.
+    face_side_shot_hold="fixed",
     frame_exact_export=True,
     # Body and occasional script words fade in over 70 ms.
     motion=MotionStylePlan(caption_enter_enabled=False,

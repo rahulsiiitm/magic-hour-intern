@@ -5,7 +5,7 @@ from magic_hour_subtitles._3_creative.planning.caption_analysis import analyze_c
 from magic_hour_subtitles._3_creative.style.caption_style_presets import apply_caption_style_preset
 from magic_hour_subtitles._3_creative.style.script_word_treatments import SCRIPT_SCALE, SCRIPT_SPACE_EM, script_word_index
 from magic_hour_subtitles._3_creative.style.template_adaptation import adapt_template_plans, apply_template_execution_settings
-from magic_hour_subtitles._3_creative.style.template_registry import (FINAL_TEMPLATE_IDS,
+from magic_hour_subtitles._3_creative.style.template_registry import (FINAL_TEMPLATE_IDS, TEMPLATE_CATALOG,
                                                      resolve_production_template)
 from magic_hour_subtitles._3_creative.typography.typography import FONT_REGISTRY
 from magic_hour_subtitles._4_layout.layout import LayoutEngine, resolve_visual_config
@@ -291,3 +291,63 @@ def test_long_keyword_rewraps_beside_face_after_bounded_accent_fit():
     assert 1.4 <= fitted[0].resolved_word_styles[1].scale < 2.
     assert all(role.scale == 1. for i,role in enumerate(fitted[0].resolved_word_styles) if i != 1)
     assert fitted[0].caption == plans[0].caption
+
+
+def _lettering(video, *rects):
+    from magic_hour_subtitles._1_understanding.occupancy.track import (EMPTY_TRACK, OccupancyClass,
+                                                                       OccupancyRegion, OccupancyTrack)
+    return OccupancyTrack(EMPTY_TRACK.schema_version, tuple(
+        OccupancyRegion(rect, 'burned_text', OccupancyClass.FORBIDDEN, 1., 0., video.duration, 'test', ())
+        for rect in rects))
+
+
+def _place_over(rects, text="Close to them. I'd say more than a memory"):
+    from magic_hour_subtitles._3_creative.style.script_word_treatments import plan_script_word_face_side
+    from magic_hour_subtitles._3_creative.style.platform_presets import resolve_platform_safe_area
+    video = VideoInfo(1920, 1080, 24, 12.)
+    template, style, layout, plans = fixture(video, text)
+    engine = LayoutEngine(video, style, layout, composition_policy=template.composition)
+    fitted, placed = plan_script_word_face_side(plans, template, style=style, layout=layout,
+        video_info=video, analyses=_frames(video, lambda t: ()), occupancy_track=_lettering(video, *rects),
+        safe_area=resolve_platform_safe_area(None, video.width, video.height),
+        reading_line=None, measure=engine.measure_dynamic_caption)
+    return video, plans, fitted, placed
+
+
+def _covers(video, placement, rect):
+    x0, y0, x1, y1 = (rect[0] * video.width, rect[1] * video.height,
+                      rect[2] * video.width, rect[3] * video.height)
+    return (placement.x < x1 and placement.x + placement.width > x0
+            and placement.y < y1 and placement.y + placement.height > y0)
+
+
+def test_a_shot_keeps_one_caption_line():
+    video, _plans, _fitted, placed = _place_over(())
+    assert TEMPLATE_CATALOG['glow_script'].face_side_shot_hold == 'fixed'
+    centres = [p.placement.y + p.placement.height / 2 for p in placed]
+    assert max(centres) - min(centres) <= 1  # One line, to the pixel snap.
+
+
+def test_a_large_card_moves_the_whole_shot_clear_of_it():
+    card = (.15, .35, .85, .92)
+    video, _plans, _fitted, placed = _place_over((card,))
+    assert all(not _covers(video, p.placement, card) and not p.degraded for p in placed)
+    assert {p.fallback_reason for p in placed} == {'source-lettering:clear-line'}
+    centres = [p.placement.y + p.placement.height / 2 for p in placed]
+    assert max(centres) - min(centres) <= 1  # One line, to the pixel snap.
+
+
+def test_full_height_lettering_sends_a_short_line_to_a_column_without_shrinking_body_type():
+    credits = (.40, .05, .95, .93)
+    video, plans, fitted, placed = _place_over((credits,), "Yeah, I know.")
+    assert all(not _covers(video, p.placement, credits) for p in placed)
+    assert {p.fallback_reason for p in placed} == {'source-lettering:column-left'}
+    for old, new in zip(plans, fitted):
+        assert new.caption == old.caption
+        assert all(role.scale == 1. for k, role in enumerate(new.resolved_word_styles) if k not in new.primary_span)
+
+
+def test_lettering_with_no_free_spot_stays_disclosed():
+    video, _plans, _fitted, placed = _place_over(((.05, .05, .95, .93),))
+    assert all(p.degraded for p in placed)
+    assert not any('source-lettering' in (p.fallback_reason or '') for p in placed)

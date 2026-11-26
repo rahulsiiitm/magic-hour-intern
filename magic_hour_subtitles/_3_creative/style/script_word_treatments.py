@@ -19,6 +19,8 @@ TEXT_COLOR = "#FFFFFF"
 # Script word size in em of the body size: Pinyon's 't' rises about as far
 # above the baseline as the reference's script ascenders (~1.15 body caps).
 SCRIPT_SCALE = 2.
+# Smaller accent sizes tried when a block has no verified placement.
+SCRIPT_STEP_DOWN = (1.8, 1.6, 1.4)
 # Ink gap each side of the script word, in em of the body size (body words
 # sit .14em apart): clear air so its hairlines never touch the body type.
 SCRIPT_SPACE_EM = .25
@@ -152,6 +154,144 @@ def _balanced_rows(plan, engine, budget, max_rows=MAX_ROWS):
         for k, (a, b) in enumerate(rows)))
 
 
+def _with_script_scale(plan, scale):
+    """``plan`` with only its script accent resized to ``scale`` em."""
+    if not plan.primary_span:
+        return plan
+    return replace(plan,
+        resolved_word_styles=tuple(replace(role, scale=scale) if k in plan.primary_span else role
+            for k, role in enumerate(plan.resolved_word_styles)),
+        resolved_lines=tuple(replace(line, keyword_scale=scale) for line in plan.resolved_lines),
+        prominence_reasons=(*plan.prominence_reasons, f'script-word:safe-fit:{scale:.1f}em'))
+
+
+# A column beside full-height lettering may use a fourth row; body type never shrinks.
+LETTERING_COLUMN_ROWS = 4
+
+
+def _on_lettering(planner, context, placement):
+    """Whether source lettering (cards, logos, credits) is under ``placement``."""
+    return planner._face_side_violation({**context, 'frames': []}, placement) == 'occupancy'
+
+
+def _clear_spot(planner, group, sizes, centre_x):
+    """One centre line at ``centre_x`` for a shot, anywhere in the safe height.
+
+    Returns every block's placement on the line nearest the lower band's
+    centre that passes all face and lettering checks, or None.
+    """
+    from ..placement.placement import Placement
+    context = group[0]
+    low, high = context['safe_top'], context['safe_bottom']
+    home = sum(context['emergency_band']) / 2
+    step = max(2, round(.01 * planner.video.height))
+    for cy in sorted(range(int(low), int(high) + 1, step), key=lambda y: (abs(y - home), y)):
+        blocks = [Placement('bottom-center', round(centre_x - w / 2), round(cy - h / 2), w, h, 'center')
+                  for w, h in sizes]
+        if all(planner._face_side_violation(c, b) is None for c, b in zip(group, blocks)):
+            return blocks
+    return None
+
+
+def _lettering_columns(planner, group):
+    """(name, left, right) of the free columns beside the shot's lettering."""
+    from magic_hour_subtitles._1_understanding.occupancy.track import CONFIDENCE_MEDIUM
+    from ..placement.placement import READING_LINE_OCCUPANCY_CLEARANCE
+    width = planner.video.width
+    area = planner.safe_area
+    left = round(width * area.left) if area else group[0]['safe_left']
+    right = round(width * (1 - area.right)) if area else group[0]['safe_right']
+    boxes = [r.rect for r in planner.occupancy_track.active(
+        min(c['start'] for c in group), max(c['end'] for c in group))
+        if r.confidence >= CONFIDENCE_MEDIUM and r.cls.value != 0]
+    if not boxes:
+        return []
+    gap = READING_LINE_OCCUPANCY_CLEARANCE * width + 1
+    return [('left', left, int(min(b[0] for b in boxes) * width - gap)),
+            ('right', int(max(b[2] for b in boxes) * width + gap) + 1, right)]
+
+
+def _move_off_lettering(planner, plans, placed, analyses, rows_engine, padding, measure):
+    """Move a shot whose captions sit on source lettering, as one block.
+
+    The shared lower line only searches the lower band, so a large title,
+    quote or credit card there leaves it nowhere to go. The whole shot then
+    takes one centre line anywhere in the safe height, else a narrower
+    column beside the lettering; script accents may step down as in the
+    face-side fit. Only a spot clear of lettering and faces is taken: weak
+    lettering evidence must not push text onto a person. Other shots are
+    unchanged and stay degraded.
+    """
+    plans, placed = list(plans), list(placed)
+    if planner.occupancy_track is None:
+        return plans, placed
+    for indices, group in planner.fixed_face_side_epochs(plans, analyses):
+        if not any(placed[i].degraded and _on_lettering(planner, c, placed[i].placement)
+                   for i, c in zip(indices, group)):
+            continue
+        found = _lettering_free_layout(planner, group, [plans[i] for i in indices],
+                                       rows_engine, padding, measure)
+        if found is None:
+            continue
+        for i, plan, block in zip(indices, *found[:2]):
+            plans[i] = plan
+            placed[i] = replace(placed[i], caption_plan=plan, placement=block,
+                                persistent_anchor=block.name, degraded=False,
+                                fallback_reason=found[2],
+                                change_reason=placed[i].change_reason.split(':')[0] + ':' + found[2])
+    return plans, placed
+
+
+def _lettering_free_layout(planner, group, plans, rows_engine, padding, measure):
+    """(plans, placements, reason) clear of lettering and faces, or None."""
+    centre = (group[0]['safe_left'] + group[0]['safe_right']) / 2
+    options = [('clear-line', None, None)] + [
+        (f'column-{name}', left, right) for name, left, right in _lettering_columns(planner, group)]
+    for scale in (None, *SCRIPT_STEP_DOWN):
+        sized = plans if scale is None else [_with_script_scale(p, scale) for p in plans]
+        for name, left, right in options:
+            wrapped, contexts, x = sized, group, centre
+            if left is not None:
+                budget = right - left - 2 * padding
+                if budget <= 0:
+                    continue
+                wrapped = [_balanced_rows(p, rows_engine, budget)
+                           or _balanced_rows(p, rows_engine, budget, LETTERING_COLUMN_ROWS) for p in sized]
+                if any(p is None or measure(p)[0] > right - left for p in wrapped):
+                    continue
+                contexts = [{**c, 'safe_left': left, 'safe_right': right} for c in group]
+                x = (left + right) / 2
+            blocks = _clear_spot(planner, contexts, [measure(p) for p in wrapped], x)
+            if blocks is not None:
+                return wrapped, blocks, 'source-lettering:' + name
+    return None
+
+
+def _wrap_for_side(planner, group, plans, rows_engine, padding, measure):
+    """``plans`` (by block index) fitting one side of the held face, or None.
+
+    Tries the facing side, then the opposite one, each as they are and then
+    wrapped into rows within that pocket.
+    """
+    def fits(candidate, which):
+        sizes = [measure(p) for p in candidate.values()]
+        return planner.fixed_face_side_fits(group, (max(w for w, _ in sizes), max(h for _, h in sizes)), which)
+
+    for which in ('facing', 'opposite'):
+        sided = planner.face_side_group(group, which)
+        if sided is None:
+            return None
+        if fits(plans, which):
+            return plans
+        budget = min(c['width'] for c in sided) - 2 * padding
+        wrapped = {i: (_balanced_rows(p, rows_engine, budget)
+                       or _balanced_rows(p, rows_engine, budget, SCRIPT_ROW_MAX_ROWS))
+                   for i, p in plans.items()} if budget > 0 else {}
+        if wrapped and all(p is not None for p in wrapped.values()) and fits(wrapped, which):
+            return wrapped
+    return None
+
+
 def plan_script_word_face_side(plans, template, *, style, layout, video_info, analyses,
                                occupancy_track, safe_area, reading_line, measure):
     """Each block beside the speaker, else a verified safe placement.
@@ -169,27 +309,23 @@ def plan_script_word_face_side(plans, template, *, style, layout, video_info, an
     from ..typography.typography import shadow_padding
     planner = PlacementPlanner(video_info, layout, production=True, occupancy_track=occupancy_track,
                                face_side_only=True, safe_area=safe_area,
+                               shot_hold=template.face_side_shot_hold,
                                portrait_person_rescue=template.portrait_person_rescue)
     rows_engine = LayoutEngine(video_info, style, layout, composition_policy=template.composition)
     candidates = list(plans)
     contexts = {i: [context] for indices, group in planner.fixed_face_side_epochs(plans, analyses)
                 for i, context in zip(indices, group)}
-    for i, group in contexts.items():
-        indices = [i]
-        widest = (max(measure(plans[i])[0] for i in indices), max(measure(plans[i])[1] for i in indices))
-        for which in ('facing', 'opposite'):
-            sided = planner.face_side_group(group, which)
-            if sided is None or planner.fixed_face_side_fits(group, widest, which):
-                break
-            budget = min(c['width'] for c in sided) - 2 * shadow_padding(style)
-            wrapped = {i: (_balanced_rows(plans[i], rows_engine, budget)
-                           or _balanced_rows(plans[i], rows_engine, budget, SCRIPT_ROW_MAX_ROWS))
-                       for i in indices} if budget > 0 else {}
-            if not wrapped or any(p is None for p in wrapped.values()):
-                continue
-            sizes = [measure(p) for p in wrapped.values()]
-            if planner.fixed_face_side_fits(group, (max(w for w, _ in sizes), max(h for _, h in sizes)), which):
-                for i, p in wrapped.items():
+    # A held shot takes one side, so its rows are wrapped for the shot as a whole.
+    units = ([(indices, group) for indices, group in planner.fixed_face_side_epochs(plans, analyses)]
+             if planner.shot_hold == 'fixed' else [([i], group) for i, group in contexts.items()])
+    for indices, group in units:
+        # A held shot would otherwise lose its side to one long script word.
+        scales = (None, *SCRIPT_STEP_DOWN) if planner.shot_hold == 'fixed' else (None,)
+        for scale in scales:
+            sized = {i: plans[i] if scale is None else _with_script_scale(plans[i], scale) for i in indices}
+            side = _wrap_for_side(planner, group, sized, rows_engine, shadow_padding(style), measure)
+            if side is not None:
+                for i, p in side.items():
                     candidates[i] = p
                 break
     face = planner.plan_fixed_face_side(candidates, analyses, [measure(p) for p in candidates])
@@ -201,12 +337,8 @@ def plan_script_word_face_side(plans, template, *, style, layout, video_info, an
             continue
         original = candidates[i]
         verified_fallback = None
-        for scale in (1.8, 1.6, 1.4):
-            fitted = replace(original,
-                resolved_word_styles=tuple(replace(role, scale=scale) if k in original.primary_span else role
-                    for k, role in enumerate(original.resolved_word_styles)),
-                resolved_lines=tuple(replace(line, keyword_scale=scale) for line in original.resolved_lines),
-                prominence_reasons=(*original.prominence_reasons, f'script-word:safe-fit:{scale:.1f}em'))
+        for scale in SCRIPT_STEP_DOWN:
+            fitted = _with_script_scale(original, scale)
             options = []
             for which in ('facing', 'opposite'):
                 sided = planner.face_side_group(contexts[i], which)
@@ -227,6 +359,8 @@ def plan_script_word_face_side(plans, template, *, style, layout, video_info, an
                 break
         if face[i].degraded and verified_fallback is not None:
             candidates, face = verified_fallback
+    candidates, face = _move_off_lettering(planner, candidates, face, analyses, rows_engine,
+                                           shadow_padding(style), measure)
     # The shared planner returns a verified safe fallback when a side does
     # not fit. Never put a failed side candidate back over the person's face.
     out_plans, out_placements = list(candidates), list(face)
