@@ -565,6 +565,80 @@ def test_recovery_pass_receives_primary_repetition_evidence(tmp_path):
     assert result.rejected_loops == ()
 
 
+def _decode(*segments):
+    """A fake decode: (words as (text, start, end), avg_logprob, compression_ratio) per segment."""
+    from types import SimpleNamespace
+    return [SimpleNamespace(start=words[0][1], end=words[-1][2], no_speech_prob=.0, avg_logprob=logprob,
+                            compression_ratio=ratio,
+                            words=[SimpleNamespace(word=f' {t}', start=a, end=b, probability=.9)
+                                   for t, a, b in words])
+            for words, logprob, ratio in segments], None
+
+
+def _recover(tmp_path, decodes):
+    from magic_hour_subtitles._2_speech.transcription import recover_uncertain_windows
+    model = Mock()
+    model.transcribe.side_effect = decodes
+    with patch('magic_hour_subtitles._2_speech.transcription._load_model', return_value=model), \
+         patch('faster_whisper.audio.decode_audio', return_value=np.zeros(60 * 16000)):
+        result = recover_uncertain_windows(tmp_path / 'audio.mp4', ((30., 60.),), language='en')
+    return result, model
+
+
+def _loop(start, count, spacing):
+    return ([('whoa,', start + i * spacing, start + i * spacing + .1) for i in range(count)], -.1, 30.)
+
+
+def test_long_rejected_loop_is_decoded_again_from_the_first_restart_that_does_not_loop(tmp_path):
+    # Comedy short: shouting at the window start held the decoder in one word for
+    # 20 s. Times in each fake decode are relative to the audio it was given.
+    first = _decode(_loop(0., 100, .2))
+    still_looping = _decode(_loop(0., 20, .2))              # restart at 35 s
+    heard = _decode(([('switched', 7., 7.4), ('bodies!', 7.5, 7.9)], -.68, .8),  # restart at 40 s
+                    ([('Thanks.', 8.5, 8.9)], -1.3, .8),    # under the confidence limit
+                    ([('Bye.', 15., 15.4)], -.2, .8))       # after the loop's span
+    result, model = _recover(tmp_path, [first, still_looping, heard])
+    assert [(w.text, w.start) for w in result.redecoded_words] == [('switched', 47.), ('bodies!', 47.5)]
+    assert result.words == () and len(result.rejected_loops) == 1
+    assert [len(call.args[0]) / 16000 for call in model.transcribe.call_args_list] == [30., 25., 20.]
+    assert all(call.kwargs['temperature'] == 0. for call in model.transcribe.call_args_list)
+
+
+def test_short_rejected_loop_is_not_decoded_again(tmp_path):
+    result, model = _recover(tmp_path, [_decode(_loop(0., 20, .4))])  # 7.7 s
+    assert result.redecoded_words == () and model.transcribe.call_count == 1
+
+
+def test_loop_that_every_restart_repeats_adds_nothing(tmp_path):
+    # Repetition shows either as a rejected run or as a segment's compression ratio.
+    looping = _decode(_loop(0., 20, .2))
+    compressed = _decode(([('la', 1., 1.4)], -.2, 5.))
+    result, model = _recover(tmp_path, [_decode(_loop(0., 60, .2)), looping, compressed])  # 11.9 s
+    assert result.redecoded_words == () and model.transcribe.call_count == 2
+
+
+def test_builder_keeps_words_redecoded_inside_a_rejected_loop(tmp_path):
+    from magic_hour_subtitles._2_speech.transcription import TranscriptionResult
+    before = _word('Stop.', 1., 1.4, alignment_score=.05)
+    stuck = [_word('oh,', 5. + i, 5.8 + i, alignment_score=.05) for i in range(20)]
+    primary = TranscriptionResult((before, *stuck), 'faster-whisper', 'test', 'distil-large-v3',
+                                  'cuda', 'float16', None, ((1., 25., .01, -.2, True),))
+    recovery = TranscriptionResult((), 'faster-whisper', 'test', 'large-v3-turbo', 'cpu', 'int8', None,
+                                   rejected_loops=((5., 25., 'whoa, ' * 20),),
+                                   redecoded_words=(_word('Wait!', 17., 17.4),))
+    silent = TranscriptionResult((), 'faster-whisper', 'test', 'distil-large-v3', 'cuda', 'float16', None)
+    with patch('magic_hour_subtitles._2_speech.canonical_speech.transcribe_with_provenance',
+               side_effect=[primary, silent]), \
+         patch('magic_hour_subtitles._2_speech.canonical_speech.recover_uncertain_windows',
+               return_value=recovery), \
+         patch('magic_hour_subtitles._2_speech.canonical_speech._uncertain_windows',
+               return_value=((0., 30.),)), \
+         patch('faster_whisper.audio.decode_audio', return_value=np.zeros(30 * 16000)):
+        plan = _build(tmp_path, [], speech_timing=True, transcribe_fn=None,
+                      align_words_fn=lambda path, words, **kwargs: words)
+    assert [w.text for w in plan.words] == ['Stop.', 'Wait!']
+
+
 def _timed_words(tmp_path, words, schema="timed-words.v1"):
     import json
     path = tmp_path / "words.json"
