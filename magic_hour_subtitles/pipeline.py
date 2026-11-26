@@ -1599,8 +1599,6 @@ def _plan_reading_line_placements(run: _PipelineRun, planner: PlacementPlanner, 
         bottom_inset=template.reading_line_bottom_inset, bottom_overhangs=overhangs,
         focus=template.focus_placement, subject_maps=subject_maps, focus_variants=focus_variants,
         pinned=template.reading_line_pinned,
-        # A held start is judged by face area, not just by contact.
-        compare_face_cover=template.hold_position_per_shot,
         # Landscape face-side templates fall back to the frame-centred line.
         face_column=template.reading_line_face_column and not (
             template.landscape_face_side

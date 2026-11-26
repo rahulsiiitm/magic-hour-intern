@@ -1509,8 +1509,7 @@ class PlacementPlanner:
     def plan_reading_line(self, captions, analyses, caption_sizes, *, safe_area, anchor=None,
                           anchor_inset=0, left=None, face_overlap=READING_LINE_FACE_OVERLAP,
                           lock_shot=False, face_column=False, bottom_inset=None, bottom_overhangs=None,
-                          focus=False, subject_maps=None, focus_variants=(), pinned=False,
-                          compare_face_cover=False):
+                          focus=False, subject_maps=None, focus_variants=(), pinned=False):
         """Hold every block on one horizontally centered reading line.
 
         The primary position centers each block on a lower-middle line inside
@@ -1542,7 +1541,9 @@ class PlacementPlanner:
 
         ``lock_shot`` holds the anchored edge for a shot and keeps the previous
         block's edge when the new one would land within READING_LINE_SAME_START
-        (also across cuts) or every position conflicts. With an ``anchor``, the
+        (also across cuts) or every position conflicts; a conflicting previous
+        start is kept only if it also covers no more face area than the best
+        position, not merely a face in no more frames. With an ``anchor``, the
         line itself rises once for the whole video, by up to that distance, so
         every block near it fits above the bottom bound at the same edge.
 
@@ -1555,10 +1556,6 @@ class PlacementPlanner:
         can, and its PlacementPlans carry those captions.
 
         ``pinned`` keeps every block on the anchored line: no conflict moves it.
-
-        ``compare_face_cover`` (with ``lock_shot``): when every position
-        conflicts, the previous start is kept only if it also covers no more
-        face area than the best position, not merely a face in no more frames.
         """
         if len(captions) != len(caption_sizes):
             raise ValueError("Every caption must have one measured bounding box.")
@@ -1571,7 +1568,7 @@ class PlacementPlanner:
             result = self._plan_reading_line(captions, analyses, timestamps, caption_sizes,
                                             safe_area, anchor, anchor_inset, left, face_overlap, lock_shot,
                                             face_column, bottom_overhangs, focus, subject_maps,
-                                            focus_variants, pinned, compare_face_cover)
+                                            focus_variants, pinned)
             return result
         finally:
             self.occupancy_track = track
@@ -1579,7 +1576,7 @@ class PlacementPlanner:
     def _plan_reading_line(self, captions, analyses, timestamps, caption_sizes, safe_area, anchor, anchor_inset,
                            left=None, face_overlap=READING_LINE_FACE_OVERLAP, lock_shot=False, face_column=False,
                            bottom_overhangs=None, focus=False, subject_maps=None, focus_variants=(),
-                           pinned=False, compare_face_cover=False):
+                           pinned=False):
         portrait = self.video.height > self.video.width
         line = (READING_LINE_PORTRAIT if portrait else READING_LINE_LANDSCAPE) * self.video.height
         top = int(np.ceil(self.video.height * safe_area.top))
@@ -1711,7 +1708,8 @@ class PlacementPlanner:
                 no_worse = (degraded and chosen[1] is not None
                             and (kept[1] != "hard-occupancy" or chosen[1] == "hard-occupancy")
                             and kept[2] <= max(chosen[2], READING_LINE_FACE_PRESENCE - 1e-9))
-                if no_worse and compare_face_cover:
+                if no_worse:
+                    # Equal frame counts can hide a start that covers far more face.
                     no_worse = (self._face_coverage(kept[0], frames)
                                 <= self._face_coverage(chosen[0], frames) + FACE_COVER_TOLERANCE)
                 if reachable and kept[0].y != chosen[0].y and ((kept[1] is None and near) or no_worse):

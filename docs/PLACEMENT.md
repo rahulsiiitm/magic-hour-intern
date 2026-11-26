@@ -202,7 +202,7 @@ Further rules (founder 2026-10-31: no layout shift between captions):
   rule (top edge, or bottom edge below the frame centre).
 - Face area decides between two spots that both touch a face
   (`FACE_COVER_TOLERANCE`, 2% of the face box). On every shot-held line the
-  reading line keeps the previous start (`compare_face_cover`) only when it
+  reading line keeps the previous start only when it
   covers no more than the alternative. With a home across cuts (Pastor) the
   hold keeps the home by the same test; Ezra's per-shot hold keeps the contact
   rule.

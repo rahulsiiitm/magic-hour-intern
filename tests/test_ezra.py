@@ -186,7 +186,7 @@ def _held_line(sizes, frames=(), video=VideoInfo(1920, 1080, 30, 4.)):
     plans = analyze_captions([Caption([Word('steady', float(i), i + .8)]) for i in range(len(sizes))])
     return PlacementPlanner(video, LayoutConfig(), production=True).plan_reading_line(
         plans, list(frames), sizes, safe_area=resolve_platform_safe_area(None, video.width, video.height),
-        anchor=('top', .55), left=.06, lock_shot=True, bottom_inset=.10, compare_face_cover=True)
+        anchor=('top', .55), left=.06, lock_shot=True, bottom_inset=.10)
 
 
 def test_held_line_starts_every_block_at_one_point():
