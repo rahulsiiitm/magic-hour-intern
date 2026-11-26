@@ -423,7 +423,8 @@ TEMPLATE_CATALOG["billboard"] = CaptionTemplateSpec(
     "billboard", CAPTION_STYLE_PRESETS[CaptionStylePresetName.BILLBOARD], "Billboard",
     # Revision 4 (founder review 2026-11-11): one word per card, shown with no wipe.
     # Revision 5 (2026-11-15): the classic look loses its wipe too.
-    version=5, listed=True, max_lines=1,
+    # Revision 6 (founder review 2026-11-17): lane and size held per shot.
+    version=6, listed=True, max_lines=1,
     default_placement=PlacementPolicyType.BOTTOM_CENTER_SAFE,
     preferred_regions=("bottom-center",),
     # VEED's subtitle line is Inter at 9.1% of the frame height (x-height 4.7%
