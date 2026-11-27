@@ -89,7 +89,7 @@ A request needs four fields; everything else has a default:
  "words_file": null,
  "export_srt": true,
  "device": "cuda",
- "timeout_seconds": 1800,
+ "timeout_seconds": null,
  "max_video_seconds": null}
 ```
 
@@ -398,20 +398,29 @@ The engine sets no maximum video length of its own. A request can carry
 any model work, so HQ can cap length per template or per plan. Without it,
 `timeout_seconds` is the only guard.
 
+Leave `timeout_seconds` null (the default) and the API sizes the limit from the
+video: 30 s per second of video at 1080p30, multiplied by the extra pixels per
+second above that (4 times for 2160x3840 at 30 fps), and never under 1,800 s.
+It is a guard against a hung job, not a time estimate: it is about twice the
+slowest render measured. Command-line renders have no limit.
+
+On a 4 GB RTX 3050 one 60 s 2160x3840 clip (2026-11-27, twelve templates, most
+reusing cached speech and analysis) took from 199 s (Swatch) to 3,441 s (Ezra,
+57x the video length).
+
 A real 10-minute render, measured on a 4 GB RTX 3050 with caches off
 (2026-11-13; Sara, 1886x1060, 1,465 words):
 
 | Measure | Result |
 |---|---|
 | Outcome | `ok`, quality gate passed |
-| Wall time | 1,994 s (3.3x the video length): over the default 1,800 s timeout |
+| Wall time | 1,994 s (3.3x the video length) |
 | Peak memory of the job's processes | 7.2 GB |
 | Peak GPU memory | 2.4 GB |
 | Sealed plan file | 96 MB (8,888 caption states) |
 | Export | 189 MB |
 
-So for ordinary templates allow roughly four times the video length as
-`timeout_seconds`, and about 0.7 GB of memory per minute of video. Short-clip
+Allow about 0.7 GB of memory per minute of video. Short-clip
 measurements (2026-11-12), all growing linearly with length:
 
 | Cost | Measured | A 10-minute video |

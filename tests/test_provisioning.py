@@ -115,6 +115,14 @@ def test_float32_weights_are_stored_as_the_verified_half_precision_copy(empty_wo
     assert stored["a"].dtype == torch.float16
 
 
+def test_a_hidden_gpu_is_reported_as_none_instead_of_crashing(empty_worker, monkeypatch):
+    def hidden(_index):
+        raise AssertionError("Invalid device id")
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
+    monkeypatch.setattr(torch.cuda, "get_device_properties", hidden)
+    assert provisioning.check()["gpu"] is None
+
+
 def test_the_command_line_check_exits_non_zero_when_not_ready(empty_worker, capsys):
     assert api.main(["check"]) == 1
     assert json.loads(capsys.readouterr().out)["ready"] is False

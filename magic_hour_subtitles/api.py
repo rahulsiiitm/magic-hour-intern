@@ -34,7 +34,11 @@ from . import __version__
 REQUEST_SCHEMA = "render-request.v1"
 RESULT_SCHEMA = "render-result.v1"
 CATALOG_SCHEMA = "template-catalog.v1"
-DEFAULT_TIMEOUT_SECONDS = 1800.
+# Default job limit: a guard against a hung job, not a time estimate. It grows
+# with the work, at about twice the slowest render measured on a 4 GB RTX 3050
+# (a 60 s 2160x3840 clip took 57x its length; see docs/INTEGRATION.md).
+MIN_TIMEOUT_SECONDS = 1800.
+TIMEOUT_PER_VIDEO_SECOND = 30.  # at 1080p30; scales up with pixels per second
 
 # Stable error codes; each result's message says how to fix it.
 ERROR_CODES = {
@@ -71,8 +75,9 @@ _REQUEST_FIELDS: dict[str, tuple[tuple[str, ...], bool, Any, dict, str]] = {
     "export_srt": (("boolean",), False, True, {}, "Also write an .srt beside the video."),
     "device": (("string",), False, "cuda", {"enum": ["cuda", "cpu"]},
                "Speech model device; cuda falls back to cpu when unavailable."),
-    "timeout_seconds": (("number",), False, DEFAULT_TIMEOUT_SECONDS, {"exclusiveMinimum": 0},
-                        "Hard limit for the whole job."),
+    "timeout_seconds": (("number", "null"), False, None, {"exclusiveMinimum": 0},
+                        "Hard limit for the whole job; null sizes it from the video's length, "
+                        "resolution and frame rate."),
     "max_video_seconds": (("number", "null"), False, None, {"exclusiveMinimum": 0},
                           "Refuse a longer video before any model work; null for no limit."),
 }
@@ -100,7 +105,7 @@ class RenderRequest:
     words_file: Path | None
     export_srt: bool
     device: str
-    timeout_seconds: float
+    timeout_seconds: float | None
     max_video_seconds: float | None = None
 
 
@@ -270,7 +275,13 @@ def parse_request(data: Any) -> RenderRequest:
         raise ApiError("INVALID_REQUEST", f"words_file not found: {words_file}")
     return RenderRequest(input_video, output_video, values["template"], values["look"], overrides,
                          values["platform"], values["language"], words_file, values["export_srt"],
-                         values["device"], float(values["timeout_seconds"]), values["max_video_seconds"])
+                         values["device"], values["timeout_seconds"], values["max_video_seconds"])
+
+
+def default_timeout_seconds(video_info) -> float:
+    """The job limit used when a request does not set timeout_seconds."""
+    load = video_info.width * video_info.height * video_info.fps / (1920 * 1080 * 30)
+    return max(MIN_TIMEOUT_SECONDS, TIMEOUT_PER_VIDEO_SECOND * video_info.duration * max(1., load))
 
 
 def build_style_and_layout(video_info, *, platform: str | None = None, font_path: str | None = None,
@@ -428,7 +439,8 @@ def render(data: Any, *, progress: Callable[[str, int, int], None] | None = None
 
     summary: dict = {}
     try:
-        output = run_pipeline_isolated(config, timeout_seconds=request.timeout_seconds,
+        limit = request.timeout_seconds or default_timeout_seconds(video_info)
+        output = run_pipeline_isolated(config, timeout_seconds=limit,
                                        should_cancel=should_cancel, progress_callback=progress,
                                        diagnostics_summary=_summary, diagnostics_callback=summary.update)
     except TimeoutError as exc:

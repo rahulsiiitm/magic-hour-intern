@@ -61,8 +61,26 @@ def test_missing_fields_and_files_are_named(video, tmp_path):
 
 def test_a_valid_request_takes_defaults(video):
     parsed = api.parse_request(request(video, look=None, overrides={"font": "outfit", "text_color": "#ffe45c"}))
-    assert (parsed.language, parsed.export_srt, parsed.device, parsed.timeout_seconds) == ("auto", True, "cuda", 1800.)
+    assert (parsed.language, parsed.export_srt, parsed.device, parsed.timeout_seconds) == ("auto", True, "cuda", None)
     assert parsed.overrides.text_color == "#FFE45C" and parsed.overrides.requested() == ("font", "text_color")
+
+
+@pytest.mark.parametrize("info, limit", [
+    (VideoInfo(720, 1280, 30., 10.), 1800.),      # short clips keep the floor
+    (VideoInfo(1920, 1080, 30., 600.), 18000.),
+    (VideoInfo(2160, 3840, 30., 60.), 7200.),     # 4K is four times the pixels
+    (VideoInfo(1920, 1080, 60., 100.), 6000.),    # 60 fps is twice the frames
+])
+def test_the_default_time_limit_grows_with_the_video(info, limit):
+    assert api.default_timeout_seconds(info) == pytest.approx(limit)
+
+
+@pytest.mark.parametrize("fields, limit", [({}, 7200.), ({"timeout_seconds": None}, 7200.),
+                                           ({"timeout_seconds": 90}, 90.)])
+def test_a_render_uses_the_requests_limit_or_sizes_one_from_the_video(video, fields, limit):
+    with patch("magic_hour_subtitles._0_media.ffmpeg.get_video_info", return_value=VideoInfo(2160, 3840, 30., 60.)),          patch("magic_hour_subtitles.isolated.run_pipeline_isolated", side_effect=RuntimeError("stop here")) as run:
+        api.render(request(video, **fields))
+    assert run.call_args.kwargs["timeout_seconds"] == pytest.approx(limit)
 
 
 def test_the_schema_comes_from_the_validators_own_fields():
