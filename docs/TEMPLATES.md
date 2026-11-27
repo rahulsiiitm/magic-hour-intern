@@ -14,7 +14,7 @@ language model designs captions. See
 | `redline_kinetic` | Subject-aware placement, kinetic support/hero treatment and red accent | Final: revision 10 (2026-11-25) sets a size floor for ordinary words and smaller highlights, review pending, on revision 9 (2026-11-14: character colours only) and revision 8 accepted (2026-10-20) |
 | `sara` | tscaps Sara recreation: IM Fell English with character/scene accents, crisp drop shadow, balanced rows, per-word fade | Final: background-first accent order with readable fallback (2026-11-20) on revision 5, which adds accent color variety (2026-11-09) to revision 4's color attribution and portrait person rescue, accepted (2026-10-29) on hotel tour, Spirited Away, ASUS, solo podcast and dying-father clips |
 | `ezra` | tscaps Ezra recreation: left-aligned Fraunces lines around one isolated big Fraunces word (one font family); landscape face-side composition | Final: revision 4 (2026-11-25) keeps a held start only when it covers no more face, review pending, on revision 3, founder readability recommendations addressed and accepted (2026-10-20) |
-| `glow_script` | VEED glow + script word recreation: white Inter Bold line with black halo bloom and legible Dancing Script Bold hero word | Final: revision 2 Dancing Script typography accepted and finalized; revision 3 holds one position per shot and moves off source lettering (2026-11-26) |
+| `glow_script` | VEED glow + script word recreation: white Inter Bold line with black halo bloom and legible Dancing Script Bold hero word | Final: revision 2 Dancing Script typography accepted and finalized; revision 3 holds one position per shot and moves off source lettering (2026-11-26); revision 4 keeps portrait body text full size beside a wide script word (2026-11-27) |
 | `pastor` | Passion One Black headlines on about one block in three, in the character/scene accent with yellow fallback, over white support; spoken-onset fades | Final: revision 8 (2026-11-25) steadies lower captions, keeps them off faces and stops headlines flashing; revision 7 sets headlines in Passion One Black (OFL) in place of the unlicensed Gill Sans (2026-11-13) on revision 6, which keeps one home position across cuts (founder 2026-11-11) on revision 5 (2026-10-30) with Sara's character/scene accents (2026-10-31) |
 | `overdrive` | Motorbike POV edit recreation: one Druk Wide capital word at a time, difference-blended with no shadow, hard cuts; intense words fill the frame in translucent Anton capitals, red for the heaviest | Final: revision 1 (2026-11-03; Druk Wide license pending), accepted after review on four new clips (2026-11-04) |
 | `billboard` | VEED lime card recreation: every caption on one-word lime cards behind the speaker, shown with no wipe, placed opposite them with one lane and size per shot, no subtitle line. Look `classic`: the original one- or two-word head-anchored cards, also shown with no wipe | Final: revision 4 one word per card, no wipe (founder review 2026-11-11), on revision 3's person-aware placement; revision 5 (2026-11-15) removes the wipe from `classic` too; revision 6 (founder review 2026-11-17) holds lane and size per shot instead of per block; `classic` was the Billboard Classic draft template until 2026-11-12 |
@@ -1044,7 +1044,11 @@ preset name is not identified). Owner module:
   centred line, facing side first; a shot that would lose its side to a long
   script word first steps that accent down. A block that does not fit wraps into two
   balanced centred rows within the pocket, or three when the script word needs
-  a row of its own. Body type never shrinks. If a long 2em script accent makes
+  a row of its own. A portrait line too wide for the text area wraps first, keeping
+  the script word at 1.4em or more: balanced rows, else rows with one body word
+  alone (three long words). Only then does the script word step to 1.2 or 1em,
+  so the final geometry gate does not shrink the whole block. Body type never
+  shrinks. If a long 2em script accent makes
   even the safe fallback fail verification, only that accent can step down to
   1.8, 1.6 or 1.4em; the first verified placement wins. A failed side fit uses the shared safe
   fallback, rather than restoring a line over the face. Oversized neighbouring

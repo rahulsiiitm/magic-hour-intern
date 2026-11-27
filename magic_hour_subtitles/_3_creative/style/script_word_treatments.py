@@ -21,6 +21,9 @@ TEXT_COLOR = "#FFFFFF"
 SCRIPT_SCALE = 2.
 # Smaller accent sizes tried when a block has no verified placement.
 SCRIPT_STEP_DOWN = (1.8, 1.6, 1.4)
+# A portrait script word wider than the text area even when wrapped keeps
+# stepping down, to body size at the smallest.
+SCRIPT_BODY_STEP_DOWN = (1.2, 1.)
 # Ink gap each side of the script word, in em of the body size (body words
 # sit .14em apart): clear air so its hairlines never touch the body type.
 SCRIPT_SPACE_EM = .25
@@ -96,12 +99,35 @@ def compile_script_word_treatments(plans, template, word_prominence=(), *, style
         from magic_hour_subtitles._4_layout.layout import LayoutEngine
         from ..typography.typography import shadow_padding
         engine = LayoutEngine(video_info, style, layout, composition_policy=template.composition)
-        budget = video_info.width - 2 * layout.margin_x - 2 * shadow_padding(style)
-        for i, plan in enumerate(result):
-            if engine.measure_dynamic_caption(plan)[0] - 2 * shadow_padding(style) > budget:
-                result[i] = (_balanced_rows(plan, engine, budget)
-                             or _balanced_rows(plan, engine, budget, SCRIPT_ROW_MAX_ROWS) or plan)
+        padding = shadow_padding(style)
+        budget = video_info.width - 2 * layout.margin_x - 2 * padding
+        result = [_fit_portrait_line(plan, engine, budget, padding) for plan in result]
     return result
+
+
+def _fit_portrait_line(plan, engine, budget, padding):
+    """``plan`` within ``budget`` px: rows first, then a smaller script word.
+
+    Left too wide, the final geometry gate would shrink the whole block, body
+    words included. The script word keeps its emphasis as long as it can: down
+    to 1.4em the block is wrapped, a body word alone on a row if needed, before
+    the accent shrinks further. Only a block nothing can wrap stays as it is.
+    """
+    for scales in ((None, *SCRIPT_STEP_DOWN), SCRIPT_BODY_STEP_DOWN):
+        # Balanced rows first; three long words may have no split without a
+        # lone body word, which still reads better than a shrunken line.
+        for lone_words in (False, True):
+            for scale in scales:
+                if scale is not None and not plan.primary_span:
+                    break
+                sized = plan if scale is None else _with_script_scale(plan, scale)
+                if engine.measure_dynamic_caption(sized)[0] - 2 * padding <= budget:
+                    return sized
+                rows = (_balanced_rows(sized, engine, budget, MAX_ROWS, lone_words)
+                        or _balanced_rows(sized, engine, budget, SCRIPT_ROW_MAX_ROWS, lone_words))
+                if rows is not None:
+                    return rows
+    return plan
 
 
 # A wrapped line prefers two rows; it may take a third so a wide script word
@@ -113,11 +139,12 @@ SCRIPT_ROW_MAX_ROWS = 3
 SCRIPT_ROW_GAP_EM = .35
 
 
-def _balanced_rows(plan, engine, budget, max_rows=MAX_ROWS):
+def _balanced_rows(plan, engine, budget, max_rows=MAX_ROWS, lone_words=False):
     """The line as balanced centred rows within ``budget`` px, or None.
 
     Rejects a row wider than the budget and, in blocks of three or more
-    words, a row holding a single body word (the script word may stand alone).
+    words, a row holding a single body word (the script word may stand alone)
+    unless ``lone_words`` allows it.
     When the balanced split breaks a rule, the valid split with the fewest
     rows, then the narrowest widest row, is used instead. Fonts, sizes and
     timing never change.
@@ -134,7 +161,8 @@ def _balanced_rows(plan, engine, budget, max_rows=MAX_ROWS):
 
     def valid(rows):
         return len(rows) <= max_rows and all(
-            row_width(a, b) <= budget and not (len(tokens) >= 3 and b - a < 2 and a not in plan.primary_span)
+            row_width(a, b) <= budget
+            and not (not lone_words and len(tokens) >= 3 and b - a < 2 and a not in plan.primary_span)
             for a, b in rows)
     rows = balanced_width_rows(widths, single.space_width, [t.space_before for t in tokens],
                                budget, max_rows)

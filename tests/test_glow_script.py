@@ -97,6 +97,50 @@ def test_blocks_are_one_line_or_two_balanced_rows_in_portrait():
             assert any(len(p.resolved_lines) == 2 for p in plans)
 
 
+def test_a_wide_portrait_script_word_steps_down_instead_of_shrinking_the_line():
+    from magic_hour_subtitles._3_creative.typography.typography import shadow_padding
+    video = VideoInfo(720, 1280, 30, 40.)
+    template, style, layout, plans = fixture(video, "a negative connotation? Have you not changed?")
+    engine = LayoutEngine(video, style, layout, composition_policy=template.composition)
+    budget = video.width - 2 * layout.margin_x - 2 * shadow_padding(style)
+    accents = []
+    for plan in plans:
+        assert engine.measure_dynamic_caption(plan)[0] - 2 * shadow_padding(style) <= budget
+        for k, role in enumerate(plan.resolved_word_styles):
+            if k in plan.primary_span:
+                accents.append(role.scale)
+            else:
+                assert role.scale == 1.
+    assert accents and all(1. <= scale <= SCRIPT_SCALE for scale in accents)
+    assert any(scale < SCRIPT_SCALE for scale in accents)
+
+
+def test_three_long_words_take_a_lone_word_row_instead_of_shrinking():
+    from magic_hour_subtitles._3_creative.style.script_word_treatments import _fit_portrait_line
+    from magic_hour_subtitles._3_creative.typography.typography import shadow_padding
+    video = VideoInfo(1886, 1060, 30, 40.)  # one authored row, nothing pre-wrapped
+    template, style, layout, plans = fixture(video, "another command that")
+    engine = LayoutEngine(video, style, layout, composition_policy=template.composition)
+    plan = plans[0]
+    assert len(plan.caption.words) == 3 and len(plan.resolved_lines) == 1
+    single = engine._resolved_plan_engine(plan)
+    tokens = single._dynamic_display_tokens(plan)
+    words = list(enumerate(plan.caption.words))
+    # Room for any one word, but for no two neighbours.
+    pairs = min(single._dynamic_line_width(words[a:a + 2], plan, tokens) for a in (0, 1))
+    alone = max(single._dynamic_line_width(words[a:a + 1], plan, tokens) for a in range(3))
+    assert alone < pairs
+    budget = (alone + pairs) / 2
+    padding = shadow_padding(style)
+    fitted = _fit_portrait_line(plan, engine, budget, padding)
+    assert engine.measure_dynamic_caption(fitted)[0] - 2 * padding <= budget
+    # The accent may step down, so two rows can be enough; one holds a single body word.
+    assert any(row.word_end - row.word_start == 1 and row.word_start not in fitted.primary_span
+               for row in fitted.resolved_lines) and len(fitted.resolved_lines) >= 2
+    assert all(role.scale == 1. for k, role in enumerate(fitted.resolved_word_styles)
+               if k not in fitted.primary_span)
+
+
 def test_script_word_picker():
     # The reference's adverbs/quantifiers first, then measured stress, then length.
     assert script_word_index(['say', 'all', 'of', 'my']) is None
