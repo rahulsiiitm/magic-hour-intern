@@ -2046,7 +2046,8 @@ def _music_beats(run: _PipelineRun) -> tuple[float, ...]:
     if run.music_beat_times is None:
         from magic_hour_subtitles._2_speech.prosody import audio_time_offset, music_beats
         beats: tuple[float, ...] = ()
-        if run.audio_source is not None:
+        # A video without an audio stream has no music; decoding it would raise.
+        if run.audio_source is not None and not lacks_audio_stream(run.audio_source):
             try:
                 offset = audio_time_offset(run.audio_source)
                 beats = tuple(round(t + offset, 3) for t in music_beats(run.mono_audio()))

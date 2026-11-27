@@ -272,3 +272,14 @@ def test_music_in_one_part_of_a_long_track_keeps_its_beats_there():
         audio[n] = np.sin(2 * np.pi * 60 * (t[n] - start)) * np.exp(-(t[n] - start) * 30)
     beats = music_beats(audio.astype(np.float32), rate)
     assert beats and min(beats) >= 30 and len(beats) >= 30
+
+
+def test_a_video_without_an_audio_stream_has_no_music_beats(tmp_path):
+    from magic_hour_subtitles._0_media.ffmpeg import run_ffmpeg
+    from magic_hour_subtitles.pipeline import _music_beats
+    video = tmp_path / "no_audio.mp4"
+    run_ffmpeg("-y", "-f", "lavfi", "-i", "color=c=black:s=64x64:d=1", "-pix_fmt", "yuv420p", str(video))
+    run = SimpleNamespace(music_beat_times=None, audio_source=video, creative_diagnostics={},
+                          mono_audio=lambda: np.array([], dtype=np.float32))
+    assert _music_beats(run) == ()
+    assert run.creative_diagnostics["music_beats"] == dict(count=0)
