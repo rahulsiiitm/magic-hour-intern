@@ -529,6 +529,39 @@ def test_lower_center_fallback_verifies_burned_in_card():
     assert len({(p.placement.x,p.placement.y) for p in result}) == 1
 
 
+def test_a_portrait_fallback_covers_the_least_face_even_over_source_text():
+    from magic_hour_subtitles._1_understanding.occupancy.track import (OccupancyClass, OccupancyRegion, OccupancyTrack,
+                                                      SCHEMA_VERSION, make_evidence)
+    from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
+    from magic_hour_subtitles._3_creative.style.platform_presets import resolve_platform_safe_area
+    _, video, _, layout, plans = fixture(VideoInfo(1080, 1920, 30, 10.))
+    # A close-up with burned-in captions under the chin: no position clears both.
+    face = (.10, .16, .90, .60)
+    captions = OccupancyRegion(rect=(.10, .60, .90, .90), kind="burned_text", cls=OccupancyClass.COSTLY,
+                               confidence=.9, t_start=0., t_end=10., detector_id="burned_text.v1",
+                               evidence=make_evidence())
+    planner = PlacementPlanner(video, layout, safe_area=resolve_platform_safe_area(None, 1080, 1920),
+                               portrait_person_rescue=True,
+                               occupancy_track=OccupancyTrack(schema_version=SCHEMA_VERSION, regions=(captions,)))
+    result = planner.plan_fixed_face_side(plans, _face_frames(face, facing='left'), [(600, 300)] * len(plans))
+    for placed in result:
+        box = placed.placement
+        covered = max(0, min(box.y + box.height, face[3] * 1920) - max(box.y, face[1] * 1920))
+        assert placed.degraded and ';unverified:' in placed.fallback_reason
+        assert covered <= .1 * (face[3] - face[1]) * 1920, (box.y, box.height, covered)
+
+
+def test_a_fallback_already_clear_of_faces_does_not_move():
+    from magic_hour_subtitles._3_creative.placement.placement import Placement, PlacementPlanner
+    from magic_hour_subtitles._3_creative.style.platform_presets import resolve_platform_safe_area
+    _, video, _, layout, _ = fixture(VideoInfo(1080, 1920, 30, 10.))
+    planner = PlacementPlanner(video, layout, safe_area=resolve_platform_safe_area(None, 1080, 1920))
+    held = Placement('bottom-center', 160, 1300, 760, 200, 'center')
+    context = dict(frames=_face_frames((.30, .15, .70, .45), facing='left'), start=0., end=1.,
+                   safe_top=192, safe_bottom=1700, safe_left=108, safe_right=972, emergency_band=(1056, 1700))
+    assert planner.off_the_face([context], held) is held
+
+
 def test_per_block_recovery_shares_a_verified_line_and_never_enters_obstruction():
     from magic_hour_subtitles._1_understanding.occupancy.track import (OccupancyClass, OccupancyRegion, OccupancyTrack,
                                                       SCHEMA_VERSION, make_evidence)

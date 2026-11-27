@@ -109,6 +109,9 @@ READING_LINE_SAME_START = .05
 # reading-line start): this much more
 # mean face share still counts as covering no more.
 FACE_COVER_TOLERANCE = .02
+# Share of a face box an unverified fallback may graze (forehead and chin
+# margin) and still count as clear of the face.
+FACE_GRAZE_SHARE = .08
 # A held block that runs at most this long past a cut does not leave its place
 # when only the face clearance margin is touched there (not the face itself).
 HOLD_BRIEF_CUT_TAIL_SECONDS = .35
@@ -788,6 +791,49 @@ class PlacementPlanner:
         with self._without_background_planes():
             return all(self.face_side_candidate(c, maximum) is not None for c in sided)
 
+    def _text_severity(self, context, p):
+        """2 over text that must stay visible, 1 over faint text, 0 clear."""
+        if not self.occupancy_track:
+            return 0
+        gap = READING_LINE_OCCUPANCY_CLEARANCE
+        rect = (p.x/self.video.width-gap, p.y/self.video.height-gap,
+                (p.x+p.width)/self.video.width+gap, (p.y+p.height)/self.video.height+gap)
+        verdict = evaluate_candidate(rect, context['start'], context['end'], self.occupancy_track).verdict
+        return 2 if verdict == 'hard_excluded' else 1 if verdict == 'costly' else 0
+
+    def _unverified_cost(self, contexts, blocks):
+        """How bad a position nothing verifies is: faces first, then source text."""
+        covered = max(self._face_coverage(p, c['frames']) for c, p in zip(contexts, blocks))
+        faces = 0 if covered <= FACE_GRAZE_SHARE else round(covered/FACE_COVER_TOLERANCE)
+        return faces, max(self._text_severity(c, p) for c, p in zip(contexts, blocks))
+
+    def off_the_face(self, group, placement):
+        """``placement``, or a centred spot covering less face, when nothing verifies.
+
+        A position clear of faces is returned unchanged. One that covers a face
+        gives way to the spot covering the least face anywhere in the safe
+        height: a face is never covered just to keep text off source lettering.
+        Ties go to less text, then the line nearest the lower band's centre.
+        """
+        cost = self._unverified_cost(group, [placement]*len(group))
+        if not cost[0]:
+            return placement
+        c0 = group[0]
+        width, height = placement.width, placement.height
+        low, high = c0['safe_top'], c0['safe_bottom']
+        cx = (c0['safe_left']+c0['safe_right'])/2
+        home = (max(c0['emergency_band'][0], .55*self.video.height)+c0['emergency_band'][1])/2
+        step = max(2, round(.01*self.video.height))
+        spots = [Placement('bottom-center', round(cx-width/2), y, width, height, 'center')
+                 for y in range(int(np.ceil(low)), int(high-height)+1, step)]
+        if not spots:
+            return placement
+
+        def rank(p):
+            return (*self._unverified_cost(group, [p]*len(group)), abs(p.y+height/2-home), p.y)
+        best = min(spots, key=rank)
+        return best if rank(best)[:2] < cost else placement
+
     def fixed_face_side_fallback(self, group, maximum):
         """One lower-center axis for an epoch: (placement, verified, note).
 
@@ -823,14 +869,15 @@ class PlacementPlanner:
                 p = Placement('bottom-center', round(cx-maximum[0]/2), round(centre-maximum[1]/2),
                               maximum[0], maximum[1], 'center')
                 note = 'measured-block-exceeds-safe-fallback'
+            p = self.off_the_face(group, p)
             return p, False, f"{note};unverified:{violation(p)}@{p.x},{p.y},{p.width}x{p.height}"
 
     def fixed_face_side_shot_line(self, group, sizes):
         """One centred line for every block of a held shot: (centre y, verified, note).
 
-        The clear line nearest the lower band's centre wins. When no line clears
-        every face (a close-up filling the frame), take the line that covers
-        the least of the faces, lowest first, and disclose it as unverified.
+        The clear line nearest the lower band's centre wins. When no line is
+        clear, take the line that covers the least of the faces, then the least
+        source text, lowest first, and disclose it as unverified.
         """
         c0 = group[0]
         low, high = c0['emergency_band']
@@ -855,9 +902,7 @@ class PlacementPlanner:
                 return best, True, 'shot-line'
 
             def cost(cy):
-                other = any(v not in ('face-overlap', 'person-head-overlap') for v in violations(cy))
-                covered = max(self._face_coverage(p, c['frames']) for c, p in zip(group, blocks(cy)))
-                return other, round(covered/FACE_COVER_TOLERANCE), -cy
+                return (*self._unverified_cost(group, blocks(cy)), -cy)
 
             best = min(lines, key=cost)
             return best, False, f"shot-line;unverified:{violations(best)[0]}@y={best}"
@@ -906,10 +951,19 @@ class PlacementPlanner:
                     if best is not None:
                         break
                 if best is None:
-                    p = at(k, anchor)
-                    out[k] = (p, False, f"per-block;unverified:{self._face_side_violation(group[k], p)}"
-                                        f"@{p.x},{p.y},{p.width}x{p.height}")
-                    k += 1
+                    j = k
+                    while j+1 < len(group) and not any(ok(j+1, cy) for cy in centres):
+                        j += 1
+                    widest, tallest = (max(w for w, _ in sizes[k:j+1]), max(h for _, h in sizes[k:j+1]))
+                    held = Placement('bottom-center', round(cx-widest/2), round(anchor-tallest/2),
+                                     widest, tallest, 'center')
+                    shared = self.off_the_face(group[k:j+1], held)
+                    line = anchor if shared is held else shared.y+shared.height/2
+                    for m in range(k, j+1):
+                        p = at(m, line)
+                        out[m] = (p, False, f"per-block;unverified:{self._face_side_violation(group[m], p)}"
+                                            f"@{p.x},{p.y},{p.width}x{p.height}")
+                    k = j+1
                     continue
                 cy, j = best
                 for m in range(k, j+1):
@@ -985,7 +1039,7 @@ class PlacementPlanner:
                     if best:
                         break
                 if best is None:
-                    p = at(k, home)
+                    p = self.off_the_face([group[k]], at(k, home))
                     out.append((p, False, f"lower-line;unverified:{self._face_side_violation(group[k], p)}"
                                           f"@{p.x},{p.y},{p.width}x{p.height}"))
                     k += 1

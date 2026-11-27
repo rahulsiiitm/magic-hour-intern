@@ -400,9 +400,10 @@ any model work, so HQ can cap length per template or per plan. Without it,
 
 Leave `timeout_seconds` null (the default) and the API sizes the limit from the
 video: 30 s per second of video at 1080p30, multiplied by the extra pixels per
-second above that (4 times for 2160x3840 at 30 fps), and never under 1,800 s.
-It is a guard against a hung job, not a time estimate: it is about twice the
-slowest render measured. Command-line renders have no limit.
+second above that (4 times for 2160x3840 at 30 fps), and never under 7,200 s
+(2 hours).
+It is a guard against a hung job, not a time estimate: above the 2-hour floor it
+is about twice the slowest render measured. Command-line renders have no limit.
 
 On a 4 GB RTX 3050 one 60 s 2160x3840 clip (2026-11-27, twelve templates, most
 reusing cached speech and analysis) took from 199 s (Swatch) to 3,441 s (Ezra,

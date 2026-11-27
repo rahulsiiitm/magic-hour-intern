@@ -66,10 +66,10 @@ def test_a_valid_request_takes_defaults(video):
 
 
 @pytest.mark.parametrize("info, limit", [
-    (VideoInfo(720, 1280, 30., 10.), 1800.),      # short clips keep the floor
+    (VideoInfo(720, 1280, 30., 10.), 7200.),      # short clips get the two-hour floor
     (VideoInfo(1920, 1080, 30., 600.), 18000.),
-    (VideoInfo(2160, 3840, 30., 60.), 7200.),     # 4K is four times the pixels
-    (VideoInfo(1920, 1080, 60., 100.), 6000.),    # 60 fps is twice the frames
+    (VideoInfo(2160, 3840, 30., 180.), 21600.),   # 4K is four times the pixels
+    (VideoInfo(1920, 1080, 60., 300.), 18000.),   # 60 fps is twice the frames
 ])
 def test_the_default_time_limit_grows_with_the_video(info, limit):
     assert api.default_timeout_seconds(info) == pytest.approx(limit)

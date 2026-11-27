@@ -34,10 +34,11 @@ from . import __version__
 REQUEST_SCHEMA = "render-request.v1"
 RESULT_SCHEMA = "render-result.v1"
 CATALOG_SCHEMA = "template-catalog.v1"
-# Default job limit: a guard against a hung job, not a time estimate. It grows
-# with the work, at about twice the slowest render measured on a 4 GB RTX 3050
-# (a 60 s 2160x3840 clip took 57x its length; see docs/INTEGRATION.md).
-MIN_TIMEOUT_SECONDS = 1800.
+# Default job limit: a guard against a hung job, not a time estimate. Every job
+# gets at least two hours; longer or larger videos get more, at about twice the
+# slowest render measured on a 4 GB RTX 3050 (a 60 s 2160x3840 clip took 57x its
+# length; see docs/INTEGRATION.md).
+MIN_TIMEOUT_SECONDS = 7200.
 TIMEOUT_PER_VIDEO_SECOND = 30.  # at 1080p30; scales up with pixels per second
 
 # Stable error codes; each result's message says how to fix it.

@@ -387,7 +387,7 @@ TEMPLATE_CATALOG["pastor"] = CaptionTemplateSpec(
 # identified). Status: final.
 TEMPLATE_CATALOG["glow_script"] = CaptionTemplateSpec(
     "glow_script", CAPTION_STYLE_PRESETS[CaptionStylePresetName.GLOW_SCRIPT], "Glow Script",
-    version=3, listed=True, max_lines=1,
+    version=4, listed=True, max_lines=1,
     # Tight word gaps, as the reference's tracked-in lines.
     composition=CaptionCompositionPolicy(word_spacing_multiplier=.8),
     default_placement=PlacementPolicyType.MIDDLE_CENTER_SAFE,
