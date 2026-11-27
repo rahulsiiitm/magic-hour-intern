@@ -55,6 +55,16 @@ band from its authored sizes. Forcing failures on the seven template windows
 showed the shared recovery would move Redline's blocks (up to 16 px in
 landscape) and change their sizes, so the two are not merged.
 
+**Faces first when nothing verifies.** An unverified fallback never covers a
+face just to stay off source lettering. When the position it would hold covers
+more than a graze of a face box (`FACE_GRAZE_SHARE`), `off_the_face` takes the
+centred spot in the safe height covering the least face, then the least
+lettering, nearest the lower band's centre; consecutive unplaceable blocks
+share it. It stays degraded. This covers the shared lower-center fallback, the
+per-block recovery and the steady lower line. A fallback already clear of faces
+does not move. Because per-block recovery chooses verified lines nearest the
+fallback, a moved fallback can also change a neighbouring verified line.
+
 ## Shot hold
 
 With the `"fixed"` shot hold (`face_side_shot_hold`,
@@ -65,8 +75,8 @@ is checked against all faces detected anywhere in the shot, so a face the
 detector misses in some frames (profiles, drawn faces) stays protected. The
 whole shot takes one side of the held face (rows are re-wrapped for the shot
 as a whole), else one centred line. The line is the clear one nearest the lower
-band's centre; when a close-up leaves none clear, it is the line covering the
-least of the faces, lowest first, recorded as degraded. Cuts are the vision
+band's centre; when none is clear, it is the line covering the least of the
+faces, then the least source lettering, lowest first, recorded as degraded. Cuts are the vision
 pass's scene cuts plus picture-change cuts with no other change within 0.3 s;
 fast motion reports the latter sample after sample. A face the detector never
 finds in a shot is still unprotected, and a block straddling a cut keeps its
