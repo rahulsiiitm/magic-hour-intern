@@ -160,7 +160,7 @@ python -m magic_hour_subtitles.api render request.json --result result.json
  "words_file": null,
  "export_srt": true,
  "device": "cuda",
- "timeout_seconds": 1800,
+ "timeout_seconds": null,
  "max_video_seconds": 600}
 ```
 
@@ -227,8 +227,8 @@ A 10-minute Sara render took 1,994 s (3.3× the video length), 7.2 GB peak RAM
 and 2.4 GB of GPU memory.
 
 **Operating guidance**
-- Run one job per GPU, the verified mode. Set `timeout_seconds` to about four
-  times the video length.
+- Run one job per GPU, the verified mode. Leave `timeout_seconds` null: the
+  limit then grows with the video's length, resolution and frame rate.
 - Set `max_video_seconds` for the behind-the-speaker templates (catalog
   `needs_person_matte`); they refuse long videos before any model work.
 - Share `MAGIC_HOUR_CACHE_DIR` between workers so restyles hit the cache.

@@ -254,8 +254,8 @@ def check() -> dict:
             properties = torch.cuda.get_device_properties(0)
             gpu = {"name": properties.name, "memory_gb": round(properties.total_memory / 2 ** 30, 1),
                    "torch_cuda": torch.version.cuda}
-    except ImportError:
-        pass
+    except (ImportError, AssertionError, RuntimeError):
+        pass  # No usable GPU, e.g. hidden by CUDA_VISIBLE_DEVICES: report none.
     try:
         ffmpeg = get_ffmpeg_version()
     except Exception as exc:  # Reported, not raised: the check describes a broken worker too.
