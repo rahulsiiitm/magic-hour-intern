@@ -235,7 +235,21 @@ class BillboardRegistryTests(unittest.TestCase):
         self.assertIs(classic.background_card, cards.BILLBOARD_CLASSIC)
         self.assertEqual((classic.template_id, classic.preset), ("billboard", default.preset))
         # Templates built from Billboard's spec do not inherit its looks.
-        self.assertEqual({t for t, spec in TEMPLATE_CATALOG.items() if spec.variants}, {"billboard", "swatch"})
+        self.assertEqual({t for t, spec in TEMPLATE_CATALOG.items() if spec.variants}, {"billboard"})
+
+    def test_an_unknown_or_unsupported_look_fails_naming_the_choices(self):
+        from magic_hour_subtitles._3_creative.style.template_registry import resolve_production_template
+        from magic_hour_subtitles.core.models import PipelineConfig
+        with self.assertRaisesRegex(ValueError, "one-word, classic"):
+            resolve_production_template(explicit_template="billboard", variant="neon")
+        base = dict(input_video="in.mp4", output_video="out.mp4",
+                    style=StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), layout=LayoutConfig())
+        with self.assertRaisesRegex(ValueError, "has no variant"):
+            PipelineConfig(**base, caption_style_preset="sara", template_variant="classic")
+        with self.assertRaisesRegex(ValueError, "needs a template"):
+            PipelineConfig(**base, template_variant="classic")
+        self.assertEqual(PipelineConfig(**base, caption_style_preset="billboard",
+                                        template_variant="classic").template_variant, "classic")
 
     def test_skyline_differs_from_billboard_only_by_its_own_settings(self):
         card, words = TEMPLATE_CATALOG["billboard"], TEMPLATE_CATALOG["skyline"]

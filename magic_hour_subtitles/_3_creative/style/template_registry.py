@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 
-from .caption_style_presets import (CaptionStylePresetName, CaptionStylePreset, CAPTION_STYLE_PRESETS, SWATCH_VARIANTS)
+from .caption_style_presets import (CaptionStylePresetName, CaptionStylePreset, CAPTION_STYLE_PRESETS)
 from .keyword_card_treatments import (BILLBOARD, BILLBOARD_CLASSIC, ECLIPSE, HORIZON, OVERDRIVE, SKYLINE,
                                       BackgroundCardStyle)
 from .karaoke_pill import KaraokePill
@@ -521,19 +521,20 @@ TEMPLATE_CATALOG["overdrive"] = replace(
 # different magazine (caption_style_presets.SWATCH_CUTOUTS).
 TEMPLATE_CATALOG["swatch"] = CaptionTemplateSpec(
     "swatch", CAPTION_STYLE_PRESETS[CaptionStylePresetName.SWATCH], "Swatch",
-    # Rahul 2026-11-11: keep all three mockup looks under this one template.
-    variants=tuple((name, TemplateLook(preset)) for name, preset in SWATCH_VARIANTS),
-    version=2, listed=True, max_lines=2,
+    # Founder 2026-11-28: one look, magazine (the chaotic and swatch-colours
+    # looks are in git history).
+    version=3, listed=True, max_lines=2,
     default_placement=PlacementPolicyType.MIDDLE_CENTER_SAFE,
     preferred_regions=("middle-center",),
-    # The reference's 8.75% cap is .122; .105 (7.5% cap) still fits beside a
-    # face on tight two-person interviews.
-    font_height_ratio=.074, landscape_font_height_ratio=.105,
-    clause_char_limits=(0, 22), max_block_words=4, min_block_seconds=.8,
+    # Founder 2026-11-28: letters 1.5x revision 2's size in landscape
+    # (.105); portrait (.074) about 1.5x, as far as two words a row fit.
+    font_height_ratio=.11, landscape_font_height_ratio=.1575,
+    clause_char_limits=(0, 16), max_block_words=3, min_block_seconds=.8,
     balanced_row_width_ratio=.40,
-    # 0.6 em between inks (Londrina's space is 0.2 em): the scraps' padding
-    # plus a clear gap between words.
-    composition=CaptionCompositionPolicy(word_spacing_multiplier=3., line_gap_multiplier=4.6, center_rows=True),
+    # Founder 2026-11-28: rows closer together (revision 2: 4.6, 1.48 em
+    # apart); the line gap is at its lower bound, so rows sit about 1.0 em
+    # apart. Words 0.5 em apart (Londrina's space is 0.2 em).
+    composition=CaptionCompositionPolicy(word_spacing_multiplier=2.5, line_gap_multiplier=.8, center_rows=True),
     # The reference leaves at least about 17% of the height beside the face;
     # tight two-person interviews have no room for that.
     face_side_placement=True, portrait_person_rescue=True, face_side_gap_ratio=.08,

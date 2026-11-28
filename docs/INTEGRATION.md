@@ -235,8 +235,9 @@ render).
   without them the export fails. Expect them to take several times longer than the other templates.
 - **Template variant:** `template_variant` (`--template-variant`) picks one of a
   template's named looks (`CaptionTemplateSpec.variants`); None uses its
-  first. Two templates have variants today: Billboard (`one-word` default,
-  `classic`) and Swatch (`magazine` default, `chaotic`, `swatch-colours`).
+  first. One template has variants today: Billboard (`one-word` default,
+  `classic`). Swatch's `chaotic` and `swatch-colours` looks were removed
+  on 2026-11-28 (founder: one look); a request naming one fails as an unknown look.
   An unknown name, or a variant without a template, raises
   `ValueError` before any model work. The sealed plan carries the chosen
   look's style, so replay needs no variant.

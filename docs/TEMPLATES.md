@@ -1,6 +1,6 @@
 # Current caption templates
 
-NORMAL is a product mode. CREATIVE offers thirteen manual templates: twelve final designs (Redline, Sara, Ezra, Glow Script, Pastor, Overdrive, Billboard, Skyline, Horizon, Swatch, Caret, Spotlight) and one draft (Eclipse). Billboard has two looks (one-word, classic) and Swatch three (magazine, chaotic, swatch-colours).
+NORMAL is a product mode. CREATIVE offers thirteen manual templates: twelve final designs (Redline, Sara, Ezra, Glow Script, Pastor, Overdrive, Billboard, Skyline, Horizon, Swatch, Caret, Spotlight) and one draft (Eclipse). Billboard has two looks (one-word, classic).
 The Milo draft was retired on 2026-11-02; its saved plans still replay. Auto Designer is not implemented. Classification supplies context, not manual design selection.
 The public renderer-generation selector has been removed.
 
@@ -20,7 +20,7 @@ language model designs captions. See
 | `billboard` | VEED lime card recreation: every caption on one-word lime cards behind the speaker, shown with no wipe, placed opposite them with one lane and size per shot, no subtitle line. Look `classic`: the original one- or two-word head-anchored cards, also shown with no wipe | Final: revision 4 one word per card, no wipe (founder review 2026-11-11), on revision 3's person-aware placement; revision 5 (2026-11-15) removes the wipe from `classic` too; revision 6 (founder review 2026-11-17) holds lane and size per shot instead of per block; `classic` was the Billboard Classic draft template until 2026-11-12 |
 | `skyline` | VEED lime words recreation: each block's last word(s) in huge lime capitals behind the speaker, rising out from behind their head, under small white handwritten lead-in words; no card | Final for action/B-roll footage (founder, 2026-11-05); revision 3 makes the big words much bigger (founder 2026-11-11); not yet fit for clips with on-screen slides or graphics, which its words can cover |
 | `horizon` | VEED pale-yellow serif recreation: each group's first word or two in big Gloock hanging from the picture's top edge (into the letterbox bar above it) behind the people in the shot, the rest in small Gloock centred under the picture | Final (Rahul's lineup, 2026-11-06); founder review against the VEED export pending |
-| `swatch` | Original design: ransom-note letters, each cut from a different magazine (mixed faces, cases and paper scraps), centred rows beside the face; looks `magazine` (default), `chaotic`, `swatch-colours` | Final: revision 2 ransom-note letters (founder 2026-11-11; Rahul picked the "magazine" mockup) |
+| `swatch` | Original design: ransom-note letters, each cut from a different magazine (mixed faces, cases and paper scraps), centred rows beside the face | Final: revision 3 (founder 2026-11-28) keeps only the magazine look, makes landscape letters 1.5x, brings rows closer and spaces letters slightly, on revision 2 ransom-note letters (founder 2026-11-11; Rahul picked the "magazine" mockup) |
 | `caret` | VEED typing recreation: Normal's sizes in Bricolage Grotesque, placed beside the face like Sara, typing on letter by letter with no bar (revision 2), word weights alternating | Final (Rahul, 2026-11-10); revision 2 removes VEED's moving bar (founder 2026-11-11: too distracting) |
 | `spotlight` | Karaoke pill: up to three Montserrat ExtraBold capitals beside the speaker's face, the whole block shown with a pill behind the spoken word, in the speaker's or shot's colour (violet fallback) | Final (Rahul, 2026-11-14); revision 2 (2026-11-15) wraps rows inside the portrait inset and raises landscape text; revision 3 (2026-11-26) holds one position per shot and colours the pill; founder review pending |
 | `eclipse` | Fan-edit recreation: small white condensed capitals low on the frame; only short phrases become huge white capitals across the speaker's forehead, words grey until spoken | Draft: founder review against the reference pending |
@@ -1366,6 +1366,13 @@ which words are big can differ (VEED shows "One life, just one." all small).
 
 ## Swatch (ransom-note letters)
 
+Revision 3 (founder review 2026-11-28: letters "2x or maybe more", rows
+closer together, slightly more space between characters, one set of styles as
+the preset, the one on the Spider-Man render) keeps only the `magazine` look
+and changes the sizes and spacing below. Rahul compared 1.5x, 1.75x and 2x
+landscape renders of the Spider-Man clip and chose 1.5x (2x was too big). The `chaotic` and `swatch-colours`
+looks are in git history; Swatch has no `--template-variant` choices.
+
 Revision 2 (founder review 2026-11-11: take inspiration from the letters
 "serial killers put together with collages from magazines", a more
 recognisable style; Rahul picked mockup A, "magazine", from
@@ -1384,23 +1391,15 @@ history; plans sealed with it still replay their tags, `glyph_tape` and
   of the time, at 0.75 em of the font size within +-12%, on a newsprint,
   black, red, yellow or grey paper scrap with its ink pair, padded 0.03-0.08
   em, corners roughened by up to 0.05 em, faint grain, tilted within +-4
-  degrees, nudged within +-0.05 em and over a soft shadow. Scraps overlap by
-  0.08 em. Choices are seeded by the word's text and onset, so a word looks
+  degrees, nudged within +-0.05 em and over a soft shadow. Scraps sit 0.02 em
+  apart (revision 2: overlapping by 0.08 em). Choices are seeded by the word's text and onset, so a word looks
   the same in every state and frame.
-- Three looks under the one template (`CaptionTemplateSpec.variants`,
-  chosen with `PipelineConfig.template_variant` / `--template-variant`;
-  Rahul 2026-11-11, from the three mockups): `magazine` (the default,
-  described above), `chaotic` (adds Lobster and Permanent Marker, blue, pink,
-  green, orange and white papers, size within +-28%, tilt within +-10
-  degrees, nudge within +-0.1 em, state bounds 0.32 em above and below) and
-  `swatch-colours` (revision 1's tag palette, pink, bottle green, cream,
-  brick, slate and rose, on every letter, tilt within +-5 degrees). The
-  variant changes only the preset; template revision, layout and placement
-  rules are shared. An unknown variant fails naming the choices.
 - Fit: the scraps span the word's measured glyph width plus 0.06 em a side
-  (`side_pad_em`), scaled within 0.75-1.15 to fit. The layout measures
-  untracked Londrina Solid as in revision 1, so every block keeps revision 1's
-  box and placement: on the YouTube, Tom Holland, Smriti, solo podcast and
+  (`side_pad_em`), scaled within 0.75-1.15 to fit. Revision 3 measures
+  Londrina Solid tracked 0.1 em (`primary_tracking_em`), widening each box
+  for the space between scraps. Revision 2 measured it untracked, as in
+  revision 1, so every block kept revision 1's box and placement (the
+  placement counts below are revision 2's): on the YouTube, Tom Holland, Smriti, solo podcast and
   hotel clips the same blocks sit beside the face (28/33, 22/35, 35/51,
   0/11, 0/28). Wider scraps were tried and rejected: 0.06-0.16 em paper
   margins tracked 0.15 em put 23 of 33 YouTube blocks beside the face, and
@@ -1409,24 +1408,29 @@ history; plans sealed with it still replay their tags, `glyph_tape` and
   per letter than Londrina, so in the same box a letter is about 0.73 em of
   the font size and its capitals about 30% shorter than revision 1's. Measured
   on 160 transcript words per look in both orientations, 97-100% of words fill
-  their box within 10% (chaotic about 90%); very short words such as "I" come
+  their box within 10%; very short words such as "I" come
   out narrower. State bounds (`measure_rendered_state_bounds`,
-  `CutoutLetters.bounds_em`) add 0.2 em a side and 0.22 em above and below
-  (chaotic 0.32 em), covering every measured scrap and shadow.
+  `CutoutLetters.bounds_em`) add 0.2 em a side and 0.22 em above and below,
+  covering every measured scrap and shadow.
 - Measuring face: Londrina Solid Black, Title Case (`title_case`), trailing
   punctuation removed; its glyphs are never drawn. No shadow, glow or stroke
   on the letters; the scraps are the readability device.
-- Size and spacing: landscape font 10.5% of the height, portrait 7.4%; words
-  0.32 em apart (`word_spacing_multiplier` 3), rows 1.48 em apart
-  (`line_gap_multiplier` 4.6); blocks of up to four words in balanced rows,
-  centred on the block (`center_rows`).
+- Size and spacing (revision 3): landscape font 15.75% of the height
+  (revision 2: 10.5%), portrait 11% (revision 2: 7.4%; portrait rows shrink to fit the
+  width, so two-word rows come out about 1.3x revision 2 and one-word rows
+  about 1.5x); words 0.5 em apart (`word_spacing_multiplier` 2.5); rows about
+  1.0 em apart (`line_gap_multiplier` 0.8, its lower bound; revision 2: 4.6,
+  1.48 em). Rows sit no closer without changing the shared row pitch, which
+  measures the font's full ascent and descent. Blocks of up to three words
+  and 16 characters (revision 2: four and 22) in balanced rows, centred on the
+  block (`center_rows`).
 - Motion and placement: every word cuts in whole at its onset; a block builds
   up and clears at its end. Face-side, holding one side per shot, with 8% of
   the frame's shorter side kept clear around faces (`face_side_gap_ratio`;
   other face-side templates keep 2.5%); portrait falls back below the face.
 
-Known differences: the letter sizes match the chosen mockup (about 5.5% of
-the height in landscape). Blocks that do not fit beside the face fall back
+Known differences: letters are about 1.5x the chosen mockup's (about 5.5%
+of the height in landscape). Blocks that do not fit beside the face fall back
 over the speaker, as in revision 1.
 
 ## Caret (VEED typing recreation)
