@@ -211,6 +211,14 @@ Without this the "%" was dropped and the hyphen halves showed as two words.
 Other tokens, including spaced dialogue dashes and scripts written without
 spaces, are untouched.
 
+The final words never share an onset: a word that starts within 50 ms
+(`canonical_speech.MIN_ONSET_GAP_SECONDS`) of the previous word's onset starts
+50 ms after it, and the previous word ends no later than that (`separate_stacked_onsets`,
+the last normalization stage, also for supplied words). The word moves only if
+it keeps 50 ms of its own; `asr_start` keeps the decoder's stamp. A decode had
+put "I" and "had" both at 3.10 s, so Overdrive's one-word card for "I" was cut
+off by the next card before a frame and never drawn.
+
 Whisper can also skip a line in the middle of a clip. For English caption
 timing, every stretch of at least 1 s where voice activity detection hears
 speech that no word covers (`transcription.speech_gaps`) is decoded on its own

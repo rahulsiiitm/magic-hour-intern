@@ -15,6 +15,7 @@ from magic_hour_subtitles._2_speech.canonical_speech import (
     CanonicalWord,
     SpeechProvenance,
     build_canonical_speech_plan,
+    separate_stacked_onsets,
     _uncertain_windows,
     _unsupported_word_indices,
     _merge_recovery_words,
@@ -909,3 +910,24 @@ def test_recovery_doubt_does_not_lower_a_word_both_other_views_heard():
     merged = _merge_recovery_words(primary, vad, recovery, windows=((30., 60.),))
     assert [(w.text, w.confidence) for w in merged] == [("I", .82)]
     assert _merge_recovery_words(primary, [], recovery, windows=((30., 60.),))[0].confidence == .38
+
+
+def test_stacked_onsets_are_separated_so_every_word_gets_a_frame():
+    # Real decode (Leclerc clip): "I" and "had" both stamped 3.10 s; Overdrive never drew "I".
+    words = [_word("Baku.", 2.6, 2.9925), _word("I", 3.10, 3.11), _word("had", 3.10, 3.22),
+             _word("a", 3.22, 3.3125)]
+    fixed = separate_stacked_onsets(words)
+    assert [(w.text, round(w.start, 3), round(w.end, 3)) for w in fixed] == [
+        ("Baku.", 2.6, 2.993), ("I", 3.10, 3.11), ("had", 3.15, 3.22), ("a", 3.22, 3.312)]
+    assert fixed[2].aligned_start == pytest.approx(3.15)
+    assert fixed[2].asr_start == words[2].asr_start  # The decoder's stamp is kept as evidence.
+    assert words[2].start == 3.10  # Input is not mutated.
+
+
+def test_stacked_onset_moves_only_when_the_word_keeps_its_own_frame():
+    too_short = [_word("I", 1.0, 1.2), _word("a", 1.0, 1.04)]
+    assert separate_stacked_onsets(too_short) == too_short
+    overlapping = separate_stacked_onsets([_word("we", 1.0, 1.3), _word("go", 1.02, 1.4)])
+    assert [(w.start, w.end) for w in overlapping] == [(1.0, 1.05), (1.05, 1.4)]
+    spaced = [_word("one", 1.0, 1.2), _word("two", 1.05, 1.3)]
+    assert separate_stacked_onsets(spaced) == spaced

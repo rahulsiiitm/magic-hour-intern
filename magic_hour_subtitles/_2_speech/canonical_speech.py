@@ -42,7 +42,12 @@ SUPPLIED_WORDS_SCHEMA_VERSION = "timed-words.v1"
 NORMALIZATION_STAGES = (
     ("normalize_numeric_words", "v1"),
     ("normalize_transcript_words", "v1"),
+    ("separate_stacked_onsets", "v1"),
 )
+# Two words cannot be spoken from the same instant. A decoder can still stamp
+# both with one onset ("I had" both at 3.10 s); the earlier word then lasts no
+# video frame and one-word templates never draw it. 50 ms spans a frame at 20+ FPS.
+MIN_ONSET_GAP_SECONDS = 0.05
 
 TranscribeFn = Callable[..., list[Word] | TranscriptionResult]
 AlignFn = Callable[..., list[Word]]
@@ -157,6 +162,28 @@ def _speech_without_words(audio_path: str | Path, words: list[Word]) -> tuple[tu
     """Detected speech no final word covers, in stretches of at least SPEECH_GAP_MIN_SECONDS."""
     from faster_whisper.audio import decode_audio
     return speech_gaps(decode_audio(str(audio_path), sampling_rate=16000).astype("float32"), words)
+
+
+def separate_stacked_onsets(words: list[Word], gap: float = MIN_ONSET_GAP_SECONDS) -> list[Word]:
+    """Give each word an onset at least ``gap`` after the previous word's onset.
+
+    Only a word that starts within ``gap`` of its predecessor moves, and only
+    when it keeps at least ``gap`` of its own duration; the predecessor then
+    ends no later than the moved onset. Text and every other word stay as
+    decoded; ``asr_*`` keep the decoder's original stamps.
+    """
+    result: list[Word] = []
+    for word in words:
+        if result and word.start - result[-1].start < gap:
+            onset = result[-1].start + gap
+            if word.end - onset >= gap:
+                aligned = word.aligned_start
+                word = replace(word, start=onset,
+                               aligned_start=None if aligned is None else max(aligned, onset))
+                if result[-1].end > onset:
+                    result[-1] = replace(result[-1], end=onset)
+        result.append(word)
+    return result
 
 
 def _notify(callback: StageCallback | None, stage: str, done: bool) -> None:
@@ -562,7 +589,7 @@ def build_canonical_speech_plan(
                               *(words[i].text for i in sorted(rejected)))
             words = [w for i, w in enumerate(words) if i not in rejected]
 
-    words = normalize_transcript_words(words)
+    words = separate_stacked_onsets(normalize_transcript_words(words))
     # Injected transcribers (tests, legacy callers) run on no real audio.
     real_audio = supplied_words_path is not None or transcribe_fn is None or transcribe_fn is transcribe
     speech_without_words = (_speech_without_words(transcription_audio_path, words)
