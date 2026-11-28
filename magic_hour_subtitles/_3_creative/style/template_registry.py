@@ -502,10 +502,11 @@ TEMPLATE_CATALOG["eclipse"] = replace(
 TEMPLATE_CATALOG["overdrive"] = replace(
     TEMPLATE_CATALOG["billboard"], template_id="overdrive", variants=(),  # Billboard's looks swap its own cards.
     preset=CAPTION_STYLE_PRESETS[CaptionStylePresetName.OVERDRIVE], label="Overdrive",
-    version=1, listed=True, background_card=OVERDRIVE,
-    # Druk Wide capitals are 0.744 of the font size: the reference's 9.7% ink.
-    # A one-character budget makes every word its own block.
-    font_height_ratio=.070, landscape_font_height_ratio=.1257, text_blend_mode="difference",
+    version=2, listed=True, background_card=OVERDRIVE,
+    # Druk Wide capitals are 0.744 of the font size. Founder 2026-11-28: 1.5x
+    # the reference's 9.7% ink (revision 1: .070/.1257). A one-character
+    # budget makes every word its own block.
+    font_height_ratio=.105, landscape_font_height_ratio=.1886, text_blend_mode="difference",
     palette_id=PaletteId.OVERDRIVE_SILVER,
     clause_char_limits=(0, 1), sentence_boundaries_only=False, max_block_words=1, min_block_seconds=None,
     reading_line_anchor=("center", .49), reading_line_pinned=True, hold_gap_seconds=.15,

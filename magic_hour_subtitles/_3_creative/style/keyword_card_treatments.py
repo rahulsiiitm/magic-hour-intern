@@ -365,8 +365,10 @@ OVERDRIVE_WORDS = OVERDRIVE_HEAVY_WORDS | frozenset({
     "cry", "cried", "tears", "sad", "empty", "weak", "tired", "free", "alive", "fight", "never",
     "forever", "love", "loved", "dream", "believe", "everything", "nothing", "enough", "crazy",
     "insane", "air", "breathe", "soul", "heaven", "pray", "faith", "enemy", "win", "lose"})
+# Rahul 2026-11-28: every giant word red (revision 1: red for heavy words
+# only, white for the rest); heavy words still win a conflict.
 OVERDRIVE = BackgroundCardStyle(
-    font_key="library_anton_anton_regular", tracking_em=.04, text_color="#FFFFFF", card_color=None,
+    font_key="library_anton_anton_regular", tracking_em=.04, text_color="#E0182D", card_color=None,
     layout=CardLayout(max_width_ratio=.88, max_height_ratio=.40, anchor_ratio=.47,
                       portrait_max_height_ratio=.22, portrait_anchor_ratio=.47,
                       anchor_share=.5, ink_fill=1., pad_x_em=0., max_words=1, stretch_to_width=True),
@@ -374,7 +376,7 @@ OVERDRIVE = BackgroundCardStyle(
     fit_caption_width=True, weight_boost_em=.02,
     headlines=HeadlinePick(min_words=1, max_words=1, min_gap_seconds=4., needs_face=False, avoid_cuts=False,
                            words=OVERDRIVE_WORDS,
-                           accent_words=OVERDRIVE_HEAVY_WORDS,
+                           accent_words=OVERDRIVE_HEAVY_WORDS,  # the accent colour gives them priority
                            accent_color="#E0182D", strip_punctuation=True, beat_scoring=True))
 
 @dataclass(frozen=True)
