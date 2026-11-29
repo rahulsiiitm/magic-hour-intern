@@ -12,17 +12,17 @@ language model designs captions. See
 |---|---|---|
 | `normal-subtitle` | Restrained body typography in bundled Inter SemiBold at fixed phone-readable sizes (5% portrait / 6.7% landscape, version 2); conventional safe placement | Stable: conventional Normal mode |
 | `redline_kinetic` | Subject-aware placement, kinetic support/hero treatment and red accent | Final: revision 10 (2026-11-25) sets a size floor for ordinary words and smaller highlights, review pending, on revision 9 (2026-11-14: character colours only) and revision 8 accepted (2026-10-20) |
-| `sara` | tscaps Sara recreation: IM Fell English with character/scene accents, crisp drop shadow, balanced rows, per-word fade | Final: background-first accent order with readable fallback (2026-11-20) on revision 5, which adds accent color variety (2026-11-09) to revision 4's color attribution and portrait person rescue, accepted (2026-10-29) on hotel tour, Spirited Away, ASUS, solo podcast and dying-father clips |
+| `sara` | tscaps Sara recreation: IM Fell English with character/scene accents, crisp drop shadow, balanced rows, per-word fade | Final: background-first accent order with readable fallback (2026-11-20) on revision 6 (2026-11-29: 1.25x text, two rows in landscape, brighter gold, no lone ordinary word on a row), revision 5 adding accent color variety (2026-11-09) to revision 4's color attribution and portrait person rescue, accepted (2026-10-29) on hotel tour, Spirited Away, ASUS, solo podcast and dying-father clips |
 | `ezra` | tscaps Ezra recreation: left-aligned Fraunces lines around one isolated big Fraunces word (one font family); landscape face-side composition | Final: revision 4 (2026-11-25) keeps a held start only when it covers no more face, review pending, on revision 3, founder readability recommendations addressed and accepted (2026-10-20) |
 | `glow_script` | VEED glow + script word recreation: white Inter Bold line with black halo bloom and legible Dancing Script Bold hero word | Final: revision 2 Dancing Script typography accepted and finalized; revision 3 holds one position per shot and moves off source lettering (2026-11-26); revision 4 keeps portrait body text full size beside a wide script word (2026-11-27) |
-| `pastor` | Passion One Black headlines on about one block in three, in the character/scene accent with yellow fallback, over white support; spoken-onset fades | Final: revision 8 (2026-11-25) steadies lower captions, keeps them off faces and stops headlines flashing; revision 7 sets headlines in Passion One Black (OFL) in place of the unlicensed Gill Sans (2026-11-13) on revision 6, which keeps one home position across cuts (founder 2026-11-11) on revision 5 (2026-10-30) with Sara's character/scene accents (2026-10-31) |
+| `pastor` | Passion One Black headlines on about one block in three, in the character/scene accent with yellow fallback, over white support; spoken-onset fades | Final: revision 9 (2026-11-29) makes the support words 1.25x larger, keeps every headline at least 1.3x its support without dropping highlights and wraps support before shrinking it; revision 8 (2026-11-25) steadies lower captions, keeps them off faces and stops headlines flashing; revision 7 sets headlines in Passion One Black (OFL) in place of the unlicensed Gill Sans (2026-11-13) on revision 6, which keeps one home position across cuts (founder 2026-11-11) on revision 5 (2026-10-30) with Sara's character/scene accents (2026-10-31) |
 | `overdrive` | Motorbike POV edit recreation: one Druk Wide capital word at a time, difference-blended with no shadow, hard cuts; intense words fill the frame in translucent red Anton capitals | Final: revision 2 (founder and Rahul 2026-11-28) makes words 1.5x, keeps silver for the whole video unless it fails on most words (then translucent white throughout) and makes every giant word red, on revision 1 (2026-11-03; Druk Wide license pending), accepted after review on four new clips (2026-11-04) |
 | `billboard` | VEED lime card recreation: every caption on one-word lime cards behind the speaker, shown with no wipe, placed opposite them with one lane and size per shot, no subtitle line. Look `classic`: the original one- or two-word head-anchored cards, also shown with no wipe | Final: revision 4 one word per card, no wipe (founder review 2026-11-11), on revision 3's person-aware placement; revision 5 (2026-11-15) removes the wipe from `classic` too; revision 6 (founder review 2026-11-17) holds lane and size per shot instead of per block; `classic` was the Billboard Classic draft template until 2026-11-12 |
 | `skyline` | VEED lime words recreation: each block's last word(s) in huge lime capitals behind the speaker, rising out from behind their head, under small white handwritten lead-in words; no card | Final for action/B-roll footage (founder, 2026-11-05); revision 3 makes the big words much bigger (founder 2026-11-11); not yet fit for clips with on-screen slides or graphics, which its words can cover |
 | `horizon` | VEED pale-yellow serif recreation: each group's first word or two in big Gloock hanging from the picture's top edge (into the letterbox bar above it) behind the people in the shot, the rest in small Gloock centred under the picture | Final (Rahul's lineup, 2026-11-06); founder review against the VEED export pending |
 | `swatch` | Original design: ransom-note letters, each cut from a different magazine (mixed faces, cases and paper scraps), centred rows beside the face | Final: revision 3 (founder 2026-11-28) keeps only the magazine look, makes landscape letters 1.5x, brings rows closer and spaces letters slightly, on revision 2 ransom-note letters (founder 2026-11-11; Rahul picked the "magazine" mockup) |
-| `caret` | VEED typing recreation: Normal's sizes in Bricolage Grotesque, placed beside the face like Sara, typing on letter by letter with no bar (revision 2), word weights alternating | Final (Rahul, 2026-11-10); revision 2 removes VEED's moving bar (founder 2026-11-11: too distracting) |
-| `spotlight` | Karaoke pill: up to three Montserrat ExtraBold capitals beside the speaker's face, the whole block shown with a pill behind the spoken word, in the speaker's or shot's colour (violet fallback) | Final (Rahul, 2026-11-14); revision 2 (2026-11-15) wraps rows inside the portrait inset and raises landscape text; revision 3 (2026-11-26) holds one position per shot and colours the pill; founder review pending |
+| `caret` | VEED typing recreation: Bricolage Grotesque at 6.25% portrait / 10.05% landscape, placed beside the face like Sara, typing on letter by letter with no bar (revision 2), word weights alternating | Final (Rahul, 2026-11-10); revision 2 removes VEED's moving bar (founder 2026-11-11: too distracting); revision 3 (2026-11-29) takes Sara's brighter fallback gold and larger text |
+| `spotlight` | Karaoke pill: up to three Montserrat ExtraBold capitals beside the speaker's face, the whole block shown with a pill behind the spoken word, in the speaker's or shot's colour (violet fallback) | Final (Rahul, 2026-11-14); revision 2 (2026-11-15) wraps rows inside the portrait inset and raises landscape text; revision 3 (2026-11-26) holds one position per shot and colours the pill; revision 4 (2026-11-29) makes the text 1.25x larger |
 | `eclipse` | Fan-edit recreation: small white condensed capitals low on the frame; only short phrases become huge white capitals across the speaker's forehead, words grey until spoken | Draft: founder review against the reference pending |
 
 Status vocabulary: **stable** describes the established conventional mode;
@@ -432,13 +432,18 @@ the values of its `template.json` and `style.scss`. Nothing is redesigned; only
 engineering needed to run on real speech is added.
 
 **Typography.** Bundled IM Fell English Regular 400 (OFL, Google Fonts) for
-every word, 5.5% of frame height in portrait, -0.048em tracking, white, no
-outline. Landscape uses 7.68% of frame height: the V3 profile's
-landscape/portrait height proportion (.060/.043) applied to the reference, so
-1080p landscape text is about 83 px. Both are 12% above the reference's
-`4.92cqh` (and 6.86%) for phone readability (founder feedback 2026-10-24). Selected words are lifted
-1.4x in the same face, with Champagne Gold `#E5C378` as the authored fallback (the
-reference's `.emphasis/.accent/.entity` tags). Tags come from the existing
+every word, 6.875% of frame height in portrait, -0.048em tracking, white, no
+outline. Landscape uses 9.6% of frame height (the V3 profile's
+landscape/portrait height proportion, .060/.043, applied to the reference), so
+1080p landscape text is about 104 px. Revision 6 sets both to 1.25x the earlier
+5.5%/7.68% (founder 2026-11-28 asked for up to 1.5x; Rahul found 1.5x too big
+in side-by-side renders), which were 12% above the reference's `4.92cqh` (and 6.86%) for phone
+readability (founder 2026-10-24). In portrait the larger text is mostly
+width-bound: a long accent word already fills the row, so blocks grow less
+than 1.25x. Selected words are lifted
+1.4x in the same face, with bright gold `#FFCC33` as the fallback (revision 6;
+the reference's Champagne Gold `#E5C378` read dull, Rahul 2026-11-29). Accents
+stand for the reference's `.emphasis/.accent/.entity` tags. Tags come from the existing
 shared content-word ranking and two-phrase cadence: at least one meaningful
 accent per two consecutive blocks when content is available. Role/identity and
 passion subjects take priority even beside another accent; no accent cap or
@@ -448,7 +453,7 @@ curly apostrophes/quotes, ellipses and em dashes (display only).
 
 **Shadow and accent.** Sara retains the accepted crisp black shadow (alpha
 220, offset 0.035em, blur 0.065em). Selected accent words take the character or
-scene accent below; Champagne Gold is the preset and fallback color.
+scene accent below; the bright gold is the preset and fallback color.
 
 **Color acceptance status.** Color attribution was accepted on
 2026-10-29. Known limitations: hand-only regions can
@@ -552,7 +557,7 @@ character seen speaking it (seen in at least four frames), else to its
 voice's character (lines spoken off screen), else to whoever is seen. When
 the block's voice is seen at least as often as a different established
 character (a line heard over another character's shot), the block claims no
-character and stays Champagne Gold rather than take a wrong color.
+character and stays the fallback gold rather than take a wrong color.
 
 *Model requirements and offline behaviour.* Install the optional voice runtime
 with `python -m pip install -e ".[speaker-voices]"`. This supplies ONNX Runtime;
@@ -594,13 +599,13 @@ The WeSpeaker voice model is likewise read only from `assets/models/`.
    the words (the caption band's hue when one covers 25% of the band, compared
    by 30° bin), ranked with colors that stand out first; the backdrop's own
    hue family comes last (a blue window beats the yellow desktop it sits on).
-3. *Fallback:* Champagne Gold, lightened in its own hue until it reads over
+3. *Fallback:* the template's gold, lightened in its own hue until it reads over
    the caption band (up to .90 lightness: pale gold on a yellow scene).
 
 *Variety (`scene_accent_variety`, Sara).* A block's shot color that repeats the
 hue of the last color shown (same or neighbouring 30° bin; gold does not
 count) takes the shot's next strongest readable hue covering at least 3% of
-the picture (source `variety`), else Champagne Gold when gold is a different
+the picture (source `variety`), else the fallback gold when gold is a different
 color (an orange or yellow shot keeps its own color: gold would repeat it), so one dominant color,
 such as foliage, cannot take over a video. Character colors never change.
 On *The Boy and the Heron* trailer green accents went from 13 of 31 to 7; on
@@ -654,9 +659,15 @@ would replace within 0.35 s under the gap-free hold joins a neighbour when the
 result stays within the character limit (so a quick "No," never flashes for
 a few frames).
 Rows use the reference balanced-pixel-width splitter: the greedy row count at
-60% of frame width (capped at three), then each split nearest an equal share of
+60% of frame width (capped at three; at two in landscape since revision 6,
+where three rows read as too much), then each split nearest an equal share of
 the measured width, counting each word's half gaps as the reference's
-inline-block margins do. Rows stack by CSS line box (`line-height: 1` over the
+inline-block margins do. Revision 6 adds one rule on top (`avoid_lone_word_rows`):
+in a block of three or more words, no ordinary word stands alone on a row. The
+split with the fewest rows, then the narrowest widest row, is used instead, as
+long as no row is wider than 60% of the frame or the block's widest balanced
+row. The accent word may still stand alone, and when no split fits the
+balanced rows are kept. Rows stack by CSS line box (`line-height: 1` over the
 font's hhea metrics: .771/.229em ascent/descent).
 
 **Motion and timing.** Each word fades from 0.65 to 1 over 160 ms with CSS `ease`
@@ -895,10 +906,27 @@ frame-matched reference recreation.
   the headline row spans 85% of the frame width in portrait (50% in
   landscape), never wider than the platform-safe canvas and never taller than
   18% of the frame height. It sits on its own row in spoken order: support said
-  before it sits above, support said after it below. It is the caption's primary span; a too-wide headline
-  shrinks on its own (down to 50%) before the whole block shrinks.
-- Support: bundled Outfit Bold (OFL), pure white, at 6.2% of frame height in
-  portrait and 7.5% in landscape (founder 2026-10-31: support too small and
+  before it sits above, support said after it below. It is the caption's primary span. Wide
+  support first wraps into balanced rows (up to three rows in all); a
+  too-wide headline then shrinks on its own (down to 50%) before the whole
+  block shrinks. Revision 9 hierarchy rule (Rahul 2026-11-29: a headline must
+  always read bigger than the words around it, highlights must not be
+  dropped for it, and support sizes must not jump between blocks): a
+  headline never goes below 1.3x its support (`MIN_HEADLINE_SUPPORT_RATIO`).
+  When the fitted headline falls short, only that block's support shrinks to
+  restore the ratio (reason `pastor:support-shrunk-for-headline:<scale>`),
+  down to 75% (`MIN_SUPPORT_SHARE`); only below that would the block show
+  support only (`pastor:headline-demoted:hierarchy`). Beside the face the
+  same 1.3x minimum replaces the earlier 2x, which at the larger support
+  dropped 9 of 44 highlights on the bladeless-turbine clip. Landscape blocks
+  may span 60% of the frame width (`caption_width_ratio`; the shared default
+  is 42%), so the 50%-width headline is not capped by the text area.
+- Support: bundled Outfit Bold (OFL), pure white, at 7.75% of frame height in
+  portrait and 9.375% in landscape since revision 9 (2026-11-29: 1.25x the
+  earlier 6.2%/7.5%; the founder asked about 1.5x and Rahul chose 1.25x from
+  side-by-side renders, where 1.5x landscape support wrapped and crowded the
+  headline; the width-fitted headline keeps its size). Earlier
+  (founder 2026-10-31: support too small and
   Montserrat SemiBold hard to read; Rahul chose Outfit Bold over Montserrat
   SemiBold/Bold, Inter Bold and League Spartan Bold on `asus_product_tech`).
   Landscape keeps 7.5%: its headline spans only 50% of the width, and larger
@@ -961,8 +989,8 @@ frame-matched reference recreation.
   epoch whose top-line blocks a face pushed off goes beside the speaker
   instead, using the shared fixed-composition face-side planner and refitting
   every block of the epoch to 45%, 40% or 34% of the frame width, then the
-  close-up widths (28% down to 18%). Support retains its authored 7.5%
-  landscape size; only the headline shrinks, with an exact 2x-support minimum.
+  close-up widths (28% down to 18%). Support retains its authored
+  landscape size; only the headline shrinks, with an exact 1.3x-support minimum (2x before revision 9).
   Support can wrap. If width fitting fails, an additional minimum-headline
   pass checks height-constrained pockets. Only after these attempts does an
   individually unfit headline become ordinary support
@@ -1458,7 +1486,10 @@ Recreates the typing animation of a VEED export of
 `assets/inputs/extreme_sports_adrenaline_montage.mp4` (720x1280, 30 fps),
 measured frame by frame. Spec `caret`; preset `CARET`; typing
 `CaptionTemplateSpec.typing_reveal` (`style/typing_reveal.py`);
-`--caption-style-preset caret`. Sizes are Normal mode's; placement is the
+`--caption-style-preset caret`. Sizes are Normal mode's raised 1.25x in
+portrait and 1.5x in landscape (6.25% / 10.05% of frame height; revision 3,
+founder 2026-11-28 asked about 1.5x and Rahul chose per orientation from
+side-by-side renders); placement is the
 shared face-side policy (`face_side_placement`, `portrait_person_rescue`,
 as Sara and Swatch), with blocks of up to four words in balanced rows. VEED's
 own line sits under a letterboxed picture; that position is not recreated.
@@ -1481,7 +1512,7 @@ own line sits under a letterboxed picture; that position is not recreated.
   sits a few pixels higher than its neighbours.
 - Accent colour (2026-11-26, Rahul chose it from three test renders): one word
   a block, selected as Sara selects it (threshold 11), at Caret's own size. It
-  takes the shot's scene colour with Sara's variety rule, else Champagne Gold
+  takes the shot's scene colour with Sara's variety rule, else Sara's bright gold `#FFCC33`
   (`scene_accent`, `scene_accent_variety`). `character_colors` is off: on a
   real vlog the cartoon skin-colour rule read the speaker's skin as purple. On
   that clip 132 of 197 captions had an accent: 116 gold, 15 orange, 1 blue.
@@ -1508,8 +1539,11 @@ Hormozi families; OpusClip's 2026 clip study). Spec `spotlight`; preset
 (`style/karaoke_pill.py`); `--caption-style-preset spotlight`.
 
 - Font: Montserrat ExtraBold (OFL, bundled), white capitals, Normal's shadow
-  plus the bright-backdrop shadow. 5.2% of the frame height in portrait, 8.5%
-  in landscape (revision 2; was 7.2%).
+  plus the bright-backdrop shadow. 6.5% of the frame height in portrait,
+  10.625% in landscape (revision 4, 2026-11-29: 1.25x the earlier 5.2%/8.5%;
+  the founder asked for 1.25-1.3x and Rahul chose 1.25x over 1.5x, where half
+  the landscape blocks wrapped into two rows). Landscape was 7.2% before
+  revision 2.
 - Blocks: up to three words and 18 characters in at most two balanced rows of
   up to 68% of the frame width. That fits the portrait design inset (15% a
   side), so a block that falls back below the face wraps into two rows rather

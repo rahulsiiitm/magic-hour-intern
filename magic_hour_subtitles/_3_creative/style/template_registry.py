@@ -50,6 +50,8 @@ class CaptionTemplateSpec:
     palette_id: PaletteId | None = None
     motion: MotionStylePlan | None = None
     max_lines: int | None = None
+    # Row limit for landscape frames when it differs from ``max_lines``.
+    landscape_max_lines: int | None = None
     default_placement: PlacementPolicyType | None = None
     emphasis_threshold: float | None = None
     preferred_regions: tuple[str, ...] = ()
@@ -131,6 +133,9 @@ class CaptionTemplateSpec:
     # One face per block; rows balanced by measured width within this fraction
     # of frame width (up to ``max_lines`` rows).
     balanced_row_width_ratio: float | None = None
+    # Balanced rows never leave one ordinary word alone on a row in a block of
+    # three or more words when another split fits; the accent may stand alone.
+    avoid_lone_word_rows: bool = False
     # Primary reading-line anchor: which block edge sits at what fraction of
     # frame height ("top"/"center"/"bottom"). None keeps the planner default.
     reading_line_anchor: tuple[str, float] | None = None
@@ -273,7 +278,7 @@ TEMPLATE_CATALOG["redline_kinetic"] = CaptionTemplateSpec(
 # commit 9a34f7e. Only the reading line moves, and only for verified conflicts.
 TEMPLATE_CATALOG["sara"] = CaptionTemplateSpec(
     "sara", CAPTION_STYLE_PRESETS[CaptionStylePresetName.SARA], "Sara",
-    version=5, listed=True, max_lines=3, scene_accent=True, character_colors=True, scene_accent_variety=True,
+    version=6, listed=True, max_lines=3, scene_accent=True, character_colors=True, scene_accent_variety=True,
     # line-height: 1 over IM Fell's hhea metrics (ascent 1854, descent 744 of
     # 2048 units) gives a .771/.229 em line box. Words are inline blocks
     # .22em apart less the -.048em tracking after their last letter: .172em,
@@ -282,8 +287,12 @@ TEMPLATE_CATALOG["sara"] = CaptionTemplateSpec(
     default_placement=PlacementPolicyType.MIDDLE_CENTER_SAFE,
     preferred_regions=("middle-center", "bottom-center"),
     # The 4.92cqh portrait reference and its V3 landscape proportion
-    # (.060/.043), both raised 12% for readability (founder 2026-10-24).
-    font_height_ratio=.055, landscape_font_height_ratio=.0768, clause_char_limits=(9, 34), balanced_row_width_ratio=.60,
+    # (.060/.043), raised 12% for readability (founder 2026-10-24), then 1.25x
+    # (founder 2026-11-28 asked up to 1.5x; Rahul found 1.5x too big in renders).
+    font_height_ratio=.06875, landscape_font_height_ratio=.096, clause_char_limits=(9, 34), balanced_row_width_ratio=.60,
+    avoid_lone_word_rows=True,
+    # Landscape blocks take at most two rows (Rahul 2026-11-29: three is too much).
+    landscape_max_lines=2,
     reading_line_placement=True, reading_line_anchor=("top", .62), hold_gap_seconds=1.,
     face_side_placement=True, portrait_person_rescue=True,
     frame_exact_export=True,
@@ -343,13 +352,17 @@ TEMPLATE_CATALOG["pastor"] = CaptionTemplateSpec(
     # Revision 6 (founder 2026-11-11): one home position kept across cuts.
     # Revision 8 (2026-11-25): face area decides a held home, lower blocks share
     # a line and headlines must stay long enough to read.
-    version=8, listed=True, palette_id=PaletteId.PASTOR_YELLOW, max_lines=3,
+    # Revision 9 (2026-11-29): support 1.25x larger, every headline at least
+    # 1.3x its support and support wrapped before it shrinks.
+    version=9, listed=True, palette_id=PaletteId.PASTOR_YELLOW, max_lines=3,
     # Redline's spoken block boundaries and emphasis cadence.
     release_hanging_words=True, max_block_words=4, weak_boundary_words=SPOKEN_WEAK_BOUNDARY_WORDS,
     emphasis_threshold=7.,
     frame_exact_export=True,
     # Natural word spacing; opacity-only motion cannot collide on overshoot.
-    composition=CaptionCompositionPolicy(word_spacing_multiplier=1.),
+    # Landscape blocks may span 60% of the width (shared default 42%), so the
+    # 50%-width headline is not capped by the text area (Rahul 2026-11-29).
+    composition=CaptionCompositionPolicy(word_spacing_multiplier=1., caption_width_ratio=.60),
     default_placement=PlacementPolicyType.MIDDLE_CENTER_SAFE,
     preferred_regions=("middle-center",),
     stressed_headline_grammar=True, block_readability=True, bright_backdrop_shadow=True,
@@ -364,8 +377,10 @@ TEMPLATE_CATALOG["pastor"] = CaptionTemplateSpec(
     scene_accent=True, character_colors=True, scene_accent_band=(.1, .03, .9, .4),
     # Founder 2026-10-31: support too small. Portrait 6.2% (from 5.2%);
     # landscape keeps 7.5%, where the 50%-width headline would otherwise fall
-    # under twice the support and be demoted (Rahul 2026-11-01).
-    font_height_ratio=.062, landscape_font_height_ratio=.075,
+    # under twice the support and be demoted (Rahul 2026-11-01). Both raised
+    # 1.25x (founder 2026-11-28 asked ~1.5x; Rahul chose 1.25x from renders);
+    # the width-fitted headline keeps its size.
+    font_height_ratio=.0775, landscape_font_height_ratio=.09375,
     reading_line_placement=True, reading_line_anchor=("top", .07),
     # The top band is where faces are: any real overlap moves the block.
     reading_line_face_overlap=.01,
@@ -556,14 +571,17 @@ TEMPLATE_CATALOG["normal-subtitle"] = replace(TEMPLATE_CATALOG["normal-subtitle"
 # place a template's product status is declared.
 MANUAL_TEMPLATE_IDS = (*FINAL_TEMPLATE_IDS, *DRAFT_TEMPLATE_IDS)
 
-# VEED reference recreation: Normal's sizes in Bricolage Grotesque,
+# VEED reference recreation: Bricolage Grotesque,
 # placed beside the face like Sara and Swatch, typing on letter by letter
 # (style.typing_reveal). Revision 2 (founder 2026-11-11) removes VEED's moving bar.
 TEMPLATE_CATALOG["caret"] = replace(
     TEMPLATE_CATALOG["normal-subtitle"], template_id="caret",
-    preset=CAPTION_STYLE_PRESETS[CaptionStylePresetName.CARET], label="Caret", version=2, listed=True, max_lines=2,
+    preset=CAPTION_STYLE_PRESETS[CaptionStylePresetName.CARET], label="Caret", version=3, listed=True, max_lines=2,
     default_placement=PlacementPolicyType.MIDDLE_CENTER_SAFE, preferred_regions=("middle-center",),
     clause_char_limits=(0, 22), max_block_words=4, balanced_row_width_ratio=.40,
+    # Normal's sizes (.05/.067) raised 1.25x in portrait and 1.5x in landscape
+    # (founder 2026-11-28 asked ~1.5x; Rahul chose per orientation from renders).
+    font_height_ratio=.0625, landscape_font_height_ratio=.1005,
     # One accent word a block, chosen as Sara chooses it (this also resolves the
     # per-word styles the face-side row fitter measures). Its colour comes from
     # the scene, else gold; no character colours (Rahul 2026-11-26).
@@ -588,13 +606,15 @@ TEMPLATE_CATALOG["spotlight"] = replace(
     TEMPLATE_CATALOG["normal-subtitle"], template_id="spotlight",
     # Revision 3 (Rahul, 2026-11-26): one position per shot, and the pill takes
     # the speaker's or shot's colour as Sara and Pastor do; violet is the fallback.
-    preset=CAPTION_STYLE_PRESETS[CaptionStylePresetName.SPOTLIGHT], label="Spotlight", version=3, listed=True,
+    preset=CAPTION_STYLE_PRESETS[CaptionStylePresetName.SPOTLIGHT], label="Spotlight", version=4, listed=True,
     max_lines=2, default_placement=PlacementPolicyType.MIDDLE_CENTER_SAFE,
     preferred_regions=("middle-center", "bottom-center"),
     # Short blocks keep one size. Revision 2: rows wrap at 68% of the width, inside
     # the portrait design inset (15% a side), so a block that falls below the face
     # wraps into two rows instead of being shrunk; landscape text 8.5% (was 7.2%).
-    font_height_ratio=.052, landscape_font_height_ratio=.085,
+    # Revision 4: both 1.25x (founder 2026-11-28 asked 1.25-1.3x; Rahul chose
+    # 1.25x over 1.5x from renders, where half the landscape blocks wrapped).
+    font_height_ratio=.065, landscape_font_height_ratio=.10625,
     clause_char_limits=(0, 18), max_block_words=3, balanced_row_width_ratio=.68,
     # Room between words for the pill's padding on both sides.
     composition=CaptionCompositionPolicy(word_spacing_multiplier=1.6),

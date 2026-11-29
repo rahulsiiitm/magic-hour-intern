@@ -336,8 +336,10 @@ def test_identity_fonts_palette_and_redline_speech_grammar():
 def test_about_one_block_in_three_becomes_a_headline():
     from dataclasses import replace
     from magic_hour_subtitles._3_creative.style.stressed_headline_treatments import (
-        HEADLINE_BLOCK_INTERVAL, HEADLINE_MIN_GAP_SECONDS, compile_stressed_headline_treatments)
-    template, video, style, layout = fixture()
+        HEADLINE_BLOCK_INTERVAL, HEADLINE_MIN_GAP_SECONDS, MIN_HEADLINE_SUPPORT_RATIO,
+        compile_stressed_headline_treatments)
+    # Landscape: cadence is under test, not a long word's fit in a narrow frame.
+    template, video, style, layout = fixture(VideoInfo(1920, 1080, 30, 20.))
     plans = [replace(p, primary_span=(1,), dynamic_hero_index=1, hero_score=19.-i*.1)
              for i,p in enumerate(plans_for(*(['steady progress today']*20)))]
     out = compile_stressed_headline_treatments(plans,template,style=style,layout=layout,video_info=video)
@@ -355,9 +357,8 @@ def test_about_one_block_in_three_becomes_a_headline():
             assert role.color == (YELLOW if k in p.primary_span else SOFT)
         if p.primary_span:
             assert p.primary_span == (1,) and p.design_intensity in ('HERO', 'ACCENT')
-            # The width-fitted headline face keeps even a long headline
-            # ("progress") above the 6.2% portrait support (2026-11-01).
-            assert p.resolved_word_styles[1].scale >= 1.3
+            # Every headline stays clearly bigger than its support.
+            assert p.resolved_word_styles[1].scale >= MIN_HEADLINE_SUPPORT_RATIO
         else:
             assert p.design_intensity == 'BASE'
     assert out == adapt_template_plans(out,template,style=style,layout=layout,video_info=video)
@@ -409,7 +410,7 @@ def test_headline_companions_and_unaccented_blocks():
 
 
 def test_filler_and_neighbouring_blocks_stay_support_only():
-    template,video,style,layout = fixture()
+    template,video,style,layout = fixture(VideoInfo(1920, 1080, 30, 20.))
     plans = plans_for('that we,','build better habits','every morning')
     out = adapt_template_plans(plans,template,stress(plans,(0,0,0)),style=style,layout=layout,video_info=video)
     assert [w for p in out for w in p.caption.words] == [w for p in plans for w in p.caption.words]
@@ -430,7 +431,8 @@ def test_blocks_without_stress_evidence_never_headline():
 
 def test_admitted_headline_keeps_hierarchy_and_fits_safe_canvas():
     from dataclasses import replace
-    from magic_hour_subtitles._3_creative.style.stressed_headline_treatments import compile_stressed_headline_treatments
+    from magic_hour_subtitles._3_creative.style.stressed_headline_treatments import (
+        MIN_HEADLINE_SUPPORT_RATIO, compile_stressed_headline_treatments)
     for video in (VideoInfo(720,1280,30,10.),VideoInfo(1920,1080,30,10.)):
         template,video,style,layout = fixture(video)
         plan = replace(plans_for('make good habits')[0],primary_span=(1,),dynamic_hero_index=1,hero_score=19.)
@@ -445,12 +447,13 @@ def test_admitted_headline_keeps_hierarchy_and_fits_safe_canvas():
         styles = out.resolved_word_styles
         support = max(styles[i].scale for i in range(3) if i not in head)
         # A companion stays only at twice the support; a lone headline is
-        # width-fitted (about 1.9x in portrait since the 6.2% support).
-        assert min(styles[i].scale for i in head) >= (2 if len(head) == 2 else 1.8) * support
+        # width-fitted and never below the hierarchy minimum (portrait
+        # "HABITS" is about 1.5x the 7.75% support).
+        assert min(styles[i].scale for i in head) >= (2 if len(head) == 2 else MIN_HEADLINE_SUPPORT_RATIO) * support
 
 
 def test_landing_accent_splits_into_its_own_headline_block():
-    template, video, style, layout = fixture()
+    template, video, style, layout = fixture(VideoInfo(1920, 1080, 30, 20.))
     plans = plans_for('this is the power of ambition')
     adapted = adapt_template_plans(plans, template, stress(plans, (5,)), style=style, layout=layout,
                                    video_info=video)
@@ -473,8 +476,9 @@ def test_wide_support_wraps_and_blocks_fit_the_canvas():
         assert width <= engine.area_width
         covered = sorted(k for row in plan.resolved_lines for k in row.indices)
         assert covered == list(range(len(plan.caption.words)))
-    # The landing word split off; the lead-in's wide support wraps into two rows.
-    assert [len(p.resolved_lines) for p in adapted] == [2, 1, 1]
+    # The landing word split off; the lead-in's wide support wraps into as many
+    # rows as the template allows before it shrinks.
+    assert [len(p.resolved_lines) for p in adapted] == [3, 1, 1]
     # Three adjacent blocks share one headline: the strongest content word.
     assert [p.primary_span for p in adapted] == [(), (), (0,)]
 
@@ -503,7 +507,7 @@ def test_sealed_plan_replays_without_regrammar(tmp_path):
     path = tmp_path / 'plan.json'
     save_creative_plan(final, path)
     loaded = load_creative_plan(path)
-    assert loaded.template_id == 'pastor' and loaded.template_revision == 8
+    assert loaded.template_id == 'pastor' and loaded.template_revision == 9
     assert any(role.lowercase for c in loaded.captions for role in c.resolved_word_styles)
     with patch('magic_hour_subtitles._3_creative.style.template_registry.TEMPLATE_CATALOG', {}), patch(
             'magic_hour_subtitles._3_creative.style.template_adaptation.adapt_template_plans',
@@ -534,37 +538,42 @@ def test_landscape_face_side_only_for_blocks_a_face_pushes_off_the_top_line():
                                                     for w in plan.resolved_word_styles))
     assert not _legible(tiny, plan)  # support below its authored size
     # Narrow pockets may reduce only the headline, never support.
-    from magic_hour_subtitles._3_creative.style.stressed_headline_treatments import _fit_close_up_block
+    from magic_hour_subtitles._3_creative.style.stressed_headline_treatments import (
+        MIN_HEADLINE_SUPPORT_RATIO, _fit_close_up_block)
     narrow = _fit_close_up_block(plan, video, style, layout, template.composition, max_width=round(.18 * 1920))
     for k, (n, a) in enumerate(zip(narrow.resolved_word_styles, plan.resolved_word_styles)):
         if k not in plan.primary_span:
             assert n.scale == a.scale == 1.
         else:
-            assert 2. <= n.scale <= a.scale
+            assert MIN_HEADLINE_SUPPORT_RATIO * .999 <= n.scale <= a.scale
 
 
 def test_close_up_fits_exact_minimum_headline_without_shrinking_support():
     from dataclasses import replace
     from magic_hour_subtitles._3_creative.style.stressed_headline_treatments import (
         compile_stressed_headline_treatments, _fit_close_up_block, _scale_headline)
+    from magic_hour_subtitles._3_creative.style.stressed_headline_treatments import MIN_HEADLINE_SUPPORT_RATIO
     template, video, style, layout = fixture(VideoInfo(1886,1060,30,12.))
-    # A word whose landscape headline clears the 2:1 minimum (Passion One caps "brothers" at 1.94).
-    source = replace(plans_for('all of my friends')[0], primary_span=(3,), dynamic_hero_index=3)
+    # A word whose landscape headline clears the minimum ratio of its support.
+    source = replace(plans_for('all of my mates')[0], primary_span=(3,), dynamic_hero_index=3)
     plan = compile_stressed_headline_treatments([source], template, style=style, layout=layout, video_info=video)[0]
     engine = LayoutEngine(video,style,layout,composition_policy=template.composition)
-    minimum = _scale_headline(plan, 2./plan.resolved_word_styles[3].scale)
+    minimum = _scale_headline(plan, MIN_HEADLINE_SUPPORT_RATIO/plan.resolved_word_styles[3].scale)
     width = engine.measure_dynamic_caption(minimum)[0]
     fitted = _fit_close_up_block(plan,video,style,layout,template.composition,max_width=width)
-    assert fitted.resolved_word_styles[3].scale == pytest.approx(2.)
+    assert fitted.resolved_word_styles[3].scale == pytest.approx(MIN_HEADLINE_SUPPORT_RATIO)
     assert [w.scale for w in fitted.resolved_word_styles[:3]] == [1.,1.,1.]
     assert engine.measure_dynamic_caption(fitted)[0] <= width
     assert fitted.caption.words == source.caption.words
 
 
+# 313 px sits below the block at its full headline (315): a height-only
+# failure the minimum-headline pass resolves. 420 px is narrower than the
+# block even at its minimum headline (446), so that headline must go.
 @pytest.mark.parametrize('pocket,height,headline,band', [
-    (800,1000,True,False), (1000,290,True,False),
-    (450,1000,False,False), (10,1000,True,False),
-    (800,1000,True,True), (450,1000,False,True)])
+    (800,1000,True,False), (1000,313,True,False),
+    (420,1000,False,False), (10,1000,True,False),
+    (800,1000,True,True), (420,1000,False,True)])
 def test_epoch_fits_or_demotes_blocking_headline_before_lower_line(pocket,height,headline,band):
     from dataclasses import replace
     from magic_hour_subtitles.core.models import Placement, PlacementPlan
@@ -572,7 +581,7 @@ def test_epoch_fits_or_demotes_blocking_headline_before_lower_line(pocket,height
         compile_stressed_headline_treatments, plan_stressed_headline_face_side)
     from magic_hour_subtitles._3_creative.placement.placement import PlacementPlanner
     template,video,style,layout = fixture(VideoInfo(1886,1060,30,12.))
-    sources = plans_for('all of my friends', 'we can', 'go now')
+    sources = plans_for('all of my mates', 'we can', 'go now')
     sources[0] = replace(sources[0],primary_span=(3,),dynamic_hero_index=3)
     plans = compile_stressed_headline_treatments(sources,template,style=style,layout=layout,video_info=video)
     engine = LayoutEngine(video,style,layout,composition_policy=template.composition)
@@ -603,7 +612,7 @@ def test_epoch_fits_or_demotes_blocking_headline_before_lower_line(pocket,height
         assert all(p.placement.name == ('bottom-center' if band else 'FACE_RIGHT') and not p.degraded for p in placed)
         assert bool(out[0].primary_span) == headline
         assert all(w.scale == 1. for p in out for k,w in enumerate(p.resolved_word_styles) if k not in p.primary_span)
-        if pocket == 450:
+        if pocket == 420:
             mode = 'close-up-band' if band else 'face-side'
             assert f'pastor:{mode}:headline-demoted' in out[0].prominence_reasons
         elif band:
@@ -632,7 +641,7 @@ def test_headline_fades_only_when_spoken():
 
 
 def test_support_has_explicit_phone_sizes_in_both_orientations():
-    for video,ratio in ((VideoInfo(1280,720,24,10.),.075),(VideoInfo(720,1280,24,10.),.062)):
+    for video,ratio in ((VideoInfo(1280,720,24,10.),.09375),(VideoInfo(720,1280,24,10.),.0775)):
         template,video,style,layout=fixture(video)
         assert style.font_size == round(video.height*ratio)
 
@@ -716,3 +725,40 @@ def test_keeps_proper_case_and_product_codes_are_headline_words():
     assert sentence_start_flags(['Hi', 'there.', 'It', 'works', '"now."', 'So']) == [
         True, False, True, False, False, True]
     assert _content_word('386H') and _content_word('LG') and not _content_word('a')
+
+
+def test_a_headline_never_reads_the_same_size_as_its_support():
+    # Rahul 2026-11-29: "ACTUAL" drew smaller than its support once support
+    # grew; highlights must stay, clearly bigger than the words around them.
+    from dataclasses import replace
+    from magic_hour_subtitles._3_creative.style.stressed_headline_treatments import (
+        MIN_HEADLINE_SUPPORT_RATIO, MIN_SUPPORT_SHARE, compile_stressed_headline_treatments)
+    template, video, style, layout = fixture()
+    template = replace(template, hero_fraction=1.)
+    # Portrait "PROGRESS" fills the width at about the support size: the
+    # headline stays and only this block's support shrinks.
+    plan = replace(plans_for('steady progress today')[0], primary_span=(1,), dynamic_hero_index=1, hero_score=19.)
+    out = compile_stressed_headline_treatments([plan], template, style=style, layout=layout, video_info=video)[0]
+    support = max(w.scale for k, w in enumerate(out.resolved_word_styles) if k not in out.primary_span)
+    assert out.primary_span == (1,) and MIN_SUPPORT_SHARE * .999 <= support < 1.
+    assert out.resolved_word_styles[1].scale >= MIN_HEADLINE_SUPPORT_RATIO * .999 * support
+    assert any(r.startswith('pastor:support-shrunk-for-headline') for r in out.prominence_reasons)
+    # A short word needs no help: full-size support under a bigger headline.
+    plan = replace(plans_for('break bad habits now')[0], primary_span=(2,), dynamic_hero_index=2, hero_score=19.)
+    out = compile_stressed_headline_treatments([plan], template, style=style, layout=layout, video_info=video)[0]
+    support = max(w.scale for k, w in enumerate(out.resolved_word_styles) if k not in out.primary_span)
+    assert out.primary_span == (2,) and support >= .9
+    assert out.resolved_word_styles[2].scale >= MIN_HEADLINE_SUPPORT_RATIO * .999 * support
+
+
+def test_long_portrait_support_wraps_before_it_shrinks():
+    # Rahul 2026-11-29: portrait support sizes varied from block to block.
+    from dataclasses import replace
+    from magic_hour_subtitles._3_creative.style.stressed_headline_treatments import compile_stressed_headline_treatments
+    template, video, style, layout = fixture()
+    plan = replace(plans_for('on the Wednesday to get')[0], primary_span=(), dynamic_hero_index=None)
+    out = compile_stressed_headline_treatments([plan], template, style=style, layout=layout, video_info=video)[0]
+    # Three rows instead of two: only "Wednesday" alone, wider than the safe
+    # width, still trims it (0.89; two rows shrank it to 0.56).
+    assert [row.indices for row in out.resolved_lines] == [(0, 1), (2,), (3, 4)]
+    assert all(w.scale > .85 for w in out.resolved_word_styles)

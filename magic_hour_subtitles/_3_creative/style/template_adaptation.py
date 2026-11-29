@@ -83,8 +83,13 @@ def apply_template_execution_settings(style, layout, template, video_info=None, 
         # One face and color per block; size alone marks a selected word.
         style = _clean_sealed_type(style, numeric_font_path=style.font_path,
                                    resolved_font_tracking=True)
-        # The reference row limit holds in portrait as well.
-        layout = replace(layout, max_lines=template.max_lines or layout.max_lines)
+        # The reference row limit holds in portrait as well; landscape may
+        # take its own, lower limit.
+        rows = template.max_lines or layout.max_lines
+        if (template.landscape_max_lines is not None and video_info is not None
+                and video_info.width > video_info.height):
+            rows = template.landscape_max_lines
+        layout = replace(layout, max_lines=rows)
     if template.isolated_word_grammar:
         # The drop shadow over the wide black haze (preset) is the only support.
         style = _clean_sealed_type(style, numeric_font_path=style.font_path,

@@ -30,6 +30,15 @@ HEADLINE_CANVAS_SHARE = .98
 # A two-word headline keeps its companion only while it stays this many times
 # the support size; otherwise the companion returns to support.
 MIN_HEADLINE_RATIO = 2.
+# Every headline stays at least this many times its support size (Rahul
+# 2026-11-29: a headline must always read bigger than the words around it,
+# and highlights must not be dropped to get there). When the fitted headline
+# falls short, that block's support shrinks to restore the ratio, down to
+# MIN_SUPPORT_SHARE of its size; only below that does the block show support
+# only. A full-width portrait headline of six letters reaches about 1.4x the
+# 7.75% support, so a higher ratio would shrink most portrait support.
+MIN_HEADLINE_SUPPORT_RATIO = 1.3
+MIN_SUPPORT_SHARE = .75
 # Breathing room between the headline row and the support beneath it.
 HEADLINE_GAP_EM = .3
 # A companion joins the headline only while both stay short enough to be huge.
@@ -299,10 +308,50 @@ def compile_stressed_headline_treatments(plans, template, *, style=None, layout=
         if measured and len(headline) == 2 and _headline_ratio(resolved) < MIN_HEADLINE_RATIO:
             # A companion that keeps the headline from dominating goes back to support.
             resolved = resolve(plan, (key,), key, intensity, lowercase[i])
+        if measured:
+            fitted = fit_stressed_headline_block(resolved, video_info, style, layout, template.composition)
+            if headline and not _keeps_hierarchy(fitted):
+                fitted = _restore_hierarchy(fitted, video_info, style, layout, template.composition)
+            if headline and not _keeps_hierarchy(fitted):
+                # Support would have to shrink too far: this block shows support only.
+                plain = resolve(plan, (), None, 'BASE', lowercase[i])
+                fitted = fit_stressed_headline_block(replace(plain, prominence_reasons=(
+                    *plain.prominence_reasons, 'pastor:headline-demoted:hierarchy')),
+                    video_info, style, layout, template.composition)
+            resolved = fitted
         result.append(resolved)
-    if measured:
-        result = [fit_stressed_headline_block(p, video_info, style, layout, template.composition) for p in result]
     return result
+
+
+def _keeps_hierarchy(plan):
+    """Support at least ``MIN_SUPPORT_SHARE`` and every headline word ``MIN_HEADLINE_SUPPORT_RATIO`` times it."""
+    head = set(plan.primary_span)
+    support = [w.scale for k, w in enumerate(plan.resolved_word_styles) if k not in head]
+    big = [w.scale for k, w in enumerate(plan.resolved_word_styles) if k in head]
+    if not support:
+        return True  # a headline alone has nothing to stand above
+    largest = max(support)
+    return (all(s >= SUPPORT_SCALE * MIN_SUPPORT_SHARE * .999 for s in support)
+            and all(b >= MIN_HEADLINE_SUPPORT_RATIO * .999 * largest for b in big))
+
+
+def _restore_hierarchy(plan, video, style, layout, composition):
+    """``plan`` with only its support shrunk until the headline is the minimum ratio of it."""
+    from magic_hour_subtitles._4_layout.resolved_caption_fit import fit_resolved_caption
+    head = set(plan.primary_span)
+    support = max((w.scale for k, w in enumerate(plan.resolved_word_styles) if k not in head), default=0.)
+    big = min((w.scale for k, w in enumerate(plan.resolved_word_styles) if k in head), default=0.)
+    if not support or not big:
+        return plan
+    target = min(support, big / MIN_HEADLINE_SUPPORT_RATIO)
+    factor = target / support
+    shrunk = replace(plan,
+        resolved_word_styles=tuple(w if k in head else replace(w, scale=w.scale * factor)
+                                   for k, w in enumerate(plan.resolved_word_styles)),
+        resolved_lines=tuple(replace(line, primary_scale=line.primary_scale * factor)
+                             for line in plan.resolved_lines),
+        prominence_reasons=(*plan.prominence_reasons, f'pastor:support-shrunk-for-headline:{target:.2f}'))
+    return fit_resolved_caption(shrunk, video, style, layout, composition)
 
 
 def _headline_ratio(plan):
@@ -321,7 +370,13 @@ def _scale_headline(plan, factor):
 
 
 def _wrap_support(plan, video, style, layout, composition, max_width):
-    """Split a too-wide support row into two balanced rows (spoken order kept)."""
+    """Split a too-wide support row into balanced rows (spoken order kept).
+
+    The fewest rows that fit win, up to the template's row limit, so support
+    keeps its size instead of the block shrinking; the narrowest split is
+    kept when none fits.
+    """
+    from itertools import combinations
     from magic_hour_subtitles._4_layout.layout import LayoutEngine
     engine = LayoutEngine(video, style, layout, composition_policy=composition)
     area = min(engine.area_width, max_width) if max_width is not None else engine.area_width
@@ -332,33 +387,41 @@ def _wrap_support(plan, video, style, layout, composition, max_width):
     at = max(rows_, key=lambda k: len(plan.resolved_lines[k].indices))
     support = plan.resolved_lines[at]
     words = support.indices
-    if engine.measure_dynamic_caption(plan)[0] <= area or len(words) < 2 or (
-            len(plan.resolved_lines) >= layout.max_lines):
+    spare = layout.max_lines - len(plan.resolved_lines)
+    if engine.measure_dynamic_caption(plan)[0] <= area or len(words) < 2 or spare < 1:
         return plan
-    def split(cut):
-        rows = (words[:cut], words[cut:])
+
+    def split(cuts):
+        rows = [words[a:b] for a, b in zip((0, *cuts), (*cuts, len(words)))]
         return replace(plan, resolved_lines=(*plan.resolved_lines[:at], *(
             replace(support, word_start=row[0], word_end=row[-1] + 1, word_indices=row,
-                    gap_after_em=support.gap_after_em if row is rows[-1] else 0.)
-            for row in rows), *plan.resolved_lines[at + 1:]))
-    best = min((split(cut) for cut in range(1, len(words))),
-               key=lambda candidate: engine.measure_dynamic_caption(candidate)[0])
+                    gap_after_em=support.gap_after_em if k == len(rows) - 1 else 0.)
+            for k, row in enumerate(rows)), *plan.resolved_lines[at + 1:]))
+    width = lambda candidate: engine.measure_dynamic_caption(candidate)[0]
+    best = plan
+    for count in range(1, min(spare, len(words) - 1) + 1):
+        best = min((split(cuts) for cuts in combinations(range(1, len(words)), count)), key=width)
+        if width(best) <= area:
+            break
     # Only wrap when support, not the headline, is what is too wide.
-    return best if engine.measure_dynamic_caption(best)[0] < engine.measure_dynamic_caption(plan)[0] else plan
+    return best if width(best) < width(plan) else plan
 
 
 def fit_stressed_headline_block(plan, video, style, layout, composition, max_width=None, max_height=None):
     """Wrap wide support, shrink a wide headline on its own, then fit the block.
 
-    Support wraps into at most two balanced rows beneath the headline, and
-    keeps its size while a smaller headline is enough. The final step shrinks
+    Support wraps into balanced rows (up to the row limit) and keeps its size
+    while a smaller headline is enough; the headline never shrinks below
+    ``MIN_HEADLINE_SUPPORT_RATIO`` times the support. The final step shrinks
     every role together.
     """
     from magic_hour_subtitles._4_layout.resolved_caption_fit import fit_resolved_caption
     if any(line.indices != tuple(plan.primary_span) for line in plan.resolved_lines):
         plan = _wrap_support(plan, video, style, layout, composition, max_width)
     fitted = plan
-    for factor in (HEADLINE_FIT_STEPS if plan.primary_span else (1.,)):
+    floor = min(1., MIN_HEADLINE_SUPPORT_RATIO / _headline_ratio(plan)) if plan.primary_span else 1.
+    steps = sorted({max(floor, f) for f in HEADLINE_FIT_STEPS}, reverse=True)
+    for factor in (steps if plan.primary_span else (1.,)):
         fitted = fit_resolved_caption(_scale_headline(plan, factor) if factor != 1. else plan,
                                       video, style, layout, composition,
                                       max_width=max_width, max_height=max_height)
@@ -371,7 +434,9 @@ def fit_stressed_headline_block(plan, video, style, layout, composition, max_wid
 # Landscape face-side widths (fraction of frame width), widest first.
 LANDSCAPE_FACE_SIDE_WIDTHS = (.45, .40, .34)
 # Beside the face, support keeps at least this share of its authored size and
-# the headline stays at least twice the support.
+# the headline stays at least MIN_HEADLINE_SUPPORT_RATIO times the support
+# (twice before revision 9; at the larger support that dropped 9 of 44
+# highlights on the bladeless-turbine clip).
 FACE_SIDE_MIN_SUPPORT = 1.
 # Close-ups also try narrower support wrapping, without reducing support size.
 CLOSE_UP_FACE_SIDE_WIDTHS = tuple(round(.28 - .01 * k, 2) for k in range(11))
@@ -402,11 +467,11 @@ def _legible(fitted, authored, min_support=FACE_SIDE_MIN_SUPPORT):
     support = [w.scale for k, w in enumerate(fitted.resolved_word_styles) if k not in head]
     big = [w.scale for k, w in enumerate(fitted.resolved_word_styles) if k in head]
     return (all(s >= SUPPORT_SCALE * min_support for s in support)
-            and all(b >= MIN_HEADLINE_RATIO * .999 * max(support, default=SUPPORT_SCALE) for b in big))
+            and all(b >= MIN_HEADLINE_SUPPORT_RATIO * .999 * max(support, default=SUPPORT_SCALE) for b in big))
 
 
 def _fit_close_up_block(plan, video, style, layout, composition, max_width, *, minimum_headline=False):
-    """Fit only the headline; preserve support and a minimum 2:1 hierarchy.
+    """Fit only the headline; preserve support and the minimum hierarchy ratio.
 
     Return the smallest legal candidate if it cannot fit. Placement must reject
     it or demote its headline, never silently shrink the support to make it fit.
@@ -416,7 +481,7 @@ def _fit_close_up_block(plan, video, style, layout, composition, max_width, *, m
     head = set(plan.primary_span)
     support = max((w.scale for k, w in enumerate(plan.resolved_word_styles) if k not in head),
                   default=SUPPORT_SCALE)
-    minimum = min(1., MIN_HEADLINE_RATIO * support / _headline_ratio(plan)) if head else 1.
+    minimum = min(1., MIN_HEADLINE_SUPPORT_RATIO * support / _headline_ratio(plan)) if head else 1.
     factors = sorted({max(minimum, f) for f in HEADLINE_FIT_STEPS}, reverse=True) if head else (1.,)
     if minimum_headline:
         factors = (minimum,)
@@ -528,7 +593,7 @@ def plan_stressed_headline_face_side(plans, template, *, style, layout, video_in
     side, face clearance, occupancy exclusions, motion reservation) places the
     epoch when every block in it, refitted to one width, fits beside the single
     confident face and stays legible. Close-up epochs then try narrower widths
-    with support unchanged and the headline at least twice its size. An unfit
+    with support unchanged and the headline at least the minimum ratio of it. An unfit
     headline then becomes support, without reallocating its budget. Otherwise
     the epoch keeps the reading line (``reading_line``, index-aligned).
     """
@@ -678,7 +743,7 @@ def plan_stressed_headline_face_side(plans, template, *, style, layout, video_in
         if placed_mix:
             decided |= set(group)
             continue
-        # Make room as close-ups do: headlines at their 2:1 minimum, then the
+        # Make room as close-ups do: headlines at their minimum ratio, then the
         # tallest headlines become support one by one. Support never shrinks.
         candidates = {i: plans[i] for i in group}
         minimal = {i: _fit_close_up_block(plans[i], video_info, style, layout, template.composition,

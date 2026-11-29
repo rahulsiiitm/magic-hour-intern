@@ -302,7 +302,8 @@ CAPTION_STYLE_PRESETS[CaptionStylePresetName.SARA] = replace(
     name=CaptionStylePresetName.SARA,
     primary_font="library_im_fell_english_imfeenrm28p",
     hero_font="library_im_fell_english_imfeenrm28p",
-    font_size_multiplier=1., hero_scale=1.4, hero_color="#E5C378",
+    # Bright gold fallback accent (Rahul 2026-11-29: champagne #E5C378 read dull).
+    font_size_multiplier=1., hero_scale=1.4, hero_color="#FFCC33",
     uppercase=False, primary_tracking_em=-.048, highlight_tracking_em=-.048,
     hero_baseline_adjustment_em=0., max_emphasis_words=1,
     animation_policy=AnimationPolicy.SUBTLE,

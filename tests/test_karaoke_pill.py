@@ -44,6 +44,11 @@ def test_spotlight_is_the_twelfth_final_template():
     assert SPEC.listed and SPEC.label == "Spotlight"
 
 
+
+def test_spotlight_text_is_a_quarter_larger_since_revision_four():
+    # Founder 2026-11-28 asked 1.25-1.3x; Rahul chose 1.25x over 1.5x from renders.
+    assert SPEC.version == 4
+    assert (SPEC.font_height_ratio, SPEC.landscape_font_height_ratio) == (.065, .10625)
 def test_whole_block_shows_from_its_start_and_states_are_contiguous():
     states = karaoke()
     assert all([w.text for w in s.rendered_words] == ["JUST", "ONE."] for s in states)
