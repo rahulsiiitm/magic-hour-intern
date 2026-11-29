@@ -481,7 +481,9 @@ TEMPLATE_CATALOG["billboard"] = CaptionTemplateSpec(
 # 2026-11-11): much bigger big words, and only the last word big when two would be small.
 TEMPLATE_CATALOG["skyline"] = replace(
     TEMPLATE_CATALOG["billboard"], template_id="skyline", variants=(),  # Billboard's looks swap its own cards.
-    preset=CAPTION_STYLE_PRESETS[CaptionStylePresetName.SKYLINE], label="Skyline", version=3,
+    # Revision 4 (founder 2026-11-28): bigger glowing white lead-ins and
+    # Billboard's person-aware placement, above a high head in portrait.
+    preset=CAPTION_STYLE_PRESETS[CaptionStylePresetName.SKYLINE], label="Skyline", version=4,
     background_card=SKYLINE,
     motion=replace(TEMPLATE_CATALOG["billboard"].motion,
                    provenance=MotionProvenance(source="preset", reasons=("template:skyline",))))

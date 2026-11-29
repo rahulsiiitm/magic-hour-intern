@@ -313,13 +313,20 @@ SKYLINE = BackgroundCardStyle(
     # 0.15-0.2 s. Its faint blur-in is left out: the founder found it flashing.
     motion=CardMotion(kind="settle", settle_seconds=.2, settle_em=-.1, fade_share=.5),
     text_case="upper",
-    lead_in=LeadInText(font_key="library_gaegu_gaegu_regular", color="#FFFFFF",
-                       height_ratio=.053, gap_ratio=.017,
-                       # Landscape (same VEED montage): "One life," ink ~1.3x
-                       # the earlier 7% size, baseline 4.3% of the height above
-                       # the big ink top. VEED's white words carry a soft shade.
-                       landscape_height_ratio=.091, landscape_gap_ratio=.043,
-                       shadow_alpha=150, shadow_offset_em=.05, shadow_blur_em=.08))
+    # Founder 2026-11-28: the lead-in words bigger, pure white with only a
+    # slight black glow (VEED's thin Gaegu with its offset shade read weak), so
+    # Kalam Bold (OFL; registry key ``caveat_bold``), about 1.3x the size, with
+    # a light centred glow instead of a drop shadow.
+    lead_in=LeadInText(font_key="caveat_bold", color="#FFFFFF",
+                       height_ratio=.07, gap_ratio=.017,
+                       landscape_height_ratio=.11, landscape_gap_ratio=.043,
+                       shadow_alpha=110, shadow_offset_em=0., shadow_blur_em=.1),
+    # Founder 2026-11-28: use the room above the head, as Billboard does, in
+    # portrait: up to two lines above the head, or, when the head leaves no
+    # room, a card top 11% down (the lead-in's 7% tall Kalam letters, glow and
+    # 1.7% gap fit above). Landscape keeps the full-width line (Rahul
+    # 2026-11-30: lanes beside the person halved the words).
+    adaptive=AdaptiveCards(crowded_top_ratio=.11, landscape=False))
 
 # VEED's pale-yellow serif words (extreme_sports_adrenaline_montage letterboxed
 # in 720x1280, picture rows 370-909), measured frame by frame: Gloock tracked
@@ -1186,7 +1193,18 @@ def fit_lead_in(choice: CardChoice, geometry: CardGeometry, video, card: Backgro
         runs, width = layout(size)
     origin = ((video.width - width) / 2 - min(x + run.bbox[0] for _, run, x in runs) if lead.trailing
               else geometry.card[0] - runs[0][1].bbox[0])
+    # A card in a right-hand lane starts far right: a long lead-in line moves
+    # left so it still ends inside the frame.
+    right = video.width * (1 - LEAD_IN_EDGE_MARGIN_RATIO)
+    ink_right = origin + max(x + run.bbox[2] for _, run, x in runs)
+    if ink_right > right:
+        origin -= ink_right - right
     return [(text, _word_slot(origin, x, run), size) for text, run, x in runs]
+
+
+# Lead-in lines keep this share of the width clear of the frame's right edge
+# (their shadow padding and word slots reach past the letters themselves).
+LEAD_IN_EDGE_MARGIN_RATIO = .05
 
 
 def _card_words(choice: CardChoice, geometry: CardGeometry, card: BackgroundCardStyle,

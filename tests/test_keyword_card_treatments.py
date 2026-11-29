@@ -325,6 +325,15 @@ class SkylineTests(unittest.TestCase):
         return cards.plan_keyword_cards(self.states, self.plans, PORTRAIT, self.analyses, self.style,
                                         card or WORDS)
 
+    def test_landscape_keeps_the_big_full_width_line_without_lanes(self):
+        # Rahul 2026-11-30: lanes beside the person halved Skyline's landscape
+        # words, so only portrait takes Billboard's person-aware placement.
+        style, _ = resolve_visual_config(VIDEO, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig())
+        analyses = [frame(t / 10, person_in_centre(160, 90)) for t in range(17)]
+        _, _, records = cards.plan_keyword_cards(self.states, self.plans, VIDEO, analyses, style, WORDS)
+        self.assertTrue(records and all("side" not in r for r in records))
+        self.assertTrue(all(r["card"][1] == round(VIDEO.height * WORDS.layout.anchor_ratio) for r in records))
+
     def test_last_words_big_in_capitals_with_no_card_lead_in_before(self):
         states, compositor, records = self.plan_words()
         self.assertEqual((records[0]["text"], records[0]["lead"]), ("A NEGATIVE", "has"))
@@ -497,6 +506,11 @@ def person_from(top, width=90, height=160):
     return mask
 
 
+# Skyline's card without its person-aware lanes: the head-anchored layout that
+# cards without ``adaptive`` (Billboard's classic look) still use.
+HEAD_ANCHORED = replace(cards.SKYLINE, adaptive=None)
+
+
 class HeadAnchoredPlacementTests(unittest.TestCase):
     """Founder review: text mostly above the person, only its bottom tucked behind."""
 
@@ -506,11 +520,11 @@ class HeadAnchoredPlacementTests(unittest.TestCase):
         self.plans = [plan(texts, step=.4)]
         self.states = [line(texts, 0., 2.2)]
 
-    def plan(self, analyses, card=WORDS):
+    def plan(self, analyses, card=HEAD_ANCHORED):
         return cards.plan_keyword_cards(self.states, self.plans, PORTRAIT, analyses, self.style, card)
 
     def test_cards_in_a_shot_share_one_top_and_only_their_bottom_tucks_behind_the_head(self):
-        for card in (WORDS, LIME):
+        for card in (HEAD_ANCHORED, LIME):
             head = .45
             _, _, records = self.plan([frame(t / 10, person_from(head)) for t in range(23)], card)
             self.assertGreater(len(records), 1)
@@ -532,13 +546,23 @@ class HeadAnchoredPlacementTests(unittest.TestCase):
         self.assertGreater(min(late), max(early))
 
     def test_no_person_or_no_headroom_keeps_the_fixed_anchor(self):
-        fixed = round(PORTRAIT.height * WORDS.layout.portrait_anchor_ratio)
+        fixed = round(PORTRAIT.height * HEAD_ANCHORED.layout.portrait_anchor_ratio)
         empty = np.zeros((160, 90), dtype=np.uint8)
         for analyses in ([], [frame(t / 10, empty) for t in range(23)],
                          [frame(t / 10, person_from(.05)) for t in range(23)]):
             _, _, records = self.plan(analyses)
             self.assertTrue(all("head_top" not in r for r in records))
             self.assertTrue(all(r["card"][1] == fixed for r in records))
+
+    def test_skyline_with_no_room_above_a_high_head_goes_as_high_as_its_lead_in_allows(self):
+        # Founder 2026-11-28 (Leclerc, head top at 12.5%): "PASSED AWAY" sat
+        # across the face; with no room above the head the card now starts
+        # ``crowded_top_ratio`` down, so the head only cuts its lower part.
+        states, _, records = self.plan([frame(t / 10, person_from(.125)) for t in range(23)], WORDS)
+        tops = {r["card"][1] for r in records}
+        self.assertEqual(tops, {round(PORTRAIT.height * WORDS.adaptive.crowded_top_ratio)})
+        lead = [w for s in states for w in s.rendered_words if w.resolved_font_path.endswith("Kalam-Bold.ttf")]
+        self.assertTrue(lead and min(w.y for w in lead) < min(tops))
 
 
 class TemplatePlacedGeometryTests(unittest.TestCase):
