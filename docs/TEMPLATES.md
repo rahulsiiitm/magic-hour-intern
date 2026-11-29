@@ -22,7 +22,7 @@ language model designs captions. See
 | `horizon` | VEED pale-yellow serif recreation: each group's first word or two in big Gloock hanging from the picture's top edge (into the letterbox bar above it) behind the people in the shot, the rest in small Gloock centred under the picture | Final (Rahul's lineup, 2026-11-06); founder review against the VEED export pending |
 | `swatch` | Original design: ransom-note letters, each cut from a different magazine (mixed faces, cases and paper scraps), centred rows beside the face | Final: revision 3 (founder 2026-11-28) keeps only the magazine look, makes landscape letters 1.5x, brings rows closer and spaces letters slightly, on revision 2 ransom-note letters (founder 2026-11-11; Rahul picked the "magazine" mockup) |
 | `caret` | VEED typing recreation: Bricolage Grotesque at 6.25% portrait / 10.05% landscape, placed beside the face like Sara, typing on letter by letter with no bar (revision 2), word weights alternating | Final (Rahul, 2026-11-10); revision 2 removes VEED's moving bar (founder 2026-11-11: too distracting); revision 3 (2026-11-29) takes Sara's brighter fallback gold and larger text |
-| `spotlight` | Karaoke pill: up to three Montserrat ExtraBold capitals beside the speaker's face, the whole block shown with a pill behind the spoken word, in the speaker's or shot's colour (violet fallback) | Final (Rahul, 2026-11-14); revision 2 (2026-11-15) wraps rows inside the portrait inset and raises landscape text; revision 3 (2026-11-26) holds one position per shot and colours the pill; founder review pending |
+| `spotlight` | Karaoke pill: up to three Montserrat ExtraBold capitals beside the speaker's face, the whole block shown with a pill behind the spoken word, in the speaker's or shot's colour (violet fallback) | Final (Rahul, 2026-11-14); revision 2 (2026-11-15) wraps rows inside the portrait inset and raises landscape text; revision 3 (2026-11-26) holds one position per shot and colours the pill; revision 4 (2026-11-29) makes the text 1.25x larger |
 | `eclipse` | Fan-edit recreation: small white condensed capitals low on the frame; only short phrases become huge white capitals across the speaker's forehead, words grey until spoken | Draft: founder review against the reference pending |
 
 Status vocabulary: **stable** describes the established conventional mode;
@@ -1539,8 +1539,11 @@ Hormozi families; OpusClip's 2026 clip study). Spec `spotlight`; preset
 (`style/karaoke_pill.py`); `--caption-style-preset spotlight`.
 
 - Font: Montserrat ExtraBold (OFL, bundled), white capitals, Normal's shadow
-  plus the bright-backdrop shadow. 5.2% of the frame height in portrait, 8.5%
-  in landscape (revision 2; was 7.2%).
+  plus the bright-backdrop shadow. 6.5% of the frame height in portrait,
+  10.625% in landscape (revision 4, 2026-11-29: 1.25x the earlier 5.2%/8.5%;
+  the founder asked for 1.25-1.3x and Rahul chose 1.25x over 1.5x, where half
+  the landscape blocks wrapped into two rows). Landscape was 7.2% before
+  revision 2.
 - Blocks: up to three words and 18 characters in at most two balanced rows of
   up to 68% of the frame width. That fits the portrait design inset (15% a
   side), so a block that falls back below the face wraps into two rows rather

@@ -606,13 +606,15 @@ TEMPLATE_CATALOG["spotlight"] = replace(
     TEMPLATE_CATALOG["normal-subtitle"], template_id="spotlight",
     # Revision 3 (Rahul, 2026-11-26): one position per shot, and the pill takes
     # the speaker's or shot's colour as Sara and Pastor do; violet is the fallback.
-    preset=CAPTION_STYLE_PRESETS[CaptionStylePresetName.SPOTLIGHT], label="Spotlight", version=3, listed=True,
+    preset=CAPTION_STYLE_PRESETS[CaptionStylePresetName.SPOTLIGHT], label="Spotlight", version=4, listed=True,
     max_lines=2, default_placement=PlacementPolicyType.MIDDLE_CENTER_SAFE,
     preferred_regions=("middle-center", "bottom-center"),
     # Short blocks keep one size. Revision 2: rows wrap at 68% of the width, inside
     # the portrait design inset (15% a side), so a block that falls below the face
     # wraps into two rows instead of being shrunk; landscape text 8.5% (was 7.2%).
-    font_height_ratio=.052, landscape_font_height_ratio=.085,
+    # Revision 4: both 1.25x (founder 2026-11-28 asked 1.25-1.3x; Rahul chose
+    # 1.25x over 1.5x from renders, where half the landscape blocks wrapped).
+    font_height_ratio=.065, landscape_font_height_ratio=.10625,
     clause_char_limits=(0, 18), max_block_words=3, balanced_row_width_ratio=.68,
     # Room between words for the pill's padding on both sides.
     composition=CaptionCompositionPolicy(word_spacing_multiplier=1.6),
