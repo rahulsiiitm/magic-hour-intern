@@ -36,7 +36,7 @@ def request(video, **fields):
     ({"device": "tpu"}, "INVALID_REQUEST", "one of cuda, cpu"),
     ({"platform": "youtube"}, "INVALID_REQUEST", "one of tiktok, reels, shorts"),
     ({"template": "comic"}, "UNKNOWN_TEMPLATE", "Unknown template 'comic'"),
-    ({"template": "swatch", "look": "neon"}, "UNKNOWN_LOOK", "magazine, chaotic, swatch-colours"),
+    ({"template": "billboard", "look": "neon"}, "UNKNOWN_LOOK", "one-word, classic"),
     ({"overrides": {"text_color": "red"}}, "INVALID_OVERRIDE", "#RRGGBB"),
     ({"overrides": {"highlight_font": "anton"}}, "INVALID_OVERRIDE", "cannot override highlight_font"),
     ({"overrides": {"font": "comic-sans"}}, "INVALID_OVERRIDE", "Unknown font"),
@@ -100,8 +100,9 @@ def test_the_catalog_lists_every_offered_template_with_its_looks_and_controls():
     for template_id, entry in entries.items():
         assert set(entry["controls"]) == supported_overrides(TEMPLATE_CATALOG[template_id])
         assert entry["available"] == (entry["unavailable"] is None)
-    assert entries["swatch"]["looks"] == ["magazine", "chaotic", "swatch-colours"]
-    assert entries["swatch"]["default_look"] == "magazine" and entries["sara"]["looks"] == []
+    assert entries["billboard"]["looks"] == ["one-word", "classic"]
+    assert entries["billboard"]["default_look"] == "one-word" and entries["swatch"]["looks"] == []
+    assert entries["swatch"]["default_look"] is None and entries["sara"]["looks"] == []
     assert entries["billboard"]["needs_person_matte"] and not entries["sara"]["needs_person_matte"]
     assert [f["id"] for f in catalog["fonts"]] == list(OVERRIDE_FONTS)
     json.dumps(catalog)

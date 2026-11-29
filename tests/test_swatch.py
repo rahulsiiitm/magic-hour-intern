@@ -136,47 +136,21 @@ class TitleCaseTests(unittest.TestCase):
         self.assertEqual(title_case_display_text("386"), "386")
 
 
-class SwatchVariantTests(unittest.TestCase):
-    """The three looks Rahul kept (2026-11-11) under the one Swatch template."""
+class SwatchLookTests(unittest.TestCase):
+    """Founder 2026-11-28: one look, magazine; no named looks to choose."""
 
-    def test_three_named_looks_with_magazine_the_default(self):
-        spec = TEMPLATE_CATALOG["swatch"]
-        self.assertEqual([name for name, _ in spec.variants], ["magazine", "chaotic", "swatch-colours"])
-        self.assertIs(spec.variants[0][1].preset, spec.preset)
-        looks = {name: look.preset.cutout_letters for name, look in spec.variants}
-        self.assertEqual(len({(c.papers, c.tilt_deg) for c in looks.values()}), 3)
-        self.assertGreater(looks["chaotic"].tilt_deg, looks["magazine"].tilt_deg)
-        self.assertTrue(all(key in FONT_REGISTRY for c in looks.values() for key in c.font_keys))
-
-    def test_a_selection_uses_its_variants_preset(self):
+    def test_swatch_has_one_look_and_refuses_a_variant(self):
         from magic_hour_subtitles._3_creative.style.template_registry import resolve_production_template
-        default = resolve_production_template(explicit_template="swatch")
-        chaotic = resolve_production_template(explicit_template="swatch", variant="chaotic")
-        self.assertIs(default.template.preset, TEMPLATE_CATALOG["swatch"].preset)
-        self.assertEqual(chaotic.variant, "chaotic")
-        self.assertIs(chaotic.template.preset, dict(TEMPLATE_CATALOG["swatch"].variants)["chaotic"].preset)
-        self.assertEqual(chaotic.template.version, default.template.version)
-
-    def test_an_unknown_or_unsupported_variant_fails_naming_the_choices(self):
-        from magic_hour_subtitles._3_creative.style.template_registry import resolve_production_template
-        from magic_hour_subtitles.core.models import PipelineConfig
-        with self.assertRaisesRegex(ValueError, "magazine, chaotic, swatch-colours"):
-            resolve_production_template(explicit_template="swatch", variant="neon")
-        base = dict(input_video="in.mp4", output_video="out.mp4",
-                    style=StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), layout=LayoutConfig())
-        with self.assertRaisesRegex(ValueError, "has no variant"):
-            PipelineConfig(**base, caption_style_preset="sara", template_variant="chaotic")
-        with self.assertRaisesRegex(ValueError, "needs a template"):
-            PipelineConfig(**base, template_variant="chaotic")
-        self.assertEqual(PipelineConfig(**base, caption_style_preset="swatch",
-                                        template_variant="swatch-colours").template_variant, "swatch-colours")
+        self.assertEqual(TEMPLATE_CATALOG["swatch"].variants, ())
+        with self.assertRaisesRegex(ValueError, "has no variant 'chaotic'"):
+            resolve_production_template(explicit_template="swatch", variant="chaotic")
 
 
 class SwatchTemplateTests(unittest.TestCase):
     def test_swatch_is_a_final_ransom_note_template(self):
         spec = TEMPLATE_CATALOG["swatch"]
         self.assertIn("swatch", FINAL_TEMPLATE_IDS)
-        self.assertEqual(spec.version, 2)
+        self.assertEqual(spec.version, 3)
         self.assertEqual(spec.preset.name, CaptionStylePresetName.SWATCH)
         self.assertIs(spec.preset.cutout_letters, SWATCH_CUTOUTS)
         self.assertEqual((spec.preset.glyph_tape, spec.preset.decoration_grain), (0., 0.))

@@ -18,8 +18,7 @@ web-font release, see `Druk_Wide/README.md`) for Overdrive; Gloock Regular
 Londrina Solid Black (OFL, The Londrina Solid Authors, from
 `google/fonts/ofl/londrinasolid`) as Swatch's layout measuring face (its
 ransom-note letters are drawn from 17 bundled OFL faces listed in
-`caption_style_presets.SWATCH_CUTOUTS`, plus Lobster and Permanent Marker in
-its `chaotic` look); Bricolage Grotesque (OFL, The
+`caption_style_presets.SWATCH_CUTOUTS`); Bricolage Grotesque (OFL, The
 Bricolage Grotesque Project Authors, from `google/fonts/ofl/bricolagegrotesque`)
 with Medium and Bold cuts instanced at optical size 14 for Caret. Existing
 font keys, preset assignments and optical corrections are preserved. New keys start with `library_` and encode their relative file path.

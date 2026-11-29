@@ -449,36 +449,17 @@ SWATCH_CUTOUTS = CutoutLetters(
                "library_fraunces_static_fraunces_72pt_supersoft_semibold", "library_im_fell_english_imfeenrm28p",
                "library_cinzel_static_cinzel_semibold"),
     papers=(("#F1ECE0", "#151515"), ("#151515", "#F1ECE0"), ("#C9222F", "#FFFFFF"),
-            ("#F2D02B", "#151515"), ("#DAD8D2", "#1B1B1B"), ("#F1ECE0", "#C9222F")))
+            ("#F2D02B", "#151515"), ("#DAD8D2", "#1B1B1B"), ("#F1ECE0", "#C9222F")),
+    # Founder 2026-11-28: slightly more space between letters. Scraps sit
+    # 0.02 em apart; the preset's tracking widens the measured box to match.
+    overlap_em=-.02)
 CAPTION_STYLE_PRESETS[CaptionStylePresetName.SWATCH] = replace(
     CAPTION_STYLE_PRESETS[CaptionStylePresetName.BILLBOARD], name=CaptionStylePresetName.SWATCH,
     primary_font="library_londrina_solid_londrinasolid_black",
     hero_font="library_londrina_solid_londrinasolid_black",
-    uppercase=False, haze_rgb=(0, 0, 0), haze_alpha=0, no_edge_stroke=True, authored_readability=True,
+    uppercase=False, primary_tracking_em=.1, highlight_tracking_em=.1,
+    haze_rgb=(0, 0, 0), haze_alpha=0, no_edge_stroke=True, authored_readability=True,
     remove_trailing_punctuation=True, title_case=True, cutout_letters=SWATCH_CUTOUTS)
-
-# Swatch's other looks (the mockups Rahul kept, 2026-11-11), chosen per run
-# with PipelineConfig.template_variant. "chaotic": more faces (two hand
-# lettered), colours, size and tilt;
-# "swatch-colours": revision 1's tag palette on every letter.
-SWATCH_CUTOUTS_CHAOTIC = replace(
-    SWATCH_CUTOUTS,
-    font_keys=(*SWATCH_CUTOUTS.font_keys, "library_lobster_lobster_regular",
-               "library_permanent_marker_permanentmarker_regular"),
-    papers=(*SWATCH_CUTOUTS.papers[:4], ("#2C5BD0", "#FFFFFF"), ("#F4A6C0", "#151515"),
-            ("#2E8B57", "#F1ECE0"), ("#FFFFFF", "#2C5BD0"), ("#E86A1C", "#151515")),
-    tilt_deg=10., size_jitter=.28, upper_share=.5, baseline_jitter=.1, bounds_em=(.2, .32))
-SWATCH_CUTOUTS_COLOURS = replace(
-    SWATCH_CUTOUTS,
-    papers=(("#DCA2A3", "#84442D"), ("#2C5B34", "#E4DB9C"), ("#D8D192", "#2B562F"),
-            ("#8C4833", "#E8ABAC"), ("#53564D", "#E4DB9C"), ("#BE6E6E", "#E4DB9C")),
-    tilt_deg=5., size_jitter=.15, upper_share=.5, baseline_jitter=.06)
-SWATCH_VARIANTS = (
-    ("magazine", CAPTION_STYLE_PRESETS[CaptionStylePresetName.SWATCH]),
-    ("chaotic", replace(CAPTION_STYLE_PRESETS[CaptionStylePresetName.SWATCH], cutout_letters=SWATCH_CUTOUTS_CHAOTIC)),
-    ("swatch-colours", replace(CAPTION_STYLE_PRESETS[CaptionStylePresetName.SWATCH],
-                               cutout_letters=SWATCH_CUTOUTS_COLOURS)),
-)
 
 # Caret: Normal's plain setup in Bricolage Grotesque; the typing pass
 # (style.typing_reveal) alternates its weights. One word a block takes a scene

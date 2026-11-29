@@ -244,8 +244,7 @@ def _validate_hex_color(
 @click.option("--override-border-color", default=None, metavar="#RRGGBB",
               help="Template override: an outline of this colour around every word.")
 @click.option("--template-variant", default=None, metavar="NAME",
-              help="One of the template's named looks (Billboard: one-word, classic; Swatch: magazine, chaotic, "
-                   "swatch-colours) [default: its first].")
+              help="One of the template's named looks (Billboard: one-word, classic) [default: its first].")
 @click.option(
     "--preset",
     type=click.Choice(["tiktok", "reels", "shorts"], case_sensitive=False),

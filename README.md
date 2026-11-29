@@ -65,7 +65,7 @@ API, with each template's default settings.
 | Billboard | `one-word` (default), `classic` | font, text, card colour | yes |
 | Skyline, Horizon | — | font, highlight font, text, highlight | yes |
 | Eclipse (draft) | — | font, highlight font, highlight | yes |
-| Swatch | `magazine` (default), `chaotic`, `swatch-colours` | — (looks only) | — |
+| Swatch | — | — | — |
 
 Behaviour, sources and limits of each template are in
 [the template guide](docs/TEMPLATES.md); [adding a template](docs/TEMPLATES.md#adding-a-template)
@@ -195,7 +195,7 @@ The full contract, progress callbacks and cancellation are in
 | Setting | Request field / CLI | Values |
 |---|---|---|
 | Template | `template` / `--caption-style-preset` | the catalog ids above, or `normal-subtitle` |
-| Look | `look` / `--template-variant` | Billboard: `one-word`, `classic`; Swatch: `magazine`, `chaotic`, `swatch-colours` |
+| Look | `look` / `--template-variant` | Billboard: `one-word`, `classic` |
 | Font | `overrides.font` / `--override-font` | `inter`, `montserrat`, `outfit`, `league-spartan`, `bricolage`, `space-grotesk`, `anton`, `barlow-condensed`, `bangers`, `lilita-one`, `fraunces`, `dm-serif`, `playfair`, `gloock`, `im-fell`, `dancing-script`, `permanent-marker`, `kalam` |
 | Highlight font | `overrides.highlight_font` / `--override-highlight-font` | the same 18 fonts, for the template's highlighted words |
 | Text, highlight, border colour | `overrides.text_color`, `highlight_color`, `border_color` / `--override-*-color` | `#RRGGBB` |
