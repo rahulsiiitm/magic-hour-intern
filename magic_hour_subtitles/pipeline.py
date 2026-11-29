@@ -1028,10 +1028,13 @@ def _plan_and_approve_layout(run: _PipelineRun) -> None:
         # Regional placement consumes the already-resolved typography/support
         # treatment. It is still provisional: measurement approval and plan
         # sealing follow. No later creative styling can resize these regions.
+        # Coverage follows the captions as the template timed them: Overdrive
+        # trims a music-stretched onset ("Let" at 0.00-0.85 s shows from 0.46 s).
+        caption_words = [word for plan in run.plans for word in plan.caption.words] if run.plans else run.words
         if style_behavior.progressive_reveal:
-            _validate_state_coverage(run.words, run.states, progressive=True)
+            _validate_state_coverage(caption_words, run.states, progressive=True)
         else:
-            _validate_state_coverage(run.words, run.states)
+            _validate_state_coverage(caption_words, run.states)
         _plan_occlusion(run)
         if run.template_selection is not None and run.template_selection.template.background_card:
             _apply_keyword_cards(run)

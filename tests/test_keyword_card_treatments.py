@@ -923,3 +923,29 @@ class AdaptiveBillboardTests(unittest.TestCase):
     def test_cards_appear_whole_with_no_wipe(self):
         self.assertEqual(BILLBOARD.motion.kind, "cut")
         self.assertEqual(cards.BILLBOARD_CLASSIC.motion.kind, "cut")
+
+
+class StressFrameBoundsTests(unittest.TestCase):
+    """Stress renders 2026-11-30: every word, with its effect padding, stays in the frame."""
+
+    def assert_inside(self, video, card, texts):
+        from magic_hour_subtitles._4_layout.text_measurement import measure_rendered_state_bounds
+        style, _ = resolve_visual_config(video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig())
+        plans, states = [plan(texts, step=.3)], [line(texts, 0., .3 * len(texts) + .2)]
+        analyses = [frame(t / 10, np.zeros((160, 90) if video.height > video.width else (90, 160), dtype=np.uint8))
+                    for t in range(12)]
+        out, _, _ = cards.plan_keyword_cards(states, plans, video, analyses, style, card)
+        for state in out:
+            bounds = measure_rendered_state_bounds(style, state)
+            if bounds is not None:
+                self.assertGreaterEqual(min(bounds[:2]), 0, (texts, bounds))
+                self.assertLessEqual(bounds[2], video.width, (texts, bounds))
+                self.assertLessEqual(bounds[3], video.height, (texts, bounds))
+
+    def test_a_long_lead_in_on_a_4k_portrait_stays_inside(self):
+        # "Automatically" led a Skyline group 27 px past the left edge.
+        self.assert_inside(VideoInfo(2160, 3840, 30., 4.), WORDS, ["Automatically", "trolled"])
+
+    def test_horizon_on_a_short_wide_frame_keeps_its_small_line_inside(self):
+        # 1280x534: "People"'s descender and padding reached 3 px below the frame.
+        self.assert_inside(VideoInfo(1280, 534, 24., 4.), cards.HORIZON, ["People", "look", "at", "Sonny"])

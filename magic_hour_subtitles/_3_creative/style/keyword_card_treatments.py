@@ -811,6 +811,13 @@ def fit_card(text, video, card: BackgroundCardStyle, head_top: float | None = No
     return CardGeometry(size, words, baseline, (x0, y0, x0 + width, y0 + height), scale_x=stretch)
 
 
+# Hanging type's descenders end at least this share of the height, plus this
+# share of the font size (the approval check's effect padding), above the
+# frame's bottom.
+HANGING_BOTTOM_MARGIN_RATIO = .02
+HANGING_BOTTOM_PAD_EM = .15
+
+
 def _fit_hanging(text, video, card: BackgroundCardStyle, picture: tuple[int, int]) -> CardGeometry:
     """One line spanning the column, its ascender line ``picture_rise_ratio``
     of the width above the picture (``CardLayout.picture_rise_ratio``).
@@ -821,11 +828,16 @@ def _fit_hanging(text, video, card: BackgroundCardStyle, picture: tuple[int, int
     layout = card.layout
     path = card_font_path(card)
     ascender = -measure_text(path, 1000, "l", card.tracking_em).bbox[1] / 1000
+    descender = measure_text(path, 1000, "p", card.tracking_em).bbox[3] / 1000
     _, bbox = _card_line(path, 1000, text, card.tracking_em, layout.word_space_em)
     left, room = layout.column(video)
-    size = max(8, int(min(video.width * room / ((bbox[2] - bbox[0]) / 1000),
-                          (picture[1] - picture[0]) * layout.max_height_ratio / ascender)))
     line = max(video.height * layout.top_margin_ratio, picture[0] - video.width * layout.picture_rise_ratio)
+    # A very wide, short frame (1280x534): a full-width word's descenders must
+    # still end inside the frame, so the room below the line caps the size too.
+    below = video.height * (1 - HANGING_BOTTOM_MARGIN_RATIO) - line
+    size = max(8, int(min(video.width * room / ((bbox[2] - bbox[0]) / 1000),
+                          (picture[1] - picture[0]) * layout.max_height_ratio / ascender,
+                          below / (ascender + descender + HANGING_BOTTOM_PAD_EM))))
     baseline = round(line + ascender * size)
     runs, bbox = _card_line(path, size, text, card.tracking_em, layout.word_space_em)
     x0 = round(video.width * left)
@@ -1187,24 +1199,33 @@ def fit_lead_in(choice: CardChoice, geometry: CardGeometry, video, card: Backgro
             x += run.advance + space
         return runs, max(x + run.bbox[2] for _, run, x in runs) - min(x + run.bbox[0] for _, run, x in runs)
 
+    # Lead-in lines keep a margin on both sides of the frame: the approval
+    # check pads every word by its glow, which grows with the font (about half
+    # an em on a 4K portrait).
+    def margin(px):
+        return max(video.width * LEAD_IN_EDGE_MARGIN_RATIO, LEAD_IN_EDGE_MARGIN_EM * px)
     runs, width = layout(size)
-    if width > room:
-        size = max(8, int(size * room / width))
+    if width > min(room, video.width - 2 * margin(size)):
+        size = max(8, int(size * min(room, video.width - 2 * margin(size)) / width))
         runs, width = layout(size)
     origin = ((video.width - width) / 2 - min(x + run.bbox[0] for _, run, x in runs) if lead.trailing
               else geometry.card[0] - runs[0][1].bbox[0])
     # A card in a right-hand lane starts far right: a long lead-in line moves
-    # left so it still ends inside the frame.
-    right = video.width * (1 - LEAD_IN_EDGE_MARGIN_RATIO)
+    # left so it still ends inside the frame, but never past the left margin.
+    left, right = margin(size), video.width - margin(size)
+    ink_left = origin + min(x + run.bbox[0] for _, run, x in runs)
     ink_right = origin + max(x + run.bbox[2] for _, run, x in runs)
     if ink_right > right:
-        origin -= ink_right - right
+        origin -= min(ink_right - right, max(0., ink_left - left))
+    elif ink_left < left:
+        origin += left - ink_left
     return [(text, _word_slot(origin, x, run), size) for text, run, x in runs]
 
 
-# Lead-in lines keep this share of the width clear of the frame's right edge
-# (their shadow padding and word slots reach past the letters themselves).
+# Lead-in lines keep this share of the width, and at least this share of their
+# font size, clear of each frame edge.
 LEAD_IN_EDGE_MARGIN_RATIO = .05
+LEAD_IN_EDGE_MARGIN_EM = .5
 
 
 def _card_words(choice: CardChoice, geometry: CardGeometry, card: BackgroundCardStyle,
@@ -1223,9 +1244,15 @@ def _card_words(choice: CardChoice, geometry: CardGeometry, card: BackgroundCard
         from magic_hour_subtitles._3_creative.typography.typography import FONT_REGISTRY
         lead = card.lead_in
         if lead.trailing:
+            from magic_hour_subtitles._3_creative.typography.typography import measure_text
             bottom = (geometry.picture or (0, video.height))[1]
+            # The small line's descenders and effect padding stay inside a
+            # short frame too (1280x534: "People" reached 3 px below it).
+            px = fit_lead_in(choice, geometry, video, card)[0][2]
+            drop = measure_text(str(FONT_REGISTRY[lead.font_key].path), px, "p", card.tracking_em).bbox[3]
             baseline = min(bottom + round(video.width * lead.gap_ratio),
-                           video.height - round(video.height * lead.bottom_margin_ratio))
+                           video.height - round(video.height * lead.bottom_margin_ratio),
+                           video.height - round(drop + HANGING_BOTTOM_PAD_EM * px))
         else:
             baseline = geometry.card[1] - round(video.height * lead.ratios(video)[1])
         path = str(FONT_REGISTRY[lead.font_key].path)

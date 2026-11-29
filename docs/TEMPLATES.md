@@ -1115,7 +1115,9 @@ preset `OVERDRIVE`; giant words from `OVERDRIVE` in
   unless the next word follows within 0.15 s (`hold_gap_seconds=.15`). A word
   aligned to more than twice the time its letters plausibly take (0.18 s +
   0.07 s per letter; over music the aligner can absorb the pause before it)
-  shows only that plausible tail (`trim_stretched_onsets`). Druk Wide Medium capitals
+  shows only that plausible tail (`trim_stretched_onsets`); the pipeline's state
+  coverage check follows these trimmed caption timings (a sung "Let" at the
+  very start of a clip had failed it, stress test 2026-11-30). Druk Wide Medium capitals
   (the reference's face, unstretched; Commercial Type, license pending, see
   [FONT_LIBRARY.md](FONT_LIBRARY.md)): on the reference's "SAY" and "JUST"
   width, stem weight and ink coverage agree within 2-5%, ink 58 px of 600.
@@ -1358,8 +1360,10 @@ Billboard: `SKYLINE` is another `BackgroundCardStyle`; preset
   offset, blur 0.1 em). Revisions 1-3 used Gaegu Regular (VEED's closest
   felt-tip match) at 5.3%/9.1% with an offset shade, which read thin and weak.
   Glowing lead-in words leave the flat card pass, the big words stay flat.
-  A long lead-in line over a right-hand lane moves left to end 5% inside the
-  frame. Baseline 1.7% of the height above (4.3% in landscape) the big ink
+  A lead-in line keeps 5% of the width, and at least half its font size,
+  clear of each side (the approval check pads each word by its glow, about
+  half an em on a 4K portrait, where "Automatically" had crossed the left
+  edge), shrinking when it cannot fit. Baseline 1.7% of the height above (4.3% in landscape) the big ink
   top, left-aligned with it; each word appears at its onset with
   no animation and stays until the block ends. It is drawn in front of the
   speaker, the big words behind (same SAM 2 matte as Billboard).
@@ -1411,7 +1415,10 @@ To reproduce the reference, letterbox the source the same way (ffmpeg
 - Small words (`LeadInText.trailing`): Gloock 87 px at 720 wide (12.1% of the
   width), tracked like the big words, words 0.26 em apart, centred, baseline
   6.9% of the width below the picture's bottom edge, so only ascenders reach
-  into the picture. In front of the footage.
+  into the picture. In front of the footage. On a short wide frame (1280x534)
+  the line rises so its descenders plus 0.15 em of effect padding stay inside
+  the frame, and big hanging words are capped the same way
+  (`HANGING_BOTTOM_PAD_EM`; stress test 2026-11-30).
 - Entry: every word cuts in at its spoken onset with no movement; the group
   cuts out at its end (VEED's small words take one 33% frame; left out).
 - Without bars (landscape footage, full-frame portrait) the same type sits
