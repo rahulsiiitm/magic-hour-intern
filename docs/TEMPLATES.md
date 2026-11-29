@@ -15,7 +15,7 @@ language model designs captions. See
 | `sara` | tscaps Sara recreation: IM Fell English with character/scene accents, crisp drop shadow, balanced rows, per-word fade | Final: background-first accent order with readable fallback (2026-11-20) on revision 6 (2026-11-29: 1.25x text, two rows in landscape, brighter gold, no lone ordinary word on a row), revision 5 adding accent color variety (2026-11-09) to revision 4's color attribution and portrait person rescue, accepted (2026-10-29) on hotel tour, Spirited Away, ASUS, solo podcast and dying-father clips |
 | `ezra` | tscaps Ezra recreation: left-aligned Fraunces lines around one isolated big Fraunces word (one font family); landscape face-side composition | Final: revision 4 (2026-11-25) keeps a held start only when it covers no more face, review pending, on revision 3, founder readability recommendations addressed and accepted (2026-10-20) |
 | `glow_script` | VEED glow + script word recreation: white Inter Bold line with black halo bloom and legible Dancing Script Bold hero word | Final: revision 2 Dancing Script typography accepted and finalized; revision 3 holds one position per shot and moves off source lettering (2026-11-26); revision 4 keeps portrait body text full size beside a wide script word (2026-11-27) |
-| `pastor` | Passion One Black headlines on about one block in three, in the character/scene accent with yellow fallback, over white support; spoken-onset fades | Final: revision 8 (2026-11-25) steadies lower captions, keeps them off faces and stops headlines flashing; revision 7 sets headlines in Passion One Black (OFL) in place of the unlicensed Gill Sans (2026-11-13) on revision 6, which keeps one home position across cuts (founder 2026-11-11) on revision 5 (2026-10-30) with Sara's character/scene accents (2026-10-31) |
+| `pastor` | Passion One Black headlines on about one block in three, in the character/scene accent with yellow fallback, over white support; spoken-onset fades | Final: revision 9 (2026-11-29) makes the support words 1.25x larger, keeps every headline at least 1.3x its support without dropping highlights and wraps support before shrinking it; revision 8 (2026-11-25) steadies lower captions, keeps them off faces and stops headlines flashing; revision 7 sets headlines in Passion One Black (OFL) in place of the unlicensed Gill Sans (2026-11-13) on revision 6, which keeps one home position across cuts (founder 2026-11-11) on revision 5 (2026-10-30) with Sara's character/scene accents (2026-10-31) |
 | `overdrive` | Motorbike POV edit recreation: one Druk Wide capital word at a time, difference-blended with no shadow, hard cuts; intense words fill the frame in translucent red Anton capitals | Final: revision 2 (founder and Rahul 2026-11-28) makes words 1.5x, keeps silver for the whole video unless it fails on most words (then translucent white throughout) and makes every giant word red, on revision 1 (2026-11-03; Druk Wide license pending), accepted after review on four new clips (2026-11-04) |
 | `billboard` | VEED lime card recreation: every caption on one-word lime cards behind the speaker, shown with no wipe, placed opposite them with one lane and size per shot, no subtitle line. Look `classic`: the original one- or two-word head-anchored cards, also shown with no wipe | Final: revision 4 one word per card, no wipe (founder review 2026-11-11), on revision 3's person-aware placement; revision 5 (2026-11-15) removes the wipe from `classic` too; revision 6 (founder review 2026-11-17) holds lane and size per shot instead of per block; `classic` was the Billboard Classic draft template until 2026-11-12 |
 | `skyline` | VEED lime words recreation: each block's last word(s) in huge lime capitals behind the speaker, rising out from behind their head, under small white handwritten lead-in words; no card | Final for action/B-roll footage (founder, 2026-11-05); revision 3 makes the big words much bigger (founder 2026-11-11); not yet fit for clips with on-screen slides or graphics, which its words can cover |
@@ -906,10 +906,27 @@ frame-matched reference recreation.
   the headline row spans 85% of the frame width in portrait (50% in
   landscape), never wider than the platform-safe canvas and never taller than
   18% of the frame height. It sits on its own row in spoken order: support said
-  before it sits above, support said after it below. It is the caption's primary span; a too-wide headline
-  shrinks on its own (down to 50%) before the whole block shrinks.
-- Support: bundled Outfit Bold (OFL), pure white, at 6.2% of frame height in
-  portrait and 7.5% in landscape (founder 2026-10-31: support too small and
+  before it sits above, support said after it below. It is the caption's primary span. Wide
+  support first wraps into balanced rows (up to three rows in all); a
+  too-wide headline then shrinks on its own (down to 50%) before the whole
+  block shrinks. Revision 9 hierarchy rule (Rahul 2026-11-29: a headline must
+  always read bigger than the words around it, highlights must not be
+  dropped for it, and support sizes must not jump between blocks): a
+  headline never goes below 1.3x its support (`MIN_HEADLINE_SUPPORT_RATIO`).
+  When the fitted headline falls short, only that block's support shrinks to
+  restore the ratio (reason `pastor:support-shrunk-for-headline:<scale>`),
+  down to 75% (`MIN_SUPPORT_SHARE`); only below that would the block show
+  support only (`pastor:headline-demoted:hierarchy`). Beside the face the
+  same 1.3x minimum replaces the earlier 2x, which at the larger support
+  dropped 9 of 44 highlights on the bladeless-turbine clip. Landscape blocks
+  may span 60% of the frame width (`caption_width_ratio`; the shared default
+  is 42%), so the 50%-width headline is not capped by the text area.
+- Support: bundled Outfit Bold (OFL), pure white, at 7.75% of frame height in
+  portrait and 9.375% in landscape since revision 9 (2026-11-29: 1.25x the
+  earlier 6.2%/7.5%; the founder asked about 1.5x and Rahul chose 1.25x from
+  side-by-side renders, where 1.5x landscape support wrapped and crowded the
+  headline; the width-fitted headline keeps its size). Earlier
+  (founder 2026-10-31: support too small and
   Montserrat SemiBold hard to read; Rahul chose Outfit Bold over Montserrat
   SemiBold/Bold, Inter Bold and League Spartan Bold on `asus_product_tech`).
   Landscape keeps 7.5%: its headline spans only 50% of the width, and larger
@@ -972,8 +989,8 @@ frame-matched reference recreation.
   epoch whose top-line blocks a face pushed off goes beside the speaker
   instead, using the shared fixed-composition face-side planner and refitting
   every block of the epoch to 45%, 40% or 34% of the frame width, then the
-  close-up widths (28% down to 18%). Support retains its authored 7.5%
-  landscape size; only the headline shrinks, with an exact 2x-support minimum.
+  close-up widths (28% down to 18%). Support retains its authored
+  landscape size; only the headline shrinks, with an exact 1.3x-support minimum (2x before revision 9).
   Support can wrap. If width fitting fails, an additional minimum-headline
   pass checks height-constrained pockets. Only after these attempts does an
   individually unfit headline become ordinary support

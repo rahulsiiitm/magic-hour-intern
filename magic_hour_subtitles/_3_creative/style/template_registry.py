@@ -352,13 +352,17 @@ TEMPLATE_CATALOG["pastor"] = CaptionTemplateSpec(
     # Revision 6 (founder 2026-11-11): one home position kept across cuts.
     # Revision 8 (2026-11-25): face area decides a held home, lower blocks share
     # a line and headlines must stay long enough to read.
-    version=8, listed=True, palette_id=PaletteId.PASTOR_YELLOW, max_lines=3,
+    # Revision 9 (2026-11-29): support 1.25x larger, every headline at least
+    # 1.3x its support and support wrapped before it shrinks.
+    version=9, listed=True, palette_id=PaletteId.PASTOR_YELLOW, max_lines=3,
     # Redline's spoken block boundaries and emphasis cadence.
     release_hanging_words=True, max_block_words=4, weak_boundary_words=SPOKEN_WEAK_BOUNDARY_WORDS,
     emphasis_threshold=7.,
     frame_exact_export=True,
     # Natural word spacing; opacity-only motion cannot collide on overshoot.
-    composition=CaptionCompositionPolicy(word_spacing_multiplier=1.),
+    # Landscape blocks may span 60% of the width (shared default 42%), so the
+    # 50%-width headline is not capped by the text area (Rahul 2026-11-29).
+    composition=CaptionCompositionPolicy(word_spacing_multiplier=1., caption_width_ratio=.60),
     default_placement=PlacementPolicyType.MIDDLE_CENTER_SAFE,
     preferred_regions=("middle-center",),
     stressed_headline_grammar=True, block_readability=True, bright_backdrop_shadow=True,
@@ -373,8 +377,10 @@ TEMPLATE_CATALOG["pastor"] = CaptionTemplateSpec(
     scene_accent=True, character_colors=True, scene_accent_band=(.1, .03, .9, .4),
     # Founder 2026-10-31: support too small. Portrait 6.2% (from 5.2%);
     # landscape keeps 7.5%, where the 50%-width headline would otherwise fall
-    # under twice the support and be demoted (Rahul 2026-11-01).
-    font_height_ratio=.062, landscape_font_height_ratio=.075,
+    # under twice the support and be demoted (Rahul 2026-11-01). Both raised
+    # 1.25x (founder 2026-11-28 asked ~1.5x; Rahul chose 1.25x from renders);
+    # the width-fitted headline keeps its size.
+    font_height_ratio=.0775, landscape_font_height_ratio=.09375,
     reading_line_placement=True, reading_line_anchor=("top", .07),
     # The top band is where faces are: any real overlap moves the block.
     reading_line_face_overlap=.01,
