@@ -1971,6 +1971,15 @@ def _apply_cut_and_readability_safety(run: _PipelineRun) -> None:
         run.states, run.creative_diagnostics["scene_accent"] = finalize_accents_at_text(
             run.states, regions, analyses, run.video_info, block_of, accent_records,
             template_selection.template.preset.hero_color)
+    if (style_behavior.is_dynamic and analyses and template_selection is not None
+            and template_selection.template.text_blend_mode == "difference"):
+        # One fill for the whole video: difference silver, or translucent white.
+        from magic_hour_subtitles._4_layout.text_measurement import measure_rendered_word_bounds
+        from magic_hour_subtitles._3_creative.style.readability import resolve_difference_video_fill
+        regions = [[measure_rendered_word_bounds(state.visual_style or resolved_style, word)
+                    for word in state.rendered_words] for state in run.states]
+        run.states, run.creative_diagnostics["difference_contrast"] = resolve_difference_video_fill(
+            run.states, resolved_style, run.video_info, analyses, regions)
     if style_behavior.is_dynamic and visual_style_plan is not None and analyses:
         from magic_hour_subtitles._4_layout.text_measurement import measure_rendered_word_bounds
         from magic_hour_subtitles._3_creative.style.readability import apply_local_readability_support

@@ -159,7 +159,7 @@ def test_beat_score_rewards_stress_timing_and_penalises_repeats():
     assert cards.beat_score(word("god", 0, .3), E(heavy=True, median_duration=.3, repeated=True)) == 1
 
 
-def test_the_strongest_beat_wins_and_only_heavy_words_are_red():
+def test_the_strongest_beat_wins_and_every_giant_word_is_red():
     # "tired" comes first but is plain; "alone" is drawn out and ends a sentence; "dead" is heavy.
     texts = ["tired", "and", "alone.", "so", "dead"]
     plans = one_word_plans(texts, step=.5)
@@ -169,7 +169,8 @@ def test_the_strongest_beat_wins_and_only_heavy_words_are_red():
     states, _, _ = cards.plan_keyword_cards(one_word_states(texts[:3]), plans[:3], VIDEO, [], style_for(),
                                             cards.OVERDRIVE)
     giant = [w for s in states for w in s.rendered_words if w.resolved_font_path]
-    assert {w.text for w in giant} == {"ALONE"} and all(w.resolved_color == "#FFFFFF" for w in giant)
+    assert {w.text for w in giant} == {"ALONE"}
+    assert all((w.resolved_color or cards.OVERDRIVE.text_color) == "#E0182D" for w in giant)
 
 
 def test_no_shadow_survives_style_resolution():
@@ -283,3 +284,61 @@ def test_a_video_without_an_audio_stream_has_no_music_beats(tmp_path):
                           mono_audio=lambda: np.array([], dtype=np.float32))
     assert _music_beats(run) == ()
     assert run.creative_diagnostics["music_beats"] == dict(count=0)
+
+
+def _grounds(lumas):
+    """One frame analysis per state start (0, 1, 2 ... s): flat gray ground,
+    or (left, right) halves."""
+    from magic_hour_subtitles.core.models import FrameAnalysis
+    frames = []
+    for i, luma in enumerate(lumas):
+        left, right = luma if isinstance(luma, tuple) else (luma, luma)
+        gray = np.full((90, 160), left, np.uint8)
+        gray[:, 80:] = right
+        empty = np.zeros_like(gray)
+        frames.append(FrameAnalysis(float(i), i * 30, 160, 90, empty, empty, empty, gray_map=gray))
+    return frames
+
+
+def _resolve(lumas, analyses=None):
+    from dataclasses import replace
+    from magic_hour_subtitles._3_creative.style.readability import resolve_difference_video_fill
+    style = replace(style_for(), text_blend_mode="difference")
+    states = [SubtitleState([RenderedWord("START", 960, 520)], float(i), i + .45) for i in range(len(lumas))]
+    return resolve_difference_video_fill(states, style, VIDEO, _grounds(lumas) if analyses is None else analyses,
+                                         [[(700, 450, 1220, 600)]] * len(lumas))
+
+
+def test_words_are_one_and_a_half_times_the_references_size():
+    """Founder 2026-11-28: 1.5x the reference's 9.7% ink."""
+    assert (SPEC.font_height_ratio, SPEC.landscape_font_height_ratio) == (.105, .1886)
+    assert SPEC.version == 2
+
+
+def test_silver_stays_on_every_word_unless_most_words_fail():
+    """Three failing words of five (60%, as on the road POV) keep silver."""
+    states, record = _resolve([15, 115, 230, 115, (15, 235)])  # dark, mid, bright, mid, mixed
+    assert record["fill"] == "difference" and record["failing_share"] == .6
+    assert all(s.rendered_words[0].resolved_blend_mode is None for s in states)
+
+
+def test_too_many_failing_words_turn_every_word_translucent_white():
+    """Four failing words of five (80%): the whole video switches, the good word too."""
+    states, record = _resolve([15, 115, (15, 235), 115, 115])
+    assert record["fill"] == "translucent white" and record["failing_share"] == .8
+    assert [w["fails"] for w in record["words"]] == [False, True, True, True, True]
+    for state in states:
+        word = state.rendered_words[0]
+        assert (word.resolved_blend_mode, word.resolved_color, word.opacity) == ("normal", "#FFFFFF", .85)
+
+
+def test_without_evidence_the_authored_fill_is_kept():
+    states, record = _resolve([115], analyses=[])
+    assert states[0].rendered_words[0].resolved_blend_mode is None
+    assert record["words_judged"] == 0 and record["fill"] == "difference"
+
+
+def test_the_white_choice_survives_plan_serialization():
+    from magic_hour_subtitles._3_creative.creative_plan_io import _execution_decode, _execution_encode
+    (state, *_), _ = _resolve([115, 115])
+    assert _execution_decode(_execution_encode(state, {})) == state

@@ -16,7 +16,7 @@ language model designs captions. See
 | `ezra` | tscaps Ezra recreation: left-aligned Fraunces lines around one isolated big Fraunces word (one font family); landscape face-side composition | Final: revision 4 (2026-11-25) keeps a held start only when it covers no more face, review pending, on revision 3, founder readability recommendations addressed and accepted (2026-10-20) |
 | `glow_script` | VEED glow + script word recreation: white Inter Bold line with black halo bloom and legible Dancing Script Bold hero word | Final: revision 2 Dancing Script typography accepted and finalized; revision 3 holds one position per shot and moves off source lettering (2026-11-26); revision 4 keeps portrait body text full size beside a wide script word (2026-11-27) |
 | `pastor` | Passion One Black headlines on about one block in three, in the character/scene accent with yellow fallback, over white support; spoken-onset fades | Final: revision 8 (2026-11-25) steadies lower captions, keeps them off faces and stops headlines flashing; revision 7 sets headlines in Passion One Black (OFL) in place of the unlicensed Gill Sans (2026-11-13) on revision 6, which keeps one home position across cuts (founder 2026-11-11) on revision 5 (2026-10-30) with Sara's character/scene accents (2026-10-31) |
-| `overdrive` | Motorbike POV edit recreation: one Druk Wide capital word at a time, difference-blended with no shadow, hard cuts; intense words fill the frame in translucent Anton capitals, red for the heaviest | Final: revision 1 (2026-11-03; Druk Wide license pending), accepted after review on four new clips (2026-11-04) |
+| `overdrive` | Motorbike POV edit recreation: one Druk Wide capital word at a time, difference-blended with no shadow, hard cuts; intense words fill the frame in translucent red Anton capitals | Final: revision 2 (founder and Rahul 2026-11-28) makes words 1.5x, keeps silver for the whole video unless it fails on most words (then translucent white throughout) and makes every giant word red, on revision 1 (2026-11-03; Druk Wide license pending), accepted after review on four new clips (2026-11-04) |
 | `billboard` | VEED lime card recreation: every caption on one-word lime cards behind the speaker, shown with no wipe, placed opposite them with one lane and size per shot, no subtitle line. Look `classic`: the original one- or two-word head-anchored cards, also shown with no wipe | Final: revision 4 one word per card, no wipe (founder review 2026-11-11), on revision 3's person-aware placement; revision 5 (2026-11-15) removes the wipe from `classic` too; revision 6 (founder review 2026-11-17) holds lane and size per shot instead of per block; `classic` was the Billboard Classic draft template until 2026-11-12 |
 | `skyline` | VEED lime words recreation: each block's last word(s) in huge lime capitals behind the speaker, rising out from behind their head, under small white handwritten lead-in words; no card | Final for action/B-roll footage (founder, 2026-11-05); revision 3 makes the big words much bigger (founder 2026-11-11); not yet fit for clips with on-screen slides or graphics, which its words can cover |
 | `horizon` | VEED pale-yellow serif recreation: each group's first word or two in big Gloock hanging from the picture's top edge (into the letterbox bar above it) behind the people in the shot, the rest in small Gloock centred under the picture | Final (Rahul's lineup, 2026-11-06); founder review against the VEED export pending |
@@ -1090,19 +1090,38 @@ preset `OVERDRIVE`; giant words from `OVERDRIVE` in
   shows only that plausible tail (`trim_stretched_onsets`). Druk Wide Medium capitals
   (the reference's face, unstretched; Commercial Type, license pending, see
   [FONT_LIBRARY.md](FONT_LIBRARY.md)): on the reference's "SAY" and "JUST"
-  width, stem weight and ink coverage agree within 2-5%, ink 58 px of 600. Ink 9.7% of the
-  height in landscape, centred at 49% (`reading_line_anchor=("center", .49)`,
+  width, stem weight and ink coverage agree within 2-5%, ink 58 px of 600.
+  Revision 2 (founder 2026-11-28: "increase the default size by 1.5x"): ink
+  14.6% of the height in landscape, 1.5x the reference's 9.7% (font
+  `landscape_font_height_ratio` .1886, portrait .105), centred at 49% (`reading_line_anchor=("center", .49)`,
   `reading_line_pinned`: no face, body or on-screen text moves it). **No shadow, glow, haze or edge** (`no_edge_stroke`,
   `authored_readability`: readability safety never adds one). The fill blends
   by **difference** with the footage (`text_blend_mode`) using silver
   `#DFE2E5` (`PaletteId.OVERDRIVE_SILVER`), measured on the reference as
   letter plus ground over dark asphalt: about 196 grey there, cyan over red,
-  dark over bright, with the ground's own grain inside the letters. Words
+  dark over bright, with the ground's own grain inside the letters.
+  Revision 2 (founder 2026-11-28: "make sure the visuals we show in the text
+  contrast with the video"): over mid-tone ground (sunlit asphalt, beige
+  knitwear) the difference fill turns grey on grey, and over mixed ground (a
+  dark mic on a light jumper) its letters flip between light and dark
+  mid-word. `readability.resolve_difference_video_fill` judges every word on
+  the gray map under its box at its onset and while it shows (never across a
+  cut): a word fails when more than 35% of its box falls below a 3:1 contrast
+  proxy or more than 25% reads the other way round from the rest. One fill
+  holds for the whole video (Rahul 2026-11-28: switching word by word
+  distracts): silver throughout, or, only when more than 75% of the judged
+  words fail, every word in white at 85% opacity (normal blend, still no
+  shadow). Measured: the Dolomites road POV fails on 64% of words and keeps
+  silver (Rahul: silver looks good there), a beige-jumper podcast on 97%.
+  The choice is stored on the words and replays from the sealed plan. Without
+  evidence the difference fill stays. Words
   wider than 88% of the frame shrink to fit, centred, in both orientations
   (landscape layout containment defers to this fit: `LayoutEngine.deferred_width_fit`).
 - **Intense words** fill the frame in front of the footage, replacing their
-  caption. Only `OVERDRIVE_WORDS` qualify: heavy words (`OVERDRIVE_HEAVY_WORDS`:
-  violence, death, rage, faith) are **red** `#E0182D`, the rest white. Which
+  caption. Only `OVERDRIVE_WORDS` qualify; every giant word is **red**
+  `#E0182D` (Rahul 2026-11-28; revision 1 made only heavy words red, the
+  rest white). Heavy words (`OVERDRIVE_HEAVY_WORDS`: violence, death, rage,
+  faith) win a conflict between picks. Which
   of them land is deterministic (`beat_score`, no model): +3 heavy; +0-2 as
   the word is drawn out beyond the speaker's median word length; +1 for a
   0.25 s pause after it; +1 at a sentence end (+0.5 more for "!"); +1 when

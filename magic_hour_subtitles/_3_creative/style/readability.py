@@ -1,7 +1,8 @@
 """Bounded Layer 3 readability support from final-region sampled evidence.
 
 Runs after creative and subject-palette styling. It resolves existing dark
-stroke or permitted backing.
+stroke or permitted backing, and picks one fill per video for difference-blended
+words (silver, or translucent white where silver would not read).
 Speech timing and motion remain unchanged.
 """
 from dataclasses import replace
@@ -276,3 +277,83 @@ def apply_bright_backdrop_shadow(
                     treatment="dark-backdrop" if block in lit else "authored")
                for block, luma in sorted(brightest.items())]
     return result, records
+
+
+# Difference-blended words (Overdrive): founder 2026-11-28, "make sure the
+# visuals we show in the text contrast with the video". A difference fill
+# reads where the ground is clearly darker or lighter than it, but turns grey
+# on grey over mid-tone ground (asphalt, beige knitwear), and over mixed
+# ground (a dark mic on a light jumper) its letters flip between light and
+# dark mid-word. Rahul 2026-11-28: decide once per video, never word by word
+# (switching mid-video distracts): silver throughout, or translucent white
+# throughout only when silver fails on most words. Measured 2026-11-28: the
+# Dolomites road POV fails on 64% of words and keeps silver (Rahul: "silver
+# was looking good on the road video"); a beige-jumper podcast fails on 97%.
+DIFFERENCE_CONTRAST_TARGET = 3.0  # WCAG large-text ratio, on the gray-map proxy
+DIFFERENCE_MAX_POOR_FRACTION = .35  # more of a word's box below target: the word fails
+DIFFERENCE_MAX_FLIPPED_SHARE = .25  # more of the box reading the other way round: mixed ground
+DIFFERENCE_MAX_FAILING_WORDS = .75  # more of the video's words failing: white throughout
+PLAIN_FILL = "#FFFFFF"
+PLAIN_OPACITY = .85
+
+
+def _poor_fraction(foreground, pixels):
+    background = relative_luma(pixels)
+    ratio = (np.maximum(foreground, background) + .05) / (np.minimum(foreground, background) + .05)
+    return float(np.mean(ratio < DIFFERENCE_CONTRAST_TARGET))
+
+
+def resolve_difference_video_fill(
+    states: list[SubtitleState], base: StyleConfig, video: VideoInfo,
+    analyses: list[FrameAnalysis], regions: list[list[tuple[int, int, int, int]]],
+) -> tuple[list[SubtitleState], dict]:
+    """Keep the difference fill for the whole video, or draw every difference
+    word translucent white (normal blend) when too many would not read.
+
+    Each word is judged on the gray map under its measured box at its onset
+    and while it shows, never across a known cut; words without evidence are
+    not counted. The choice is stored on the words (``resolved_blend_mode``,
+    ``resolved_color``, ``opacity``), so a sealed plan replays it.
+    """
+    frames = [f for f in analyses if isinstance(f.gray_map, np.ndarray) and f.gray_map.size]
+    cuts = sorted(f.timestamp for f in analyses if f.scene_cut)
+    judged, failing = [], 0
+    for state, boxes in zip(states, regions, strict=True):
+        style = state.visual_style or base
+        nearest = min(frames, key=lambda f: abs(f.timestamp - state.start)) if frames else None
+        candidates = [f for f in frames if state.start < f.timestamp < state.end]
+        if nearest is not None and abs(nearest.timestamp - state.start) <= MAX_EVIDENCE_DISTANCE_SECONDS and not any(
+                min(nearest.timestamp, state.start) < cut <= max(nearest.timestamp, state.start) for cut in cuts):
+            candidates.insert(0, nearest)
+        for word, box in zip(state.rendered_words, boxes, strict=True):
+            if (not word.text or word.opacity <= 0
+                    or (word.resolved_blend_mode or style.text_blend_mode) != "difference"):
+                continue
+            pixels = np.concatenate([local_pixels(f, box, video) for f in candidates] or [np.empty(0)])
+            if not pixels.size:
+                continue
+            color = word.resolved_color or style.font_color
+            rgb = np.array([int(color[i:i + 2], 16) for i in (1, 3, 5)])
+            difference = relative_luma(np.abs(pixels[:, None] - rgb)) @ np.array((.2126, .7152, .0722))
+            poor = _poor_fraction(difference, pixels)
+            lighter = float(np.mean(difference > relative_luma(pixels)))
+            flipped = min(lighter, 1 - lighter)
+            fails = poor > DIFFERENCE_MAX_POOR_FRACTION or flipped > DIFFERENCE_MAX_FLIPPED_SHARE
+            failing += fails
+            judged.append({"start": state.start, "word": word.text, "poor_contrast": round(poor, 3),
+                           "flipped_share": round(flipped, 3), "fails": fails})
+    share = failing / len(judged) if judged else 0.
+    white = share > DIFFERENCE_MAX_FAILING_WORDS
+    record = {"fill": "translucent white" if white else "difference", "words_judged": len(judged),
+              "failing_share": round(share, 3), "words": judged}
+    if not white:
+        return states, record
+    result = []
+    for state in states:
+        style = state.visual_style or base
+        words = [replace(word, resolved_blend_mode="normal", resolved_color=PLAIN_FILL,
+                         opacity=word.opacity * PLAIN_OPACITY)
+                 if word.text and (word.resolved_blend_mode or style.text_blend_mode) == "difference" else word
+                 for word in state.rendered_words]
+        result.append(replace(state, rendered_words=words))
+    return result, record
