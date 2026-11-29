@@ -12,7 +12,7 @@ language model designs captions. See
 |---|---|---|
 | `normal-subtitle` | Restrained body typography in bundled Inter SemiBold at fixed phone-readable sizes (5% portrait / 6.7% landscape, version 2); conventional safe placement | Stable: conventional Normal mode |
 | `redline_kinetic` | Subject-aware placement, kinetic support/hero treatment and red accent | Final: revision 10 (2026-11-25) sets a size floor for ordinary words and smaller highlights, review pending, on revision 9 (2026-11-14: character colours only) and revision 8 accepted (2026-10-20) |
-| `sara` | tscaps Sara recreation: IM Fell English with character/scene accents, crisp drop shadow, balanced rows, per-word fade | Final: background-first accent order with readable fallback (2026-11-20) on revision 5, which adds accent color variety (2026-11-09) to revision 4's color attribution and portrait person rescue, accepted (2026-10-29) on hotel tour, Spirited Away, ASUS, solo podcast and dying-father clips |
+| `sara` | tscaps Sara recreation: IM Fell English with character/scene accents, crisp drop shadow, balanced rows, per-word fade | Final: background-first accent order with readable fallback (2026-11-20) on revision 6 (2026-11-29: 1.25x text, two rows in landscape, brighter gold, no lone ordinary word on a row), revision 5 adding accent color variety (2026-11-09) to revision 4's color attribution and portrait person rescue, accepted (2026-10-29) on hotel tour, Spirited Away, ASUS, solo podcast and dying-father clips |
 | `ezra` | tscaps Ezra recreation: left-aligned Fraunces lines around one isolated big Fraunces word (one font family); landscape face-side composition | Final: revision 4 (2026-11-25) keeps a held start only when it covers no more face, review pending, on revision 3, founder readability recommendations addressed and accepted (2026-10-20) |
 | `glow_script` | VEED glow + script word recreation: white Inter Bold line with black halo bloom and legible Dancing Script Bold hero word | Final: revision 2 Dancing Script typography accepted and finalized; revision 3 holds one position per shot and moves off source lettering (2026-11-26); revision 4 keeps portrait body text full size beside a wide script word (2026-11-27) |
 | `pastor` | Passion One Black headlines on about one block in three, in the character/scene accent with yellow fallback, over white support; spoken-onset fades | Final: revision 8 (2026-11-25) steadies lower captions, keeps them off faces and stops headlines flashing; revision 7 sets headlines in Passion One Black (OFL) in place of the unlicensed Gill Sans (2026-11-13) on revision 6, which keeps one home position across cuts (founder 2026-11-11) on revision 5 (2026-10-30) with Sara's character/scene accents (2026-10-31) |
@@ -432,13 +432,18 @@ the values of its `template.json` and `style.scss`. Nothing is redesigned; only
 engineering needed to run on real speech is added.
 
 **Typography.** Bundled IM Fell English Regular 400 (OFL, Google Fonts) for
-every word, 5.5% of frame height in portrait, -0.048em tracking, white, no
-outline. Landscape uses 7.68% of frame height: the V3 profile's
-landscape/portrait height proportion (.060/.043) applied to the reference, so
-1080p landscape text is about 83 px. Both are 12% above the reference's
-`4.92cqh` (and 6.86%) for phone readability (founder feedback 2026-10-24). Selected words are lifted
-1.4x in the same face, with Champagne Gold `#E5C378` as the authored fallback (the
-reference's `.emphasis/.accent/.entity` tags). Tags come from the existing
+every word, 6.875% of frame height in portrait, -0.048em tracking, white, no
+outline. Landscape uses 9.6% of frame height (the V3 profile's
+landscape/portrait height proportion, .060/.043, applied to the reference), so
+1080p landscape text is about 104 px. Revision 6 sets both to 1.25x the earlier
+5.5%/7.68% (founder 2026-11-28 asked for up to 1.5x; Rahul found 1.5x too big
+in side-by-side renders), which were 12% above the reference's `4.92cqh` (and 6.86%) for phone
+readability (founder 2026-10-24). In portrait the larger text is mostly
+width-bound: a long accent word already fills the row, so blocks grow less
+than 1.25x. Selected words are lifted
+1.4x in the same face, with bright gold `#FFCC33` as the fallback (revision 6;
+the reference's Champagne Gold `#E5C378` read dull, Rahul 2026-11-29). Accents
+stand for the reference's `.emphasis/.accent/.entity` tags. Tags come from the existing
 shared content-word ranking and two-phrase cadence: at least one meaningful
 accent per two consecutive blocks when content is available. Role/identity and
 passion subjects take priority even beside another accent; no accent cap or
@@ -448,7 +453,7 @@ curly apostrophes/quotes, ellipses and em dashes (display only).
 
 **Shadow and accent.** Sara retains the accepted crisp black shadow (alpha
 220, offset 0.035em, blur 0.065em). Selected accent words take the character or
-scene accent below; Champagne Gold is the preset and fallback color.
+scene accent below; the bright gold is the preset and fallback color.
 
 **Color acceptance status.** Color attribution was accepted on
 2026-10-29. Known limitations: hand-only regions can
@@ -552,7 +557,7 @@ character seen speaking it (seen in at least four frames), else to its
 voice's character (lines spoken off screen), else to whoever is seen. When
 the block's voice is seen at least as often as a different established
 character (a line heard over another character's shot), the block claims no
-character and stays Champagne Gold rather than take a wrong color.
+character and stays the fallback gold rather than take a wrong color.
 
 *Model requirements and offline behaviour.* Install the optional voice runtime
 with `python -m pip install -e ".[speaker-voices]"`. This supplies ONNX Runtime;
@@ -594,13 +599,13 @@ The WeSpeaker voice model is likewise read only from `assets/models/`.
    the words (the caption band's hue when one covers 25% of the band, compared
    by 30° bin), ranked with colors that stand out first; the backdrop's own
    hue family comes last (a blue window beats the yellow desktop it sits on).
-3. *Fallback:* Champagne Gold, lightened in its own hue until it reads over
+3. *Fallback:* the template's gold, lightened in its own hue until it reads over
    the caption band (up to .90 lightness: pale gold on a yellow scene).
 
 *Variety (`scene_accent_variety`, Sara).* A block's shot color that repeats the
 hue of the last color shown (same or neighbouring 30° bin; gold does not
 count) takes the shot's next strongest readable hue covering at least 3% of
-the picture (source `variety`), else Champagne Gold when gold is a different
+the picture (source `variety`), else the fallback gold when gold is a different
 color (an orange or yellow shot keeps its own color: gold would repeat it), so one dominant color,
 such as foliage, cannot take over a video. Character colors never change.
 On *The Boy and the Heron* trailer green accents went from 13 of 31 to 7; on
@@ -654,9 +659,15 @@ would replace within 0.35 s under the gap-free hold joins a neighbour when the
 result stays within the character limit (so a quick "No," never flashes for
 a few frames).
 Rows use the reference balanced-pixel-width splitter: the greedy row count at
-60% of frame width (capped at three), then each split nearest an equal share of
+60% of frame width (capped at three; at two in landscape since revision 6,
+where three rows read as too much), then each split nearest an equal share of
 the measured width, counting each word's half gaps as the reference's
-inline-block margins do. Rows stack by CSS line box (`line-height: 1` over the
+inline-block margins do. Revision 6 adds one rule on top (`avoid_lone_word_rows`):
+in a block of three or more words, no ordinary word stands alone on a row. The
+split with the fewest rows, then the narrowest widest row, is used instead, as
+long as no row is wider than 60% of the frame or the block's widest balanced
+row. The accent word may still stand alone, and when no split fits the
+balanced rows are kept. Rows stack by CSS line box (`line-height: 1` over the
 font's hhea metrics: .771/.229em ascent/descent).
 
 **Motion and timing.** Each word fades from 0.65 to 1 over 160 ms with CSS `ease`

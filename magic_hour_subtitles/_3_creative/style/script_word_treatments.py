@@ -149,8 +149,7 @@ def _balanced_rows(plan, engine, budget, max_rows=MAX_ROWS, lone_words=False):
     rows, then the narrowest widest row, is used instead. Fonts, sizes and
     timing never change.
     """
-    from itertools import combinations
-    from .balanced_row_treatments import balanced_width_rows
+    from .balanced_row_treatments import balanced_width_rows, best_valid_split, has_lone_word_row
     single = engine._resolved_plan_engine(plan)
     tokens = single._dynamic_display_tokens(plan)
     widths = [single._dynamic_slot_width(t.text, plan, k) for k, t in enumerate(tokens)]
@@ -160,18 +159,13 @@ def _balanced_rows(plan, engine, budget, max_rows=MAX_ROWS, lone_words=False):
         return single._dynamic_line_width(words[a:b], plan, tokens)
 
     def valid(rows):
-        return len(rows) <= max_rows and all(
-            row_width(a, b) <= budget
-            and not (not lone_words and len(tokens) >= 3 and b - a < 2 and a not in plan.primary_span)
-            for a, b in rows)
+        return (len(rows) <= max_rows and all(row_width(a, b) <= budget for a, b in rows)
+                and (lone_words or not has_lone_word_row(rows, len(tokens), plan.primary_span)))
     rows = balanced_width_rows(widths, single.space_width, [t.space_before for t in tokens],
                                budget, max_rows)
     if not valid(rows):
         cuts = [k for k in range(1, len(tokens)) if tokens[k].space_before]
-        splits = [tuple(zip((0, *c), (*c, len(tokens)))) for n in range(1, max_rows)
-                  for c in combinations(cuts, n)]
-        rows = min((r for r in splits if valid(r)),
-                   key=lambda r: (len(r), max(row_width(a, b) for a, b in r)), default=None)
+        rows = best_valid_split(cuts, len(tokens), max_rows, valid, row_width)
         if rows is None:
             return None
     line = plan.resolved_lines[0]

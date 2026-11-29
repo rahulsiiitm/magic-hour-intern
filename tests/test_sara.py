@@ -11,7 +11,7 @@ from magic_hour_subtitles._3_creative.style.template_registry import resolve_pro
 from magic_hour_subtitles._3_creative.style.caption_style_presets import apply_caption_style_preset
 from magic_hour_subtitles._3_creative.style.template_adaptation import (apply_template_execution_settings, adapt_template_plans,
                                                       hold_until_next)
-from magic_hour_subtitles._3_creative.style.balanced_row_treatments import balanced_width_rows
+from magic_hour_subtitles._3_creative.style.balanced_row_treatments import balanced_width_rows, _without_lone_words
 from magic_hour_subtitles._3_creative.planning.caption_analysis import analyze_captions
 from magic_hour_subtitles._3_creative.planning.creative_plan_compiler import (compile_creative_plan, creative_plan_to_layout_input,
                                                              finalize_creative_plan)
@@ -41,21 +41,21 @@ def fixture(video=VideoInfo(720, 1280, 30, 8.)):
 
 def test_identity_font_and_reference_values():
     template, video, style, layout, _ = fixture()
-    assert 'sara' in FINAL_TEMPLATE_IDS and template.listed and template.version == 5
+    assert 'sara' in FINAL_TEMPLATE_IDS and template.listed and template.version == 6
     face = FONT_REGISTRY[template.preset.primary_font]
     assert (face.family, face.weight, face.license) == ('IM Fell English', 400, 'OFL-1.1')
     assert template.preset.primary_font == template.preset.hero_font
     # 4.92cqh, -0.048em tracking, white text, 1.4x lifted words, at most 3 rows.
-    assert style.font_size == round(1280 * .055) and layout.min_scale == layout.max_scale == 1
+    assert style.font_size == round(1280 * .06875) and layout.min_scale == layout.max_scale == 1
     # Landscape keeps the V3 landscape/portrait height proportion instead of raw 4.92cqh.
     _, _, wide, wide_layout, _ = fixture(VideoInfo(1920, 1080, 30, 8.))
-    assert wide.font_size == round(1080 * .0768) and wide_layout.min_scale == wide_layout.max_scale == 1
+    assert wide.font_size == round(1080 * .096) and wide_layout.min_scale == wide_layout.max_scale == 1
     assert wide.shadow_offset == round(wide.font_size * .035)
     assert style.primary_tracking_em == -.048 and style.resolved_font_tracking
-    assert style.font_color == '#FFFFFF' and template.preset.hero_color == '#E5C378'
-    assert template.preset.hero_scale == 1.4 and layout.max_lines == 3
+    assert style.font_color == '#FFFFFF' and template.preset.hero_color == '#FFCC33'
+    assert template.preset.hero_scale == 1.4 and layout.max_lines == 3 and wide_layout.max_lines == 2
     assert not style.white_glow_enabled and not style.black_glow_enabled
-    assert style.shadow_alpha == 220 and style.shadow_offset == round(63 * .035)
+    assert style.shadow_alpha == 220 and style.shadow_offset == round(style.font_size * .035)
     assert not style.optical_core_glow_enabled and not style.backplate_enabled and style.outline_width == 0
     assert style.smart_punctuation and style.perceptual_word_offset_ms == 0
     # Readable on the onset frame; retain the 160ms CSS-eased settle.
@@ -85,6 +85,27 @@ def test_balanced_rows_greedy_count_then_equal_shares():
     assert balanced_width_rows([3, 3], 1., [True, True], 10, 3) == ((0, 2),)
 
 
+def test_sara_is_a_quarter_larger_than_its_previous_size():
+    # Founder 2026-11-28 asked up to 1.5x; Rahul found 1.5x too big in renders.
+    template, *_ = fixture()
+    assert (template.font_height_ratio, template.landscape_font_height_ratio) == (.06875, .096)
+    assert template.avoid_lone_word_rows
+
+
+def test_no_ordinary_word_is_left_alone_on_a_row():
+    spaces = [True] * 4
+    # "When you need / somebody to" beats a lone "to" when the pair fits.
+    assert _without_lone_words(((0, 3), (3, 4), (4, 5)), [3, 3, 3, 6, 2], [True] * 5, 10, 3, 3) == ((0, 3), (3, 5))
+    # The accent word may stand alone; those rows are kept.
+    assert _without_lone_words(((0, 2), (2, 3), (3, 4)), [4, 4, 9, 4], spaces, 9, 3, 2) == ((0, 2), (2, 3), (3, 4))
+    # A split may be as wide as the block's widest row, never wider.
+    assert _without_lone_words(((0, 1), (1, 2), (2, 4)), [3, 3, 6, 6], spaces, 9, 3, None) == ((0, 2), (2, 4))
+    # A lone ordinary word stays only when no other split fits.
+    assert _without_lone_words(((0, 1), (1, 3)), [9, 4, 4], [True] * 3, 8, 3, None) == ((0, 1), (1, 3))
+    # Short blocks are untouched.
+    assert _without_lone_words(((0, 1), (1, 2)), [6, 6], [True] * 2, 9, 3, None) == ((0, 1), (1, 2))
+
+
 def test_hold_until_next_is_gap_free():
     plans = analyze_captions([Caption(words("a b")), Caption([Word('c', 1.6, 1.9)]),
                               Caption([Word('d', 4., 4.2)])])
@@ -109,13 +130,15 @@ def test_rows_lift_and_sealed_replay(tmp_path):
     for p in adapted:
         assert len(p.resolved_lines) <= 3
         assert [k for row in p.resolved_lines for k in row.indices] == list(range(len(p.caption.words)))
-        assert {w.color for w in p.resolved_word_styles} <= {'#FFFFFF', '#E5C378'}
+        assert {w.color for w in p.resolved_word_styles} <= {'#FFFFFF', '#FFCC33'}
     draft = compile_creative_plan(adapted, video, style=style, layout=layout, template=template,
                                   is_normal_mode=False, is_creative_engine=True)
     adapted, _, style = creative_plan_to_layout_input(draft, adapted, style)
     engine = LayoutEngine(video, style, layout, composition_policy=template.composition)
     sizes = [engine.measure_dynamic_caption(p) for p in adapted]
-    assert all(w - 2 * shadow_padding(style) <= .6 * video.width + 1 for w, _ in sizes)
+    # At 1.25x a narrow portrait can need more than three .6-width rows; the
+    # row cap wins and the block still fits inside the frame.
+    assert all(w - 2 * shadow_padding(style) <= video.width for w, _ in sizes)
     states = engine.build_dynamic_states(adapted)
     states, _ = approve_execution_geometry(states, adapted, video, style, layout)
     source = tmp_path / 'source.mp4'
@@ -125,7 +148,7 @@ def test_rows_lift_and_sealed_replay(tmp_path):
     path = tmp_path / 'sara.creative-plan.json'
     save_creative_plan(final, path)
     loaded = load_creative_plan(path)
-    assert loaded.template_id == 'sara' and loaded.template_revision == 5
+    assert loaded.template_id == 'sara' and loaded.template_revision == 6
     assert build_states_from_creative_plan(loaded, video) == list(final.approved_states)
     # Words are readable at onset while their authored fade settles.
     first = next(s for s in states if s.rendered_words)
@@ -482,7 +505,7 @@ def _note(plan):
 
 def test_face_side_rows_wrap_narrower_only_when_authored_rows_do_not_fit():
     video = VideoInfo(1920, 1080, 30, 10.)
-    plans, fitted, placed = _fit(video, _face_frames((.40, .2, .55, .5), facing='left'))
+    plans, fitted, placed = _fit(video, _face_frames((.50, .2, .65, .5), facing='left'))
     assert all(p.placement.name == 'FACE_LEFT' for p in placed)
     assert any('wrapped@' in _note(p) for p in fitted)
     for before, after in zip(plans, fitted):

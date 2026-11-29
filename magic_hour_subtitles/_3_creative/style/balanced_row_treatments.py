@@ -42,6 +42,49 @@ def balanced_width_rows(widths, space, spaces_before, max_width, max_rows):
     return tuple(rows)
 
 
+def has_lone_word_row(rows, token_count, alone_ok):
+    """True when a block of three or more tokens puts one word alone on a row.
+
+    Indices in ``alone_ok`` (the accent word) may stand alone.
+    """
+    return token_count >= 3 and any(b - a < 2 and a not in alone_ok for a, b in rows)
+
+
+def best_valid_split(cuts, token_count, max_rows, valid, row_width):
+    """The split passing ``valid`` with the fewest rows, then the narrowest widest row.
+
+    ``cuts`` are the token indices that may start a row. Returns None when no
+    split of two to ``max_rows`` rows passes.
+    """
+    from itertools import combinations
+    splits = [tuple(zip((0, *c), (*c, token_count))) for n in range(1, max_rows)
+              for c in combinations(cuts, n)]
+    return min((r for r in splits if valid(r)),
+               key=lambda r: (len(r), max(row_width(a, b) for a, b in r)), default=None)
+
+
+def _without_lone_words(rows, widths, spaces_before, max_width, max_rows, accent):
+    """``rows``, or the closest split with no lone body word.
+
+    A split may be as wide as ``max_width`` or as the block's widest balanced
+    row, whichever is wider, so the block never grows. The accent word may
+    stand alone. When no such split fits, the balanced rows are kept.
+    """
+    alone_ok = {accent} if accent is not None else set()
+    if not has_lone_word_row(rows, len(widths), alone_ok):
+        return rows
+
+    def width(a, b):
+        return sum(widths[a:b])
+    limit = max(max_width, *(width(a, b) for a, b in rows))
+
+    def valid(split):
+        return (all(width(a, b) <= limit for a, b in split)
+                and not has_lone_word_row(split, len(widths), alone_ok))
+    cuts = [k for k in range(1, len(widths)) if spaces_before[k]]
+    return best_valid_split(cuts, len(widths), max_rows, valid, width) or rows
+
+
 def _measured_tokens(measuring, plan, roles):
     """Measured token widths (with the reference's inline-block margins)."""
     tokens = measuring._dynamic_display_tokens(plan)
@@ -75,8 +118,10 @@ def compile_balanced_row_treatments(plans, template, *, style, layout, video_inf
                       for i in range(len(plan.caption.words)))
         styled = replace(plan, resolved_word_styles=roles, resolved_lines=())
         tokens, widths = _measured_tokens(engine._resolved_plan_engine(styled), styled, roles)
-        rows = balanced_width_rows(widths, 0., [t.space_before for t in tokens],
-                                   max_width, layout.max_lines)
+        spaces = [t.space_before for t in tokens]
+        rows = balanced_width_rows(widths, 0., spaces, max_width, layout.max_lines)
+        if template.avoid_lone_word_rows:
+            rows = _without_lone_words(rows, widths, spaces, max_width, layout.max_lines, key)
         result.append(replace(styled, resolved_lines=_row_lines(rows, face, preset, style),
                               prominence_reasons=(*plan.prominence_reasons, 'balanced-rows:resolved')))
     return result

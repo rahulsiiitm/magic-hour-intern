@@ -50,6 +50,8 @@ class CaptionTemplateSpec:
     palette_id: PaletteId | None = None
     motion: MotionStylePlan | None = None
     max_lines: int | None = None
+    # Row limit for landscape frames when it differs from ``max_lines``.
+    landscape_max_lines: int | None = None
     default_placement: PlacementPolicyType | None = None
     emphasis_threshold: float | None = None
     preferred_regions: tuple[str, ...] = ()
@@ -131,6 +133,9 @@ class CaptionTemplateSpec:
     # One face per block; rows balanced by measured width within this fraction
     # of frame width (up to ``max_lines`` rows).
     balanced_row_width_ratio: float | None = None
+    # Balanced rows never leave one ordinary word alone on a row in a block of
+    # three or more words when another split fits; the accent may stand alone.
+    avoid_lone_word_rows: bool = False
     # Primary reading-line anchor: which block edge sits at what fraction of
     # frame height ("top"/"center"/"bottom"). None keeps the planner default.
     reading_line_anchor: tuple[str, float] | None = None
@@ -273,7 +278,7 @@ TEMPLATE_CATALOG["redline_kinetic"] = CaptionTemplateSpec(
 # commit 9a34f7e. Only the reading line moves, and only for verified conflicts.
 TEMPLATE_CATALOG["sara"] = CaptionTemplateSpec(
     "sara", CAPTION_STYLE_PRESETS[CaptionStylePresetName.SARA], "Sara",
-    version=5, listed=True, max_lines=3, scene_accent=True, character_colors=True, scene_accent_variety=True,
+    version=6, listed=True, max_lines=3, scene_accent=True, character_colors=True, scene_accent_variety=True,
     # line-height: 1 over IM Fell's hhea metrics (ascent 1854, descent 744 of
     # 2048 units) gives a .771/.229 em line box. Words are inline blocks
     # .22em apart less the -.048em tracking after their last letter: .172em,
@@ -282,8 +287,12 @@ TEMPLATE_CATALOG["sara"] = CaptionTemplateSpec(
     default_placement=PlacementPolicyType.MIDDLE_CENTER_SAFE,
     preferred_regions=("middle-center", "bottom-center"),
     # The 4.92cqh portrait reference and its V3 landscape proportion
-    # (.060/.043), both raised 12% for readability (founder 2026-10-24).
-    font_height_ratio=.055, landscape_font_height_ratio=.0768, clause_char_limits=(9, 34), balanced_row_width_ratio=.60,
+    # (.060/.043), raised 12% for readability (founder 2026-10-24), then 1.25x
+    # (founder 2026-11-28 asked up to 1.5x; Rahul found 1.5x too big in renders).
+    font_height_ratio=.06875, landscape_font_height_ratio=.096, clause_char_limits=(9, 34), balanced_row_width_ratio=.60,
+    avoid_lone_word_rows=True,
+    # Landscape blocks take at most two rows (Rahul 2026-11-29: three is too much).
+    landscape_max_lines=2,
     reading_line_placement=True, reading_line_anchor=("top", .62), hold_gap_seconds=1.,
     face_side_placement=True, portrait_person_rescue=True,
     frame_exact_export=True,
