@@ -249,6 +249,28 @@ def _load_model(model_size: str, device: str, compute_type: str, *, local_files_
     )
 
 
+def _spelled_out_suppression(model: Any) -> list[int]:
+    """Whisper's default symbol suppression plus every vocabulary token holding "*".
+
+    Whisper learned from subtitles that star out swear words ("f**k"); with
+    these tokens unavailable it spells out what it hears, so captions stay
+    uncensored (Rahul 2026-11-29). Audio that was itself censored is captioned
+    "***" by ``censor_beeps`` instead. Models without a readable vocabulary
+    (test doubles) keep the default.
+    """
+    tokenizer = getattr(model, "hf_tokenizer", None)
+    size = tokenizer.get_vocab_size() if tokenizer is not None else None
+    if not isinstance(size, int):
+        return [-1]
+    if id(tokenizer) not in _STAR_TOKENS:
+        _STAR_TOKENS[id(tokenizer)] = tuple(i for i in range(size) if "*" in (tokenizer.id_to_token(i) or ""))
+    return [-1, *_STAR_TOKENS[id(tokenizer)]]
+
+
+# Star-holding token ids per loaded tokenizer (models are cached, so are these).
+_STAR_TOKENS: dict[int, tuple[int, ...]] = {}
+
+
 def _cuda_available() -> bool:
     _ensure_cuda_dlls()
     try:
@@ -296,6 +318,7 @@ def _transcribe_with_model(
         "condition_on_previous_text": False,
         "beam_size": 5,
         "temperature": 0.,
+        "suppress_tokens": _spelled_out_suppression(model),
     }
     if not prompt and language.lower().startswith("en"):
         # Without previous-text conditioning, large-v3-turbo writes unpunctuated
@@ -460,7 +483,8 @@ def recover_uncertain_windows(
     for start, end in windows:
         segments, _ = model.transcribe(audio[round(start * 16000):round(end * 16000)],
             language=language, word_timestamps=True, vad_filter=False,
-            condition_on_previous_text=False, beam_size=5, temperature=0.)
+            condition_on_previous_text=False, beam_size=5, temperature=0.,
+            suppress_tokens=_spelled_out_suppression(model))
         for segment in segments:
             utterance = _segment_words([segment], offset=start, evidence=evidence)
             # Whisper sometimes assigns a pause to a word ("hear" spanning
@@ -474,7 +498,8 @@ def recover_uncertain_windows(
                 high = min(end, float(segment.end) + start + .5)
                 cropped, _ = model.transcribe(audio[round(low * 16000):round(high * 16000)],
                     language=language, word_timestamps=True, vad_filter=False,
-                    condition_on_previous_text=False, beam_size=5, temperature=0.)
+                    condition_on_previous_text=False, beam_size=5, temperature=0.,
+                    suppress_tokens=_spelled_out_suppression(model))
                 candidate = _segment_words(cropped, offset=low, evidence=evidence)
                 utterance = _retime_agreed_words(utterance, candidate)
             utterance, looped = split_repetition_loops(utterance, primary_words=primary_words)
@@ -517,7 +542,8 @@ def _redecode_after_loop(
     while restart <= loop_end - LOOP_RETRY_MIN_TAIL_SECONDS:
         segments, _ = model.transcribe(audio[round(restart * 16000):round(window_end * 16000)],
             language=language, word_timestamps=True, vad_filter=False,
-            condition_on_previous_text=False, beam_size=5, temperature=0.)
+            condition_on_previous_text=False, beam_size=5, temperature=0.,
+            suppress_tokens=_spelled_out_suppression(model))
         found, seen, repeated = [], [], False
         for segment in segments:
             if float(getattr(segment, "compression_ratio", 0.)) > RECOVERED_MAX_COMPRESSION_RATIO:

@@ -214,10 +214,28 @@ spaces, are untouched.
 The final words never share an onset: a word that starts within 50 ms
 (`canonical_speech.MIN_ONSET_GAP_SECONDS`) of the previous word's onset starts
 50 ms after it, and the previous word ends no later than that (`separate_stacked_onsets`,
-the last normalization stage, also for supplied words). The word moves only if
+the last word-timing normalization stage, also for supplied words). The word moves only if
 it keeps 50 ms of its own; `asr_start` keeps the decoder's stamp. A decode had
 put "I" and "had" both at 3.10 s, so Overdrive's one-word card for "I" was cut
 off by the next card before a frame and never drawn.
+
+Swear words are never censored: no stage filters profanity, and every
+decode suppresses the vocabulary tokens that hold "*"
+(`transcription._spelled_out_suppression`, 12 tokens such as "**"), because
+Whisper learned from starred subtitles and otherwise writes "f**k" for a swear
+it clearly hears (Rahul 2026-11-29: captions stay uncensored). Audio that was
+already censored is captioned "***" (`censor_beeps.mark_censor_beeps`, the
+final normalization stage, real audio only; founder 2026-11-28). A censor beep
+is found from the soundtrack alone, never from a word list: one frequency
+between 700 Hz and 2.5 kHz holding most of the frame's energy for at least
+0.12 s (`find_censor_beeps`). Whatever covers more of the beep decides: a word
+heard over it (Whisper's guess at the bleeped word) shows as "***" with its
+punctuation, and a gap of at most 1 s inside a sentence (the first word does
+not end one) receives a new "***" word. A ding or a glass clink in a pause
+touches neither and stays silent. On `emma_watson_cocktails_3min` the 1 kHz beep in "wake me up and ___
+me up" (17.3 s) became "***"; two sound-effect tones in 2-3 s pauses after
+"taste test." and "espresso martini." were left alone, and six other clips
+(speech, songs, anime, engine noise) had no tone at all.
 
 Whisper can also skip a line in the middle of a clip. For English caption
 timing, every stretch of at least 1 s where voice activity detection hears

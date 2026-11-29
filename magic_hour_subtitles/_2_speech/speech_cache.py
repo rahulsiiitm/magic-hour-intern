@@ -43,7 +43,7 @@ def speech_cache_key(source_video, settings: dict) -> str:
     """Content key for the speech plan of ``source_video`` under ``settings``."""
     from magic_hour_subtitles._0_media import ffmpeg
     from magic_hour_subtitles._0_media.identity import media_sha256
-    from . import alignment, canonical_speech, transcript_normalizer, transcription
+    from . import alignment, canonical_speech, censor_beeps, transcript_normalizer, transcription
     manifest = {
         "format": CACHE_FORMAT,
         "source": media_sha256(source_video),
@@ -52,7 +52,8 @@ def speech_cache_key(source_video, settings: dict) -> str:
         "transcript": _file_hash(settings.get("transcript_path")),
         "supplied_words": _file_hash(settings.get("supplied_words_path")),
         # ffmpeg extracts the soundtrack when speech timing is off.
-        "code": source_fingerprint(transcription, canonical_speech, alignment, transcript_normalizer, ffmpeg),
+        "code": source_fingerprint(transcription, canonical_speech, alignment, transcript_normalizer, censor_beeps,
+                                   ffmpeg),
         "libraries": {p: _version(p) for p in ("faster-whisper", "ctranslate2", "transformers", "torch")},
     }
     return hashlib.sha256(json.dumps(manifest, sort_keys=True).encode()).hexdigest()

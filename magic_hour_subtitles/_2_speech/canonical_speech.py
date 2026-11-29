@@ -43,6 +43,7 @@ NORMALIZATION_STAGES = (
     ("normalize_numeric_words", "v1"),
     ("normalize_transcript_words", "v1"),
     ("separate_stacked_onsets", "v1"),
+    ("mark_censor_beeps", "v1"),
 )
 # Two words cannot be spoken from the same instant. A decoder can still stamp
 # both with one onset ("I had" both at 3.10 s); the earlier word then lasts no
@@ -592,6 +593,16 @@ def build_canonical_speech_plan(
     words = separate_stacked_onsets(normalize_transcript_words(words))
     # Injected transcribers (tests, legacy callers) run on no real audio.
     real_audio = supplied_words_path is not None or transcribe_fn is None or transcribe_fn is transcribe
+    if real_audio and supplied_words_path is None and words:
+        # A word bleeped out of the soundtrack is captioned "***" (founder 2026-11-28).
+        from faster_whisper.audio import decode_audio
+        from .censor_beeps import find_censor_beeps, mark_censor_beeps
+        try:
+            audio = decode_audio(str(transcription_audio_path), sampling_rate=16000)
+        except (OSError, ValueError) as exc:  # PyAV raises ValueError subclasses for unreadable media
+            warnings.warn(f"Censor-beep check skipped; audio could not be decoded: {exc}", RuntimeWarning)
+        else:
+            words = mark_censor_beeps(words, find_censor_beeps(audio))
     speech_without_words = (_speech_without_words(transcription_audio_path, words)
                             if report_speech_gaps and real_audio else ())
     canonical_words = tuple(
