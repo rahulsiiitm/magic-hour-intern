@@ -21,7 +21,7 @@ language model designs captions. See
 | `skyline` | VEED lime words recreation: each block's last word(s) in huge lime capitals behind the speaker, rising out from behind their head, under small white handwritten lead-in words; no card | Final for action/B-roll footage (founder, 2026-11-05); revision 3 makes the big words much bigger (founder 2026-11-11); not yet fit for clips with on-screen slides or graphics, which its words can cover |
 | `horizon` | VEED pale-yellow serif recreation: each group's first word or two in big Gloock hanging from the picture's top edge (into the letterbox bar above it) behind the people in the shot, the rest in small Gloock centred under the picture | Final (Rahul's lineup, 2026-11-06); founder review against the VEED export pending |
 | `swatch` | Original design: ransom-note letters, each cut from a different magazine (mixed faces, cases and paper scraps), centred rows beside the face | Final: revision 3 (founder 2026-11-28) keeps only the magazine look, makes landscape letters 1.5x, brings rows closer and spaces letters slightly, on revision 2 ransom-note letters (founder 2026-11-11; Rahul picked the "magazine" mockup) |
-| `caret` | VEED typing recreation: Normal's sizes in Bricolage Grotesque, placed beside the face like Sara, typing on letter by letter with no bar (revision 2), word weights alternating | Final (Rahul, 2026-11-10); revision 2 removes VEED's moving bar (founder 2026-11-11: too distracting) |
+| `caret` | VEED typing recreation: Bricolage Grotesque at 6.25% portrait / 10.05% landscape, placed beside the face like Sara, typing on letter by letter with no bar (revision 2), word weights alternating | Final (Rahul, 2026-11-10); revision 2 removes VEED's moving bar (founder 2026-11-11: too distracting); revision 3 (2026-11-29) takes Sara's brighter fallback gold and larger text |
 | `spotlight` | Karaoke pill: up to three Montserrat ExtraBold capitals beside the speaker's face, the whole block shown with a pill behind the spoken word, in the speaker's or shot's colour (violet fallback) | Final (Rahul, 2026-11-14); revision 2 (2026-11-15) wraps rows inside the portrait inset and raises landscape text; revision 3 (2026-11-26) holds one position per shot and colours the pill; founder review pending |
 | `eclipse` | Fan-edit recreation: small white condensed capitals low on the frame; only short phrases become huge white capitals across the speaker's forehead, words grey until spoken | Draft: founder review against the reference pending |
 
@@ -1469,7 +1469,10 @@ Recreates the typing animation of a VEED export of
 `assets/inputs/extreme_sports_adrenaline_montage.mp4` (720x1280, 30 fps),
 measured frame by frame. Spec `caret`; preset `CARET`; typing
 `CaptionTemplateSpec.typing_reveal` (`style/typing_reveal.py`);
-`--caption-style-preset caret`. Sizes are Normal mode's; placement is the
+`--caption-style-preset caret`. Sizes are Normal mode's raised 1.25x in
+portrait and 1.5x in landscape (6.25% / 10.05% of frame height; revision 3,
+founder 2026-11-28 asked about 1.5x and Rahul chose per orientation from
+side-by-side renders); placement is the
 shared face-side policy (`face_side_placement`, `portrait_person_rescue`,
 as Sara and Swatch), with blocks of up to four words in balanced rows. VEED's
 own line sits under a letterboxed picture; that position is not recreated.
@@ -1492,7 +1495,7 @@ own line sits under a letterboxed picture; that position is not recreated.
   sits a few pixels higher than its neighbours.
 - Accent colour (2026-11-26, Rahul chose it from three test renders): one word
   a block, selected as Sara selects it (threshold 11), at Caret's own size. It
-  takes the shot's scene colour with Sara's variety rule, else Champagne Gold
+  takes the shot's scene colour with Sara's variety rule, else Sara's bright gold `#FFCC33`
   (`scene_accent`, `scene_accent_variety`). `character_colors` is off: on a
   real vlog the cartoon skin-colour rule read the speaker's skin as purple. On
   that clip 132 of 197 captions had an accent: 116 gold, 15 orange, 1 blue.

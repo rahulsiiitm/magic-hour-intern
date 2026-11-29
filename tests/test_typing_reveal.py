@@ -94,10 +94,12 @@ def test_rounded_lines_draw_corners_and_plain_lines_stay_square():
     assert np.asarray(SubtitleRenderer(VIDEO, st).render(SubtitleState([], 0., 1., decoration_lines=(shifted,))))[..., 3].max() == 255
 
 
-def test_caret_keeps_normal_sizes_and_uses_face_side_placement_like_the_others():
+def test_caret_is_larger_than_normal_and_uses_face_side_placement_like_the_others():
     normal, sara = TEMPLATE_CATALOG["normal-subtitle"], TEMPLATE_CATALOG["sara"]
     assert "caret" in FINAL_TEMPLATE_IDS
-    assert (SPEC.font_height_ratio, SPEC.landscape_font_height_ratio) == (normal.font_height_ratio, normal.landscape_font_height_ratio)
+    # Normal raised 1.25x in portrait and 1.5x in landscape (Rahul 2026-11-29).
+    assert (SPEC.font_height_ratio, SPEC.landscape_font_height_ratio) == (
+        normal.font_height_ratio * 1.25, normal.landscape_font_height_ratio * 1.5)
     assert SPEC.face_side_placement and SPEC.portrait_person_rescue
     assert SPEC.face_side_gap_ratio == sara.face_side_gap_ratio
     # Without it the row fitter has no word styles and placement falls back to the bottom.

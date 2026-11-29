@@ -565,14 +565,17 @@ TEMPLATE_CATALOG["normal-subtitle"] = replace(TEMPLATE_CATALOG["normal-subtitle"
 # place a template's product status is declared.
 MANUAL_TEMPLATE_IDS = (*FINAL_TEMPLATE_IDS, *DRAFT_TEMPLATE_IDS)
 
-# VEED reference recreation: Normal's sizes in Bricolage Grotesque,
+# VEED reference recreation: Bricolage Grotesque,
 # placed beside the face like Sara and Swatch, typing on letter by letter
 # (style.typing_reveal). Revision 2 (founder 2026-11-11) removes VEED's moving bar.
 TEMPLATE_CATALOG["caret"] = replace(
     TEMPLATE_CATALOG["normal-subtitle"], template_id="caret",
-    preset=CAPTION_STYLE_PRESETS[CaptionStylePresetName.CARET], label="Caret", version=2, listed=True, max_lines=2,
+    preset=CAPTION_STYLE_PRESETS[CaptionStylePresetName.CARET], label="Caret", version=3, listed=True, max_lines=2,
     default_placement=PlacementPolicyType.MIDDLE_CENTER_SAFE, preferred_regions=("middle-center",),
     clause_char_limits=(0, 22), max_block_words=4, balanced_row_width_ratio=.40,
+    # Normal's sizes (.05/.067) raised 1.25x in portrait and 1.5x in landscape
+    # (founder 2026-11-28 asked ~1.5x; Rahul chose per orientation from renders).
+    font_height_ratio=.0625, landscape_font_height_ratio=.1005,
     # One accent word a block, chosen as Sara chooses it (this also resolves the
     # per-word styles the face-side row fitter measures). Its colour comes from
     # the scene, else gold; no character colours (Rahul 2026-11-26).
