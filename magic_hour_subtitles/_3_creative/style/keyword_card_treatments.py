@@ -216,6 +216,13 @@ class AdaptiveCards:
     behind the hair."""
 
     portrait_tuck_share: float = .12  # share of the card behind the head
+    # Portrait with too little room above the head: None keeps the layout's
+    # fixed anchor; a ratio puts the card's top that high instead, so the head
+    # covers only the card's lower part (Skyline, founder 2026-11-28).
+    crowded_top_ratio: float | None = None
+    # False: landscape keeps the layout's fixed full-width line (Skyline:
+    # Rahul 2026-11-30 kept its big landscape words over lanes beside people).
+    landscape: bool = True
     top_line_ratio: float = .11  # landscape card top, share of the height
     max_card_height_ratio: float = .2
     min_font_height_ratio: float = .15
@@ -268,7 +275,11 @@ BILLBOARD = BackgroundCardStyle(
                       max_words=1),
     # Founder review 2026-11-11: one word at a time, shown at once with no
     # wipe, so each word is readable for its whole time on screen.
-    motion=CardMotion(kind="cut"), adaptive=AdaptiveCards())
+    motion=CardMotion(kind="cut"),
+    # Founder 2026-11-28: unreadable on vertical video, put it above the person.
+    # With no room above a high head the card starts 4% down instead of the
+    # fixed anchor, so the head only cuts its lower part.
+    adaptive=AdaptiveCards(crowded_top_ratio=.04))
 
 # The original look, before the readability revisions: one- or two-word cards,
 # head-anchored. Shown at once like Billboard (founder 2026-11-11: no wipe); VEED's
@@ -1014,13 +1025,26 @@ def _landscape_card(text, video, card: BackgroundCardStyle, size: int, lane: _Ca
                         (x0, y0, x0 + width, y0 + round(bottom - top)))
 
 
+# Room above the head for less than this share of a card's usual height counts
+# as no room when the card has a crowded position.
+CROWDED_MIN_SHARE = .5
+
+
 def _portrait_card(text, video, card: BackgroundCardStyle, head_top: float | None) -> CardGeometry:
     """Up to two balanced lines, the head cutting the bottom of the card a little."""
     layout, adaptive = card.layout, card.adaptive
     lines = 1 if len(text.split()) < 2 else 2
     room = head_top - layout.top_margin_ratio if head_top is not None else lines * layout.portrait_max_height_ratio
     line_cap = min(layout.portrait_max_height_ratio, room / (1.15 * lines))
-    if line_cap < .04:
+    # A head with only a little room above it would squeeze the card into a
+    # sliver ("as" at 5% of the height after a cut, 2026-11-30): with a crowded
+    # position the card keeps its size and goes high instead.
+    crowded = (adaptive.crowded_top_ratio is not None
+               and line_cap < CROWDED_MIN_SHARE * layout.portrait_max_height_ratio)
+    if line_cap < .04 or crowded:
+        if adaptive.crowded_top_ratio is not None:
+            high = replace(layout, portrait_anchor_ratio=adaptive.crowded_top_ratio, anchor_share=0.)
+            return fit_card(text, video, replace(card, layout=high), None)
         return fit_card(text, video, card, head_top)
     two = replace(card, layout=replace(layout, max_lines=2, portrait_max_height_ratio=line_cap))
     geometry = _fit_lines(text, video, two, None)
@@ -1072,7 +1096,7 @@ def plan_keyword_cards(states, plans, video, analyses, style, card: BackgroundCa
     choices = (pick_headlines(plans, states, card, analyses, music_beats) if card.headlines
                else choose_cards(plans, states, card, fits))
     place, sides = None, {}
-    if card.adaptive is not None:
+    if card.adaptive is not None and (video.height > video.width or card.adaptive.landscape):
         choices, place, sides = _adapted_cards(choices, video, analyses, card)
     # One place only: a carded block's caption words are replaced by its cards
     # (every block, unless the style picks headlines).

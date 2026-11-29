@@ -876,6 +876,26 @@ class AdaptiveBillboardTests(unittest.TestCase):
         self.assertGreater(record["card"][3], head_line)
         self.assertLess(record["card"][3] - head_line, .2 * (record["card"][3] - record["card"][1]))
 
+    def test_portrait_card_over_a_high_head_starts_near_the_top(self):
+        # Founder 2026-11-28 (Leclerc, head top 12.5%): no room above the head,
+        # so the card starts ``crowded_top_ratio`` down, not across the face.
+        head = person_in_centre(90, 160)
+        analyses = [frame(t / 10, np.where(np.arange(160)[:, None] >= 20, head, 0).astype(np.uint8)) for t in range(12)]
+        record = self.records(["formula"], video=PORTRAIT, analyses=analyses, step=.6)[0]
+        self.assertEqual(record["card"][1], round(PORTRAIT.height * BILLBOARD.adaptive.crowded_top_ratio))
+        self.assertLess(record["card"][1], round(PORTRAIT.height * BILLBOARD.layout.portrait_anchor_ratio))
+
+    def test_a_little_room_above_the_head_never_squeezes_the_card(self):
+        # 2026-11-30: after a cut "as" drew at 5% of the height in a sliver above
+        # the head; with too little room the card keeps its size and goes high.
+        head = person_in_centre(90, 160)
+        for top in (20, 24, 28):
+            analyses = [frame(t / 10, np.where(np.arange(160)[:, None] >= top, head, 0).astype(np.uint8))
+                        for t in range(12)]
+            record = self.records(["as"], video=PORTRAIT, analyses=analyses, step=.6)[0]
+            height = record["card"][3] - record["card"][1]
+            self.assertGreater(height, .5 * BILLBOARD.layout.portrait_max_height_ratio * PORTRAIT.height, top)
+
     def test_cards_appear_whole_with_no_wipe(self):
         self.assertEqual(BILLBOARD.motion.kind, "cut")
         self.assertEqual(cards.BILLBOARD_CLASSIC.motion.kind, "cut")
