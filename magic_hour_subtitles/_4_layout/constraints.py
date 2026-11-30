@@ -31,10 +31,6 @@ class AvoidanceZone:
     def is_hard(self) -> bool:
         return self.severity == AvoidanceSeverity.HARD
 
-    @property
-    def is_soft(self) -> bool:
-        return self.severity == AvoidanceSeverity.SOFT
-
 
 @dataclass(frozen=True)
 class LayoutConstraints:

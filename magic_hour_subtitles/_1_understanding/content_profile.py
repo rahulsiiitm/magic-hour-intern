@@ -507,15 +507,3 @@ class ContentStyleProfiler:
             secondary_formats=secondary_formats,
             tones=(tone,),
         )
-
-
-def __getattr__(name: str):
-    if name in {"CreativeProfile", "Mood", "VisualCharacter", "VisualDensity"}:
-        from magic_hour_subtitles._3_creative.semantics import creative_profile
-        return getattr(creative_profile, name)
-    if name == "MotionIntensity":
-        from magic_hour_subtitles._3_creative.style import content_style_policies
-        return getattr(content_style_policies, name)
-    if name == "_MOOD_TONES":
-        return _get_mood_tones()
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

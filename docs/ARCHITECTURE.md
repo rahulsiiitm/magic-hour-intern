@@ -66,7 +66,7 @@ Creative `style/` module map:
 | `template_registry.py` | Template identities, status lists and every per-template setting ([reusable settings](TEMPLATES.md#reusable-template-settings)) |
 | `caption_style_presets.py` | Font, color, shadow/glow and readability-device primitives per preset |
 | `template_adaptation.py` | Applying a template's settings to style, layout and caption plans |
-| `*_treatments.py` | One text grammar each (Redline kinetic, Pastor stressed headline, Ezra isolated word, Glow script word, Sara balanced rows, lime background cards) |
+| `*_treatments.py` | One text grammar each (Redline kinetic, Pastor stressed headline, Ezra isolated word, Glow script word, Sara balanced rows, behind-the-person background cards) |
 | `readability.py`, `visual_style_plan.py` | Bounded readability support and the video-wide visual style plan |
 | `platform_presets.py` | TikTok/Reels/Shorts platform defaults and safe areas |
 | `renderer_style_defaults.py` | Default style definitions per renderer mode (dynamic, editorial, polished) and caption-behavior defaults |
@@ -347,12 +347,13 @@ tampering and unsupported execution primitives fail clearly.
 instead of the matte itself, so replay constructs `DensePersonMatte` and re-runs
 YOLO (and SAM 2 with BiRefNet for `sam2`) on the source, unless the restyle
 cache (`person_matte_provider`, see [integration](INTEGRATION.md)) already
-holds this exact matte. A replayed lime render without it costs inference time
+holds this exact matte. A replayed behind-the-person render without it costs inference time
 and GPU memory, and may differ slightly if the model weights or device change. Replay checks the local weights first and
 raises `MissingCreativePlanAssetError` naming the missing files instead of
-letting Ultralytics download them. Mattes are not persisted while lime is a
-CLI-only experiment; persisting them (an inference-free replay) is part of
-promoting lime.
+letting Ultralytics download them. The plan never embeds the matte: the
+restyle cache persists it under `person_mattes/` (`CachedPersonMatte`, format
+`person-matte-cache.v1`), so a replay on the machine that rendered the video
+skips inference while a replay elsewhere re-runs it.
 Unsealed older canonical plans retain reconstruction compatibility. Older contextual
 files retain a loading adapter and may require ordinary speech preparation; they
 are not sealed execution artifacts.

@@ -27,7 +27,7 @@ any template can reuse a behavior by turning its setting on:
 | `face_side_shot_hold` | With face-side placement, only a cut re-anchors. `"steady"`: a shot's blocks are chosen together and move only when clearly worth it. `"fixed"`: one position per shot, clear of all its faces ([shot hold](#shot-hold)) | `"steady"`: Caret; `"fixed"`: Spotlight, Glow Script |
 | `face_clear_recovery` | When a block fits neither pocket and its fallback would cover a face, take the clear spot nearest the speaker anywhere in the safe frame (`PlacementPlanner.face_clear_spot`) | Redline |
 | `portrait_person_rescue` | Portrait face-side search keeps the body clear and may use the full safe height | Sara, Glow Script, Swatch, Caret, Spotlight |
-| `reading_line_placement` | One centered reading line that moves only for verified conflicts (`plan_reading_line`) | Sara Classic, Spotlight Classic, Ezra, Glow Script, Pastor, Overdrive, behind-the-person experiments |
+| `reading_line_placement` | One centered reading line that moves only for verified conflicts (`plan_reading_line`) | Sara Classic, Spotlight Classic, Ezra, Glow Script, Pastor, Overdrive, behind-the-person templates (Billboard, Skyline, Horizon, Eclipse) |
 | `reading_line_pinned` | The reading line never moves: no face or occupancy conflict shifts a block (`plan_reading_line(pinned=True)`) | Overdrive |
 | `hold_position_per_shot` | The reading line holds one start per shot and keeps nearby starts identical ([held reading line](#held-reading-line)) | Pastor, Ezra |
 | `reading_line_bottom_inset` | Minimum bottom inset for the reading line, with each block's visible ink below its box kept above it | Pastor, Ezra |
@@ -141,7 +141,7 @@ glyphs (including joined thin letters) and tracks their geometry through changin
 words. Persistent strong groups become forbidden; ambiguous or person-attached
 groups remain costly. Both are exclusions for Redline and Sara's face-side and
 reading-line planners. The same occupancy contract applies to other reading-line
-templates, including Pastor when that template is present. No OCR, additional
+templates, including Pastor. No OCR, additional
 model or second video decode is required.
 
 Exclusions reserve the observed rectangle envelope with glyph-height clearance,
