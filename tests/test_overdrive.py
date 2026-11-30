@@ -342,3 +342,21 @@ def test_the_white_choice_survives_plan_serialization():
     from magic_hour_subtitles._3_creative.creative_plan_io import _execution_decode, _execution_encode
     (state, *_), _ = _resolve([115, 115])
     assert _execution_decode(_execution_encode(state, {})) == state
+
+
+def test_coverage_follows_a_trimmed_music_stretched_onset():
+    # Stress render 2026-11-30 (sung "Let" at 0.00-0.85 s): Overdrive shows the
+    # word from 0.46 s, so state coverage checks the captions' own timings.
+    from types import SimpleNamespace
+    import pytest
+    from magic_hour_subtitles.core.models import Caption, Word
+    from magic_hour_subtitles._3_creative.planning.caption_analysis import analyze_captions
+    from magic_hour_subtitles._3_creative.style.template_adaptation import trim_stretched_onsets
+    from magic_hour_subtitles.pipeline_support import _validate_state_coverage
+    words = [Word("Let", 0., .85), Word("me", 1.08, 1.67)]
+    plans = trim_stretched_onsets(analyze_captions([Caption([w]) for w in words]))
+    states = [SimpleNamespace(start=p.caption.words[0].start, end=p.caption.words[0].end) for p in plans]
+    assert states[0].start > words[0].start + .15
+    _validate_state_coverage([w for p in plans for w in p.caption.words], states, progressive=True)
+    with pytest.raises(AssertionError):
+        _validate_state_coverage(words, states, progressive=True)

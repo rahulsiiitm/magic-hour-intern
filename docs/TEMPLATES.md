@@ -17,8 +17,8 @@ language model designs captions. See
 | `glow_script` | VEED glow + script word recreation: white Inter Bold line with black halo bloom and legible Dancing Script Bold hero word | Final: revision 2 Dancing Script typography accepted and finalized; revision 3 holds one position per shot and moves off source lettering (2026-11-26); revision 4 keeps portrait body text full size beside a wide script word (2026-11-27) |
 | `pastor` | Passion One Black headlines on about one block in three, in the character/scene accent with yellow fallback, over white support; spoken-onset fades | Final: revision 9 (2026-11-29) makes the support words 1.25x larger, keeps every headline at least 1.3x its support without dropping highlights and wraps support before shrinking it; revision 8 (2026-11-25) steadies lower captions, keeps them off faces and stops headlines flashing; revision 7 sets headlines in Passion One Black (OFL) in place of the unlicensed Gill Sans (2026-11-13) on revision 6, which keeps one home position across cuts (founder 2026-11-11) on revision 5 (2026-10-30) with Sara's character/scene accents (2026-10-31) |
 | `overdrive` | Motorbike POV edit recreation: one Druk Wide capital word at a time, difference-blended with no shadow, hard cuts; intense words fill the frame in translucent red Anton capitals | Final: revision 2 (founder and Rahul 2026-11-28) makes words 1.5x, keeps silver for the whole video unless it fails on most words (then translucent white throughout) and makes every giant word red, on revision 1 (2026-11-03; Druk Wide license pending), accepted after review on four new clips (2026-11-04) |
-| `billboard` | VEED lime card recreation: every caption on one-word lime cards behind the speaker, shown with no wipe, placed opposite them with one lane and size per shot, no subtitle line. Look `classic`: the original one- or two-word head-anchored cards, also shown with no wipe | Final: revision 4 one word per card, no wipe (founder review 2026-11-11), on revision 3's person-aware placement; revision 5 (2026-11-15) removes the wipe from `classic` too; revision 6 (founder review 2026-11-17) holds lane and size per shot instead of per block; `classic` was the Billboard Classic draft template until 2026-11-12 |
-| `skyline` | VEED lime words recreation: each block's last word(s) in huge lime capitals behind the speaker, rising out from behind their head, under small white handwritten lead-in words; no card | Final for action/B-roll footage (founder, 2026-11-05); revision 3 makes the big words much bigger (founder 2026-11-11); not yet fit for clips with on-screen slides or graphics, which its words can cover |
+| `billboard` | VEED lime card recreation: every caption on one-word lime cards behind the speaker, shown with no wipe, placed opposite them with one lane and size per shot, no subtitle line. Look `classic`: the original one- or two-word head-anchored cards, also shown with no wipe | Final: revision 4 one word per card, no wipe (founder review 2026-11-11), on revision 3's person-aware placement; revision 5 (2026-11-15) removes the wipe from `classic` too; revision 6 (founder review 2026-11-17) holds lane and size per shot instead of per block; revision 7 (2026-11-30) starts portrait cards near the top when the head leaves no room above it; `classic` was the Billboard Classic draft template until 2026-11-12 |
+| `skyline` | VEED lime words recreation: each block's last word(s) in huge lime capitals behind the speaker, rising out from behind their head, under small white handwritten lead-in words; no card | Final for action/B-roll footage (founder, 2026-11-05); revision 3 makes the big words much bigger (founder 2026-11-11); revision 4 (2026-11-30) takes bigger glowing white lead-ins and, in portrait, Billboard's placement above the head; not yet fit for clips with on-screen slides or graphics, which its words can cover |
 | `horizon` | VEED pale-yellow serif recreation: each group's first word or two in big Gloock hanging from the picture's top edge (into the letterbox bar above it) behind the people in the shot, the rest in small Gloock centred under the picture | Final (Rahul's lineup, 2026-11-06); founder review against the VEED export pending |
 | `swatch` | Original design: ransom-note letters, each cut from a different magazine (mixed faces, cases and paper scraps), centred rows beside the face | Final: revision 3 (founder 2026-11-28) keeps only the magazine look, makes landscape letters 1.5x, brings rows closer and spaces letters slightly, on revision 2 ransom-note letters (founder 2026-11-11; Rahul picked the "magazine" mockup) |
 | `caret` | VEED typing recreation: Bricolage Grotesque at 6.25% portrait / 10.05% landscape, placed beside the face like Sara, typing on letter by letter with no bar (revision 2), word weights alternating | Final (Rahul, 2026-11-10); revision 2 removes VEED's moving bar (founder 2026-11-11: too distracting); revision 3 (2026-11-29) takes Sara's brighter fallback gold and larger text |
@@ -1115,7 +1115,9 @@ preset `OVERDRIVE`; giant words from `OVERDRIVE` in
   unless the next word follows within 0.15 s (`hold_gap_seconds=.15`). A word
   aligned to more than twice the time its letters plausibly take (0.18 s +
   0.07 s per letter; over music the aligner can absorb the pause before it)
-  shows only that plausible tail (`trim_stretched_onsets`). Druk Wide Medium capitals
+  shows only that plausible tail (`trim_stretched_onsets`); the pipeline's state
+  coverage check follows these trimmed caption timings (a sung "Let" at the
+  very start of a clip had failed it, stress test 2026-11-30). Druk Wide Medium capitals
   (the reference's face, unstretched; Commercial Type, license pending, see
   [FONT_LIBRARY.md](FONT_LIBRARY.md)): on the reference's "SAY" and "JUST"
   width, stem weight and ink coverage agree within 2-5%, ink 58 px of 600.
@@ -1235,7 +1237,14 @@ Owner module: `style/keyword_card_treatments.py`; preset `BILLBOARD`; `--caption
   shows, not the shot its caption block started in; a card still showing at a
   cut is split there, so the new shot's lane and size apply from the cut
   (2026-11-25). This replaces head-anchored placement in landscape.
-  Portrait: the card above the head, 12% of the card behind it.
+  Portrait: the card above the head, 12% of the card behind it. Revision 7
+  (founder 2026-11-28: unreadable on vertical, "put it above the person"):
+  when the head leaves no room above it (Leclerc's head top is 12.5% of the
+  height), the card starts 4% down (`AdaptiveCards.crowded_top_ratio`) instead
+  of the fixed 19.4% anchor, so the head cuts only its lower part; before,
+  it covered the middle of every word. Room above the head for less than half
+  the usual card height also counts as none (`CROWDED_MIN_SHARE`): after a cut
+  to a slightly lower head, "as" had been squeezed to 5% of the height.
 - Motion (`cut`, revision 4; founder review 2026-11-11 disliked the swipe):
   card and word appear together at the word's onset and cut out at the card's end.
 - The card is always drawn behind the speaker; letters they cover are hidden,
@@ -1326,9 +1335,16 @@ Billboard: `SKYLINE` is another `BackgroundCardStyle`; preset
   "outline text" effect). The block's `front_outline` (width px, colour)
   carries it to the compositor; the ring is the stroked word minus its fill,
   so it never paints over visible letters. Not drawn in front-only renders.
-- Portrait: head-anchored placement as Billboard (above), with the big words'
-  bottom 25% able to tuck behind the head and their top at least 14% below
-  the frame top, which leaves room for the lead-in line above them.
+- Placement, revision 4 (founder 2026-11-28: "use the area above his head
+  more", shown on Leclerc's "PAS…WAY," with "SED A" behind the head): the big
+  words take Billboard's person-aware placement (`AdaptiveCards`) in portrait
+  only (`landscape=False`): landscape keeps revision 3's big full-width line,
+  because lanes beside the person (tried 2026-11-30) halved the words and
+  Rahul kept them big. Portrait: up to two lines above the head with 12% of
+  the card behind it; when the head
+  leaves no room above it, the card starts 11% down (`crowded_top_ratio`,
+  room for the lead-in), so the head cuts only its lower part. Before, the
+  words sat at a fixed 18.9% across the face.
 - Entry (`settle`, 2026-11-04, as VEED): each big word appears at its own
   onset 0.1 em above its place (about 2% of the frame height in portrait) and
   drops into place over 0.2 s with a cubic ease-out, fading in linearly until
@@ -1337,19 +1353,23 @@ Billboard: `SKYLINE` is another `BackgroundCardStyle`; preset
   out: the founder found it flashing. Entering words carry their opacity and y offset
   on the rendered word, so the compositor needs no extra state. Lead-in words
   never move. The block cuts out at its end.
-- Lead-in: Gaegu Regular (OFL 1.1, bundled for this template; the closest
-  match to VEED's rounded felt-tip hand among the candidates compared), white,
-  5.3% of the frame height in portrait (9.1% in landscape: 1.3x the first
-  measurement, matching VEED's "One life," ink, 2026-11-05), with a soft
-  drop shadow like VEED's (`LeadInText.shadow_alpha` 150, offset 0.05 em,
-  blur 0.08 em) so it reads on bright sky or spray; shaded lead-in words
-  leave the flat card pass, the big words stay flat. Baseline 1.7% of the height above (4.3% in landscape) the big ink
+- Lead-in, revision 4 (founder 2026-11-28: bigger, pure white with a
+  slight black glow): Kalam Bold (OFL 1.1, bundled; registry key
+  `caveat_bold`), white, 7% of the frame height in portrait and 11% in
+  landscape, with a light centred glow (`LeadInText.shadow_alpha` 110, no
+  offset, blur 0.1 em). Revisions 1-3 used Gaegu Regular (VEED's closest
+  felt-tip match) at 5.3%/9.1% with an offset shade, which read thin and weak.
+  Glowing lead-in words leave the flat card pass, the big words stay flat.
+  A lead-in line keeps 5% of the width, and at least half its font size,
+  clear of each side (the approval check pads each word by its glow, about
+  half an em on a 4K portrait, where "Automatically" had crossed the left
+  edge), shrinking when it cannot fit. Baseline 1.7% of the height above (4.3% in landscape) the big ink
   top, left-aligned with it; each word appears at its onset with
   no animation and stays until the block ends. It is drawn in front of the
   speaker, the big words behind (same SAM 2 matte as Billboard).
 
-Known differences: VEED's two faces are not bundled (Anton and Gaegu are close
-substitutes). Block splits follow our chunker, so which words are big can
+Known differences: VEED's two faces are not bundled (Anton and, before
+revision 4, Gaegu were close substitutes). Block splits follow our chunker, so which words are big can
 differ from VEED's. Status: accepted for action/B-roll footage after the
 montage comparison (2026-11-05). On a talking head with on-screen slides
 (`how_to_speak_better_clip`) the words cover printed titles and boards;
@@ -1395,7 +1415,10 @@ To reproduce the reference, letterbox the source the same way (ffmpeg
 - Small words (`LeadInText.trailing`): Gloock 87 px at 720 wide (12.1% of the
   width), tracked like the big words, words 0.26 em apart, centred, baseline
   6.9% of the width below the picture's bottom edge, so only ascenders reach
-  into the picture. In front of the footage.
+  into the picture. In front of the footage. On a short wide frame (1280x534)
+  the line rises so its descenders plus 0.15 em of effect padding stay inside
+  the frame, and big hanging words are capped the same way
+  (`HANGING_BOTTOM_PAD_EM`; stress test 2026-11-30).
 - Entry: every word cuts in at its spoken onset with no movement; the group
   cuts out at its end (VEED's small words take one 33% frame; left out).
 - Without bars (landscape footage, full-frame portrait) the same type sits

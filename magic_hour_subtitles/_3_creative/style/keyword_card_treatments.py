@@ -216,6 +216,13 @@ class AdaptiveCards:
     behind the hair."""
 
     portrait_tuck_share: float = .12  # share of the card behind the head
+    # Portrait with too little room above the head: None keeps the layout's
+    # fixed anchor; a ratio puts the card's top that high instead, so the head
+    # covers only the card's lower part (Skyline, founder 2026-11-28).
+    crowded_top_ratio: float | None = None
+    # False: landscape keeps the layout's fixed full-width line (Skyline:
+    # Rahul 2026-11-30 kept its big landscape words over lanes beside people).
+    landscape: bool = True
     top_line_ratio: float = .11  # landscape card top, share of the height
     max_card_height_ratio: float = .2
     min_font_height_ratio: float = .15
@@ -268,7 +275,11 @@ BILLBOARD = BackgroundCardStyle(
                       max_words=1),
     # Founder review 2026-11-11: one word at a time, shown at once with no
     # wipe, so each word is readable for its whole time on screen.
-    motion=CardMotion(kind="cut"), adaptive=AdaptiveCards())
+    motion=CardMotion(kind="cut"),
+    # Founder 2026-11-28: unreadable on vertical video, put it above the person.
+    # With no room above a high head the card starts 4% down instead of the
+    # fixed anchor, so the head only cuts its lower part.
+    adaptive=AdaptiveCards(crowded_top_ratio=.04))
 
 # The original look, before the readability revisions: one- or two-word cards,
 # head-anchored. Shown at once like Billboard (founder 2026-11-11: no wipe); VEED's
@@ -302,13 +313,20 @@ SKYLINE = BackgroundCardStyle(
     # 0.15-0.2 s. Its faint blur-in is left out: the founder found it flashing.
     motion=CardMotion(kind="settle", settle_seconds=.2, settle_em=-.1, fade_share=.5),
     text_case="upper",
-    lead_in=LeadInText(font_key="library_gaegu_gaegu_regular", color="#FFFFFF",
-                       height_ratio=.053, gap_ratio=.017,
-                       # Landscape (same VEED montage): "One life," ink ~1.3x
-                       # the earlier 7% size, baseline 4.3% of the height above
-                       # the big ink top. VEED's white words carry a soft shade.
-                       landscape_height_ratio=.091, landscape_gap_ratio=.043,
-                       shadow_alpha=150, shadow_offset_em=.05, shadow_blur_em=.08))
+    # Founder 2026-11-28: the lead-in words bigger, pure white with only a
+    # slight black glow (VEED's thin Gaegu with its offset shade read weak), so
+    # Kalam Bold (OFL; registry key ``caveat_bold``), about 1.3x the size, with
+    # a light centred glow instead of a drop shadow.
+    lead_in=LeadInText(font_key="caveat_bold", color="#FFFFFF",
+                       height_ratio=.07, gap_ratio=.017,
+                       landscape_height_ratio=.11, landscape_gap_ratio=.043,
+                       shadow_alpha=110, shadow_offset_em=0., shadow_blur_em=.1),
+    # Founder 2026-11-28: use the room above the head, as Billboard does, in
+    # portrait: up to two lines above the head, or, when the head leaves no
+    # room, a card top 11% down (the lead-in's 7% tall Kalam letters, glow and
+    # 1.7% gap fit above). Landscape keeps the full-width line (Rahul
+    # 2026-11-30: lanes beside the person halved the words).
+    adaptive=AdaptiveCards(crowded_top_ratio=.11, landscape=False))
 
 # VEED's pale-yellow serif words (extreme_sports_adrenaline_montage letterboxed
 # in 720x1280, picture rows 370-909), measured frame by frame: Gloock tracked
@@ -793,6 +811,13 @@ def fit_card(text, video, card: BackgroundCardStyle, head_top: float | None = No
     return CardGeometry(size, words, baseline, (x0, y0, x0 + width, y0 + height), scale_x=stretch)
 
 
+# Hanging type's descenders end at least this share of the height, plus this
+# share of the font size (the approval check's effect padding), above the
+# frame's bottom.
+HANGING_BOTTOM_MARGIN_RATIO = .02
+HANGING_BOTTOM_PAD_EM = .15
+
+
 def _fit_hanging(text, video, card: BackgroundCardStyle, picture: tuple[int, int]) -> CardGeometry:
     """One line spanning the column, its ascender line ``picture_rise_ratio``
     of the width above the picture (``CardLayout.picture_rise_ratio``).
@@ -803,11 +828,16 @@ def _fit_hanging(text, video, card: BackgroundCardStyle, picture: tuple[int, int
     layout = card.layout
     path = card_font_path(card)
     ascender = -measure_text(path, 1000, "l", card.tracking_em).bbox[1] / 1000
+    descender = measure_text(path, 1000, "p", card.tracking_em).bbox[3] / 1000
     _, bbox = _card_line(path, 1000, text, card.tracking_em, layout.word_space_em)
     left, room = layout.column(video)
-    size = max(8, int(min(video.width * room / ((bbox[2] - bbox[0]) / 1000),
-                          (picture[1] - picture[0]) * layout.max_height_ratio / ascender)))
     line = max(video.height * layout.top_margin_ratio, picture[0] - video.width * layout.picture_rise_ratio)
+    # A very wide, short frame (1280x534): a full-width word's descenders must
+    # still end inside the frame, so the room below the line caps the size too.
+    below = video.height * (1 - HANGING_BOTTOM_MARGIN_RATIO) - line
+    size = max(8, int(min(video.width * room / ((bbox[2] - bbox[0]) / 1000),
+                          (picture[1] - picture[0]) * layout.max_height_ratio / ascender,
+                          below / (ascender + descender + HANGING_BOTTOM_PAD_EM))))
     baseline = round(line + ascender * size)
     runs, bbox = _card_line(path, size, text, card.tracking_em, layout.word_space_em)
     x0 = round(video.width * left)
@@ -1014,13 +1044,26 @@ def _landscape_card(text, video, card: BackgroundCardStyle, size: int, lane: _Ca
                         (x0, y0, x0 + width, y0 + round(bottom - top)))
 
 
+# Room above the head for less than this share of a card's usual height counts
+# as no room when the card has a crowded position.
+CROWDED_MIN_SHARE = .5
+
+
 def _portrait_card(text, video, card: BackgroundCardStyle, head_top: float | None) -> CardGeometry:
     """Up to two balanced lines, the head cutting the bottom of the card a little."""
     layout, adaptive = card.layout, card.adaptive
     lines = 1 if len(text.split()) < 2 else 2
     room = head_top - layout.top_margin_ratio if head_top is not None else lines * layout.portrait_max_height_ratio
     line_cap = min(layout.portrait_max_height_ratio, room / (1.15 * lines))
-    if line_cap < .04:
+    # A head with only a little room above it would squeeze the card into a
+    # sliver ("as" at 5% of the height after a cut, 2026-11-30): with a crowded
+    # position the card keeps its size and goes high instead.
+    crowded = (adaptive.crowded_top_ratio is not None
+               and line_cap < CROWDED_MIN_SHARE * layout.portrait_max_height_ratio)
+    if line_cap < .04 or crowded:
+        if adaptive.crowded_top_ratio is not None:
+            high = replace(layout, portrait_anchor_ratio=adaptive.crowded_top_ratio, anchor_share=0.)
+            return fit_card(text, video, replace(card, layout=high), None)
         return fit_card(text, video, card, head_top)
     two = replace(card, layout=replace(layout, max_lines=2, portrait_max_height_ratio=line_cap))
     geometry = _fit_lines(text, video, two, None)
@@ -1072,7 +1115,7 @@ def plan_keyword_cards(states, plans, video, analyses, style, card: BackgroundCa
     choices = (pick_headlines(plans, states, card, analyses, music_beats) if card.headlines
                else choose_cards(plans, states, card, fits))
     place, sides = None, {}
-    if card.adaptive is not None:
+    if card.adaptive is not None and (video.height > video.width or card.adaptive.landscape):
         choices, place, sides = _adapted_cards(choices, video, analyses, card)
     # One place only: a carded block's caption words are replaced by its cards
     # (every block, unless the style picks headlines).
@@ -1156,13 +1199,33 @@ def fit_lead_in(choice: CardChoice, geometry: CardGeometry, video, card: Backgro
             x += run.advance + space
         return runs, max(x + run.bbox[2] for _, run, x in runs) - min(x + run.bbox[0] for _, run, x in runs)
 
+    # Lead-in lines keep a margin on both sides of the frame: the approval
+    # check pads every word by its glow, which grows with the font (about half
+    # an em on a 4K portrait).
+    def margin(px):
+        return max(video.width * LEAD_IN_EDGE_MARGIN_RATIO, LEAD_IN_EDGE_MARGIN_EM * px)
     runs, width = layout(size)
-    if width > room:
-        size = max(8, int(size * room / width))
+    if width > min(room, video.width - 2 * margin(size)):
+        size = max(8, int(size * min(room, video.width - 2 * margin(size)) / width))
         runs, width = layout(size)
     origin = ((video.width - width) / 2 - min(x + run.bbox[0] for _, run, x in runs) if lead.trailing
               else geometry.card[0] - runs[0][1].bbox[0])
+    # A card in a right-hand lane starts far right: a long lead-in line moves
+    # left so it still ends inside the frame, but never past the left margin.
+    left, right = margin(size), video.width - margin(size)
+    ink_left = origin + min(x + run.bbox[0] for _, run, x in runs)
+    ink_right = origin + max(x + run.bbox[2] for _, run, x in runs)
+    if ink_right > right:
+        origin -= min(ink_right - right, max(0., ink_left - left))
+    elif ink_left < left:
+        origin += left - ink_left
     return [(text, _word_slot(origin, x, run), size) for text, run, x in runs]
+
+
+# Lead-in lines keep this share of the width, and at least this share of their
+# font size, clear of each frame edge.
+LEAD_IN_EDGE_MARGIN_RATIO = .05
+LEAD_IN_EDGE_MARGIN_EM = .5
 
 
 def _card_words(choice: CardChoice, geometry: CardGeometry, card: BackgroundCardStyle,
@@ -1181,9 +1244,15 @@ def _card_words(choice: CardChoice, geometry: CardGeometry, card: BackgroundCard
         from magic_hour_subtitles._3_creative.typography.typography import FONT_REGISTRY
         lead = card.lead_in
         if lead.trailing:
+            from magic_hour_subtitles._3_creative.typography.typography import measure_text
             bottom = (geometry.picture or (0, video.height))[1]
+            # The small line's descenders and effect padding stay inside a
+            # short frame too (1280x534: "People" reached 3 px below it).
+            px = fit_lead_in(choice, geometry, video, card)[0][2]
+            drop = measure_text(str(FONT_REGISTRY[lead.font_key].path), px, "p", card.tracking_em).bbox[3]
             baseline = min(bottom + round(video.width * lead.gap_ratio),
-                           video.height - round(video.height * lead.bottom_margin_ratio))
+                           video.height - round(video.height * lead.bottom_margin_ratio),
+                           video.height - round(drop + HANGING_BOTTOM_PAD_EM * px))
         else:
             baseline = geometry.card[1] - round(video.height * lead.ratios(video)[1])
         path = str(FONT_REGISTRY[lead.font_key].path)

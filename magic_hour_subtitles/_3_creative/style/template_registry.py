@@ -441,7 +441,9 @@ TEMPLATE_CATALOG["billboard"] = CaptionTemplateSpec(
     # Revision 4 (founder review 2026-11-11): one word per card, shown with no wipe.
     # Revision 5 (2026-11-15): the classic look loses its wipe too.
     # Revision 6 (founder review 2026-11-17): lane and size held per shot.
-    version=6, listed=True, max_lines=1,
+    # Revision 7 (founder 2026-11-28): portrait cards start near the top when
+    # a high head leaves no room above it.
+    version=7, listed=True, max_lines=1,
     default_placement=PlacementPolicyType.BOTTOM_CENTER_SAFE,
     preferred_regions=("bottom-center",),
     # VEED's subtitle line is Inter at 9.1% of the frame height (x-height 4.7%
@@ -479,7 +481,9 @@ TEMPLATE_CATALOG["billboard"] = CaptionTemplateSpec(
 # 2026-11-11): much bigger big words, and only the last word big when two would be small.
 TEMPLATE_CATALOG["skyline"] = replace(
     TEMPLATE_CATALOG["billboard"], template_id="skyline", variants=(),  # Billboard's looks swap its own cards.
-    preset=CAPTION_STYLE_PRESETS[CaptionStylePresetName.SKYLINE], label="Skyline", version=3,
+    # Revision 4 (founder 2026-11-28): bigger glowing white lead-ins and
+    # Billboard's person-aware placement, above a high head in portrait.
+    preset=CAPTION_STYLE_PRESETS[CaptionStylePresetName.SKYLINE], label="Skyline", version=4,
     background_card=SKYLINE,
     motion=replace(TEMPLATE_CATALOG["billboard"].motion,
                    provenance=MotionProvenance(source="preset", reasons=("template:skyline",))))

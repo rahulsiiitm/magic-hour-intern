@@ -11,7 +11,9 @@ Regular (OFL, Pablo Impallari, from `google/fonts/ofl/lobster`), added for the r
 Condensed Bold (OFL, The Barlow Project Authors, Google Fonts static v1.408 from
 `google/fonts/ofl/barlowcondensed`) for Pastor headlines; Gaegu Regular (OFL,
 The Gaegu Project Authors / JIKJI SOFT, from `google/fonts/ofl/gaegu`, 3.1 MB
-because it carries Hangul) for the Skyline lead-in; Druk Wide Medium
+because it carries Hangul), the Skyline lead-in until Skyline revision 4
+(2026-11-30) moved to the bundled Kalam Bold (registry key `caveat_bold`) and
+now unused by any template; Druk Wide Medium
 (Commercial Type, proprietary, LICENSE STATUS: PENDING; this copy is a
 web-font release, see `Druk_Wide/README.md`) for Overdrive; Gloock Regular
 (OFL, The Gloock Project Authors, from `google/fonts/ofl/gloock`) for Horizon;
