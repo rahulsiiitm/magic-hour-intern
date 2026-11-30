@@ -1025,20 +1025,3 @@ class PipelineDiagnostics:
     final_checks: dict[str, Any] | None = None
     creative_context: CreativeContext | None = None
     creative_plan: Any = None
-
-
-def __getattr__(name: str):
-    if name in {"CaptionBehaviorPolicy", "StyleProfile"}:
-        from .._3_creative.style.content_style_policies import (
-            CaptionBehaviorPolicy,
-            StyleProfile,
-        )
-        mapping = {
-            "CaptionBehaviorPolicy": CaptionBehaviorPolicy,
-            "StyleProfile": StyleProfile,
-        }
-        return mapping[name]
-    if name == "FontPair":
-        from .._3_creative.typography.typography import FontPair
-        return FontPair
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

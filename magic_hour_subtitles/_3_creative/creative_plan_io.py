@@ -1213,15 +1213,3 @@ def resolve_creative_plan_assets(plan: CreativePlan) -> dict[str, Any]:
     manifest["numeric_font"] = _check(typo.numeric_font_key, "numeric") if typo.numeric_font_key else None
     manifest["all_available"] = True
     return manifest
-
-
-def __getattr__(name: str) -> Any:
-    if name in {
-        "reconstruct_caption_plans_from_creative_plan",
-        "build_states_from_creative_plan",
-        "render_from_creative_plan",
-        "replay_creative_plan",
-    }:
-        from magic_hour_subtitles._3_creative import creative_plan_replay
-        return getattr(creative_plan_replay, name)
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
