@@ -1042,6 +1042,9 @@ def _plan_and_approve_layout(run: _PipelineRun) -> None:
             from magic_hour_subtitles._3_creative.style.typing_reveal import apply_typing_reveal
             run.states = apply_typing_reveal(run.states, run.resolved_style,
                                              run.template_selection.template.typing_reveal, run.video_info.fps)
+        if run.template_selection is not None and run.template_selection.template.hush_grammar:
+            from magic_hour_subtitles._3_creative.style.hush_treatments import apply_glow_flash
+            run.states = apply_glow_flash(run.states, run.resolved_style, run.video_info.fps)
         if run.template_selection is not None and run.template_selection.template.karaoke_pill:
             from magic_hour_subtitles._3_creative.style.karaoke_pill import apply_karaoke_pill, shot_pill_colors
             run.states = apply_karaoke_pill(
@@ -1159,7 +1162,9 @@ def _segment_caption_group(run: _PipelineRun, words: list[Word]) -> list[Caption
         if template_selection.template.max_block_words:
             from magic_hour_subtitles._2_speech.caption_chunker import split_long_captions
             captions = split_long_captions(
-                captions, max_words=template_selection.template.max_block_words)
+                captions, max_words=template_selection.template.max_block_words,
+                min_part_words=template_selection.template.min_split_part_words,
+                min_part_seconds=template_selection.template.min_split_part_seconds)
             from magic_hour_subtitles._2_speech.caption_chunker import _merge_flashing_clause_blocks
             template = template_selection.template
             captions = _merge_flashing_clause_blocks(captions, max_chars, **(dict(
@@ -1195,7 +1200,9 @@ def _segment_caption_group(run: _PipelineRun, words: list[Word]) -> list[Caption
             if block_words:
                 # Short, punchy blocks split at their most natural break.
                 from magic_hour_subtitles._2_speech.caption_chunker import split_long_captions
-                captions = split_long_captions(captions, max_words=block_words)
+                captions = split_long_captions(captions, max_words=block_words,
+                                               min_part_words=template_selection.template.min_split_part_words,
+                                               min_part_seconds=template_selection.template.min_split_part_seconds)
             if template_selection is not None and template_selection.template.release_hanging_words:
                 from magic_hour_subtitles._2_speech.caption_chunker import release_hanging_words
                 captions = release_hanging_words(

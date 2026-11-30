@@ -1,0 +1,228 @@
+"""Hush (podcast-edit recreation): identity, groups, script accents and anchoring."""
+from dataclasses import replace
+
+from magic_hour_subtitles.core.contracts import CaptionStyleMode
+from magic_hour_subtitles.core.models import Caption, LayoutConfig, StyleConfig, VideoInfo, Word
+from magic_hour_subtitles._2_speech.caption_chunker import chunk_clause_char_blocks, split_long_captions
+from magic_hour_subtitles._3_creative.planning.caption_analysis import analyze_captions
+from magic_hour_subtitles._3_creative.style.caption_style_presets import apply_caption_style_preset
+from magic_hour_subtitles._3_creative.style.hush_treatments import (
+    GLOW_FLASH_END_ALPHA, GLOW_FLASH_PEAK_ALPHA, GLOW_FLASH_SECONDS, GLOW_REST_ALPHA, SCRIPT_MIN_GAP_SECONDS,
+    SCRIPT_SCALE, apply_glow_flash, compile_hush_treatments,
+    select_script_blocks)
+from magic_hour_subtitles._3_creative.style.template_adaptation import (
+    adapt_template_plans, apply_template_execution_settings, landscape_face_side_planner)
+from magic_hour_subtitles._3_creative.style.template_registry import (
+    DRAFT_TEMPLATE_IDS, resolve_production_template)
+from magic_hour_subtitles._3_creative.typography.typography import FONT_REGISTRY
+from magic_hour_subtitles._4_layout.layout import resolve_visual_config
+
+VIDEO = VideoInfo(1280, 720, 30, 60.)
+TEXT = ("What would not have been possible with that mentality? There are worse things in life "
+        "than having someone throw money at you. I think that's a testament that we've done "
+        "something right. How do you avoid the law of large numbers?")
+
+
+def words(text=TEXT, step=.3, start=.2):
+    return [Word(t, start + i * step, start + i * step + .25) for i, t in enumerate(text.split())]
+
+
+def template():
+    return resolve_production_template(explicit_template='hush').template
+
+
+def fixture(text=TEXT, step=.3, video=VIDEO):
+    spec = template()
+    style, layout = resolve_visual_config(video, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC),
+                                          LayoutConfig())
+    style = apply_caption_style_preset(style, spec.preset)
+    style, layout = apply_template_execution_settings(style, layout, spec, video)
+    captions = split_long_captions(chunk_clause_char_blocks(words(text, step), min_chars=0, max_chars=16),
+                                   max_words=template().max_block_words,
+                                   min_part_words=template().min_split_part_words,
+                                   min_part_seconds=template().min_split_part_seconds)
+    plans = adapt_template_plans(analyze_captions(captions), spec, style=style, layout=layout, video_info=video)
+    return spec, style, layout, plans
+
+
+def test_identity_fonts_bloom_and_motion():
+    spec, style, layout, _ = fixture()
+    assert 'hush' in DRAFT_TEMPLATE_IDS and spec.label == 'Hush'
+    assert FONT_REGISTRY[spec.preset.primary_font].path.name == 'Figtree-Medium.ttf'
+    assert FONT_REGISTRY[spec.preset.hero_font].path.name == 'Damion-Regular.ttf'
+    assert FONT_REGISTRY[spec.preset.hero_font].license == 'OFL-1.1'
+    assert style.font_size == round(720 * .099) and layout.max_lines == 2
+    # A white bloom, stronger on script accents; no stroke, shadow or backing.
+    assert style.white_glow_enabled and style.white_glow_color == (255, 255, 255)
+    assert style.white_glow_alpha == style.white_glow_highlight_alpha == 255
+    assert style.white_glow_blur_ratio == .13
+    assert style.outline_width == 0 and style.shadow_alpha == 0 and not style.backplate_enabled
+    assert not style.black_glow_enabled
+    assert spec.preset.primary_tracking_em == -.06 and spec.composition.word_spacing_multiplier == .7
+    # Words appear with no entrance; the glow flash is a separate pass.
+    assert spec.motion.word_reveal_duration_ms == 0 and spec.motion.highlight_reveal_duration_ms == 0
+    assert spec.face_side_shot_hold == 'fixed' and spec.frame_exact_export
+
+
+def test_groups_are_short_and_held_until_the_next():
+    _, _, _, plans = fixture()
+    assert all(1 <= len(p.caption.words) <= 2 for p in plans)
+    assert all(len(' '.join(w.text for w in p.caption.words)) <= 16 or len(p.caption.words) == 1
+               for p in plans)
+    for a, b in zip(plans, plans[1:]):
+        assert (a.hold_until or a.caption.end) <= b.caption.start + 1e-9
+
+
+def test_every_block_is_one_left_aligned_line_with_a_recorded_role():
+    _, _, _, plans = fixture()
+    for plan in plans:
+        assert len(plan.resolved_lines) == 1 and plan.resolved_lines[0].alignment == 'left'
+        assert len(plan.resolved_word_styles) == len(plan.caption.words)
+        assert sum(r.startswith('hush:') for r in plan.prominence_reasons) == 1
+
+
+def test_script_accent_is_the_last_content_words_of_a_clause():
+    _, _, _, plans = fixture()
+    script = [p for p in plans if 'hush:script' in p.prominence_reasons]
+    assert len(script) >= 2
+    for plan in script:
+        span = plan.primary_span
+        assert 1 <= len(span) <= 2 and span[-1] == len(plan.caption.words) - 1
+        for k, role in enumerate(plan.resolved_word_styles):
+            assert role.font_path.endswith('Damion-Regular.ttf' if k in span else 'Figtree-Medium.ttf')
+            assert role.scale == (SCRIPT_SCALE if k in span else 1.) and not role.uppercase
+
+
+def test_script_accents_are_spaced_and_skip_function_words():
+    def block(text, start):
+        return Caption(words(text, start=start))
+    captions = [block("your mentality.", 0.), block("real numbers?", 5.), block("for you.", 30.),
+                block("big dreams.", 40.)]
+    picks = select_script_blocks(analyze_captions(captions))
+    assert 2 not in picks  # "for you." has no content word
+    assert picks.get(0, (1,)) == (1,)  # "your" stays in the body face
+    times = [captions[i].start for i in picks]
+    assert all(b - a >= SCRIPT_MIN_GAP_SECONDS for a, b in zip(times, times[1:]))
+
+
+def test_sealed_plans_replay_unchanged():
+    spec, style, layout, plans = fixture()
+    again = adapt_template_plans(plans, spec, style=style, layout=layout, video_info=VIDEO)
+    assert again == plans
+
+
+def test_face_side_planner_is_the_hush_planner():
+    from magic_hour_subtitles._3_creative.style.hush_treatments import plan_hush_face_side
+    assert landscape_face_side_planner(template()) is plan_hush_face_side
+
+
+def _state(words, start, end):
+    from magic_hour_subtitles.core.models import RenderedWord, SubtitleState
+    return SubtitleState([RenderedWord(t, 10 * i, 0, visual_reveal_time=r) for i, (t, r) in enumerate(words)],
+                         start, end)
+
+
+def test_glow_flash_keeps_opacity_positions_and_empty_states():
+    from magic_hour_subtitles.core.models import SubtitleState
+    empty = SubtitleState([], 0., 1.)
+    states = apply_glow_flash([empty, _state([("not", 1.)], 1., 2.)], StyleConfig(), 30)
+    assert states[0] == empty
+    assert {(w.x, w.y, w.opacity) for s in states[1:] for w in s.rendered_words} == {(0, 0, 1.)}
+
+
+def test_an_over_long_group_wraps_into_two_left_rows_instead_of_overflowing():
+    plans = compile_hush_treatments(analyze_captions([Caption(words("neural network changes everything"))]),
+                                    template())
+    rows = plans[0].resolved_lines
+    assert [(r.word_start, r.word_end) for r in rows] == [(0, 2), (2, 4)]
+    assert all(r.alignment == 'left' for r in rows)
+
+
+def test_each_new_word_flashes_then_cuts_back_to_its_tight_halo():
+    states = apply_glow_flash([_state([("What", 1.)], 1., 1.5), _state([("What", 1.), ("would", 1.4)], 1.5, 2.5)],
+                              StyleConfig(), 30)
+    assert states[0].start == 1. and states[-1].end == 2.5
+    assert all(a.end == b.start for a, b in zip(states, states[1:]))
+
+    def alpha_at(t, k):
+        return next(s.rendered_words[k].resolved_glow_alpha for s in states
+                    if s.start <= t < s.end and len(s.rendered_words) > k)
+
+    assert alpha_at(1., 0) == GLOW_FLASH_PEAK_ALPHA
+    falling = [alpha_at(1. + f / 30, 0) for f in range(8)]
+    assert falling == sorted(falling, reverse=True) and falling[-1] > GLOW_FLASH_END_ALPHA
+    assert alpha_at(1.31, 0) == GLOW_REST_ALPHA  # cut back after its last frame, not faded
+    # Only the new word flashes; the earlier one keeps its own course.
+    assert alpha_at(1.6, 0) == GLOW_REST_ALPHA and alpha_at(1.6, 1) > GLOW_FLASH_END_ALPHA
+
+
+def _glow_profile(alpha):
+    """Brightness 2/5/10/20 px above, below, left and right of "not" at the reference's 360p."""
+    import numpy as np
+    from PIL import Image
+    from magic_hour_subtitles.core.models import RenderedWord, SubtitleState
+    from magic_hour_subtitles._5_render.renderer import SubtitleRenderer
+    spec = template()
+    font = str(FONT_REGISTRY[spec.preset.primary_font].path)
+    style = StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC, font_path=font, font_size=99,
+                        primary_tracking_em=spec.preset.primary_tracking_em, white_glow_enabled=True,
+                        white_glow_alpha=spec.preset.glow_alpha, white_glow_blur_ratio=spec.preset.glow_blur_ratio,
+                        black_glow_enabled=False, shadow_alpha=0, outline_width=0, optical_core_glow_enabled=False)
+    image = np.asarray(SubtitleRenderer(VideoInfo(1920, 1080, 30, 2.), style).render(SubtitleState(
+        [RenderedWord("not", 960, 540, resolved_glow_alpha=alpha)], 0., 1.))).astype(np.uint8)
+    small = np.asarray(Image.fromarray(image, "RGBA").resize((640, 360), Image.LANCZOS)).astype(float)
+    over = 10 * (1 - small[..., 3] / 255) + small[..., 0] * small[..., 3] / 255
+    ys, xs = np.nonzero(over > 200)
+    cx, cy = (xs.min() + xs.max()) // 2, (ys.min() + ys.max()) // 2
+    d = (2, 5, 10, 20)
+    return ([over[ys.min() - k, cx - 6:cx + 6].mean() for k in d] + [over[ys.max() + k, cx - 6:cx + 6].mean() for k in d]
+            + [over[cy - 3:cy + 3, xs.min() - k].mean() for k in d] + [over[cy - 3:cy + 3, xs.max() + k].mean() for k in d])
+
+
+def test_glow_matches_the_reference_at_rest_and_through_the_flash():
+    """Measured on the reference's dark shot (0-2 s, background about 10):
+    above/below/left/right of "not" at 2/5/10/20 px."""
+    import numpy as np
+    first = [85, 74, 58, 37, 106, 91, 78, 51, 105, 90, 67, 42, 93, 78, 62, 36]
+    late = [70, 61, 47, 34, 87, 71, 62, 43, 84, 71, 55, 38, 75, 66, 56, 32]
+    settled = [16, 13, 13, 12, 15, 14, 11, 9, 19, 20, 16, 12, 15, 14, 11, 6]
+    half = GLOW_FLASH_PEAK_ALPHA - (GLOW_FLASH_PEAK_ALPHA - GLOW_FLASH_END_ALPHA) / 2
+    for alpha, want in ((GLOW_FLASH_PEAK_ALPHA, first), (half, late), (GLOW_REST_ALPHA, settled)):
+        got = np.array(_glow_profile(alpha))
+        assert np.sqrt(((got - np.array(want)) ** 2).mean()) <= 15, (alpha, got.round())
+
+
+
+def test_a_question_ending_wins_the_script_accent():
+    statement = [Caption(words("big dreams.", start=0.)), Caption(words("large numbers?", start=1.))]
+    assert list(select_script_blocks(analyze_captions(statement))) == [1]
+
+
+def test_trailing_stops_drop_but_question_marks_stay():
+    spec = template()
+    assert spec.preset.remove_trailing_punctuation
+    from magic_hour_subtitles._3_creative.typography.display_text import remove_trailing_punctuation
+    assert remove_trailing_punctuation("people.") == "people" and remove_trailing_punctuation("numbers?") == "numbers?"
+
+
+def test_no_block_is_set_in_capitals():
+    _, _, _, plans = fixture()
+    assert not any(r.uppercase for p in plans for r in p.resolved_word_styles)
+    assert not any(r == 'hush:caps-run' for p in plans for r in p.prominence_reasons)
+
+
+def test_unpunctuated_speech_still_gets_script_accents():
+    captions = [Caption(words("I believe", start=0.)), Caption(words("in manifestation", start=1.)),
+                Caption(words("so I", start=2.)), Caption(words("watched it", start=3.))]
+    assert select_script_blocks(analyze_captions(captions)) == {1: (1,)}
+
+
+def test_a_too_wide_script_accent_falls_back_to_the_body_face():
+    from magic_hour_subtitles._3_creative.style.hush_treatments import _without_script
+    captions = [Caption(words("I believe", start=0.)), Caption(words("in manifestation", start=1.))]
+    plans = compile_hush_treatments(analyze_captions(captions), template())
+    assert 'hush:script' in plans[1].prominence_reasons
+    plain = _without_script(plans[1])
+    assert 'hush:script-dropped' in plain.prominence_reasons and 'hush:script' not in plain.prominence_reasons
+    assert plain.primary_span == ()
+    assert all(r.font_path.endswith('Figtree-Medium.ttf') and r.scale == 1. for r in plain.resolved_word_styles)

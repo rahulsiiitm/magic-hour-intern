@@ -105,7 +105,7 @@ _SUPPORTED = {
 def _draws_highlight_face(spec: CaptionTemplateSpec) -> bool:
     """Whether the template draws its highlighted words in its preset's highlight face."""
     return (spec.kinetic_grammar or spec.isolated_word_grammar or spec.script_word_grammar
-            or spec.stressed_headline_grammar)
+            or spec.stressed_headline_grammar or spec.hush_grammar)
 
 
 def supported_overrides(spec: CaptionTemplateSpec) -> frozenset[str]:

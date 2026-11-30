@@ -42,6 +42,7 @@ class CaptionStylePresetName(str, Enum):
     SWATCH = "swatch"
     CARET = "caret"
     SPOTLIGHT = "spotlight"
+    HUSH = "hush"
 
 
 class AnimationPolicy(str, Enum):
@@ -479,6 +480,24 @@ CAPTION_STYLE_PRESETS[CaptionStylePresetName.SPOTLIGHT] = replace(
     primary_font="library_montserrat_static_montserrat_extrabold",
     hero_font="library_montserrat_static_montserrat_extrabold",
     hero_color="#FFFFFF", uppercase=True, primary_tracking_em=0.)
+
+# Hush: quiet, tightly tracked white Figtree Medium (Rahul's pick of about 45
+# open sans fonts compared against the reference at its own 33 px size: wide
+# round bowls, flat terminals, single-storey g) with a tight white halo and a
+# wide bloom flash per new word; Damion script
+# accents (style.hush_treatments). The bloom is the only support, stronger on
+# script accents.
+CAPTION_STYLE_PRESETS[CaptionStylePresetName.HUSH] = replace(
+    CAPTION_STYLE_PRESETS[CaptionStylePresetName.GLOW_SCRIPT],
+    name=CaptionStylePresetName.HUSH,
+    primary_font="library_figtree_figtree_medium",
+    hero_font="library_damion_damion_regular",
+    primary_tracking_em=-.06, hero_scale=1.25, remove_trailing_punctuation=True,
+    word_reveal_duration_ms=0, highlight_reveal_duration_ms=0,
+    shadow_alpha=0, shadow_offset_ratio=0., shadow_blur_ratio=0.,
+    glow_rgb=None, glow_enabled=True, glow_alpha=255, glow_highlight_alpha=255, glow_blur_ratio=.13,
+    haze_rgb=None, shadow_under_glow=False, authored_readability=True,
+)
 
 FONT_FAMILY_BY_KEY = {
     "akzidenz_grotesk_medium": "Akzidenz Grotesk",

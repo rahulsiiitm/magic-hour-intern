@@ -131,7 +131,7 @@ def test_placement_and_readability_are_settings_not_template_names():
 
 
 TEXT_GRAMMARS = ('kinetic_grammar', 'stressed_headline_grammar', 'isolated_word_grammar',
-                 'script_word_grammar', 'balanced_row_width_ratio', 'background_card')
+                 'script_word_grammar', 'hush_grammar', 'balanced_row_width_ratio', 'background_card')
 
 
 @pytest.mark.parametrize('template_id', sorted(TEMPLATE_CATALOG))

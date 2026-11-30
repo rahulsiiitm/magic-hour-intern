@@ -103,6 +103,17 @@ def apply_template_execution_settings(style, layout, template, video_info=None, 
             from .platform_presets import resolve_platform_safe_area
             area = resolve_platform_safe_area(platform, video_info.width, video_info.height)
             layout = replace(layout, margin_x=ceil(video_info.width * area.left))
+    if template.hush_grammar:
+        # The preset's white bloom is the only support (no dark haze; the
+        # bright-backdrop shadow adds one on bright frames); one left-aligned
+        # line, two rows only for a group over the character limit. The
+        # visual style plan re-enables the optical core glow for any style
+        # without a stroke, so its strength is zeroed: the reference has no
+        # dark edge at all.
+        style = _clean_sealed_type(style, numeric_font_path=style.font_path,
+                                   resolved_font_tracking=True, black_glow_enabled=False,
+                                   optical_core_glow_alpha=0)
+        layout = replace(layout, max_lines=2)
     if template.script_word_grammar:
         # The preset's black glow is the only support.
         style = _clean_sealed_type(style, numeric_font_path=style.font_path,
@@ -144,6 +155,13 @@ def adapt_template_plans(plans, template, word_prominence=None, *, style=None, l
                                video_info.duration if video_info is not None else float("inf"))
         return compile_script_word_treatments(held, template, word_prominence or (), style=style,
                                               layout=layout, video_info=video_info)
+    if template.hush_grammar:
+        if plans and all(any(r.startswith("hush:") for r in p.prominence_reasons) for p in plans):
+            return list(plans)
+        from .hush_treatments import compile_hush_treatments
+        held = hold_until_next(list(plans), template.hold_gap_seconds or 0.,
+                               video_info.duration if video_info is not None else float("inf"))
+        return compile_hush_treatments(held, template, word_prominence or ())
     if template.emphasis_threshold is None:
         return list(plans)
     if template.acoustic_phrase_stress:
@@ -265,4 +283,7 @@ def landscape_face_side_planner(template):
     if template.script_word_grammar:
         from .script_word_treatments import plan_script_word_face_side
         return plan_script_word_face_side
+    if template.hush_grammar:
+        from .hush_treatments import plan_hush_face_side
+        return plan_hush_face_side
     raise ValueError(f"{template.template_id} has no landscape face-side planner")
