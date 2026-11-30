@@ -129,6 +129,11 @@ thresholds were set on those same clips, not on independent data.
 Unpunctuated lyric transcripts, whose only structure is a capital at each line
 start, get a full stop at every line end before sentence casing
 (`transcript_normalizer.punctuate_lyric_lines`); punctuated speech is unchanged.
+Both lyric punctuation and sentence casing (`normalize_sentence_case`: "I" and
+sentence starts) run in `pipeline._capitalize_opening_word`, after the speech
+plan is built and cached. The speech plan therefore keeps the decoder's case
+and marks ("i", "and" after a full stop, unpunctuated lyrics); compare caption
+words, not speech-plan words, with a rendered plan.
 A transcript is lyrics (`is_lyric_transcript`) when almost nothing is
 punctuated, or when a few marks (chant commas, a hallucinated "We'll be right
 back.") sit among at least 3 unpunctuated lines opened by an everyday word
@@ -181,7 +186,12 @@ retain recovery authority, with one exception: a recovery word under .8
 confidence that stands one-for-one where the primary and VAD decodes both hear
 another word at .9 or more gives way to that word
 (`canonical_speech._restore_agreed_substitutions`; "Bye-bye." had replaced
-"further." at the end of a 30 s block on a vlog). Recovered words that are the primary's word at the same occurrence (350 ms)
+"further." at the end of a 30 s block on a vlog). A run of two or more such
+recovery words gives way the same way when the primary reads it with the same
+number of words, starting and ending within 350 ms
+(`RUN_EDGE_TOLERANCE_SECONDS`), and every word in it meets those confidences
+("I mix" for "I'm excited" on a cooking video, where the merge then also kept
+"excited" beside "mix"). The word count never changes. Recovered words that are the primary's word at the same occurrence (350 ms)
 keep the primary's punctuation and case. If the VAD decode heard such a word
 there too, its confidence is at least the lower of those two views, so recovery
 doubt alone cannot delete it (the "I" of "Can I lie?"). English transcription without a caller

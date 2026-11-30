@@ -7,6 +7,7 @@ import json
 import math
 import warnings
 from dataclasses import dataclass, replace
+from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Callable
 
@@ -244,6 +245,10 @@ def _in_omission(word: Word, heard: list[Word]) -> bool:
 # it; an unsure agreement leaves the recovery its authority.
 AGREED_CONFIDENCE = .9
 RECOVERY_DOUBT_CONFIDENCE = .8
+# A run of words the recovery decode reads differently ("I mix" for "I'm
+# excited") must start and end within this of the primary run it gives way to,
+# the decoder timing tolerance used for the same occurrence elsewhere.
+RUN_EDGE_TOLERANCE_SECONDS = .35
 
 
 def _same_slot(a: Word, b: Word) -> bool:
@@ -254,14 +259,29 @@ def _same_slot(a: Word, b: Word) -> bool:
 
 def _restore_agreed_substitutions(primary: list[Word], corroboration: list[Word],
                                   recovery: list[Word]) -> list[Word]:
-    """``recovery`` with its doubtful one-for-one substitutions undone.
+    """``recovery`` with its doubtful substitutions undone.
 
-    Only a single recovery word standing where a single primary word stands is
-    replaced, so the recovery decode's own phrasing is never re-split. An
-    unpunctuated replacement keeps the recovery word's sentence end, which
-    caption grouping relies on.
+    A single recovery word standing where a single primary word stands is
+    replaced. So is a run of consecutive recovery words that the primary
+    decode reads differently with the same number of words over the same
+    stretch ("I mix" for "I'm excited" at the end of a 30 s block): every
+    recovery word in it must be doubtful and every primary word agreed. The
+    word count never changes, so the recovery decode's own phrasing is never
+    re-split. An unpunctuated replacement keeps the recovery word's sentence
+    end, which caption grouping relies on.
     """
     token = lambda w: ''.join(c.lower() for c in w.text if c.isalnum())
+
+    def agreed_elsewhere(agreed: Word, word: Word) -> bool:
+        return (token(agreed) != token(word) and agreed.confidence >= AGREED_CONFIDENCE
+                and any(token(c) == token(agreed) and abs(c.start - agreed.start) <= .35
+                        and c.confidence >= AGREED_CONFIDENCE for c in corroboration)
+                and not any(token(r) == token(agreed) and abs(r.start - agreed.start) <= .6 for r in recovery))
+
+    def restored(agreed: Word, word: Word) -> Word:
+        stop = word.text[-1] if word.text[-1] in ".?!" and agreed.text[-1].isalnum() else ""
+        return replace(agreed, text=agreed.text + stop)
+
     result = list(recovery)
     for index, word in enumerate(recovery):
         if word.confidence >= RECOVERY_DOUBT_CONFIDENCE:
@@ -269,13 +289,18 @@ def _restore_agreed_substitutions(primary: list[Word], corroboration: list[Word]
         rivals = [p for p in primary if _same_slot(p, word)]
         if len(rivals) != 1 or sum(_same_slot(rivals[0], r) for r in recovery) != 1:
             continue
-        agreed = rivals[0]
-        if (token(agreed) != token(word) and agreed.confidence >= AGREED_CONFIDENCE
-                and any(token(c) == token(agreed) and abs(c.start - agreed.start) <= .35
-                        and c.confidence >= AGREED_CONFIDENCE for c in corroboration)
-                and not any(token(r) == token(agreed) and abs(r.start - agreed.start) <= .6 for r in recovery)):
-            stop = word.text[-1] if word.text[-1] in ".?!" and agreed.text[-1].isalnum() else ""
-            result[index] = replace(agreed, text=agreed.text + stop)
+        if agreed_elsewhere(rivals[0], word):
+            result[index] = restored(rivals[0], word)
+    blocks = SequenceMatcher(None, [token(w) for w in result], [token(p) for p in primary], autojunk=False)
+    for tag, low, high, primary_low, primary_high in blocks.get_opcodes():
+        run, rivals = result[low:high], primary[primary_low:primary_high]
+        if (tag != "replace" or len(run) < 2 or len(run) != len(rivals)
+                or abs(run[0].start - rivals[0].start) > RUN_EDGE_TOLERANCE_SECONDS
+                or abs(run[-1].end - rivals[-1].end) > RUN_EDGE_TOLERANCE_SECONDS):
+            continue
+        if (all(word.confidence < RECOVERY_DOUBT_CONFIDENCE for word in run)
+                and all(agreed_elsewhere(agreed, word) for agreed, word in zip(rivals, run))):
+            result[low:high] = [restored(agreed, word) for agreed, word in zip(rivals, run)]
     return result
 
 
@@ -304,9 +329,9 @@ def _merge_recovery_words(primary: list[Word], corroboration: list[Word],
     recovery placed just beside it is not repeated. When both views are sure of
     that word, a recovery word that merely clips its edge does not hide it
     ("in human" between a stretched "revolution" and "history").
-    One exception to that authority: a doubtful recovery word standing where
-    the primary and VAD decodes confidently agree on another word gives way to
-    it (``_restore_agreed_substitutions``).
+    One exception to that authority: a doubtful recovery word, or an equal run
+    of them, standing where the primary and VAD decodes confidently agree on
+    other words gives way to them (``_restore_agreed_substitutions``).
     A recovered word that is the primary's word at the same occurrence keeps
     the primary's punctuation and case: the recovery decode is unpunctuated,
     and sentence and clause boundaries drive caption grouping. If the VAD decode
