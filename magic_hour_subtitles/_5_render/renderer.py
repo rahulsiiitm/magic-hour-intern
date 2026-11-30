@@ -59,6 +59,11 @@ def _cutout_font(key: str, size: int) -> ImageFont.FreeTypeFont:
 # outlines straight to within this many em, strokes thinned this many em a
 # side so counters stay open after the straight cuts.
 TAPE_CUT_EM = .035
+# Wide bloom (a word glow alpha above 255): the glyphs blurred by this many em
+# of the font size, at gain (alpha - 255) / WIDE_BLOOM_GAIN_UNIT, over the
+# full-strength tight glow. Fitted to the Hush reference's flash frames.
+WIDE_BLOOM_BLUR_EM = .7
+WIDE_BLOOM_GAIN_UNIT = 145.
 TAPE_THIN_EM = .014
 
 class SubtitleRenderer:
@@ -340,7 +345,9 @@ class SubtitleRenderer:
             glow_draw = ImageDraw.Draw(glow)
             for word, run, x, y in runs:
                 if getattr(word, "resolved_glow_alpha", None) is not None:
-                    alpha = word.resolved_glow_alpha
+                    # Above 255 the tight glow is full strength and the wide
+                    # bloom below adds the flash.
+                    alpha = min(255, word.resolved_glow_alpha)
                 elif word.font_role in (FontRole.HIGHLIGHT, FontRole.NUMERIC):
                     alpha = self.style.white_glow_highlight_alpha
                 else:
@@ -353,6 +360,34 @@ class SubtitleRenderer:
             glow_blur = max(1.0, round(self.style.font_size * self.style.white_glow_blur_ratio, 2))
             glow = glow.filter(ImageFilter.GaussianBlur(glow_blur))
             img.alpha_composite(glow, (left, top))
+            # A per-word alpha above 255 asks for a wide bloom: the glyphs
+            # blurred by WIDE_BLOOM_BLUR_EM of the font size on their own
+            # full-frame canvas (not bounded by the layout padding), at gain
+            # (alpha - 255) / WIDE_BLOOM_GAIN_UNIT, clipped.
+            wide = [(word, run, x, y) for word, run, x, y in runs
+                    if (getattr(word, "resolved_glow_alpha", None) or 0) > 255]
+            if wide:
+                sigma = self.style.font_size * WIDE_BLOOM_BLUR_EM
+                reach = ceil(3 * sigma)
+                haze = np.zeros((img.height, img.width), dtype=np.float32)
+                for word, run, x, y in wide:
+                    x0 = max(0, floor(x + run.bbox[0]) - reach)
+                    y0 = max(0, floor(y + run.bbox[1]) - reach)
+                    x1 = min(img.width, ceil(x + run.bbox[2]) + reach)
+                    y1 = min(img.height, ceil(y + run.bbox[3]) + reach)
+                    if x1 <= x0 or y1 <= y0:
+                        continue
+                    mask = Image.new("RGBA", (x1 - x0, y1 - y0))
+                    run.draw(ImageDraw.Draw(mask), (x - x0, y - y0), (255, 255, 255, 255))
+                    blurred = np.asarray(mask.getchannel("A").filter(ImageFilter.GaussianBlur(sigma)),
+                                         dtype=np.float32)
+                    gain = (word.resolved_glow_alpha - 255) / WIDE_BLOOM_GAIN_UNIT * word.opacity
+                    region = haze[y0:y1, x0:x1]
+                    np.maximum(region, np.minimum(255., blurred * gain), out=region)
+                bloom = np.zeros((img.height, img.width, 4), dtype=np.uint8)
+                bloom[..., :3] = self.style.white_glow_color
+                bloom[..., 3] = haze.round().astype(np.uint8)
+                img.alpha_composite(Image.fromarray(bloom, "RGBA"))
 
         # Centered black glow: explicitly configured from Layer 3 styling directives
         def black_glow():
