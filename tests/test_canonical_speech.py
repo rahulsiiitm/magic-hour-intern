@@ -878,6 +878,35 @@ def test_a_doubtful_recovery_word_gives_way_to_a_confident_agreement():
     assert merged(third=split) == ['step', 'Bye', 'bye.', 'and']
 
 
+def test_a_doubtful_recovery_run_gives_way_to_an_agreed_run_of_the_same_length():
+    # A cooking video at the end of a 30 s block: both other decodes heard
+    # "I'm excited to make", the recovery "I mix to make", and the merge then
+    # also kept "excited" beside "mix".
+    def words(*rows):
+        return [_word(t, a, b, confidence=c) for t, a, b, c in rows]
+
+    primary = words(('reason', 149.04, 149.34, 1.), ("I'm", 149.34, 149.84, .99),
+                    ('excited', 149.84, 150.1, .99), ('to', 150.1, 150.22, 1.))
+    vad = words(('reason', 149.04, 149.34, 1.), ("I'm", 149.34, 149.86, .98),
+                ('excited', 149.86, 150.1, .99), ('to', 150.1, 150.24, .99))
+    recovery = words(('reason', 149.04, 149.4, 1.), ('I', 149.4, 149.76, .57),
+                     ('mix', 149.76, 149.9, .67), ('to', 150., 150.2, .91))
+
+    def merged(first=primary, second=vad, third=recovery):
+        return [w.text for w in _merge_recovery_words(first, second, third, windows=((120., 150.),))]
+
+    assert merged() == ['reason', "I'm", 'excited', 'to']
+    # A sure recovery word in the run, an unsure or missing agreement, or a
+    # different word count leaves the recovery its authority.
+    sure = [*recovery[:2], replace(recovery[2], confidence=.85), recovery[3]]
+    assert 'mix' in merged(third=sure)
+    unsure = [*vad[:2], replace(vad[2], confidence=.6), vad[3]]
+    assert 'mix' in merged(second=unsure)
+    assert 'mix' in merged(second=[])
+    three = [*recovery[:2], *words(('mix', 149.76, 149.84, .6), ('it', 149.84, 149.9, .6)), recovery[3]]
+    assert 'mix' in merged(third=three)
+
+
 def _heard(text, start, end, confidence):
     return Word(text, start, end, confidence=confidence, asr_start=start, asr_end=end)
 
