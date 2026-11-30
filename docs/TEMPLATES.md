@@ -56,24 +56,24 @@ took Sara's colors by setting `scene_accent=True, character_colors=True`.
 
 | Concern | Setting | Owner module | Used by |
 |---|---|---|---|
-| Character/scene accent color | `scene_accent`, `character_colors`, `scene_accent_band`, `scene_accent_variety` (Sara), `scene_accent_shot_colors` (off for Redline) | `palette/scene_accent.py`, `palette/character_colors.py` | Sara, Pastor, Redline, Caret (scene colours only) |
+| Character/scene accent color | `scene_accent`, `character_colors`, `scene_accent_band`, `scene_accent_variety` (Sara, Caret), `scene_accent_shot_colors` (off for Redline) | `palette/scene_accent.py`, `palette/character_colors.py` | Sara, Pastor, Redline, Spotlight, Caret (scene colours only) |
 | Accent by spoken stress | `acoustic_phrase_stress` | `semantics/acoustic_phrase_stress.py` | Redline, Pastor |
-| Face-side placement | `face_side_placement`, `portrait_person_rescue` | `placement/placement.py` ([placement settings](PLACEMENT.md#template-placement-settings)) | Redline, Sara, Swatch (rescue also Glow Script) |
-| Reading line | `reading_line_placement`, `reading_line_anchor`, `hold_position_per_shot`, `hold_position_across_cuts`, `reading_line_bottom_inset`, `focus_placement`, `person_head_avoidance`, `portrait_full_safe_width` | `placement/placement.py`, `style/template_adaptation.py` | Sara Classic, Ezra, Glow Script, Pastor |
+| Face-side placement | `face_side_placement`, `portrait_person_rescue` | `placement/placement.py` ([placement settings](PLACEMENT.md#template-placement-settings)) | Redline, Sara, Swatch, Caret, Spotlight (rescue also Glow Script) |
+| Reading line | `reading_line_placement`, `reading_line_anchor`, `hold_position_per_shot`, `hold_position_across_cuts`, `reading_line_bottom_inset`, `focus_placement`, `person_head_avoidance`, `portrait_full_safe_width` | `placement/placement.py`, `style/template_adaptation.py` | Sara Classic, Spotlight Classic, Ezra, Glow Script, Pastor, Overdrive, behind-the-person templates (Billboard, Skyline, Horizon, Eclipse) |
 | Grammar composition beside the speaker | `landscape_face_side`, `portrait_face_side` | `style/template_adaptation.py` | Ezra, Glow Script, Pastor (portrait too: Glow Script) |
 | Behind-subject | `behind_subject_hero_only` | `placement/occlusion_policy.py` | Redline |
 | Final fit keeps authored word sizes | `sealed_word_sizes` | `planning/creative_plan_compiler.py` | Ezra, Pastor |
-| Bright-background shadow | `bright_backdrop_shadow` | `style/readability.py` | Sara, Ezra, Glow Script, Pastor, Caret |
-| Readability device | preset `large_display`, `no_edge_stroke`, `authored_readability` | `style/visual_style_plan.py` | Redline/Pastor; Sara; Sara/Glow Script/Ezra |
-| Keyframe motion | `keyframe_motion`, `mirror_entrance_beside_face` | `motion/keyframe_motion.py` | Ezra, Pastor (mirrored: Ezra) |
+| Bright-background shadow | `bright_backdrop_shadow` | `style/readability.py` | Sara, Ezra, Glow Script, Pastor, Caret, Spotlight |
+| Readability device | preset `large_display`, `no_edge_stroke`, `authored_readability` | `style/visual_style_plan.py` | Redline/Pastor; Sara/Overdrive/Swatch; Sara/Glow Script/Ezra/Overdrive/Swatch |
+| Keyframe motion | `keyframe_motion`, `mirror_entrance_beside_face` | `motion/keyframe_motion.py` | Ezra, Pastor (mirrored: Ezra; `ezra_entrance` fades in place, so the mirror has no travel to flip) |
 | Cut-out letters | `StyleConfig.cutout_letters` (`CutoutLetters`: faces, papers, tilt, sizes) | `_5_render/renderer.py` | Swatch |
 | Tape glyphs, grained tags, Title Case, centred rows | preset `glyph_tape`, `decoration_grain`, `title_case`; composition `center_rows` | `_5_render/renderer.py`, `typography/display_text.py`, `_4_layout/caption_geometry.py` | Swatch |
-| Text grammar (one per template) | `kinetic_grammar`, `stressed_headline_grammar`, `isolated_word_grammar`, `script_word_grammar`, `balanced_row_width_ratio`, `background_card` | `style/*_treatments.py` | Redline, Pastor, Ezra, Glow Script, Sara, behind-the-person experiments |
+| Text grammar (one per template) | `kinetic_grammar`, `stressed_headline_grammar`, `isolated_word_grammar`, `script_word_grammar`, `balanced_row_width_ratio`, `background_card` | `style/*_treatments.py` | Redline, Pastor, Ezra, Glow Script; balanced rows: Sara, Swatch, Caret, Spotlight; background cards: Billboard, Skyline, Horizon, Eclipse, Overdrive |
 
 A text grammar defines a template's look. Placement, color and readability
 settings combine freely with any grammar.
 
-**Bright-background shadow.** Sara, Glow Script, Ezra, Pastor and Caret keep their
+**Bright-background shadow.** Sara, Glow Script, Ezra, Pastor, Caret and Spotlight keep their
 authored look except where a caption block sits on bright pixels (median
 gray-map luma under its words of 140 or more in any sampled frame, such as a
 whiteboard). That whole block then gets a black centred glow, a tight dark core
@@ -299,8 +299,8 @@ an oversized neighbour does not force fitting captions below the face. A
 fallback block is refitted for the band from its authored sizes rather than
 keeping a size shrunk for the pocket, so a punch word
 never lands below its support size. Each fallback records why in
-its sealed reasons (`redline:side-rejected:` no-confident-face, pocket-too-small,
-face-overlap, outside-safe-area or occupancy). No grid or additional object model is used. Unsatisfiable placement exports
+its sealed reasons (`redline:side-rejected:` followed by `no-confident-face`,
+`ambiguous-speaker` or `pocket-too-small`). No grid or additional object model is used. Unsatisfiable placement exports
 through the held lower-center fallback and records the reason as degraded.
 Revision 10 (`face_clear_recovery`): when that fallback would cover a face, the
 block takes the clear spot nearest the speaker's lip line anywhere in the safe
@@ -629,7 +629,7 @@ carries it (`final_check`, `text_backdrop_luma`). Color is constant within a
 block.
 The color pass preserves body text, fonts, scale, rows, timing and motion;
 the earlier voice pass can split blocks at speaker turns. Each block's accent, voice, character,
-source (`character`, `character_canonical`, `character_pixels`, `background`,
+source (`character`, `character_skin`, `character_canonical`, `character_pixels`, `background`,
 `subject`, `scene`, `variety`, `fallback`) and reason is recorded under `scene_accent`, each
 character's evidence under `characters` and the voice clustering under
 `speaker_voices`, in the
@@ -929,11 +929,7 @@ frame-matched reference recreation.
   (founder 2026-10-31: support too small and
   Montserrat SemiBold hard to read; Rahul chose Outfit Bold over Montserrat
   SemiBold/Bold, Inter Bold and League Spartan Bold on `asus_product_tech`).
-  Landscape keeps 7.5%: its headline spans only 50% of the width, and larger
-  support dropped it under twice the support (two of 24 window headlines
-  demoted). In portrait a long width-fitted headline ("girlfriend") is now
-  about 1.1-1.4x the support,
-  lower case
+  Support is lower case
   (display only, via `ResolvedWordStyle.lowercase`, preserving the pronoun `I`
   and its contractions). Brands, acronyms and product codes ("ASUS", "RTX",
   "386H", "iPhone") and mid-sentence capitals ("Intel") keep their transcript
@@ -1090,8 +1086,9 @@ preset name is not identified). Owner module:
   otherwise the shot stays degraded. A long line beside a full-height credit
   list does not fit at body size and stays over it.
 - Motion: body and script words fade in over 70 ms at their spoken onsets
-  The whole line clears at the
-  next block.
+  (the template's motion plan, `TEMPLATE_CATALOG["glow_script"].motion`, sets
+  this and takes precedence over the preset's `word_reveal_duration_ms`). The
+  whole line clears at the next block.
 
 Deviations from the reference, all deliberate: landscape lines sit beside the
 face; the script word is rarer and keeps clear air; the line is laid out at its
@@ -1624,12 +1621,12 @@ block stays an ordinary caption.
 `motion/keyframe_motion.py` describes motion as data: easing, keyframe tracks
 on caption, line or word scope, speech-clock anchors, recipes ported from the
 tscaps animation library, and presets (`kinetic_punch`, `soft_editorial`,
-`line_rise_typewriter`). `_4_layout/keyframe_sampling.py` samples a preset on
+`line_rise_typewriter`, `ezra_entrance`, `pastor_fade`). `_4_layout/keyframe_sampling.py` samples a preset on
 the compositor's overlay clock (`compositor.overlay_frame_clock`) into
 frame-aligned states that keep the layout's geometry and word onsets.
 
 A template opts in with `CaptionTemplateSpec.keyframe_motion`. Only the
-templates `ezra` and `pastor` do; every other template keeps its
+templates `ezra` (`ezra_entrance`) and `pastor` (`pastor_fade`) do; every other template keeps its
 layout reveal and exports bit-identically. For that template the pipeline
 reserves the preset's motion extent in face-side placement, re-animates the
 layout states before contrast/readability approval, and saves
@@ -1643,5 +1640,4 @@ last word (`last_word`/`non_last_word`) and may apply only to breathing points
 (first caption, or after a 1 s speech gap) or only to ordinary captions
 (`KeyframeTrack.when`); exclusive tracks are checked separately.
 
-Exit condition: promote into a launch template revision after the
-template-window benchmark and a human review pass; otherwise delete the entry.
+Status: in production; the final templates `ezra` and `pastor` use it.

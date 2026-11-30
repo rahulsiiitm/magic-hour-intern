@@ -228,8 +228,9 @@ render).
   remain authoritative; caption wrapping alone never starts a new sentence.
 - **Template:** `caption_style_preset` takes a template id from
   `magic_hour_subtitles/_3_creative/style/template_registry.py:MANUAL_TEMPLATE_IDS`
-  (catalog and status in [TEMPLATES.md](TEMPLATES.md)). Sara currently seals
-  template revision 5; its color attribution was accepted on 2026-10-29. Existing plans retain their sealed revision.
+  (catalog and status in [TEMPLATES.md](TEMPLATES.md)). Each template seals
+  its current revision (`revision` in `api.template_catalog()`); Sara's color
+  attribution was accepted on 2026-10-29 at revision 5. Existing plans retain their sealed revision.
   Billboard (both looks), Skyline, Horizon and Eclipse draw type behind people, so a
   worker offering them needs the `person-matte` extra and the local SAM 2.1 and BiRefNet weights;
   without them the export fails. Expect them to take several times longer than the other templates.
@@ -552,9 +553,8 @@ These need HQ's code before an adapter is written; nothing here is implemented.
    limits and cancellation; HQ still needs to choose its job timeout, worker
    concurrency per GPU and retry policy.
 6. **Template exposure.** HQ chooses which templates to expose. Base designs
-   are accepted, including Sara's colour attribution (revision 5). Awaiting
-   founder review: Spotlight revision 2, Redline revision 9 (character colours
-   only) and Billboard revision 5 (no wipe on the `classic` look).
+   are accepted, including Sara's colour attribution. Each template's current
+   revision is in `api.template_catalog()`.
    Overdrive needs a Druk Wide licence (Commercial Type) before an installed
    wheel can offer it (a checkout carries the font). Commercial Type's EULA
    names no server or video licence and bars use with AI services, so ask

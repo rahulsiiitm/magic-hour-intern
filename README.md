@@ -281,7 +281,7 @@ Ownership, execution order and replay are in [architecture](docs/ARCHITECTURE.md
 ## Verification
 
 ```bash
-python -m pytest -q                                                       # 2,051 tests, no GPU or model downloads
+python -m pytest -q                                                       # no GPU or model downloads
 python -m scripts.diagnostics.verify_worker_renders --video clip.mp4     # GPU acceptance
 ```
 

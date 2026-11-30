@@ -75,7 +75,7 @@ sheets and `validation.json`.
 
 ## Licenses and packaging
 
-Chewy and Permanent Marker carry Apache 2.0 licenses. Two faces are proprietary:
+Permanent Marker carries an Apache 2.0 license. Two faces are proprietary:
 Helvetica Now Display ExtraBold (Monotype; the owner confirmed bundling and
 server-side rendering under their Monotype agreement) and Druk Wide Medium
 (Commercial Type; Overdrive; license **pending**). The remaining faces carry
