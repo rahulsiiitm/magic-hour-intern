@@ -448,6 +448,20 @@
       "sha256": "a293f0edf412d2f530b4645b05e61dbaa024ec17953ec6fe0ff3d370ef622886"
     },
     {
+      "key": "library_damion_damion_regular",
+      "path": "Damion/Damion-Regular.ttf",
+      "family": "Damion",
+      "display_name": "Damion Regular",
+      "weight": 400,
+      "italic": false,
+      "axes": [],
+      "glyph_count": 366,
+      "license": "OFL-1.1",
+      "license_file": "Damion/OFL.txt",
+      "source": "http://sansoxygen.com/",
+      "sha256": "a51fd6c3c517feb9924b98139c2e902a7317caee52c22a2ec9682973969562bf"
+    },
+    {
       "key": "library_dancing_script_dancingscript_variablefont_wght",
       "path": "Dancing_Script/DancingScript-VariableFont_wght.ttf",
       "family": "Dancing Script",
@@ -565,6 +579,20 @@
       "license_file": "Druk_Wide/LICENSE.txt",
       "source": "User-supplied web font (license pending); Commercial Type.",
       "sha256": "9d00be8d80a1b22714f804ca15f09cb1a9b849f449d4f8b6d302d658ecc1205c"
+    },
+    {
+      "key": "library_figtree_figtree_medium",
+      "path": "Figtree/Figtree-Medium.ttf",
+      "family": "Figtree",
+      "display_name": "Figtree Medium",
+      "weight": 500,
+      "italic": false,
+      "axes": [],
+      "glyph_count": 391,
+      "license": "OFL-1.1",
+      "license_file": "Figtree/OFL.txt",
+      "source": "https://erikdkennedy.com/",
+      "sha256": "7867562295cd4d1842a8580a6e26bb20db8a39bbfeede6ff7fc3c903bc4ea748"
     },
     {
       "key": "library_fraunces_fraunces_italic_variablefont_soft_wonk_opsz_wght",
