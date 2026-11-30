@@ -1,13 +1,13 @@
 <h1 align="center">Magic Hour Captions</h1>
 
 <p align="center">
-  <strong>A local caption engine: word-timed speech, visual understanding and twelve designed caption templates, rendered deterministically to H.264.</strong>
+  <strong>A local caption engine: word-timed speech, visual understanding and thirteen designed caption templates, rendered deterministically to H.264.</strong>
 </p>
 
 <p align="center">
   <a href="pyproject.toml"><img src="https://img.shields.io/badge/Python-3.10%2B-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.10+" /></a>
   <a href="docs/INTEGRATION.md"><img src="https://img.shields.io/badge/API-JSON%20v1-0A7B83?style=for-the-badge" alt="JSON API v1" /></a>
-  <a href="docs/TEMPLATES.md"><img src="https://img.shields.io/badge/Templates-12%20Final-7C3AED?style=for-the-badge" alt="Twelve final templates" /></a>
+  <a href="docs/TEMPLATES.md"><img src="https://img.shields.io/badge/Templates-13%20Final-7C3AED?style=for-the-badge" alt="Thirteen final templates" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-555555?style=for-the-badge" alt="MIT license" /></a>
 </p>
 
@@ -30,7 +30,7 @@ export (plus an optional SRT). It runs speech recognition and alignment
 locally, finds faces, people and on-screen text, picks emphasis and placement,
 and seals every decision into a **CreativePlan** that replays without any model.
 
-- **Twelve final templates and two drafts**, each with its own typography,
+- **Thirteen final templates and one draft**, each with its own typography,
   colour, placement and motion. No language model designs captions.
 - **User customization**: looks, fonts, text, highlight and border colours,
   and TikTok, Reels or Shorts safe areas. Each template allows only the
@@ -56,11 +56,11 @@ API, with each template's default settings.
 | ![Horizon](docs/images/template_horizon.jpg)<br>**Horizon** `horizon`: big Gloock words hanging from the picture's top edge | ![Swatch](docs/images/template_swatch.jpg)<br>**Swatch** `swatch`: big ransom-note letters cut from magazine pages |
 | ![Caret](docs/images/template_caret.jpg)<br>**Caret** `caret`: Bricolage Grotesque typing on letter by letter beside the face | ![Spotlight](docs/images/template_spotlight.jpg)<br>**Spotlight** `spotlight`: karaoke capitals with a pill behind the spoken word |
 | ![Eclipse](docs/images/template_eclipse.jpg)<br>**Eclipse** `eclipse` (draft): punch lines in huge capitals behind the head | ![Normal](docs/images/template_normal-subtitle.jpg)<br>**Normal** `normal-subtitle`: conventional safe-area subtitles |
-| **Hush** `hush` (draft): quiet glowing groups beside the face with handwritten key words | |
+| **Hush** `hush`: quiet glowing groups beside the face with handwritten key words | |
 
 | Template | Looks | User controls | Person cut-out |
 |---|---|---|---|
-| Redline, Ezra, Glow Script, Pastor, Hush (draft) | — | font, highlight font, text, highlight, border | — |
+| Redline, Ezra, Glow Script, Pastor, Hush | — | font, highlight font, text, highlight, border | — |
 | Sara, Caret, Spotlight | — | font, text, highlight, border | — |
 | Overdrive | — | font, highlight font | — |
 | Billboard | `one-word` (default), `classic` | font, text, card colour | yes |

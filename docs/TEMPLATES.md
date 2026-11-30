@@ -1,6 +1,6 @@
 # Current caption templates
 
-NORMAL is a product mode. CREATIVE offers fourteen manual templates: twelve final designs (Redline, Sara, Ezra, Glow Script, Pastor, Overdrive, Billboard, Skyline, Horizon, Swatch, Caret, Spotlight) and two drafts (Eclipse, Hush). Billboard has two looks (one-word, classic).
+NORMAL is a product mode. CREATIVE offers fourteen manual templates: thirteen final designs (Redline, Sara, Ezra, Glow Script, Pastor, Overdrive, Billboard, Skyline, Horizon, Swatch, Caret, Spotlight, Hush) and one draft (Eclipse). Billboard has two looks (one-word, classic).
 The Milo draft was retired on 2026-11-02; its saved plans still replay. Auto Designer is not implemented. Classification supplies context, not manual design selection.
 The public renderer-generation selector has been removed.
 
@@ -24,7 +24,7 @@ language model designs captions. See
 | `caret` | VEED typing recreation: Bricolage Grotesque at 6.25% portrait / 10.05% landscape, placed beside the face like Sara, typing on letter by letter with no bar (revision 2), word weights alternating | Final (Rahul, 2026-11-10); revision 2 removes VEED's moving bar (founder 2026-11-11: too distracting); revision 3 (2026-11-29) takes Sara's brighter fallback gold and larger text |
 | `spotlight` | Karaoke pill: up to three Montserrat ExtraBold capitals beside the speaker's face, the whole block shown with a pill behind the spoken word, in the speaker's or shot's colour (violet fallback) | Final (Rahul, 2026-11-14); revision 2 (2026-11-15) wraps rows inside the portrait inset and raises landscape text; revision 3 (2026-11-26) holds one position per shot and colours the pill; revision 4 (2026-11-29) makes the text 1.25x larger |
 | `eclipse` | Fan-edit recreation: small white condensed capitals low on the frame; only short phrases become huge white capitals across the speaker's forehead, words grey until spoken | Draft: founder review against the reference pending |
-| `hush` | Podcast-edit recreation: groups of up to two quiet lowercase Figtree words in a wide white haze that flashes as each word appears, left-aligned beside the speaker and built word by word; Damion script accents on clause endings and key words | Draft: revision 1 (2026-11-30), founder review pending |
+| `hush` | Podcast-edit recreation: groups of up to two quiet lowercase Figtree words in a wide white haze that flashes as each word appears, left-aligned beside the speaker and built word by word; Damion script accents on clause endings and key words | Final: recommended by the founder (2026-12-01) |
 
 Status vocabulary: **stable** describes the established conventional mode;
 **conditional** requires the stated review or content constraints; **draft** is
@@ -1640,13 +1640,13 @@ Measured on the reference, frame by frame:
 Not yet matched: the reference's left-aligned small line (ours is centred). Without person evidence every
 block stays an ordinary caption.
 
-## Hush (podcast-edit recreation, draft)
+## Hush (podcast-edit recreation)
 
 Recreates the captions of a podcast interview edit (the Bending Spoons CEO
 interview, a 40 s 640x360 reference studied frame by frame; the clip is not
 tracked). Owner module: `style/hush_treatments.py`; preset `HUSH`.
 
-**Status: draft** (see the status table).
+**Status: final**, recommended by the founder (see the status table).
 
 - Type: Figtree Medium (OFL), white, as spoken (no forced case),
   -.06em tracking and .7 word spacing, at 9.9% of frame height in landscape

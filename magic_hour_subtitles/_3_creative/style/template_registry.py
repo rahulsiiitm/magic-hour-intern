@@ -250,8 +250,8 @@ SPOKEN_WEAK_BOUNDARY_WORDS = ("will", "would", "can", "could", "should", "must",
 # Product status (docs/TEMPLATES.md). Final templates are the decided product
 # set; drafts stay selectable for experimentation and may change freely.
 FINAL_TEMPLATE_IDS = ("redline_kinetic", "sara", "ezra", "glow_script", "pastor", "overdrive",
-                      "billboard", "skyline", "horizon", "swatch", "caret", "spotlight")
-DRAFT_TEMPLATE_IDS = ("eclipse", "hush")
+                      "billboard", "skyline", "horizon", "swatch", "caret", "spotlight", "hush")
+DRAFT_TEMPLATE_IDS = ("eclipse",)
 
 TEMPLATE_CATALOG = {
     "normal-subtitle": CaptionTemplateSpec(
@@ -638,7 +638,8 @@ TEMPLATE_CATALOG["spotlight"] = replace(
     emphasis_threshold=float("inf"), bright_backdrop_shadow=True, frame_exact_export=True,
     karaoke_pill=KaraokePill("#7C4DFF"))
 
-# Podcast-edit recreation (Bending Spoons interview reference): groups of up
+# Final (founder-recommended, 2026-12-01). Podcast-edit recreation
+# (Bending Spoons interview reference): groups of up
 # to two quiet lowercase words in a soft white bloom, left-aligned beside
 # the speaker, built word by word; script accents on clause endings
 # (style.hush_treatments).

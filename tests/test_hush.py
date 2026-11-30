@@ -47,7 +47,7 @@ def fixture(text=TEXT, step=.3, video=VIDEO):
 
 def test_identity_fonts_bloom_and_motion():
     spec, style, layout, _ = fixture()
-    assert 'hush' in DRAFT_TEMPLATE_IDS and spec.label == 'Hush'
+    assert 'hush' not in DRAFT_TEMPLATE_IDS and spec.label == 'Hush'  # final
     assert FONT_REGISTRY[spec.preset.primary_font].path.name == 'Figtree-Medium.ttf'
     assert FONT_REGISTRY[spec.preset.hero_font].path.name == 'Damion-Regular.ttf'
     assert FONT_REGISTRY[spec.preset.hero_font].license == 'OFL-1.1'

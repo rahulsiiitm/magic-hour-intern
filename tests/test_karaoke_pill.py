@@ -40,7 +40,7 @@ def karaoke():
 
 
 def test_spotlight_is_the_twelfth_final_template():
-    assert len(FINAL_TEMPLATE_IDS) == 12 and FINAL_TEMPLATE_IDS[-1] == "spotlight"
+    assert FINAL_TEMPLATE_IDS.index("spotlight") == 11
     assert SPEC.listed and SPEC.label == "Spotlight"
 
 
