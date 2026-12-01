@@ -54,7 +54,7 @@ def test_identity_fonts_bloom_and_motion():
     assert style.font_size == round(720 * .099) and layout.max_lines == 2
     # A white bloom, stronger on script accents; no stroke, shadow or backing.
     assert style.white_glow_enabled and style.white_glow_color == (255, 255, 255)
-    assert style.white_glow_alpha == style.white_glow_highlight_alpha == 255
+    assert style.white_glow_alpha == style.white_glow_highlight_alpha == GLOW_REST_ALPHA == 65
     assert style.white_glow_blur_ratio == .13
     assert style.outline_width == 0 and style.shadow_alpha == 0 and not style.backplate_enabled
     assert not style.black_glow_enabled
@@ -148,52 +148,46 @@ def test_each_new_word_flashes_then_eases_back_to_its_tight_halo():
         return next(s.rendered_words[k].resolved_glow_alpha for s in states
                     if s.start <= t < s.end and len(s.rendered_words) > k)
 
-    assert alpha_at(1., 0) == GLOW_FLASH_PEAK_ALPHA
-    falling = [alpha_at(1. + f / 30, 0) for f in range(8)]
-    assert falling == sorted(falling, reverse=True) and falling[-1] > GLOW_FLASH_END_ALPHA
-    # Then it eases down to its halo with no step bigger than the linear fall's.
-    tail = [alpha_at(1. + f / 30, 0) for f in range(8, 19)]
-    assert tail == sorted(tail, reverse=True) and tail[0] <= GLOW_FLASH_END_ALPHA + 30
-    assert max(a - b for a, b in zip(tail, tail[1:])) <= 60
-    assert alpha_at(1.66, 0) == GLOW_REST_ALPHA
+    # Holds the bloom for three frames, falls for three, eases out over
+    # three (never a one-frame drop), then rests in its faint halo.
+    curve = [alpha_at(1. + f / 30 + .001, 0) for f in range(10)]
+    assert curve[:3] == [GLOW_FLASH_PEAK_ALPHA] * 3
+    assert curve == sorted(curve, reverse=True) and curve[5] == GLOW_FLASH_END_ALPHA
+    assert curve[8:] == [GLOW_REST_ALPHA] * 2 and curve[7] > GLOW_REST_ALPHA
+    assert max(a - b for a, b in zip(curve, curve[1:])) <= 160
     # Only the new word flashes; the earlier one keeps its own course.
-    assert alpha_at(1.6, 1) > GLOW_FLASH_END_ALPHA and alpha_at(1.6, 0) < alpha_at(1.6, 1)
+    assert alpha_at(1.52, 1) > GLOW_FLASH_END_ALPHA and alpha_at(1.52, 0) == GLOW_REST_ALPHA
 
 
-def _glow_profile(alpha):
-    """Brightness 2/5/10/20 px above, below, left and right of "not" at the reference's 360p."""
+def _rings(alpha, background=9.):
+    """Brightness 1.5-4 px and 8-25 px from "possible" at the reference's 360p, over a flat background."""
+    import cv2
     import numpy as np
-    from PIL import Image
     from magic_hour_subtitles.core.models import RenderedWord, SubtitleState
     from magic_hour_subtitles._5_render.renderer import SubtitleRenderer
     spec = template()
-    font = str(FONT_REGISTRY[spec.preset.primary_font].path)
-    style = StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC, font_path=font, font_size=99,
+    style = StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC,
+                        font_path=str(FONT_REGISTRY[spec.preset.primary_font].path), font_size=round(360 * .099),
                         primary_tracking_em=spec.preset.primary_tracking_em, white_glow_enabled=True,
                         white_glow_alpha=spec.preset.glow_alpha, white_glow_blur_ratio=spec.preset.glow_blur_ratio,
                         black_glow_enabled=False, shadow_alpha=0, outline_width=0, optical_core_glow_enabled=False)
-    image = np.asarray(SubtitleRenderer(VideoInfo(1920, 1080, 30, 2.), style).render(SubtitleState(
-        [RenderedWord("not", 960, 540, resolved_glow_alpha=alpha)], 0., 1.))).astype(np.uint8)
-    small = np.asarray(Image.fromarray(image, "RGBA").resize((640, 360), Image.LANCZOS)).astype(float)
-    over = 10 * (1 - small[..., 3] / 255) + small[..., 0] * small[..., 3] / 255
-    ys, xs = np.nonzero(over > 200)
-    cx, cy = (xs.min() + xs.max()) // 2, (ys.min() + ys.max()) // 2
-    d = (2, 5, 10, 20)
-    return ([over[ys.min() - k, cx - 6:cx + 6].mean() for k in d] + [over[ys.max() + k, cx - 6:cx + 6].mean() for k in d]
-            + [over[cy - 3:cy + 3, xs.min() - k].mean() for k in d] + [over[cy - 3:cy + 3, xs.max() + k].mean() for k in d])
+    image = np.asarray(SubtitleRenderer(VideoInfo(640, 360, 30, 2.), style).render(SubtitleState(
+        [RenderedWord("possible", 400, 150, resolved_glow_alpha=alpha)], 0., 1.))).astype(np.float32)
+    over = background * (1 - image[..., 3] / 255) + image[..., 0] * image[..., 3] / 255
+    text = (over > 200).astype(np.uint8)
+    dist = cv2.distanceTransform(1 - text, cv2.DIST_L2, 5)
+    return over[(dist >= 1.5) & (dist < 4)].mean(), over[(dist >= 8) & (dist < 25)].mean()
 
 
-def test_glow_matches_the_reference_at_rest_and_through_the_flash():
-    """Measured on the reference's dark shot (0-2 s, background about 10):
-    above/below/left/right of "not" at 2/5/10/20 px."""
-    import numpy as np
-    first = [85, 74, 58, 37, 106, 91, 78, 51, 105, 90, 67, 42, 93, 78, 62, 36]
-    late = [70, 61, 47, 34, 87, 71, 62, 43, 84, 71, 55, 38, 75, 66, 56, 32]
-    settled = [16, 13, 13, 12, 15, 14, 11, 9, 19, 20, 16, 12, 15, 14, 11, 6]
-    half = GLOW_FLASH_PEAK_ALPHA - (GLOW_FLASH_PEAK_ALPHA - GLOW_FLASH_END_ALPHA) / 2
-    for alpha, want in ((GLOW_FLASH_PEAK_ALPHA, first), (half, late), (GLOW_REST_ALPHA, settled)):
-        got = np.array(_glow_profile(alpha))
-        assert np.sqrt(((got - np.array(want)) ** 2).mean()) <= 15, (alpha, got.round())
+def test_glow_matches_the_reference_frame_by_frame():
+    """The reference's dark shot ("possible", 1.67 s; background about 9):
+    halo/haze rest 20/15, flash hold 95/45, fall ending 58/31."""
+    rest_halo, rest_haze = _rings(GLOW_REST_ALPHA)
+    peak_halo, peak_haze = _rings(GLOW_FLASH_PEAK_ALPHA)
+    end_halo, end_haze = _rings(GLOW_FLASH_END_ALPHA)
+    assert abs(rest_halo - 20) <= 5 and abs(rest_haze - 15) <= 6
+    assert abs(peak_halo - 95) <= 8 and abs(peak_haze - 45) <= 6
+    assert abs(end_haze - 31) <= 6 and end_halo - 58 <= 20
 
 
 

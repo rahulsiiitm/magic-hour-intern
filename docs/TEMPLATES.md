@@ -1658,15 +1658,16 @@ tracked). Owner module: `style/hush_treatments.py`; preset `HUSH`.
   it matches the reference's width (182 px) and x-height (18 px). The 360p
   reference cannot prove a pixel-identical face; the original may be
   commercial.
-- Glow: fitted to the reference's dark shots against a frame with no text,
-  in all four directions around each word. At rest only a tight
-  full-strength white halo (0.13em); no haze. As each word appears, it alone
-  flashes a wide bloom (the renderer's wide bloom for glow alpha above 255,
-  0.7em), which falls linearly to about half over 0.27 s (as measured) and
-  then eases (cosine) back to the halo over 0.35 s; the reference cuts at
-  that point, but the cut read as abrupt (Rahul, 2026-12-01). Earlier words
-  keep their own course. No outline, shadow,
-  backing or dark glow anywhere, bright frames included, as the reference.
+- Glow: fitted frame by frame to the reference's dark opening shot
+  (brightness 1.5-4 px and 8-25 px from the letters at its 360p, on its own
+  text-free frame). At rest a faint tight white halo (glow 65, 0.13em,
+  about 20 against a background of 9). Each new word flashes the
+  renderer's wide bloom (glow above 255, 0.7em): held for three frames
+  (about 95/45), falling for three to the reference's last flash level
+  (about 58/31), then a three-frame cosine ease to rest where the
+  reference drops in one frame (the drop read as abrupt; Rahul,
+  2026-12-01). About 0.3 s in all; while words keep coming each starts its
+  own flash. No outline, shadow, backing or dark glow anywhere.
 - Segmentation: clause punctuation, then at most 16 characters and 2 words per
   group, as the reference ("there are" / "worse things"); a longer block may
   split into two words and one, and parts as short as 0.25 s stay on their

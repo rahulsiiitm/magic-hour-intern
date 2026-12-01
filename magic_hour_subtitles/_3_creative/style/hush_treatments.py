@@ -23,21 +23,23 @@ TEXT_COLOR = "#FFFFFF"
 # epsilon e): "mentality" 173 px and "large numbers?" 228 px wide; Damion
 # matches one at 1.40x and the other at 1.11x, so 1.25x splits the difference.
 SCRIPT_SCALE = 1.25
-# Glow fitted to the reference's dark shots (0-2 s, background from a frame
-# with no text): at rest only a tight full-strength halo (style glow 255 at
-# .13em; no haze: about 15 against a background of 7.5 just above the letters).
-# Each new word alone flashes a wide bloom (renderer: alpha above 255, .7em):
-# fitted gain about 4.5 on its first frame, falling to about half over eight
-# frames (0.27 s), then cut back to rest; words already shown keep their own
-# fading flash (the reference's "not" keeps falling while "have" starts).
-GLOW_REST_ALPHA = 255
-GLOW_SCRIPT_REST_ALPHA = 255
-GLOW_FLASH_PEAK_ALPHA = 705
-GLOW_FLASH_END_ALPHA = 480
-GLOW_FLASH_SECONDS = .27
-# Then it eases (cosine) from GLOW_FLASH_END_ALPHA down to rest over this
-# long instead of cutting (Rahul 2026-12-01: the cut felt abrupt).
-GLOW_FLASH_FADE_SECONDS = .35
+# Glow fitted frame by frame to the reference's dark opening shot (0-2.3 s;
+# background its own text-free frame at 1.6 s; brightness 1.5-4 px and
+# 8-25 px from the letters at its 360p). At rest a faint tight halo (about
+# 20 against 9): glow 65. Each new word flashes: full bloom for three frames
+# (about 95 / 45; glow 480), then a three-frame fall to about 375 (the
+# reference's 84/43, 71/38, 58/31), where the reference drops to rest in one
+# frame; here a three-frame cosine ease finishes instead (Rahul 2026-12-01:
+# a one-frame drop felt abrupt). About 0.3 s in all; while words keep
+# coming, each new one starts its own flash and earlier ones keep their
+# course.
+GLOW_REST_ALPHA = 65
+GLOW_SCRIPT_REST_ALPHA = 65
+GLOW_FLASH_PEAK_ALPHA = 480
+GLOW_FLASH_END_ALPHA = 375
+GLOW_FLASH_HOLD_SECONDS = .1
+GLOW_FLASH_SECONDS = .1
+GLOW_FLASH_FADE_SECONDS = .1
 # A script accent: the last one or two content words of a group that ends a
 # sentence or clause, or (unpunctuated speech) ends in a long content word;
 # at least this far apart.
@@ -284,20 +286,23 @@ def plan_hush_face_side(plans, template, *, style, layout, video_info, analyses,
 
 def _flash_alpha(age, rest):
     """Glow alpha ``age`` seconds after a word's reveal."""
-    if age < -1e-6 or age >= GLOW_FLASH_SECONDS + GLOW_FLASH_FADE_SECONDS - 1e-6:
+    if age < -1e-6 or age >= GLOW_FLASH_HOLD_SECONDS + GLOW_FLASH_SECONDS + GLOW_FLASH_FADE_SECONDS - 1e-6:
         return rest
-    if age < GLOW_FLASH_SECONDS:
-        return GLOW_FLASH_PEAK_ALPHA - (GLOW_FLASH_PEAK_ALPHA - GLOW_FLASH_END_ALPHA) * age / GLOW_FLASH_SECONDS
-    x = (age - GLOW_FLASH_SECONDS) / GLOW_FLASH_FADE_SECONDS
+    if age < GLOW_FLASH_HOLD_SECONDS - 1e-6:
+        return GLOW_FLASH_PEAK_ALPHA
+    age -= GLOW_FLASH_HOLD_SECONDS
+    if age < GLOW_FLASH_SECONDS - 1e-6:
+        return GLOW_FLASH_PEAK_ALPHA - (GLOW_FLASH_PEAK_ALPHA - GLOW_FLASH_END_ALPHA) * (age + 1 / 30) / GLOW_FLASH_SECONDS
+    x = (age - GLOW_FLASH_SECONDS + 1 / 30) / GLOW_FLASH_FADE_SECONDS
     return rest + (GLOW_FLASH_END_ALPHA - rest) * (1 + cos(pi * x)) / 2
 
 
 def apply_glow_flash(states, style, fps):
     """Each word flashes a wide bloom as it appears, then rests in its tight halo.
 
-    From its reveal for ``GLOW_FLASH_SECONDS`` a word's glow alpha falls
-    linearly from ``GLOW_FLASH_PEAK_ALPHA`` to ``GLOW_FLASH_END_ALPHA`` (the
-    renderer's wide bloom), then eases out over ``GLOW_FLASH_FADE_SECONDS``
+    From its reveal a word holds ``GLOW_FLASH_PEAK_ALPHA`` (the renderer's
+    wide bloom) for ``GLOW_FLASH_HOLD_SECONDS``, falls linearly to
+    ``GLOW_FLASH_END_ALPHA`` over ``GLOW_FLASH_SECONDS``, then eases out over ``GLOW_FLASH_FADE_SECONDS``
     to its rest (``GLOW_REST_ALPHA``, script accents
     ``GLOW_SCRIPT_REST_ALPHA``), with no step. States
     overlapping a flash are split at frame steps. Timing, positions and
@@ -305,7 +310,7 @@ def apply_glow_flash(states, style, fps):
     """
     from magic_hour_subtitles.core.models import FontRole
     frame = 1 / max(1., min(30., fps))
-    total = GLOW_FLASH_SECONDS + GLOW_FLASH_FADE_SECONDS
+    total = GLOW_FLASH_HOLD_SECONDS + GLOW_FLASH_SECONDS + GLOW_FLASH_FADE_SECONDS
     steps = max(1, ceil(total / frame - 1e-6))
 
     def rest(word):

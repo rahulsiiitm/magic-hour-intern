@@ -495,7 +495,7 @@ CAPTION_STYLE_PRESETS[CaptionStylePresetName.HUSH] = replace(
     primary_tracking_em=-.06, hero_scale=1.25, remove_trailing_punctuation=True,
     word_reveal_duration_ms=0, highlight_reveal_duration_ms=0,
     shadow_alpha=0, shadow_offset_ratio=0., shadow_blur_ratio=0.,
-    glow_rgb=None, glow_enabled=True, glow_alpha=255, glow_highlight_alpha=255, glow_blur_ratio=.13,
+    glow_rgb=None, glow_enabled=True, glow_alpha=65, glow_highlight_alpha=65, glow_blur_ratio=.13,
     haze_rgb=None, shadow_under_glow=False, authored_readability=True,
 )
 
