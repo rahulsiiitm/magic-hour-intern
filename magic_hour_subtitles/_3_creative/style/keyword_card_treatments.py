@@ -18,10 +18,11 @@ Templates recreated from VEED renders:
   montage letterboxed in 720x1280): each group's first word or two in big
   pale-yellow Gloock hanging from the picture's top edge into the bar above
   it, behind the people in the shot; the rest in small Gloock centred under
-  the picture's bottom edge.
+  the picture's bottom edge (on full-frame portrait, just under the big words).
 
 Billboard's and Skyline's captions appear in one place, with no subtitle line;
-Horizon's small words sit in their own line under the picture.
+Horizon's small words sit in their own line under the picture, or under the
+big words on full-frame portrait.
 
 A style is configuration, not code. ``BackgroundCardStyle`` combines
 independent parts that a template selects (``CaptionTemplateSpec.background_card``):
@@ -1151,7 +1152,12 @@ def plan_keyword_cards(states, plans, video, analyses, style, card: BackgroundCa
         if card.headlines and card.headlines.beat_scoring:
             record["beat_score"] = choice.score
         records.append(record)
-    result, blocks = _splice_cards(emptied, cards, card, style, video, fps)
+    chins = shot_chin_lines(analyses)
+    cards = _big_words_above_heads(cards, tops, chins, video, card)
+    for record, (_choice, geometry, _behind) in zip(records, cards):
+        record["card"], record["font_px"] = list(geometry.card), geometry.font_px
+    under = _small_line_baselines(cards, tops, chins, video, card)
+    result, blocks = _splice_cards(emptied, cards, card, style, video, fps, under)
     compositor = dict(behind_subject=any(b["mode"] == "BEHIND_SUBJECT" for b in blocks),
         headline_blocks=tuple(blocks),
         frame_analyses=[replace(f, foreground_map=f.person_map, clutter_map=None, motion_map=None,
@@ -1229,7 +1235,7 @@ LEAD_IN_EDGE_MARGIN_EM = .5
 
 
 def _card_words(choice: CardChoice, geometry: CardGeometry, card: BackgroundCardStyle,
-                font_size: int, video=None) -> list[RenderedWord]:
+                font_size: int, video=None, small_baseline: int | None = None) -> list[RenderedWord]:
     """Big words, then lead-in words."""
     baselines = geometry.baselines or (geometry.baseline,) * len(geometry.words)
     words = [RenderedWord(text=text, x=x, y=y, scale=geometry.font_px / font_size,
@@ -1243,7 +1249,9 @@ def _card_words(choice: CardChoice, geometry: CardGeometry, card: BackgroundCard
     if choice.lead:
         from magic_hour_subtitles._3_creative.typography.typography import FONT_REGISTRY
         lead = card.lead_in
-        if lead.trailing:
+        if lead.trailing and small_baseline is not None:
+            baseline = small_baseline
+        elif lead.trailing:
             from magic_hour_subtitles._3_creative.typography.typography import measure_text
             bottom = (geometry.picture or (0, video.height))[1]
             # The small line's descenders and effect padding stay inside a
@@ -1263,6 +1271,156 @@ def _card_words(choice: CardChoice, geometry: CardGeometry, card: BackgroundCard
             resolved_font_path=path, resolved_color=card.lead_in.color)
             for (text, x, px), (_, onset) in zip(fit_lead_in(choice, geometry, video, card), choice.lead)]
     return words
+
+
+# A picture band this close to the frame height has no letterbox bars.
+FULL_FRAME_PICTURE_SHARE = .9
+# Gap between the big words' ink and the small line's ascenders, in em of the small size.
+UNDER_BIG_WORDS_GAP_EM = .3
+# Clear space (em of the small size) kept between that line's descenders and
+# the top of the person's head.
+UNDER_BIG_WORDS_HEAD_GAP_EM = .3
+# Big words above a head on full-frame portrait (Billboard/Skyline style):
+# top edge (share of the height) and the most of their ink the head may cover.
+ABOVE_HEAD_TOP_RATIO = .03
+ABOVE_HEAD_TUCK_SHARE = .25
+# Soft dark halo behind a small line moved onto the person.
+OVER_PERSON_SHADOW_ALPHA = 170
+OVER_PERSON_SHADOW_BLUR_EM = .12
+
+
+def _big_words_above_heads(cards, tops, chins, video, card: BackgroundCardStyle):
+    """Full-frame portrait shots with a face: big words fitted above the head.
+
+    Like Billboard and Skyline with a high head, the big words go to the top
+    edge and only their bottom ``ABOVE_HEAD_TUCK_SHARE`` may pass behind the
+    head; they shrink just enough for that, never grow. Other cards unchanged.
+    """
+    from bisect import bisect_right
+    from magic_hour_subtitles._3_creative.typography.typography import measure_text
+    if card.lead_in is None or not card.lead_in.trailing or card.layout.picture_rise_ratio is None:
+        return cards
+    starts, chin_starts = [s for s, _ in tops], [s for s, _ in chins]
+    path = card_font_path(card)
+    ascender = -measure_text(path, 1000, "l", card.tracking_em).bbox[1] / 1000
+    descender = measure_text(path, 1000, "p", card.tracking_em).bbox[3] / 1000
+    result = []
+    for choice, geometry, behind in cards:
+        head = tops[max(0, bisect_right(starts, choice.start) - 1)][1] if tops else None
+        chin = chins[max(0, bisect_right(chin_starts, choice.start) - 1)][1] if chins else None
+        if head is None or chin is None or not geometry.words or not _full_frame_portrait(geometry, video):
+            result.append((choice, geometry, behind))
+            continue
+        top = round(video.height * ABOVE_HEAD_TOP_RATIO)
+        # Ink height h with its top at ``top`` and at most a tuck share below the head.
+        room = (head * video.height - top) / (1 - ABOVE_HEAD_TUCK_SHARE)
+        size = min(geometry.font_px, int(room / (ascender + descender)))
+        if size < 8:
+            result.append((choice, geometry, behind))
+            continue
+        layout = card.layout
+        runs, bbox = _card_line(path, size, choice.text, card.tracking_em, layout.word_space_em)
+        left, _ = layout.column(video)
+        x0 = round(video.width * left)
+        baseline = round(top + ascender * size)
+        words = tuple((word, _word_slot(x0 - bbox[0], x, run)) for word, run, x in runs)
+        box = (x0, round(baseline + bbox[1]), x0 + round(bbox[2] - bbox[0]), round(baseline + bbox[3]))
+        result.append((choice, replace(geometry, font_px=size, words=words, baseline=baseline, card=box,
+                                       baselines=()), behind))
+    return result
+
+
+def shot_chin_lines(analyses) -> list[tuple[float, float | None]]:
+    """(shot start, median bottom of the largest confident face as a share of
+    the height, or None) per shot."""
+    import numpy as np
+    shots: list[list] = []
+    for analysis in sorted(analyses, key=lambda a: a.timestamp):
+        if analysis.scene_cut or not shots:
+            shots.append([])
+        shots[-1].append(analysis)
+    result = []
+    for shot in shots:
+        bottoms = []
+        for analysis in shot:
+            faces = [d.box for d in getattr(analysis, "face_directions", ()) if d.confidence >= .7]
+            if faces:
+                bottoms.append(max(faces, key=lambda b: (b[2] - b[0]) * (b[3] - b[1]))[3])
+        result.append((shot[0].timestamp, float(np.median(bottoms)) if bottoms and len(bottoms) * 2 > len(shot)
+                       else None))
+    return result
+
+
+def _small_line_baselines(cards, tops, chins, video, card: BackgroundCardStyle) -> dict:
+    """id(choice) -> baseline of its small line on full-frame portrait.
+
+    Per shot, the big words always staying at the top: with a face, the small
+    line goes just below the chin (the shot's median face bottom), never on
+    the face; with no face, just under the big words when every group's small
+    line there clears the person's head; otherwise the reference line under
+    the picture (absent from the result).
+    """
+    from bisect import bisect_right
+    from magic_hour_subtitles._3_creative.typography.typography import FONT_REGISTRY, measure_text
+    lead = card.lead_in
+    if lead is None or not lead.trailing or video is None:
+        return {}
+    path = str(FONT_REGISTRY[lead.font_key].path)
+    starts = [start for start, _ in tops]
+    chin_starts = [start for start, _ in chins]
+    shots: dict[int, list] = {}
+    for choice, geometry, _behind in cards:
+        if choice.lead and _full_frame_portrait(geometry, video):
+            shots.setdefault(max(0, bisect_right(starts, choice.start) - 1), []).append((choice, geometry))
+    result = {}
+    for shot, members in shots.items():
+        head = tops[shot][1] if tops else None
+        sizes = {id(c): fit_lead_in(c, g, video, card)[0][2] for c, g in members}
+        px = max(sizes.values())
+        ascender = -measure_text(path, px, "l", card.tracking_em).bbox[1]
+        chin = chins[max(0, bisect_right(chin_starts, members[0][0].start) - 1)][1] if chins else None
+        if chin is not None:
+            # A face: the big words stay at the top; the small line goes just
+            # below the chin (Rahul 2026-12-01), never on the face.
+            baseline = round(chin * video.height + UNDER_BIG_WORDS_GAP_EM * px + ascender)
+            result.update({id(c): baseline for c, _ in members})
+            continue
+
+        def clear(choice, geometry):
+            if head is None:
+                return True
+            size = sizes[id(choice)]
+            bottom = _under_big_words(choice, geometry, video, card) + measure_text(path, size, "p", card.tracking_em).bbox[3]
+            return bottom + UNDER_BIG_WORDS_HEAD_GAP_EM * size <= head * video.height
+
+        if all(clear(c, g) for c, g in members):
+            result.update({id(c): _under_big_words(c, g, video, card) for c, g in members})
+    return result
+
+def _full_frame_portrait(geometry: CardGeometry, video) -> bool:
+    """A portrait frame whose picture fills it: no bars to hang type from.
+
+    VEED's reference is letterboxed, so its big words and small line sit close
+    to the picture's edges; on full-frame portrait those edges are the top and
+    bottom of the screen and the eye jumps between them (founder 2026-11-28)."""
+    top, bottom = geometry.picture or (0, video.height)
+    return video.height > video.width and bottom - top >= FULL_FRAME_PICTURE_SHARE * video.height
+
+
+def _under_big_words(choice: CardChoice, geometry: CardGeometry, video, card: BackgroundCardStyle) -> int:
+    """Baseline of a trailing small line set just under the group's big words
+    (where the big words would hang when the group has none)."""
+    from magic_hour_subtitles._3_creative.typography.typography import FONT_REGISTRY, measure_text
+    lead = card.lead_in
+    px = fit_lead_in(choice, geometry, video, card)[0][2]
+    ascender = -measure_text(str(FONT_REGISTRY[lead.font_key].path), px, "l", card.tracking_em).bbox[1]
+    if geometry.words:
+        top = geometry.card[3]
+    else:
+        top = max(video.height * card.layout.top_margin_ratio,
+                  (geometry.picture or (0, video.height))[0] - video.width * card.layout.picture_rise_ratio)
+        return round(top + ascender)
+    return round(top + UNDER_BIG_WORDS_GAP_EM * px + ascender)
 
 
 def _settle_frames(choice, geometry, fps, motion: CardMotion):
@@ -1325,7 +1483,7 @@ def _card_frames(choice, geometry):
     return [(choice.start, choice.end, (x0, x1))] if choice.end - choice.start > 1e-6 else []
 
 
-def _splice_cards(states, cards, card, style, video, fps):
+def _splice_cards(states, cards, card, style, video, fps, under=None):
     """Split states at card frame boundaries and add each card's word and rectangle.
 
     Gaps inside a card interval get card-only states. Returns the new states
@@ -1374,7 +1532,14 @@ def _splice_cards(states, cards, card, style, video, fps):
             state_style = replace(card_style, shadow_alpha=lead.shadow_alpha,
                                   shadow_offset=max(1, round(lead.shadow_offset_em * px)),
                                   shadow_blur=round(lead.shadow_blur_em * px, 2))
-        all_words = _card_words(choice, geometry, card, card_style.font_size, video)
+        elif choice.lead and id(choice) in (under or {}):
+            # Moved onto the person (full-frame portrait): pale words there sat
+            # near 2:1 on a light sweater, so they take a soft dark halo.
+            px = lead.unscaled_px(video)
+            state_style = replace(card_style, shadow_alpha=OVER_PERSON_SHADOW_ALPHA, shadow_offset=0,
+                                  shadow_blur=round(OVER_PERSON_SHADOW_BLUR_EM * px, 2))
+        all_words = _card_words(choice, geometry, card, card_style.font_size, video,
+                                small_baseline=(under or {}).get(id(choice)))
         big = len(geometry.words)
         for i, state in enumerate(result):
             if not (choice.start - 1e-6 <= state.start and state.end <= choice.end + 1e-6):

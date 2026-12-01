@@ -510,7 +510,10 @@ TEMPLATE_CATALOG["skyline"] = replace(
 TEMPLATE_CATALOG["horizon"] = replace(
     TEMPLATE_CATALOG["skyline"], template_id="horizon",
     preset=CAPTION_STYLE_PRESETS[CaptionStylePresetName.HORIZON], label="Horizon",
-    version=1, background_card=HORIZON,
+    # Revision 2 (founder 2026-11-28, Rahul 2026-12-01): on full-frame
+    # portrait with a face, the big words fit above the head and the small
+    # line sits just below the chin; landscape and letterbox are unchanged.
+    version=2, background_card=HORIZON,
     motion=replace(TEMPLATE_CATALOG["skyline"].motion,
                    provenance=MotionProvenance(source="preset", reasons=("template:horizon",))))
 
