@@ -24,18 +24,19 @@ any template can reuse a behavior by turning its setting on:
 | Setting | Behavior | Used by |
 |---|---|---|
 | `face_side_placement` | The shared face-side planner (`PlacementPlanner.plan_fixed_face_side`, described below) places each whole block beside the speaker's face | Redline, Sara, Swatch, Caret, Spotlight |
-| `face_side_shot_hold` | With face-side placement, only a cut re-anchors. `"steady"`: a shot's blocks are chosen together and move only when clearly worth it. `"fixed"`: one position per shot, clear of all its faces ([shot hold](#shot-hold)) | `"steady"`: Caret; `"fixed"`: Spotlight, Glow Script |
+| `face_side_shot_hold` | With face-side placement, only a cut re-anchors. `"steady"`: a shot's blocks are chosen together and move only when clearly worth it. `"fixed"`: one position per shot, clear of all its faces ([shot hold](#shot-hold)) | `"steady"`: Caret; `"fixed"`: Spotlight, Glow Script, Hush |
 | `face_clear_recovery` | When a block fits neither pocket and its fallback would cover a face, take the clear spot nearest the speaker anywhere in the safe frame (`PlacementPlanner.face_clear_spot`) | Redline |
 | `portrait_person_rescue` | Portrait face-side search keeps the body clear and may use the full safe height | Sara, Glow Script, Swatch, Caret, Spotlight |
-| `reading_line_placement` | One centered reading line that moves only for verified conflicts (`plan_reading_line`) | Sara Classic, Spotlight Classic, Ezra, Glow Script, Pastor, Overdrive, behind-the-person templates (Billboard, Skyline, Horizon, Eclipse) |
+| `reading_line_placement` | One centered reading line that moves only for verified conflicts (`plan_reading_line`) | Sara Classic, Spotlight Classic, Ezra, Glow Script, Pastor, Overdrive, Hush (fallback), behind-the-person templates (Billboard, Skyline, Horizon, Eclipse) |
 | `reading_line_pinned` | The reading line never moves: no face or occupancy conflict shifts a block (`plan_reading_line(pinned=True)`) | Overdrive |
 | `hold_position_per_shot` | The reading line holds one start per shot and keeps nearby starts identical ([held reading line](#held-reading-line)) | Pastor, Ezra |
 | `reading_line_bottom_inset` | Minimum bottom inset for the reading line, with each block's visible ink below its box kept above it | Pastor, Ezra |
 | `focus_placement` | A top-anchored, left-pinned reading line takes each shot's start beside the visual focus ([focus placement](#focus-placement)) | Ezra |
 | `hold_position_across_cuts` | With `hold_position_per_shot`: one home position for the whole video, kept across cuts; a conflicting block moves for that block only | Pastor |
 | `person_head_avoidance` | Person masks without a verified face count as heads to avoid | None (Pastor until revision 6) |
-| `landscape_face_side` | Landscape only: the template's own face-side composition planner, else the reading line | Ezra, Glow Script, Pastor |
-| `portrait_face_side` | The template's own face-side composition planner in portrait too | Glow Script |
+| `landscape_face_side` | Landscape only: the template's own face-side composition planner, else the reading line | Ezra, Glow Script, Pastor, Hush |
+| `portrait_face_side` | The template's own face-side composition planner in portrait too | Glow Script, Hush |
+| `PlacementPlanner.comparable_faces_only` | Planner flag: a second face makes a shot speaker-ambiguous only at half the main face's height or more, so a held-up photo is not a speaker. Off by default | Hush (`style/hush_treatments.py`) |
 | `portrait_full_safe_width` | Portrait text may span the whole platform-safe width | Pastor |
 | `behind_subject_hero_only` | Behind-subject keeps only HERO blocks with confident person evidence | Redline |
 

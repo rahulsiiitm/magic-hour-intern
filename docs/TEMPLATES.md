@@ -69,7 +69,8 @@ took Sara's colors by setting `scene_accent=True, character_colors=True`.
 | Keyframe motion | `keyframe_motion`, `mirror_entrance_beside_face` | `motion/keyframe_motion.py` | Ezra, Pastor (mirrored: Ezra; `ezra_entrance` fades in place, so the mirror has no travel to flip) |
 | Cut-out letters | `StyleConfig.cutout_letters` (`CutoutLetters`: faces, papers, tilt, sizes) | `_5_render/renderer.py` | Swatch |
 | Tape glyphs, grained tags, Title Case, centred rows | preset `glyph_tape`, `decoration_grain`, `title_case`; composition `center_rows` | `_5_render/renderer.py`, `typography/display_text.py`, `_4_layout/caption_geometry.py` | Swatch |
-| Text grammar (one per template) | `kinetic_grammar`, `stressed_headline_grammar`, `isolated_word_grammar`, `script_word_grammar`, `balanced_row_width_ratio`, `background_card` | `style/*_treatments.py` | Redline, Pastor, Ezra, Glow Script; balanced rows: Sara, Swatch, Caret, Spotlight; background cards: Billboard, Skyline, Horizon, Eclipse, Overdrive |
+| Text grammar (one per template) | `kinetic_grammar`, `stressed_headline_grammar`, `isolated_word_grammar`, `script_word_grammar`, `hush_grammar`, `balanced_row_width_ratio`, `background_card` | `style/*_treatments.py` | Redline, Pastor, Ezra, Glow Script, Hush; balanced rows: Sara, Swatch, Caret, Spotlight; background cards: Billboard, Skyline, Horizon, Eclipse, Overdrive |
+| Segmentation at splits and cuts | `min_split_part_words`, `min_split_part_seconds` (with `max_block_words`), `min_cut_group_seconds` | `_2_speech/caption_chunker.py`, `_2_speech/chunking_rules.py` | Hush (two-word groups; splits at every shot cut) |
 
 A text grammar defines a template's look. Placement, color and readability
 settings combine freely with any grammar.
