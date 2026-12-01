@@ -1662,8 +1662,10 @@ tracked). Owner module: `style/hush_treatments.py`; preset `HUSH`.
   in all four directions around each word. At rest only a tight
   full-strength white halo (0.13em); no haze. As each word appears, it alone
   flashes a wide bloom (the renderer's wide bloom for glow alpha above 255,
-  0.7em), which falls linearly to about half over 0.27 s and is then cut
-  back to the halo; earlier words keep their own course. No outline, shadow,
+  0.7em), which falls linearly to about half over 0.27 s (as measured) and
+  then eases (cosine) back to the halo over 0.35 s; the reference cuts at
+  that point, but the cut read as abrupt (Rahul, 2026-12-01). Earlier words
+  keep their own course. No outline, shadow,
   backing or dark glow anywhere, bright frames included, as the reference.
 - Segmentation: clause punctuation, then at most 16 characters and 2 words per
   group, as the reference ("there are" / "worse things"); a longer block may

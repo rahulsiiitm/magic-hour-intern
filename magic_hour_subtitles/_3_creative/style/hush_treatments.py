@@ -7,7 +7,7 @@ clause is set in handwriting. Word objects,
 timing and segmentation never change; roles are sealed per word.
 """
 from dataclasses import replace
-from math import ceil
+from math import ceil, cos, pi
 import re
 
 from magic_hour_subtitles.core.models import ResolvedCaptionLine, ResolvedWordStyle
@@ -35,6 +35,9 @@ GLOW_SCRIPT_REST_ALPHA = 255
 GLOW_FLASH_PEAK_ALPHA = 705
 GLOW_FLASH_END_ALPHA = 480
 GLOW_FLASH_SECONDS = .27
+# Then it eases (cosine) from GLOW_FLASH_END_ALPHA down to rest over this
+# long instead of cutting (Rahul 2026-12-01: the cut felt abrupt).
+GLOW_FLASH_FADE_SECONDS = .35
 # A script accent: the last one or two content words of a group that ends a
 # sentence or clause, or (unpunctuated speech) ends in a long content word;
 # at least this far apart.
@@ -279,19 +282,31 @@ def plan_hush_face_side(plans, template, *, style, layout, video_info, analyses,
     return out_plans, out_placements
 
 
+def _flash_alpha(age, rest):
+    """Glow alpha ``age`` seconds after a word's reveal."""
+    if age < -1e-6 or age >= GLOW_FLASH_SECONDS + GLOW_FLASH_FADE_SECONDS - 1e-6:
+        return rest
+    if age < GLOW_FLASH_SECONDS:
+        return GLOW_FLASH_PEAK_ALPHA - (GLOW_FLASH_PEAK_ALPHA - GLOW_FLASH_END_ALPHA) * age / GLOW_FLASH_SECONDS
+    x = (age - GLOW_FLASH_SECONDS) / GLOW_FLASH_FADE_SECONDS
+    return rest + (GLOW_FLASH_END_ALPHA - rest) * (1 + cos(pi * x)) / 2
+
+
 def apply_glow_flash(states, style, fps):
     """Each word flashes a wide bloom as it appears, then rests in its tight halo.
 
     From its reveal for ``GLOW_FLASH_SECONDS`` a word's glow alpha falls
     linearly from ``GLOW_FLASH_PEAK_ALPHA`` to ``GLOW_FLASH_END_ALPHA`` (the
-    renderer's wide bloom), then returns to its rest
-    (``GLOW_REST_ALPHA``, script accents ``GLOW_SCRIPT_REST_ALPHA``). States
+    renderer's wide bloom), then eases out over ``GLOW_FLASH_FADE_SECONDS``
+    to its rest (``GLOW_REST_ALPHA``, script accents
+    ``GLOW_SCRIPT_REST_ALPHA``), with no step. States
     overlapping a flash are split at frame steps. Timing, positions and
     opacity are unchanged.
     """
     from magic_hour_subtitles.core.models import FontRole
     frame = 1 / max(1., min(30., fps))
-    steps = max(1, ceil(GLOW_FLASH_SECONDS / frame - 1e-6))
+    total = GLOW_FLASH_SECONDS + GLOW_FLASH_FADE_SECONDS
+    steps = max(1, ceil(total / frame - 1e-6))
 
     def rest(word):
         return (GLOW_SCRIPT_REST_ALPHA if word.font_role in (FontRole.HIGHLIGHT, FontRole.NUMERIC)
@@ -300,21 +315,21 @@ def apply_glow_flash(states, style, fps):
     result = []
     for state in states:
         reveals = sorted({w.visual_reveal_time for w in state.rendered_words
-                          if w.text and state.start - GLOW_FLASH_SECONDS < w.visual_reveal_time < state.end})
+                          if w.text and state.start - total < w.visual_reveal_time < state.end})
         cuts = {state.start, state.end}
         for reveal in reveals:
             cuts |= {reveal + k * frame for k in range(steps + 1)}
-        cuts = sorted(c for c in cuts if state.start <= c <= state.end)
+        merged = [state.start]
+        for c in sorted(c for c in cuts if state.start < c < state.end):
+            if c - merged[-1] > 1e-6 and state.end - c > 1e-6:
+                merged.append(c)
+        cuts = [*merged, state.end]
         for start, end in zip(cuts, cuts[1:]):
-            if end - start < 1e-6:
-                continue
             words = []
             for word in state.rendered_words:
                 if word.text:
                     age = start - word.visual_reveal_time
-                    alpha = (GLOW_FLASH_PEAK_ALPHA - (GLOW_FLASH_PEAK_ALPHA - GLOW_FLASH_END_ALPHA)
-                             * age / GLOW_FLASH_SECONDS
-                             if -1e-6 <= age < GLOW_FLASH_SECONDS - 1e-6 else rest(word))
+                    alpha = _flash_alpha(age, rest(word))
                     word = replace(word, resolved_glow_alpha=round(alpha))
                 words.append(word)
             result.append(replace(state, start=start, end=end, rendered_words=words))

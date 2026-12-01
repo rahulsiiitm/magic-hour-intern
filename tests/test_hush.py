@@ -138,7 +138,7 @@ def test_an_over_long_group_wraps_into_two_left_rows_instead_of_overflowing():
     assert all(r.alignment == 'left' for r in rows)
 
 
-def test_each_new_word_flashes_then_cuts_back_to_its_tight_halo():
+def test_each_new_word_flashes_then_eases_back_to_its_tight_halo():
     states = apply_glow_flash([_state([("What", 1.)], 1., 1.5), _state([("What", 1.), ("would", 1.4)], 1.5, 2.5)],
                               StyleConfig(), 30)
     assert states[0].start == 1. and states[-1].end == 2.5
@@ -151,9 +151,13 @@ def test_each_new_word_flashes_then_cuts_back_to_its_tight_halo():
     assert alpha_at(1., 0) == GLOW_FLASH_PEAK_ALPHA
     falling = [alpha_at(1. + f / 30, 0) for f in range(8)]
     assert falling == sorted(falling, reverse=True) and falling[-1] > GLOW_FLASH_END_ALPHA
-    assert alpha_at(1.31, 0) == GLOW_REST_ALPHA  # cut back after its last frame, not faded
+    # Then it eases down to its halo with no step bigger than the linear fall's.
+    tail = [alpha_at(1. + f / 30, 0) for f in range(8, 19)]
+    assert tail == sorted(tail, reverse=True) and tail[0] <= GLOW_FLASH_END_ALPHA + 30
+    assert max(a - b for a, b in zip(tail, tail[1:])) <= 60
+    assert alpha_at(1.66, 0) == GLOW_REST_ALPHA
     # Only the new word flashes; the earlier one keeps its own course.
-    assert alpha_at(1.6, 0) == GLOW_REST_ALPHA and alpha_at(1.6, 1) > GLOW_FLASH_END_ALPHA
+    assert alpha_at(1.6, 1) > GLOW_FLASH_END_ALPHA and alpha_at(1.6, 0) < alpha_at(1.6, 1)
 
 
 def _glow_profile(alpha):
