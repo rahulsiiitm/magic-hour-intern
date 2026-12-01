@@ -1079,7 +1079,8 @@ def _segment_captions(run: _PipelineRun) -> None:
         _ensure_analysis_bundle(run)
     cuts = sorted(set(f.timestamp for f in run.analyses if f.scene_cut)
                   | set(PlacementPlanner._visual_cuts(run.analyses)))
-    groups = split_utterances(words, cuts)
+    groups = split_utterances(words, cuts, min_cut_group_seconds=(
+        template_selection.template.min_cut_group_seconds if template_selection is not None else None))
     captions = [caption for group in groups for caption in _segment_caption_group(run, group)]
     analysis_options, portrait = run.analysis_options, run.portrait
     _validate_caption_coverage(words, captions)

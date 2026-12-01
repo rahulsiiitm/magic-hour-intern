@@ -1696,7 +1696,12 @@ tracked). Owner module: `style/hush_treatments.py`; preset `HUSH`.
   long word beside a close face never sends the shot below the face. A
   second face counts as a possible speaker only at half the main face's
   height or more (the planner's `comparable_faces_only`), so a photo held
-  up to the camera does not make the shot speaker-ambiguous. Only a shot
+  up to the camera does not make the shot speaker-ambiguous. A group still
+  shown across a shot cut (speech running over it) is checked against the
+  faces on both sides; when its position covers a face there, it takes the
+  neighbouring shot's position or the verified fallback line if that covers
+  clearly less face on average (`hush:cut-straddle`). Off the face side the
+  line is centred. Only a shot
   that still does not fit takes the verified safe fallback (the centred line
   at 70% of the height). Consecutive groups on one side share
   one left edge and top, moving only away from the face, so the line start

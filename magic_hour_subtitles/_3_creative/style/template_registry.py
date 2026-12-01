@@ -116,6 +116,10 @@ class CaptionTemplateSpec:
     # Shortest time (s) either part of such a split may stay on screen
     # (None keeps the chunker's anti-flash minimum).
     min_split_part_seconds: float | None = None
+    # Shortest fragment a shot cut may leave on either side of a sentence
+    # (None keeps chunking_rules.MIN_CUT_GROUP_SECONDS; 0 splits at every
+    # cut, for templates that place each shot beside its own face).
+    min_cut_group_seconds: float | None = None
     text_blend_mode: str = "normal"
     hero_threshold: float = 15.0
     hero_fraction: float = .10
@@ -657,7 +661,8 @@ TEMPLATE_CATALOG["hush"] = CaptionTemplateSpec(
     font_height_ratio=.068, landscape_font_height_ratio=.099,
     # Mostly two-word groups, as the reference ("there are" / "worse things").
     clause_char_limits=(0, 16), max_block_words=2, min_split_part_words=1,
-    min_split_part_seconds=.25, min_block_seconds=.25, hush_grammar=True,
+    min_split_part_seconds=.25, min_block_seconds=.25, min_cut_group_seconds=0.,
+    hush_grammar=True,
     reading_line_placement=True, reading_line_anchor=("center", .70),
     landscape_face_side=True, portrait_face_side=True, portrait_person_rescue=True,
     face_side_shot_hold="fixed", hold_gap_seconds=.6,

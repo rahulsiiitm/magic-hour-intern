@@ -237,3 +237,12 @@ def test_the_glow_never_darkens_a_bright_background():
             [RenderedWord("possible", 400, 300, resolved_glow_alpha=alpha)], 0., 1.))).astype(float)
         over = 200 * (1 - image[..., 3] / 255) + image[..., 0] * image[..., 3] / 255
         assert over.min() >= 199, alpha
+
+
+def test_a_shot_cut_always_splits_a_group():
+    from magic_hour_subtitles._2_speech.chunking_rules import split_utterances
+    spoken = words("And don't do that", start=7.84, step=.4)
+    assert template().min_cut_group_seconds == 0.
+    assert len(split_utterances(spoken, [8.5])) == 1  # default keeps a short fragment joined
+    assert [[w.text for w in g] for g in split_utterances(spoken, [8.5], min_cut_group_seconds=0.)] == [
+        ["And", "don't"], ["do", "that"]]

@@ -45,6 +45,8 @@ GLOW_FLASH_FADE_SECONDS = .1
 # at least this far apart.
 SCRIPT_MIN_GAP_SECONDS = 8.
 SCRIPT_UNPUNCTUATED_MIN_LETTERS = 6
+# A group shown across a cut must spend this long on each side to count.
+STRADDLE_MIN_SECONDS = .1
 # A shot too narrow beside the face steps its whole text down, at most 20%.
 SHOT_SCALE_STEPS = (.95, .9, .85, .8)
 SCRIPT_MAX_WORDS = 2
@@ -270,12 +272,52 @@ def plan_hush_face_side(plans, template, *, style, layout, video_info, analyses,
     beside = [p.placement.name.startswith('FACE_') and not p.degraded for p in placed]
     for indices, _group in planner.fixed_face_side_epochs(plans, analyses):
         names = {placed[i].placement.name for i in indices}
-        if len(names) != 1 or not next(iter(names)).startswith('FACE_'):
+        if len(names) != 1:
             continue
-        left = min(placed[i].placement.x for i in indices)
         top = min(placed[i].placement.y for i in indices)
-        for i in indices:
-            placed[i] = replace(placed[i], placement=replace(placed[i].placement, x=left, y=top))
+        if next(iter(names)).startswith('FACE_'):
+            left = min(placed[i].placement.x for i in indices)
+            for i in indices:
+                placed[i] = replace(placed[i], placement=replace(placed[i].placement, x=left, y=top))
+        else:
+            # The centred line keeps one top too: boxes differ in height
+            # (descenders, script), and centring each would bounce the line.
+            for i in indices:
+                placed[i] = replace(placed[i], placement=replace(placed[i].placement, y=top))
+    # A group still shown across a shot cut (speech running over it) was
+    # checked only against its own shot. Check it against every frame it is
+    # shown over; if it covers a face there, take the neighbouring shot's
+    # position or the verified fallback line when that covers clearly less
+    # face on average over those frames, recorded as hush:cut-straddle.
+    from ..placement.placement import FACE_GRAZE_SHARE
+    cuts = [f.timestamp for f in analyses if getattr(f, 'scene_cut', False)]
+
+    def covered(placement, frames):
+        # Average over every frame shown: a moment before the cut must not
+        # outweigh the whole shot after it.
+        return planner._face_coverage(placement, frames)
+
+    for i, p in enumerate(placed):
+        start, end = p.display_start, p.display_end
+        # Only a real straddle: shown at least STRADDLE_MIN_SECONDS on both
+        # sides (a display ending a frame past a cut is not one).
+        if start is None or end is None or not any(
+                start + STRADDLE_MIN_SECONDS < c < end - STRADDLE_MIN_SECONDS for c in cuts):
+            continue
+        frames = [f for f in analyses if start <= f.timestamp < end]
+        if covered(p.placement, frames) <= FACE_GRAZE_SHARE:
+            continue
+        options = [replace(p.placement, x=placed[k].placement.x, y=placed[k].placement.y)
+                   for k in (i - 1, i + 1) if 0 <= k < len(placed)
+                   and (placed[k].placement.x, placed[k].placement.y) != (p.placement.x, p.placement.y)]
+        if reading_line is not None and i < len(reading_line):
+            fallback = reading_line[i].placement
+            options.append(replace(p.placement, name=fallback.name, x=fallback.x, y=fallback.y))
+        best = min(options, key=lambda o: covered(o, frames), default=None)
+        if best is not None and covered(best, frames) < covered(p.placement, frames) - FACE_GRAZE_SHARE:
+            placed[i] = replace(p, placement=best)
+            beside[i] = best.name.startswith('FACE_')
+            plans[i] = replace(plans[i], prominence_reasons=(*plans[i].prominence_reasons, 'hush:cut-straddle'))
     # Off the face side (portrait, B-roll) the line is centred, not
     # left-aligned: the left edge only matters next to a face.
     for i, side in enumerate(beside):

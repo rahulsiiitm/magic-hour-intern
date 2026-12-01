@@ -29,7 +29,8 @@ def is_utterance_boundary(before: Word, after: Word) -> bool:
     return bool(marker)
 
 
-def split_utterances(words: list[Word], boundary_times=()) -> list[list[Word]]:
+def split_utterances(words: list[Word], boundary_times=(), *,
+                     min_cut_group_seconds: float = None) -> list[list[Word]]:
     """Partition word order at utterances and cuts, assigning straddlers by midpoint.
 
     A cut only splits a sentence when the clause fragments it leaves on both
@@ -37,8 +38,10 @@ def split_utterances(words: list[Word], boundary_times=()) -> list[list[Word]]:
     words after the last clause mark before the cut, or up to the first one
     after it) joins across the cut. Fast edits such as trailers otherwise
     flash one-word captions. Utterance boundaries and a cut right after clause
-    punctuation always split.
+    punctuation always split. ``min_cut_group_seconds`` overrides that
+    minimum; 0 splits at every cut.
     """
+    shortest = MIN_CUT_GROUP_SECONDS if min_cut_group_seconds is None else min_cut_group_seconds
     from bisect import bisect_right
     cuts = sorted(boundary_times)
     groups, cut_only = [], []
@@ -64,7 +67,7 @@ def split_utterances(words: list[Word], boundary_times=()) -> list[list[Word]]:
     while index < len(cut_only):
         left, right = groups[index], groups[index + 1]
         if (cut_only[index] and not has_speaker_change(left + right)
-                and min(_span(_tail_fragment(left)), _span(_head_fragment(right))) < MIN_CUT_GROUP_SECONDS):
+                and min(_span(_tail_fragment(left)), _span(_head_fragment(right))) < shortest):
             groups[index:index + 2] = [left + right]
             del cut_only[index]
             index = max(0, index - 1)
