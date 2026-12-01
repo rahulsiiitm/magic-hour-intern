@@ -790,6 +790,62 @@ class HorizonTests(unittest.TestCase):
         self.assertLessEqual(max(w.y for w in small),
                              PORTRAIT.height - round(PORTRAIT.height * HORIZON.lead_in.bottom_margin_ratio))
 
+    def test_full_frame_portrait_keeps_the_small_line_just_under_the_big_words(self):
+        # Founder 2026-11-28: big words at the top and small words at the
+        # bottom of a full-frame phone video made the eye jump; one place now.
+        # With no head in the way (no person cut-out here).
+        full = [replace(a, text_gray_map=np.full((128, 72), 90, dtype=np.uint8), person_map=None)
+                for a in self.analyses]
+        states, _, records = cards.plan_keyword_cards(self.states, self.plans, PORTRAIT, full, self.style, HORIZON)
+        big_bottom = records[0]["card"][3]
+        small = states[-1].rendered_words[2:]
+        baseline = {w.y for w in small}
+        self.assertEqual(len(baseline), 1)
+        # Ascenders clear the big ink by a short gap; the pair stays in the top third.
+        self.assertGreater(baseline.pop(), big_bottom)
+        self.assertLess(max(w.y for w in small), big_bottom + HORIZON.lead_in.font_px(PORTRAIT) * 1.5)
+        self.assertLess(max(w.y for w in small), PORTRAIT.height / 3)
+
+    def test_the_small_line_never_moves_onto_the_head(self):
+        # Rahul 2026-12-01: under the big words only when it clears the head.
+        full = [replace(a, text_gray_map=np.full((128, 72), 90, dtype=np.uint8)) for a in self.analyses]
+        head = cards.shot_head_tops(full)[0][1]
+        self.assertIsNotNone(head)
+        states, _, _ = cards.plan_keyword_cards(self.states, self.plans, PORTRAIT, full, self.style, HORIZON)
+        small = states[-1].rendered_words[2:]
+        self.assertTrue(all(w.y > head * PORTRAIT.height for w in small))
+
+    def test_with_a_face_the_small_line_never_lands_on_it(self):
+        # Rahul 2026-12-01: big words stay at the top; the small line goes just
+        # below the chin, one place per shot, never inside the face.
+        from magic_hour_subtitles.core.models import FaceDirectionEvidence
+        face = FaceDirectionEvidence((.4, .1, .6, .3), "front", .95)
+        full = [replace(a, text_gray_map=np.full((128, 72), 90, dtype=np.uint8), face_directions=(face,))
+                for a in self.analyses]
+        states, _, _ = cards.plan_keyword_cards(self.states, self.plans, PORTRAIT, full, self.style, HORIZON)
+        lines = {w.y for s in states for w in s.rendered_words[2:]}
+        self.assertEqual(len(lines), 1)
+        y = lines.pop()
+        chin = .3 * PORTRAIT.height
+        self.assertGreater(y, chin)  # below the chin, never on the face
+        self.assertLess(y, chin + HORIZON.lead_in.font_px(PORTRAIT) * 2)
+
+    def test_with_a_face_the_big_words_fit_above_the_head(self):
+        # Rahul 2026-12-01: up like Billboard and Skyline, at most a quarter of
+        # their ink behind the head.
+        from magic_hour_subtitles.core.models import FaceDirectionEvidence
+        face = FaceDirectionEvidence((.4, .1, .6, .3), "front", .95)
+        person = np.zeros((160, 90), dtype=np.uint8)
+        person[48:, 30:60] = 255  # head top at 30% of the height
+        full = [replace(a, person_map=person, foreground_map=person, map_width=90, map_height=160,
+                        text_gray_map=np.full((128, 72), 90, dtype=np.uint8), face_directions=(face,))
+                for a in self.analyses]
+        head = cards.shot_head_tops(full)[0][1] * PORTRAIT.height
+        _, _, records = cards.plan_keyword_cards(self.states, self.plans, PORTRAIT, full, self.style, HORIZON)
+        top, bottom = records[0]["card"][1], records[0]["card"][3]
+        self.assertLessEqual(bottom - head, .25 * (bottom - top) + 2)
+        self.assertLess(top, .06 * PORTRAIT.height)
+
 
 BILLBOARD = cards.BILLBOARD
 

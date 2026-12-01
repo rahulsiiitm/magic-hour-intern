@@ -19,7 +19,7 @@ language model designs captions. See
 | `overdrive` | Motorbike POV edit recreation: one Druk Wide capital word at a time, difference-blended with no shadow, hard cuts; intense words fill the frame in translucent red Anton capitals | Final: revision 2 (founder and Rahul 2026-11-28) makes words 1.5x, keeps silver for the whole video unless it fails on most words (then translucent white throughout) and makes every giant word red, on revision 1 (2026-11-03; Druk Wide license pending), accepted after review on four new clips (2026-11-04) |
 | `billboard` | VEED lime card recreation: every caption on one-word lime cards behind the speaker, shown with no wipe, placed opposite them with one lane and size per shot, no subtitle line. Look `classic`: the original one- or two-word head-anchored cards, also shown with no wipe | Final: revision 4 one word per card, no wipe (founder review 2026-11-11), on revision 3's person-aware placement; revision 5 (2026-11-15) removes the wipe from `classic` too; revision 6 (founder review 2026-11-17) holds lane and size per shot instead of per block; revision 7 (2026-11-30) starts portrait cards near the top when the head leaves no room above it; `classic` was the Billboard Classic draft template until 2026-11-12 |
 | `skyline` | VEED lime words recreation: each block's last word(s) in huge lime capitals behind the speaker, rising out from behind their head, under small white handwritten lead-in words; no card | Final for action/B-roll footage (founder, 2026-11-05); revision 3 makes the big words much bigger (founder 2026-11-11); revision 4 (2026-11-30) takes bigger glowing white lead-ins and, in portrait, Billboard's placement above the head; not yet fit for clips with on-screen slides or graphics, which its words can cover |
-| `horizon` | VEED pale-yellow serif recreation: each group's first word or two in big Gloock hanging from the picture's top edge (into the letterbox bar above it) behind the people in the shot, the rest in small Gloock centred under the picture | Final (Rahul's lineup, 2026-11-06); founder review against the VEED export pending |
+| `horizon` | VEED pale-yellow serif recreation: each group's first word or two in big Gloock hanging from the picture's top edge (into the letterbox bar above it) behind the people in the shot, the rest in small Gloock centred under the picture (on full-frame portrait, revision 2: with a face, big words fitted above the head and the small line just below the chin) | Final (Rahul's lineup, 2026-11-06); revision 2 (2026-11-29) keeps full-frame portrait captions in one place |
 | `swatch` | Original design: ransom-note letters, each cut from a different magazine (mixed faces, cases and paper scraps), centred rows beside the face | Final: revision 3 (founder 2026-11-28) keeps only the magazine look, makes landscape letters 1.5x, brings rows closer and spaces letters slightly, on revision 2 ransom-note letters (founder 2026-11-11; Rahul picked the "magazine" mockup) |
 | `caret` | VEED typing recreation: Bricolage Grotesque at 6.25% portrait / 10.05% landscape, placed beside the face like Sara, typing on letter by letter with no bar (revision 2), word weights alternating | Final (Rahul, 2026-11-10); revision 2 removes VEED's moving bar (founder 2026-11-11: too distracting); revision 3 (2026-11-29) takes Sara's brighter fallback gold and larger text |
 | `spotlight` | Karaoke pill: up to three Montserrat ExtraBold capitals beside the speaker's face, the whole block shown with a pill behind the spoken word, in the speaker's or shot's colour (violet fallback) | Final (Rahul, 2026-11-14); revision 2 (2026-11-15) wraps rows inside the portrait inset and raises landscape text; revision 3 (2026-11-26) holds one position per shot and colours the pill; revision 4 (2026-11-29) makes the text 1.25x larger |
@@ -1416,7 +1416,20 @@ To reproduce the reference, letterbox the source the same way (ffmpeg
   into the picture. In front of the footage. On a short wide frame (1280x534)
   the line rises so its descenders plus 0.15 em of effect padding stay inside
   the frame, and big hanging words are capped the same way
-  (`HANGING_BOTTOM_PAD_EM`; stress test 2026-11-30).
+  (`HANGING_BOTTOM_PAD_EM`; stress test 2026-11-30). Revision 2 (founder 2026-11-28:
+  on a full-frame phone video the big words at the top and small words at the
+  bottom made the eye jump): in a portrait frame whose picture fills at least
+  90% of the height (no letterbox), the small line sits just under the big
+  words instead, its ascenders 0.3 em of the small size below the big ink
+  (`_under_big_words`); a group with no big words takes the big words' top
+  position. Decided per shot (Rahul 2026-12-01): with a face in the shot,
+  the big words go up like Billboard's and Skyline's above a high head (top
+  at 3% of the height, shrunk only as much as needed so at most a quarter of
+  their ink passes behind the head), and the small line goes just below the
+  chin (the shot's median face bottom plus 0.3 em) with a soft dark halo,
+  never on the face; with no face, just under the big words when every
+  group's line there clears the person's head, otherwise the
+  reference line. Letterboxed video and landscape keep the reference layout.
 - Entry: every word cuts in at its spoken onset with no movement; the group
   cuts out at its end (VEED's small words take one 33% frame; left out).
 - Without bars (landscape footage, full-frame portrait) the same type sits
