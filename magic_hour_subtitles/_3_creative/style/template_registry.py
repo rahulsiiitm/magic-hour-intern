@@ -652,9 +652,9 @@ TEMPLATE_CATALOG["hush"] = CaptionTemplateSpec(
     preferred_regions=("middle-center", "bottom-center"),
     # Reference body x-height 18 px of 360 in landscape; Figtree's shorter
     # x-height needs 9.9% of frame height to match it (Plus Jakarta Sans
-    # matched at 9.2%); portrait 5.4%, about the same share of a 9:16
-    # frame's width.
-    font_height_ratio=.054, landscape_font_height_ratio=.099,
+    # matched at 9.2%); portrait 6.8% (5.4% read too small, Rahul
+    # 2026-12-01), wrapping a long group into two centred rows.
+    font_height_ratio=.068, landscape_font_height_ratio=.099,
     # Mostly two-word groups, as the reference ("there are" / "worse things").
     clause_char_limits=(0, 16), max_block_words=2, min_split_part_words=1,
     min_split_part_seconds=.25, min_block_seconds=.25, hush_grammar=True,

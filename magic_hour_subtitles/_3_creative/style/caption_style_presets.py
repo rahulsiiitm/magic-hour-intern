@@ -496,7 +496,10 @@ CAPTION_STYLE_PRESETS[CaptionStylePresetName.HUSH] = replace(
     word_reveal_duration_ms=0, highlight_reveal_duration_ms=0,
     shadow_alpha=0, shadow_offset_ratio=0., shadow_blur_ratio=0.,
     glow_rgb=None, glow_enabled=True, glow_alpha=65, glow_highlight_alpha=65, glow_blur_ratio=.13,
-    haze_rgb=None, shadow_under_glow=False, authored_readability=True,
+    # CSS layer order keeps the halo's blurred edge white: the default canvas
+    # blurs in black, a dark fringe that showed on bright backgrounds between
+    # flashes. Hush has no shadow or dark glow, so nothing else changes.
+    haze_rgb=None, shadow_under_glow=True, authored_readability=True,
 )
 
 FONT_FAMILY_BY_KEY = {

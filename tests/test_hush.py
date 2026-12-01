@@ -224,3 +224,16 @@ def test_a_too_wide_script_accent_falls_back_to_the_body_face():
     assert 'hush:script-dropped' in plain.prominence_reasons and 'hush:script' not in plain.prominence_reasons
     assert plain.primary_span == ()
     assert all(r.font_path.endswith('Figtree-Medium.ttf') and r.scale == 1. for r in plain.resolved_word_styles)
+
+
+def test_the_glow_never_darkens_a_bright_background():
+    import numpy as np
+    from magic_hour_subtitles.core.models import RenderedWord, SubtitleState
+    from magic_hour_subtitles._5_render.renderer import SubtitleRenderer
+    _, style, _, _ = fixture()
+    renderer = SubtitleRenderer(VIDEO, style)
+    for alpha in (GLOW_REST_ALPHA, GLOW_FLASH_PEAK_ALPHA):
+        image = np.asarray(renderer.render(SubtitleState(
+            [RenderedWord("possible", 400, 300, resolved_glow_alpha=alpha)], 0., 1.))).astype(float)
+        over = 200 * (1 - image[..., 3] / 255) + image[..., 0] * image[..., 3] / 255
+        assert over.min() >= 199, alpha

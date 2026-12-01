@@ -1650,7 +1650,7 @@ tracked). Owner module: `style/hush_treatments.py`; preset `HUSH`.
 
 - Type: Figtree Medium (OFL), white, as spoken (no forced case),
   -.06em tracking and .7 word spacing, at 9.9% of frame height in landscape
-  and 5.4% in portrait (about the same share of the frame's width). The face
+  and 6.8% in portrait (5.4% read too small; long groups wrap into two rows). The face
   was picked by Rahul from about 45 open sans fonts compared against the reference's
   words ("worse things", "that conversation", "doing", "been possible") at
   the reference's own 33 px; it has the reference's wide round bowls, flat

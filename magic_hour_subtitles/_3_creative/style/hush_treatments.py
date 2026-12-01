@@ -270,12 +270,18 @@ def plan_hush_face_side(plans, template, *, style, layout, video_info, analyses,
     beside = [p.placement.name.startswith('FACE_') and not p.degraded for p in placed]
     for indices, _group in planner.fixed_face_side_epochs(plans, analyses):
         names = {placed[i].placement.name for i in indices}
-        if len(names) != 1:
+        if len(names) != 1 or not next(iter(names)).startswith('FACE_'):
             continue
         left = min(placed[i].placement.x for i in indices)
         top = min(placed[i].placement.y for i in indices)
         for i in indices:
             placed[i] = replace(placed[i], placement=replace(placed[i].placement, x=left, y=top))
+    # Off the face side (portrait, B-roll) the line is centred, not
+    # left-aligned: the left edge only matters next to a face.
+    for i, side in enumerate(beside):
+        if not side:
+            plans[i] = replace(plans[i], resolved_lines=tuple(
+                replace(line, alignment='center') for line in plans[i].resolved_lines))
     out_plans, out_placements = list(plans), list(placed)
     for i, p in enumerate(placed):
         reason = 'hush:face-side' if beside[i] else 'hush:safe-fallback:' + (p.fallback_reason or 'no-face-side-fit')
