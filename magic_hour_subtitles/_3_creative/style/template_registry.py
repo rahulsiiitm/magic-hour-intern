@@ -110,6 +110,16 @@ class CaptionTemplateSpec:
     release_hanging_words: bool = False
     # Upper bound on words per caption block (None keeps the chunker's limits).
     max_block_words: int | None = None
+    # Fewest words either part of such a split may keep (1 lets a three-word
+    # block become two words and one, as Hush's reference does).
+    min_split_part_words: int = 2
+    # Shortest time (s) either part of such a split may stay on screen
+    # (None keeps the chunker's anti-flash minimum).
+    min_split_part_seconds: float | None = None
+    # Shortest fragment a shot cut may leave on either side of a sentence
+    # (None keeps chunking_rules.MIN_CUT_GROUP_SECONDS; 0 splits at every
+    # cut, for templates that place each shot beside its own face).
+    min_cut_group_seconds: float | None = None
     text_blend_mode: str = "normal"
     hero_threshold: float = 15.0
     hero_fraction: float = .10
@@ -175,6 +185,10 @@ class CaptionTemplateSpec:
     # (magic_hour_subtitles._3_creative.style.script_word_treatments). False leaves every
     # existing template unchanged.
     script_word_grammar: bool = False
+    # Small left-aligned groups with script
+    # accents (magic_hour_subtitles._3_creative.style.hush_treatments). False
+    # leaves every existing template unchanged.
+    hush_grammar: bool = False
     # Reading line centred on the single verified face's column (not the
     # frame) and allowed to overlay that face. False keeps it frame-centred.
     reading_line_face_column: bool = False
@@ -240,7 +254,7 @@ SPOKEN_WEAK_BOUNDARY_WORDS = ("will", "would", "can", "could", "should", "must",
 # Product status (docs/TEMPLATES.md). Final templates are the decided product
 # set; drafts stay selectable for experimentation and may change freely.
 FINAL_TEMPLATE_IDS = ("redline_kinetic", "sara", "ezra", "glow_script", "pastor", "overdrive",
-                      "billboard", "skyline", "horizon", "swatch", "caret", "spotlight")
+                      "billboard", "skyline", "horizon", "swatch", "caret", "spotlight", "hush")
 DRAFT_TEMPLATE_IDS = ("eclipse",)
 
 TEMPLATE_CATALOG = {
@@ -627,6 +641,42 @@ TEMPLATE_CATALOG["spotlight"] = replace(
     scene_accent=True, character_colors=True,
     emphasis_threshold=float("inf"), bright_backdrop_shadow=True, frame_exact_export=True,
     karaoke_pill=KaraokePill("#7C4DFF"))
+
+# Final (founder-recommended, 2026-12-01). Podcast-edit recreation
+# (Bending Spoons interview reference): groups of up
+# to two quiet lowercase words in a soft white bloom, left-aligned beside
+# the speaker, built word by word; script accents on clause endings
+# (style.hush_treatments).
+TEMPLATE_CATALOG["hush"] = CaptionTemplateSpec(
+    "hush", CAPTION_STYLE_PRESETS[CaptionStylePresetName.HUSH], "Hush",
+    version=1, listed=True, max_lines=1,
+    # The reference's words almost touch ("allthe", "inlife").
+    composition=CaptionCompositionPolicy(word_spacing_multiplier=.7),
+    default_placement=PlacementPolicyType.MIDDLE_CENTER_SAFE,
+    preferred_regions=("middle-center", "bottom-center"),
+    # Reference body x-height 18 px of 360 in landscape; Figtree's shorter
+    # x-height needs 9.9% of frame height to match it (Plus Jakarta Sans
+    # matched at 9.2%); portrait 6.8% (5.4% read too small, Rahul
+    # 2026-12-01), wrapping a long group into two centred rows.
+    font_height_ratio=.068, landscape_font_height_ratio=.099,
+    # Mostly two-word groups, as the reference ("there are" / "worse things").
+    clause_char_limits=(0, 16), max_block_words=2, min_split_part_words=1,
+    min_split_part_seconds=.25, min_block_seconds=.25, min_cut_group_seconds=0.,
+    hush_grammar=True,
+    reading_line_placement=True, reading_line_anchor=("center", .70),
+    landscape_face_side=True, portrait_face_side=True, portrait_person_rescue=True,
+    face_side_shot_hold="fixed", hold_gap_seconds=.6,
+    # No dark glow anywhere, bright frames included: the reference has none.
+    frame_exact_export=True,
+    # Words appear at their onsets with no entrance (the glow flash is
+    # hush_treatments.apply_glow_flash); the next group replaces the line on a cut.
+    motion=MotionStylePlan(caption_enter_enabled=False,
+        caption_enter_scale_start=1., caption_enter_y_offset_ratio=0.,
+        word_reveal_duration_ms=0., highlight_reveal_duration_ms=0.,
+        normal_reveal_scale=1., highlight_reveal_scale=1.,
+        highlight_reveal_kind="fade", word_reveal_delay_ms=0, perceptual_word_offset_ms=0,
+        provenance=MotionProvenance(source="preset", reasons=("template:hush",))),
+)
 
 FALLBACK_TEMPLATE_ID = "normal-subtitle"
 

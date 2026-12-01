@@ -1,7 +1,7 @@
 # Bundled font library
 
-The font registry contains 232 file-backed faces (214 catalogued files) and 15
-compatibility aliases. `catalog.json` lists 35 families, one folder each. Twelve
+The font registry contains 234 file-backed faces (216 catalogued files) and 15
+compatibility aliases. `catalog.json` lists 37 families, one folder each. Twelve
 families that only the retired AI caption planner could choose were removed on
 2026-11-14 (Alex Brush, Audiowide, Bungee Inline, Chewy, Exo 2, Fredoka, Hachi
 Maru Pop, Mochiy Pop One, Pinyon Script, Rampart One, Unbounded, Yusei Magic).
@@ -22,7 +22,12 @@ Londrina Solid Black (OFL, The Londrina Solid Authors, from
 ransom-note letters are drawn from 17 bundled OFL faces listed in
 `caption_style_presets.SWATCH_CUTOUTS`); Bricolage Grotesque (OFL, The
 Bricolage Grotesque Project Authors, from `google/fonts/ofl/bricolagegrotesque`)
-with Medium and Bold cuts instanced at optical size 14 for Caret. Existing
+with Medium and Bold cuts instanced at optical size 14 for Caret; Damion Regular
+(OFL, The Damion Project Authors, from `google/fonts/ofl/damion`, registry key
+`library_damion_damion_regular`) for Hush's script accents; Figtree
+Medium (OFL, The Figtree Project Authors, a static instance of the variable
+font from `google/fonts/ofl/figtree`) for Hush's body text. The older
+`caveat_bold` alias still points to Kalam Bold, which Skyline's lead-ins use. Existing
 font keys, preset assignments and optical corrections are preserved. New keys start with `library_` and encode their relative file path.
 Distinct static and variable files remain separately inspectable; duplicate
 family names do not overwrite existing keys.

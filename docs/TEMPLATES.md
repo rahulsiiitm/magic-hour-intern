@@ -1,6 +1,6 @@
 # Current caption templates
 
-NORMAL is a product mode. CREATIVE offers thirteen manual templates: twelve final designs (Redline, Sara, Ezra, Glow Script, Pastor, Overdrive, Billboard, Skyline, Horizon, Swatch, Caret, Spotlight) and one draft (Eclipse). Billboard has two looks (one-word, classic).
+NORMAL is a product mode. CREATIVE offers fourteen manual templates: thirteen final designs (Redline, Sara, Ezra, Glow Script, Pastor, Overdrive, Billboard, Skyline, Horizon, Swatch, Caret, Spotlight, Hush) and one draft (Eclipse). Billboard has two looks (one-word, classic).
 The Milo draft was retired on 2026-11-02; its saved plans still replay. Auto Designer is not implemented. Classification supplies context, not manual design selection.
 The public renderer-generation selector has been removed.
 
@@ -24,6 +24,7 @@ language model designs captions. See
 | `caret` | VEED typing recreation: Bricolage Grotesque at 6.25% portrait / 10.05% landscape, placed beside the face like Sara, typing on letter by letter with no bar (revision 2), word weights alternating | Final (Rahul, 2026-11-10); revision 2 removes VEED's moving bar (founder 2026-11-11: too distracting); revision 3 (2026-11-29) takes Sara's brighter fallback gold and larger text |
 | `spotlight` | Karaoke pill: up to three Montserrat ExtraBold capitals beside the speaker's face, the whole block shown with a pill behind the spoken word, in the speaker's or shot's colour (violet fallback) | Final (Rahul, 2026-11-14); revision 2 (2026-11-15) wraps rows inside the portrait inset and raises landscape text; revision 3 (2026-11-26) holds one position per shot and colours the pill; revision 4 (2026-11-29) makes the text 1.25x larger |
 | `eclipse` | Fan-edit recreation: small white condensed capitals low on the frame; only short phrases become huge white capitals across the speaker's forehead, words grey until spoken | Draft: founder review against the reference pending |
+| `hush` | Podcast-edit recreation: groups of up to two quiet lowercase Figtree words in a wide white haze that flashes as each word appears, left-aligned beside the speaker and built word by word; Damion script accents on clause endings and key words | Final: recommended by the founder (2026-12-01) |
 
 Status vocabulary: **stable** describes the established conventional mode;
 **conditional** requires the stated review or content constraints; **draft** is
@@ -113,7 +114,7 @@ fails before model work with `ValueError` naming what the template allows:
 
 | Template | Font | Highlight font | Text colour | Highlight colour | Border |
 |---|---|---|---|---|---|
-| Redline, Ezra, Glow Script, Pastor | Ordinary words | Highlighted words (Redline's stressed word, Ezra's big word, Glow Script's script word, Pastor's headline) | Ordinary words | Highlighted words | Outline |
+| Redline, Ezra, Glow Script, Pastor, Hush | Ordinary words (Hush: caps runs too) | Highlighted words (Redline's stressed word, Ezra's big word, Glow Script's script word, Pastor's headline, Hush's script accent) | Ordinary words | Highlighted words | Outline |
 | Sara, Caret, Normal | Every word (Caret: both of its alternating weights) | No: they highlight by colour only | Ordinary words | Highlighted words (Caret: its accent word) | Outline |
 | Spotlight | Every word | No: it highlights with its pill | Words off the pill (the spoken word keeps white) | The pill behind the spoken word | Outline |
 | Billboard (both looks) | Card text | No | Card text | The card | No |
@@ -1638,6 +1639,83 @@ Measured on the reference, frame by frame:
 
 Not yet matched: the reference's left-aligned small line (ours is centred). Without person evidence every
 block stays an ordinary caption.
+
+## Hush (podcast-edit recreation)
+
+Recreates the captions of a podcast interview edit (the Bending Spoons CEO
+interview, a 40 s 640x360 reference studied frame by frame; the clip is not
+tracked). Owner module: `style/hush_treatments.py`; preset `HUSH`.
+
+**Status: final**, recommended by the founder (see the status table).
+
+- Type: Figtree Medium (OFL), white, as spoken (no forced case),
+  -.06em tracking and .7 word spacing, at 9.9% of frame height in landscape
+  and 6.8% in portrait (5.4% read too small; long groups wrap into two rows). The face
+  was picked by Rahul from about 45 open sans fonts compared against the reference's
+  words ("worse things", "that conversation", "doing", "been possible") at
+  the reference's own 33 px; it has the reference's wide round bowls, flat
+  terminals, tailless two-storey a and open one-storey g. At 33 px
+  it matches the reference's width (182 px) and x-height (18 px). The 360p
+  reference cannot prove a pixel-identical face; the original may be
+  commercial.
+- Glow: fitted frame by frame to the reference's dark opening shot
+  (brightness 1.5-4 px and 8-25 px from the letters at its 360p, on its own
+  text-free frame). At rest a faint tight white halo (glow 65, 0.13em,
+  about 20 against a background of 9). Each new word flashes the
+  renderer's wide bloom (glow above 255, 0.7em): held for three frames
+  (about 95/45), falling for three to the reference's last flash level
+  (about 58/31), then a three-frame cosine ease to rest where the
+  reference drops in one frame (the drop read as abrupt; Rahul,
+  2026-12-01). About 0.3 s in all; while words keep coming each starts its
+  own flash. No outline, shadow, backing or dark glow anywhere.
+- Segmentation: clause punctuation, then at most 16 characters and 2 words per
+  group, as the reference ("there are" / "worse things"); a longer block may
+  split into two words and one, and parts as short as 0.25 s stay on their
+  own (faster speech keeps three words rather than flash). One line (a longer
+  group from direct planning wraps into two left rows); groups hold to the
+  next onset (0.6 s gap at most). Trailing `. , ; :` are dropped; `?` and `!`
+  stay ("large numbers?").
+- Script accent: the last one or two content words of a group, set in
+  Damion Regular (OFL; the reference's monoline script with an epsilon-shaped
+  e, picked from about 60 open scripts) at 1.25x, the rest of the group in
+  Figtree ("your *mentality*", "*large numbers?*"). The group must end a
+  sentence or clause, or, since transcripts of rambling speech often lack
+  punctuation, end in a content word of six or more letters ("in
+  *manifestation*"). Questions first, then sentence and clause ends, then
+  stress and word length; at least 8 s apart (about one every 14 s on the
+  Smriti Mandhana interview, against one every 20 s in the reference).
+  1.25x splits the difference between the reference's "mentality" (Damion
+  1.40x) and "large numbers?" (1.11x). Blocks record `hush:script`, others
+  `hush:plain`.
+- Placement, both orientations: the shared face-side evidence policy. A
+  shot first tries one position for all its groups
+  (`face_side_shot_hold="fixed"`). When its widest group does not fit beside
+  the face, its widest groups wrap into two left rows; then the whole shot
+  steps down in size, at most 20% (`hush:shot-scale:<factor>`); then a
+  too-wide script accent goes back to Figtree (`hush:script-dropped`), so a
+  long word beside a close face never sends the shot below the face. A
+  second face counts as a possible speaker only at half the main face's
+  height or more (the planner's `comparable_faces_only`), so a photo held
+  up to the camera does not make the shot speaker-ambiguous. A group still
+  shown across a shot cut (speech running over it) is checked against the
+  faces on both sides; when its position covers a face there, it takes the
+  neighbouring shot's position or the verified fallback line if that covers
+  clearly less face on average (`hush:cut-straddle`). Off the face side the
+  line is centred. Only a shot
+  that still does not fit takes the verified safe fallback (the centred line
+  at 70% of the height). Consecutive groups on one side share
+  one left edge and top, moving only away from the face, so the line start
+  never jumps and words build to the right. Blocks record `hush:face-side` or
+  `hush:safe-fallback:<reason>`.
+- Motion: each word appears at its spoken onset with no entrance (no fade,
+  scale or travel); its glow flash (`apply_glow_flash`, above) is the only
+  animation. The next group replaces the whole line on a cut.
+
+Deviations from the reference, all deliberate: the flash is on the new word
+only; the reference's bold capital sentences (and the frame dim behind
+them) are left out at Rahul's request (2026-12-01); the
+editor's logo and number graphics are not recreated; Damion stands in for
+the reference's unidentified script; Figtree is the open stand-in Rahul chose for its sans.
 
 ## Keyframe motion
 

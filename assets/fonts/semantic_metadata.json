@@ -386,7 +386,7 @@
     ],
     "cautions": "Condensed forms fit longer lines"
   },
-  "Caveat": {
+  "Damion": {
     "category": "handwritten",
     "tags": [
       "casual",
@@ -541,5 +541,17 @@
       "PRIMARY"
     ],
     "cautions": "Black weight only; set on solid tags or calm backgrounds"
+  },
+  "Figtree": {
+    "category": "geometric-sans",
+    "tags": [
+      "modern",
+      "clean",
+      "quiet"
+    ],
+    "recommended_roles": [
+      "PRIMARY"
+    ],
+    "cautions": "Tight tracking reads well large; check small sizes"
   }
 }

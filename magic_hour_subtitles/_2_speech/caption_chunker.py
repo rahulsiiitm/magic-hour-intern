@@ -212,14 +212,18 @@ def refine_phrase_boundaries(
 MIN_SPLIT_DISPLAY_SECONDS = .45
 
 
-def split_long_captions(captions: list[Caption], *, max_words: int) -> list[Caption]:
+def split_long_captions(captions: list[Caption], *, max_words: int, min_part_words: int = 2,
+                        min_part_seconds: float | None = None) -> list[Caption]:
     """Split blocks longer than ``max_words`` at their most natural break.
 
     A break scores higher after punctuation and before a longer pause, and
     lower after a phrase-opening word or inside a bound pair ("kind of").
-    Balanced halves are a tie-break. Word objects and timestamps are kept.
+    Balanced halves are a tie-break. Each part keeps at least
+    ``min_part_words`` words and shows for at least ``min_part_seconds``
+    (default ``MIN_SPLIT_DISPLAY_SECONDS``). Word objects and timestamps are kept.
     """
     from .chunking_rules import PHRASE_OPENING_WORDS
+    shortest = MIN_SPLIT_DISPLAY_SECONDS if min_part_seconds is None else min_part_seconds
 
     def score(words, split):
         before, after = words[split - 1], words[split]
@@ -240,11 +244,11 @@ def split_long_captions(captions: list[Caption], *, max_words: int) -> list[Capt
             continue
         words = caption.words
         following = pending[0].start if pending else words[-1].end
-        valid = [s for s in range(2, len(words) - 1)  # both parts keep two words
+        valid = [s for s in range(min_part_words, len(words) - min_part_words + 1)
                  if normalize_chunk_token(words[s - 1].text) not in PHRASE_OPENING_WORDS
                  and not is_bound_pair(words[s - 1].text, words[s].text)
-                 and words[s].start - words[0].start >= MIN_SPLIT_DISPLAY_SECONDS
-                 and following - words[s].start >= MIN_SPLIT_DISPLAY_SECONDS]
+                 and words[s].start - words[0].start >= shortest
+                 and following - words[s].start >= shortest]
         if not valid:
             # No clean, readable break: a slightly longer block beats a flash.
             result.append(caption)

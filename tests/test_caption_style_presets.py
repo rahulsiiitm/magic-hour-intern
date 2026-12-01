@@ -72,6 +72,7 @@ class CaptionStylePresetTests(unittest.TestCase):
             "swatch",
             "caret",
             "spotlight",
+            "hush",
         )
         self.assertEqual(tuple(item.value for item in CaptionStylePresetName), expected)
         self.assertEqual(

@@ -39,6 +39,7 @@ SHOWCASE = {
     "swatch": "smriti_mandhana_emotions_interview_clip",
     "caret": "youtube_interview_clip",
     "spotlight": "solo_podcast_short",
+    "hush": "youtube_interview_clip",
 }
 
 # Output durations may differ from the source by a frame or two of encoding.

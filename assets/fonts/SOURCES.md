@@ -100,6 +100,7 @@ All imported faces below were supplied in the local library. Font metadata and l
 | `library_cormorant_garamond_static_cormorantgaramond_regular` | `Cormorant_Garamond/static/CormorantGaramond-Regular.ttf` | OFL-1.1 |
 | `library_cormorant_garamond_static_cormorantgaramond_semibold` | `Cormorant_Garamond/static/CormorantGaramond-SemiBold.ttf` | OFL-1.1 |
 | `library_cormorant_garamond_static_cormorantgaramond_semibolditalic` | `Cormorant_Garamond/static/CormorantGaramond-SemiBoldItalic.ttf` | OFL-1.1 |
+| `library_damion_damion_regular` | `Damion/Damion-Regular.ttf` | OFL-1.1 |
 | `library_dancing_script_dancingscript_variablefont_wght` | `Dancing_Script/DancingScript-VariableFont_wght.ttf` | OFL-1.1 |
 | `library_dancing_script_static_dancingscript_bold` | `Dancing_Script/static/DancingScript-Bold.ttf` | OFL-1.1 |
 | `library_dancing_script_static_dancingscript_medium` | `Dancing_Script/static/DancingScript-Medium.ttf` | OFL-1.1 |
@@ -108,6 +109,7 @@ All imported faces below were supplied in the local library. Font metadata and l
 | `library_dm_serif_display_dmserifdisplay_italic` | `DM_Serif_Display/DMSerifDisplay-Italic.ttf` | OFL-1.1 |
 | `library_dm_serif_display_dmserifdisplay_regular` | `DM_Serif_Display/DMSerifDisplay-Regular.ttf` | OFL-1.1 |
 | `library_druk_wide_drukwidemedium` | `Druk_Wide/DrukWideMedium.ttf` | Commercial Type proprietary |
+| `library_figtree_figtree_medium` | `Figtree/Figtree-Medium.ttf` | OFL-1.1 |
 | `library_fraunces_fraunces_italic_variablefont_soft_wonk_opsz_wght` | `Fraunces/Fraunces-Italic-VariableFont_SOFT,WONK,opsz,wght.ttf` | OFL-1.1 |
 | `library_fraunces_fraunces_variablefont_soft_wonk_opsz_wght` | `Fraunces/Fraunces-VariableFont_SOFT,WONK,opsz,wght.ttf` | OFL-1.1 |
 | `library_fraunces_static_fraunces_72pt_black` | `Fraunces/static/Fraunces_72pt-Black.ttf` | OFL-1.1 |

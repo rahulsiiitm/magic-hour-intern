@@ -341,6 +341,11 @@ class PlacementPlanner:
         # Clear space kept around faces by face-side placement, as a share of
         # the frame's shorter side.
         self.face_side_gap_ratio = face_side_gap_ratio
+        # When True, a second face counts toward speaker ambiguity only at
+        # TWO_PERSON_FACE_RATIO of the largest face's height or more (a photo
+        # held up to the camera is not a second speaker). Off by default, so
+        # approved templates keep their placements; Hush turns it on.
+        self.comparable_faces_only = False
         self.face_side_only = face_side_only
         self.face_clear_recovery = face_clear_recovery
         # Face-side shot hold (SHOT_HOLD_MODES): with either mode only a cut
@@ -758,8 +763,9 @@ class PlacementPlanner:
                 c['emergency_band'] = (c['safe_top'] if self.portrait_person_rescue else
                                        max(c['safe_top'],.55*self.video.height), c['safe_bottom'])
                 frames = c['frames']
-                multi = bool(frames) and sum(sum(d.confidence >= .7 for d in f.face_directions) >= 2
-                                             for f in frames) >= FACE_SIDE_MIN_PRESENCE*len(frames)
+                count = _two_person_frame if self.comparable_faces_only else (
+                    lambda f: sum(d.confidence >= .7 for d in f.face_directions) >= 2)
+                multi = bool(frames) and sum(count(f) for f in frames) >= FACE_SIDE_MIN_PRESENCE*len(frames)
                 shared = bool(frames) and sum(_two_person_frame(f) for f in frames) >= FACE_SIDE_MIN_PRESENCE*len(frames)
                 c['speaker_evidence'], c['speaker_ambiguous'] = None, False
                 if shared:
