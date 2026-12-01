@@ -90,7 +90,11 @@ def snapshot(output: Path, render: bool) -> dict:
             normal = template_id == 'normal-subtitle'
             draft = compile_creative_plan(plans,video,style=style,layout=layout,template=template,is_normal_mode=normal,is_creative_engine=not normal)
             plans, _, style = creative_plan_to_layout_input(draft,plans,style)
-            states = LayoutEngine(video,style,layout,composition_policy=template.composition).build_dynamic_states(plans)
+            # As the pipeline (_defers_width_fit): a card template that fits
+            # over-wide caption words itself (Overdrive) defers the width check.
+            card = template.background_card
+            states = LayoutEngine(video,style,layout,composition_policy=template.composition,
+                                  deferred_width_fit=bool(card and card.fit_caption_width)).build_dynamic_states(plans)
             compositor = {}
             if template.background_card is not None:
                 states, compositor, _ = plan_keyword_cards(states,plans,video,synthetic_person_analyses(video),
