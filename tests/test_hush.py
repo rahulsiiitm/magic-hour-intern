@@ -246,3 +246,43 @@ def test_a_shot_cut_always_splits_a_group():
     assert len(split_utterances(spoken, [8.5])) == 1  # default keeps a short fragment joined
     assert [[w.text for w in g] for g in split_utterances(spoken, [8.5], min_cut_group_seconds=0.)] == [
         ["And", "don't"], ["do", "that"]]
+
+
+def _width_measure(plan):
+    """Fake measure: 30 px per letter (scaled), widest row; 100 px per row."""
+    texts = [w.text for w in plan.caption.words]
+    scale = min(r.scale for r in plan.resolved_word_styles)
+    rows = [sum(len(t) for t in texts[line.word_start:line.word_end]) for line in plan.resolved_lines]
+    return round(30 * scale * max(rows)), 100 * len(rows)
+
+
+def _shot(*groups):
+    captions = [Caption(words(text, start=2. * i)) for i, text in enumerate(groups)]
+    return compile_hush_treatments(analyze_captions(captions), template())
+
+
+def test_one_long_word_shrinks_alone_instead_of_moving_the_shot():
+    from magic_hour_subtitles._3_creative.style.hush_treatments import shrink_outliers
+    plans = _shot("so", "we", "go", "unconsciously", "on", "and", "on", "it", "is", "fine")
+    fits = lambda sizes: max(w for w, _ in sizes.values()) <= 300
+    shrunk = shrink_outliers(plans, range(len(plans)), _width_measure, fits)
+    assert shrunk is not None and fits({i: _width_measure(p) for i, p in shrunk.items()})
+    changed = [i for i in shrunk if shrunk[i] is not plans[i]]
+    assert changed == [3]
+    assert any(r.startswith('hush:group-scale:') for r in shrunk[3].prominence_reasons)
+
+
+def test_a_too_wide_pair_wraps_before_it_shrinks():
+    from magic_hour_subtitles._3_creative.style.hush_treatments import shrink_outliers
+    plans = _shot("so", "neural network", "go", "on")
+    shrunk = shrink_outliers(plans, range(len(plans)), _width_measure,
+                             lambda sizes: max(w for w, _ in sizes.values()) <= 270)
+    assert len(shrunk[1].resolved_lines) == 2 and 'hush:two-rows' in shrunk[1].prominence_reasons
+    assert not any(r.startswith('hush:group-scale') for r in shrunk[1].prominence_reasons)
+
+
+def test_a_shot_of_many_wide_groups_is_left_to_the_lower_line():
+    from magic_hour_subtitles._3_creative.style.hush_treatments import shrink_outliers
+    plans = _shot("unconsciously", "everywhere", "responsibility", "go", "on")
+    assert shrink_outliers(plans, range(len(plans)), _width_measure,
+                           lambda sizes: max(w for w, _ in sizes.values()) <= 200) is None
