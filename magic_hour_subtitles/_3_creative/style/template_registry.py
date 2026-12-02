@@ -652,7 +652,9 @@ TEMPLATE_CATALOG["spotlight"] = replace(
 # (style.hush_treatments).
 TEMPLATE_CATALOG["hush"] = CaptionTemplateSpec(
     "hush", CAPTION_STYLE_PRESETS[CaptionStylePresetName.HUSH], "Hush",
-    version=1, listed=True, max_lines=1,
+    # Revision 2 (2026-12-02): a shot that fits beside the face only without
+    # its widest groups shrinks just those groups (hush_treatments.shrink_outliers).
+    version=2, listed=True, max_lines=1,
     # The reference's words almost touch ("allthe", "inlife").
     composition=CaptionCompositionPolicy(word_spacing_multiplier=.7),
     default_placement=PlacementPolicyType.MIDDLE_CENTER_SAFE,

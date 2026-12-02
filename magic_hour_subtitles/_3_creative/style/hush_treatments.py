@@ -49,6 +49,12 @@ SCRIPT_UNPUNCTUATED_MIN_LETTERS = 6
 STRADDLE_MIN_SECONDS = .1
 # A shot too narrow beside the face steps its whole text down, at most 20%.
 SHOT_SCALE_STEPS = (.95, .9, .85, .8)
+# When even that fails, only the shot's widest groups shrink, one at a time,
+# down to 60% (Figtree 5.9% of the height, above the 4.5% reading floor),
+# for at most a tenth of the shot's groups: one long word must not send a
+# long shot's every group to the lower line.
+OUTLIER_SCALE_STEPS = (.9, .8, .7, .6)
+OUTLIER_MAX_SHARE = .1
 SCRIPT_MAX_WORDS = 2
 SCRIPT_MIN_LETTERS = 4
 _SENTENCE_END = (".", "?", "!", "…")
@@ -191,13 +197,46 @@ def _without_script(plan):
                    prominence_reasons=reasons)
 
 
-def _scaled(plan, factor):
-    """``plan`` with every word and line ``factor`` times its size (reason ``hush:shot-scale``)."""
+def _scaled(plan, factor, reason='hush:shot-scale'):
+    """``plan`` with every word and line ``factor`` times its size (reason ``<reason>:<factor>``)."""
     roles = tuple(replace(r, scale=r.scale * factor) for r in plan.resolved_word_styles)
     lines = tuple(replace(line, primary_scale=line.primary_scale * factor,
                           keyword_scale=line.keyword_scale * factor) for line in plan.resolved_lines)
     return replace(plan, resolved_word_styles=roles, resolved_lines=lines,
-                   prominence_reasons=(*plan.prominence_reasons, f'hush:shot-scale:{factor:.2f}'))
+                   prominence_reasons=(*plan.prominence_reasons, f'{reason}:{factor:.2f}'))
+
+
+def shrink_outliers(plans, indices, measure, fits):
+    """The shot's groups with only its widest ones made smaller until ``fits``; None if that fails.
+
+    Widest group first: one line of several words first wraps into two rows
+    (``hush:two-rows``), then steps through ``OUTLIER_SCALE_STEPS`` alone
+    (``hush:group-scale:<factor>``). At most ``OUTLIER_MAX_SHARE`` of the
+    shot's groups (at least one) may shrink. ``fits`` takes {index: (width, height)}.
+    """
+    trial = {i: plans[i] for i in indices}
+    sizes = {i: measure(p) for i, p in trial.items()}
+    limit = max(1, int(OUTLIER_MAX_SHARE * len(indices)))
+    steps = {}  # index -> (unscaled plan, next step)
+    while not fits(sizes):
+        i = max(indices, key=lambda k: (sizes[k][0], -k))
+        plan = trial[i]
+        if i not in steps:
+            if len(plan.resolved_lines) == 1 and (wrapped := _two_rows(plan)) is not None:
+                plan = replace(wrapped, prominence_reasons=(*wrapped.prominence_reasons, 'hush:two-rows'))
+                trial[i], sizes[i] = plan, measure(plan)
+                steps[i] = (plan, 0)
+                continue
+            steps[i] = (plan, 0)
+        base, step = steps[i]
+        if step >= len(OUTLIER_SCALE_STEPS):
+            return None
+        if step == 0 and sum(1 for k, (_, n) in steps.items() if n > 0) >= limit:
+            return None
+        trial[i] = _scaled(base, OUTLIER_SCALE_STEPS[step], 'hush:group-scale')
+        sizes[i] = measure(trial[i])
+        steps[i] = (base, step + 1)
+    return trial
 
 
 def plan_hush_face_side(plans, template, *, style, layout, video_info, analyses,
@@ -210,7 +249,8 @@ def plan_hush_face_side(plans, template, *, style, layout, video_info, analyses,
     widest groups wrap into two left-aligned rows, widest first, until the
     whole shot fits one side, then steps the whole shot's size down (at most
     20%, ``hush:shot-scale:<factor>``), then sets too-wide script accents back
-    in the body face, widest first; a shot that still does not fit keeps the
+    in the body face, widest first, then shrinks only its widest groups
+    (``shrink_outliers``); a shot that still does not fit keeps the
     planner's one verified shot line. Every group of a shot then shares the
     reserved box's top-left corner (as Ezra's rows), so the text never moves
     within a shot and words build out to the right.
@@ -264,10 +304,28 @@ def plan_hush_face_side(plans, template, *, style, layout, video_info, analyses,
                 plans[i] = original[i]
             accents = sorted((i for i in indices if 'hush:script' in plans[i].prominence_reasons),
                              key=lambda k: -measure(plans[k])[0])
+            fitted = False
             for i in accents:
                 plans[i] = _without_script(plans[i])
                 if fit_shot(indices, group):
+                    fitted = True
                     break
+            if not fitted:
+                # Still too wide: shrink only the widest groups, at full size
+                # first, then at each shot step, so the shot keeps one place
+                # beside the face.
+                def fits(table):
+                    maximum = (max(w for w, _ in table.values()), max(h for _, h in table.values()))
+                    return any(planner.fixed_face_side_fits(group, maximum, which)
+                               for which in ('facing', 'opposite'))
+                current = {i: plans[i] for i in indices}
+                for factor in (1., *SHOT_SCALE_STEPS):
+                    base = current if factor == 1. else {i: _scaled(p, factor) for i, p in current.items()}
+                    shrunk = shrink_outliers(base, indices, measure, fits)
+                    if shrunk is not None:
+                        for i, p in shrunk.items():
+                            plans[i] = p
+                        break
     placed = list(planner.plan_fixed_face_side(plans, analyses, [measure(p) for p in plans]))
     beside = [p.placement.name.startswith('FACE_') and not p.degraded for p in placed]
     for indices, _group in planner.fixed_face_side_epochs(plans, analyses):

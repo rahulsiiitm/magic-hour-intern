@@ -1706,8 +1706,14 @@ tracked). Owner module: `style/hush_treatments.py`; preset `HUSH`.
   (`face_side_shot_hold="fixed"`). When its widest group does not fit beside
   the face, its widest groups wrap into two left rows; then the whole shot
   steps down in size, at most 20% (`hush:shot-scale:<factor>`); then a
-  too-wide script accent goes back to Figtree (`hush:script-dropped`), so a
-  long word beside a close face never sends the shot below the face. A
+  too-wide script accent goes back to Figtree (`hush:script-dropped`); then,
+  at full size and then at each shot step, only the shot's widest groups
+  shrink alone (wrapping first, then down to 60%, `hush:group-scale:<factor>`),
+  for at most a tenth of its groups (`shrink_outliers`). So a long word
+  beside a close face, or one long word in a long podcast shot, never sends
+  the shot below the face (revision 2, 2026-12-02: a 60 s guest shot had
+  put all 102 groups on the lower line for one 618 px group in a 506 px
+  pocket). A
   second face counts as a possible speaker only at half the main face's
   height or more (the planner's `comparable_faces_only`), so a photo held
   up to the camera does not make the shot speaker-ambiguous. A group still
