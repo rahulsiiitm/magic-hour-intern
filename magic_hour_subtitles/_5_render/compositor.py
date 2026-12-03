@@ -167,11 +167,16 @@ def compose(
         png_paths: list[Path] = []
         glyph_paths: list[Path] = []
         headline_paths, front_paths = {}, {}
-        headline_membership = {start: indices for block in (headline_blocks or ())
-                               if block['mode'] == 'BEHIND_SUBJECT' for start,indices in block['states']}
-        # Optional flat card words (any mode); absent on older sealed plans.
-        card_membership = {start: indices for block in (headline_blocks or ())
-                           for start,indices in block.get('card_states', ())}
+        # Blocks shown together (a poster's groups) share state starts: their
+        # word indices are merged, never overwritten.
+        headline_membership, card_membership = {}, {}
+        for block in headline_blocks or ():
+            if block['mode'] == 'BEHIND_SUBJECT':
+                for start, indices in block['states']:
+                    headline_membership[start] = (*headline_membership.get(start, ()), *indices)
+            # Optional flat card words (any mode); absent on older sealed plans.
+            for start, indices in block.get('card_states', ()):
+                card_membership[start] = (*card_membership.get(start, ()), *indices)
         # Optional stroke-only front copy of behind card words (width px, colour).
         card_outline = {start: tuple(block['front_outline']) for block in (headline_blocks or ())
                         if block.get('front_outline') for start,_ in block.get('card_states', ())}
