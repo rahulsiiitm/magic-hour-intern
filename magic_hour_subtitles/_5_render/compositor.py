@@ -169,8 +169,10 @@ def compose(
         headline_paths, front_paths = {}, {}
         # Blocks shown together (a poster's groups) share state starts: their
         # word indices are merged, never overwritten.
-        headline_membership, card_membership = {}, {}
+        headline_membership, card_membership, layered_starts = {}, {}, set()
         for block in headline_blocks or ():
+            if block.get('layered_words'):
+                layered_starts.update(start for start, _ in block.get('card_states', ()))
             if block['mode'] == 'BEHIND_SUBJECT':
                 for start, indices in block['states']:
                     headline_membership[start] = (*headline_membership.get(start, ()), *indices)
@@ -190,7 +192,8 @@ def compose(
                 from PIL import Image
                 head, front = renderer.render_headline_layers(state, headline_membership.get(state.start, ()),
                                                               card_membership.get(state.start, ()),
-                                                              card_outline.get(state.start))
+                                                              card_outline.get(state.start),
+                                                              layered_cards=state.start in layered_starts)
                 headline_paths[i], front_paths[i] = tmp / f"head_{i:05d}.png", tmp / f"front_{i:05d}.png"
                 head.save(headline_paths[i], "PNG")
                 front.save(front_paths[i], "PNG")

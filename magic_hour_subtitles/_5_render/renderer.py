@@ -28,6 +28,68 @@ from magic_hour_subtitles.core.models import (
 )
 
 
+def apply_word_transform(layer: np.ndarray, transform) -> np.ndarray:
+    """``layer`` (one word on a transparent full-frame RGBA array) moved,
+    scaled and rotated about its ink centre with sub-pixel precision, then
+    blurred, with its glow behind it (``WordTransform``). Resampling and
+    blurs run on premultiplied colour, so edges keep the word's colour
+    instead of darkening."""
+    import cv2
+    from math import ceil, cos, radians, sin
+    alpha = layer[..., 3]
+    ys, xs = np.nonzero(alpha)
+    if not len(xs):
+        return layer
+    height, width = alpha.shape
+    x0, x1, y0, y1 = xs.min(), xs.max() + 1, ys.min(), ys.max() + 1
+    centre = ((x0 + x1) / 2, (y0 + y1) / 2)
+    half = max(x1 - x0, y1 - y0) / 2
+    # Room for the scaled, rotated ink and the blurs around it.
+    margin = ceil(half * max(transform.scale, 1.) * 1.5 - half + 3 * transform.blur
+                  + transform.motion_blur / 2 + 3 * transform.glow_sigma + 4)
+    left, top = int(x0) - margin, int(y0) - margin
+    right, bottom = int(x1) + margin, int(y1) + margin
+    crop = np.zeros((bottom - top, right - left, 4), np.float32)
+    sx0, sy0, sx1, sy1 = max(left, 0), max(top, 0), min(right, width), min(bottom, height)
+    crop[sy0 - top:sy1 - top, sx0 - left:sx1 - left] = layer[sy0:sy1, sx0:sx1]
+    premultiplied = crop.copy()
+    premultiplied[..., :3] *= premultiplied[..., 3:] / 255.
+    # Whole-pixel offset moves the crop; the fraction goes into the resampling.
+    whole_x, whole_y = int(np.floor(transform.dx)), int(np.floor(transform.dy))
+    matrix = cv2.getRotationMatrix2D((centre[0] - left, centre[1] - top), -transform.rotation, transform.scale)
+    matrix[0, 2] += transform.dx - whole_x
+    matrix[1, 2] += transform.dy - whole_y
+    out = cv2.warpAffine(premultiplied, matrix, (crop.shape[1], crop.shape[0]), flags=cv2.INTER_LINEAR,
+                         borderMode=cv2.BORDER_CONSTANT, borderValue=0)
+    if transform.blur > 0:
+        out = cv2.GaussianBlur(out, (0, 0), transform.blur)
+    if transform.motion_blur >= 1:
+        length = ceil(transform.motion_blur) | 1
+        kernel = np.zeros((length, length), np.float32)
+        c, angle = length // 2, radians(transform.motion_angle)
+        for t in np.linspace(-c, c, 4 * length):
+            kernel[int(round(c + t * sin(angle))), int(round(c + t * cos(angle)))] = 1.
+        out = cv2.filter2D(out, -1, kernel / kernel.sum(), borderType=cv2.BORDER_CONSTANT)
+    if transform.glow_color is not None:
+        # The word over its own blurred ink in the glow colour.
+        ink = out[..., 3] / 255.
+        glow = cv2.GaussianBlur(ink, (0, 0), transform.glow_sigma) * transform.glow_alpha
+        under = (glow * (1 - ink))[..., None]
+        colour = np.array(_hex_to_rgba(transform.glow_color)[:3], np.float32)
+        out[..., :3] += under * colour
+        out[..., 3:] += under * 255.
+    result = np.zeros_like(layer)
+    a = out[..., 3:]
+    rgb = np.divide(out[..., :3] * 255., a, out=np.zeros_like(out[..., :3]), where=a > 0)
+    out = np.concatenate([np.clip(rgb, 0, 255), np.clip(a, 0, 255)], axis=2)
+    dx0, dy0 = left + whole_x, top + whole_y
+    tx0, ty0 = max(dx0, 0), max(dy0, 0)
+    tx1, ty1 = min(dx0 + out.shape[1], width), min(dy0 + out.shape[0], height)
+    if tx1 > tx0 and ty1 > ty0:
+        result[ty0:ty1, tx0:tx1] = np.round(out[ty0 - dy0:ty1 - dy0, tx0 - dx0:tx1 - dx0]).astype(layer.dtype)
+    return result
+
+
 def _hex_to_rgba(hex_color: str, alpha: int = 255) -> tuple[int, int, int, int]:
     """Convert ``#RRGGBB`` hex string to an RGBA tuple."""
     h = hex_color.lstrip("#")
@@ -157,7 +219,8 @@ class SubtitleRenderer:
         return img
 
     def render_headline_layers(self, state: SubtitleState, headline_indices,
-                               card_indices=(), front_outline=None) -> tuple[Image.Image, Image.Image]:
+                               card_indices=(), front_outline=None,
+                               layered_cards=False) -> tuple[Image.Image, Image.Image]:
         """Finish all headline drawing on one RGBA layer; support is independent.
 
         Membership is sealed by planning. This executor does not select roles.
@@ -166,7 +229,10 @@ class SubtitleRenderer:
         backplate) over their layer's other words, as type printed on a card.
         ``front_outline`` (width px, colour) adds a stroke-only copy of each
         headline card word to the front layer, so letters the person hides
-        stay traced in front of them.
+        stay traced in front of them. ``layered_cards`` draws each card word
+        on its own layer, in its own colour to the edge of its ink, and
+        stacks the layers with alpha compositing, so overlapping translucent
+        copies (motion blur) add up instead of replacing each other.
         """
         indices = set(headline_indices)
         card = set(card_indices)
@@ -183,7 +249,20 @@ class SubtitleRenderer:
                     rendered_words=[w for i, w in enumerate(state.rendered_words)
                                     if i in members and i not in card]))
                 flat = [w for i, w in enumerate(state.rendered_words) if i in members and i in card]
-                if flat:
+                if flat and layered_cards:
+                    for word in flat:
+                        one = np.array(self.render(replace(state, visual_style=flat_style, background_color=None,
+                                                           decoration_lines=(), rendered_words=[word])))
+                        if word.resolved_color is not None:
+                            # Drawing onto transparency darkens a partly covered
+                            # pixel's colour; a flat word is one colour throughout.
+                            one[one[..., 3] > 0, :3] = _hex_to_rgba(word.resolved_color)[:3]
+                        if word.transform is not None:
+                            one = apply_word_transform(one, word.transform)
+                        image.alpha_composite(Image.fromarray(one, "RGBA"))
+                elif flat:
+                    if any(word.transform is not None for word in flat):
+                        raise ValueError("Word transforms are executed only for layered card words")
                     image.alpha_composite(self.render(replace(state, visual_style=flat_style,
                         background_color=None, decoration_lines=(), rendered_words=flat)))
                 return image

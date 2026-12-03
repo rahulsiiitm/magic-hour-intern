@@ -496,6 +496,38 @@ class ResolvedDecorationLine:
             raise ValueError("Invalid resolved divider geometry/opacity")
 
 
+@dataclass(frozen=True)
+class WordTransform:
+    """One frame's transform of a word's finished raster, applied after drawing.
+
+    Offsets are sub-pixel, scale and rotation (degrees, clockwise) act about
+    the word's ink centre, ``blur`` is a Gaussian sigma in pixels and
+    ``motion_blur`` a directional smear of that length in pixels along
+    ``motion_angle`` (degrees, 0 = horizontal, clockwise). ``glow_color``
+    adds a glow behind the word: its ink blurred by a Gaussian of
+    ``glow_sigma`` pixels, at ``glow_alpha`` strength. Executed only for
+    card words drawn on their own layers
+    (``SubtitleRenderer.render_headline_layers(layered_cards=True)``).
+    """
+
+    dx: float = 0.
+    dy: float = 0.
+    scale: float = 1.
+    rotation: float = 0.
+    blur: float = 0.
+    motion_blur: float = 0.
+    motion_angle: float = 0.
+    glow_color: str | None = None
+    glow_sigma: float = 0.
+    glow_alpha: float = 0.
+
+    def __post_init__(self):
+        if self.scale <= 0 or self.blur < 0 or self.motion_blur < 0:
+            raise ValueError("WordTransform needs a positive scale and non-negative blurs")
+        if self.glow_color is not None and (self.glow_sigma <= 0 or not 0 < self.glow_alpha <= 1):
+            raise ValueError("A WordTransform glow needs a positive sigma and a strength in (0, 1]")
+
+
 @dataclass
 class RenderedWord:
     """A word positioned on the subtitle canvas, ready for rendering."""
@@ -529,6 +561,8 @@ class RenderedWord:
     # A "difference" word paints only its fill through the glyph blend mask,
     # with no shadow or glow (CSS mix-blend-mode with text-shadow: none).
     resolved_blend_mode: str | None = None
+    # Per-frame raster transform (layered card words only); None draws the word as placed.
+    transform: WordTransform | None = field(default=None, repr=False)
 
 
 @dataclass(frozen=True)
