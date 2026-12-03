@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 
 from .caption_style_presets import (CaptionStylePresetName, CaptionStylePreset, CAPTION_STYLE_PRESETS)
-from .keyword_card_treatments import (BILLBOARD, BILLBOARD_CLASSIC, ECLIPSE, HORIZON, OVERDRIVE, SKYLINE,
+from .keyword_card_treatments import (BILLBOARD, BILLBOARD_CLASSIC, BLAZE, ECLIPSE, HORIZON, OVERDRIVE, SKYLINE,
                                       BackgroundCardStyle)
 from .karaoke_pill import KaraokePill
 from .typing_reveal import TypingReveal
@@ -255,7 +255,7 @@ SPOKEN_WEAK_BOUNDARY_WORDS = ("will", "would", "can", "could", "should", "must",
 # set; drafts stay selectable for experimentation and may change freely.
 FINAL_TEMPLATE_IDS = ("redline_kinetic", "sara", "ezra", "glow_script", "pastor", "overdrive",
                       "billboard", "skyline", "horizon", "swatch", "caret", "spotlight", "hush")
-DRAFT_TEMPLATE_IDS = ("eclipse",)
+DRAFT_TEMPLATE_IDS = ("eclipse", "blaze")
 
 TEMPLATE_CATALOG = {
     "normal-subtitle": CaptionTemplateSpec(
@@ -501,6 +501,20 @@ TEMPLATE_CATALOG["skyline"] = replace(
     background_card=SKYLINE,
     motion=replace(TEMPLATE_CATALOG["billboard"].motion,
                    provenance=MotionProvenance(source="preset", reasons=("template:skyline",))))
+
+# Creator-academy promo recreation (Rahul's founder reference 2026-12-03),
+# same owner as skyline: big red (pink over dark footage) League Spartan Black words behind
+# the speaker's head under white League Spartan ExtraBold lead-in words (BLAZE).
+# Draft: founder review against the reference pending.
+TEMPLATE_CATALOG["blaze"] = replace(
+    TEMPLATE_CATALOG["skyline"], template_id="blaze",
+    preset=CAPTION_STYLE_PRESETS[CaptionStylePresetName.BLAZE], label="Blaze", version=1,
+    background_card=BLAZE,
+    # One poster per sentence, as the reference ("We're gonna finally release
+    # the files!", "Everything is going to be there!").
+    clause_char_limits=(0, 48), max_block_words=8,
+    motion=replace(TEMPLATE_CATALOG["skyline"].motion,
+                   provenance=MotionProvenance(source="preset", reasons=("template:blaze",))))
 
 # VEED reference recreation, same owner as billboard and skyline.
 # Recreates VEED's portrait export of the extreme sports montage (letterboxed

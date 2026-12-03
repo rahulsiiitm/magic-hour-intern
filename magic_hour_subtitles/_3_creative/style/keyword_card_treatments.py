@@ -56,7 +56,8 @@ from dataclasses import dataclass, replace
 from math import ceil
 
 from magic_hour_subtitles._2_speech.chunking_rules import AVOID_END_WORDS
-from magic_hour_subtitles.core.models import FontRole, RenderedWord, ResolvedDecorationLine, SubtitleState
+from magic_hour_subtitles.core.models import (FontRole, RenderedWord, ResolvedDecorationLine, SubtitleState,
+                                              WordTransform)
 
 # Opening words too weak to stand alone take the next word with them, as VEED's
 # "i'm sure", "of course", "a lot", "the video": short words and function words.
@@ -140,6 +141,72 @@ class CardMotion:
     fade_share: float = .45
     dim_opacity: float = .45
     fade_out_seconds: float = 0.  # "cut": linear fade over the card's last moments
+    # "spring": every word moves on its own (``WordSpring``), opaque from its
+    # onset. ``flicker_out``: the card vanishes a frame, returns a frame,
+    # then cuts out.
+    spring: "WordSpring | None" = None
+    flicker_out: bool = False
+
+
+@dataclass(frozen=True)
+class WordRole:
+    """How one kind of word moves (``WordSpring``): it starts ``path_ratio``
+    (x, y as shares of the frame width and height, positive right and down)
+    from its place and settles like a spring of ``hz``; it starts
+    ``start_scale`` times its size, shrinking with ``scale_seconds``, and
+    ``tilt_start_deg`` clockwise, rocking back; it starts blurred, clearing
+    with ``blur_seconds``. ``floats``: once in, it keeps rising
+    (``rise_ratio`` of the frame height a second, slowing) and sways with the
+    poster; otherwise it stays where it lands. ``edge``: it takes the style's
+    glow (``BackgroundCardStyle.glow``)."""
+
+    path_ratio: tuple[float, float]
+    hz: float
+    start_scale: float
+    scale_seconds: float
+    tilt_start_deg: float
+    blur_seconds: float
+    floats: bool
+    rise_ratio: float = 0.
+    edge: bool = True
+    damping: float | None = None  # spring damping ratio; None: ``WordSpring.position_damping``
+    # The entrance as the reference's own curve: the share of ``path_ratio``
+    # still to go, one value per frame at 30 fps from the word's first frame
+    # (linearly interpolated, 0 after the last). None: the spring.
+    curve: tuple[float, ...] | None = None
+
+
+@dataclass(frozen=True)
+class WordSpring:
+    """Each word's motion from its onset, by its section of the poster:
+    ``head_lead`` (small words over the head word), ``head_big`` (the head
+    word), ``chest_big`` (a big chest word in the style's colour) and
+    ``chest_other`` (the chest's other words: its small words and a big word
+    in another colour). Shared: the spring damping ``position_damping``, tilt
+    rocking (``tilt_hz``, ``tilt_damping``), the blur (a Gaussian of
+    ``blur_em`` of the word's size) plus the distance it moves each frame as
+    motion blur (one-frame shutter), and for floating words a resting tilt
+    ``rest_tilt_deg`` and a sway shared by the poster, ``sway_deg`` of tilt
+    and ``sway_ratio`` of the width sideways every ``sway_seconds``, its first
+    peak ``sway_phase_seconds`` plus a quarter period after the poster
+    starts. A word spoken less than ``min_entry_seconds`` before its card
+    ends runs its entrance faster so it settles in time."""
+
+    head_lead: WordRole
+    head_big: WordRole
+    chest_big: WordRole
+    chest_other: WordRole
+    position_damping: float
+    tilt_hz: float
+    tilt_damping: float
+    blur_em: float
+    rise_seconds: float
+    rest_tilt_deg: float
+    sway_deg: float
+    sway_ratio: float
+    sway_seconds: float
+    sway_phase_seconds: float
+    min_entry_seconds: float = .35
 
 
 @dataclass(frozen=True)
@@ -235,6 +302,79 @@ class AdaptiveCards:
 
 
 @dataclass(frozen=True)
+class WordGlow:
+    """A glow behind every spring-moved word (``WordTransform`` glow): words
+    in the style's ``text_color`` glow in that colour, others (white words)
+    in ``other_color``; sigma as a share of the frame width, strength 0-1."""
+
+    text_sigma_ratio: float
+    text_alpha: float
+    other_color: str
+    other_sigma_ratio: float
+    other_alpha: float
+    text_color: str | None = None  # the red words' glow colour; None: the style's ``text_color``
+
+
+@dataclass(frozen=True)
+class PosterLayout:
+    """Blaze's poster: every big word at one size (capital height ``cap_ratio``
+    of the frame height, narrower when the word would pass ``max_width_ratio``
+    of the width), centred. A block's first group goes in the head place: its
+    ink bottom ``head_tuck_share`` of the ink height below the top of the
+    person's head (``head_fallback_ratio`` ink top with no person); in a
+    shot with no face, or one whose person would cover over
+    ``max_hidden_share`` of its ink box, it goes in front of them. Later
+    groups stack down from the chest place, ``chest_gap_ratio`` under the
+    chin (``chest_fallback_ratio`` with no face), each word's ink starting
+    ``chest_step_share`` of the one above's ink height down it, so they
+    overlap; chest words sit in front of the person, the head word behind.
+    The chest's big words share one size, the smallest any of them needs to
+    fit the width. Small words sit centred over their big word with their baseline
+    ``lead_overlap_ratio`` under its ink top (``chest_lead_overlap_ratio`` in
+    the chest place), or, for one word of at most
+    ``inline_lead_letters`` letters in the chest place, just left of it,
+    overlapping it by ``inline_overlap_em`` of the small size, with their
+    baseline ``inline_rise_share`` of the capital height above the big
+    baseline. At most ``max_chest_groups`` groups share the chest place; a
+    longer block starts a new poster. Ratios are of the frame height unless
+    named for the width; ``landscape_cap_ratio`` sizes landscape type."""
+
+    cap_ratio: float
+    landscape_cap_ratio: float
+    max_width_ratio: float
+    head_tuck_share: float
+    head_fallback_ratio: float
+    chest_gap_ratio: float
+    chest_fallback_ratio: float
+    chest_step_share: float  # next chest word's ink top, share of the one above's ink height down it
+    head_gap_ratio: float  # least gap between the head word's ink and the chest
+    lead_overlap_ratio: float
+    max_hidden_share: float = 1.
+    chest_lead_overlap_ratio: float = 0.
+    inline_lead_letters: int = 3
+    inline_overlap_em: float = .25
+    inline_rise_share: float = .35
+    max_chest_groups: int = 2
+    # Pacing (the reference shows a group once the previous group's big word
+    # has been said, before its own words): a later group of a block starts
+    # at the earlier of its first word and the end of the previous group's
+    # big word (at most ``spoken_word_seconds`` after it starts: transcripts
+    # stretch word ends), at least ``min_group_gap_seconds`` after the
+    # previous group;
+    # its small words follow ``lead_stagger_seconds`` apart and its big word
+    # ``big_delay_seconds`` after the first, each never later than spoken.
+    min_group_gap_seconds: float = .15
+    spoken_word_seconds: float = .25  # longest a big word counts as being said
+    lead_stagger_seconds: float = .05
+    big_delay_seconds: float = .1
+    # The second group under the chin takes this colour (the reference's white
+    # "files!" under red "release"); None keeps the style's colour.
+    second_chest_color: str | None = None
+    top_margin_ratio: float = .06
+    bottom_margin_ratio: float = .06
+
+
+@dataclass(frozen=True)
 class BackgroundCardStyle:
     font_key: str
     tracking_em: float
@@ -263,6 +403,21 @@ class BackgroundCardStyle:
     max_word_cover: float | None = None
     # Longer holds and person-aware placement; None keeps ``layout`` as is.
     adaptive: AdaptiveCards | None = None
+    # Two-place poster (Blaze): a block's first group at the head, the rest
+    # stacked under the chin, all held until the block ends. None: off.
+    poster: "PosterLayout | None" = None
+    # False: the footage opens without the pipeline's fade in from black.
+    opening_fade: bool = True
+    # Glow behind each word ("spring" motion only); None: no glow.
+    glow: WordGlow | None = None
+    # The small words over the head word go behind the person too.
+    head_lead_behind: bool = False
+    # The red words' colour follows the brightness of the footage behind
+    # them, every frame: (luma 0-255, (R, G, B)) knots in rising luma, the
+    # colour linear between knots and held past the ends. None: flat colour.
+    footage_tint: tuple[tuple[float, tuple[float, float, float]], ...] | None = None
+    # Only each group's last word big, the rest in the lead-in.
+    one_big_word: bool = False
 
 
 # VEED's lime card, measured frame by frame on its two exports. Landscape
@@ -328,6 +483,123 @@ SKYLINE = BackgroundCardStyle(
     # 1.7% gap fit above). Landscape keeps the full-width line (Rahul
     # 2026-11-30: lanes beside the person halved the words).
     adaptive=AdaptiveCards(crowded_top_ratio=.11, landscape=False))
+
+# Blaze: a creator-academy promo (720x1280, Rahul's founder reference
+# 2026-12-03), measured on its opening shot. The reference is set in Sofia
+# Pro Black (Rahul, 2026-12-04; proprietary); Blaze uses its close open match
+# League Spartan (OFL, bundled, Rahul's choice): big words Black (heavier, as
+# the reference's; best ink overlap on "there!", 0.45), small words
+# ExtraBold (better than Bold: "We're" 0.57 vs 0.50), all set 0.055 em tight
+# so the gaps between letters match the reference's (9.5% of the letter
+# height in "We're").
+# Big words are laid out as a two-place poster (``PosterLayout``); the white
+# small words overlap them. The red follows the brightness of the footage
+# behind it (``footage_tint``, measured inside the reference's letters
+# against its text-free frames): full pure red over bright footage, pink
+# over dark footage. Motion by section (``WordSpring``);
+# the whole poster flickers out at its end (off one frame, back one, gone).
+BLAZE = BackgroundCardStyle(
+    font_key="library_league_spartan_static_leaguespartan_black", tracking_em=-.055, text_color="#E70001", card_color=None,
+    layout=CardLayout(max_width_ratio=.88, max_height_ratio=.2, anchor_ratio=.24,
+                      portrait_max_height_ratio=.16, portrait_anchor_ratio=.2,
+                      anchor_share=0., ink_fill=1., pad_x_em=0., word_space_em=.22, top_margin_ratio=.1),
+    # Fitted on every word of the reference shot, frame by frame against its
+    # text-free frames (30 fps): words come from the lower left and settle
+    # with a little overshoot ("there!" closes about 18% of its gap a frame;
+    # "release" overshoots 7 px); head words also rise (FINALLY 50 px,
+    # EVERYTHING 70 px); words arrive tilted about 2.5 degrees and rock
+    # (EVERYTHING +2.4 to -1.7 and back, about 0.8 s a swing); they start
+    # larger (small words about 1.25x, FINALLY about 1.08x) and blurred,
+    # clearing within a few tenths of a second; then all of them sway together
+    # about 1 degree and 5 px every 1.6 s (FINALLY and "We're gonna" peak on
+    # the same frame), and small words rise about 19 px in their first second.
+    # Tracks measured against the text-free frames, as shares of the frame:
+    # FINALLY from (-.093, +.039), EVERYTHING (-.10, +.054), closing with time
+    # constants of about .27 s (rise) and .2 s (slide); chest words from about
+    # (-.10 to -.19, 0) ("release", "the files!", "there!"), .2 s; small words
+    # over a chest word from about (-.15, 0) ("is going to be"), over the head
+    # word barely sliding ("We're gonna"), placed within a few frames and
+    # hardly tilted; FINALLY starts 1.16x
+    # and still 1.06x after 1.1 s (a slow zoom-out); "We're gonna" 1.37x to 1x
+    # within about 15 frames.
+    # Four sections (Rahul, 2026-12-04). Each entrance is the reference's own
+    # curve, tracked frame by frame (30 fps) by template matching each word
+    # against its settled self, as the share of its starting offset still to
+    # go: 1 "We're gonna" from 114 px below (8.9% of the height): 114, 36, 0
+    # (the reference then bounces up to 40 px past its place and back; Rahul
+    # wants the rise only) (behind the person; stays);
+    # 2 FINALLY from about 160 px below (12.5%), a tall smear on its first
+    # frame, then 116, 84, 66, 54, 46, 40, 36, 30, 26, 22, 18, 14 px and on to
+    # its place by frame 22 (tilted, red glow; floats); 3 "release" from 176
+    # px below (13.75%): 176, 126, 100, 80, 64, 52, 42, 34, 28, 22 px, in place
+    # by frame 19 (floats); 4 "the files!" from 196 px to the left (27% of the
+    # width): 196, 144, 111, 88, 70, 57, 47, 39, 32, 26, 22, 17, 14, 11 px, in
+    # place by frame 19 (stays, no edge).
+    motion=CardMotion(kind="spring", flicker_out=True, spring=WordSpring(
+        head_lead=WordRole(path_ratio=(0., .089), hz=4.2, start_scale=1.4, scale_seconds=.08,
+                           tilt_start_deg=0., blur_seconds=.08, floats=False, edge=False,
+                           # Rahul: rise only, no bounce past its place.
+                           curve=(1., .316, 0.)),
+        head_big=WordRole(path_ratio=(0., .125), hz=2.2, start_scale=1.15, scale_seconds=1.,
+                          tilt_start_deg=2.5, blur_seconds=.15, floats=True, rise_ratio=.006,
+                          curve=(1., .725, .525, .413, .338, .288, .25, .225, .188, .163, .138, .113, .088,
+                                 .07, .056, .044, .034, .025, .017, .01, .005, .002, 0.)),
+        chest_big=WordRole(path_ratio=(0., .1375), hz=3.6, start_scale=1.08, scale_seconds=.1,
+                           tilt_start_deg=2.5, blur_seconds=.1, floats=True, rise_ratio=.006, edge=False,
+                           curve=(1., .716, .568, .455, .364, .295, .239, .193, .159, .125,
+                                  .1, .08, .063, .048, .035, .024, .015, .008, .003, 0.)),
+        chest_other=WordRole(path_ratio=(-.272, 0.), hz=3.6, start_scale=1., scale_seconds=.1,
+                             tilt_start_deg=0., blur_seconds=.08, floats=False, edge=False,
+                             curve=(1., .735, .566, .449, .357, .291, .24, .199, .163, .133, .112, .087,
+                                    .071, .056, .042, .03, .019, .01, .004, 0.)),
+        position_damping=.8, tilt_hz=1.25, tilt_damping=.25, blur_em=.04, rise_seconds=.8,
+        rest_tilt_deg=.8, sway_deg=1., sway_ratio=.007, sway_seconds=1.6, sway_phase_seconds=.47)),
+    head_lead_behind=True,
+    text_case="block_first_upper", one_big_word=True, opening_fade=False,
+    # Glow measured around FINALLY over 36 frames of the reference against
+    # its text-free frames, away from the white words and from footage
+    # already red: the red channel rises by 0.23, 0.18, 0.12, 0.10, 0.08,
+    # 0.05 of its headroom at 1, 2, 3, 6, 8, 11 px, gone by 15 px. A 7 px
+    # Gaussian (at 720 px wide) of the ink at 56% reproduces it within 0.03
+    # at every distance. (An earlier fit around EVERYTHING, 12 px at 85%,
+    # had counted red text above that word as glow.) The chest's red words
+    # have none ("there!"), and white words have no edge (it read as a drop
+    # shadow on the red).
+    glow=WordGlow(text_sigma_ratio=.0097, text_alpha=.56, other_color="#000000",
+                  other_sigma_ratio=.0038, other_alpha=.8, text_color="#FF3C32"),
+    # Medians of the reference's letter fill (at least 4 px inside the ink
+    # edge, four frames, about 115k pixels) per band of the luma of its
+    # text-free frame behind: red about 252 over any footage, pink
+    # (254, 108, 110) over black, pure red from mid-grey up. Edges come from
+    # each pixel's shade of the text colour.
+    footage_tint=((16., (254., 108., 110.)), (48., (253., 99., 96.)), (80., (253., 79., 67.)),
+                  (112., (250., 60., 38.)), (144., (251., 9., 4.)), (176., (252., 0., 0.))),
+    lead_in=LeadInText(font_key="library_league_spartan_static_leaguespartan_extrabold", color="#FFFFFF",
+                       # "We're gonna": 56 px capitals at 1280 (6.6% of the
+                       # height for League Spartan), its words 0.18 em apart.
+                       height_ratio=.066, gap_ratio=.003, word_space_em=.12,
+                       landscape_height_ratio=.099, landscape_gap_ratio=.005),
+    # The reference's big words span up to about 86% of the width (FINALLY 43-661 px).
+    # Measured on the reference (720x1280): every big word is fitted to about
+    # 78% of the width (FINALLY 567 px, release 555, EVERYTHING 575) unless
+    # its capitals would pass 10% of the height ("there!" 522 px wide, 128 px
+    # tall); the chest's first ink starts about 3% of the height above the
+    # face detector's chin line (release 628 px against 668), and a chest
+    # word's small words sit with their baseline about 23 px into it ("is
+    # going to be" over "there!").
+    poster=PosterLayout(cap_ratio=.1, landscape_cap_ratio=.15, max_width_ratio=.78,
+                        head_tuck_share=.45, head_fallback_ratio=.3,
+                        chest_gap_ratio=-.03, chest_fallback_ratio=.49,
+                        # The head word, drawn over its small words, should hide only
+                        # their lower edge: their baseline just above its ink.
+                        chest_step_share=.6, head_gap_ratio=.005, lead_overlap_ratio=-.006,
+                        chest_lead_overlap_ratio=.018,
+                        # Measured on shot person maps: the reference's head hides 9%
+                        # of FINALLY's box; words that still read hide up to 33%
+                        # (TUESDAY .25, FLIGHT .30, RACE. .33 on leclerc); ones that do
+                        # not, 37% and more ("like" .37 on a close-up, "HE" .67).
+                        max_hidden_share=.35,
+                        second_chest_color="#FFFFFF"))
 
 # VEED's pale-yellow serif words (extreme_sports_adrenaline_montage letterboxed
 # in 720x1280, picture rows 370-909), measured frame by frame: Gloock tracked
@@ -407,6 +679,12 @@ class CardChoice:
     onsets: tuple[float, ...] = ()  # per big word, for the "settle" entry
     lead: tuple[tuple[str, float], ...] = ()  # lead-in (word, onset)
     color: str | None = None  # None: the style's ``text_color``
+    # Spring entrance path of the big word: "head" (the poster's first word)
+    # or "chest" (``WordSpring.head_path_ratio`` / ``chest_path_ratio``).
+    enter_from: str = ""
+    # Start of the poster this card belongs to; its words sway in time from
+    # it (``WordSpring.sway_phase_seconds``). None: the card's own start.
+    poster_start: float | None = None
     score: float = 0.  # ``beat_score`` when the pick ranks by it
 
 
@@ -427,7 +705,11 @@ def card_head(texts: list[str], max_words: int = 2) -> int:
     return 1
 
 
-def _cased(text: str, card: BackgroundCardStyle) -> str:
+def _cased(text: str, card: BackgroundCardStyle, group: int = 0) -> str:
+    """``text_case``: "lower", "upper", "as_spoken", or "block_first_upper"
+    (a block's first group in capitals, its later groups lower case)."""
+    if card.text_case == "block_first_upper":
+        return text.upper() if group == 0 else text.lower()
     return text.lower() if card.text_case == "lower" else text.upper() if card.text_case == "upper" else text
 
 
@@ -456,7 +738,8 @@ def choose_cards(plans, states, card: BackgroundCardStyle, fits_on_top=None) -> 
         groups, down, last_big, index = [], set(), set(), 0
         while index < len(words):
             if card.lead_in is not None:
-                split = trailing_split if card.lead_in.trailing else lead_in_split
+                split = (trailing_split if card.lead_in.trailing
+                         else content_word_split if card.one_big_word else lead_in_split)
                 available = len(words) - index
                 while True:
                     texts = [w.text for w in words[index:index + available]]
@@ -464,7 +747,7 @@ def choose_cards(plans, states, card: BackgroundCardStyle, fits_on_top=None) -> 
                     following = words[index + count] if index + count < len(words) else None
                     # A group is replaced when the next one starts, so a last word spoken
                     # just before that would flash for a frame: it opens the next group.
-                    if (count > 1 and following is not None
+                    if (count > 1 and following is not None and not card.one_big_word
                             and following.start - words[index + count - 1].start < MIN_WORD_SHOW_SECONDS):
                         available = count - 1
                         continue
@@ -484,12 +767,24 @@ def choose_cards(plans, states, card: BackgroundCardStyle, fits_on_top=None) -> 
             index += count
         onsets = [max(block_start, g[0].start) for g in groups]
         onsets[0] = block_start
+        if card.poster is not None:
+            # A later group shows once the previous group's big word is said.
+            for k in range(1, len(groups)):
+                said = groups[k - 1][-1]  # transcripts stretch word ends: count at most this long
+                said_end = min(said.end, said.start + card.poster.spoken_word_seconds)
+                onsets[k] = max(onsets[k - 1] + card.poster.min_group_gap_seconds,
+                                min(groups[k][0].start, said_end))
+            onsets = [min(t, block_end) for t in onsets]
         ends = onsets[1:] + [block_end]
         for number, (group, start, end) in enumerate(zip(groups, onsets, ends)):
             if end - start <= 1e-6:
                 continue
             if card.lead_in is not None:
-                choices.append(_lead_in_card(ci, group, start, end, card, number in down, number in last_big))
+                choice = _lead_in_card(ci, group, start, end, card, number in down, number in last_big,
+                                       paced=card.poster is not None and number > 0)
+                if card.text_case == "block_first_upper":
+                    choice = replace(choice, text=_cased(choice.text, card, number))
+                choices.append(choice)
                 continue
             text = " ".join(w.text.strip() for w in group)
             choices.append(CardChoice(ci, _cased(text, card), start, end))
@@ -607,6 +902,28 @@ def lead_in_split(texts: list[str]) -> tuple[int, int]:
     return count - big, big
 
 
+CONTENT_GROUP_WORDS = 6
+# Spoken contractions that never carry a group ("We're gonna" + "FINALLY").
+SPOKEN_FILLERS = frozenset({"gonna", "wanna", "gotta", "kinda", "sorta", "going", "being", "really", "about"})
+
+
+def content_word_split(texts: list[str]) -> tuple[int, int]:
+    """(lead-in, big) word counts of the next group with one big word: up to
+    ``CONTENT_GROUP_WORDS`` words ending at the first content word (not a
+    lead word, over ``LEAD_MAX_LETTERS`` letters) or a sentence end, as in
+    the Blaze reference ("We're gonna" + "FINALLY", "is going to be" + "there!")."""
+    count = 0
+    for count, text in enumerate(texts[:CONTENT_GROUP_WORDS], 1):
+        bare = text.strip().strip(_PUNCT).lower()
+        # A contraction is filler when its stem is ("we're", "I'm"; not "everything's").
+        stem = bare.replace("’", "'").split("'")[0]
+        filler = (bare in LEAD_WORDS or bare in SPOKEN_FILLERS
+                  or (stem != bare and (len(stem) <= LEAD_MAX_LETTERS or stem in LEAD_WORDS)))
+        if text.strip().endswith(_SENTENCE_END) or (len(bare) > LEAD_MAX_LETTERS and not filler):
+            break
+    return count - 1, min(count, 1)
+
+
 def trailing_split(texts: list[str]) -> tuple[int, int]:
     """(big, small) word counts of the next group, as in VEED's yellow serif
     words (montage): up to four words, ending after a sentence end; the first
@@ -618,7 +935,7 @@ def trailing_split(texts: list[str]) -> tuple[int, int]:
 
 
 def _lead_in_card(ci, words, start, end, card: BackgroundCardStyle, down: bool = False,
-                  last_word_big: bool = False) -> CardChoice:
+                  last_word_big: bool = False, paced: bool = False) -> CardChoice:
     if down:
         head, lead = [], words
     elif card.lead_in.trailing:
@@ -626,11 +943,18 @@ def _lead_in_card(ci, words, start, end, card: BackgroundCardStyle, down: bool =
         head, lead = words[:big_count], words[big_count:]
     else:
         lead_count, _ = lead_in_split([w.text for w in words])
-        if last_word_big:
+        if last_word_big or card.one_big_word:
             lead_count = len(words) - 1
         lead, head = words[:lead_count], words[lead_count:]
     onsets = [min(end, max(start, w.start)) for w in head]
     lead_onsets = [min(end, max(start, w.start)) for w in lead]
+    if card.poster is not None and not paced:  # the head's small words come in as one line
+        lead_onsets = [start] * len(lead_onsets)
+    if paced:  # ``PosterLayout`` pacing: small words in quick succession, then the big word
+        poster = card.poster
+        lead_onsets = [min(t, start + k * poster.lead_stagger_seconds) for k, t in enumerate(lead_onsets)]
+        delay = poster.big_delay_seconds if lead else 0.
+        onsets = [min(end, max(start, min(t, start + delay))) for t in onsets]
     if lead_onsets and (down or not card.lead_in.trailing):
         lead_onsets[0] = start
     else:
@@ -648,6 +972,10 @@ class CardGeometry:
     baselines: tuple[int, ...] = ()  # per word on multi-line cards; empty: all on ``baseline``
     scale_x: float = 1.  # horizontal stretch of every word (``CardLayout.stretch_to_width``)
     picture: tuple[int, int] | None = None  # (top, bottom) rows the type hangs from; None: the frame
+    # Placed small words (word, slot, font px) on ``lead_baseline`` (poster
+    # layout); empty: ``fit_lead_in`` places them.
+    lead_slots: tuple[tuple[str, int, int], ...] = ()
+    lead_baseline: int | None = None
 
 
 def head_line(head_top: float | None, video, card: BackgroundCardStyle) -> tuple[float, float] | None:
@@ -753,6 +1081,42 @@ def _fits_on_top(words, end, video, analyses, card: BackgroundCardStyle, picture
         return True
     return all(_word_cover(placed, slot, word.start, end, geometry, video, analyses, card) <= card.max_word_cover
                for (placed, slot), word in zip(geometry.words, words))
+
+
+def shot_person_maps(analyses) -> list[tuple[float, object]]:
+    """(shot start, share of the shot's samples with the person at each map
+    pixel, or None with no person maps) per shot."""
+    import numpy as np
+    shots: list[list] = []
+    for analysis in sorted(analyses, key=lambda a: a.timestamp):
+        if analysis.scene_cut or not shots:
+            shots.append([])
+        shots[-1].append(analysis)
+    result = []
+    for shot in shots:
+        maps = []
+        for analysis in shot:
+            person = None if analysis.person_map is None else np.asarray(analysis.person_map)
+            if person is None or not person.size or (maps and person.shape != maps[0].shape):
+                continue
+            maximum = 255. if np.issubdtype(person.dtype, np.integer) else 1.
+            maps.append(person >= maximum * .5)
+        result.append((shot[0].timestamp, np.mean(maps, axis=0) if maps else None))
+    return result
+
+
+def _hidden_share(person, box, video) -> float:
+    """Share of ``box`` (x0, y0, x1, y1 px) where ``person`` (a map of the
+    frame, 0-1 per pixel) shows the person in at least half the samples."""
+    import numpy as np
+    if person is None:
+        return 0.
+    height, width = person.shape
+    x0, y0, x1, y1 = box
+    cols = slice(max(0, int(x0 * width / video.width)), max(1, int(np.ceil(x1 * width / video.width))))
+    rows = slice(max(0, int(y0 * height / video.height)), max(1, int(np.ceil(y1 * height / video.height))))
+    region = person[rows, cols]
+    return float((region >= .5).mean()) if region.size else 0.
 
 
 def _head_top_at(time: float, tops: list[tuple[float, float | None]]) -> float | None:
@@ -1156,6 +1520,10 @@ def plan_keyword_cards(states, plans, video, analyses, style, card: BackgroundCa
     cards = _big_words_above_heads(cards, tops, chins, video, card)
     for record, (_choice, geometry, _behind) in zip(records, cards):
         record["card"], record["font_px"] = list(geometry.card), geometry.font_px
+    if card.poster is not None:
+        cards = _poster_cards(cards, video, tops, chins, card, shot_person_maps(analyses))
+    for record, (choice, geometry, _behind) in zip(records, cards):
+        record["card"], record["end"] = list(geometry.card), round(choice.end, 3)
     under = _small_line_baselines(cards, tops, chins, video, card)
     result, blocks = _splice_cards(emptied, cards, card, style, video, fps, under)
     compositor = dict(behind_subject=any(b["mode"] == "BEHIND_SUBJECT" for b in blocks),
@@ -1246,7 +1614,16 @@ def _card_words(choice: CardChoice, geometry: CardGeometry, card: BackgroundCard
         resolved_weight_boost=round(card.weight_boost_em * geometry.font_px),
         opacity=card.text_opacity, scale_x=geometry.scale_x)
         for (text, x), y in zip(geometry.words, baselines)]
-    if choice.lead:
+    if choice.lead and geometry.lead_baseline is not None:
+        from magic_hour_subtitles._3_creative.typography.typography import FONT_REGISTRY
+        path = str(FONT_REGISTRY[card.lead_in.font_key].path)
+        words += [RenderedWord(text=text, x=x, y=geometry.lead_baseline, scale=px / font_size,
+            font_role=FontRole.HIGHLIGHT, asr_start=onset, asr_end=choice.end,
+            raw_start=onset, raw_end=choice.end, aligned_start=onset,
+            aligned_end=choice.end, visual_reveal_time=onset,
+            resolved_font_path=path, resolved_color=card.lead_in.color)
+            for (text, x, px), (_, onset) in zip(geometry.lead_slots, choice.lead)]
+    elif choice.lead:
         from magic_hour_subtitles._3_creative.typography.typography import FONT_REGISTRY
         lead = card.lead_in
         if lead.trailing and small_baseline is not None:
@@ -1454,6 +1831,279 @@ def _settle_frames(choice, geometry, fps, motion: CardMotion):
     return segments
 
 
+# A block flickers out only when its last word has been shown this long.
+FLICKER_MIN_SHOWN_SECONDS = .4
+# Frames a word has left after its entrance before its card ends, at least.
+LANDED_FRAMES = 2
+
+
+def _curve_offset(t: float, curve: tuple[float, ...]) -> float:
+    """Share of the path still to go at ``t`` seconds on a curve sampled at 30 fps."""
+    position = max(0., t) * 30.
+    index = int(position)
+    if index >= len(curve) - 1:
+        return curve[-1] if index == len(curve) - 1 else 0.
+    return curve[index] + (curve[index + 1] - curve[index]) * (position - index)
+
+
+def _spring_offset(t: float, hz: float, damping: float) -> float:
+    """Share of a damped spring's starting offset left at ``t`` seconds (1 at 0).
+
+    The word is already moving at full speed on its first frame (the
+    reference's opaque smear), so the offset decays at once rather than
+    starting from rest: exp(-damping * w * t) * cos(w_d * t)."""
+    from math import cos, exp, pi, sqrt
+    if t <= 0:
+        return 1.
+    omega = 2 * pi * hz
+    return exp(-damping * omega * t) * cos(omega * sqrt(1 - damping ** 2) * t)
+
+
+def _spring_frames(choice, geometry, fps, card: BackgroundCardStyle, video, last_onset: float | None = None):
+    """(start, end, None, shown) segments for the "spring" motion; shown maps
+    word index (big words, then lead-in) to (opacity, ``WordTransform``) and
+    leaves out hidden words. Each word moves by its section role
+    (``WordSpring``). Segments follow the video's own frame clock (multiples
+    of 1 / fps), so every output frame moves and floating words sway in step."""
+    from math import atan2, ceil, degrees, exp, floor, hypot, pi, sin
+    motion, spring = card.motion, card.motion.spring
+    frame = 1 / max(1., fps)
+    big = len(choice.onsets)
+    lead_px = card.lead_in.unscaled_px(video) if card.lead_in is not None else 0.
+    onsets = [*choice.onsets, *(t for _, t in choice.lead)]
+    head = choice.enter_from == "head"
+    big_colour = choice.color or card.text_color
+    red_big = big_colour.upper() == card.text_color.upper()
+    lead_colour = card.lead_in.color if card.lead_in is not None else card.text_color
+    if head:
+        roles = [spring.head_big if i < big else spring.head_lead for i in range(len(onsets))]
+    else:
+        roles = [spring.chest_big if i < big and red_big else spring.chest_other for i in range(len(onsets))]
+    sizes = [geometry.font_px if i < big else lead_px for i in range(len(onsets))]
+    # The head's small words grow into place as one line, about its centre.
+    slots = [x for _, x, _ in geometry.lead_slots]
+    line_centre = (min(slots) + max(slots)) / 2 if slots and head else None
+    colours = [big_colour if i < big else lead_colour for i in range(len(onsets))]
+
+    def glow_for(index):
+        if card.glow is None or not roles[index].edge:
+            return {}
+        if colours[index].upper() == card.text_color.upper():
+            return dict(glow_color=card.glow.text_color or card.text_color, glow_alpha=card.glow.text_alpha,
+                        glow_sigma=round(card.glow.text_sigma_ratio * video.width, 2))
+        return dict(glow_color=card.glow.other_color, glow_alpha=card.glow.other_alpha,
+                    glow_sigma=round(card.glow.other_sigma_ratio * video.width, 2))
+    glows = {i: glow_for(i) for i in range(len(onsets))}
+    # No flicker over a word still entering or just landed (it would read as never shown).
+    last_onset = max(onsets) if last_onset is None else last_onset
+    flicker = motion.flicker_out and choice.end - last_onset >= FLICKER_MIN_SHOWN_SECONDS
+    cuts = {choice.start, choice.end, *onsets}
+    cuts |= {k * frame for k in range(ceil(choice.start / frame - 1e-6), floor(choice.end / frame + 1e-6) + 1)}
+    if flicker:
+        cuts |= {choice.end - 3 * frame, choice.end - 2 * frame, choice.end - frame}
+    cuts = sorted(t for t in cuts if choice.start - 1e-6 <= t <= choice.end + 1e-6)
+
+    sway_zero = (choice.start if choice.poster_start is None else choice.poster_start) + spring.sway_phase_seconds
+
+    def swaying(time):  # share of the sway, -1 to 1
+        return sin(2 * pi * (time - sway_zero) / spring.sway_seconds)
+
+    def place(index, onset, time):
+        """(dx, dy) of word ``index`` at ``time`` on the video clock."""
+        role = roles[index]
+        ex, ey = role.path_ratio
+        # A late word runs its entrance faster so it settles before the card ends.
+        speed = max(1., spring.min_entry_seconds / max(frame, choice.end - onset - LANDED_FRAMES * frame))
+        t = (time - onset) * speed
+        left = (_curve_offset(t, role.curve) if role.curve is not None
+                else _spring_offset(t, role.hz, spring.position_damping if role.damping is None else role.damping))
+        x, y = ex * video.width * left, ey * video.height * left
+        if role.floats:
+            y -= (role.rise_ratio * video.height * spring.rise_seconds
+                  * (1 - exp(-max(0., time - onset) / spring.rise_seconds)))
+            x += spring.sway_ratio * video.width * swaying(time)
+        return x, y, t
+
+    segments = []
+    for a, b in zip(cuts, cuts[1:]):
+        if b - a <= 1e-6:
+            continue
+        if flicker and (choice.end - 3 * frame - 1e-6 <= a < choice.end - 2 * frame - 1e-6
+                        or a >= choice.end - frame - 1e-6):
+            segments.append((a, b, None, {}))
+            continue
+        shown = {}
+        for index, onset in enumerate(onsets):
+            if onset > a + 1e-6:
+                continue
+            role = roles[index]
+            x0, y0, t = place(index, onset, a)
+            x1, y1, _ = place(index, onset, a + frame)  # the shutter is open to the next frame
+            tilt = role.tilt_start_deg * _spring_offset(t, spring.tilt_hz, spring.tilt_damping)
+            if role.floats:
+                tilt += spring.rest_tilt_deg + spring.sway_deg * swaying(a)
+            scale = 1 + (role.start_scale - 1) * exp(-t / role.scale_seconds)
+            if line_centre is not None and index >= big and index - big < len(slots):
+                x0 += (slots[index - big] - line_centre) * (scale - 1)
+                x1 += (slots[index - big] - line_centre) * (scale - 1)
+            shown[index] = (1., WordTransform(
+                # Placed where the word is at this frame (the reference's tracks);
+                # the motion blur covers the way to the next frame.
+                dx=round(x0, 2), dy=round(y0, 2),
+                scale=round(scale, 4),
+                rotation=round(tilt, 3),
+                blur=round(spring.blur_em * sizes[index] * exp(-t / role.blur_seconds), 2),
+                motion_blur=round(hypot(x1 - x0, y1 - y0), 2),
+                motion_angle=round(degrees(atan2(y1 - y0, x1 - x0)), 2), **glows[index]))
+        segments.append((a, b, None, shown))
+    return segments
+
+
+def _poster_cards(cards, video, tops, chins, card: BackgroundCardStyle, people=()):
+    """Lay each block out as Blaze's poster (``PosterLayout``): the first
+    group at the head, later groups (up to ``max_chest_groups``) stacked under
+    the chin, every group of a poster held until its last one ends.
+    ``people`` (``shot_person_maps``) keeps head words readable."""
+    pages, page = [], []
+    for item in cards:
+        choice = item[0]
+        if page and (page[-1][0].caption_index != choice.caption_index
+                     or abs(page[-1][0].end - choice.start) > 1e-6
+                     or len(page) > card.poster.max_chest_groups):
+            pages.append(page)
+            page = []
+        page.append(item)
+    if page:
+        pages.append(page)
+    out = []
+    for page in pages:
+        end = page[-1][0].end
+        head_top = _head_top_at(page[0][0].start, tops)
+        chin = _head_top_at(page[0][0].start, chins)
+        person = _head_top_at(page[0][0].start, people) if people else None
+        placed = _poster_page([choice for choice, _, _ in page], video, card, head_top, chin)
+        # The head word goes behind a head: in a shot with no face (hands,
+        # products, screens) a moving arm or object would swallow it, and one
+        # the person would hide too much of (a short word on a close-up, or
+        # pushed down by the top margin) does not read; both come in front.
+        head_behind = (chin is not None
+                       and _hidden_share(person, placed[0].card, video) <= card.poster.max_hidden_share)
+        colour = card.poster.second_chest_color
+        # Only the head word goes behind the person; chest words sit in front.
+        # The head word rises in from the lower left (FINALLY, EVERYTHING),
+        # chest words come from the left (release, files!, there!).
+        out.extend((replace(choice, end=end, color=colour if number == 2 and colour else choice.color,
+                            enter_from="chest" if number else "head", poster_start=page[0][0].start),
+                    geometry, behind and number == 0 and head_behind)
+                   for number, ((choice, _, behind), geometry) in enumerate(zip(page, placed)))
+    return out
+
+
+def _poster_page(choices, video, card: BackgroundCardStyle, head_top, chin) -> list[CardGeometry]:
+    from magic_hour_subtitles._3_creative.typography.typography import FONT_REGISTRY, measure_text
+    poster, lead = card.poster, card.lead_in
+    portrait = video.height > video.width
+    path, lead_path = card_font_path(card), str(FONT_REGISTRY[lead.font_key].path)
+    cap_h = measure_text(path, 1000, "H", card.tracking_em).bbox
+    cap_em = (cap_h[3] - cap_h[1]) / 1000
+    cap_px = (poster.cap_ratio if portrait else poster.landscape_cap_ratio) * video.height
+    height = video.height
+    margin = video.width * LEAD_IN_EDGE_MARGIN_RATIO
+
+    def big(text, room=None, most=None):
+        _, box = _card_line(path, 1000, text, card.tracking_em, card.layout.word_space_em)
+        room = video.width * poster.max_width_ratio if room is None else room
+        size = int(min(cap_px / cap_em, room / ((box[2] - box[0]) / 1000), most or float("inf")))
+        runs, box = _card_line(path, size, text, card.tracking_em, card.layout.word_space_em)
+        return size, runs, box
+
+    def small(texts, room):
+        px = lead.font_px(video)
+        room = min(room, video.width - 2 * max(margin, LEAD_IN_EDGE_MARGIN_EM * px))
+        line = " ".join(texts)
+        width = measure_text(lead_path, px, line, card.tracking_em).bbox
+        if width[2] - width[0] > room:
+            px = max(8, int(px * room / (width[2] - width[0])))
+        runs, box = _card_line(lead_path, px, line, card.tracking_em, lead.word_space_em)
+        return px, runs, box
+
+    def place(choice, ink_top, is_chest, most=None):
+        """Geometry with the big ink top at ``ink_top`` (px), and its ink bottom;
+        ``most`` caps the big word's font size."""
+        texts = [text for text, _ in choice.lead]
+        overlap_ratio = poster.chest_lead_overlap_ratio if is_chest else poster.lead_overlap_ratio
+        inline = (is_chest and len(texts) == 1
+                  and len(texts[0].strip(_PUNCT)) <= poster.inline_lead_letters)
+        if texts:
+            px, lruns, lbox = small(texts, video.width)
+            lead_w = lbox[2] - lbox[0]
+        # An inline small word and its big word share the width together.
+        size, runs, box = big(choice.text, video.width * poster.max_width_ratio
+                              - (lead_w - poster.inline_overlap_em * px) if inline else None, most)
+        baseline = round(ink_top - box[1])
+        lead_slots, lead_baseline = (), None
+        big_w = box[2] - box[0]
+        if texts:
+            if inline:
+                overlap = poster.inline_overlap_em * px
+                total = lead_w + big_w - overlap
+                left = (video.width - total) / 2
+                lead_origin = left - lbox[0]
+                big_origin = left + lead_w - overlap - box[0]
+                lead_baseline = round(baseline - poster.inline_rise_share * (box[3] - box[1]))
+            else:
+                big_origin = (video.width - big_w) / 2 - box[0]
+                centre = big_origin + (box[0] + box[2]) / 2
+                left = min(max(margin, centre - lead_w / 2), video.width - margin - lead_w)
+                lead_origin = left - lbox[0]
+                lead_baseline = round(ink_top + overlap_ratio * height)
+            lead_slots = tuple((text, _word_slot(lead_origin, x, run), px) for text, run, x in lruns)
+        else:
+            big_origin = (video.width - big_w) / 2 - box[0]
+        words = tuple((word, _word_slot(big_origin, x, run)) for word, run, x in runs)
+        x0 = round(big_origin + box[0])
+        geometry = CardGeometry(size, words, baseline, (x0, round(ink_top), round(x0 + big_w),
+                                                        round(ink_top + box[3] - box[1])),
+                                lead_slots=lead_slots, lead_baseline=lead_baseline)
+        lead_rise = 0.
+        if texts and not inline:  # small words above the ink: their cap height plus the overlap back
+            lead_rise = max(0., -lbox[1] - overlap_ratio * height)
+        return geometry, ink_top + box[3] - box[1], lead_rise
+
+    def shift(geometry, dy):
+        x0, y0, x1, y1 = geometry.card
+        return replace(geometry, baseline=geometry.baseline + dy,
+                       lead_baseline=None if geometry.lead_baseline is None else geometry.lead_baseline + dy,
+                       card=(x0, y0 + dy, x1, y1 + dy))
+
+    first, rest = choices[0], choices[1:]
+    size, _, box = big(first.text)
+    ink_h = box[3] - box[1]
+    top = ((head_top * height + poster.head_tuck_share * ink_h - ink_h) if head_top is not None
+           else poster.head_fallback_ratio * height)
+    head_geometry, _, rise = place(first, top, False)
+    floor = poster.top_margin_ratio * height + rise
+    if top < floor:
+        head_geometry = shift(head_geometry, round(floor - top))
+    placed = [head_geometry]
+    cursor = (chin * height + poster.chest_gap_ratio * height) if chin is not None \
+        else poster.chest_fallback_ratio * height
+    cursor = max(cursor, head_geometry.card[3] + poster.head_gap_ratio * height)
+    chest = []
+    # The chest words share one size: the smallest any of them needs to fit
+    # ("release" sets it; "files!" is no bigger), as the reference's.
+    shared = min((place(choice, 0, True)[0].font_px for choice in rest), default=None)
+    for choice in rest:
+        _, _, rise = place(choice, 0, True, shared)
+        geometry, bottom, _ = place(choice, cursor + rise, True, shared)
+        chest.append(geometry)
+        cursor = geometry.card[1] + poster.chest_step_share * (bottom - geometry.card[1])
+    overflow = max((g.card[3] for g in chest), default=0) - (1 - poster.bottom_margin_ratio) * height
+    if chest and overflow > 0:
+        chest = [shift(g, -round(overflow)) for g in chest]
+    return placed + chest
+
+
 def _dim_frames(choice, motion: CardMotion):
     """(start, end, None, shown) segments: every word from the card's start,
     at ``dim_opacity`` until its onset, then full."""
@@ -1493,6 +2143,15 @@ def _splice_cards(states, cards, card, style, video, fps, under=None):
         return list(states), []
     if card.motion.kind == "settle":
         frames = {id(choice): _settle_frames(choice, geometry, fps, card.motion) for choice, geometry, _ in cards}
+    elif card.motion.kind == "spring":
+        # Stacked groups end together, so they flicker out (or not) together.
+        last = {}
+        for choice, _, _ in cards:
+            key = (choice.caption_index, round(choice.end, 6))
+            last[key] = max(last.get(key, choice.start), *choice.onsets, *(t for _, t in choice.lead))
+        frames = {id(choice): _spring_frames(choice, geometry, fps, card, video,
+                                             last[(choice.caption_index, round(choice.end, 6))])
+                  for choice, geometry, _ in cards}
     elif card.motion.kind == "dim":
         frames = {id(choice): _dim_frames(choice, card.motion) for choice, _, _ in cards}
     elif card.motion.kind == "cut" and card.motion.fade_out_seconds > 0:
@@ -1548,8 +2207,24 @@ def _splice_cards(states, cards, card, style, video, fps, under=None):
                                (None, None))
             # shown None: every word in place (cut entries).
             keep = range(len(all_words)) if shown is None else sorted(shown)
-            words = [all_words[k] if shown is None or shown[k] == (1., 0)
-                     else replace(all_words[k], opacity=shown[k][0], y_offset=shown[k][1]) for k in keep]
+            if card.head_lead_behind and choice.enter_from == "head":
+                # The head word is drawn over its small words (it hides their lower edge).
+                keep = sorted(keep, key=lambda k: k < big)
+            words, kept = [], []
+            for k in keep:
+                if shown is None or shown[k] == (1., 0):
+                    words.append(all_words[k])
+                    kept.append(k)
+                elif isinstance(shown[k][1], WordTransform):  # spring: (opacity, transform)
+                    # A transform may start the word beyond an edge; the frame clips it.
+                    opacity, transform = shown[k]
+                    words.append(replace(all_words[k], opacity=round(all_words[k].opacity * opacity, 3),
+                                         transform=transform))
+                    kept.append(k)
+                else:
+                    words.append(replace(all_words[k], opacity=shown[k][0], y_offset=shown[k][1]))
+                    kept.append(k)
+            keep = kept
             lines = state.decoration_lines
             if rect is not None and card.card_color is not None:
                 # The card rectangle is a horizontal line of thickness h; a wide
@@ -1562,13 +2237,18 @@ def _splice_cards(states, cards, card, style, video, fps, under=None):
             result[i] = replace(state, rendered_words=[*state.rendered_words, *words], decoration_lines=lines,
                                 visual_style=state_style)
             card_rows.append((state.start, indices))
-            # Lead-in words stay in front of the speaker.
-            behind_indices = tuple(offset + n for n, k in enumerate(keep) if k < big)
+            # Lead-in words stay in front of the speaker, unless the head's go behind.
+            lead_behind = card.head_lead_behind and choice.enter_from == "head"
+            behind_indices = tuple(offset + n for n, k in enumerate(keep) if k < big or lead_behind)
             rows.append((state.start, behind_indices if behind else ()))
         if rows:
             block = dict(start=choice.start, end=choice.end,
                          mode="BEHIND_SUBJECT" if behind else "FOREGROUND",
                          states=tuple(rows), card_states=tuple(card_rows))
+            if card.footage_tint is not None:
+                block["footage_tint"] = (card.text_color, card.footage_tint)
+            if card.motion.kind == "spring":  # each word transformed on its own layer
+                block["layered_words"] = True
             if behind and card.front_outline_em:
                 block["front_outline"] = (max(2, round(card.front_outline_em * geometry.font_px)),
                                           card.text_color)

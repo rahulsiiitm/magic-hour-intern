@@ -197,6 +197,25 @@ class SwappableStyleTests(unittest.TestCase):
 
 
 class CardRenderTests(unittest.TestCase):
+    def test_layered_card_words_add_up_instead_of_replacing_each_other(self):
+        style, _ = resolve_visual_config(PORTRAIT, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC),
+                                         LayoutConfig())
+        style = apply_caption_style_preset(style, TEMPLATE_CATALOG["blaze"].preset)
+        path = cards.card_font_path(cards.BLAZE)
+        solid = RenderedWord("2,", 300, 600, scale=1., resolved_font_path=path, resolved_color="#FFFFFF")
+        faint = replace(solid, x=310, opacity=.1)  # a blur copy over it
+        state = SubtitleState([solid, faint], 0., 1.)
+        renderer = SubtitleRenderer(PORTRAIT, style)
+        _, plain = renderer.render_headline_layers(state, (), (0, 1))
+        _, layered = renderer.render_headline_layers(state, (), (0, 1), layered_cards=True)
+        solid_alpha = np.asarray(renderer.render_headline_layers(replace(state, rendered_words=[solid]),
+                                                                 (), (0,))[1])[..., 3]
+        inside = solid_alpha == 255
+        self.assertLess(np.asarray(plain)[..., 3][inside].min(), 100)  # the old single layer: a faint hole
+        self.assertEqual(np.asarray(layered)[..., 3][inside].min(), 255)  # layered: the word stays whole
+        edge = (np.asarray(layered)[..., 3] > 0)
+        self.assertTrue((np.asarray(layered)[..., :3][edge] == 255).all())  # no dark fringe on white
+
     def test_card_words_render_flat_on_the_card_layer(self):
         style, _ = resolve_visual_config(VIDEO, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig())
         style = apply_caption_style_preset(style, TEMPLATE_CATALOG["billboard"].preset)
@@ -221,7 +240,7 @@ class BillboardRegistryTests(unittest.TestCase):
             self.assertIn(template_id, MANUAL_TEMPLATE_IDS)
             self.assertIs(TEMPLATE_CATALOG[template_id].background_card, card)
         self.assertEqual({t for t, spec in TEMPLATE_CATALOG.items() if spec.background_card},
-                         {"billboard", "skyline", "horizon", "eclipse", "overdrive"})
+                         {"billboard", "skyline", "horizon", "eclipse", "overdrive", "blaze"})
         self.assertIn("billboard", FINAL_TEMPLATE_IDS)
 
     def test_classic_is_a_billboard_look_with_the_original_cards(self):
@@ -257,6 +276,19 @@ class BillboardRegistryTests(unittest.TestCase):
                        max_block_words=card.max_block_words, background_card=card.background_card,
                        motion=card.motion, variants=card.variants)
         self.assertEqual(same, card)
+
+    def test_blaze_is_skyline_with_its_own_red_league_spartan_words(self):
+        skyline, blaze = TEMPLATE_CATALOG["skyline"], TEMPLATE_CATALOG["blaze"]
+        same = replace(blaze, template_id=skyline.template_id, preset=skyline.preset, label=skyline.label,
+                       clause_char_limits=skyline.clause_char_limits, max_block_words=skyline.max_block_words,
+                       version=skyline.version, background_card=skyline.background_card, motion=skyline.motion)
+        self.assertEqual(same, skyline)
+        card = blaze.background_card
+        self.assertEqual((card.font_key, card.text_case, card.card_color),
+                         ("library_league_spartan_static_leaguespartan_black", "block_first_upper", None))
+        self.assertTrue(card.behind)
+        self.assertEqual((card.lead_in.font_key, card.lead_in.color),
+                         ("library_league_spartan_static_leaguespartan_extrabold", "#FFFFFF"))
 
 
 class BillboardUnchangedTests(unittest.TestCase):
@@ -1005,3 +1037,313 @@ class StressFrameBoundsTests(unittest.TestCase):
     def test_horizon_on_a_short_wide_frame_keeps_its_small_line_inside(self):
         # 1280x534: "People"'s descender and padding reached 3 px below the frame.
         self.assert_inside(VideoInfo(1280, 534, 24., 4.), cards.HORIZON, ["People", "look", "at", "Sonny"])
+
+
+class BlazeMotionTests(unittest.TestCase):
+    """Blaze: one big word per group, spring motion, poster layout, flicker exit."""
+
+    video = SimpleNamespace(width=720, height=1280, fps=30.)
+
+    def test_groups_end_at_their_first_content_word(self):
+        self.assertEqual(cards.content_word_split("We're gonna finally release the files!".split()), (2, 1))
+        self.assertEqual(cards.content_word_split("is going to be there!".split()), (4, 1))
+        self.assertEqual(cards.content_word_split(["Everything"]), (0, 1))
+
+    def test_block_first_group_is_upper_case_later_groups_lower(self):
+        self.assertEqual(cards._cased("finally", cards.BLAZE, 0), "FINALLY")
+        self.assertEqual(cards._cased("Release", cards.BLAZE, 1), "release")
+
+    def _frames(self, start, end, onset, enter_from="head"):
+        choice = cards.CardChoice(0, "FINALLY", start, end, (onset,), (("We're", start),), enter_from=enter_from)
+        geometry = cards.CardGeometry(font_px=100, words=(("FINALLY", 360),), baseline=300, card=(80, 220, 640, 320))
+        return cards._spring_frames(choice, geometry, 30., cards.BLAZE, self.video)
+
+    @staticmethod
+    def _at(segments, time, index=0):
+        return next(shown for a, b, _, shown in segments if a - 1e-6 <= time < b - 1e-6)[index][1]
+
+    def test_the_head_word_rises_from_below_large_tilted_blurred_and_opaque(self):
+        segments = self._frames(0., 2., .5)
+        opacity = next(shown for a, b, _, shown in segments if a - 1e-6 <= .5 < b - 1e-6)[0][0]
+        first = self._at(segments, .5)
+        self.assertEqual(opacity, 1.)  # opaque from its first frame
+        self.assertGreater(first.dy, 20)  # from below (section 2)
+        self.assertLess(abs(first.dx), 10)  # straight up, only the poster's sway sideways
+        self.assertGreater(first.rotation, 1.5)  # tilted clockwise
+        self.assertGreater(first.scale, 1.05)  # larger
+        self.assertGreater(first.blur, 2)  # blurred
+        self.assertGreater(first.motion_blur, 5)  # smeared by its speed
+
+    def test_a_red_chest_word_rises_and_floats_and_a_white_one_slides_in_and_stays(self):
+        red = self._frames(0., 3., .5, enter_from="chest")
+        first, late, later = self._at(red, .5), self._at(red, 1.6), self._at(red, 2.6)
+        self.assertGreater(first.dy, 20)  # from below (section 3)
+        self.assertLess(later.dy, late.dy)  # floats up
+        choice = cards.CardChoice(0, "files", 0., 3., (.5,), (("the", 0.),), color="#FFFFFF", enter_from="chest")
+        geometry = cards.CardGeometry(font_px=100, words=(("files", 360),), baseline=300, card=(80, 220, 640, 320))
+        white = cards._spring_frames(choice, geometry, 30., cards.BLAZE, self.video)
+        first, late, later = self._at(white, .5), self._at(white, 1.6), self._at(white, 2.6)
+        self.assertLess(first.dx, -40)  # from the left (section 4)
+        self.assertEqual(first.dy, 0.)
+        for now, after in zip((late.dx, late.dy, late.rotation), (later.dx, later.dy, later.rotation)):
+            self.assertAlmostEqual(now, after, delta=.3)  # stays (only the spring's last fraction of a pixel)
+        self.assertLess(abs(late.dx), 1)
+
+    def test_every_word_sways_together_on_the_video_clock(self):
+        head = self._frames(0., 4., .2, enter_from="head")
+        chest = self._frames(0., 4., .9, enter_from="chest")
+        for time in (3.0, 3.3, 3.6):  # long after both entrances have stopped rocking
+            self.assertAlmostEqual(self._at(head, time).rotation, self._at(chest, time).rotation, delta=.05)
+        spring = cards.BLAZE.motion.spring
+        rotations = [self._at(head, t).rotation for t in np.arange(2.2, 3.8, 1 / 30)]
+        self.assertAlmostEqual(max(rotations), spring.rest_tilt_deg + spring.sway_deg, delta=.1)
+        self.assertAlmostEqual(min(rotations), spring.rest_tilt_deg - spring.sway_deg, delta=.1)
+
+    def test_the_sway_is_timed_from_the_poster_start(self):
+        spring = cards.BLAZE.motion.spring
+        geometry = cards.CardGeometry(font_px=100, words=(("x", 360),), baseline=300, card=(80, 220, 640, 320))
+        rotations = []
+        for poster_start in (0., .5):
+            choice = cards.CardChoice(0, "x", poster_start, poster_start + 4., (poster_start,),
+                                      enter_from="head", poster_start=poster_start)
+            segments = cards._spring_frames(choice, geometry, 30., cards.BLAZE, self.video)
+            rotations.append(self._at(segments, poster_start + 3.))
+        self.assertAlmostEqual(rotations[0].rotation, rotations[1].rotation, delta=.01)
+
+    def test_every_frame_of_the_video_clock_moves_smoothly(self):
+        segments = self._frames(.013, 3., .5)  # a card starting off the clock
+        frames = [(a, shown[0][1]) for a, _, _, shown in segments if 1.2 <= a < 2.5 and shown]
+        self.assertTrue(all(abs(a * 30 - round(a * 30)) < 1e-6 for a, _ in frames))  # on the clock
+        xs = np.array([t.dx for _, t in frames])
+        # No jumps: speed changes gradually (the sway alone bends it by about .09 px a frame; a jump is pixels).
+        self.assertLess(np.abs(np.diff(xs, 2)).max(), .3)
+        self.assertTrue(any(t.dx != round(t.dx) for _, t in frames))  # sub-pixel
+
+    def test_the_heads_small_words_rise_from_below_then_stay(self):
+        segments = self._frames(0., 3., .5)
+        first, late, later = (self._at(segments, t, 1) for t in (0., 1.6, 2.6))  # "We're", from 0 s
+        self.assertGreater(first.dy, 10)  # from below (section 1)
+        for now, after in zip((late.dx, late.dy, late.rotation), (later.dx, later.dy, later.rotation)):
+            self.assertAlmostEqual(now, after, delta=.3)  # no float (only the spring's last fraction of a pixel)
+        self.assertLess(abs(late.dy), 1)
+
+    def test_the_block_flickers_out_off_on_off(self):
+        segments = self._frames(0., 2., .5)
+        tail = [shown for a, _, _, shown in segments if a >= 2. - 3 / 30 - 1e-6]
+        self.assertEqual([bool(s) for s in tail], [False, True, False])
+
+    def test_a_late_word_settles_before_the_card_ends(self):
+        segments = self._frames(0., 1., .9)
+        last = segments[-1][3][0][1]
+        self.assertLess(last.blur, .5)  # sharp before the card ends
+
+    def _poster(self, head_top=.35, chin=.46):
+        g = cards.CardGeometry(font_px=100, words=(("x", 360),), baseline=300, card=(80, 220, 640, 320))
+        page = [(cards.CardChoice(0, "FINALLY", 0., 1., (.4,), (("We're", 0.), ("gonna", .2))), g, True),
+                (cards.CardChoice(0, "release", 1., 1.5, (1.,)), g, True),
+                (cards.CardChoice(0, "files!", 1.5, 2., (1.7,), (("the", 1.5),)), g, True)]
+        return cards._poster_cards(page, self.video, [(0., head_top)], [(0., chin)], cards.BLAZE)
+
+    def test_the_poster_puts_the_first_word_at_the_head_and_the_rest_under_the_chin(self):
+        top, release, files = self._poster()
+        self.assertEqual({c.end for c, _, _ in (top, release, files)}, {2.})  # held until the poster ends
+        ink_h = top[1].card[3] - top[1].card[1]
+        head = .35 * 1280
+        self.assertAlmostEqual(top[1].card[3], head + .45 * ink_h, delta=2)  # behind the top of the head
+        # Its ink starts 3% of the height above the face boxes' bottom (the reference's release).
+        self.assertAlmostEqual(release[1].card[1], (.46 - .03) * 1280, delta=2)
+        self.assertGreater(files[1].card[1], release[1].card[1])  # overlaps the bottom of "release"
+        self.assertEqual(files[0].color, "#FFFFFF")  # the second chest word is white
+        self.assertEqual([b for _, _, b in (top, release, files)], [True, False, False])  # chest in front
+        for _, g, _ in (top, release):  # centred on the frame ("files!" is centred with its inline "the")
+            self.assertAlmostEqual((g.card[0] + g.card[2]) / 2, 360, delta=2)
+
+    def test_small_words_overlap_their_big_word_or_sit_inline_to_its_left(self):
+        top, _, files = self._poster()
+        # Baseline just above the head word's ink, which is drawn over them and
+        # hides only their lower edge (descenders and the bottom of round letters).
+        self.assertAlmostEqual(top[1].lead_baseline, top[1].card[1] - .006 * 1280, delta=1)
+        (_, the_x, _), = files[1].lead_slots
+        self.assertLess(the_x, files[1].card[0])  # "the" left of "files!"
+        self.assertLess(files[1].lead_baseline, files[1].baseline)
+
+    def test_a_head_word_still_hidden_at_the_top_margin_comes_in_front(self):
+        person = np.zeros((128, 72))  # a high head: no room above it under the top margin
+        person[int(.12 * 128):, 24:48] = 1.
+        g = cards.CardGeometry(font_px=100, words=(("x", 360),), baseline=300, card=(80, 220, 640, 320))
+        page = [(cards.CardChoice(0, "HE", 0., 1., (.4,), (("and", 0.),)), g, True)]
+        (_, head, behind), = cards._poster_cards(page, self.video, [(0., .12)], [(0., .3)], cards.BLAZE,
+                                                 [(0., person)])
+        self.assertGreater(cards._hidden_share(person, head.card, self.video), .35)
+        self.assertFalse(behind)  # readable in front of the person
+        (_, _, behind), = cards._poster_cards(page, self.video, [(0., .12)], [(0., .3)], cards.BLAZE)
+        self.assertTrue(behind)  # without a person map: behind, as the reference
+
+    def test_a_head_word_with_room_above_the_head_stays_behind(self):
+        person = np.zeros((128, 72))
+        person[int(.35 * 128):, 30:43] = 1.  # a head 130 px wide, as the reference's
+        g = cards.CardGeometry(font_px=100, words=(("x", 360),), baseline=300, card=(80, 220, 640, 320))
+        page = [(cards.CardChoice(0, "HE", 0., 1., (.4,), (("and", 0.),)), g, True)]
+        (_, head, behind), = cards._poster_cards(page, self.video, [(0., .35)], [(0., .52)], cards.BLAZE,
+                                                 [(0., person)])
+        self.assertTrue(behind)  # tucked 45% under the head top: its upper half reads
+        self.assertLessEqual(cards._hidden_share(person, head.card, self.video), .35)
+        (_, _, behind), = cards._poster_cards(page, self.video, [(0., .35)], [(0., None)], cards.BLAZE,
+                                              [(0., person)])
+        self.assertFalse(behind)  # no face in the shot (hands, products): in front
+
+    def test_a_short_head_word_on_a_close_up_comes_in_front(self):
+        person = np.zeros((128, 72))
+        person[int(.35 * 128):, 22:50] = 1.  # a close-up head wider than "HE"
+        g = cards.CardGeometry(font_px=100, words=(("x", 360),), baseline=300, card=(80, 220, 640, 320))
+        page = [(cards.CardChoice(0, "HE", 0., 1., (.4,), (("and", 0.),)), g, True)]
+        (_, head, behind), = cards._poster_cards(page, self.video, [(0., .35)], [(0., .52)], cards.BLAZE,
+                                                 [(0., person)])
+        self.assertGreater(cards._hidden_share(person, head.card, self.video), .35)
+        self.assertFalse(behind)
+
+    def test_person_maps_are_the_share_of_samples_per_shot(self):
+        maps = cards.shot_person_maps([
+            SimpleNamespace(timestamp=0., scene_cut=False, person_map=np.full((2, 2), 255, np.uint8)),
+            SimpleNamespace(timestamp=.5, scene_cut=False, person_map=np.zeros((2, 2), np.uint8)),
+            SimpleNamespace(timestamp=1., scene_cut=True, person_map=None)])
+        self.assertEqual(maps[0][1].tolist(), [[.5, .5], [.5, .5]])
+        self.assertEqual(maps[1], (1., None))
+
+    def test_a_chest_words_small_words_sit_into_it(self):
+        g = cards.CardGeometry(font_px=100, words=(("x", 360),), baseline=300, card=(80, 220, 640, 320))
+        page = [(cards.CardChoice(0, "EVERYTHING", 0., 1., (.4,)), g, True),
+                (cards.CardChoice(0, "there!", 1., 2., (1.6,), (("is", 1.), ("going", 1.2), ("to", 1.3), ("be", 1.4))),
+                 g, True)]
+        _, (_, there, _) = cards._poster_cards(page, self.video, [(0., .35)], [(0., .52)], cards.BLAZE)
+        # "is going to be" over "there!": baseline 23 px into its ink at 1280.
+        self.assertAlmostEqual(there.lead_baseline, there.card[1] + .018 * 1280, delta=1)
+        self.assertGreater(there.card[1], (.52 - .03) * 1280 + 10)  # below its small words at the chest place
+
+    def test_the_chest_words_share_one_size(self):
+        _, release, files = self._poster()
+        self.assertEqual(release[1].font_px, files[1].font_px)  # "files!" no bigger than "release"
+
+    def test_big_words_share_one_size_unless_too_wide(self):
+        words = [g for _, g, _ in self._poster()]
+        shared = max(g.font_px for g in words)  # the capital-height size
+        ink_h = words[2].card[3] - words[2].card[1]
+        self.assertGreater(ink_h, .094 * 1280)  # "files!" keeps the capital height
+        for g in words:
+            width = g.card[2] - g.card[0]
+            self.assertLessEqual(width, .78 * 720 + 1)  # never past 78% of the width (the reference's)
+            if g.font_px < shared:  # narrowed only to fit: then exactly that width (whole font sizes)
+                self.assertAlmostEqual(width, .78 * 720, delta=6)
+
+
+class BlazeGroupingTests(unittest.TestCase):
+    def test_only_short_contractions_are_filler(self):
+        self.assertEqual(cards.content_word_split("We're gonna finally".split()), (2, 1))
+        self.assertEqual(cards.content_word_split("and everything's going".split()), (1, 1))
+
+
+class FootageTintTests(unittest.TestCase):
+    """Blaze's red follows the footage's brightness, as measured on the reference."""
+
+    def _screen(self, caption, frame):
+        from PIL import Image
+        from magic_hour_subtitles._5_render.compositor import _tint_by_footage
+        return np.array(_tint_by_footage(Image.fromarray(caption, "RGBA"), frame,
+                                         [(0, 1, cards.BLAZE.text_color, cards.BLAZE.footage_tint)]))
+
+    def test_the_red_follows_the_footage_as_the_reference(self):
+        caption = np.zeros((20, 40, 4), np.uint8)
+        caption[5:15, 5:35] = (0xE7, 0x00, 0x01, 255)
+        caption[2:4, 5:35] = (255, 255, 255, 255)  # a white small word
+        frame = np.zeros((20, 40, 3), np.uint8)
+        frame[:, :20] = (16, 16, 16)  # dark footage (BGR)
+        frame[:, 20:] = (190, 190, 190)  # bright footage
+        out = self._screen(caption, frame).astype(int)
+        # The reference's letter fill over footage of luma 0-31: (254, 108, 110);
+        # over 160-191: (252, 0, 0).
+        self.assertLessEqual(np.abs(out[10, 8, :3] - (254, 108, 110)).max(), 2)
+        self.assertLessEqual(np.abs(out[10, 32, :3] - (252, 0, 0)).max(), 2)
+        self.assertEqual(tuple(out[3, 8]), (255, 255, 255, 255))  # white words untouched
+
+    def test_a_shaded_text_pixel_keeps_its_shade_and_alpha(self):
+        caption = np.zeros((4, 4, 4), np.uint8)
+        caption[...] = (116, 0, 1, 128)  # half-covered edge pixel: half the text colour
+        out = self._screen(caption, np.full((4, 4, 3), 128, np.uint8))
+        knots = cards.BLAZE.footage_tint
+        full = np.array([np.interp(128., [k[0] for k in knots], [k[1][c] for k in knots]) for c in range(3)])
+        self.assertLessEqual(np.abs(out[0, 0, :3] - full * 116 / 231).max(), 2)  # half the tinted colour
+        self.assertEqual(out[0, 0, 3], 128)
+
+class BlazeGlowTests(unittest.TestCase):
+    video = SimpleNamespace(width=720, height=1280, fps=30.)
+
+    def _first(self, colour=None):
+        choice = cards.CardChoice(0, "there!", 0., 2., (.5,), (("is", 0.),), color=colour, enter_from="chest")
+        geometry = cards.CardGeometry(font_px=170, words=(("there!", 360),), baseline=800, card=(80, 700, 640, 820))
+        segments = cards._spring_frames(choice, geometry, 30., cards.BLAZE, self.video)
+        shown = next(shown for a, b, _, shown in segments if a - 1e-6 <= 1. < b - 1e-6)
+        return shown[0][1], shown[1][1]  # big word, small word
+
+    def test_only_the_head_word_glows_red_and_white_words_have_no_edge(self):
+        big, small = self._first()  # a red chest word and its small words
+        self.assertIsNone(big.glow_color)  # the chest's red words have no glow ("there!")
+        self.assertIsNone(small.glow_color)  # no dark edge on white words
+        choice = cards.CardChoice(0, "FINALLY", 0., 2., (.5,), (("We're", 0.),), enter_from="head")
+        geometry = cards.CardGeometry(font_px=170, words=(("FINALLY", 360),), baseline=400, card=(80, 300, 640, 420))
+        shown = next(s for a, b, _, s in cards._spring_frames(choice, geometry, 30., cards.BLAZE, self.video)
+                     if a - 1e-6 <= 1. < b - 1e-6)
+        head, lead = shown[0][1], shown[1][1]
+        self.assertEqual((head.glow_color, head.glow_sigma, head.glow_alpha), ("#FF3C32", 6.98, .56))
+        self.assertIsNone(lead.glow_color)
+
+    def test_a_white_chest_word_has_no_edge(self):
+        big, _ = self._first("#FFFFFF")
+        self.assertIsNone(big.glow_color)
+
+
+class BlazePacingTests(unittest.TestCase):
+    video = SimpleNamespace(width=720, height=1280, fps=30.)
+
+    def test_a_later_group_shows_once_the_previous_big_word_is_said(self):
+        texts = "We're gonna finally release the files".split()
+        state = line(texts, 0., 2.4)
+        choices = cards.choose_cards([plan(texts)], [state], cards.BLAZE)
+        self.assertEqual([c.text for c in choices], ["FINALLY", "release", "files"])
+        head, release, files = choices
+        # Words are .4 s apart; a big word counts as said .25 s after it starts:
+        # "finally" (.8) by 1.05, "release" (1.2) by 1.45.
+        self.assertAlmostEqual(release.start, 1.05)  # not at its own onset, 1.2
+        self.assertAlmostEqual(files.start, 1.45)  # "the" shows as "release" is said, not at 1.6
+        self.assertAlmostEqual(files.lead[0][1], 1.45)
+        self.assertAlmostEqual(files.onsets[0], 1.55)  # its big word just after (not 2.0)
+        self.assertAlmostEqual(head.onsets[0], .8)  # the head word keeps its spoken onset
+
+    def test_the_heads_small_words_come_in_together_and_grow_as_one_line(self):
+        texts = "We're gonna finally".split()
+        head = cards.choose_cards([plan(texts)], [line(texts, 0., 1.2)], cards.BLAZE)[0]
+        self.assertEqual([t for _, t in head.lead], [0., 0.])  # one line, at once
+        geometry = cards.CardGeometry(font_px=150, words=(("FINALLY", 360),), baseline=500, card=(60, 400, 660, 520),
+                                      lead_slots=(("We're", 250, 80), ("gonna", 470, 80)), lead_baseline=410)
+        choice = replace(head, enter_from="head")
+        shown = next(s for a, b, _, s in cards._spring_frames(choice, geometry, 30., cards.BLAZE, self.video)
+                     if a - 1e-6 <= 0. < b - 1e-6)
+        left, right = shown[1][1], shown[2][1]
+        self.assertLess(left.dx, 0)  # pushed apart about the line's centre (360), so they never overlap
+        self.assertAlmostEqual(left.dx, -right.dx, delta=.02)
+
+
+class BlazeEntranceCurveTests(unittest.TestCase):
+    """Each section's entrance follows the reference's own per-frame curve."""
+
+    video = SimpleNamespace(width=720, height=1280, fps=30.)
+
+    def test_the_heads_small_words_rise_like_the_reference_with_no_bounce(self):
+        choice = cards.CardChoice(0, "FINALLY", 0., 3., (2.,), (("We're", 0.),), enter_from="head")
+        geometry = cards.CardGeometry(font_px=150, words=(("FINALLY", 360),), baseline=500, card=(60, 400, 660, 520))
+        segments = cards._spring_frames(choice, geometry, 30., cards.BLAZE, self.video)
+        dys = [next(s for a, b, _, s in segments if a - 1e-6 <= k / 30 < b - 1e-6)[1][1].dy for k in range(8)]
+        # Reference "We're gonna" (px below its place): 114, 36, 0 at 1280, then
+        # it bounces 40 px past; Rahul wants the rise only, so it stays at 0.
+        reference = [114, 36, 0, 0, 0, 0, 0, 0]
+        for ours, theirs in zip(dys, reference):
+            self.assertAlmostEqual(ours, theirs, delta=12)  # mid-frame sampling of a fast curve

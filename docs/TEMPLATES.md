@@ -1,6 +1,6 @@
 # Current caption templates
 
-NORMAL is a product mode. CREATIVE offers fourteen manual templates: thirteen final designs (Redline, Sara, Ezra, Glow Script, Pastor, Overdrive, Billboard, Skyline, Horizon, Swatch, Caret, Spotlight, Hush) and one draft (Eclipse). Billboard has two looks (one-word, classic).
+NORMAL is a product mode. CREATIVE offers fifteen manual templates: thirteen final designs (Redline, Sara, Ezra, Glow Script, Pastor, Overdrive, Billboard, Skyline, Horizon, Swatch, Caret, Spotlight, Hush) and two drafts (Eclipse, Blaze). Billboard has two looks (one-word, classic).
 The Milo draft was retired on 2026-11-02; its saved plans still replay. Auto Designer is not implemented. Classification supplies context, not manual design selection.
 The public renderer-generation selector has been removed.
 
@@ -24,6 +24,7 @@ language model designs captions. See
 | `caret` | VEED typing recreation: Bricolage Grotesque at 6.25% portrait / 10.05% landscape, placed beside the face like Sara, typing on letter by letter with no bar (revision 2), word weights alternating | Final (Rahul, 2026-11-10); revision 2 removes VEED's moving bar (founder 2026-11-11: too distracting); revision 3 (2026-11-29) takes Sara's brighter fallback gold and larger text |
 | `spotlight` | Karaoke pill: up to three Montserrat ExtraBold capitals beside the speaker's face, the whole block shown with a pill behind the spoken word, in the speaker's or shot's colour (violet fallback) | Final (Rahul, 2026-11-14); revision 2 (2026-11-15) wraps rows inside the portrait inset and raises landscape text; revision 3 (2026-11-26) holds one position per shot and colours the pill; revision 4 (2026-11-29) makes the text 1.25x larger |
 | `eclipse` | Fan-edit recreation: small white condensed capitals low on the frame; only short phrases become huge white capitals across the speaker's forehead, words grey until spoken | Draft: founder review against the reference pending |
+| `blaze` | Creator-academy promo recreation: a two-place poster per sentence: the first big red League Spartan Black word in capitals behind the speaker's head, the rest lower case stacked over the chest, white League Spartan ExtraBold small words overlapping them; red screens the inverted footage (pink over dark, red over bright); words spring in blurred and tilted, then float and sway together, posters flicker out | Draft: revision 1 (2026-12-03), founder review against the reference pending |
 | `hush` | Podcast-edit recreation: groups of up to two quiet lowercase Figtree words in a wide white haze that flashes as each word appears, left-aligned beside the speaker and built word by word; Damion script accents on clause endings and key words | Final: recommended by the founder (2026-12-01) |
 
 Status vocabulary: **stable** describes the established conventional mode;
@@ -119,7 +120,7 @@ fails before model work with `ValueError` naming what the template allows:
 | Sara, Caret, Normal | Every word (Caret: both of its alternating weights) | No: they highlight by colour only | Ordinary words | Highlighted words (Caret: its accent word) | Outline |
 | Spotlight | Every word | No: it highlights with its pill | Words off the pill (the spoken word keeps white) | The pill behind the spoken word | Outline |
 | Billboard (both looks) | Card text | No | Card text | The card | No |
-| Skyline, Horizon | Small lead-in words | Big words | Small words | Big words | No |
+| Skyline, Horizon, Blaze | Small lead-in words | Big words | Small words | Big words | No |
 | Eclipse | Caption line | Punch-line words | No: keeps its grey-until-spoken reveal | Punch-line words | No |
 | Overdrive | Ordinary words | Giant words | No: words blend by difference with the footage | No | No |
 | Swatch | No | No | No | No | No: pick a look instead |
@@ -1373,6 +1374,117 @@ differ from VEED's. Status: accepted for action/B-roll footage after the
 montage comparison (2026-11-05). On a talking head with on-screen slides
 (`how_to_speak_better_clip`) the words cover printed titles and boards;
 avoiding on-screen text is open work.
+
+## Blaze (creator-academy promo recreation, draft)
+
+Recreates the opening shot of a creator-academy promo (720x1280, 29.97 fps;
+Rahul's founder reference, 2026-12-03), measured frame by frame. Same owner
+module and system as Skyline: `BLAZE` is another `BackgroundCardStyle`;
+preset `BLAZE`; `--caption-style-preset blaze`.
+
+- Blocks: one sentence each, up to eight words (`clause_char_limits=(0, 48)`,
+  `max_block_words=8`), as the reference's "We're gonna finally release the
+  files!" and "Everything is going to be there!".
+- Groups (`content_word_split`): up to six words ending at the first content
+  word or a sentence end, so each group has one big word and its small words
+  are the ones before it ("We're gonna" + "FINALLY", "the" + "files!",
+  "is going to be" + "there!"). Lead words, short contractions ("we're",
+  "I'm"; not "everything's") and fillers (`SPOKEN_FILLERS`: gonna, going, ...)
+  never end a group.
+- Poster (`PosterLayout`, measured on the reference shot): every big word
+  fitted to 78% of the width unless its capitals would pass 10% of the frame
+  height (15% in landscape), centred (the reference's FINALLY, release and
+  EVERYTHING are 555-575 px wide at 720, "there!" 128 px tall). A block's first
+  group is the head word, in capitals, its ink bottom 45% of its height
+  below the top of the person's head (30% down with no person), behind them;
+  a head word comes in front of the person instead in a shot with no face
+  (hands, products, screens: a moving arm or object would swallow it) or
+  when the shot's person map (`shot_person_maps`) would cover over 35% of
+  its ink box. Measured: the reference hides 9% of FINALLY; words that
+  still read hide up to 33% (TUESDAY, FLIGHT, RACE. on a large head); ones
+  that do not, 37% and more ("like" on a close-up, "HE" pushed down by the
+  top margin, 67%).
+  Later groups are lower case and stack from the chest place, 3% of the
+  height above the face detector's chin line (49% down with no face; the
+  reference's "release" starts 628 px against a 668 px chin line), each
+  word's ink starting 60% of the way down the one above, in
+  front of the person; the second chest word is white. A block with more
+  than two chest groups starts a new poster. Every group of a poster holds
+  until its last one ends.
+- Small words: white League Spartan ExtraBold at 6.6% of the height (7.5% in
+  landscape), with no shadow or glow, centred over their big word: over the
+  head word with their baseline just above its ink top (it is drawn over
+  them), over a chest word 1.8% of the height into it ("is going to be" over
+  "there!"); a single word of up to three letters in
+  the chest sits inline at the big word's left, overlapping it ("the files!").
+- Typeface: League Spartan (OFL, bundled), the close open match Rahul chose
+  for the reference's Sofia Pro Black (proprietary): big words Black (as heavy
+  as the reference's; best ink overlap on "there!", 0.45 vs ExtraBold 0.42),
+  small words ExtraBold (better than Bold: "We're" 0.57 vs 0.50), all set
+  0.055 em tight so the gaps between letters match the reference's (9.5% of
+  the letter height in "We're"; 12.7% at 0.03 em).
+- Red (`BackgroundCardStyle.footage_tint`, executed per frame by the
+  compositor's `_tint_by_footage`): a red word's pixel takes its colour from
+  the luma of the footage under it, linear between knots measured as the
+  medians of the reference's letter fill (at least 4 px inside the ink edge,
+  four frames, about 115k pixels) per luma band of its text-free frame: pink
+  (254, 108, 110) over black, (250, 60, 38) at luma 112, pure red (252, 0, 0)
+  from about 150 up. Measuring the fill rather than all ink matters: edges
+  and glow had pulled an earlier fit to a dull coral (red about 238).
+  The rendered red is `#E70001` (Rahul) and every shade of it is tinted.
+- Motion by section (`CardMotion(kind="spring")`, `WordSpring`, one
+  `WordRole` each, Rahul's four sections, 2026-12-04). Each entrance is the
+  reference's own curve (`WordRole.curve`): the share of the word's starting
+  offset still to go, one value per frame at 30 fps, tracked by template
+  matching each word against its settled self:
+  1. small words over the head word, from 8.9% of the height below
+     ("We're gonna": 114, 36, 0 px; the reference then bounces up to 40 px
+     past its place, which Rahul left out), behind the person, growing in
+     from 1.4x as one line, then still;
+  2. the head word from 12.5% below (FINALLY: a tall smear, then 116, 84,
+     66, 54, 46 ... 14 px, in place by frame 22), tilted 2.5 degrees and
+     rocking, glowing, then floating (rise and a sway shared by the poster,
+     1 degree and 0.7% of the width every 1.6 s);
+  3. a red chest word from 13.75% below ("release": 176, 126, 100, 80, 64
+     ... 22 px, in place by frame 19), then floating;
+  4. the chest's other words from 27% of the width to the left ("the
+     files!": 196, 144, 111, 88, 70 ... 11 px), then still, no edge.
+  Measured on our render the same way: "release" 180, 132, 104, 84, 68, 56;
+  FINALLY 134, 106, 74, 58, 48, 42; "the files" 211, 183, 137, 105, 85 (a
+  word's spoken start falls between frames, so some start a frame later).
+  Every word is opaque from its first frame, starts blurred (clearing in
+  0.08-0.15 s) and is smeared by the distance it moves each frame. A word
+  spoken under 0.35 s before its card ends runs its entrance faster.
+  Pacing (`PosterLayout`): a later group of a block appears once the previous
+  group's big word has been said (at most 0.25 s after it starts), its small
+  words 0.05 s apart, its big word 0.1 s after them; the head group's small
+  words appear together. Measured against the reference: FINALLY 0.32 s
+  (0.27), release 0.57 (0.70), "the files" 0.96 (0.90), "is going to be"
+  2.53 (2.40), "there!" 2.63 (2.54).
+- Per-word transforms (`core.models.WordTransform`: sub-pixel offset, scale
+  and rotation about the ink centre, Gaussian and directional blur) are
+  executed by `renderer.apply_word_transform` on each word's own layer, in
+  premultiplied colour so blurred edges keep the word's colour. Only card
+  words drawn on separate layers run them
+  (`render_headline_layers(layered_cards=True)`, block flag `layered_words`,
+  set for spring cards); any other path refuses a transform. Placement
+  checks measure the placed geometry; a transform's entrance offset may
+  start beyond the frame edge and is clipped.
+- Glow (`BackgroundCardStyle.glow`, `WordGlow`, executed as a
+  `WordTransform` glow: the word's ink blurred behind it in the glow colour):
+  only the head word glows, a tight red haze (`#FF3C32`, a Gaussian of 0.97%
+  of the frame width at 56%), measured around FINALLY over 36 reference
+  frames against the text-free frames, away from the white words and from
+  footage already red: the red channel takes 0.23, 0.18, 0.12, 0.08, 0.05 of
+  its headroom at 1, 2, 3, 6, 11 px, gone by 15 px. The chest's red words have none ("there!"),
+  and white words have no edge (it read as a drop shadow on the red).
+- Exit (`flicker_out`): the block vanishes a frame, returns a frame, then
+  cuts out, unless its last word has been shown under 0.4 s
+  (`FLICKER_MIN_SHOWN_SECONDS`).
+- No opening fade (`BackgroundCardStyle.opening_fade=False`): the footage
+  starts at full brightness, as the reference.
+- The reference's framing changes come from its source edit, not the
+  captions, so Blaze adds none.
 
 ## Horizon (VEED pale-yellow serif recreation)
 

@@ -69,6 +69,7 @@ class CaptionStylePresetTests(unittest.TestCase):
             "horizon",
             "eclipse",
             "overdrive",
+            "blaze",
             "swatch",
             "caret",
             "spotlight",
@@ -120,7 +121,7 @@ class CaptionStylePresetTests(unittest.TestCase):
                     self.assertNotEqual(style.font_path, style.editorial_font_path)
                     self.assertEqual(style.editorial_scale, 1.00)
                     self.assertEqual(style.editorial_word_limit, 1)
-                elif name in (CaptionStylePresetName.BILLBOARD, CaptionStylePresetName.SKYLINE,
+                elif name in (CaptionStylePresetName.BILLBOARD, CaptionStylePresetName.SKYLINE, CaptionStylePresetName.BLAZE,
                               CaptionStylePresetName.HORIZON, CaptionStylePresetName.ECLIPSE,
                               CaptionStylePresetName.OVERDRIVE, CaptionStylePresetName.SWATCH,
                               CaptionStylePresetName.CARET, CaptionStylePresetName.SPOTLIGHT):
@@ -240,7 +241,7 @@ class CaptionStylePresetTests(unittest.TestCase):
                            for word in state.rendered_words)
                 ]
                 if name in (CaptionStylePresetName.NORMAL_SUBTITLE, CaptionStylePresetName.BILLBOARD,
-                            CaptionStylePresetName.SKYLINE, CaptionStylePresetName.HORIZON,
+                            CaptionStylePresetName.SKYLINE, CaptionStylePresetName.BLAZE, CaptionStylePresetName.HORIZON,
                             CaptionStylePresetName.ECLIPSE, CaptionStylePresetName.OVERDRIVE,
                             CaptionStylePresetName.SWATCH, CaptionStylePresetName.CARET,
                             CaptionStylePresetName.SPOTLIGHT):
