@@ -28,6 +28,23 @@ def test_execution_numpy_boolean_round_trip():
         assert type(encoded) is bool
         assert _execution_decode(encoded) is bool(value)
 
+
+def test_plans_sealed_with_the_old_text_luma_field_still_replay():
+    import numpy as np
+    import pytest
+    from magic_hour_subtitles._3_creative.creative_plan_io import (
+        CreativePlanSchemaError, _execution_encode, _execution_decode)
+    from magic_hour_subtitles.core.models import FrameAnalysis
+    frame = FrameAnalysis(1.5, 45, 4, 2, np.zeros((2, 4), np.uint8), None, None)
+    sealed = _execution_encode(frame)
+    sealed["fields"].pop("text_blocks"), sealed["fields"].pop("lit_box")
+    sealed["fields"]["text_gray_map"] = None  # as every plan saved before it was dropped
+    replay = _execution_decode(sealed)
+    assert replay.timestamp == 1.5 and replay.text_blocks is None and replay.lit_box is None
+    sealed["fields"]["text_gray_map"] = _execution_encode(np.zeros((2, 4), np.uint8))
+    with pytest.raises(CreativePlanSchemaError):
+        _execution_decode(sealed)
+
 import json
 import hashlib
 import tempfile

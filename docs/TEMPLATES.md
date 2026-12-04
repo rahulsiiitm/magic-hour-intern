@@ -1506,7 +1506,8 @@ To reproduce the reference, letterbox the source the same way (ffmpeg
 `scale=720:540,pad=720:1280:0:370`) and render that.
 
 - Picture: `picture_band` finds the letterbox bars, rows dark in every
-  analysed frame (`text_gray_map`, about 1.3 px a row at 1280). Without bars
+  analysed frame (`lit_box`, read from the 960px luma while sampling, about
+  1.3 px a row at 1280). Without bars
   the picture is the whole frame.
 - Groups (`trailing_split`): up to four words ending after a sentence end;
   the first two big when there are three or more, else the first one; the

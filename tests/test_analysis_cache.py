@@ -41,7 +41,11 @@ def _frame() -> FrameAnalysis:
         product_map=base + 5,
         product_boxes=((0.5, 0.6, 0.7, 0.8),),
         gray_map=base + 6,
-        text_gray_map=np.arange(96, dtype=np.uint8).reshape(8, 12),
+        # Read from the frame's full-size luma while sampling; the luma is not kept.
+        text_blocks=(dict(rect=(0.1, 0.2, 0.30000000000000004, 0.4), component_count=7, line_count=1,
+                          area_ratio=0.04, edge_density=0.123456789012345, aspect_ratio=2.5,
+                          person_overlap=0.0),),
+        lit_box=(0.0, 0.0625, 1.0, 0.9375),
     )
 
 
@@ -88,9 +92,11 @@ def test_frame_analysis_round_trip_preserves_all_evidence_and_gray_map(tmp_path)
         "face_map",
         "product_map",
         "gray_map",
-        "text_gray_map",
     ):
         assert np.array_equal(getattr(replay, field), getattr(original, field))
+    assert replay.text_blocks == original.text_blocks
+    assert isinstance(replay.text_blocks[0]["rect"], tuple)
+    assert replay.lit_box == original.lit_box
     assert replay.timestamp == original.timestamp
     assert replay.frame_index == original.frame_index
     assert replay.foreground_type == original.foreground_type

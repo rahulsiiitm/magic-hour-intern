@@ -6,6 +6,7 @@ from types import SimpleNamespace
 
 import numpy as np
 
+from magic_hour_subtitles._1_understanding.vision import lit_box
 from magic_hour_subtitles._3_creative.style import keyword_card_treatments as cards
 from magic_hour_subtitles._3_creative.style.caption_style_presets import apply_caption_style_preset
 from magic_hour_subtitles._3_creative.style.template_registry import (
@@ -728,11 +729,11 @@ def narrow_person(width=90, height=160):
 
 
 def letterboxed(time, top=370, bottom=910, person=None):
-    """A 720x1280 frame analysis whose picture spans rows ``top``-``bottom`` (text map at 1/10)."""
+    """A 720x1280 frame analysis whose picture spans rows ``top``-``bottom`` (lit box read from a 1/10 luma)."""
     gray = np.zeros((128, 72), dtype=np.uint8)
     gray[top // 10:bottom // 10] = 120
     analysis = frame(time, person if person is not None else narrow_person())
-    return replace(analysis, text_gray_map=gray)
+    return replace(analysis, lit_box=lit_box(gray))
 
 
 class HorizonTests(unittest.TestCase):
@@ -744,11 +745,11 @@ class HorizonTests(unittest.TestCase):
 
     def test_picture_band_is_the_frame_without_letterbox_bars(self):
         self.assertEqual(cards.picture_band(self.analyses, PORTRAIT), (370, 910))
-        full = [replace(a, text_gray_map=np.full((128, 72), 90, dtype=np.uint8)) for a in self.analyses]
+        full = [replace(a, lit_box=(0., 0., 1., 1.)) for a in self.analyses]
         self.assertEqual(cards.picture_band(full, PORTRAIT), (0, 1280))
         self.assertEqual(cards.picture_band([], PORTRAIT), (0, 1280))
         # A dark scene is not a bar while another frame lights those rows.
-        dark = [replace(self.analyses[0], text_gray_map=np.zeros((128, 72), dtype=np.uint8)), *self.analyses[1:]]
+        dark = [replace(self.analyses[0], lit_box=()), *self.analyses[1:]]
         self.assertEqual(cards.picture_band(dark, PORTRAIT), (370, 910))
 
     def test_groups_open_with_their_first_one_or_two_words_big(self):
@@ -814,7 +815,7 @@ class HorizonTests(unittest.TestCase):
         self.assertEqual(len(positions), 4)
 
     def test_without_bars_the_lines_stay_inside_the_frame(self):
-        full = [replace(a, text_gray_map=np.full((128, 72), 90, dtype=np.uint8)) for a in self.analyses]
+        full = [replace(a, lit_box=(0., 0., 1., 1.)) for a in self.analyses]
         states, _, records = cards.plan_keyword_cards(self.states, self.plans, PORTRAIT, full, self.style, HORIZON)
         self.assertEqual(records[0]["picture"], [0, 1280])
         self.assertGreaterEqual(records[0]["card"][1], 0)
@@ -826,7 +827,7 @@ class HorizonTests(unittest.TestCase):
         # Founder 2026-11-28: big words at the top and small words at the
         # bottom of a full-frame phone video made the eye jump; one place now.
         # With no head in the way (no person cut-out here).
-        full = [replace(a, text_gray_map=np.full((128, 72), 90, dtype=np.uint8), person_map=None)
+        full = [replace(a, lit_box=(0., 0., 1., 1.), person_map=None)
                 for a in self.analyses]
         states, _, records = cards.plan_keyword_cards(self.states, self.plans, PORTRAIT, full, self.style, HORIZON)
         big_bottom = records[0]["card"][3]
@@ -840,7 +841,7 @@ class HorizonTests(unittest.TestCase):
 
     def test_the_small_line_never_moves_onto_the_head(self):
         # Rahul 2026-12-01: under the big words only when it clears the head.
-        full = [replace(a, text_gray_map=np.full((128, 72), 90, dtype=np.uint8)) for a in self.analyses]
+        full = [replace(a, lit_box=(0., 0., 1., 1.)) for a in self.analyses]
         head = cards.shot_head_tops(full)[0][1]
         self.assertIsNotNone(head)
         states, _, _ = cards.plan_keyword_cards(self.states, self.plans, PORTRAIT, full, self.style, HORIZON)
@@ -852,7 +853,7 @@ class HorizonTests(unittest.TestCase):
         # below the chin, one place per shot, never inside the face.
         from magic_hour_subtitles.core.models import FaceDirectionEvidence
         face = FaceDirectionEvidence((.4, .1, .6, .3), "front", .95)
-        full = [replace(a, text_gray_map=np.full((128, 72), 90, dtype=np.uint8), face_directions=(face,))
+        full = [replace(a, lit_box=(0., 0., 1., 1.), face_directions=(face,))
                 for a in self.analyses]
         states, _, _ = cards.plan_keyword_cards(self.states, self.plans, PORTRAIT, full, self.style, HORIZON)
         lines = {w.y for s in states for w in s.rendered_words[2:]}
@@ -870,7 +871,7 @@ class HorizonTests(unittest.TestCase):
         person = np.zeros((160, 90), dtype=np.uint8)
         person[48:, 30:60] = 255  # head top at 30% of the height
         full = [replace(a, person_map=person, foreground_map=person, map_width=90, map_height=160,
-                        text_gray_map=np.full((128, 72), 90, dtype=np.uint8), face_directions=(face,))
+                        lit_box=(0., 0., 1., 1.), face_directions=(face,))
                 for a in self.analyses]
         head = cards.shot_head_tops(full)[0][1] * PORTRAIT.height
         _, _, records = cards.plan_keyword_cards(self.states, self.plans, PORTRAIT, full, self.style, HORIZON)
@@ -1252,7 +1253,7 @@ class BlazeMotionTests(unittest.TestCase):
         noise = np.full((100, 100), 120, np.uint8)
         noise[:2, :] = 0  # a 2% dark edge is no bar
         samples = cards.picture_samples([
-            SimpleNamespace(timestamp=t, text_gray_map=m, gray_map=None)
+            SimpleNamespace(timestamp=t, lit_box=lit_box(m), gray_map=None)
             for t, m in ((0., boxed), (5., boxed), (9.5, pillar), (11., pillar), (20., noise))])
         video = SimpleNamespace(width=1000, height=500)
         self.assertEqual(cards._picture_between(samples, 0., 6., video), (0, 65, 1000, 435))

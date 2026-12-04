@@ -17,10 +17,13 @@ from typing import Any, Sequence
 import numpy as np
 
 from magic_hour_subtitles.core.models import FrameAnalysis, VideoInfo, VisionConfig, resolve_bundled_reference
+from magic_hour_subtitles._1_understanding.occupancy.detectors.source_text import (
+    DETECTOR_VERSION as SOURCE_TEXT_VERSION,
+)
 
 
 MANIFEST_SCHEMA_VERSION = "analysis-manifest.v1"
-CACHE_FORMAT_VERSION = "frame-analysis-npz.v2"
+CACHE_FORMAT_VERSION = "frame-analysis-npz.v3"
 VISION_ANALYZER_VERSION = "vision-analyzer.v5"
 DEFAULT_CACHE_DIR = Path(".cache/vision_analyses")
 # A sampled analysis of a minute of video is tens of megabytes.
@@ -36,7 +39,6 @@ _MAP_FIELDS = (
     "face_map",
     "product_map",
     "gray_map",
-    "text_gray_map",
 )
 _ANALYSIS_CONFIG_FIELDS = (
     "model_name",
@@ -140,6 +142,8 @@ def build_analysis_manifest(
     )
     detector_versions = (
         ("vision_analyzer", VISION_ANALYZER_VERSION),
+        # Text blocks are read while sampling and replayed from the cache.
+        ("source_text_blocks", SOURCE_TEXT_VERSION),
         ("numpy", np.__version__),
         ("opencv", _opencv_version()),
         ("torch", _package_version("torch")),
@@ -347,6 +351,8 @@ class AnalysisCache:
                     "face_directions": [asdict(d) for d in frame.face_directions],
                     "product_boxes": frame.product_boxes,
                     "chroma": asdict(frame.chroma) if getattr(frame, "chroma", None) is not None else None,
+                    "text_blocks": None if frame.text_blocks is None else list(frame.text_blocks),
+                    "lit_box": frame.lit_box,
                 }
                 # Rows keep full float precision: JSON floats round-trip exactly,
                 # so a cache hit replays bit-identical evidence. Only manifest
@@ -406,6 +412,11 @@ class AnalysisCache:
         values["product_boxes"] = tuple(
             tuple(box) for box in values["product_boxes"]
         )
+        blocks = values.get("text_blocks")
+        values["text_blocks"] = None if blocks is None else tuple(
+            dict(block, rect=tuple(block["rect"])) for block in blocks)
+        box = values.get("lit_box")
+        values["lit_box"] = None if box is None else tuple(box)
         chroma_raw = values.pop("chroma", None)
         if chroma_raw is not None and isinstance(chroma_raw, dict):
             from magic_hour_subtitles.core.models import FrameChromaticEvidence
@@ -422,11 +433,7 @@ class AnalysisCache:
         for field in _MAP_FIELDS:
             key = f"frame_{index}_{field}"
             values[field] = np.array(payload[key], copy=True) if key in payload else None
-            if field == "text_gray_map":
-                if values[field] is not None and (values[field].ndim != 2
-                        or max(values[field].shape) > 960):
-                    raise ValueError("invalid text_gray_map shape")
-            elif values[field] is not None and values[field].shape != (
+            if values[field] is not None and values[field].shape != (
                 values["map_height"],
                 values["map_width"],
             ):
