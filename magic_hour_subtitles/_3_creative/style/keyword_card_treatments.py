@@ -903,7 +903,9 @@ def lead_in_split(texts: list[str]) -> tuple[int, int]:
     return count - big, big
 
 
-CONTENT_GROUP_WORDS = 6
+# The reference's longest small line is four words ("is going to be" + "there!");
+# longer ones read as clutter on fast speech ("now than you were, because").
+CONTENT_GROUP_WORDS = 5
 # Spoken contractions that never carry a group ("We're gonna" + "FINALLY").
 SPOKEN_FILLERS = frozenset({"gonna", "wanna", "gotta", "kinda", "sorta", "going", "being", "really", "about"})
 

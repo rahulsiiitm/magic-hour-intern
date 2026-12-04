@@ -1048,6 +1048,8 @@ class BlazeMotionTests(unittest.TestCase):
         self.assertEqual(cards.content_word_split("We're gonna finally release the files!".split()), (2, 1))
         self.assertEqual(cards.content_word_split("is going to be there!".split()), (4, 1))
         self.assertEqual(cards.content_word_split(["Everything"]), (0, 1))
+        # At most four small words, as the reference's longest small line.
+        self.assertEqual(cards.content_word_split("and I had, was that our".split()), (4, 1))
 
     def test_block_first_group_is_upper_case_later_groups_lower(self):
         self.assertEqual(cards._cased("finally", cards.BLAZE, 0), "FINALLY")

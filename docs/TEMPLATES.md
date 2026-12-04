@@ -1385,7 +1385,8 @@ preset `BLAZE`; `--caption-style-preset blaze`.
 - Blocks: one sentence each, up to eight words (`clause_char_limits=(0, 48)`,
   `max_block_words=8`), as the reference's "We're gonna finally release the
   files!" and "Everything is going to be there!".
-- Groups (`content_word_split`): up to six words ending at the first content
+- Groups (`content_word_split`): up to five words (at most four small words,
+  as the reference's longest small line) ending at the first content
   word or a sentence end, so each group has one big word and its small words
   are the ones before it ("We're gonna" + "FINALLY", "the" + "files!",
   "is going to be" + "there!"). Lead words, short contractions ("we're",
