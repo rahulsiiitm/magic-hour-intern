@@ -1395,14 +1395,20 @@ preset `BLAZE`; `--caption-style-preset blaze`.
   fitted to 78% of the width unless its capitals would pass 10% of the frame
   height (15% in landscape), centred (the reference's FINALLY, release and
   EVERYTHING are 555-575 px wide at 720, "there!" 128 px tall). A block's first
-  group is the head word, in capitals, its ink bottom 45% of its height
+  group is the head word, in capitals, its baseline 45% of its capital height
   below the top of the person's head (30% down with no person), behind them;
-  a head word comes in front of the person instead in a shot with no face
-  (hands, products, screens: a moving arm or object would swallow it) or
-  when the shot's person map (`shot_person_maps`) would cover over 35% of
-  its ink box. Measured: the reference hides 9% of FINALLY; words that
-  still read hide up to 33% (TUESDAY, FLIGHT, RACE. on a large head); ones
-  that do not, 37% and more ("like" on a close-up, "HE" pushed down by the
+  the head top is the highest row the person reaches in a quarter of the
+  frames the poster is shown over (`_window_head_top`), so a head that bobs
+  up mid-poster (handheld vlogs) does not swallow a middle letter;
+  a block's later head words are lower case and tuck by their x-height
+  instead, so an ascender ("contract.") does not push the short letters
+  behind the hair; a head word comes in front of the person instead in a
+  shot with no face (hands, products, screens: a moving arm or object would
+  swallow it) or when the person maps of the frames it is shown over
+  (`person_samples`: its own time window, not the shot, so a missed cut
+  does not average the head away) would cover over 35% of its ink box.
+  Measured: the reference hides 9% of FINALLY; words that still read hide
+  up to 33% (TUESDAY, FLIGHT, RACE. on a large head); ones that do not, 37% and more ("like" on a close-up, "HE" pushed down by the
   top margin, 67%).
   Later groups are lower case and stack from the chest place, 3% of the
   height above the face detector's chin line (49% down with no face; the

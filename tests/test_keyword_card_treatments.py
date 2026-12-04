@@ -1158,6 +1158,21 @@ class BlazeMotionTests(unittest.TestCase):
         for _, g, _ in (top, release):  # centred on the frame ("files!" is centred with its inline "the")
             self.assertAlmostEqual((g.card[0] + g.card[2]) / 2, 360, delta=2)
 
+    def test_a_lower_case_head_word_tucks_by_its_x_height(self):
+        """"contract." lost its short letters behind the hair when the tuck was a
+        share of its ascender-tall ink."""
+        g = cards.CardGeometry(font_px=100, words=(("x", 360),), baseline=300, card=(80, 220, 640, 320))
+        heads = {}
+        for text in ("CONTRACT.", "contract."):
+            page = [(cards.CardChoice(0, text, 0., 1., (.4,)), g, True)]
+            (_, heads[text], _), = cards._poster_cards(page, self.video, [(0., .35)], [(0., .46)], cards.BLAZE)
+        head = .35 * 1280
+        caps, lower = heads["CONTRACT."], heads["contract."]
+        self.assertAlmostEqual(caps.card[3], head + .45 * (caps.card[3] - caps.card[1]), delta=2)
+        x_height = .55 * (lower.card[3] - lower.card[1])  # "t" stands well above the short letters
+        self.assertLess(lower.baseline - head, .45 * (lower.card[3] - lower.card[1]) - 5)
+        self.assertGreater(lower.baseline - head, .45 * x_height - 5)
+
     def test_small_words_overlap_their_big_word_or_sit_inline_to_its_left(self):
         top, _, files = self._poster()
         # Baseline just above the head word's ink, which is drawn over them and
@@ -1202,13 +1217,30 @@ class BlazeMotionTests(unittest.TestCase):
         self.assertGreater(cards._hidden_share(person, head.card, self.video), .35)
         self.assertFalse(behind)
 
-    def test_person_maps_are_the_share_of_samples_per_shot(self):
-        maps = cards.shot_person_maps([
+    def test_the_person_map_is_the_share_of_samples_while_the_head_word_shows(self):
+        samples = cards.person_samples([
+            SimpleNamespace(timestamp=1., scene_cut=False, person_map=np.zeros((2, 2), np.uint8)),
             SimpleNamespace(timestamp=0., scene_cut=False, person_map=np.full((2, 2), 255, np.uint8)),
-            SimpleNamespace(timestamp=.5, scene_cut=False, person_map=np.zeros((2, 2), np.uint8)),
-            SimpleNamespace(timestamp=1., scene_cut=True, person_map=None)])
-        self.assertEqual(maps[0][1].tolist(), [[.5, .5], [.5, .5]])
-        self.assertEqual(maps[1], (1., None))
+            SimpleNamespace(timestamp=.5, scene_cut=False, person_map=None),
+            SimpleNamespace(timestamp=2., scene_cut=False, person_map=np.full((2, 2), 255, np.uint8))])
+        self.assertEqual([t for t, _ in samples], [0., 1., 2.])
+        self.assertEqual(cards._person_map_between(samples, 0., 1.).tolist(), [[.5, .5], [.5, .5]])
+        # No cut needed: a later window sees only its own samples.
+        self.assertEqual(cards._person_map_between(samples, 1.5, 2.5).tolist(), [[1., 1.], [1., 1.]])
+        # Between samples: the last one before the window.
+        self.assertEqual(cards._person_map_between(samples, 1.2, 1.4).tolist(), [[0., 0.], [0., 0.]])
+        self.assertIsNone(cards._person_map_between([], 0., 1.))
+
+    def test_a_head_that_bobs_up_mid_poster_lifts_the_head_word(self):
+        low, high = np.zeros((128, 72)), np.zeros((128, 72))
+        low[int(.35 * 128):, 30:43], high[int(.25 * 128):, 30:43] = 1., 1.
+        g = cards.CardGeometry(font_px=100, words=(("x", 360),), baseline=300, card=(80, 220, 640, 320))
+        page = [(cards.CardChoice(0, "FINALLY", 0., 2., (.4,)), g, True)]
+        samples = [(0., low), (.5, low), (1., low), (1.5, high)]  # up in a quarter of the poster
+        (_, head, _), = cards._poster_cards(page, self.video, [(0., .35)], [(0., .52)], cards.BLAZE, samples)
+        (_, still, _), = cards._poster_cards(page, self.video, [(0., .35)], [(0., .52)], cards.BLAZE,
+                                             samples[:3])
+        self.assertAlmostEqual(head.card[1] - still.card[1], -(44 - 32) / 128 * 1280, delta=2)  # map rows
 
     def test_a_chest_words_small_words_sit_into_it(self):
         g = cards.CardGeometry(font_px=100, words=(("x", 360),), baseline=300, card=(80, 220, 640, 320))

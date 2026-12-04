@@ -320,10 +320,11 @@ class PosterLayout:
     """Blaze's poster: every big word at one size (capital height ``cap_ratio``
     of the frame height, narrower when the word would pass ``max_width_ratio``
     of the width), centred. A block's first group goes in the head place: its
-    ink bottom ``head_tuck_share`` of the ink height below the top of the
-    person's head (``head_fallback_ratio`` ink top with no person); in a
-    shot with no face, or one whose person would cover over
-    ``max_hidden_share`` of its ink box, it goes in front of them. Later
+    baseline ``head_tuck_share`` of its letters' body (capital height, or
+    x-height for a lower-case word) below the top of the person's head
+    (``head_fallback_ratio`` ink top with no person); in a shot with no
+    face, or one whose person would cover over ``max_hidden_share`` of its
+    ink box, it goes in front of them. Later
     groups stack down from the chest place, ``chest_gap_ratio`` under the
     chin (``chest_fallback_ratio`` with no face), each word's ink starting
     ``chest_step_share`` of the one above's ink height down it, so they
@@ -1083,26 +1084,48 @@ def _fits_on_top(words, end, video, analyses, card: BackgroundCardStyle, picture
                for (placed, slot), word in zip(geometry.words, words))
 
 
-def shot_person_maps(analyses) -> list[tuple[float, object]]:
-    """(shot start, share of the shot's samples with the person at each map
-    pixel, or None with no person maps) per shot."""
+# A head in a quarter of a poster's samples already hides the letters it
+# reaches in those frames (the 4K vlog's MANY and TIMES?).
+WINDOW_HEAD_SHARE = .25
+
+
+def person_samples(analyses) -> list[tuple[float, object]]:
+    """(time, person map: 1 where the person is, 0 elsewhere) per analysed
+    frame with a person map, in time order."""
     import numpy as np
-    shots: list[list] = []
+    samples = []
     for analysis in sorted(analyses, key=lambda a: a.timestamp):
-        if analysis.scene_cut or not shots:
-            shots.append([])
-        shots[-1].append(analysis)
-    result = []
-    for shot in shots:
-        maps = []
-        for analysis in shot:
-            person = None if analysis.person_map is None else np.asarray(analysis.person_map)
-            if person is None or not person.size or (maps and person.shape != maps[0].shape):
-                continue
-            maximum = 255. if np.issubdtype(person.dtype, np.integer) else 1.
-            maps.append(person >= maximum * .5)
-        result.append((shot[0].timestamp, np.mean(maps, axis=0) if maps else None))
-    return result
+        person = None if analysis.person_map is None else np.asarray(analysis.person_map)
+        if person is None or not person.size:
+            continue
+        maximum = 255. if np.issubdtype(person.dtype, np.integer) else 1.
+        samples.append((analysis.timestamp, (person >= maximum * .5).astype(np.float32)))
+    return samples
+
+
+def _person_map_between(samples, start: float, end: float):
+    """Share of the samples from ``start`` to ``end`` showing the person at
+    each map pixel (the last sample before ``start`` when none falls inside),
+    or None with no samples. A window, not a shot: a missed cut would average
+    a head away."""
+    import numpy as np
+    inside = [person for time, person in samples if start - 1e-6 <= time <= end + 1e-6]
+    if not inside:
+        inside = [person for time, person in samples if time < start][-1:]
+    inside = [person for person in inside if person.shape == inside[0].shape] if inside else []
+    return np.mean(inside, axis=0) if inside else None
+
+
+def _window_head_top(person, shot_top: float | None) -> float | None:
+    """Top of the person over a poster's time window (a share of the height):
+    the highest row the person reaches in ``WINDOW_HEAD_SHARE`` of its
+    samples, so a head that bobs up mid-poster still clears the head word's
+    letters; ``shot_top`` with no person map or no person in it."""
+    import numpy as np
+    if person is None:
+        return shot_top
+    rows = np.flatnonzero((person >= WINDOW_HEAD_SHARE).any(axis=1))
+    return rows[0] / person.shape[0] if rows.size else shot_top
 
 
 def _hidden_share(person, box, video) -> float:
@@ -1521,7 +1544,7 @@ def plan_keyword_cards(states, plans, video, analyses, style, card: BackgroundCa
     for record, (_choice, geometry, _behind) in zip(records, cards):
         record["card"], record["font_px"] = list(geometry.card), geometry.font_px
     if card.poster is not None:
-        cards = _poster_cards(cards, video, tops, chins, card, shot_person_maps(analyses))
+        cards = _poster_cards(cards, video, tops, chins, card, person_samples(analyses))
     for record, (choice, geometry, _behind) in zip(records, cards):
         record["card"], record["end"] = list(geometry.card), round(choice.end, 3)
     under = _small_line_baselines(cards, tops, chins, video, card)
@@ -1963,7 +1986,7 @@ def _poster_cards(cards, video, tops, chins, card: BackgroundCardStyle, people=(
     """Lay each block out as Blaze's poster (``PosterLayout``): the first
     group at the head, later groups (up to ``max_chest_groups``) stacked under
     the chin, every group of a poster held until its last one ends.
-    ``people`` (``shot_person_maps``) keeps head words readable."""
+    ``people`` (``person_samples``) keeps head words readable."""
     pages, page = [], []
     for item in cards:
         choice = item[0]
@@ -1980,7 +2003,8 @@ def _poster_cards(cards, video, tops, chins, card: BackgroundCardStyle, people=(
         end = page[-1][0].end
         head_top = _head_top_at(page[0][0].start, tops)
         chin = _head_top_at(page[0][0].start, chins)
-        person = _head_top_at(page[0][0].start, people) if people else None
+        person = _person_map_between(people, page[0][0].start, end) if people else None
+        head_top = _window_head_top(person, head_top)
         placed = _poster_page([choice for choice, _, _ in page], video, card, head_top, chin)
         # The head word goes behind a head: in a shot with no face (hands,
         # products, screens) a moving arm or object would swallow it, and one
@@ -1997,6 +2021,17 @@ def _poster_cards(cards, video, tops, chins, card: BackgroundCardStyle, people=(
                     geometry, behind and number == 0 and head_behind)
                    for number, ((choice, _, behind), geometry) in enumerate(zip(page, placed)))
     return out
+
+
+def _body_px(text: str, size: int, card: BackgroundCardStyle) -> float:
+    """Height of ``text``'s letter body at ``size``: the capital height, or the
+    x-height for a lower-case word. Head-word tucks are shares of it, from the
+    baseline, so ascenders and descenders do not push short letters behind
+    the head."""
+    from magic_hour_subtitles._3_creative.typography.typography import measure_text
+    glyph = "H" if any(c.isupper() or c.isdigit() for c in text) else "x"
+    body = measure_text(card_font_path(card), 1000, glyph, card.tracking_em).bbox
+    return (body[3] - body[1]) / 1000 * size
 
 
 def _poster_page(choices, video, card: BackgroundCardStyle, head_top, chin) -> list[CardGeometry]:
@@ -2078,8 +2113,8 @@ def _poster_page(choices, video, card: BackgroundCardStyle, head_top, chin) -> l
 
     first, rest = choices[0], choices[1:]
     size, _, box = big(first.text)
-    ink_h = box[3] - box[1]
-    top = ((head_top * height + poster.head_tuck_share * ink_h - ink_h) if head_top is not None
+    body_px = _body_px(first.text, size, card)
+    top = ((head_top * height + poster.head_tuck_share * body_px + box[1]) if head_top is not None
            else poster.head_fallback_ratio * height)
     head_geometry, _, rise = place(first, top, False)
     floor = poster.top_margin_ratio * height + rise
