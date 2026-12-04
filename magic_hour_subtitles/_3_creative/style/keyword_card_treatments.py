@@ -1036,18 +1036,11 @@ def picture_band(analyses, video) -> tuple[int, int]:
     A bar row is dark (``LETTERBOX_MAX``) in every analysed frame; only bars
     touching the top or bottom edge count. Without analyses, or with no bars,
     the picture is the whole frame."""
-    import numpy as np
-    from magic_hour_subtitles._3_creative.palette.scene_accent import LETTERBOX_MAX
-    maps = [np.asarray(m) for a in analyses
-            if (m := a.text_gray_map if a.text_gray_map is not None else a.gray_map) is not None]
-    maps = [m for m in maps if m.ndim == 2 and m.size]
-    if not maps or len({m.shape for m in maps}) != 1:
+    boxes = [box for _, box in picture_samples(analyses)]
+    if not boxes:
         return 0, video.height
-    lit = np.flatnonzero(np.max([m.max(axis=1) for m in maps], axis=0) > LETTERBOX_MAX)
-    if not lit.size:
-        return 0, video.height
-    rows = maps[0].shape[0]
-    return round(lit[0] * video.height / rows), round((lit[-1] + 1) * video.height / rows)
+    return (round(min(box[1] for box in boxes) * video.height),
+            round(max(box[3] for box in boxes) * video.height))
 
 
 # Bars thinner than this share of the frame are noise, not a letterbox.
@@ -1056,21 +1049,18 @@ MIN_BAR_SHARE = .03
 
 def picture_samples(analyses) -> list[tuple[float, tuple[float, float, float, float]]]:
     """(time, (left, top, right, bottom) shares of the frame the picture lights,
-    without black bars) per analysed frame with a gray map, in time order."""
+    without black bars) per analysed frame with a lit box, in time order: the
+    one the vision pass read at full size, else one read from ``gray_map``."""
     import numpy as np
-    from magic_hour_subtitles._3_creative.palette.scene_accent import LETTERBOX_MAX
+    from magic_hour_subtitles._1_understanding.vision import lit_box
     samples = []
     for analysis in sorted(analyses, key=lambda a: a.timestamp):
-        gray = analysis.text_gray_map if analysis.text_gray_map is not None else analysis.gray_map
-        gray = None if gray is None else np.asarray(gray)
-        if gray is None or gray.ndim != 2 or not gray.size:
-            continue
-        rows = np.flatnonzero(gray.max(axis=1) > LETTERBOX_MAX)
-        cols = np.flatnonzero(gray.max(axis=0) > LETTERBOX_MAX)
-        if rows.size and cols.size:
-            height, width = gray.shape
-            samples.append((analysis.timestamp, (cols[0] / width, rows[0] / height,
-                                                 (cols[-1] + 1) / width, (rows[-1] + 1) / height)))
+        box = analysis.lit_box
+        if box is None:
+            gray = None if analysis.gray_map is None else np.asarray(analysis.gray_map)
+            box = lit_box(gray) if gray is not None and gray.ndim == 2 and gray.size else ()
+        if box:
+            samples.append((analysis.timestamp, box))
     return samples
 
 
@@ -1608,7 +1598,7 @@ def plan_keyword_cards(states, plans, video, analyses, style, card: BackgroundCa
     compositor = dict(behind_subject=any(b["mode"] == "BEHIND_SUBJECT" for b in blocks),
         headline_blocks=tuple(blocks),
         frame_analyses=[replace(f, foreground_map=f.person_map, clutter_map=None, motion_map=None,
-            gray_map=None, text_gray_map=None, chroma=None, face_map=None, face_boxes=(),
+            gray_map=None, text_blocks=None, lit_box=None, chroma=None, face_map=None, face_boxes=(),
             face_directions=(), product_map=None, product_boxes=()) for f in analyses],
         headline_mask_max_dropout_frames=MAX_DROPOUT_FRAMES, dense_person_matte=behind,
         person_matte_backend=card.matte_backend)

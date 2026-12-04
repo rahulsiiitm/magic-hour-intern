@@ -82,9 +82,13 @@ silence to that end and caps output there; it preserves the picture frame clock
 and caption onsets. Players retain the last picture during any short audio-only
 tail. No speech is repeated or removed to repair the duration discrepancy.
 
-Source-text occupancy shares the existing vision sampling pass. A bounded
-960px luma map preserves lettering independently of the smaller subject/clutter
-maps; the analysis manifest version invalidates caches that lack this evidence.
+Source-text occupancy shares the existing vision sampling pass. While a frame
+is sampled, its luma at up to 960px is read for glyph blocks
+(`FrameAnalysis.text_blocks`) and the lit picture without black bars
+(`FrameAnalysis.lit_box`), then dropped: keeping that luma for every sampled
+frame cost about 0.5 MB a frame, some 14 GB for an hour of 1080p. The analysis
+cache stores the blocks, so its key carries the source-text detector version;
+change the block logic, bump that version.
 A cache hit replays the stored frame evidence at full float precision, so it is
 bit-identical to a fresh analysis; only manifest identity fields are rounded to
 keep cache keys stable. Changing the stored row encoding bumps the cache format

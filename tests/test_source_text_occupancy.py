@@ -5,6 +5,7 @@ import numpy as np
 import pytest
 from dataclasses import replace
 
+from magic_hour_subtitles._1_understanding.vision import text_evidence
 from magic_hour_subtitles._1_understanding.occupancy.detectors.source_text import (
     DETECTOR_ID,
     DETECTOR_VERSION,
@@ -251,7 +252,8 @@ def _detailed_frame(timestamp, text="BURNED SUBTITLE", *, scene_cut=False):
     gray = np.full((540, 960), 35, dtype=np.uint8)
     cv2.putText(gray, text, (490, 290), cv2.FONT_HERSHEY_SIMPLEX,
                 .75, 255, 2, cv2.LINE_AA)
-    return replace(_frame([], timestamp), text_gray_map=gray, scene_cut=scene_cut)
+    frame = _frame([], timestamp)
+    return replace(frame, **text_evidence(gray, frame.person_map), scene_cut=scene_cut)
 
 
 def test_high_resolution_luma_recovers_text_missing_from_occupancy_maps():
@@ -284,9 +286,8 @@ def test_changing_words_reserve_the_observed_envelope_instead_of_median_width():
     frames = [_detailed_frame(t, text) for t,text in
               ((0., "SOURCE TEXT"), (.2, "SOURCE TEXT HERE"), (.4, "SOURCE TEXT"))]
     regions = SourceTextRegionDetector().detect(frames, VIDEO)
-    from magic_hour_subtitles._1_understanding.occupancy.detectors.source_text import _detect_text_blocks
     assert len(regions) == 1
-    widest = _detect_text_blocks(frames[1])[0]['rect']
+    widest = frames[1].text_blocks[0]['rect']
     assert regions[0].rect[2] >= widest[2]
 
 
@@ -317,3 +318,17 @@ def test_template_placement_routes_avoid_detected_text_without_moving_speech(pol
     assert not any(region.overlaps_rect(rect) for region in track.regions)
     assert result.caption_plan.caption is captions[0].caption
     assert not result.degraded
+
+
+def test_the_vision_pass_keeps_text_evidence_not_the_full_size_luma():
+    from dataclasses import fields
+    from magic_hour_subtitles.core.models import FrameAnalysis
+    gray = np.zeros((540, 960), dtype=np.uint8)
+    gray[60:480] = 35  # letterbox bars above row 60 and from row 480
+    cv2.putText(gray, "BURNED SUBTITLE", (490, 290), cv2.FONT_HERSHEY_SIMPLEX, .75, 255, 2, cv2.LINE_AA)
+    evidence = text_evidence(gray, None)
+    assert len(evidence["text_blocks"]) == 1 and evidence["text_blocks"][0]["rect"][0] > .45
+    assert evidence["lit_box"] == (0., 60 / 540, 1., 480 / 540)
+    # A long video keeps these small tuples per sampled frame, never the luma.
+    assert {f.name for f in fields(FrameAnalysis)} >= {"text_blocks", "lit_box"}
+    assert "text_gray_map" not in {f.name for f in fields(FrameAnalysis)}

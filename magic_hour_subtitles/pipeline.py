@@ -2237,7 +2237,7 @@ def _seal_creative_plan(run: _PipelineRun) -> None:
         compositor_settings = dict(
             behind_subject=True,
             frame_analyses=[replace(frame, clutter_map=None, motion_map=None,
-                gray_map=None, text_gray_map=None, chroma=None, face_map=None, face_boxes=(),
+                gray_map=None, text_blocks=None, lit_box=None, chroma=None, face_map=None, face_boxes=(),
                 product_map=None, product_boxes=()) for frame in run.analyses],
             occlusion_decisions=run.occlusion_decisions,
             mask_dilate=config.behind_subject_mask_dilate,

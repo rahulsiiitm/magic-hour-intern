@@ -503,6 +503,20 @@ def _upgrade_legacy_style_fields(type_name: str, fields: dict[str, Any]) -> dict
     return upgraded
 
 
+# Plans sealed before FrameAnalysis read its text evidence while sampling store
+# the old FrameAnalysis.text_gray_map field, always None in a plan (the compositor
+# payload drops it). Only decoding drops it; the payload and fingerprint stay
+# untouched. Remove once no such sealed plans need replay: verify by loading every
+# retained plan with this adapter deleted.
+def _upgrade_legacy_frame_fields(type_name: str, fields: dict[str, Any]) -> dict[str, Any]:
+    if type_name != "FrameAnalysis" or "text_gray_map" not in fields:
+        return fields
+    if fields["text_gray_map"] is not None:
+        raise CreativePlanSchemaError("Sealed FrameAnalysis carries a text_gray_map; "
+                                      "plans never stored one, so this payload is not a sealed plan")
+    return {key: item for key, item in fields.items() if key != "text_gray_map"}
+
+
 def _execution_decode(value: Any, assets: dict[str, str] | None = None) -> Any:
     from magic_hour_subtitles._0_media.identity import media_sha256
     from magic_hour_subtitles._3_creative.typography.typography import FONT_REGISTRY
@@ -529,7 +543,7 @@ def _execution_decode(value: Any, assets: dict[str, str] | None = None) -> Any:
             raise CreativePlanSchemaError(f"Unknown execution primitive: {name}")
         if "$enum" in value:
             return classes[name](value["value"])
-        fields = _upgrade_legacy_style_fields(name, value["fields"])
+        fields = _upgrade_legacy_frame_fields(name, _upgrade_legacy_style_fields(name, value["fields"]))
         return classes[name](**{key: _execution_decode(item, assets)
                                 for key, item in fields.items()})
     if "$tuple" in value:

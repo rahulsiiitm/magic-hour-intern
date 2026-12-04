@@ -136,8 +136,9 @@ side fit merely because its measured rectangle fits. Existing authored sizing
 on those fallback lines is retained.
 
 Burned-in subtitles and overlay lettering are production occupancy evidence.
-The shared vision sampling pass retains luma up to a 960px long side, separate
-from the 160px subject/clutter maps. OpenCV groups contrasting, baseline-aligned
+The shared vision sampling pass reads luma up to a 960px long side while it
+samples each frame, separate from the 160px subject/clutter maps, and keeps only
+the glyph blocks it finds (`text_blocks`). OpenCV groups contrasting, baseline-aligned
 glyphs (including joined thin letters) and tracks their geometry through changing
 words. Persistent strong groups become forbidden; ambiguous or person-attached
 groups remain costly. Both are exclusions for Redline and Sara's face-side and

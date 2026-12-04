@@ -45,7 +45,8 @@ class SourceTextRegionDetector:
     ) -> list[OccupancyRegion]:
         usable = [
             frame for frame in frames
-            if any(isinstance(m, np.ndarray) and m.size for m in (frame.text_gray_map, frame.gray_map))
+            if frame.text_blocks is not None
+            or (isinstance(frame.gray_map, np.ndarray) and frame.gray_map.size)
         ]
         if not usable:
             return []
@@ -73,7 +74,8 @@ class SourceTextRegionDetector:
                 shot_position = 0
 
             candidates = [dict(c, sample_start=sample_start, sample_end=sample_end)
-                          for c in _detect_text_blocks(frame)]
+                          for c in (frame.text_blocks if frame.text_blocks is not None
+                                    else text_blocks(frame.gray_map, frame.person_map))]
             matched_tracks: set[int] = set()
             matched_candidates: set[int] = set()
             ranked_matches: list[tuple[float, int, int]] = []
@@ -130,24 +132,27 @@ class SourceTextRegionDetector:
         return sorted(regions, key=lambda region: (region.t_start, region.rect))
 
 
-def _detect_text_blocks(frame: FrameAnalysis) -> list[dict]:
+def text_blocks(gray: np.ndarray, person_map, *, full_size: bool = False) -> tuple[dict, ...]:
     """Find aligned light/dark glyph runs, rather than arbitrary edge clusters.
+
+    ``gray`` is one frame's luma: the vision pass's full-size text luma (up to
+    960px, ``full_size``) while it samples the frame, or the small ``gray_map``
+    when that evidence is missing. ``person_map`` is the frame's reduced person map.
 
     Components of similar height must share a baseline, close spacing and a
     consistent polarity. Joined thin letters count by their width. This keeps
     faces, hands, checkerboards and long structural edges out of text evidence.
     """
-    gray = frame.text_gray_map if frame.text_gray_map is not None else frame.gray_map
     if gray.ndim == 3:
         gray = cv2.cvtColor(gray, cv2.COLOR_BGR2GRAY)
     gray = gray.astype(np.uint8, copy=False)
     height, width = gray.shape[:2]
     if height < 8 or width < 16:
-        return []
+        return ()
     minimum_height = max(6, round(max(width, height) * .006))
     maximum_height = max(minimum_height, round(height * .18))
     lines = []
-    for light_ink, mask in ((True, gray >= (210 if frame.text_gray_map is not None else 180)),
+    for light_ink, mask in ((True, gray >= (210 if full_size else 180)),
                             (False, gray <= 65)):
         _, _, stats, _ = cv2.connectedComponentsWithStats(mask.astype(np.uint8), 8)
         glyphs = []
@@ -235,15 +240,15 @@ def _detect_text_blocks(frame: FrameAnalysis) -> list[dict]:
         if not .002 <= area <= MAX_BLOCK_AREA_RATIO:
             continue
         person_overlap = 0.0
-        if isinstance(frame.person_map, np.ndarray) and frame.person_map.size:
-            person = cv2.resize(frame.person_map, (width,height), interpolation=cv2.INTER_NEAREST)
+        if isinstance(person_map, np.ndarray) and person_map.size:
+            person = cv2.resize(person_map, (width,height), interpolation=cv2.INTER_NEAREST)
             person_overlap = float(np.mean(person[y0:y1,x0:x1] >= 128))
         blocks.append(dict(rect=(x0/width,y0/height,x1/width,y1/height),
             component_count=sum(line['component_count'] for line in group),
             line_count=len(group),area_ratio=area,
             edge_density=float(np.mean([line['edge_density'] for line in group])),
             aspect_ratio=(x1-x0)/(y1-y0),person_overlap=person_overlap))
-    return _deduplicate_blocks(blocks)
+    return tuple(_deduplicate_blocks(blocks))
 
 
 def _line_compatible(

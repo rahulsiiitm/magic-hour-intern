@@ -18,7 +18,31 @@ from magic_hour_subtitles._1_understanding.analysis_cache import (
     AnalysisCache,
     build_analysis_manifest,
 )
+from magic_hour_subtitles._1_understanding.occupancy.detectors.source_text import text_blocks
 from magic_hour_subtitles.core.models import FrameAnalysis, FrameChromaticEvidence, VideoInfo, VisionConfig, resolve_bundled_reference
+
+# Letterbox rows/columns (every channel at most this) are not picture.
+LETTERBOX_MAX = 20
+# Long side of the luma that text evidence is read from while a frame is sampled.
+TEXT_LUMA_LONG_SIDE = 960
+
+
+def lit_box(gray: Any) -> tuple[float, float, float, float] | tuple[()]:
+    """(left, top, right, bottom) shares of a luma frame lit above
+    ``LETTERBOX_MAX``, i.e. the picture without black bars; () if all dark."""
+    rows = np.flatnonzero(gray.max(axis=1) > LETTERBOX_MAX)
+    cols = np.flatnonzero(gray.max(axis=0) > LETTERBOX_MAX)
+    if not rows.size or not cols.size:
+        return ()
+    height, width = gray.shape
+    return (cols[0] / width, rows[0] / height, (cols[-1] + 1) / width, (rows[-1] + 1) / height)
+
+
+def text_evidence(text_gray: Any, person_map: Any) -> dict[str, Any]:
+    """The FrameAnalysis fields read from a frame's full-size text luma
+    (``text_blocks``, ``lit_box``), so the luma itself need not be kept."""
+    return dict(text_blocks=text_blocks(text_gray, person_map, full_size=True),
+                lit_box=tuple(float(share) for share in lit_box(text_gray)))
 
 
 def derive_upper_person_region(person_map: Any) -> Any:
@@ -100,8 +124,7 @@ class VisionAnalyzer:
             for frame in frames
             for frame_map in (frame.person_map, frame.foreground_map,
                               frame.clutter_map, frame.motion_map,
-                              frame.face_map, frame.product_map, frame.gray_map,
-                              frame.text_gray_map)
+                              frame.face_map, frame.product_map, frame.gray_map)
         )
         self._cache.pop(key, None)
         if size > self.CACHE_MAX_BYTES:
@@ -333,13 +356,17 @@ class VisionAnalyzer:
                 previous_sampled_gray = gray
 
                 chroma = _extract_chromatic_evidence(reduced, person, cv2, np)
+                person_map = _reduce_map(person, map_width, map_height, cv2)
+                text_gray = cv2.cvtColor(cv2.resize(frame, _scaled_size(
+                    video_info.width, video_info.height, TEXT_LUMA_LONG_SIDE),
+                    interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2GRAY)
 
                 analyses.append(FrameAnalysis(
                     timestamp=timestamp,
                     frame_index=frame_index,
                     map_width=map_width,
                     map_height=map_height,
-                    person_map=_reduce_map(person, map_width, map_height, cv2),
+                    person_map=person_map,
                     foreground_map=_reduce_map(
                         foreground,
                         map_width,
@@ -356,9 +383,7 @@ class VisionAnalyzer:
                     product_map=_reduce_map(product, map_width, map_height, cv2),
                     product_boxes=tuple(product_boxes),
                     gray_map=_reduce_map(gray, map_width, map_height, cv2),
-                    text_gray_map=cv2.cvtColor(cv2.resize(frame, _scaled_size(
-                        video_info.width, video_info.height, 960),
-                        interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2GRAY),
+                    **text_evidence(text_gray, person_map),
                     chroma=chroma,
                     face_directions=tuple(face_directions),
                 ))

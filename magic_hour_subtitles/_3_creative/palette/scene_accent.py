@@ -20,6 +20,7 @@ from dataclasses import replace
 
 import numpy as np
 
+from magic_hour_subtitles._1_understanding.vision import LETTERBOX_MAX
 from ..style.readability import color_luma, relative_luma
 
 # Frames decoded per shot and their working width (px).
@@ -41,8 +42,6 @@ MIN_VIVID_CHROMA = 24
 SKIN_MAX_HUE = 25
 SKIN_MAX_SATURATION = 165
 SKIN_MIN_VALUE = 80
-# Letterbox rows/columns (every channel at most this) are not picture.
-LETTERBOX_MAX = 20
 # 30-degree hue bins, centred on red so it never splits across 0/360.
 HUE_BINS = 12
 # Generic scene: the winning hue must cover this share of the picture
