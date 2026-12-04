@@ -522,11 +522,16 @@ def approve_execution_geometry(states, plans, video, style, layout, *, fit_rest_
     records = []
     for caption_index, indices in groups.items():
         if placed_by_template:
+            # Placed geometry only: a word's WordTransform (an entrance offset
+            # that may start beyond an edge) is clipped by the frame.
             bounds = [b for b in (measure_rendered_state_bounds(style, result[i]) for i in indices)
                       if b is not None]
             if (min(b[0] for b in bounds) < 0 or min(b[1] for b in bounds) < 0
                     or max(b[2] for b in bounds) > video.width or max(b[3] for b in bounds) > video.height):
-                raise ValueError(f"Template-placed caption {caption_index} extends outside the frame")
+                box = (min(b[0] for b in bounds), min(b[1] for b in bounds),
+                       max(b[2] for b in bounds), max(b[3] for b in bounds))
+                raise ValueError(f"Template-placed caption {caption_index} extends outside the frame: "
+                                 f"ink {box} in {video.width}x{video.height}")
             records.append(dict(caption_index=caption_index, scale=1.0, dx=0, dy=0))
             continue
         factor = 1.0

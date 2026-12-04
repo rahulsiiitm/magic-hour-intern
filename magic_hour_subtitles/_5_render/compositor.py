@@ -167,11 +167,18 @@ def compose(
         png_paths: list[Path] = []
         glyph_paths: list[Path] = []
         headline_paths, front_paths = {}, {}
-        headline_membership = {start: indices for block in (headline_blocks or ())
-                               if block['mode'] == 'BEHIND_SUBJECT' for start,indices in block['states']}
-        # Optional flat card words (any mode); absent on older sealed plans.
-        card_membership = {start: indices for block in (headline_blocks or ())
-                           for start,indices in block.get('card_states', ())}
+        # Blocks shown together (a poster's groups) share state starts: their
+        # word indices are merged, never overwritten.
+        headline_membership, card_membership, layered_starts = {}, {}, set()
+        for block in headline_blocks or ():
+            if block.get('layered_words'):
+                layered_starts.update(start for start, _ in block.get('card_states', ()))
+            if block['mode'] == 'BEHIND_SUBJECT':
+                for start, indices in block['states']:
+                    headline_membership[start] = (*headline_membership.get(start, ()), *indices)
+            # Optional flat card words (any mode); absent on older sealed plans.
+            for start, indices in block.get('card_states', ()):
+                card_membership[start] = (*card_membership.get(start, ()), *indices)
         # Optional stroke-only front copy of behind card words (width px, colour).
         card_outline = {start: tuple(block['front_outline']) for block in (headline_blocks or ())
                         if block.get('front_outline') for start,_ in block.get('card_states', ())}
@@ -185,7 +192,8 @@ def compose(
                 from PIL import Image
                 head, front = renderer.render_headline_layers(state, headline_membership.get(state.start, ()),
                                                               card_membership.get(state.start, ()),
-                                                              card_outline.get(state.start))
+                                                              card_outline.get(state.start),
+                                                              layered_cards=state.start in layered_starts)
                 headline_paths[i], front_paths[i] = tmp / f"head_{i:05d}.png", tmp / f"front_{i:05d}.png"
                 head.save(headline_paths[i], "PNG")
                 front.save(front_paths[i], "PNG")
@@ -630,7 +638,7 @@ def _compose_headline_alpha(source_video, output_path, temp_dir, video_info,
     blank = Image.new("RGBA",(video_info.width,video_info.height))
     try:
         _write_clipped_frames(masks, fps, onsets, states, raster_paths, headline_blocks, headline_paths,
-                              front_paths, intervals, regions, full, blank, folder)
+                              front_paths, intervals, regions, full, blank, folder, source_video=source_video)
     finally:
         if hasattr(provider, "close"):
             provider.close()  # Releases the video; a cached matte stores what it computed.
@@ -643,8 +651,25 @@ def _compose_headline_alpha(source_video, output_path, temp_dir, video_info,
 
 
 def _write_clipped_frames(masks, fps, onsets, states, raster_paths, headline_blocks, headline_paths,
-                          front_paths, intervals, regions, full, blank, folder):
-    """One clipped caption PNG per output frame, each with its person mask applied."""
+                          front_paths, intervals, regions, full, blank, folder, source_video=None):
+    """One clipped caption PNG per output frame, each with its person mask applied.
+
+    Blocks with ``footage_tint`` (text colour, luma knots) recolour their
+    text-coloured pixels by the brightness of the footage under them, read
+    from ``source_video`` at the same frame clock."""
+    keyed = [(block['start'], block['end'], *block['footage_tint'])
+             for block in (headline_blocks or ()) if block.get('footage_tint')]
+    source = _SourceFrames(source_video) if keyed and source_video is not None else None
+    try:
+        _write_frames(masks, fps, onsets, states, raster_paths, headline_blocks, headline_paths, front_paths,
+                      intervals, regions, full, blank, folder, keyed, source)
+    finally:
+        if source is not None:
+            source.close()
+
+
+def _write_frames(masks, fps, onsets, states, raster_paths, headline_blocks, headline_paths, front_paths,
+                  intervals, regions, full, blank, folder, keyed, source):
     from bisect import bisect_right
     from PIL import Image
     previous_index, raster = None, blank
@@ -677,7 +702,64 @@ def _write_clipped_frames(masks, fps, onsets, states, raster_paths, headline_blo
             # Nothing can redraw glyphs after this matte; support has never
             # been multiplied by the foreground mask and is composited last.
             current = Image.alpha_composite(headline,front)
+        keys = [k for k in keyed if k[0] <= time < k[1]]
+        if keys and source is not None and current is not blank:
+            current = _tint_by_footage(current, source.at(time), keys)
         current.save(folder / f"caption_{frame:06d}.png","PNG")
+
+
+class _SourceFrames:
+    """Source frames read forward in time, upright and at the caption size."""
+
+    def __init__(self, video):
+        from magic_hour_subtitles._0_media.frames import open_video_capture
+        self.capture, self.frame, self.next_time = open_video_capture(video), None, 0.
+
+    def at(self, time):
+        import cv2
+        while self.frame is None or self.next_time <= time + 1e-6:
+            ok, image = self.capture.read()
+            if not ok:
+                break
+            self.frame = image
+            self.next_time = self.capture.get(cv2.CAP_PROP_POS_MSEC) / 1000.
+        return self.frame
+
+    def close(self):
+        self.capture.release()
+
+
+# Text pixels within this RGB distance of a shade of the text colour are tinted.
+FOOTAGE_TINT_COLOR_TOLERANCE = 12
+
+
+def _tint_by_footage(image, frame_bgr, keys):
+    """``image`` with each key's text-coloured pixels recoloured by the luma
+    (0-255) of the footage under them, linear between the key's (luma, RGB)
+    knots; a pixel's shade (the opacity or shading its raster colour carries)
+    and alpha are kept."""
+    import cv2
+    import numpy as np
+    from PIL import Image
+    if frame_bgr is None:
+        return image
+    rgba = np.array(image)
+    height, width = rgba.shape[:2]
+    if frame_bgr.shape[:2] != (height, width):
+        frame_bgr = cv2.resize(frame_bgr, (width, height), interpolation=cv2.INTER_AREA)
+    luma = frame_bgr[..., ::-1].astype(np.float32) @ np.array([.2126, .7152, .0722], np.float32)
+    rgb = rgba[..., :3].astype(np.float32)
+    for _, _, text, knots in keys:
+        text_rgb = np.array([int(text[i:i + 2], 16) for i in (1, 3, 5)], np.float32)
+        # Rasters carry a word's opacity and shading in its colour, so a text
+        # pixel is any shade of the text colour.
+        shade = np.clip(rgb @ text_rgb / float(text_rgb @ text_rgb), 0., 1.)
+        near = np.abs(rgb - shade[..., None] * text_rgb).max(axis=2) <= FOOTAGE_TINT_COLOR_TOLERANCE
+        keyed = near & (shade > .02) & (rgba[..., 3] > 0)
+        at = [knot[0] for knot in knots]
+        tinted = np.stack([np.interp(luma[keyed], at, [knot[1][c] for knot in knots]) for c in range(3)], axis=1)
+        rgba[keyed, :3] = np.round(shade[keyed, None] * tinted).astype(np.uint8)
+    return Image.fromarray(rgba, "RGBA")
 
 
 def _behind_intervals(headline_blocks):

@@ -39,6 +39,7 @@ class CaptionStylePresetName(str, Enum):
     HORIZON = "horizon"
     ECLIPSE = "eclipse"
     OVERDRIVE = "overdrive"
+    BLAZE = "blaze"
     SWATCH = "swatch"
     CARET = "caret"
     SPOTLIGHT = "spotlight"
@@ -432,6 +433,14 @@ CAPTION_STYLE_PRESETS[CaptionStylePresetName.OVERDRIVE] = replace(
     uppercase=True, primary_tracking_em=0., highlight_tracking_em=0.,
     shadow_alpha=0, shadow_offset_ratio=0., shadow_blur_ratio=0., glow_enabled=False,
     haze_rgb=(0, 0, 0), haze_alpha=0, no_edge_stroke=True, authored_readability=True)
+
+# Blaze: Billboard's plain base in the big words' League Spartan ExtraBold capitals;
+# the big words and lead-in layer (style.keyword_card_treatments.BLAZE)
+# brings its own fonts, sizes and colours.
+CAPTION_STYLE_PRESETS[CaptionStylePresetName.BLAZE] = replace(
+    CAPTION_STYLE_PRESETS[CaptionStylePresetName.BILLBOARD], name=CaptionStylePresetName.BLAZE,
+    primary_font="library_league_spartan_static_leaguespartan_extrabold",
+    hero_font="library_league_spartan_static_leaguespartan_extrabold", uppercase=True)
 
 # Swatch revision 2 (founder 2026-11-11: "letters serial killers put together
 # from magazine collages"; Rahul picked mockup A, "magazine"): every letter cut

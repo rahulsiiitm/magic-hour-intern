@@ -34,6 +34,7 @@ SHOWCASE = {
     "billboard": "youtube_interview_clip",
     "billboard:classic": "solo_podcast_short",  # template:look
     "skyline": "extreme_sports_adrenaline_montage",
+    "blaze": "solo_podcast_short",
     "horizon": "extreme_sports_adrenaline_montage",
     "eclipse": "spider_man_vs_smart_hulk",
     "swatch": "smriti_mandhana_emotions_interview_clip",

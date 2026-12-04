@@ -2058,6 +2058,8 @@ def _apply_keyword_cards(run: _PipelineRun) -> None:
     run.states, run.keyword_card_compositor, records = plan_keyword_cards(
         run.states, run.plans, run.video_info, run.analyses or [], run.resolved_style, card, beats)
     run.creative_diagnostics["keyword_cards"] = records
+    if not card.opening_fade:
+        run.resolved_style = replace(run.resolved_style, opening_fade_duration_ms=0)
 
 
 def _music_beats(run: _PipelineRun) -> tuple[float, ...]:

@@ -418,7 +418,8 @@ def _execution_types() -> dict[str, type]:
     core_names = ("StyleConfig", "CaptionStyleMode", "LayoutConfig", "VideoInfo", "SubtitleState", "RenderedWord",
                   "CaptionStyle", "CaptionPlan", "Caption", "Word", "Placement", "OcclusionDecision",
                   "FrameAnalysis", "Tone", "ExpressionType", "FontRole", "SemanticFontRole",
-                  "ResolvedCaptionLine", "ResolvedWordStyle", "ResolvedDecorationLine", "CutoutLetters")
+                  "ResolvedCaptionLine", "ResolvedWordStyle", "ResolvedDecorationLine", "CutoutLetters",
+                  "WordTransform")
     classes = [getattr(models, name) for name in core_names] + [FontPair]
     for module in (visual_style_plan, motion_style_plan, motion_sequence_plan,
                    caption_treatment_director, caption_composition):
