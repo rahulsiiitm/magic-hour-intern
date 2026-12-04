@@ -1244,6 +1244,38 @@ class BlazeMotionTests(unittest.TestCase):
                                              samples[:3])
         self.assertAlmostEqual(head.card[1] - still.card[1], -(44 - 32) / 128 * 1280, delta=2)  # map rows
 
+    def test_the_picture_is_the_lit_part_of_the_frame_while_the_poster_shows(self):
+        boxed = np.zeros((100, 100), np.uint8)
+        boxed[13:87, :] = 120  # letterbox bars 13% top and bottom
+        pillar = np.zeros((100, 100), np.uint8)
+        pillar[13:87, 22:78] = 120  # and pillarbox bars from 9.5 s, as the song clip's
+        noise = np.full((100, 100), 120, np.uint8)
+        noise[:2, :] = 0  # a 2% dark edge is no bar
+        samples = cards.picture_samples([
+            SimpleNamespace(timestamp=t, text_gray_map=m, gray_map=None)
+            for t, m in ((0., boxed), (5., boxed), (9.5, pillar), (11., pillar), (20., noise))])
+        video = SimpleNamespace(width=1000, height=500)
+        self.assertEqual(cards._picture_between(samples, 0., 6., video), (0, 65, 1000, 435))
+        self.assertEqual(cards._picture_between(samples, 9.5, 12., video), (220, 65, 780, 435))
+        self.assertEqual(cards._picture_between(samples, 4., 10., video), (0, 65, 1000, 435))  # the union
+        self.assertEqual(cards._picture_between(samples, 20., 21., video), (0, 0, 1000, 500))
+        self.assertEqual(cards._picture_between([], 0., 1., video), (0, 0, 1000, 500))
+
+    def test_a_letterboxed_poster_is_laid_out_inside_the_picture(self):
+        g = cards.CardGeometry(font_px=100, words=(("x", 360),), baseline=300, card=(80, 220, 640, 320))
+        page = [(cards.CardChoice(0, "UNTIL", 0., 1., (.4,), (("you", 0.),)), g, True),
+                (cards.CardChoice(0, "ring", 1., 2., (1.2,)), g, True)]
+        bars = [(0., (.22, .13, .78, .87))]
+        full = cards._poster_cards(page, self.video, [(0., .1)], [(0., .3)], cards.BLAZE)
+        boxed = cards._poster_cards(page, self.video, [(0., .1)], [(0., .3)], cards.BLAZE, (), bars)
+        for (_, geometry, _), (_, wide, _) in zip(boxed, full):
+            x0, y0, x1, y1 = geometry.card
+            self.assertGreaterEqual(x0, .22 * 720)
+            self.assertLessEqual(x1, .78 * 720)
+            self.assertGreaterEqual(min(y0, geometry.lead_baseline or y0), .13 * 1280)
+            self.assertLessEqual(y1, .87 * 1280)
+            self.assertLess(geometry.font_px, wide.font_px)  # fitted to the picture's width
+
     def test_a_chest_words_small_words_sit_into_it(self):
         g = cards.CardGeometry(font_px=100, words=(("x", 360),), baseline=300, card=(80, 220, 640, 320))
         page = [(cards.CardChoice(0, "EVERYTHING", 0., 1., (.4,)), g, True),

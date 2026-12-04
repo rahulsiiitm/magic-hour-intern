@@ -1050,6 +1050,59 @@ def picture_band(analyses, video) -> tuple[int, int]:
     return round(lit[0] * video.height / rows), round((lit[-1] + 1) * video.height / rows)
 
 
+# Bars thinner than this share of the frame are noise, not a letterbox.
+MIN_BAR_SHARE = .03
+
+
+def picture_samples(analyses) -> list[tuple[float, tuple[float, float, float, float]]]:
+    """(time, (left, top, right, bottom) shares of the frame the picture lights,
+    without black bars) per analysed frame with a gray map, in time order."""
+    import numpy as np
+    from magic_hour_subtitles._3_creative.palette.scene_accent import LETTERBOX_MAX
+    samples = []
+    for analysis in sorted(analyses, key=lambda a: a.timestamp):
+        gray = analysis.text_gray_map if analysis.text_gray_map is not None else analysis.gray_map
+        gray = None if gray is None else np.asarray(gray)
+        if gray is None or gray.ndim != 2 or not gray.size:
+            continue
+        rows = np.flatnonzero(gray.max(axis=1) > LETTERBOX_MAX)
+        cols = np.flatnonzero(gray.max(axis=0) > LETTERBOX_MAX)
+        if rows.size and cols.size:
+            height, width = gray.shape
+            samples.append((analysis.timestamp, (cols[0] / width, rows[0] / height,
+                                                 (cols[-1] + 1) / width, (rows[-1] + 1) / height)))
+    return samples
+
+
+def _picture_between(samples, start: float, end: float, video) -> tuple[int, int, int, int]:
+    """(x0, y0, x1, y1) px of the picture lit from ``start`` to ``end`` (the
+    last sample before ``start`` when none falls inside); the whole frame
+    without samples or with bars under ``MIN_BAR_SHARE``."""
+    inside = [box for time, box in samples if start - 1e-6 <= time <= end + 1e-6]
+    if not inside:
+        inside = [box for time, box in samples if time < start][-1:]
+    if not inside:
+        return 0, 0, video.width, video.height
+    left, top = min(b[0] for b in inside), min(b[1] for b in inside)
+    right, bottom = max(b[2] for b in inside), max(b[3] for b in inside)
+    if left < MIN_BAR_SHARE and 1 - right < MIN_BAR_SHARE:
+        left, right = 0., 1.
+    if top < MIN_BAR_SHARE and 1 - bottom < MIN_BAR_SHARE:
+        top, bottom = 0., 1.
+    return (round(left * video.width), round(top * video.height),
+            round(right * video.width), round(bottom * video.height))
+
+
+def _moved(geometry: CardGeometry, dx: int, dy: int) -> CardGeometry:
+    """``geometry`` shifted ``dx``, ``dy`` px."""
+    x0, y0, x1, y1 = geometry.card
+    return replace(geometry, words=tuple((word, slot + dx) for word, slot in geometry.words),
+                   baseline=geometry.baseline + dy, card=(x0 + dx, y0 + dy, x1 + dx, y1 + dy),
+                   baselines=tuple(b + dy for b in geometry.baselines),
+                   lead_slots=tuple((word, slot + dx, px) for word, slot, px in geometry.lead_slots),
+                   lead_baseline=None if geometry.lead_baseline is None else geometry.lead_baseline + dy)
+
+
 def _word_cover(text, slot, start, end, geometry, video, analyses, card) -> float:
     """Median share of a big word's ink box the person hides while it shows."""
     import numpy as np
@@ -1546,7 +1599,8 @@ def plan_keyword_cards(states, plans, video, analyses, style, card: BackgroundCa
     for record, (_choice, geometry, _behind) in zip(records, cards):
         record["card"], record["font_px"] = list(geometry.card), geometry.font_px
     if card.poster is not None:
-        cards = _poster_cards(cards, video, tops, chins, card, person_samples(analyses))
+        cards = _poster_cards(cards, video, tops, chins, card, person_samples(analyses),
+                              picture_samples(analyses))
     for record, (choice, geometry, _behind) in zip(records, cards):
         record["card"], record["end"] = list(geometry.card), round(choice.end, 3)
     under = _small_line_baselines(cards, tops, chins, video, card)
@@ -1984,11 +2038,13 @@ def _spring_frames(choice, geometry, fps, card: BackgroundCardStyle, video, last
     return segments
 
 
-def _poster_cards(cards, video, tops, chins, card: BackgroundCardStyle, people=()):
+def _poster_cards(cards, video, tops, chins, card: BackgroundCardStyle, people=(), pictures=()):
     """Lay each block out as Blaze's poster (``PosterLayout``): the first
     group at the head, later groups (up to ``max_chest_groups``) stacked under
     the chin, every group of a poster held until its last one ends.
-    ``people`` (``person_samples``) keeps head words readable."""
+    ``people`` (``person_samples``) keeps head words readable; ``pictures``
+    (``picture_samples``) lay a poster out inside the picture lit while it
+    shows, as if it were the frame, never on letterbox or pillarbox bars."""
     pages, page = [], []
     for item in cards:
         choice = item[0]
@@ -2007,7 +2063,16 @@ def _poster_cards(cards, video, tops, chins, card: BackgroundCardStyle, people=(
         chin = _head_top_at(page[0][0].start, chins)
         person = _person_map_between(people, page[0][0].start, end) if people else None
         head_top = _window_head_top(person, head_top)
-        placed = _poster_page([choice for choice, _, _ in page], video, card, head_top, chin)
+        x0, y0, x1, y1 = _picture_between(pictures, page[0][0].start, end, video)
+        picture = video
+        if (x0, y0, x1, y1) != (0, 0, video.width, video.height):
+            from types import SimpleNamespace
+            picture = SimpleNamespace(**{**vars(video), "width": x1 - x0, "height": y1 - y0})
+
+        def inside(share):
+            return None if share is None else (share * video.height - y0) / picture.height
+        placed = [_moved(geometry, x0, y0) for geometry in
+                  _poster_page([choice for choice, _, _ in page], picture, card, inside(head_top), inside(chin))]
         # The head word goes behind a head: in a shot with no face (hands,
         # products, screens) a moving arm or object would swallow it, and one
         # the person would hide too much of (a short word on a close-up, or

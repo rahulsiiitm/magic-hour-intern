@@ -1394,7 +1394,9 @@ preset `BLAZE`; `--caption-style-preset blaze`.
   never end a group.
 - Poster (`PosterLayout`, measured on the reference shot): every big word
   fitted to 78% of the width unless its capitals would pass 10% of the frame
-  height (15% in landscape), centred (the reference's FINALLY, release and
+  height (15% in landscape; the frame is the picture lit while the poster
+  shows, `picture_samples`, so letterbox and pillarbox bars stay clear and a
+  boxed picture gets smaller words), centred (the reference's FINALLY, release and
   EVERYTHING are 555-575 px wide at 720, "there!" 128 px tall). A block's first
   group is the head word, in capitals, its baseline 45% of its capital height
   below the top of the person's head (30% down with no person), behind them;
