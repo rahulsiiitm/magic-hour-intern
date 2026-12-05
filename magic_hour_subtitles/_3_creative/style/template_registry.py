@@ -508,8 +508,10 @@ TEMPLATE_CATALOG["skyline"] = replace(
 # Draft: founder review against the reference pending.
 TEMPLATE_CATALOG["blaze"] = replace(
     TEMPLATE_CATALOG["skyline"], template_id="blaze",
-    preset=CAPTION_STYLE_PRESETS[CaptionStylePresetName.BLAZE], label="Blaze", version=1,
-    background_card=BLAZE,
+    preset=CAPTION_STYLE_PRESETS[CaptionStylePresetName.BLAZE], label="Blaze", version=2,
+    # Revision 2 (founder 2026-12-04, flicker): posters cut out without a
+    # blink and composite on the exact source clock.
+    background_card=BLAZE, frame_exact_export=True,
     # One poster per sentence, as the reference ("We're gonna finally release
     # the files!", "Everything is going to be there!").
     clause_char_limits=(0, 48), max_block_words=8,

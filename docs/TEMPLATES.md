@@ -24,7 +24,7 @@ language model designs captions. See
 | `caret` | VEED typing recreation: Bricolage Grotesque at 6.25% portrait / 10.05% landscape, placed beside the face like Sara, typing on letter by letter with no bar (revision 2), word weights alternating | Final (Rahul, 2026-11-10); revision 2 removes VEED's moving bar (founder 2026-11-11: too distracting); revision 3 (2026-11-29) takes Sara's brighter fallback gold and larger text |
 | `spotlight` | Karaoke pill: up to three Montserrat ExtraBold capitals beside the speaker's face, the whole block shown with a pill behind the spoken word, in the speaker's or shot's colour (violet fallback) | Final (Rahul, 2026-11-14); revision 2 (2026-11-15) wraps rows inside the portrait inset and raises landscape text; revision 3 (2026-11-26) holds one position per shot and colours the pill; revision 4 (2026-11-29) makes the text 1.25x larger |
 | `eclipse` | Fan-edit recreation: small white condensed capitals low on the frame; only short phrases become huge white capitals across the speaker's forehead, words grey until spoken | Draft: founder review against the reference pending |
-| `blaze` | Creator-academy promo recreation: a two-place poster per sentence: the first big red League Spartan Black word in capitals behind the speaker's head, the rest lower case stacked over the chest, white League Spartan ExtraBold small words overlapping them; red screens the inverted footage (pink over dark, red over bright); words spring in blurred and tilted, then float and sway together, posters flicker out | Draft: revision 1 (2026-12-03), founder review against the reference pending |
+| `blaze` | Creator-academy promo recreation: a two-place poster per sentence: the first big red League Spartan Black word in capitals behind the speaker's head, the rest lower case stacked over the chest, white League Spartan ExtraBold small words overlapping them; red screens the inverted footage (pink over dark, red over bright); words spring in blurred and tilted, then float and sway together, posters cut out whole | Draft: revision 2 (2026-12-05), founder review against the reference pending |
 | `hush` | Podcast-edit recreation: groups of up to two quiet lowercase Figtree words in a wide white haze that flashes as each word appears, left-aligned beside the speaker and built word by word; Damion script accents on clause endings and key words | Final: recommended by the founder (2026-12-01) |
 
 Status vocabulary: **stable** describes the established conventional mode;
@@ -1487,9 +1487,14 @@ preset `BLAZE`; `--caption-style-preset blaze`.
   footage already red: the red channel takes 0.23, 0.18, 0.12, 0.08, 0.05 of
   its headroom at 1, 2, 3, 6, 11 px, gone by 15 px. The chest's red words have none ("there!"),
   and white words have no edge (it read as a drop shadow on the red).
-- Exit (`flicker_out`): the block vanishes a frame, returns a frame, then
-  cuts out, unless its last word has been shown under 0.4 s
-  (`FLICKER_MIN_SHOWN_SECONDS`).
+- Exit: a poster cuts out at its end, and holds through a pause of up to
+  0.2 s before the next one unless a cut is there (`POSTER_HOLD_SECONDS`).
+  Revision 1 copied the reference's off-on-off blink there; it read as a
+  fault (founder 2026-12-04).
+- Clock (`frame_exact_export`, revision 2): word motion is cut and
+  composited on the exact source frame rate. On the filled 30 FPS clock a
+  23.98 source showed each caption about 60 ms late and sampled one-frame
+  states unevenly.
 - No opening fade (`BackgroundCardStyle.opening_fade=False`): the footage
   starts at full brightness, as the reference.
 - The reference's framing changes come from its source edit, not the
