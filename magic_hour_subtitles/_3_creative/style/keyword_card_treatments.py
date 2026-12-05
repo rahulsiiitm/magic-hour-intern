@@ -55,6 +55,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from math import ceil
 
+from magic_hour_subtitles._0_media.ffmpeg import exact_frame_rate
 from magic_hour_subtitles._2_speech.chunking_rules import AVOID_END_WORDS
 from magic_hour_subtitles.core.models import (FontRole, RenderedWord, ResolvedDecorationLine, SubtitleState,
                                               WordTransform)
@@ -142,10 +143,8 @@ class CardMotion:
     dim_opacity: float = .45
     fade_out_seconds: float = 0.  # "cut": linear fade over the card's last moments
     # "spring": every word moves on its own (``WordSpring``), opaque from its
-    # onset. ``flicker_out``: the card vanishes a frame, returns a frame,
-    # then cuts out.
+    # onset.
     spring: "WordSpring | None" = None
-    flicker_out: bool = False
 
 
 @dataclass(frozen=True)
@@ -498,7 +497,8 @@ SKYLINE = BackgroundCardStyle(
 # behind it (``footage_tint``, measured inside the reference's letters
 # against its text-free frames): full pure red over bright footage, pink
 # over dark footage. Motion by section (``WordSpring``);
-# the whole poster flickers out at its end (off one frame, back one, gone).
+# a poster cuts out at its end (the reference's off-on-off blink there read
+# as a fault, founder 2026-12-04).
 BLAZE = BackgroundCardStyle(
     font_key="library_league_spartan_static_leaguespartan_black", tracking_em=-.055, text_color="#E70001", card_color=None,
     layout=CardLayout(max_width_ratio=.88, max_height_ratio=.2, anchor_ratio=.24,
@@ -536,7 +536,7 @@ BLAZE = BackgroundCardStyle(
     # by frame 19 (floats); 4 "the files!" from 196 px to the left (27% of the
     # width): 196, 144, 111, 88, 70, 57, 47, 39, 32, 26, 22, 17, 14, 11 px, in
     # place by frame 19 (stays, no edge).
-    motion=CardMotion(kind="spring", flicker_out=True, spring=WordSpring(
+    motion=CardMotion(kind="spring", spring=WordSpring(
         head_lead=WordRole(path_ratio=(0., .089), hz=4.2, start_scale=1.4, scale_seconds=.08,
                            tilt_start_deg=0., blur_seconds=.08, floats=False, edge=False,
                            # Rahul: rise only, no bounce past its place.
@@ -1590,7 +1590,7 @@ def plan_keyword_cards(states, plans, video, analyses, style, card: BackgroundCa
         record["card"], record["font_px"] = list(geometry.card), geometry.font_px
     if card.poster is not None:
         cards = _poster_cards(cards, video, tops, chins, card, person_samples(analyses),
-                              picture_samples(analyses))
+                              picture_samples(analyses), [f.timestamp for f in analyses if f.scene_cut])
     for record, (choice, geometry, _behind) in zip(records, cards):
         record["card"], record["end"] = list(geometry.card), round(choice.end, 3)
     under = _small_line_baselines(cards, tops, chins, video, card)
@@ -1900,8 +1900,6 @@ def _settle_frames(choice, geometry, fps, motion: CardMotion):
     return segments
 
 
-# A block flickers out only when its last word has been shown this long.
-FLICKER_MIN_SHOWN_SECONDS = .4
 # Frames a word has left after its entrance before its card ends, at least.
 LANDED_FRAMES = 2
 
@@ -1928,7 +1926,7 @@ def _spring_offset(t: float, hz: float, damping: float) -> float:
     return exp(-damping * omega * t) * cos(omega * sqrt(1 - damping ** 2) * t)
 
 
-def _spring_frames(choice, geometry, fps, card: BackgroundCardStyle, video, last_onset: float | None = None):
+def _spring_frames(choice, geometry, fps, card: BackgroundCardStyle, video):
     """(start, end, None, shown) segments for the "spring" motion; shown maps
     word index (big words, then lead-in) to (opacity, ``WordTransform``) and
     leaves out hidden words. Each word moves by its section role
@@ -1963,13 +1961,8 @@ def _spring_frames(choice, geometry, fps, card: BackgroundCardStyle, video, last
         return dict(glow_color=card.glow.other_color, glow_alpha=card.glow.other_alpha,
                     glow_sigma=round(card.glow.other_sigma_ratio * video.width, 2))
     glows = {i: glow_for(i) for i in range(len(onsets))}
-    # No flicker over a word still entering or just landed (it would read as never shown).
-    last_onset = max(onsets) if last_onset is None else last_onset
-    flicker = motion.flicker_out and choice.end - last_onset >= FLICKER_MIN_SHOWN_SECONDS
     cuts = {choice.start, choice.end, *onsets}
     cuts |= {k * frame for k in range(ceil(choice.start / frame - 1e-6), floor(choice.end / frame + 1e-6) + 1)}
-    if flicker:
-        cuts |= {choice.end - 3 * frame, choice.end - 2 * frame, choice.end - frame}
     cuts = sorted(t for t in cuts if choice.start - 1e-6 <= t <= choice.end + 1e-6)
 
     sway_zero = (choice.start if choice.poster_start is None else choice.poster_start) + spring.sway_phase_seconds
@@ -1996,10 +1989,6 @@ def _spring_frames(choice, geometry, fps, card: BackgroundCardStyle, video, last
     segments = []
     for a, b in zip(cuts, cuts[1:]):
         if b - a <= 1e-6:
-            continue
-        if flicker and (choice.end - 3 * frame - 1e-6 <= a < choice.end - 2 * frame - 1e-6
-                        or a >= choice.end - frame - 1e-6):
-            segments.append((a, b, None, {}))
             continue
         shown = {}
         for index, onset in enumerate(onsets):
@@ -2028,7 +2017,14 @@ def _spring_frames(choice, geometry, fps, card: BackgroundCardStyle, video, last
     return segments
 
 
-def _poster_cards(cards, video, tops, chins, card: BackgroundCardStyle, people=(), pictures=()):
+# A poster holds through a pause this short before the next one, so the screen
+# does not blink empty between them; never within CUT_MARGIN_SECONDS of a cut
+# (cut times come from sampled frames).
+POSTER_HOLD_SECONDS = .2
+CUT_MARGIN_SECONDS = .15
+
+
+def _poster_cards(cards, video, tops, chins, card: BackgroundCardStyle, people=(), pictures=(), cuts=()):
     """Lay each block out as Blaze's poster (``PosterLayout``): the first
     group at the head, later groups (up to ``max_chest_groups``) stacked under
     the chin, every group of a poster held until its last one ends.
@@ -2047,8 +2043,13 @@ def _poster_cards(cards, video, tops, chins, card: BackgroundCardStyle, people=(
     if page:
         pages.append(page)
     out = []
-    for page in pages:
+    for position, page in enumerate(pages):
         end = page[-1][0].end
+        if position + 1 < len(pages):
+            following = pages[position + 1][0][0].start
+            if (0 < following - end <= POSTER_HOLD_SECONDS
+                    and not any(end - CUT_MARGIN_SECONDS < cut < following + CUT_MARGIN_SECONDS for cut in cuts)):
+                end = following
         head_top = _head_top_at(page[0][0].start, tops)
         chin = _head_top_at(page[0][0].start, chins)
         person = _person_map_between(people, page[0][0].start, end) if people else None
@@ -2236,13 +2237,10 @@ def _splice_cards(states, cards, card, style, video, fps, under=None):
     if card.motion.kind == "settle":
         frames = {id(choice): _settle_frames(choice, geometry, fps, card.motion) for choice, geometry, _ in cards}
     elif card.motion.kind == "spring":
-        # Stacked groups end together, so they flicker out (or not) together.
-        last = {}
-        for choice, _, _ in cards:
-            key = (choice.caption_index, round(choice.end, 6))
-            last[key] = max(last.get(key, choice.start), *choice.onsets, *(t for _, t in choice.lead))
-        frames = {id(choice): _spring_frames(choice, geometry, fps, card, video,
-                                             last[(choice.caption_index, round(choice.end, 6))])
+        # Every frame moves, so segments follow the exact export clock
+        # (23.98 means 24000/1001), the one the compositor samples them on.
+        clock = min(30., float(exact_frame_rate(video.fps)))
+        frames = {id(choice): _spring_frames(choice, geometry, clock, card, video)
                   for choice, geometry, _ in cards}
     elif card.motion.kind == "dim":
         frames = {id(choice): _dim_frames(choice, card.motion) for choice, _, _ in cards}

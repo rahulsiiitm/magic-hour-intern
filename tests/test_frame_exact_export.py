@@ -196,10 +196,21 @@ def test_default_export_command_is_unchanged(tmp_path, monkeypatch):
 
 
 def test_frame_exact_output_rejects_unsupported_compositing(tmp_path):
-    with pytest.raises(ValueError, match="normal compositing"):
+    with pytest.raises(ValueError, match="behind-subject"):
         compositor._compose_final(tmp_path / "s.mp4", tmp_path / "o.mkv", tmp_path / "out.mp4", tmp_path,
                                   VideoInfo(W, H, 23.98, 1.), behind_subject=True, frame_analyses=[],
                                   occlusion_decisions=[], mask_dilate=0, mask_blur=0, frame_exact_output=True)
+
+
+def test_headline_blocks_composite_on_the_exact_clock(tmp_path, monkeypatch):
+    seen = {}
+    monkeypatch.setattr(compositor, "_compose_headline_alpha", lambda *args, **kwargs: seen.update(kwargs))
+    clock = Fraction(24000, 1001)
+    compositor._compose_final(tmp_path / "s.mp4", tmp_path / "o.mkv", tmp_path / "out.mp4", tmp_path,
+                              VideoInfo(W, H, 23.98, 1.), behind_subject=True, frame_analyses=[object()],
+                              occlusion_decisions=[], mask_dilate=0, mask_blur=0, render_fps=clock,
+                              headline_blocks=({"mode": "BEHIND_SUBJECT"},), frame_exact_output=True)
+    assert seen["frame_exact_output"] and seen["render_fps"] == clock
 
 
 @pytest.mark.parametrize('pattern', ['dropped_bursts', 'irregular_durations', 'delayed_video_start'])

@@ -358,8 +358,8 @@ def _compose_final(
     dense_person_matte: bool = False,
     person_matte_backend: str = "yolo",
 ) -> None:
-    if frame_exact_output and (behind_subject or headline_blocks):
-        raise ValueError("Frame-exact output is only implemented for normal compositing")
+    if frame_exact_output and behind_subject and not headline_blocks:
+        raise ValueError("Frame-exact output is not implemented for behind-subject compositing")
     if headline_blocks and behind_subject and not frame_analyses:
         raise ValueError("Approved headline occlusion requires its saved person masks")
     use_foreground = (
@@ -378,7 +378,8 @@ def _compose_final(
                     headline_mask_min_confidence=headline_mask_min_confidence,
                     headline_mask_max_dropout_frames=headline_mask_max_dropout_frames,
                     dense_person_matte=dense_person_matte,
-                    person_matte_backend=person_matte_backend)
+                    person_matte_backend=person_matte_backend,
+                    frame_exact_output=frame_exact_output)
                 return
             if foreground_alpha_clipping:
                 if glyph_video is not None or not foreground_regions or not raster_states or not raster_paths:
@@ -605,14 +606,16 @@ def _compose_headline_alpha(source_video, output_path, temp_dir, video_info,
                             headline_paths=None, front_paths=None,
                             headline_mask_min_confidence=.75,
                             headline_mask_max_dropout_frames=2, dense_person_matte=False,
-                            person_matte_backend="yolo"):
+                            person_matte_backend="yolo", frame_exact_output=False):
     """Clip cached final rasters at the frame clock, then execute normal overlay.
 
     Uses the same renderer-produced PNGs. Foreground support is added last.
     """
     import numpy as np
     from PIL import Image
-    fps = render_fps or min(30., max(1.,video_info.fps))
+    # An exact render clock (a rational) is sampled as a float and handed to FFmpeg as n/d.
+    clock = render_fps or min(30., max(1.,video_info.fps))
+    fps = float(clock)
     if dense_person_matte:
         # Segmented at full resolution on every output frame with text behind
         # the speaker (sealed plan setting); tracking re-seeds after a gap.
@@ -643,11 +646,11 @@ def _compose_headline_alpha(source_video, output_path, temp_dir, video_info,
         if hasattr(provider, "close"):
             provider.close()  # Releases the video; a cached matte stores what it computed.
     overlay = temp_dir / "clipped_caption_overlay.mkv"
-    run_ffmpeg("-y","-framerate",f"{fps:g}","-i",str(folder / "caption_%06d.png"),
+    run_ffmpeg("-y","-framerate",_rate_argument(clock),"-i",str(folder / "caption_%06d.png"),
         "-frames:v",str(count),"-c:v","png","-pix_fmt","rgba",str(overlay))
-    _compose_normal(source_video,overlay,output_path,render_fps=fps,
+    _compose_normal(source_video,overlay,output_path,render_fps=clock,
         output_fps=output_fps,opening_fade_seconds=opening_fade_seconds,
-        duration_seconds=video_info.duration)
+        duration_seconds=video_info.duration,frame_exact_output=frame_exact_output)
 
 
 def _write_clipped_frames(masks, fps, onsets, states, raster_paths, headline_blocks, headline_paths,

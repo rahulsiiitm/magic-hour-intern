@@ -282,8 +282,10 @@ class BillboardRegistryTests(unittest.TestCase):
         skyline, blaze = TEMPLATE_CATALOG["skyline"], TEMPLATE_CATALOG["blaze"]
         same = replace(blaze, template_id=skyline.template_id, preset=skyline.preset, label=skyline.label,
                        clause_char_limits=skyline.clause_char_limits, max_block_words=skyline.max_block_words,
-                       version=skyline.version, background_card=skyline.background_card, motion=skyline.motion)
+                       version=skyline.version, background_card=skyline.background_card, motion=skyline.motion,
+                       frame_exact_export=skyline.frame_exact_export)
         self.assertEqual(same, skyline)
+        self.assertTrue(blaze.frame_exact_export)  # its moving words are sampled on the source clock
         card = blaze.background_card
         self.assertEqual((card.font_key, card.text_case, card.card_color),
                          ("library_league_spartan_static_leaguespartan_black", "block_first_upper", None))
@@ -1041,7 +1043,7 @@ class StressFrameBoundsTests(unittest.TestCase):
 
 
 class BlazeMotionTests(unittest.TestCase):
-    """Blaze: one big word per group, spring motion, poster layout, flicker exit."""
+    """Blaze: one big word per group, spring motion, poster layout."""
 
     video = SimpleNamespace(width=720, height=1280, fps=30.)
 
@@ -1130,10 +1132,10 @@ class BlazeMotionTests(unittest.TestCase):
             self.assertAlmostEqual(now, after, delta=.3)  # no float (only the spring's last fraction of a pixel)
         self.assertLess(abs(late.dy), 1)
 
-    def test_the_block_flickers_out_off_on_off(self):
+    def test_the_block_stays_whole_to_its_last_frame(self):
         segments = self._frames(0., 2., .5)
-        tail = [shown for a, _, _, shown in segments if a >= 2. - 3 / 30 - 1e-6]
-        self.assertEqual([bool(s) for s in tail], [False, True, False])
+        shown_words = [len(shown) for a, _, _, shown in segments if a >= .5 - 1e-6]
+        self.assertTrue(all(count == 2 for count in shown_words))  # no blink before it cuts out
 
     def test_a_late_word_settles_before_the_card_ends(self):
         segments = self._frames(0., 1., .9)
@@ -1160,6 +1162,18 @@ class BlazeMotionTests(unittest.TestCase):
         self.assertEqual([b for _, _, b in (top, release, files)], [True, False, False])  # chest in front
         for _, g, _ in (top, release):  # centred on the frame ("files!" is centred with its inline "the")
             self.assertAlmostEqual((g.card[0] + g.card[2]) / 2, 360, delta=2)
+
+    def test_a_poster_holds_through_a_short_pause_but_not_across_a_cut(self):
+        g = cards.CardGeometry(font_px=100, words=(("x", 360),), baseline=300, card=(80, 220, 640, 320))
+
+        def first_end(next_start, cuts=()):
+            page = [(cards.CardChoice(0, "FINALLY", 0., 1., (.4,)), g, True),
+                    (cards.CardChoice(1, "release", next_start, next_start + 1., (next_start,)), g, True)]
+            return cards._poster_cards(page, self.video, [(0., .35)], [(0., .46)], cards.BLAZE, cuts=cuts)[0][0].end
+
+        self.assertAlmostEqual(first_end(1.05), 1.05)
+        self.assertAlmostEqual(first_end(1.5), 1.)  # a real silence stays empty
+        self.assertAlmostEqual(first_end(1.05, cuts=(1.02,)), 1.)
 
     def test_a_lower_case_head_word_tucks_by_its_x_height(self):
         """"contract." lost its short letters behind the hair when the tuck was a
