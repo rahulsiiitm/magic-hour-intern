@@ -1561,7 +1561,9 @@ def plan_keyword_cards(states, plans, video, analyses, style, card: BackgroundCa
         strip = bool(card.headlines and card.headlines.strip_punctuation)
         emptied = [_fit_caption_words(state, style, video, card.layout.max_width_ratio, strip)
                    for state in emptied]
-    fps = min(30., max(1., video.fps))
+    # Card motion is cut on the exact export clock (23.98 means 24000/1001),
+    # the one the compositor samples it on.
+    fps = min(30., float(exact_frame_rate(video.fps)))
     # With video analysis the card goes behind the speaker, matted per frame.
     behind = bool(analyses) and card.behind
     cards, records = [], []
@@ -2237,10 +2239,7 @@ def _splice_cards(states, cards, card, style, video, fps, under=None):
     if card.motion.kind == "settle":
         frames = {id(choice): _settle_frames(choice, geometry, fps, card.motion) for choice, geometry, _ in cards}
     elif card.motion.kind == "spring":
-        # Every frame moves, so segments follow the exact export clock
-        # (23.98 means 24000/1001), the one the compositor samples them on.
-        clock = min(30., float(exact_frame_rate(video.fps)))
-        frames = {id(choice): _spring_frames(choice, geometry, clock, card, video)
+        frames = {id(choice): _spring_frames(choice, geometry, fps, card, video)
                   for choice, geometry, _ in cards}
     elif card.motion.kind == "dim":
         frames = {id(choice): _dim_frames(choice, card.motion) for choice, _, _ in cards}

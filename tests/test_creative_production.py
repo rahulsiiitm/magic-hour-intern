@@ -288,6 +288,15 @@ def test_saved_manual_plan_reproduces_initial_execution_without_inference(tmp_pa
         render_from_creative_plan(loaded, other_source, replay_path, video_info=diagnostics.video_info)
 
 
+def test_keyword_card_exports_seal_the_exact_source_clock(tmp_path):
+    from magic_hour_subtitles._3_creative.creative_plan_io import load_creative_plan
+    diagnostics, _ = run_real_components(tmp_path, ContentCategory.PODCAST_INTERVIEW,
+        "Today we discuss the fire and the war", template="overdrive", bright=True)
+    sealed = load_creative_plan(Path(diagnostics.creative_diagnostics["execution_plan_path"])).execution_compositor
+    # A filled 30 FPS clock repeated and dropped a quarter of a 23.98 source's frames.
+    assert sealed["headline_blocks"] and sealed["frame_exact_output"] and sealed["exact_source_rate"]
+
+
 def test_finalized_plan_is_detached_and_rejects_reinterpretation(tmp_path):
     from magic_hour_subtitles._3_creative.creative_plan import validate_creative_plan
     from magic_hour_subtitles._3_creative.creative_plan_io import save_creative_plan

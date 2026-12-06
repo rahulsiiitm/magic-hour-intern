@@ -282,10 +282,8 @@ class BillboardRegistryTests(unittest.TestCase):
         skyline, blaze = TEMPLATE_CATALOG["skyline"], TEMPLATE_CATALOG["blaze"]
         same = replace(blaze, template_id=skyline.template_id, preset=skyline.preset, label=skyline.label,
                        clause_char_limits=skyline.clause_char_limits, max_block_words=skyline.max_block_words,
-                       version=skyline.version, background_card=skyline.background_card, motion=skyline.motion,
-                       frame_exact_export=skyline.frame_exact_export)
+                       version=skyline.version, background_card=skyline.background_card, motion=skyline.motion)
         self.assertEqual(same, skyline)
-        self.assertTrue(blaze.frame_exact_export)  # its moving words are sampled on the source clock
         card = blaze.background_card
         self.assertEqual((card.font_key, card.text_case, card.card_color),
                          ("library_league_spartan_static_leaguespartan_black", "block_first_upper", None))

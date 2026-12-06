@@ -312,7 +312,7 @@ def _resolve(lumas, analyses=None):
 def test_words_are_one_and_a_half_times_the_references_size():
     """Founder 2026-11-28: 1.5x the reference's 9.7% ink."""
     assert (SPEC.font_height_ratio, SPEC.landscape_font_height_ratio) == (.105, .1886)
-    assert SPEC.version == 2
+    assert SPEC.version == 3
 
 
 def test_silver_stays_on_every_word_unless_most_words_fail():
