@@ -1,13 +1,13 @@
 <h1 align="center">Magic Hour Captions</h1>
 
 <p align="center">
-  <strong>A local caption engine: word-timed speech, visual understanding and thirteen designed caption templates, rendered deterministically to H.264.</strong>
+  <strong>A local caption engine: word-timed speech, visual understanding and fourteen designed caption templates, rendered deterministically to H.264.</strong>
 </p>
 
 <p align="center">
   <a href="pyproject.toml"><img src="https://img.shields.io/badge/Python-3.10%2B-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.10+" /></a>
   <a href="docs/INTEGRATION.md"><img src="https://img.shields.io/badge/API-JSON%20v1-0A7B83?style=for-the-badge" alt="JSON API v1" /></a>
-  <a href="docs/TEMPLATES.md"><img src="https://img.shields.io/badge/Templates-13%20Final-7C3AED?style=for-the-badge" alt="Thirteen final templates" /></a>
+  <a href="docs/TEMPLATES.md"><img src="https://img.shields.io/badge/Templates-14%20Final-7C3AED?style=for-the-badge" alt="Fourteen final templates" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-555555?style=for-the-badge" alt="MIT license" /></a>
 </p>
 
@@ -30,7 +30,7 @@ export (plus an optional SRT). It runs speech recognition and alignment
 locally, finds faces, people and on-screen text, picks emphasis and placement,
 and seals every decision into a **CreativePlan** that replays without any model.
 
-- **Thirteen final templates and one draft**, each with its own typography,
+- **Fourteen final templates and one draft**, each with its own typography,
   colour, placement and motion. No language model designs captions.
 - **User customization**: looks, fonts, text, highlight and border colours,
   and TikTok, Reels or Shorts safe areas. Each template allows only the
@@ -56,7 +56,7 @@ API, with each template's default settings.
 | ![Horizon](docs/images/template_horizon.jpg)<br>**Horizon** `horizon`: big Gloock words hanging from the picture's top edge | ![Swatch](docs/images/template_swatch.jpg)<br>**Swatch** `swatch`: big ransom-note letters cut from magazine pages |
 | ![Caret](docs/images/template_caret.jpg)<br>**Caret** `caret`: Bricolage Grotesque typing on letter by letter beside the face | ![Spotlight](docs/images/template_spotlight.jpg)<br>**Spotlight** `spotlight`: karaoke capitals with a pill behind the spoken word |
 | ![Eclipse](docs/images/template_eclipse.jpg)<br>**Eclipse** `eclipse` (draft): punch lines in huge capitals behind the head | ![Normal](docs/images/template_normal-subtitle.jpg)<br>**Normal** `normal-subtitle`: conventional safe-area subtitles |
-| **Hush** `hush`: quiet glowing groups beside the face with handwritten key words | |
+| **Hush** `hush`: quiet glowing groups beside the face with handwritten key words | **Blaze** `blaze`: a big red word behind the head, the rest of the sentence stacked over the chest |
 
 | Template | Looks | User controls | Person cut-out |
 |---|---|---|---|
@@ -64,7 +64,7 @@ API, with each template's default settings.
 | Sara, Caret, Spotlight | — | font, text, highlight, border | — |
 | Overdrive | — | font, highlight font | — |
 | Billboard | `one-word` (default), `classic` | font, text, card colour | yes |
-| Skyline, Horizon | — | font, highlight font, text, highlight | yes |
+| Skyline, Horizon, Blaze | — | font, highlight font, text, highlight | yes |
 | Eclipse (draft) | — | font, highlight font, highlight | yes |
 | Swatch | — | — | — |
 
@@ -295,6 +295,16 @@ Evidence for the handover state (15 November 2026; Windows, Python 3.12, RTX
 | Worker acceptance, portrait and landscape clips | 37 / 37 each |
 | Settings matrix: every template and look in both orientations, every control alone and combined, all 18 fonts, every refusal, platforms, SRT, supplied words | 214 cases pass |
 | Stability: every template re-rendered from scratch and replayed from its sealed plan | frame-identical |
+
+Hush and Blaze were added after these runs. Latest checks (6 December 2026):
+
+| Check | Result |
+|---|---|
+| Test suite | 2,265 passed |
+| Offline template smoke renders (`python -m scripts.diagnostics.template_smoke --render`) | 32 / 32 |
+| Frame timing, every final template on a 23.98 frames-a-second portrait clip | under 1% of frames repeated or skipped; picture on time |
+
+The GPU runs above have not been repeated as one set since.
 
 A passing test or a valid MP4 does not replace visual review; see
 [benchmarking](docs/BENCHMARKING.md).

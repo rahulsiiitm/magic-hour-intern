@@ -231,7 +231,7 @@ render).
   (catalog and status in [TEMPLATES.md](TEMPLATES.md)). Each template seals
   its current revision (`revision` in `api.template_catalog()`); Sara's color
   attribution was accepted on 2026-10-29 at revision 5. Existing plans retain their sealed revision.
-  Billboard (both looks), Skyline, Horizon and Eclipse draw type behind people, so a
+  Billboard (both looks), Skyline, Horizon, Eclipse and Blaze draw type behind people, so a
   worker offering them needs the `person-matte` extra and the local SAM 2.1 and BiRefNet weights;
   without them the export fails. Expect them to take several times longer than the other templates.
 - **Template variant:** `template_variant` (`--template-variant`) picks one of a
