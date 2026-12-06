@@ -254,8 +254,8 @@ SPOKEN_WEAK_BOUNDARY_WORDS = ("will", "would", "can", "could", "should", "must",
 # Product status (docs/TEMPLATES.md). Final templates are the decided product
 # set; drafts stay selectable for experimentation and may change freely.
 FINAL_TEMPLATE_IDS = ("redline_kinetic", "sara", "ezra", "glow_script", "pastor", "overdrive",
-                      "billboard", "skyline", "horizon", "swatch", "caret", "spotlight", "hush")
-DRAFT_TEMPLATE_IDS = ("eclipse", "blaze")
+                      "billboard", "skyline", "horizon", "swatch", "caret", "spotlight", "hush", "blaze")
+DRAFT_TEMPLATE_IDS = ("eclipse",)
 
 TEMPLATE_CATALOG = {
     "normal-subtitle": CaptionTemplateSpec(
@@ -507,7 +507,7 @@ TEMPLATE_CATALOG["skyline"] = replace(
 # Creator-academy promo recreation (Rahul's founder reference 2026-12-03),
 # same owner as skyline: big red (pink over dark footage) League Spartan Black words behind
 # the speaker's head under white League Spartan ExtraBold lead-in words (BLAZE).
-# Draft: founder review against the reference pending.
+# Final: the founder approved it (2026-12-05).
 TEMPLATE_CATALOG["blaze"] = replace(
     TEMPLATE_CATALOG["skyline"], template_id="blaze",
     preset=CAPTION_STYLE_PRESETS[CaptionStylePresetName.BLAZE], label="Blaze", version=2,
