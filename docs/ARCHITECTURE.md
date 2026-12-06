@@ -374,11 +374,10 @@ are not sealed execution artifacts.
 
 Legacy progressive-reveal exports composite on a filled 30+ FPS clock and convert
 to fractional source rates at encode. New progressive exports seal the compositor flag
-`frame_exact_output` composites directly on the exact rational source rate
-instead. Behind-subject compositing without headline blocks rejects it.
-Templates can also opt in through `CaptionTemplateSpec.frame_exact_export`;
-headline-block (keyword card) exports use the exact clock only for templates
-that opt in.
+`frame_exact_output`, which composites directly on the exact rational source rate
+instead, keyword-card (headline block) exports included since 2026-12-05.
+Behind-subject compositing without headline blocks rejects it. Non-progressive
+templates opt in through `CaptionTemplateSpec.frame_exact_export`.
 New exports also seal `exact_source_rate`, which applies the same rule to
 whole-number rates: a 24 or 25 FPS source exports at its own rate instead of
 being filled to 30 with repeated frames. Plans sealed without it replay on the

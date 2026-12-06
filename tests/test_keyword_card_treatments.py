@@ -278,14 +278,17 @@ class BillboardRegistryTests(unittest.TestCase):
                        motion=card.motion, variants=card.variants)
         self.assertEqual(same, card)
 
+    def test_blaze_is_a_final_template(self):
+        from magic_hour_subtitles._3_creative.style.template_registry import DRAFT_TEMPLATE_IDS, FINAL_TEMPLATE_IDS
+        self.assertIn("blaze", FINAL_TEMPLATE_IDS)  # founder approved 2026-12-05
+        self.assertNotIn("blaze", DRAFT_TEMPLATE_IDS)
+
     def test_blaze_is_skyline_with_its_own_red_league_spartan_words(self):
         skyline, blaze = TEMPLATE_CATALOG["skyline"], TEMPLATE_CATALOG["blaze"]
         same = replace(blaze, template_id=skyline.template_id, preset=skyline.preset, label=skyline.label,
                        clause_char_limits=skyline.clause_char_limits, max_block_words=skyline.max_block_words,
-                       version=skyline.version, background_card=skyline.background_card, motion=skyline.motion,
-                       frame_exact_export=skyline.frame_exact_export)
+                       version=skyline.version, background_card=skyline.background_card, motion=skyline.motion)
         self.assertEqual(same, skyline)
-        self.assertTrue(blaze.frame_exact_export)  # its moving words are sampled on the source clock
         card = blaze.background_card
         self.assertEqual((card.font_key, card.text_case, card.card_color),
                          ("library_league_spartan_static_leaguespartan_black", "block_first_upper", None))

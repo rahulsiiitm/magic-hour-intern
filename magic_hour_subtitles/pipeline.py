@@ -2251,11 +2251,10 @@ def _seal_creative_plan(run: _PipelineRun) -> None:
     if run.style_behavior.progressive_reveal:
         compositor_settings = {**compositor_settings, "causal_word_reveal": True}
     exact_template = template_selection is not None and template_selection.template.frame_exact_export
-    # Headline blocks composite on the exact clock only for templates that ask
-    # for it; behind-subject compositing without them cannot.
+    # Behind-subject compositing has an exact clock only with headline blocks.
     if ((run.style_behavior.progressive_reveal or exact_template)
-            and (exact_template if compositor_settings.get("headline_blocks")
-                 else not compositor_settings.get("behind_subject"))):
+            and (compositor_settings.get("headline_blocks")
+                 or not compositor_settings.get("behind_subject"))):
         # Composite on the exact export clock (sealed for replay); fractional
         # sources otherwise show each frame a composite ~1.5 frames old, and
         # 24/25 FPS sources are filled to 30 with repeated frames.

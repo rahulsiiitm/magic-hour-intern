@@ -254,8 +254,8 @@ SPOKEN_WEAK_BOUNDARY_WORDS = ("will", "would", "can", "could", "should", "must",
 # Product status (docs/TEMPLATES.md). Final templates are the decided product
 # set; drafts stay selectable for experimentation and may change freely.
 FINAL_TEMPLATE_IDS = ("redline_kinetic", "sara", "ezra", "glow_script", "pastor", "overdrive",
-                      "billboard", "skyline", "horizon", "swatch", "caret", "spotlight", "hush")
-DRAFT_TEMPLATE_IDS = ("eclipse", "blaze")
+                      "billboard", "skyline", "horizon", "swatch", "caret", "spotlight", "hush", "blaze")
+DRAFT_TEMPLATE_IDS = ("eclipse",)
 
 TEMPLATE_CATALOG = {
     "normal-subtitle": CaptionTemplateSpec(
@@ -457,7 +457,8 @@ TEMPLATE_CATALOG["billboard"] = CaptionTemplateSpec(
     # Revision 6 (founder review 2026-11-17): lane and size held per shot.
     # Revision 7 (founder 2026-11-28): portrait cards start near the top when
     # a high head leaves no room above it.
-    version=7, listed=True, max_lines=1,
+    # Revision 8 (2026-12-05): exports on the exact source clock.
+    version=8, listed=True, max_lines=1,
     default_placement=PlacementPolicyType.BOTTOM_CENTER_SAFE,
     preferred_regions=("bottom-center",),
     # VEED's subtitle line is Inter at 9.1% of the frame height (x-height 4.7%
@@ -497,7 +498,8 @@ TEMPLATE_CATALOG["skyline"] = replace(
     TEMPLATE_CATALOG["billboard"], template_id="skyline", variants=(),  # Billboard's looks swap its own cards.
     # Revision 4 (founder 2026-11-28): bigger glowing white lead-ins and
     # Billboard's person-aware placement, above a high head in portrait.
-    preset=CAPTION_STYLE_PRESETS[CaptionStylePresetName.SKYLINE], label="Skyline", version=4,
+    # Revision 5 (2026-12-05): exports on the exact source clock.
+    preset=CAPTION_STYLE_PRESETS[CaptionStylePresetName.SKYLINE], label="Skyline", version=5,
     background_card=SKYLINE,
     motion=replace(TEMPLATE_CATALOG["billboard"].motion,
                    provenance=MotionProvenance(source="preset", reasons=("template:skyline",))))
@@ -505,13 +507,13 @@ TEMPLATE_CATALOG["skyline"] = replace(
 # Creator-academy promo recreation (Rahul's founder reference 2026-12-03),
 # same owner as skyline: big red (pink over dark footage) League Spartan Black words behind
 # the speaker's head under white League Spartan ExtraBold lead-in words (BLAZE).
-# Draft: founder review against the reference pending.
+# Final: the founder approved it (2026-12-05).
 TEMPLATE_CATALOG["blaze"] = replace(
     TEMPLATE_CATALOG["skyline"], template_id="blaze",
     preset=CAPTION_STYLE_PRESETS[CaptionStylePresetName.BLAZE], label="Blaze", version=2,
     # Revision 2 (founder 2026-12-04, flicker): posters cut out without a
     # blink and composite on the exact source clock.
-    background_card=BLAZE, frame_exact_export=True,
+    background_card=BLAZE,
     # One poster per sentence, as the reference ("We're gonna finally release
     # the files!", "Everything is going to be there!").
     clause_char_limits=(0, 48), max_block_words=8,
@@ -529,7 +531,8 @@ TEMPLATE_CATALOG["horizon"] = replace(
     # Revision 2 (founder 2026-11-28, Rahul 2026-12-01): on full-frame
     # portrait with a face, the big words fit above the head and the small
     # line sits just below the chin; landscape and letterbox are unchanged.
-    version=2, background_card=HORIZON,
+    # Revision 3 (2026-12-05): exports on the exact source clock.
+    version=3, background_card=HORIZON,
     motion=replace(TEMPLATE_CATALOG["skyline"].motion,
                    provenance=MotionProvenance(source="preset", reasons=("template:horizon",))))
 
@@ -542,7 +545,8 @@ TEMPLATE_CATALOG["horizon"] = replace(
 TEMPLATE_CATALOG["eclipse"] = replace(
     TEMPLATE_CATALOG["billboard"], template_id="eclipse", variants=(),  # Billboard's looks swap its own cards.
     preset=CAPTION_STYLE_PRESETS[CaptionStylePresetName.ECLIPSE], label="Eclipse",
-    version=1, background_card=ECLIPSE,
+    # Revision 2 (2026-12-05): exports on the exact source clock.
+    version=2, background_card=ECLIPSE,
     font_height_ratio=.038, landscape_font_height_ratio=.057,
     clause_char_limits=(0, 32), max_block_words=6, reading_line_anchor=("bottom", .9),
     motion=replace(TEMPLATE_CATALOG["billboard"].motion,
@@ -554,7 +558,8 @@ TEMPLATE_CATALOG["eclipse"] = replace(
 TEMPLATE_CATALOG["overdrive"] = replace(
     TEMPLATE_CATALOG["billboard"], template_id="overdrive", variants=(),  # Billboard's looks swap its own cards.
     preset=CAPTION_STYLE_PRESETS[CaptionStylePresetName.OVERDRIVE], label="Overdrive",
-    version=2, listed=True, background_card=OVERDRIVE,
+    # Revision 3 (2026-12-05): exports on the exact source clock.
+    version=3, listed=True, background_card=OVERDRIVE,
     # Druk Wide capitals are 0.744 of the font size. Founder 2026-11-28: 1.5x
     # the reference's 9.7% ink (revision 1: .070/.1257). A one-character
     # budget makes every word its own block.
