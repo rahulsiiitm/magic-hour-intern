@@ -88,13 +88,22 @@ Caret 4.11, 10.02 · Spotlight 2.73, 1.92 · Eclipse 5.6, 6.72 · Normal 5.6, 6.
 
 **Requirements:** Python 3.10+ (3.12 verified); FFmpeg is bundled through
 `imageio-ffmpeg`. An NVIDIA GPU with 4 GB or more is recommended (speech falls
-back to CPU without CUDA). Disk: about 5 GB for model weights.
+back to CPU without CUDA). Disk: about 5 GB for model weights. On Linux,
+OpenCV needs the `libGL` and `glib` system libraries, which slim images such as
+`python:3.12-slim` leave out; without them every command fails with
+`ImportError: libGL.so.1`. On Windows, plain `pip` installs a CPU-only torch:
+install the CUDA build first (the Windows line below), or `check` reports
+`"gpu": null` and every render runs on the CPU. That CUDA build also supplies
+the libraries GPU speech needs, so Windows needs nothing else.
 
 ```bash
+sudo apt-get install -y git libgl1 libglib2.0-0     # Linux (Debian/Ubuntu) only
 git clone https://github.com/rahulsiiitm/magic-hour-intern.git
 cd magic-hour-intern
 python -m venv .venv
 source .venv/bin/activate            # Windows: .venv\Scripts\activate
+# Windows only, before anything else: the CUDA build of torch
+# python -m pip install torch==2.6.0 torchvision==0.21.0 --index-url https://download.pytorch.org/whl/cu124
 python -m pip install -e ".[test]"
 
 # Character colours and the behind-the-speaker templates
