@@ -241,7 +241,7 @@ class BillboardRegistryTests(unittest.TestCase):
             self.assertIn(template_id, MANUAL_TEMPLATE_IDS)
             self.assertIs(TEMPLATE_CATALOG[template_id].background_card, card)
         self.assertEqual({t for t, spec in TEMPLATE_CATALOG.items() if spec.background_card},
-                         {"billboard", "skyline", "horizon", "eclipse", "overdrive", "blaze"})
+                         {"billboard", "skyline", "horizon", "eclipse", "overdrive", "blaze", "luxe"})
         self.assertIn("billboard", FINAL_TEMPLATE_IDS)
 
     def test_classic_is_a_billboard_look_with_the_original_cards(self):

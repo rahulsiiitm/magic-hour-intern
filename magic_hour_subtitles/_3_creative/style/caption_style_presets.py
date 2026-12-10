@@ -40,6 +40,7 @@ class CaptionStylePresetName(str, Enum):
     ECLIPSE = "eclipse"
     OVERDRIVE = "overdrive"
     BLAZE = "blaze"
+    LUXE = "luxe"
     SWATCH = "swatch"
     CARET = "caret"
     SPOTLIGHT = "spotlight"
@@ -441,6 +442,15 @@ CAPTION_STYLE_PRESETS[CaptionStylePresetName.BLAZE] = replace(
     CAPTION_STYLE_PRESETS[CaptionStylePresetName.BILLBOARD], name=CaptionStylePresetName.BLAZE,
     primary_font="library_league_spartan_static_leaguespartan_extrabold",
     hero_font="library_league_spartan_static_leaguespartan_extrabold", uppercase=True)
+
+# Luxe: the talk words, one at a time in white Inter Light Italic with a
+# soft dark drop shadow, as the reference's; the lock-ups
+# (style.keyword_card_treatments.LUXE) bring their own fonts and fills.
+CAPTION_STYLE_PRESETS[CaptionStylePresetName.LUXE] = replace(
+    CAPTION_STYLE_PRESETS[CaptionStylePresetName.BILLBOARD], name=CaptionStylePresetName.LUXE,
+    primary_font="library_inter_static_inter_28pt_lightitalic",
+    hero_font="library_inter_static_inter_28pt_lightitalic",
+    shadow_alpha=140, shadow_offset_ratio=.03, shadow_blur_ratio=.06)
 
 # Swatch revision 2 (founder 2026-11-11: "letters serial killers put together
 # from magazine collages"; Rahul picked mockup A, "magazine"): every letter cut

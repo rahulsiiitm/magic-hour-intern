@@ -1,6 +1,6 @@
 # Current caption templates
 
-NORMAL is a product mode. CREATIVE offers fifteen manual templates: fourteen final designs (Redline, Sara, Ezra, Glow Script, Pastor, Overdrive, Billboard, Skyline, Horizon, Swatch, Caret, Spotlight, Hush, Blaze) and one draft (Eclipse). Billboard has two looks (one-word, classic).
+NORMAL is a product mode. CREATIVE offers sixteen manual templates: fourteen final designs (Redline, Sara, Ezra, Glow Script, Pastor, Overdrive, Billboard, Skyline, Horizon, Swatch, Caret, Spotlight, Hush, Blaze) and two drafts (Eclipse, Luxe). Billboard has two looks (one-word, classic).
 The Milo draft was retired on 2026-11-02; its saved plans still replay. Auto Designer is not implemented. Classification supplies context, not manual design selection.
 The public renderer-generation selector has been removed.
 
@@ -26,6 +26,7 @@ language model designs captions. See
 | `eclipse` | Fan-edit recreation: small white condensed capitals low on the frame; only short phrases become huge white capitals across the speaker's forehead, words grey until spoken | Draft: founder review against the reference pending; revision 2 (2026-12-05) exports on the source frame rate (no repeated frames on 23.98 sources) |
 | `blaze` | Creator-academy promo recreation: a two-place poster per sentence: the first big red League Spartan Black word in capitals behind the speaker's head, the rest lower case stacked over the chest, white League Spartan ExtraBold small words overlapping them; red screens the inverted footage (pink over dark, red over bright); words spring in blurred and tilted, then float and sway together, posters cut out whole | Final: approved by the founder (2026-12-05) at revision 2, which removed the off-on-off blink and exports on the source frame rate |
 | `hush` | Podcast-edit recreation: groups of up to two quiet lowercase Figtree words in a wide white haze that flashes as each word appears, left-aligned beside the speaker and built word by word; Damion script accents on clause endings and key words | Final: recommended by the founder (2026-12-01); revision 2 (2026-12-02) lets a few wide groups shrink instead of moving a whole shot below the face |
+| `luxe` | Real-estate promo recreation: every word its own block; picked phrases become lock-ups (small white Helvetica Now ExtraBold words over one big word with a gold or magenta left-to-right gradient, white when stacked under another), sliding in from the left blurred and smearing out to the right; the rest are talk words, one at a time in white Inter Light Italic, sized and placed by the face | Draft: revision 1 (2026-12-10), Rahul's review pending |
 
 Status vocabulary: **stable** describes the established conventional mode;
 **conditional** requires the stated review or content constraints; **draft** is
@@ -70,7 +71,7 @@ took Sara's colors by setting `scene_accent=True, character_colors=True`.
 | Keyframe motion | `keyframe_motion`, `mirror_entrance_beside_face` | `motion/keyframe_motion.py` | Ezra, Pastor (mirrored: Ezra; `ezra_entrance` fades in place, so the mirror has no travel to flip) |
 | Cut-out letters | `StyleConfig.cutout_letters` (`CutoutLetters`: faces, papers, tilt, sizes) | `_5_render/renderer.py` | Swatch |
 | Tape glyphs, grained tags, Title Case, centred rows | preset `glyph_tape`, `decoration_grain`, `title_case`; composition `center_rows` | `_5_render/renderer.py`, `typography/display_text.py`, `_4_layout/caption_geometry.py` | Swatch |
-| Text grammar (one per template) | `kinetic_grammar`, `stressed_headline_grammar`, `isolated_word_grammar`, `script_word_grammar`, `hush_grammar`, `balanced_row_width_ratio`, `background_card` | `style/*_treatments.py` | Redline, Pastor, Ezra, Glow Script, Hush; balanced rows: Sara, Swatch, Caret, Spotlight; background cards: Billboard, Skyline, Horizon, Eclipse, Overdrive, Blaze |
+| Text grammar (one per template) | `kinetic_grammar`, `stressed_headline_grammar`, `isolated_word_grammar`, `script_word_grammar`, `hush_grammar`, `balanced_row_width_ratio`, `background_card` | `style/*_treatments.py` | Redline, Pastor, Ezra, Glow Script, Hush; balanced rows: Sara, Swatch, Caret, Spotlight; background cards: Billboard, Skyline, Horizon, Eclipse, Overdrive, Blaze, Luxe |
 | Segmentation at splits and cuts | `min_split_part_words`, `min_split_part_seconds` (with `max_block_words`), `min_cut_group_seconds` | `_2_speech/caption_chunker.py`, `_2_speech/chunking_rules.py` | Hush (two-word groups; splits at every shot cut) |
 
 A text grammar defines a template's look. Placement, color and readability
@@ -121,6 +122,7 @@ fails before model work with `ValueError` naming what the template allows:
 | Spotlight | Every word | No: it highlights with its pill | Words off the pill (the spoken word keeps white) | The pill behind the spoken word | Outline |
 | Billboard (both looks) | Card text | No | Card text | The card | No |
 | Skyline, Horizon, Blaze | Small lead-in words | Big words | Small words | Big words | No |
+| Luxe | Talk words and lock-ups' small words | Lock-ups' big words | Talk words and small words | Big words (a flat colour in place of the gold and magenta gradients; a stacked lock-up keeps white) | No |
 | Eclipse | Caption line | Punch-line words | No: keeps its grey-until-spoken reveal | Punch-line words | No |
 | Overdrive | Ordinary words | Giant words | No: words blend by difference with the footage | No | No |
 | Swatch | No | No | No | No | No: pick a look instead |
@@ -1864,6 +1866,61 @@ only; the reference's bold capital sentences (and the frame dim behind
 them) are left out at Rahul's request (2026-12-01); the
 editor's logo and number graphics are not recreated; Damion stands in for
 the reference's unidentified script; Figtree is the open stand-in Rahul chose for its sans.
+
+## Luxe (real-estate promo recreation, draft)
+
+Recreates a real-estate promo (720x1280, 29.97 fps, 35.7 s; Rahul's
+reference, 2026-12-09), measured frame by frame (14 lock-ups, timeline and
+values kept with the local evidence in `benchmarks/generated/luxe-reference/`).
+Same owner module and system as Overdrive and Blaze: `LUXE` is another
+`BackgroundCardStyle` with a `LockupLayout`; preset `LUXE`;
+`--caption-style-preset luxe`.
+
+- Blocks: every word its own block, as Overdrive (`max_block_words=1`).
+  Picked phrases become lock-ups; every other word is a talk word, shown
+  alone while spoken.
+- Talk words (`TalkWords`): white Inter Light Italic with a soft dark
+  shadow (the preset), centred, a letter about 0.45 face heights wide
+  (3-10% of the frame height) with the baseline 0.65 face heights below the
+  chin of the shot's median face (`shot_face_bands`); with no face, 5% of
+  the height on a line at 58%.
+- Lock-ups (`pick_lockups`): sentences split into phrases
+  (`_lockup_split`): the small words up to a run of at most two content
+  words, whose last is the big word ("professional" + "photography"); a
+  number joins the word after it ("5 million", "two luxury"). A phrase
+  scores (`lockup_score`) +2 for a number, +1.5 when it closes a clause,
+  +0.5 for six letters or more and up to +1.5 for a drawn-out word;
+  function and filler words never score. Phrases of score 2 or more that do
+  not cross a cut are picked best first, at least 1.2 s apart (about one
+  every 3 s, the reference's rate).
+- Type: big words Helvetica Now Display ExtraBold (tracking -0.04 em),
+  x-height 5.5% of the height (9% in landscape), at most 86% of the width;
+  small words white, 45% of the big size, overlapping the big word's top by
+  30% of its x-height. Big words take a left-to-right gradient
+  (`RenderedWord.fill_gradient`, filled across the word's ink by the
+  renderer): gold `#F7C00A` to lemon `#FEFF0E`, then magenta `#E900C8` to
+  pink `#F672FB`, alternating; a lock-up stacked under a held one is white.
+- Lanes: a lock-up whose sentence goes on for at least five more words, the
+  next three of them talk words, in a far shot (the face at most 10% of the
+  frame height, as the reference's; a close-up's head would hide the word),
+  sits in the head lane, behind the person
+  (baseline 20% of the face height below its top), and holds over those
+  talk words (up to 2.5 s; a phrase picked meanwhile stacks in the chest
+  lane, white). Any other sits in the chest lane in front of the person
+  (baseline at 58.5% of the height, at least an x-height plus 1.5% below the
+  chin) and ends when the next talk word starts, after a 0.6 s hold at most.
+- Motion (`SlideMotion`): each word slides in from the left along the
+  measured ease-out (30.7% of the width for big words, half that for small
+  ones) with a blur that fades in 0.1 s; big words show 0.25 s before they
+  are spoken. While held the lock-up drifts right (1.2% of the width a
+  second) and grows 3% a second about its centre; it leaves with a 0.1 s
+  smear to the right (the reference cuts out on a whip transition of its
+  edit).
+- No opening fade, as Blaze.
+- Draft limits: phrases are picked from the transcript alone, so a clip
+  matches the reference's rate but not its editor's choices (the reference
+  also picks "they might miss it!", "story" and "home"); a picked phrase in
+  the chest lane covers the talk words' line while it shows.
 
 ## Keyframe motion
 

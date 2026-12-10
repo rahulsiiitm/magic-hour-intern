@@ -90,6 +90,20 @@ def apply_word_transform(layer: np.ndarray, transform) -> np.ndarray:
     return result
 
 
+def _fill_gradient(layer: np.ndarray, stops) -> None:
+    """Colour ``layer``'s ink (one word, RGBA) left to right across its ink
+    width by ``stops`` ((share, "#RRGGBB") in rising share), in place."""
+    ink = layer[..., 3] > 0
+    xs = np.flatnonzero(ink.any(axis=0))
+    if not len(xs):
+        return
+    share = (np.arange(layer.shape[1], dtype=np.float32) - xs[0]) / max(1, xs[-1] - xs[0])
+    knots = [s for s, _ in stops]
+    columns = np.stack([np.interp(share, knots, [_hex_to_rgba(c)[k] for _, c in stops]) for k in range(3)], axis=1)
+    rows, cols = np.nonzero(ink)
+    layer[rows, cols, :3] = np.round(columns[cols]).astype(layer.dtype)
+
+
 def _hex_to_rgba(hex_color: str, alpha: int = 255) -> tuple[int, int, int, int]:
     """Convert ``#RRGGBB`` hex string to an RGBA tuple."""
     h = hex_color.lstrip("#")
@@ -253,7 +267,9 @@ class SubtitleRenderer:
                     for word in flat:
                         one = np.array(self.render(replace(state, visual_style=flat_style, background_color=None,
                                                            decoration_lines=(), rendered_words=[word])))
-                        if word.resolved_color is not None:
+                        if word.fill_gradient is not None:
+                            _fill_gradient(one, word.fill_gradient)
+                        elif word.resolved_color is not None:
                             # Drawing onto transparency darkens a partly covered
                             # pixel's colour; a flat word is one colour throughout.
                             one[one[..., 3] > 0, :3] = _hex_to_rgba(word.resolved_color)[:3]
@@ -261,8 +277,8 @@ class SubtitleRenderer:
                             one = apply_word_transform(one, word.transform)
                         image.alpha_composite(Image.fromarray(one, "RGBA"))
                 elif flat:
-                    if any(word.transform is not None for word in flat):
-                        raise ValueError("Word transforms are executed only for layered card words")
+                    if any(word.transform is not None or word.fill_gradient is not None for word in flat):
+                        raise ValueError("Word transforms and fill gradients are executed only for layered card words")
                     image.alpha_composite(self.render(replace(state, visual_style=flat_style,
                         background_color=None, decoration_lines=(), rendered_words=flat)))
                 return image

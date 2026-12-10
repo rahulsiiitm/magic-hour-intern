@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 
 from .caption_style_presets import (CaptionStylePresetName, CaptionStylePreset, CAPTION_STYLE_PRESETS)
-from .keyword_card_treatments import (BILLBOARD, BILLBOARD_CLASSIC, BLAZE, ECLIPSE, HORIZON, OVERDRIVE, SKYLINE,
+from .keyword_card_treatments import (BILLBOARD, BILLBOARD_CLASSIC, BLAZE, ECLIPSE, HORIZON, LUXE, OVERDRIVE, SKYLINE,
                                       BackgroundCardStyle)
 from .karaoke_pill import KaraokePill
 from .typing_reveal import TypingReveal
@@ -255,7 +255,7 @@ SPOKEN_WEAK_BOUNDARY_WORDS = ("will", "would", "can", "could", "should", "must",
 # set; drafts stay selectable for experimentation and may change freely.
 FINAL_TEMPLATE_IDS = ("redline_kinetic", "sara", "ezra", "glow_script", "pastor", "overdrive",
                       "billboard", "skyline", "horizon", "swatch", "caret", "spotlight", "hush", "blaze")
-DRAFT_TEMPLATE_IDS = ("eclipse",)
+DRAFT_TEMPLATE_IDS = ("eclipse", "luxe")
 
 TEMPLATE_CATALOG = {
     "normal-subtitle": CaptionTemplateSpec(
@@ -570,6 +570,19 @@ TEMPLATE_CATALOG["overdrive"] = replace(
     trim_stretched_onsets=True,
     motion=replace(TEMPLATE_CATALOG["billboard"].motion,
                    provenance=MotionProvenance(source="preset", reasons=("template:overdrive",))))
+
+# Real-estate promo recreation (Rahul's reference 2026-12-10), same owner as
+# Overdrive: every word is its own block; picked phrases become lock-ups
+# (small white words over one big gold, magenta or white word, sliding in
+# from the left) and the rest stay talk words, one at a time in white light
+# italics, sized and placed by the face (LUXE).
+TEMPLATE_CATALOG["luxe"] = replace(
+    TEMPLATE_CATALOG["overdrive"], template_id="luxe",
+    preset=CAPTION_STYLE_PRESETS[CaptionStylePresetName.LUXE], label="Luxe", version=1, background_card=LUXE,
+    font_height_ratio=.05, landscape_font_height_ratio=.08, text_blend_mode="normal",
+    palette_id=None, reading_line_anchor=("center", .58),
+    motion=replace(TEMPLATE_CATALOG["overdrive"].motion,
+                   provenance=MotionProvenance(source="preset", reasons=("template:luxe",))))
 
 # Original design (founder reference smile_tags_reference.mp4), centred rows
 # beside the speaker's face. Measured on the 1136x720 reference: cap height

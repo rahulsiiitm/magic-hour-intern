@@ -568,6 +568,10 @@ class RenderedWord:
     resolved_blend_mode: str | None = None
     # Per-frame raster transform (layered card words only); None draws the word as placed.
     transform: WordTransform | None = field(default=None, repr=False)
+    # Horizontal fill across the word's ink, left to right (layered card words
+    # only): (share of the ink width, "#RRGGBB") stops in rising share, linear
+    # between them and held past the ends. None: ``resolved_color`` throughout.
+    fill_gradient: tuple[tuple[float, str], ...] | None = field(default=None, repr=False)
 
 
 @dataclass(frozen=True)
