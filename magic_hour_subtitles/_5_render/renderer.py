@@ -30,12 +30,12 @@ from magic_hour_subtitles.core.models import (
 
 def apply_word_transform(layer: np.ndarray, transform) -> np.ndarray:
     """``layer`` (one word on a transparent full-frame RGBA array) moved,
-    scaled and rotated about its ink centre with sub-pixel precision, then
+    scaled, slanted and rotated about its ink centre with sub-pixel precision, then
     blurred, with its glow behind it (``WordTransform``). Resampling and
     blurs run on premultiplied colour, so edges keep the word's colour
     instead of darkening."""
     import cv2
-    from math import ceil, cos, radians, sin
+    from math import ceil, cos, radians, sin, tan
     alpha = layer[..., 3]
     ys, xs = np.nonzero(alpha)
     if not len(xs):
@@ -45,7 +45,8 @@ def apply_word_transform(layer: np.ndarray, transform) -> np.ndarray:
     centre = ((x0 + x1) / 2, (y0 + y1) / 2)
     half = max(x1 - x0, y1 - y0) / 2
     # Room for the scaled, rotated ink and the blurs around it.
-    margin = ceil(half * max(transform.scale, 1.) * 1.5 - half + 3 * transform.blur
+    margin = ceil(half * max(transform.scale, 1.) * (1.5 + abs(tan(radians(transform.skew)))) - half
+                  + 3 * transform.blur
                   + transform.motion_blur / 2 + 3 * transform.glow_sigma + 4)
     left, top = int(x0) - margin, int(y0) - margin
     right, bottom = int(x1) + margin, int(y1) + margin
@@ -57,6 +58,11 @@ def apply_word_transform(layer: np.ndarray, transform) -> np.ndarray:
     # Whole-pixel offset moves the crop; the fraction goes into the resampling.
     whole_x, whole_y = int(np.floor(transform.dx)), int(np.floor(transform.dy))
     matrix = cv2.getRotationMatrix2D((centre[0] - left, centre[1] - top), -transform.rotation, transform.scale)
+    if transform.skew:
+        # Slant first (x moves right above the centre), then scale and rotate.
+        k = tan(radians(transform.skew))
+        shear = np.array([[1., -k, k * (centre[1] - top)], [0., 1., 0.], [0., 0., 1.]])
+        matrix = (np.vstack([matrix, [0., 0., 1.]]) @ shear)[:2]
     matrix[0, 2] += transform.dx - whole_x
     matrix[1, 2] += transform.dy - whole_y
     out = cv2.warpAffine(premultiplied, matrix, (crop.shape[1], crop.shape[0]), flags=cv2.INTER_LINEAR,

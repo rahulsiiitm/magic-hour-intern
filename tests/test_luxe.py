@@ -1,6 +1,8 @@
 """Luxe (real-estate promo): lock-ups over one big gradient word; talk words one at a time."""
 from __future__ import annotations
 
+from dataclasses import replace
+
 from types import SimpleNamespace
 
 import numpy as np
@@ -19,6 +21,8 @@ PORTRAIT = VideoInfo(720, 1280, 30.0, 12.0)
 LANDSCAPE = VideoInfo(1920, 1080, 30.0, 12.0)
 SPEC = TEMPLATE_CATALOG["luxe"]
 SENTENCE = "I put these two luxury properties under contract in just two weeks.".split()
+# The opener's sentence, then one of talk words only.
+TALK_AFTER = SENTENCE + "So it was a good time for us.".split()
 
 
 def one_word_plans(texts, step=.3):
@@ -66,10 +70,10 @@ def test_a_picked_phrase_becomes_one_lock_up_and_the_rest_stay_talk_words():
     states, compositor, records = plan(SENTENCE)
     # The second number phrase stacks under the first, as the reference's
     # "every single month" under "5 million".
-    assert [(r["text"], r["lead"]) for r in records] == [("two luxury", "I put these"), ("two weeks.", "in just")]
+    assert [(r["text"], r["lead"]) for r in records] == [("luxury", "I put these 2"), ("two weeks", "in just")]
     talk = [w.text for s in states for w in s.rendered_words if w.resolved_font_path is None]
     talk = [t for i, t in enumerate(talk) if i == 0 or talk[i - 1] != t]  # states split at card frames
-    assert talk == ["properties", "under", "contract"]  # every other word, one at a time
+    assert talk == []  # the opener holds over its sentence; no talk word under it
     assert all(len([w for w in s.rendered_words if w.resolved_font_path is None]) <= 1 for s in states)
     # Followed by talk words, the lock-up holds over them in the head lane.
     assert records[0]["end"] >= one_word_plans(SENTENCE)[SENTENCE.index("contract")].caption.end
@@ -100,7 +104,7 @@ def test_lock_ups_alternate_gold_and_magenta():
 
 
 def test_talk_words_without_a_face_sit_centred_on_the_fallback_line():
-    states, _, _ = plan(SENTENCE)
+    states, _, _ = plan(TALK_AFTER)
     talk = [w for s in states for w in s.rendered_words if w.resolved_font_path is None]
     assert {w.x for w in talk} == {PORTRAIT.width // 2}
     assert {w.y for w in talk} == {round(cards.LUXE.lockup.talk.fallback_baseline_ratio * PORTRAIT.height)}
@@ -142,10 +146,26 @@ def test_words_slide_in_from_the_left_settle_drift_and_smear_out_right():
     assert last.dx > .2 * PORTRAIT.width and last.motion_blur > 10
 
 
-def test_gradient_fill_runs_gold_to_lemon_across_the_ink():
+def test_small_words_enter_one_by_one_without_crossing_each_other():
+    """"and he passed": each word as spoken, the later ones only across their gap."""
+    choice = cards.CardChoice(0, "away", 0., 2., (.6,), (("And", 0.), ("he", .2), ("passed", .35)),
+                              enter_from="chest")
+    geometry = cards._lockup_geometry(choice, PORTRAIT, cards.LUXE, None)
+    segments = cards._slide_frames(choice, geometry, 30., cards.LUXE, PORTRAIT)
+    shown_at = {index: min(a for a, _, _, shown in segments if index in shown) for index in (1, 2, 3)}
+    assert shown_at[1] == 0. and abs(shown_at[2] - .2) < 1e-6 and abs(shown_at[3] - .35) < 1e-6
+    px = geometry.lead_slots[1][2]
+    gap = cards.LUXE.lead_in.word_space_em * px
+    for index in (2, 3):  # "he" and "passed" never further left than their gap
+        assert min(shown[index][1].dx for _, _, _, shown in segments if index in shown) >= -gap - 1
+    first = min(shown[1][1].dx for _, _, _, shown in segments if 1 in shown)
+    assert first < -.1 * PORTRAIT.width  # the first small word slides in its full path
+
+
+def test_gradient_fill_runs_left_to_right_across_the_ink():
     renderer = SubtitleRenderer(PORTRAIT, style_for())
-    word = RenderedWord("WWWWWW", 360, 640, resolved_color="#F8C609", resolved_font_path=cards.card_font_path(cards.LUXE),
-                        fill_gradient=cards.LUXE_GOLD)
+    word = RenderedWord("WWWWWW", 360, 640, resolved_color="#EB00B8", resolved_font_path=cards.card_font_path(cards.LUXE),
+                        fill_gradient=((0., "#EB00B8"), (1., "#F25FCA")))
     layer, _ = renderer.render_headline_layers(SubtitleState([word], 0., 1.), (0,), card_indices=(0,),
                                                layered_cards=True)
     ink = np.asarray(layer)
@@ -153,7 +173,24 @@ def test_gradient_fill_runs_gold_to_lemon_across_the_ink():
     cols = np.flatnonzero(solid.any(axis=0))
     left = ink[:, cols[0]:cols[0] + 10][solid[:, cols[0]:cols[0] + 10]]
     right = ink[:, cols[-1] - 10:cols[-1]][solid[:, cols[-1] - 10:cols[-1]]]
-    assert left[:, 1].mean() < 205 and right[:, 1].mean() > 245  # green rises: gold to lemon
+    assert left[:, 1].mean() < 15 and right[:, 1].mean() > 80  # green rises: magenta to pink
+
+
+def test_luxe_magenta_is_one_colour_like_the_reference():
+    assert cards.LUXE_MAGENTA == ((0., "#EB00B8"), (1., "#EB00B8"))  # a pink rise read pink against it
+
+
+def test_gold_turns_lemon_over_dark_footage_and_orange_over_bright():
+    from PIL import Image
+    from magic_hour_subtitles._5_render.compositor import _tint_by_footage
+    image = np.zeros((1, 2, 4), np.uint8)
+    image[0, :] = (253, 199, 1, 255)  # LUXE_GOLD
+    footage = np.zeros((1, 2, 3), np.uint8)
+    footage[0, 1] = 230  # dark on the left, bright on the right
+    keys = [(0., 1., cards.LUXE.text_color, cards.LUXE.footage_tint)]
+    out = np.array(_tint_by_footage(Image.fromarray(image, "RGBA"), footage, keys))
+    assert out[0, 0, 1] >= 238 and out[0, 1, 1] <= 175  # the reference's lemon and orange-gold
+    assert cards.LUXE_GOLD == ((0., cards.LUXE.text_color), (1., cards.LUXE.text_color))  # one colour, tinted
 
 
 def test_overrides_reach_talk_words_small_words_and_big_words():
@@ -169,8 +206,9 @@ def test_overrides_reach_talk_words_small_words_and_big_words():
     assert spec.preset.primary_font == card.lead_in.font_key == co.OVERRIDE_FONTS["inter"][1]
     assert card.font_key == co.OVERRIDE_FONTS["montserrat"][1] and card.lead_in.color == "#111111"
     assert card.lockup.fills == (((0., "#22AA22"), (1., "#22AA22")),)
+    assert card.footage_tint is None and co.apply_overrides(SPEC, CaptionOverrides(text_color="#111111")).background_card.footage_tint == cards.LUXE.footage_tint
     assert card.lockup.second_fill == cards.LUXE_WHITE
-    states, _, _ = plan(SENTENCE)
+    states, _, _ = plan(TALK_AFTER)
     recoloured = co.recolor_states(states, style_for(), spec, CaptionOverrides(text_color="#111111"))
     talk = [w for s in recoloured for w in s.rendered_words if w.resolved_font_path is None]
     lockup = [w for s in recoloured for w in s.rendered_words if w.resolved_font_path is not None]
@@ -178,14 +216,278 @@ def test_overrides_reach_talk_words_small_words_and_big_words():
     assert all(w.resolved_color != "#111111" for w in lockup)  # the card's own colours
 
 
-def test_a_close_up_keeps_lock_ups_in_front_of_the_person():
-    """A close-up's head would hide a head-lane word: the chest lane instead."""
+def test_a_close_up_keeps_lock_ups_after_the_opener_in_front_of_the_person():
+    """A close-up's head would hide a head-lane word: the chest lane instead
+    (only the video's opener stands behind the head in any shot)."""
     def analyses(face_height):
         return [SimpleNamespace(timestamp=t / 10, scene_cut=t == 0,
                                 face_directions=[SimpleNamespace(box=(.42, .16, .58, .16 + face_height),
                                                                  confidence=.9)]) for t in range(40)]
-    texts, step = SENTENCE, .3
+    texts, step = "Hello there friends.".split() + ["..."] * 3 + SENTENCE, .3  # a pause, then the sentence
     for face, lane in ((.07, "head"), (.15, "chest")):
         choices = cards.pick_lockups(one_word_plans(texts, step), one_word_states(texts, step), cards.LUXE,
                                      analyses(face))
-        assert choices[0].enter_from == lane
+        assert choices[0].enter_from == "head" and choices[1].enter_from == lane
+
+
+def test_the_entrance_smear_lasts_two_frames_and_the_word_slides_on_crisp():
+    """The reference smears a word on its first two frames only; ours stayed
+    see-through for the whole 0.3 s slide (the mic read as in front of it)."""
+    choice = cards.CardChoice(0, "buyers", 0., 2., (0.,), (), enter_from="chest")
+    geometry = cards._lockup_geometry(choice, PORTRAIT, cards.LUXE, None)
+    segments = cards._slide_frames(choice, geometry, 30., cards.LUXE, PORTRAIT)
+    entering = [(s[0], s[3][0][1]) for s in segments if s[0] < .3]
+    assert all(t.motion_blur > 0 for a, t in entering if a < .05)
+    assert all(t.motion_blur == 0 for a, t in entering if a >= .05)
+    assert any(abs(t.dx) > .02 * PORTRAIT.width for a, t in entering if a >= .05)  # still sliding
+
+
+def test_the_entrance_blur_clears_gradually_not_in_one_jump():
+    """A 2-frame blur jumped from a dark see-through smear to full colour
+    (Rahul: the pink and gold words flickered dark coming in); the
+    reference firms up over about 5 frames."""
+    choice = cards.CardChoice(0, "buyers", 0., 2., (0.,), (), enter_from="chest")
+    geometry = cards._lockup_geometry(choice, PORTRAIT, cards.LUXE, None)
+    frame = 1 / 24
+    segments = cards._slide_frames(choice, geometry, 24., cards.LUXE, PORTRAIT)
+    blur = [next(s[3][0][1].blur for s in segments if s[0] <= k * frame + 1e-6 < s[1]) for k in range(6)]
+    assert all(a > b for a, b in zip(blur, blur[1:4]))  # falling every frame
+    assert blur[2] > .25 * blur[0] and blur[4] < .15 * blur[0]  # still soft on frame 3, crisp by frame 5
+
+
+def test_a_short_big_word_never_goes_behind_the_head():
+    """The head hides a few middle letters: fine for "luxury", not for "2027"."""
+    analyses = [SimpleNamespace(timestamp=t / 10, scene_cut=t == 0,
+                                face_directions=[SimpleNamespace(box=(.46, .16, .54, .23), confidence=.9)])
+                for t in range(40)]
+    lock = cards.LUXE.lockup
+    choices = cards.pick_lockups(one_word_plans(SENTENCE, .3), one_word_states(SENTENCE, .3), cards.LUXE, analyses)
+    assert choices[0].enter_from == "head"
+    short = replace(cards.LUXE, lockup=replace(lock, head_lane_min_letters=99))
+    choices = cards.pick_lockups(one_word_plans(SENTENCE, .3), one_word_states(SENTENCE, .3), short, analyses)
+    assert choices[0].enter_from == "chest"
+
+
+def test_the_video_opens_behind_the_head_even_in_a_close_up_with_no_talk_word_under_it():
+    texts = "It was the Tuesday of Baku. I had a race.".split()
+    close = [SimpleNamespace(timestamp=t / 10, scene_cut=t == 0,
+                             face_directions=[SimpleNamespace(box=(.3, .1, .7, .45), confidence=.9)])
+             for t in range(40)]
+    choices = cards.pick_lockups(one_word_plans(texts), one_word_states(texts), cards.LUXE, close)
+    assert (choices[0].text, choices[0].enter_from, choices[0].start) == ("Tuesday", "head", 0.)
+    assert [t for t, _ in choices[0].lead] == ["It", "was", "the", "Baku"]  # "Baku" the accent
+    states, _, records = plan(texts)
+    opener = records[0]
+    talk = [s for s in states if any(w.resolved_font_path is None for w in s.rendered_words)]
+    assert all(s.start >= opener["end"] - 1e-6 for s in talk)  # plain words start after it
+
+
+def test_big_and_small_words_are_solid_as_the_reference():
+    states, _, _ = plan(SENTENCE)
+    words = [w for s in states for w in s.rendered_words if w.resolved_font_path is not None]
+    assert {w.opacity for w in words if w.fill_gradient is not None} <= {1.}
+    assert all(w.opacity == 1. for w in words if w.fill_gradient is None and w.text in ("I", "put", "these"))
+
+
+def test_a_close_up_opener_stands_on_the_head():
+    choice = cards.CardChoice(0, "Tuesday", 0., 2., onsets=(0.,), lead=(("It", 0.), ("was", 0.)),
+                              enter_from="head")
+    far = cards._lockup_geometry(choice, PORTRAIT, cards.LUXE, (.16, .22), .15)
+    close = cards._lockup_geometry(choice, PORTRAIT, cards.LUXE, (.16, .53), .13)
+    assert close.font_px == far.font_px  # the big words' measured size, not enlarged
+    # Its ink stands on the head: only the lowest quarter of an x-height behind it.
+    assert .13 * PORTRAIT.height < close.baseline <= .13 * PORTRAIT.height + .3 * close.font_px
+    assert close.card[1] >= cards.ABOVE_HEAD_TOP_RATIO * PORTRAIT.height - 1
+
+
+def test_the_opener_has_both_colours_as_the_reference():
+    """"I put these" white, "2" magenta beside them, "luxury" gold under them."""
+    texts = "I put these two luxury properties under contract".split()
+    first = cards.pick_lockups(one_word_plans(texts), one_word_states(texts), cards.LUXE, [])[0]
+    assert ([t for t, _ in first.lead], first.text) == (["I", "put", "these", "2"], "luxury")
+    assert (first.fill, first.accent_fill) == (cards.LUXE_GOLD, cards.LUXE_MAGENTA)
+    states, _, _ = plan(texts)
+    two = [w for s in states for w in s.rendered_words if w.text == "2"]
+    assert two and all(w.fill_gradient == cards.LUXE_MAGENTA and w.opacity == 1. for w in two)
+    # With no number, the sentence's last key word is the accent ("Baku"), not a lock-up of its own.
+    texts = "It was on the Tuesday of Baku.".split()
+    choices = cards.pick_lockups(one_word_plans(texts), one_word_states(texts), cards.LUXE, [])
+    assert [t for t, _ in choices[0].lead][-1] == "Baku" and "Baku" not in [c.text for c in choices]
+
+
+def test_white_words_have_no_shadow_and_held_lock_ups_stay_still():
+    assert style_for().shadow_alpha == 0
+    assert cards.LUXE.motion.slide.drift_ratio == 0 and cards.LUXE.motion.slide.grow_per_second == 0
+
+
+def test_the_opener_stacks_its_small_words_on_two_lines_beside_the_accent():
+    """The reference's "I put" / "these" beside a magenta "2", over "luxury"."""
+    choice = cards.CardChoice(0, "luxury", 0., 2., onsets=(0.,),
+                              lead=(("I", 0.), ("put", 0.), ("these", 0.), ("2", 0.)), enter_from="head",
+                              fill=cards.LUXE_GOLD, accent_fill=cards.LUXE_MAGENTA)
+    g = cards._lockup_geometry(choice, PORTRAIT, cards.LUXE, (.3, .36), .29)
+    (i, xi, pi), (put, xp, _), (these, xt, _), (two, x2, p2) = g.lead_slots
+    assert g.lead_rises[:3] == (g.lead_rises[0], g.lead_rises[0], 0) and g.lead_rises[0] > 0  # "I put" above "these"
+    assert g.lead_rises[3] == 0 and p2 == round(g.font_px * cards.LUXE.lockup.accent_size_share)  # on the lower line
+    assert x2 > max(xi, xp, xt)  # beside them, on the right
+
+
+def test_magenta_lifts_toward_pink_over_dark_footage_and_gold_stays():
+    from PIL import Image
+    from magic_hour_subtitles._5_render.compositor import _lift_by_footage
+    image = np.zeros((2, 2, 4), np.uint8)
+    image[0, :] = (235, 0, 184, 255)  # the reference's magenta
+    image[1, :] = (247, 192, 10, 255)  # gold
+    footage = np.zeros((2, 2, 3), np.uint8)
+    footage[:, 1] = 255  # dark on the left, bright on the right
+    keys = [(0., 1., *cards.LUXE.footage_lift[0])]
+    out = np.array(_lift_by_footage(Image.fromarray(image, "RGBA"), footage, keys))
+    # Pale pink over dark, magenta over white, as measured: (252, 155, 250), (247, 34, 199).
+    assert out[0, 0, 1] > 145 and out[0, 0, 2] > 240 and 5 < out[0, 1, 1] < 25 and 185 < out[0, 1, 2] < 200
+    assert (out[1] == image[1]).all()  # gold untouched
+
+
+def test_the_opener_leans_and_big_words_carry_the_reference_weight():
+    from magic_hour_subtitles._5_render.renderer import apply_word_transform
+    from magic_hour_subtitles.core.models import WordTransform
+    layer = np.zeros((60, 60, 4), np.uint8)
+    layer[10:50, 28:32] = 255  # an upright stroke
+    leaned = apply_word_transform(layer, WordTransform(skew=10.))
+    ys, xs = np.nonzero(leaned[..., 3] > 128)
+    assert xs[ys < 20].mean() > xs[ys > 40].mean() + 4  # its top leans right
+    texts = "I put these two luxury properties under contract".split()
+    choices = cards.pick_lockups(one_word_plans(texts), one_word_states(texts), cards.LUXE, [])
+    assert choices[0].slant == 10. and all(c.slant == 0. for c in choices[1:])
+    assert cards.LUXE.weight_boost_em == 0. and cards.LUXE.tracking_em == -.05  # measured on the reference
+
+
+def test_big_words_drop_commas_and_full_stops_but_keep_exclamations():
+    texts = "and here's exactly how I did it, so they might miss it! Then photography,".split()
+    choices = cards.pick_lockups(one_word_plans(texts), one_word_states(texts), cards.LUXE, [])
+    bigs = [c.text for c in choices]
+    assert not any(t.endswith((",", ".")) for t in bigs)
+    assert all(t.rstrip(",.") == t for t in bigs)
+
+
+def test_the_opener_its_word_again_and_lone_adverbs_lean():
+    assert cards._leans("exactly") and cards._leans("Exactly") and cards._leans("fast")
+    assert cards._leans("“luxury”", "luxury") and not cards._leans("luxury")  # the closing "luxury"
+    for upright in ("photography", "lifestyle", "home", "demand", "offers", "only", "really fast"):
+        assert not cards._leans(upright, "luxury")
+
+
+def test_the_opener_stack_sits_on_the_big_word_as_measured():
+    choice = cards.CardChoice(0, "luxury", 0., 2., onsets=(0.,),
+                              lead=(("I", 0.), ("put", 0.), ("these", 0.), ("2", 0.)), enter_from="head",
+                              fill=cards.LUXE_GOLD, accent_fill=cards.LUXE_MAGENTA)
+    g = cards._lockup_geometry(choice, PORTRAIT, cards.LUXE, (.3, .36), .29)
+    lock = cards.LUXE.lockup
+    assert g.lead_slots[0][2] == max(8, round(g.font_px * lock.lead_size_share))
+    assert g.lead_slots[-1][2] == round(g.font_px * lock.accent_size_share)
+    assert g.lead_baseline < g.baseline  # the lower line stands on the big word's x-height top
+    assert lock.lead_size_share == .62 and lock.lead_overlap_share == 0.
+
+
+def test_white_words_are_plain_without_shadow_glow_haze_or_stroke():
+    from magic_hour_subtitles._3_creative.style.caption_style_presets import (
+        CAPTION_STYLE_PRESETS, CaptionStylePresetName)
+    preset = CAPTION_STYLE_PRESETS[CaptionStylePresetName.LUXE]
+    assert preset.authored_readability and preset.no_edge_stroke  # no adaptive shadow, stroke or backing
+    assert (preset.shadow_alpha, preset.glow_enabled, preset.haze_alpha) == (0, False, 0)
+    from magic_hour_subtitles._3_creative.style.caption_style_presets import apply_caption_style_preset
+    style, _ = resolve_visual_config(PORTRAIT, StyleConfig(caption_style_mode=CaptionStyleMode.DYNAMIC), LayoutConfig())
+    assert style.black_glow_enabled  # the default a preset must switch off
+    style = apply_caption_style_preset(style, preset)
+    assert not (style.black_glow_enabled or style.white_glow_enabled or style.optical_core_glow_enabled)
+    assert preset.primary_font == "library_inter_static_inter_28pt_mediumitalic"  # the reference's weight: Regular read light
+    assert preset.primary_tracking_em == .025
+
+
+def test_small_words_keep_a_visible_gap():
+    """0.22 em ran "was in Formula" together; the reference's gaps are 0.4-0.74 x-heights."""
+    choice = cards.CardChoice(0, "Two", 0., 2., onsets=(0.,), lead=(("I", 0.), ("was", 0.), ("in", 0.),
+                                                                    ("Formula", 0.)), enter_from="chest")
+    from magic_hour_subtitles._3_creative.typography.typography import FONT_REGISTRY, measure_text
+    g = cards._lockup_geometry(choice, PORTRAIT, cards.LUXE, (.3, .36), .29)
+    path = str(FONT_REGISTRY[cards.LUXE.lead_in.font_key].path)
+    (_, was, px), (_, into, _) = g.lead_slots[1], g.lead_slots[2]
+    a, b = (measure_text(path, px, t, cards.LUXE.tracking_em).bbox for t in ("was", "in"))
+    gap = (into - (b[2] - b[0]) / 2) - (was + (a[2] - a[0]) / 2)  # ink to ink, the words centred on their slots
+    x_height = measure_text(path, px, "x", 0.).bbox
+    assert gap > .5 * (x_height[3] - x_height[1])
+
+
+def test_lockups_come_in_in_spoken_order():
+    """Small words one by one as spoken (Rahul: "and he passed" arriving
+    together was wrong), the big word as it is said."""
+    texts = ("It was on the Tuesday of Baku. I was in Formula Two at the time and he passed away "
+             "on the Tuesday. I had to get to the race.").split()
+    states = one_word_states(texts)
+    choices = cards.pick_lockups(one_word_plans(texts), states, cards.LUXE, [])
+    assert len(choices) >= 2
+    lock = cards.LUXE.lockup
+    first = choices[0]  # the opener builds piece by piece, in spoken order
+    assert first.start in {t for _, t in first.lead}
+    for choice in choices[1:]:
+        times = [t for _, t in choice.lead]
+        assert times[0] == choice.start and times == sorted(times) and len(set(times)) == len(times)
+        spoken = min(s.start for s in states if s.start >= choice.start - 1e-6 and s.rendered_words[0].text.strip(".") == choice.text.split()[0].strip("."))
+        onset = min(choice.onsets)
+        assert onset >= choice.start + lock.big_after_seconds - 1e-6 if choice.lead else onset == choice.start
+        assert onset <= max(spoken, choice.start + lock.big_after_seconds) + 1e-6
+
+
+def test_the_opener_builds_piece_by_piece_as_spoken():
+    """The reference's "I put" 0.03 s, "these" 0.20, "2" 0.33, "luxury" 0.53."""
+    texts = "It was on the Tuesday of Baku. I was in Formula Two at the time.".split()
+    states = one_word_states(texts)
+    choices = cards.pick_lockups(one_word_plans(texts), states, cards.LUXE, [])
+    opener, lock = choices[0], cards.LUXE.lockup
+    spoken = {}
+    for state in states:
+        spoken.setdefault(state.rendered_words[0].text.strip("."), state.start)
+    lead = dict(opener.lead)
+    assert lead["It"] == opener.start
+    for word in ("was", "on", "the"):  # word by word, as spoken
+        assert lead[word] == max(opener.start, spoken[word] - lock.small_early_seconds)
+    assert lead["It"] < lead["was"] < lead["on"] < lead["the"]
+    if opener.accent_fill:
+        accent = opener.lead[-1]
+        assert abs(accent[1] - max(opener.start, min(spoken[accent[0]] - lock.early_seconds,
+                                                    opener.end - lock.hold_seconds))) < 1e-6
+    assert opener.onsets[0] > opener.start
+
+
+def test_slanted_big_words_use_the_true_black_italic_unskewed():
+    from dataclasses import replace as swap
+    upright = cards.CardChoice(0, "luxury", 0., 1., (0.,), fill=cards.LUXE_GOLD)
+    slanted = swap(upright, slant=cards.LUXE.lockup.slant_deg)
+    path, skew = cards._big_font(slanted, cards.LUXE)
+    assert path.endswith("HelveticaNowDisplay-BlackIta.ttf") and skew == 0.
+    assert cards._big_font(upright, cards.LUXE) == (cards.card_font_path(cards.LUXE), 0.)
+    plain = swap(cards.LUXE, lockup=swap(cards.LUXE.lockup, slant_font_key=None))
+    assert cards._big_font(slanted, plain) == (cards.card_font_path(cards.LUXE), cards.LUXE.lockup.slant_deg)
+
+
+def test_short_talk_words_hold_longer_but_never_fall_behind():
+    from magic_hour_subtitles._3_creative.style.keyword_card_treatments import _hold_talk_words
+    states = one_word_states(["I", "had", "a", "Formula"])
+    states = [replace(s, start=t, end=t + d) for s, (t, d) in zip(states, ((0., .04), (.04, .3), (.34, .04), (.38, .5)))]
+    gap = replace(states[0], rendered_words=[], start=.88, end=1.5)
+    held = _hold_talk_words(states + [gap], .17)
+    assert all(s.end - s.start >= .125 - 1e-9 for s in held if s.rendered_words)  # 3 frames at 24 fps at least
+    assert all(h.start - o.start <= .1 + 1e-9 for h, o in zip(held, states))  # never more than 0.1 s late
+    assert all(a.end <= b.start + 1e-9 for a, b in zip(held, held[1:]))
+    assert held[-1].end == 1.5 and held[-1].start >= .88  # the pause takes up the delay
+
+
+def test_held_talk_words_never_spill_into_a_lockup():
+    """Fast words before a lock-up share their time; none runs on under it."""
+    from magic_hour_subtitles._3_creative.style.keyword_card_treatments import _hold_talk_words
+    states = one_word_states(["that", "gave", "me"])
+    states = [replace(s, start=t, end=t + .05) for s, t in zip(states, (0., .05, .1))]
+    lockup = replace(states[0], rendered_words=[], start=.15, end=1.)
+    held = _hold_talk_words(states + [lockup], .17, [(.15, 1.)])
+    assert all(s.end <= .15 + 1e-9 for s in held if s.rendered_words)
+    assert held[-1] == lockup and all(a.end <= b.start + 1e-9 for a, b in zip(held, held[1:]))
+    assert [s.rendered_words[0].text for s in held[:3]] == ["that", "gave", "me"]  # none squeezed out

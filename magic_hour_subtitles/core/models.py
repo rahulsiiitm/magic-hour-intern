@@ -510,7 +510,9 @@ class WordTransform:
     ``motion_blur`` a directional smear of that length in pixels along
     ``motion_angle`` (degrees, 0 = horizontal, clockwise). ``glow_color``
     adds a glow behind the word: its ink blurred by a Gaussian of
-    ``glow_sigma`` pixels, at ``glow_alpha`` strength. Executed only for
+    ``glow_sigma`` pixels, at ``glow_alpha`` strength. ``skew`` slants the
+    ink (degrees, positive leans its top right, an oblique) about its
+    centre. Executed only for
     card words drawn on their own layers
     (``SubtitleRenderer.render_headline_layers(layered_cards=True)``).
     """
@@ -525,6 +527,7 @@ class WordTransform:
     glow_color: str | None = None
     glow_sigma: float = 0.
     glow_alpha: float = 0.
+    skew: float = 0.
 
     def __post_init__(self):
         if self.scale <= 0 or self.blur < 0 or self.motion_blur < 0:

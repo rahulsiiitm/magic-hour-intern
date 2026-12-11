@@ -350,6 +350,12 @@ Approved artifacts retain typography, motion, layout, intervals, safety records
 and applicable compositing evidence. Bundled registered fonts are fingerprinted
 and validated. Source identity and artifact checksum are checked.
 
+A template that edits the footage itself on its cuts (Luxe: whips, flashes)
+seals the edit as plain tuples under the compositor's `footage_edit` setting;
+`compose` turns it into timed FFmpeg filters (`_5_render/footage_edit.py`):
+flashes on the source picture before captions, the whip blur at the end of
+the final graph, on both a fresh render and a replay.
+
 At pipeline entry, canonical saved plans are detected before ASR, alignment,
 vision or inference. `creative_plan_replay.py:render_from_creative_plan` validates
 the artifact, restores states and calls the same compositor. It does not select

@@ -179,12 +179,16 @@ def apply_overrides(spec: CaptionTemplateSpec, overrides: CaptionOverrides | Non
         lead = replace(card.lead_in, font_key=font or card.lead_in.font_key,
                        color=overrides.text_color or card.lead_in.color)
         lock = card.lockup
+        footage_tint = card.footage_tint
         if overrides.highlight_color:
             flat = ((0., overrides.highlight_color), (1., overrides.highlight_color))
             lock = replace(lock, fills=(flat,))
+            footage_tint = None  # the chosen colour stays as chosen, never re-tinted gold
+        if highlight:
+            lock = replace(lock, slant_font_key=None)  # the chosen font, slanted, not the template's italic
         return replace(spec, preset=replace(preset, primary_font=font or preset.primary_font,
                                             hero_font=font or preset.hero_font),
-                       background_card=replace(card, lead_in=lead, lockup=lock,
+                       background_card=replace(card, lead_in=lead, lockup=lock, footage_tint=footage_tint,
                                                font_key=highlight or card.font_key))
     # Headline and blended families: the caption line is the preset's, the
     # punch-line or giant words the card's.

@@ -26,7 +26,7 @@ language model designs captions. See
 | `eclipse` | Fan-edit recreation: small white condensed capitals low on the frame; only short phrases become huge white capitals across the speaker's forehead, words grey until spoken | Draft: founder review against the reference pending; revision 2 (2026-12-05) exports on the source frame rate (no repeated frames on 23.98 sources) |
 | `blaze` | Creator-academy promo recreation: a two-place poster per sentence: the first big red League Spartan Black word in capitals behind the speaker's head, the rest lower case stacked over the chest, white League Spartan ExtraBold small words overlapping them; red screens the inverted footage (pink over dark, red over bright); words spring in blurred and tilted, then float and sway together, posters cut out whole | Final: approved by the founder (2026-12-05) at revision 2, which removed the off-on-off blink and exports on the source frame rate |
 | `hush` | Podcast-edit recreation: groups of up to two quiet lowercase Figtree words in a wide white haze that flashes as each word appears, left-aligned beside the speaker and built word by word; Damion script accents on clause endings and key words | Final: recommended by the founder (2026-12-01); revision 2 (2026-12-02) lets a few wide groups shrink instead of moving a whole shot below the face |
-| `luxe` | Real-estate promo recreation: every word its own block; picked phrases become lock-ups (small white Helvetica Now ExtraBold words over one big word with a gold or magenta left-to-right gradient, white when stacked under another), sliding in from the left blurred and smearing out to the right; the rest are talk words, one at a time in white Inter Light Italic, sized and placed by the face | Draft: revision 1 (2026-12-10), Rahul's review pending |
+| `luxe` | Real-estate promo recreation: every word its own block; picked phrases become lock-ups (small white Helvetica Now ExtraBold words over one big word, gold or magenta recoloured pixel by pixel by the footage behind, slanted ones in Black Italic, white when stacked under another), sliding in from the left blurred and smearing out to the right; the rest are talk words, one at a time in white Inter Medium Italic, sized and placed by the face | Draft: revision 1 (2026-12-10), Rahul's review pending |
 
 Status vocabulary: **stable** describes the established conventional mode;
 **conditional** requires the stated review or content constraints; **draft** is
@@ -122,7 +122,7 @@ fails before model work with `ValueError` naming what the template allows:
 | Spotlight | Every word | No: it highlights with its pill | Words off the pill (the spoken word keeps white) | The pill behind the spoken word | Outline |
 | Billboard (both looks) | Card text | No | Card text | The card | No |
 | Skyline, Horizon, Blaze | Small lead-in words | Big words | Small words | Big words | No |
-| Luxe | Talk words and lock-ups' small words | Lock-ups' big words | Talk words and small words | Big words (a flat colour in place of the gold and magenta gradients; a stacked lock-up keeps white) | No |
+| Luxe | Talk words and lock-ups' small words | Lock-ups' big words | Talk words and small words | Big words (a flat colour in place of the gold and magenta, not recoloured by the footage; a stacked lock-up keeps white) | No |
 | Eclipse | Caption line | Punch-line words | No: keeps its grey-until-spoken reveal | Punch-line words | No |
 | Overdrive | Ordinary words | Giant words | No: words blend by difference with the footage | No | No |
 | Swatch | No | No | No | No | No: pick a look instead |
@@ -1879,8 +1879,8 @@ Same owner module and system as Overdrive and Blaze: `LUXE` is another
 - Blocks: every word its own block, as Overdrive (`max_block_words=1`).
   Picked phrases become lock-ups; every other word is a talk word, shown
   alone while spoken.
-- Talk words (`TalkWords`): white Inter Light Italic with a soft dark
-  shadow (the preset), centred, a letter about 0.45 face heights wide
+- Talk words (`TalkWords`): white Inter Medium Italic tracked +0.025 em (Rahul 2026-12-12: Regular read light; per x-height squared the reference's "looking" has 3.25 of ink, Medium 3.18, Regular 2.72), each held to about 4 frames (`min_seconds`, `_hold_talk_words`; a 1-frame "I" read as a stutter): a short word delays the next, but no word starts more than 0.1 s after it is spoken (in fast speech the word before gives time back, so some hold 3 frames), a pause takes up the delay, and no talk word runs on under a lock-up, plain: no shadow, glow, haze or edge stroke (the
+  preset declares `authored_readability`, so the adaptive readability adds none; Rahul 2026-12-11: the reference's white words have none), centred, a letter about 0.45 face heights wide
   (3-10% of the frame height) with the baseline 0.65 face heights below the
   chin of the shot's median face (`shot_face_bands`); with no face, 5% of
   the height on a line at 58%.
@@ -1893,30 +1893,116 @@ Same owner module and system as Overdrive and Blaze: `LUXE` is another
   function and filler words never score. Phrases of score 2 or more that do
   not cross a cut are picked best first, at least 1.2 s apart (about one
   every 3 s, the reference's rate).
-- Type: big words Helvetica Now Display ExtraBold (tracking -0.04 em),
-  x-height 5.5% of the height (9% in landscape), at most 86% of the width;
-  small words white, 45% of the big size, overlapping the big word's top by
-  30% of its x-height. Big words take a left-to-right gradient
-  (`RenderedWord.fill_gradient`, filled across the word's ink by the
-  renderer): gold `#F7C00A` to lemon `#FEFF0E`, then magenta `#E900C8` to
-  pink `#F672FB`, alternating; a lock-up stacked under a held one is white.
+- Type: big words Helvetica Now Display ExtraBold (tracking -0.05 em),
+  x-height 6.2% of the height (9% in landscape; measured on the
+  reference's round letters: an uncapped big word's "o" is 74-82 px of 1280;
+  read the same way, the opener "luxury" is 77 px high and 410 px wide, ours
+  at 5.8% was 72 and 382), at most 81% of the width
+  (its widest, "photography", spans 583 of 720 px);
+  small words white, 0.3 em apart (the reference's gaps are 0.4-0.74 of
+  their x-height; 0.22 em gave 0.33 and ran words together), 62% of the big size (0.62 of its x-height on
+  "photography"), their baseline on the big word's x-height top (measured
+  on five lock-ups: 0 to 0.13 of the x-height above it; ascenders and
+  descenders cross, the baselines do not overlap).
+  The face was identified letter by letter on the reference's
+  "photography" (2026-12-11): each separate letter (p, h, o, t, o, g, y)
+  overlays this font's within a pixel; the stroke matches its own weight
+  (no synthetic weight); horizontal terminals on e, s and a rule out Arial,
+  and Inter Bold and Arial Bold are lighter and looser than its tight
+  "professional". Its letter positions give -0.04 to -0.06 em by word. Big words show no comma or full
+  stop ("photography", not "photography,"); "!" and quotes stay, as the
+  reference's "miss it!" and "luxury". Big words alternate gold and magenta.
+  The gold is one colour, `#FDC701`, recoloured by the footage behind
+  each pixel (`footage_tint`, as Blaze's red): lemon
+  (255, 240, 1) over dark footage, gold (250, 195, 2) over mid, orange-gold
+  (249, 171, 2) over bright. The magenta is one colour too, `#EB00B8`,
+  lifted toward a pale pink `#FD9FFA` (`footage_lift`): pale
+  pink (252, 155, 250) over dark footage, (246, 95, 218) over mid, magenta
+  (247, 34, 199) over bright. Both are read every frame, pixel by pixel,
+  so the footage's texture and edges show through the letters, as the
+  reference's (the knit inside "buyers", a hard colour edge along a lamp
+  post inside "more"; Rahul 2026-12-12 wanted it kept after a steady
+  colour per lock-up was tried). Measured 2026-12-12 on every
+  held frame of eight lock-ups, the footage under the letters inpainted
+  from their surroundings, in true BT.709 colour; neither colour has a
+  gradient across the word. A lock-up stacked under a held one is white. All
+  words are solid: the reference's magenta keeps green 0 over footage with
+  green 188, its gold blue 10 over blue 171.
 - Lanes: a lock-up whose sentence goes on for at least five more words, the
   next three of them talk words, in a far shot (the face at most 10% of the
   frame height, as the reference's; a close-up's head would hide the word),
+  whose big words have at least five letters (the head hides a few middle
+  letters, as the reference's "lux_ry"; "2027" would be lost),
   sits in the head lane, behind the person
   (baseline 20% of the face height below its top), and holds over those
   talk words (up to 2.5 s; a phrase picked meanwhile stacks in the chest
   lane, white). Any other sits in the chest lane in front of the person
   (baseline at 58.5% of the height, at least an x-height plus 1.5% below the
   chin) and ends when the next talk word starts, after a 0.6 s hold at most.
+- Opening (`opening_head`, `_opening_group`): the video opens as the
+  reference's does, on a lock-up behind the person from the first word
+  ("I put these / 2 luxury"): the first sentence's first phrase whose big
+  words have five letters or more, in the head lane in any shot (a
+  close-up too), in whole with its first word (big and small words
+  together), held over the rest of its sentence (2.5 s at most). Like the
+  reference's it has both colours (`_opening_accent`): a magenta accent in
+  the big type stands after its small words, the phrase's number ("2",
+  spoken numbers written as digits) or else the last content word of its
+  sentence starting within 2.5 s ("It was on the Baku." over "Tuesday"),
+  which is then no lock-up of its own; the big word is gold. Its small
+  words stack on two lines (the first half of them above: "I put" /
+  "these"), 0.57 of their size apart, right-aligned against the
+  accent, which is 1.09 of the big size and overlaps the lines by 0.18 of
+  their size, its foot on the lower line's baseline; the block is centred. In a close-up
+  (face over 10% of the height) it keeps the big words' size and stands on
+  the person's head (the person matte's top): only
+  the lowest quarter of its x-height goes behind the head, its top at least
+  3% of the height down, so the head hides no middle letters. No
+  talk word shows under it, so the plain caption starts once it leaves; a
+  phrase picked meanwhile stacks white in the chest lane.
+- Lean (`CardChoice.slant`): the slanted big words are set in Helvetica
+  Now Display Black Italic (`LockupLayout.slant_font_key`; Rahul supplied
+  it 2026-12-12: the reference's slanted "luxury" is that heavier true
+  italic, not ExtraBold slanted), unskewed; with a chosen big-word font they
+  are that font slanted 10 degrees (`WordTransform.skew`). It falls on the
+  opener's big words, on a lone adverb (-ly, or "fast") and on the opener's
+  big word when it comes back as a lock-up: the reference leans exactly
+  these, its opener "luxury", "exactly", "fast" and closing "luxury"; its
+  other big words (photography, lifestyle, million, home, demand, offers)
+  stand upright. Flat adverbs other than "fast" ("hard", "late", "quick")
+  read as adjectives as often and stay upright.
 - Motion (`SlideMotion`): each word slides in from the left along the
   measured ease-out (30.7% of the width for big words, half that for small
-  ones) with a blur that fades in 0.1 s; big words show 0.25 s before they
-  are spoken. While held the lock-up drifts right (1.2% of the width a
-  second) and grows 3% a second about its centre; it leaves with a 0.1 s
+  ones) with a smear on its first two frames and a blur that clears over
+  about four (`blur_seconds` 0.07; Rahul 2026-12-12: a blur gone in two
+  frames jumped from the dark see-through smear to full colour, a flicker;
+  the reference firms up over about five), then slides on crisp (a smear
+  for the whole slide left the word see-through for 0.3 s; Rahul wanted
+  the smear kept after it was tried without). A lock-up
+  builds word by word as it is spoken (Rahul 2026-12-12: "and he passed"
+  arriving together was wrong): each small word 0.15 s before it is said
+  (`small_early_seconds`, the first at the lock-up's start), the big word
+  0.25 s before it is said but at least 0.15 s after the start
+  (`early_seconds`, `big_after_seconds`), the opener's accent 0.25 s before
+  it, as the reference's opener: "I put" 0.03 s, "these" 0.20, "2" 0.33,
+  "luxury" 0.53 (spoken 0.16, 0.34, 0.62, 0.86). A small word joining words
+  already on its line slides in only across its word gap, so it never
+  crosses them (word by word over the full path read "Iwas", "toget");
+  every piece lands at least `hold_seconds` before the lock-up leaves. While held the lock-up stays still (the reference's opener
+  keeps its width and place; a drift and growth read as a zoom); it leaves with a 0.1 s
   smear to the right (the reference cuts out on a whip transition of its
   edit).
 - No opening fade, as Blaze.
+- Footage edit (`FootageMotion`, planned by
+  `_3_creative.motion.footage_moves`, executed by `_5_render.footage_edit`
+  as timed FFmpeg filters): unlike Blaze, Luxe edits the footage on its
+  cuts, as its reference's editor did. Cuts alternate, starting with a
+  whip: a directional blur over the finished frames, captions included, up
+  to 12% of the width on the cut frame and fading over 0.17 s each side;
+  then a flash lifting the footage (not the captions) 55% of the way to
+  white on the cut, gone in 0.2 s. The reference's zooms on one take are
+  not reproduced. The edit is sealed with the compositor settings
+  (`footage_edit`), so a replay repeats it.
 - Draft limits: phrases are picked from the transcript alone, so a clip
   matches the reference's rate but not its editor's choices (the reference
   also picks "they might miss it!", "story" and "home"); a picked phrase in
