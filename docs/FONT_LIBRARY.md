@@ -82,9 +82,10 @@ sheets and `validation.json`.
 
 ## Licenses and packaging
 
-Permanent Marker carries an Apache 2.0 license. Two faces are proprietary:
-Helvetica Now Display ExtraBold (Monotype; the owner confirmed bundling and
-server-side rendering under their Monotype agreement) and Druk Wide Medium
+Permanent Marker carries an Apache 2.0 license. Three faces are proprietary:
+Helvetica Now Display ExtraBold and Black Italic (Monotype; the owner
+confirmed bundling and server-side rendering under their Monotype agreement;
+the Black Italic added 2026-12-12 for Luxe's slanted big words) and Druk Wide Medium
 (Commercial Type; Overdrive; license **pending**). The remaining faces carry
 OFL 1.1, including Passion One Black (Fontstage, from `google/fonts/ofl/passionone`),
 which replaced the unlicensed Gill Sans Ultra Bold Condensed for Pastor
